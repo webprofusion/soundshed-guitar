@@ -6,6 +6,7 @@ mod resources;
 mod tests;
 mod tools;
 mod tuner;
+mod ui_settings;
 
 pub use diagnostics::*;
 pub use folder_checks::*;
@@ -13,6 +14,7 @@ pub use jam::*;
 pub use resources::*;
 pub use tools::*;
 pub use tuner::*;
+pub use ui_settings::*;
 
 use crate::app_config;
 use crate::i18n::{tr, tr_args};
@@ -202,6 +204,8 @@ pub struct MultiRigMixerState {
     pub mix_gain_db: f64,
     pub composite_presets: Vec<CompositePresetSummary>,
     pub active_composite_preset_id: String,
+    /// Whether this instance runs at full level on a mono output; None until the engine has said.
+    pub mono_output_unity: Option<bool>,
 }
 
 impl Default for MultiRigMixerState {
@@ -212,6 +216,7 @@ impl Default for MultiRigMixerState {
             mix_gain_db: 0.0,
             composite_presets: Vec::new(),
             active_composite_preset_id: String::new(),
+            mono_output_unity: None,
         }
     }
 }
@@ -234,6 +239,8 @@ pub struct ExtendedState {
     pub local_index: LocalIndexState,
     pub fx_favorites: Vec<String>,
     pub fx_recents: Vec<String>,
+    pub ui_settings: UiSettings,
+    pub ui_settings_sent: SentValues,
     pub layout_library: crate::layouts::LayoutLibrary,
     pub other_input_hint: OtherInputHintState,
     pub scale_open_midis: Vec<i32>,
@@ -243,19 +250,24 @@ pub struct ExtendedState {
     pub t3k_query_cache: HashMap<String, (Instant, Vec<Tone3000Tone>, i32)>,
     pub community_page: i32,
     pub community_has_more: bool,
-    pub community_latest_packs: Vec<CommunityItem>,
+    /// The featured packs over the community presets, in the titled rows the service gives them.
+    pub community_featured: Vec<(String, Vec<CommunityItem>)>,
+    /// The half of a two-part list that arrived first.
+    pub community_half: Option<Vec<CommunityItem>>,
+    /// Replies for the jobs in `app_state/sharing`.
+    pub sharing_replies: Vec<serde_json::Value>,
     pub community_tag_filter: String,
     pub community_item_detail: Option<CommunityItem>,
     pub community_item_detail_data: CommunityItemDetailData,
     pub previewing_community_item_id: String,
-    pub community_consent_accepted: Option<bool>,
     pub composite_edit: CompositeEditState,
-    pub folder_browser_path: String,
-    pub folder_browser_dirs: Vec<(String, String)>,
-    pub resource_usage_text: String,
-    /// The library id `resource_usage_text` describes, so a row only shows its own usage.
+    /// What uses the library entry `resource_usage_id`, as last asked.
+    pub resource_uses: Vec<ResourceUse>,
     pub resource_usage_id: String,
-    pub resource_cleanup_summary: String,
+    /// The content hashes the engine read for files, by path; empty when one could not be read.
+    pub file_hashes: std::collections::HashMap<String, String>,
+    /// Answers of `lookup_tone3000_hash` and `lookup_tone3000_tone`, by request, until read.
+    pub t3k_lookups: std::collections::HashMap<String, T3kLookup>,
     pub visualizer_bg_image: String,
     pub visualizer_bg_fade: f64,
     pub inspected_preset: Option<crate::model::Preset>,
@@ -276,7 +288,12 @@ pub struct ExtendedState {
     pub resource_tag_merges: Vec<(String, Vec<(String, i64)>)>,
     pub collection_usage: HashMap<String, (bool, i64, Vec<String>)>,
     pub collection_usage_checked: bool,
-    pub blend_tool_result: Option<serde_json::Value>,
+    /// The next usage reply was asked for by the page, not the user: no toast.
+    pub collection_usage_quiet: bool,
+    /// The blends as they are stored, for an editor to keep what it does not show.
+    pub blend_docs: Vec<serde_json::Value>,
+    /// Models chosen for the open blend editor, until it takes them; `None` while it is closed.
+    pub blend_picks: Option<Vec<String>>,
     pub mixer: MultiRigMixerState,
     pub tuner: TunerState,
     pub metronome: MetronomeState,
@@ -294,7 +311,8 @@ pub struct ExtendedState {
     pub analyzer: AnalyzerState,
     /// Each Signal Analyzer's last `sldA`, by node id.
     pub analyzers: HashMap<String, AnalyzerState>,
-    pub spatial: SpatialState,
+    /// By node id.
+    pub spatial: HashMap<String, SpatialState>,
     pub automation: AutomationState,
     pub app_settings: BTreeMap<String, serde_json::Value>,
     pub app_info: AppInfoState,
@@ -312,14 +330,10 @@ pub struct ExtendedState {
     pub community_user: Option<ToneSharingUser>,
     pub community_my_packs: Vec<(String, String)>,
     pub community_pack_detail: Option<CommunityPackDetail>,
-    pub community_publish: ToneSharingPublishState,
-    pub community_publish_gen: u64,
-    pub community_pack_save_busy: bool,
-    pub community_pack_saved_close: bool,
-    pub community_profile_save_busy: bool,
-    pub community_profile_saved_close: bool,
     pub community_auth_just_verified: bool,
     pub community_session_expired: bool,
+    /// The service has said that the stored session is nobody's.
+    pub community_nobody: bool,
     pub community_auth_step: String, // "email" | "code"
     pub community_auth_busy: bool,
     pub community_auth_error: String,
@@ -346,10 +360,14 @@ pub struct ExtendedState {
     pub composites: Vec<CompositeDefinition>,
     pub custom_effects: Vec<CustomEffectEntry>,
     pub layout_images: Vec<LayoutImageRef>,
+    /// An image file added for a picker, as (picker, image).
+    pub picked_layout_image: Option<(String, String)>,
     /// Result of most recent async layout save (`Ok(layoutId)` / `Err(message)`).
     pub layout_save_status: Option<Result<String, String>>,
     pub simple_cab_match: Option<SimpleCabMatchResult>,
     pub simple_cab_match_preset_id: String,
+    /// The Simple Cabinet that waits for the engine, as (node, what it waits for).
+    pub cab_busy: Option<(String, CabJob)>,
     pub t3k_tones: Vec<Tone3000Tone>,
     pub t3k_loading: bool,
     /// The TONE3000 list last asked for (its cache key, as `t3k:<mode>:…`): replies to older
@@ -367,12 +385,13 @@ pub struct ExtendedState {
     pub t3k_models_loading_for: String,
     pub t3k_models_pending: HashMap<String, u8>,
     pub t3k_models_arrived_for: Option<String>,
-    pub t3k_creator_more_tones: Vec<Tone3000Tone>,
-    pub t3k_creator_more_for: String,
-    pub t3k_similar_tones: Vec<Tone3000Tone>,
-    pub t3k_similar_for: String,
-    pub t3k_similar_label: String,
-    pub t3k_similar_query: String,
+    /// Tones whose models an import or a drop waits for (`ui::tones_t3k::import`).
+    pub t3k_models_wanted: HashMap<String, T3kModelsWanted>,
+    /// Pages of models to ask for next: tone, list ("all" or "a2") and page.
+    pub t3k_model_pages: Vec<(String, String, u32)>,
+    /// The two rows under the open tone: more from its creator, and tones like it.
+    pub t3k_related: [crate::protocol_ext::t3k_rows::RelatedTones; 2],
+    pub t3k_row_cache: HashMap<String, (Instant, Vec<Tone3000Tone>)>,
     pub t3k_favorites_ids: HashSet<String>,
     /// Tones whose favourite is being added or removed: their buttons wait for the reply.
     pub t3k_favorites_pending: HashSet<String>,
@@ -392,8 +411,6 @@ pub struct ExtendedState {
     pub missing_reported: HashSet<String>,
     /// Missing TONE3000 models the user chose to download, awaiting their tone's model list.
     pub missing_downloads: Vec<MissingResource>,
-    /// Model-list replies seen per tone id (each tone is asked twice: A1 and A2 lists).
-    pub missing_replies: HashMap<String, u8>,
     /// (model, url) pairs found and waiting for the app to send importRemoteResource.
     pub missing_imports_ready: Vec<(MissingResource, String)>,
     /// Ids sent for import; when one lands the preset's slots are reloaded.
@@ -442,6 +459,8 @@ impl Default for ExtendedState {
             local_index: LocalIndexState::default(),
             fx_favorites: Vec::new(),
             fx_recents: Vec::new(),
+            ui_settings: UiSettings::default(),
+            ui_settings_sent: SentValues::default(),
             layout_library: crate::layouts::LayoutLibrary::default(),
             other_input_hint: OtherInputHintState::default(),
             scale_open_midis: vec![40, 45, 50, 55, 59, 64],
@@ -451,18 +470,18 @@ impl Default for ExtendedState {
             t3k_query_cache: HashMap::new(),
             community_page: 1,
             community_has_more: false,
-            community_latest_packs: Vec::new(),
+            community_featured: Vec::new(),
+            community_half: None,
+            sharing_replies: Vec::new(),
             community_tag_filter: String::new(),
             community_item_detail: None,
             community_item_detail_data: CommunityItemDetailData::default(),
             previewing_community_item_id: String::new(),
-            community_consent_accepted: None,
             composite_edit: CompositeEditState::default(),
-            folder_browser_path: String::new(),
-            folder_browser_dirs: Vec::new(),
-            resource_usage_text: String::new(),
+            resource_uses: Vec::new(),
             resource_usage_id: String::new(),
-            resource_cleanup_summary: String::new(),
+            file_hashes: std::collections::HashMap::new(),
+            t3k_lookups: std::collections::HashMap::new(),
             visualizer_bg_image: String::new(),
             visualizer_bg_fade: 0.30,
             inspected_preset: None,
@@ -483,7 +502,9 @@ impl Default for ExtendedState {
             resource_tag_merges: Vec::new(),
             collection_usage: HashMap::new(),
             collection_usage_checked: false,
-            blend_tool_result: None,
+            collection_usage_quiet: false,
+            blend_docs: Vec::new(),
+            blend_picks: None,
             mixer: MultiRigMixerState::default(),
             tuner: TunerState::default(),
             metronome: MetronomeState::default(),
@@ -499,7 +520,7 @@ impl Default for ExtendedState {
             dsp_perf: DspPerfState::default(),
             analyzer: AnalyzerState::default(),
             analyzers: HashMap::new(),
-            spatial: SpatialState::default(),
+            spatial: HashMap::new(),
             automation: AutomationState::default(),
             app_settings: BTreeMap::new(),
             app_info: AppInfoState::default(),
@@ -514,14 +535,9 @@ impl Default for ExtendedState {
             community_user: None,
             community_my_packs: Vec::new(),
             community_pack_detail: None,
-            community_publish: ToneSharingPublishState::default(),
-            community_publish_gen: 0,
-            community_pack_save_busy: false,
-            community_pack_saved_close: false,
-            community_profile_save_busy: false,
-            community_profile_saved_close: false,
             community_auth_just_verified: false,
             community_session_expired: false,
+            community_nobody: false,
             community_auth_step: "email".to_string(),
             community_auth_busy: false,
             community_auth_error: String::new(),
@@ -543,9 +559,11 @@ impl Default for ExtendedState {
             composites: Vec::new(),
             custom_effects: Vec::new(),
             layout_images: Vec::new(),
+            picked_layout_image: None,
             layout_save_status: None,
             simple_cab_match: None,
             simple_cab_match_preset_id: String::new(),
+            cab_busy: None,
             t3k_tones: Vec::new(),
             t3k_loading: false,
             t3k_request: String::new(),
@@ -561,12 +579,10 @@ impl Default for ExtendedState {
             t3k_models_loading_for: String::new(),
             t3k_models_pending: HashMap::new(),
             t3k_models_arrived_for: None,
-            t3k_creator_more_tones: Vec::new(),
-            t3k_creator_more_for: String::new(),
-            t3k_similar_tones: Vec::new(),
-            t3k_similar_for: String::new(),
-            t3k_similar_label: String::new(),
-            t3k_similar_query: String::new(),
+            t3k_models_wanted: HashMap::new(),
+            t3k_model_pages: Vec::new(),
+            t3k_related: Default::default(),
+            t3k_row_cache: HashMap::new(),
             t3k_favorites_ids: HashSet::new(),
             t3k_favorites_pending: HashSet::new(),
             t3k_audio_results: Vec::new(),
@@ -582,7 +598,6 @@ impl Default for ExtendedState {
             incoming_remote_images: Vec::new(),
             missing_reported: HashSet::new(),
             missing_downloads: Vec::new(),
-            missing_replies: HashMap::new(),
             missing_imports_ready: Vec::new(),
             missing_importing: HashSet::new(),
             missing_reload_pending: false,

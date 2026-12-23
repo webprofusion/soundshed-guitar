@@ -33,7 +33,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                     .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
                     .unwrap_or_default();
                 ad.device_type = st.get("deviceType").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                ad.separate_io = st.get("separateIO").and_then(|v| v.as_bool()).unwrap_or(false);
+                ad.separate_io = st.get("separateIO").and_then(|v| v.as_bool()).unwrap_or(true);
                 ad.input_devices = st
                     .get("inputDevices")
                     .and_then(|v| v.as_array())
@@ -245,7 +245,6 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                     path: path.to_string(),
                     exists: state.ext.folder_checks.check(path),
                 });
-                state.ext.local_index.last_query_sig.clear();
                 state.set_toast(tr_args("app.addedFolder", &[("path", &path)]));
             }
 
@@ -260,30 +259,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             false
         }
         "localIndexStatus" => {
-            let idx = &mut state.ext.local_index;
-            idx.running = m.get("running").and_then(|v| v.as_bool()).unwrap_or(false);
-
-            if let Some(st) = m.get("stats").and_then(|v| v.as_object()) {
-                idx.total_entries = st.get("totalEntries").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                idx.present_locations = st.get("presentLocations").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                idx.offline_locations = st.get("offlineLocations").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                idx.missing_locations = st.get("missingLocations").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                idx.duplicate_entries = st.get("duplicateEntries").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-            }
-
-            if let Some(cats) = m
-                .get("facets")
-                .and_then(|f| f.get("categories"))
-                .and_then(|v| v.as_array())
-            {
-                let sum: usize = cats
-                    .iter()
-                    .filter_map(|c| c.get("count").and_then(|v| v.as_u64()))
-                    .map(|n| n as usize)
-                    .sum();
-                idx.all_facet_total = sum;
-            }
-
+            super::index_rows::apply_index_status(state, m);
             true
         }
         "localIndexResults" => {
@@ -310,85 +286,11 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                     .collect();
             }
 
-            let mut parsed: Vec<LocalIndexEntry> = Vec::new();
-
-            if let Some(files) = m.get("files").and_then(|v| v.as_array()) {
-                for f in files {
-                    let path = f.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                    let name = f.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                    let display_name = f
-                        .get("displayName")
-                        .and_then(|v| v.as_str())
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or(name.as_str())
-                        .to_string();
-                    let meta = f.get("metadata");
-                    let ext_meta = f.get("externalMetadata");
-                    let arch = meta
-                        .and_then(|mm| mm.get("architecture"))
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string();
-                    let arch_ver = meta
-                        .and_then(|mm| mm.get("architectureVersion"))
-                        .and_then(|v| v.as_str())
-                        .unwrap_or_else(|| {
-                            let lc = arch.to_lowercase();
-
-                            if lc.contains("a2") || lc.contains("wavenet2") {
-                                "A2"
-                            } else if !arch.is_empty() {
-                                "A1"
-                            } else {
-                                ""
-                            }
-                        })
-                        .to_string();
-                    let creator = ext_meta
-                        .and_then(|em| em.get("creator").or_else(|| em.get("author")))
-                        .or_else(|| meta.and_then(|mm| mm.get("creator")))
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string();
-                    let gear = ext_meta
-                        .and_then(|em| em.get("gear").or_else(|| em.get("gearMake")))
-                        .or_else(|| meta.and_then(|mm| mm.get("gear")))
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string();
-                    let tags = f
-                        .get("tags")
-                        .and_then(|v| v.as_array())
-                        .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
-                        .unwrap_or_default();
-                    parsed.push(LocalIndexEntry {
-                        name,
-                        display_name,
-                        path,
-                        resource_type: f
-                            .get("resourceType")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("nam")
-                            .to_string(),
-                        category: f.get("category").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                        tags,
-                        size_bytes: f.get("sizeBytes").and_then(|v| v.as_u64()).unwrap_or(0),
-                        index_entry_id: f.get("indexEntryId").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                        content_hash: f.get("contentHash").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                        index_status: f
-                            .get("indexStatus")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("present")
-                            .to_string(),
-                        already_in_library: f.get("alreadyInLibrary").and_then(|v| v.as_bool()).unwrap_or(false),
-                        library_id: f.get("libraryId").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                        architecture: arch,
-                        architecture_version: arch_ver,
-                        creator,
-                        gear,
-                    });
-                }
-            }
+            let parsed: Vec<LocalIndexEntry> = m
+                .get("files")
+                .and_then(|v| v.as_array())
+                .map(|files| files.iter().map(super::index_rows::parse_index_file).collect())
+                .unwrap_or_default();
 
             if offset == 0 {
                 idx.items = parsed;
@@ -467,26 +369,34 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             false
         }
         "signalPathTestResult" => {
-            // SignalTestService sends `passed` and `elapsed` in seconds, plus the output RMS per side.
-            let elapsed_s = m.get("elapsed").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            // SignalTestService sends the audio's length and the time it took, in seconds.
+            let num = |k: &str| m.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let (duration, elapsed) = (num("duration"), num("elapsed"));
             let passed = m.get("passed").and_then(|v| v.as_bool()).unwrap_or(false);
-            let out_rms = m
-                .get("outputRMS")
-                .and_then(|v| v.as_array())
-                .map(|a| a.iter().filter_map(|x| x.as_f64()).fold(0.0_f64, f64::max))
-                .unwrap_or(0.0);
-            let out_db = if out_rms > 0.0 { 20.0 * out_rms.log10() } else { -120.0 };
-            state.ext.dsp_perf.signal_test_passed = passed;
-            state.ext.dsp_perf.signal_test_result = if passed {
-                tr_args(
-                    "app.signalPathTestPassedOutput",
-                    &[
-                        ("outDb", &format!("{:.1}", out_db)),
-                        ("seconds", &format!("{:.1}", elapsed_s)),
-                    ],
-                )
+            let note = m.get("message").and_then(|v| v.as_str()).unwrap_or("");
+            let ratio = if elapsed > 0.0 {
+                format!("{:.2}", duration / elapsed)
             } else {
-                tr_args("app.signalPathTestFailedNo", &[("outDb", &format!("{:.1}", out_db))])
+                "N/A".to_string()
+            };
+            let timing = tr_args(
+                "effects.audioSElapsedSX",
+                &[
+                    ("duration", &format!("{duration:.3}")),
+                    ("elapsed", &format!("{elapsed:.3}")),
+                    ("ratio", &ratio),
+                ],
+            );
+            let outcome = if passed {
+                tr("effects.signalPathTestPassed")
+            } else {
+                tr("effects.signalPathTestFailed")
+            };
+            state.ext.dsp_perf.signal_test_passed = passed;
+            state.ext.dsp_perf.signal_test_result = if note.is_empty() {
+                format!("{outcome}: {timing}")
+            } else {
+                format!("{outcome}: {timing} - {note}")
             };
             let msg = state.ext.dsp_perf.signal_test_result.clone();
             state.set_toast(msg);
@@ -626,7 +536,14 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
         }
         "resourceImported" => {
             let name = m.get("name").and_then(|v| v.as_str()).unwrap_or(tr("common.resource"));
-            state.set_toast(tr_args("app.imported", &[("name", &name)]));
+
+            if m.get("requestId").and_then(|v| v.as_str()) == Some("export-ir") {
+                state.ext.cab_busy = None;
+                state.set_toast(format!("{}: {name}", tr("effects.irSavedToYourLibrary")));
+            } else {
+                state.set_toast(tr_args("app.imported", &[("name", &name)]));
+            }
+
             // A missing model back in the library: rebuild the preset's slots so they pick it up.
             let rid = m
                 .get("resourceId")
@@ -655,6 +572,13 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                         for_cab_match: p.for_cab_match,
                         preset_id: p.preset_id,
                     });
+                }
+
+                // "Import all" in the model browser the blend editor opened.
+                if req_id.starts_with("rp-t3k-all-")
+                    && let Some(picks) = state.ext.blend_picks.as_mut()
+                {
+                    picks.push(rid.to_string());
                 }
 
                 if let Some(pbi) = state.ext.pending_blend_import.as_mut()

@@ -19,46 +19,6 @@ impl ProtocolClient {
         }
     }
 
-    pub fn next_preset_id(state: &ClientState, delta: isize) -> Option<String> {
-        // Steps through the presets in the same alphabetical name order shown in the chooser
-        // (respecting the active source filter and factory-packs switch).
-        let mut list: Vec<&PresetSummary> = state
-            .preset_list
-            .iter()
-            .filter(|p| state.preset_passes_source(p))
-            .collect();
-
-        if list.is_empty() {
-            list = state.preset_list.iter().collect();
-        }
-
-        if list.is_empty() {
-            return None;
-        }
-
-        list.sort_by(|a, b| crate::name_order::compare_names(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
-
-        let len = list.len() as isize;
-
-        let next = match list.iter().position(|p| p.id == state.active_preset_id) {
-            Some(i) => (i as isize + delta).rem_euclid(len),
-            None => {
-                if delta < 0 {
-                    len - 1
-                } else {
-                    0
-                }
-            }
-        } as usize;
-        Some(list[next].id.clone())
-    }
-
-    pub fn step_preset(&self, state: &ClientState, delta: isize) {
-        if let Some(id) = Self::next_preset_id(state, delta) {
-            self.load_preset(&id);
-        }
-    }
-
     pub fn set_preset_favorite(&self, state: &mut ClientState, preset_id: &str, fav: bool) {
         if preset_id.is_empty() {
             return;
@@ -287,6 +247,15 @@ impl ProtocolClient {
         file_path: &str,
         resource_index: i32,
     ) {
+        // The blend editor's pick is no node's: the editor takes it.
+        if node_id == crate::model_ext::BLEND_PICK_NODE {
+            if let Some(picks) = state.ext.blend_picks.as_mut().filter(|_| !resource_id.is_empty()) {
+                picks.push(resource_id.to_string());
+            }
+
+            return;
+        }
+
         if let Some(p) = &mut state.active_preset {
             if let Some(n) = p.graph.find_node_mut(node_id) {
                 let r = ResourceRef {

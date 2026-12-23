@@ -349,15 +349,3 @@ pub(super) fn seed_fallback_state(client: &mut ClientState) {
         },
     ];
 }
-
-/// The Rune UI's entry in the editors' saved view state (`uiViewState.rune`): its page and the
-/// tab chosen on each page. Every field is optional on the way in, and tabs are clamped to the
-/// ones that exist, so a view saved by another version restores what it can.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) struct SavedRuneView {
-    pub(super) page: Option<Page>,
-    pub(super) tones_tab: Option<TonesTab>,
-    pub(super) jam_section: Option<JamSection>,
-    pub(super) jam_practice_tab: Option<PracticeTab>,
-    pub(super) settings_tab: Option<SettingsTab>,
-}

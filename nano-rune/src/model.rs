@@ -121,6 +121,8 @@ impl ResourceRef {
 pub struct GraphNode {
     pub id: String,
     pub node_type: String,
+    /// What the preset files the node under, when it says: a Neural FX pedal is "fx", its type "amp".
+    pub category: String,
     pub title: String,
     pub label: String,
     pub enabled: bool,
@@ -218,6 +220,7 @@ pub struct PresetSummary {
 pub struct ParamLabelInfo {
     pub group: String,
     pub subgroup: String,
+    pub icon: String,
     pub detail: String,
 }
 
@@ -316,6 +319,13 @@ pub struct LibraryResource {
     pub pack_key: String,
     /// The pack's title; empty when the pack carries none (named from its models when grouped).
     pub pack_title: String,
+    pub description: String,
+    /// The entry's metadata as the engine sent it, by key.
+    pub metadata: std::sync::Arc<[(String, String)]>,
+    /// The hash of the file's bytes, which an index entry of the same file has too.
+    pub file_hash: String,
+    /// The presets, blends, combos and chains that use it.
+    pub used_by: std::sync::Arc<[crate::model_ext::ResourceUse]>,
 }
 
 #[derive(Clone, Debug)]
@@ -534,7 +544,7 @@ pub enum PickerTarget {
     ReplaceNode(String),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct ResourcePickerState {
     pub node_id: String,
     pub resource_type: String,
@@ -580,11 +590,6 @@ pub fn is_toggle_param(p: &EffectParamInfo) -> bool {
 
 pub fn is_switch_param(p: &EffectParamInfo) -> bool {
     is_toggle_param(p)
-        || (p.labels.len() == 2
-            && p.min_value == 0.0
-            && p.max_value == 1.0
-            && ((p.labels[0].eq_ignore_ascii_case("off") && p.labels[1].eq_ignore_ascii_case("on"))
-                || (p.labels[0].eq_ignore_ascii_case("normal") && p.labels[1].eq_ignore_ascii_case("inverted"))))
 }
 
 pub fn is_enum_param(p: &EffectParamInfo) -> bool {
@@ -779,6 +784,8 @@ pub struct ChainHistory {
     pub active_slot_b: bool,
     pub slot_a: Option<SignalGraph>,
     pub slot_b: Option<SignalGraph>,
+    /// The undo and redo steps of whichever of A and B is not playing.
+    pub other_steps: (Vec<SignalGraph>, Vec<SignalGraph>),
     /// The node a knob last moved on, and when: moves on it that follow within
     /// PARAM_COALESCE_MS are one undo step, as the WebView's 320 ms commit debounce makes a drag.
     pub last_param_edit: Option<(String, std::time::Instant)>,
@@ -795,6 +802,7 @@ impl ChainHistory {
             self.redo_stack.clear();
             self.slot_a = None;
             self.slot_b = None;
+            self.other_steps = Default::default();
             self.active_slot_b = false;
             self.last_param_edit = None;
         }
@@ -1081,6 +1089,24 @@ impl ClientState {
 
         if !title.is_empty() {
             return title.to_string();
+        }
+
+        self.node_automatic_name(node)
+    }
+
+    /// The name a node shows when the user has not given it one.
+    pub fn node_automatic_name(&self, node: &GraphNode) -> String {
+        let id_in = |key: &str| node.config.get(key).filter(|id| !id.is_empty());
+        let blend = id_in("blendId").and_then(|id| self.ext.blends.iter().find(|b| b.id == *id));
+
+        if let Some(blend) = blend.filter(|b| !b.name.is_empty()) {
+            return blend.name.clone();
+        }
+
+        let custom = id_in("customEffectId").and_then(|id| self.ext.custom_effects.iter().find(|c| c.id == *id));
+
+        if let Some(custom) = custom.filter(|c| !c.name.is_empty()) {
+            return custom.name.clone();
         }
 
         // Resource-backed nodes (NAM amp/pedal, IR cab) show loaded model/IR name(s).

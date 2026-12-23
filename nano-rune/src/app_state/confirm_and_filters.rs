@@ -14,7 +14,7 @@ impl AppState {
             || self.ts_auth_modal_open
             || self.ts_publish_modal_open
             || self.ts_pack_modal_open
-            || self.ts_profile_modal_open
+            || self.sharing.admin.is_some()
             || self.jam_riff_capture_open
             || self.blend_editor.open
             || self.composite_editor.open
@@ -24,14 +24,11 @@ impl AppState {
             || self.setlist_bank_editor_open()
             || self.looper_layer_rename_id.is_some()
             || self.tones_local_renaming_folder.is_some()
-            || self.tones_lib_editing_id.is_some()
-            || self.tones_lib_saved_filter_name.focused
-            || self.t3k_audio_file_path.focused
+            || crate::ui::library::view::typing(self)
             || self.pt_editing_loop_idx.is_some()
-            || self.rp_editing_meta_id.is_some()
             || self.ir_drawer_search.focused
-            || self.tuner_ref_editing
-            || self.metronome_bpm_editing
+            || self.tuner_ref_edit.focused
+            || self.metronome_bpm_field.focused
             || self.bpm_popover_open
             || self.midi_add_target_open
             || self.midi_edit_slot_id.is_some()
@@ -47,7 +44,6 @@ impl AppState {
             || self.tones_local_new_folder.focused
             || self.tones_t3k_search.focused
             || self.tones_lib_search.focused
-            || self.tones_lib_bulk_tag.focused
             || self.jam_backing_search.focused
             || self.jam_practice_link_title.focused
             || self.jam_practice_link_url.focused
@@ -56,15 +52,12 @@ impl AppState {
             || self.hosted_plugin_search.focused
             || self.sg_custom_prog_name.focused
             || self.sg_custom_prog_chords.focused
-            || self.practice_loop_name.focused
             || self.pt_project_name.focused
             || self.riff_library_path_edit.focused
             || self.settings_col_search.focused
             || self.settings_col_namz_path.focused
             || self.composite_editor.author.focused
             || self.composite_editor.tags.focused
-            || self.layout_designer.bg_grad.focused
-            || self.layout_designer.label_text_edit.focused
             || self.wasm_designer.tags.focused
             || self.effect_preset_save_name.focused
             || self.layout_picker_keyword.focused
@@ -140,6 +133,10 @@ impl AppState {
             if same_preset {
                 if done.for_cab_match {
                     self.client.ext.simple_cab_match_preset_id = self.client.active_preset_id.clone();
+                    self.client.ext.cab_busy = Some((
+                        self.client.simple_cab_match_node_id.clone(),
+                        crate::model_ext::CabJob::Match,
+                    ));
                     self.proto.match_simple_cab_to_ir(&done.resource_id);
                     self.resource_picker_for_cab_match = false;
                 } else {
@@ -354,55 +351,6 @@ impl AppState {
         saved_filters::parse(self.client.ext.app_settings.get(app_config::RESOURCES_SAVED_FILTERS))
     }
 
-    /// The library's filters as they are set now, as a saved filter keeps them.
-    pub fn library_filter(&self) -> LibraryFilter {
-        let first_tag = Some(self.tones_lib_tag_filter.trim().to_string()).filter(|t| !t.is_empty());
-        LibraryFilter {
-            query: self.tones_lib_search.text.trim().to_string(),
-            kind: self.tones_lib_kind.clone(),
-            architecture: if self.tones_lib_arch == "any" {
-                "all".to_string()
-            } else {
-                self.tones_lib_arch.clone()
-            },
-            sort: if self.tones_lib_sort == "modified" {
-                "recent".to_string()
-            } else {
-                self.tones_lib_sort.clone()
-            },
-            favorites_only: self.tones_lib_source == "favorites",
-            tags: first_tag
-                .into_iter()
-                .chain(self.tones_lib_extra_filter.tags.iter().cloned())
-                .collect(),
-            ..self.tones_lib_extra_filter.clone()
-        }
-    }
-
-    /// Shows the library through a saved filter, in place of the filters set now.
-    pub fn apply_library_filter(&mut self, filter: &LibraryFilter) {
-        let one_of = |value: &str, allowed: &[&str], fallback: &str| {
-            if allowed.contains(&value) {
-                value.to_string()
-            } else {
-                fallback.to_string()
-            }
-        };
-        self.tones_lib_source = if filter.favorites_only { "favorites" } else { "library" }.to_string();
-        self.tones_lib_search = TextEdit::new(&filter.query);
-        self.tones_lib_kind = one_of(&filter.kind, &["nam", "ir"], "all");
-        self.tones_lib_arch = one_of(&filter.architecture, &["A1", "A2"], "any");
-        self.tones_lib_sort = if filter.sort == "recent" {
-            "modified".to_string()
-        } else {
-            one_of(&filter.sort, &["size"], "name")
-        };
-        self.tones_lib_tag_filter = filter.tags.first().cloned().unwrap_or_default();
-        self.tones_lib_extra_filter = filter.without_toolbar_fields();
-        self.tones_lib_places_open = false;
-        self.tones_lib_page = 0;
-    }
-
     pub fn execute_confirm_action(&mut self, action: ConfirmAction) {
         match action {
             ConfirmAction::DeletePreset(id) => {
@@ -429,28 +377,6 @@ impl AppState {
             ConfirmAction::DeletePracticeProject(id) => {
                 self.delete_practice_project(&id);
             }
-            ConfirmAction::DeletePracticeLoop(i) => {
-                if i < self.client.ext.practice.saved_loops.len() {
-                    self.client.ext.practice.saved_loops.remove(i);
-
-                    match self.client.ext.practice.active_loop_idx {
-                        Some(active) if active == i => {
-                            self.client.ext.practice.active_loop_idx = None;
-                            self.client.ext.practice.looping = false;
-                            self.proto
-                                .practice_cmd("setPracticeToolLooping", serde_json::json!({ "enabled": false }));
-                            self.proto
-                                .practice_cmd("setPracticeToolLoopRegion", serde_json::json!({}));
-                        }
-                        Some(active) if active > i => {
-                            self.client.ext.practice.active_loop_idx = Some(active - 1);
-                        }
-                        _ => {}
-                    }
-
-                    self.proto.save_practice_loops(&mut self.client);
-                }
-            }
             ConfirmAction::DeletePracticeLink(link_id) => {
                 self.remove_practice_project_link(&link_id);
             }
@@ -460,27 +386,45 @@ impl AppState {
             ConfirmAction::BrowsePracticeFile => {
                 self.proto.practice_cmd("browsePracticeToolFile", serde_json::json!({}));
             }
+            ConfirmAction::LoadPracticeFile(path) => {
+                self.load_practice_file(&path);
+            }
             ConfirmAction::DeleteFolder(id) => {
+                let folder = crate::ui::tones::find_folder_recursive(&self.client.ext.preset_folders, &id);
+                let name = folder.map(|f| f.name.clone()).unwrap_or_default();
                 self.proto.delete_preset_folder(&id);
+                self.client
+                    .set_toast(format!("{}: {name}", tr("library.folderDeleted")));
+
+                // The engine goes back to All itself.
+                if self.preset_chooser_folder == id {
+                    self.preset_chooser_folder.clear();
+                    self.preset_chooser_page = 0;
+                }
 
                 if self.tones_local_folder == id {
                     self.tones_local_folder.clear();
                 }
             }
+            ConfirmAction::Library(a) => a.run(self, ""),
             ConfirmAction::RemoveLibraryFolder(path) => {
+                let gone: Vec<String> = self
+                    .client
+                    .ext
+                    .folder_roots
+                    .iter()
+                    .filter(|r| r.path.eq_ignore_ascii_case(&path))
+                    .map(|r| r.id.clone())
+                    .collect();
                 self.client
                     .ext
                     .folder_roots
                     .retain(|r| !r.path.eq_ignore_ascii_case(&path));
                 self.client.ext.watch_folders.retain(|p| !p.eq_ignore_ascii_case(&path));
 
-                if self.tones_lib_source == format!("folder:{path}") {
-                    self.tones_lib_source = "all".to_string();
-                }
-
                 self.proto.persist_folder_roots(&mut self.client);
                 self.proto.reindex_local_folders();
-                self.client.ext.local_index.last_query_sig.clear();
+                crate::ui::library::folders::removed(self, &gone);
             }
             ConfirmAction::DeleteSavedFilter(name) => {
                 let mut filters = self.saved_library_filters();
@@ -490,19 +434,10 @@ impl AppState {
                     app_config::RESOURCES_SAVED_FILTERS,
                     saved_filters::to_setting(&filters),
                 );
+                crate::ui::library::saved_filter_removed(self, &name);
             }
             ConfirmAction::DeleteLibraryResource(rtype, id) => {
                 self.proto.delete_library_resource(&rtype, &id);
-                // Selection keys are `lib:<id>` for library rows (see the Models & IRs rows).
-                self.tones_lib_selected.remove(&format!("lib:{id}"));
-                self.tones_lib_selected.remove(&id);
-            }
-            ConfirmAction::DeleteLibraryResources(items) => {
-                for (rtype, id) in &items {
-                    self.proto.delete_library_resource(rtype, id);
-                }
-
-                self.tones_lib_selected.clear();
             }
             ConfirmAction::CleanupUnusedResources(items) => {
                 self.proto.cleanup_resource_library(&items);
@@ -512,23 +447,10 @@ impl AppState {
                 self.proto.delete_setlist(&id);
             }
             ConfirmAction::ClearSetlistPad(sl_id, slot_idx) => {
-                self.proto.set_setlist_slot(&sl_id, slot_idx, "");
+                self.clear_pad(&sl_id, slot_idx);
             }
             ConfirmAction::OverwriteSetlistPad(sl_id, slot_idx, preset_id, preset_name) => {
-                self.proto.set_setlist_slot(&sl_id, slot_idx, &preset_id);
-
-                if let Some(bank) = self.client.ext.setlists.banks.iter_mut().find(|b| b.id == sl_id) {
-                    if bank.slots.len() <= slot_idx {
-                        bank.slots.resize(slot_idx + 1, String::new());
-                    }
-
-                    bank.slots[slot_idx] = preset_id;
-                }
-
-                self.client.set_toast(tr_args(
-                    "common.onPad",
-                    &[("presetName", &preset_name), ("slotIdx", &(slot_idx + 1))],
-                ));
+                self.put_preset_on_pad(&sl_id, slot_idx, &preset_id, &preset_name);
             }
             ConfirmAction::ClearLooper => {
                 self.proto.looper_cmd("clear");
@@ -540,9 +462,11 @@ impl AppState {
             ConfirmAction::DeleteLooperProject(id) => {
                 self.proto.delete_looper_project(&id);
             }
-            ConfirmAction::DeleteCommunityItem(id) => {
-                self.proto.ts_delete_item(&self.client, &id);
+            ConfirmAction::DeleteCommunityItem(is_pack, id) => {
+                self.proto.ts_delete_item(&self.client, is_pack, &id);
             }
+            ConfirmAction::SharingYes => self.answer_sharing_yes(),
+            ConfirmAction::RejectShared(is_pack, id) => self.moderate_shared(is_pack, &id, false, ""),
             ConfirmAction::UninstallCommunityPack(id, title) => {
                 self.proto
                     .send("deleteInstalledPresetArchive", serde_json::json!({ "id": id }));
@@ -564,8 +488,9 @@ impl AppState {
                     .set_toast(tr_args("tones.uninstalling", &[("titleUn", &title)]));
             }
             ConfirmAction::DeleteBlend(id) => {
+                // The engine sends the library back, unless a preset still uses the blend.
                 self.proto.delete_blend_definition(&id);
-                self.client.ext.blends.retain(|b| b.id != id);
+                crate::ui::designers::blend_deleted(self, &id);
             }
             ConfirmAction::DeleteComposite(id) => {
                 self.proto.delete_composite_definition(&id);
@@ -578,6 +503,10 @@ impl AppState {
                 }
 
                 self.proto.send("deleteLayout", payload);
+
+                if self.layout_designer.doc["layoutId"].as_str() == Some(lid.as_str()) {
+                    self.layout_designer.open = false;
+                }
             }
             ConfirmAction::DeleteCustomEffect(id) => {
                 self.proto.delete_custom_effect_entry(&id);
@@ -586,7 +515,7 @@ impl AppState {
                 self.proto.delete_effect_preset(&et, &pid);
             }
             ConfirmAction::OverwriteEffectPreset(et, name, nid) => {
-                self.proto.save_effect_preset(&et, &name, &nid);
+                self.proto.save_effect_preset(&self.client, &et, &name, &nid);
                 self.client
                     .set_toast(format!("{}: {name}", tr("presets.effectPresetSaved")));
                 self.effect_preset_save_name = TextEdit::new("");
@@ -607,8 +536,7 @@ impl AppState {
                 }
 
                 for t in &tones {
-                    self.client.ext.missing_replies.remove(t);
-                    self.proto.fetch_tone3000_models(t);
+                    self.proto.fetch_tone3000_models(&self.client, t);
                 }
 
                 self.client.set_toast(tr("app.downloadingMissingModels"));
@@ -641,6 +569,7 @@ impl AppState {
             ConfirmAction::DiscardBlendEditor => {
                 self.blend_editor.open = false;
             }
+            ConfirmAction::SplitBlendVoicings => crate::ui::designers::split_blend_voicings(self),
             ConfirmAction::DiscardCompositeEditor => {
                 self.composite_editor.open = false;
             }
@@ -651,16 +580,9 @@ impl AppState {
             ConfirmAction::ResetLayoutDesigner => {
                 crate::ui::designers::reset_layout_designer_in_place(self);
             }
-            ConfirmAction::DiscardRiffEdit => {
-                if self.client.ext.riffs.capture.active || self.client.ext.riffs.capture.armed {
-                    self.proto
-                        .send("stopRiffCapture", serde_json::json!({ "canceled": true }));
-                }
-
-                self.proto.stop_demo_audio();
-                self.jam_riff_capture_open = false;
-                self.jam_riff_edit_id = None;
-            }
+            ConfirmAction::ExitCompositeEdit => self.exit_composite_edit(),
+            ConfirmAction::ImportPresetPack(path, _) => self.import_preset_pack(&path),
+            ConfirmAction::StartArchiveSession(path) => self.start_preset_archive_session(&path),
             ConfirmAction::Noop | ConfirmAction::RenamePresetFolder(_) => {}
         }
     }
@@ -672,8 +594,12 @@ impl AppState {
 
                 if !name.is_empty() {
                     self.proto.rename_preset_folder(&folder_id, name);
+                    self.client
+                        .set_toast(format!("{}: {name}", tr("library.folderRenamed")));
                 }
             }
+            ConfirmAction::RejectShared(is_pack, id) => self.moderate_shared(is_pack, &id, false, input.trim()),
+            ConfirmAction::Library(a) => a.run(self, input),
             other => self.execute_confirm_action(other),
         }
     }

@@ -1,79 +1,77 @@
 use super::*;
 
-impl ProtocolClient {
-    // ── Collections: Blends, Composites, Custom WASM, Layout Designer ────
-    pub fn save_blend_definition(&self, blend: &BlendDefinition) {
-        let mappings: Vec<Value> = blend
-            .model_mappings
-            .iter()
-            .map(|m| {
-                json!({
-                    "id": m.resource_id,
-                    "name": m.name,
-                    "parameterId": m.parameter_id,
-                    "parameterValue": m.parameter_value,
-                    "parameters": m.parameters,
-                    "levelTrimDb": m.level_trim_db,
-                })
-            })
-            .collect();
-        let models: Vec<String> = if !blend.models.is_empty() {
-            blend.models.clone()
-        } else {
-            blend
-                .model_mappings
-                .iter()
-                .map(|m| m.resource_id.clone())
-                .filter(|s| !s.is_empty())
-                .collect()
-        };
-        let mut parameters = blend.parameters.clone();
+fn exposed_param_json(p: &CompositeExposedParam) -> Value {
+    let mut o = json!({
+        "paramId": p.param_id,
+        "displayName": p.display_name,
+        "nodeId": p.node_id,
+        "nodeParamKey": p.node_param_key,
+        "unit": p.unit,
+        "curve": if p.curve.is_empty() { "linear" } else { p.curve.as_str() },
+    });
 
-        if parameters.is_empty() {
-            for m in &blend.model_mappings {
-                for k in m.parameters.keys() {
-                    if !parameters.contains(k) {
-                        parameters.push(k.clone());
-                    }
-                }
-
-                if !m.parameter_id.is_empty() && !parameters.contains(&m.parameter_id) {
-                    parameters.push(m.parameter_id.clone());
-                }
-            }
+    for (key, v) in [
+        ("minValue", p.min_value),
+        ("maxValue", p.max_value),
+        ("defaultValue", p.default_value),
+    ] {
+        if let Some(v) = v {
+            o[key] = json!(v);
         }
-
-        let blend_mode = if blend.mode.is_empty() {
-            "interpolate"
-        } else {
-            blend.mode.as_str()
-        };
-        let mut obj = json!({
-            "id": blend.id,
-            "name": blend.name,
-            "blendMode": blend_mode,
-            "mode": blend_mode,
-            "axis": blend.axis,
-            "parameters": parameters,
-            "models": models,
-            "modelMappings": mappings,
-        });
-
-        if !blend.category.is_empty() {
-            obj["category"] = json!(blend.category);
-        }
-
-        if !blend.tone_group_id.is_empty() {
-            obj["toneGroupId"] = json!(blend.tone_group_id);
-        }
-
-        if !blend.tone_group_title.is_empty() {
-            obj["toneGroupTitle"] = json!(blend.tone_group_title);
-        }
-
-        self.send("saveBlendDefinition", json!({ "blend": obj }));
     }
 
+    o
+}
+
+/// Written over the stored entry: one can also carry the parameter values its model stands for.
+fn exposed_resource_json(r: &CompositeExposedResource) -> Value {
+    let mut o = if r.raw.is_object() { r.raw.clone() } else { json!({}) };
+    o["resourceId"] = json!(r.resource_id);
+    o["displayName"] = json!(r.display_name);
+    o["nodeId"] = json!(r.node_id);
+    o["resourceType"] = json!(r.resource_type);
+    o["resourceIndex"] = json!(r.resource_index);
+    o["allowBrowseFile"] = json!(r.allow_browse_file);
+    o
+}
+
+pub(crate) fn composite_spec_json(comp: &CompositeDefinition) -> Value {
+    json!({
+        "name": comp.name,
+        "effectCategory": comp.category,
+        "description": comp.description,
+        "author": comp.author,
+        "tags": comp.tags,
+        "exposedParams": comp.exposed_params.iter().map(exposed_param_json).collect::<Vec<_>>(),
+        "exposedResources": comp.exposed_resources.iter().map(exposed_resource_json).collect::<Vec<_>>(),
+    })
+}
+
+/// The composite in a preset opened for editing, with the edits made since.
+pub fn composite_of_preset(preset: &Value) -> Option<CompositeDefinition> {
+    let spec = preset.get("composite").filter(|c| c.is_object())?;
+    let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+
+    let category = match text(spec, "effectCategory") {
+        c if c.is_empty() => text(preset, "category"),
+        c => c,
+    };
+
+    super::settings_sync::parse_composite_library(&[json!({
+        "id": text(preset, "id"),
+        "name": text(preset, "name"),
+        "category": if category.is_empty() { "channel" } else { category.as_str() },
+        "description": text(preset, "description"),
+        "author": text(preset, "author"),
+        "tags": preset.get("tags").cloned().unwrap_or_default(),
+        "exposedParams": spec.get("exposedParams").cloned().unwrap_or_default(),
+        "exposedResources": spec.get("exposedResources").cloned().unwrap_or_default(),
+    })])
+    .pop()
+}
+
+impl ProtocolClient {
+    // ── Collections: Blends, Composites, Custom WASM, Layout Designer ────
     pub fn delete_blend_definition(&self, blend_id: &str) {
         self.send("deleteBlendDefinition", json!({ "blendId": blend_id }));
     }
@@ -162,32 +160,6 @@ impl ProtocolClient {
         );
     }
 
-    pub fn ts_update_profile(&self, display_name: &str, bio: &str) {
-        self.tone_sharing_action(json!({
-            "action": "updateProfile",
-            "profile": {
-                "displayName": display_name,
-                "bio": bio,
-            },
-        }));
-    }
-
-    pub fn ts_save_pack(&self, pack_id: &str, title: &str, description: &str) {
-        self.ts_save_pack_with_status(pack_id, title, description, false);
-    }
-
-    pub fn ts_save_pack_with_status(&self, pack_id: &str, title: &str, description: &str, publish: bool) {
-        self.tone_sharing_action(json!({
-            "action": if publish { "publishPack" } else { "savePack" },
-            "packId": pack_id,
-            "pack": {
-                "title": title,
-                "description": description,
-                "status": if publish { "published" } else { "draft" },
-            },
-        }));
-    }
-
     pub fn delete_resource_group(&self, tone_id: &str, resource_ids: &[String]) {
         self.send(
             "deleteResourceGroup",
@@ -238,24 +210,9 @@ impl ProtocolClient {
         self.send("getCollectionUsage", json!({}));
     }
 
-    pub fn blend_tool_action(&self, payload: Value) {
-        self.send("blendToolAction", payload);
-    }
-
-    pub fn layout_preference_action(&self, payload: Value) {
-        self.send("layoutPreferenceAction", payload);
-    }
-
-    pub fn patch_effect_layout(&self, effect_type: &str, layout_id: &str, blend_id: Option<&str>, layout_patch: Value) {
-        let mut p = json!({ "effectType": effect_type, "layoutId": layout_id, "layout": layout_patch });
-
-        if let Some(b) = blend_id
-            && !b.is_empty()
-        {
-            p["blendId"] = json!(b);
-        }
-
-        self.send("patchEffectLayout", p);
+    /// Saves a blend as it is, with whatever fields it has.
+    pub fn save_blend_json(&self, blend: &Value) {
+        self.send("saveBlendDefinition", json!({ "blend": blend }));
     }
 
     // ── Thin-UI shared remote backend actions (ToneSharing / Tone3000 / Jam Backing) ──
@@ -271,6 +228,8 @@ impl ProtocolClient {
         self.send("jamBackingAction", payload);
     }
 
+    /// Saves the open chain as a composite. What is not sent, such as its author, stays as the
+    /// chain has it.
     #[allow(clippy::too_many_arguments)]
     pub fn save_active_as_composite(
         &self,
@@ -283,55 +242,14 @@ impl ProtocolClient {
         exposed_params: &[CompositeExposedParam],
         exposed_resources: &[CompositeExposedResource],
     ) {
-        let ep: Vec<Value> = exposed_params
-            .iter()
-            .map(|p| {
-                let mut o = json!({
-                    "paramId": p.param_id,
-                    "displayName": p.display_name,
-                    "nodeId": p.node_id,
-                    "nodeParamKey": p.node_param_key,
-                    "unit": p.unit,
-                    "curve": if p.curve.is_empty() { "linear" } else { p.curve.as_str() },
-                });
-
-                if let Some(v) = p.min_value {
-                    o["minValue"] = json!(v);
-                }
-
-                if let Some(v) = p.max_value {
-                    o["maxValue"] = json!(v);
-                }
-
-                if let Some(v) = p.default_value {
-                    o["defaultValue"] = json!(v);
-                }
-
-                o
-            })
-            .collect();
-        let er: Vec<Value> = exposed_resources
-            .iter()
-            .map(|r| {
-                json!({
-                    "resourceId": r.resource_id,
-                    "displayName": r.display_name,
-                    "nodeId": r.node_id,
-                    "resourceType": r.resource_type,
-                    "resourceIndex": r.resource_index,
-                    "allowBrowseFile": r.allow_browse_file,
-                })
-            })
-            .collect();
         let mut payload = json!({
             "saveAsNew": save_as_new,
             "name": name,
             "effectCategory": category,
-            "category": category,
             "description": description,
             "tags": tags,
-            "exposedParams": ep,
-            "exposedResources": er,
+            "exposedParams": exposed_params.iter().map(exposed_param_json).collect::<Vec<_>>(),
+            "exposedResources": exposed_resources.iter().map(exposed_resource_json).collect::<Vec<_>>(),
         });
 
         if !id.is_empty() && !save_as_new {
@@ -341,67 +259,21 @@ impl ProtocolClient {
         self.send("saveActiveAsComposite", payload);
     }
 
-    pub fn update_active_composite_spec(
-        &self,
-        name: &str,
-        category: &str,
-        description: &str,
-        tags: &[String],
-        exposed_params: &[CompositeExposedParam],
-        exposed_resources: &[CompositeExposedResource],
-    ) {
-        let ep: Vec<Value> = exposed_params
-            .iter()
-            .map(|p| {
-                let mut o = json!({
-                    "paramId": p.param_id,
-                    "displayName": p.display_name,
-                    "nodeId": p.node_id,
-                    "nodeParamKey": p.node_param_key,
-                    "unit": p.unit,
-                    "curve": if p.curve.is_empty() { "linear" } else { p.curve.as_str() },
-                });
+    /// The same with everything the composite editor shows.
+    pub fn save_composite(&self, save_as_new: bool, comp: &CompositeDefinition) {
+        let mut payload = composite_spec_json(comp);
+        payload["saveAsNew"] = json!(save_as_new);
 
-                if let Some(v) = p.min_value {
-                    o["minValue"] = json!(v);
-                }
+        if !comp.id.is_empty() && !save_as_new {
+            payload["id"] = json!(comp.id);
+        }
 
-                if let Some(v) = p.max_value {
-                    o["maxValue"] = json!(v);
-                }
+        self.send("saveActiveAsComposite", payload);
+    }
 
-                if let Some(v) = p.default_value {
-                    o["defaultValue"] = json!(v);
-                }
-
-                o
-            })
-            .collect();
-        let er: Vec<Value> = exposed_resources
-            .iter()
-            .map(|r| {
-                json!({
-                    "resourceId": r.resource_id,
-                    "displayName": r.display_name,
-                    "nodeId": r.node_id,
-                    "resourceType": r.resource_type,
-                    "resourceIndex": r.resource_index,
-                    "allowBrowseFile": r.allow_browse_file,
-                })
-            })
-            .collect();
-        self.send(
-            "updateActiveCompositeSpec",
-            json!({
-                "name": name,
-                "effectCategory": category,
-                "category": category,
-                "description": description,
-                "tags": tags,
-                "exposedParams": ep,
-                "exposedResources": er,
-            }),
-        );
+    /// Gives the engine the open composite's properties as they are being edited.
+    pub fn update_active_composite_spec(&self, comp: &CompositeDefinition) {
+        self.send("updateActiveCompositeSpec", composite_spec_json(comp));
     }
 
     pub fn cancel_composite_edit(&self) {
@@ -449,13 +321,6 @@ impl ProtocolClient {
         self.send("saveEffectLayout", p);
     }
 
-    pub fn delete_effect_layout(&self, effect_type: &str, layout_id: &str) {
-        self.send(
-            "deleteLayout",
-            json!({ "effectType": effect_type, "layoutId": layout_id }),
-        );
-    }
-
     pub fn export_effect_layout(&self, file_name: &str, layout_json: Value) {
         self.send(
             "exportEffectLayout",
@@ -467,10 +332,10 @@ impl ProtocolClient {
         self.send("importEffectLayout", json!({ "layoutId": layout_id }));
     }
 
-    pub fn browse_layout_image(&self, layout_id: &str, purpose: &str) {
+    pub fn browse_layout_image(&self, layout_id: &str, purpose: &str, picker_id: &str) {
         self.send(
             "browseLayoutImage",
-            json!({ "layoutId": layout_id, "purpose": purpose }),
+            json!({ "layoutId": layout_id, "purpose": purpose, "pickerId": picker_id }),
         );
     }
 

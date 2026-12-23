@@ -33,15 +33,22 @@ pub(super) fn parse_unique_strings(arr: &[Value], max_len: Option<usize>) -> Vec
 
 pub(super) fn apply_ui_settings_obj(obj: &serde_json::Map<String, Value>, state: &mut ClientState) -> bool {
     let mut changed = false;
-    let z = obj
-        .get("native")
-        .and_then(|n| n.get("zoom"))
-        .or_else(|| obj.get("zoom"))
-        .and_then(|x| x.as_f64());
 
-    if let Some(zoom) = z {
+    if let Some(value) = obj.get("zoom")
+        && let Some(zoom) = value.as_f64()
+        && state.ext.ui_settings_sent.accepts("zoom", value)
+    {
         state.zoom = (zoom as f32).clamp(crate::ui_shared::ZOOM_MIN, crate::ui_shared::ZOOM_MAX);
         changed = true;
+    }
+
+    for key in crate::model_ext::UiSettings::KEYS {
+        if let Some(value) = obj.get(key)
+            && state.ext.ui_settings_sent.accepts(key, value)
+        {
+            state.ext.ui_settings.set(key, value);
+            changed = true;
+        }
     }
 
     if let Some(favs) = obj.get("fxFavorites").and_then(|v| v.as_array()) {
@@ -143,28 +150,40 @@ pub(super) fn apply_metronome_obj(metro: &serde_json::Map<String, Value>, state:
         }
     }
 
-    // Engine sends beatPattern as a STRING ("HLLL", "HMLL", ...); also accept legacy array.
+    // The engine sends beatPattern as a string ("HLLL", "HMLL", ...).
     if let Some(s) = metro.get("beatPattern").and_then(|v| v.as_str()) {
-        let pat: Vec<String> = s
-            .chars()
-            .map(|c| match c.to_ascii_uppercase() {
-                'H' | 'A' => "accent".to_string(),
-                'M' => "medium".to_string(),
-                'S' | '.' | '-' => "silent".to_string(),
-                _ => "normal".to_string(),
-            })
-            .collect();
-
-        if !pat.is_empty() {
-            mt.beat_pattern = pat;
-        }
-    } else if let Some(arr) = metro.get("beatPattern").and_then(|v| v.as_array()) {
-        let pat: Vec<String> = arr.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+        let pat = beat_pattern_levels(s);
 
         if !pat.is_empty() {
             mt.beat_pattern = pat;
         }
     }
+}
+
+/// The engine's beat pattern letters ("HLML") as the UI's level names.
+pub fn beat_pattern_levels(pattern: &str) -> Vec<String> {
+    pattern
+        .chars()
+        .map(|c| match c.to_ascii_uppercase() {
+            'H' | 'A' => "accent".to_string(),
+            'M' => "medium".to_string(),
+            'S' | '.' | '-' => "silent".to_string(),
+            _ => "normal".to_string(),
+        })
+        .collect()
+}
+
+/// The UI's beat levels as the engine's letters.
+pub fn beat_pattern_wire(levels: &[String]) -> String {
+    levels
+        .iter()
+        .map(|level| match level.as_str() {
+            "accent" => 'H',
+            "medium" => 'M',
+            "silent" => 'S',
+            _ => 'L',
+        })
+        .collect()
 }
 
 pub(super) fn apply_riff_library_obj(lib: &serde_json::Map<String, Value>, out: &mut RiffLibraryState) {
@@ -208,6 +227,17 @@ pub(super) fn apply_riff_library_obj(lib: &serde_json::Map<String, Value>, out: 
                                         .and_then(|x| x.as_array())
                                         .map(|a| a.iter().filter_map(|f| f.as_f64().map(|v| v as f32)).collect())
                                         .unwrap_or_default(),
+                                    bars: tv.get("bars").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
+                                    full_duration_sec: tv
+                                        .get("fullDurationSec")
+                                        .and_then(|x| x.as_f64())
+                                        .unwrap_or(0.0),
+                                    click_enabled: tv.get("metronomeClickEnabled").and_then(|x| x.as_bool()),
+                                    beat_pattern: tv
+                                        .get("beatPattern")
+                                        .and_then(|x| x.as_str())
+                                        .unwrap_or("")
+                                        .to_string(),
                                 })
                             })
                             .collect()
@@ -295,6 +325,14 @@ pub(super) fn apply_riff_library_obj(lib: &serde_json::Map<String, Value>, out: 
 pub(super) fn apply_automation_obj(obj: &serde_json::Map<String, Value>, out: &mut AutomationState) {
     if let Some(kl) = obj.get("keyLearnSlotId").and_then(|v| v.as_str()) {
         out.key_learn_slot_id = kl.to_string();
+    }
+
+    if let Some(n) = obj.get("maxCustomSlots").and_then(|v| v.as_u64()) {
+        out.max_custom_slots = n as usize;
+    }
+
+    if let Some(n) = obj.get("maxPresetSlots").and_then(|v| v.as_u64()) {
+        out.max_preset_slots = n as usize;
     }
 
     if let Some(reg) = obj.get("registry").and_then(|v| v.as_array()) {
@@ -386,17 +424,13 @@ pub(super) fn apply_automation_obj(obj: &serde_json::Map<String, Value>, out: &m
                                 let disp = if raw == " " { "Space" } else { raw };
                                 let mode = k.get("mode").and_then(|x| x.as_i64()).unwrap_or(0);
 
-                                let tag = match mode {
-                                    1 => tr_args("app.trig", &[("disp", &disp)]),
-                                    2 => tr_args("app.tog", &[("disp", &disp)]),
-                                    3 => {
-                                        let v = k.get("targetValue").and_then(|x| x.as_f64()).unwrap_or(0.0);
-                                        format!("{disp}={v:.2}")
-                                    }
-                                    _ => disp.to_string(),
-                                };
-
-                                Some(tag)
+                                // KeyboardMap::Mode: 0 fires the slot, 1 sets a value.
+                                Some(if mode == 0 {
+                                    format!("{disp}(trig)")
+                                } else {
+                                    let v = k.get("value").and_then(|x| x.as_f64()).unwrap_or(0.0);
+                                    format!("{disp}(={v:.2})")
+                                })
                             })
                             .collect::<Vec<_>>()
                             .join(", ")
@@ -422,6 +456,7 @@ pub(super) fn apply_automation_obj(obj: &serde_json::Map<String, Value>, out: &m
                     midi_channel: midi_ch,
                     midi_controller: midi_cc,
                     midi_mode,
+                    midi_map: sv.get("midiMap").cloned().unwrap_or_default(),
                     key_desc,
                     key_map_keys,
                     value: sv.get("value").and_then(|x| x.as_f64()).unwrap_or(0.0),

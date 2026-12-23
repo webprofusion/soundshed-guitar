@@ -57,6 +57,7 @@ pub(super) fn parse_graph(v: &Value) -> SignalGraph {
             let raw_type = obj.get("type").and_then(|x| x.as_str()).unwrap_or("");
             let node_type = canonical_effect_type(raw_type).to_string();
             let title = obj.get("title").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let category = obj.get("category").and_then(|x| x.as_str()).unwrap_or("").to_string();
             let label = obj.get("label").and_then(|x| x.as_str()).unwrap_or("").to_string();
             let enabled = obj
                 .get("enabled")
@@ -102,6 +103,7 @@ pub(super) fn parse_graph(v: &Value) -> SignalGraph {
             g.nodes.push(GraphNode {
                 id,
                 node_type,
+                category,
                 title,
                 label,
                 enabled,
@@ -352,6 +354,36 @@ pub(super) fn apply_effect_presets_to_catalog(state: &mut ClientState, m: &Value
                     }
                 }
             }
+        }
+    }
+}
+
+impl ClientState {
+    /// The input or output node described as an effect, with the presets saved for it. Neither is in
+    /// the engine's catalogue.
+    pub fn boundary_effect_info(&self, node_type: &str) -> EffectTypeInfo {
+        let saved = self
+            .cached_effect_presets
+            .as_ref()
+            .and_then(|m| m.get("byEffectType"))
+            .and_then(|by_type| by_type.get(node_type))
+            .and_then(Value::as_array);
+        EffectTypeInfo {
+            effect_type: node_type.to_string(),
+            name: tr(if node_type == "output" {
+                "common.output"
+            } else {
+                "common.input"
+            })
+            .to_string(),
+            category: "utility".to_string(),
+            parameters: vec![boundary_gain_param()],
+            presets: saved
+                .into_iter()
+                .flatten()
+                .filter_map(|entry| parse_effect_preset(entry, "custom"))
+                .collect(),
+            ..Default::default()
         }
     }
 }

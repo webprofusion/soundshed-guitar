@@ -159,21 +159,15 @@ impl ProtocolClient {
                         if let Some(a) = entry.as_array()
                             && a.len() >= 3
                         {
-                            let scope = a[0].as_str().unwrap_or("");
-                            let preset_id = a[1].as_str().unwrap_or("");
-                            let node_id = a[2].as_str().unwrap_or("");
-                            let owner = if scope == "pre" || scope == "post" {
-                                scope
-                            } else {
-                                preset_id
+                            let part = |i: usize| a.get(i).and_then(|v| v.as_str()).unwrap_or("").to_string();
+                            let node = crate::model_ext::RosterNode {
+                                scope: part(0),
+                                preset_id: part(1),
+                                node_id: part(2),
+                                node_type: part(3),
                             };
-                            state.ext.dsp_perf.sld_roster.push((
-                                scope.to_string(),
-                                preset_id.to_string(),
-                                node_id.to_string(),
-                            ));
-                            self.roster_keys
-                                .push((format!("{owner}::{node_id}"), node_id.to_string()));
+                            self.roster_keys.push((node.key(), node.node_id.clone()));
+                            state.ext.dsp_perf.sld_roster.push(node);
                         }
                     }
                 }
@@ -386,6 +380,13 @@ impl ProtocolClient {
                 false
             }
             "presetData" => {
+                if m["requestId"]
+                    .as_str()
+                    .is_some_and(|id| id.starts_with(protocol_ext::SHARING_REQUEST))
+                {
+                    return protocol_ext::apply_extended_message(msg_type, m, state);
+                }
+
                 if let Some(pv) = m.get("preset").filter(|v| v.is_object()) {
                     state.ext.inspected_preset = Some(parse_preset(pv));
                     return true;
@@ -435,20 +436,9 @@ impl ProtocolClient {
 
                 changed
             }
-            "toneSharingPresetArchives" => {
-                let changed = protocol_ext::apply_extended_message(msg_type, m, state);
-
-                if state.ext.community_publish.step == "uploading" && !state.ext.community_publish.public_b64.is_empty()
-                {
-                    self.start_tone_sharing_publish_uploads(state);
-                }
-
-                changed
-            }
             "runeHttpResponse" => {
                 let req_id = m.get("requestId").and_then(|v| v.as_str()).unwrap_or("");
-                let is_tone_sharing = !req_id.starts_with("ts-pub:put-")
-                    && (req_id.starts_with("ts-") || req_id.starts_with("community-"));
+                let is_tone_sharing = req_id.starts_with("ts-") || req_id.starts_with("community:");
 
                 if is_tone_sharing
                     && let Some(new_sid) = m.get("sessionId").and_then(|v| v.as_str()).filter(|s| !s.is_empty())
@@ -466,6 +456,15 @@ impl ProtocolClient {
                 }
 
                 changed
+            }
+            "uiBackgroundImageSelected" => {
+                if let Some(url) = m.get("url").and_then(|v| v.as_str())
+                    && protocol_ext::is_valid_ui_background_url(url)
+                {
+                    self.set_app_setting(state, app_config::UI_VISUALIZER_BACKGROUND_IMAGE, json!(url));
+                }
+
+                protocol_ext::apply_extended_message(msg_type, m, state)
             }
             // Another instance (or the other product) changed something shared. The notice names
             // the domains; fetch each again, as Nano Q's UiClient does (UiClientPresetHandlers.cpp).

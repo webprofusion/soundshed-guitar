@@ -4,8 +4,10 @@ mod cmd_collections;
 mod cmd_remote;
 mod cmd_tone_sharing;
 mod cmd_tools;
+mod community_feed;
 mod http;
 mod http_t3k;
+mod index_rows;
 mod msg_collections;
 mod msg_jam_tools;
 mod msg_remote;
@@ -16,17 +18,29 @@ mod msg_tools;
 mod parsers;
 mod parsers_remote;
 mod settings_sync;
+mod t3k_api;
+mod t3k_models;
+pub(crate) mod t3k_rows;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod ui_settings_tests;
+pub(crate) mod wav_clip;
 
-use archive::*;
 pub use archive::{read_namz_archive, write_namz_archive};
+pub use cmd_collections::composite_of_preset;
+#[cfg(test)]
+pub(crate) use cmd_collections::composite_spec_json;
+pub use community_feed::SHARING_REQUEST;
 use http::handle_http_response;
-pub use parsers::fx_item_key;
+pub(crate) use index_rows::{architecture_badge, meta_pairs, parse_uses};
 use parsers::*;
+pub use parsers::{beat_pattern_levels, beat_pattern_wire, fx_item_key};
 use parsers_remote::*;
+pub(crate) use settings_sync::url_encode;
 use settings_sync::*;
 pub use settings_sync::{decode_html_entities, is_valid_ui_background_url};
+use wav_clip::trim_wav_snippet;
 
 use crate::app_config;
 use crate::i18n::{tr, tr_args, tr_text};
@@ -34,9 +48,9 @@ use crate::model::*;
 use crate::model_ext::*;
 use crate::protocol::{JsonExt, ProtocolClient};
 use serde_json::{Value, json};
+pub(crate) use t3k_api::tone3000_api;
 
 pub const TONE_SHARING_API: &str = app_config::LINK_SOUNDSHED_API;
-pub const TONE3000_API: &str = app_config::LINK_SOUNDSHED_TONE3000_PROXY;
 pub const TONE3000_OFFICIAL_API: &str = app_config::LINK_TONE3000_API;
 pub const SCALE_GUIDE_PREVIEW_ID: &str = "scale-guide";
 
@@ -65,7 +79,7 @@ pub fn encode_base64(bytes: &[u8]) -> String {
     out
 }
 
-fn decode_base64_bytes(s: &str) -> Vec<u8> {
+pub(crate) fn decode_base64_bytes(s: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity((s.len() * 3) / 4);
     let mut buf: u32 = 0;
     let mut bits: u8 = 0;
@@ -239,51 +253,22 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
             let mut parsed_roots = Vec::new();
             let mut paths = Vec::new();
 
-            for (idx, x) in roots.iter().enumerate() {
-                if let Some(p) = x.as_str() {
-                    if !p.is_empty() {
-                        let lbl = std::path::Path::new(p)
-                            .file_name()
-                            .and_then(|n| n.to_str())
-                            .unwrap_or(p)
-                            .to_string();
-                        parsed_roots.push(FolderRoot {
-                            id: format!("root-{idx}"),
-                            label: lbl,
-                            path: p.to_string(),
-                            exists: state.ext.folder_checks.check(p),
-                        });
-                        paths.push(p.to_string());
-                    }
-                } else if let Some(p) = x.get("path").and_then(|v| v.as_str())
-                    && !p.is_empty()
-                {
-                    let id = x
-                        .get("id")
-                        .and_then(|v| v.as_str())
-                        .filter(|s| !s.is_empty())
-                        .map(String::from)
-                        .unwrap_or_else(|| format!("root-{idx}"));
-                    let lbl = x
-                        .get("label")
-                        .and_then(|v| v.as_str())
-                        .filter(|s| !s.is_empty())
-                        .map(String::from)
-                        .unwrap_or_else(|| {
-                            std::path::Path::new(p)
-                                .file_name()
-                                .and_then(|n| n.to_str())
-                                .unwrap_or(p)
-                                .to_string()
-                        });
-                    parsed_roots.push(FolderRoot {
-                        id,
-                        label: lbl,
-                        path: p.to_string(),
-                        exists: state.ext.folder_checks.check(p),
-                    });
-                    paths.push(p.to_string());
+            for x in roots {
+                let text = |key: &str| x.get(key).and_then(|v| v.as_str()).unwrap_or("");
+                let (id, p) = (text("id"), text("path"));
+
+                if id.is_empty() || p.is_empty() {
+                    continue;
                 }
+
+                let label = if text("label").is_empty() { p } else { text("label") };
+                parsed_roots.push(FolderRoot {
+                    id: id.to_string(),
+                    label: label.to_string(),
+                    path: p.to_string(),
+                    exists: state.ext.folder_checks.check(p),
+                });
+                paths.push(p.to_string());
             }
 
             state.ext.folder_roots = parsed_roots;
@@ -345,6 +330,7 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
 
     if let Some(blends) = m.get("blendLibrary").and_then(|v| v.as_array()) {
         state.ext.blends = parse_blend_library(blends, &state.resources);
+        state.ext.blend_docs = blends.clone();
     }
 
     if let Some(comps) = m.get("compositeLibrary").and_then(|v| v.as_array()) {
@@ -366,6 +352,11 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
     if let Some(mixer) = m.get("mixer").and_then(|v| v.as_object()) {
         if let Some(g) = mixer.get("mixGainDb").and_then(|v| v.as_f64()) {
             state.ext.mixer.mix_gain_db = g;
+        }
+
+        // What this instance runs, whatever the app setting for new ones says.
+        if let Some(unity) = mixer.get("monoOutputUnity").and_then(|v| v.as_bool()) {
+            state.ext.mixer.mono_output_unity = Some(unity);
         }
 
         // Engine sends `mixer.presets` (not `mixer.slots`), with `"mute"` and `"input1"`/`"input2"`/`"all"`.
@@ -422,6 +413,10 @@ fn next_request_seq() -> u64 {
 pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState) -> bool {
     // An export or import whose file dialog was closed is not a failure to report.
     if msg_type.ends_with("Failed") && m.get("canceled").and_then(|v| v.as_bool()).unwrap_or(false) {
+        return true;
+    }
+
+    if community_feed::take_sharing_reply(m, state) {
         return true;
     }
 

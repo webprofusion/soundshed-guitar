@@ -13,15 +13,6 @@ impl AppState {
             self.proto.start_deferred();
         }
 
-        if drain.state_changed {
-            let saved = self.client.ext.app_settings.get(app_config::RESOURCES_SAVED_FILTERS);
-
-            if let Some(upgraded) = saved_filters::upgraded(saved) {
-                self.proto
-                    .set_app_setting(&mut self.client, app_config::RESOURCES_SAVED_FILTERS, upgraded);
-            }
-        }
-
         if self.update_preset_rows_ahead(Instant::now()) {
             should_repaint = true;
         }
@@ -37,15 +28,7 @@ impl AppState {
         }
 
         if let Some(picked_path) = self.client.ext.t3k_audio_picked_path.take() {
-            self.t3k_audio_file_path = TextEdit::new(&picked_path);
-            self.client.ext.t3k_audio_error.clear();
-            self.client.ext.t3k_audio_seed_model = None;
-
-            if let Some(dur) = probe_wav_duration_secs(&picked_path) {
-                self.t3k_audio_start_sec = 0.0;
-                self.t3k_audio_end_sec = dur.clamp(2.0, 15.0);
-            }
-
+            crate::ui::tones_t3k::audio_search::load_file(self, &picked_path);
             should_repaint = true;
         }
 
@@ -74,51 +57,25 @@ impl AppState {
         }
 
         if let Some(arrived_tid) = self.client.ext.t3k_models_arrived_for.take()
-            && let Some(sel) = &self.client.ext.t3k_selected_tone
+            && let Some(sel) = self.client.ext.t3k_selected_tone.clone()
             && sel.id == arrived_tid
         {
-            for m in &sel.models {
-                if !m.download_url.is_empty() {
-                    self.tones_t3k_selected_models.insert(m.id.clone());
-                }
-            }
+            crate::ui::tones_t3k::tick_missing(self, &sel);
 
             should_repaint = true;
         }
 
-        if self.client.ext.community_pack_saved_close {
-            self.client.ext.community_pack_saved_close = false;
-            self.ts_pack_modal_open = false;
-            self.proto.ts_fetch_my_packs(&self.client);
-
-            if matches!(
-                self.tones_community_section,
-                CommunitySection::Packs | CommunitySection::MyContent
-            ) {
-                let sec = self.tones_community_section.wire_key();
-                let q = self.tones_community_search.text.clone();
-                self.proto.fetch_community(&mut self.client, sec, &q);
-            }
-
-            should_repaint = true;
-        }
-
-        if self.client.ext.community_profile_saved_close {
-            self.client.ext.community_profile_saved_close = false;
-            self.ts_profile_modal_open = false;
-            should_repaint = true;
-        }
+        should_repaint |= self.poll_sharing();
 
         if self.client.ext.community_auth_just_verified {
             self.client.ext.community_auth_just_verified = false;
-            self.proto
-                .tone_sharing_action(serde_json::json!({ "action": "getConsent" }));
             self.proto.ts_fetch_my_packs(&self.client);
-
-            if self.tones_community_section == CommunitySection::MyContent {
-                let q = self.tones_community_search.text.clone();
-                self.proto.fetch_community(&mut self.client, "mine", &q);
-            }
+            self.ts_auth_modal_open = false;
+            self.ts_auth_code = crate::text_field::TextEdit::new("");
+            self.client.ext.community_auth_step = "email".to_string();
+            let section = self.tones_community_section.wire_key();
+            let query = self.tones_community_search.text.clone();
+            self.proto.fetch_community(&mut self.client, section, &query);
 
             should_repaint = true;
         }
@@ -211,7 +168,6 @@ impl AppState {
                     pbi.category
                 },
                 mode: "interpolate".to_string(),
-                axis: "params".to_string(),
                 factory: false,
                 parameters: vec!["gain".to_string()],
                 models: pbi.imported_model_ids,
@@ -225,26 +181,11 @@ impl AppState {
             should_repaint = true;
         }
 
+        self.follow_stored_folder();
+        self.adopt_created_preset();
+
         if !self.layout_prefs_hydrated && !self.client.ext.app_settings.is_empty() {
             self.layout_prefs_hydrated = true;
-            self.controls_collapsed = self.client.ext.setting_bool(
-                app_config::UI_CONTROLS_COLLAPSED,
-                app_config::UI_CONTROLS_COLLAPSED_DEFAULT,
-            );
-            self.chain_collapsed = self
-                .client
-                .ext
-                .setting_bool(app_config::UI_CHAIN_COLLAPSED, app_config::UI_CHAIN_COLLAPSED_DEFAULT);
-
-            if let Some(h) = self
-                .client
-                .ext
-                .app_settings
-                .get(app_config::UI_SIGNAL_PATH_HEIGHT)
-                .and_then(|v| v.as_f64())
-            {
-                self.chain_area_height = (h as f32).clamp(110.0, 420.0);
-            }
 
             if let Some(pui) = self
                 .client
@@ -265,43 +206,13 @@ impl AppState {
                 }
             }
 
-            if let Some(sc) = self
-                .client
-                .ext
-                .app_settings
-                .get(app_config::JAM_SEARCH_CACHE)
-                .and_then(|v| v.as_object())
-            {
-                if let Some(q) = sc.get("query").and_then(|v| v.as_str())
-                    && self.jam_backing_search.text.is_empty()
-                    && !q.is_empty()
-                {
-                    self.jam_backing_search = TextEdit::new(q);
+            if let Some(cache) = crate::backing_search::read(&self.client.ext.app_settings) {
+                if self.jam_backing_search.text.is_empty() {
+                    self.jam_backing_search = TextEdit::new(&cache.query);
                 }
 
-                if self.client.ext.backing_tracks.is_empty()
-                    && let Some(arr) = sc.get("items").and_then(|v| v.as_array())
-                {
-                    self.client.ext.backing_tracks = arr
-                        .iter()
-                        .filter_map(|it| {
-                            let vid = it.get("videoId").and_then(|v| v.as_str())?.to_string();
-                            Some(crate::model_ext::BackingTrackVideo {
-                                video_id: vid,
-                                title: it
-                                    .get("title")
-                                    .and_then(|v| v.as_str())
-                                    .unwrap_or(tr("common.backingTrack"))
-                                    .to_string(),
-                                channel: it.get("channel").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                                thumbnail_url: it
-                                    .get("thumbnailUrl")
-                                    .and_then(|v| v.as_str())
-                                    .unwrap_or("")
-                                    .to_string(),
-                            })
-                        })
-                        .collect();
+                if self.client.ext.backing_tracks.is_empty() {
+                    self.client.ext.backing_tracks = cache.results;
                 }
             }
 
@@ -317,6 +228,7 @@ impl AppState {
             && let Some(res) = self.client.ext.layout_save_status.take()
         {
             self.layout_designer.saving = false;
+            self.layout_designer.save_sent = None;
 
             match res {
                 Ok(_) => {
@@ -377,7 +289,7 @@ impl AppState {
 
         self.autoload_community_feed();
         self.autoload_tone3000_discover();
-        self.autoload_backing_tracks();
+        should_repaint |= self.poll_jam();
         self.sync_youtube_player();
         self.sync_practice_tab_view();
         self.maybe_check_for_updates();
@@ -415,24 +327,19 @@ impl AppState {
                     .ext
                     .setting_str(crate::practice_projects::LAST_PROJECT_KEY, "");
 
-                if !last_id.is_empty() && crate::practice_projects::list(self).iter().any(|p| p.id == last_id) {
+                if self.can_recall_practice_project(&last_id) {
                     self.recall_practice_project(&last_id);
                     should_repaint = true;
                 }
             }
         }
 
-        // Auto-select all downloadable models once when a TONE3000 tone's models arrive (matching WebView initialTone3000ModelSelection)
-        if let Some(tone) = &self.client.ext.t3k_selected_tone {
+        // Ticks what is not in the library yet, once, when a TONE3000 tone's models arrive.
+        if let Some(tone) = self.client.ext.t3k_selected_tone.clone() {
             if !tone.models.is_empty() && self.t3k_autoselected_tone_id != tone.id {
                 self.t3k_autoselected_tone_id = tone.id.clone();
 
-                for m in &tone.models {
-                    if !m.download_url.is_empty() {
-                        self.tones_t3k_selected_models.insert(m.id.clone());
-                    }
-                }
-
+                crate::ui::tones_t3k::tick_missing(self, &tone);
                 should_repaint = true;
             }
         } else if !self.t3k_autoselected_tone_id.is_empty() {
@@ -460,6 +367,11 @@ impl AppState {
             && self.tuner_modal_open != open
         {
             self.tuner_modal_open = open;
+            should_repaint = true;
+        }
+
+        if self.client.ext.picked_layout_image.is_some() {
+            crate::ui::designers::take_browsed_layout_image(self);
             should_repaint = true;
         }
 
@@ -521,11 +433,9 @@ impl AppState {
 
         // OS file drag-and-drop (`runeFilesDropped`)
         if !self.client.pending_dropped_files.is_empty() {
-            let files: Vec<String> = std::mem::take(&mut self.client.pending_dropped_files);
-
-            for fp in files {
-                self.handle_dropped_file(&fp);
-            }
+            let files = std::mem::take(&mut self.client.pending_dropped_files);
+            let files: Vec<PathBuf> = files.into_iter().map(PathBuf::from).collect();
+            self.handle_dropped_files(&files);
 
             should_repaint = true;
         }

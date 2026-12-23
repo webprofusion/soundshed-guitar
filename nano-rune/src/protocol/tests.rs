@@ -227,34 +227,32 @@ mod library_resource_tests {
     }
 
     #[test]
-    fn step_preset_follows_alphabetical_chooser_order() {
-        let mut client = ClientState {
-            preset_list: vec![
-                PresetSummary {
-                    id: "u1".to_string(),
-                    name: "Zebra Lead".to_string(),
-                    source: "user".to_string(),
-                    ..Default::default()
-                },
-                PresetSummary {
-                    id: "f1".to_string(),
-                    name: "Black Album".to_string(),
-                    source: "factory".to_string(),
-                    ..Default::default()
-                },
-                PresetSummary {
-                    id: "f2".to_string(),
-                    name: "Big Metal".to_string(),
-                    source: "factory".to_string(),
-                    ..Default::default()
-                },
-            ],
-            active_preset_id: "f2".to_string(), // Big Metal
-            ..Default::default()
-        };
-        assert_eq!(ProtocolClient::next_preset_id(&client, 1).as_deref(), Some("f1")); // Black Album
-        assert_eq!(ProtocolClient::next_preset_id(&client, -1).as_deref(), Some("u1")); // wraps to Zebra Lead
-        client.active_preset_id = "f1".to_string(); // Black Album
-        assert_eq!(ProtocolClient::next_preset_id(&client, 1).as_deref(), Some("u1")); // Zebra Lead
+    fn a_chosen_background_picture_is_kept_as_a_setting() {
+        let mut proto = ProtocolClient::new(None);
+        let mut client = ClientState::default();
+        let url = "ui-backgrounds/0123456789abcdef.png";
+        let chosen = |url: &str| json!({ "type": "uiBackgroundImageSelected", "url": url });
+        proto.apply_message(&chosen("elsewhere.png"), &mut client);
+        assert!(client.ext.app_settings.is_empty() && client.ext.visualizer_bg_image.is_empty());
+        proto.apply_message(&chosen(url), &mut client);
+        assert_eq!(client.ext.app_settings["ui.visualizerBackground.image"], url);
+        assert_eq!(client.ext.visualizer_bg_image, url);
+        proto.clear_ui_background_image(&mut client);
+        assert!(client.ext.app_settings.is_empty() && client.ext.visualizer_bg_image.is_empty());
+    }
+
+    #[test]
+    fn an_input_profile_shows_the_peak_it_was_made_from() {
+        let mut client = ClientState::default();
+        ProtocolClient::new(None).apply_message(
+            &json!({
+                "type": "inputLevelling",
+                "activeId": "p1",
+                "profiles": [{ "id": "p1", "name": "Strat", "capturedPeakDbfs": -18.5, "gainDb": 6.5 }],
+            }),
+            &mut client,
+        );
+        let profile = &client.ext.input_levelling.profiles[0];
+        assert_eq!((profile.peak_dbfs, profile.trim_db), (Some(-18.5), 6.5));
     }
 }

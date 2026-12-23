@@ -160,7 +160,6 @@ pub(super) fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, st
                     .to_string();
                 let chords: Vec<String> = entry
                     .get("chords")
-                    .or_else(|| entry.get("bars"))
                     .and_then(|x| x.as_array())
                     .map(|a| {
                         a.iter()
@@ -178,18 +177,14 @@ pub(super) fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, st
             .collect();
     }
 
-    if let Some(fade) = settings
-        .get(app_config::UI_VISUALIZER_BACKGROUND_FADE)
-        .and_then(|v| v.as_f64())
-    {
-        // Stored as a whole percent 0-90, as the WebView and Nano Q keep it (visualizerBackground.ts).
-        // Older Rune builds stored a fraction; one that is not whole still reads as that.
-        let pct = if fade > 0.9 || fade.fract() == 0.0 {
-            fade
-        } else {
-            fade * 100.0
-        };
-        state.ext.visualizer_bg_fade = (pct.round().clamp(0.0, 90.0)) / 100.0;
+    // A whole percent, as visualizerBackground.ts keeps it; null puts the default back.
+    if let Some(fade) = settings.get(app_config::UI_VISUALIZER_BACKGROUND_FADE) {
+        let pct = fade
+            .as_f64()
+            .unwrap_or(app_config::UI_VISUALIZER_BACKGROUND_FADE_DEFAULT as f64)
+            .round()
+            .clamp(0.0, app_config::UI_VISUALIZER_BACKGROUND_FADE_MAX as f64);
+        state.ext.visualizer_bg_fade = pct / 100.0;
     }
 
     if let Some(sgv) = settings.get(app_config::SCALE_GUIDE_VIEW).and_then(|v| v.as_object()) {
@@ -199,43 +194,34 @@ pub(super) fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, st
             sg.mode = m.to_string();
         }
 
-        // A pitch class 0-11, as the WebView and the engine use it; older Rune builds stored a name.
+        // A pitch class.
         if let Some(pc) = sgv.get("key").and_then(|v| v.as_i64()) {
-            sg.set_key_pitch_class(pc as i32);
-        } else if let Some(pc) = sgv.get("key").and_then(|v| v.as_str()).and_then(key_label_pitch_class) {
-            sg.set_key_pitch_class(pc);
+            sg.set_key_pitch_class(pc.clamp(0, 11) as i32);
         }
 
-        if let Some(sc) = sgv.get("scaleId").or_else(|| sgv.get("scale")).and_then(|v| v.as_str()) {
+        if let Some(sc) = sgv.get("scale").and_then(|v| v.as_str()) {
             sg.scale = sc.to_string();
         }
 
-        if let Some(ch) = sgv.get("chordId").or_else(|| sgv.get("chord")).and_then(|v| v.as_str()) {
+        if let Some(ch) = sgv.get("chord").and_then(|v| v.as_str()) {
             sg.chord = ch.to_string();
         }
 
-        if let Some(pr) = sgv
-            .get("progressionId")
-            .or_else(|| sgv.get("progression"))
-            .and_then(|v| v.as_str())
-        {
-            sg.progression = if let Some(id) = pr.strip_prefix("b:") {
-                id.to_string()
-            } else {
-                pr.to_string()
+        // "b:" and a built-in's id, "u:" and the user's own, or none.
+        if let Some(pr) = sgv.get("progression").and_then(|v| v.as_str()) {
+            sg.progression = match pr.strip_prefix("b:") {
+                Some(id) => id.to_string(),
+                None if pr.starts_with("u:") => pr.to_string(),
+                None => String::new(),
             };
         }
 
-        if let Some(tu) = sgv
-            .get("tuningId")
-            .or_else(|| sgv.get("tuning"))
-            .and_then(|v| v.as_str())
-        {
+        if let Some(tu) = sgv.get("tuning").and_then(|v| v.as_str()) {
             sg.tuning = tu.to_string();
         }
 
         if let Some(cp) = sgv.get("capo").and_then(|v| v.as_i64()) {
-            sg.capo = cp as i32;
+            sg.capo = cp.clamp(0, 12) as i32;
         }
 
         if let Some(lb) = sgv.get("labels").and_then(|v| v.as_str()) {
@@ -267,7 +253,7 @@ pub(super) fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, st
         }
 
         if let Some(astr) = sgv.get("arpeggioStrings").and_then(|v| v.as_i64()) {
-            sg.arpeggio_strings = astr as i32;
+            sg.arpeggio_strings = astr.clamp(0, 8) as i32;
         }
 
         if let Some(asl) = sgv.get("arpeggioSlides").and_then(|v| v.as_bool()) {
@@ -301,12 +287,7 @@ pub(super) fn parse_blend_library(
                                 }
                             }
 
-                            let rid = mv
-                                .get("id")
-                                .or_else(|| mv.get("resourceId"))
-                                .and_then(|x| x.as_str())
-                                .unwrap_or("")
-                                .to_string();
+                            let rid = mv.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
                             let name = mv
                                 .get("name")
                                 .and_then(|x| x.as_str())
@@ -323,6 +304,15 @@ pub(super) fn parse_blend_library(
                                     }
                                 });
                             let parameter_id = mv.get("parameterId").and_then(|x| x.as_str()).unwrap_or("").to_string();
+
+                            // An older blend has one parameter for each model, by its id and value.
+                            if mv.get("parameters").is_none()
+                                && !parameter_id.is_empty()
+                                && let Some(v) = mv.get("parameterValue").and_then(|x| x.as_f64())
+                            {
+                                params.insert(parameter_id.clone(), v);
+                            }
+
                             let parameter_value = crate::blend_mix::sweep_position(
                                 mv.get("parameterValue").and_then(|x| x.as_f64()),
                                 &parameter_id,
@@ -362,11 +352,9 @@ pub(super) fn parse_blend_library(
                 category: bv.get("category").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                 mode: bv
                     .get("blendMode")
-                    .or_else(|| bv.get("mode"))
                     .and_then(|x| x.as_str())
                     .unwrap_or("interpolate")
                     .to_string(),
-                axis: bv.get("axis").and_then(|x| x.as_str()).unwrap_or("params").to_string(),
                 factory: bv.get("factory").and_then(|x| x.as_bool()).unwrap_or(false),
                 parameters,
                 models,
@@ -433,6 +421,7 @@ pub(super) fn parse_composite_library(arr: &[Value]) -> Vec<CompositeDefinition>
                                 .to_string(),
                             resource_index: rv.get("resourceIndex").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
                             allow_browse_file: rv.get("allowBrowseFile").and_then(|x| x.as_bool()).unwrap_or(true),
+                            raw: rv.clone(),
                         })
                         .collect()
                 })
@@ -549,6 +538,7 @@ pub(super) fn parse_custom_effect_library(arr: &[Value]) -> Vec<CustomEffectEntr
                     .and_then(|x| x.as_str())
                     .unwrap_or("")
                     .to_string(),
+                thumbnail_data_url: ev.str_opt("thumbnailDataUrl").unwrap_or("").to_string(),
             })
         })
         .collect()
@@ -567,7 +557,7 @@ pub fn is_valid_ui_background_url(s: &str) -> bool {
         && matches!(ext, "png" | "jpg" | "gif" | "webp")
 }
 
-pub(super) fn url_encode(s: &str) -> String {
+pub(crate) fn url_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
 
     for b in s.bytes() {
@@ -581,4 +571,43 @@ pub(super) fn url_encode(s: &str) -> String {
     }
 
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn synced(key: &str, value: Value) -> ClientState {
+        let mut state = ClientState::default();
+        sync_settings_to_ext(&[(key.to_string(), value)].into_iter().collect(), &mut state);
+        state
+    }
+
+    #[test]
+    fn the_background_fade_is_a_whole_percent() {
+        let fade = |v: Value| {
+            synced(app_config::UI_VISUALIZER_BACKGROUND_FADE, v)
+                .ext
+                .visualizer_bg_fade
+        };
+        assert_eq!(fade(json!(45)), 0.45);
+        assert_eq!(fade(json!(1)), 0.01);
+        assert_eq!(fade(json!(200)), 0.9);
+        assert_eq!(fade(Value::Null), 0.3);
+    }
+
+    #[test]
+    fn the_scale_guide_reads_what_the_web_ui_stores() {
+        let view = json!({
+            "mode": "chord", "key": 9, "scale": "dorian", "chord": "min7", "progression": "b:blues",
+            "tuning": "dadgad", "labels": "degree", "position": 3, "capo": 2, "leftHanded": true,
+            "listenEverywhere": true, "arpeggioStyle": "two", "arpeggioStrings": 5, "arpeggioSlides": true,
+            "playVolume": 60,
+        });
+        let mut state = synced(app_config::SCALE_GUIDE_VIEW, view.clone());
+        assert_eq!(state.ext.scale_guide.progression, "blues");
+        // And stores the same again.
+        ProtocolClient::new(None).save_scale_guide_settings(&mut state);
+        assert_eq!(state.ext.app_settings[app_config::SCALE_GUIDE_VIEW], view);
+    }
 }

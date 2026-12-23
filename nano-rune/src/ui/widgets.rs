@@ -923,26 +923,18 @@ fn control_bar_knob_editable_core(
                     }),
             )
     } else {
-        let k_click = key.to_string();
         let mut lbl = text(value_text).font(val_style).color(val_col).align(Align::Center);
 
         if let Some(mw) = min_value_w {
             lbl = lbl.min_w(mw);
         }
 
-        let val_box = el()
-            .key(format!("{key}/val"))
+        let val_box = opens_value_editor(el(), key, raw_numeric)
             .h(12.0)
             .center()
             .radius(3.0)
             .hover_fill(set_alpha(theme.text(), 0.08))
             .cursor(Cursor::Text)
-            .on_press(move |s: &mut AppState| {
-                s.editing_knob = Some(KnobValueEdit {
-                    key: k_click.clone(),
-                    edit: TextEdit::new(&raw_numeric),
-                });
-            })
             .child(lbl);
 
         if dimmed { val_box.opacity(0.45) } else { val_box }
@@ -956,6 +948,29 @@ fn control_bar_knob_editable_core(
 
     col().items_center().gap(4.0).child(dial).child(value_row)
 }
+/// A knob's value text, which a double-click makes a field to type in; on a touch screen, a tap.
+fn opens_value_editor(value: El, key: &str, raw: String) -> El {
+    let open = {
+        let key = key.to_string();
+        Rc::new(move |s: &mut AppState| {
+            s.editing_knob = Some(KnobValueEdit {
+                key: key.clone(),
+                edit: TextEdit::new(&raw),
+            });
+        })
+    };
+    let on_tap = open.clone();
+    value
+        .key(format!("{key}/val"))
+        .cursor(Cursor::Text)
+        .on_press(move |s: &mut AppState, tx: &mut Tx| {
+            if tx.touch_tap() {
+                on_tap(s);
+            }
+        })
+        .on_double_press(move |s: &mut AppState| open(s))
+}
+
 /// What a theme draws for a knob: its face, value ring and pointer.
 pub fn rotary_knob_art(theme: &Theme, assets: &Assets, size: f32, norm: f32, accent_override: Option<Color>) -> El {
     let ks = &theme.skin.knob;
@@ -1030,6 +1045,17 @@ fn rotary_knob_dial(
     )
 }
 
+/// The pixels a knob's whole range takes to drag through. The control bar's are the web UI's
+/// (`controls.ts`), which move by a fixed amount per pixel.
+fn knob_drag_pixels(key: &str) -> f32 {
+    match key.rsplit('/').next().unwrap_or(key) {
+        "in-gain" | "in" | "out-gain" | "out" | "transpose" => 240.0,
+        "gate-thresh" | "gate" => 160.0,
+        "doubler-delay" | "doubler" => 99.0,
+        _ => 180.0,
+    }
+}
+
 /// A knob of any look: `art`, `size` across, with the drag, wheel and key gestures every knob has.
 #[allow(clippy::too_many_arguments)]
 pub fn knob_dial(
@@ -1058,72 +1084,79 @@ pub fn knob_dial(
     let on_key_cb = on_change;
     let key_for_enter = key.to_string();
     let raw_for_enter = raw_numeric.map(str::to_string);
+    let drag_pixels = knob_drag_pixels(key);
+    let dial = dial.child(art);
 
-    dial.child(art)
-        .help(format!(
+    // The control bar's knobs show their name and value beside them, and no hint.
+    let dial = if key.starts_with("ctrl/") || key.starts_with("sheet/") {
+        dial
+    } else {
+        dial.help(format!(
             "{label_text}: {value_text} (Drag · Shift=fine · Double-click=reset)"
         ))
-        .on_drag(move |s: &mut AppState, drag: &mut Drag, tx: &mut Tx| match drag.phase {
-            Phase::Down => {
-                if drag.clicks >= 2 {
-                    on_drag_cb(s, default_norm);
-                    drag.data = -1.0;
-                } else {
-                    drag.data = norm;
-                }
-            }
-            Phase::Move => {
-                if drag.data < 0.0 {
-                    return;
-                }
+    };
 
-                let fine = tx.mods().shift || drag.press_mods().shift;
-                let sensitivity = if fine { 900.0_f32 } else { 180.0_f32 };
-                let next = (drag.data - drag.dy / sensitivity).clamp(0.0, 1.0);
-                on_drag_cb(s, next);
+    dial.on_drag(move |s: &mut AppState, drag: &mut Drag, tx: &mut Tx| match drag.phase {
+        Phase::Down => {
+            if drag.clicks >= 2 {
+                on_drag_cb(s, default_norm);
+                drag.data = -1.0;
+            } else {
+                drag.data = norm;
             }
-            Phase::Up => {}
-        })
-        .on_wheel(
-            move |s: &mut AppState, wheel, _tx| match wheel_target(s, &wheel_key, norm, &wheel) {
-                Some(next) => {
-                    s.knob_nudge = true;
-                    on_wheel_cb(s, next);
-                    s.knob_nudge = false;
-                    true
-                }
-                None => false,
-            },
-        )
-        .on_step(move |s: &mut AppState, steps, _tx| {
-            let step_sz = if steps.abs() >= 10 { 0.01 } else { 0.02 };
-            let next = (norm + (steps as f32) * step_sz).clamp(0.0, 1.0);
-            s.knob_nudge = true;
-            on_step_cb(s, next);
-            s.knob_nudge = false;
-        })
-        .on_key(move |s: &mut AppState, ev, _tx| match ev.key {
-            Key::Home => {
-                on_key_cb(s, 0.0);
+        }
+        Phase::Move => {
+            if drag.data < 0.0 {
+                return;
+            }
+
+            let fine = tx.mods().shift || drag.press_mods().shift;
+            let sensitivity = if fine { drag_pixels * 5.0 } else { drag_pixels };
+            let next = (drag.data - drag.dy / sensitivity).clamp(0.0, 1.0);
+            on_drag_cb(s, next);
+        }
+        Phase::Up => {}
+    })
+    .on_wheel(
+        move |s: &mut AppState, wheel, _tx| match wheel_target(s, &wheel_key, norm, &wheel) {
+            Some(next) => {
+                s.knob_nudge = true;
+                on_wheel_cb(s, next);
+                s.knob_nudge = false;
                 true
             }
-            Key::End => {
-                on_key_cb(s, 1.0);
+            None => false,
+        },
+    )
+    .on_step(move |s: &mut AppState, steps, _tx| {
+        let step_sz = if steps.abs() >= 10 { 0.01 } else { 0.02 };
+        let next = (norm + (steps as f32) * step_sz).clamp(0.0, 1.0);
+        s.knob_nudge = true;
+        on_step_cb(s, next);
+        s.knob_nudge = false;
+    })
+    .on_key(move |s: &mut AppState, ev, _tx| match ev.key {
+        Key::Home => {
+            on_key_cb(s, 0.0);
+            true
+        }
+        Key::End => {
+            on_key_cb(s, 1.0);
+            true
+        }
+        Key::Enter => {
+            if let Some(raw) = &raw_for_enter {
+                s.editing_knob = Some(KnobValueEdit {
+                    key: key_for_enter.clone(),
+                    edit: TextEdit::new(raw),
+                });
                 true
+            } else {
+                false
             }
-            Key::Enter => {
-                if let Some(raw) = &raw_for_enter {
-                    s.editing_knob = Some(KnobValueEdit {
-                        key: key_for_enter.clone(),
-                        edit: TextEdit::new(raw),
-                    });
-                    true
-                } else {
-                    false
-                }
-            }
-            _ => false,
-        })
+        }
+        _ => false,
+    })
 }
 
 /// Not generic, for the same reason as [`button_face`].
@@ -1198,33 +1231,22 @@ fn rotary_knob_core(
                         }),
                 )
         } else {
-            let k_click = key.to_string();
-            el().key(format!("{key}/val"))
+            opens_value_editor(el(), key, raw_str)
                 .px(4.0)
                 .py(1.0)
                 .radius(3.0)
                 .hover_fill(set_alpha(theme.text(), 0.08))
                 .cursor(Cursor::Text)
-                .on_press(move |s: &mut AppState| {
-                    s.editing_knob = Some(KnobValueEdit {
-                        key: k_click.clone(),
-                        edit: TextEdit::new(&raw_str),
-                    });
-                })
                 .child(
                     text(value_text)
                         .font(theme.control_text_style(&theme.skin.value))
-                        .color(argb(theme.skin.value.colour))
-                        .truncate()
-                        .max_w(116.0),
+                        .color(argb(theme.skin.value.colour)),
                 )
         }
     } else {
         text(value_text)
             .font(theme.control_text_style(&theme.skin.value))
             .color(argb(theme.skin.value.colour))
-            .truncate()
-            .max_w(116.0)
     };
 
     let lbl_str = if theme.skin.label.upper {
@@ -1239,9 +1261,7 @@ fn rotary_knob_core(
         column = column.child(
             text(lbl_str)
                 .font(theme.control_text_style(&theme.skin.label))
-                .color(argb(theme.skin.label.colour))
-                .truncate()
-                .max_w(116.0),
+                .color(argb(theme.skin.label.colour)),
         );
     }
 
@@ -1323,20 +1343,13 @@ where
                     }),
             )
     } else {
-        let k_click = key.to_string();
-        el().key(format!("{key}/val"))
+        opens_value_editor(el(), key, raw_numeric)
             .w(58.0)
             .px(4.0)
             .py(2.0)
             .radius(3.0)
             .hover_fill(set_alpha(theme.text(), 0.08))
             .cursor(Cursor::Text)
-            .on_press(move |s: &mut AppState| {
-                s.editing_knob = Some(KnobValueEdit {
-                    key: k_click.clone(),
-                    edit: TextEdit::new(&raw_numeric),
-                });
-            })
             .child(
                 text(value_text)
                     .font(theme.ui_font(10.5, 600.0))
@@ -1386,31 +1399,6 @@ pub fn node_param_midi_target(s: &AppState, node_id: &str, param_key: &str) -> S
     }
 }
 
-/// Parameter knob bound directly to a node's `EffectParamInfo` (right-click opens MIDI / Key Learn,
-/// click value or press Enter on focused knob to enter an exact numeric value).
-pub fn param_knob(
-    s: &AppState,
-    node_id: &str,
-    param: &EffectParamInfo,
-    display_label: &str,
-    value: f64,
-    theme: &Theme,
-) -> El {
-    param_knob_sized(s, node_id, param, display_label, value, 38.0, theme)
-}
-
-pub fn param_knob_sized(
-    s: &AppState,
-    node_id: &str,
-    param: &EffectParamInfo,
-    display_label: &str,
-    value: f64,
-    diameter: f32,
-    theme: &Theme,
-) -> El {
-    param_knob_drawn(s, node_id, param, display_label, value, diameter, None, theme)
-}
-
 /// What turning a parameter's knob does, from the value it is drawn at.
 pub fn param_knob_change(node_id: &str, param: &EffectParamInfo, value: f64) -> FloatChangeCb {
     let nid = node_id.to_string();
@@ -1427,12 +1415,26 @@ pub fn param_knob_change(node_id: &str, param: &EffectParamInfo, value: f64) -> 
             v = (value + dir * step).clamp(p.min_value, p.max_value);
         }
 
-        s.proto.set_node_param(&mut s.client, &nid, &p.key, v);
-        s.request_response_if_needed();
+        crate::ui::pitch_range::set_param(s, &nid, &p.key, v);
     })
 }
 
-/// [`param_knob_sized`] with a dial of the caller's own drawing when `art` has one.
+/// A parameter's value as its field starts with it, to as many places as its steps have.
+fn typed_param_value(param: &EffectParamInfo, value: f64) -> String {
+    let places = if param.step > 0.0 {
+        (0..4)
+            .find(|&n| (param.step * 10f64.powi(n)).fract().abs() < 1e-6)
+            .unwrap_or(4) as usize
+    } else if !param.labels.is_empty() || (param.max_value - param.min_value).abs() >= 100.0 {
+        0
+    } else {
+        2
+    };
+    format!("{value:.places$}")
+}
+
+/// A parameter's knob under its label, with a dial of the caller's own drawing when `art` has one
+/// (right-click learns a MIDI control; Enter on it, or a double-click on its value, types one).
 #[allow(clippy::too_many_arguments)]
 pub fn param_knob_drawn(
     s: &AppState,
@@ -1447,11 +1449,7 @@ pub fn param_knob_drawn(
     let norm = norm_from_value(param, value) as f32;
     let default_norm = norm_from_value(param, param.default_value) as f32;
     let val_str = format_param_value(param, value);
-    let raw_str = if (param.max_value - param.min_value).abs() >= 100.0 {
-        format!("{value:.0}")
-    } else {
-        format!("{value:.2}")
-    };
+    let raw_str = typed_param_value(param, value);
     let nid2 = node_id.to_string();
     let p_clone2 = param.clone();
     let key = format!("knob/{}/{}", node_id, param.key);
@@ -1488,9 +1486,14 @@ pub fn param_knob_drawn(
         art,
         param_knob_change(node_id, param, value),
         Rc::new(move |s, typed| {
+            // A choice of a list is typed as its number.
+            let typed = if p_clone2.labels.is_empty() {
+                typed
+            } else {
+                typed.round()
+            };
             let clamped = typed.clamp(p_clone2.min_value, p_clone2.max_value);
-            s.proto.set_node_param(&mut s.client, &nid2, &p_clone2.key, clamped);
-            s.request_response_if_needed();
+            crate::ui::pitch_range::set_param(s, &nid2, &p_clone2.key, clamped);
         }),
     )
     .on_secondary_press(move |s: &mut AppState, p, _tx| {
@@ -1816,9 +1819,9 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
             let sub = it
                 .subtitle
                 .as_ref()
-                .map(|sub| sub.chars().count() as f32 * 6.0 + 36.0)
+                .map(|sub| sub.chars().count() as f32 * 6.0 + 10.0)
                 .unwrap_or(0.0);
-            main.max(sub)
+            main + sub
         })
         .fold(0.0_f32, f32::max);
     let width = aw
@@ -1828,15 +1831,7 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
     let content_h: f32 = dd
         .items
         .iter()
-        .map(|it| {
-            if it.header {
-                24.0
-            } else if it.subtitle.is_some() {
-                40.0
-            } else {
-                28.0
-            }
-        })
+        .map(|it| if it.header { 24.0 } else { 28.0 })
         .sum::<f32>()
         + 10.0;
     let below = (s.viewport[1] - (ay + ah) - 10.0).max(0.0);
@@ -1867,7 +1862,6 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
         }
 
         let highlighted = dd.highlighted == Some(idx);
-        let row_h = if it.subtitle.is_some() { 40.0 } else { 28.0 };
         let fill_col = if it.selected {
             theme.accent_tint()
         } else if highlighted {
@@ -1879,7 +1873,7 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
             .key(format!("dd/{}/{idx}", dd.key))
             .role("option")
             .w_full()
-            .h(row_h)
+            .h(28.0)
             .px(10.0)
             .gap(8.0)
             .center_y()
@@ -1900,25 +1894,27 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
         }
 
         let label_el = if let Some(sub) = &it.subtitle {
-            col()
+            row()
                 .grow(1.0)
                 .min_w(0.0)
-                .gap(1.0)
+                .gap(8.0)
+                .center_y()
                 .child(
                     text(it.label.as_str())
-                        .font(theme.ui_font(12.0, if it.selected { 600.0 } else { 500.0 }))
+                        .font(theme.ui_font(12.0, if it.selected { 600.0 } else { 400.0 }))
                         .color(if it.selected {
                             theme.accent()
                         } else {
                             theme.modal_text()
                         })
+                        .grow(1.0)
+                        .min_w(0.0)
                         .truncate(),
                 )
                 .child(
                     text(sub.as_str())
-                        .font(theme.ui_font(10.0, 400.0))
-                        .color(theme.modal_text_muted())
-                        .truncate(),
+                        .font(theme.ui_font(11.0, 400.0))
+                        .color(theme.modal_text_muted()),
                 )
         } else {
             text(it.label.as_str())

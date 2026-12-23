@@ -179,8 +179,10 @@ impl AppState {
                     gl.threshold_db,
                     gl.bands_threshold_db.len()
                 );
-                let same_preset =
-                    self.gate_learn_preset_id.is_empty() || self.gate_learn_preset_id == self.client.active_preset_id;
+                // The preset Learn was started on (gate_learn.rs), which may not be the one playing now.
+                let same_preset = gl.scope != "preset"
+                    || self.gate_learn_preset_id.is_empty()
+                    || self.gate_learn_preset_id == self.client.active_preset_id;
 
                 if sig != self.gate_learn_applied_sig && same_preset {
                     self.gate_learn_applied_sig = sig;
@@ -206,7 +208,6 @@ impl AppState {
                 }
             } else if gl.state == "listening" {
                 self.gate_learn_applied_sig.clear();
-                self.gate_learn_preset_id = self.client.active_preset_id.clone();
             }
         }
 

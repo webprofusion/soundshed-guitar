@@ -130,6 +130,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         .w_full()
         .h_full()
         .fill(theme.bg())
+        .on_drop_files(|s: &mut AppState, files, _tx| s.handle_dropped_files(files))
         .on_layout_tx(|s: &mut AppState, r, tx| {
             // on_layout reports [x, y, width, height].
             let (w, h) = (r[2], r[3]);
@@ -260,11 +261,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(jam::build_riff_capture_modal_overlay(s, &theme));
     }
 
-    let fx_picker_docked = split
-        && matches!(s.page, Page::Chain | Page::Effect)
-        && matches!(s.effect_picker, Some(crate::model::PickerTarget::AppendEnd));
-
-    if s.effect_picker.is_some() && !fx_picker_docked {
+    if s.effect_picker.is_some() && !s.fx_picker_docked() {
         root = root.child(chain::build_effect_picker_overlay(s, &theme));
     }
 
@@ -274,6 +271,10 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 
     if s.dragging_library.is_some() {
         root = root.child(tones::build_library_drop_strip(s, &theme));
+    }
+
+    if s.blend_editor.open {
+        root = root.child(designers::build_blend_editor_modal_overlay(s, &theme));
     }
 
     if s.resource_picker.is_some() {
@@ -286,6 +287,10 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 
     if s.enum_menu.is_some() {
         root = root.child(effect_panel::build_enum_menu_overlay(s, &theme));
+    }
+
+    if s.sharing.folder_menu.is_some() {
+        root = root.child(tones::build_folder_menu_overlay(s, &theme));
     }
 
     if s.context_menu.is_some() {
@@ -320,12 +325,16 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(tones::build_ts_pack_modal_overlay(s, &theme));
     }
 
-    if s.ts_profile_modal_open {
-        root = root.child(tones::build_ts_profile_modal_overlay(s, &theme));
+    if s.sharing.terms_open {
+        root = root.child(tones::build_ts_terms_modal_overlay(s, &theme));
     }
 
     if s.client.ext.community_pack_detail.is_some() {
         root = root.child(tones::build_ts_pack_detail_modal_overlay(s, &theme));
+    }
+
+    if s.sharing.admin.is_some() {
+        root = root.child(tones::build_ts_admin_edit_modal_overlay(s, &theme));
     }
 
     if s.client.ext.community_item_detail.is_some() {
@@ -340,10 +349,6 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         ));
     }
 
-    if s.blend_editor.open {
-        root = root.child(designers::build_blend_editor_modal_overlay(s, &theme));
-    }
-
     if s.composite_editor.open {
         root = root.child(designers::build_composite_editor_modal_overlay(s, &theme));
     }
@@ -356,12 +361,18 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(designers::build_wasm_designer_modal_overlay(s, &theme));
     }
 
+    root = root.children(crate::ui::library::view::build_overlays(s, &theme));
+
     if s.command_palette_open {
         root = root.child(build_command_palette_overlay(s, &theme));
     }
 
     if s.confirm_modal.is_some() {
         root = root.child(build_confirm_modal_overlay(s, &theme));
+    }
+
+    if s.pt_mix_open {
+        root = root.child(jam::build_practice_mix_overlay(s, &theme));
     }
 
     if s.sg_setup_open {
@@ -465,8 +476,12 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .center_y()
             .radius(8.0)
             .fill(theme.modal_bg_raised())
-            .border(1.0, theme.accent())
+            .border(1.0, theme.modal_border())
             .shadow(4.0, 14.0, argb(0x66000000))
+            .on_press(|s: &mut AppState| {
+                s.client.toast = None;
+                s.client.toast_at = None;
+            })
             .child(
                 text(msg.as_str())
                     .font(theme.ui_font(12.0, 500.0))
@@ -474,19 +489,6 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                     .wrap()
                     .grow(1.0)
                     .min_w(0.0),
-            )
-            .child(
-                el().size(18.0, 18.0)
-                    .role("button")
-                    .focusable(true)
-                    .label(tr("app.dismissNotification"))
-                    .center()
-                    .cursor(Cursor::Pointer)
-                    .on_press(|s: &mut AppState| {
-                        s.client.toast = None;
-                        s.client.toast_at = None;
-                    })
-                    .child(icon_el(&s.assets, "ui-close", 12.0, theme.modal_text_muted())),
             );
         root = root.child(
             row()
@@ -1188,7 +1190,8 @@ fn build_page_content(s: &AppState, theme: &Theme, wide: bool, split: bool) -> E
     .w_full()
 }
 
-/// Draggable split handle under the signal chain (double-click toggles icon tiles).
+/// The handle under the signal chain picks one of its two sizes: up for compact tiles, down or a
+/// double-click for full cards.
 fn play_split_handle(theme: &Theme) -> El {
     el().key("play/split-handle")
         .w_full()
@@ -1200,31 +1203,9 @@ fn play_split_handle(theme: &Theme) -> El {
             use rune::Phase;
 
             match drag.phase {
-                Phase::Down => {
-                    let (tiles, height) = s.chain_shown.get();
-
-                    if drag.clicks >= 2 {
-                        s.chain_icons_mode = !tiles;
-                        s.chain_size_chosen |= !s.is_wide();
-                    }
-
-                    drag.data = if tiles { 92.0 } else { height };
-                }
-                Phase::Move if drag.dy.abs() < 3.0 => {}
-                Phase::Move => {
-                    s.chain_size_chosen |= !s.is_wide();
-                    let wanted = (drag.data + drag.dy).clamp(64.0, 420.0);
-                    s.chain_icons_mode = wanted < 104.0;
-
-                    if !s.chain_icons_mode {
-                        s.chain_area_height = wanted;
-                    }
-                }
-                Phase::Up => {
-                    let h = s.chain_area_height.round() as i64;
-                    s.proto
-                        .set_app_setting(&mut s.client, app_config::UI_SIGNAL_PATH_HEIGHT, json!(h));
-                }
+                Phase::Down if drag.clicks >= 2 => s.set_chain_tiles(false),
+                Phase::Move if drag.dy.abs() >= 24.0 => s.set_chain_tiles(drag.dy < 0.0),
+                _ => {}
             }
         })
         .child(
@@ -1241,7 +1222,7 @@ fn build_play_split_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
 
     let split_handle = play_split_handle(theme);
 
-    let bottom_part = if matches!(s.effect_picker, Some(crate::model::PickerTarget::AppendEnd)) {
+    let bottom_part = if s.fx_picker_docked() {
         chain::build_effect_picker_docked(s, theme)
     } else {
         effect_panel::build_effect_stage(s, theme, wide)
@@ -1268,11 +1249,10 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
         ButtonLook::Primary
     };
     let mut card = col()
-        .w(420.0)
+        .w(520.0)
         .max_w((s.viewport[0] - 32.0).max(280.0))
-        .padding(20.0)
-        .gap(14.0)
         .radius(12.0)
+        .clip_rounded(12.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.border_medium())
         .shadow(10.0, 32.0, argb(0x88000000))
@@ -1280,6 +1260,8 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(
             row()
                 .w_full()
+                .px(20.0)
+                .py(12.0)
                 .center_y()
                 .child(
                     text(cm.title.as_str())
@@ -1299,28 +1281,29 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         24.0,
                         12.0,
                         false,
-                        |s| s.confirm_modal = None,
+                        |s| s.cancel_confirm(),
                     )
                     .help(tr("common.close")),
                 ),
         )
-        .child(
-            col()
-                .key("confirm/body-scroll")
-                .w_full()
-                .max_h((s.dialog_room() - 160.0).max(80.0))
-                .scroll(ScrollSpec::default())
-                .child(
-                    text(cm.message.as_str())
-                        .font(theme.ui_font(12.0, 400.0))
-                        .color(theme.modal_text_muted())
-                        .wrap(),
-                ),
-        );
+        .child(el().w_full().h(1.0).fill(theme.modal_border()));
+    let mut body = col().w_full().padding(20.0).gap(14.0).child(
+        col()
+            .key("confirm/body-scroll")
+            .w_full()
+            .max_h((s.dialog_room() - 160.0).max(80.0))
+            .scroll(ScrollSpec::default())
+            .child(
+                text(cm.message.as_str())
+                    .font(theme.ui_font(12.0, 400.0))
+                    .color(theme.modal_text_muted())
+                    .wrap(),
+            ),
+    );
 
     if let Some((ph, edit)) = &cm.prompt {
         let act_sub = action.clone();
-        card = card.child(
+        body = body.child(
             el().w_full()
                 .h(32.0)
                 .px(10.0)
@@ -1383,7 +1366,7 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
             30.0,
             12.0,
             false,
-            |s| s.confirm_modal = None,
+            |s| s.cancel_confirm(),
         ));
     }
 
@@ -1409,14 +1392,14 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
             s.execute_confirm_action_with_text(action.clone(), &val);
         },
     ));
-    card = card.child(actions);
+    card = card.child(body.child(actions));
 
     el().key("confirm-modal-backdrop")
         .absolute(0.0, 0.0)
         .size(s.viewport[0], s.viewport[1])
         .fill(argb(0x77000000))
         .center()
-        .on_press(|s: &mut AppState| s.confirm_modal = None)
+        .on_press(|s: &mut AppState| s.cancel_confirm())
         .child(card)
 }
 

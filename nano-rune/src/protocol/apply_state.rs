@@ -2,7 +2,7 @@ use super::*;
 
 impl ProtocolClient {
     pub(super) fn apply_state(&mut self, m: &Value, state: &mut ClientState) {
-        if let Some(view) = m.get("uiViewState").filter(|v| v.is_object()) {
+        if let Some(view) = m.get("uiViewState") {
             state.pending_ui_view_state = Some(view.clone());
         }
 

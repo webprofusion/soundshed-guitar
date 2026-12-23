@@ -288,7 +288,7 @@ A screen-by-screen comparison of Rune against the WebView UI (`core/ui/`), each 
 | Jam · Scale Guide | POS fixed at "All" (engine view never requested from the top tab) | Requested when the page shows; POS steps through engine positions with labels and dims dots outside | Live jam-scales scene |
 | Jam · Practice Tool | Loops dropped their gain/balance/speed/pitch; fake bar-sync controls did nothing | Loops save and recall their settings; bar sync left to the web UI (score view) | Code + live |
 | Settings · General | Update check ran at every launch, ignoring "Check for updates on startup" | Runs once after settings arrive, only when on | Live: setting persists off across relaunch |
-| Session | Page and tabs were not saved with the project | Saved under `uiViewState.rune`, restored once on open | `saved_rune_view_tests` + `core/tests/UiViewStateTests.cpp` (save/restore round trip) |
+| Session | Page and tabs were not saved with the project | Saved in `uiViewState`, under the WebView's own keys, so either UI opens where the other was left | Rune's view state tests + `core/tests/UiViewStateTests.cpp` (save/restore round trip) |
 
 Engine fix found on the way: a web UI `viewState` replace kept only Nano Q's `native` entry and dropped `rune` (`MessageDispatchSettings.cpp`).
 

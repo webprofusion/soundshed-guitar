@@ -130,6 +130,36 @@ pub(super) fn map_vk_to_key(vk: u32, mods: Mods, is_key_up: bool) -> Option<Key>
     }
 }
 
+/// Files the host saw dropped, and where, in physical pixels.
+#[derive(Debug, PartialEq)]
+pub(super) struct DroppedFiles {
+    pub paths: Vec<std::path::PathBuf>,
+    pub at: (f32, f32),
+}
+
+/// Reads a `runeFilesDropped` message that says where the files fell. One that does not is left to
+/// the ordinary messages.
+pub(super) fn placed_file_drop(message: &str) -> Option<DroppedFiles> {
+    if !message.contains("runeFilesDropped") {
+        return None;
+    }
+
+    let m: serde_json::Value = serde_json::from_str(message).ok()?;
+    let at = (m.get("x")?.as_f64()? as f32, m.get("y")?.as_f64()? as f32);
+
+    if m.get("type")?.as_str()? != "runeFilesDropped" {
+        return None;
+    }
+
+    let paths: Vec<_> = m
+        .get("paths")?
+        .as_array()?
+        .iter()
+        .filter_map(|p| p.as_str().filter(|p| !p.is_empty()).map(std::path::PathBuf::from))
+        .collect();
+    (!paths.is_empty()).then_some(DroppedFiles { paths, at })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,5 +195,20 @@ mod tests {
     fn catch_ffi_returns_default_on_panic() {
         let v = catch_ffi("test_op", 42, || panic!("boom"));
         assert_eq!(v, 42);
+    }
+
+    #[test]
+    fn a_file_drop_keeps_the_place_it_was_given() {
+        let placed = r#"{"type":"runeFilesDropped","paths":["C:/a.nam",""],"x":120.5,"y":44}"#;
+        let drop = placed_file_drop(placed).expect("a placed drop");
+        assert_eq!(drop.paths, [std::path::PathBuf::from("C:/a.nam")]);
+        assert_eq!(drop.at, (120.5, 44.0));
+
+        // Without a place, or from another message, it goes the ordinary way.
+        assert_eq!(
+            placed_file_drop(r#"{"type":"runeFilesDropped","paths":["C:/a.nam"]}"#),
+            None
+        );
+        assert_eq!(placed_file_drop(r#"{"type":"state","name":"runeFilesDropped"}"#), None);
     }
 }

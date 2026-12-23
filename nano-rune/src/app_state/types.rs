@@ -18,10 +18,6 @@ macro_rules! define_tab_enum {
                 const ALL: &[$name] = &[$($name::$variant),+];
                 ALL[v.min(ALL.len() - 1)]
             }
-
-            pub fn from_u64_clamped(v: u64) -> Self {
-                Self::from_usize_clamped(usize::try_from(v).unwrap_or(usize::MAX))
-            }
         }
     };
 }
@@ -59,6 +55,7 @@ define_tab_enum!(CommunitySection {
     Packs = 1,
     Installed = 2,
     MyContent = 3,
+    Review = 4,
 });
 
 impl CommunitySection {
@@ -68,6 +65,7 @@ impl CommunitySection {
             Self::Packs => "packs",
             Self::Installed => "installed",
             Self::MyContent => "mine",
+            Self::Review => "review",
         }
     }
 }
@@ -147,18 +145,23 @@ define_tab_enum!(CollectionsSubTab {
 pub enum PendingPresetAction {
     LoadPreset(String),
     LoadPresetWithScene(String, String),
+    /// Loads a saved preset, on a scene when one is given, and plays the demo through it.
+    AuditionPreset(String, String),
     PreviewCommunityItem(String, String),
     StepPreset(i32),
     RandomPreset,
     NewPreset(String),
     TrailNav(usize),
     LoadComposite(String),
+    /// Open a composite in the chain to edit it, and its properties too when set.
+    EditComposite(String, bool),
+    CloneComposite(String),
     NewComposite,
     SelectSetlistCursor(usize),
 }
 
 /// The payload a Models & IRs row carries while dragged onto the chain.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct LibraryResourceDrag {
     pub resource_type: String,
     pub library_id: String,
@@ -166,12 +169,22 @@ pub struct LibraryResourceDrag {
     pub name: String,
     pub category: String,
     pub indexed_only: bool,
+    /// A TONE3000 tone and the model of it to import on the drop; none when its models are still
+    /// to be fetched.
+    pub remote: Option<Box<(crate::model_ext::Tone3000Tone, Option<crate::model_ext::Tone3000Model>)>>,
 }
 
 /// The payload a Your Presets card carries while dragged onto a setlist pad.
 #[derive(Clone, Debug)]
 pub struct PresetDrag {
     pub preset_id: String,
+    pub name: String,
+}
+
+/// A row of the IR Cabinet's IR list, dragged onto IR A or IR B.
+#[derive(Clone, Debug)]
+pub struct IrListDrag {
+    pub id: String,
     pub name: String,
 }
 
@@ -207,18 +220,18 @@ pub enum ConfirmAction {
     DeleteScene(String),
     DeleteRiff(String),
     DeletePracticeProject(String),
-    DeletePracticeLoop(usize),
     DeletePracticeLink(String),
     OverwritePracticeProject,
     BrowsePracticeFile,
+    LoadPracticeFile(String),
     DeleteFolder(String),
+    /// What Tones > Library and the model/IR dialog ask before.
+    Library(crate::ui::library::actions::LibraryAction),
     /// Take a model/IR folder (by path) off the library's list; its files stay on disk.
     RemoveLibraryFolder(String),
     /// A saved library filter, by name.
     DeleteSavedFilter(String),
     DeleteLibraryResource(String, String), // (resource_type, resource_id)
-    /// Several library entries at once (the bulk bar), as (resource_type, resource_id).
-    DeleteLibraryResources(Vec<(String, String)>),
     /// "Remove unused": the app-stored models and IRs; the engine keeps any that are in use.
     CleanupUnusedResources(Vec<(String, String)>),
     DeleteSetlistBank(String),
@@ -227,7 +240,11 @@ pub enum ConfirmAction {
     ClearLooper,
     LoadLooperProject(String),
     DeleteLooperProject(String),
-    DeleteCommunityItem(String),
+    DeleteCommunityItem(bool, String), // (is_pack, id)
+    /// Yes to a question of a tone sharing job (`app_state/sharing`).
+    SharingYes,
+    /// A moderator turns down an item or pack, saying why.
+    RejectShared(bool, String), // (is_pack, id)
     UninstallCommunityPack(String, String), // (id, title)
     DeleteBlend(String),
     DeleteComposite(String),
@@ -243,15 +260,25 @@ pub enum ConfirmAction {
     DeleteMidiSlot(String),
     DeleteLooperLayer(String),
     DiscardBlendEditor,
+    /// Save the open blend as one for each voicing its models have.
+    SplitBlendVoicings,
     DiscardCompositeEditor,
     DiscardLayoutDesigner,
     ResetLayoutDesigner,
-    DiscardRiffEdit,
+    /// Leave composite editing, dropping what was not saved.
+    ExitCompositeEdit,
+    /// A dropped preset pack, with its title when it can be opened for this session only instead.
+    ImportPresetPack(PathBuf, Option<String>),
+    StartArchiveSession(PathBuf),
 }
 
 impl ConfirmAction {
     /// Whether it takes something away for good; its button is drawn as a warning.
     pub fn is_destructive(&self) -> bool {
+        if let Self::Library(a) = self {
+            return a.is_destructive();
+        }
+
         !matches!(
             self,
             Self::DownloadMissingModels(..)
@@ -259,8 +286,14 @@ impl ConfirmAction {
                 | Self::OverwriteEffectPreset(..)
                 | Self::OverwritePracticeProject
                 | Self::BrowsePracticeFile
+                | Self::LoadPracticeFile(_)
                 | Self::LoadLooperProject(..)
                 | Self::RenamePresetFolder(..)
+                | Self::SharingYes
+                | Self::ExitCompositeEdit
+                | Self::ImportPresetPack(..)
+                | Self::StartArchiveSession(..)
+                | Self::SplitBlendVoicings
                 | Self::Noop
         )
     }
@@ -307,6 +340,7 @@ pub struct DropdownItem {
     pub selected: bool,
     pub disabled: bool,
     pub icon: Option<String>,
+    /// A count or a word at the end of the line.
     pub subtitle: Option<String>,
 }
 
@@ -436,13 +470,12 @@ pub struct PracticeTabSync {
 
 pub struct BlendEditorState {
     pub open: bool,
+    /// The blend to open; setting it and `open` is enough, the editor's poll does the rest.
     pub draft: crate::model_ext::BlendDefinition,
+    /// The node it is opened from; empty when it is not.
+    pub node_id: String,
     pub name: TextEdit,
-    pub search: TextEdit,
-    pub columns: Vec<String>,
-    pub pack_filter: String,
-    pub try_active: bool,
-    pub try_values: std::collections::BTreeMap<String, f64>,
+    pub edit: Option<Box<crate::ui::designers::BlendEdit>>,
 }
 
 impl Default for BlendEditorState {
@@ -450,12 +483,9 @@ impl Default for BlendEditorState {
         Self {
             open: false,
             draft: crate::model_ext::BlendDefinition::default(),
-            name: TextEdit::new(tr("app.myNamBlend")),
-            search: TextEdit::new(""),
-            columns: vec!["gain".to_string()],
-            pack_filter: String::new(),
-            try_active: false,
-            try_values: std::collections::BTreeMap::new(),
+            node_id: String::new(),
+            name: TextEdit::new(""),
+            edit: None,
         }
     }
 }
@@ -469,17 +499,17 @@ pub struct CompositeEditorState {
     pub author: TextEdit,
     pub tags: TextEdit,
     pub show_advanced: bool,
-    pub selected_param: Option<usize>,
-    pub selected_res: Option<usize>,
-    pub editing_param_idx: Option<usize>,
-    pub ep_id_edit: TextEdit,
-    pub ep_label_edit: TextEdit,
-    pub ep_min_edit: TextEdit,
-    pub ep_max_edit: TextEdit,
-    pub ep_def_edit: TextEdit,
-    pub ep_unit_edit: TextEdit,
     pub params: Vec<crate::model_ext::CompositeExposedParam>,
     pub resources: Vec<crate::model_ext::CompositeExposedResource>,
+    /// The rows' fields while they are typed in.
+    pub cells: std::collections::HashMap<String, LayoutField>,
+    /// Whether this is the composite open in the chain, whose changes go to the engine as they
+    /// are made; else nothing changes until it is saved.
+    pub live: bool,
+    /// The composite as the engine last had it, or as the editor opened.
+    pub synced: crate::model_ext::CompositeDefinition,
+    /// The newest change not sent yet, and when it was made.
+    pub changing: Option<(crate::model_ext::CompositeDefinition, std::time::Instant)>,
 }
 
 impl Default for CompositeEditorState {
@@ -487,116 +517,134 @@ impl Default for CompositeEditorState {
         Self {
             open: false,
             id: String::new(),
-            name: TextEdit::new(tr("app.myCompositeEffect")),
+            name: TextEdit::new(""),
             category: "channel".to_string(),
             desc: TextEdit::new(""),
             author: TextEdit::new(""),
             tags: TextEdit::new(""),
             show_advanced: false,
-            selected_param: None,
-            selected_res: None,
-            editing_param_idx: None,
-            ep_id_edit: TextEdit::new(""),
-            ep_label_edit: TextEdit::new(""),
-            ep_min_edit: TextEdit::new(""),
-            ep_max_edit: TextEdit::new(""),
-            ep_def_edit: TextEdit::new(""),
-            ep_unit_edit: TextEdit::new(""),
             params: Vec::new(),
             resources: Vec::new(),
+            cells: std::collections::HashMap::new(),
+            live: false,
+            synced: crate::model_ext::CompositeDefinition::default(),
+            changing: None,
         }
     }
 }
 
-pub struct LayoutDesignerState {
-    pub open: bool,
-    pub effect_type: String,
-    pub blend_id: String,
-    pub id: String,
-    pub name: TextEdit,
-    pub w: f32,
-    pub h: f32,
-    pub bg_hex: TextEdit,
-    pub bg_grad: TextEdit,
-    pub bg_image_id: String,
-    pub use_default: bool,
-    pub preview: bool,
-    pub zoom: f32,
-    pub shadow_enabled: bool,
-    pub scaling_mode: String,
-    pub controls: Vec<(String, f32, f32, String)>, // (paramKey, x, y, type)
-    pub overlays: Vec<crate::layouts::LayoutOverlay>,
-    pub text_labels: Vec<crate::layouts::LayoutTextLabel>,
-    pub selected_kind: String, // "control" | "overlay" | "label"
-    pub selected_idx: Option<usize>,
-    pub img_picker_open: bool,
-    pub img_target: String, // "background" | "knob" | "overlay"
-    pub img_cat: String,
-    pub saving: bool,
-    pub save_error: String,
-    pub label_text_edit: TextEdit,
-    pub undo: Vec<LayoutDraft>,
-    pub redo: Vec<LayoutDraft>,
-    pub snap_grid: bool,
-    /// The layout's JSON as it was opened, which a save writes the edits over.
-    pub base_json: Option<serde_json::Value>,
-    /// What a save would have written when the layout was opened, to tell whether anything changed.
-    pub saved_json: Option<serde_json::Value>,
-    /// The effect's model and IR slots, for the controls that place one.
-    pub resource_slots: Vec<crate::layouts::LayoutResourceSlot>,
+/// What the layout designer has picked to edit: the layout itself, or an element by its place in
+/// its list in the layout's JSON.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum LayoutPick {
+    #[default]
+    Layout,
+    Control(usize),
+    Label(usize),
+    Overlay(usize),
+    Background(usize),
 }
 
-/// Everything about a layout that an edit in the designer can change: one undo step.
-#[derive(Clone, PartialEq)]
-pub struct LayoutDraft {
-    pub w: f32,
-    pub h: f32,
-    pub bg_hex: String,
-    pub bg_grad: String,
-    pub bg_image_id: String,
-    pub use_default: bool,
-    pub shadow_enabled: bool,
-    pub scaling_mode: String,
-    pub controls: Vec<(String, f32, f32, String)>,
-    pub overlays: Vec<crate::layouts::LayoutOverlay>,
-    pub text_labels: Vec<crate::layouts::LayoutTextLabel>,
-    pub base_json: Option<serde_json::Value>,
+/// Takes what was typed or picked.
+pub type LayoutTextCommit = std::rc::Rc<dyn Fn(&mut AppState, &str)>;
+
+/// A property field while it is typed in; the layout changes when it is committed.
+pub struct LayoutField {
+    pub edit: TextEdit,
+    pub was: String,
+    pub commit: LayoutTextCommit,
+}
+
+/// A picture being chosen from the image library.
+#[derive(Clone)]
+pub struct LayoutImagePick {
+    pub current: String,
+    pub apply: LayoutTextCommit,
+}
+
+pub struct LayoutDesignerState {
+    pub open: bool,
+    /// The layout as a save would write it. Every edit changes this and nothing else, so what the
+    /// designer does not know stays as it came.
+    pub doc: serde_json::Value,
+    /// `doc` as it was opened or last saved, to tell whether anything changed.
+    pub saved_doc: serde_json::Value,
+    /// What the layout is called when its name is left empty.
+    pub fallback_name: String,
+    pub title: String,
+    pub preview: bool,
+    /// The panel size shown by "Preview at panel size".
+    pub size_preview: Option<usize>,
+    pub zoom: f32,
+    pub show_grid: bool,
+    pub selected: LayoutPick,
+    /// Drawn sizes in the layout's pixels, for aligning; and the canvas's width as measured.
+    pub sizes: std::collections::HashMap<LayoutPick, [f32; 2]>,
+    pub canvas_w: f32,
+    /// Physical pixels to a point, of the screen the designer is on.
+    pub pixel_ratio: f32,
+    pub fields: std::collections::HashMap<String, LayoutField>,
+    /// The colour field whose sliders show.
+    pub colour_open: String,
+    /// The text label edited on the canvas.
+    pub label_edit: Option<(usize, TextEdit)>,
+    pub copied_label: Option<serde_json::Value>,
+    pub image_pick: Option<LayoutImagePick>,
+    pub image_category: String,
+    /// The Browse request whose image is awaited, and where it goes.
+    pub image_browse: Option<(String, LayoutTextCommit)>,
+    pub undo: Vec<serde_json::Value>,
+    pub redo: Vec<serde_json::Value>,
+    /// The last edit's name and time: a run of the same edit is one undo step.
+    pub last_edit: Option<(String, std::time::Instant)>,
+    /// The layout as a drag found it.
+    pub drag_from: Option<serde_json::Value>,
+    /// Set while the thumbnail of a layout being saved is drawn.
+    pub thumbnail_since: Option<std::time::Instant>,
+    /// When its pictures were first found read, and whether it has been asked for.
+    pub thumbnail_read: Option<std::time::Instant>,
+    pub thumbnail_asked: bool,
+    /// When the save went to the engine, whose answer closes the designer.
+    pub save_sent: Option<std::time::Instant>,
+    pub saving: bool,
+    pub save_error: String,
+    /// The effect's model and IR slots, for the controls that place one.
+    pub resource_slots: Vec<crate::layouts::LayoutResourceSlot>,
 }
 
 impl Default for LayoutDesignerState {
     fn default() -> Self {
         Self {
             open: false,
-            effect_type: String::new(),
-            blend_id: String::new(),
-            id: String::new(),
-            name: TextEdit::new(tr("common.customLayout")),
-            w: 560.0,
-            h: 320.0,
-            bg_hex: TextEdit::new("#181B22"),
-            bg_grad: TextEdit::new(""),
-            bg_image_id: String::new(),
-            use_default: false,
+            doc: serde_json::json!({}),
+            saved_doc: serde_json::Value::Null,
+            fallback_name: String::new(),
+            title: String::new(),
             preview: false,
+            size_preview: None,
             zoom: 1.0,
-            shadow_enabled: false,
-            scaling_mode: "fit-width".to_string(),
-            controls: Vec::new(),
-            overlays: Vec::new(),
-            text_labels: Vec::new(),
-            selected_kind: "control".to_string(),
-            selected_idx: None,
-            img_picker_open: false,
-            img_target: "background".to_string(),
-            img_cat: "all".to_string(),
-            saving: false,
-            save_error: String::new(),
-            label_text_edit: TextEdit::new(""),
+            show_grid: true,
+            selected: LayoutPick::Layout,
+            sizes: std::collections::HashMap::new(),
+            canvas_w: 0.0,
+            pixel_ratio: 1.0,
+            fields: std::collections::HashMap::new(),
+            colour_open: String::new(),
+            label_edit: None,
+            copied_label: None,
+            image_pick: None,
+            image_category: "all".to_string(),
+            image_browse: None,
             undo: Vec::new(),
             redo: Vec::new(),
-            snap_grid: true,
-            base_json: None,
-            saved_json: None,
+            last_edit: None,
+            drag_from: None,
+            thumbnail_since: None,
+            thumbnail_read: None,
+            thumbnail_asked: false,
+            save_sent: None,
+            saving: false,
+            save_error: String::new(),
             resource_slots: Vec::new(),
         }
     }

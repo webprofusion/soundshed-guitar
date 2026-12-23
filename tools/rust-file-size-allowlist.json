@@ -3,11 +3,7 @@
   "headroom": 1.2,
   "pinStep": 250,
   "allowed": {
-    "nano-rune/src/ui/resource_picker.rs": 3250,
     "nano-rune/src/ui/widgets.rs": 2500,
-    "nano-rune/src/ui/tones_library.rs": 2750,
-    "nano-rune/src/ui/effect_panel.rs": 2500,
-    "nano-rune/src/ui/resource_rows.rs": 2250,
     "nano-rune/src/ui/shell.rs": 2000,
     "nano-rune/src/ui/preset_details.rs": 2000,
     "nano-rune/src/ui/setlist.rs": 1750,

@@ -165,11 +165,19 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
 
             if pid != SCALE_GUIDE_PREVIEW_ID {
                 state.demo_playing = true;
+                let capture = &mut state.ext.riffs.capture;
+                capture.preview_at = capture.is_preview_of(pid).then(std::time::Instant::now);
 
                 if !pid.is_empty() {
                     if state.demo_clips.iter().any(|c| c.id == pid) {
                         state.active_demo_clip_id = pid.to_string();
-                    } else if state.ext.riffs.riffs.iter().any(|r| r.take_id == pid) {
+                    } else if state
+                        .ext
+                        .riffs
+                        .riffs
+                        .iter()
+                        .any(|r| r.takes.iter().any(|t| t.id == pid))
+                    {
                         state.active_demo_clip_id = format!("riff:{pid}");
                         state.ext.riffs.playing_take_id = pid.to_string();
                     }
@@ -184,6 +192,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             if pid != SCALE_GUIDE_PREVIEW_ID {
                 state.demo_playing = false;
                 state.ext.riffs.playing_take_id.clear();
+                state.ext.riffs.capture.preview_at = None;
             }
 
             true
@@ -230,7 +239,12 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
         "sldS" => {
             if let Some(bins) = m.get("s").and_then(|v| v.as_array()) {
                 state.spectrum_bins = bins.iter().filter_map(|x| x.as_f64()).collect();
-                state.spectrum_updated_at = Some(std::time::Instant::now());
+                let now = std::time::Instant::now();
+                let since = state
+                    .spectrum_updated_at
+                    .map_or(0.5, |at| (now - at).as_secs_f64().min(0.5));
+                let fall_db = 30.0 * since;
+                state.spectrum_updated_at = Some(now);
 
                 if let Some(ob) = m.get("o").and_then(|v| v.as_array()) {
                     state.output_spectrum_bins = ob.iter().filter_map(|x| x.as_f64()).collect();
@@ -252,9 +266,11 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                 }
 
                 if let Some(bands) = m.get("b").and_then(|v| v.as_array()) {
+                    let last = std::mem::take(&mut state.ext.multiband_bands);
                     state.ext.multiband_bands = bands
                         .iter()
-                        .filter_map(|bv| {
+                        .enumerate()
+                        .filter_map(|(i, bv)| {
                             let arr = bv.as_array()?;
 
                             if arr.len() < 4 {
@@ -264,7 +280,11 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                             Some(MultibandBandState {
                                 low_hz: arr[0].as_f64().unwrap_or(20.0),
                                 high_hz: arr[1].as_f64().unwrap_or(20000.0),
-                                gr_db: arr[2].as_f64().unwrap_or(0.0),
+                                // A band letting go falls back steadily rather than flickering.
+                                gr_db: arr[2]
+                                    .as_f64()
+                                    .unwrap_or(0.0)
+                                    .max(last.get(i).map_or(0.0, |b| b.gr_db - fall_db)),
                                 level_db: arr[3].as_f64().unwrap_or(-120.0),
                                 threshold_db: arr.get(4).and_then(|x| x.as_f64()),
                             })
@@ -361,35 +381,33 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
         }
         "spatialPosition" => {
             if let Some(nodes) = m.get("nodes").and_then(|v| v.as_array()) {
-                let chosen = nodes
-                    .iter()
-                    .find(|n| {
-                        n.get("nodeId")
-                            .and_then(|x| x.as_str())
-                            .is_some_and(|id| id == state.ext.spatial.node_id)
-                    })
-                    .or_else(|| nodes.first());
+                let spatial = &mut state.ext.spatial;
+                let id_of = |n: &Value| n.get("nodeId").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                spatial.retain(|id, _| nodes.iter().any(|n| id_of(n) == *id));
 
-                if let Some(first) = chosen {
-                    let nid = first.get("nodeId").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                    let az = first.get("azimuth").and_then(|x| x.as_f64()).unwrap_or(0.0);
-                    let el = first.get("elevation").and_then(|x| x.as_f64()).unwrap_or(0.0);
-                    let dist = first.get("distance").and_then(|x| x.as_f64()).unwrap_or(1.0);
-                    state.ext.spatial.node_id = nid;
-                    state.ext.spatial.azimuth = az;
-                    state.ext.spatial.elevation = el;
-                    state.ext.spatial.distance = dist;
-                    state.ext.spatial.itd_us = first.get("itdUs").and_then(|x| x.as_f64()).unwrap_or(0.0);
-                    state.ext.spatial.ild_db = first.get("ildDb").and_then(|x| x.as_f64()).unwrap_or(0.0);
-                    state.ext.spatial.moving = first.get("moving").and_then(|x| x.as_bool()).unwrap_or(false);
-                    state.ext.spatial.trail.push((az as f32, dist as f32));
+                for n in nodes {
+                    let num = |key: &str, fallback: f64| n.get(key).and_then(|x| x.as_f64()).unwrap_or(fallback);
+                    let sp = spatial.entry(id_of(n)).or_default();
+                    sp.azimuth = num("azimuth", 0.0);
+                    sp.elevation = num("elevation", 0.0);
+                    sp.distance = num("distance", 1.0);
+                    sp.itd_us = num("itdUs", 0.0);
+                    sp.ild_db = num("ildDb", 0.0);
+                    sp.moving = n.get("moving").and_then(|x| x.as_bool()).unwrap_or(false);
 
-                    if state.ext.spatial.trail.len() > 96 {
-                        state.ext.spatial.trail.remove(0);
+                    // Its path, for as long as it moves.
+                    if sp.moving {
+                        sp.trail.push((sp.azimuth as f32, sp.distance as f32));
+
+                        if sp.trail.len() > 96 {
+                            sp.trail.remove(0);
+                        }
+                    } else {
+                        sp.trail.clear();
                     }
-
-                    return Some(true);
                 }
+
+                return Some(!nodes.is_empty());
             }
 
             false
@@ -450,20 +468,45 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
         // ── Gate Learn & IR Alignment ────────────────────────────────────
         "gateLearnStatus" => {
             let gl = &mut state.ext.gate_learn;
-            gl.scope = m.get("scope").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            gl.node_id = m.get("nodeId").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let scope = m.get("scope").and_then(|v| v.as_str()).unwrap_or("");
+            let node_id = m.get("nodeId").and_then(|v| v.as_str()).unwrap_or("");
+            // Another gate's noise is not this one's. Its own last noise floor stays drawn while it
+            // listens again, and when that fails.
+            const NOT_HEARD: f64 = -120.0;
+
+            if gl.scope != scope || gl.node_id != node_id {
+                *gl = GateLearnState {
+                    scope: scope.to_string(),
+                    node_id: node_id.to_string(),
+                    noise_floor_db: NOT_HEARD,
+                    ..GateLearnState::default()
+                };
+            }
+
             gl.state = m.get("state").and_then(|v| v.as_str()).unwrap_or("").to_string();
             gl.progress = m.get("progress").and_then(|v| v.as_f64()).unwrap_or(0.0);
             gl.level_db = m.get("levelDb").and_then(|v| v.as_f64()).unwrap_or(-120.0);
-            gl.noise_floor_db = m.get("noiseFloorDb").and_then(|v| v.as_f64()).unwrap_or(-90.0);
             gl.spread_db = m.get("spreadDb").and_then(|v| v.as_f64()).unwrap_or(0.0);
             gl.threshold_db = m.get("thresholdDb").and_then(|v| v.as_f64()).unwrap_or(-60.0);
             gl.reason = m.get("reason").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            // What a listen stopped by playing heard is not noise.
+            let heard_playing = gl.state == "failed" && gl.reason == "playing";
+
+            if let Some(floor) = m.get("noiseFloorDb").and_then(|v| v.as_f64())
+                && !heard_playing
+            {
+                gl.noise_floor_db = floor;
+            }
 
             if let Some(bands) = m.get("bands").and_then(|v| v.as_array()) {
                 gl.bands_floor_db = bands
                     .iter()
-                    .map(|b| b.get("noiseFloorDb").and_then(|x| x.as_f64()).unwrap_or(-90.0))
+                    .enumerate()
+                    .map(|(i, b)| {
+                        let floor = b.get("noiseFloorDb").and_then(|x| x.as_f64());
+                        let last = gl.bands_floor_db.get(i).copied();
+                        floor.filter(|_| !heard_playing).or(last).unwrap_or(NOT_HEARD)
+                    })
                     .collect();
                 gl.bands_level_db = bands
                     .iter()
@@ -548,23 +591,20 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             }
 
             if !err.is_empty() {
-                state.set_toast(tr_args("app.irMatchFailed", &[("err", &err)]));
+                state.set_toast(format!("{}: {err}", tr("effects.matchFailed")));
             } else {
                 let ir_name = state
                     .resources
                     .get("ir")
                     .and_then(|list| list.iter().find(|r| r.id == res_id))
                     .map(|r| r.name.as_str())
-                    .filter(|n| !n.is_empty());
-                let base = tr_args("app.matchedSimpleCabToIr", &[("rms", &format!("{:.1}", rms))]);
-
-                if let Some(name) = ir_name {
-                    state.set_toast(format!("{base} — {name}"));
-                } else {
-                    state.set_toast(base);
-                }
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or(&res_id);
+                let error = tr_args("effects.shapeWithinDb", &[("rmsErrorDb", &format!("{rms:.1}"))]);
+                state.set_toast(format!("{}: {ir_name}{error}", tr("effects.cabinetMatched")));
             }
 
+            state.ext.cab_busy = None;
             state.ext.simple_cab_match = Some(SimpleCabMatchResult {
                 resource_id: res_id,
                 rms_error_db: rms,

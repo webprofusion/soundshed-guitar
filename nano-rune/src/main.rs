@@ -122,7 +122,7 @@ fn init_standalone_state() -> AppState {
     let mut state = AppState::new();
 
     if let Some(sz) = initial_size_from_args() {
-        state.viewport = sz;
+        state.open_at_size(sz);
     }
 
     state
@@ -287,7 +287,6 @@ fn main() {
                     .map(|r| format!("lib:{}", r.id))
                     .collect();
                 s.tones_lib_selected.extend(ids);
-                s.tones_lib_bulk_tag = soundshed_nano_rune_ui::text_field::TextEdit::new("live");
             }),
             ("jam-practice", |s| {
                 s.client.theme = "dark".to_string();
@@ -427,8 +426,8 @@ fn main() {
                         let tid = first.id.clone();
                         s.client.ext.t3k_selected_tone = Some(first.clone());
                         s.client.ext.t3k_models_loading_for = tid.clone();
-                        s.proto.fetch_tone3000_models(&tid);
-                        s.proto.fetch_tone3000_tone_rows(&mut s.client, &first);
+                        s.proto.fetch_tone3000_models(&s.client, &tid);
+                        s.client.ext.t3k_related = Default::default();
                         break;
                     }
 
@@ -446,25 +445,18 @@ fn main() {
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
                 s.jam_section = JamSection::BackingSearch;
-                let api_key = s.client.ext.setting_str(app_config::JAM_YOUTUBE_API_KEY, "");
-
-                if !api_key.trim().is_empty() {
-                    s.proto.fetch_backing_tracks(&mut s.client, "blues rock backing track");
-                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
-
-                    while std::time::Instant::now() < deadline {
-                        s.poll_engine();
-
-                        if let Some(first) = s.client.ext.backing_tracks.first().cloned() {
-                            s.client.ext.active_backing_track = Some(first);
-                            s.backing_player_open = true;
-                            s.backing_player_minimized = false;
-                            break;
-                        }
-
-                        std::thread::sleep(std::time::Duration::from_millis(25));
-                    }
-                }
+                // Made up here: a search would cost the user's YouTube quota.
+                s.client.ext.backing_tracks = (1..=12)
+                    .map(|n| soundshed_nano_rune_ui::model_ext::BackingTrackVideo {
+                        video_id: format!("sample-{n}"),
+                        title: format!("Slow Blues Backing Track in A Minor, 75 BPM, take {n}"),
+                        channel: "Sample Channel".into(),
+                        thumbnail_url: String::new(),
+                    })
+                    .collect();
+                s.client.ext.active_backing_track = s.client.ext.backing_tracks.first().cloned();
+                s.backing_player_open = true;
+                s.backing_player_minimized = false;
             }),
             ("jam-riffs-populated", |s| {
                 s.client.theme = "dark".to_string();
@@ -535,9 +527,13 @@ fn main() {
                 pt.title = "BluesJamInAm.wav".into();
                 pt.duration_sec = 214.0;
                 pt.position_sec = 74.0;
-                pt.looping = true;
-                pt.loop_start_sec = 48.0;
-                pt.loop_end_sec = 102.0;
+                pt.saved_loops = vec![model_ext::PracticeLoopItem {
+                    name: "Solo".into(),
+                    start_sec: 48.0,
+                    end_sec: 102.0,
+                    ..Default::default()
+                }];
+                pt.active_loop_idx = Some(0);
                 pt.waveform_peaks = (0..180)
                     .map(|i| 0.25 + 0.65 * ((i as f32 * 0.21).sin().abs()))
                     .collect();
@@ -754,7 +750,11 @@ fn main() {
             }),
             ("dialog-sharing-profile", |s| {
                 dialog_scene(s);
-                s.ts_profile_modal_open = true;
+                s.client.ext.community_user = Some(model_ext::ToneSharingUser {
+                    email: "you@example.com".to_string(),
+                    ..Default::default()
+                });
+                s.open_sharing_account();
             }),
             ("dialog-sharing-item", |s| {
                 dialog_scene(s);

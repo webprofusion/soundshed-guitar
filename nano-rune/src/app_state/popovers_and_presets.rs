@@ -34,6 +34,7 @@ impl AppState {
         let was_riff_modal = self.jam_riff_capture_open;
         let was_il_modal = self.input_levelling_modal_open;
         self.preset_chooser_open = false;
+        self.preset_chooser_menu = None;
         self.client.loading_preset_id.clear();
         self.new_preset_menu_open = false;
         self.preset_extra_menu_open = false;
@@ -49,12 +50,13 @@ impl AppState {
         self.command_palette_open = false;
         self.audio_dropdown_open = None;
         self.dropdown = None;
+        self.lib_ui.popover = None;
         self.sg_setup_open = false;
         self.sg_custom_prog_open = false;
         self.settings_col_namz_open = false;
-        self.layout_designer.img_picker_open = false;
-        self.tuner_ref_editing = false;
-        self.metronome_bpm_editing = false;
+        self.layout_designer.image_pick = None;
+        self.tuner_ref_edit = TextEdit::new("");
+        self.metronome_bpm_field = TextEdit::new("");
         self.preset_details_id = None;
         self.theme_flyout_open = false;
         self.controls_sheet_open = false;
@@ -106,8 +108,11 @@ impl AppState {
         self.ts_auth_modal_open = false;
         self.ts_publish_modal_open = false;
         self.ts_pack_modal_open = false;
-        self.ts_profile_modal_open = false;
+        self.sharing.terms_open = false;
+        self.sharing.admin = None;
+        self.sharing.folder_menu = None;
         self.practice_eq_modal_open = false;
+        self.pt_mix_open = false;
         self.blend_editor.open = false;
         self.composite_editor.open = false;
         self.layout_designer.open = false;
@@ -144,14 +149,13 @@ impl AppState {
     pub(super) fn after_riff_capture_closed(&mut self) {
         if self.client.ext.riffs.capture.active || self.client.ext.riffs.capture.armed {
             self.proto.stop_riff_capture();
+            self.proto.send("setMetronome", serde_json::json!({ "enabled": false }));
         }
 
         if !self.client.ext.riffs.playing_take_id.is_empty() || self.client.demo_playing {
             self.proto.stop_demo_audio();
             self.client.ext.riffs.playing_take_id.clear();
         }
-
-        self.jam_riff_edit_id = None;
     }
 
     /// Closes the topmost open popover, menu or modal, as Escape does: the last that `ui::shell`
@@ -170,12 +174,17 @@ impl AppState {
         close!(self.sg_setup_open, self.sg_setup_open = false);
         close!(self.sg_custom_prog_open, self.sg_custom_prog_open = false);
         close!(self.settings_col_namz_open, self.settings_col_namz_open = false);
-        close!(self.confirm_modal.is_some(), self.confirm_modal = None);
+        close!(self.confirm_modal.is_some(), self.cancel_confirm());
+
+        if crate::ui::library::view::close_top(self) {
+            return true;
+        }
+
         close!(self.midi_add_target_open, self.midi_add_target_open = false);
         close!(self.save_preset_folder_open, self.save_preset_folder_open = false);
         close!(
-            self.layout_designer.img_picker_open,
-            self.layout_designer.img_picker_open = false
+            self.layout_designer.image_pick.is_some(),
+            self.layout_designer.image_pick = None
         );
         close!(self.looper_projects_open, self.looper_projects_open = false);
         close!(self.looper_options_open, self.looper_options_open = false);
@@ -195,10 +204,12 @@ impl AppState {
             crate::ui::designers::request_close_composite_editor(self)
         );
         close!(
-            self.blend_editor.open,
+            // The model browser it opened is over it, and closes first.
+            self.blend_editor.open && self.resource_picker.is_none(),
             crate::ui::designers::request_close_blend_editor(self)
         );
         close!(self.practice_eq_modal_open, self.practice_eq_modal_open = false);
+        close!(self.pt_mix_open, self.pt_mix_open = false);
         close!(self.client.ext.community_item_detail.is_some(), {
             self.client.ext.community_item_detail = None;
             self.client.ext.community_item_detail_data = crate::model_ext::CommunityItemDetailData::default();
@@ -207,8 +218,10 @@ impl AppState {
             self.client.ext.community_pack_detail.is_some(),
             self.client.ext.community_pack_detail = None
         );
-        close!(self.ts_profile_modal_open, self.ts_profile_modal_open = false);
-        close!(self.ts_pack_modal_open, self.ts_pack_modal_open = false);
+        close!(self.sharing.admin.is_some(), self.close_sharing_admin());
+        close!(self.sharing.folder_menu.is_some(), self.sharing.folder_menu = None);
+        close!(self.sharing.terms_open, self.sharing.terms_open = false);
+        close!(self.ts_pack_modal_open, self.close_pack_editor());
         close!(self.ts_publish_modal_open, self.ts_publish_modal_open = false);
         close!(self.ts_auth_modal_open, self.ts_auth_modal_open = false);
         close!(self.update_modal_open, self.update_modal_open = false);
@@ -222,6 +235,11 @@ impl AppState {
             self.resource_picker_for_cab_match = false;
         });
         close!(self.effect_picker.is_some(), self.effect_picker = None);
+        // Escape leaves New Riff open: a take is only thrown away with Cancel or the close button.
+        close!(
+            self.jam_riff_capture_open && self.client.ext.riffs.capture.editing_riff_id.is_empty(),
+            {}
+        );
         close!(self.jam_riff_capture_open, {
             self.jam_riff_capture_open = false;
             self.after_riff_capture_closed();
@@ -233,11 +251,11 @@ impl AppState {
         });
         close!(self.metronome_modal_open, {
             self.metronome_modal_open = false;
-            self.metronome_bpm_editing = false;
+            self.metronome_bpm_field = TextEdit::new("");
         });
         close!(self.tuner_modal_open, {
             self.tuner_modal_open = false;
-            self.tuner_ref_editing = false;
+            self.tuner_ref_edit = TextEdit::new("");
             self.after_tuner_modal_closed();
         });
         close!(self.global_eq_open, self.global_eq_open = false);
@@ -261,14 +279,15 @@ impl AppState {
         );
         close!(self.input_mode_flyout_open, self.input_mode_flyout_open = false);
         close!(self.preset_details_id.is_some(), self.preset_details_id = None);
+        close!(self.multi_rig_save_modal_open, self.multi_rig_save_modal_open = false);
         close!(self.save_preset_modal_open, {
             self.save_preset_modal_open = false;
-            self.multi_rig_save_modal_open = false;
             self.after_save_action = None;
             self.save_preset_folder_open = false;
         });
         close!(self.preset_extra_menu_open, self.preset_extra_menu_open = false);
         close!(self.new_preset_menu_open, self.new_preset_menu_open = false);
+        close!(self.preset_chooser_menu.is_some(), self.preset_chooser_menu = None);
         close!(self.preset_chooser_open, {
             self.preset_chooser_open = false;
             self.client.loading_preset_id.clear();
@@ -380,6 +399,8 @@ impl AppState {
     }
 
     pub fn ensure_valid_selection(&mut self) {
+        self.close_lost_fx_picker();
+
         let valid = self.client.active_preset.as_ref().is_some_and(|p| {
             self.selected_node_id == INPUT_NODE_ID
                 || self.selected_node_id == OUTPUT_NODE_ID
@@ -447,8 +468,9 @@ impl AppState {
                 if node.node_type.eq_ignore_ascii_case(GUID_IR_CAB) {
                     let ir_a = node.resource_at(0);
                     let ir_b = node.resource_at(1);
-                    let a_id = ir_a.map(|r| r.resource_id.as_str()).unwrap_or("");
-                    let b_id = ir_b.map(|r| r.resource_id.as_str()).unwrap_or("");
+                    // An IR from a file has a path and no id.
+                    let [a_id, b_id] =
+                        [ir_a, ir_b].map(|r| r.map_or(String::new(), |r| format!("{}{}", r.resource_id, r.file_path)));
 
                     if !a_id.is_empty() || !b_id.is_empty() {
                         let ia_sig = format!("{a_id}|{b_id}");
@@ -482,8 +504,10 @@ impl AppState {
         self.preset_chooser_open
             || self.save_preset_modal_open
             || self.preset_details_id.is_some()
-            || self.effect_picker.is_some()
+            || self.multi_rig_save_modal_open
+            || (self.effect_picker.is_some() && !self.fx_picker_docked())
             || self.resource_picker.is_some()
+            || crate::ui::library::view::dialog_open(self)
             || self.theme_flyout_open
             || self.tuner_modal_open
             || self.global_eq_open
@@ -495,7 +519,8 @@ impl AppState {
             || self.ts_auth_modal_open
             || self.ts_publish_modal_open
             || self.ts_pack_modal_open
-            || self.ts_profile_modal_open
+            || self.sharing.terms_open
+            || self.sharing.admin.is_some()
             || self.jam_riff_capture_open
             || self.input_levelling_modal_open
             || self.controls_sheet_open
@@ -562,11 +587,27 @@ impl AppState {
                 self.proto.load_preset_with_scene(&id, &scene_id);
                 self.preset_details_id = None;
             }
+            PendingPresetAction::AuditionPreset(id, scene_id) => {
+                if id != self.client.active_preset_id {
+                    self.client.loading_preset_id = id.clone();
+                }
+
+                if scene_id.is_empty() {
+                    self.proto.load_preset(&id);
+                } else {
+                    self.proto.load_preset_with_scene(&id, &scene_id);
+                }
+
+                self.client.demo_playing = true;
+                self.proto.play_demo_source(&mut self.client);
+            }
             PendingPresetAction::PreviewCommunityItem(item_id, title) => {
                 self.start_community_preview_unchecked(&item_id, &title);
             }
             PendingPresetAction::StepPreset(delta) => {
-                self.proto.step_preset(&self.client, delta as isize);
+                if let Some(id) = self.stepped_preset(delta as isize) {
+                    self.proto.load_preset(&id);
+                }
             }
             PendingPresetAction::RandomPreset => {
                 let fld = self.preset_chooser_folder.clone();
@@ -590,6 +631,17 @@ impl AppState {
             PendingPresetAction::LoadComposite(id) => {
                 self.proto.send("loadCompositePreset", serde_json::json!({ "id": id }));
             }
+            PendingPresetAction::EditComposite(id, with_properties) => {
+                self.pending_composite_edit_id = with_properties.then(|| id.clone());
+                self.proto.open_composite_for_edit(&id);
+                self.client
+                    .set_toast(crate::i18n::tr("customEffects.openedCompositeEffectForLive"));
+                self.page = Page::Chain;
+            }
+            PendingPresetAction::CloneComposite(id) => {
+                self.proto.clone_composite(&id);
+                self.page = Page::Chain;
+            }
             PendingPresetAction::NewComposite => {
                 self.proto
                     .new_composite(crate::i18n::tr("settings.newComposite"), "channel");
@@ -601,40 +653,14 @@ impl AppState {
         }
     }
 
-    /// Opens the Riff Capture modal from the footer and immediately arms capture if idle.
+    /// Opens New Riff from the footer and arms the recording.
     pub fn open_and_arm_riff_capture(&mut self) {
-        let was_open = self.jam_riff_capture_open;
-        self.close_all_popovers();
-
-        if was_open {
-            if self.client.ext.riffs.capture.active || self.client.ext.riffs.capture.armed {
-                self.proto
-                    .send("stopRiffCapture", serde_json::json!({ "canceled": false }));
-            }
-
+        if self.jam_riff_capture_open {
             return;
         }
 
-        self.jam_riff_capture_open = true;
-        let c = &self.client.ext.riffs.capture;
-
-        if !c.active && !c.armed && c.editing_riff_id.is_empty() {
-            let mut payload = serde_json::json!({
-                "tempoBpm": c.tempo_bpm,
-                "timeSigNum": c.time_sig_num,
-                "timeSigDen": c.time_sig_den,
-                "bars": 64,
-                "countInBars": c.count_in_bars,
-                "metronomeClickEnabled": c.click_enabled,
-                "patternType": self.riff_cap_pattern_type,
-            });
-            let pid = self.jam_riff_pattern_id.text.trim();
-
-            if self.riff_cap_pattern_type == "drum" && !pid.is_empty() {
-                payload["patternId"] = serde_json::json!(pid);
-            }
-
-            self.proto.send("armRiffCapture", payload);
-        }
+        self.close_all_popovers();
+        self.open_new_riff();
+        self.arm_riff_capture();
     }
 }

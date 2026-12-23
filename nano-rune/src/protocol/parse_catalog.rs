@@ -88,6 +88,7 @@ pub(super) fn parse_effect_type(v: &Value) -> Option<EffectTypeInfo> {
                             .map(|li| ParamLabelInfo {
                                 group: li.get("group").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                                 subgroup: li.get("subgroup").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                                icon: li.get("icon").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                                 detail: li.get("detail").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                             })
                             .collect()
@@ -290,6 +291,19 @@ pub(super) fn parse_library_resource(rtype: &str, v: &Value) -> Option<LibraryRe
         in_app_data,
         in_use: obj.get("inUse").and_then(|x| x.as_bool()).unwrap_or(false),
         origin,
+        description: obj
+            .get("description")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
+        metadata: crate::protocol_ext::meta_pairs(obj.get("metadata")).into(),
+        file_hash: obj
+            .get("hash")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string(),
+        used_by: crate::protocol_ext::parse_uses(obj.get("usedByItems")).into(),
     })
 }
 

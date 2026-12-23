@@ -404,6 +404,15 @@ impl Assets {
         px
     }
 
+    /// Whether every image asked for so far has been read, or cannot be.
+    pub fn images_are_read(&self) -> bool {
+        self.images
+            .borrow()
+            .values()
+            .flatten()
+            .all(|img| img.is_ready() || img.error().is_some())
+    }
+
     /// An image file at full size, and its own size in points once it has been read.
     pub fn image_abs_natural(&self, abs_path: &str) -> Option<(Pixels, Option<[f32; 2]>)> {
         if abs_path.is_empty() {
@@ -459,12 +468,18 @@ impl Assets {
     }
 
     /// Decodes a `data:image/...;base64,...` URI (used by custom layout thumbnails) downscaled to `max_pt`.
+    pub fn image_cache(&self) -> &ImageCache {
+        &self.cache
+    }
+
     pub fn image_data_url(&self, cache_key: &str, data_url: &str, max_pt: f32) -> Option<Pixels> {
         if cache_key.is_empty() || data_url.is_empty() {
             return None;
         }
 
-        let key = format!("data:{cache_key}");
+        // A layout keeps its id when it is saved again with another picture.
+        let tail = data_url.get(data_url.len().saturating_sub(64)..).unwrap_or("");
+        let key = format!("data:{cache_key}:{}:{tail}", data_url.len());
         let mut map = self.images.borrow_mut();
 
         if let Some(entry) = map.get(&key) {

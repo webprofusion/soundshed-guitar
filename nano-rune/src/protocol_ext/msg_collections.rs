@@ -104,54 +104,26 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
         }
         "layoutImagesLoaded" => {
             if let Some(arr) = m.get("images").and_then(|v| v.as_array()) {
-                state.ext.layout_images = arr
-                    .iter()
-                    .filter_map(|iv| {
-                        let id = iv
-                            .get("imageId")
-                            .or_else(|| iv.get("id"))
-                            .and_then(|x| x.as_str())?
-                            .to_string();
-                        Some(LayoutImageRef {
-                            id,
-                            file_name: iv.get("fileName").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                            url: iv.get("url").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                            category: iv
-                                .get("category")
-                                .and_then(|x| x.as_str())
-                                .unwrap_or("general")
-                                .to_string(),
-                            factory: iv.get("factory").and_then(|x| x.as_bool()).unwrap_or(false),
-                            license: iv.get("license").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                            credit: iv.get("credit").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                        })
-                    })
-                    .collect();
+                state.ext.layout_images = arr.iter().filter_map(|iv| layout_image(iv, "type")).collect();
             }
 
             true
         }
         "layoutImageSelected" => {
-            if let Some(id) = m.get("imageId").and_then(|v| v.as_str()) {
-                let img = LayoutImageRef {
-                    id: id.to_string(),
-                    file_name: m.get("fileName").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                    url: m.get("url").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                    category: m
-                        .get("category")
-                        .and_then(|x| x.as_str())
-                        .unwrap_or("general")
-                        .to_string(),
-                    factory: m.get("factory").and_then(|x| x.as_bool()).unwrap_or(false),
-                    license: String::new(),
-                    credit: String::new(),
-                };
+            if let Some(img) = layout_image(m, "category") {
+                state.set_toast(tr_args("app.addedLayoutImage", &[("value", &img.file_name)]));
 
-                if !state.ext.layout_images.iter().any(|x| x.id == img.id) {
-                    state.ext.layout_images.push(img);
+                if let Some(picker) = m.get("pickerId").and_then(|v| v.as_str()) {
+                    state.ext.picked_layout_image = Some((picker.to_string(), img.id.clone()));
                 }
 
-                state.set_toast(tr_args("app.addedLayoutImage", &[("value", &id)]));
+                match state.ext.layout_images.iter_mut().find(|x| x.id == img.id) {
+                    Some(known) => {
+                        let (license, credit) = (known.license.clone(), known.credit.clone());
+                        *known = LayoutImageRef { license, credit, ..img };
+                    }
+                    None => state.ext.layout_images.push(img),
+                }
             }
 
             true
@@ -214,7 +186,13 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                 }
             }
 
-            state.set_toast(msg);
+            if m.get("requestId").and_then(|v| v.as_str()) == Some("export-ir") {
+                state.ext.cab_busy = None;
+                state.set_toast(format!("{}: {msg}", tr("effects.irExportFailed")));
+            } else {
+                state.set_toast(msg);
+            }
+
             true
         }
         "presetArchivePreviewFailed" => {
@@ -257,12 +235,13 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             true
         }
         "uiBackgroundImageSelected" => {
-            if let Some(url) = m.get("url").or_else(|| m.get("path")).and_then(|v| v.as_str()) {
+            // `ProtocolClient::apply` stores it: the engine leaves the setting to the UI.
+            if let Some(url) = m
+                .get("url")
+                .and_then(|v| v.as_str())
+                .filter(|u| is_valid_ui_background_url(u))
+            {
                 state.ext.visualizer_bg_image = url.to_string();
-                state
-                    .ext
-                    .app_settings
-                    .insert(app_config::UI_VISUALIZER_BACKGROUND_IMAGE.to_string(), json!(url));
                 state.set_toast(tr("app.effectPanelBackgroundUpdated"));
             }
 
@@ -306,6 +285,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
 
             if let Some(blends) = m.get("blendLibrary").and_then(|v| v.as_array()) {
                 state.ext.blends = parse_blend_library(blends, &state.resources);
+                state.ext.blend_docs = blends.clone();
             }
 
             if let Some(ce) = m.get("customEffectLibrary").and_then(|v| v.as_array()) {
@@ -330,84 +310,51 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             // (PluginControllerResourceUsage.cpp, HandleCleanupResourceLibraryRequest).
             let removed = m.get("removed").and_then(|v| v.as_u64()).unwrap_or(0);
             let used = m.get("skippedUsed").and_then(|v| v.as_u64()).unwrap_or(0);
-            let mut msg = if removed == 0 {
-                tr("app.nothingWasRemoved").to_string()
+            let other = m.get("skipped").and_then(|v| v.as_u64()).unwrap_or(0);
+            let mut msg = if removed + used + other == 0 {
+                tr("library.nothingToRemove").to_string()
             } else {
-                tr_args("app.removedUnusedModelSAnd", &[("removed", &removed)])
+                tr_args("library.removed2", &[("removed", &removed)])
             };
 
             if used > 0 {
-                msg.push_str(&tr_args("app.keptInUse", &[("used", &used)]));
+                msg.push_str(&tr_args("library.skippedThatAreInUse", &[("count", &used)]));
             }
 
-            state.ext.resource_cleanup_summary = msg.clone();
+            if other > 0 {
+                msg.push_str(&tr_args("library.skippedOthers", &[("count", &other)]));
+            }
+
             state.set_toast(msg);
             true
         }
         "resourceUsageInfo" => {
-            // Engine sends the uses as `uses: [{kind, id, name, effectType?}]`, keyed by `id`.
-            let uses: Vec<(String, String)> = m
-                .get("uses")
-                .and_then(|v| v.as_array())
-                .map(|a| {
-                    a.iter()
-                        .map(|u| {
-                            (
-                                u.get("kind").and_then(|s| s.as_str()).unwrap_or("").to_string(),
-                                u.get("name").and_then(|s| s.as_str()).unwrap_or("").to_string(),
-                            )
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
+            state.ext.resource_uses = super::index_rows::parse_uses(m.get("uses"));
             state.ext.resource_usage_id = m.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            state.ext.resource_usage_text = if uses.is_empty() {
-                tr("app.notUsedByAnySaved").to_string()
-            } else {
-                let names: Vec<String> = uses
-                    .iter()
-                    .take(6)
-                    .map(|(kind, name)| {
-                        let n = if name.is_empty() { "(unnamed)" } else { name.as_str() };
-
-                        if kind.is_empty() || kind == "preset" {
-                            n.to_string()
-                        } else {
-                            format!("{n} ({kind})")
-                        }
-                    })
-                    .collect();
-                let more = if uses.len() > 6 {
-                    tr_args("app.andMore", &[("count", &(uses.len() - 6))])
-                } else {
-                    String::new()
-                };
-                tr_args(
-                    "app.usedBy",
-                    &[("count", &uses.len()), ("names", &names.join(", ")), ("more", &more)],
-                )
-            };
             true
         }
         "resourceFolderListing" => {
-            if let Some(path) = m.get("path").and_then(|v| v.as_str()) {
-                state.ext.folder_browser_path = path.to_string();
-            }
-
-            state.ext.folder_browser_dirs = m
-                .get("directories")
-                .or_else(|| m.get("folders"))
-                .and_then(|v| v.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|d| {
-                            let name = d.get("name").and_then(|x| x.as_str())?.to_string();
-                            let p = d.get("path").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                            Some((name, p))
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
+            state.ext.local_index.listing = super::index_rows::parse_folder_listing(m);
+            true
+        }
+        "resourceFolderListingFailed" => {
+            let listing = &mut state.ext.local_index.listing;
+            *listing = FolderListing {
+                path: m.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                error: Some(m.get("message").and_then(|v| v.as_str()).unwrap_or("").to_string()),
+                ..Default::default()
+            };
+            true
+        }
+        "resourceFolderMetadata" => {
+            let listing = &mut state.ext.local_index.listing;
+            m.get("path").and_then(|v| v.as_str()) == Some(listing.path.as_str())
+                && super::index_rows::apply_folder_metadata(listing, m)
+        }
+        "resourceFileContentHash" => {
+            let field = |k: &str| m.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let path = field("path").replace('\\', "/").to_lowercase();
+            state.ext.file_hashes.insert(path, field("contentHash"));
             true
         }
         "layoutImported" => {
@@ -554,6 +501,10 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                 }
             }
 
+            if std::mem::take(&mut state.ext.collection_usage_quiet) {
+                return Some(true);
+            }
+
             if in_use_items > 0 {
                 state.set_toast(tr_args("settings.usageCheckedInUse", &[("count", &in_use_items)]));
             } else {
@@ -562,11 +513,32 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
 
             true
         }
-        "blendToolResult" => {
-            state.ext.blend_tool_result = Some(m.clone());
-            true
-        }
-        "layoutPreferenceResult" => false,
+        "blendToolResult" | "layoutPreferenceResult" => false,
         _ => return None,
+    })
+}
+
+/// A layout image as the engine lists it. A list gives its category as `type`; a message about one
+/// image has its own `type`, and gives it as `category`. An image never filed has none.
+fn layout_image(v: &Value, category_key: &str) -> Option<LayoutImageRef> {
+    let words = |key: &str| v.get(key).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let count = |key: &str| v.get(key).and_then(|x| x.as_u64()).unwrap_or(0);
+
+    let id = match words("imageId") {
+        id if id.is_empty() => words("id"),
+        id => id,
+    };
+
+    (!id.is_empty()).then(|| LayoutImageRef {
+        id,
+        file_name: words("fileName"),
+        url: words("url"),
+        category: words(category_key),
+        factory: v.get("factory").and_then(|x| x.as_bool()).unwrap_or(false),
+        license: words("license"),
+        credit: words("credit"),
+        width: count("width") as u32,
+        height: count("height") as u32,
+        bytes: count("bytes"),
     })
 }

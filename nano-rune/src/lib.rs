@@ -1,6 +1,7 @@
 pub mod app_config;
 pub mod app_state;
 pub mod assets;
+pub mod backing_search;
 pub(crate) mod blend_mix;
 pub(crate) mod bridge;
 pub(crate) mod chain_layout;
@@ -32,6 +33,7 @@ pub(crate) mod theme;
 pub mod ui;
 #[allow(dead_code)]
 pub(crate) mod ui_shared;
+pub(crate) mod wasm_descriptor;
 
 use app_state::AppState;
 use rune::{Key, KeyEvent, Tx, WakeKey, Waker};
@@ -61,6 +63,9 @@ pub fn poll_app(s: &mut AppState, _now: f64, tx: &mut Tx) -> bool {
 
     s.text_focused = tx.text_focused();
     let repaint = s.poll_engine();
+    ui::designers::poll_layout_designer(s, tx);
+    ui::designers::poll_blend_editor(s, tx);
+    ui::designers::poll_composite_editor(s, tx);
 
     #[cfg(target_os = "ios")]
     if s.rehearsal_due(repaint) {
@@ -120,7 +125,8 @@ pub fn takes_key(s: &AppState, ev: &KeyEvent) -> bool {
         // Rune's own shortcuts (`on_key_app`) and text-field editing chords only while an input
         // actually has keyboard focus — never swallow host shortcuts (Cmd+Q, Cmd+W, Cmd+H, Cmd+`).
         return matches!(c, 'k' | 'o' | ',' | 's' | 'z' | 'y' | '=' | '+' | '-' | '0')
-            || (s.text_focused && matches!(c, 'a' | 'c' | 'v' | 'x'));
+            || (s.text_focused && matches!(c, 'a' | 'c' | 'v' | 'x'))
+            || (s.layout_designer.open && matches!(c, 'c' | 'v'));
     }
 
     let space = matches!(&ev.key, Key::Text(t) if t == " ") && !ev.mods.ctrl && !ev.mods.alt && !ev.mods.cmd;
@@ -261,6 +267,13 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
     }
 
+    if s.layout_designer.open
+        && !s.command_palette_open
+        && ui::designers::layout_designer_key(s, ev, chord_char(ev), tx.text_focused())
+    {
+        return true;
+    }
+
     // Command Palette Up/Down/Enter keyboard navigation
     if s.command_palette_open {
         match &ev.key {
@@ -280,8 +293,13 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
     }
 
-    // FX Library Enter picks first matching effect
-    if s.effect_picker.is_some() && ev.key == Key::Enter && ui::chain::pick_first_effect_picker_item(s) {
+    let step = i32::from(ev.key == Key::Down) - i32::from(ev.key == Key::Up);
+
+    if step != 0 && ui::chain::step_fx_picker_focus(s, step, tx) {
+        return true;
+    }
+
+    if ui::library::keyboard::on_key(s, ev) {
         return true;
     }
 
@@ -303,16 +321,6 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return true;
             }
 
-            if s.tuner_ref_editing {
-                s.tuner_ref_editing = false;
-                return true;
-            }
-
-            if s.metronome_bpm_editing {
-                s.metronome_bpm_editing = false;
-                return true;
-            }
-
             if s.setlist_bank_editor_open() {
                 s.setlist_editing_bank = None;
                 return true;
@@ -324,14 +332,12 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             }
 
             if s.page == model::Page::Jam && s.jam_section == app_state::JamSection::PracticeTool {
-                let has_loop = s.client.ext.practice.looping || s.client.ext.practice.active_loop_idx.is_some();
+                if s.pt_editing_loop_idx.take().is_some() {
+                    return true;
+                }
 
-                if has_loop {
-                    s.client.ext.practice.active_loop_idx = None;
-                    s.client.ext.practice.looping = false;
-                    s.proto.practice_cmd("setPracticeToolLoopRegion", serde_json::json!({}));
-                    s.proto
-                        .practice_cmd("setPracticeToolLooping", serde_json::json!({ "enabled": false }));
+                if s.client.ext.practice.active_loop_idx.is_some() {
+                    s.let_go_of_practice_loop();
                     return true;
                 }
             }
@@ -364,9 +370,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         _ if chord_char(ev) == Some('o') => {
-            let opening = !s.preset_chooser_open;
-            s.close_all_popovers();
-            s.preset_chooser_open = opening;
+            s.toggle_preset_chooser();
             true
         }
         _ if chord_char(ev) == Some(',') => {
@@ -467,24 +471,13 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     true
                 }
                 "r" | "R" if has_track => {
-                    let pt = &s.client.ext.practice;
-                    let target = if pt.looping && pt.loop_end_sec > pt.loop_start_sec {
-                        pt.loop_start_sec
-                    } else {
-                        (pt.position_sec - 5.0).max(0.0)
-                    };
-                    s.client.ext.practice.position_sec = target;
-                    s.proto
-                        .practice_cmd("seekPracticeToolFile", serde_json::json!({ "seconds": target }));
+                    s.practice_jump_back();
                     true
                 }
                 "[" | "]" if has_track => {
                     let delta = if t == "[" { -0.05 } else { 0.05 };
-                    let next = ((s.client.ext.practice.speed + delta) * 100.0).round() / 100.0;
-                    let clamped = next.clamp(ui_shared::PRACTICE_SPEED.min, ui_shared::PRACTICE_SPEED.max);
-                    s.client.ext.practice.speed = clamped;
-                    s.proto
-                        .practice_cmd("setPracticeToolSpeed", serde_json::json!({ "ratio": clamped }));
+                    let next = s.client.ext.practice.speed + delta;
+                    s.set_practice_fader(app_state::PracticeFader::Speed, next, true);
                     true
                 }
                 _ => false,
@@ -519,6 +512,9 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             }
 
             false
+        }
+        Key::Delete if !in_text && s.page == model::Page::Setlist && !s.is_heavy_modal_open() => {
+            s.ask_clear_current_pad()
         }
         Key::Delete
             if !in_text && matches!(s.page, model::Page::Chain | model::Page::Effect) && !s.is_heavy_modal_open() =>
@@ -930,9 +926,11 @@ mod key_tests {
         s.client.ext.practice.duration_sec = 60.0;
         s.client.ext.practice.position_sec = 12.0;
         s.client.ext.practice.speed = 1.0;
-        s.client.ext.practice.looping = true;
-        s.client.ext.practice.loop_start_sec = 4.0;
-        s.client.ext.practice.loop_end_sec = 16.0;
+        s.client.ext.practice.saved_loops.push(model_ext::PracticeLoopItem {
+            start_sec: 4.0,
+            end_sec: 16.0,
+            ..Default::default()
+        });
         s.client.ext.practice.active_loop_idx = Some(0);
 
         let mut tx = Tx::default();
@@ -946,10 +944,10 @@ mod key_tests {
         assert!((s.client.ext.practice.position_sec - 4.0).abs() < 1e-6);
 
         assert!(on_key_app(&mut s, &ev(Key::Escape, false), &mut tx));
-        assert!(!s.client.ext.practice.looping);
         assert!(s.client.ext.practice.active_loop_idx.is_none());
 
-        // Without an active loop, R jumps back 5 seconds (clamped to 0).
+        // Without an active loop, R goes back to the point clicked last, or the start of the track.
+        s.jam_ui.jump_back_point = Some(7.0);
         s.client.ext.practice.position_sec = 12.0;
         assert!(on_key_app(&mut s, &ev(Key::Text("R".into()), false), &mut tx));
         assert!((s.client.ext.practice.position_sec - 7.0).abs() < 1e-6);

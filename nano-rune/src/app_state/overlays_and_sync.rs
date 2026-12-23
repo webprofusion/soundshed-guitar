@@ -2,164 +2,8 @@ use super::*;
 
 impl AppState {
     pub fn sync_local_index_query_if_needed(&mut self) {
-        // 1. Tones -> Library tab
-        if self.page == Page::Tones && self.tones_tab == TonesTab::Library {
-            let needs_index = self.tones_lib_source == "all"
-                || self.tones_lib_source == "all_folders"
-                || self.tones_lib_source.starts_with("folder:");
-
-            if needs_index {
-                let (scope, folder_path, library_filter) = if let Some(fp) =
-                    self.tones_lib_source.strip_prefix("folder:")
-                {
-                    let dir = if !self.tones_lib_browse_dir.is_empty() && self.tones_lib_browse_dir.starts_with(fp) {
-                        self.tones_lib_browse_dir.as_str()
-                    } else {
-                        fp
-                    };
-                    ("subfolders", dir, "")
-                } else if self.tones_lib_source == "all_folders" {
-                    ("all", "", "")
-                } else {
-                    ("all", "", "notIn")
-                };
-                let tags = crate::ui::tones::library_query_tags(self);
-
-                let index_kind = match self.tones_lib_kind.as_str() {
-                    "nam" | "ir" => self.tones_lib_kind.as_str(),
-                    "cat:cab" | "cat:reverb" => "ir",
-                    k if k.starts_with("cat:") => "nam",
-                    _ => "all",
-                };
-
-                let index_sort = match self.tones_lib_sort.as_str() {
-                    "modified" | "newest" => "modified",
-                    "size" => "size",
-                    _ => "name",
-                };
-
-                let sig = format!(
-                    "tlib|{}|{}|{}|{}|{}|{}|{}|{}|{}",
-                    scope,
-                    folder_path,
-                    library_filter,
-                    index_kind,
-                    index_sort,
-                    self.tones_lib_search.text.trim(),
-                    tags.join(","),
-                    self.tones_lib_arch,
-                    self.tones_lib_favorites_only,
-                );
-
-                if sig != self.client.ext.local_index.last_query_sig {
-                    self.client.ext.local_index.last_query_sig = sig;
-                    self.tones_lib_page = 0;
-                    self.proto.query_local_index(
-                        &mut self.client,
-                        scope,
-                        folder_path,
-                        self.tones_lib_search.text.trim(),
-                        index_kind,
-                        library_filter,
-                        self.tones_lib_favorites_only,
-                        index_sort,
-                        &tags,
-                        0,
-                        200,
-                    );
-                }
-            }
-        }
-
-        // 2. Resource Picker modal (Library + Folders rail, or TONE3000)
-        if let Some(rp) = self.resource_picker.clone() {
-            if self.resource_picker_tab == ResourcePickerTab::Library {
-                let needs_index =
-                    self.rp_source == "all" || self.rp_source == "all_folders" || self.rp_source.starts_with("folder:");
-
-                if needs_index {
-                    let lim = self.rp_index_limit.max(120);
-                    let (src, folder) = if let Some(fp) = self.rp_source.strip_prefix("folder:") {
-                        let active_dir = if !self.rp_browse_dir.is_empty() {
-                            self.rp_browse_dir.as_str()
-                        } else {
-                            fp
-                        };
-                        ("folder", active_dir)
-                    } else {
-                        ("all", "")
-                    };
-
-                    let sort = match self.rp_sort.as_str() {
-                        "newest" | "modified" => "modified",
-                        "size" => "size",
-                        _ => "name",
-                    };
-
-                    let sig = format!(
-                        "rp|{}|{}|{}|{}|{}|{}|{}|{}",
-                        rp.resource_type,
-                        self.rp_source,
-                        folder,
-                        self.resource_search.text.trim(),
-                        self.rp_favorites_only,
-                        sort,
-                        self.rp_tag_filter,
-                        lim
-                    );
-
-                    if sig != self.resource_picker_index_sig {
-                        self.resource_picker_index_sig = sig;
-                        self.client.ext.local_index.last_query_sig.clear();
-                        let tags: Vec<String> = if self.rp_tag_filter.is_empty() {
-                            Vec::new()
-                        } else {
-                            vec![self.rp_tag_filter.clone()]
-                        };
-                        let library_filter = if self.rp_source == "all" { "notIn" } else { "" };
-                        self.proto.query_local_index(
-                            &mut self.client,
-                            src,
-                            folder,
-                            self.resource_search.text.trim(),
-                            &rp.resource_type,
-                            library_filter,
-                            self.rp_favorites_only,
-                            sort,
-                            &tags,
-                            0,
-                            lim,
-                        );
-                    }
-                }
-            } else if self.resource_picker_tab == ResourcePickerTab::Tone3000 && self.rp_t3k_mode != RpT3kMode::ByAudio
-            {
-                let mode = if self.rp_t3k_mode == RpT3kMode::Favorites {
-                    "favorites"
-                } else {
-                    "search"
-                };
-                let q = self.resource_search.text.trim().to_string();
-                let cat = if self.rp_t3k_category.is_empty() {
-                    if rp.resource_type == "ir" {
-                        "ir".to_string()
-                    } else {
-                        "amp".to_string()
-                    }
-                } else {
-                    self.rp_t3k_category.clone()
-                };
-                let sort = self.rp_t3k_sort.clone();
-                let arch = self.client.ext.t3k_arch.clone();
-                let page = self.client.ext.t3k_page.max(1);
-                let sig = format!("rp-t3k|{mode}|{cat}|{sort}|{arch}|{page}");
-
-                if sig != self.rp_t3k_sig && !self.client.ext.t3k_loading {
-                    self.rp_t3k_sig = sig;
-                    self.proto.fetch_tone3000(&mut self.client, mode, &q, &sort, &cat);
-                }
-            }
-        }
+        crate::ui::library::query::sync(self);
+        crate::ui::library::picker_t3k::sync(self);
     }
 
     /// Listens only while the Scale Guide is on screen and its Listen is on, with chroma in Chords
@@ -193,27 +37,6 @@ impl AppState {
         }
     }
 
-    pub(super) fn autoload_backing_tracks(&mut self) {
-        if self.backing_autoloaded || self.page != Page::Jam || self.jam_section != JamSection::BackingSearch {
-            return;
-        }
-
-        if !self.client.have_state {
-            return;
-        }
-
-        self.backing_autoloaded = true;
-
-        if self.client.ext.backing_tracks.is_empty() && !self.client.ext.backing_loading {
-            let api_key = self.client.ext.setting_str(app_config::JAM_YOUTUBE_API_KEY, "");
-
-            if !api_key.trim().is_empty() {
-                let q = self.jam_backing_search.text.clone();
-                self.proto.fetch_backing_tracks(&mut self.client, &q);
-            }
-        }
-    }
-
     pub(super) fn is_webview_overlay_occluded(&self) -> bool {
         self.is_heavy_modal_open()
             || self.dropdown.is_some()
@@ -223,6 +46,7 @@ impl AppState {
             || self.input_levelling_flyout_open
             || self.bpm_popover_open
             || self.sg_setup_open
+            || self.pt_mix_open
             || self.context_menu.is_some()
     }
 
@@ -246,12 +70,9 @@ impl AppState {
         let (url, rect, visible) = if self.backing_player_open {
             if let Some(vid) = &self.client.ext.active_backing_track {
                 let embed_url = format!("{}?v={}", app_config::LINK_YOUTUBE_EMBED, vid.video_id.trim());
-                let r = self.backing_player_viewport.unwrap_or([
-                    (self.viewport[0] - 400.0).max(16.0),
-                    (self.viewport[1] - 280.0).max(60.0),
-                    380.0,
-                    214.0,
-                ]);
+                let r =
+                    self.backing_player_viewport
+                        .unwrap_or([(self.viewport[0] - 444.0).max(16.0), 150.0, 420.0, 236.0]);
                 let vis = !self.backing_player_minimized && !overlay_occluded && r[2] > 20.0 && r[3] > 20.0;
                 (embed_url, r, vis)
             } else {
@@ -343,7 +164,7 @@ impl AppState {
     /// cursor tick, beat-click seek, and bounds).
     pub(super) fn sync_practice_tab_view(&mut self) {
         if let Some(sec) = self.client.ext.practice.pending_tab_seek_sec.take() {
-            self.pt_last_click_sec = Some(sec);
+            self.jam_ui.jump_back_point = Some(sec);
             self.proto
                 .practice_cmd("seekPracticeToolFile", serde_json::json!({ "seconds": sec }));
         }
@@ -455,13 +276,21 @@ impl AppState {
 
             for (url, bytes) in incoming {
                 self.assets.insert_remote_image(&url, bytes);
+                self.images_out = self.images_out.saturating_sub(1);
                 changed = true;
             }
         }
 
-        let pending = self.assets.drain_pending_remote_urls();
+        // The host answers four requests at a time. Pictures leave one of them free, so that a
+        // search does not wait for a page of them; those asked for last are on screen now, the
+        // first of them at the top.
+        self.images_waiting
+            .extend(self.assets.drain_pending_remote_urls().into_iter().rev());
 
-        for url in pending {
+        while self.images_out < 3
+            && let Some(url) = self.images_waiting.pop()
+        {
+            self.images_out += 1;
             self.proto.http_get(&format!("img:{url}"), &url, "{}", true);
         }
 
@@ -553,6 +382,11 @@ impl AppState {
     pub fn toggle_ab(&mut self) {
         if let Some(p) = &mut self.client.active_preset {
             let before = p.graph.clone();
+            // Each slot has its own undo and redo steps.
+            let history = &mut self.client.chain_history;
+            history.last_param_edit = None;
+            std::mem::swap(&mut history.undo_stack, &mut history.other_steps.0);
+            std::mem::swap(&mut history.redo_stack, &mut history.other_steps.1);
 
             if self.client.chain_history.active_slot_b {
                 self.client.chain_history.slot_b = Some(before.clone());
@@ -579,13 +413,22 @@ impl AppState {
         }
     }
 
+    /// Copies the slot that plays over the other one, which can undo it.
     pub fn copy_a_to_b(&mut self) {
-        if let Some(p) = &self.client.active_preset {
-            if self.client.chain_history.active_slot_b {
-                self.client.chain_history.slot_a = Some(p.graph.clone());
-            } else {
-                self.client.chain_history.slot_b = Some(p.graph.clone());
-            }
+        let Some(p) = &self.client.active_preset else {
+            return;
+        };
+        let history = &mut self.client.chain_history;
+
+        let other = if history.active_slot_b {
+            &mut history.slot_a
+        } else {
+            &mut history.slot_b
+        };
+
+        if let Some(replaced) = other.replace(p.graph.clone()) {
+            history.other_steps.0.push(replaced);
+            history.other_steps.1.clear();
         }
     }
 }

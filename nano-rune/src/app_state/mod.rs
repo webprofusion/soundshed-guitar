@@ -1,16 +1,32 @@
+mod chain_edits;
+mod chord_ear;
 mod confirm_and_filters;
 mod fallback;
 mod file_drop;
 mod init;
+mod jam_ui;
 mod overlays_and_sync;
+mod play_page;
+#[cfg(test)]
+mod play_tests;
 mod poll;
 mod poll_timers;
 mod popovers_and_presets;
+mod practice_ui;
+mod preset_list;
+mod resource_drop;
+mod setlist_pads;
+pub mod sharing;
 #[cfg(test)]
 mod tests;
 mod types;
+mod ui_view;
 
 use fallback::*;
+pub use jam_ui::JamUi;
+pub use practice_ui::{PracticeFader, numbered_loop_name};
+pub use preset_list::{CHOOSER_PAGE_SIZE, ChooserMenuFor, PresetFolderDrag, is_real_folder};
+pub use resource_drop::dropped_resource_type;
 pub use types::*;
 
 use crate::app_config;
@@ -19,7 +35,7 @@ use crate::bridge::{EmbeddedHostLink, EngineBridge, EngineTransport};
 use crate::i18n::{tr, tr_args};
 use crate::model::*;
 use crate::protocol::ProtocolClient;
-use crate::saved_filters::{self, LibraryFilter, SavedFilter};
+use crate::saved_filters::{self, SavedFilter};
 use crate::text_field::TextEdit;
 use crate::theme::Theme;
 use std::collections::{BTreeMap, HashSet};
@@ -66,15 +82,8 @@ pub struct AppState {
     /// once the engine replies with the updated graph, the new node is auto-selected.
     pub pending_select_new_node: Option<std::collections::HashSet<String>>,
     pub effect_tab_advanced: bool,
-    pub controls_collapsed: bool,
-    pub chain_collapsed: bool,
-    pub chain_wrap: bool,
-    pub chain_icons_mode: bool,
-    pub chain_area_height: f32,
-    /// Whether the user picked cards or tiles for a compact window, which otherwise picks itself.
-    pub chain_size_chosen: bool,
-    /// Whether the chain was last drawn as tiles, and its stage's height.
-    pub chain_shown: std::cell::Cell<(bool, f32)>,
+    /// Tiles (true) or cards, as the user picked for a compact window; it otherwise picks itself.
+    pub compact_chain_tiles: Option<bool>,
     /// The window's width less the chain stage's, as last laid out.
     pub chain_stage_inset: f32,
 
@@ -121,6 +130,8 @@ pub struct AppState {
     pub preset_details_scene_idx: usize,
     pub community_detail_scene_idx: usize,
     pub multi_rig_save_modal_open: bool,
+    /// The saved mix the open "Edit Multi-Rig Mix" dialog updates; none for a new one.
+    pub multi_rig_save_id: Option<String>,
     pub multi_rig_save_name: TextEdit,
     pub multi_rig_save_desc: TextEdit,
     pub multi_rig_save_tags: TextEdit,
@@ -148,12 +159,17 @@ pub struct AppState {
     pub watching_audio_levels: bool,
     pub effect_presets_menu_open: bool,
     pub effect_preset_save_name: TextEdit,
+    pub effect_preset_pick: crate::ui::effect_presets::EffectPresetPick,
     pub effect_dsp_drawer_open: bool,
     pub effect_rename_node_id: Option<String>,
     pub effect_rename_edit: TextEdit,
     pub scene_rename_id: Option<String>,
     pub scene_rename_edit: TextEdit,
     pub ir_slot_drawer_open: bool,
+    /// Whose list the IR Cabinet's IR list shows: 0 for IR A's, 1 for IR B's.
+    pub ir_list_source: usize,
+    /// What the IR alignment's waveforms show while they are dragged: start and span in ms.
+    pub ir_align_view: Option<(f64, f64)>,
     pub effect_picker: Option<PickerTarget>,
     pub picker_category: String,
     pub picker_search: TextEdit,
@@ -175,7 +191,6 @@ pub struct AppState {
     pub t3k_autoselected_tone_id: String,
     pub tones_local_setlist_synced: bool,
     pub pt_last_project_restored: bool,
-    pub backing_autoloaded: bool,
     pub backing_player_open: bool,
     pub backing_player_minimized: bool,
     pub backing_player_pos: [f32; 2],
@@ -196,56 +211,37 @@ pub struct AppState {
     /// immediately accept typing and Enter without requiring a click first.
     pub pending_focus_key: Option<String>,
     pub tones_community_list_view: bool,
-    pub community_packs_offset: usize,
     pub dsp_ceiling_edit: TextEdit,
     pub dsp_cal_edit: TextEdit,
     pub tones_local_folder: String,
     pub tones_local_search: TextEdit,
     pub tones_local_filter: PresetFilter,
     pub tones_local_sort_rating: bool,
-    /// The list of places to look in Models & IRs, opened from its toolbar in the compact layout.
-    pub tones_lib_places_open: bool,
     pub tones_local_setlist_open: bool,
     pub tones_t3k_mode: T3kMode,
     pub tones_t3k_search: TextEdit,
     pub tones_t3k_category: String,
     pub tones_t3k_sort: String,
-    pub tones_lib_source: String, // "all"|"library"|"favorites"|"all_folders"|"folder:<path>"
-    pub tones_lib_kind: String,   // "all"|"nam"|"ir"|"cat:<category>"
-    pub tones_lib_favorites_only: bool,
-    pub tones_lib_source_filter: String, // "any"|"built-in"|"tone3000"|"imported"|"local"
-    pub tones_lib_creator_filter: String,
+    /// Pictures still to be asked for, and how many are on their way.
+    pub images_waiting: Vec<String>,
+    pub images_out: usize,
+    /// Tones > Library and the model/IR dialog's Library tab.
+    pub lib_ui: crate::ui::library::LibraryUi,
     pub tones_lib_search: TextEdit,
-    /// The tag the Models & IRs bulk bar adds to or removes from the selected rows.
-    pub tones_lib_bulk_tag: TextEdit,
-    pub tones_lib_arch: String, // "any"|"A1"|"A2"
-    pub tones_lib_sort: String, // "name"|"modified"|"size"|"creator"|"in_use"
-    pub tones_lib_page: usize,
     pub tones_lib_selected: std::collections::HashSet<String>,
     pub tones_presets_page: usize,
     pub preset_chooser_page: usize,
+    /// The chooser has just opened and has yet to scroll to the active preset.
+    pub preset_chooser_reveal: bool,
+    pub preset_chooser_menu: Option<(ChooserMenuFor, f32, f32)>,
+    /// The open folder the engine last told of, or was last told.
+    pub chooser_folder_seen: String,
+    /// The preset New made last, once it is listed.
+    pub adopted_preset: String,
     /// The chooser's multi-select tag chip filters (empty = any tag; AND semantics).
     pub preset_chooser_tags: std::collections::HashSet<String>,
     pub resource_picker_tab: ResourcePickerTab,
-    pub resource_picker_index_sig: String,
     pub ir_drawer_search: TextEdit,
-    pub rp_source: String, // "all"|"library"|"favorites"|"all_folders"|"folder:<path>"
-    pub rp_browse_dir: String,
-    pub rp_places_open: bool,
-    pub rp_favorites_only: bool,
-    pub rp_tag_filter: String,
-    pub rp_creator_filter: String,
-    pub rp_source_filter: String, // "any"|"built-in"|"tone3000"|"imported"|"local"
-    pub rp_status_filter: String, // "all"|"in_use"|"unused"|"not_found"
-    pub rp_sort: String,
-    pub rp_arch_filter: String,
-    pub rp_index_limit: usize,
-    pub rp_expanded_id: Option<String>,
-    pub rp_pack_open: std::collections::HashMap<String, bool>,
-    pub rp_editing_meta_id: Option<String>,
-    pub rp_edit_name: TextEdit,
-    pub rp_edit_tags: TextEdit,
-    pub rp_edit_category: TextEdit,
     pub rp_t3k_mode: RpT3kMode,
     pub rp_t3k_category: String,
     pub rp_t3k_sort: String,
@@ -277,8 +273,6 @@ pub struct AppState {
     pub settings_ui_subtab: UiSubTab,
     pub settings_col_subtab: CollectionsSubTab,
     pub page_before_settings: Page,
-    /// Whether the host's saved view has been put back (once, at the first `state` carrying it).
-    pub view_restored: bool,
     /// The startup update check has been sent (or skipped because Settings turns it off).
     pub update_check_done: bool,
     /// When the active practice loop's settings last changed, to save them once the faders rest.
@@ -294,8 +288,7 @@ pub struct AppState {
     pub local_index_status_requested: bool,
     /// `scaleGuide` catalog has been requested on demand when Scale Guide opened.
     pub scale_guide_catalog_requested: bool,
-    /// The view last saved to the host, so a change is sent once.
-    last_view_saved: Option<SavedRuneView>,
+    ui_view: ui_view::UiViewSync,
 
     // Drag-to-reorder state on signal chain & scenes
     pub dragging_node_id: Option<String>,
@@ -328,9 +321,12 @@ pub struct AppState {
     pub lease_last_renew: Instant,
     pub gate_learn_applied_sig: String,
     pub eq_drag_start: Option<(f32, f32)>,
-    pub spatial_drag_start: Option<(f32, f32)>,
     pub enum_picker_search: TextEdit,
     pub enum_picker_group: String,
+    /// The flyout has just opened, and has yet to scroll to the current choice.
+    pub enum_picker_scroll_due: bool,
+    /// The multi-band crossover under a drag.
+    pub active_crossover: Option<usize>,
     pub youtube_api_key_edit: TextEdit,
     pub hosted_plugin_search: TextEdit,
     pub hosted_plugin_favs_only: bool,
@@ -343,7 +339,6 @@ pub struct AppState {
     pub ts_publish_modal_open: bool,
     pub ts_publish_title: TextEdit,
     pub ts_publish_desc: TextEdit,
-    pub ts_publish_tags: TextEdit,
     pub ts_publish_selected_tags: Vec<String>,
     pub sg_custom_prog_open: bool,
     pub sg_custom_prog_edit_id: Option<String>,
@@ -351,7 +346,6 @@ pub struct AppState {
     pub sg_custom_prog_name: TextEdit,
     pub sg_custom_prog_chords: TextEdit,
     pub practice_eq_modal_open: bool,
-    pub practice_loop_name: TextEdit,
     pub riff_save_tags: TextEdit,
     pub riff_save_tag_list: Vec<String>,
     pub riff_save_notes: TextEdit,
@@ -389,49 +383,29 @@ pub struct AppState {
     /// The preset folder under the pointer, which shows its rename and delete buttons.
     pub tones_local_hover_folder: Option<String>,
     pub tones_local_rename_edit: TextEdit,
-    pub tones_lib_tag_filter: String,
-    /// What an applied saved filter asks for that the toolbar has no control for, shown as a chip.
-    pub tones_lib_extra_filter: LibraryFilter,
-    pub tones_lib_expanded_id: Option<String>,
-    /// Library packs the user opened (or closed, when the pack starts open): pack key → open.
-    pub tones_lib_pack_open: std::collections::HashMap<String, bool>,
-    pub tones_lib_editing_id: Option<String>,
-    pub tones_lib_edit_name: TextEdit,
-    pub tones_lib_edit_tags: TextEdit,
-    pub tones_lib_edit_category: TextEdit,
-    pub tones_lib_status_filter: String,
-    pub tones_lib_browse_dir: String,
-    pub tones_lib_saved_filter_name: TextEdit,
     pub ts_pack_modal_open: bool,
     pub ts_pack_edit_id: String,
     pub ts_pack_title: TextEdit,
     pub ts_pack_desc: TextEdit,
-    pub ts_profile_modal_open: bool,
     pub ts_profile_name: TextEdit,
     pub ts_profile_bio: TextEdit,
     pub ts_publish_pack_id: String,
-    pub t3k_audio_file_path: TextEdit,
     pub t3k_audio_start_sec: f64,
     pub t3k_audio_end_sec: f64,
-    pub pt_last_click_sec: Option<f64>,
     pub pt_editing_loop_idx: Option<usize>,
     pub pt_editing_loop_name: TextEdit,
     pub pt_editing_loop_start: TextEdit,
     pub pt_editing_loop_end: TextEdit,
-    pub pt_pitch_fine: f64,
     pub riff_cap_pattern_type: String,
     pub jam_riff_cap_tab: usize,
     pub jam_riff_pattern_id: TextEdit,
     pub jam_riff_edit_adv_open: bool,
-    pub jam_riff_bound_start: TextEdit,
-    pub jam_riff_bound_end: TextEdit,
     pub sg_custom_deg_idx: usize,
     pub sg_custom_qual_idx: usize,
     pub tones_t3k_selected_models: HashSet<String>,
     pub jam_riff_tags_popover_open: bool,
     pub jam_riff_tag_search: TextEdit,
     pub jam_riff_selected_tags: HashSet<String>,
-    pub jam_riff_edit_id: Option<String>,
     pub jam_riff_edit_categories: TextEdit,
     pub jam_riff_edit_favorite: bool,
     pub jam_riff_edit_used: bool,
@@ -444,26 +418,31 @@ pub struct AppState {
     pub pt_project_name: crate::text_field::TextEdit,
     pub pt_project_include_preset: bool,
     pub pt_pending_project: Option<serde_json::Value>,
-    pub pt_last_file: String,
+    /// `PracticeToolState::file_generation` when the project bar last looked.
+    pub pt_last_file: u64,
     pub jam_riff_repeat: bool,
     pub setlist_effects_edit_mode: bool,
     pub setlist_dragging_pad: Option<usize>,
-    pub tuner_ref_editing: bool,
     pub tuner_ref_edit: TextEdit,
-    pub metronome_bpm_editing: bool,
+    /// The metronome window's own tempo field; `metronome_bpm_edit` is the footer's.
+    pub metronome_bpm_field: TextEdit,
     pub metronome_bpm_edit: TextEdit,
     pub riff_library_path_edit: TextEdit,
     pub settings_col_search: TextEdit,
     pub settings_col_namz_open: bool,
+    /// Whether a library export takes every resource, not only those the presets use.
+    pub library_export_all: bool,
     pub settings_col_namz_path: TextEdit,
     pub last_seen_preset_saved_seq: u64,
     pub ts_auth_checked_sid: String,
+    pub sharing: Box<sharing::SharingUi>,
     pub dynamic_widths: std::collections::HashMap<String, f32>,
     pub layout_fit: crate::ui::layout_view::LayoutFit,
     pub knob_edit_dummy: TextEdit,
     pub gate_learn_preset_id: String,
     pub last_spectrum_watch_key: String,
     pub pending_composite_edit_id: Option<String>,
+    pub jam_ui: JamUi,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -478,132 +457,4 @@ impl Default for AppState {
     fn default() -> Self {
         Self::new()
     }
-}
-
-impl SavedRuneView {
-    fn to_json(self) -> serde_json::Value {
-        serde_json::json!({
-            "page": self.page.map(page_key),
-            "tonesTab": self.tones_tab.map(TonesTab::as_usize),
-            "jamSection": self.jam_section.map(JamSection::as_usize),
-            "jamPracticeTab": self.jam_practice_tab.map(PracticeTab::as_usize),
-            "settingsTab": self.settings_tab.map(SettingsTab::as_usize),
-        })
-    }
-
-    /// The `rune` entry of a whole view state, if it has one.
-    fn from_view_state(view: &serde_json::Value) -> Option<Self> {
-        let rune = view.get("rune").filter(|v| v.is_object())?;
-        Some(Self {
-            page: rune.get("page").and_then(|v| v.as_str()).and_then(page_from_key),
-            tones_tab: rune
-                .get("tonesTab")
-                .and_then(|v| v.as_u64())
-                .map(TonesTab::from_u64_clamped),
-            jam_section: rune
-                .get("jamSection")
-                .and_then(|v| v.as_u64())
-                .map(JamSection::from_u64_clamped),
-            jam_practice_tab: rune
-                .get("jamPracticeTab")
-                .and_then(|v| v.as_u64())
-                .map(PracticeTab::from_u64_clamped),
-            settings_tab: rune
-                .get("settingsTab")
-                .and_then(|v| v.as_u64())
-                .map(SettingsTab::from_u64_clamped),
-        })
-    }
-}
-
-/// Fast header-only WAV duration probe so picking an audio file for Tone3000 Tone2Vec
-/// auto-clamps the snippet end to the file's real length without reading audio payloads into RAM.
-fn probe_wav_duration_secs(path: &str) -> Option<f64> {
-    use std::io::{Read, Seek, SeekFrom};
-
-    let mut file = std::fs::File::open(path).ok()?;
-    let file_len = file.metadata().ok()?.len();
-
-    if file_len < 44 {
-        return None;
-    }
-
-    let mut riff = [0u8; 12];
-    file.read_exact(&mut riff).ok()?;
-
-    if &riff[0..4] != b"RIFF" || &riff[8..12] != b"WAVE" {
-        return None;
-    }
-
-    let mut byte_rate = 0u32;
-    let mut data_size = 0u32;
-    let mut pos = 12u64;
-    let mut hdr = [0u8; 8];
-
-    while pos.checked_add(8).is_some_and(|end| end <= file_len) {
-        if file.read_exact(&mut hdr).is_err() {
-            break;
-        }
-
-        let size = u64::from(u32::from_le_bytes([hdr[4], hdr[5], hdr[6], hdr[7]]));
-        pos += 8;
-        let padded = size.saturating_add(size & 1);
-
-        if &hdr[0..4] == b"fmt " && size >= 12 {
-            let mut fmt_head = [0u8; 12];
-
-            if file.read_exact(&mut fmt_head).is_err() {
-                break;
-            }
-
-            byte_rate = u32::from_le_bytes([fmt_head[8], fmt_head[9], fmt_head[10], fmt_head[11]]);
-            let skip = padded.saturating_sub(12);
-
-            if skip > 0 && file.seek(SeekFrom::Current(skip as i64)).is_err() {
-                break;
-            }
-        } else {
-            if &hdr[0..4] == b"data" {
-                data_size = size.min(u64::from(u32::MAX)) as u32;
-            }
-
-            if padded > 0 && file.seek(SeekFrom::Current(padded as i64)).is_err() {
-                break;
-            }
-        }
-
-        pos = pos.saturating_add(padded);
-
-        if byte_rate > 0 && data_size > 0 {
-            break;
-        }
-    }
-
-    if byte_rate > 0 && data_size > 0 {
-        Some(f64::from(data_size) / f64::from(byte_rate))
-    } else {
-        None
-    }
-}
-
-fn page_key(page: Page) -> &'static str {
-    match page {
-        Page::Chain => "chain",
-        Page::Effect => "effect",
-        Page::Tones => "tones",
-        Page::Jam => "jam",
-        Page::Setlist => "setlist",
-        Page::Settings => "settings",
-    }
-}
-
-fn page_from_key(key: &str) -> Option<Page> {
-    Some(match key {
-        "chain" => Page::Chain,
-        "effect" => Page::Effect,
-        "tones" => Page::Tones,
-        "jam" => Page::Jam,
-        "setlist" => Page::Setlist,
-        _ => return None,
-    })
 }

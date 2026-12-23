@@ -47,6 +47,8 @@ pub struct RuneUiInstance {
     /// access `inbox` via `&RuneUiInstance` without risking `&T`/`&mut T` aliasing UB.
     ui: RefCell<RuneUiInner>,
     inbox: Arc<Mutex<VecDeque<String>>>,
+    /// Files dropped at a place, waiting for the frame that hands them to what is under it.
+    dropped: Mutex<Vec<helpers::DroppedFiles>>,
     _host_gate: HostGateGuard,
 }
 
@@ -234,7 +236,7 @@ pub unsafe extern "C" fn rune_ui_create(
         let size = (logical_w.max(64.0), logical_h.max(64.0));
         let app = App::new_with(spec, move || {
             let mut state = AppState::new_embedded(asset_root, link);
-            state.viewport = [size.0, size.1];
+            state.open_at_size([size.0, size.1]);
             state
         })
         .recover_panics(true);
@@ -250,6 +252,7 @@ pub unsafe extern "C" fn rune_ui_create(
                 wake_after_secs: None,
             }),
             inbox,
+            dropped: Mutex::default(),
             _host_gate: host_gate_guard,
         }))
     });
@@ -293,6 +296,11 @@ pub unsafe extern "C" fn rune_ui_push_message(inst: *mut RuneUiInstance, json_ut
         let inst = unsafe { &*inst };
 
         if let Ok(s) = unsafe { CStr::from_ptr(json_utf8) }.to_str() {
+            if let Some(drop) = helpers::placed_file_drop(s) {
+                inst.dropped.lock().unwrap_or_else(|e| e.into_inner()).push(drop);
+                return;
+            }
+
             let mut q = inst.inbox.lock().unwrap_or_else(|e| e.into_inner());
             push_inbox_message(&mut q, s.to_owned(), MAX_INBOX_MESSAGES);
         }
@@ -354,6 +362,13 @@ pub unsafe extern "C" fn rune_ui_frame(inst: *mut RuneUiInstance) -> u32 {
         let Ok(mut inner) = inst.ui.try_borrow_mut() else {
             return 0;
         };
+        let dropped = std::mem::take(&mut *inst.dropped.lock().unwrap_or_else(|e| e.into_inner()));
+
+        for drop in dropped {
+            let at = to_view_pt(&inner, drop.at.0, drop.at.1);
+            inner.host.runtime_mut().drop_files(drop.paths, Some(at));
+        }
+
         let f = inner.host.frame();
         inner.wake_after_secs = f.wake_after_secs;
         (if f.drew { 1 } else { 0 }) | (if f.animating { 2 } else { 0 })

@@ -88,10 +88,12 @@ impl ProtocolClient {
         self.send("renameScene", json!({ "sceneId": scene_id, "title": title }));
     }
 
-    pub fn save_effect_preset(&self, effect_type: &str, name: &str, node_id: &str) {
+    pub fn save_effect_preset(&self, state: &ClientState, effect_type: &str, name: &str, node_id: &str) {
+        let node = state.active_preset.as_ref().and_then(|p| p.graph.find_node(node_id));
+        let parameters = node.map(|n| json!(n.params)).unwrap_or_else(|| json!({}));
         self.send(
             "saveEffectPreset",
-            json!({ "effectType": effect_type, "name": name, "nodeId": node_id }),
+            json!({ "effectType": effect_type, "name": name, "nodeId": node_id, "parameters": parameters }),
         );
     }
 
@@ -206,8 +208,19 @@ impl ProtocolClient {
     pub fn set_ui_zoom(&self, state: &mut ClientState, zoom: f32) {
         let z = zoom.clamp(crate::ui_shared::ZOOM_MIN, crate::ui_shared::ZOOM_MAX);
         state.zoom = z;
-        // Nano Q keeps its zoom in native.zoom; the top-level zoom is the WebView's own page zoom.
-        self.patch_ui_settings(json!({ "native": { "zoom": z } }));
+        // Written as the web UI writes it: 1.1, not the nearest f32.
+        self.send_ui_setting(state, "zoom", json!((f64::from(z) * 100.0).round() / 100.0));
+    }
+
+    /// Shows one of the web UI's `uiSettings` and keeps it.
+    pub fn set_ui_setting(&self, state: &mut ClientState, key: &'static str, value: Value) {
+        state.ext.ui_settings.set(key, &value);
+        self.send_ui_setting(state, key, value);
+    }
+
+    fn send_ui_setting(&self, state: &mut ClientState, key: &'static str, value: Value) {
+        state.ext.ui_settings_sent.sent(key, value.clone());
+        self.patch_ui_settings(json!({ key: value }));
     }
 
     pub fn toggle_fx_favorite(&self, state: &mut ClientState, item_key: &str) {
@@ -235,60 +248,20 @@ impl ProtocolClient {
         self.patch_ui_settings(json!({ "fxRecents": state.ext.fx_recents }));
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn query_local_index(
-        &self,
-        state: &mut ClientState,
-        scope: &str,
-        folder_path: &str,
-        query: &str,
-        resource_type: &str,
-        library_filter: &str,
-        favorites: bool,
-        sort: &str,
-        tags: &[String],
-        offset: usize,
-        limit: usize,
-    ) {
+    /// Asks for a page of the index (`queryLocalIndex`); a reply to an earlier question is dropped.
+    pub fn query_local_index(&self, state: &mut ClientState, mut payload: Value) {
         static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let req_id = format!("lidx-{id}");
         state.ext.local_index.active_request_id = req_id.clone();
         state.ext.local_index.loading = true;
-
-        let engine_sort = match sort {
-            "newest" => "modified",
-            other => other,
-        };
-
-        let mut payload = json!({
-            "requestId": req_id,
-            "scope": scope,
-            "folderPath": folder_path,
-            "query": query,
-            "resourceType": resource_type,
-            "library": library_filter,
-            "favorites": favorites,
-            "sort": engine_sort,
-            // Filtered by the engine across the whole index, not page by page here.
-            "tags": tags,
-            "offset": offset,
-            "limit": limit,
-        });
-
-        if engine_sort == "modified" {
-            payload["sortDescending"] = json!(true);
-        }
-
+        payload["requestId"] = json!(req_id);
         self.send("queryLocalIndex", payload);
     }
 
     pub fn clear_ui_background_image(&self, state: &mut ClientState) {
         state.ext.visualizer_bg_image.clear();
-        state
-            .ext
-            .app_settings
-            .remove(app_config::UI_VISUALIZER_BACKGROUND_IMAGE);
+        self.set_app_setting(state, app_config::UI_VISUALIZER_BACKGROUND_IMAGE, Value::Null);
         self.send("clearUiBackgroundImage", json!({}));
     }
 
@@ -304,18 +277,13 @@ impl ProtocolClient {
         self.send("renameLooperProject", json!({ "projectId": id, "title": title }));
     }
 
-    pub fn save_composite_preset(&self, name: &str, description: &str) {
-        self.save_composite_preset_with_id(name, description, "");
-    }
-
-    pub fn save_composite_preset_with_id(&self, name: &str, description: &str, id: &str) {
-        let mut payload = json!({ "name": name, "description": description });
-
-        if !id.is_empty() {
-            payload["id"] = json!(id);
-        }
-
-        self.send("saveCompositePreset", payload);
+    /// Saves the mix over the saved one with this `id`. The engine replaces the description and
+    /// tags with what it is sent, so both must be passed.
+    pub fn update_composite_preset(&self, id: &str, name: &str, description: &str, tags: &[String]) {
+        self.send(
+            "saveCompositePreset",
+            json!({ "id": id, "name": name, "description": description, "tags": tags }),
+        );
     }
 
     pub fn save_composite_preset_with_tags(&self, name: &str, description: &str, tags: &[String]) {
