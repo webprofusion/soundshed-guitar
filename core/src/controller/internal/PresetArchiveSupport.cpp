@@ -409,6 +409,75 @@ std::optional<ZipEntryContent> ExtractFirstZipEntryWithExtension(const std::vect
     return found;
 }
 
+std::optional<nlohmann::json> ReadPresetArchiveJson(const std::string& bytes)
+{
+    if (bytes.size() < 4)
+    {
+        return std::nullopt;
+    }
+
+    // The preset on its own, not in an archive.
+    if (static_cast<unsigned char>(bytes[0]) != 0x50 || static_cast<unsigned char>(bytes[1]) != 0x4b)
+    {
+        auto parsed = nlohmann::json::parse(bytes, nullptr, false);
+
+        if (!parsed.is_discarded() && parsed.is_object())
+        {
+            return parsed;
+        }
+
+        return std::nullopt;
+    }
+
+    mz_zip_archive zip{};
+
+    if (!mz_zip_reader_init_mem(&zip, bytes.data(), bytes.size(), 0))
+    {
+        return std::nullopt;
+    }
+
+    std::optional<nlohmann::json> result;
+    const mz_uint count = mz_zip_reader_get_num_files(&zip);
+
+    for (mz_uint i = 0; i < count; ++i)
+    {
+        mz_zip_archive_file_stat st{};
+
+        if (!mz_zip_reader_file_stat(&zip, i, &st) || st.m_is_directory)
+        {
+            continue;
+        }
+
+        const std::string name(st.m_filename);
+        const bool isPresetFile = name == "preset.json" || name == "presets.json" ||
+                                  (name.size() > 12 && name.ends_with("/preset.json")) ||
+                                  (name.size() > 13 && name.ends_with("/presets.json"));
+
+        if (isPresetFile)
+        {
+            std::size_t outSize = 0;
+            void* raw = mz_zip_reader_extract_to_heap(&zip, i, &outSize, 0);
+
+            if (raw != nullptr)
+            {
+                const std::string text(static_cast<const char*>(raw), outSize);
+                mz_free(raw);
+                auto parsed = nlohmann::json::parse(text, nullptr, false);
+
+                if (!parsed.is_discarded() && parsed.is_object())
+                {
+                    result = std::move(parsed);
+                }
+            }
+
+            break;
+        }
+    }
+
+    mz_zip_reader_end(&zip);
+    return result;
+}
+
 std::optional<ParsedFactoryPresetArchive> ParseFactoryPresetArchive(const std::filesystem::path& archivePath,
                                                                     const std::vector<std::uint8_t>& zipBytes,
                                                                     std::string& error, bool withResourceBytes)

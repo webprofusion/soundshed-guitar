@@ -207,7 +207,8 @@ class ToneService
         std::map<std::string, std::string> remoteResourceNames;
     };
 
-    /// Downloads and parses a community preset archive (cached in memory per itemId).
+    /// Fetches what a community preset holds (cached in memory per itemId): its preset alone, or the
+    /// whole archive from a service that cannot give that.
     void FetchItemArchive(const std::string& itemId,
                           std::function<void(std::optional<ItemArchiveDetail>, const std::string& error)> callback);
 

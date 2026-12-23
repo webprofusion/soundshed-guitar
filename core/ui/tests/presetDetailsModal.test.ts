@@ -280,8 +280,8 @@ describe("Preset Details modal", () => {
     });
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.endsWith("/download")) {
-        return new Response(new TextEncoder().encode(archiveJson), { status: 200 });
+      if (url.endsWith("/preset")) {
+        return new Response(archiveJson, { status: 200 });
       }
       return new Response(JSON.stringify({ item: { id: "comm-77", title: "Lead Tone", type: "preset" } }), {
         status: 200,
@@ -322,6 +322,52 @@ describe("Preset Details modal", () => {
       previewState.itemId = null;
       previewState.priorPresetId = null;
       closePresetDetailsModal();
+    }
+  });
+
+  it("draws a community preset's chain from the preset alone, and from the archive only when it has to", async () => {
+    const { viewCommunityPreset, clearCommunityArchiveDetailCache } = await import("../ts/toneSharingPanel/itemDetail.js");
+    const { closePresetDetailsModal } = await import("../ts/presets/detailsModal.js");
+    const presetJson = JSON.stringify({
+      preset: {
+        id: "comm-p-80",
+        name: "Lead Tone",
+        graph: buildSampleGraph(true),
+        scenes: [
+          { id: "s1", title: "Rhythm", graph: buildSampleGraph(true) },
+          { id: "s2", title: "Lead", graph: buildSampleGraph(false) },
+        ],
+      },
+    });
+
+    for (const hasPresetRoute of [true, false]) {
+      clearCommunityArchiveDetailCache();
+      const asked: string[] = [];
+      const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        asked.push(url.slice(url.lastIndexOf("/") + 1));
+        if (url.endsWith("/preset")) {
+          return new Response(hasPresetRoute ? presetJson : "{}", { status: hasPresetRoute ? 200 : 404 });
+        }
+        if (url.endsWith("/download")) {
+          return new Response(new TextEncoder().encode(presetJson), { status: 200 });
+        }
+        return new Response(JSON.stringify({ item: { id: "comm-80", title: "Lead Tone", type: "preset" } }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      });
+      try {
+        await viewCommunityPreset("comm-80", { title: "Lead Tone" });
+        await vi.waitFor(() => {
+          expect(document.querySelectorAll(".preset-details-scene-tab").length).toBe(2);
+        });
+        expect(asked).toContain("preset");
+        expect(asked.includes("download")).toBe(!hasPresetRoute);
+      } finally {
+        fetchMock.mockRestore();
+        closePresetDetailsModal();
+      }
     }
   });
 });

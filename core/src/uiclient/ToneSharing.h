@@ -160,6 +160,8 @@ inline constexpr const char* kConsentAcceptPath = "/share-consent/accept";
 [[nodiscard]] std::string UploadPath(const std::string& uploadId);
 [[nodiscard]] std::string ItemPath(const std::string& itemId);
 [[nodiscard]] std::string ItemPublishPath(const std::string& itemId);
+/// The preset.json of an item's archive, without the models and IRs that come with it.
+[[nodiscard]] std::string ItemPresetPath(const std::string& itemId);
 [[nodiscard]] std::string ItemDownloadPath(const std::string& itemId);
 [[nodiscard]] std::string PackPath(const std::string& packId);
 [[nodiscard]] std::string PackItemsPath(const std::string& packId);

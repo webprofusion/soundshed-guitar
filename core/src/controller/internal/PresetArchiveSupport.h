@@ -130,6 +130,10 @@ struct ZipEntryContent
 [[nodiscard]] std::optional<ZipEntryContent> ExtractFirstZipEntryWithExtension(
     const std::vector<std::uint8_t>& zipBytes, std::span<const std::string_view> extensions);
 
+/// An archive's preset.json (or presets.json), without looking at its models and IRs. Takes that
+/// JSON on its own too. Nullopt when there is neither.
+[[nodiscard]] std::optional<nlohmann::json> ReadPresetArchiveJson(const std::string& bytes);
+
 /// Parses an archive's manifest and payload. On failure returns nullopt and
 /// sets `error` to a message suitable for the UI. Without `withResourceBytes`,
 /// each resource's file is found and sized from the zip's directory but not

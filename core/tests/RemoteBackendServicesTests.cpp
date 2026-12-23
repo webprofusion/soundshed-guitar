@@ -190,6 +190,12 @@ int main()
         {
             r.body = R"({"sessionId":"sess-123","user":{"id":"u1","displayName":"Chris"}})";
         }
+        else if (req.url.find("/preset") != std::string::npos)
+        {
+            // it-1 is on a service that cannot give the preset alone.
+            r.status = req.url.find("/items/it-2/") != std::string::npos ? 200 : 404;
+            r.body = R"({"preset":{"id":"p-2","name":"Preset Alone"},"resources":[]})";
+        }
         else if (req.url.find("/items/it-1/download") != std::string::npos)
         {
             r.body = zipPayload;
@@ -350,6 +356,8 @@ int main()
         {{{"action", "adminModerate"}, {"kind", "pack"}, {"id", "p"}, {"decision", "reject"}, {"reason", "Too loud"}},
          {"POST /packs/p/moderate"},
          {{"action", "reject"}, {"notes", "Too loud"}, {"notifyAuthor", true}}},
+        // The preset alone; it-1, above, falls back to the archive.
+        {{{"action", "fetchItemDetail"}, {"itemId", "it-2"}}, {"GET /items/it-2", "GET /items/it-2/preset"}, nullptr},
         {{{"action", "fetchFeed"}, {"section", "packs"}, {"query", "x"}, {"tag", "y"}},
          {"GET /packs?page=1&pageSize=24"},
          nullptr},

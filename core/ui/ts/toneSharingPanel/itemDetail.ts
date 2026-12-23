@@ -2,9 +2,10 @@
  * Opens the Preset Details modal for a Tone Sharing community preset.
  *
  * Shows whatever metadata the card already has immediately, then fetches the full
- * `/items/:id` record and downloads/parses the preset archive (cached in-memory
- * per itemId) so the modal renders the real signal chain with our standard
- * signal-path renderer.
+ * `/items/:id` record and the preset itself (cached in-memory per itemId) so the
+ * modal renders the real signal chain with our standard signal-path renderer. The
+ * models and IRs an archive carries are not fetched: drawing the chain needs only
+ * their names, which the preset has.
  */
 
 import { selectScene } from "../bridge.js";
@@ -128,7 +129,12 @@ async function fetchAndParseCommunityArchive(itemId: string): Promise<PresetDeta
     return cached;
   }
 
-  const response = await toneSharingFetch(`/items/${encodeURIComponent(itemId)}/download`);
+  const path = `/items/${encodeURIComponent(itemId)}`;
+  let response = await toneSharingFetch(`${path}/preset`);
+  if (!response.ok) {
+    // A service that cannot give the preset alone: the whole archive.
+    response = await toneSharingFetch(`${path}/download`);
+  }
   if (!response.ok) {
     throw new Error(tr("toneSharing.failedToFetchPreset", { status: response.status }));
   }
@@ -150,7 +156,7 @@ async function fetchAndParseCommunityArchive(itemId: string): Promise<PresetDeta
     root = JSON.parse(await entry.async("text")) as ArchiveRoot;
   } else {
     const parsed = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
-    root = (parsed.preset ? parsed : { preset: parsed }) as ArchiveRoot;
+    root = (parsed.preset || parsed.presets ? parsed : { preset: parsed }) as ArchiveRoot;
   }
 
   const loaded = parseArchiveRoot(root);
@@ -371,7 +377,7 @@ export async function viewCommunityPreset(
   const detailsVersion = getActiveDetailsRequestVersion();
 
   // If the full API record adds richer info (e.g. creator bio or full stats),
-  // refresh the open modal without restarting the archive download.
+  // refresh the open modal without fetching the preset again.
   const freshItem = await metaPromise;
   const modal = document.getElementById("preset-details-modal");
   if (

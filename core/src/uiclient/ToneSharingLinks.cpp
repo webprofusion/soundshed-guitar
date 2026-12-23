@@ -77,6 +77,11 @@ std::string ItemPublishPath(const std::string& itemId)
     return ItemPath(itemId) + "/publish";
 }
 
+std::string ItemPresetPath(const std::string& itemId)
+{
+    return ItemPath(itemId) + "/preset";
+}
+
 std::string ItemDownloadPath(const std::string& itemId)
 {
     return ItemPath(itemId) + "/download";

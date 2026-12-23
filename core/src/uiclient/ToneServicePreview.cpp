@@ -11,7 +11,9 @@
 #include "uiclient/ToneService.h"
 
 #include "controller/internal/PresetArchiveSupport.h"
+#include "controller/internal/RemoteResourceRefs.h"
 #include "i18n/Strings.h"
+#include "presets/PresetStorage.h"
 #include "util/Base64.h"
 #include "util/PathEncoding.h"
 
@@ -27,6 +29,85 @@ namespace
 std::string PreviewPresetId(const std::string& itemId)
 {
     return "preview-" + itemId;
+}
+
+std::string TextOf(const nlohmann::json& entry, const char* key)
+{
+    const auto it = entry.find(key);
+    return it != entry.end() && it->is_string() ? it->get<std::string>() : std::string{};
+}
+
+/// What an item's archive says of itself, from the archive or its preset.json.
+std::optional<ToneService::ItemArchiveDetail> ReadItemDetail(const std::string& body)
+{
+    const auto root = controller_detail::ReadPresetArchiveJson(body);
+
+    if (!root)
+    {
+        return std::nullopt;
+    }
+
+    const auto listOf = [&root](const char* key) {
+        const auto it = root->find(key);
+        return it != root->end() && it->is_array() ? *it : nlohmann::json::array();
+    };
+    const auto presets = listOf("presets");
+    const nlohmann::json& presetJson = root->contains("preset") ? (*root)["preset"]
+                                       : !presets.empty()       ? presets.front()
+                                                                : *root;
+    auto preset = presetJson.is_object() ? PresetStorage::DeserializeFromJson(presetJson.dump()) : std::nullopt;
+
+    if (!preset)
+    {
+        return std::nullopt;
+    }
+
+    controller_detail::SanitizeImportedPreset(*preset);
+    ToneService::ItemArchiveDetail detail;
+    detail.preset = std::move(*preset);
+
+    for (const auto& entry : listOf("resources"))
+    {
+        const auto id = entry.is_object() ? TextOf(entry, "id") : std::string{};
+
+        if (id.empty())
+        {
+            continue;
+        }
+
+        detail.bundledResourceIds.insert(id);
+        const auto name = TextOf(entry, "name");
+        const auto label = name.empty() ? TextOf(entry, "fileName") : name;
+
+        if (!label.empty())
+        {
+            detail.resourceNames[id] = label;
+        }
+    }
+
+    for (const auto& entry : listOf("blends"))
+    {
+        const auto id = entry.is_object() ? TextOf(entry, "id") : std::string{};
+
+        if (const auto name = id.empty() ? std::string{} : TextOf(entry, "name"); !name.empty())
+        {
+            detail.blendNames[id] = name;
+        }
+    }
+
+    for (const auto& entry : controller_detail::ReadArchiveRemoteResources(*root))
+    {
+        const auto id = entry.is_object() ? TextOf(entry, "id") : std::string{};
+
+        if (!id.empty())
+        {
+            const auto name = TextOf(entry, "name");
+            detail.remoteResourceNames[id] = name.empty() ? id : name;
+            detail.resourceNames.try_emplace(id, detail.remoteResourceNames[id]);
+        }
+    }
+
+    return detail;
 }
 
 std::string Base64Of(const std::string& bytes)
@@ -299,74 +380,35 @@ void ToneService::FetchItemArchive(
         return;
     }
 
-    Request("GET", tones::ResolveUrl(tones::ItemDownloadPath(itemId)), {}, false,
-            [this, itemId, cb = std::move(callback)](const HttpResult& result) {
-                if (result.status != 200 || result.body.empty())
+    const auto finish = [this, itemId, cb = std::move(callback)](const HttpResult& result) {
+        if (result.status != 200 || result.body.empty())
+        {
+            const auto err = result.status == 0 ? result.error : tones::ParseResponse(result.status, result.body).error;
+            cb(std::nullopt, err.empty() ? std::string(Tr("tones.failedToDownloadPresetArchive")) : err);
+            return;
+        }
+
+        auto detail = ReadItemDetail(result.body);
+
+        if (!detail)
+        {
+            cb(std::nullopt, Tr("tones.archiveDidNotContainA"));
+            return;
+        }
+
+        mItemArchiveCache[itemId] = *detail;
+        cb(std::move(detail), {});
+    };
+
+    Request("GET", tones::ResolveUrl(tones::ItemPresetPath(itemId)), {}, false,
+            [this, itemId, finish](const HttpResult& result) {
+                if (result.status == 200 && !result.body.empty())
                 {
-                    const auto err =
-                        result.status == 0 ? result.error : tones::ParseResponse(result.status, result.body).error;
-                    cb(std::nullopt, err.empty() ? std::string(Tr("tones.failedToDownloadPresetArchive")) : err);
+                    finish(result);
                     return;
                 }
 
-                std::string error;
-                const std::vector<std::uint8_t> bytes(result.body.begin(), result.body.end());
-                auto parsed = controller_detail::ParseFactoryPresetArchive(util::PathFromUtf8("detail"), bytes, error,
-                                                                           /*withResourceBytes=*/false);
-
-                if (!parsed || parsed->presets.empty())
-                {
-                    cb(std::nullopt, error.empty() ? std::string(Tr("tones.archiveDidNotContainA")) : error);
-                    return;
-                }
-
-                ItemArchiveDetail detail;
-                detail.preset = std::move(parsed->presets.front());
-
-                for (const auto& res : parsed->resources)
-                {
-                    if (!res.id.empty())
-                    {
-                        detail.bundledResourceIds.insert(res.id);
-                        const std::string label = !res.name.empty() ? res.name : res.fileName;
-
-                        if (!label.empty())
-                        {
-                            detail.resourceNames[res.id] = label;
-                        }
-                    }
-                }
-
-                for (const auto& blend : parsed->blends)
-                {
-                    if (blend.is_object())
-                    {
-                        const auto id = blend.value("id", std::string{});
-                        const auto name = blend.value("name", std::string{});
-
-                        if (!id.empty() && !name.empty())
-                        {
-                            detail.blendNames[id] = name;
-                        }
-                    }
-                }
-
-                for (const auto& ref : tone3000::MissingRemoteRefs(mClient.State(), result.body))
-                {
-                    if (!ref.id.empty())
-                    {
-                        const std::string label = !ref.name.empty() ? ref.name : ref.id;
-                        detail.remoteResourceNames[ref.id] = label;
-
-                        if (detail.resourceNames.find(ref.id) == detail.resourceNames.end())
-                        {
-                            detail.resourceNames[ref.id] = label;
-                        }
-                    }
-                }
-
-                mItemArchiveCache[itemId] = detail;
-                cb(std::move(detail), {});
+                Request("GET", tones::ResolveUrl(tones::ItemDownloadPath(itemId)), {}, false, finish);
             });
 }
 
