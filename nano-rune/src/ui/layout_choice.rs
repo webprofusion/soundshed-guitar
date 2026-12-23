@@ -613,7 +613,6 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
 
     if s.client.ext.feature_enabled("effectLayouts") {
         let (kind, blend) = (node.node_type.clone(), node_blend_id(node));
-        let name = tr_args("effects.custom", &[("node", &s.client.node_display_name(node))]);
         footer = footer
             .child(
                 skinned_button(
@@ -629,7 +628,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     false,
                     move |s| {
                         s.layout_picker_open = false;
-                        open_layout_designer_for(s, &kind, &blend, "", &name);
+                        open_layout_designer_for(s, &kind, &blend, "", "");
                     },
                 )
                 .help(tr("layouts.designANewLayoutFor")),

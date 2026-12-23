@@ -10,6 +10,7 @@ use crate::ui::custom_effects::{BlendKnob, blend_knobs};
 use crate::ui::layout_art::*;
 use crate::ui::layout_shadow::control_shadow;
 use crate::ui::node_resources::{layout_slot, resource_slot_control, slot_name};
+use crate::ui::pitch_range::shown_param;
 use crate::ui::widgets::{
     FloatChangeCb, knob_dial, node_param_midi_target, param_knob_change, rotary_knob_art, toggle_switch, wheel_target,
     with_midi_learn,
@@ -273,7 +274,8 @@ fn bind(node: &GraphNode, info: &EffectTypeInfo, blend: &[BlendKnob], key: &str)
 
     // A blend with knobs of its own is not played by its sweep.
     let p = info.find_param(key).filter(|p| blend.is_empty() || p.key != "blend")?;
-    let value = node.param(&p.key, p.default_value);
+    let (p, value) = &shown_param(node, p);
+    let value = *value;
     Some(Bound {
         key: key.to_string(),
         name: p.name.clone(),
@@ -568,9 +570,7 @@ fn placed_control(
     let control = if c.control_type == "toggle" || b.toggle {
         let (nid, pk) = (node.id.clone(), b.key.clone());
         layout_toggle(s, theme, cv, Some(st), &key, label, b.value >= 0.5, move |s, on| {
-            s.proto
-                .set_node_param(&mut s.client, &nid, &pk, if on { 1.0 } else { 0.0 });
-            s.request_response_if_needed();
+            crate::ui::pitch_range::set_param(s, &nid, &pk, if on { 1.0 } else { 0.0 });
         })
     } else if c.control_type == "slider" {
         slider(key, b, slider_art(s, theme, cv, st, b.norm))
@@ -612,9 +612,7 @@ fn placed_control(
 pub fn default_toggle(s: &AppState, theme: &Theme, cv: Canvas, node_id: &str, p: &EffectParamInfo, on: bool) -> El {
     let (nid, pk) = (node_id.to_string(), p.key.clone());
     let set = Rc::new(move |s: &mut AppState, on: bool| {
-        s.proto
-            .set_node_param(&mut s.client, &nid, &pk, if on { 1.0 } else { 0.0 });
-        s.request_response_if_needed();
+        crate::ui::pitch_range::set_param(s, &nid, &pk, if on { 1.0 } else { 0.0 });
     });
     layout_toggle(
         s,

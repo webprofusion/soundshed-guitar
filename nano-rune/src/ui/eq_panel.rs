@@ -419,23 +419,13 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
                 .gap(10.0)
                 .child(text(title).font(theme.title_font(15.0)).color(theme.modal_text()))
                 .child(spacer())
-                .child(skinned_button(
-                    &format!("{px}/reset"),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("common.resetFlat")),
-                    None,
-                    24.0,
-                    10.5,
-                    false,
-                    move |s| target.reset_all(s),
-                ))
                 .child(
                     row()
                         .center_y()
                         .gap(6.0)
+                        .child(toggle_switch(&format!("{px}/on"), theme, enabled, true, move |s| {
+                            target.toggle_enabled(s);
+                        }))
                         .child(
                             text(tr_upper("common.enabled"))
                                 .font(theme.ui_font(9.5, 700.0).tracking(0.6))
@@ -444,11 +434,24 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
                                 } else {
                                     theme.modal_text_muted()
                                 }),
-                        )
-                        .child(toggle_switch(&format!("{px}/on"), theme, enabled, true, move |s| {
-                            target.toggle_enabled(s);
-                        })),
+                        ),
                 )
+                .child(skinned_button(
+                    &format!("{px}/reset"),
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(match target {
+                        Eq4Target::Global => tr("common.resetFlat"),
+                        Eq4Target::Practice => tr("common.reset"),
+                    }),
+                    None,
+                    24.0,
+                    10.5,
+                    false,
+                    move |s| target.reset_all(s),
+                ))
                 .child(skinned_button(
                     &format!("{px}/close"),
                     theme,
@@ -478,7 +481,7 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
                         )
                         .child(spacer())
                         .child(
-                            text("±12 dB")
+                            text(tr("common.12Db"))
                                 .font(theme.ui_font(9.5, 600.0))
                                 .color(theme.modal_text_muted()),
                         ),

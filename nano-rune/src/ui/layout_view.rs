@@ -6,7 +6,6 @@ use crate::app_state::AppState;
 use crate::i18n::tr;
 use crate::layouts::*;
 use crate::model::*;
-pub use crate::theme::parse_css_color;
 use crate::theme::{ControlSkin, Theme, apply_control_box, color_to_argb};
 use crate::ui::custom_effects::blend_knobs;
 use crate::ui::effect_panel::build_main_advanced_tabs;
@@ -43,7 +42,7 @@ pub fn layout_places_resource(layout: &EffectLayout) -> bool {
 
 /// The theme a layout is drawn in: its own, or the panel's. A layout's own theme is laid over the
 /// panel's, with boxes of its own that let the artwork show (`.custom-layout-backdrop.theme-*`).
-fn layout_theme(layout: &EffectLayout, theme: &Theme) -> Theme {
+pub fn layout_theme(layout: &EffectLayout, theme: &Theme) -> Theme {
     if layout.container_theme.is_empty() {
         return *theme;
     }
@@ -311,7 +310,7 @@ fn default_controls(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, cv: C
 
     if info.resource_type == "nam"
         && node_blend_id(node).is_empty()
-        && let Some(slot) = build_resource_slots(s, node, info, theme)
+        && let Some(slot) = build_resource_slots(s, node, info, false, theme)
     {
         inner = inner.child(slot);
     }

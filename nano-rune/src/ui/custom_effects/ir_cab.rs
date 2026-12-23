@@ -1,602 +1,360 @@
+//! The IR Cabinet's two IRs side by side: IR A's card, the blend between them, IR B's card
+//! (`paramsPanel/irAbPanel.ts`). The rest of the cabinet is in the groups under the tabs.
+
+use super::ir_align::{slot_colours, slot_filled, switched_on};
+use super::ir_slot_list::{list_button, load_into, slot_irs, slot_list, slot_name};
 use super::*;
+use crate::ui::param_groups::param_cell;
+
+/// Each slot's Level, Pan, the mic's Radial and Proximity, and Invert.
+const SLOT_KEYS: [[&str; 5]; 2] = [
+    ["slotAGain", "slotAPan", "micRadialA", "micProximityA", "slotAPolarity"],
+    ["slotBGain", "slotBPan", "micRadialB", "micProximityB", "slotBPolarity"],
+];
+
+/// Why a control does nothing as things stand, if it does nothing.
+fn inactive_reason(node: &GraphNode, key: &str) -> Option<&'static str> {
+    let split = switched_on(node, "lrSplit");
+    let both = slot_filled(node, 0) && slot_filled(node, 1);
+
+    if key.starts_with("slot") && key.ends_with("Pan") && split {
+        Some(tr("effects.lRSplitPlaysA"))
+    } else if (key.starts_with("micRadial") || key.starts_with("micProximity")) && !switched_on(node, "micEmulation") {
+        Some(tr("effects.turnOnMicsToMove"))
+    } else if key == "irBlend" && split {
+        Some(tr("effects.lRSplitPlaysBoth"))
+    } else if (key == "irBlend" || key == "lrSplit") && !both {
+        Some(tr("effects.loadBothIrsToBlend"))
+    } else {
+        None
+    }
+}
+
+/// What share of the sound a slot's IR is.
+fn share_text(node: &GraphNode, slot: usize) -> String {
+    if !slot_filled(node, slot) {
+        tr("common.empty").to_string()
+    } else if !slot_filled(node, 1 - slot) {
+        tr("common.alone").to_string()
+    } else if switched_on(node, "lrSplit") {
+        if slot == 0 {
+            tr("common.left")
+        } else {
+            tr("common.right")
+        }
+
+        .to_string()
+    } else {
+        let blend = node.param("irBlend", 0.0).clamp(0.0, 1.0);
+        let share = if slot == 0 { 1.0 - blend } else { blend };
+        format!("{:.0}%", share * 100.0)
+    }
+}
+
+/// A parameter's control under a name of the section's own, faded with the reason when it does
+/// nothing.
+fn control(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, key: &str, name: &str, theme: &Theme) -> Option<El> {
+    let param = EffectParamInfo {
+        name: name.to_string(),
+        ..info.find_param(key)?.clone()
+    };
+    let cell = param_cell(s, node, info, &param, None, theme);
+    Some(match inactive_reason(node, key) {
+        Some(reason) => cell.opacity(0.4).help(reason),
+        None => cell,
+    })
+}
 
 pub(super) fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, theme: &Theme) -> El {
-    let blend = node.param("irBlend", node.param("blend", 0.0));
-    let lr_split = node.param("lrSplit", node.param("stereoSplit", 0.0)) >= 0.5;
-    let mics_on = node.param("micEmulation", node.param("micsEnabled", 0.0)) >= 0.5;
-    let inv_a = node.param("slotAPolarity", node.param("invertA", 0.0)) >= 0.5;
-    let inv_b = node.param("slotBPolarity", node.param("invertB", 0.0)) >= 0.5;
-
-    let ir_a_ref = node.resource_at(0);
-    let ir_b_ref = node.resource_at(1);
-    let ir_a = ir_a_ref.map(|r| r.resource_id.clone()).unwrap_or_default();
-    let ir_a_path = ir_a_ref.map(|r| r.file_path.clone()).unwrap_or_default();
-    let ir_b = ir_b_ref.map(|r| r.resource_id.clone()).unwrap_or_default();
-    let ir_b_path = ir_b_ref.map(|r| r.file_path.clone()).unwrap_or_default();
-    let has_a = !ir_a.is_empty() || !ir_a_path.is_empty();
-    let has_b = !ir_b.is_empty() || !ir_b_path.is_empty();
-    let mut ir_list: Vec<&LibraryResource> = s
-        .client
-        .resources
-        .get("ir")
-        .map(|v| {
-            v.iter()
-                .filter(|r| !crate::model_ext::in_resource_category(r, "reverb"))
-                .collect()
-        })
-        .unwrap_or_default();
-    ir_list.sort_by(|a, b| crate::name_order::compare_names(&a.name, &b.name));
-
-    let share_a = if !has_a {
-        tr("common.empty").to_string()
-    } else if !has_b {
-        tr("common.alone").to_string()
-    } else if lr_split {
-        tr("common.left").to_string()
+    let width = s.dynamic_widths.get("ir_ab").copied().unwrap_or(1000.0);
+    let cards = [0, 1].map(|slot| slot_card(s, node, info, slot, theme));
+    let [a, b] = cards;
+    let stacked = width <= 520.0;
+    let narrow = width <= 700.0;
+    let centre = centre(s, node, info, narrow, theme);
+    let list = s.ir_slot_drawer_open.then(|| slot_list(s, node, theme));
+    let section = col()
+        .key(format!("ir-ab/{}", node.id))
+        .w_full()
+        .gap(8.0)
+        .label(tr("effects.irAAndIrB"))
+        .on_layout_tx(|s: &mut AppState, r, tx| {
+            if (s.dynamic_widths.get("ir_ab").copied().unwrap_or(0.0) - r[2]).abs() > 1.0 {
+                s.dynamic_widths.insert("ir_ab".to_string(), r[2]);
+            } else {
+                tx.live_only();
+            }
+        });
+    let section = if stacked {
+        section.child(a.w_full()).child(centre).child(b.w_full())
+    } else if narrow {
+        section
+            .child(
+                row()
+                    .w_full()
+                    .gap(12.0)
+                    .items_stretch()
+                    .child(a.grow(1.0))
+                    .child(b.grow(1.0)),
+            )
+            .child(centre)
     } else {
-        format!("{:.0}%", (1.0 - blend.clamp(0.0, 1.0)) * 100.0)
-    };
-    let share_b = if !has_b {
-        tr("common.empty").to_string()
-    } else if !has_a {
-        tr("common.alone").to_string()
-    } else if lr_split {
-        tr("common.right").to_string()
-    } else {
-        format!("{:.0}%", blend.clamp(0.0, 1.0) * 100.0)
-    };
-
-    let build_slot_card = |idx: i32,
-                           label: &str,
-                           share: String,
-                           res_id: String,
-                           file_path: String,
-                           inverted: bool,
-                           inv_key: &'static str,
-                           lvl_key: &'static str,
-                           pan_key: &'static str,
-                           rad_key: &'static str,
-                           prox_key: &'static str| {
-        let has_slot = !res_id.is_empty() || !file_path.is_empty();
-        let nid_inv = node.id.clone();
-        let cur_pos = ir_list.iter().position(|r| r.id == res_id);
-        let prev_ir = if !ir_list.is_empty() {
-            let i = cur_pos
-                .map(|p| if p == 0 { ir_list.len() - 1 } else { p - 1 })
-                .unwrap_or(0);
-            Some(ir_list[i].id.clone())
-        } else {
-            None
-        };
-        let next_ir = if !ir_list.is_empty() {
-            let i = cur_pos.map(|p| (p + 1) % ir_list.len()).unwrap_or(0);
-            Some(ir_list[i].id.clone())
-        } else {
-            None
-        };
-        let cab_px = s
-            .client
-            .find_library_resource("ir", &res_id)
-            .and_then(|lr| {
-                let u = lr.image_url.trim();
-
-                if u.is_empty() {
-                    None
-                } else if u.starts_with("http://") || u.starts_with("https://") {
-                    s.assets.remote_image(u, 256.0)
-                } else {
-                    s.assets.image(u)
-                }
-            })
-            .or_else(|| s.assets.image("images/equipment/cabs/cab-01.png"));
-
-        let mut card = col()
-            .grow(1.0)
-            .min_w(0.0)
-            .padding(12.0)
-            .gap(10.0)
-            .radius(10.0)
-            .fill(theme.surface())
-            .border(
-                1.0,
-                if has_slot {
-                    set_alpha(theme.accent(), 0.4)
-                } else {
-                    theme.border()
-                },
-            );
-        card = apply_control_box(card, &theme.skin.group, Some(10.0));
-
-        let head = row()
-            .w_full()
-            .center_y()
-            .gap(6.0)
-            .child(
-                el().w(3.0)
-                    .h(14.0)
-                    .radius(1.5)
-                    .fill(if idx == 0 { theme.info_col() } else { theme.accent() }),
-            )
-            .child(
-                text(label)
-                    .font(theme.ui_font(11.0, 800.0).tracking(0.8))
-                    .color(if idx == 0 { theme.info_col() } else { theme.accent() }),
-            )
-            .child(spacer())
-            .child(
-                text(share.to_uppercase())
-                    .font(theme.ui_font(9.5, 700.0).tracking(0.5))
-                    .color(theme.text_muted()),
-            )
-            .child(
-                skinned_button(
-                    &format!("ir/inv/{}/{idx}", node.id),
-                    theme,
-                    &s.assets,
-                    if inverted {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some("Ø"),
-                    Some(26.0),
-                    24.0,
-                    12.0,
-                    !has_slot,
-                    move |s| {
-                        s.proto
-                            .set_node_param(&mut s.client, &nid_inv, inv_key, if inverted { 0.0 } else { 1.0 });
-                        s.request_response_if_needed();
-                    },
-                )
-                .help(tr("customEffects.invertSlotPolarity180Phase")),
-            );
-
-        let picker_row = crate::ui::resource_rows::build_inline_resource_slot(
-            s,
-            theme,
-            &node.id,
-            "ir",
-            idx,
-            "cab".to_string(),
-            res_id,
-            file_path,
-            idx == 1,
-            prev_ir,
-            next_ir,
-        );
-
-        let mut knobs = row().w_full().justify_around().center_y().gap(6.0);
-
-        if let Some(p) = info.find_param(lvl_key) {
-            knobs = knobs.child(param_knob(
-                s,
-                &node.id,
-                p,
-                tr("common.level"),
-                node.param(&p.key, p.default_value),
-                theme,
-            ));
-        }
-
-        if let Some(p) = info.find_param(pan_key) {
-            let mut pan_k = param_knob(
-                s,
-                &node.id,
-                p,
-                tr("common.pan"),
-                node.param(&p.key, p.default_value),
-                theme,
-            );
-
-            if lr_split {
-                pan_k = pan_k.opacity(0.42);
-            }
-
-            knobs = knobs.child(pan_k);
-        }
-
-        let has_mics_params = info.find_param(rad_key).is_some() || info.find_param(prox_key).is_some();
-
-        if has_mics_params {
-            knobs = knobs.child(el().w(1.0).h(44.0).fill(set_alpha(theme.text(), 0.12)));
-        }
-
-        if let Some(p) = info.find_param(rad_key) {
-            let mut rad_k = param_knob(
-                s,
-                &node.id,
-                p,
-                tr("customEffects.radial"),
-                node.param(&p.key, p.default_value),
-                theme,
-            );
-
-            if !mics_on {
-                rad_k = rad_k.opacity(0.42);
-            }
-
-            knobs = knobs.child(rad_k);
-        }
-
-        if let Some(p) = info.find_param(prox_key) {
-            let mut prox_k = param_knob(
-                s,
-                &node.id,
-                p,
-                tr("customEffects.proximity"),
-                node.param(&p.key, p.default_value),
-                theme,
-            );
-
-            if !mics_on {
-                prox_k = prox_k.opacity(0.42);
-            }
-
-            knobs = knobs.child(prox_k);
-        }
-
-        if !has_slot {
-            knobs = knobs.opacity(0.45);
-        }
-
-        // Top full-width landscape cab artwork banner (ir-ab.css:69-98), faded when empty
-        if let Some(px) = cab_px {
-            let mut art = el()
+        section.child(
+            row()
                 .w_full()
-                .h(72.0)
-                .radius(6.0)
-                .clip_rounded(6.0)
-                .fill(theme.input())
-                .center()
-                .child(el().w_full().h(72.0).pixels_fit(&px, SurfaceFit::Fill));
+                .gap(12.0)
+                .items_stretch()
+                .child(a.grow(1.0))
+                .child(centre)
+                .child(b.grow(1.0)),
+        )
+    };
+    section.children(list)
+}
 
-            if !has_slot {
-                art = art.opacity(0.32);
-            }
+/// Blend, L/R Split and Mics, down the middle or in a row under the cards.
+fn centre(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, narrow: bool, theme: &Theme) -> El {
+    let blend = blend_knob(s, node, theme);
 
-            card = card.child(art);
-        }
-
-        card.child(head).child(picker_row).child(knobs)
+    let blend = match inactive_reason(node, "irBlend") {
+        Some(reason) => blend.opacity(0.4).help(reason),
+        None => blend,
     };
 
-    let nid_lr = node.id.clone();
-    let nid_mic = node.id.clone();
-    let nid_bl = node.id.clone();
-    let nid_bl_typed = node.id.clone();
-    let blend_dim = lr_split || !(has_a && has_b);
-
-    let blend_val_str = if blend <= 0.005 {
-        "A".to_string()
-    } else if blend >= 0.995 {
-        "B".to_string()
+    let controls = [
+        Some(blend),
+        control(s, node, info, "lrSplit", tr("effects.lRSplit"), theme),
+        control(s, node, info, "micEmulation", tr("common.mics"), theme),
+    ]
+    .into_iter()
+    .flatten();
+    let button = (!s.ir_slot_drawer_open).then(|| list_button(s, theme));
+    let centre = if narrow {
+        row()
+            .w_full()
+            .px(12.0)
+            .py(8.0)
+            .center_y()
+            .child(
+                row()
+                    .grow(1.0)
+                    .flex_wrap()
+                    .justify_center()
+                    .gaps(10.0, 24.0)
+                    .children(controls),
+            )
+            .children(button)
     } else {
-        format!("{:.0}/{:.0}", (1.0 - blend) * 100.0, blend * 100.0)
+        col()
+            .px(10.0)
+            .pt(10.0)
+            .pb(12.0)
+            .min_w(86.0)
+            .gap(12.0)
+            .items_center()
+            .child(col().min_h(26.0).children(button))
+            .child(
+                col()
+                    .grow(1.0)
+                    .gap(12.0)
+                    .items_center()
+                    .justify_center()
+                    .children(controls),
+            )
     };
-    let mut blend_knob = with_midi_learn(
+    apply_control_box(centre, &theme.skin.group, Some(theme.corner(theme.skin.group.radius)))
+}
+
+fn blend_knob(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
+    let blend = node.param("irBlend", 0.0).clamp(0.0, 1.0);
+
+    let shown = match (blend * 100.0).round() as i32 {
+        0 => "A".to_string(),
+        100 => "B".to_string(),
+        b => format!("{}/{b}", 100 - b),
+    };
+
+    let set = |nid: String| {
+        move |s: &mut AppState, to: f64| {
+            s.proto
+                .set_node_param(&mut s.client, &nid, "irBlend", to.clamp(0.0, 1.0));
+            s.request_response_if_needed();
+        }
+    };
+    let (turned, typed) = (set(node.id.clone()), set(node.id.clone()));
+    with_midi_learn(
         rotary_knob_editable(
             s,
             &format!("ir/blend/{}", node.id),
             theme,
-            34.0,
-            blend.clamp(0.0, 1.0) as f32,
+            38.0,
+            blend as f32,
             0.0,
             tr_upper("common.blend"),
-            &blend_val_str,
+            &shown,
             format!("{:.0}", blend * 100.0),
             None,
-            move |s, norm| {
-                let v = norm as f64;
-                s.proto.set_node_param(&mut s.client, &nid_bl, "irBlend", v);
-                s.request_response_if_needed();
-            },
-            move |s, typed| {
-                // The field shows IR B's share as a percent, so "1" is 1 %.
-                let v = (typed / 100.0).clamp(0.0, 1.0);
-                s.proto.set_node_param(&mut s.client, &nid_bl_typed, "irBlend", v);
-                s.request_response_if_needed();
-            },
+            move |s, norm| turned(s, f64::from(norm)),
+            // Typed as IR B's share in percent, so "1" is 1 %.
+            move |s, percent| typed(s, percent / 100.0),
         ),
         crate::ui::widgets::node_param_midi_target(s, &node.id, "irBlend"),
         tr("customEffects.irBlend").to_string(),
-    );
+    )
+}
 
-    if blend_dim {
-        blend_knob = blend_knob.opacity(0.45);
-    }
+/// The slot's cab: its IR's own picture, or the stock one, faded while the slot is empty.
+fn cab_picture(s: &AppState, node: &GraphNode, slot: usize, theme: &Theme) -> Option<El> {
+    let own = node
+        .resource_at(slot)
+        .and_then(|r| s.client.find_library_resource("ir", &r.resource_id))
+        .map(|ir| ir.image_url.trim())
+        .filter(|url| !url.is_empty())
+        .and_then(|url| {
+            if url.starts_with("http://") || url.starts_with("https://") {
+                s.assets.remote_image(url, 512.0)
+            } else {
+                s.assets.image(url)
+            }
+        });
+    let picture = own.or_else(|| s.assets.image("images/equipment/cabs/cab-01.png"))?;
+    let faded = if slot_filled(node, slot) { 1.0 } else { 0.35 };
+    let radius = theme.corner(8.0);
+    Some(
+        el().w_full()
+            .h(92.0)
+            .radius(radius)
+            .clip_rounded(radius)
+            .fill(theme.input())
+            .child(
+                el().w_full()
+                    .h(92.0)
+                    .opacity(faded)
+                    .pixels_fit(&picture, SurfaceFit::Fill),
+            ),
+    )
+}
 
-    let lr_row = row()
+fn slot_card(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, slot: usize, theme: &Theme) -> El {
+    let keys = SLOT_KEYS[slot];
+    let filled = slot_filled(node, slot);
+    let reference = node.resource_at(slot);
+    let id = reference.map(|r| r.resource_id.clone()).unwrap_or_default();
+    let path = reference.map(|r| r.file_path.clone()).unwrap_or_default();
+
+    let irs = slot_irs(s, node, slot);
+    let at = irs.iter().position(|ir| ir.id == id);
+    let count = irs.len();
+    let neighbour = |i: usize| irs.get(i).map(|ir| ir.id.clone());
+    let previous = neighbour(at.map_or(0, |i| (i + count - 1) % count));
+    let next = neighbour(at.map_or(0, |i| (i + 1) % count));
+
+    let share = text(share_text(node, slot).to_uppercase())
+        .font(theme.ui_font(10.0, 700.0).tracking(0.6))
+        .color(theme.text_secondary())
+        .opacity(if filled { 1.0 } else { 0.45 });
+    let head = row()
+        .w_full()
+        .min_h(22.0)
         .center_y()
-        .gap(6.0)
-        .child(
-            text(tr("effects.lRSplit"))
-                .font(theme.ui_font(9.5, 700.0))
-                .color(theme.text_secondary()),
-        )
-        .child(toggle_switch(
-            &format!("ir/lr/{}", node.id),
-            theme,
-            lr_split,
-            false,
-            move |s| {
-                s.proto
-                    .set_node_param(&mut s.client, &nid_lr, "lrSplit", if lr_split { 0.0 } else { 1.0 });
-            },
-        ));
-    let lr_row = if !(has_a && has_b) {
-        lr_row.opacity(0.45)
-    } else {
-        lr_row
-    };
-
-    let center_card = col()
-        .w(128.0)
-        .padding(10.0)
-        .gap(7.0)
-        .items_center()
-        .justify_center()
-        .radius(10.0)
-        .fill(theme.surface())
-        .border(1.0, theme.border())
-        .child(blend_knob)
-        .child(lr_row)
+        .gap(8.0)
         .child(
             row()
                 .center_y()
                 .gap(6.0)
+                .child(el().w(14.0).h(3.0).radius(2.0).fill(slot_colours(theme)[slot]))
                 .child(
-                    text(tr("common.mics"))
-                        .font(theme.ui_font(9.5, 700.0))
-                        .color(theme.text_secondary()),
-                )
-                .child(toggle_switch(
-                    &format!("ir/mics/{}", node.id),
-                    theme,
-                    mics_on,
-                    false,
-                    move |s| {
-                        s.proto.set_node_param(
-                            &mut s.client,
-                            &nid_mic,
-                            "micEmulation",
-                            if mics_on { 0.0 } else { 1.0 },
-                        );
-                    },
-                )),
+                    text(slot_name(slot).to_uppercase())
+                        .font(theme.ui_font(10.0, 800.0).tracking(1.2))
+                        .color(argb(theme.skin.group_title.colour)),
+                ),
         )
-        .child(skinned_button(
-            "ir/slot-drawer",
-            theme,
-            &s.assets,
-            if s.ir_slot_drawer_open {
-                ButtonLook::Active
-            } else {
-                ButtonLook::Tool
-            },
-            None,
-            Some(tr("customEffects.irList")),
-            None,
-            20.0,
-            9.0,
-            ir_list.is_empty(),
-            |s| {
-                s.ir_slot_drawer_open = !s.ir_slot_drawer_open;
-            },
-        ));
-
-    let ab_row = row()
+        .child(spacer())
+        .child(share)
+        .child(invert_button(s, node, slot, theme));
+    let picker = crate::ui::resource_rows::build_inline_resource_slot(
+        s,
+        theme,
+        &node.id,
+        "ir",
+        slot as i32,
+        "cab".to_string(),
+        id,
+        path,
+        slot == 1,
+        true,
+        previous,
+        next,
+    );
+    let cell = |key: &str, name: &str| control(s, node, info, key, name, theme);
+    let mics = [
+        cell(keys[2], tr("customEffects.radial")),
+        cell(keys[3], tr("customEffects.proximity")),
+    ];
+    let divider = mics
+        .iter()
+        .any(Option::is_some)
+        .then(|| el().w(1.0).h(64.0).fill(argb(theme.skin.group.border_colour)));
+    let controls = row()
         .w_full()
+        .flex_wrap()
+        .justify_around()
+        .gaps(10.0, 8.0)
+        .opacity(if filled { 1.0 } else { 0.45 })
+        .children(cell(keys[0], tr("common.level")))
+        .children(cell(keys[1], tr("common.pan")))
+        .children(divider)
+        .children(mics.into_iter().flatten());
+
+    let nid = node.id.clone();
+    let card = col()
+        .key(format!("ir-ab/{}/{slot}", node.id))
+        .min_w(0.0)
+        .px(14.0)
+        .py(12.0)
         .gap(10.0)
-        .items_stretch()
-        .child(build_slot_card(
-            0,
-            tr("common.irA"),
-            share_a,
-            ir_a.clone(),
-            ir_a_path.clone(),
-            inv_a,
-            "slotAPolarity",
-            "slotAGain",
-            "slotAPan",
-            "micRadialA",
-            "micProximityA",
-        ))
-        .child(center_card)
-        .child(build_slot_card(
-            1,
-            tr("common.irB"),
-            share_b,
-            ir_b.clone(),
-            ir_b_path.clone(),
-            inv_b,
-            "slotBPolarity",
-            "slotBGain",
-            "slotBPan",
-            "micRadialB",
-            "micProximityB",
-        ));
-
-    let mut out = col().w_full().gap(12.0);
-
-    if has_full_rig_nam_in_path(s, node) {
-        out = out.child(
-            row()
-                .w_full()
-                .px(12.0)
-                .py(8.0)
-                .radius(6.0)
-                .fill(set_alpha(theme.warning(), 0.12))
-                .border(1.0, set_alpha(theme.warning(), 0.35))
-                .child(
-                    text(tr("effects.signalChainAlreadyIncludesA"))
-                        .font(theme.ui_font(11.0, 500.0))
-                        .color(theme.warning()),
-                ),
-        );
-    }
-
-    out = out.child(ab_row);
-
-    // Quick IR Slot List Drawer (assign any library IR directly to Slot A or Slot B, with search)
-    if s.ir_slot_drawer_open && !ir_list.is_empty() {
-        let ir_q = s.ir_drawer_search.text.trim().to_lowercase();
-        let filtered_irs: Vec<_> = ir_list
-            .iter()
-            .filter(|ir| {
-                ir_q.is_empty()
-                    || ir.name.to_lowercase().contains(&ir_q)
-                    || ir.category.to_lowercase().contains(&ir_q)
-                    || ir.creator.to_lowercase().contains(&ir_q)
-            })
-            .collect();
-        let mut rows = col().w_full().max_h(180.0).scroll(rune::ScrollSpec::default()).gap(3.0);
-
-        for ir in &filtered_irs {
-            let is_a = ir.id == ir_a;
-            let is_b = ir.id == ir_b;
-            let nid_a = node.id.clone();
-            let nid_b = node.id.clone();
-            let rid_a = ir.id.clone();
-            let rid_b = ir.id.clone();
-            rows = rows.child(
-                row()
-                    .key(format!("ir-dl/{}", ir.id))
-                    .w_full()
-                    .px(8.0)
-                    .py(4.0)
-                    .gap(6.0)
-                    .center_y()
-                    .radius(5.0)
-                    .fill(if is_a || is_b {
-                        theme.accent_tint()
-                    } else {
-                        theme.input()
-                    })
-                    .child(
-                        text(ir.name.as_str())
-                            .font(theme.ui_font(10.5, 500.0))
-                            .color(theme.text())
-                            .truncate()
-                            .grow(1.0)
-                            .min_w(0.0),
-                    )
-                    .child(skinned_button(
-                        &format!("ir-dl-a/{}", ir.id),
-                        theme,
-                        &s.assets,
-                        if is_a { ButtonLook::Active } else { ButtonLook::Edged },
-                        None,
-                        Some("A"),
-                        Some(24.0),
-                        20.0,
-                        9.0,
-                        false,
-                        move |s| {
-                            s.proto.set_node_resource(&mut s.client, &nid_a, "ir", &rid_a, 0);
-                            s.request_response_if_needed();
-                        },
-                    ))
-                    .child(skinned_button(
-                        &format!("ir-dl-b/{}", ir.id),
-                        theme,
-                        &s.assets,
-                        if is_b { ButtonLook::Active } else { ButtonLook::Edged },
-                        None,
-                        Some("B"),
-                        Some(24.0),
-                        20.0,
-                        9.0,
-                        false,
-                        move |s| {
-                            s.proto.set_node_resource(&mut s.client, &nid_b, "ir", &rid_b, 1);
-                            s.request_response_if_needed();
-                        },
-                    )),
-            );
-        }
-
-        if filtered_irs.is_empty() {
-            rows = rows.child(
-                el().w_full().py(14.0).center().child(
-                    text(tr("customEffects.noMatchingIrs"))
-                        .font(theme.ui_font(10.5, 500.0))
-                        .color(theme.text_muted()),
-                ),
-            );
-        }
-
-        out = out.child(
-            col()
-                .w_full()
-                .padding(10.0)
-                .gap(6.0)
-                .radius(8.0)
-                .fill(theme.surface())
-                .border(1.0, theme.border())
-                .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .gap(8.0)
-                        .child(
-                            text(tr_args(
-                                "customEffects.quickIrAssign",
-                                &[("count", &filtered_irs.len()), ("total", &ir_list.len())],
-                            ))
-                            .font(theme.ui_font(9.5, 700.0).tracking(0.8))
-                            .color(theme.text_secondary()),
-                        )
-                        .child(
-                            row()
-                                .grow(1.0)
-                                .min_w(120.0)
-                                .max_w(260.0)
-                                .h(24.0)
-                                .px(7.0)
-                                .gap(5.0)
-                                .center_y()
-                                .radius(5.0)
-                                .fill(theme.input())
-                                .border(1.0, theme.border())
-                                .child(icon_el(&s.assets, "ui-search", 11.0, theme.text_muted()))
-                                .child(
-                                    text_input(&s.ir_drawer_search, theme.ui_font(10.5, 400.0))
-                                        .single_line()
-                                        .label(tr("customEffects.filterIrs"))
-                                        .placeholder(tr("customEffects.filterIrs2"), theme.text_muted())
-                                        .color(theme.text())
-                                        .grow(1.0)
-                                        .min_w(0.0)
-                                        .on_edit(|s: &mut AppState| &mut s.ir_drawer_search),
-                                ),
-                        )
-                        .child(spacer())
-                        .child(skinned_button(
-                            "ir-dl/close",
-                            theme,
-                            &s.assets,
-                            ButtonLook::Tool,
-                            Some("ui-close"),
-                            None,
-                            Some(20.0),
-                            20.0,
-                            10.0,
-                            false,
-                            |s| {
-                                s.ir_slot_drawer_open = false;
-                            },
-                        )),
-                )
-                .child(rows),
-        );
-    }
-
-    out
+        // A row of the IR list lands anywhere on the card.
+        .on_payload_drop_as::<AppState, IrListDrag>(move |s, ir, _at, _tx| load_into(s, &nid, ir, slot))
+        .children(cab_picture(s, node, slot, theme))
+        .child(head)
+        .child(picker)
+        .child(controls);
+    apply_control_box(card, &theme.skin.group, Some(theme.corner(theme.skin.group.radius)))
 }
 
-/// Post-parameter-groups IR Cabinet section: Dual-IR Alignment (with live offset match score +
+/// The slot's phase switch, lit while it plays inverted.
+fn invert_button(s: &AppState, node: &GraphNode, slot: usize, theme: &Theme) -> El {
+    let key = SLOT_KEYS[slot][4];
+    let inverted = switched_on(node, key);
+    let look = if inverted {
+        ButtonLook::Active
+    } else {
+        ButtonLook::Edged
+    };
+    let nid = node.id.clone();
+    let name = slot_name(slot);
+    skinned_button(
+        &format!("ir/inv/{}/{slot}", node.id),
+        theme,
+        &s.assets,
+        look,
+        None,
+        Some("Ø"),
+        Some(26.0),
+        22.0,
+        13.0,
+        false,
+        move |s| {
+            let to = if inverted { 0.0 } else { 1.0 };
+            s.proto.set_node_param(&mut s.client, &nid, key, to);
+            s.request_response_if_needed();
+        },
+    )
+    .label(tr_args("effects.invert", &[("slotName", &name)]))
+    .help(tr_args("effects.invertSPolarity", &[("slotName", &name)]))
+}
+
+/// Whether a full-rig capture shares the cabinet's signal path (`chainRules.ts`).
 pub(super) fn has_full_rig_nam_in_path(s: &AppState, cab_node: &GraphNode) -> bool {
     let Some(preset) = &s.client.active_preset else {
         return false;
@@ -645,4 +403,57 @@ pub(super) fn has_full_rig_nam_in_path(s: &AppState, cab_node: &GraphNode) -> bo
     false
 }
 
-// ── 2. Graphic EQ Vertical Slider Rack (`paramsPanel/panel.ts`, `eq.ts`) ───────
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cab(resources: usize, params: &[(&str, f64)]) -> GraphNode {
+        GraphNode {
+            resources: (0..resources)
+                .map(|i| ResourceRef {
+                    resource_type: "ir".into(),
+                    resource_id: format!("ir{i}"),
+                    ..Default::default()
+                })
+                .collect(),
+            params: params.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_control_that_does_nothing_says_why() {
+        let both = cab(2, &[("micEmulation", 1.0)]);
+        assert_eq!(inactive_reason(&both, "irBlend"), None);
+        assert_eq!(inactive_reason(&both, "slotAPan"), None);
+        assert_eq!(inactive_reason(&both, "micRadialB"), None);
+
+        let split = cab(2, &[("lrSplit", 1.0)]);
+        assert_eq!(inactive_reason(&split, "slotBPan"), Some(tr("effects.lRSplitPlaysA")));
+        assert_eq!(inactive_reason(&split, "irBlend"), Some(tr("effects.lRSplitPlaysBoth")));
+        assert_eq!(inactive_reason(&split, "lrSplit"), None);
+        assert_eq!(
+            inactive_reason(&split, "micRadialA"),
+            Some(tr("effects.turnOnMicsToMove"))
+        );
+
+        let alone = cab(1, &[]);
+        assert_eq!(
+            inactive_reason(&alone, "lrSplit"),
+            Some(tr("effects.loadBothIrsToBlend"))
+        );
+        assert_eq!(inactive_reason(&alone, "slotAGain"), None);
+    }
+
+    #[test]
+    fn a_card_says_how_much_of_the_sound_is_its_ir() {
+        let both = cab(2, &[("irBlend", 0.25)]);
+        assert_eq!(
+            (share_text(&both, 0), share_text(&both, 1)),
+            ("75%".into(), "25%".into())
+        );
+        assert_eq!(share_text(&cab(1, &[]), 0), tr("common.alone"));
+        assert_eq!(share_text(&cab(1, &[]), 1), tr("common.empty"));
+        assert_eq!(share_text(&cab(2, &[("lrSplit", 1.0)]), 1), tr("common.right"));
+    }
+}

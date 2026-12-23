@@ -28,7 +28,7 @@ pub(super) fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &T
         })
         .unwrap_or_default();
 
-    let mut card = col().w_full().padding(12.0).gap(10.0).child(
+    let mut card = col().w_full().padding(16.0).gap(12.0).child(
         col()
             .w_full()
             .gap(8.0)
@@ -83,11 +83,11 @@ pub(super) fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &T
                 s,
                 &format!("mx/lvl/{}/{port}", node.id),
                 theme,
-                32.0,
+                38.0,
                 ((lvl + 60.0) / 72.0).clamp(0.0, 1.0) as f32,
                 60.0 / 72.0,
                 tr("common.level"),
-                &format!("{lvl:.2} dB"),
+                &format!("{lvl:.2}dB"),
                 format!("{lvl:.2}"),
                 None,
                 move |s, norm| {
@@ -107,7 +107,7 @@ pub(super) fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &T
                 s,
                 &format!("mx/pan/{}/{port}", node.id),
                 theme,
-                32.0,
+                38.0,
                 ((pan + 1.0) * 0.5).clamp(0.0, 1.0) as f32,
                 0.5,
                 tr("common.pan"),
@@ -135,12 +135,12 @@ pub(super) fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &T
                 s,
                 &format!("mx/dly/{}/{port}", node.id),
                 theme,
-                32.0,
+                38.0,
                 (dly / 60.0).clamp(0.0, 1.0) as f32,
                 0.0,
                 tr("common.delay"),
-                &format!("{dly:.1} ms"),
-                format!("{dly:.1}"),
+                &format!("{dly:.2}ms"),
+                format!("{dly:.2}"),
                 None,
                 move |s, norm| {
                     s.proto.set_node_param(&mut s.client, &nid4, &dk, (norm as f64) * 60.0);

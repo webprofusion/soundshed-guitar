@@ -1,12 +1,14 @@
-//! An effect's standard parameter controls: which show, how they are grouped, and the panel's
-//! packing of the groups into rows.
+//! An effect's standard parameter controls: which show, and how they are grouped.
 
 use crate::app_state::AppState;
 use crate::i18n::tr;
 use crate::model::*;
 use crate::theme::{Theme, apply_control_box, argb};
+use crate::ui::custom_effects::blend_knobs;
+use crate::ui::enum_picker::enum_picker_trigger;
 use crate::ui::layout_controls::{Canvas, KNOB_SIZE, default_knob_art, default_toggle};
-use crate::ui::widgets::{icon_el, param_knob_drawn, toggle_switch, wheel_target, with_midi_learn};
+use crate::ui::pitch_range::{set_param, shown_param};
+use crate::ui::widgets::{param_knob_drawn, toggle_switch, wheel_target, with_midi_learn};
 use rune::{Cursor, Drag, El, Phase, Tx, col, el, row, text};
 
 /// The parameters shown on the Main or Advanced tab. An effect with no main ones has no tabs and
@@ -20,10 +22,6 @@ pub fn visible_params<'a>(
     let is_ir_cab = node.node_type.eq_ignore_ascii_case(GUID_IR_CAB);
     let is_mixer = node.node_type.eq_ignore_ascii_case(GUID_MIXER);
     let is_pickup_match = node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_PICKUP_MATCH);
-    let is_pitch_shift = node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_PITCH_SHIFT);
-    let is_nam_blend = node
-        .node_type
-        .eq_ignore_ascii_case(crate::model_ext::GUID_AMP_NAM_BLEND);
     let is_splitter = is_splitter_type(&node.node_type);
     let split_branches = if is_splitter {
         s.client
@@ -34,11 +32,8 @@ pub fn visible_params<'a>(
     } else {
         2
     };
-    let has_blend_def = is_nam_blend
-        && node
-            .config
-            .get("blendId")
-            .is_some_and(|bid| !bid.is_empty() && s.client.ext.blends.iter().any(|b| b.id == *bid));
+    // Without a parameter its models were captured at, the Blend sweep is what picks the model.
+    let has_blend_knobs = !blend_knobs(s, node).is_empty();
     let has_main = info.parameters.iter().any(|p| !p.advanced);
     let ir_ab_excluded = |k: &str| {
         matches!(
@@ -62,9 +57,7 @@ pub fn visible_params<'a>(
     let pickup_excluded = |k: &str| {
         matches!(
             k,
-            "source"
-                | "target"
-                | "sourceDesignType"
+            "sourceDesignType"
                 | "sourceResistance"
                 | "sourceGauge"
                 | "sourceMagnet"
@@ -80,14 +73,12 @@ pub fn visible_params<'a>(
                 | "targetCapacitanceTrim"
         )
     };
-    let pitch_shift_excluded = |k: &str| matches!(k, "semitones" | "minSemitones" | "maxSemitones" | "stepMode");
     info.parameters
         .iter()
         .filter(|p| !has_main || p.advanced == advanced)
         .filter(|p| !(is_ir_cab && ir_ab_excluded(&p.key)))
         .filter(|p| !(is_pickup_match && pickup_excluded(&p.key)))
-        .filter(|p| !(is_pitch_shift && pitch_shift_excluded(&p.key)))
-        .filter(|p| !(has_blend_def && p.key == "blend"))
+        .filter(|p| !(has_blend_knobs && p.key == "blend"))
         .filter(|p| {
             !(is_splitter
                 && ((p.key == "splitNote2" && split_branches < 3) || (p.key == "splitNote3" && split_branches < 4)))
@@ -140,16 +131,16 @@ pub fn group_title(theme: &Theme, name: &str, params: &[&EffectParamInfo]) -> Op
     )
 }
 
-/// Said where an effect has nothing to set.
+/// Said where an effect has nothing to set; a tab with nothing on it is just empty.
 pub fn no_params_note(s: &AppState, theme: &Theme) -> El {
+    if s.effect_tab_advanced {
+        return el();
+    }
+
     el().py(16.0).child(
-        text(if s.effect_tab_advanced {
-            tr("effects.noAdvancedParametersForThis")
-        } else {
-            tr("effects.noEditableParameters")
-        })
-        .font(theme.ui_font(12.0, 500.0))
-        .color(theme.text_muted()),
+        text(tr("effects.noEditableParameters"))
+            .font(theme.ui_font(12.0, 500.0))
+            .color(theme.text_muted()),
     )
 }
 
@@ -163,7 +154,8 @@ pub fn param_cell(
     canvas: Option<Canvas>,
     theme: &Theme,
 ) -> El {
-    let val = node.param(&p.key, p.default_value);
+    let (p, val) = &shown_param(node, p);
+    let val = *val;
     // Keep full parameter names (matching WebView panel.ts; avoids ambiguous "Gain / Freq / Q" in PEQ).
     let short_label = p.name.clone();
 
@@ -183,9 +175,7 @@ pub fn param_cell(
                 on,
                 false,
                 move |s: &mut AppState| {
-                    s.proto
-                        .set_node_param(&mut s.client, &nid, &pk, if on { 0.0 } else { 1.0 });
-                    s.request_response_if_needed();
+                    set_param(s, &nid, &pk, if on { 0.0 } else { 1.0 });
                 },
             ),
         };
@@ -197,11 +187,7 @@ pub fn param_cell(
         };
         let cell = col().items_center().gap(8.0);
         // In a layout the switch's label is in line with the knobs' labels beside it.
-        let cell = if canvas.is_some() {
-            cell
-        } else {
-            cell.justify_center().min_w(66.0).h(78.0)
-        };
+        let cell = if canvas.is_some() { cell } else { cell.min_w(66.0) };
         with_midi_learn(
             cell.child(
                 text(lbl_str)
@@ -218,9 +204,6 @@ pub fn param_cell(
             midi_label,
         )
     } else if wants_picker(p) && !p.labels.is_empty() {
-        let nid = node.id.clone();
-        let pk = p.key.clone();
-        let cur_text = format_param_value(p, val);
         let lbl_str = if theme.skin.label.upper {
             short_label.to_uppercase()
         } else {
@@ -228,42 +211,14 @@ pub fn param_cell(
         };
         with_midi_learn(
             col()
-                .min_w(168.0)
-                .gap(6.0)
+                .min_w(180.0)
+                .gap(8.0)
                 .child(
                     text(lbl_str)
                         .font(theme.control_text_style(&theme.skin.label))
                         .color(argb(theme.skin.label.colour)),
                 )
-                .child(
-                    row()
-                        .key(format!("picker/{}/{}", node.id, p.key))
-                        .w(180.0)
-                        .h(30.0)
-                        .px(10.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(theme.input())
-                        .border(1.0, theme.border())
-                        .hover_border(theme.accent())
-                        .cursor(Cursor::Pointer)
-                        .on_press(move |s: &mut AppState| {
-                            s.close_all_popovers();
-                            s.enum_menu = Some(EnumMenuState {
-                                node_id: nid.clone(),
-                                param_key: pk.clone(),
-                            });
-                        })
-                        .child(
-                            text(cur_text)
-                                .font(theme.ui_font(11.5, 500.0))
-                                .color(theme.text())
-                                .truncate()
-                                .grow(1.0)
-                                .min_w(0.0),
-                        )
-                        .child(icon_el(&s.assets, "ui-chevron-down", 10.0, theme.text_muted())),
-                ),
+                .child(enum_picker_trigger(s, node, p, theme)),
             midi_target,
             midi_label,
         )
@@ -280,16 +235,14 @@ pub fn param_cell(
         };
         let nid_d = node.id.clone();
         let nid_w = node.id.clone();
-        let p_d = (*p).clone();
-        let p_w = (*p).clone();
+        let p_d = p.clone();
+        let p_w = p.clone();
         let thumb_x = (norm * (track_w - 14.0)).clamp(0.0, track_w - 14.0);
         with_midi_learn(
             col()
                 .min_w(184.0)
-                .h(78.0)
-                .justify_center()
                 .items_center()
-                .gap(6.0)
+                .gap(8.0)
                 .child(
                     text(lbl_str)
                         .font(theme.control_text_style(&theme.skin.label))
@@ -400,113 +353,85 @@ pub fn param_cell(
     }
 }
 
-/// The effect's parameters in titled boxes, packed into rows that fit the panel.
-pub fn build_parameter_groups(
-    s: &AppState,
-    node: &GraphNode,
-    info: &EffectTypeInfo,
-    show_art: bool,
-    theme: &Theme,
-) -> El {
-    let shown = visible_params(s, node, info, s.effect_tab_advanced);
+/// The effect's parameters in boxes by group, as many to a line as fit; an untitled one takes the
+/// rest of its line.
+pub fn build_parameter_groups(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, theme: &Theme) -> El {
+    let advanced = s.effect_tab_advanced;
+    let shown = visible_params(s, node, info, advanced);
+    // A blend's knobs are its main controls, before those every blend has.
+    let blend = if advanced && has_tabs(info) {
+        Vec::new()
+    } else {
+        blend_knobs(s, node)
+    };
 
-    if shown.is_empty() {
+    if shown.is_empty() && blend.is_empty() {
         return no_params_note(s, theme);
     }
 
-    let shell_inner_w = {
-        let base = if s.is_wide() {
-            (s.viewport[0] - 80.0).clamp(240.0, 1200.0)
-        } else if s.is_portrait_stack() {
-            (s.viewport[0] - 32.0).clamp(240.0, 1200.0)
-        } else {
-            (s.viewport[0] - 112.0).clamp(240.0, 1200.0)
-        };
-        (base - if show_art { 290.0 } else { 0.0 }).max(180.0)
-    };
+    let mut groups = group_params(shown);
 
-    let mut group_cards: Vec<(f32, El)> = Vec::new();
+    if !blend.is_empty() && !groups.iter().any(|(name, _)| name.is_empty()) {
+        groups.insert(0, (String::new(), Vec::new()));
+    }
 
-    for (gname, params) in group_params(shown) {
-        let mut cell_els: Vec<(f32, El)> = Vec::with_capacity(params.len());
-
-        for &p in &params {
-            let val_len = format_param_value(p, node.param(&p.key, p.default_value)).len();
-            let cell = param_cell(s, node, info, p, None, theme);
-
-            let cell_w = if is_switch_param(p) {
-                (p.name.len().max(val_len) as f32 * 6.5).clamp(76.0, 118.0)
-            } else if wants_picker(p) && !p.labels.is_empty() {
-                184.0
-            } else if p.unit.eq_ignore_ascii_case("blend") {
-                176.0
+    let mut blend = blend
+        .iter()
+        .map(|k| k.knob(s, node, KNOB_SIZE, None, theme))
+        .collect::<Vec<_>>();
+    let cards: Vec<_> = groups
+        .into_iter()
+        .map(|(name, params)| {
+            let mut cells = if name.is_empty() {
+                std::mem::take(&mut blend)
             } else {
-                (p.name.len().max(val_len) as f32 * 6.5).clamp(78.0, 120.0)
+                Vec::new()
             };
-            cell_els.push((cell_w, cell));
-        }
+            cells.extend(params.iter().map(|&p| param_cell(s, node, info, p, None, theme)));
+            (group_title(theme, &name, &params), cells)
+        })
+        .collect();
+    param_group_boxes(cards, theme)
+}
 
-        let inner_row_budget = (shell_inner_w - 30.0).max(160.0);
-        let mut cells_col = col().gap(10.0).items_center();
-        let mut cur_cells = row().gap(12.0).items_center().justify_center();
-        let mut cur_cells_w = 0.0_f32;
-        let mut cur_cells_n = 0usize;
-        let mut widest_row_w = 0.0_f32;
+/// Whether the effect's parameters are on two tabs.
+pub fn has_tabs(info: &EffectTypeInfo) -> bool {
+    info.parameters.iter().any(|p| p.advanced) && info.parameters.iter().any(|p| !p.advanced)
+}
 
-        for (cw, cell) in cell_els {
-            if cur_cells_n > 0 && cur_cells_w + 12.0 + cw > inner_row_budget {
-                widest_row_w = widest_row_w.max(cur_cells_w);
-                cells_col = cells_col.child(cur_cells);
-                cur_cells = row().gap(12.0).items_center().justify_center();
-                cur_cells_w = 0.0;
-                cur_cells_n = 0;
-            }
-
-            cur_cells = cur_cells.child(cell);
-            cur_cells_w += if cur_cells_n > 0 { 12.0 } else { 0.0 } + cw;
-            cur_cells_n += 1;
-        }
-
-        if cur_cells_n > 0 {
-            widest_row_w = widest_row_w.max(cur_cells_w);
-            cells_col = cells_col.child(cur_cells);
-        }
-
-        let est_w = widest_row_w + 30.0;
-
-        let gbox = col()
+/// Boxes of controls with their titles, side by side.
+pub fn param_group_boxes(groups: Vec<(Option<El>, Vec<El>)>, theme: &Theme) -> El {
+    let any_titled = groups.iter().any(|(title, _)| title.is_some());
+    let boxes = groups.into_iter().map(|(title, cells)| {
+        // As wide as its cells before it takes its share of what is left.
+        let basis = cells.len() as f32 * 78.0 + 28.0;
+        let untitled = title.is_none();
+        let line = title.map(|t| row().w_full().justify_center().child(t)).or_else(|| {
+            // Beside titled groups an untitled one keeps a title's line, so the knobs are level.
+            any_titled.then(|| text(" ").font(theme.control_text_style(&theme.skin.group_title)))
+        });
+        let card = col()
+            .min_w(0.0)
+            .max_w_frac(1.0)
             .px(14.0)
             .py(12.0)
             .gap(10.0)
-            .items_center()
-            .children(group_title(theme, &gname, &params))
-            .child(cells_col);
-        let gbox = apply_control_box(gbox, &theme.skin.group, Some(theme.corner(theme.skin.group.radius)));
-        group_cards.push((est_w, gbox));
-    }
+            .children(line)
+            .child(
+                row()
+                    .flex_wrap()
+                    .gaps(10.0, 12.0)
+                    .justify_center()
+                    .items_start()
+                    .children(cells),
+            );
+        let card = apply_control_box(card, &theme.skin.group, Some(theme.corner(theme.skin.group.radius)));
 
-    // Pack group cards into explicit rows that stay within `shell_inner_w` (never overflowing horizontally).
-    let mut rows_col = col().w_full().gap(12.0);
-    let mut cur_row = row().w_full().gap(12.0).items_stretch();
-    let mut cur_w = 0.0_f32;
-    let mut cur_count = 0usize;
-
-    for (est_w, card) in group_cards {
-        if cur_count > 0 && cur_w + 12.0 + est_w > shell_inner_w {
-            rows_col = rows_col.child(cur_row);
-            cur_row = row().w_full().gap(12.0).items_stretch();
-            cur_w = 0.0;
-            cur_count = 0;
+        if untitled {
+            card.grow(1.0).flex_basis(basis)
+        } else {
+            card
         }
-
-        cur_row = cur_row.child(card);
-        cur_w += if cur_count > 0 { 12.0 } else { 0.0 } + est_w;
-        cur_count += 1;
-    }
-
-    if cur_count > 0 {
-        rows_col = rows_col.child(cur_row);
-    }
-
-    rows_col
+    });
+    row().w_full().flex_wrap().gap(12.0).items_start().children(boxes)
 }

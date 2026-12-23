@@ -9,7 +9,7 @@ use crate::layouts::{LayoutLibraryEntry, rule_key_for_node};
 use crate::model::*;
 use crate::text_field::TextEdit;
 use crate::theme::Theme;
-use crate::ui::widgets::{ButtonLook, skinned_button};
+use crate::ui::widgets::{ButtonLook, icon_el, skinned_button};
 use rune::{El, row};
 
 /// The rules as they are stored now.
@@ -99,12 +99,12 @@ pub fn layout_switch(s: &AppState, node: &GraphNode, active: Option<&LayoutLibra
                 "eff/layout-pick",
                 theme,
                 &s.assets,
-                look(s.layout_picker_open || custom, ButtonLook::Edged),
+                look(s.layout_picker_open || custom, ButtonLook::Tool),
+                Some("ui-layout"),
                 None,
-                Some(active.map_or(tr("effects.layout"), |e| shown_name(e))),
-                None,
+                Some(38.0),
                 26.0,
-                11.0,
+                13.0,
                 false,
                 move |s| {
                     let open = !s.layout_picker_open;
@@ -122,6 +122,8 @@ pub fn layout_switch(s: &AppState, node: &GraphNode, active: Option<&LayoutLibra
                     s.layout_picker_open = open;
                 },
             )
+            .gap(2.0)
+            .child(icon_el(&s.assets, "ui-caret", 9.0, theme.text_muted()))
             .help(tr_args("layouts.chooseLayout", &[("label", &label)])),
         )
 }

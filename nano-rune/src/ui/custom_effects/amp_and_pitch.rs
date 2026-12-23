@@ -1,4 +1,7 @@
 use super::*;
+use crate::blend_mix::blend_mappings;
+use crate::ui::param_groups::{group_params, group_title, param_cell, param_group_boxes};
+use std::collections::BTreeMap;
 
 /// A knob for one parameter a blend's models were captured at. It is stored as 0 to 1 (below 0 for
 /// a boost past the scale's end) and shown on the parameter's own scale.
@@ -9,15 +12,86 @@ pub struct BlendKnob {
     pub norm: f32,
     pub default_norm: f32,
     pub shown: String,
-    /// The captured settings, for a note under the knob.
-    pub ticks: String,
+    /// Where on the dial the models were captured.
+    pub marks: Vec<BlendMark>,
     pub set: FloatChangeCb,
     typed: std::rc::Rc<dyn Fn(&mut AppState, f64)>,
+}
+
+/// A setting some model was captured at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlendMark {
+    pub norm: f32,
+    /// A model has it along with where the other knobs are.
+    pub selectable: bool,
+    pub selected: bool,
+}
+
+/// Two settings nearer than this are one (`BLEND_MAPPING_EPS`).
+const SAME_SETTING: f64 = 1e-4;
+
+/// The settings of `key` its models were captured at, in rising order, as stored: each with
+/// whether a model has it with the other parameters' `target`, and whether the knob is on it.
+fn captured_settings(
+    key: &str,
+    settings: &[BTreeMap<String, f64>],
+    target: &BTreeMap<String, f64>,
+) -> Vec<(f64, bool, bool)> {
+    let same = |a: f64, b: f64| (a - b).abs() <= SAME_SETTING;
+    let mut found: Vec<(f64, bool, bool)> = Vec::new();
+
+    for params in settings {
+        let Some(&v) = params.get(key) else {
+            continue;
+        };
+        let fits = target
+            .iter()
+            .filter(|(k, _)| k.as_str() != key)
+            .all(|(k, wanted)| params.get(k).is_some_and(|have| same(*have, *wanted)));
+
+        match found.iter_mut().find(|(have, ..)| same(*have, v)) {
+            Some(mark) => mark.1 |= fits,
+            None => found.push((v, fits, target.get(key).is_some_and(|at| same(*at, v)))),
+        }
+    }
+
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found
+}
+
+/// The marks over a dial `size` across, as small dots inside its edge.
+fn marks_shape(marks: &[BlendMark], size: f32, theme: &Theme) -> El {
+    let scale = size / 38.0;
+    let mut shape = Shape::new().view_box(size, size);
+
+    for mark in marks {
+        let angle = (mark.norm * 270.0 - 135.0).to_radians();
+        let at = [
+            size * 0.5 + angle.sin() * 13.0 * scale,
+            size * 0.5 - angle.cos() * 13.0 * scale,
+        ];
+
+        if mark.selected {
+            shape = fill_circle(shape, at, 2.3 * scale, argb(0xff50b878));
+        } else if mark.selectable {
+            shape = fill_circle(shape, at, 3.6 * scale, set_alpha(theme.accent(), 0.3));
+            shape = fill_circle(shape, at, 2.0 * scale, theme.accent());
+        } else {
+            shape = fill_circle(shape, at, 2.0 * scale, set_alpha(argb(0xff6b6b7c), 0.7));
+        }
+    }
+
+    canvas(shape).size(size, size).absolute(0.0, 0.0)
 }
 
 impl BlendKnob {
     /// The knob with its label and a value that can be typed; `art` replaces the theme's dial.
     pub fn knob(&self, s: &AppState, node: &GraphNode, size: f32, art: Option<El>, theme: &Theme) -> El {
+        let dial = art.unwrap_or_else(|| rotary_knob_art(theme, &s.assets, size, self.norm, None));
+        let art = el()
+            .size(size, size)
+            .child(dial)
+            .child(marks_shape(&self.marks, size, theme));
         let knob = rotary_knob_editable_drawn(
             s,
             &format!("nb-k/{}/{}", node.id, self.key),
@@ -29,7 +103,7 @@ impl BlendKnob {
             &self.shown,
             self.shown.clone(),
             None,
-            art,
+            Some(art),
             self.set.clone(),
             self.typed.clone(),
         );
@@ -99,31 +173,33 @@ pub fn blend_knobs(s: &AppState, node: &GraphNode) -> Vec<BlendKnob> {
     };
     let mode = node.config.get("blendModeOverride").filter(|m| !m.is_empty());
     let snap = mode.unwrap_or(&b.mode) == "snap";
-    let snap_to = if snap { b.model_mappings.clone() } else { Vec::new() };
-    let mut keys: Vec<&str> = ui_shared::BLEND_PARAM_SPECS.iter().map(|spec| spec.id).collect();
-    let mut others: Vec<&str> = b
-        .model_mappings
+    let maps = blend_mappings(b, s.client.resources.get("nam").map(Vec::as_slice).unwrap_or_default());
+    let snap_to = if snap { maps.to_vec() } else { Vec::new() };
+    let settings: Vec<_> = maps.iter().map(crate::blend_mix::mapping_params).collect();
+    let target = crate::blend_mix::blend_target(node, &maps);
+    // In the order the blend lists them.
+    let mut keys: Vec<&str> = b
+        .parameters
         .iter()
-        .flat_map(|m| m.parameters.keys().map(String::as_str))
-        .filter(|k| !keys.contains(k))
+        .map(String::as_str)
+        .filter(|k| target.contains_key(*k))
         .collect();
-    others.sort_unstable();
-    others.dedup();
-    keys.extend(others);
+
+    for k in settings.iter().flat_map(|m| m.keys()) {
+        if !keys.contains(&k.as_str()) {
+            keys.push(k);
+        }
+    }
+
     keys.into_iter()
         .filter_map(|key| {
-            let mut captured: Vec<f64> = b
-                .model_mappings
-                .iter()
-                .filter_map(|m| m.parameters.get(key).copied())
-                .collect();
+            let mut captured: Vec<f64> = settings.iter().filter_map(|m| m.get(key).copied()).collect();
             captured.sort_by(f64::total_cmp);
             let spec = ui_shared::BLEND_PARAM_SPECS.iter().find(|spec| spec.id == key);
             let (min, max) = spec.map_or((0.0, 1.0), |spec| (spec.min, spec.max));
             let shown = |v: f64| blend_shown_value(v, min, max);
             let show = |v: f64| format!("{:.1}", shown(v));
             let (low, high, middle) = blend_knob_range(&captured.iter().map(|v| shown(*v)).collect::<Vec<_>>())?;
-            captured.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
             let value = node.param(key, blend_stored_value(middle, min, max));
             let norm = move |at: f64| ((at - low) / (high - low)).clamp(0.0, 1.0) as f32;
             let (nid, k, maps) = (node.id.clone(), key.to_string(), snap_to.clone());
@@ -135,12 +211,14 @@ pub fn blend_knobs(s: &AppState, node: &GraphNode) -> Vec<BlendKnob> {
                 norm: norm(shown(value)),
                 default_norm: norm(middle),
                 shown: show(value),
-                ticks: captured
-                    .iter()
-                    .take(5)
-                    .map(|t| show(*t))
-                    .collect::<Vec<_>>()
-                    .join(" · "),
+                marks: captured_settings(key, &settings, &target)
+                    .into_iter()
+                    .map(|(v, selectable, selected)| BlendMark {
+                        norm: norm(shown(v)),
+                        selectable,
+                        selected,
+                    })
+                    .collect(),
                 set: std::rc::Rc::new(move |s, norm| {
                     let at = low + norm as f64 * (high - low);
                     set_blend_param(s, &nid, &k, blend_stored_value(at, min, max), &maps);
@@ -154,403 +232,290 @@ pub fn blend_knobs(s: &AppState, node: &GraphNode) -> Vec<BlendKnob> {
         .collect()
 }
 
-/// The blend a node plays, how its models are mixed, and (`with_knobs`) its knobs.
-pub(super) fn build_nam_blend_panel(s: &AppState, node: &GraphNode, with_knobs: bool, theme: &Theme) -> El {
-    let blend_id = node.config.get("blendId").cloned().unwrap_or_default();
-    let blend = s.client.ext.blends.iter().find(|b| b.id == blend_id).cloned();
-    let override_mode = node.config.get("blendModeOverride").cloned().unwrap_or_default();
-    let nid = node.id.clone();
+/// The blend a node plays, how its models are mixed, and what plays now
+/// (`renderBlendInfoHtml`). Its knobs are with the effect's other controls.
+pub(super) fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
+    let blend_id = crate::layouts::node_blend_id(node);
+    let blend = s
+        .client
+        .ext
+        .blends
+        .iter()
+        .find(|b| !blend_id.is_empty() && b.id == blend_id);
+    let missing = blend.is_none() && !blend_id.is_empty();
+    let models = s.client.resources.get("nam").map(Vec::as_slice).unwrap_or_default();
+    let maps = blend.map(|b| blend_mappings(b, models));
 
-    let readout = blend
-        .as_ref()
-        .map(|b| crate::blend_mix::blend_mix_readout(b, node))
-        .unwrap_or_else(|| tr("customEffects.selectOrEditANam").to_string());
-
-    let mode_btn = |val: &'static str, lbl: &'static str| {
-        let active = override_mode == val;
-        let nid_c = nid.clone();
-        skinned_button(
-            &format!("nb/mode/{}/{val}", node.id),
-            theme,
-            &s.assets,
-            if active { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some(lbl),
-            None,
-            22.0,
-            9.5,
-            false,
-            move |s| {
-                s.proto.set_node_config(&mut s.client, &nid_c, "blendModeOverride", val);
-            },
-        )
+    let name = match blend {
+        Some(b) if !b.name.is_empty() => b.name.as_str(),
+        Some(_) => tr("common.blend"),
+        None if missing => tr("blends.blendNotFound"),
+        None => tr("common.unassigned"),
     };
 
-    let blend_for_edit = blend.clone();
-    let mut card = col()
+    let line = match (blend, &maps) {
+        (Some(b), Some(maps)) => crate::blend_mix::blend_mix_readout(b, maps, node),
+        _ if missing => tr("blends.thisNodePlaysItsInput").to_string(),
+        _ => tr("customEffects.selectOrEditANam").to_string(),
+    };
+
+    let mode_label = |mode: &str| {
+        tr(if mode == "snap" {
+            "common.snap"
+        } else {
+            "common.interpolate"
+        })
+    };
+    let own_mode = node
+        .config
+        .get("blendModeOverride")
+        .map(String::as_str)
+        .filter(|m| matches!(*m, "snap" | "interpolate"))
+        .unwrap_or_default();
+    let default_mode = mode_label(blend.map_or("", |b| b.mode.as_str()));
+    let choices = ["", "interpolate", "snap"];
+    let choice_label = |mode: &str| {
+        if mode.is_empty() {
+            tr_args("common.default2", &[("value", &default_mode)])
+        } else {
+            mode_label(mode).to_string()
+        }
+    };
+    let items = choices
+        .iter()
+        .map(|&m| DropdownItem::new(choice_label(m), m == own_mode))
+        .collect();
+    let nid = node.id.clone();
+    let mode = dropdown(
+        &format!("nb/mode/{}", node.id),
+        s,
+        theme,
+        &choice_label(own_mode),
+        None,
+        24.0,
+        items,
+        move |s, idx| {
+            if let Some(mode) = choices.get(idx) {
+                s.proto.set_node_config(&mut s.client, &nid, "blendModeOverride", mode);
+            }
+        },
+    )
+    .help(tr("blends.blendMode"));
+
+    let edit = (s.client.ext.feature_enabled("blendTools") && !missing).then(|| {
+        let (blend, node_edit) = (blend.cloned(), node.id.clone());
+        skinned_button(
+            "nb/edit",
+            theme,
+            &s.assets,
+            ButtonLook::Tool,
+            Some("ui-pencil"),
+            None,
+            Some(22.0),
+            22.0,
+            12.0,
+            false,
+            move |s| {
+                let draft = blend.clone().unwrap_or_else(|| {
+                    let ts = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis())
+                        .unwrap_or(1);
+                    BlendDefinition {
+                        id: format!("blend-{ts}"),
+                        name: tr("common.newNamBlend").to_string(),
+                        mode: "interpolate".to_string(),
+                        ..Default::default()
+                    }
+                });
+                crate::ui::designers::open_blend_editor_for_node(s, draft, &node_edit);
+            },
+        )
+        .help(tr("blends.editBlend"))
+    });
+
+    let count = maps.as_ref().map_or(0, |m| m.len());
+    let title = if blend.is_some() {
+        tr_args("blends.models", &[("name", &name), ("count", &count)])
+    } else {
+        name.to_string()
+    };
+    let card = col()
         .w_full()
-        .padding(12.0)
-        .gap(10.0)
-        .child(fit_row(s, "nb/bar", || {
-            row()
-                .center_y()
-                .gap(8.0)
-                .child(
-                    text(tr("common.namBlend"))
-                        .font(theme.ui_font(9.5, 700.0).tracking(0.8))
-                        .color(theme.accent()),
-                )
-                .child(
-                    text(
-                        blend
-                            .as_ref()
-                            .map(|b| b.name.as_str())
-                            .unwrap_or(tr("common.unassigned")),
-                    )
-                    .font(theme.ui_font(12.0, 600.0))
-                    .color(theme.text()),
-                )
-                .child(
-                    el().px(6.0).py(2.0).radius(4.0).fill(theme.accent_tint()).child(
-                        text(tr_args(
-                            "library.modelCount",
-                            &[("count", &(blend.as_ref().map(|b| b.model_mappings.len()).unwrap_or(0)))],
-                        ))
-                        .font(theme.ui_font(9.0, 700.0))
-                        .color(theme.accent()),
-                    ),
-                )
-                .child(spacer())
-                .child(mode_btn("", tr("common.default")))
-                .child(mode_btn("interpolate", tr("common.interpolate")))
-                .child(mode_btn("snap", tr("common.snap")))
-                .child(if s.client.ext.feature_enabled("blendTools") {
-                    skinned_button(
-                        "nb/edit",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Primary,
-                        Some("ui-edit"),
-                        Some(tr("common.editBlend")),
-                        None,
-                        24.0,
-                        10.0,
-                        false,
-                        move |s| {
-                            let draft = blend_for_edit.clone().unwrap_or_else(|| {
-                                let ts = std::time::SystemTime::now()
-                                    .duration_since(std::time::UNIX_EPOCH)
-                                    .map(|d| d.as_millis())
-                                    .unwrap_or(1);
-                                BlendDefinition {
-                                    id: format!("blend-{ts}"),
-                                    name: tr("common.newNamBlend").to_string(),
-                                    mode: "interpolate".to_string(),
-                                    axis: "params".to_string(),
-                                    ..Default::default()
-                                }
-                            });
-                            crate::ui::designers::open_blend_editor(s, draft);
-                        },
-                    )
-                } else {
-                    el()
-                })
-        }))
+        .min_w(280.0)
+        .padding(14.0)
+        .gap(5.0)
+        .child(
+            text(tr_upper("common.blend"))
+                .font(theme.control_text_style(&theme.skin.group_title))
+                .color(argb(theme.skin.group_title.colour)),
+        )
         .child(
             row()
                 .w_full()
-                .px(10.0)
-                .py(6.0)
-                .radius(6.0)
-                .fill(theme.surface())
-                .border(1.0, theme.border())
+                .gap(6.0)
+                .center_y()
                 .child(
-                    text(readout)
-                        .font(theme.ui_font(11.0, 600.0))
-                        .color(theme.accent())
-                        .truncate(),
-                ),
-        );
-
-    // Dynamic mapped parameter knobs (respecting actual min/max + Snap-mode cross-knob snapping)
-    if let Some(b) = &blend {
-        // Calibration mismatch notice across blend models
-        let mut cal_vals: Vec<f64> = Vec::new();
-
-        for m in &b.model_mappings {
-            if let Some(r) = s.client.find_library_resource("nam", &m.resource_id)
-                && let Some(cal) = r.input_level_dbu
-            {
-                cal_vals.push(cal);
-            }
-        }
-
-        if cal_vals.len() >= 2 {
-            let min_c = cal_vals.iter().copied().fold(f64::INFINITY, f64::min);
-            let max_c = cal_vals.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-
-            if (max_c - min_c).abs() > 1.5 {
-                card = card.child(
-                    text(tr_args(
-                        "customEffects.mixedNamCalibrationLevelsTo",
-                        &[("min", &format!("{:+.1}", min_c)), ("max", &format!("{:+.1}", max_c))],
-                    ))
-                    .font(theme.ui_font(9.5, 500.0))
-                    .color(theme.warning()),
-                );
-            }
-        }
-
-        let knobs = blend_knobs(s, node);
-
-        if with_knobs && !knobs.is_empty() {
-            card = card.child(
-                row()
-                    .w_full()
-                    .gap(14.0)
-                    .flex_wrap()
-                    .children(knobs.into_iter().map(|k| {
-                        let ticks = text(k.ticks.clone())
-                            .font(theme.ui_font(8.5, 500.0))
-                            .color(theme.text_muted());
-                        col()
-                            .items_center()
-                            .gap(3.0)
-                            .child(k.knob(s, node, 46.0, None, theme))
-                            .child(ticks)
-                    })),
-            );
-        }
-    }
-
-    card = apply_control_box(card, &theme.skin.group, None);
-    card
-}
-
-// ── 11. Pickup Match Panel (`pickupResponse.ts`, `PickupMatchEffect.h`) ───────
-
-pub(super) fn build_pickup_match_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, theme: &Theme) -> El {
-    let pick_card = |param_key: &'static str, heading: &'static str| {
-        let p = info.find_param(param_key);
-        let cur_idx = p
-            .map(|pr| {
-                let v = node.param(param_key, pr.default_value);
-                let step = if pr.step > 0.0 { pr.step } else { 1.0 };
-                ((v - pr.min_value) / step).round().max(0.0) as usize
-            })
-            .unwrap_or(0);
-        let cur_lbl = p
-            .and_then(|pr| pr.labels.get(cur_idx))
-            .cloned()
-            .unwrap_or_else(|| tr("customEffects.selectPickup").to_string());
-        let cur_info = p.and_then(|pr| pr.label_info.get(cur_idx));
-        let group = cur_info.map(|li| li.group.as_str()).unwrap_or("");
-        let detail = cur_info.map(|li| li.detail.as_str()).unwrap_or("");
-        let is_custom = group.eq_ignore_ascii_case("Custom");
-        let nid = node.id.clone();
-
-        (
-            is_custom,
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .padding(10.0)
-                .gap(4.0)
-                .radius(8.0)
-                .fill(theme.surface())
-                .border(1.0, theme.border())
-                .hover_border(theme.accent())
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
-                    s.close_all_popovers();
-                    s.enum_picker_search = crate::text_field::TextEdit::new("");
-                    s.enum_picker_group.clear();
-                    s.enum_menu = Some(EnumMenuState {
-                        node_id: nid.clone(),
-                        param_key: param_key.to_string(),
-                    });
-                })
-                .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .child(
-                            text(heading)
-                                .font(theme.ui_font(9.0, 700.0).tracking(0.8))
-                                .color(theme.text_muted()),
-                        )
-                        .child(spacer())
-                        .child(if !group.is_empty() {
-                            el().px(5.0)
-                                .py(1.0)
-                                .radius(4.0)
-                                .fill(theme.accent_tint())
-                                .child(text(group).font(theme.ui_font(8.5, 700.0)).color(theme.accent()))
-                        } else {
-                            el()
-                        }),
-                )
-                .child(
-                    text(cur_lbl)
-                        .font(theme.ui_font(12.5, 600.0))
-                        .color(theme.text())
+                    text(name)
+                        .font(theme.ui_font(13.0, 600.0))
+                        .color(if missing { theme.error() } else { theme.text() })
+                        .help(title)
+                        .min_w(0.0)
                         .truncate(),
                 )
-                .child(if !detail.is_empty() {
-                    text(detail)
-                        .font(theme.ui_font(9.5, 400.0))
-                        .color(theme.text_muted())
-                        .truncate()
-                } else {
-                    text(tr("customEffects.clickToBrowse250Measured"))
-                        .font(theme.ui_font(9.5, 400.0))
-                        .color(theme.text_muted())
-                }),
+                .children(edit)
+                .child(spacer())
+                .child(mode),
         )
-    };
-
-    let (src_custom, src_card) = pick_card("source", tr("customEffects.yourPickup"));
-    let (tgt_custom, tgt_card) = pick_card("target", tr("customEffects.soundLike"));
-
-    let mut card = col()
-        .w_full()
-        .padding(12.0)
-        .gap(10.0)
-        .child(row().w_full().gap(10.0).child(src_card).child(tgt_card));
-
-    // Conditional Custom Pickup Design blocks + physical model summary from engine response
-    let build_design = |side: &'static str, title: &'static str| {
-        let mut knobs = row().w_full().gap(10.0).flex_wrap();
-
-        for suffix in ["Resistance", "CapacitanceTrim"] {
-            let key = format!("{side}{suffix}");
-
-            if let Some(p) = info.find_param(&key) {
-                let v = node.param(&p.key, p.default_value);
-                knobs = knobs.child(param_knob(s, &node.id, p, &p.name, v, theme));
-            }
-        }
-
-        let mut enums = row().w_full().gap(6.0).flex_wrap();
-
-        for suffix in ["DesignType", "Gauge", "Magnet", "Cover", "Wiring"] {
-            let key = format!("{side}{suffix}");
-
-            if let Some(p) = info.find_param(&key) {
-                let v = node.param(&p.key, p.default_value);
-                let step = if p.step > 0.0 { p.step } else { 1.0 };
-                let idx = ((v - p.min_value) / step).round().max(0.0) as usize;
-                let lbl = p.labels.get(idx).map(|x| x.as_str()).unwrap_or("…");
-                let nid_c = node.id.clone();
-                let pk_c = p.key.clone();
-                enums = enums.child(skinned_button(
-                    &format!("pm-des/{}/{key}", node.id),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(&format!("{}: {lbl}", p.name)),
-                    None,
-                    24.0,
-                    9.5,
-                    false,
-                    move |s| {
-                        s.close_all_popovers();
-                        s.enum_picker_search = crate::text_field::TextEdit::new("");
-                        s.enum_picker_group.clear();
-                        s.enum_menu = Some(EnumMenuState {
-                            node_id: nid_c.clone(),
-                            param_key: pk_c.clone(),
-                        });
-                    },
-                ));
-            }
-        }
-
-        // Physical summary predicted by C++ PickupMatchEffect
-        let sum = &s.client.response_summary;
-        let peak_hz = sum.get(&format!("{side}PeakHz")).copied();
-        let ind_h = sum.get(&format!("{side}InductanceH")).copied();
-        let q_val = sum.get(&format!("{side}Q")).copied();
-        let cap_pf = sum.get(&format!("{side}CapacitancePf")).copied();
-        let wire_m = sum.get(&format!("{side}WireLengthM")).copied();
-        let res_kohm = sum.get(&format!("{side}ResistanceKohm")).copied();
-        let lvl_db = sum.get(&format!("{side}LevelDb")).copied();
-        let summary_line = if let (Some(pk), Some(ind), Some(q)) = (peak_hz, ind_h, q_val) {
-            let mut parts = vec![
-                tr_args("customEffects.hzPeak", &[("value", &format!("{:.0}", pk))]),
-                format!("Q {q:.2}"),
-                format!("{ind:.2} H"),
-            ];
-
-            if let Some(c) = cap_pf {
-                parts.push(format!("{c:.0} pF"));
-            }
-
-            if let Some(rk) = res_kohm {
-                parts.push(format!("{rk:.1} kΩ"));
-            }
-
-            if let Some(wm) = wire_m {
-                parts.push(tr_args("customEffects.mWire", &[("value", &format!("{:.0}", wm))]));
-            }
-
-            if let Some(ld) = lvl_db {
-                parts.push(format!("{ld:+.1} dB"));
-            }
-
-            tr_args("customEffects.predicted", &[("parts", &parts.join(" · "))])
-        } else {
-            String::new()
-        };
-
-        col()
-            .w_full()
-            .padding(10.0)
-            .gap(8.0)
-            .radius(8.0)
-            .fill(theme.surface())
-            .border(1.0, set_alpha(theme.accent(), 0.35))
-            .child(
-                row()
-                    .w_full()
-                    .center_y()
-                    .child(
-                        text(title)
-                            .font(theme.ui_font(9.5, 700.0).tracking(0.8))
-                            .color(theme.accent()),
-                    )
-                    .child(spacer())
-                    .child(if !summary_line.is_empty() {
-                        text(summary_line)
-                            .font(theme.ui_font(10.0, 500.0))
-                            .color(theme.text_secondary())
-                    } else {
-                        el()
-                    }),
-            )
-            .child(enums)
-            .child(knobs)
-    };
-
-    if src_custom {
-        card = card.child(build_design("source", tr("customEffects.customSourcePickupDesign")));
-    }
-
-    if tgt_custom {
-        card = card.child(build_design("target", tr("customEffects.customTargetPickupDesign")));
-    }
-
-    card = apply_control_box(card, &theme.skin.group, None);
-    card
+        .child(
+            text(line)
+                .font(theme.ui_font(11.0, 400.0))
+                .color(theme.text_muted())
+                .w_full()
+                .wrap(),
+        )
+        .children(blend.and_then(|b| calibration_note(s, b, theme)));
+    apply_control_box(card, &theme.skin.group, None)
 }
 
-// ── 12. Pitch Shift Dynamic Range Reconciliation (`pitchShiftRange.ts`) ────────
+/// Says when a blend's models were captured at input levels that differ enough to hear.
+fn calibration_note(s: &AppState, blend: &BlendDefinition, theme: &Theme) -> Option<El> {
+    let levels: Vec<f64> = blend
+        .model_mappings
+        .iter()
+        .filter_map(|m| s.client.find_library_resource("nam", &m.resource_id)?.input_level_dbu)
+        .collect();
+    let min = levels.iter().copied().reduce(f64::min)?;
+    let max = levels.iter().copied().reduce(f64::max)?;
+    (max - min > 1.5).then(|| {
+        text(tr_args(
+            "customEffects.mixedNamCalibrationLevelsTo",
+            &[("min", &format!("{min:+.1}")), ("max", &format!("{max:+.1}"))],
+        ))
+        .font(theme.ui_font(9.5, 500.0))
+        .color(theme.warning())
+    })
+}
+
+// ── 11. Pickup Match design blocks (`pickupResponse.ts`, `PickupMatchEffect.h`) ───────
+
+/// Whether a side of the match is a pickup built from its parts, not a measured one.
+fn is_custom_side(node: &GraphNode, info: &EffectTypeInfo, side: &str) -> bool {
+    info.find_param(side).is_some_and(|p| {
+        let step = if p.step > 0.0 { p.step } else { 1.0 };
+        let idx = ((node.param(side, p.default_value) - p.min_value) / step)
+            .round()
+            .max(0.0) as usize;
+        p.label_info
+            .get(idx)
+            .is_some_and(|li| li.group.eq_ignore_ascii_case("Custom"))
+    })
+}
+
+/// What the engine predicts a design is built as (`describeDesign`).
+fn design_summary(summary: &BTreeMap<String, f64>, side: &str) -> Option<String> {
+    let get = |name: &str| summary.get(&format!("{side}{name}")).copied();
+    let level = get("LevelDb")?;
+    let sign = if level >= 0.0 { "+" } else { "\u{2212}" };
+    Some(tr_args(
+        "pickup.mOfWireHK",
+        &[
+            ("length", &grouped(get("WireLengthM")?)),
+            ("inductance", &format!("{:.2}", get("InductanceH")?)),
+            ("resistance", &format!("{:.2}", get("ResistanceKohm")?)),
+            ("capacitance", &grouped(get("CapacitancePf")?)),
+            ("peak", &format!("{:.2}", get("PeakHz")? / 1000.0)),
+            ("value", &format!("{:.2}", get("Q")?)),
+            ("level", &format!("{sign}{:.1}", level.abs())),
+        ],
+    ))
+}
+
+/// A whole number with its thousands apart: "1,191".
+fn grouped(v: f64) -> String {
+    let digits = format!("{:.0}", v.max(0.0));
+    let mut out = String::new();
+
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+
+        out.push(c);
+    }
+
+    out
+}
+
+/// The controls of each side that is a design of its own, with the engine's figures for it.
+pub(super) fn build_pickup_design(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, theme: &Theme) -> Vec<El> {
+    const PARTS: [&str; 7] = [
+        "DesignType",
+        "Resistance",
+        "Gauge",
+        "Magnet",
+        "Cover",
+        "Wiring",
+        "CapacitanceTrim",
+    ];
+    ["source", "target"]
+        .into_iter()
+        .filter(|side| is_custom_side(node, info, side))
+        .map(|side| {
+            let params: Vec<_> = PARTS
+                .iter()
+                .filter_map(|part| info.find_param(&format!("{side}{part}")))
+                .collect();
+            let groups = group_params(params)
+                .into_iter()
+                .map(|(name, params)| {
+                    let cells = params
+                        .iter()
+                        .map(|p| param_cell(s, node, info, p, None, theme))
+                        .collect();
+                    (group_title(theme, &name, &params), cells)
+                })
+                .collect();
+            let note = |line: String, size: f32, ink: Color| {
+                text(line).font(theme.ui_font(size, 400.0)).color(ink).w_full().wrap()
+            };
+            col()
+                .w_full()
+                .gap(6.0)
+                .child(param_group_boxes(groups, theme))
+                .children(
+                    design_summary(&s.client.response_summary, side)
+                        .map(|line| note(line, 11.5, theme.text_secondary())),
+                )
+                .child(note(
+                    tr("pickup.predictedFromConstructionUsingFits").to_string(),
+                    10.5,
+                    theme.text_muted(),
+                ))
+        })
+        .collect()
+}
 
 #[cfg(test)]
 mod tests {
-    use super::{blend_shown_value, blend_stored_value};
+    use super::*;
+
+    #[test]
+    fn a_captured_setting_is_open_when_the_other_knobs_are_on_the_same_model() {
+        let model = |gain, treble| BTreeMap::from([("gain".to_string(), gain), ("treble".to_string(), treble)]);
+        let models = [model(0.8, 0.5), model(0.2, 0.5), model(0.8, 0.9), model(0.5, 0.9)];
+        let target = model(0.2, 0.5);
+        assert_eq!(
+            captured_settings("gain", &models, &target),
+            [(0.2, true, true), (0.5, false, false), (0.8, true, false)]
+        );
+    }
+
+    #[test]
+    fn thousands_are_set_apart() {
+        assert_eq!(grouped(1191.4), "1,191");
+        assert_eq!(grouped(118.0), "118");
+    }
 
     #[test]
     fn a_blend_value_goes_to_its_scale_and_back() {
