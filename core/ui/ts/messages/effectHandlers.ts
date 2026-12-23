@@ -31,6 +31,7 @@ export function onCompositeLibrary(payload: IncomingPayload): void {
   const compPayload = payload as { definitions?: CompositeEffectDefinition[] };
   if (compPayload.definitions) {
     handleCompositeLibrary(compPayload.definitions);
+    renderCompositeList();
     refreshFxSelector();
   }
 }

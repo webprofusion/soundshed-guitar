@@ -258,7 +258,8 @@
   color: var(--text-secondary);
 }
 
-.theme-light .preset-favorite:hover {
+.theme-light .preset-favorite:hover,
+.theme-light .preset-favorite.active {
   color: var(--color-preset-favorite);
 }
 
