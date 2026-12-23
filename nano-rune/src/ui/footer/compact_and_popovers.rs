@@ -5,10 +5,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
     let choices = demo_clip_choices(s);
     let cur_id = s.client.active_demo_clip_id.clone();
     let ids: Vec<String> = choices.iter().map(|(id, _)| id.clone()).collect();
-    let bpm_label = tr_args(
-        "common.bpm",
-        &[("tempo", &format!("{:.1}", s.client.ext.metronome.bpm))],
-    );
+    let bpm_label = tr_args("common.bpm", &[("tempo", &fmt_bpm(s.client.ext.metronome.bpm))]);
     let fit = CompactFit::new(
         s.compact_strip_width(),
         s.client.ext.feature_enabled("riffLibrary"),
@@ -472,17 +469,18 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
 
 /// Theme Flyout (`themeFlyout.ts`): Zoom selector + 4×2 visual theme tiles + Layout density selector.
 pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
-    let card_w = s.fit_w(540.0);
+    let card_w = s.fit_w(432.0);
     // A phone held upright has two tiles to a row, across the card.
     let narrow = s.is_narrow();
-    let tile_w = if narrow { (card_w - 28.0 - 8.0) * 0.5 } else { 122.0 };
+    let per_row = if narrow { 2 } else { 3 };
+    let tile_w = (card_w - 22.0 - 8.0 * (per_row - 1) as f32) / per_row as f32;
     let make_tile = |tinfo: &'static crate::theme::ThemeInfo| {
         let active = s.client.theme == tinfo.id;
         let tid = tinfo.id;
         let thumb_rel = format!("images/themes/thumbnails/{tid}.jpg");
-        let mut preview = el().w(tile_w).h(58.0).fill(argb(tinfo.tokens.bg_primary));
+        let mut preview = el().w(tile_w).h(tile_w).fill(argb(tinfo.tokens.bg_primary));
 
-        if let Some(px) = s.assets.image_sized(&thumb_rel, 144.0, 1.5) {
+        if let Some(px) = s.assets.image_sized(&thumb_rel, 160.0, 2.0) {
             preview = preview.pixels_fit(&px, SurfaceFit::Fill);
         }
 
@@ -506,24 +504,20 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     .w_full()
                     .px(8.0)
                     .py(5.0)
+                    .gap(6.0)
                     .center_y()
                     .child(
                         text(tinfo.label)
                             .font(theme.ui_font(11.0, 600.0))
                             .color(theme.modal_text()),
                     )
-                    .child(spacer())
-                    .child(if active {
-                        icon_el(&s.assets, "ui-check", 12.0, theme.accent())
-                    } else {
-                        el().size(12.0, 12.0)
-                    }),
+                    .children(active.then(|| icon_el(&s.assets, "ui-check", 12.0, theme.accent()))),
             )
     };
 
     let mut grid = col().w_full().gap(8.0);
 
-    for chunk in THEMES.chunks(if narrow { 2 } else { 4 }) {
+    for chunk in THEMES.chunks(per_row) {
         let mut r = row().w_full().gap(8.0);
 
         for tinfo in chunk {
@@ -589,12 +583,20 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             .color(theme.modal_text_secondary())
     };
 
+    // Above its button, scrolling when the window is shorter than the pictures.
+    let above = s
+        .anchor_rects
+        .get("anchor/theme")
+        .map_or(s.dialog_room(), |r| (r[1] - 14.0).max(160.0));
+    let rows = THEMES.len().div_ceil(per_row) as f32;
+    let card_h = (rows * (tile_w + 34.0) + 96.0 + if show_app_ui { 90.0 } else { 0.0 }).min(above);
+
     let mut card = col()
         .key("theme-flyout/card")
         .w(card_w)
-        .max_h(s.dialog_room())
+        .h(card_h)
         .scroll(ScrollSpec::default())
-        .padding(14.0)
+        .padding(10.0)
         .gap(10.0)
         .radius(12.0)
         .fill(theme.modal_bg())
@@ -672,15 +674,15 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             );
     }
 
-    let x = (s.viewport[0] - 556.0).max(8.0);
-    let y = (s.viewport[1] - if show_app_ui { 420.0 } else { 350.0 }).max(40.0);
-
-    let card_h = if narrow {
-        110.0 + THEMES.len().div_ceil(2) as f32 * 90.0
-    } else {
-        340.0
-    } + if show_app_ui { 70.0 } else { 0.0 };
-    let (tx, ty) = anchored_popover_pos(s, "anchor/theme", card_w + 8.0, s.fit_h(card_h), true, x, y);
+    let (tx, ty) = anchored_popover_pos(
+        s,
+        "anchor/theme",
+        card_w,
+        card_h,
+        true,
+        s.viewport[0] - card_w - 8.0,
+        s.viewport[1] - FOOTER_H - card_h - 6.0,
+    );
     el().key("theme-flyout/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
@@ -729,7 +731,7 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .shadow(10.0, 28.0, argb(0x88000000))
         .on_press(|_: &mut AppState| {})
         .child(
-            text(tr_upper("audio.renderSampleRate"))
+            text(tr_upper("common.rate"))
                 .font(theme.ui_font(9.0, 700.0).tracking(0.7))
                 .color(theme.modal_text_muted()),
         )
@@ -740,7 +742,7 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             ButtonLook::Primary,
             None,
-            Some(tr("app.renderWav")),
+            Some(tr("common.renderWav")),
             None,
             26.0,
             10.5,

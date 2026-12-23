@@ -52,20 +52,15 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .center_y()
         .opacity(0.38)
         .cursor(Cursor::Pointer)
-        .on_press(|s: &mut AppState| {
-            s.controls_collapsed = !s.controls_collapsed;
-            let val = s.controls_collapsed;
-            s.proto
-                .set_app_setting(&mut s.client, app_config::UI_CONTROLS_COLLAPSED, json!(val));
-        })
-        .help(if s.controls_collapsed {
+        .on_press(|s: &mut AppState| s.toggle_controls_collapsed())
+        .help(if s.client.ext.ui_settings.control_bar_collapsed {
             tr("app.showControls")
         } else {
-            tr("app.hideControls")
+            tr("common.collapseControls")
         })
         .child(icon_el(
             &s.assets,
-            if s.controls_collapsed {
+            if s.client.ext.ui_settings.control_bar_collapsed {
                 "ui-chevron-down"
             } else {
                 "ui-caret-up"
@@ -74,7 +69,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             theme.text_muted(),
         ));
 
-    if s.controls_collapsed {
+    if s.client.ext.ui_settings.control_bar_collapsed {
         let mut collapsed = row().w_full().min_h(20.0).px(4.0).gap(8.0).center_y().child(
             fold_btn.child(
                 text(tr_upper("app.controls"))
@@ -155,7 +150,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .help(if pickup_on {
             tr("app.inputLevellingPickupMatchActive")
         } else {
-            tr("common.inputLevelling")
+            tr("audio.inputLevellingOptions")
         });
 
     if pickup_on {
@@ -230,7 +225,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                         },
                     ),
                     "global.inputTrim".to_string(),
-                    tr("app.globalInputTrim").to_string(),
+                    tr("common.inputLevel").to_string(),
                 ))
                 .child(record_anchor(
                     row()
@@ -280,7 +275,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             s.gate_settings_flyout_open,
             theme.accent(),
         )
-        .help(tr("app.gateSettings"))
+        .help(tr("audio.noiseGateSettings"))
         .on_press(|s: &mut AppState| {
             let open = !s.gate_settings_flyout_open;
             s.close_all_popovers();

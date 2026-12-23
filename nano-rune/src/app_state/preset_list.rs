@@ -1,0 +1,355 @@
+//! The preset chooser's list and folders. The arrows beside the preset step through the same list
+//! the chooser shows.
+
+use super::*;
+use crate::model_ext::PresetFolder;
+
+/// The id the engine and the web UI give "All Presets"; the chooser itself holds it as "".
+const ALL_FOLDER_ID: &str = "__all__";
+
+/// How many presets the chooser shows at a time.
+pub const CHOOSER_PAGE_SIZE: usize = 40;
+
+/// What the chooser's right-click menu is for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ChooserMenuFor {
+    Preset(String),
+    Folder(String),
+}
+
+/// Payload for a folder dragged onto another to nest it.
+#[derive(Clone, Debug)]
+pub struct PresetFolderDrag {
+    pub folder_id: String,
+}
+
+/// Whether `folder` is one the user can file presets in, not All, Recents or Favourites.
+pub fn is_real_folder(folder: &str) -> bool {
+    !folder.is_empty() && !folder.starts_with("__")
+}
+
+/// Whether `id` is `root` or anywhere under it.
+fn holds_folder(root: &PresetFolder, id: &str) -> bool {
+    root.id == id || root.children.iter().any(|child| holds_folder(child, id))
+}
+
+impl AppState {
+    /// The presets the chooser's open folder holds, or none for "All Presets".
+    pub fn chooser_folder_ids(&self) -> Option<HashSet<String>> {
+        match self.preset_chooser_folder.as_str() {
+            "" => None,
+            "__recents__" => Some(self.client.ext.preset_recents.iter().cloned().collect()),
+            "__favorites__" => Some(self.client.favorite_preset_ids.iter().cloned().collect()),
+            id => crate::ui::tones::find_folder_recursive(&self.client.ext.preset_folders, id).map(|folder| {
+                let mut ids = HashSet::new();
+                folder.collect_all_preset_ids(&mut ids);
+                ids
+            }),
+        }
+    }
+
+    /// The presets the chooser's folder, source, tags and search leave, in the order it shows them
+    /// (`getFilteredPresets`): Recents newest first, everything else by name.
+    pub fn chooser_presets(&self) -> Vec<&PresetSummary> {
+        let query = self.preset_search.text.trim().to_lowercase();
+        let in_folder = self.chooser_folder_ids();
+        // The source filter is the shared presets.sourceFilter setting; Favourites is the chooser's
+        // own. Factory presets are hidden when the packs feature is off.
+        let factory_on = self.client.ext.feature_enabled("factoryPresetPacks");
+        let shown = self.effective_preset_filter(self.preset_filter);
+        let has = |text: &str| text.to_lowercase().contains(&query);
+        let mut list: Vec<&PresetSummary> = self
+            .client
+            .preset_list
+            .iter()
+            .filter(|p| match shown {
+                PresetFilter::Favorites => {
+                    self.client.favorite_preset_ids.contains(&p.id) && (factory_on || p.source != "factory")
+                }
+                PresetFilter::All => self.client.preset_passes_source(p),
+                PresetFilter::Factory => self.client.preset_passes_source(p) && p.source == "factory",
+                PresetFilter::User => self.client.preset_passes_source(p) && p.source != "factory",
+            })
+            .filter(|p| in_folder.as_ref().is_none_or(|ids| ids.contains(&p.id)))
+            .filter(|p| self.preset_chooser_tags.iter().all(|tag| p.tags.contains(tag)))
+            .filter(|p| {
+                query.is_empty()
+                    || has(&p.name)
+                    || has(&p.category)
+                    || has(&p.description)
+                    || p.tags.iter().any(|t| has(t))
+            })
+            .collect();
+
+        if self.preset_chooser_folder == "__recents__" {
+            let recents = &self.client.ext.preset_recents;
+            list.sort_by_key(|p| recents.iter().position(|r| *r == p.id).unwrap_or(usize::MAX));
+        } else {
+            list.sort_by(|a, b| crate::name_order::compare_names(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
+        }
+
+        list
+    }
+
+    /// The preset `delta` places from the active one in the chooser's list, round its ends. From a
+    /// preset the list does not hold, forwards goes to the first and back to the last.
+    pub fn stepped_preset(&self, delta: isize) -> Option<String> {
+        let list = self.chooser_presets();
+        let last = list.len().checked_sub(1)?;
+        let at = list.iter().position(|p| p.id == self.client.active_preset_id);
+
+        let to = match at {
+            Some(i) => (i as isize + delta).rem_euclid(list.len() as isize) as usize,
+            None if delta < 0 => last,
+            None => 0,
+        };
+
+        Some(list[to].id.clone())
+    }
+
+    /// Opens or closes the chooser, on the page that shows the active preset.
+    pub fn toggle_preset_chooser(&mut self) {
+        let open = !self.preset_chooser_open;
+        self.close_all_popovers();
+        self.preset_chooser_open = open;
+
+        if open {
+            let active = &self.client.active_preset_id;
+            let at = self.chooser_presets().iter().position(|p| p.id == *active);
+            self.preset_chooser_page = at.unwrap_or(0) / CHOOSER_PAGE_SIZE;
+            self.preset_chooser_reveal = at.is_some();
+        }
+    }
+
+    /// Opens a folder in the chooser and has the engine remember it, as New and Save As file the
+    /// preset in it.
+    pub fn open_chooser_folder(&mut self, folder: &str) {
+        self.preset_chooser_folder = folder.to_string();
+        self.preset_chooser_page = 0;
+        let id = if folder.is_empty() { ALL_FOLDER_ID } else { folder };
+        self.client.ext.active_folder_id = id.to_string();
+        self.chooser_folder_seen = id.to_string();
+        self.proto
+            .send("selectPresetFolder", serde_json::json!({ "folderId": id }));
+    }
+
+    /// Follows the folder the engine says is open: the one stored last time, or All after the open
+    /// one was deleted.
+    pub(super) fn follow_stored_folder(&mut self) {
+        let stored = &self.client.ext.active_folder_id;
+
+        if *stored != self.chooser_folder_seen {
+            self.chooser_folder_seen = stored.clone();
+            self.preset_chooser_folder = if stored == ALL_FOLDER_ID {
+                String::new()
+            } else {
+                stored.clone()
+            };
+            self.preset_chooser_page = 0;
+        }
+    }
+
+    /// Makes the folder named in the chooser's field, in the open folder.
+    pub fn create_chooser_folder(&mut self) {
+        let name = self.preset_new_folder_name.text.trim().to_string();
+
+        if name.is_empty() {
+            self.client.set_toast(format!(
+                "{}: {}",
+                tr("presets.folderNameRequired"),
+                tr("presets.enterAFolderNameTo")
+            ));
+            return;
+        }
+
+        let open = self.preset_chooser_folder.as_str();
+        self.proto
+            .create_preset_folder(&name, if is_real_folder(open) { open } else { "" });
+        self.preset_new_folder_name = TextEdit::new("");
+        self.client
+            .set_toast(format!("{}: {name}", tr("library.folderCreated")));
+    }
+
+    pub fn ask_rename_preset_folder(&mut self, id: &str, name: &str) {
+        self.ask_prompt(
+            tr("common.renameFolder"),
+            tr_args("app.enterANewNameFor", &[("fnameRen", &name)]),
+            tr("app.folderName"),
+            name,
+            tr("common.rename"),
+            ConfirmAction::RenamePresetFolder(id.to_string()),
+        );
+    }
+
+    pub fn ask_delete_preset_folder(&mut self, id: &str, name: &str) {
+        self.ask_confirm(
+            tr("common.deleteFolder"),
+            tr_args("presets.deleteFolderAndAllSubfolders", &[("name", &name)]),
+            tr("common.ok"),
+            ConfirmAction::DeleteFolder(id.to_string()),
+        );
+    }
+
+    /// Files a preset in `folder` ("" for none).
+    pub fn file_preset_in_folder(&mut self, preset_id: &str, folder: &str) {
+        let id = if folder.is_empty() { ALL_FOLDER_ID } else { folder };
+        self.proto.move_preset_to_folder(preset_id, id);
+    }
+
+    /// Nests one folder in another ("" for the top). A folder cannot go into itself or under itself.
+    pub fn nest_preset_folder(&mut self, folder_id: &str, parent: &str) {
+        let moved = crate::ui::tones::find_folder_recursive(&self.client.ext.preset_folders, folder_id);
+
+        if moved.is_some_and(|f| !holds_folder(f, parent)) {
+            self.proto.move_preset_folder(folder_id, parent);
+        }
+    }
+
+    /// Lists a preset New has just made, and files it in the folder that was open, though it is
+    /// only stored once saved (`adoptCreatedPreset`).
+    pub(super) fn adopt_created_preset(&mut self) {
+        let id = self.client.active_preset_id.clone();
+
+        if !self.client.active_preset_created || id.is_empty() {
+            return;
+        }
+
+        let name = self.client.preset_title().to_string();
+
+        if !self.client.preset_list.iter().any(|p| p.id == id) {
+            let preset = self.client.active_preset.as_ref();
+            self.client.preset_list.insert(
+                0,
+                PresetSummary {
+                    id: id.clone(),
+                    name: name.clone(),
+                    category: preset.map(|p| p.category.clone()).unwrap_or_default(),
+                    source: "user".to_string(),
+                    ..Default::default()
+                },
+            );
+        }
+
+        if self.adopted_preset != id {
+            self.adopted_preset = id.clone();
+
+            if is_real_folder(&self.preset_chooser_folder) {
+                let folder = self.preset_chooser_folder.clone();
+                self.file_preset_in_folder(&id, &folder);
+            }
+
+            self.client
+                .set_toast(format!("{}: {name}", tr("presets.presetCreated")));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn library() -> AppState {
+        let mut s = AppState::for_tests();
+        let preset = |id: &str, name: &str, source: &str, tags: &[&str]| PresetSummary {
+            id: id.into(),
+            name: name.into(),
+            source: source.into(),
+            tags: tags.iter().map(|t| t.to_string()).collect(),
+            ..Default::default()
+        };
+        s.client.preset_list = vec![
+            preset("u1", "Zebra", "user", &["lead"]),
+            preset("f1", "Album", "factory", &["Lead"]),
+            preset("f2", "Metal", "factory", &["lead"]),
+        ];
+        let folder = |id: &str, presets: &[&str], children: Vec<PresetFolder>| PresetFolder {
+            id: id.into(),
+            name: id.to_uppercase(),
+            preset_ids: presets.iter().map(|p| p.to_string()).collect(),
+            children,
+            ..Default::default()
+        };
+        s.client.ext.preset_folders = vec![folder("top", &["u1"], vec![folder("sub", &["f2"], vec![])])];
+        s
+    }
+
+    fn ids(s: &AppState) -> Vec<&str> {
+        s.chooser_presets().iter().map(|p| p.id.as_str()).collect()
+    }
+
+    #[test]
+    fn the_arrows_step_through_what_the_chooser_shows() {
+        let mut s = library();
+        assert_eq!(ids(&s), ["f1", "f2", "u1"]);
+        s.client.active_preset_id = "u1".into();
+        assert_eq!(s.stepped_preset(1).as_deref(), Some("f1"));
+
+        s.preset_chooser_folder = "top".into();
+        assert_eq!(ids(&s), ["f2", "u1"]);
+        assert_eq!(s.stepped_preset(1).as_deref(), Some("f2"));
+        s.client.active_preset_id = "f1".into();
+        assert_eq!(s.stepped_preset(-1).as_deref(), Some("u1"));
+
+        s.preset_search = TextEdit::new("nothing like it");
+        assert_eq!(s.stepped_preset(1), None);
+    }
+
+    #[test]
+    fn a_tag_chip_matches_the_tag_as_it_is_written() {
+        let mut s = library();
+        s.preset_chooser_tags.insert("lead".into());
+        assert_eq!(ids(&s), ["f2", "u1"]);
+    }
+
+    #[test]
+    fn the_folder_the_engine_kept_opens_and_a_local_choice_stays() {
+        let mut s = library();
+        s.client.ext.active_folder_id = "top".into();
+        s.follow_stored_folder();
+        assert_eq!(s.preset_chooser_folder, "top");
+
+        s.open_chooser_folder("");
+        s.follow_stored_folder();
+        assert_eq!(s.preset_chooser_folder, "");
+        assert_eq!(s.client.ext.active_folder_id, "__all__");
+    }
+
+    #[test]
+    fn a_folder_holds_itself_and_what_is_under_it() {
+        let s = library();
+        let top = &s.client.ext.preset_folders[0];
+        assert!(holds_folder(top, "top") && holds_folder(top, "sub"));
+        assert!(!holds_folder(&top.children[0], "top"));
+    }
+
+    #[test]
+    fn a_new_preset_is_listed_once_and_said_once() {
+        let mut s = library();
+        s.client.active_preset_id = "new".into();
+        s.client.active_preset_created = true;
+        s.adopt_created_preset();
+        assert_eq!(s.client.preset_list[0].id, "new");
+        assert!(s.client.toast.take().is_some());
+
+        s.adopt_created_preset();
+        assert_eq!(s.client.preset_list.iter().filter(|p| p.id == "new").count(), 1);
+        assert!(s.client.toast.is_none());
+    }
+
+    #[test]
+    fn the_chooser_opens_on_the_page_of_the_active_preset() {
+        let mut s = library();
+        s.client.preset_list = (0..100)
+            .map(|i| PresetSummary {
+                id: format!("p{i}"),
+                name: format!("Preset {i:03}"),
+                source: "user".into(),
+                ..Default::default()
+            })
+            .collect();
+        s.client.active_preset_id = "p85".into();
+        s.toggle_preset_chooser();
+        assert!(s.preset_chooser_open && s.preset_chooser_reveal);
+        assert_eq!(s.preset_chooser_page, 2);
+    }
+}

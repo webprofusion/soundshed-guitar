@@ -361,25 +361,7 @@ pub(super) fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                             26.0,
                             12.0,
                             false,
-                            |s| {
-                                let cur_id = s.client.ext.mixer.active_composite_preset_id.clone();
-
-                                if !cur_id.is_empty()
-                                    && let Some(cp) =
-                                        s.client.ext.mixer.composite_presets.iter().find(|cp| cp.id == cur_id)
-                                {
-                                    let name = cp.name.clone();
-                                    s.proto.save_composite_preset_with_id(&name, "", &cur_id);
-                                    return;
-                                }
-
-                                s.close_all_popovers();
-                                s.multi_rig_save_name = crate::text_field::TextEdit::new("");
-                                s.multi_rig_save_desc = crate::text_field::TextEdit::new("");
-                                s.multi_rig_save_tags = crate::text_field::TextEdit::new("");
-                                s.multi_rig_save_selected_tags.clear();
-                                s.multi_rig_save_modal_open = true;
-                            },
+                            |s| s.open_multi_rig_save(),
                         )
                         .help(tr("mixer.saveMultiRigMix")),
                     )
@@ -424,56 +406,30 @@ pub(super) fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
 
 /// Dedicated "Save Multi-Rig Mix" modal (A1-42): Title, Description, tag chips, Cancel / Save Mix.
 pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
-    const MIX_TAG_CHIPS: &[&str] = &[
-        "clean", "crunch", "metal", "lead", "ambient", "live", "stereo", "dual-amp", "acoustic", "bass",
-    ];
+    let editing = s.multi_rig_save_id.is_some();
     let mut chip_row = row().w_full().gap(5.0).flex_wrap();
 
-    for &tag in MIX_TAG_CHIPS {
-        let on = s.multi_rig_save_selected_tags.contains(tag);
+    for tag in s.multi_rig_tag_choices() {
+        let on = s.multi_rig_save_selected_tags.contains(&tag);
+        let toggled = tag.clone();
         chip_row = chip_row.child(skinned_button(
             &format!("mr-save/tag/{tag}"),
             theme,
             &s.assets,
             if on { ButtonLook::Active } else { ButtonLook::Edged },
             None,
-            Some(tag),
+            Some(&tag),
             None,
             22.0,
             10.0,
             false,
             move |s| {
-                if !s.multi_rig_save_selected_tags.remove(tag) {
-                    s.multi_rig_save_selected_tags.insert(tag.to_string());
+                if !s.multi_rig_save_selected_tags.remove(&toggled) {
+                    s.multi_rig_save_selected_tags.insert(toggled.clone());
                 }
             },
         ));
     }
-
-    let do_save = |s: &mut AppState| {
-        let name = s.multi_rig_save_name.text.trim().to_string();
-
-        if name.is_empty() {
-            s.client.set_toast(tr("presets.enterANameForThis"));
-            return;
-        }
-
-        let desc = s.multi_rig_save_desc.text.trim().to_string();
-        let mut tags: Vec<String> = s.multi_rig_save_selected_tags.iter().cloned().collect();
-
-        for raw in s.multi_rig_save_tags.text.split(',') {
-            let t = raw.trim().to_string();
-
-            if !t.is_empty() && !tags.iter().any(|x| x.eq_ignore_ascii_case(&t)) {
-                tags.push(t);
-            }
-        }
-
-        tags.sort();
-        s.proto.save_composite_preset_with_tags(&name, &desc, &tags);
-        s.client.set_toast(tr_args("app.savedMultiRigMix", &[("name", &name)]));
-        s.multi_rig_save_modal_open = false;
-    };
 
     let card = col()
         .key("mr-save/card")
@@ -492,9 +448,13 @@ pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .child(
-                    text(tr("mixer.saveMultiRigMix"))
-                        .font(theme.title_font(15.0))
-                        .color(theme.modal_text()),
+                    text(tr(if editing {
+                        "mixer.editMultiRigMix"
+                    } else {
+                        "mixer.saveMultiRigMix"
+                    }))
+                    .font(theme.title_font(15.0))
+                    .color(theme.modal_text()),
                 )
                 .child(spacer())
                 .child(
@@ -542,7 +502,7 @@ pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                 .min_w(0.0)
                                 .autofocus()
                                 .on_edit(|s: &mut AppState| &mut s.multi_rig_save_name)
-                                .on_submit(move |s: &mut AppState, _tx| do_save(s)),
+                                .on_submit(|s: &mut AppState, _tx| s.save_multi_rig_mix()),
                         ),
                 ),
         )
@@ -632,12 +592,12 @@ pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     &s.assets,
                     ButtonLook::Primary,
                     Some("ui-save"),
-                    Some(tr("common.saveMix")),
+                    Some(tr(if editing { "mixer.updateMix" } else { "common.saveMix" })),
                     None,
                     28.0,
                     11.0,
                     s.multi_rig_save_name.text.trim().is_empty(),
-                    do_save,
+                    |s| s.save_multi_rig_mix(),
                 )),
         );
 

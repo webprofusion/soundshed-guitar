@@ -5,19 +5,22 @@ mod multi_rig;
 mod node_card;
 mod readonly_card;
 mod scene_bar;
+mod tile_drop;
 
 pub use context_menu::build_node_context_menu_overlay;
 pub use fx_picker::{FxLibraryDrag, build_effect_picker_docked, build_effect_picker_overlay};
 pub(super) use fx_picker_data::apply_fx_picker_entry_keep_open;
-pub use fx_picker_data::pick_first_effect_picker_item;
+pub use fx_picker_data::step_fx_picker_focus;
 use fx_picker_data::*;
 pub use multi_rig::build_save_multi_rig_modal_overlay;
 use multi_rig::*;
 pub(super) use node_card::build_node_card;
+use node_card::module_picture;
 pub use readonly_card::ReadOnlyChainOpts;
 pub(super) use readonly_card::build_readonly_node_card;
 use readonly_card::card_width_for;
 use scene_bar::*;
+use tile_drop::{takes_dragged_resource, with_node_drops};
 
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu};
@@ -30,13 +33,14 @@ use crate::model_ext::{
 };
 use crate::name_order::compare_names;
 use crate::protocol_ext::fx_item_key;
+use crate::theme::ControlText;
 use crate::theme::{
     Theme, apply_control_box, argb, backdrop_layers, color_to_argb, node_class_accent, saturate, set_alpha,
 };
-use crate::ui::chain_strip::{Piece, build_strip};
+use crate::ui::chain_strip::{Piece, build_strip, edge_key};
 use crate::ui::side_menu::tab_strip;
 use crate::ui::widgets::{ButtonLook, dressed, dropdown, icon_el, record_anchor, rotary_knob_editable, skinned_button};
-use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
+use rune::{Align, Color, Cursor, El, ScrollSpec, Side, SurfaceFit, col, el, row, spacer, text, text_input};
 use serde_json::json;
 use std::collections::{BTreeMap, HashSet};
 
@@ -191,7 +195,7 @@ fn compact_stage_height(s: &AppState) -> f32 {
 }
 
 pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
-    if s.chain_collapsed && !full_height {
+    if s.client.ext.ui_settings.signal_path_collapsed && !full_height {
         let unfold = row()
             .key("chain/unfold")
             .h(24.0)
@@ -199,11 +203,7 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
             .gap(6.0)
             .center_y()
             .cursor(Cursor::Pointer)
-            .on_press(|s: &mut AppState| {
-                s.chain_collapsed = false;
-                s.proto
-                    .set_app_setting(&mut s.client, app_config::UI_CHAIN_COLLAPSED, json!(false));
-            })
+            .on_press(|s: &mut AppState| s.toggle_chain_collapsed())
             .child(icon_el(&s.assets, "ui-chevron-right", 10.0, theme.text_muted()))
             .child(
                 text(tr("common.signalChainCaps"))
@@ -247,13 +247,13 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
         0.0
     };
     let cap = stage_height_cap(s);
-    let mut icons_mode = s.chain_icons_mode;
+    let mut icons_mode = s.chain_tiles();
     let (chain_body, chain_h) = if mixer_view {
         (build_multi_rig_mixer_view(s, theme), 124.0)
     } else {
         // A compact split shows tiles where cards would crowd out the editor, unless the user has
         // picked the size.
-        let may_shrink = !full_height && !s.is_wide() && !s.chain_size_chosen;
+        let may_shrink = !full_height && !s.is_wide() && s.compact_chain_tiles.is_none();
         icons_mode |= may_shrink && compact_stage_height(s) < SHORT_STAGE;
         let mut strip = build_strip(s, theme, icons_mode);
 
@@ -274,7 +274,7 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
         .size(34.0, 34.0)
         .radius(17.0)
         .center();
-    let fab_ink = if theme.skin.keys.tool.drawn {
+    let fab_ink = if crate::ui::control_bar::tool_key_has_box(theme) {
         let ks = &theme.skin.keys.tool;
         fab_el = apply_control_box(fab_el, &ks.box_, Some(17.0));
 
@@ -304,8 +304,7 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
             .help(tr("effects.addEffectOrScene"))
             .on_press(move |s: &mut AppState| {
                 if in_comp_fab {
-                    s.close_all_popovers();
-                    s.effect_picker = Some(PickerTarget::AppendEnd);
+                    s.open_fx_picker(PickerTarget::AppendEnd);
                     return;
                 }
 
@@ -315,15 +314,17 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
                 }
 
                 s.close_all_popovers();
-                let anchor = s.anchor_rects.get("chain/fab-add").copied().unwrap_or([
+                let mut anchor = s.anchor_rects.get("chain/fab-add").copied().unwrap_or([
                     s.viewport[0] - 54.0,
                     s.viewport[1] * 0.35,
                     34.0,
                     34.0,
                 ]);
+                // No room is left under it, so the menu opens above the button.
+                anchor[3] = s.viewport[1] - anchor[1];
                 let items = vec![
                     DropdownItem::new(tr("common.addFx"), false),
-                    DropdownItem::new(tr("common.addScene"), false),
+                    DropdownItem::new(tr("app.addScene"), false),
                 ];
                 let highlighted = DropdownMenu::initial_highlight(&items);
                 s.dropdown = Some(DropdownMenu {
@@ -332,9 +333,7 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
                     items,
                     highlighted,
                     on_pick: std::rc::Rc::new(|s: &mut AppState, idx: usize| match idx {
-                        0 => {
-                            s.effect_picker = Some(PickerTarget::AppendEnd);
-                        }
+                        0 => s.open_fx_picker(PickerTarget::AppendEnd),
                         1 => {
                             s.proto.add_scene(&s.client);
                             s.client.active_preset_dirty = true;
@@ -387,14 +386,8 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
     if full_height {
         box_el = box_el.grow(1.0).min_h(0.0);
     } else {
-        let wanted = (chain_h + bars).max(if icons_mode {
-            0.0
-        } else {
-            s.chain_area_height.max(150.0)
-        });
-        let h = wanted.min(cap);
-        s.chain_shown.set((icons_mode, h));
-        box_el = box_el.h(h);
+        let wanted = (chain_h + bars).max(if icons_mode { 0.0 } else { 150.0 });
+        box_el = box_el.h(wanted.min(cap));
     }
 
     box_el

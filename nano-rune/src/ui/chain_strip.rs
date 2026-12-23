@@ -238,7 +238,7 @@ pub(super) fn build_strip(s: &AppState, theme: &Theme, icons: bool) -> Strip {
     }
 
     let stage_w = stage_width(s);
-    let room = if s.chain_wrap {
+    let room = if s.chain_wrap() {
         stage_w - 2.0 * (SIDE_PAD + GUTTER)
     } else {
         f32::INFINITY
@@ -287,7 +287,7 @@ pub(super) fn build_strip(s: &AppState, theme: &Theme, icons: bool) -> Strip {
         .pb(BOTTOM_PAD)
         .child(strip);
     let stage = if overflows {
-        row().key("chain-strip/scroll-x").scroll_x().child(if s.chain_wrap {
+        row().key("chain-strip/scroll-x").scroll_x().child(if s.chain_wrap() {
             // One parallel block wider than the stage: the lines scroll both ways.
             col()
                 .key("chain-strip/scroll-xy")
@@ -359,10 +359,14 @@ fn build_return_route(s: &AppState, theme: &Theme, from: &Line, to: &Line, sourc
 
 /// A cable with its arrowhead and the + that inserts an effect there. It lights, with pulses
 /// running toward what it feeds, while the node it leaves passes signal.
+pub(super) fn edge_key(edge: &GraphEdge) -> String {
+    format!("edge/{}:{}->{}:{}", edge.from, edge.from_port, edge.to, edge.to_port)
+}
+
 fn build_cable(s: &AppState, theme: &Theme, edge: &GraphEdge, branch: Option<Color>, w: f32, m: &Metrics) -> El {
     let h = m.card;
     let mid = h * 0.5;
-    let key = format!("edge/{}:{}->{}:{}", edge.from, edge.from_port, edge.to, edge.to_port);
+    let key = edge_key(edge);
     let is_drop_hover = s.drag_hover_target.as_deref() == Some(key.as_str());
     let route = if is_drop_hover {
         theme.accent()
@@ -493,8 +497,7 @@ fn build_insert_button(s: &AppState, theme: &Theme, edge: &GraphEdge, route: Col
         .cursor(Cursor::Pointer)
         .help(tr("effects.clickToInsertEffectRight"))
         .on_press(move |s: &mut AppState| {
-            s.close_all_popovers();
-            s.effect_picker = Some(PickerTarget::InsertOnEdge(insert.clone()));
+            s.open_fx_picker(PickerTarget::InsertOnEdge(insert.clone()));
         })
         .on_secondary_press(move |s: &mut AppState, _ev, _tx| {
             s.proto.split_edge(&split);

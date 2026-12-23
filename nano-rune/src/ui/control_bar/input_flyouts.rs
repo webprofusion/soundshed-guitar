@@ -122,7 +122,7 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .px(4.0)
                 .center_y()
                 .child(
-                    text(tr("app.inputRouting"))
+                    text(tr_upper("common.inputMode"))
                         .font(theme.ui_font(9.5, 700.0).tracking(0.8))
                         .color(theme.modal_text_muted()),
                 )
@@ -344,7 +344,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
     };
     let card = col()
         .key("il-mod/card")
-        .w(s.fit_w(500.0))
+        .w(s.fit_w(680.0))
         .max_h(s.dialog_room())
         .scroll(ScrollSpec::default())
         .padding(18.0)
@@ -463,8 +463,8 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .gap(4.0)
                 .child(
-                    text(tr_upper("app.guitarProfileName"))
-                        .font(theme.ui_font(9.5, 700.0).tracking(0.6))
+                    text(tr("common.profileName"))
+                        .font(theme.ui_font(11.0, 600.0))
                         .color(theme.modal_text_secondary()),
                 )
                 .child(
@@ -479,8 +479,8 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .child(
                             text_input(&s.input_levelling_name, theme.ui_font(12.0, 500.0))
                                 .single_line()
-                                .label(tr("app.guitarProfileName"))
-                                .placeholder(tr("app.profileNameEGStrat"), theme.modal_text_muted())
+                                .label(tr("common.profileName"))
+                                .placeholder(tr("audio.guitarXInterfaceGainAt"), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .grow(1.0)
                                 .min_w(0.0)
@@ -493,8 +493,8 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .gap(4.0)
                 .child(
-                    text(tr_upper("common.description"))
-                        .font(theme.ui_font(9.5, 700.0).tracking(0.6))
+                    text(tr("common.description"))
+                        .font(theme.ui_font(11.0, 600.0))
                         .color(theme.modal_text_secondary()),
                 )
                 .child(
@@ -507,7 +507,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .child(
                             text_input(&s.input_levelling_desc, theme.ui_font(11.5, 400.0))
                                 .label(tr("app.profileDescription"))
-                                .placeholder(tr("app.optionalNotesEGInterface"), theme.modal_text_muted())
+                                .placeholder(tr("audio.singleCoilsBridgePickupInterface"), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .w_full()
                                 .h_full()

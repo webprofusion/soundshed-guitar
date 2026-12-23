@@ -260,7 +260,7 @@ pub(super) fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                     .w(0.0)
                     .grow(1.0)
                     .min_w(140.0)
-                    .max_w(250.0)
+                    .max_w(265.0)
                     .h(30.0)
                     .px(10.0)
                     .gap(6.0)
@@ -268,7 +268,6 @@ pub(super) fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                     .radius(6.0)
                     .fill(theme.input())
                     .border(1.0, theme.border())
-                    .child(icon_el(&s.assets, "ui-search", 12.0, theme.text_muted()))
                     .child(
                         text_input(&s.tones_local_search, theme.ui_font(12.0, 400.0))
                             .single_line()
@@ -335,17 +334,10 @@ pub(super) fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
     let setlist_shown = s.tones_local_setlist_open && s.viewport[0] >= 900.0;
     let beside = if wide || s.is_portrait_stack() { 0.0 } else { 61.0 }
         + if narrow { 0.0 } else { 221.0 }
-        + 28.0
-        + if setlist_shown { 311.0 } else { 0.0 };
-    let fitting = ((s.viewport[0] - beside + 10.0) / (if wide { 230.0 } else { 190.0 } + 10.0)) as usize;
-    let cols = fitting.clamp(
-        1,
-        if s.tones_local_setlist_open && s.viewport[0] < 1300.0 {
-            2
-        } else {
-            3
-        },
-    );
+        + 36.0
+        + if setlist_shown { 340.0 } else { 0.0 };
+    let least = if wide { 230.0 } else { 190.0 };
+    let cols = (((s.viewport[0] - beside + 10.0) / (least + 10.0)) as usize).max(1);
     // Only the rows in view are built at first, then half a screen either side of them: with every
     // card built, even 21 presets doubled the work of opening Tones.
     let (ahead, edge) = if s.preset_rows_ahead { (0.5, 0.25) } else { (0.06, 0.02) };
@@ -367,7 +359,7 @@ pub(super) fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                 .growth(GrowthSpec::default())
                 .virtual_rows(
                     shown.len().div_ceil(cols),
-                    136.0,
+                    106.0,
                     |_: &AppState, i| format!("tl/row/{i}").into(),
                     move |s: &AppState, i| {
                         let mut r = row().w_full().gap(10.0);
@@ -522,7 +514,6 @@ pub(super) fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                 .min_h(0.0)
                 .clip_rounded(0.0)
                 .padding(12.0)
-                .fill(theme.surface())
                 .child(setlist::build_setlist_bank_view(s, theme, true)),
         );
     } else if s.tones_local_setlist_open {

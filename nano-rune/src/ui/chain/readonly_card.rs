@@ -1,10 +1,24 @@
 use super::*;
 
-pub(super) fn card_width_for(name: &str, detail: &str) -> f32 {
-    let nc = name.chars().count() as f32;
-    let dc = detail.chars().count() as f32;
-    let wanted = (nc * 7.8).max(dc * 5.0).min(164.0) + 28.0;
-    wanted.clamp(82.0, 192.0)
+/// About how wide `line` is drawn, in ems.
+fn ems(line: &str) -> f32 {
+    line.chars()
+        .map(|c| match c {
+            'I' | 'i' | 'j' | 'l' | '.' | ',' | ':' | '\'' | '|' | '!' => 0.29,
+            ' ' | 'f' | 't' | 'r' | '(' | ')' | '-' | '/' => 0.4,
+            'M' | 'W' | 'm' | 'w' | '@' => 0.93,
+            c if c.is_uppercase() => 0.7,
+            '\u{2E80}'.. => 1.0,
+            _ => 0.62,
+        })
+        .sum()
+}
+
+/// A card's width: its longer line and 12 px each side, as the web UI's sizes itself.
+pub(super) fn card_width_for(name: &str, name_style: &ControlText, detail: &str) -> f32 {
+    let name_w = ems(name) * name_style.size + name.chars().count() as f32 * name_style.tracking * name_style.size;
+    let wanted = name_w.max(ems(detail) * 8.5).min(160.0) + 26.0;
+    wanted.clamp(76.0, 186.0)
 }
 
 /// Options for rendering a read-only signal chain diagram (e.g. inside Preset Details).
@@ -154,7 +168,7 @@ pub(crate) fn build_readonly_node_card(
                     s.assets
                         .image_data_url(&e.layout_id, &e.layout.thumbnail_data_url, 128.0)
                 });
-            resolved_thumb.or_else(|| {
+            resolved_thumb.or_else(|| module_picture(s, n)).or_else(|| {
                 s.assets
                     .presentation
                     .equipment_image(&n.node_type, category)
@@ -171,7 +185,7 @@ pub(crate) fn build_readonly_node_card(
     let card_w = if is_boundary {
         76.0
     } else {
-        card_width_for(&title, &subtitle)
+        card_width_for(&title, &node_skin.name, &subtitle)
     };
     let has_thumb = equip_img.is_some();
     let card_h = if has_thumb { THUMB_CARD_H } else { PLAIN_CARD_H };
@@ -260,7 +274,7 @@ pub(crate) fn build_readonly_node_card(
             .font(theme.control_text_style(&node_skin.name))
             .color(name_col)
             .truncate()
-            .max_w(card_w - 18.0),
+            .max_w(card_w - 16.0),
     );
 
     if !subtitle.is_empty() {

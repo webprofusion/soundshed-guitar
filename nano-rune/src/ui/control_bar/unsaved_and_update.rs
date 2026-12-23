@@ -1,6 +1,7 @@
 use super::*;
 
-/// Unsaved Changes prompt shown when switching away from an edited preset (Save / Discard / Cancel).
+/// Asked when leaving an edited preset: OK drops the changes (`confirmDiscardIfDirty`), and Rune
+/// offers to save them too.
 pub fn build_unsaved_changes_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let Some(pending) = s.pending_preset_action.clone() else {
         return el();
@@ -9,7 +10,6 @@ pub fn build_unsaved_changes_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .client
         .find_preset_summary(&s.client.active_preset_id)
         .is_some_and(|p| p.source == "factory");
-    let preset_name = s.client.preset_title();
 
     let p_discard = pending.clone();
     let p_save = pending;
@@ -54,7 +54,7 @@ pub fn build_unsaved_changes_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )),
         )
         .child(
-            text(tr_args("app.hasUnsavedChangesDoYou", &[("presetName", &preset_name)]))
+            text(tr("common.discardUnsavedChanges"))
                 .font(theme.ui_font(12.0, 400.0))
                 .color(theme.modal_text_secondary())
                 .w_full()
@@ -82,25 +82,10 @@ pub fn build_unsaved_changes_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     },
                 ))
                 .child(skinned_button(
-                    "unsaved/discard",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Unsaved,
-                    None,
-                    Some(tr("common.discard")),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    move |s| {
-                        s.execute_preset_action(p_discard.clone());
-                    },
-                ))
-                .child(skinned_button(
                     "unsaved/save",
                     theme,
                     &s.assets,
-                    ButtonLook::Primary,
+                    ButtonLook::Edged,
                     Some("ui-save"),
                     Some(if is_factory {
                         tr("app.saveAs")
@@ -120,6 +105,21 @@ pub fn build_unsaved_changes_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         } else {
                             s.proto.save_preset(&s.client);
                         }
+                    },
+                ))
+                .child(skinned_button(
+                    "unsaved/discard",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    None,
+                    Some(tr("common.ok")),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    move |s| {
+                        s.execute_preset_action(p_discard.clone());
                     },
                 )),
         );
@@ -384,7 +384,7 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         &s.assets,
                         ButtonLook::Primary,
                         Some("ui-share"),
-                        Some(tr("app.downloadUpdate")),
+                        Some(tr("common.download")),
                         None,
                         28.0,
                         11.0,

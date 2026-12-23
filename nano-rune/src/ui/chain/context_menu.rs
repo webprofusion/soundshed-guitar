@@ -173,7 +173,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 tr("effects.replaceEffect"),
                 false,
                 Box::new(move |s| {
-                    s.effect_picker = Some(PickerTarget::ReplaceNode(nid2.clone()));
+                    s.open_fx_picker(PickerTarget::ReplaceNode(nid2.clone()));
                 }),
             ))
             .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))

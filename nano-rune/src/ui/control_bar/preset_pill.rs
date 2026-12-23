@@ -48,10 +48,21 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
         .center_y()
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut AppState| {
-            let open = !s.preset_chooser_open;
-            s.close_all_popovers();
-            s.preset_chooser_open = open;
+            s.toggle_preset_chooser();
         });
+
+    // Dragged onto a setlist pad or a folder, as the web UI's preset label.
+    if !pid.is_empty() {
+        let drag = crate::app_state::PresetDrag {
+            preset_id: pid.clone(),
+            name: title.to_string(),
+        };
+        pill = pill
+            .drag_payload(drag.clone())
+            .drag_preview_label(drag.name.clone())
+            .on_payload_drag_start(move |s: &mut AppState, _p, _tx| s.dragging_preset = Some(drag.clone()))
+            .on_payload_drag_end(|s: &mut AppState, _o, _tx| s.dragging_preset = None);
+    }
 
     if disp.face.drawn {
         let r = disp.face.box_.radius.min(h * 0.5);
@@ -75,6 +86,8 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
             .hover_border(set_alpha(theme.text(), 0.14));
     }
 
+    // The studio themes write everything on this display in its own ink.
+    let is_green_lcd = matches!(theme.id(), "studio" | "studio-2003");
     let pid_for_fav = pid.clone();
     let heart = el()
         .key("preset/fav")
@@ -92,7 +105,9 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
             &s.assets,
             if fav { "ui-heart-filled" } else { "ui-heart" },
             15.0,
-            if fav {
+            if fav && is_green_lcd {
+                text_col
+            } else if fav {
                 theme.preset_favorite()
             } else {
                 set_alpha(text_col, 0.7)
@@ -122,7 +137,6 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
         } else {
             4.0
         };
-        let is_green_lcd = matches!(theme.id(), "studio" | "studio-2003");
         let (badge_fill, badge_fg) = if is_green_lcd && s.client.active_preset_dirty {
             (argb(0xD9102016), argb(0xFFE8FFF0))
         } else if disp.face.drawn {

@@ -10,10 +10,10 @@ use crate::model_ext::{CommunityItem, InstalledToneSharing};
 use crate::theme::{Theme, argb, mix, set_alpha};
 use crate::ui::chain::ReadOnlyChainOpts;
 use crate::ui::chain_strip::build_readonly_strip;
-use crate::ui::tones::folder_path_for;
+use crate::ui::tones::{folder_path_for, id_accent_color};
 use crate::ui::tones_t3k::format_compact_count;
 use crate::ui::widgets::{ButtonLook, dropdown, skinned_button};
-use rune::{Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 
@@ -419,24 +419,15 @@ fn build_demo_audio_controls(
                 30.0,
                 11.0,
                 false,
-                |s| {
-                    let next = !s.client.demo_repeat;
-                    s.client.demo_repeat = next;
-                    s.proto
-                        .set_app_setting(&mut s.client, app_config::NATIVE_UI_DEMO_REPEAT, json!(next));
-                },
+                |s| s.client.demo_repeat = !s.client.demo_repeat,
             )
             .help(tr("common.repeatDemoAudio")),
         )
 }
 
-fn render_badge(theme: &Theme, b: &Badge) -> El {
+fn render_badge(theme: &Theme, b: &Badge, accent: Color) -> El {
     let (fill, border, uppercase) = match b.kind {
-        BadgeKind::Accent => (
-            mix(theme.elevated(), theme.accent(), 0.18),
-            set_alpha(theme.accent(), 0.45),
-            true,
-        ),
+        BadgeKind::Accent => (mix(theme.elevated(), accent, 0.18), set_alpha(accent, 0.45), true),
         BadgeKind::Category => (
             mix(theme.elevated(), theme.accent(), 0.12),
             set_alpha(theme.accent(), 0.34),
@@ -590,7 +581,7 @@ fn render_meta_grid(s: &AppState, theme: &Theme, items: &[MetaItem], modal_w: f3
                         text(item.value.as_str())
                             .font(theme.ui_font(12.5, 600.0))
                             .color(theme.modal_text())
-                            .wrap(),
+                            .truncate(),
                     ),
             );
         }
@@ -696,6 +687,8 @@ type SceneSelectFn = Box<dyn Fn(&mut AppState, usize, String)>;
 
 struct ModalSpec<'a> {
     key_prefix: &'a str,
+    /// The preset or item whose own colour the modal wears (`idAccentColor`).
+    accent_key: &'a str,
     title: String,
     badges: Vec<Badge>,
     description: String,
@@ -717,8 +710,9 @@ struct ModalSpec<'a> {
 }
 
 fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El {
-    let modal_w = s.fit_w(920.0);
-    let modal_h = s.fit_h((s.viewport[1] - 48.0).clamp(360.0, 740.0));
+    let modal_w = s.fit_w(960.0);
+    let modal_h = s.fit_h(s.viewport[1] * 0.9);
+    let accent = id_accent_color(spec.accent_key);
     let on_close = std::rc::Rc::new(spec.on_close);
     let on_close_btn = std::rc::Rc::clone(&on_close);
     let on_close_bg = std::rc::Rc::clone(&on_close);
@@ -727,7 +721,7 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
     let mut badges_row = row().w_full().gap(6.0).flex_wrap();
 
     for b in &spec.badges {
-        badges_row = badges_row.child(render_badge(theme, b));
+        badges_row = badges_row.child(render_badge(theme, b, accent));
     }
 
     let header = row()
@@ -735,10 +729,7 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
         .px(20.0)
         .py(14.0)
         .gap(12.0)
-        .gradient(
-            mix(theme.modal_bg_raised(), theme.accent(), 0.10),
-            theme.modal_bg_raised(),
-        )
+        .gradient(mix(theme.modal_bg_raised(), accent, 0.12), theme.modal_bg_raised())
         .child(
             col()
                 .grow(1.0)
@@ -905,7 +896,16 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
         .child(chain_header)
         .child(chain_stage);
 
-    let mut body = col().w_full().min_w(0.0).px(20.0).py(16.0).gap(16.0);
+    let mut body = col()
+        .key(format!("{}/body", spec.key_prefix))
+        .w_full()
+        .min_w(0.0)
+        .min_h(0.0)
+        .shrink()
+        .px(20.0)
+        .py(16.0)
+        .gap(16.0)
+        .scroll(ScrollSpec::default());
 
     if has_overview {
         body = body.child(overview);
@@ -940,13 +940,13 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
         .key(format!("{}/card", spec.key_prefix))
         .w(modal_w)
         .max_h(modal_h)
-        .scroll(ScrollSpec::default())
         .radius(card_r)
         .clip_rounded(card_r)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
         .shadow(14.0, 36.0, argb(0x99000000))
         .on_press(|_: &mut AppState| {})
+        .child(el().w_full().h(3.0).fill(accent))
         .child(header)
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(body)
@@ -1115,8 +1115,12 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
     let sc_aud = selected_scene_id.clone();
     let footer_left = build_demo_audio_controls(s, theme, "pdet", move |s| {
         if s.client.active_preset_id != pid_aud {
-            s.proto.load_preset_with_scene(&pid_aud, &sc_aud);
-        } else if !sc_aud.is_empty() && sc_aud != s.client.active_scene_id {
+            // It replaces the loaded preset, so unsaved edits are asked about first.
+            s.request_preset_action(PendingPresetAction::AuditionPreset(pid_aud.clone(), sc_aud.clone()));
+            return;
+        }
+
+        if !sc_aud.is_empty() && sc_aud != s.client.active_scene_id {
             s.proto.select_scene(&mut s.client, &sc_aud);
         }
 
@@ -1201,6 +1205,7 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         theme,
         ModalSpec {
             key_prefix: "pdet",
+            accent_key: &pid,
             title,
             badges,
             description,
@@ -1397,22 +1402,14 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         theme,
         &s.assets,
         ButtonLook::Edged,
-        Some("ui-share"),
+        None,
         Some(tr("common.share")),
         None,
         28.0,
         11.0,
         false,
         move |s| {
-            let seg = if is_pack { "pack" } else { "item" };
-            let url = format!("{}{seg}/{iid_share}", app_config::LINK_TONE_SHARING_SHARE);
-            let _ = crate::ui::resource_rows::copy_text_to_clipboard(&url);
-            let msg = if is_pack {
-                tr("toneSharing.packShareLinkCopied")
-            } else {
-                tr("toneSharing.shareLinkCopied")
-            };
-            s.client.set_toast(format!("{msg} — {url}"));
+            s.copy_share_link(is_pack, &iid_share);
         },
     )
     .help(tr("toneSharing.copyShareLink"));
@@ -1517,7 +1514,7 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
                     json!({ "itemId": iid_inst, "title": title_inst }),
                 );
                 s.client
-                    .set_toast(tr_args("tones.installing", &[("titleInst", &title_inst)]));
+                    .set_toast(format!("{title_inst}: {}", tr("toneSharing.downloading")));
             },
         ),
         skinned_button(
@@ -1543,6 +1540,7 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         theme,
         ModalSpec {
             key_prefix: "tsid",
+            accent_key: &item.id,
             title,
             badges,
             description,

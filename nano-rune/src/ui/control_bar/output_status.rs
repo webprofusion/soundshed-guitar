@@ -133,7 +133,7 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             }
             "headroom" => {
                 if !peak_db.is_finite() || peak_db <= -119.5 {
-                    "∞ dB".into()
+                    "120.0 dB".into()
                 } else {
                     format!("{:.1} dB", -peak_db)
                 }
@@ -164,6 +164,10 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .map(|(k, lbl, _)| (*k, *lbl))
         .collect();
 
+    // Four across, as many as fit on a phone.
+    let card_w = s.fit_w(403.0);
+    let per_row = if card_w < 330.0 { 3 } else { 4 };
+    let tile_w = (card_w - 30.0 - 6.0 * (per_row - 1) as f32) / per_row as f32;
     let mut tile_els: Vec<El> = Vec::new();
 
     for id in &shown {
@@ -177,9 +181,7 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         tile_els.push(
             col()
                 .key(format!("out-stat/t/{id}"))
-                .w(0.0)
-                .grow(1.0)
-                .min_w(0.0)
+                .w(tile_w)
                 .padding(8.0)
                 .gap(3.0)
                 .radius(6.0)
@@ -275,31 +277,38 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             }
         }
 
-        tile_els.push(el().w(0.0).grow(1.0).min_w(0.0).child(dropdown(
-            "out-stat/add",
-            s,
-            theme,
-            tr("app.add"),
-            None,
-            46.0,
-            add_items,
-            move |s, idx| {
-                if let Some(Some(key)) = add_keys.get(idx) {
-                    let mut next = output_status_shown_items(s);
+        tile_els.push(
+            el().w(tile_w)
+                .h(46.0)
+                .center_y()
+                .help(tr("app.add"))
+                .child(icon_dropdown(
+                    "out-stat/add",
+                    s,
+                    theme,
+                    "ui-plus",
+                    28.0,
+                    28.0,
+                    12.0,
+                    add_items,
+                    move |s, idx| {
+                        if let Some(Some(key)) = add_keys.get(idx) {
+                            let mut next = output_status_shown_items(s);
 
-                    if !next.iter().any(|x| x == key) {
-                        next.push(key.clone());
+                            if !next.iter().any(|x| x == key) {
+                                next.push(key.clone());
 
-                        if output_status_shows_loudness(&next) {
-                            s.proto.watch_loudness("output", "");
+                                if output_status_shows_loudness(&next) {
+                                    s.proto.watch_loudness("output", "");
+                                }
+
+                                s.proto
+                                    .set_app_setting(&mut s.client, app_config::UI_OUTPUT_STATUS_ITEMS, json!(next));
+                            }
                         }
-
-                        s.proto
-                            .set_app_setting(&mut s.client, app_config::UI_OUTPUT_STATUS_ITEMS, json!(next));
-                    }
-                }
-            },
-        )));
+                    },
+                )),
+        );
     }
 
     let mut tiles_grid = col().w_full().gap(6.0);
@@ -309,7 +318,7 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         let mut r = row().w_full().gap(6.0);
         let mut count = 0usize;
 
-        for _ in 0..3 {
+        for _ in 0..per_row {
             if let Some(tile) = iter.next() {
                 r = r.child(tile);
                 count += 1;
@@ -320,16 +329,12 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             break;
         }
 
-        for _ in count..3 {
-            r = r.child(el().w(0.0).grow(1.0).min_w(0.0));
-        }
-
         tiles_grid = tiles_grid.child(r);
     }
 
     let card = col()
         .key("out-stat/card")
-        .w(s.fit_w(356.0))
+        .w(card_w)
         .max_h(s.dialog_room())
         .scroll(ScrollSpec::default())
         .padding(14.0)
@@ -360,8 +365,8 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         )
         .child(tiles_grid);
 
-    let x = (s.viewport[0] - 372.0).max(8.0);
-    let (ax, ay) = anchored_popover_pos(s, "anchor/out-status", 360.0, 320.0, false, x, 152.0);
+    let x = (s.viewport[0] - 419.0).max(8.0);
+    let (ax, ay) = anchored_popover_pos(s, "anchor/out-status", card_w, 320.0, false, x, 152.0);
     el().key("out-stat/backdrop")
         .absolute(0.0, 0.0)
         .w_full()

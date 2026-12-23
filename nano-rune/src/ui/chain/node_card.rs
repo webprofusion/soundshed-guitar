@@ -64,7 +64,7 @@ pub(crate) fn build_node_card(
     } else if is_output {
         "ui-out-speaker".to_string()
     } else if let Some(n) = node {
-        s.assets.presentation.icon_for(&n.node_type, category)
+        node_icon(s, &n.node_type, category)
     } else {
         "gear".to_string()
     };
@@ -78,12 +78,21 @@ pub(crate) fn build_node_card(
                     s.assets
                         .image_data_url(&e.layout_id, &e.layout.thumbnail_data_url, 128.0)
                 });
-            resolved_thumb.or_else(|| {
-                s.assets
-                    .presentation
-                    .equipment_image(&n.node_type, category)
-                    .and_then(|rel| s.assets.image_sized(&rel, 128.0, 1.5))
-            })
+            // The loaded model's own photo comes before the stock picture (`getEffectVisualizationEquipmentImage`).
+            let photo = || {
+                let r = n.resource_at(0)?;
+                let lib = s.client.find_library_resource(&r.resource_type, &r.resource_id)?;
+                s.assets.remote_image(&lib.image_url, 320.0)
+            };
+            resolved_thumb
+                .or_else(|| module_picture(s, n))
+                .or_else(photo)
+                .or_else(|| {
+                    s.assets
+                        .presentation
+                        .equipment_image(&n.node_type, category)
+                        .and_then(|rel| s.assets.image_sized(&rel, 128.0, 1.5))
+                })
         })
     } else {
         None
@@ -95,6 +104,7 @@ pub(crate) fn build_node_card(
     let is_being_dragged = s.dragging_node_id.as_deref() == Some(node_id);
     let node_drop_key = format!("node-drop/{node_id}");
     let is_drop_hover = s.drag_hover_target.as_deref() == Some(node_drop_key.as_str());
+    let takes_drag = !is_protected && takes_dragged_resource(s, node_id);
 
     // Telemetry LED state
     let led = |name: &str, clip: Color, on: Color, idle: Color| {
@@ -152,8 +162,12 @@ pub(crate) fn build_node_card(
             .radius(9.0)
             .fill(theme.card())
             .border(
-                if selected || is_drop_hover { 2.0 } else { 1.0 },
-                if is_drop_hover {
+                if selected || is_drop_hover || takes_drag {
+                    2.0
+                } else {
+                    1.0
+                },
+                if is_drop_hover || takes_drag {
                     theme.accent()
                 } else if missing {
                     theme.error()
@@ -221,7 +235,7 @@ pub(crate) fn build_node_card(
                         })
                         .child(icon_el(
                             &s.assets,
-                            "ui-power",
+                            "ui-out-speaker",
                             8.0,
                             if enabled { theme.success() } else { theme.error() },
                         )),
@@ -252,9 +266,6 @@ pub(crate) fn build_node_card(
         if !is_protected {
             let drag_nid = node_id.to_string();
             let drag_lbl = title.clone();
-            let acc_nid = node_id.to_string();
-            let drop_nid = node_id.to_string();
-            let hkey = node_drop_key.clone();
             tile = tile
                 .drag_payload(ChainNodeDrag {
                     node_id: drag_nid.clone(),
@@ -271,24 +282,19 @@ pub(crate) fn build_node_card(
                     s.drag_hover_target = None;
                     s.chain_drag_start = None;
                     s.chain_drag_bypass_armed = false;
-                })
-                .accepts_payload(move |_s: &AppState, payload| {
-                    payload
-                        .downcast_ref::<ChainNodeDrag>()
-                        .is_some_and(|d| d.node_id != acc_nid)
-                })
-                .on_payload_hover(move |s: &mut AppState, hover, _tx| {
-                    if hover.left() {
-                        if s.drag_hover_target.as_deref() == Some(hkey.as_str()) {
-                            s.drag_hover_target = None;
-                        }
-                    } else {
-                        s.drag_hover_target = Some(hkey.clone());
-                    }
-                })
-                .on_payload_drop_as::<AppState, ChainNodeDrag>(move |s, drag, _pt, _tx| {
-                    apply_node_drop_on_node(s, &drag.node_id, drag.visual_index, &drop_nid, visual_index);
                 });
+            tile = with_node_drops(tile, node_id, visual_index, &node_drop_key);
+        }
+
+        if missing {
+            tile = tile.child(
+                el().px(3.0)
+                    .radius(3.0)
+                    .pin(Some(2.0), None, None, Some(2.0))
+                    .fill(set_alpha(theme.error(), 0.85))
+                    .help(tr("effects.missingModelOrIrFile"))
+                    .child(text("⚠").font(theme.ui_font(8.0, 700.0)).color(Color::WHITE)),
+            );
         }
 
         if let (Some(led), Some(glow)) = (&led_col, &led_glow) {
@@ -313,7 +319,7 @@ pub(crate) fn build_node_card(
     let card_w = if is_boundary {
         76.0
     } else {
-        card_width_for(&title, &subtitle)
+        card_width_for(&title, &node_skin.name, &subtitle)
     };
     let has_thumb = equip_img.is_some();
     let card_h = if has_thumb { THUMB_CARD_H } else { PLAIN_CARD_H };
@@ -326,6 +332,11 @@ pub(crate) fn build_node_card(
         card_box.border_colour = color_to_argb(theme.accent());
         card_box.ring = 3.0;
         card_box.ring_colour = color_to_argb(set_alpha(theme.accent(), 0.35));
+    } else if takes_drag {
+        card_box.border = 2.0;
+        card_box.border_colour = color_to_argb(theme.accent());
+        card_box.ring = 2.0;
+        card_box.ring_colour = color_to_argb(set_alpha(theme.accent(), 0.24));
     } else if missing {
         card_box.border = 1.5;
         card_box.border_colour = theme.t().error;
@@ -412,7 +423,7 @@ pub(crate) fn build_node_card(
             .font(theme.control_text_style(&node_skin.name))
             .color(name_col)
             .truncate()
-            .max_w(card_w - 18.0),
+            .max_w(card_w - 16.0),
     );
 
     if !subtitle.is_empty() {
@@ -421,13 +432,20 @@ pub(crate) fn build_node_card(
                 .font(theme.ui_font(8.5, 500.0))
                 .color(detail_col)
                 .truncate()
-                .max_w(card_w - 18.0),
+                .max_w(card_w - 16.0),
         );
     }
 
     // NAM architecture badge
     if !arch_badge.is_empty() {
-        let badge_col = if arch_badge == "A2" { theme.success() } else { accent };
+        // On a block painted in the accent, green cannot be read: the name's own colour can.
+        let badge_col = if selected && node_skin.fixed_border {
+            argb(node_skin.name.colour)
+        } else if arch_badge == "A2" {
+            theme.success()
+        } else {
+            accent
+        };
         card = card.child(
             el().px(4.0)
                 .py(1.0)
@@ -470,18 +488,19 @@ pub(crate) fn build_node_card(
                 .help(tr("effects.missingModelOrIrFile"))
                 .child(text("⚠").font(theme.ui_font(8.5, 700.0)).color(theme.error())),
         );
-    } else if !enabled && !is_boundary {
+    }
+
+    if !enabled && !is_boundary {
         card = card.child(
             el().px(4.0)
                 .py(1.0)
                 .radius(3.0)
-                .absolute(6.0, card_h - 17.0)
-                .fill(set_alpha(theme.bg(), 0.85))
-                .border(1.0, set_alpha(theme.text_muted(), 0.45))
+                .pin(None, Some(24.0), Some(3.0), None)
+                .fill(set_alpha(theme.error(), 0.2))
                 .child(
                     text(tr("common.offCaps"))
-                        .font(theme.ui_font(7.5, 700.0))
-                        .color(theme.text_muted()),
+                        .font(theme.ui_font(7.5, 600.0))
+                        .color(theme.error()),
                 ),
         );
     }
@@ -557,8 +576,8 @@ pub(crate) fn build_node_card(
             })
             .child(icon_el(
                 &s.assets,
-                "ui-power",
-                9.0,
+                "ui-out-speaker",
+                10.0,
                 if enabled { theme.success() } else { theme.error() },
             ));
 
@@ -597,8 +616,7 @@ pub(crate) fn build_node_card(
                 });
 
             if !is_boundary && !protected {
-                s.close_all_popovers();
-                s.effect_picker = Some(PickerTarget::ReplaceNode(nid_dbl.clone()));
+                s.open_fx_picker(PickerTarget::ReplaceNode(nid_dbl.clone()));
             }
         })
         .on_secondary_press(move |s: &mut AppState, p, _tx| {
@@ -615,9 +633,6 @@ pub(crate) fn build_node_card(
     if !is_protected {
         let drag_nid = node_id.to_string();
         let drag_lbl = title;
-        let acc_nid = node_id.to_string();
-        let drop_nid = node_id.to_string();
-        let hkey = node_drop_key;
         card = card
             .drag_payload(ChainNodeDrag {
                 node_id: drag_nid.clone(),
@@ -634,24 +649,8 @@ pub(crate) fn build_node_card(
                 s.drag_hover_target = None;
                 s.chain_drag_start = None;
                 s.chain_drag_bypass_armed = false;
-            })
-            .accepts_payload(move |_s: &AppState, payload| {
-                payload
-                    .downcast_ref::<ChainNodeDrag>()
-                    .is_some_and(|d| d.node_id != acc_nid)
-            })
-            .on_payload_hover(move |s: &mut AppState, hover, _tx| {
-                if hover.left() {
-                    if s.drag_hover_target.as_deref() == Some(hkey.as_str()) {
-                        s.drag_hover_target = None;
-                    }
-                } else {
-                    s.drag_hover_target = Some(hkey.clone());
-                }
-            })
-            .on_payload_drop_as::<AppState, ChainNodeDrag>(move |s, drag, _pt, _tx| {
-                apply_node_drop_on_node(s, &drag.node_id, drag.visual_index, &drop_nid, visual_index);
             });
+        card = with_node_drops(card, node_id, visual_index, &node_drop_key);
     }
 
     // The artwork's overhang is counted at both ends, so the cables still meet the card's middle.
@@ -661,6 +660,22 @@ pub(crate) fn build_node_card(
         card_h
     };
     Piece { el: card, w: card_w, h }
+}
+
+/// The picture a custom effect's module carries.
+pub(super) fn module_picture(s: &AppState, node: &GraphNode) -> Option<rune::Pixels> {
+    let id = node.config.get("customEffectId")?;
+    let effect = s.client.ext.custom_effects.iter().find(|c| c.id == *id)?;
+    s.assets.image_data_url(&effect.id, &effect.thumbnail_data_url, 128.0)
+}
+
+/// The icon a block without a picture shows (`renderNode`): a composite's is its category's.
+fn node_icon(s: &AppState, node_type: &str, category: &str) -> String {
+    if node_type.starts_with("composite:") {
+        s.assets.presentation.icon_for("", category)
+    } else {
+        fx_effect_icon(s, node_type)
+    }
 }
 
 pub(super) fn apply_node_drop_on_node(

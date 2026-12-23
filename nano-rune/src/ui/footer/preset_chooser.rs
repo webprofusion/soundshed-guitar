@@ -34,77 +34,11 @@ pub(super) fn pc_pill(
 }
 
 pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
-    let query = s.preset_search.text.to_lowercase();
     let folder = s.preset_chooser_folder.as_str();
-
-    let folder_preset_set: Option<std::collections::HashSet<String>> = if folder == "__recents__" {
-        Some(s.client.ext.preset_recents.iter().cloned().collect())
-    } else if folder == "__favorites__" {
-        Some(s.client.favorite_preset_ids.iter().cloned().collect())
-    } else if !folder.is_empty() {
-        crate::ui::tones::find_folder_recursive(&s.client.ext.preset_folders, folder).map(|f| {
-            let mut set = std::collections::HashSet::new();
-            f.collect_all_preset_ids(&mut set);
-            set
-        })
-    } else {
-        None
-    };
-
-    // The source filter is the shared presets.sourceFilter setting (WebView, Your Presets, Nano Q);
-    // Favourites is this chooser's own. Factory presets are hidden when the packs feature is off.
+    let folder_preset_set = s.chooser_folder_ids();
     let factory_on = s.client.ext.feature_enabled("factoryPresetPacks");
     let effective = s.effective_preset_filter(s.preset_filter);
-    let mut filtered: Vec<_> = s
-        .client
-        .preset_list
-        .iter()
-        .filter(|p| {
-            s.client.preset_passes_source(p)
-                || effective == PresetFilter::Favorites && (factory_on || p.source != "factory")
-        })
-        .filter(|p| {
-            if let Some(set) = &folder_preset_set
-                && !set.contains(p.id.as_str())
-            {
-                return false;
-            }
-
-            match effective {
-                PresetFilter::All => true,
-                PresetFilter::Favorites => s.client.favorite_preset_ids.contains(&p.id),
-                PresetFilter::Factory => p.source == "factory",
-                PresetFilter::User => p.source != "factory",
-            }
-        })
-        .filter(|p| {
-            s.preset_chooser_tags.is_empty()
-                || s.preset_chooser_tags
-                    .iter()
-                    .all(|sel| p.tags.iter().any(|t| t.eq_ignore_ascii_case(sel)))
-        })
-        .filter(|p| {
-            query.is_empty()
-                || p.name.to_lowercase().contains(&query)
-                || p.category.to_lowercase().contains(&query)
-                || p.description.to_lowercase().contains(&query)
-                || p.tags.iter().any(|t| t.to_lowercase().contains(&query))
-        })
-        .collect();
-
-    // Preserve MRU order in Recents; sort A–Z by name everywhere else (matches presets/filter.ts).
-    if s.preset_chooser_folder == "__recents__" {
-        filtered.sort_by_key(|p| {
-            s.client
-                .ext
-                .preset_recents
-                .iter()
-                .position(|r| r == &p.id)
-                .unwrap_or(usize::MAX)
-        });
-    } else {
-        filtered.sort_by(|a, b| compare_names(&a.name, &b.name));
-    }
+    let filtered = s.chooser_presets();
 
     let chip = |label: &'static str, f: PresetFilter| {
         let active = effective == f;
@@ -137,7 +71,8 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
     let make_folder_row = |id: String, name: String, count: usize, depth: usize| {
         let active = s.preset_chooser_folder == id;
         let id_click = id.clone();
-        row()
+        let label = name.clone();
+        let fld = row()
             .key(format!("pc/fld/{id}"))
             .hover_group()
             .w_full()
@@ -163,8 +98,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             .hover_fill(set_alpha(theme.modal_text(), 0.06))
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
-                s.preset_chooser_folder = id_click.clone();
-                s.preset_chooser_page = 0;
+                s.open_chooser_folder(&id_click);
             })
             .child(
                 text(name)
@@ -178,7 +112,8 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 text(format!("{count}"))
                     .font(theme.ui_font(9.5, 600.0))
                     .color(theme.modal_text_muted()),
-            )
+            );
+        preset_chooser_menu::with_folder_moves(s, theme, fld, &id, &label)
     };
 
     // Filtered folder counts respecting active source filter (WebView presets/filter.ts parity)
@@ -250,6 +185,9 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         }
     }
 
+    let mut open_user_folder: Option<(String, String)> = None;
+    let mut folder_rows = 3;
+
     if !s.client.ext.preset_folders.is_empty() {
         folder_tree = folder_tree.child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()));
         let factory_ids: std::collections::HashSet<&str> = s
@@ -262,8 +200,15 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         let mut flat = Vec::new();
         append_folder_tree_rows(&s.client.ext.preset_folders, &visible_ids, &factory_ids, 0, &mut flat);
 
+        folder_rows += flat.len();
+
         for (fid, fname, fcount, fdepth, is_factory_fld) in flat {
             let is_user_fld = !is_factory_fld;
+
+            if is_user_fld && fid == folder {
+                open_user_folder = Some((fid.clone(), fname.clone()));
+            }
+
             let mut r = make_folder_row(fid.clone(), fname.clone(), fcount, fdepth);
 
             if is_user_fld {
@@ -282,14 +227,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                             .cursor(Cursor::Pointer)
                             .help(tr("common.renameFolder"))
                             .on_press(move |s: &mut AppState| {
-                                s.ask_prompt(
-                                    tr("common.renameFolder"),
-                                    tr_args("app.enterANewNameFor", &[("fnameRen", &fname_ren)]),
-                                    tr("app.folderName"),
-                                    &fname_ren,
-                                    tr("common.rename"),
-                                    crate::app_state::ConfirmAction::RenamePresetFolder(fid_ren.clone()),
-                                );
+                                s.ask_rename_preset_folder(&fid_ren, &fname_ren);
                             })
                             .child(icon_el(&s.assets, "ui-pencil", 9.0, theme.modal_text_muted())),
                     )
@@ -303,12 +241,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                             .cursor(Cursor::Pointer)
                             .help(tr("common.deleteFolder"))
                             .on_press(move |s: &mut AppState| {
-                                s.ask_confirm(
-                                    tr("common.deleteFolder2"),
-                                    tr_args("app.deleteFolderPresetsInsideWill", &[("fnameDel", &fname_del)]),
-                                    tr("common.delete"),
-                                    crate::app_state::ConfirmAction::DeleteFolder(fid_del.clone()),
-                                );
+                                s.ask_delete_preset_folder(&fid_del, &fname_del);
                             })
                             .child(icon_el(&s.assets, "ui-trash", 9.0, theme.modal_text_muted())),
                     );
@@ -318,7 +251,24 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         }
     }
 
-    // New folder mini row
+    let folder_tool = |key: &str, icon, help, off, act: Box<dyn Fn(&mut AppState)>| {
+        skinned_button(
+            key,
+            theme,
+            &s.assets,
+            ButtonLook::Tool,
+            Some(icon),
+            None,
+            Some(24.0),
+            24.0,
+            11.0,
+            off,
+            act,
+        )
+        .help(help)
+    };
+
+    // New folder field, and the tools for the open folder
     let new_folder_bar = row()
         .w_full()
         .gap(4.0)
@@ -343,62 +293,44 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                         .min_w(0.0)
                         .on_edit(|s: &mut AppState| &mut s.preset_new_folder_name)
                         .on_submit(|s: &mut AppState, _tx| {
-                            let name = s.preset_new_folder_name.text.trim().to_string();
-
-                            if !name.is_empty() {
-                                let parent = if s.preset_chooser_folder.is_empty()
-                                    || s.preset_chooser_folder == "__recents__"
-                                    || s.preset_chooser_folder == "__favorites__"
-                                {
-                                    ""
-                                } else {
-                                    s.preset_chooser_folder.as_str()
-                                };
-                                s.proto.create_preset_folder(&name, parent);
-                                s.preset_new_folder_name = crate::text_field::TextEdit::new("");
-                            }
+                            s.create_chooser_folder();
                         }),
                 ),
         )
-        .child(skinned_button(
+        .child(folder_tool(
             "pc/add-fld",
-            theme,
-            &s.assets,
-            ButtonLook::Tool,
-            Some("ui-plus"),
-            None,
-            Some(24.0),
-            24.0,
-            11.0,
-            s.preset_new_folder_name.text.trim().is_empty(),
-            |s| {
-                let name = s.preset_new_folder_name.text.trim().to_string();
-
-                if !name.is_empty() {
-                    let parent = if s.preset_chooser_folder.is_empty()
-                        || s.preset_chooser_folder == "__recents__"
-                        || s.preset_chooser_folder == "__favorites__"
-                    {
-                        ""
-                    } else {
-                        s.preset_chooser_folder.as_str()
-                    };
-                    s.proto.create_preset_folder(&name, parent);
-                    s.preset_new_folder_name = crate::text_field::TextEdit::new("");
-                }
+            "ui-plus",
+            tr("library.createFolderInCurrentFolder"),
+            false,
+            Box::new(|s| s.create_chooser_folder()),
+        ))
+        .child(folder_tool(
+            "pc/ren-fld",
+            "ui-pencil",
+            tr("library.renameCurrentFolder"),
+            open_user_folder.is_none(),
+            {
+                let open = open_user_folder.clone();
+                Box::new(move |s| {
+                    if let Some((id, name)) = &open {
+                        s.ask_rename_preset_folder(id, name);
+                    }
+                })
             },
+        ))
+        .child(folder_tool(
+            "pc/del-fld",
+            "ui-trash",
+            tr("library.deleteCurrentFolder"),
+            open_user_folder.is_none(),
+            Box::new(move |s| {
+                if let Some((id, name)) = &open_user_folder {
+                    s.ask_delete_preset_folder(id, name);
+                }
+            }),
         ));
 
-    let body = preset_chooser_body::build_preset_chooser_body(
-        s,
-        theme,
-        narrow,
-        folder,
-        &folder_preset_set,
-        &filtered,
-        folder_tree,
-        new_folder_bar,
-    );
+    let body = preset_chooser_body::build_preset_chooser_body(s, theme, narrow, &filtered, folder_tree, new_folder_bar);
     let search_box = row()
         .w_full()
         .h(30.0)
@@ -424,7 +356,14 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card_w = s.fit_w((s.viewport[0] - 80.0).clamp(560.0, 760.0));
     // Below the preset bar, as the WebView's chooser drops from it.
-    let card_h = s.fit_h((s.viewport[1] - if s.viewport[1] >= 700.0 { 236.0 } else { 116.0 }).clamp(360.0, 600.0));
+    let mut card_h = s.fit_h((s.viewport[1] - if s.viewport[1] >= 700.0 { 236.0 } else { 116.0 }).clamp(360.0, 600.0));
+
+    // No taller than its two lists need.
+    if !narrow && s.preset_chooser_tab == crate::app_state::PresetChooserTab::Presets {
+        let longest = (folder_rows as f32 * 28.0 + 8.0).max(filtered.len() as f32 * 87.0 + 32.0);
+        card_h = card_h.min((longest + 110.0).max(240.0));
+    }
+
     let top = if s.viewport[1] >= 700.0 {
         176.0
     } else {
@@ -487,14 +426,46 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         },
     )
     .help(tr("common.close"));
+    // The open folder's presets, or all the user's own.
+    let export = (s.preset_chooser_tab == crate::app_state::PresetChooserTab::Presets).then(|| {
+        let folder_name = is_real_folder(folder)
+            .then(|| crate::ui::tones::find_folder_recursive(&s.client.ext.preset_folders, folder))
+            .flatten()
+            .map(|f| f.name.clone());
+        let ids: Vec<String> = s
+            .client
+            .preset_list
+            .iter()
+            .filter(|p| match (&folder_name, &folder_preset_set) {
+                (Some(_), Some(set)) => set.contains(&p.id),
+                _ => p.source != "factory",
+            })
+            .map(|p| p.id.clone())
+            .collect();
+        let name = folder_name.unwrap_or_else(|| tr("app.allUserPresets").to_string());
+        skinned_button(
+            "pc/export",
+            theme,
+            &s.assets,
+            ButtonLook::Tool,
+            Some("ui-share"),
+            None,
+            Some(24.0),
+            24.0,
+            12.5,
+            ids.is_empty(),
+            move |s| s.proto.export_preset_archive(&ids, &name),
+        )
+        .help(tr("library.exportPresets"))
+    });
     let header = if narrow {
         col()
             .w_full()
             .gap(8.0)
-            .child(tabs(head()).child(spacer()).child(close))
+            .child(tabs(head()).child(spacer()).children(export).child(close))
             .child(finds(head()))
     } else {
-        finds(tabs(head())).child(close)
+        finds(tabs(head())).children(export).child(close)
     };
     let card = col()
         .key("preset-chooser/card")
@@ -512,7 +483,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             let mut tags = row().w_full().gap(4.0).center_y().flex_wrap();
 
             for tg in ui_shared::STANDARD_PRESET_TAGS {
-                let on = s.preset_chooser_tags.iter().any(|t| t.eq_ignore_ascii_case(tg));
+                let on = s.preset_chooser_tags.contains(*tg);
                 let tg_owned = tg.to_string();
                 tags = tags.child(
                     row()
@@ -528,12 +499,8 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                         .hover_fill(set_alpha(theme.modal_text(), 0.06))
                         .cursor(Cursor::Pointer)
                         .on_press(move |s: &mut AppState| {
-                            let lower = tg_owned.to_lowercase();
-
-                            if s.preset_chooser_tags.iter().any(|t| t.eq_ignore_ascii_case(&lower)) {
-                                s.preset_chooser_tags.retain(|t| !t.eq_ignore_ascii_case(&lower));
-                            } else {
-                                s.preset_chooser_tags.insert(lower);
+                            if !s.preset_chooser_tags.remove(&tg_owned) {
+                                s.preset_chooser_tags.insert(tg_owned.clone());
                             }
 
                             s.preset_chooser_page = 0;
@@ -572,14 +539,21 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         .child(body);
 
     let x = ((s.viewport[0] - card_w) * 0.5).max(8.0);
-    el().key("preset-chooser/backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .fill(argb(0x55000000))
-        .on_press(|s: &mut AppState| {
-            s.preset_chooser_open = false;
-            s.client.loading_preset_id.clear();
-        })
+    let backdrop = el().key("preset-chooser/backdrop").absolute(0.0, 0.0);
+    // Out of the way while a preset is dragged, as it may go to a setlist pad beside the chooser.
+    let backdrop = if s.dragging_preset.is_some() {
+        backdrop.size(0.0, 0.0)
+    } else {
+        backdrop
+            .w_full()
+            .h_full()
+            .fill(argb(0x55000000))
+            .on_press(|s: &mut AppState| {
+                s.preset_chooser_open = false;
+                s.client.loading_preset_id.clear();
+            })
+    };
+    backdrop
         .child(card.absolute(x, top))
+        .children(preset_chooser_menu::build(s, theme))
 }

@@ -54,7 +54,7 @@ pub(super) fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetS
     let pid_fav = p.id.clone();
     let pid_det = p.id.clone();
 
-    let mut stars = row().gap(2.0);
+    let mut stars = row().gap(1.0);
 
     for st in 1..=5 {
         let pid_r = p.id.clone();
@@ -62,9 +62,9 @@ pub(super) fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetS
             text("★")
                 .font(theme.ui_font(13.0, 600.0))
                 .color(if st <= rating {
-                    theme.warning()
+                    theme.accent()
                 } else {
-                    set_alpha(theme.text_muted(), 0.55)
+                    theme.text_tertiary()
                 })
                 .size(15.0, 18.0)
                 .align(Align::Center)
@@ -79,24 +79,7 @@ pub(super) fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetS
     }
 
     let pid_card = p.id.clone();
-    let described = p.description.trim();
     let folder_subtitle = folder_path_for(&s.client.ext.preset_folders, &p.id);
-    let mut tag_pills = row().gap(4.0).flex_wrap();
-
-    for tg in &p.tags {
-        if !tg.trim().is_empty() {
-            tag_pills = tag_pills.child(
-                text(tg.trim())
-                    .font(theme.ui_font(9.0, 500.0))
-                    .color(theme.text_secondary())
-                    .px(6.0)
-                    .py(1.0)
-                    .radius(4.0)
-                    .fill(set_alpha(theme.text(), 0.07)),
-            );
-        }
-    }
-
     let body = col()
         .w_full()
         .grow(1.0)
@@ -139,20 +122,12 @@ pub(super) fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetS
                         )),
                 ),
         )
-        .children((!described.is_empty()).then(|| {
-            text(described.replace('\n', " "))
-                .font(theme.ui_font(10.5, 400.0))
-                .color(theme.text_secondary())
-                .truncate()
-        }))
         .children(folder_subtitle.map(|sub| {
             text(sub)
                 .font(theme.ui_font(10.5, 400.0))
                 .color(theme.text_muted())
                 .truncate()
-                .mt(if described.is_empty() { 2.0 } else { 0.0 })
         }))
-        .child(if !p.tags.is_empty() { tag_pills } else { el() })
         .child(spacer());
 
     let footer = col().w_full().child(el().w_full().h(1.0).fill(theme.border())).child(
@@ -164,7 +139,7 @@ pub(super) fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetS
             .child(fit_row(s, &format!("tl/card-foot/{}", p.id), || {
                 row()
                     .center_y()
-                    .gap(8.0)
+                    .gap(4.0)
                     .child(stars)
                     .child(spacer())
                     .child(skinned_button(
@@ -189,7 +164,7 @@ pub(super) fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetS
                         if active { ButtonLook::Edged } else { ButtonLook::Primary },
                         narrow_icon(if active { "ui-check" } else { "ui-next" }),
                         Some(if active { tr("common.loaded") } else { tr("common.load") }),
-                        (!icons_only()).then_some(68.0),
+                        (!icons_only()).then_some(60.0),
                         26.0,
                         10.5,
                         false,
@@ -205,7 +180,6 @@ pub(super) fn preset_card(s: &AppState, theme: &Theme, p: &crate::model::PresetS
         .key(format!("tl/card/{}", p.id))
         .grow(1.0)
         .min_w(0.0)
-        .min_h(124.0)
         .radius(card_r)
         .clip_rounded(card_r)
         .fill(theme.card())
@@ -296,7 +270,7 @@ pub(super) fn build_local_folder_rail(
 
                                     s.tones_local_renaming_folder = None;
                                 })
-                                .on_key(|s: &mut AppState, ev, _tx| {
+                                .on_input_key(|s: &mut AppState, ev, _tx| {
                                     if ev.key == Key::Escape {
                                         s.tones_local_renaming_folder = None;
                                         true
@@ -309,6 +283,7 @@ pub(super) fn build_local_folder_rail(
         }
 
         let id_c = id.clone();
+        let id_menu = id.clone();
         let id_del = id.clone();
         let id_ren = id.clone();
         let name_ren = name.clone();
@@ -342,6 +317,7 @@ pub(super) fn build_local_folder_rail(
                 s.tones_local_folder = id_c.clone();
                 s.tones_presets_page = 0;
             })
+            .on_secondary_press(move |s: &mut AppState, at, _tx| s.open_folder_menu(&id_menu, at.x, at.y))
             .child(
                 text(name)
                     .font(theme.ui_font(12.0, 500.0))

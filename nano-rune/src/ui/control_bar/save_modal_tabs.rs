@@ -88,7 +88,7 @@ pub(super) fn build_save_preset_tab_body(
                             .child(
                                 text_input(&s.save_preset_desc, theme.ui_font(11.5, 400.0))
                                     .label(tr("common.description"))
-                                    .placeholder(tr("app.optionalToneNotes"), theme.modal_text_muted())
+                                    .placeholder(tr("common.optionalDescription"), theme.modal_text_muted())
                                     .color(theme.modal_text())
                                     .w_full()
                                     .h_full()
@@ -128,7 +128,7 @@ pub(super) fn build_save_preset_tab_body(
                 .gap(6.0)
                 .center_y()
                 .child(
-                    text(tr("app.presetValidationJson"))
+                    text(tr("presets.presetJsonReadOnly"))
                         .font(theme.ui_font(10.0, 700.0).tracking(0.6))
                         .color(theme.modal_text_secondary()),
                 )
@@ -255,7 +255,7 @@ pub(super) fn build_save_preset_tab_body(
                         .border(1.0, set_alpha(theme.success(), 0.45))
                         .child(icon_el(&s.assets, "ui-check", 11.0, theme.success()))
                         .child(
-                            text(tr("app.presetJsonIsValid"))
+                            text(tr("presets.noIssuesFound"))
                                 .font(theme.ui_font(10.5, 600.0))
                                 .color(theme.success()),
                         ),

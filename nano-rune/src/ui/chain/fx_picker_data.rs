@@ -1,5 +1,7 @@
 use super::*;
 
+pub(super) const FX_SEARCH_KEY: &str = "fxp/search";
+
 #[derive(Clone)]
 pub(crate) enum FxPickerKind {
     Catalog {
@@ -24,6 +26,15 @@ pub(crate) enum FxPickerKind {
     },
 }
 
+/// The mark on an effect that needs a file, or that the user made.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum FxBadge {
+    Requires(String),
+    Blend,
+    Custom,
+    Composite,
+}
+
 #[derive(Clone)]
 pub(crate) struct FxPickerEntry {
     pub(super) key_id: String,
@@ -34,8 +45,10 @@ pub(crate) struct FxPickerEntry {
     pub(super) category: String,
     pub(super) subtitle: String,
     pub(super) description: String,
-    pub(super) badge: Option<&'static str>,
+    pub(super) badge: Option<FxBadge>,
     pub(super) icon_name: String,
+    /// A layout's picture, shown instead of the icon: what to cache it under, and its data URL.
+    pub(super) picture: Option<(String, String)>,
     pub(super) accent: Color,
     pub(super) item_key: String,
     pub(super) kind: FxPickerKind,
@@ -66,6 +79,86 @@ pub(super) fn composite_depends_on(
     }
 
     false
+}
+
+/// A category's name as the FX library writes it (`categoryDisplayName`).
+pub(super) fn fx_category_name(s: &AppState, category: &str) -> String {
+    match s.assets.presentation.categories.get(category) {
+        _ if category == "channel" => tr("common.channelStrip").to_string(),
+        Some(c) => tr_text(&c.name).to_string(),
+        None => category.to_string(),
+    }
+}
+
+/// An effect's own icon, else the plain one: not its category's (`getFxEffectIcon`).
+pub(super) fn fx_effect_icon(s: &AppState, effect_type: &str) -> String {
+    let presentation = &s.assets.presentation;
+    let guid = canonical_effect_type(effect_type).to_lowercase();
+    presentation
+        .effects_by_guid
+        .get(&guid)
+        .map(|e| e.icon.clone())
+        .filter(|icon| !icon.is_empty())
+        .unwrap_or_else(|| presentation.default_icon.clone())
+}
+
+fn layout_picture(s: &AppState, effect_type: &str, blend_id: &str) -> Option<(String, String)> {
+    let lib = &s.client.ext.layout_library;
+    let effect = effect_type.to_lowercase();
+    let own = (!blend_id.is_empty()).then(|| format!("{effect}::{}", blend_id.to_lowercase()));
+    let entry = own.into_iter().chain([effect]).find_map(|key| {
+        let default = lib.defaults.get(&key)?;
+        lib.by_effect_type.get(&key)?.iter().find(|e| e.layout_id == *default)
+    })?;
+    let url = &entry.layout.thumbnail_data_url;
+    (!url.is_empty()).then(|| (entry.layout_id.clone(), url.clone()))
+}
+
+/// The category a composite is listed with the name, icon and colour of.
+fn composite_category(s: &AppState, composite_type: &str, own: &str) -> String {
+    let id = composite_type.trim_start_matches("composite:");
+    let saved = s.client.ext.composites.iter().find(|c| c.id == id);
+    let category = saved
+        .map(|c| c.category.as_str())
+        .filter(|c| !c.is_empty())
+        .unwrap_or(own);
+
+    if category.is_empty() || category == "composite" {
+        "channel".to_string()
+    } else {
+        category.to_string()
+    }
+}
+
+/// The categories that have something in them, by name.
+pub(super) fn fx_categories(s: &AppState, entries: &[FxPickerEntry]) -> Vec<(String, String, usize)> {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+
+    for entry in entries {
+        *counts.entry(entry.category.as_str()).or_default() += 1;
+    }
+
+    let mut out: Vec<_> = counts
+        .into_iter()
+        .map(|(id, n)| (id.to_string(), fx_category_name(s, id), n))
+        .collect();
+    out.sort_by(|a, b| compare_names(&a.1, &b.1));
+    out
+}
+
+/// The open tab. One whose category has nothing in it now gives way to the first that has.
+pub(super) fn open_fx_tab(s: &AppState, entries: &[FxPickerEntry]) -> String {
+    let tab = &s.picker_category;
+
+    if matches!(tab.as_str(), "favorites" | "recent") || entries.iter().any(|e| e.category == *tab) {
+        return tab.clone();
+    }
+
+    fx_categories(s, entries)
+        .into_iter()
+        .next()
+        .map(|c| c.0)
+        .unwrap_or_default()
 }
 
 pub(super) fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
@@ -127,18 +220,23 @@ pub(super) fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
         } else {
             s.assets.presentation.alias_category(&eff.category)
         };
-        let accent = s.assets.presentation.category_colour(&cat);
-        let icon_name = s.assets.presentation.icon_for(&eff.effect_type, &cat);
-        let badge = if eff.requires_resource {
-            if eff.resource_type.eq_ignore_ascii_case("nam") {
-                Some("NAM")
-            } else if eff.resource_type.eq_ignore_ascii_case("ir") {
-                Some(tr("common.ir"))
-            } else {
-                Some(tr_upper("common.file2"))
-            }
+        let composite = eff.effect_type.starts_with("composite:");
+        let shown = if composite {
+            composite_category(s, &eff.effect_type, &eff.category)
         } else {
-            None
+            cat.clone()
+        };
+        let accent = s.assets.presentation.category_colour(&shown);
+        let icon_name = if composite {
+            s.assets.presentation.icon_for("", &shown)
+        } else {
+            fx_effect_icon(s, &eff.effect_type)
+        };
+        let badge = if composite {
+            Some(FxBadge::Composite)
+        } else {
+            eff.requires_resource
+                .then(|| FxBadge::Requires(eff.resource_type.clone()))
         };
         let item_key = fx_item_key(&eff.effect_type, "", "");
         entries.push(FxPickerEntry {
@@ -147,11 +245,12 @@ pub(super) fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
             blend_id: String::new(),
             custom_effect_id: String::new(),
             name: eff.name.clone(),
-            subtitle: cat.to_uppercase(),
+            subtitle: fx_category_name(s, &shown),
             category: cat,
             description: eff.description.clone(),
             badge,
             icon_name,
+            picture: layout_picture(s, &eff.effect_type, ""),
             accent,
             item_key,
             kind: FxPickerKind::Catalog {
@@ -181,11 +280,12 @@ pub(super) fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
                 } else {
                     blend.name.clone()
                 },
-                subtitle: tr("common.namBlend").to_string(),
+                subtitle: fx_category_name(s, &cat),
                 category: cat,
                 description: tr_args("common.namBlend2", &[("category", &blend.category)]),
-                badge: Some("NAM"),
-                icon_name: "fx-amp".to_string(),
+                badge: Some(FxBadge::Blend),
+                icon_name: fx_effect_icon(s, GUID_AMP_NAM_BLEND),
+                picture: layout_picture(s, GUID_AMP_NAM_BLEND, &blend.id),
                 accent,
                 item_key,
                 kind: FxPickerKind::Blend {
@@ -218,11 +318,15 @@ pub(super) fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
                 } else {
                     ce.name.clone()
                 },
-                subtitle: tr("effects.customWasm").to_string(),
+                subtitle: fx_category_name(s, &cat),
                 category: cat,
                 description: tr_args("effects.customWasm2", &[("description", &ce.description)]),
-                badge: None,
-                icon_name: "ui-effect".to_string(),
+                badge: Some(FxBadge::Custom),
+                icon_name: fx_effect_icon(s, GUID_WASM_HOST),
+                picture: layout_picture(s, GUID_WASM_HOST, "").or_else(|| {
+                    let own = &ce.thumbnail_data_url;
+                    (!own.is_empty()).then(|| (ce.id.clone(), own.clone()))
+                }),
                 accent,
                 item_key,
                 kind: FxPickerKind::CustomWasm {
@@ -242,8 +346,6 @@ pub(super) fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
     }
 
     // Extra user-created Composite Effects not already registered in `catalog`
-    let comp_accent = s.assets.presentation.category_colour("composite");
-
     for comp in &s.client.ext.composites {
         if creates_cycle(&comp.id) {
             continue;
@@ -256,18 +358,20 @@ pub(super) fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
         }
 
         let item_key = fx_item_key(&ctype, "", "");
+        let shown = composite_category(s, &ctype, "");
         entries.push(FxPickerEntry {
             key_id: format!("comp/{}", comp.id),
             effect_type: ctype.clone(),
             blend_id: String::new(),
             custom_effect_id: String::new(),
             name: comp.name.clone(),
-            subtitle: tr_upper("common.composite3").to_string(),
+            subtitle: fx_category_name(s, &shown),
             category: "composite".to_string(),
             description: tr_args("common.composite", &[("name", &comp.description)]),
-            badge: None,
-            icon_name: "ui-layout".to_string(),
-            accent: comp_accent,
+            badge: Some(FxBadge::Composite),
+            icon_name: s.assets.presentation.icon_for("", &shown),
+            picture: layout_picture(s, &ctype, ""),
+            accent: s.assets.presentation.category_colour(&shown),
             item_key,
             kind: FxPickerKind::Composite {
                 name: comp.name.clone(),
@@ -313,13 +417,8 @@ pub(super) fn filter_fx_picker_entries(s: &AppState, entries: &[FxPickerEntry]) 
 
         visible.sort_by(|&a, &b| compare_names(&entries[a].name, &entries[b].name));
     } else {
-        for (i, e) in entries.iter().enumerate() {
-            if s.picker_category != "all" && e.category != s.picker_category {
-                continue;
-            }
-
-            visible.push(i);
-        }
+        let tab = open_fx_tab(s, entries);
+        visible.extend((0..entries.len()).filter(|&i| entries[i].category == tab));
 
         visible.sort_by(|&a, &b| compare_names(&entries[a].name, &entries[b].name));
     }
@@ -427,16 +526,48 @@ pub(crate) fn apply_fx_picker_entry_keep_open(s: &mut AppState, target: &PickerT
     }
 }
 
-/// Picks the first visible FX Library item (used when pressing Enter in the FX Library).
+/// Enter in the search field: takes the first match, or nothing when nothing is searched for.
 pub fn pick_first_effect_picker_item(s: &mut AppState) -> bool {
     let Some(target) = s.effect_picker.clone() else {
         return false;
     };
+
+    if s.picker_search.text.trim().is_empty() {
+        return false;
+    }
+
     let entries = collect_fx_picker_entries(s);
     let visible = filter_fx_picker_entries(s, &entries);
     let Some(&first_idx) = visible.first() else {
         return false;
     };
     apply_fx_picker_entry(s, &target, &entries[first_idx]);
+    true
+}
+
+/// Up and Down step through the effects, from the search field and back to it.
+pub fn step_fx_picker_focus(s: &AppState, step: i32, tx: &mut rune::Tx) -> bool {
+    let Some(focused) = tx.focused().filter(|_| s.effect_picker.is_some()) else {
+        return false;
+    };
+    let entries = collect_fx_picker_entries(s);
+    let keys: Vec<String> = filter_fx_picker_entries(s, &entries)
+        .into_iter()
+        .map(|i| format!("fxp/card/{}", entries[i].key_id))
+        .collect();
+
+    let next = match keys.iter().position(|k| k == focused) {
+        Some(at) => at as i32 + step,
+        None if focused == FX_SEARCH_KEY && step > 0 => 0,
+        None => return false,
+    };
+
+    if next < 0 {
+        tx.focus(FX_SEARCH_KEY, true);
+    } else if let Some(key) = keys.get(next as usize) {
+        tx.scroll_into_view(key.clone());
+        tx.focus(key.clone(), true);
+    }
+
     true
 }

@@ -62,7 +62,7 @@ pub(super) fn build_wide_centre(
                     s.new_preset_menu_open = open;
                 },
             )
-            .help(tr("common.newPreset")),
+            .help(tr("presets.chooseANewPresetConfiguration")),
             "anchor/tb-new",
         ))
         .child(
@@ -137,7 +137,7 @@ pub(super) fn build_wide_centre(
                 },
             )
             .help(if is_factory && !s.client.ext.composite_edit.active {
-                tr("presets.cannotOverwriteFactoryPresetsUse")
+                tr("presets.factoryPresetsCannotBeOverwritten")
             } else {
                 tr("common.savePreset2")
             }),
@@ -159,7 +159,7 @@ pub(super) fn build_wide_centre(
                 s.client.active_preset.is_none(),
                 |s| open_save_modal(s, true),
             )
-            .help(tr("app.saveAsANewPreset")),
+            .help(tr("presets.saveThisPresetAsA")),
         );
 
     let history_group = row()
@@ -183,7 +183,7 @@ pub(super) fn build_wide_centre(
                     }
                 },
             )
-            .help(tr("app.backToPreviousPreset")),
+            .help(tr("presets.backToPreviouslyLoadedPreset")),
         )
         .child(
             tb_btn(
@@ -203,7 +203,7 @@ pub(super) fn build_wide_centre(
                     }
                 },
             )
-            .help(tr("app.forwardToNextPreset")),
+            .help(tr("presets.forwardToNextLoadedPreset")),
         );
 
     let toolbar = row()
@@ -225,7 +225,7 @@ pub(super) fn build_wide_centre(
                 false,
                 |s| s.request_preset_action(PendingPresetAction::RandomPreset),
             )
-            .help(tr("app.randomPreset")),
+            .help(tr("presets.loadARandomPreset")),
         )
         .children(vdiv())
         .child(history_group)
@@ -243,10 +243,10 @@ pub(super) fn build_wide_centre(
                 false,
                 |s| {
                     s.close_all_popovers();
-                    crate::ui::tones::open_publish_modal(s);
+                    open_publish(s);
                 },
             )
-            .help(tr("common.publishPreset"))
+            .help(publish_hint(s))
         }))
         .children(vdiv().filter(|_| sharing))
         .child(record_anchor(
@@ -266,7 +266,7 @@ pub(super) fn build_wide_centre(
                     s.preset_extra_menu_open = open;
                 },
             )
-            .help(tr("app.morePresetActions")),
+            .help(tr("presets.extraPresetFunctions")),
             "anchor/tb-more",
         ));
 
@@ -391,7 +391,7 @@ pub(super) fn build_wide_right_group(
     let eq_lit = gc.eq_enabled || s.global_eq_open;
     let eq_skin_key = if eq_lit && theme.skin.keys.on.drawn {
         Some((&theme.skin.keys.on, &theme.skin.backdrops.key_on))
-    } else if theme.skin.keys.tool.drawn {
+    } else if super::tool_key_has_box(theme) {
         Some((&theme.skin.keys.tool, &theme.skin.backdrops.key_tool))
     } else {
         None
@@ -567,7 +567,7 @@ pub(super) fn build_wide_right_group(
                 },
             ),
             "global.outputTrim".to_string(),
-            tr("app.globalOutputTrim").to_string(),
+            tr("effects.outputLevel").to_string(),
         ));
 
     let mute_coral = argb(0xFFF08A65);
@@ -604,7 +604,7 @@ pub(super) fn build_wide_right_group(
             s.output_status_flyout_open,
             theme.accent(),
         )
-        .help(tr("common.outputStatus"))
+        .help(tr("audio.outputDspStatus"))
         .on_press(|s: &mut AppState| {
             let open = !s.output_status_flyout_open;
             s.close_all_popovers();

@@ -8,12 +8,7 @@ pub(super) fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
         .radius(5.0)
         .hover_fill(set_alpha(theme.text(), 0.08))
         .cursor(Cursor::Pointer)
-        .on_press(|s: &mut AppState| {
-            s.chain_collapsed = !s.chain_collapsed;
-            let val = s.chain_collapsed;
-            s.proto
-                .set_app_setting(&mut s.client, app_config::UI_CHAIN_COLLAPSED, json!(val));
-        })
+        .on_press(|s: &mut AppState| s.toggle_chain_collapsed())
         .child(icon_el(&s.assets, "ui-caret-up", 11.0, theme.text_muted()));
 
     let mut chips = row().center_y().gap(6.0);
@@ -22,7 +17,8 @@ pub(super) fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
     if let Some(preset) = &s.client.active_preset {
         let can_remove = preset.scenes.len() > 1;
 
-        for (idx, sc) in preset.scenes.iter().enumerate() {
+        // One scene shows no badge of its own, only "+ Scene".
+        for (idx, sc) in preset.scenes.iter().enumerate().filter(|_| can_remove) {
             let active = sc.id == s.client.active_scene_id
                 || (s.client.active_scene_id.is_empty() && preset.scenes.first().is_some_and(|f| f.id == sc.id));
             let sid_select = sc.id.clone();
@@ -181,12 +177,12 @@ pub(super) fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
                         .radius(7.0)
                         .hover_fill(set_alpha(theme.text(), 0.14))
                         .cursor(Cursor::Pointer)
-                        .help(tr("effects.deleteScene"))
+                        .help(tr("common.removeScene"))
                         .on_press(move |s: &mut AppState| {
                             s.ask_confirm(
-                                tr("effects.deleteScene2"),
+                                tr("common.removeScene"),
                                 tr_args("effects.removeTheSceneFromThis", &[("title", &sc_title_del)]),
-                                tr("effects.deleteScene"),
+                                tr("common.remove"),
                                 crate::app_state::ConfirmAction::DeleteScene(sid_remove.clone()),
                             );
                         })
@@ -220,9 +216,11 @@ pub(super) fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
         .key("scene/add")
         .role("button")
         .focusable(true)
-        .size(18.0, 18.0)
+        .h(18.0)
+        .min_w(18.0)
         .radius(9.0)
         .center()
+        .help(tr("common.addScene"))
         .fill(set_alpha(theme.elevated(), 0.85))
         .border(1.0, Color::TRANSPARENT)
         .hover_border(theme.accent())
@@ -240,7 +238,14 @@ pub(super) fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
                 s.client.active_preset_dirty = true;
             }
         })
-        .child(icon_el(&s.assets, "ui-plus", 11.0, theme.text_secondary()));
+        .child(if scene_count > 1 {
+            icon_el(&s.assets, "ui-plus", 11.0, theme.text_secondary())
+        } else {
+            text(tr("common.scene2"))
+                .font(theme.ui_font(10.5, 600.0))
+                .color(theme.text_secondary())
+                .px(8.0)
+        });
     chips = chips.child(add_scene);
 
     let wrap_btn = el()
@@ -251,17 +256,17 @@ pub(super) fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
         .fill(Color::TRANSPARENT)
         .hover_fill(set_alpha(theme.text(), 0.08))
         .cursor(Cursor::Pointer)
-        .help(if s.chain_wrap {
+        .help(if s.chain_wrap() {
             tr("effects.wrappedMultiRowChainClick")
         } else {
             tr("effects.singleRowChainClickTo")
         })
-        .on_press(|s: &mut AppState| s.chain_wrap = !s.chain_wrap)
+        .on_press(|s: &mut AppState| s.toggle_chain_wrap())
         .child(icon_el(
             &s.assets,
             "ui-wrap",
             14.0,
-            if s.chain_wrap {
+            if s.chain_wrap() {
                 theme.text_secondary()
             } else {
                 theme.text_muted()
@@ -408,9 +413,6 @@ pub(super) fn build_composite_edit_banner(s: &AppState, theme: &Theme) -> El {
             24.0,
             10.0,
             false,
-            |s| {
-                s.proto.cancel_composite_edit();
-                s.client.ext.composite_edit.active = false;
-            },
+            |s| s.discard_edits_then(crate::app_state::ConfirmAction::ExitCompositeEdit),
         ))
 }

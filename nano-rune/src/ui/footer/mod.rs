@@ -1,7 +1,9 @@
+mod buttons;
 mod compact_and_popovers;
 mod options_sheet;
 mod preset_chooser;
 mod preset_chooser_body;
+mod preset_chooser_menu;
 
 pub use compact_and_popovers::{
     build_bpm_popover_overlay, build_compact_footer, build_demo_clip_menu_overlay, build_theme_flyout_overlay,
@@ -9,8 +11,10 @@ pub use compact_and_popovers::{
 pub use options_sheet::build_options_sheet_overlay;
 pub use preset_chooser::build_preset_chooser_overlay;
 
+use buttons::{FT_BTN, ft_icon_btn, ft_text_btn, ft_tool_btn, tools_named};
+
 use crate::app_config;
-use crate::app_state::{AppState, DropdownItem, PendingPresetAction, PresetFilter};
+use crate::app_state::{AppState, CHOOSER_PAGE_SIZE, DropdownItem, PendingPresetAction, PresetFilter, is_real_folder};
 use crate::i18n::{tr, tr_args, tr_text, tr_upper};
 use crate::model::{DensityMode, Page};
 use crate::name_order::compare_names;
@@ -28,113 +32,10 @@ use serde_json::json;
 /// centred tool icons (Setlists, Tuner, MIDI, Rec, Loop), the centred tempo (BPM, TAP, metronome,
 /// click) and the Theme button on the right.
 pub const FOOTER_H: f32 = 42.0;
-const FT_BTN: f32 = 28.0;
-const FT_ICON: f32 = 16.0;
 
-/// `.footer-btn.footer-icon-btn`: 28 px, flat, the footer ink; tinted while on (`--footer-on-*`).
-#[inline]
-#[allow(clippy::too_many_arguments)]
-fn ft_icon_btn<F>(
-    key: &str,
-    s: &AppState,
-    theme: &Theme,
-    icon: &str,
-    on: bool,
-    disabled: bool,
-    ink: Option<Color>,
-    on_click: F,
-) -> El
-where
-    F: Fn(&mut AppState) + 'static,
-{
-    let face = ft_icon_btn_face(key, s, theme, icon, on, disabled, ink);
-
-    if disabled { face } else { face.on_press(on_click) }
-}
-
-fn ft_icon_btn_face(
-    key: &str,
-    s: &AppState,
-    theme: &Theme,
-    icon: &str,
-    on: bool,
-    disabled: bool,
-    ink: Option<Color>,
-) -> El {
-    let fg = ink.unwrap_or(if on { theme.text() } else { theme.text_secondary() });
-    let b = row()
-        .key(key)
-        .role("button")
-        .size(FT_BTN, FT_BTN)
-        .center()
-        .radius(6.0)
-        .border(
-            1.0,
-            if on {
-                set_alpha(theme.accent(), 0.62)
-            } else {
-                Color::TRANSPARENT
-            },
-        )
-        .fill(if on { theme.accent_tint() } else { Color::TRANSPARENT })
-        .hover_fill(if on {
-            theme.accent_tint()
-        } else {
-            set_alpha(theme.text(), 0.10)
-        })
-        .child(icon_el(&s.assets, icon, FT_ICON, fg));
-
-    if disabled {
-        b.opacity(0.4).disabled(true).focusable(false)
-    } else {
-        b.focusable(true).cursor(Cursor::Pointer)
-    }
-}
-
-/// `.footer-btn` with a text label (BPM, TAP, Theme).
-#[inline]
-fn ft_text_btn<F>(key: &str, s: &AppState, theme: &Theme, icon: Option<&str>, label: &str, on: bool, on_click: F) -> El
-where
-    F: Fn(&mut AppState) + 'static,
-{
-    ft_text_btn_face(key, s, theme, icon, label, on).on_press(on_click)
-}
-
-fn ft_text_btn_face(key: &str, s: &AppState, theme: &Theme, icon: Option<&str>, label: &str, on: bool) -> El {
-    let mut b = row()
-        .key(key)
-        .role("button")
-        .h(FT_BTN)
-        .px(8.0)
-        .gap(6.0)
-        .center()
-        .radius(6.0)
-        .border(
-            1.0,
-            if on {
-                set_alpha(theme.accent(), 0.62)
-            } else {
-                Color::TRANSPARENT
-            },
-        )
-        .fill(if on { theme.accent_tint() } else { Color::TRANSPARENT })
-        .hover_fill(if on {
-            theme.accent_tint()
-        } else {
-            set_alpha(theme.text(), 0.10)
-        })
-        .focusable(true)
-        .cursor(Cursor::Pointer);
-
-    if let Some(ic) = icon {
-        b = b.child(icon_el(&s.assets, ic, FT_ICON, theme.text_secondary()));
-    }
-
-    b.child(
-        text(label)
-            .font(theme.ui_font(12.0, 600.0))
-            .color(if on { theme.text() } else { theme.text_secondary() }),
-    )
+/// A tempo as the web UI's footer writes it: "154", "92.5".
+fn fmt_bpm(bpm: f64) -> String {
+    format!("{}", (bpm * 10.0).round() / 10.0)
 }
 
 /// The demo clip the footer select shows (a favourite riff reads "★ title").
@@ -240,9 +141,8 @@ fn ab_switch(s: &AppState, theme: &Theme) -> El {
         .center_y()
         .radius(6.0)
         .border(1.0, theme.border())
-        .child(cell("ft/ab-a", "A", !b_live, false))
-        .child(cell("ft/ab-b", "B", b_live, true))
-        .help(tr("app.compareABChainSlots"))
+        .child(cell("ft/ab-a", "A", !b_live, false).help(s.chain_slot_help(false)))
+        .child(cell("ft/ab-b", "B", b_live, true).help(s.chain_slot_help(true)))
 }
 
 pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
@@ -265,12 +165,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 None,
                 |s| s.undo_chain(),
             )
-            .help(if s.client.chain_history.undo_stack.is_empty() {
-                tr("app.nothingToUndoCtrlZ")
-            } else {
-                tr("app.undoSignalChainChange")
-            })
-            .help_keys(["Ctrl", "Z"]),
+            .help(s.undo_help()),
         )
         .child(
             ft_icon_btn(
@@ -283,22 +178,19 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 None,
                 |s| s.redo_chain(),
             )
-            .help(if s.client.chain_history.redo_stack.is_empty() {
-                tr("app.nothingToRedoCtrlShift")
-            } else {
-                tr("app.redoSignalChainChange")
-            })
-            .help_keys(["Ctrl", "Shift", "Z"]),
+            .help(s.redo_help()),
         )
         .child(ab_switch(s, theme))
         .child(
             ft_icon_btn("ft/ab-copy", s, theme, "ui-swap", false, false, None, |s| {
                 s.copy_a_to_b();
-                s.client.set_toast(if s.client.chain_history.active_slot_b {
-                    tr("app.copiedBA")
+                let (from, to) = if s.client.chain_history.active_slot_b {
+                    ("B", "A")
                 } else {
-                    tr("app.copiedAB")
-                });
+                    ("A", "B")
+                };
+                s.client
+                    .set_toast(tr_args("effects.chainCopiedTo", &[("source", &from), ("target", &to)]));
             })
             .help(if b_live {
                 tr("app.copyChainBToA")
@@ -320,6 +212,8 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             84.0
         } else if narrow {
             120.0
+        } else if tools_named(s) {
+            180.0
         } else {
             146.0
         }),
@@ -334,7 +228,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             }
         },
     );
-    let demo_group = row()
+    let mut demo_group = row()
         .center_y()
         .gap(6.0)
         .child(clip_dd)
@@ -389,18 +283,29 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             "anchor/demo-more",
         ));
 
-    // Tools: icon buttons, centred (labels hide below the group's 330 px, as at 1280 wide).
+    if s.client.ext.feature_enabled("debugStateCapture") {
+        demo_group = demo_group.child(
+            ft_icon_btn("ft/debug-snap", s, theme, "ui-camera", false, false, None, |s| {
+                // What `captureDebugSnapshot` would come back asking this UI for.
+                s.proto.send("debugReportUiState", json!({ "source": "footer-button" }));
+                s.client.set_toast(tr("app.capturingDebugSnapshot").to_string());
+            })
+            .help(tr("audio.captureDebugState")),
+        );
+    }
+
+    // Tools: buttons with their names on a wide window, icons alone below that.
     let mut tools_group = row()
         .center_y()
         .gap(6.0)
         .child(
-            ft_icon_btn(
+            ft_tool_btn(
                 "ft/setlists",
                 s,
                 theme,
                 "ui-pads",
+                tr("app.setlists"),
                 s.page == Page::Setlist,
-                false,
                 None,
                 |s| {
                     s.close_all_popovers();
@@ -414,39 +319,57 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             .help(tr("app.setlists")),
         )
         .child(crate::ui::widgets::with_midi_learn(
-            ft_icon_btn("ft/tuner", s, theme, "ui-tuner", s.tuner_modal_open, false, None, |s| {
-                s.toggle_tuner();
-            })
+            ft_tool_btn(
+                "ft/tuner",
+                s,
+                theme,
+                "ui-tuner",
+                tr("common.tuner"),
+                s.tuner_modal_open,
+                None,
+                |s| {
+                    s.toggle_tuner();
+                },
+            )
             .help(tr("common.tuner")),
             "global.tuner".to_string(),
             tr("common.tuner").to_string(),
         ))
         .child(
-            ft_icon_btn("ft/midi", s, theme, "ui-midi", s.midi_modal_open, false, None, |s| {
-                let open = !s.midi_modal_open;
-                s.close_all_popovers();
-                s.midi_modal_open = open;
+            ft_tool_btn(
+                "ft/midi",
+                s,
+                theme,
+                "ui-midi",
+                tr("app.midi"),
+                s.midi_modal_open,
+                None,
+                |s| {
+                    let open = !s.midi_modal_open;
+                    s.close_all_popovers();
+                    s.midi_modal_open = open;
 
-                if open {
-                    s.proto.get_automation();
+                    if open {
+                        s.proto.get_automation();
 
-                    if s.client.ext.automation.midi_log_enabled {
-                        s.proto.set_midi_log_enabled(true);
+                        if s.client.ext.automation.midi_log_enabled {
+                            s.proto.set_midi_log_enabled(true);
+                        }
                     }
-                }
-            })
+                },
+            )
             .help(tr("app.midiAutomation")),
         );
 
     if s.client.ext.feature_enabled("riffLibrary") {
         tools_group = tools_group.child(
-            ft_icon_btn(
+            ft_tool_btn(
                 "ft/rec",
                 s,
                 theme,
                 "ui-dot",
+                tr("common.rec"),
                 s.jam_riff_capture_open,
-                false,
                 Some(theme.error()),
                 |s| s.open_and_arm_riff_capture(),
             )
@@ -456,21 +379,17 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
 
     if s.looper_available() {
         tools_group = tools_group.child(
-            ft_icon_btn("ft/loop", s, theme, "ui-loop", s.looper_strip_open, false, None, |s| {
-                s.toggle_looper_strip()
-            })
+            ft_tool_btn(
+                "ft/loop",
+                s,
+                theme,
+                "ui-loop",
+                tr("common.loop"),
+                s.looper_strip_open,
+                None,
+                |s| s.toggle_looper_strip(),
+            )
             .help(tr("app.looper")),
-        );
-    }
-
-    if s.client.ext.feature_enabled("debugStateCapture") {
-        tools_group = tools_group.child(
-            ft_icon_btn("ft/debug-snap", s, theme, "ui-camera", false, false, None, |s| {
-                s.proto
-                    .send("captureDebugSnapshot", json!({ "source": "footer-button" }));
-                s.client.set_toast(tr("app.capturingDebugSnapshot").to_string());
-            })
-            .help(tr("audio.captureDebugState")),
         );
     }
 

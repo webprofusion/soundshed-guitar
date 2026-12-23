@@ -549,7 +549,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     None,
                     28.0,
                     11.5,
-                    s.save_preset_name.text.trim().is_empty(),
+                    false,
                     |s| {
                         commit_save_preset_modal(s);
                     },

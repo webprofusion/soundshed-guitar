@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn find_folder_for_preset(folders: &[crate::model_ext::PresetFolder], pid: &str) -> String {
+pub(crate) fn find_folder_for_preset(folders: &[crate::model_ext::PresetFolder], pid: &str) -> String {
     for f in folders {
         if f.preset_ids.iter().any(|p| p == pid) {
             return f.id.clone();
@@ -52,10 +52,9 @@ pub fn open_save_modal(s: &mut AppState, save_as: bool) {
         let mut fid = find_folder_for_preset(&s.client.ext.preset_folders, &p.id);
 
         if fid.is_empty() {
-            let active_f = s.client.ext.active_folder_id.as_str();
-
-            if !active_f.is_empty() && !active_f.starts_with("__") {
-                fid = active_f.to_string();
+            // The folder open in the chooser.
+            if crate::app_state::is_real_folder(&s.preset_chooser_folder) {
+                fid = s.preset_chooser_folder.clone();
             }
         }
 
@@ -68,7 +67,7 @@ pub fn open_save_modal(s: &mut AppState, save_as: bool) {
 
 /// `New ▾` dropdown menu (`Empty Preset`, `Basic Signal Chain`).
 pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
-    let item = |key: &str, title: &str, sub: &str, cfg: &'static str| {
+    let item = |key: &str, title: &str, cfg: &'static str| {
         col()
             .key(key)
             .role("button")
@@ -85,11 +84,6 @@ pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 s.request_preset_action(PendingPresetAction::NewPreset(cfg.to_string()));
             })
             .child(text(title).font(theme.ui_font(12.0, 600.0)).color(theme.modal_text()))
-            .child(
-                text(sub)
-                    .font(theme.ui_font(10.0, 400.0))
-                    .color(theme.modal_text_muted()),
-            )
     };
     let card = col()
         .key("new-preset-menu/card")
@@ -103,18 +97,8 @@ pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.modal_border())
         .shadow(10.0, 26.0, argb(0x88000000))
         .on_press(|_: &mut AppState| {})
-        .child(item(
-            "np/empty",
-            tr("common.emptyPreset"),
-            tr("app.cleanInputOutputChain"),
-            "empty",
-        ))
-        .child(item(
-            "np/basic",
-            tr("app.basicSignalChain"),
-            tr("app.starterAmpCabinetRig"),
-            "basic",
-        ));
+        .child(item("np/empty", tr("common.emptyPreset"), "empty"))
+        .child(item("np/basic", tr("app.basicSignalChain"), "basic"));
 
     let x = ((s.viewport[0] - 230.0) * 0.5 - 120.0).max(16.0);
     let (ax, ay) = anchored_popover_pos(s, "anchor/tb-new", 230.0, 140.0, false, x, 86.0);
@@ -134,38 +118,36 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .is_some_and(|p| p.source == "factory")
         && !s.client.ext.feature_enabled("factoryPresetArchives");
 
-    let item =
-        |key: &str, icon: &str, label: &str, danger: bool, disabled: bool, on_click: Box<dyn Fn(&mut AppState)>| {
-            let ink = if disabled {
-                theme.modal_text_muted()
-            } else if danger {
-                theme.error()
-            } else {
-                theme.modal_text()
-            };
-            let mut r = row()
-                .key(key)
-                .w_full()
-                .h(30.0)
-                .px(10.0)
-                .gap(8.0)
-                .center_y()
-                .radius(5.0)
-                .child(icon_el(&s.assets, icon, 13.0, ink))
-                .child(text(label).font(theme.ui_font(11.5, 500.0)).color(ink));
-
-            if !disabled {
-                r = r
-                    .hover_fill(set_alpha(theme.modal_text(), 0.08))
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut AppState| {
-                        on_click(s);
-                        s.preset_extra_menu_open = false;
-                    });
-            }
-
-            r
+    let item = |key: &str, label: &str, danger: bool, disabled: bool, on_click: Box<dyn Fn(&mut AppState)>| {
+        let ink = if disabled {
+            theme.modal_text_muted()
+        } else if danger {
+            theme.error()
+        } else {
+            theme.modal_text()
         };
+        let mut r = row()
+            .key(key)
+            .w_full()
+            .h(30.0)
+            .px(10.0)
+            .gap(8.0)
+            .center_y()
+            .radius(5.0)
+            .child(text(label).font(theme.ui_font(11.5, 500.0)).color(ink));
+
+        if !disabled {
+            r = r
+                .hover_fill(set_alpha(theme.modal_text(), 0.08))
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    on_click(s);
+                    s.preset_extra_menu_open = false;
+                });
+        }
+
+        r
+    };
 
     let mut card = col()
         .key("preset-extra/card")
@@ -181,15 +163,17 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .on_press(|_: &mut AppState| {})
         .child(item(
             "px/save-as",
-            "ui-save",
-            tr("app.saveAs"),
+            tr("common.saveAs"),
             false,
             s.client.active_preset.is_none(),
             Box::new(|s| open_save_modal(s, true)),
-        ))
+        ));
+
+    let mut more = col()
+        .w_full()
+        .gap(2.0)
         .child(item(
             "px/duplicate",
-            "ui-copy",
             tr("app.duplicatePreset"),
             false,
             s.client.active_preset_id.is_empty(),
@@ -203,7 +187,6 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         ))
         .child(item(
             "px/details",
-            "ui-chain",
             tr("app.presetDetails"),
             false,
             s.client.active_preset.is_none(),
@@ -215,9 +198,8 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         ));
 
     if s.client.ext.feature_enabled("multiRig") {
-        card = card.child(item(
+        more = more.child(item(
             "px/mixer",
-            "ui-plus",
             tr("app.addToMultiRigMixer"),
             false,
             s.client.active_preset_id.is_empty(),
@@ -231,7 +213,6 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
     if s.client.ext.feature_enabled("compositeEffects") {
         card = card.child(item(
             "px/composite",
-            "ui-effect",
             tr("app.saveAsCompositeEffect"),
             false,
             s.client.active_preset.is_none(),
@@ -242,11 +223,9 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     card = card
-        .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
         .child(item(
             "px/export",
-            "ui-share",
-            tr("app.exportPreset"),
+            tr("presets.exportPreset"),
             false,
             s.client.active_preset_id.is_empty(),
             Box::new(|s| {
@@ -257,32 +236,32 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         ))
         .child(item(
             "px/import",
-            "ui-new",
-            tr("app.importPreset"),
+            tr("presets.importPreset"),
             false,
             false,
             Box::new(|s| {
                 s.proto.import_preset_archive();
             }),
         ))
-        .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
         .child(item(
             "px/delete",
-            "ui-trash",
-            tr("common.deletePreset2"),
+            tr("common.deletePreset"),
             true,
             is_factory || s.client.active_preset_id.is_empty(),
             Box::new(|s| {
                 let pid = s.client.active_preset_id.clone();
                 let pname = s.client.preset_title();
                 s.ask_confirm(
-                    tr("app.deletePreset2"),
-                    tr_args("app.permanentlyDeleteThisCannotBe", &[("pname", &pname)]),
-                    tr("common.delete"),
+                    tr("common.deletePreset"),
+                    tr_args("presets.areYouSureYouWant", &[("presetName", &pname)]),
+                    tr("common.ok"),
                     crate::app_state::ConfirmAction::DeletePreset(pid),
                 );
             }),
-        ));
+        ))
+        // Not in the web UI's menu.
+        .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
+        .child(more);
 
     let x = ((s.viewport[0] - 210.0) * 0.5 + 160.0)
         .min(s.viewport[0] - 224.0)
@@ -314,6 +293,11 @@ pub(super) fn commit_save_preset_modal(s: &mut AppState) {
     let name = s.save_preset_name.text.trim().to_string();
 
     if name.is_empty() {
+        s.client.set_toast(format!(
+            "{}: {}",
+            tr("common.error"),
+            tr("presets.presetNameIsRequired")
+        ));
         return;
     }
 

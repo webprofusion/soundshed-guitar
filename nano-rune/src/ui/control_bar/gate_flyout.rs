@@ -1,4 +1,6 @@
 use super::*;
+use crate::model_ext::GateLearnState;
+use crate::ui::custom_effects::gate_learn_status;
 use crate::ui::widgets::inline_knob_row;
 
 /// Global Gate Settings + Noise Floor Learn flyout (`gateSettings.ts`):
@@ -24,29 +26,8 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         0.0
     };
 
-    let learn_status_msg = if listening {
-        tr_args(
-            "app.listeningMuteStrings",
-            &[("progress", &format!("{:.0}", gl.progress * 100.0))],
-        )
-    } else if gl.state == "done" && gl.scope == "global" {
-        tr_args(
-            "app.noiseFloorDbThresholdDb",
-            &[
-                ("noiseFloorDb", &format!("{:.0}", gl.noise_floor_db)),
-                ("thresholdDb", &format!("{:.0}", gl.threshold_db)),
-            ],
-        )
-    } else if gl.state == "failed" && gl.scope == "global" {
-        match gl.reason.as_str() {
-            "playing" => tr("app.guitarSignalDetectedMuteStrings").to_string(),
-            "noSignal" => tr("app.noInputSignalDetected").to_string(),
-            "notFound" => tr("app.gateNodeNotFound").to_string(),
-            other => tr_args("common.learnFailed", &[("other", &other)]),
-        }
-    } else {
-        tr("app.muteStringsAndClickLearn").to_string()
-    };
+    let idle = GateLearnState::default();
+    let learn_status_msg = gate_learn_status(if gl.scope == "global" { gl } else { &idle }, min_db, false);
 
     let is_swell = gc.gate_mode >= 1;
     let gate_spec = |key: &str, fb_min: f64, fb_max: f64, fb_def: f64| -> (f64, f64, f64) {
@@ -258,7 +239,7 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 24.0,
                 ((gc.gate_attack_ms - att_min) / (att_max - att_min).max(1e-6)).clamp(0.0, 1.0) as f32,
                 ((att_def - att_min) / (att_max - att_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-                tr("app.attack"),
+                &title_case(tr("app.attack")),
                 &format!("{:.1} ms", gc.gate_attack_ms),
                 format!("{:.1}", gc.gate_attack_ms),
                 move |s, norm| {
@@ -281,7 +262,7 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             24.0,
             ((gc.gate_hold_ms - hold_min) / (hold_max - hold_min).max(1e-6)).clamp(0.0, 1.0) as f32,
             ((hold_def - hold_min) / (hold_max - hold_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-            tr("app.hold"),
+            &title_case(tr("app.hold")),
             &format!("{:.0} ms", gc.gate_hold_ms),
             format!("{:.0}", gc.gate_hold_ms),
             move |s, norm| {
@@ -379,7 +360,7 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             24.0,
             ((gc.gate_hysteresis_db - hyst_min) / (hyst_max - hyst_min).max(1e-6)).clamp(0.0, 1.0) as f32,
             ((hyst_def - hyst_min) / (hyst_max - hyst_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-            tr("app.hysteresis"),
+            &title_case(tr("app.hysteresis")),
             &format!("{:.1} dB", gc.gate_hysteresis_db),
             format!("{:.1}", gc.gate_hysteresis_db),
             move |s, norm| {
@@ -400,7 +381,7 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             24.0,
             ((gc.gate_range_db - rng_min) / (rng_max - rng_min).max(1e-6)).clamp(0.0, 1.0) as f32,
             ((rng_def - rng_min) / (rng_max - rng_min).max(1e-6)).clamp(0.0, 1.0) as f32,
-            tr("app.range"),
+            &title_case(tr("app.range")),
             &format!("{:.0} dB", gc.gate_range_db),
             format!("{:.0}", gc.gate_range_db),
             move |s, norm| {
@@ -421,7 +402,7 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(
-                    text(tr("app.stereoLink"))
+                    text(title_case(tr("app.stereoLink")))
                         .font(theme.ui_font(11.0, 500.0))
                         .color(theme.modal_text())
                         .grow(1.0)
@@ -482,4 +463,29 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .on_press(|s: &mut AppState| s.gate_settings_flyout_open = false)
         .child(card.absolute(ax, ay))
+}
+
+/// A label some languages hold in capitals, written as the ones beside it.
+fn title_case(label: &str) -> String {
+    let word = |w: &str| -> String {
+        let mut chars = w.chars();
+        chars
+            .next()
+            .map(|first| first.to_uppercase().chain(chars.flat_map(char::to_lowercase)).collect())
+            .unwrap_or_default()
+    };
+    label.split(' ').map(word).collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_label_in_capitals_is_written_as_the_others() {
+        assert_eq!(title_case("HYSTERESIS"), "Hysteresis");
+        assert_eq!(title_case("Hold"), "Hold");
+        assert_eq!(title_case("STEREO LINK"), "Stereo Link");
+        assert_eq!(title_case(""), "");
+    }
 }

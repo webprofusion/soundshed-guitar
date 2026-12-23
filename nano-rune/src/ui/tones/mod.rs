@@ -1,35 +1,41 @@
 mod community;
+mod community_actions;
 mod community_card;
 mod community_feed;
+mod folder_menu;
 mod library_bar;
 mod local_folders;
 mod local_presets;
+mod ts_admin_edit;
 mod ts_auth;
+mod ts_dialog;
 mod ts_pack_detail;
-mod ts_packs_profile;
+mod ts_pack_editor;
 mod ts_publish;
 
 use community::*;
+pub use folder_menu::build_folder_menu_overlay;
 pub use library_bar::build_library_drop_strip;
-pub(crate) use library_bar::{audition_row, build_audition_bar, library_load_target};
+pub(crate) use library_bar::{audition_row, build_audition_bar};
 pub(crate) use local_folders::find_folder_recursive;
 pub use local_folders::folder_path_for;
 use local_presets::*;
+pub use ts_admin_edit::build_ts_admin_edit_modal_overlay;
 pub use ts_auth::{build_ts_auth_modal_overlay, open_publish_modal};
 pub use ts_pack_detail::build_ts_pack_detail_modal_overlay;
-pub use ts_packs_profile::{build_ts_pack_modal_overlay, build_ts_profile_modal_overlay};
-pub use ts_publish::build_ts_publish_modal_overlay;
+pub use ts_pack_editor::build_ts_pack_modal_overlay;
+pub use ts_publish::{build_ts_publish_modal_overlay, build_ts_terms_modal_overlay};
 
 use crate::app_config;
+use crate::app_state::sharing::{FolderEntry, Picture, PictureFor};
 use crate::app_state::{
-    AppState, CommunitySection, ConfirmAction, DropdownItem, PendingPresetAction, PresetFilter, T3kMode, TonesTab,
+    AppState, CommunitySection, ConfirmAction, DropdownItem, PendingPresetAction, PresetFilter, TonesTab,
 };
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model_ext::InstalledToneSharing;
 use crate::name_order::compare_names;
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::fit_row::{as_icons, fit_row, icons_only, narrow_icon};
-use crate::ui::resource_rows::{ResourceRowData, copy_text_to_clipboard};
 use crate::ui::setlist;
 use crate::ui::side_menu::{tab_strip, with_menu};
 use crate::ui::tones_library::build_models_library_tab;
@@ -66,30 +72,9 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
                     s.proto.send("getPresetList", json!({}));
                     s.proto.send("getPresetFolders", json!({}));
                 }
-                TonesTab::Tone3000 => {
-                    if s.tones_t3k_mode == T3kMode::Discover {
-                        s.proto.fetch_tone3000_discover(&mut s.client, false);
-                    } else if s.client.ext.t3k_tones.is_empty() && !s.client.ext.t3k_loading {
-                        let q = s.tones_t3k_search.text.clone();
-                        let sort = s.tones_t3k_sort.clone();
-                        let cat = s.tones_t3k_category.clone();
-                        let cr = s
-                            .t3k_creator_filter
-                            .as_ref()
-                            .map(|(u, _)| u.clone())
-                            .unwrap_or_default();
-                        let mode = if s.tones_t3k_mode == T3kMode::Favorites {
-                            "favorites"
-                        } else {
-                            "search"
-                        };
-                        s.proto
-                            .fetch_tone3000_with_creator(&mut s.client, mode, &q, &sort, &cat, &cr);
-                    }
-                }
+                TonesTab::Tone3000 => crate::ui::tones_t3k::show_tab(s),
                 TonesTab::Library => {
                     s.proto.get_local_index_status();
-                    s.client.ext.local_index.last_query_sig.clear();
                 }
                 _ => {}
             }
@@ -235,10 +220,3 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
 }
 
 // ── Tab 0: Community Presets (Tone Sharing) ────────────────────────────────────
-
-/// The Models & IRs tag filter as `queryLocalIndex` takes it.
-pub fn library_query_tags(s: &AppState) -> Vec<String> {
-    let t = s.tones_lib_tag_filter.trim();
-
-    if t.is_empty() { Vec::new() } else { vec![t.to_string()] }
-}

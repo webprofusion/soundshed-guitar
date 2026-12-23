@@ -18,6 +18,7 @@ pub use input_flyouts::{
 pub use input_levelling_flyout::build_input_levelling_flyout_overlay;
 use output_status::output_status_shows_loudness;
 pub use output_status::{build_output_status_flyout_overlay, output_status_shown_items};
+pub(crate) use preset_menus::find_folder_for_preset;
 use preset_menus::*;
 pub use preset_menus::{build_new_preset_menu_overlay, build_preset_extra_menu_overlay, open_save_modal};
 use preset_pill::*;
@@ -34,8 +35,9 @@ use crate::name_order::compare_names;
 use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, set_alpha, visible};
 use crate::ui::fit_row::narrow_icon;
 use crate::ui::widgets::{
-    ButtonLook, anchored_popover_pos, control_bar_knob_editable, dressed, dropdown, icon_el, icon_rect_el, level_meter,
-    mini_toggle_switch, record_anchor, rotary_knob_editable, skinned_button, toggle_switch, with_midi_learn,
+    ButtonLook, anchored_popover_pos, control_bar_knob_editable, dressed, icon_dropdown, icon_el, icon_rect_el,
+    level_meter, mini_toggle_switch, record_anchor, rotary_knob_editable, skinned_button, toggle_switch,
+    with_midi_learn,
 };
 use crate::ui_shared;
 use rune::{
@@ -43,6 +45,38 @@ use rune::{
     text_input,
 };
 use serde_json::json;
+
+/// Whether the theme draws its tool keys with a box of their own. Where it leaves them bare, a
+/// button that must read as one keeps the plain box.
+pub(crate) fn tool_key_has_box(theme: &Theme) -> bool {
+    let key = &theme.skin.keys.tool;
+    let backdrop = &theme.skin.backdrops.key_tool;
+    key.drawn
+        && (visible(key.box_.fill_top)
+            || visible(backdrop.colour)
+            || !backdrop.layers.is_empty()
+            || (key.box_.border > 0.0 && visible(key.box_.border_colour)))
+}
+
+/// PUBLISH's tooltip: what it does, or that it needs an account first.
+fn publish_hint(s: &AppState) -> &'static str {
+    if s.is_signed_in_to_sharing() {
+        tr("presets.publishThisPresetToTone")
+    } else {
+        tr("presets.signInToToneSharing")
+    }
+}
+
+/// PUBLISH. Without an account it goes to Tones to sign in, as the web UI does.
+fn open_publish(s: &mut AppState) {
+    s.close_all_popovers();
+    crate::ui::tones::open_publish_modal(s);
+
+    if s.ts_auth_modal_open {
+        s.page = crate::model::Page::Tones;
+        s.tones_tab = crate::app_state::TonesTab::Community;
+    }
+}
 
 /// Formats a signed dB readout without `-0.0 dB` (values within 0.05 dB of zero render as `+0.0 dB`).
 pub(super) fn fmt_signed_db(v: f64) -> String {
@@ -93,8 +127,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
     let strip = s.compact_strip_width();
     let two_lines = s.viewport[0] <= 540.0;
     let sharing = s.client.ext.feature_enabled("toneSharing");
-    let show_publish = sharing && !two_lines;
-    let extra_w = (if show_publish { 33.0 } else { 0.0 }) + 20.0; // +20 for chevrons on New & More
+    let extra_w = (if sharing { 33.0 } else { 0.0 }) + 20.0; // +20 for chevrons on New & More
     let pill_beside = |controls_w: f32| strip - 2.0 * COMPACT_PAD - 7.0 * 33.0 - extra_w - 5.0 - controls_w;
     let controls_w = label_width(tr("app.controls")) + 20.0;
     // CONTROLS is its icon where its label would leave the preset's name too little room.
@@ -168,7 +201,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
                     s.new_preset_menu_open = open;
                 },
             )
-            .help(tr("common.newPreset")),
+            .help(tr("presets.chooseANewPresetConfiguration")),
             "anchor/tb-new",
         ))
         .child(
@@ -245,10 +278,10 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
                 false,
                 |s| s.request_preset_action(PendingPresetAction::RandomPreset),
             )
-            .help(tr("app.randomPreset")),
+            .help(tr("presets.loadARandomPreset")),
         );
 
-    if show_publish {
+    if sharing {
         actions = actions.child(
             tb_btn(
                 "top/publish",
@@ -261,10 +294,10 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
                 TbLook::Share,
                 !can_modify,
                 |s| {
-                    crate::ui::tones::open_publish_modal(s);
+                    open_publish(s);
                 },
             )
-            .help(tr("presets.publishPresetToToneSharing")),
+            .help(publish_hint(s)),
         );
     }
 
@@ -285,7 +318,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
                 s.preset_extra_menu_open = open;
             },
         )
-        .help(tr("app.morePresetActions")),
+        .help(tr("presets.extraPresetFunctions")),
         "anchor/tb-more",
     ));
     let controls = skinned_button(

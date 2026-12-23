@@ -311,7 +311,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     "opt/wrap",
                     theme,
                     &s.assets,
-                    if s.chain_wrap {
+                    if s.chain_wrap() {
                         ButtonLook::Active
                     } else {
                         ButtonLook::Edged
@@ -322,7 +322,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     30.0,
                     11.5,
                     false,
-                    |s| s.chain_wrap = !s.chain_wrap,
+                    |s| s.toggle_chain_wrap(),
                 )),
         )
         .child(

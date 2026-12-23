@@ -3,7 +3,7 @@ use crate::app_state::{AppState, ConfirmAction, DropdownItem, PendingPresetActio
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model::{GUID_MIXER, INPUT_NODE_ID, OUTPUT_NODE_ID, is_splitter_type};
 use crate::model_ext::{EffectPadAssignment, SetlistBank};
-use crate::theme::{Theme, set_alpha};
+use crate::theme::{Theme, mix, set_alpha};
 use crate::ui::widgets::{ButtonLook, dropdown, skinned_button};
 use rune::{Color, Cursor, El, Key, ScrollSpec, Shape, canvas, col, el, row, spacer, text, text_input};
 use serde_json::json;
@@ -86,6 +86,15 @@ pub fn build_setlist_page(s: &AppState, theme: &Theme) -> El {
         .padding(16.0)
         .gap(12.0)
         .child(build_setlist_bank_view(s, theme, false))
+}
+
+/// A bank in the builder's list: its number, then its name.
+fn bank_label(bank: &SetlistBank) -> String {
+    format!(
+        "{} · {}",
+        tr_args("common.bank", &[("bank", &bank.bank_number)]),
+        bank.name
+    )
 }
 
 /// Adds a bank under the first free number and opens its name editor. The engine takes the id
@@ -172,7 +181,7 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
         let bank_jump_dd = if sl.banks.len() > 1 {
             let bank_ids: Vec<String> = sl.banks.iter().map(|b| b.id.clone()).collect();
             let cur_bank_lbl = active_bank
-                .map(|b| tr_args("setlist.bank", &[("bankNumber", &b.bank_number), ("name", &b.name)]))
+                .map(bank_label)
                 .unwrap_or_else(|| tr("setlist.selectBank").to_string());
             dropdown(
                 "sl/bank-jump",
@@ -184,12 +193,7 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                 sl.banks
                     .iter()
                     .enumerate()
-                    .map(|(i, b)| {
-                        DropdownItem::new(
-                            tr_args("setlist.bank", &[("bankNumber", &b.bank_number), ("name", &b.name)]),
-                            i == bank_idx,
-                        )
-                    })
+                    .map(|(i, b)| DropdownItem::new(bank_label(b), i == bank_idx))
                     .collect(),
                 move |s, i| {
                     if let Some(id) = bank_ids.get(i) {
@@ -717,7 +721,8 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                 }
             })
             .child(canvas(Shape::new().view_box(tw, th).fill(tri, col_tri)).size(tw, th))
-            .child(
+            .help(label.clone())
+            .children((!builder).then(|| {
                 text(label)
                     .font(theme.ui_font(10.5, 500.0))
                     .color(if enabled {
@@ -725,8 +730,8 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                     } else {
                         theme.text_muted()
                     })
-                    .truncate(),
-            )
+                    .truncate()
+            }))
     };
 
     let current_card = if let Some(bank) = active_bank {
@@ -766,7 +771,15 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
             .border(1.0, theme.border());
 
         if s.setlist_editing_bank.as_deref() == Some(bank.id.as_str()) {
-            card.gap(6.0)
+            card.h(strip_h.max(86.0))
+                .gap(5.0)
+                .child(
+                    row().w_full().child(
+                        text(tr_upper("common.name"))
+                            .font(theme.ui_font(10.0, 800.0).tracking(0.6))
+                            .color(theme.text_secondary()),
+                    ),
+                )
                 .child(
                     row()
                         .w_full()
@@ -795,7 +808,7 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
 
                                     s.setlist_editing_bank = None;
                                 })
-                                .on_key(|s: &mut AppState, ev, _tx| {
+                                .on_input_key(|s: &mut AppState, ev, _tx| {
                                     if ev.key == Key::Escape {
                                         s.setlist_editing_bank = None;
                                         true
@@ -859,9 +872,9 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                             move |s| {
                                 s.setlist_editing_bank = None;
                                 s.ask_confirm(
-                                    tr("setlist.deleteSetlistBank"),
-                                    tr_args("setlist.deleteBankAndItsPad", &[("bnameDel", &bname_del)]),
-                                    tr("common.delete"),
+                                    tr("setlist.deleteSetlist"),
+                                    tr_args("common.delete4", &[("name", &bname_del)]),
+                                    tr("common.ok"),
                                     ConfirmAction::DeleteSetlistBank(bid_del.clone()),
                                 );
                             },
@@ -964,12 +977,17 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
     } else {
         4
     };
-    let pad_min_h = if builder { 70.0 } else { 104.0 };
+    // The pads' height follows the window's shorter side (`--performance-card-height`).
+    let pad_min_h = if builder {
+        84.0
+    } else {
+        (s.viewport[0].min(s.viewport[1]) * 0.18).clamp(96.0, 126.0)
+    };
     let mut grid = col().w_full().grow(1.0).min_h(0.0).gap(10.0);
 
     if active_bank.is_some() {
         for row_i in 0..pad_count.div_ceil(cols) {
-            let mut r = row().w_full().grow(1.0).min_h(pad_min_h).gap(10.0);
+            let mut r = row().w_full().gap(10.0).h(pad_min_h);
 
             for col_i in 0..cols {
                 let idx = row_i * cols + col_i;
@@ -1010,14 +1028,11 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                 };
                 let bid_set = active_bank.map(|b| b.id.clone()).unwrap_or_default();
                 let bid_clr = bid_set.clone();
-                let bid_drop = bid_set.clone();
                 let bid_pad_drop = bid_set.clone();
                 let bid_pad_drag = bid_set.clone();
                 let drop_ready = s.dragging_preset.is_some() || s.setlist_dragging_pad.is_some();
-                let assigned_name_clr = assigned_name.clone();
                 let assigned_name_drag = assigned_name.clone();
                 let assigned_id_drag = assigned_id.clone();
-                let assigned_name_ow = assigned_name.clone();
                 let ring = if is_active {
                     theme.success()
                 } else if drop_ready {
@@ -1036,12 +1051,20 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                     .min_h(pad_min_h)
                     .padding(if builder { 8.0 } else { 12.0 })
                     .gap(4.0)
-                    .radius(10.0)
-                    .fill(if is_active {
-                        set_alpha(theme.success(), 0.06)
-                    } else {
-                        theme.card()
-                    })
+                    .radius(if builder { 14.0 } else { 16.0 })
+                    .hover_group()
+                    .gradient(
+                        if is_active {
+                            mix(theme.elevated(), theme.success(), 0.34)
+                        } else {
+                            theme.card()
+                        },
+                        if is_active {
+                            mix(theme.card(), theme.success(), 0.16)
+                        } else {
+                            theme.card()
+                        },
+                    )
                     .border(if is_active || drop_ready { 2.0 } else { 1.5 }, ring)
                     .hover_border(theme.accent())
                     .cursor(Cursor::Pointer)
@@ -1049,7 +1072,7 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                         if has_assigned {
                             s.request_preset_action(PendingPresetAction::SelectSetlistCursor(idx));
                         } else if !builder {
-                            s.client.set_toast(tr("common.emptyPath"));
+                            s.play_setlist_pad(idx);
                         }
                     })
                     // Accept both preset cards from the browser and pad-to-pad drag moves.
@@ -1058,51 +1081,7 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                     })
                     .on_payload_drop_as::<AppState, crate::app_state::PresetDrag>(move |s, drag, _pt, _tx| {
                         s.dragging_preset = None;
-
-                        if bid_drop.is_empty() {
-                            return;
-                        }
-
-                        if has_assigned && assigned_id != drag.preset_id {
-                            s.ask_confirm(
-                                tr("setlist.replacePadPreset"),
-                                tr_args(
-                                    "setlist.replaceOnPadWith",
-                                    &[
-                                        ("assignedNameOw", &assigned_name_ow),
-                                        ("idx", &(idx + 1)),
-                                        ("name", &drag.name),
-                                    ],
-                                ),
-                                tr("common.replace2"),
-                                ConfirmAction::OverwriteSetlistPad(
-                                    bid_drop.clone(),
-                                    idx,
-                                    drag.preset_id.clone(),
-                                    drag.name.clone(),
-                                ),
-                            );
-                            return;
-                        }
-
-                        s.proto.send(
-                            "setSetlistSlot",
-                            json!({ "setlistId": bid_drop, "index": idx, "presetId": drag.preset_id }),
-                        );
-
-                        // Shown at once, as the web UI does; the engine's `setlists` reply confirms it.
-                        if let Some(bank) = s.client.ext.setlists.banks.iter_mut().find(|b| b.id == bid_drop) {
-                            if bank.slots.len() <= idx {
-                                bank.slots.resize(idx + 1, String::new());
-                            }
-
-                            bank.slots[idx] = drag.preset_id.clone();
-                        }
-
-                        s.client.set_toast(tr_args(
-                            "common.onPad",
-                            &[("presetName", &drag.name), ("slotIdx", &(idx + 1))],
-                        ));
+                        s.assign_preset_to_pad(idx, &drag.preset_id);
                     })
                     .on_payload_drop_as::<AppState, crate::app_state::SetlistPadDrag>(move |s, drag, _pt, _tx| {
                         s.setlist_dragging_pad = None;
@@ -1142,11 +1121,6 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                                 from.clear();
                             }
                         }
-
-                        s.client.set_toast(tr_args(
-                            "setlist.movedToPad",
-                            &[("name", &drag.name), ("idx", &(idx + 1))],
-                        ));
                     });
 
                 if builder && has_assigned && !bid_pad_drag.is_empty() {
@@ -1174,90 +1148,67 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
 
                 let side = if builder {
                     if has_assigned {
-                        skinned_button(
-                            &format!("sl/clr/{builder}/{idx}"),
-                            theme,
-                            &s.assets,
-                            ButtonLook::Tool,
-                            Some("ui-close"),
-                            None,
-                            Some(22.0),
-                            22.0,
-                            10.0,
-                            false,
-                            move |s| {
-                                s.ask_confirm(
-                                    tr("setlist.clearPad4"),
-                                    tr_args(
-                                        "setlist.unassignFromPad",
-                                        &[("assignedNameClr", &assigned_name_clr), ("idx", &(idx + 1))],
-                                    ),
-                                    tr("common.clear"),
-                                    ConfirmAction::ClearSetlistPad(bid_clr.clone(), idx),
-                                );
-                            },
-                        )
+                        el().key(format!("sl/clr/{builder}/{idx}"))
+                            .role("button")
+                            .label(tr_args("setlist.clearPad2", &[("padIndex", &(idx + 1))]))
+                            .focusable(true)
+                            .size(24.0, 24.0)
+                            .center()
+                            .radius(12.0)
+                            .fill(set_alpha(theme.bg(), 0.8))
+                            .border(1.0, theme.border_medium())
+                            .hover_fill(theme.accent())
+                            .cursor(Cursor::Pointer)
+                            .group_opacity(0.0, 1.0)
+                            .help(tr("setlist.clearPad3"))
+                            .on_press(move |s: &mut AppState| s.clear_pad(&bid_clr, idx))
+                            .child(crate::ui::widgets::icon_el(&s.assets, "ui-close", 12.0, theme.text()))
                     } else {
                         el()
                     }
                 } else {
-                    let cur_assigned_for_save = assigned_name.clone();
-                    skinned_button(
-                        &format!("sl/assign/{builder}/{idx}"),
-                        theme,
-                        &s.assets,
-                        ButtonLook::Soft,
-                        Some("ui-save"),
-                        None,
-                        Some(26.0),
-                        26.0,
-                        12.0,
-                        s.client.active_preset_id.is_empty(),
-                        move |s| {
-                            let pid = s.client.active_preset_id.clone();
-                            let pname = s
-                                .client
-                                .active_preset
-                                .as_ref()
-                                .map(|p| p.name.clone())
-                                .unwrap_or_else(|| tr("setlist.currentPreset").to_string());
-
-                            if has_assigned {
-                                s.ask_confirm(
-                                    tr("setlist.replacePadPreset"),
-                                    tr_args(
-                                        "setlist.replaceOnPadWith",
-                                        &[
-                                            ("assignedNameOw", &cur_assigned_for_save),
-                                            ("idx", &(idx + 1)),
-                                            ("name", &pname),
-                                        ],
-                                    ),
-                                    tr("common.replace2"),
-                                    ConfirmAction::OverwriteSetlistPad(bid_set.clone(), idx, pid, pname),
-                                );
-                            } else {
-                                s.proto.send(
-                                    "setSetlistSlot",
-                                    json!({ "setlistId": bid_set, "index": idx, "presetId": pid }),
-                                );
-                                s.client.set_toast(tr("setlist.pathSaved"));
-                            }
-                        },
-                    )
-                    .help(tr("setlist.saveCurrentPreset"))
+                    // Held, it takes the current preset; a short press plays the pad (`performancePads.ts`).
+                    el().key(format!("sl/assign/{builder}/{idx}"))
+                        .role("button")
+                        .label(tr("setlist.saveCurrentPreset"))
+                        .focusable(true)
+                        .size(36.0, 36.0)
+                        .center()
+                        .radius(18.0)
+                        .fill(crate::theme::mix(theme.bg(), theme.accent(), 0.22))
+                        .border(1.0, set_alpha(theme.accent(), 0.62))
+                        .hover_fill(theme.accent())
+                        .cursor(Cursor::Pointer)
+                        .help(tr("setlist.pressAndHoldTheSave"))
+                        .on_press(move |s: &mut AppState| s.tap_pad_save(idx))
+                        .on_long_press(move |s: &mut AppState, _p, _tx| s.assign_active_preset_to_pad(idx))
+                        .child(crate::ui::widgets::icon_el(&s.assets, "ui-save", 17.0, theme.text()))
+                };
+                let number = el()
+                    .w(if builder { 28.0 } else { 34.0 })
+                    .h(20.0)
+                    .center()
+                    .radius(10.0)
+                    .fill(set_alpha(theme.text(), 0.08))
+                    .child(
+                        text(format!("{}", idx + 1))
+                            .font(theme.ui_font(11.0, 900.0))
+                            .color(theme.text_secondary()),
+                    );
+                let (by_number, by_name) = if builder {
+                    (Some(side), None)
+                } else {
+                    (None, Some(side))
                 };
                 tile = tile
                     .child(
-                        el().size(if builder { 18.0 } else { 22.0 }, if builder { 18.0 } else { 22.0 })
-                            .center()
-                            .radius(5.0)
-                            .fill(set_alpha(theme.text(), 0.10))
-                            .child(
-                                text(format!("{}", idx + 1))
-                                    .font(theme.ui_font(10.0, 800.0))
-                                    .color(theme.text_secondary()),
-                            ),
+                        row()
+                            .w_full()
+                            .h(24.0)
+                            .center_y()
+                            .child(number)
+                            .child(spacer())
+                            .children(by_number),
                     )
                     .child(spacer())
                     .child(
@@ -1269,20 +1220,22 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                                 col()
                                     .grow(1.0)
                                     .min_w(0.0)
-                                    .gap(2.0)
+                                    .gap(if builder { 4.0 } else { 2.0 })
                                     .child(
                                         text(assigned_name)
-                                            .font(theme.ui_font(if builder { 12.0 } else { 17.0 }, 400.0))
+                                            .font(theme.ui_font(if builder { 14.5 } else { 19.0 }, 500.0))
                                             .color(theme.text())
                                             .truncate(),
                                     )
-                                    .child(
-                                        text(sub)
-                                            .font(theme.ui_font(if builder { 8.5 } else { 9.5 }, 800.0).tracking(0.6))
-                                            .color(if is_active { theme.success() } else { theme.text_muted() }),
-                                    ),
+                                    .child(text(sub).font(theme.ui_font(10.0, 800.0).tracking(0.6)).color(
+                                        if is_active {
+                                            mix(theme.success(), Color::WHITE, 0.16)
+                                        } else {
+                                            theme.text_secondary()
+                                        },
+                                    )),
                             )
-                            .child(side),
+                            .children(by_name),
                     );
 
                 if idx < 8 {
@@ -1341,38 +1294,13 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                 .child(grid),
         );
 
-    // Panel-level drop fallback in Setlist Builder: dropping a preset anywhere on the panel assigns it to the first empty pad.
-    if builder && let Some(bank) = active_bank {
-        let bid_fb = bank.id.clone();
-        let slots_fb = bank.slots.clone();
-        let pcnt_fb = pad_count;
+    // A preset dropped beside the pads goes on the first empty one.
+    if builder {
         panel = panel
             .accepts_payload(|_s: &AppState, payload| payload.is::<crate::app_state::PresetDrag>())
-            .on_payload_drop_as::<AppState, crate::app_state::PresetDrag>(move |s, drag, _pt, _tx| {
+            .on_payload_drop_as::<AppState, crate::app_state::PresetDrag>(|s, drag, _pt, _tx| {
                 s.dragging_preset = None;
-                let first_empty = (0..pcnt_fb).find(|&i| slots_fb.get(i).map(|x| x.trim().is_empty()).unwrap_or(true));
-
-                if let Some(idx) = first_empty {
-                    s.proto.send(
-                        "setSetlistSlot",
-                        json!({ "setlistId": bid_fb, "index": idx, "presetId": drag.preset_id }),
-                    );
-
-                    if let Some(b) = s.client.ext.setlists.banks.iter_mut().find(|b| b.id == bid_fb) {
-                        if b.slots.len() <= idx {
-                            b.slots.resize(idx + 1, String::new());
-                        }
-
-                        b.slots[idx] = drag.preset_id.clone();
-                    }
-
-                    s.client.set_toast(tr_args(
-                        "setlist.assignedToPad",
-                        &[("name", &drag.name), ("idx", &(idx + 1))],
-                    ));
-                } else {
-                    s.client.set_toast(tr("setlist.allPadsInThisBank"));
-                }
+                s.add_preset_to_bank(&drag.preset_id);
             });
     }
 
