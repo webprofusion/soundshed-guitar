@@ -1,357 +1,296 @@
+//! What can be added to a layout: text, rectangles, backgrounds, and the effect's parameters and
+//! model or IR selectors that are not placed yet (`addElements.ts`).
+
+use super::layout_serialization::*;
 use super::*;
+use serde_json::Value;
 
-pub(super) fn build_layout_add_and_img_picker(s: &AppState, theme: &Theme) -> (El, El) {
-    // Add elements & unplaced parameters bar
-    let mut add_bar = row()
+/// Room between two controls added together.
+const CONTROL_STEP: f64 = 80.0;
+
+pub(super) fn add_label(s: &mut AppState) {
+    let doc = &s.layout_designer.doc;
+    let x = snap(doc, canvas_size(doc)[0] / 2.0 - 40.0).max(0.0);
+    let label = json!({
+        "id": crate::layout_rules::new_id("label"),
+        "text": tr("layouts.newLabel"),
+        "position": point(x, snap(doc, 20.0)),
+        "fontSize": 14,
+        "fontWeight": "normal",
+        "color": "#ffffff",
+        "textAlign": "center",
+    });
+    add_element(s, "textLabels", label);
+}
+
+pub(super) fn add_overlay(s: &mut AppState) {
+    let doc = &s.layout_designer.doc;
+    let [w, h] = canvas_size(doc);
+    let overlay = json!({
+        "id": crate::layout_rules::new_id("overlay"),
+        "position": point(snap(doc, w / 2.0 - 80.0).max(0.0), snap(doc, h / 2.0 - 50.0).max(0.0)),
+        "size": { "width": 160, "height": 100 },
+        "style": {
+            "visibilityMode": "always",
+            "toggleBypassOnClick": false,
+            "backgroundColor": "#000000",
+            "backgroundOpacity": 0.25,
+            "borderColor": "#ffffff",
+            "borderWidth": 1,
+            "borderRadius": 0,
+        },
+    });
+    add_element(s, "overlays", overlay);
+}
+
+/// A round rectangle that switches the effect on and off.
+fn add_footswitch(s: &mut AppState) {
+    let doc = &s.layout_designer.doc;
+    let [w, h] = canvas_size(doc);
+    let overlay = json!({
+        "id": crate::layout_rules::new_id("overlay"),
+        "position": point(snap(doc, w / 2.0 - 32.0).max(0.0), snap(doc, h - 72.0).max(0.0)),
+        "size": { "width": 64, "height": 64 },
+        "style": {
+            "visibilityMode": "always",
+            "toggleBypassOnClick": true,
+            "backgroundColor": "#ef4444",
+            "backgroundOpacity": 0.25,
+            "borderColor": "#ef4444",
+            "borderWidth": 1.5,
+            "borderRadius": 32,
+        },
+    });
+    add_element(s, "overlays", overlay);
+}
+
+fn add_background(s: &mut AppState, image: bool) {
+    let Some(layer) = free_background_layer(&s.layout_designer.doc) else {
+        s.client
+            .set_toast(tr_args("layouts.maximumBackgroundLayers", &[("max", &MAX_BACKGROUNDS)]));
+        return;
+    };
+    let background = if image {
+        json!({ "layerIndex": layer, "type": "image", "value": "", "opacity": 1, "size": "contain" })
+    } else {
+        json!({ "layerIndex": layer, "type": "color", "value": DEFAULT_COLOUR, "opacity": 1 })
+    };
+    add_element(s, "backgrounds", background);
+}
+
+fn placed(doc: &Value, key: &str) -> bool {
+    doc["controls"]
+        .as_array()
+        .is_some_and(|c| c.iter().any(|c| str_at(c, "/paramKey") == key))
+}
+
+fn add_parameter(s: &mut AppState, param: &LayoutParam) {
+    let doc = &s.layout_designer.doc;
+    let [w, h] = canvas_size(doc);
+    let control = new_control(
+        param,
+        snap(doc, w / 2.0 - 24.0).max(0.0),
+        snap(doc, h / 2.0 - 24.0).max(0.0),
+    );
+    add_element(s, "controls", control);
+}
+
+/// Places every parameter still missing, in rows from the top left, as one undo step.
+fn add_remaining(s: &mut AppState) {
+    let doc = &s.layout_designer.doc;
+    let missing: Vec<LayoutParam> = draft_params(s).into_iter().filter(|p| !placed(doc, &p.key)).collect();
+
+    if missing.is_empty() {
+        s.client.set_toast(tr("layouts.allControlsAreAlreadyIn").to_string());
+        return;
+    }
+
+    commit_fields(s);
+    edit(s, "", |doc| place_all(doc, &missing));
+}
+
+fn place_all(doc: &mut Value, missing: &[LayoutParam]) {
+    let [w, h] = canvas_size(doc);
+    let columns = ((w - 40.0) / CONTROL_STEP).floor().max(1.0) as usize;
+    let taken: Vec<(f64, f64)> = (0..list_len(doc, "controls"))
+        .map(|i| position(doc, crate::app_state::LayoutPick::Control(i)))
+        .collect();
+    // The first places no control is on; past the canvas's end, its last row.
+    let mut places = (0..).map(|i: usize| {
+        let (col, row) = ((i % columns) as f64, (i / columns) as f64);
+        (40.0 + col * CONTROL_STEP, 60.0 + row * CONTROL_STEP)
+    });
+    let added: Vec<Value> = missing
+        .iter()
+        .filter_map(|p| {
+            let (x, y) = places
+                .find(|(x, y)| *y > h || !taken.iter().any(|t| (t.0 - x).abs() < 56.0 && (t.1 - y).abs() < 56.0))?;
+            let y = y.min((h - 60.0).max(0.0));
+            Some(new_control(p, snap(doc, x), snap(doc, y)))
+        })
+        .collect();
+
+    if let Some(items) = list_mut(doc, "controls") {
+        items.extend(added);
+    }
+}
+
+pub(super) fn build_layout_add(s: &AppState, theme: &Theme) -> El {
+    let ld = &*s.layout_designer;
+    let own_controls = bool_at(&ld.doc, "/useDefaultControls") != Some(true);
+    let button = |key: &str, icon: &str, words: &str, press: fn(&mut AppState)| {
+        skinned_button(
+            key,
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            Some(icon),
+            Some(words),
+            None,
+            26.0,
+            10.0,
+            false,
+            press,
+        )
         .w_full()
-        .gap(4.0)
-        .flex_wrap()
-        .center_y()
-        .child(skinned_button(
-            "ld/add-lbl",
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            Some("ui-plus"),
-            Some(tr("common.textLabel")),
-            None,
-            20.0,
-            9.0,
-            false,
-            |s| {
-                push_ld_undo(s);
-                let n = s.layout_designer.text_labels.len();
-                s.layout_designer.text_labels.push(LayoutTextLabel {
-                    id: crate::layout_rules::new_id("label"),
-                    text: tr("common.title").to_string(),
-                    x: 24.0,
-                    y: 20.0 + (n as f32 * 22.0),
-                    font_size: 16.0,
-                    bold: true,
-                    color: "#ffffff".to_string(),
-                    align: "left".to_string(),
-                    font_family: String::new(),
-                });
-                s.layout_designer.selected_kind = "label".to_string();
-                s.layout_designer.selected_idx = Some(n);
-                s.layout_designer.label_text_edit = TextEdit::new(tr("common.title"));
-            },
+    };
+    let heading = |words: &str| {
+        text(words.to_uppercase())
+            .font(theme.ui_font(9.0, 700.0).tracking(0.6))
+            .color(theme.modal_text_muted())
+            .w_full()
+    };
+    let hint = |words: &str| {
+        text(words)
+            .font(theme.ui_font(9.0, 400.0))
+            .color(theme.modal_text_muted())
+            .w_full()
+            .wrap()
+    };
+    let mut out = col()
+        .w_full()
+        .gap(5.0)
+        .child(button("ld/add-lbl", "ui-text", tr("common.textLabel"), add_label).help(tr("layouts.addTextLabel")))
+        .child(
+            button("ld/add-ov", "ui-add-rectangle", tr("common.shape"), add_overlay)
+                .help(tr("layouts.addRectangleOverlay")),
+        )
+        .child(button(
+            "ld/add-byp",
+            "ui-power",
+            tr("app.bypassFootswitch"),
+            add_footswitch,
         ))
-        .child(skinned_button(
-            "ld/add-rect",
+        .child(
+            button("ld/add-bg-img", "ui-image", tr("common.image"), |s| {
+                add_background(s, true)
+            })
+            .help(tr("layouts.addBackgroundImage")),
+        )
+        .child(
+            button("ld/add-bg", "ui-add-background", tr("layouts.background"), |s| {
+                add_background(s, false)
+            })
+            .help(tr("layouts.addColorGradientBackground")),
+        );
+
+    if !own_controls {
+        return out.child(hint(tr("layouts.addControlDisabledDefaultControls")));
+    }
+
+    let missing: Vec<LayoutParam> = draft_params(s)
+        .into_iter()
+        .filter(|p| !placed(&ld.doc, &p.key))
+        .collect();
+    let slots: Vec<_> = ld.resource_slots.iter().filter(|r| !placed(&ld.doc, &r.key)).collect();
+    out = out.child(heading(tr("layouts.addParameterControl")));
+
+    if missing.is_empty() && slots.is_empty() {
+        return out.child(hint(tr("layouts.allControlsAreAlreadyIn")));
+    }
+
+    out = out.child(hint(tr("layouts.clickAParameterOrResource")));
+
+    if missing.len() > 1 {
+        let words = tr_args("layouts.allRemainingControls", &[("remaining", &missing.len())]);
+        out = out.child(button("ld/add-all", "ui-plus", &words, add_remaining));
+    }
+
+    out = out.children(missing.into_iter().map(|p| {
+        let name = p.name.clone();
+        skinned_button(
+            &format!("ld/add/{}", p.key),
             theme,
             &s.assets,
             ButtonLook::Edged,
             Some("ui-plus"),
-            Some(tr("app.rectOverlay")),
+            Some(&name),
             None,
-            20.0,
-            9.0,
+            24.0,
+            10.0,
             false,
-            |s| {
-                push_ld_undo(s);
-                let n = s.layout_designer.overlays.len();
-                s.layout_designer.overlays.push(LayoutOverlay {
-                    id: crate::layout_rules::new_id("overlay"),
-                    x: 24.0,
-                    y: 24.0,
-                    width: 140.0,
-                    height: 64.0,
-                    visibility_mode: "always".to_string(),
-                    toggle_bypass_on_click: false,
-                    background_color: "#222733".to_string(),
-                    background_opacity: 0.55,
-                    border_color: "#60a5fa".to_string(),
-                    border_width: 1.0,
-                    border_radius: 8.0,
-                    image_id: String::new(),
-                    image_fit: "contain".to_string(),
-                });
-                s.layout_designer.selected_kind = "overlay".to_string();
-                s.layout_designer.selected_idx = Some(n);
-            },
-        ))
-        .child(skinned_button(
-            "ld/add-bypass",
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            Some("ui-plus"),
-            Some(tr("app.bypassFootswitch")),
-            None,
-            20.0,
-            9.0,
-            false,
-            |s| {
-                push_ld_undo(s);
-                let n = s.layout_designer.overlays.len();
-                s.layout_designer.overlays.push(LayoutOverlay {
-                    id: crate::layout_rules::new_id("overlay"),
-                    x: (s.layout_designer.w * 0.5 - 32.0).max(8.0),
-                    y: (s.layout_designer.h - 72.0).max(8.0),
-                    width: 64.0,
-                    height: 64.0,
-                    visibility_mode: "always".to_string(),
-                    toggle_bypass_on_click: true,
-                    background_color: "#ef4444".to_string(),
-                    background_opacity: 0.25,
-                    border_color: "#ef4444".to_string(),
-                    border_width: 1.5,
-                    border_radius: 32.0,
-                    image_id: String::new(),
-                    image_fit: "contain".to_string(),
-                });
-                s.layout_designer.selected_kind = "overlay".to_string();
-                s.layout_designer.selected_idx = Some(n);
-            },
-        ));
+            move |s| add_parameter(s, &p),
+        )
+        .w_full()
+    }));
 
-    for (i, slot) in s.layout_designer.resource_slots.iter().enumerate() {
-        if s.layout_designer.controls.iter().any(|c| c.0 == slot.key) {
-            continue;
-        }
+    if !slots.is_empty() {
+        out = out.child(heading(tr("layouts.resourceSelectors")));
+    }
 
-        let key = slot.key.clone();
-        let title = if s.layout_designer.resource_slots.len() == 1 {
-            tr("app.resourcePicker").to_string()
-        } else {
-            slot.name.clone()
-        };
-        add_bar = add_bar.child(skinned_button(
+    out.children(slots.into_iter().enumerate().map(|(i, slot)| {
+        let slot = slot.clone();
+        let name = slot.name.clone();
+        skinned_button(
             &format!("ld/add-res/{i}"),
             theme,
             &s.assets,
             ButtonLook::Edged,
             Some("ui-plus"),
-            Some(&title),
+            Some(&name),
             None,
-            20.0,
-            9.0,
+            24.0,
+            10.0,
             false,
             move |s| {
-                push_ld_undo(s);
-                s.layout_designer
-                    .controls
-                    .push((key.clone(), 24.0, 16.0 + i as f32 * 48.0, "dropdown".to_string()));
+                let doc = &s.layout_designer.doc;
+                let [w, h] = canvas_size(doc);
+                let control = new_resource_control(
+                    &slot,
+                    snap(doc, w / 2.0 - 90.0).max(0.0),
+                    snap(doc, h / 2.0 - 18.0).max(0.0),
+                );
+                add_element(s, "controls", control);
             },
-        ));
-    }
+        )
+        .w_full()
+    }))
+}
 
-    if let Some(info) = s.client.find_effect_type(&s.layout_designer.effect_type) {
-        for p in &info.parameters {
-            if !s.layout_designer.controls.iter().any(|c| c.0 == p.key) {
-                let pk = p.key.clone();
-                let kind = if crate::model::is_switch_param(p) {
-                    "toggle"
-                } else {
-                    "knob"
-                };
-                add_bar = add_bar.child(skinned_button(
-                    &format!("ld/add/{pk}"),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    Some("ui-plus"),
-                    Some(&p.name),
-                    None,
-                    22.0,
-                    9.0,
-                    false,
-                    move |s| {
-                        push_ld_undo(s);
-                        let n = s.layout_designer.controls.len() as f32;
-                        let (w, h) = (s.layout_designer.w, s.layout_designer.h);
-                        s.layout_designer.controls.push((
-                            pk.clone(),
-                            (40.0 + (n % 5.0) * 96.0).min(w - 80.0),
-                            (48.0 + (n / 5.0).floor() * 96.0).min(h - 72.0),
-                            kind.to_string(),
-                        ));
-                    },
-                ));
-            }
-        }
-    }
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    // Image Library Picker drawer (when toggled open)
-    let img_picker = if s.layout_designer.img_picker_open {
-        let cats = ["all", "backgrounds", "knobs", "switches", "overlays", "general"];
-        let mut cat_bar = row().w_full().gap(4.0).center_y().flex_wrap().child(
-            text(tr("app.imageLibrary"))
-                .font(theme.ui_font(9.0, 700.0))
-                .color(theme.accent()),
-        );
-
-        for c in cats {
-            let active = s.layout_designer.img_cat == c;
-            cat_bar = cat_bar.child(skinned_button(
-                &format!("ld/ic/{c}"),
-                theme,
-                &s.assets,
-                if active { ButtonLook::Active } else { ButtonLook::Tool },
-                None,
-                Some(c),
-                None,
-                18.0,
-                8.5,
-                false,
-                move |s| {
-                    s.layout_designer.img_cat = c.to_string();
-                },
-            ));
-        }
-
-        cat_bar = cat_bar
-            .child(spacer())
-            .child(skinned_button(
-                "ld/ic-up",
-                theme,
-                &s.assets,
-                ButtonLook::Primary,
-                Some("ui-folder"),
-                Some(tr("app.uploadNew")),
-                None,
-                20.0,
-                9.0,
-                false,
-                |s| {
-                    let lid = s.layout_designer.id.clone();
-                    let tgt = s.layout_designer.img_target.clone();
-                    s.proto.browse_layout_image(&lid, &tgt);
-                },
-            ))
-            .child(skinned_button(
-                "ld/ic-clr",
-                theme,
-                &s.assets,
-                ButtonLook::Tool,
-                None,
-                Some(tr("app.clearBg")),
-                None,
-                20.0,
-                9.0,
-                s.layout_designer.bg_image_id.is_empty(),
-                |s| {
-                    push_ld_undo(s);
-                    s.layout_designer.bg_image_id.clear();
-                },
-            ));
-        let mut thumbs = row().w_full().gap(6.0).flex_wrap();
-
-        for img in s
-            .client
-            .ext
-            .layout_images
+    #[test]
+    fn missing_controls_go_where_there_is_none_and_stay_on_the_canvas() {
+        let mut doc = json!({
+            "dimensions": { "width": 200, "height": 150 },
+            "controls": [{ "paramKey": "gain", "position": { "x": 40, "y": 56 } }]
+        });
+        let missing: Vec<LayoutParam> = ["bass", "mid", "level"]
             .iter()
-            .filter(|im| {
-                s.layout_designer.img_cat == "all" || im.category.eq_ignore_ascii_case(&s.layout_designer.img_cat)
+            .map(|k| LayoutParam {
+                key: k.to_string(),
+                name: k.to_string(),
+                unit: String::new(),
             })
-            .take(24)
-        {
-            let iid = img.id.clone();
-            let iid_cat = img.id.clone();
-            let active = s.layout_designer.bg_image_id == img.id;
-            let px_opt = s
-                .proto
-                .resolve_layout_image(&img.id)
-                .and_then(|p| s.assets.image_abs_sized(&p, 72.0));
-            let next_cat = if img.category == "backgrounds" {
-                "general"
-            } else {
-                "backgrounds"
-            };
-            let mut tile = col()
-                .key(format!("ld/img/{}", img.id))
-                .w(88.0)
-                .padding(4.0)
-                .gap(3.0)
-                .radius(6.0)
-                .fill(if active { theme.accent_tint() } else { theme.input() })
-                .border(1.0, if active { theme.accent() } else { theme.modal_border() })
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
-                    push_ld_undo(s);
+            .collect();
+        place_all(&mut doc, &missing);
+        assert_eq!(list_len(&doc, "controls"), 4);
+        assert_eq!(doc["controls"][1]["position"], json!({ "x": 120, "y": 64 }));
 
-                    if s.layout_designer.img_target == "overlay" && s.layout_designer.selected_kind == "overlay" {
-                        if let Some(oi) = s.layout_designer.selected_idx
-                            && let Some(ov) = s.layout_designer.overlays.get_mut(oi)
-                        {
-                            ov.image_id = iid.clone();
-                        }
-                    } else {
-                        s.layout_designer.bg_image_id = iid.clone();
-                    }
-                });
-
-            if let Some(px) = px_opt {
-                tile = tile.child(
-                    el().w(80.0)
-                        .h(42.0)
-                        .radius(4.0)
-                        .clip_rounded(4.0)
-                        .pixels_fit(&px, SurfaceFit::Fill),
-                );
-            }
-
-            tile = tile.child(
-                text(if img.file_name.is_empty() {
-                    img.id.as_str()
-                } else {
-                    img.file_name.as_str()
-                })
-                .font(theme.ui_font(8.5, 500.0))
-                .color(theme.modal_text())
-                .truncate(),
-            );
-
-            if !img.credit.is_empty() || !img.license.is_empty() {
-                tile = tile.child(
-                    text(format!("{} {}", img.license, img.credit))
-                        .font(theme.ui_font(7.5, 400.0))
-                        .color(theme.modal_text_muted())
-                        .truncate(),
-                );
-            } else if !img.factory {
-                tile = tile.child(skinned_button(
-                    &format!("ld/imgcat/{}", img.id),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some(&img.category),
-                    None,
-                    16.0,
-                    7.5,
-                    false,
-                    move |s| {
-                        s.proto.set_layout_image_category(&iid_cat, next_cat);
-                    },
-                ));
-            }
-
-            thumbs = thumbs.child(tile);
+        for c in doc["controls"].as_array().unwrap() {
+            assert!(num_at(c, "/position/y").unwrap() < 150.0);
         }
-
-        col()
-            .w_full()
-            .h(150.0)
-            .padding(8.0)
-            .gap(6.0)
-            .radius(8.0)
-            .fill(theme.modal_bg_raised())
-            .border(1.0, theme.modal_border())
-            .child(cat_bar)
-            .child(
-                col()
-                    .w_full()
-                    .grow(1.0)
-                    .min_h(0.0)
-                    .scroll(ScrollSpec::default())
-                    .child(thumbs),
-            )
-    } else {
-        el()
-    };
-
-    (add_bar, img_picker)
+    }
 }

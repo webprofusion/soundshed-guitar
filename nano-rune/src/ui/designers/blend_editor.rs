@@ -1,660 +1,80 @@
+//! The blend editor: one screen with the name, mode and axis on top, the model table, what is wrong
+//! and the tools, then the Try knobs. What it does is in `blend_editor_run`.
+
+use super::blend_add_models::build_add_models;
+use super::blend_edit_state::{param_label, param_spec, short_number, shown_value, stored_value};
+use super::blend_editor_run::*;
+use super::blend_editor_table::build_table;
 use super::*;
+use crate::ui::widgets::{rotary_knob_editable, segmented};
 
 pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
-    if !s.blend_editor.open {
+    let Some(e) = s.blend_editor.edit.as_deref().filter(|_| s.blend_editor.open) else {
         return el();
-    }
-
-    let draft = &s.blend_editor.draft;
-    let is_sweep = draft.axis.eq_ignore_ascii_case("sweep");
-
-    let blend_editor_matrix::BlendEditorParts {
-        cols,
-        axis_row,
-        inline_warns,
-        voicing_groups,
-        can_split_voicing,
-        mapped_table,
-        try_strip,
-        filtered_nams,
-        nam_list,
-        pack_chips,
-    } = blend_editor_matrix::build_blend_editor_parts(s, theme, draft, is_sweep);
-    let existing_blend_id = s
-        .client
-        .ext
-        .blends
-        .iter()
-        .find(|b| b.id == draft.id && !b.factory)
-        .map(|b| (b.id.clone(), b.name.clone()));
-
+    };
+    let facts = row_facts(s, &e.data);
+    let library = |id: &str| facts.get(id).cloned();
+    let width = s.fit_w(920.0);
+    let title = if e.original.is_some() {
+        tr("common.editBlend")
+    } else {
+        tr("blends.newBlend")
+    };
     let card = col()
         .key("blend-ed/card")
-        .w(s.fit_w(780.0))
+        .w(width)
         .max_h(s.fit_h((s.viewport[1] - 40.0).max(440.0)))
         .scroll(ScrollSpec::default())
         .padding(18.0)
-        .gap(9.0)
+        .gap(10.0)
         .radius(12.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
         .shadow(14.0, 36.0, argb(0x99000000))
         .on_press(|_: &mut AppState| {})
-        .child(fit_row(s, "be/head", || {
+        .child(
             row()
+                .w_full()
                 .center_y()
                 .gap(8.0)
-                .child(
-                    text(tr("app.namBlendEditor"))
-                        .font(theme.title_font(15.0))
-                        .color(theme.modal_text()),
-                )
+                .child(text(title).font(theme.title_font(15.0)).color(theme.modal_text()))
                 .child(spacer())
-                .child(skinned_button(
-                    "be/try-tog",
-                    theme,
-                    &s.assets,
-                    if s.blend_editor.try_active {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    Some("ui-play"),
-                    Some(tr("app.tryBlend")),
-                    None,
-                    24.0,
-                    10.0,
-                    draft.model_mappings.is_empty(),
-                    |s| {
-                        s.blend_editor.try_active = !s.blend_editor.try_active;
-                    },
-                ))
-                .child(skinned_button(
-                    "be/export-namz",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    Some("ui-save"),
-                    Some(tr("app.exportNamz")),
-                    None,
-                    24.0,
-                    10.0,
-                    draft.model_mappings.is_empty(),
-                    |s| {
-                        export_blend_as_namz(s);
-                    },
-                ))
-                .child(skinned_button(
-                    "be/x",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(24.0),
-                    24.0,
-                    12.0,
-                    false,
-                    |s| {
-                        request_close_blend_editor(s);
-                    },
-                ))
-        }))
-        .child(fit_row(s, "be/bar", || {
-            row()
-                .gap(6.0)
-                .center_y()
                 .child(
-                    row()
-                        .grow(1.0)
-                        .min_w(180.0)
-                        .h(30.0)
-                        .px(8.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(theme.input())
-                        .border(1.0, theme.modal_border())
-                        .child(
-                            text_input(&s.blend_editor.name, theme.ui_font(12.0, 600.0))
-                                .single_line()
-                                .label(tr("common.blendName"))
-                                .color(theme.modal_text())
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.blend_editor.name),
-                        ),
-                )
-                .child(skinned_button(
-                    "be/axis-p",
-                    theme,
-                    &s.assets,
-                    if !is_sweep {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(tr("common.parameters")),
-                    None,
-                    26.0,
-                    10.0,
-                    false,
-                    |s| s.blend_editor.draft.axis = "params".to_string(),
-                ))
-                .child(skinned_button(
-                    "be/axis-s",
-                    theme,
-                    &s.assets,
-                    if is_sweep {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(tr("common.sweep")),
-                    None,
-                    26.0,
-                    10.0,
-                    false,
-                    |s| s.blend_editor.draft.axis = "sweep".to_string(),
-                ))
-                .child(skinned_button(
-                    "be/mode-i",
-                    theme,
-                    &s.assets,
-                    if draft.mode == "interpolate" {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(tr("common.interpolate")),
-                    None,
-                    26.0,
-                    10.0,
-                    false,
-                    |s| s.blend_editor.draft.mode = "interpolate".to_string(),
-                ))
-                .child(skinned_button(
-                    "be/mode-s",
-                    theme,
-                    &s.assets,
-                    if draft.mode == "snap" {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(tr("common.snap")),
-                    None,
-                    26.0,
-                    10.0,
-                    false,
-                    |s| s.blend_editor.draft.mode = "snap".to_string(),
-                ))
-                .child(skinned_button(
-                    "be/match-lvl",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    narrow_icon("ui-eq-bars"),
-                    Some(tr("common.matchLevels")),
-                    None,
-                    26.0,
-                    10.0,
-                    draft.model_mappings.len() < 2,
-                    |s| {
-                        let models: Vec<serde_json::Value> = s
-                            .blend_editor
-                            .draft
-                            .model_mappings
-                            .iter()
-                            .map(|m| json!({ "modelId": m.resource_id }))
-                            .collect();
-                        s.proto
-                            .blend_tool_action(json!({ "action": "matchLevels", "models": models }));
-                    },
-                ))
-                .child(skinned_button(
-                    "be/validate",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    Some("ui-check"),
-                    Some(tr("common.validate")),
-                    None,
-                    26.0,
-                    10.0,
-                    false,
-                    |s| {
-                        let mappings: Vec<serde_json::Value> = s
-                            .blend_editor
-                            .draft
-                            .model_mappings
-                            .iter()
-                            .map(|m| json!({ "modelId": m.resource_id, "modelName": m.name, "values": m.parameters }))
-                            .collect();
-                        s.proto
-                            .blend_tool_action(json!({ "action": "validate", "blend": { "mappings": mappings } }));
-                    },
-                ))
-                .child(skinned_button(
-                    "be/autofill",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    narrow_icon("ui-list"),
-                    Some(tr("app.autoFill")),
-                    None,
-                    26.0,
-                    10.0,
-                    false,
-                    |s| {
-                        let n = s.blend_editor.draft.model_mappings.len().max(1);
-
-                        for (i, m) in s.blend_editor.draft.model_mappings.iter_mut().enumerate() {
-                            let parsed = auto_parse_param_tokens(&m.name);
-
-                            if !parsed.is_empty() {
-                                for (k, v) in parsed {
-                                    if k == "gain" {
-                                        m.parameter_value = v;
-                                    }
-
-                                    if !s.blend_editor.columns.contains(&k) {
-                                        s.blend_editor.columns.push(k.clone());
-                                    }
-
-                                    m.parameters.insert(k, v);
-                                }
-                            } else {
-                                let v = if n > 1 { i as f64 / (n - 1) as f64 } else { 0.5 };
-                                m.parameter_value = v;
-                                m.parameters.insert("gain".to_string(), v);
-                            }
-                        }
-                    },
-                ))
-        }))
-        .child(axis_row)
-        .child(try_strip)
-        .child(if !inline_warns.is_empty() || can_split_voicing {
-            let mut wrow = row()
-                .w_full()
-                .px(8.0)
-                .py(5.0)
-                .gap(8.0)
-                .center_y()
-                .radius(6.0)
-                .fill(set_alpha(theme.warning(), 0.14))
-                .border(1.0, set_alpha(theme.warning(), 0.45));
-            let msg = if !inline_warns.is_empty() {
-                inline_warns.join(" · ")
-            } else {
-                tr_args(
-                    "app.detectedVoicingGroupsYouCan",
-                    &[
-                        ("count", &voicing_groups.len()),
-                        ("vec", &(voicing_groups.keys().cloned().collect::<Vec<_>>().join(", "))),
-                    ],
-                )
-            };
-            wrow = wrow.child(
-                text(msg)
-                    .font(theme.ui_font(10.0, 600.0))
-                    .color(theme.warning())
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .wrap(),
-            );
-
-            if can_split_voicing {
-                let groups_c = voicing_groups.clone();
-                let base_name = s.blend_editor.name.text.trim().to_string();
-                let mode_c = draft.mode.clone();
-                let axis_c = draft.axis.clone();
-                wrow = wrow.child(skinned_button(
-                    "be/split-voice",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("blends.splitByVoicing")),
-                    None,
-                    22.0,
-                    9.5,
-                    false,
-                    move |s| {
-                        let ts = std::time::SystemTime::now()
-                            .duration_since(std::time::UNIX_EPOCH)
-                            .map(|d| d.as_secs())
-                            .unwrap_or(1);
-                        let mut created = 0usize;
-
-                        for (voicing, list) in &groups_c {
-                            if list.len() < 2 {
-                                continue;
-                            }
-
-                            let b = BlendDefinition {
-                                id: format!("blend-{ts}-{voicing}"),
-                                name: format!(
-                                    "{} ({})",
-                                    if base_name.is_empty() {
-                                        tr("common.blend")
-                                    } else {
-                                        base_name.as_str()
-                                    },
-                                    voicing
-                                ),
-                                mode: mode_c.clone(),
-                                axis: axis_c.clone(),
-                                model_mappings: list.clone(),
-                                factory: false,
-                                ..Default::default()
-                            };
-                            s.proto.save_blend_definition(&b);
-                            created += 1;
-                        }
-
-                        s.client
-                            .set_toast(tr_args("app.splitIntoVoicingBlendS", &[("created", &created)]));
-                    },
-                ));
-            }
-
-            wrow
-        } else {
-            el()
-        })
-        .child(if let Some(bt) = &s.client.ext.blend_tool_result {
-            let act = bt.get("action").and_then(|v| v.as_str()).unwrap_or("");
-
-            if act == "matchLevels" {
-                let matched = bt.get("matchedCount").and_then(|v| v.as_i64()).unwrap_or(0);
-                let trims = bt.get("trims").cloned().unwrap_or(serde_json::Value::Null);
-                row()
-                    .w_full()
-                    .px(8.0)
-                    .py(5.0)
-                    .gap(8.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(theme.accent_tint())
-                    .child(
-                        text(tr_args("app.matchedLoudnessOnModelS", &[("matched", &matched)]))
-                            .font(theme.ui_font(10.5, 600.0))
-                            .color(theme.accent())
-                            .grow(1.0),
-                    )
-                    .child(skinned_button(
-                        "be/apply-trims",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Primary,
-                        None,
-                        Some(tr("app.applyTrims")),
-                        None,
-                        22.0,
-                        9.5,
-                        matched == 0,
-                        move |s| {
-                            if let Some(obj) = trims.as_object() {
-                                for m in &mut s.blend_editor.draft.model_mappings {
-                                    if let Some(t) = obj.get(&m.resource_id).and_then(|v| v.as_f64()) {
-                                        m.level_trim_db = t;
-                                    }
-                                }
-                            }
-
-                            s.client.ext.blend_tool_result = None;
-                        },
-                    ))
-            } else if act == "validate" {
-                let errs: Vec<&str> = bt
-                    .get("errors")
-                    .and_then(|v| v.as_array())
-                    .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
-                    .unwrap_or_default();
-                let warns: Vec<&str> = bt
-                    .get("warnings")
-                    .and_then(|v| v.as_array())
-                    .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
-                    .unwrap_or_default();
-                let msg = if !errs.is_empty() {
-                    tr_args("app.errors", &[("errs", &errs.join(" · "))])
-                } else if !warns.is_empty() {
-                    tr_args("app.warnings", &[("warns", &warns.join(" · "))])
-                } else {
-                    tr("app.blendLooksGoodNoIssues").to_string()
-                };
-                let col_t = if !errs.is_empty() {
-                    theme.error()
-                } else if !warns.is_empty() {
-                    theme.warning()
-                } else {
-                    theme.success()
-                };
-                el().w_full()
-                    .px(8.0)
-                    .py(5.0)
-                    .radius(6.0)
-                    .fill(set_alpha(col_t, 0.14))
-                    .border(1.0, set_alpha(col_t, 0.45))
-                    .child(text(msg).font(theme.ui_font(10.5, 600.0)).color(col_t).wrap())
-            } else {
-                el()
-            }
-        } else {
-            el()
-        })
-        .child(
-            text(tr_args("app.mappedModels", &[("count", &draft.model_mappings.len())]))
-                .font(theme.ui_font(9.5, 700.0).tracking(0.8))
-                .color(theme.modal_text_muted()),
-        )
-        .child(
-            col()
-                .w_full()
-                .max_h(190.0)
-                .scroll(ScrollSpec::default())
-                .child(mapped_table),
-        )
-        .child(el().w_full().h(1.0).fill(theme.modal_border()))
-        .child(fit_row(s, "be/find", || {
-            row()
-                .gap(6.0)
-                .center_y()
-                .child(
-                    row()
-                        .w(0.0)
-                        .grow(1.0)
-                        .min_w(160.0)
-                        .h(28.0)
-                        .px(8.0)
-                        .gap(6.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(theme.input())
-                        .border(1.0, theme.modal_border())
-                        .child(icon_el(&s.assets, "ui-search", 12.0, theme.modal_text_muted()))
-                        .child(
-                            text_input(&s.blend_editor.search, theme.ui_font(11.5, 400.0))
-                                .single_line()
-                                .label(tr("app.searchNamModelsToAdd"))
-                                .placeholder(tr("app.searchNamLibraryToAdd"), theme.modal_text_muted())
-                                .color(theme.modal_text())
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .on_edit(|s: &mut AppState| &mut s.blend_editor.search),
-                        ),
-                )
-                .child({
-                    let to_add = filtered_nams.clone();
-                    let ax_all = cols.first().cloned().unwrap_or_else(|| "gain".to_string());
                     skinned_button(
-                        "be/add-all",
+                        "be/x",
                         theme,
                         &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-plus"),
-                        Some(&tr_args("app.selectAll", &[("count", &to_add.len())])),
+                        ButtonLook::Tool,
+                        Some("ui-close"),
                         None,
-                        26.0,
-                        9.5,
-                        to_add.is_empty(),
-                        move |s| {
-                            let base_n = s.blend_editor.draft.model_mappings.len();
-
-                            for (i, (rid, rname)) in to_add.iter().enumerate() {
-                                if s.blend_editor
-                                    .draft
-                                    .model_mappings
-                                    .iter()
-                                    .any(|m| &m.resource_id == rid)
-                                {
-                                    continue;
-                                }
-
-                                let parsed = auto_parse_param_tokens(rname);
-                                let mut params = std::collections::BTreeMap::new();
-                                let mut pval = ((base_n + i) as f64 * 0.2).clamp(0.0, 1.0);
-
-                                for (k, v) in parsed {
-                                    if k == "gain" {
-                                        pval = v;
-                                    }
-
-                                    if !s.blend_editor.columns.contains(&k) {
-                                        s.blend_editor.columns.push(k.clone());
-                                    }
-
-                                    params.insert(k, v);
-                                }
-
-                                if params.is_empty() {
-                                    params.insert(ax_all.clone(), pval);
-                                }
-
-                                s.blend_editor.draft.model_mappings.push(BlendModelMapping {
-                                    resource_id: rid.clone(),
-                                    name: rname.clone(),
-                                    parameter_id: ax_all.clone(),
-                                    parameter_value: pval,
-                                    parameters: params,
-                                    level_trim_db: 0.0,
-                                });
-                            }
-                        },
-                    )
-                })
-                .child(if s.client.ext.feature_enabled("tone3000") {
-                    skinned_button(
-                        "be/t3k",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-search"),
-                        Some("Tone3000…"),
-                        None,
-                        26.0,
-                        9.5,
+                        Some(24.0),
+                        24.0,
+                        12.0,
                         false,
-                        |s| {
-                            s.blend_editor.open = false;
-                            s.page = Page::Tones;
-                            s.tones_tab = crate::app_state::TonesTab::Tone3000;
-                        },
+                        request_close_blend_editor,
                     )
-                } else {
-                    el()
-                })
-        }))
-        .child(pack_chips)
-        .child(
-            col()
-                .w_full()
-                .grow(1.0)
-                .min_h(90.0)
-                .scroll(ScrollSpec::default())
-                .child(nam_list),
+                    .help(tr("common.close")),
+                ),
         )
+        .child(head(s, theme, e))
+        .child(build_table(s, theme, e, &facts, width - 36.0))
+        .children(warnings(s, theme, e, &library))
+        .child(tools(s, theme, e))
+        .child(try_strip(s, theme, e, &facts))
         .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .child(if let Some((del_id, del_name)) = existing_blend_id {
-                    skinned_button(
-                        "be/del",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Danger,
-                        Some("ui-trash"),
-                        Some(tr("common.deleteBlend")),
-                        None,
-                        28.0,
-                        10.5,
-                        false,
-                        move |s| {
-                            s.blend_editor.open = false;
-                            s.ask_confirm(
-                                tr("app.deleteNamBlend"),
-                                tr_args("app.deleteFromYourNamBlends", &[("delName", &del_name)]),
-                                tr("common.delete"),
-                                crate::app_state::ConfirmAction::DeleteBlend(del_id.clone()),
-                            );
-                        },
-                    )
-                } else {
-                    el()
-                })
-                .child(spacer())
-                .child(skinned_button(
-                    "be/cancel",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("common.cancel")),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    |s| {
-                        request_close_blend_editor(s);
-                    },
-                ))
-                .child(skinned_button(
-                    "be/save",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Primary,
-                    Some("ui-save"),
-                    Some(tr("app.saveBlend")),
-                    None,
-                    28.0,
-                    11.0,
-                    s.blend_editor.name.text.trim().is_empty() || draft.model_mappings.is_empty(),
-                    |s| {
-                        let mut b = s.blend_editor.draft.clone();
-                        b.name = s.blend_editor.name.text.trim().to_string();
-
-                        if b.id.is_empty() {
-                            b.id = format!(
-                                "blend-{}",
-                                std::time::SystemTime::now()
-                                    .duration_since(std::time::UNIX_EPOCH)
-                                    .map(|d| d.as_secs())
-                                    .unwrap_or(1)
-                            );
-                        }
-
-                        s.proto.save_blend_definition(&b);
-                        s.blend_editor.open = false;
-                        s.client.set_toast(tr_args("app.savedNamBlend", &[("name", &b.name)]));
-                    },
-                )),
-        );
+            text(tr(if e.live {
+                "blends.changesPlayOnTheNode"
+            } else if e.node_id.is_empty() {
+                "blends.theTryKnobsShowWhich"
+            } else {
+                "blends.saveToHearChangesOn"
+            }))
+            .font(theme.ui_font(11.0, 400.0))
+            .color(theme.modal_text_muted())
+            .w_full()
+            .wrap(),
+        )
+        .child(footer(s, theme, e));
 
     el().key("blend-ed/backdrop")
         .absolute(0.0, 0.0)
@@ -662,8 +82,302 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .center()
         .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| request_close_blend_editor(s))
+        .on_press(request_close_blend_editor)
         .child(card)
+        .children(build_add_models(s, theme, e))
 }
 
-// ── 2. Composite Effect Editor Modal ───────────────────────────────────────────
+fn head(s: &AppState, theme: &Theme, e: &BlendEdit) -> El {
+    let (snap, sweep) = (e.data.snap, e.data.sweep);
+    let name = row()
+        .grow(1.0)
+        .min_w(200.0)
+        .h(30.0)
+        .px(10.0)
+        .center_y()
+        .radius(6.0)
+        .fill(theme.input())
+        .border(1.0, theme.modal_border())
+        .child(
+            text_input(&s.blend_editor.name, theme.ui_font(13.0, 600.0))
+                .key("be/name")
+                .single_line()
+                .label(tr("common.blendName"))
+                .placeholder(tr("common.blendName"), theme.modal_text_muted())
+                .color(theme.modal_text())
+                .grow(1.0)
+                .min_w(0.0)
+                .on_edit(|s: &mut AppState| &mut s.blend_editor.name),
+        );
+    let mode = segmented(
+        "be/mode",
+        theme,
+        &[tr("common.interpolate").to_string(), tr("common.snap").to_string()],
+        Some(usize::from(snap)),
+        28.0,
+        |s, i| {
+            change_blend(s, |b, _| b.snap = i == 1);
+        },
+    )
+    .help(tr(if snap {
+        "blends.playTheNearestModel"
+    } else {
+        "blends.crossfadeBetweenTheTwoNearest"
+    }));
+    let axis = segmented(
+        "be/axis",
+        theme,
+        &[tr("common.parameters").to_string(), tr("common.sweep").to_string()],
+        Some(usize::from(sweep)),
+        28.0,
+        |s, i| {
+            change_blend(s, |b, library| b.set_sweep(i == 1, library));
+        },
+    )
+    .help(tr(if sweep {
+        "blends.placeTheModelsInList"
+    } else {
+        "blends.placeEachModelAtThe"
+    }));
+    row()
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .flex_wrap()
+        .child(name)
+        .child(mode)
+        .child(axis)
+}
+
+fn warnings(s: &AppState, theme: &Theme, e: &BlendEdit, library: blend_edit_state::Library) -> Vec<El> {
+    let warn = theme.warning();
+    e.data
+        .warnings(library)
+        .into_iter()
+        .map(|(words, splits)| {
+            row()
+                .w_full()
+                .px(10.0)
+                .py(5.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(set_alpha(warn, 0.10))
+                .border(1.0, set_alpha(warn, 0.45))
+                .child(
+                    text(words)
+                        .font(theme.ui_font(11.5, 400.0))
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .wrap(),
+                )
+                .children(splits.then(|| {
+                    skinned_button(
+                        "be/split",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        None,
+                        Some(tr("blends.splitByVoicing2")),
+                        None,
+                        24.0,
+                        10.5,
+                        false,
+                        ask_split,
+                    )
+                }))
+        })
+        .collect()
+}
+
+fn tools(s: &AppState, theme: &Theme, e: &BlendEdit) -> El {
+    let tool = |key: &str, icon: Option<&str>, words: &str, off: bool, press: fn(&mut AppState)| {
+        skinned_button(
+            key,
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            icon,
+            Some(words),
+            None,
+            28.0,
+            11.0,
+            off,
+            press,
+        )
+    };
+    let matching = if e.matching() {
+        tr("common.matching")
+    } else {
+        tr("common.matchLevels")
+    };
+    row()
+        .w_full()
+        .gap(8.0)
+        .flex_wrap()
+        .child(tool("be/add", None, tr("blends.addModels2"), false, |s| {
+            if let Some(e) = s.blend_editor.edit.as_mut() {
+                e.pick = Some(BlendModelPick::default());
+            }
+        }))
+        .child(
+            tool(
+                "be/fill",
+                None,
+                tr("blends.fillFromNames"),
+                e.data.sweep || e.data.rows.is_empty(),
+                |s| {
+                    change_blend(s, |b, library| {
+                        b.fill_from_names(library);
+                        b.sort();
+                    });
+                },
+            )
+            .help(tr("blends.fillEmptyValuesFromThe")),
+        )
+        .child(
+            tool(
+                "be/match",
+                None,
+                matching,
+                e.data.rows.len() < 2 || e.matching(),
+                match_levels,
+            )
+            .help(tr("blends.setEachModelsLevelTrim")),
+        )
+        .child(tool(
+            "be/export-namz",
+            Some("ui-save"),
+            tr("app.exportNamz"),
+            e.data.rows.is_empty(),
+            export_blend_as_namz,
+        ))
+}
+
+fn try_strip(
+    s: &AppState,
+    theme: &Theme,
+    e: &BlendEdit,
+    facts: &std::collections::HashMap<String, blend_edit_state::ModelFacts>,
+) -> El {
+    let knobs = try_params(&e.data).into_iter().map(|p| {
+        let sweep = p == SWEEP_PARAM;
+        let (min, max) = param_spec(&p)
+            .filter(|_| !sweep)
+            .map_or((0.0, 1.0), |sp| (sp.min, sp.max));
+        let value = try_value(s, e, &p);
+        let middle = if sweep { 0.0 } else { e.data.median(&p) };
+        let shown = if sweep { value } else { shown_value(&p, value) };
+        let (label, turned, typed) = (
+            if sweep { tr("common.blend") } else { param_label(&p) },
+            p.clone(),
+            p.clone(),
+        );
+        rotary_knob_editable(
+            s,
+            &format!("be/try/{p}"),
+            theme,
+            40.0,
+            value as f32,
+            middle as f32,
+            label,
+            &format!("{shown:.1}"),
+            format!("{shown:.2}"),
+            None,
+            move |s: &mut AppState, norm: f32| {
+                // In steps of the shown scale, as the numbers in the table are.
+                let at = min + f64::from(norm) * (max - min);
+                let step = (max - min) / 100.0;
+                let at = (at / step).round() * step;
+                set_try(s, &turned, if sweep { at } else { stored_value(&turned, at) });
+            },
+            move |s: &mut AppState, v: f64| {
+                let v = v.clamp(min, max);
+                set_try(s, &typed, if sweep { v } else { stored_value(&typed, v) });
+            },
+        )
+    });
+    let name = |id: &str| {
+        facts
+            .get(id)
+            .map(|m| m.name.clone())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| id.to_string())
+    };
+    let line = playing_line(s, e, name);
+    row()
+        .w_full()
+        .px(12.0)
+        .py(8.0)
+        .gap(14.0)
+        .center_y()
+        .flex_wrap()
+        .radius(6.0)
+        .fill(theme.modal_bg_raised())
+        .border(1.0, theme.modal_border())
+        .child(
+            text(tr_upper("blends.try"))
+                .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                .color(theme.modal_text_secondary()),
+        )
+        .child(row().gap(12.0).children(knobs))
+        .child(
+            text(line.as_str())
+                .font(theme.ui_font(11.5, 400.0))
+                .color(theme.modal_text_muted())
+                .grow(1.0)
+                .min_w(200.0)
+                .help(line.as_str()),
+        )
+}
+
+fn footer(s: &AppState, theme: &Theme, e: &BlendEdit) -> El {
+    let button = |key: &str, look: ButtonLook, icon: Option<&str>, words: &str, press: fn(&mut AppState)| {
+        skinned_button(
+            key,
+            theme,
+            &s.assets,
+            look,
+            icon,
+            Some(words),
+            None,
+            30.0,
+            11.0,
+            false,
+            press,
+        )
+    };
+    row()
+        .w_full()
+        .gap(8.0)
+        .children((e.original.is_some() && !e.factory).then(|| {
+            button(
+                "be/del",
+                ButtonLook::Danger,
+                Some("ui-trash"),
+                tr("common.delete"),
+                delete,
+            )
+        }))
+        .child(spacer())
+        .child(button(
+            "be/cancel",
+            ButtonLook::Edged,
+            None,
+            tr("common.cancel"),
+            request_close_blend_editor,
+        ))
+        .child(button(
+            "be/save",
+            ButtonLook::Primary,
+            Some("ui-save"),
+            tr("common.save"),
+            save,
+        ))
+}
+
+/// A trim as its field shows it: nothing for none.
+pub(super) fn shown_trim(db: f64) -> String {
+    if db == 0.0 { String::new() } else { short_number(db) }
+}
