@@ -1,8 +1,11 @@
+mod audio_device;
 mod audio_midi;
 mod collections;
 mod collections_layouts;
+mod dsp_node_table;
 mod dsp_perf;
 mod dsp_perf_diagnostics;
+mod dsp_perf_settings;
 mod dsp_perf_signal;
 mod general;
 mod help;
@@ -20,7 +23,7 @@ use crate::app_state::{AppState, DropdownItem};
 use crate::i18n::{tr, tr_args, tr_text, tr_upper};
 use crate::model::{DensityMode, Page};
 use crate::theme::{Theme, set_alpha};
-use crate::ui::fit_row::{fit_row, icon_or_narrow, narrow_icon};
+use crate::ui::fit_row::{fit_row, narrow_icon};
 use crate::ui::side_menu::tab_strip;
 use crate::ui::widgets::{ButtonLook, dropdown, h_slider, pill_tab, skinned_button, toggle_switch};
 use crate::ui_shared;
@@ -69,6 +72,8 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                 }
 
                 if t == SettingsTab::Collections {
+                    // What is in use shows on the rows; only Check Usage says it in a toast too.
+                    s.client.ext.collection_usage_quiet = true;
                     s.proto.get_collection_usage();
                 }
             });
@@ -211,7 +216,7 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                 .grow(1.0)
                 .min_h(0.0)
                 .gap(14.0)
-                .children((!above).then(|| col().h_full().pt(26.0).child(col().w(220.0).gap(4.0).children(tabs))))
+                .children((!above).then(|| col().h_full().child(col().w(220.0).gap(4.0).children(tabs))))
                 .child(
                     col()
                         .key(format!("set/scroll/{}", eff_tab.as_usize()))
@@ -219,7 +224,6 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                         .min_w(0.0)
                         .h_full()
                         .min_h(0.0)
-                        .pt(if above { 0.0 } else { 20.0 })
                         .scroll(ScrollSpec::default())
                         .child(body),
                 ),
@@ -237,35 +241,62 @@ fn section_card(title: &str, theme: &Theme, inner: El) -> El {
         .border(1.0, theme.border())
         .child(
             text(title)
-                .font(theme.ui_font(10.5, 700.0).tracking(0.8))
-                .color(theme.text_muted()),
+                .font(theme.ui_font(12.5, 700.0).tracking(0.6))
+                .color(theme.text()),
         )
         .child(inner)
+}
+
+/// A heading over the cards of one subject (`.equipment-tab-panel > h2`).
+fn tab_heading(title: &str, theme: &Theme) -> El {
+    text(title).font(theme.title_font(16.0)).color(theme.text())
+}
+
+/// How wide the names of the settings are.
+const LABEL_W: f32 = 130.0;
+
+fn setting_label(label: &str, theme: &Theme) -> El {
+    text(label.to_uppercase())
+        .font(theme.ui_font(10.5, 600.0).tracking(0.5))
+        .color(theme.text_secondary())
+        .wrap()
+}
+
+/// A setting's name in a column of its own with its control beside it (`.settings-row`).
+fn setting_row(label: &str, theme: &Theme, control: El) -> El {
+    row()
+        .w_full()
+        .center_y()
+        .gap(10.0)
+        .child(setting_label(label, theme).w(LABEL_W).min_w(LABEL_W))
+        .child(row().w(0.0).grow(1.0).min_w(0.0).center_y().child(control))
+}
+
+/// What a setting does, under its row; none for no text.
+fn setting_hint(hint: &str, theme: &Theme) -> Option<El> {
+    (!hint.is_empty()).then(|| {
+        text(hint)
+            .font(theme.ui_font(10.5, 400.0))
+            .color(theme.text_muted())
+            .w_full()
+            .wrap()
+            .pb(6.0)
+    })
 }
 
 fn setting_toggle_row<F>(key: &str, label: &str, hint: &str, checked: bool, theme: &Theme, on_toggle: F) -> El
 where
     F: Fn(&mut AppState) + 'static,
 {
-    row()
+    col()
         .w_full()
-        .center_y()
-        .gap(12.0)
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(text(label).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
-                .child(
-                    text(hint)
-                        .font(theme.ui_font(10.0, 400.0))
-                        .color(theme.text_muted())
-                        .wrap()
-                        .w_full(),
-                ),
-        )
-        .child(toggle_switch(key, theme, checked, true, on_toggle))
+        .gap(6.0)
+        .child(setting_row(
+            label,
+            theme,
+            toggle_switch(key, theme, checked, true, on_toggle),
+        ))
+        .children(setting_hint(hint, theme))
 }
 
 // ── Tab 0: General ─────────────────────────────────────────────────────────────

@@ -144,6 +144,8 @@ pub struct LooperState {
     /// The length of the loop there is, 0 for a free one; `bars` is the setting for the next.
     pub loop_bars: i32,
     pub bar_index: i32,
+    /// How far into the metronome's bar the loop starts, in bars (0..1).
+    pub click_bar: f64,
     /// How far a riff on its way in as a layer has been rendered, 0..1 (the first, when several are).
     pub adding_riff_progress: Option<f64>,
     pub count_in_beats_left: i32,
@@ -190,6 +192,7 @@ impl Default for LooperState {
             bars: 4,
             loop_bars: 0,
             bar_index: 0,
+            click_bar: 0.0,
             adding_riff_progress: None,
             count_in_beats_left: 0,
             start_mode: "press".to_string(),
@@ -240,7 +243,7 @@ impl PracticeLoopSettings {
             gain: p.gain,
             balance: p.balance,
             speed: p.speed,
-            pitch_semitones: p.pitch_st as f64,
+            pitch_semitones: p.pitch_st,
         }
     }
 
@@ -320,6 +323,8 @@ impl Default for SmartMetronomeState {
 #[derive(Clone, Debug)]
 pub struct PracticeToolState {
     pub file_path: String,
+    /// Counts the tracks opened, so the same file opened again is told apart.
+    pub file_generation: u64,
     pub title: String,
     pub duration_sec: f64,
     pub position_sec: f64,
@@ -327,7 +332,8 @@ pub struct PracticeToolState {
     pub waveform_peaks: Vec<f32>,
     pub waveform_peaks_r: Vec<f32>,
     pub speed: f64,
-    pub pitch_st: i32,
+    /// Semitones, in tenths.
+    pub pitch_st: f64,
     pub gain: f64,
     pub balance: f64,
     pub eq_enabled: bool,
@@ -336,9 +342,7 @@ pub struct PracticeToolState {
     pub eq_qs: [f64; 4],
     pub eq_low_shape: i32,  // 0 = Shelf, 1 = Bell
     pub eq_high_shape: i32, // 0 = Shelf, 1 = Bell
-    pub looping: bool,
-    pub loop_start_sec: f64,
-    pub loop_end_sec: f64,
+    /// The loop that plays; the others are only listed.
     pub active_loop_idx: Option<usize>,
     pub saved_loops: Vec<PracticeLoopItem>,
     pub stems_available: bool,
@@ -349,7 +353,6 @@ pub struct PracticeToolState {
     pub stems_stage: String,
     pub stems_error: String,
     pub stems: Vec<PracticeStem>,
-    pub jump_back_sec: f64,
     pub smart_metro: SmartMetronomeState,
     pub tab_id: String,
     pub tab_file_name: String,
@@ -359,10 +362,18 @@ pub struct PracticeToolState {
     pub tab_generation: u64,
     pub tab_tracks: Vec<String>,
     pub tab_track_idx: usize,
+    /// The track a project's tablature was saved with, until the score it asked for arrives.
+    pub tab_wanted_track: Option<usize>,
     pub tab_webview_unavailable: bool,
     pub pending_tab_seek_sec: Option<f64>,
     pub tab_error: String,
     pub links: Vec<(String, String)>, // (title, url)
+}
+
+impl PracticeToolState {
+    pub fn active_loop(&self) -> Option<&PracticeLoopItem> {
+        self.saved_loops.get(self.active_loop_idx?)
+    }
 }
 
 impl Default for PracticeToolState {
@@ -379,6 +390,7 @@ impl Default for PracticeToolState {
             .collect();
         Self {
             file_path: String::new(),
+            file_generation: 0,
             title: String::new(),
             duration_sec: 0.0,
             position_sec: 0.0,
@@ -386,7 +398,7 @@ impl Default for PracticeToolState {
             waveform_peaks: Vec::new(),
             waveform_peaks_r: Vec::new(),
             speed: 1.0,
-            pitch_st: 0,
+            pitch_st: 0.0,
             gain: 1.0,
             balance: 0.0,
             eq_enabled: false,
@@ -395,9 +407,6 @@ impl Default for PracticeToolState {
             eq_qs: [0.707, 1.0, 1.0, 0.707],
             eq_low_shape: 0,
             eq_high_shape: 0,
-            looping: false,
-            loop_start_sec: 0.0,
-            loop_end_sec: 0.0,
             active_loop_idx: None,
             saved_loops: Vec::new(),
             stems_available: true,
@@ -408,7 +417,6 @@ impl Default for PracticeToolState {
             stems_stage: String::new(),
             stems_error: String::new(),
             stems: default_stems,
-            jump_back_sec: 0.0,
             smart_metro: SmartMetronomeState::default(),
             tab_id: String::new(),
             tab_file_name: String::new(),
@@ -418,6 +426,7 @@ impl Default for PracticeToolState {
             tab_generation: 0,
             tab_tracks: Vec::new(),
             tab_track_idx: 0,
+            tab_wanted_track: None,
             tab_webview_unavailable: false,
             pending_tab_seek_sec: None,
             tab_error: String::new(),

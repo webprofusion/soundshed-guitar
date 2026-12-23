@@ -3,14 +3,18 @@ mod looper_layers;
 mod looper_options;
 mod metronome;
 mod midi;
+mod midi_learn_menu;
 mod midi_mappings;
 mod midi_mappings_footer;
+mod midi_slots;
+mod number_field;
 mod tuner;
 mod tuner_intonation;
 
 pub use looper::build_looper_strip;
 pub use metronome::{build_metronome_modal_overlay, default_beat_pattern_for};
-pub use midi::{build_midi_learn_menu_overlay, build_midi_modal_overlay};
+pub use midi::build_midi_modal_overlay;
+pub use midi_learn_menu::build_midi_learn_menu_overlay;
 pub use tuner::build_tuner_modal_overlay;
 
 use crate::app_state::{AppState, ConfirmAction, DropdownItem};

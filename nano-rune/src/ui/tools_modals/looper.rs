@@ -64,6 +64,27 @@ pub(super) fn looper_time_text(l: &LooperState) -> String {
     }
 }
 
+/// Where the metronome's bar lines fall along the loop, 0..1: a loop that starts on a later beat
+/// has them that far in.
+fn looper_bar_lines(bars: i32, click_bar: f64) -> impl Iterator<Item = f32> {
+    let offset = if click_bar > 0.0 && click_bar < 1.0 {
+        click_bar
+    } else {
+        0.0
+    };
+    (1..=bars)
+        .map(move |bar| ((f64::from(bar) - offset) / f64::from(bars)) as f32)
+        .filter(|at| *at > 0.0 && *at < 1.0)
+}
+
+/// Saves the loop under the title typed, when there is one to save.
+fn save_loop(s: &mut AppState) {
+    if s.client.ext.looper.layer_count > 0 {
+        s.proto
+            .send("saveLooperProject", json!({ "title": s.looper_title_edit.text.trim() }));
+    }
+}
+
 pub(super) fn looper_layer_swatch(order: usize) -> Color {
     let hue = ((order * 67) % 360) as f32;
     let s = 0.65_f32;
@@ -123,17 +144,8 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
         set_alpha(theme.text(), 0.14),
     );
 
-    // Bar grid lines when loop has bars
-    let grid_bars = if l.loop_bars > 1 {
-        l.loop_bars
-    } else if l.length_mode == "bars" && l.bars > 1 {
-        l.bars
-    } else {
-        0
-    };
-
-    for b in 1..grid_bars {
-        let bx = (b as f32 / grid_bars as f32) * wave_w;
+    for at in looper_bar_lines(l.loop_bars, l.click_bar) {
+        let bx = at * wave_w;
         sh = sh.line(
             [bx, 0.0],
             [bx, wave_h],
@@ -369,6 +381,14 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                                             .font(theme.ui_font(8.5, 500.0))
                                             .color(theme.text_muted()),
                                     )
+                                    .children((l.loop_bars > 0 && l.bar_index > 0).then(|| {
+                                        text(tr_args(
+                                            "looper.barOf",
+                                            &[("barIndex", &l.bar_index), ("bars", &l.loop_bars)],
+                                        ))
+                                        .font(theme.ui_font(8.5, 500.0))
+                                        .color(theme.text_muted())
+                                    }))
                                     .child(spacer())
                                     .child(
                                         text(tr_args("looper.layers2", &[("count", &l.layer_count)]))
@@ -418,7 +438,8 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                             .color(theme.text())
                             .grow(1.0)
                             .min_w(0.0)
-                            .on_edit(|s: &mut AppState| &mut s.looper_title_edit),
+                            .on_edit(|s: &mut AppState| &mut s.looper_title_edit)
+                            .on_submit(|s: &mut AppState, _tx| save_loop(s)),
                     ),
             )
             .child(skinned_button(
@@ -432,10 +453,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 24.0,
                 10.0,
                 l.layer_count == 0,
-                |s| {
-                    s.proto
-                        .send("saveLooperProject", json!({ "title": s.looper_title_edit.text.trim() }));
-                },
+                save_loop,
             ))
             .child(skinned_button(
                 "loop/projects",
@@ -753,4 +771,20 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
     }
 
     container
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bar_lines_start_where_the_metronomes_bar_does() {
+        let lines = |bars, click| looper_bar_lines(bars, click).collect::<Vec<_>>();
+        assert_eq!(lines(4, 0.0), [0.25, 0.5, 0.75]);
+        assert_eq!(lines(2, 0.5), [0.25, 0.75]);
+        assert_eq!(lines(1, 0.0), Vec::<f32>::new());
+        assert_eq!(lines(1, 0.25), [0.75]);
+        assert_eq!(lines(0, 0.5), Vec::<f32>::new());
+        assert_eq!(lines(2, 1.5), [0.5]);
+    }
 }

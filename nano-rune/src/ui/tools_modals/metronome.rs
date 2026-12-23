@@ -1,4 +1,14 @@
+use super::number_field::{COARSE, NumberField, number_text};
 use super::*;
+
+static BPM: NumberField = NumberField {
+    min: 30.0,
+    max: 300.0,
+    step: 1.0,
+    value: |s| s.client.ext.metronome.bpm,
+    set: |s, v| s.proto.set_metronome_bpm(&mut s.client, v),
+    edit: |s| &mut s.metronome_bpm_field,
+};
 
 /// A grouping such as "2+2+3" as beat counts, or empty when it is malformed or does not add
 /// up to the bar: the engine drops an unusable grouping (MetronomeSupport.h, metronomeMeters.ts).
@@ -88,8 +98,6 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         ("11/4", 11, 4, ""),
         ("12/4", 12, 4, ""),
         ("13/4", 13, 4, ""),
-        ("2/2", 2, 2, ""),
-        ("3/2", 3, 2, ""),
         ("3/8", 3, 8, ""),
         ("6/8", 6, 8, ""),
         ("9/8", 9, 8, ""),
@@ -99,6 +107,8 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         ("7/8 (3+2+2)", 7, 8, "3+2+2"),
         ("7/8 (2+3+2)", 7, 8, "2+3+2"),
         ("7/8 (2+2+3)", 7, 8, "2+2+3"),
+        ("2/2", 2, 2, ""),
+        ("3/2", 3, 2, ""),
         ("11/8 (3+3+3+2)", 11, 8, "3+3+3+2"),
         ("7/16 (2+2+3)", 7, 16, "2+2+3"),
     ];
@@ -368,61 +378,48 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         pan_knob = pan_knob.opacity(0.45);
     }
 
-    let bpm_display = if s.metronome_bpm_editing {
-        row()
-            .w(150.0)
-            .h(56.0)
-            .px(8.0)
-            .center_y()
-            .radius(6.0)
-            .fill(theme.input())
-            .border(1.0, theme.accent())
+    let mut bpm_display = row()
+        .key("metro/bpm-val")
+        .w(116.0)
+        .h(60.0)
+        .px(6.0)
+        .center_y()
+        .radius(6.0)
+        .hover_fill(set_alpha(theme.modal_text(), 0.06))
+        .help(tr("metronome.scrollToChangeShiftFor"));
+    bpm_display = if editable {
+        bpm_display
             .child(
-                text_input(&s.metronome_bpm_edit, theme.ui_font(42.0, 600.0))
-                    .single_line()
-                    .label("BPM")
-                    .color(theme.accent())
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .autofocus()
-                    .on_edit(|s: &mut AppState| &mut s.metronome_bpm_edit)
-                    .on_submit(|s: &mut AppState, _tx| {
-                        if let Some(v) = crate::ui::widgets::parse_typed_number(&s.metronome_bpm_edit.text) {
-                            s.proto.set_metronome_bpm(&mut s.client, v.round().clamp(30.0, 300.0));
-                        }
+                number_text(
+                    &BPM,
+                    &s.metronome_bpm_field,
+                    format!("{:.0}", mt.bpm.round()),
+                    48.0,
+                    theme,
+                )
+                .label(tr("metronome.tempoInBeatsPerMinute")),
+            )
+            .on_wheel(|s: &mut AppState, wheel, _tx| {
+                let on = s.client.ext.setting_bool(
+                    crate::app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS,
+                    crate::app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT,
+                );
+                let moved = wheel.unrouted_dy.unwrap_or(wheel.dy);
 
-                        s.metronome_bpm_editing = false;
-                    })
-                    .on_key(|s: &mut AppState, ev, _tx| {
-                        if ev.key == Key::Escape {
-                            s.metronome_bpm_editing = false;
-                            true
-                        } else {
-                            false
-                        }
-                    }),
-            )
-    } else {
-        let cur_bpm = mt.bpm;
-        el().key("metro/bpm-val")
-            .min_w(140.0)
-            .px(6.0)
-            .py(2.0)
-            .radius(5.0)
-            .hover_fill(set_alpha(theme.modal_text(), 0.08))
-            .cursor(if editable { Cursor::Text } else { Cursor::Default })
-            .help(tr("jam.clickToTypeExactBpm"))
-            .on_press(move |s: &mut AppState| {
-                if editable {
-                    s.metronome_bpm_edit = crate::text_field::TextEdit::new(format!("{:.0}", cur_bpm.round()));
-                    s.metronome_bpm_editing = true;
+                if !on || moved == 0.0 {
+                    return false;
                 }
+
+                let way = f64::from(moved.signum());
+                BPM.nudge(s, if wheel.mods.shift { way * COARSE } else { way });
+                true
             })
-            .child(
-                text(format!("{:.0}", mt.bpm.round()))
-                    .font(theme.ui_font(48.0, 600.0))
-                    .color(theme.modal_text()),
-            )
+    } else {
+        bpm_display.opacity(0.45).child(
+            text(format!("{:.0}", mt.bpm.round()))
+                .font(theme.ui_font(48.0, 600.0))
+                .color(theme.modal_text()),
+        )
     };
 
     let round = |key: &str, d: f32| {
@@ -487,8 +484,8 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         play_btn = play_btn.opacity(0.45);
     }
 
-    let step = |key: &'static str, icon: &'static str, delta: f64| {
-        skinned_button(
+    let step = |key: &'static str, icon: &'static str, way: f64, tip: &'static str, label: &'static str| {
+        let button = skinned_button(
             key,
             theme,
             &s.assets,
@@ -499,11 +496,16 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             24.0,
             10.0,
             !editable,
-            move |s| {
-                let b = (s.client.ext.metronome.bpm + delta).clamp(30.0, 300.0);
-                s.proto.set_metronome_bpm(&mut s.client, b);
-            },
+            move |s| BPM.nudge(s, way),
         )
+        .help(tip)
+        .label(label);
+
+        if editable {
+            button.on_press_with(rune::Mods::SHIFT, move |s: &mut AppState| BPM.nudge(s, way * COARSE))
+        } else {
+            button
+        }
     };
     let field = |lbl: &str, ctl: El| col().gap(6.0).child(label(lbl)).child(ctl);
     // metronome.ts: "Host tempo" when the host drives it, otherwise "Standalone" (shown upper-case).
@@ -530,8 +532,20 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .child(
                         col()
                             .gap(4.0)
-                            .child(step("metro/bpm+1", "ui-caret-up", 1.0))
-                            .child(step("metro/bpm-1", "ui-caret", -1.0)),
+                            .child(step(
+                                "metro/bpm+1",
+                                "ui-caret-up",
+                                1.0,
+                                tr("metronome.fasterHoldShiftFor0"),
+                                tr("metronome.increaseTempo"),
+                            ))
+                            .child(step(
+                                "metro/bpm-1",
+                                "ui-caret",
+                                -1.0,
+                                tr("metronome.slowerHoldShiftFor0"),
+                                tr("metronome.decreaseTempo"),
+                            )),
                     )
                     .child(bpm_display),
             ),
@@ -600,7 +614,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let card = col()
         .key("metro/card")
         .w(s.fit_w(760.0))
-        .h(s.fit_h(if narrow_metro { 560.0 } else { 395.0 }))
+        .max_h(s.fit_h(900.0))
         .radius(16.0)
         .clip_rounded(16.0)
         .fill(theme.modal_bg())
@@ -637,7 +651,6 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .cursor(Cursor::Pointer)
                         .on_press(|s: &mut AppState| {
                             s.metronome_modal_open = false;
-                            s.metronome_bpm_editing = false;
                         })
                         .child(
                             text("×")
@@ -651,7 +664,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             col()
                 .key("metro/scroll")
                 .w_full()
-                .grow(1.0)
+                .shrink()
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
                 .child(metro_body),
@@ -665,7 +678,6 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| {
             s.metronome_modal_open = false;
-            s.metronome_bpm_editing = false;
         })
         .child(card)
 }

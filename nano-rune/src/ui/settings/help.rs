@@ -22,23 +22,33 @@ pub(super) fn build_help_tab(s: &AppState, theme: &Theme) -> El {
                     .color(theme.accent()),
             )
     };
-    let guide_card = |title: &str, body: &str| {
-        col()
-            .w_full()
-            .padding(12.0)
-            .gap(5.0)
-            .radius(8.0)
-            .fill(theme.surface())
-            .border(1.0, theme.border())
-            .child(text(title).font(theme.ui_font(12.5, 700.0)).color(theme.text()))
-            .child(
-                text(body)
-                    .font(theme.ui_font(11.0, 400.0))
-                    .color(theme.text_secondary())
-                    .w_full()
-                    .wrap(),
-            )
-    };
+    let topics = ui_shared::HELP_TOPICS.iter().map(|topic| {
+        let url = topic.link_url;
+        let link = (!url.is_empty()).then(|| {
+            text(topic.link_label)
+                .key(format!("help/topic-link/{}", topic.id))
+                .role("link")
+                .font(theme.ui_font(12.0, 500.0))
+                .color(theme.accent())
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| s.proto.open_url(url))
+        });
+        section_card(
+            &tr_text(topic.title).to_uppercase(),
+            theme,
+            col()
+                .w_full()
+                .gap(6.0)
+                .child(
+                    text(tr_text(topic.body))
+                        .font(theme.ui_font(12.0, 400.0))
+                        .color(theme.text_secondary())
+                        .w_full()
+                        .wrap(),
+                )
+                .children(link),
+        )
+    });
 
     col()
         .w_full()
@@ -48,6 +58,7 @@ pub(super) fn build_help_tab(s: &AppState, theme: &Theme) -> El {
                 .font(theme.title_font(16.0))
                 .color(theme.text()),
         )
+        .children(topics)
         .child(section_card(
             tr_upper("settings.about"),
             theme,
@@ -68,35 +79,6 @@ pub(super) fn build_help_tab(s: &AppState, theme: &Theme) -> El {
                         .color(theme.text_secondary()),
                 ),
         ))
-        .child({
-            let mut topics_col = col().w_full().gap(8.0);
-
-            for topic in ui_shared::HELP_TOPICS {
-                let mut card = guide_card(tr_text(topic.title), tr_text(topic.body));
-
-                if !topic.link_url.is_empty() {
-                    let url = topic.link_url;
-                    let lbl = tr_args("common.open2", &[("folderPath", &topic.link_label)]);
-                    card = card.child(row().pt(4.0).child(skinned_button(
-                        &format!("help/topic-link/{}", topic.id),
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-external"),
-                        Some(&lbl),
-                        None,
-                        24.0,
-                        10.0,
-                        false,
-                        move |s| s.proto.open_url(url),
-                    )));
-                }
-
-                topics_col = topics_col.child(card);
-            }
-
-            section_card(tr("settings.helpTopics"), theme, topics_col)
-        })
         .child(section_card(
             tr("settings.helpResources"),
             theme,

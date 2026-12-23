@@ -181,7 +181,13 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             }
 
             if has_chroma {
-                state.ext.scale_guide.live_chroma = chroma_copy;
+                let level_db = level_db.unwrap_or(-120.0) as f32;
+                let sg = &mut state.ext.scale_guide;
+                sg.live_chroma = chroma_copy;
+
+                if sg.chroma_readings.len() < 64 {
+                    sg.chroma_readings.push((level_db, chroma_copy));
+                }
             }
 
             if has_heard {
@@ -224,15 +230,8 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                                 .unwrap_or(tr("common.profile"))
                                 .to_string(),
                             description: p.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                            trim_db: p
-                                .get("gainDb")
-                                .or_else(|| p.get("trimDb"))
-                                .and_then(|x| x.as_f64())
-                                .unwrap_or(0.0),
-                            peak_dbfs: p
-                                .get("measuredPeakDbfs")
-                                .or_else(|| p.get("peakDbfs"))
-                                .and_then(|x| x.as_f64()),
+                            trim_db: p.get("gainDb").and_then(|x| x.as_f64()).unwrap_or(0.0),
+                            peak_dbfs: p.get("capturedPeakDbfs").and_then(|x| x.as_f64()),
                         })
                     })
                     .collect();
@@ -401,6 +400,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             l.click = m.get("click").and_then(|v| v.as_bool()).unwrap_or(l.click);
             l.loop_bars = m.get("bars").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
             l.bar_index = m.get("barIndex").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            l.click_bar = m.get("clickBar").and_then(|v| v.as_f64()).unwrap_or(0.0);
             l.adding_riff_progress = m
                 .get("addingRiffs")
                 .and_then(|v| v.get(0))

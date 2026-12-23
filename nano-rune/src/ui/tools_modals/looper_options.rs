@@ -436,7 +436,14 @@ pub(super) fn build_looper_projects_panel(s: &AppState, theme: &Theme, l: &Loope
                     .center_y()
                     .radius(6.0)
                     .fill(theme.card())
-                    .border(1.0, theme.border())
+                    .border(
+                        1.0,
+                        if pr.id == l.project_id {
+                            set_alpha(theme.accent(), 0.62)
+                        } else {
+                            theme.border()
+                        },
+                    )
                     .child(
                         text(title)
                             .font(theme.ui_font(11.5, 600.0))

@@ -97,16 +97,7 @@ impl ProtocolClient {
     }
 
     pub fn send_metronome(&self, mt: &MetronomeState) {
-        let pattern_str: String = mt
-            .beat_pattern
-            .iter()
-            .map(|s| match s.as_str() {
-                "accent" => 'H',
-                "medium" => 'M',
-                "silent" => 'S',
-                _ => 'L',
-            })
-            .collect();
+        let pattern_str = beat_pattern_wire(&mt.beat_pattern);
         self.send(
             "setMetronome",
             json!({

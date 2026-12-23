@@ -1,6 +1,52 @@
-use super::midi::*;
+use super::midi_slots::*;
 use super::*;
 use crate::app_config;
+
+/// A checkbox with its label after it.
+pub(super) fn checkbox_row(
+    s: &AppState,
+    theme: &Theme,
+    key: &'static str,
+    checked: bool,
+    label: &'static str,
+    on_toggle: impl Fn(&mut AppState) + 'static,
+) -> El {
+    row()
+        .key(key)
+        .role("checkbox")
+        .focusable(true)
+        .gap(8.0)
+        .center_y()
+        .cursor(Cursor::Pointer)
+        .on_press(move |s: &mut AppState| on_toggle(s))
+        .child(
+            el().size(15.0, 15.0)
+                .radius(3.5)
+                .center()
+                .fill(if checked { theme.accent() } else { theme.input() })
+                .border(
+                    1.5,
+                    if checked {
+                        theme.accent()
+                    } else {
+                        set_alpha(theme.modal_text(), 0.55)
+                    },
+                )
+                .child(if checked {
+                    icon_el(&s.assets, "ui-check", 10.0, theme.on_accent())
+                } else {
+                    el()
+                }),
+        )
+        .child(
+            text(label)
+                .font(theme.ui_font(11.5, 500.0))
+                .color(theme.modal_text())
+                .min_w(0.0)
+                .shrink()
+                .wrap(),
+        )
+}
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_midi_mappings_footer(
@@ -13,51 +59,6 @@ pub(super) fn build_midi_mappings_footer(
     bank_sel_mode: &str,
     list: El,
 ) -> El {
-    let checkbox_row = |key: &'static str,
-                        checked: bool,
-                        label: &'static str,
-                        tip: &'static str,
-                        on_toggle: Box<dyn Fn(&mut AppState)>| {
-        row()
-            .key(key)
-            .role("checkbox")
-            .focusable(true)
-            .w_full()
-            .gap(8.0)
-            .center_y()
-            .cursor(Cursor::Pointer)
-            .help(tip)
-            .on_press(move |s: &mut AppState| on_toggle(s))
-            .child(
-                el().size(15.0, 15.0)
-                    .radius(3.5)
-                    .center()
-                    .fill(if checked { theme.accent() } else { theme.input() })
-                    .border(
-                        1.5,
-                        if checked {
-                            theme.accent()
-                        } else {
-                            set_alpha(theme.modal_text(), 0.55)
-                        },
-                    )
-                    .child(if checked {
-                        icon_el(&s.assets, "ui-check", 10.0, theme.on_accent())
-                    } else {
-                        el()
-                    }),
-            )
-            .child(
-                text(label)
-                    .font(theme.ui_font(11.5, 500.0))
-                    .color(theme.modal_text())
-                    .w(0.0)
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .wrap(),
-            )
-    };
-
     let ch_items: Vec<DropdownItem> = (1..=16)
         .map(|c| DropdownItem::new(format!("{c}"), c == pc_ch))
         .collect();
@@ -186,54 +187,41 @@ pub(super) fn build_midi_mappings_footer(
         pc_fields = pc_fields.opacity(0.68);
     }
 
-    let custom_count = auto.slots.iter().filter(|sl| !sl.is_default).count();
-    let slots_full = custom_count >= MAX_AUTOMATION_SLOTS;
-    let add_slot = row()
-        .gap(8.0)
-        .center_y()
-        .child(
-            text(tr_args(
-                "midi.customSlots",
-                &[("count", &custom_count), ("maxCustomSlots", &MAX_AUTOMATION_SLOTS)],
-            ))
-            .font(theme.ui_font(10.0, 600.0))
-            .color(if slots_full {
-                theme.warning()
-            } else {
-                theme.modal_text_muted()
-            }),
-        )
-        .child(skinned_button(
-            "midi/add-slot",
-            theme,
-            &s.assets,
+    let active_pid = s.client.active_preset_id.clone();
+    let custom_full = custom_slot_count(&auto.slots) >= max_custom_slots(auto);
+    let preset_full = active_pid.is_empty() || preset_slot_count(&auto.slots, &active_pid) >= max_preset_slots(auto);
+    // Finds a target by name; the list's own "+ Add Custom Slot" makes an empty slot.
+    let add_slot = skinned_button(
+        "midi/add-slot",
+        theme,
+        &s.assets,
+        if s.midi_add_target_open {
+            ButtonLook::Active
+        } else {
+            ButtonLook::Edged
+        },
+        Some("ui-plus"),
+        Some(if s.midi_add_target_open {
+            tr("app.closePicker")
+        } else {
+            tr("app.addMapping")
+        }),
+        None,
+        26.0,
+        10.5,
+        custom_full && preset_full && !s.midi_add_target_open,
+        |s| {
+            s.midi_add_target_open = !s.midi_add_target_open;
+
             if s.midi_add_target_open {
-                ButtonLook::Active
-            } else {
-                ButtonLook::Primary
-            },
-            Some("ui-plus"),
-            Some(if s.midi_add_target_open {
-                tr("app.closePicker")
-            } else {
-                tr("app.addMapping")
-            }),
-            None,
-            26.0,
-            10.5,
-            slots_full && !s.midi_add_target_open,
-            |s| {
-                s.midi_add_target_open = !s.midi_add_target_open;
+                s.midi_add_target_search = crate::text_field::TextEdit::new("");
 
-                if s.midi_add_target_open {
-                    s.midi_add_target_search = crate::text_field::TextEdit::new("");
-
-                    if s.client.ext.automation.registry.is_empty() {
-                        s.proto.get_automation();
-                    }
+                if s.client.ext.automation.registry.is_empty() {
+                    s.proto.get_automation();
                 }
-            },
-        ));
+            }
+        },
+    );
     let pc_fields = if s.is_narrow() {
         col()
             .w_full()
@@ -252,34 +240,40 @@ pub(super) fn build_midi_mappings_footer(
 
     let settings_bar = col()
         .w_full()
-        .padding(12.0)
         .gap(8.0)
-        .radius(8.0)
-        .fill(theme.modal_bg_raised())
-        .border(1.0, theme.modal_border())
-        .child(checkbox_row(
-            "midi/sysex",
-            sysex_disp,
-            tr("midi.showThePresetNameOn"),
-            tr("midi.sentAsSysexWheneverThe"),
-            Box::new(move |s| {
-                s.proto.set_app_setting(
-                    &mut s.client,
-                    app_config::MIDI_CONTROLLER_DISPLAY_PRESET_NAME,
-                    json!(!sysex_disp),
-                );
-            }),
-        ))
-        .child(checkbox_row(
-            "midi/pc",
-            send_pc,
-            tr("midi.sendAProgramChangeTo"),
-            tr("app.aSetlistSendsItsBank"),
-            Box::new(move |s| {
-                s.proto
-                    .set_app_setting(&mut s.client, app_config::MIDI_SETLIST_OUT_ENABLED, json!(!send_pc));
-            }),
-        ))
+        .child(
+            checkbox_row(
+                s,
+                theme,
+                "midi/sysex",
+                sysex_disp,
+                tr("midi.showThePresetNameOn"),
+                move |s| {
+                    s.proto.set_app_setting(
+                        &mut s.client,
+                        app_config::MIDI_CONTROLLER_DISPLAY_PRESET_NAME,
+                        json!(!sysex_disp),
+                    );
+                },
+            )
+            .w_full()
+            .help(tr("midi.sentAsSysexWheneverThe")),
+        )
+        .child(
+            checkbox_row(
+                s,
+                theme,
+                "midi/pc",
+                send_pc,
+                tr("midi.sendAProgramChangeTo"),
+                move |s| {
+                    s.proto
+                        .set_app_setting(&mut s.client, app_config::MIDI_SETLIST_OUT_ENABLED, json!(!send_pc));
+                },
+            )
+            .w_full()
+            .help(tr("midi.aSetlistSendsItsBank")),
+        )
         .child(pc_fields);
 
     // Too low a window for the slots to scroll under what is over them: all of it scrolls.
@@ -296,7 +290,7 @@ pub(super) fn build_midi_mappings_footer(
     if s.midi_add_target_open {
         let q = s.midi_add_target_search.text.trim().to_lowercase();
         let is_preset_scope = s.midi_add_target_scope == "preset";
-        let active_pid = s.client.active_preset_id.clone();
+        let scope_full = if is_preset_scope { preset_full } else { custom_full };
 
         // Collect candidate targets: (group, label, address, node_selector)
         let mut targets: Vec<(String, String, String, String)> = Vec::new();
@@ -388,6 +382,18 @@ pub(super) fn build_midi_mappings_footer(
         let mut shown = 0usize;
 
         for (grp, lbl, addr, sel) in targets {
+            // Only a per-preset slot is tied to a node; what has a slot already is in the list.
+            let sel = if is_preset_scope { sel } else { String::new() };
+            let has_slot = if is_preset_scope {
+                !allows_preset_mapping(&addr) || preset_slot(&auto.slots, &active_pid, &addr, &sel).is_some()
+            } else {
+                global_slot(&auto.slots, &addr).is_some()
+            };
+
+            if has_slot {
+                continue;
+            }
+
             if !q.is_empty()
                 && !lbl.to_lowercase().contains(&q)
                 && !addr.to_lowercase().contains(&q)
@@ -422,14 +428,11 @@ pub(super) fn build_midi_mappings_footer(
                     .fill(theme.input())
                     .hover_fill(theme.accent_tint())
                     .cursor(Cursor::Pointer)
+                    .disabled(scope_full)
+                    .opacity(if scope_full { 0.45 } else { 1.0 })
                     .on_press(move |s: &mut AppState| {
-                        if let Some(sid) = find_or_create_slot_for_target(s, &addr_c, &sel_c, &pid_c, &lbl_c) {
-                            s.client.ext.automation.midi_learn_slot_id = sid.clone();
-                            s.proto.send("armMidiLearn", json!({ "slotId": sid }));
-                            s.midi_add_target_open = false;
-                            s.client
-                                .set_toast(tr_args("app.addedMoveAMidiController", &[("lblC", &lbl_c)]));
-                        }
+                        super::midi::add_slot_for_target(s, &addr_c, &sel_c, &pid_c, &lbl_c);
+                        s.midi_add_target_open = false;
                     })
                     .child(
                         el().px(5.0)

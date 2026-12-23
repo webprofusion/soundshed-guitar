@@ -167,7 +167,7 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                                 s.looper_layer_rename_id = None;
                             }
                         })
-                        .on_key(|s: &mut AppState, ev, _tx| {
+                        .on_input_key(|s: &mut AppState, ev, _tx| {
                             if ev.key == Key::Escape {
                                 s.looper_layer_rename_id = None;
                                 true
@@ -420,12 +420,7 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                     10.0,
                     false,
                     move |s| {
-                        s.ask_confirm(
-                            tr("common.delete"),
-                            tr("layouts.deleteLayer"),
-                            tr("common.delete"),
-                            crate::app_state::ConfirmAction::DeleteLooperLayer(lid5.clone()),
-                        );
+                        s.proto.remove_looper_layer(&lid5);
                     },
                 ));
             lrow

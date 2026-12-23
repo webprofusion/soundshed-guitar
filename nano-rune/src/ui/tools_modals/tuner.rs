@@ -1,4 +1,19 @@
+use super::number_field::{NumberField, number_text};
 use super::*;
+
+static REFERENCE: NumberField = NumberField {
+    min: 400.0,
+    max: 480.0,
+    step: 0.1,
+    value: |s| s.client.ext.tuner.reference_hz,
+    set: |s, hz| {
+        s.client.ext.tuner.reference_hz = hz;
+        s.client.ext.tuner.intonation.reference_hz = hz;
+        s.proto
+            .tuner_action("setReference", json!({ "referenceFrequency": hz }));
+    },
+    edit: |s| &mut s.tuner_ref_edit,
+};
 
 pub(super) const NOTE_NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 pub(super) const NOTE_ENHARMONIC: [&str; 12] = [
@@ -249,7 +264,6 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .label(tr("tuner.closeTuner"))
                     .on_press(|s: &mut AppState| {
                         s.tuner_modal_open = false;
-                        s.tuner_ref_editing = false;
                         s.client.ext.tuner.intonation.reset_readings();
                         s.client.ext.tuner_cent_history.clear();
                         s.proto.tuner_action("stop", json!({}));
@@ -403,63 +417,30 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         );
 
     // Joined reference frequency numeric input + vertical ▲/▼ spinner (tuner.css:377-428)
-    let ref_value_box = if s.tuner_ref_editing {
-        row().w(70.0).h(32.0).px(6.0).center_y().fill(theme.input()).child(
-            text_input(&s.tuner_ref_edit, theme.ui_font(13.5, 500.0))
-                .single_line()
-                .label(tr("app.a4ReferenceHz"))
-                .color(theme.modal_text())
-                .grow(1.0)
-                .min_w(0.0)
-                .autofocus()
-                .on_edit(|s: &mut AppState| &mut s.tuner_ref_edit)
-                .on_submit(|s: &mut AppState, _tx| {
-                    if let Some(v) = crate::ui::widgets::parse_typed_number(&s.tuner_ref_edit.text) {
-                        let rf = (v.clamp(400.0, 480.0) * 10.0).round() / 10.0;
-                        s.client.ext.tuner.reference_hz = rf;
-                        s.client.ext.tuner.intonation.reference_hz = rf;
-                        s.proto
-                            .tuner_action("setReference", json!({ "referenceFrequency": rf }));
-                    }
-
-                    s.tuner_ref_editing = false;
-                })
-                .on_key(|s: &mut AppState, ev, _tx| {
-                    if ev.key == Key::Escape {
-                        s.tuner_ref_editing = false;
-                        true
-                    } else {
-                        false
-                    }
-                }),
-        )
-    } else {
-        let cur_rf = t.reference_hz;
-        el().key("tuner/ref-val")
-            .w(70.0)
-            .h(32.0)
-            .center()
-            .fill(theme.input())
-            .hover_fill(set_alpha(theme.modal_text(), 0.06))
-            .cursor(Cursor::Text)
-            .help(tr("app.clickToTypeCustomA4"))
-            .on_press(move |s: &mut AppState| {
-                s.tuner_ref_edit = crate::text_field::TextEdit::new(format!("{cur_rf:.1}"));
-                s.tuner_ref_editing = true;
-            })
-            .child(
-                text(format!("{:.1}", t.reference_hz))
-                    .font(theme.ui_font(14.0, 400.0))
-                    .color(theme.modal_text()),
+    let ref_value_box = row()
+        .key("tuner/ref-val")
+        .w(70.0)
+        .h(32.0)
+        .px(8.0)
+        .center_y()
+        .fill(theme.input())
+        .child(
+            number_text(
+                &REFERENCE,
+                &s.tuner_ref_edit,
+                format!("{:.1}", t.reference_hz),
+                13.5,
+                theme,
             )
-    };
+            .label(tr("app.a4ReferenceHz")),
+        );
 
     let ref_spinner = row()
         .radius(6.0)
         .clip_rounded(6.0)
         .border(
             1.0,
-            if s.tuner_ref_editing {
+            if s.tuner_ref_edit.focused {
                 theme.accent()
             } else {
                 theme.modal_border()
@@ -481,14 +462,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .center()
                         .hover_fill(set_alpha(theme.modal_text(), 0.1))
                         .cursor(Cursor::Pointer)
-                        .on_press(|s: &mut AppState| {
-                            let rf = ((s.client.ext.tuner.reference_hz + 0.1) * 10.0).round() / 10.0;
-                            let rf = rf.clamp(400.0, 480.0);
-                            s.client.ext.tuner.reference_hz = rf;
-                            s.client.ext.tuner.intonation.reference_hz = rf;
-                            s.proto
-                                .tuner_action("setReference", json!({ "referenceFrequency": rf }));
-                        })
+                        .on_press(|s: &mut AppState| REFERENCE.nudge(s, 1.0))
                         .child(
                             text("▲")
                                 .font(theme.ui_font(8.0, 600.0))
@@ -505,14 +479,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .center()
                         .hover_fill(set_alpha(theme.modal_text(), 0.1))
                         .cursor(Cursor::Pointer)
-                        .on_press(|s: &mut AppState| {
-                            let rf = ((s.client.ext.tuner.reference_hz - 0.1) * 10.0).round() / 10.0;
-                            let rf = rf.clamp(400.0, 480.0);
-                            s.client.ext.tuner.reference_hz = rf;
-                            s.client.ext.tuner.intonation.reference_hz = rf;
-                            s.proto
-                                .tuner_action("setReference", json!({ "referenceFrequency": rf }));
-                        })
+                        .on_press(|s: &mut AppState| REFERENCE.nudge(s, -1.0))
                         .child(
                             text("▼")
                                 .font(theme.ui_font(8.0, 600.0))
@@ -549,11 +516,10 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         )
         .child(ref_spinner);
 
-    let ideal_h = if t.intonation_mode { 530.0 } else { 396.0 };
     let body = col()
         .key("tuner/card")
         .w(card_w)
-        .h(s.fit_h(ideal_h))
+        .max_h(s.fit_h(900.0))
         .radius(16.0)
         .clip_rounded(16.0)
         .fill(theme.modal_bg())
@@ -565,7 +531,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(
             col()
                 .w_full()
-                .grow(1.0)
+                .shrink()
                 .min_h(0.0)
                 .scroll(ScrollSpec::default())
                 .child(scroll_body),
@@ -581,7 +547,6 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| {
             s.tuner_modal_open = false;
-            s.tuner_ref_editing = false;
             s.client.ext.tuner.intonation.reset_readings();
             s.client.ext.tuner_cent_history.clear();
             s.proto.tuner_action("stop", json!({}));

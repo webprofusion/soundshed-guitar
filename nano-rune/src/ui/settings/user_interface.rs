@@ -32,16 +32,6 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             .ext
             .setting_bool(app_config::UI_COMPARE_EDITORS, app_config::UI_COMPARE_EDITORS_DEFAULT);
         let show_compare_opt = s.client.ext.environment.compare_editors;
-        let bg_img = if !s.client.ext.visualizer_bg_image.is_empty() {
-            s.client.ext.visualizer_bg_image.clone()
-        } else {
-            s.client
-                .ext
-                .setting_str(app_config::UI_VISUALIZER_BACKGROUND_IMAGE, "")
-                .to_string()
-        };
-        let bg_fade = s.client.ext.visualizer_bg_fade.clamp(0.0, 0.9);
-
         let dens_opts = [
             (DensityMode::Auto, "auto", tr("common.autoLayout")),
             (DensityMode::Compact, "compact", tr("common.compact")),
@@ -54,10 +44,15 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             DensityMode::Full => 2,
         };
 
-        let dens_lbl = dens_opts[dens_idx].2;
-
+        let menu = |key: &str, label: &str, items: Vec<DropdownItem>, on: Box<dyn Fn(&mut AppState, usize)>| {
+            dropdown(key, s, theme, label, None, 30.0, items, on)
+                .w(0.0)
+                .grow(1.0)
+                .min_w(0.0)
+                .max_w(420.0)
+        };
         let languages = &s.client.ext.environment.languages;
-        let mut layout_inner = col().w_full().gap(10.0);
+        let mut stack = col().w_full().gap(12.0);
 
         if languages.len() > 1 {
             let chosen = s
@@ -67,249 +62,91 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                 .to_string();
             let current = languages.iter().position(|(code, _)| *code == chosen).unwrap_or(0);
             let codes: Vec<String> = languages.iter().map(|(code, _)| code.clone()).collect();
-            layout_inner = layout_inner.child(
-                row()
-                    .w_full()
-                    .center_y()
-                    .gap(8.0)
-                    .child(
-                        col()
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .gap(2.0)
-                            .child(
-                                text(tr("settings.language"))
-                                    .font(theme.ui_font(12.0, 600.0))
-                                    .color(theme.text()),
-                            )
-                            .child(
-                                text(tr("settings.languageTakesEffect"))
-                                    .font(theme.ui_font(10.0, 400.0))
-                                    .color(theme.text_muted()),
-                            ),
-                    )
-                    .child(dropdown(
-                        "set/ui-language",
-                        s,
-                        theme,
-                        &languages[current].1,
-                        Some(140.0),
-                        28.0,
-                        languages
-                            .iter()
-                            .enumerate()
-                            .map(|(i, (_, name))| DropdownItem::new(name.clone(), i == current))
-                            .collect(),
-                        move |s, i| {
-                            if let Some(code) = codes.get(i) {
-                                s.proto
-                                    .set_app_setting(&mut s.client, app_config::UI_LANGUAGE, json!(code));
-                            }
-                        },
-                    )),
-            );
-        }
-
-        let layout_inner = layout_inner
-            .child(
-                row()
-                    .w_full()
-                    .center_y()
-                    .gap(8.0)
-                    .child(
-                        col()
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .gap(2.0)
-                            .child(
-                                text(tr("settings.layoutDensity"))
-                                    .font(theme.ui_font(12.0, 600.0))
-                                    .color(theme.text()),
-                            )
-                            .child(
-                                text(tr("settings.autoAdaptsTheInterfaceTo"))
-                                    .font(theme.ui_font(10.0, 400.0))
-                                    .color(theme.text_muted())
-                                    .w_full()
-                                    .wrap(),
-                            ),
-                    )
-                    .child(dropdown(
-                        "set/dens",
-                        s,
-                        theme,
-                        dens_lbl,
-                        Some(150.0),
-                        28.0,
-                        dens_opts
-                            .iter()
-                            .enumerate()
-                            .map(|(i, (_, _, lbl))| DropdownItem::new(*lbl, i == dens_idx))
-                            .collect(),
-                        |s, idx| {
-                            let (mode, wire) = match idx {
-                                1 => (DensityMode::Compact, "compact"),
-                                2 => (DensityMode::Full, "full"),
-                                _ => (DensityMode::Auto, "auto"),
-                            };
-
-                            s.client.density = mode;
-                            s.proto
-                                .set_app_setting(&mut s.client, app_config::UI_DENSITY, json!(wire));
-                        },
-                    )),
-            )
-            .child(setting_toggle_row(
-                "set/transitions",
-                tr("settings.transitionAnimations"),
-                tr("settings.transitionAnimationsHint"),
-                transitions,
-                theme,
-                move |s| {
+            let items = languages
+                .iter()
+                .enumerate()
+                .map(|(i, (_, name))| DropdownItem::new(name.clone(), i == current))
+                .collect();
+            let pick = Box::new(move |s: &mut AppState, i: usize| {
+                if let Some(code) = codes.get(i) {
                     s.proto
-                        .set_app_setting(&mut s.client, app_config::UI_TRANSITION_ANIMATIONS, json!(!transitions));
-                },
-            ))
-            .child(setting_toggle_row(
-                "set/wheel",
-                tr("settings.mouseWheelAdjustsControls"),
-                tr("settings.allowScrollingOverKnobsAnd"),
-                wheel_adj,
+                        .set_app_setting(&mut s.client, app_config::UI_LANGUAGE, json!(code));
+                }
+            });
+            stack = stack.child(section_card(
+                tr_upper("settings.language"),
                 theme,
-                move |s| {
-                    s.proto.set_app_setting(
-                        &mut s.client,
-                        app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS,
-                        json!(!wheel_adj),
-                    );
-                },
-            ))
-            .child(
                 col()
                     .w_full()
-                    .gap(8.0)
-                    .child(fit_row(s, "set/bg", || {
-                        row()
-                            .center_y()
-                            .gap(8.0)
-                            .child(
-                                text(tr("settings.effectPanelBackground"))
-                                    .font(theme.ui_font(12.0, 600.0))
-                                    .color(theme.text()),
-                            )
-                            .child(if !bg_img.is_empty() {
-                                if let Some(px) = s.assets.ui_background_image(
-                                    &bg_img,
-                                    &s.client.ext.app_info.data_folder,
-                                    &s.proto,
-                                    96.0,
-                                ) {
-                                    el().size(48.0, 26.0)
-                                        .radius(4.0)
-                                        .border(1.0, theme.border())
-                                        .clip_rounded(4.0)
-                                        .pixels_fit(&px, SurfaceFit::Fill)
-                                } else {
-                                    text(tr("settings.customImageSet"))
-                                        .font(theme.ui_font(10.0, 500.0))
-                                        .color(theme.accent())
-                                }
-                            } else {
-                                el()
-                            })
-                            .child(spacer())
-                            .child(skinned_button(
-                                "set/bg-pick",
-                                theme,
-                                &s.assets,
-                                ButtonLook::Edged,
-                                narrow_icon("ui-folder"),
-                                Some(tr("common.chooseImage")),
-                                None,
-                                26.0,
-                                10.5,
-                                false,
-                                |s| {
-                                    s.proto.send("browseUiBackgroundImage", json!({}));
-                                },
-                            ))
-                            .child(skinned_button(
-                                "set/bg-clear",
-                                theme,
-                                &s.assets,
-                                ButtonLook::Edged,
-                                narrow_icon("ui-trash"),
-                                Some(tr("common.remove")),
-                                None,
-                                26.0,
-                                10.5,
-                                bg_img.is_empty(),
-                                |s| {
-                                    s.proto.clear_ui_background_image(&mut s.client);
-                                },
-                            ))
-                    }))
-                    .child(
-                        text(tr("settings.yourOwnPictureBehindThe"))
-                            .font(theme.ui_font(10.0, 400.0))
-                            .color(theme.text_muted())
-                            .w_full()
-                            .wrap(),
-                    )
-                    .child(
-                        row()
-                            .w_full()
-                            .center_y()
-                            .gap(10.0)
-                            .child(
-                                text(tr("settings.backgroundFade"))
-                                    .font(theme.ui_font(11.0, 500.0))
-                                    .color(theme.text_secondary()),
-                            )
-                            .child(spacer())
-                            .child(if bg_img.is_empty() {
-                                h_slider(
-                                    "set/bg-fade",
-                                    theme,
-                                    160.0,
-                                    (bg_fade / 0.9).clamp(0.0, 1.0) as f32,
-                                    0.30 / 0.9,
-                                    |_, _| {},
-                                )
-                                .opacity(0.4)
-                            } else {
-                                h_slider(
-                                    "set/bg-fade",
-                                    theme,
-                                    160.0,
-                                    (bg_fade / 0.9).clamp(0.0, 1.0) as f32,
-                                    0.30 / 0.9,
-                                    |s, n| {
-                                        // Whole percent 0-90, the scale the WebView and Nano Q share.
-                                        let pct = (n as f64 * 90.0).round().clamp(0.0, 90.0);
-                                        s.client.ext.visualizer_bg_fade = pct / 100.0;
-                                        s.proto.set_app_setting(
-                                            &mut s.client,
-                                            app_config::UI_VISUALIZER_BACKGROUND_FADE,
-                                            json!(pct as i64),
-                                        );
-                                    },
-                                )
-                            })
-                            .child(
-                                text(format!("{:.0}%", bg_fade * 100.0))
-                                    .font(theme.ui_font(10.5, 600.0))
-                                    .color(theme.text())
-                                    .w(36.0),
-                            ),
-                    ),
-            );
+                    .gap(6.0)
+                    .child(setting_row(
+                        tr("settings.language"),
+                        theme,
+                        menu("set/ui-language", &languages[current].1, items, pick),
+                    ))
+                    .children(setting_hint(tr("settings.languageTakesEffect"), theme)),
+            ));
+        }
 
-        let mut stack =
-            col()
-                .w_full()
-                .gap(12.0)
-                .child(section_card(tr("settings.layoutControls"), theme, layout_inner));
+        let dens_items = dens_opts
+            .iter()
+            .enumerate()
+            .map(|(i, (_, _, lbl))| DropdownItem::new(*lbl, i == dens_idx))
+            .collect();
+        let pick_density = Box::new(move |s: &mut AppState, i: usize| {
+            if let Some((mode, wire, _)) = dens_opts.get(i) {
+                s.client.density = *mode;
+                s.proto
+                    .set_app_setting(&mut s.client, app_config::UI_DENSITY, json!(wire));
+            }
+        });
+        stack = stack
+            .child(section_card(
+                tr_upper("common.layout"),
+                theme,
+                col()
+                    .w_full()
+                    .gap(6.0)
+                    .child(setting_row(
+                        tr("settings.layoutDensity"),
+                        theme,
+                        menu("set/dens", dens_opts[dens_idx].2, dens_items, pick_density),
+                    ))
+                    .children(setting_hint(tr("settings.autoAdaptsTheInterfaceTo"), theme))
+                    .child(setting_toggle_row(
+                        "set/transitions",
+                        tr("settings.transitionAnimations"),
+                        tr("settings.transitionAnimationsHint"),
+                        transitions,
+                        theme,
+                        move |s| {
+                            s.proto.set_app_setting(
+                                &mut s.client,
+                                app_config::UI_TRANSITION_ANIMATIONS,
+                                json!(!transitions),
+                            );
+                        },
+                    )),
+            ))
+            .child(section_card(
+                tr_upper("common.controls"),
+                theme,
+                setting_toggle_row(
+                    "set/wheel",
+                    tr("settings.mouseWheelAdjustsControls"),
+                    tr("settings.turnOffToStopThe"),
+                    wheel_adj,
+                    theme,
+                    move |s| {
+                        s.proto.set_app_setting(
+                            &mut s.client,
+                            app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS,
+                            json!(!wheel_adj),
+                        );
+                    },
+                ),
+            ))
+            .child(background_card(s, theme));
 
         if show_native_opt || show_rune_opt {
             let mut native_col = col().w_full().gap(10.0);
@@ -342,7 +179,11 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                 ));
             }
 
-            stack = stack.child(section_card(tr_upper("settings.nativeUi"), theme, native_col));
+            stack = stack.child(section_card(
+                tr_upper("settings.nativeUiExperimental"),
+                theme,
+                native_col,
+            ));
         }
 
         // For comparing the UIs: the host puts all of them in tabs (UiCompareEditor).
@@ -363,68 +204,39 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
 
         stack
     } else {
-        let mut core_col = col().w_full().gap(10.0);
-        let blends_on = s.client.ext.feature_enabled("blendTools");
-
-        for f in app_config::FEATURES.iter().filter(|f| f.core) {
-            let (k, fid, lbl, hint) = (f.key, f.id, tr_text(f.label), tr_text(f.description));
-            // What the app actually does with the flag, including the Advanced Options fallback.
-            let on = s.client.ext.feature_enabled(fid);
-            let eff_hint = if fid == "resourceLibrary" && blends_on {
-                tr("settings.showsTheLocalModelAnd")
+        let group = |core: bool| {
+            let intro = if core {
+                "data.featureGroups.core.description"
             } else {
-                hint
+                "data.featureGroups.power.description"
             };
-            core_col = core_col.child(setting_toggle_row(
-                &format!("set/flag/{k}"),
-                lbl,
-                eff_hint,
-                on,
-                theme,
-                move |s| {
-                    let next = !on;
+            let mut rows = col().w_full().gap(6.0).children(setting_hint(data_text(intro), theme));
 
-                    if fid == "resourceLibrary" && !next && s.client.ext.feature_enabled("blendTools") {
-                        s.proto
-                            .set_app_setting(&mut s.client, app_config::FEATURES_BLEND_TOOLS_ENABLED, json!(false));
-                    }
+            for f in app_config::FEATURES
+                .iter()
+                .filter(|f| f.core == core && f.id != "toneBuilder")
+                .filter(|f| shows_feature(s, f.id))
+            {
+                // What the app actually does with the flag, including the Advanced Options fallback.
+                let (k, on) = (f.key, s.client.ext.feature_enabled(f.id));
+                rows = rows.child(setting_toggle_row(
+                    &format!("set/flag/{k}"),
+                    tr_text(f.label),
+                    tr_text(f.description),
+                    on,
+                    theme,
+                    move |s| s.proto.set_app_setting(&mut s.client, k, json!(!on)),
+                ));
+            }
 
-                    if fid == "blendTools" && next && !s.client.ext.feature_enabled("resourceLibrary") {
-                        s.proto.set_app_setting(
-                            &mut s.client,
-                            app_config::FEATURES_RESOURCE_LIBRARY_ENABLED,
-                            json!(true),
-                        );
-                    }
-
-                    s.proto.set_app_setting(&mut s.client, k, json!(next));
-                },
-            ));
-        }
-
-        let mut power_col = col().w_full().gap(10.0);
-
-        for f in app_config::FEATURES.iter().filter(|f| !f.core && f.id != "toneBuilder") {
-            let (k, lbl, hint) = (f.key, tr_text(f.label), tr_text(f.description));
-            // What the app actually does with the flag, including the Advanced Options fallback.
-            let on = s.client.ext.feature_enabled(f.id);
-            power_col = power_col.child(setting_toggle_row(
-                &format!("set/flag/{k}"),
-                lbl,
-                hint,
-                on,
-                theme,
-                move |s| {
-                    s.proto.set_app_setting(&mut s.client, k, json!(!on));
-                },
-            ));
-        }
-
+            rows
+        };
         let mut wrap = col()
             .w_full()
             .gap(12.0)
-            .child(section_card(tr("settings.coreFeatures"), theme, core_col))
-            .child(section_card(tr("settings.powerFeatures"), theme, power_col));
+            .children(setting_hint(tr("settings.simplifyTheOptionsAvailableIn"), theme))
+            .child(section_card(tr("settings.coreFeatures"), theme, group(true)))
+            .child(section_card(tr("settings.powerFeatures"), theme, group(false)));
 
         if s.client.ext.feature_enabled("factoryPresetArchives") {
             let arch_load = s.client.ext.setting_bool(
@@ -444,7 +256,7 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                     .child(setting_toggle_row(
                         "set/arch-load",
                         tr("settings.loadFactoryPresetArchivesOn"),
-                        tr("settings.automaticallyLoadBundledFactoryPreset"),
+                        tr("settings.disableThisWhileAuthoringFactory"),
                         arch_load,
                         theme,
                         move |s| {
@@ -458,7 +270,7 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                     .child(setting_toggle_row(
                         "set/exp-fx",
                         tr("settings.includeMyEffectPresetsIn"),
-                        tr("settings.bundleUserEffectPresetsWhen"),
+                        tr("settings.folderAndAllPresetExports"),
                         exp_fx,
                         theme,
                         move |s| {
@@ -492,4 +304,134 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
         .child(body)
 }
 
-// ── Tab 4: Collections (Composites, Blends, Effect Layouts, Custom WASM) ───────
+/// The Resource Library is only for Blend Tools' users: without them its flag has no row.
+fn shows_feature(s: &AppState, id: &str) -> bool {
+    id != "resourceLibrary" || s.client.ext.feature_enabled("blendTools")
+}
+
+/// The user's own picture behind the effect panel, and how far it is faded.
+fn background_card(s: &AppState, theme: &Theme) -> El {
+    let ext = &s.client.ext;
+    let image = if ext.visualizer_bg_image.is_empty() {
+        ext.setting_str(app_config::UI_VISUALIZER_BACKGROUND_IMAGE, "")
+            .to_string()
+    } else {
+        ext.visualizer_bg_image.clone()
+    };
+    let fade = ext.visualizer_bg_fade.clamp(0.0, 0.9);
+    let button = |key: &str, icon: &'static str, label: &str, disabled: bool, on: fn(&mut AppState)| {
+        skinned_button(
+            key,
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            narrow_icon(icon),
+            Some(label),
+            None,
+            28.0,
+            10.5,
+            disabled,
+            on,
+        )
+    };
+    let buttons = row()
+        .gap(8.0)
+        .center_y()
+        .child(button(
+            "set/bg-pick",
+            "ui-folder",
+            tr("common.chooseImage"),
+            false,
+            |s| s.proto.send("browseUiBackgroundImage", json!({})),
+        ))
+        .child(button(
+            "set/bg-clear",
+            "ui-trash",
+            tr("common.remove"),
+            image.is_empty(),
+            |s| s.proto.clear_ui_background_image(&mut s.client),
+        ));
+    let preview = (!image.is_empty()).then(|| {
+        match s
+            .assets
+            .ui_background_image(&image, &ext.app_info.data_folder, &s.proto, 320.0)
+        {
+            Some(px) => el()
+                .size(160.0, 90.0)
+                .radius(6.0)
+                .border(1.0, theme.border())
+                .clip_rounded(6.0)
+                .pixels_fit(&px, SurfaceFit::Fill),
+            None => text(tr("settings.customImageSet"))
+                .font(theme.ui_font(10.0, 500.0))
+                .color(theme.accent()),
+        }
+    });
+    let has_image = !image.is_empty();
+    let slider = h_slider(
+        "set/bg-fade",
+        theme,
+        160.0,
+        (fade / 0.9) as f32,
+        0.30 / 0.9,
+        move |s, n| {
+            if !has_image {
+                return;
+            }
+
+            // Whole percent 0-90, the scale the three UIs share.
+            let pct = (n as f64 * 90.0).round().clamp(0.0, 90.0);
+            s.client.ext.visualizer_bg_fade = pct / 100.0;
+            s.proto.set_app_setting(
+                &mut s.client,
+                app_config::UI_VISUALIZER_BACKGROUND_FADE,
+                json!(pct as i64),
+            );
+        },
+    )
+    .label(tr("settings.fade"));
+    section_card(
+        tr_upper("settings.effectPanelBackground"),
+        theme,
+        col()
+            .w_full()
+            .gap(8.0)
+            .child(setting_row(tr("common.image"), theme, buttons))
+            .children(preview)
+            .child(setting_row(
+                tr("settings.fade"),
+                theme,
+                row()
+                    .gap(10.0)
+                    .center_y()
+                    .child(if has_image { slider } else { slider.opacity(0.4) })
+                    .child(
+                        text(format!("{:.0}%", fade * 100.0))
+                            .font(theme.ui_font(10.5, 600.0))
+                            .color(theme.text())
+                            .w(36.0),
+                    ),
+            ))
+            .children(setting_hint(tr("settings.yourOwnPictureBehindThe"), theme)),
+    )
+}
+
+/// The text a shared data file has under `key`, in the app's language.
+fn data_text(key: &str) -> &'static str {
+    crate::strings_en::DATA
+        .iter()
+        .find(|e| e.key == key)
+        .map_or("", |e| tr_text(e.other))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_feature_groups_have_their_introductions() {
+        for group in ["core", "power"] {
+            assert!(!data_text(&format!("data.featureGroups.{group}.description")).is_empty());
+        }
+    }
+}
