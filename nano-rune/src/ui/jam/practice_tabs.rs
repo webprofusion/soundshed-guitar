@@ -43,9 +43,7 @@ pub(super) fn build_practice_tablature_tab(
             Some(170.0),
             26.0,
             items,
-            |s, idx| {
-                s.client.ext.practice.tab_track_idx = idx;
-            },
+            AppState::choose_practice_tab_track,
         ));
     }
 
@@ -99,10 +97,7 @@ pub(super) fn build_practice_tablature_tab(
                     26.0,
                     10.5,
                     false,
-                    |s| {
-                        s.jam_ui.tab_closed = true;
-                        s.clear_practice_tab();
-                    },
+                    AppState::close_practice_tab,
                 )
                 .help(tr("practice.closeTablature")),
             );

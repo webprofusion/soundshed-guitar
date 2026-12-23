@@ -186,12 +186,14 @@ class WebView2Host final : public WebView
         }
     }
 
-    void EvalJs(const std::string& script) override
+    bool EvalJs(const std::string& script) override
     {
-        if (mWebView && mDocumentReady && !script.empty())
+        if (!mWebView || !mDocumentReady || script.empty())
         {
-            mWebView->ExecuteScript(Wide(script).c_str(), nullptr);
+            return false;
         }
+
+        return SUCCEEDED(mWebView->ExecuteScript(Wide(script).c_str(), nullptr));
     }
 
     void Place(int x, int y, int width, int height) override

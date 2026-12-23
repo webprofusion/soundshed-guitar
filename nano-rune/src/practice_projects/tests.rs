@@ -155,6 +155,67 @@ fn a_recall_opens_the_tab_and_leaves_the_active_preset_alone() {
     assert_eq!(entry(&s, 1)["tab"], entry(&seeded(), 1)["tab"]);
 }
 
+/// The engine's answer with a score, as the poll handles it.
+fn score_arrives(s: &mut AppState, id: &str) {
+    crate::protocol_ext::apply_extended_message(
+        "practiceToolTabLoaded",
+        &json!({ "id": id, "fileName": format!("{id}.gp"), "data": "SGVsbG8=" }),
+        &mut s.client,
+    );
+    s.apply_pending_practice_project();
+}
+
+#[test]
+fn the_picked_project_follows_the_tab() {
+    let mut s = seeded();
+    loaded(&mut s, "C:/Music/song.wav");
+    s.apply_pending_practice_project();
+    // With no project picked nothing is written.
+    score_arrives(&mut s, "tab-7");
+    assert_eq!(
+        s.client.ext.app_settings[PROJECTS_KEY],
+        seeded().client.ext.app_settings[PROJECTS_KEY]
+    );
+
+    // A recall brings its own back, on its part, and leaves the project as it was.
+    s.recall_practice_project("p1");
+    score_arrives(&mut s, "tab-1");
+    assert_eq!(s.client.ext.practice.tab_track_idx, 2);
+    assert_eq!(entry(&s, 1)["tab"]["trackIndex"], json!(2));
+    assert_eq!(
+        entry(&s, 1)["tab"]["syncPoints"],
+        entry(&seeded(), 1)["tab"]["syncPoints"]
+    );
+
+    s.choose_practice_tab_track(1);
+    assert_eq!(entry(&s, 1)["tab"]["trackIndex"], json!(1));
+    score_arrives(&mut s, "tab-9");
+    assert_eq!(
+        entry(&s, 1)["tab"],
+        json!({ "tabId": "tab-9", "fileName": "tab-9.gp", "trackIndex": 0, "syncPoints": [] })
+    );
+    s.close_practice_tab();
+    assert!(entry(&s, 1).get("tab").is_none());
+
+    // The rest waits for Save, and another entry is never touched.
+    for key in ["savedAt", "links", "youtube", "futureField"] {
+        assert_eq!(entry(&s, 1)[key], entry(&seeded(), 1)[key], "{key}");
+    }
+    assert_eq!(entry(&s, 0), entry(&seeded(), 0));
+    assert_eq!(entry(&s, 2), entry(&seeded(), 2));
+}
+
+#[test]
+fn a_tab_opened_over_another_track_is_not_the_projects() {
+    let mut s = seeded();
+    loaded(&mut s, "C:/Music/other.wav");
+    s.apply_pending_practice_project();
+    s.pt_project_sel = "p1".into();
+    score_arrives(&mut s, "tab-9");
+    s.close_practice_tab();
+    assert_eq!(entry(&s, 1), entry(&seeded(), 1));
+}
+
 #[test]
 fn a_track_known_only_by_name_is_not_opened() {
     let mut s = seeded();

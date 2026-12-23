@@ -9,6 +9,8 @@
  *   keeps the open tab with no sync points, since a video is usually added to
  *   a tab already open.
  * - A project recall replaces all of it with what the project saved.
+ * - Whatever the user then changes is reported through `setTabEditListener`, so
+ *   the project keeps the tab last used with it.
  *
  * The DOM is panel.ts's; this module calls `requestTabRender` when something
  * on screen should change.
@@ -50,9 +52,16 @@ let trackNames: string[] = [];
 let scoreTitle = "";
 let lastError = "";
 let render: () => void = () => undefined;
+let tabEdited: () => void = () => undefined;
 
 export function setTabRenderer(fn: () => void): void {
   render = fn;
+}
+
+/** Called after the user opens, closes or changes the tab or its reference — not
+ * when a track or project brings one back. */
+export function setTabEditListener(fn: () => void): void {
+  tabEdited = fn;
 }
 
 export function requestTabRender(): void {
@@ -107,6 +116,7 @@ export function updateSyncPoints(points: PracticeToolTabSyncPoint[]): void {
   setTabBinding({ ...binding, syncPoints: points });
   pushSync();
   render();
+  tabEdited();
 }
 
 function connectReference(): void {
@@ -151,6 +161,7 @@ export function onTabFileLoaded(payload: { id?: string; fileName?: string; data?
     return;
   }
   let binding: PracticeToolTabBinding;
+  const openedByUser = !pendingBinding;
   if (pendingBinding?.tabId === id) {
     binding = pendingBinding;
   } else if (pendingBinding) {
@@ -173,6 +184,9 @@ export function onTabFileLoaded(payload: { id?: string; fileName?: string; data?
   connectReference();
   appendLog(`practice tool tab opened ← ${binding.fileName}`);
   render();
+  if (openedByUser) {
+    tabEdited();
+  }
 }
 
 export function onTabFileFailed(payload: { id?: string; error?: string }): void {
@@ -222,12 +236,14 @@ export function onScoreTimingReady(): void {
 
 export function closeTab(): void {
   showBinding(null);
+  tabEdited();
 }
 
 export function selectTrack(trackIndex: number): void {
   const binding = getTabBinding();
   if (binding && trackIndex !== binding.trackIndex) {
     showBinding({ ...binding, trackIndex });
+    tabEdited();
   }
 }
 
@@ -277,6 +293,7 @@ function openVideo(videoId: string, title: string, startSec = 0): void {
       if (current && current.videoId === videoId && current.title !== newTitle) {
         setYouTubeReference({ videoId, title: newTitle });
         render();
+        tabEdited();
       }
     },
     onError: (message) => showNotification(tr("practice.youtubeVideoUnavailable"), message),
@@ -299,6 +316,7 @@ export function chooseReferenceKind(kind: ReferenceKind): void {
   }
   connectReference();
   render();
+  tabEdited();
 }
 
 /** Opens a video as the reference. */
@@ -308,6 +326,7 @@ export function useYouTubeVideo(videoId: string, startSec: number): void {
   restoreForReference("keep-unsynced");
   connectReference();
   render();
+  tabEdited();
 }
 
 /** Puts a recalled project's tab and reference in place. */

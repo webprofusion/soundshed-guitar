@@ -16,6 +16,7 @@ import {
   parsePracticeToolProject,
   readPracticeToolProjects,
   removePracticeToolProjectLink,
+  saveProjectTab,
   setPendingProjectRecall,
   storePracticeToolProject,
 } from "../ts/practiceTool/projects.js";
@@ -268,6 +269,46 @@ describe("consumePendingProjectRecall", () => {
     setPendingProjectRecall(capturePracticeToolProject("Song A", { includePreset: false })!);
     expect(consumePendingProjectRecall("C:\\Music\\backing.wav")).not.toBeNull();
     expect(consumePendingProjectRecall("C:\\Music\\backing.wav")).toBeNull();
+  });
+});
+
+describe("saveProjectTab", () => {
+  const tab = { tabId: "tab-1", fileName: "song.gp", trackIndex: 1, syncPoints: [] };
+  const other = { ...tab, tabId: "tab-2", trackIndex: 0 };
+  const video = { videoId: "abcdefghijk", title: "Lesson" };
+
+  it("keeps the tab last used with a project, and nothing else about it", () => {
+    const project = capturePracticeToolProject("Song A", { includePreset: false, tab: { tab } })!;
+    storePracticeToolProject({ ...project, id: "p2", name: "Song A, solo" });
+    storePracticeToolProject(project);
+    uiState.practiceTool!.speed = 0.5;
+
+    expect(saveProjectTab(project.id, { tab: other })).toBe(true);
+    expect(findPracticeToolProject(project.id)).toEqual({ ...project, tab: other });
+    expect(findPracticeToolProject("p2")!.tab).toEqual(tab);
+    expect(saveProjectTab(project.id, { tab: other })).toBe(false);
+
+    expect(saveProjectTab(project.id, {})).toBe(true);
+    expect(findPracticeToolProject(project.id)!.tab).toBeUndefined();
+  });
+
+  it("leaves a project alone while something else is loaded", () => {
+    const project = capturePracticeToolProject("Song A", { includePreset: false, tab: { tab } })!;
+    storePracticeToolProject(project);
+    uiState.practiceTool = loadedTrack({ filePath: "C:\\Music\\other.wav" });
+    expect(saveProjectTab(project.id, { tab: other })).toBe(false);
+    expect(saveProjectTab("missing", { tab: other })).toBe(false);
+    expect(findPracticeToolProject(project.id)!.tab).toEqual(tab);
+  });
+
+  it("never takes away the video a project without a track is about", () => {
+    uiState.practiceTool = loadedTrack({ filePath: "" });
+    const project = capturePracticeToolProject("Lesson", { includePreset: false, tab: { tab, youtube: video } })!;
+    storePracticeToolProject(project);
+    expect(saveProjectTab(project.id, { tab: other })).toBe(false);
+    expect(saveProjectTab(project.id, { tab: other, youtube: { ...video, videoId: "kjihgfedcba" } })).toBe(false);
+    expect(saveProjectTab(project.id, { tab: other, youtube: video })).toBe(true);
+    expect(findPracticeToolProject(project.id)).toMatchObject({ tab: other, youtube: video });
   });
 });
 

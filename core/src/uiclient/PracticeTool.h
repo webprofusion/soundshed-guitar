@@ -90,9 +90,9 @@ struct Project
     /// project follows a backing track, a video, or both; with only a video, filePath is empty.
     std::string youtubeVideoId;
     std::string youtubeTitle;
-    /// Every field this client does not edit (the tab binding, the YouTube reference, anything a
-    /// newer app adds), as it was read: written back unchanged, so saving here never drops what
-    /// the web UI saved. The projects list is one shared setting, rewritten whole on every edit.
+    /// Every other field (the tab binding, which PracticeTool alone edits, the YouTube reference,
+    /// anything a newer app adds), as it was read: written back unchanged, so saving here never
+    /// drops what the web UI saved. The projects list is one shared setting, rewritten whole on every edit.
     nlohmann::json kept = nlohmann::json::object();
 };
 
@@ -251,6 +251,25 @@ class PracticeTool
     void UndoDelete();
     void ForgetDeleted();
 
+    // ── Tablature ──
+    // The score itself is Track().tab. The picked project keeps the one last used with it: opening,
+    // closing or changing it is stored there at once, while the project's own track is loaded.
+
+    /// Whether there is a score to show: one has arrived and has not been closed since.
+    [[nodiscard]] bool TabOpen() const
+    {
+        return mTabOpen;
+    }
+
+    /// The part of the score on show.
+    [[nodiscard]] int TabTrack() const
+    {
+        return mTabTrack;
+    }
+
+    void SetTabTrack(int track);
+    void CloseTab();
+
     // ── Projects ──
     [[nodiscard]] std::vector<practice::Project> Projects() const;
 
@@ -283,6 +302,7 @@ class PracticeTool
 
   private:
     void OnTrack();
+    void OnTab();
     void Changed();
     void SendFader(practice::Fader fader, double value, bool immediate);
     void ApplyFaders(const practice::LoopSettings& settings);
@@ -291,6 +311,10 @@ class PracticeTool
     void Deactivate();
     void PersistLoops();
     void ApplyProject(const practice::Project& project);
+    void ApplyProjectTab(const practice::Project& project);
+    /// Puts the open tab in a project, or takes out the one the user closed.
+    void StoreTab(practice::Project& project) const;
+    void SaveTabToProject();
     void WriteProjects(const std::vector<practice::Project>& projects);
     [[nodiscard]] practice::Loop* FindLoop(const std::string& loopId);
     [[nodiscard]] std::string NewId(const char* prefix);
@@ -310,6 +334,19 @@ class PracticeTool
     std::size_t mDeletedIndex = 0;
     std::optional<practice::Project> mPendingRecall;
     std::string mSelectedProject;
+
+    /// A project's score on its way from the engine, and the part to show of it.
+    struct WantedTab
+    {
+        std::string id;
+        int track = 0;
+    };
+
+    std::optional<WantedTab> mWantedTab;
+    int mSeenTabs = 0;
+    int mTabTrack = 0;
+    bool mTabOpen = false;
+    bool mTabClosedByUser = false;
     bool mAutoLoadAttempted = false;
 
     // Sends that wait on a pause: speed and pitch while dragged, a loop edge being dragged.

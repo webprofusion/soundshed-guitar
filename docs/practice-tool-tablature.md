@@ -85,7 +85,11 @@ most 300), like the per-file loop store: reopening a track brings its tab back.
 Loading a track with nothing remembered closes a tab that was synced to the
 previous reference, and keeps one that was not synced yet. A project saves the
 binding (`tab`) and, when the reference is a video, `youtube`; a project may
-follow only a video, with no track. `practiceTool.tabStaves` remembers Tab /
+follow only a video, with no track. While a project is picked and its own track
+(or video) is the one loaded, opening, closing or changing the tab is written to
+the project at once, without Save and without touching `savedAt`, so picking it
+again brings back the tab last used with it; everything else in a project waits
+for Save. `practiceTool.tabStaves` remembers Tab /
 Notation + Tab / Notation.
 
 **YouTube.** The video cannot be embedded straight into the app: on macOS and
@@ -121,7 +125,9 @@ Found while driving the live app; the unit tests could not have caught them.
 
 ## Not done
 
-- Nano Q (the native UI) has no tab view; this is web UI only.
+- The native UIs (Nano Q, Rune) show a score and follow a backing track, but have
+  no sync editor and no video reference; they keep the sync points made in the
+  web UI. Only a project brings a score back there, not opening its track.
 - No synthesized playback of the score: with no reference, the tab is a static
   display with a movable cursor.
 - alphaTab's own loop and range selection is off; loops stay the Practice Tool's

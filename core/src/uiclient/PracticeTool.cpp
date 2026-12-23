@@ -824,7 +824,9 @@ constexpr double kDragSendDelay = 0.08; // the web UI's 80 ms debounce
 
 PracticeTool::PracticeTool(UiClient& client, UiCommands& commands) : mClient(client), mCommands(commands)
 {
-    mSeenLoads = mClient.State().practiceTool.loads;
+    mSeenLoads = Track().loads;
+    mSeenTabs = Track().tab.generation;
+    mTabOpen = !Track().tab.dataBase64.empty();
     mSubscription = mClient.Subscribe(Topic::PracticeTool, [this] { OnTrack(); });
 }
 
@@ -871,6 +873,7 @@ void PracticeTool::Changed()
 void PracticeTool::OnTrack()
 {
     const auto& t = Track();
+    OnTab();
 
     if (t.loads == mSeenLoads)
     {
@@ -1008,6 +1011,152 @@ std::optional<double> PracticeTool::JumpBackMarker() const
     }
 
     return target;
+}
+
+// ── Tablature ───────────────────────────────────────────────────────────────────
+
+void PracticeTool::OnTab()
+{
+    const auto& tab = Track().tab;
+
+    if (tab.generation == mSeenTabs)
+    {
+        return;
+    }
+
+    mSeenTabs = tab.generation;
+
+    if (!tab.error.empty())
+    {
+        mWantedTab.reset(); // nothing arrived: what is open stays open
+        return;
+    }
+
+    if (mWantedTab)
+    {
+        if (mWantedTab->id != tab.id)
+        {
+            return; // an answer a later request has overtaken
+        }
+
+        mTabTrack = mWantedTab->track;
+        mTabOpen = true;
+        mWantedTab.reset();
+        return;
+    }
+
+    // A score the user opened.
+    mTabTrack = 0;
+    mTabOpen = true;
+    mTabClosedByUser = false;
+    SaveTabToProject();
+}
+
+void PracticeTool::SetTabTrack(int track)
+{
+    mTabTrack = std::max(0, track);
+    SaveTabToProject();
+    Changed();
+}
+
+void PracticeTool::CloseTab()
+{
+    mWantedTab.reset();
+    mTabOpen = false;
+    mTabClosedByUser = true;
+    mTabTrack = 0;
+    SaveTabToProject();
+    Changed();
+}
+
+void PracticeTool::StoreTab(Project& project) const
+{
+    if (!mTabOpen)
+    {
+        if (mTabClosedByUser)
+        {
+            project.kept.erase("tab");
+        }
+
+        return;
+    }
+
+    // The web UI's sync points stay with the score they were made for: from the project, else
+    // from what it remembers for the track (tabState.ts).
+    const auto& tab = Track().tab;
+    const auto isThisScore = [&tab](const nlohmann::json& binding) {
+        return binding.is_object() && ReadString(binding, "tabId") == tab.id;
+    };
+    nlohmann::json binding = {{"syncPoints", nlohmann::json::array()}};
+
+    if (const auto it = project.kept.find("tab"); it != project.kept.end() && isThisScore(*it))
+    {
+        binding = *it;
+    }
+    else if (const auto& settings = mClient.State().appSettings; settings.is_object())
+    {
+        const auto remembered = settings.find(settings::kPracticeToolTabs);
+
+        if (remembered != settings.end() && remembered->is_object())
+        {
+            const auto forTrack = remembered->find("track:" + Lower(Trim(Track().filePath)));
+
+            if (forTrack != remembered->end() && isThisScore(*forTrack))
+            {
+                binding = *forTrack;
+            }
+        }
+    }
+
+    binding["tabId"] = tab.id;
+    binding["fileName"] = tab.fileName;
+    binding["trackIndex"] = mTabTrack;
+    project.kept["tab"] = std::move(binding);
+}
+
+void PracticeTool::SaveTabToProject()
+{
+    auto projects = Projects();
+    const auto it =
+        std::find_if(projects.begin(), projects.end(), [this](const Project& p) { return p.id == mSelectedProject; });
+
+    if (it == projects.end() || !IsSameTrackPath(it->filePath, Track().filePath))
+    {
+        return;
+    }
+
+    const auto before = it->kept;
+    StoreTab(*it);
+
+    if (it->kept != before)
+    {
+        WriteProjects(projects); // savedAt untouched, as for a link
+    }
+}
+
+void PracticeTool::ApplyProjectTab(const Project& project)
+{
+    const auto binding = project.kept.find("tab");
+    WantedTab wanted;
+
+    if (binding != project.kept.end() && binding->is_object())
+    {
+        wanted.id = ReadString(*binding, "tabId");
+        wanted.track = std::max(0, static_cast<int>(std::min(ReadNumber(*binding, "trackIndex", 0.0), 1000.0)));
+    }
+
+    const auto& tab = Track().tab;
+    mWantedTab.reset();
+    mTabClosedByUser = false;
+    mTabTrack = wanted.track;
+    mTabOpen = !wanted.id.empty() && wanted.id == tab.id && !tab.dataBase64.empty();
+    mClient.MutableState().practiceTool.tab.error.clear();
+
+    if (!mTabOpen && !wanted.id.empty())
+    {
+        mCommands.LoadPracticeToolTab(wanted.id);
+        mWantedTab = std::move(wanted);
+    }
 }
 
 // ── Faders ──────────────────────────────────────────────────────────────────────
@@ -1522,8 +1671,8 @@ bool PracticeTool::SaveProject(const std::string& name, bool includePreset)
         }
     }
 
-    // Links are edited on the saved project: saving over it keeps them. So does what only the web
-    // UI edits (the tab binding, the YouTube video), while the project still follows this track.
+    // Links are edited on the saved project: saving over it keeps them. So does what this client
+    // does not edit (the YouTube video, a tab not open here), while it still follows this track.
     if (existing != projects.end())
     {
         p.links = existing->links;
@@ -1536,6 +1685,7 @@ bool PracticeTool::SaveProject(const std::string& name, bool includePreset)
         }
     }
 
+    StoreTab(p);
     p.savedAt = static_cast<double>(
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
             .count());
@@ -1672,6 +1822,7 @@ void PracticeTool::ApplyProject(const Project& project)
 
     mCandidate.reset();
     mDeleted.reset();
+    ApplyProjectTab(project);
 }
 
 void PracticeTool::DeleteProject(const std::string& projectId)

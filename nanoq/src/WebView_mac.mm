@@ -118,14 +118,15 @@ class WebKitMacView final : public WebView
         [mWeb loadHTMLString:htmlStr baseURL:baseUrl];
     }
 
-    void EvalJs(const std::string& script) override
+    bool EvalJs(const std::string& script) override
     {
         if (script.empty())
         {
-            return;
+            return false;
         }
         NSString* js = [NSString stringWithUTF8String:script.c_str()];
         [mWeb evaluateJavaScript:js completionHandler:nil];
+        return true;
     }
 
     void Place(int x, int y, int width, int height) override

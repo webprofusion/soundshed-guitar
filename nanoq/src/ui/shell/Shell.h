@@ -1250,6 +1250,8 @@ class Shell
     [[nodiscard]] nanoq::WebView* EnsurePracticeTabWebView();
     void SyncPracticeTabWebView(bool covered, float scale, float dpi);
     void PushPracticeTabScore();
+    /// The names of the open score's parts; none until its page has read it.
+    [[nodiscard]] const std::vector<std::string>& PracticeTabParts() const;
     void OpenPracticeTabTrackMenu(el::rect anchor);
     void OpenPracticeTabStavesMenu(el::rect anchor);
     /// Save in the project bar: under the typed name, asking first over a project of that name.
@@ -1372,10 +1374,10 @@ class Shell
     std::unique_ptr<nanoq::WebView> mPracticeTabView;
     std::weak_ptr<PracticeTabSlot> mPracticeTabSlot;
     bool mPracticeTabPageReady = false;
-    bool mPracticeTabClosed = false;
     int mPracticeTabLoadedGen = 0;
-    std::vector<std::string> mPracticeTabTracks;
-    int mPracticeTabTrackIdx = 0;
+    std::vector<std::string> mPracticeTabTracks; // the parts the page found, read by PracticeTabParts
+    int mPracticeTabTracksGen = 0;               // in this score (its generation)
+    int mPracticeTabShownTrack = 0;              // the part the page has; PracticeTool::TabTrack is the one chosen
     std::string mPracticeTabStaves = "tab";
     long mPracticeTabLastPosMs = -1;
     std::string mPracticeNameFor = "-"; // the project the name box shows

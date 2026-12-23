@@ -48,8 +48,9 @@ class WebView
     virtual void Navigate(const std::string& url) = 0;
     /// Loads inline HTML, optionally mapping `https://nanoq.local/` (or baseURL on macOS) to `localAssetDir`.
     virtual void LoadHtml(const std::string& html, const std::filesystem::path& localAssetDir = {}) = 0;
-    /// Evaluates JavaScript in the loaded document (no-op if not ready yet).
-    virtual void EvalJs(const std::string& script) = 0;
+    /// Evaluates JavaScript in the loaded document. False, having done nothing, while the document
+    /// is still loading: a page's own scripts can post a message before it has finished.
+    virtual bool EvalJs(const std::string& script) = 0;
     /// Where it sits, in the parent window's client pixels.
     virtual void Place(int x, int y, int width, int height) = 0;
     virtual void Show(bool visible) = 0;

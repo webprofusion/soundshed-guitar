@@ -309,6 +309,33 @@ export function deletePracticeToolProject(projectId: string): boolean {
   return true;
 }
 
+/**
+ * Keeps the open tab (and the video it follows) on the project being played,
+ * straight away, so picking the project again brings back the tab last used
+ * with it. Leaves `savedAt` alone, as adding a link does. Does nothing when
+ * what is loaded is not the project's own track or video. Returns whether the
+ * project changed.
+ */
+export function saveProjectTab(projectId: string, tabView: Pick<PracticeToolProject, "tab" | "youtube">): boolean {
+  const projects = readPracticeToolProjects();
+  const project = projects.find((entry) => entry.id === projectId);
+  if (!project) {
+    return false;
+  }
+  const isOpen = project.filePath
+    ? getProjectTrackAvailability(project) === "loaded"
+    : project.youtube?.videoId === tabView.youtube?.videoId;
+  const { tab, youtube } = project;
+  if (!isOpen || JSON.stringify([tab, youtube]) === JSON.stringify([tabView.tab, tabView.youtube])) {
+    return false;
+  }
+  delete project.tab;
+  delete project.youtube;
+  Object.assign(project, tabView);
+  writePracticeToolProjects(projects);
+  return true;
+}
+
 /** Case-insensitive name match, used to offer "overwrite?" instead of silently
  * creating a second project with the same name. */
 export function findPracticeToolProjectByName(name: string): PracticeToolProject | null {

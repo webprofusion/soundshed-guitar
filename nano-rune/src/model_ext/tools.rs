@@ -364,6 +364,8 @@ pub struct PracticeToolState {
     pub tab_track_idx: usize,
     /// The track a project's tablature was saved with, until the score it asked for arrives.
     pub tab_wanted_track: Option<usize>,
+    /// The user opened a score, which the picked project does not have yet.
+    pub tab_opened: bool,
     pub tab_webview_unavailable: bool,
     pub pending_tab_seek_sec: Option<f64>,
     pub tab_error: String,
@@ -427,6 +429,7 @@ impl Default for PracticeToolState {
             tab_tracks: Vec::new(),
             tab_track_idx: 0,
             tab_wanted_track: None,
+            tab_opened: false,
             tab_webview_unavailable: false,
             pending_tab_seek_sec: None,
             tab_error: String::new(),

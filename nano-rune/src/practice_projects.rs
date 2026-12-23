@@ -420,6 +420,39 @@ impl AppState {
         Some(tab)
     }
 
+    /// Keeps the open tablature with the picked project straight away, so picking it again brings
+    /// back the one last used with it. Everything else about a project waits for Save. Does
+    /// nothing while another track is loaded than the project's.
+    pub fn save_project_tab(&mut self) {
+        let mut projects = stored(self);
+        let track = &self.client.ext.practice.file_path;
+        let picked = projects.iter_mut().find(|p| {
+            is_project(p) && str_of(p, "id") == self.pt_project_sel && same_path(str_of(p, "filePath"), track)
+        });
+        let Some(proj) = picked else {
+            return;
+        };
+        let tab = self.captured_tab(proj.get("tab"));
+
+        if proj.get("tab") != tab.as_ref() {
+            set(proj, "tab", tab);
+            self.write_practice_projects(projects);
+        }
+    }
+
+    /// The Tablature tab's Close, which the picked project follows.
+    pub fn close_practice_tab(&mut self) {
+        self.jam_ui.tab_closed = true;
+        self.clear_practice_tab();
+        self.save_project_tab();
+    }
+
+    /// The Tablature tab's part picker, which the picked project follows.
+    pub fn choose_practice_tab_track(&mut self, track: usize) {
+        self.client.ext.practice.tab_track_idx = track;
+        self.save_project_tab();
+    }
+
     fn write_practice_projects(&mut self, projects: Vec<Value>) {
         self.proto
             .set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
@@ -636,6 +669,11 @@ impl AppState {
 
         if ready && let Some(proj) = self.pt_pending_project.take() {
             self.apply_practice_project(&proj);
+        }
+
+        if std::mem::take(&mut self.client.ext.practice.tab_opened) {
+            self.jam_ui.tab_closed = false;
+            self.save_project_tab();
         }
     }
 

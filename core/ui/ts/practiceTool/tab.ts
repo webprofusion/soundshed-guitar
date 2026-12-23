@@ -22,6 +22,7 @@ import type { PracticeToolProject } from "../types.js";
 import { applyProjectTab, captureProjectTab, onTabFileFailed, onTabFileLoaded, onTrackLoaded } from "./tab/session.js";
 
 export { initializePracticeToolTab, renderPracticeToolTab } from "./tab/panel.js";
+export { setTabEditListener as setPracticeToolTabEditListener } from "./tab/session.js";
 
 /** `practiceToolTabLoaded`: a score's bytes, just opened or asked for by id. */
 export function onPracticeToolTabLoaded(payload: IncomingPayload): void {

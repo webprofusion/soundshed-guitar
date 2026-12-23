@@ -131,6 +131,7 @@ std::string BuildAlphaTabViewerHtml()
 
   let api = null;
   let scoreLoaded = false;
+  let loadGen = 0;
 
   function staveProfile(mode) {
     if (mode === 'score') return alphaTab.StaveProfile.Score;
@@ -161,7 +162,7 @@ std::string BuildAlphaTabViewerHtml()
       scoreLoaded = true;
       document.getElementById('status').style.display = 'none';
       const tracks = (score.tracks || []).map(function(t, i) { return t.name || ('Track ' + (i + 1)); });
-      post({ type: 'tracks', tracks: tracks });
+      post({ type: 'tracks', tracks: tracks, gen: loadGen });
     });
     api.beatMouseDown.on(function(beat) {
       if (!api || !api.tickCache || !beat) return;
@@ -180,7 +181,7 @@ std::string BuildAlphaTabViewerHtml()
     return api;
   }
 
-  window.__tabLoad = function(b64, trackIdx, staves) {
+  window.__tabLoad = function(b64, trackIdx, staves, gen) {
     try {
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
@@ -189,6 +190,7 @@ std::string BuildAlphaTabViewerHtml()
       a.settings.display.staveProfile = staveProfile(staves);
       a.updateSettings();
       scoreLoaded = false;
+      loadGen = gen;
       document.getElementById('status').style.display = 'block';
       document.getElementById('status').textContent = 'Rendering score…';
       a.load(bytes, [trackIdx || 0]);
@@ -1123,9 +1125,13 @@ std::string Shell::PracticeToolSignature() const
     }
 
     s += PracticeTabAvailable() ? "|TA1" : "|TA0";
-    s += "|tb:" + std::to_string(t.tab.generation) + (mPracticeTabClosed ? "c" : "") + ":" +
-         std::to_string(mPracticeTabTracks.size()) + ":" + std::to_string(mPracticeTabTrackIdx) + ":" +
-         mPracticeTabStaves + ":" + t.tab.error;
+    s += "|tb:" + std::to_string(t.tab.generation) + (mPractice->TabOpen() ? "" : "c") + ":" +
+         std::to_string(mPractice->TabTrack()) + ":" + mPracticeTabStaves + ":" + t.tab.error;
+
+    for (const auto& part : PracticeTabParts())
+    {
+        s += "," + part;
+    }
 
     return s;
 }
@@ -1508,12 +1514,7 @@ Ptr Shell::BuildPracticeTool(float width)
         mPracticeSubTab = PracticeSubTab::Loops;
     }
 
-    if (track.tab.generation != mPracticeTabLoadedGen && !track.tab.dataBase64.empty())
-    {
-        mPracticeTabClosed = false;
-    }
-
-    const bool hasTab = !mPracticeTabClosed && !track.tab.dataBase64.empty();
+    const bool hasTab = mPractice->TabOpen();
 
     {
         const auto makeTab = [this](PracticeSubTab tab, const std::string& label, float minW) {
@@ -1758,13 +1759,10 @@ Ptr Shell::BuildPracticeTool(float width)
 
         if (hasTab)
         {
-            if (mPracticeTabTracks.size() > 1)
+            if (const auto& parts = PracticeTabParts(); parts.size() > 1)
             {
-                const std::string trackName =
-                    (mPracticeTabTrackIdx >= 0 &&
-                     static_cast<std::size_t>(mPracticeTabTrackIdx) < mPracticeTabTracks.size())
-                        ? mPracticeTabTracks[static_cast<std::size_t>(mPracticeTabTrackIdx)]
-                        : Tr("practice.track1");
+                const auto part = static_cast<std::size_t>(mPractice->TabTrack());
+                const std::string trackName = part < parts.size() ? parts[part] : Tr("practice.track1");
                 auto trackBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
                 trackBtn->Size(148, 28).Label(trackName, 11.0f).Caret(true);
                 trackBtn->onClick = [this, b = trackBtn.get()] { OpenPracticeTabTrackMenu(b->Bounds()); };
@@ -1791,15 +1789,10 @@ Ptr Shell::BuildPracticeTool(float width)
             closeBtn->Size(28, 28).Label("\xE2\x9C\x95", 11.0f);
             closeBtn->Tooltip(Tr("practice.closeTablature"));
             closeBtn->onClick = [this] {
-                mPracticeTabClosed = true;
-
                 if (mPractice)
                 {
-                    mPracticeTabLoadedGen = mPractice->Track().tab.generation;
+                    mPractice->CloseTab();
                 }
-
-                mPracticeTabTracks.clear();
-                mPracticeTabTrackIdx = 0;
 
                 if (mPracticeTabView)
                 {
@@ -2355,12 +2348,7 @@ nanoq::WebView* Shell::EnsurePracticeTabWebView()
                 }
 
                 mPracticeTabTracks = std::move(names);
-
-                if (mPracticeTabTrackIdx >= static_cast<int>(mPracticeTabTracks.size()))
-                {
-                    mPracticeTabTrackIdx = 0;
-                }
-
+                mPracticeTabTracksGen = msg.value("gen", 0);
                 Mark(kPage);
             }
             else if (type == "seek" && mPractice && mPractice->HasAudio())
@@ -2392,24 +2380,42 @@ nanoq::WebView* Shell::EnsurePracticeTabWebView()
 
 void Shell::PushPracticeTabScore()
 {
-    if (!mPractice || !mPracticeTabView || !mPracticeTabPageReady || mPracticeTabClosed)
+    if (!mPractice || !mPracticeTabView || !mPracticeTabPageReady || !mPractice->TabOpen())
     {
         return;
     }
 
     const auto& tab = mPractice->Track().tab;
+    const int part = mPractice->TabTrack();
 
-    if (tab.dataBase64.empty() || tab.generation == mPracticeTabLoadedGen)
+    if (tab.generation == mPracticeTabLoadedGen)
     {
+        if (part != mPracticeTabShownTrack)
+        {
+            mPracticeTabShownTrack = part;
+            mPracticeTabView->EvalJs("window.__tabSetTrack(" + std::to_string(part) + ");");
+        }
+
         return;
     }
 
-    mPracticeTabLoadedGen = tab.generation;
-    mPracticeTabTrackIdx = 0;
-    const std::string js = "window.__tabLoad(" + nlohmann::json(tab.dataBase64).dump() + "," +
-                           std::to_string(mPracticeTabTrackIdx) + "," + nlohmann::json(mPracticeTabStaves).dump() +
+    const std::string js = "window.__tabLoad(" + nlohmann::json(tab.dataBase64).dump() + "," + std::to_string(part) +
+                           "," + nlohmann::json(mPracticeTabStaves).dump() + "," + std::to_string(tab.generation) +
                            ");";
-    mPracticeTabView->EvalJs(js);
+
+    // The page says it is ready just before its document is: a score it does not take then is
+    // offered again at the next frame.
+    if (mPracticeTabView->EvalJs(js))
+    {
+        mPracticeTabLoadedGen = tab.generation;
+        mPracticeTabShownTrack = part;
+    }
+}
+
+const std::vector<std::string>& Shell::PracticeTabParts() const
+{
+    static const std::vector<std::string> kNone;
+    return mPractice && mPractice->Track().tab.generation == mPracticeTabTracksGen ? mPracticeTabTracks : kNone;
 }
 
 void Shell::SyncPracticeTabWebView(bool covered, float scale, float dpi)
@@ -2428,7 +2434,7 @@ void Shell::SyncPracticeTabWebView(bool covered, float scale, float dpi)
         return;
     }
 
-    const bool hasTab = mPractice && !mPracticeTabClosed && !mPractice->Track().tab.dataBase64.empty();
+    const bool hasTab = mPractice && mPractice->TabOpen();
     const bool wanted =
         mPage == Page::Jam && mJamSection == JamSection::Practice && mPracticeSubTab == PracticeSubTab::Tab && hasTab;
     const auto slot = mPracticeTabSlot.lock();
@@ -2476,19 +2482,20 @@ void Shell::SyncPracticeTabWebView(bool covered, float scale, float dpi)
 
 void Shell::OpenPracticeTabTrackMenu(el::rect anchor)
 {
+    if (!mPractice)
+    {
+        return;
+    }
+
+    const auto& parts = PracticeTabParts();
     std::vector<MenuItem> items;
 
-    for (std::size_t i = 0; i < mPracticeTabTracks.size(); ++i)
+    for (std::size_t i = 0; i < parts.size(); ++i)
     {
         const int idx = static_cast<int>(i);
-        items.push_back({mPracticeTabTracks[i], idx == mPracticeTabTrackIdx, false, [this, idx] {
-                             mPracticeTabTrackIdx = idx;
-
-                             if (mPracticeTabView && mPracticeTabPageReady)
-                             {
-                                 mPracticeTabView->EvalJs("window.__tabSetTrack(" + std::to_string(idx) + ");");
-                             }
-
+        items.push_back({parts[i], idx == mPractice->TabTrack(), false, [this, idx] {
+                             mPractice->SetTabTrack(idx);
+                             PushPracticeTabScore();
                              Mark(kPage);
                          }});
     }

@@ -26,11 +26,12 @@ import {
   readPracticeToolProjects,
   requestPracticeToolPresetRecall,
   requestPracticeToolProjectApply,
+  saveProjectTab,
   setPendingProjectRecall,
   storePracticeToolProject,
   writeLastPracticeToolProjectId,
 } from "./projects.js";
-import { applyPracticeToolProjectTab, capturePracticeToolProjectTab } from "./tab.js";
+import { applyPracticeToolProjectTab, capturePracticeToolProjectTab, setPracticeToolTabEditListener } from "./tab.js";
 import { tr, trHtml } from "../i18n.js";
 
 // Which saved project the bar is pointing at.
@@ -347,4 +348,12 @@ export function bindPracticeToolProjectActions(): void {
   }
 
   bindPracticeToolProjectLinkActions();
+
+  // The selected project keeps the tab last used with it; everything else about
+  // a project waits for Save.
+  setPracticeToolTabEditListener(() => {
+    if (selectedProjectId && saveProjectTab(selectedProjectId, capturePracticeToolProjectTab())) {
+      renderPracticeToolProjects();
+    }
+  });
 }

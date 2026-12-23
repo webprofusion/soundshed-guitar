@@ -409,6 +409,99 @@ void TestSession()
     tool.DeleteProject(tool.Projects()[0].id);
     Expect(tool.Projects().empty(), "deleted");
 }
+
+/// The picked project keeps the tab last used with it, and brings it back.
+void TestProjectTabs()
+{
+    Harness h;
+    ui::PracticeTool tool(h.client, h.commands);
+    const auto score = [&h](const std::string& id) {
+        h.Receive({{"type", "practiceToolTabLoaded"}, {"id", id}, {"fileName", id + ".gp"}, {"data", "QUJD"}});
+    };
+    const auto tabOf = [&tool](const std::string& name) {
+        for (const auto& p : tool.Projects())
+        {
+            if (p.name == name)
+            {
+                return p.kept.value("tab", nlohmann::json());
+            }
+        }
+
+        return nlohmann::json("no project");
+    };
+    const auto idOf = [&tool](const std::string& name) {
+        for (const auto& p : tool.Projects())
+        {
+            if (p.name == name)
+            {
+                return p.id;
+            }
+        }
+
+        return std::string();
+    };
+
+    h.Receive(FileLoaded("C:\\Music\\One.wav", 60.0));
+    score("t1");
+    Expect(tool.TabOpen() && tool.TabTrack() == 0, "a score opened is on show");
+    Expect(h.Count("setSetting") == 0, "with no project picked nothing is stored");
+    Expect(tool.SaveProject("One", false) && tabOf("One").value("tabId", std::string()) == "t1",
+           "a project saves the open tab");
+
+    const auto savedAt = tool.Projects()[0].savedAt;
+    tool.SetTabTrack(2);
+    Expect(tabOf("One").value("trackIndex", -1) == 2 && tool.Projects()[0].savedAt == savedAt,
+           "the part chosen is kept at once, without re-saving");
+
+    // Sync points the web UI made stay with their score.
+    auto settings = h.client.State().appSettings;
+    settings[practice::kProjectsSetting][0]["tab"]["syncPoints"] = {{{"barIndex", 1}, {"millisecondOffset", 900}}};
+    h.client.MutableState().appSettings = settings;
+    tool.SetTabTrack(1);
+    Expect(tabOf("One")["syncPoints"].size() == 1, "sync points stay");
+
+    // Another project, on another track, with another tab.
+    h.Receive(FileLoaded("C:\\Music\\Two.wav", 30.0));
+    score("t2");
+    Expect(tabOf("One").value("tabId", std::string()) == "t1", "a tab over another track is not the picked project's");
+    Expect(tool.SaveProject("Two", false) && tabOf("Two").value("tabId", std::string()) == "t2" &&
+               tabOf("Two")["syncPoints"].empty(),
+           "the second project has its own");
+
+    Expect(tool.LoadProject(idOf("One")), "back to the first");
+    h.Receive(FileLoaded("C:\\Music\\One.wav", 60.0));
+    const auto* asked = h.Last("requestPracticeToolTab");
+    Expect(!tool.TabOpen() && asked && asked->value("id", std::string()) == "t1", "it asks for its score");
+    Expect(tool.SaveProject("One", false) && tabOf("One").value("tabId", std::string()) == "t1",
+           "saved before the score arrives it keeps it");
+    score("t2");
+    Expect(!tool.TabOpen(), "an answer for another score is not it");
+    score("t1");
+    Expect(tool.TabOpen() && tool.TabTrack() == 1, "and shows the part it had");
+    Expect(tabOf("One")["syncPoints"].size() == 1, "unchanged by the recall");
+
+    // Two projects of one track: the tab changes with the project.
+    Expect(tool.SaveProject("One again", false), "a copy on the same track");
+    score("t3");
+    Expect(tabOf("One again").value("tabId", std::string()) == "t3" &&
+               tabOf("One").value("tabId", std::string()) == "t1",
+           "only the picked one follows");
+    tool.CloseTab();
+    Expect(!tool.TabOpen() && tabOf("One again").is_null(), "closing takes it away");
+    Expect(tool.LoadProject(idOf("One")), "the first again");
+    score("t1");
+    const int requests = h.Count("requestPracticeToolTab");
+    Expect(tool.LoadProject(idOf("One again")) && !tool.TabOpen(), "a project without a tab shows none");
+    Expect(tool.LoadProject(idOf("One")) && tool.TabOpen() && tool.TabTrack() == 1 &&
+               h.Count("requestPracticeToolTab") == requests,
+           "a score still held is not asked for again");
+
+    // A score no longer stored.
+    Expect(tool.LoadProject(idOf("Two")), "the second again");
+    h.Receive(FileLoaded("C:\\Music\\Two.wav", 30.0));
+    h.Receive({{"type", "practiceToolTabFailed"}, {"id", "t2"}, {"error", "gone"}});
+    Expect(!tool.TabOpen() && tabOf("Two").value("tabId", std::string()) == "t2", "a lost score leaves the project be");
+}
 } // namespace
 
 int main()
@@ -419,6 +512,7 @@ int main()
     TestFaders();
     TestLoopsAndProjects();
     TestSession();
+    TestProjectTabs();
 
     if (gFailures == 0)
     {

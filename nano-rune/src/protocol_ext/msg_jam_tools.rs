@@ -257,7 +257,9 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             p.tab_data_base64 = raw_b64.to_string();
             p.tab_generation = p.tab_generation.wrapping_add(1).max(1);
             p.tab_tracks.clear();
-            p.tab_track_idx = p.tab_wanted_track.take().unwrap_or(0);
+            let wanted = p.tab_wanted_track.take();
+            p.tab_opened = wanted.is_none();
+            p.tab_track_idx = wanted.unwrap_or(0);
             p.tab_webview_unavailable = false;
             p.tab_error.clear();
             let msg = tr_args("app.loadedTablature", &[("tabFileName", &p.tab_file_name)]);
