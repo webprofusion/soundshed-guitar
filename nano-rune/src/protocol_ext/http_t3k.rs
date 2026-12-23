@@ -7,6 +7,12 @@ pub(super) fn handle_t3k_http_response(
     body_text: &str,
     state: &mut ClientState,
 ) -> Option<bool> {
+    if let Some(kind) = req_id.strip_prefix("t3k-lookup:") {
+        let answer = lookup_answer(kind.starts_with("tone:"), status, err, body_text);
+        state.ext.t3k_lookups.insert(req_id.to_string(), answer);
+        return Some(true);
+    }
+
     if req_id == "t3k-discover:trending" {
         state.ext.t3k_discover_loading = false;
 
@@ -105,25 +111,8 @@ pub(super) fn handle_t3k_http_response(
         return Some(true);
     }
 
-    if let Some(tid) = req_id.strip_prefix("t3k-row:creator:") {
-        if (200..300).contains(&status)
-            && state.ext.t3k_creator_more_for == tid
-            && let Some(tones) = parse_t3k_row_tones(body_text, tid)
-        {
-            state.ext.t3k_creator_more_tones = tones;
-        }
-
-        return Some(true);
-    }
-
-    if let Some(tid) = req_id.strip_prefix("t3k-row:similar:") {
-        if (200..300).contains(&status)
-            && state.ext.t3k_similar_for == tid
-            && let Some(tones) = parse_t3k_row_tones(body_text, tid)
-        {
-            state.ext.t3k_similar_tones = tones;
-        }
-
+    if let Some(key) = req_id.strip_prefix("t3k-row:") {
+        t3k_rows::row_arrived(state, key, status, body_text, err);
         return Some(true);
     }
 
@@ -230,10 +219,20 @@ pub(super) fn handle_t3k_http_response(
     }
 
     if let Some(raw_tone_id) = req_id.strip_prefix("t3k-models:") {
-        let tone_id = raw_tone_id.split(':').next().unwrap_or(raw_tone_id);
+        let mut parts = raw_tone_id.split(':');
+        let tone_id = parts.next().unwrap_or(raw_tone_id);
+        let list = parts.next().unwrap_or("");
+        let page = parts.next().and_then(|p| p.parse::<u32>().ok()).unwrap_or(1);
         let tone_id_s = tone_id.to_string();
+        // The list has not answered until its last page has come.
+        let more = (200..300).contains(&status) && super::t3k_models::has_more(body_text, page);
 
-        if let Some(rem) = state.ext.t3k_models_pending.get_mut(&tone_id_s) {
+        if more {
+            state
+                .ext
+                .t3k_model_pages
+                .push((tone_id_s.clone(), list.to_string(), page + 1));
+        } else if let Some(rem) = state.ext.t3k_models_pending.get_mut(&tone_id_s) {
             *rem = rem.saturating_sub(1);
 
             if *rem == 0 {
@@ -265,11 +264,7 @@ pub(super) fn handle_t3k_http_response(
                 if let Some(sel) = &mut state.ext.t3k_selected_tone
                     && sel.id == tone_id
                 {
-                    for m in &parsed {
-                        if !sel.models.iter().any(|e| e.id == m.id) {
-                            sel.models.push(m.clone());
-                        }
-                    }
+                    super::t3k_models::merge(&mut sel.models, &parsed);
 
                     if !sel.models.is_empty() {
                         state.ext.t3k_models_arrived_for = Some(tone_id_s.clone());
@@ -278,17 +273,19 @@ pub(super) fn handle_t3k_http_response(
 
                 for list in [&mut state.ext.t3k_tones, &mut state.ext.t3k_discover_tones] {
                     if let Some(t) = list.iter_mut().find(|t| t.id == tone_id) {
-                        for m in &parsed {
-                            if !t.models.iter().any(|e| e.id == m.id) {
-                                t.models.push(m.clone());
-                            }
-                        }
+                        super::t3k_models::merge(&mut t.models, &parsed);
                     }
                 }
             }
         }
 
-        // Missing models being downloaded again: each is found in its tone's A1 or A2 list.
+        if let Some(w) = state.ext.t3k_models_wanted.get_mut(&tone_id_s) {
+            w.answers += usize::from(!more);
+            super::t3k_models::merge(&mut w.models, &found_models);
+        }
+
+        // Missing models being downloaded again. One that is not in the tone's list is looked for in
+        // its list of A2 models before it is given up.
         if state.ext.missing_downloads.iter().any(|m| m.tone_id == tone_id_s) {
             let mut still = Vec::new();
 
@@ -303,11 +300,11 @@ pub(super) fn handle_t3k_http_response(
             }
 
             state.ext.missing_downloads = still;
-            let replies = state.ext.missing_replies.entry(tone_id_s.clone()).or_insert(0);
-            *replies += 1;
+            let any_left = state.ext.missing_downloads.iter().any(|m| m.tone_id == tone_id_s);
 
-            if *replies >= 2 {
-                state.ext.missing_replies.remove(&tone_id_s);
+            if any_left && !more && list != "a2" {
+                state.ext.t3k_model_pages.push((tone_id_s.clone(), "a2".into(), 1));
+            } else if any_left && !more {
                 let lost: Vec<String> = state
                     .ext
                     .missing_downloads
@@ -440,12 +437,12 @@ pub(super) fn handle_t3k_http_response(
 
     if req_id == "t3k-health" {
         if (200..300).contains(&status) {
-            state.ext.t3k_health_status = tr_args("app.proxyHealthyHttp", &[("status", &status)]);
+            state.ext.t3k_health_status = tr("tone3000.apiHealthOk").to_string();
         } else {
             state.ext.t3k_health_status = tr_args(
-                "app.proxyError",
+                "tone3000.apiHealthFailed",
                 &[(
-                    "err",
+                    "message",
                     &(if !err.is_empty() {
                         err.to_string()
                     } else {
@@ -455,9 +452,84 @@ pub(super) fn handle_t3k_http_response(
             );
         }
 
-        state.set_toast(state.ext.t3k_health_status.clone());
         return Some(true);
     }
 
     None
+}
+
+/// What `lookup_tone3000_hash` or `lookup_tone3000_tone` was answered. A tone that is private or
+/// gone is no failure.
+fn lookup_answer(is_tone: bool, status: i64, err: &str, body: &str) -> T3kLookup {
+    if is_tone && (status == 403 || status == 404) {
+        return T3kLookup::Tone(None);
+    }
+
+    let detail = if body.is_empty() {
+        err.to_string()
+    } else {
+        body.chars().take(200).collect()
+    };
+
+    let v = match serde_json::from_str::<Value>(body) {
+        Ok(v) if (200..300).contains(&status) => v,
+        _ => {
+            let key = if is_tone {
+                "tone3000.tone3000ToneLookupFailedHttp"
+            } else {
+                "tone3000.tone3000ContentHashLookupFailed"
+            };
+            let value = if detail.is_empty() {
+                String::new()
+            } else {
+                format!(" - {detail}")
+            };
+            return T3kLookup::Failed(tr_args(key, &[("status", &status), ("value", &value)]));
+        }
+    };
+
+    if is_tone {
+        let tone = v.get("tone").filter(|t| t.is_object()).unwrap_or(&v);
+        return T3kLookup::Tone(parse_tone3000_tone(tone).map(Box::new));
+    }
+
+    let list = v
+        .as_array()
+        .or_else(|| ["models", "data", "results"].iter().find_map(|k| v.get(k)?.as_array()));
+    T3kLookup::Models(
+        list.into_iter()
+            .flatten()
+            .filter_map(|m| {
+                let tone = match m.get("tone_id") {
+                    Some(Value::String(t)) => t.clone(),
+                    Some(Value::Number(n)) => n.to_string(),
+                    _ => String::new(),
+                };
+
+                Some((parse_tone3000_model(m)?, tone))
+            })
+            .collect(),
+    )
+}
+
+#[cfg(test)]
+mod lookup_tests {
+    use super::*;
+
+    #[test]
+    fn a_private_tone_is_no_failure() {
+        assert!(matches!(lookup_answer(true, 404, "", ""), T3kLookup::Tone(None)));
+        assert!(matches!(lookup_answer(false, 404, "", ""), T3kLookup::Failed(_)));
+        assert!(matches!(lookup_answer(true, 0, "no network", ""), T3kLookup::Failed(_)));
+    }
+
+    #[test]
+    fn a_looked_up_model_names_its_tone() {
+        let body = r#"{"data":[{"id":5,"name":"Lead","tone_id":77},{"id":6,"name":"No tone"}]}"#;
+        let T3kLookup::Models(models) = lookup_answer(false, 200, "", body) else {
+            panic!()
+        };
+        assert_eq!((models[0].0.id.as_str(), models[0].1.as_str()), ("5", "77"));
+        assert_eq!(models[1].1, "");
+    }
 }

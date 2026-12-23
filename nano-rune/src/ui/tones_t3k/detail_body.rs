@@ -1,552 +1,434 @@
+//! What a tone's page says of the tone, and its models to tick (`aboutMarkup` and `modelsMarkup`
+//! of `tone3000TonePage.ts`).
+
+use std::ops::Range;
+
+use rune::{Link, Span};
+use serde_json::json;
+
+use super::detail::ticked;
 use super::*;
+use crate::app_state::T3kMode;
+use crate::model_ext::{Tone3000Model, tone3000_preview_keep_as};
+use crate::ui::library::chrome::{icon_button, link};
+use crate::ui::library::popovers::check_box;
+use crate::ui::library::row_view::draggable;
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn build_detail_columns_and_related(
-    s: &AppState,
-    theme: &Theme,
-    tone: &Tone3000Tone,
-    is_ir: bool,
-    rtype: &'static str,
-    owned_index: &T3kOwnedIndex,
-    owned_ids: &std::collections::HashSet<String>,
-    sel_count: usize,
-) -> (El, El) {
-    let stack_detail = s.viewport[0] < 840.0;
+/// The lines of the description that show until "Show more".
+const CLAMPED_LINES: usize = 8;
 
-    // Left column: About this tone + Captured gear + Tags + License
-    let desc_raw = tone.description.trim();
-    let long_desc = desc_raw.len() > 280;
-    let desc_shown = if long_desc && !s.t3k_desc_expanded {
-        let mut end = 280;
+/// The web addresses in a text, without the punctuation that ends a sentence.
+fn links_in(text: &str) -> Vec<Range<usize>> {
+    let mut found = Vec::new();
+    let mut from = 0;
 
-        while !desc_raw.is_char_boundary(end) && end > 0 {
-            end -= 1;
+    while let Some(at) = text[from..].find("http").map(|i| from + i) {
+        let rest = &text[at..];
+        let scheme = if rest.starts_with("https://") {
+            8
+        } else if rest.starts_with("http://") {
+            7
+        } else {
+            from = at + 4;
+            continue;
+        };
+        let end = rest
+            .find(|c: char| c.is_whitespace() || "<>\"'".contains(c))
+            .unwrap_or(rest.len());
+        let address = rest[..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']']);
+
+        if address.len() > scheme {
+            found.push(at..at + address.len());
         }
 
-        format!("{}…", &desc_raw[..end])
-    } else {
-        desc_raw.to_string()
-    };
+        from = at + end.max(4);
+    }
 
-    let mut about_card = col()
-        .w(if stack_detail { f32::INFINITY } else { 310.0 })
-        .padding(14.0)
+    found
+}
+
+/// A paragraph whose web addresses open in the browser.
+fn linked(theme: &Theme, paragraph: &str) -> El {
+    let found = links_in(paragraph);
+    let spans: Vec<Span> = found
+        .iter()
+        .map(|r| Span::new(r.start, r.end).color(theme.accent()))
+        .collect();
+    let mut node = text(paragraph)
+        .font(theme.ui_font(13.0, 400.0))
+        .color(theme.text_secondary())
+        .w_full()
+        .wrap()
+        .spans(spans);
+
+    for r in found {
+        let address = paragraph[r.clone()].to_string();
+        node = node.link(Link::new(r, address));
+    }
+
+    node.on_link(|s: &mut AppState, address, _tx| s.proto.open_url(address))
+}
+
+fn card(theme: &Theme) -> El {
+    col()
+        .px(18.0)
+        .py(16.0)
         .gap(10.0)
-        .radius(10.0)
+        .radius(14.0)
         .fill(theme.card())
         .border(1.0, theme.border())
+}
+
+fn muted(theme: &Theme, message: &str) -> El {
+    text(message)
+        .font(theme.ui_font(12.0, 400.0))
+        .color(theme.text_muted())
+        .w_full()
+        .wrap()
+}
+
+/// Words that each search for themselves, in the tone's category.
+fn chips(theme: &Theme, title: &str, prefix: &str, words: &[String], gear: &str) -> Vec<El> {
+    if words.is_empty() {
+        return Vec::new();
+    }
+
+    let row_of = row().w_full().gap(6.0).flex_wrap().children(words.iter().map(|word| {
+        let (query, gear) = (word.clone(), gear.to_string());
+        el().key(format!("{prefix}/{word}"))
+            .role("button")
+            .focusable(true)
+            .px(10.0)
+            .py(4.0)
+            .radius(12.0)
+            .fill(theme.input())
+            .border(1.0, theme.border())
+            .hover_border(theme.accent())
+            .hover_fill(theme.accent_tint())
+            .cursor(Cursor::Pointer)
+            .help(tr_args("common.searchFor", &[("value", word)]))
+            .on_press(move |s: &mut AppState| search_for(s, query.clone(), gear.clone()))
+            .child(text(word.as_str()).font(theme.ui_font(11.0, 400.0)).color(theme.text()))
+    }));
+    vec![
+        text(title.to_uppercase())
+            .font(theme.ui_font(11.0, 700.0).tracking(0.9))
+            .color(theme.text_muted()),
+        row_of,
+    ]
+}
+
+fn about(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> El {
+    let description = tone.description.replace("\r\n", "\n");
+    let description = description.trim();
+    // Roughly what eight lines of the wide column hold.
+    let long = description.len() > 700 || description.lines().count() > CLAMPED_LINES;
+    let body: Vec<El> = if description.is_empty() {
+        vec![muted(theme, tr("tone3000.theCreatorHasNotWritten"))]
+    } else if long && !s.t3k_desc_expanded {
+        vec![linked(theme, description).max_lines(CLAMPED_LINES)]
+    } else {
+        description
+            .split("\n\n")
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(|p| linked(theme, p))
+            .collect()
+    };
+    let more = long.then(|| {
+        row().w_full().child(link(
+            theme,
+            "t3k/desc-more",
+            if s.t3k_desc_expanded {
+                tr("common.showLess")
+            } else {
+                tr("common.showMore")
+            },
+            12.0,
+            "",
+            |s| s.t3k_desc_expanded = !s.t3k_desc_expanded,
+        ))
+    });
+    card(theme)
+        .key("t3k/about")
         .child(
             text(tr("tone3000.aboutThisTone"))
-                .font(theme.title_font(13.5))
+                .font(theme.title_font(15.0))
                 .color(theme.text()),
-        );
+        )
+        .children(body)
+        .children(more)
+        .children(chips(
+            theme,
+            tr("common.capturedGear"),
+            "t3k/mk",
+            &tone.makes,
+            &tone.gear,
+        ))
+        .children(chips(theme, tr("common.tags"), "t3k/tg", &tone.tags, &tone.gear))
+}
 
-    if desc_raw.is_empty() {
-        about_card = about_card.child(
-            text(tr("tone3000.theCreatorHasNotWritten"))
-                .font(theme.ui_font(11.0, 400.0))
-                .color(theme.text_muted())
-                .w_full()
-                .wrap(),
-        );
-    } else {
-        about_card = about_card.child(
-            text(desc_shown)
-                .font(theme.ui_font(11.5, 400.0))
-                .color(theme.text_secondary())
-                .w_full()
-                .wrap(),
-        );
+/// Plays a model on the chain's first effect that takes it, without importing it.
+fn preview(s: &mut AppState, tone: &Tone3000Tone, model: &Tone3000Model) {
+    let rt = if is_ir_tone(tone) { "ir" } else { "nam" };
+    let node = compat_node_id(s, rt);
 
-        if long_desc {
-            about_card = about_card.child(
-                el().key("t3k/desc-more")
-                    .cursor(Cursor::Pointer)
-                    .on_press(|s: &mut AppState| s.t3k_desc_expanded = !s.t3k_desc_expanded)
-                    .child(
-                        text(if s.t3k_desc_expanded {
-                            tr("common.showLess")
-                        } else {
-                            tr("common.showMore")
-                        })
-                        .font(theme.ui_font(10.5, 600.0))
-                        .color(theme.accent()),
-                    ),
-            );
-        }
+    if node.is_empty() {
+        let slot = if rt == "ir" {
+            tr("tone3000.aCabIr")
+        } else {
+            tr("tone3000.anAmpNam")
+        };
+        s.client.set_toast(tr_args(
+            "tone3000.addToTheChainTo",
+            &[("slot", &slot), ("mname", &model.name)],
+        ));
+        return;
     }
 
-    if !tone.makes.is_empty() {
-        about_card = about_card.child(
-            text(tr_upper("common.capturedGear"))
-                .font(theme.ui_font(9.5, 700.0).tracking(0.6))
-                .color(theme.text_muted()),
-        );
-        let mut chips = row().w_full().gap(5.0).flex_wrap();
+    s.client.ext.t3k_preview_active = true;
+    s.client.ext.t3k_preview_loading = true;
+    s.client.ext.t3k_preview_node_id = node.clone();
+    s.client.ext.t3k_preview_name = model.name.clone();
+    s.proto.send(
+        "previewRemoteResource",
+        json!({
+            "resourceType": rt,
+            "tempResourceId": format!("preview:tone3000:{}", model.id),
+            "nodeId": node,
+            "resourceIndex": 0,
+            "url": model.download_url,
+            "name": model.name,
+            "source": "tone3000",
+            "sourceId": model.id,
+            "creator": tone.creator,
+            "gear": tone.gear,
+            "keepAs": tone3000_preview_keep_as(tone, model, rt),
+        }),
+    );
+    s.client
+        .set_toast(tr_args("tone3000.downloadingPreviewing", &[("mname", &model.name)]));
+}
 
-        for mk in &tone.makes {
-            let q = mk.clone();
-            let g = tone.gear.clone();
-            chips = chips.child(
-                el().key(format!("t3k/mk/{mk}"))
-                    .px(8.0)
-                    .py(3.0)
-                    .radius(12.0)
-                    .fill(set_alpha(theme.text(), 0.07))
-                    .border(1.0, theme.border())
-                    .hover_border(theme.accent())
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut AppState| search_for(s, q.clone(), g.clone()))
-                    .child(text(mk.as_str()).font(theme.ui_font(10.0, 500.0)).color(theme.text())),
-            );
-        }
+/// "A2 · Standard": the model's own architecture, else the tone's when it has only one.
+fn model_facts(tone: &Tone3000Tone, model: &Tone3000Model) -> (bool, String) {
+    let architecture = match (model.architecture.as_str(), tone.architecture.as_str()) {
+        ("2" | "A2" | "a2", _) | ("", "A2") => "A2",
+        ("1" | "A1" | "a1", _) | ("", "A1") => "A1",
+        _ => "",
+    };
 
-        about_card = about_card.child(chips);
-    }
+    let size = match model.size_label.as_str() {
+        size if size.eq_ignore_ascii_case("custom") => "",
+        size => size,
+    };
 
-    if !tone.tags.is_empty() {
-        about_card = about_card.child(
-            text(tr_upper("common.tags"))
-                .font(theme.ui_font(9.5, 700.0).tracking(0.6))
-                .color(theme.text_muted()),
-        );
-        let mut chips = row().w_full().gap(5.0).flex_wrap();
+    let facts: Vec<&str> = [architecture, size].into_iter().filter(|f| !f.is_empty()).collect();
+    (architecture == "A2", facts.join(" · "))
+}
 
-        for tg in &tone.tags {
-            let q = tg.clone();
-            let g = tone.gear.clone();
-            chips = chips.child(
-                el().key(format!("t3k/tg/{tg}"))
-                    .px(8.0)
-                    .py(3.0)
-                    .radius(12.0)
-                    .fill(set_alpha(theme.text(), 0.06))
-                    .hover_fill(theme.accent_tint())
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut AppState| search_for(s, q.clone(), g.clone()))
-                    .child(
-                        text(format!("#{tg}"))
-                            .font(theme.ui_font(10.0, 500.0))
-                            .color(theme.text_secondary()),
-                    ),
-            );
-        }
-
-        about_card = about_card.child(chips);
-    }
-
-    if !tone.license.is_empty() {
-        about_card = about_card.child(
-            text(tr_args(
-                "tone3000.license",
-                &[("license", &tone.license.to_uppercase())],
+fn model_row(s: &AppState, theme: &Theme, tone: &Tone3000Tone, model: &Tone3000Model, owned: bool) -> El {
+    let id = &model.id;
+    let checked = s.tones_t3k_selected_models.contains(id);
+    let usable = !model.download_url.is_empty();
+    let (is_a2, facts) = model_facts(tone, model);
+    let similar = (is_a2 && !is_ir_tone(tone)).then(|| {
+        let (tone, model) = (tone.clone(), model.clone());
+        link(
+            theme,
+            &format!("t3k/sim-m/{id}"),
+            tr("common.findSimilar"),
+            11.0,
+            tr("tone3000.findSimilarA2CapturesUsing"),
+            move |s| {
+                s.client.ext.t3k_selected_tone = None;
+                s.client.ext.t3k_tone_stack.clear();
+                s.tones_t3k_mode = T3kMode::Audio;
+                s.proto.fetch_tone3000_similar_model(&mut s.client, &tone, &model);
+            },
+        )
+    });
+    let tools = usable.then(|| {
+        let (tone_heard, heard) = (tone.clone(), model.clone());
+        let (tone_kept, kept) = (tone.clone(), model.clone());
+        let hover = set_alpha(theme.text(), 0.08);
+        row()
+            .center_y()
+            .child(icon_button(
+                s,
+                &format!("t3k/prev/{id}"),
+                "ui-play",
+                11.0,
+                theme.text_secondary(),
+                hover,
+                tr("tone3000.previewInTheEffect"),
+                move |s| preview(s, &tone_heard, &heard),
             ))
-            .font(theme.ui_font(10.0, 500.0))
-            .color(theme.text_muted()),
-        );
-    }
+            .child(icon_button(
+                s,
+                &format!("t3k/imp/{id}"),
+                "ui-download",
+                12.0,
+                theme.text_secondary(),
+                hover,
+                tr("common.import2"),
+                move |s| import::import_model(s, &tone_kept, &kept),
+            ))
+    });
+    let toggled = id.clone();
+    let line = row()
+        .key(format!("t3k/m/{id}"))
+        .role("checkbox")
+        .focusable(true)
+        .w_full()
+        .min_h(32.0)
+        .px(8.0)
+        .py(2.0)
+        .gap(10.0)
+        .center_y()
+        .radius(6.0)
+        .hover_fill(set_alpha(theme.text(), 0.06))
+        .cursor(Cursor::Pointer)
+        .on_press(move |s: &mut AppState| {
+            if !usable {
+                return;
+            }
 
-    // Right column: Models / IRs list with All / None, checkboxes, owned check, Find similar, Preview, Import
-    let all_ids: Vec<String> = tone
+            if !s.tones_t3k_selected_models.remove(&toggled) {
+                s.tones_t3k_selected_models.insert(toggled.clone());
+            }
+        })
+        .child(check_box(s, theme, checked, theme.border()))
+        .child(
+            text(if model.name.is_empty() { id } else { &model.name }.as_str())
+                .font(theme.ui_font(12.0, 400.0))
+                .color(theme.text())
+                .grow(1.0)
+                .w(0.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .children((!facts.is_empty()).then(|| text(facts).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted())))
+        .children(owned.then(|| {
+            text("✓")
+                .font(theme.ui_font(12.0, 800.0))
+                .color(theme.success())
+                .help(tr("tone3000.alreadyInYourLibrary"))
+        }))
+        .children(similar)
+        .children(tools);
+
+    if usable {
+        draggable(line, import::drag_of(tone, Some(model)))
+    } else {
+        line.opacity(0.5)
+    }
+}
+
+fn models(s: &AppState, theme: &Theme, tone: &Tone3000Tone, owned: &T3kOwnedIndex) -> El {
+    let total = tone.models.len();
+    let title = if is_ir_tone(tone) {
+        tr("common.irs")
+    } else {
+        tr("common.models")
+    };
+    let all: Vec<String> = tone
         .models
         .iter()
         .filter(|m| !m.download_url.is_empty())
         .map(|m| m.id.clone())
         .collect();
-    let models_head = row()
+    let head = row()
         .w_full()
-        .center_y()
         .gap(8.0)
-        .child(
-            text(if is_ir { tr("common.irs") } else { tr("common.models") })
-                .font(theme.title_font(13.5))
-                .color(theme.text()),
-        )
-        .child(if !tone.models.is_empty() {
+        .center_y()
+        .child(text(title).font(theme.title_font(15.0)).color(theme.text()))
+        .children((total > 0).then(|| {
             text(tr_args(
                 "common.ofSelected",
-                &[("count", &sel_count), ("total", &tone.models.len())],
+                &[("count", &ticked(s, tone).len()), ("total", &total)],
             ))
-            .font(theme.ui_font(10.5, 500.0))
+            .key("t3k/ticked")
+            .font(theme.ui_font(11.0, 500.0))
             .color(theme.text_muted())
-        } else {
-            el()
-        })
+        }))
         .child(spacer())
-        .child(if tone.models.len() > 1 {
+        .children((total > 1).then(|| {
             row()
-                .gap(6.0)
-                .child(skinned_button(
-                    "t3k/sel-all",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some(tr("common.all")),
-                    None,
-                    22.0,
-                    10.0,
-                    false,
-                    move |s| {
-                        for id in &all_ids {
-                            s.tones_t3k_selected_models.insert(id.clone());
-                        }
-                    },
-                ))
-                .child(skinned_button(
-                    "t3k/sel-none",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    None,
-                    Some(tr("common.none")),
-                    None,
-                    22.0,
-                    10.0,
-                    false,
-                    |s| {
-                        s.tones_t3k_selected_models.clear();
-                    },
-                ))
-        } else {
-            el()
-        });
-
-    let mut models_list = col().w_full().gap(6.0);
-
-    if tone.models.is_empty() {
-        models_list = models_list.child(
-            text(if s.client.ext.t3k_models_loading_for == tone.id {
-                tr("tone3000.loadingModelsFromTone3000")
+                .gap(12.0)
+                .child(link(theme, "t3k/sel-all", tr("common.all"), 12.0, "", move |s| {
+                    s.tones_t3k_selected_models.extend(all.iter().cloned());
+                }))
+                .child(link(theme, "t3k/sel-none", tr("common.none"), 12.0, "", |s| {
+                    s.tones_t3k_selected_models.clear();
+                }))
+        }));
+    let body = if total == 0 {
+        muted(
+            theme,
+            if s.client.ext.t3k_models_loading_for == tone.id {
+                tr("common.loadingModels2")
             } else {
-                tr("tone3000.thisToneHasNoDownloadable")
-            })
-            .font(theme.ui_font(11.5, 500.0))
-            .color(theme.text_muted()),
-        );
+                tr("tone3000.thisToneHasNoModels")
+            },
+        )
     } else {
-        for m in &tone.models {
-            let mname = m.name.clone();
-            let mid = m.id.clone();
-            let mid_chk = m.id.clone();
-            let murl = m.download_url.clone();
-            let creator = tone.creator.clone();
-            let gear = tone.gear.clone();
-            let mname2 = mname.clone();
-            let murl2 = murl.clone();
-            let mid2 = mid.clone();
-            let tone_one = tone.clone();
-            let model_one = m.clone();
-            let tone_sim = tone.clone();
-            let model_sim = m.clone();
-            let keep_as_det = crate::model_ext::tone3000_preview_keep_as(tone, m, rtype);
-            let checked = s.tones_t3k_selected_models.contains(&m.id);
-            let is_owned = owned_ids.contains(&m.id);
-            let arch_txt = if !m.architecture.is_empty() {
-                m.architecture.clone()
-            } else {
-                tone.architecture.clone()
-            };
-            let is_a2 = arch_txt.eq_ignore_ascii_case("A2") || arch_txt == "2";
-            let facts_txt = [
-                arch_txt.clone(),
-                if m.size_label.is_empty() || m.size_label.eq_ignore_ascii_case("custom") {
-                    String::new()
-                } else {
-                    m.size_label.clone()
-                },
-            ]
-            .into_iter()
-            .filter(|x| !x.is_empty())
-            .collect::<Vec<_>>()
-            .join(" · ");
-
-            models_list = models_list.child(
-                row()
-                    .key(format!("t3k/m/{}", m.id))
-                    .w_full()
-                    .px(10.0)
-                    .py(7.0)
-                    .gap(8.0)
-                    .center_y()
-                    .radius(8.0)
-                    .fill(if checked {
-                        theme.accent_tint()
-                    } else {
-                        set_alpha(theme.text(), 0.03)
-                    })
-                    .border(
-                        1.0,
-                        if checked {
-                            set_alpha(theme.accent(), 0.7)
-                        } else {
-                            theme.border()
-                        },
-                    )
-                    .child(skinned_button(
-                        &format!("t3k/chk/{}", m.id),
-                        theme,
-                        &s.assets,
-                        if checked { ButtonLook::Active } else { ButtonLook::Edged },
-                        if checked { Some("ui-check") } else { None },
-                        None,
-                        Some(20.0),
-                        20.0,
-                        10.0,
-                        murl.is_empty(),
-                        move |s| {
-                            if s.tones_t3k_selected_models.contains(&mid_chk) {
-                                s.tones_t3k_selected_models.remove(&mid_chk);
-                            } else {
-                                s.tones_t3k_selected_models.insert(mid_chk.clone());
-                            }
-                        },
-                    ))
-                    .child(
-                        col()
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .gap(1.0)
-                            .child(
-                                row()
-                                    .gap(6.0)
-                                    .center_y()
-                                    .child(
-                                        text(m.name.as_str())
-                                            .font(theme.ui_font(12.0, 600.0))
-                                            .color(theme.text())
-                                            .truncate(),
-                                    )
-                                    .child(if is_owned {
-                                        text("✓")
-                                            .font(theme.ui_font(11.0, 700.0))
-                                            .color(theme.success())
-                                            .help(tr("tone3000.alreadyInYourLibrary"))
-                                    } else {
-                                        el()
-                                    }),
-                            )
-                            .child(if !facts_txt.is_empty() {
-                                text(facts_txt)
-                                    .font(theme.ui_font(9.5, 500.0))
-                                    .color(theme.text_muted())
-                            } else {
-                                el()
-                            }),
-                    )
-                    .child(if !is_ir && is_a2 {
-                        skinned_button(
-                            &format!("t3k/sim-m/{}", m.id),
-                            theme,
-                            &s.assets,
-                            ButtonLook::Tool,
-                            Some("ui-waveform"),
-                            Some(tr("common.findSimilar")),
-                            None,
-                            24.0,
-                            9.5,
-                            false,
-                            move |s| {
-                                s.client.ext.t3k_selected_tone = None;
-                                s.client.ext.t3k_tone_stack.clear();
-                                s.tones_t3k_mode = crate::app_state::T3kMode::Audio;
-                                s.proto
-                                    .fetch_tone3000_similar_model(&mut s.client, &tone_sim, &model_sim);
-                            },
-                        )
-                    } else {
-                        el()
-                    })
-                    .child(skinned_button(
-                        &format!("t3k/prev/{}", m.id),
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-play"),
-                        Some(tr("common.preview")),
-                        None,
-                        24.0,
-                        10.0,
-                        murl.is_empty(),
-                        move |s| {
-                            let nid = compat_node_id(s, rtype);
-
-                            if nid.is_empty() {
-                                let slot = if rtype.eq_ignore_ascii_case("ir") {
-                                    tr("tone3000.aCabIr")
-                                } else {
-                                    tr("tone3000.anAmpNam")
-                                };
-                                s.client.set_toast(tr_args(
-                                    "tone3000.addToTheChainTo",
-                                    &[("slot", &slot), ("mname", &mname)],
-                                ));
-                                return;
-                            }
-
-                            s.client.ext.t3k_preview_active = true;
-                            s.client.ext.t3k_preview_loading = true;
-                            s.client.ext.t3k_preview_node_id = nid.clone();
-                            s.client.ext.t3k_preview_name = mname.clone();
-                            s.proto.send(
-                                "previewRemoteResource",
-                                json!({
-                                    "resourceType": rtype,
-                                    "tempResourceId": format!("preview:tone3000:{mid}"),
-                                    "nodeId": nid,
-                                    "resourceIndex": 0,
-                                    "url": murl,
-                                    "name": mname,
-                                    "source": "tone3000",
-                                    "sourceId": mid,
-                                    "creator": creator,
-                                    "gear": gear,
-                                    "keepAs": keep_as_det,
-                                }),
-                            );
-                            s.client
-                                .set_toast(tr_args("tone3000.downloadingPreviewing", &[("mname", &mname)]));
-                        },
-                    ))
-                    .child(skinned_button(
-                        &format!("t3k/imp/{}", m.id),
-                        theme,
-                        &s.assets,
-                        ButtonLook::Primary,
-                        Some("ui-download"),
-                        Some(tr("common.import2")),
-                        None,
-                        24.0,
-                        10.0,
-                        murl2.is_empty(),
-                        move |s| {
-                            s.proto.send(
-                                "importRemoteResource",
-                                crate::model_ext::tone3000_import_request(
-                                    &tone_one,
-                                    &model_one,
-                                    rtype,
-                                    &format!("t3k-imp-{mid2}"),
-                                ),
-                            );
-                            s.client
-                                .set_toast(tr_args("tone3000.downloadingImporting", &[("mname2", &mname2)]));
-                        },
-                    )),
-            );
-        }
-    }
-
-    let models_card = col()
-        .w(if stack_detail { f32::INFINITY } else { 0.0 })
-        .grow(if stack_detail { 0.0 } else { 1.0 })
-        .min_w(0.0)
-        .padding(14.0)
-        .gap(10.0)
-        .radius(10.0)
-        .fill(theme.card())
-        .border(1.0, theme.border())
-        .child(models_head)
-        .child(models_list);
-
-    // Bottom related strips: "More from <creator>" and "Similar tones" (scrollable up to 12 items)
-    let mut related_rows = col().w_full().gap(16.0);
-
-    if !s.client.ext.t3k_creator_more_tones.is_empty() {
-        let cr_u = tone.creator.clone();
-        let cr_l = creator_label(tone);
-        let mut strip = row().w_full().gap(10.0).scroll_x();
-
-        for t in s.client.ext.t3k_creator_more_tones.iter().take(12) {
-            strip = strip.child(build_result_card(s, theme, t, owned_index, true, "more", true));
-        }
-
-        related_rows = related_rows.child(
-            col()
-                .w_full()
-                .gap(8.0)
-                .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .gap(8.0)
-                        .child(creator_avatar(s, theme, &tone.creator_avatar_url, &cr_l, 22.0))
-                        .child(
-                            text(tr_args("common.moreFrom", &[("label", &cr_l)]))
-                                .font(theme.title_font(14.5))
-                                .color(theme.text()),
-                        )
-                        .child(spacer())
-                        .child(
-                            el().key("t3k/more-cr-all")
-                                .cursor(Cursor::Pointer)
-                                .on_press(move |s: &mut AppState| browse_creator(s, cr_u.clone(), cr_l.clone()))
-                                .child(
-                                    text(tr("common.seeAll"))
-                                        .font(theme.ui_font(11.0, 600.0))
-                                        .color(theme.accent()),
-                                ),
-                        ),
-                )
-                .child(strip),
-        );
-    }
-
-    if !s.client.ext.t3k_similar_tones.is_empty() {
-        let sim_q = s.client.ext.t3k_similar_query.clone();
-        let sim_g = tone.gear.clone();
-        let sim_lbl = s.client.ext.t3k_similar_label.clone();
-        let mut strip = row().w_full().gap(10.0).scroll_x();
-
-        for t in s.client.ext.t3k_similar_tones.iter().take(12) {
-            strip = strip.child(build_result_card(s, theme, t, owned_index, true, "sim", true));
-        }
-
-        related_rows = related_rows.child(
-            col()
-                .w_full()
-                .gap(8.0)
-                .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .gap(8.0)
-                        .child(
-                            text(tr("common.similarTones"))
-                                .font(theme.title_font(14.5))
-                                .color(theme.text()),
-                        )
-                        .child(if !sim_lbl.is_empty() {
-                            text(sim_lbl).font(theme.ui_font(11.0, 500.0)).color(theme.text_muted())
-                        } else {
-                            el()
-                        })
-                        .child(spacer())
-                        .child(
-                            el().key("t3k/sim-all")
-                                .cursor(Cursor::Pointer)
-                                .on_press(move |s: &mut AppState| search_for(s, sim_q.clone(), sim_g.clone()))
-                                .child(
-                                    text(tr("common.seeAll"))
-                                        .font(theme.ui_font(11.0, 600.0))
-                                        .color(theme.accent()),
-                                ),
-                        ),
-                )
-                .child(strip),
-        );
-    }
-
-    let detail_columns = if stack_detail {
-        col().w_full().gap(14.0).child(models_card).child(about_card)
-    } else {
-        row()
+        col()
+            .key("t3k/models")
             .w_full()
-            .gap(14.0)
-            .items_start()
-            .child(about_card)
-            .child(models_card)
+            .max_h(420.0)
+            .gap(2.0)
+            .scroll(ScrollSpec::default())
+            .children(
+                tone.models
+                    .iter()
+                    .map(|m| model_row(s, theme, tone, m, owned.provider_keys.contains(&m.id))),
+            )
     };
+    card(theme).child(head).child(body)
+}
 
-    (detail_columns, related_rows)
+/// The description, wide, and the models beside it; the models first where they are one column.
+pub(super) fn build_columns(s: &AppState, theme: &Theme, tone: &Tone3000Tone, owned: &T3kOwnedIndex) -> El {
+    let (about, models) = (about(s, theme, tone), models(s, theme, tone, owned));
+
+    if s.viewport[0] < 840.0 {
+        return col().w_full().gap(16.0).child(models.w_full()).child(about.w_full());
+    }
+
+    row()
+        .w_full()
+        .gap(16.0)
+        .items_start()
+        .child(about.grow(1.4).w(0.0).min_w(0.0))
+        .child(models.grow(1.0).w(0.0).min_w(280.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn addresses_end_before_the_punctuation() {
+        let text = "See https://example.com/a_b, or (http://x.org/y?z=1). https:// is none; http too";
+        let found: Vec<&str> = links_in(text).into_iter().map(|r| &text[r]).collect();
+        assert_eq!(found, ["https://example.com/a_b", "http://x.org/y?z=1"]);
+        assert!(links_in("é nothing").is_empty());
+    }
+
+    #[test]
+    fn a_model_says_its_architecture_and_size() {
+        let mut tone = Tone3000Tone::default();
+        let mut model = Tone3000Model {
+            architecture: "2".to_string(),
+            size_label: "custom".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(model_facts(&tone, &model), (true, "A2".to_string()));
+
+        model.architecture.clear();
+        model.size_label = "standard".to_string();
+        tone.architecture = "A1/A2".to_string();
+        assert_eq!(model_facts(&tone, &model), (false, "standard".to_string()));
+    }
 }
