@@ -68,7 +68,8 @@ Every phase below has the same three layers, done in this order:
 
 ### Two shared-state traps to fix first
 
-- **UI settings.** `UiCommands::PatchNativeUiSettings` writes only the `native` part of
+- **UI settings.** (Fixed: `PatchUiSettings` writes the shared keys, and the `native` part is gone.)
+  `UiCommands::PatchNativeUiSettings` wrote only the `native` part of
   `uiSettings`. Web-only keys that should be shared (`fxFavorites`, `fxRecents`,
   `signalPathWrap`, the effect-layout rules, the per-slot resource navigation lists) cannot be
   written from a native UI. Either move each into an engine-owned app setting (preferred: the

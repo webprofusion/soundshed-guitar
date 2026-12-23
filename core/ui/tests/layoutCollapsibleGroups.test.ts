@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enhanceCollapsibleGroups, groupKey } from "../ts/layoutDesigner/collapsibleGroups.js";
+import { updateUiSettings } from "../ts/windowSettings.js";
 import { watchSidebar } from "../ts/layoutDesigner/sidebarEnhancements.js";
 
 // The designer's property groups fold on their titles, remembered by title.
@@ -28,7 +29,7 @@ function draw(): HTMLElement {
 const title = (groupId: string) => document.querySelector<HTMLElement>(`#${groupId} > .layout-property-group-title`)!;
 const folded = (groupId: string) => document.getElementById(groupId)!.classList.contains("is-collapsed");
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => updateUiSettings({ layoutDesignerCollapsedGroups: [] }));
 afterEach(() => {
   vi.restoreAllMocks();
   document.body.replaceChildren();
@@ -68,16 +69,8 @@ describe("collapsible property groups", () => {
     expect(document.getElementById("untitled")!.classList.contains("is-collapsed")).toBe(false);
   });
 
-  it("still fold when storage is unavailable", () => {
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
-    draw();
-    title("fit").click();
-    expect(folded("fit")).toBe(true);
-  });
-
   it("are made foldable however the watched sidebar is drawn", async () => {
-    localStorage.setItem("layoutDesigner.collapsedGroups", JSON.stringify(["fit to panel"]));
+    updateUiSettings({ layoutDesignerCollapsedGroups: ["fit to panel"] });
     const root = document.createElement("div");
     document.body.replaceChildren(root);
     watchSidebar(root);

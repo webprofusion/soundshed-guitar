@@ -1,28 +1,16 @@
 /**
  * Property groups that fold away: clicking a group's title (or Enter or Space on it) hides the
  * rest of the group. Which groups are folded is remembered by title, numbers dropped ("Background
- * Layer 2" folds with "Background Layer 1"), in this browser only, so a sidebar drawn again, or the
- * designer opened again, keeps them folded.
+ * Layer 2" folds with "Background Layer 1"), in the shared UI settings, so a sidebar drawn again,
+ * or the designer opened again, keeps them folded.
  */
 
-const STORAGE_KEY = "layoutDesigner.collapsedGroups";
+import { getCurrentUiSettings, updateUiSettings } from "../windowSettings.js";
+
 const BOUND = "collapsible";
 
 function loadCollapsed(): Set<string> {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-    return new Set(Array.isArray(stored) ? stored.filter((key): key is string => typeof key === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function saveCollapsed(collapsed: Set<string>): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([...collapsed]));
-  } catch {
-    // Storage may be unavailable; the group still folds until the sidebar is drawn again.
-  }
+  return new Set(getCurrentUiSettings().layoutDesignerCollapsedGroups ?? []);
 }
 
 /** The key a group's fold is remembered by: its title in lower case, a trailing number dropped. */
@@ -54,7 +42,7 @@ export function enhanceCollapsibleGroups(root: ParentNode): void {
       const fold = !group.classList.contains("is-collapsed");
       if (fold) current.add(key);
       else current.delete(key);
-      saveCollapsed(current);
+      updateUiSettings({ layoutDesignerCollapsedGroups: [...current] });
       setCollapsed(group, title, fold);
     };
     title.addEventListener("click", toggle);

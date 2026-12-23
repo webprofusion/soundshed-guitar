@@ -692,7 +692,7 @@ std::string Shell::PresetDetailSignature() const
     const auto& d = *mPresetDetail;
     const auto& service = mSession.Tones();
     const auto* clip = SelectedDemoClip();
-    const bool repeat = BoolSetting(mState.appSettings, kDemoRepeatSetting, false);
+    const bool repeat = mDemoRepeat;
     const bool fav = !d.isCommunity && std::find(mState.presetFavorites.begin(), mState.presetFavorites.end(), d.id) !=
                                            mState.presetFavorites.end();
 
@@ -1394,15 +1394,14 @@ void Shell::ShowPresetDetailModal()
     if (const auto* clip = SelectedDemoClip())
     {
         const bool demoPlaying = mState.demo.playing;
-        const bool repeat = BoolSetting(mState.appSettings, kDemoRepeatSetting, false);
+        const bool repeat = mDemoRepeat;
 
         auto startDemoClip = [this] {
             if (const auto* c = SelectedDemoClip())
             {
                 if (c->takeId.empty())
                 {
-                    mSession.Commands().PreviewDemoClip(c->id,
-                                                        BoolSetting(mState.appSettings, kDemoRepeatSetting, false));
+                    mSession.Commands().PreviewDemoClip(c->id, mDemoRepeat);
                 }
                 else
                 {
@@ -1513,7 +1512,7 @@ void Shell::ShowPresetDetailModal()
         auto repeatBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-loop", IconButton::Look::Chip);
         repeatBtn->Size(32.0f, 32.0f).IconSize(13.0f).Lit(repeat);
         repeatBtn->Tooltip(Tr("common.repeatDemoAudio"));
-        repeatBtn->onClick = [this, repeat] { mSession.Commands().SetSetting(kDemoRepeatSetting, !repeat); };
+        repeatBtn->onClick = [this] { SetDemoRepeat(!mDemoRepeat); };
 
         footerLeft = Row({Middle(demoLabel), HGap(8.0f), Middle(FixedWidth(pickerW, clipPicker)), HGap(6.0f),
                           Middle(playBtn), HGap(4.0f), Middle(repeatBtn), Stretch()});

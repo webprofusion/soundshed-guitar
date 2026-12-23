@@ -17,11 +17,15 @@ namespace nanoq::ui::frame
 // The web UI's settings for the demo clip, shared with Soundshed Guitar and Nano.
 inline constexpr const char* kDemoClipSetting = guitarfx::settings::kDemoAudioSelectedId;
 inline constexpr const char* kDemoRenderRateSetting = guitarfx::settings::kDemoAudioRenderSampleRate;
-inline constexpr const char* kDemoRepeatSetting = guitarfx::settings::kNativeUiDemoRepeat;
 /// Whether Riff Library playback switches to a riff's stored preset (never used by Demo Audio).
 inline constexpr const char* kRiffUsePresetSetting = guitarfx::settings::kRiffLibraryUsePresetOnPlayback;
 /// The web UI's density preference (compactMode.ts): auto, compact or full.
 inline constexpr const char* kDensitySetting = guitarfx::settings::kUiDensity;
+// uiSettings.signalPathHeight, shared with the web UI: the chain as cards or as icon tiles, by the
+// two heights its splitter has (signalPath/layout.ts).
+inline constexpr int kSignalPathCards = 96;
+inline constexpr int kSignalPathTiles = 48;
+inline constexpr int kSignalPathTilesUpTo = 80;
 /// Touch sizes (Shell::TouchSizes): auto (a touch-first device), on or off.
 inline constexpr const char* kTouchControlsSetting = guitarfx::settings::kUiTouchControls;
 

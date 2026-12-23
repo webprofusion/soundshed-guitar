@@ -1,8 +1,11 @@
 import { postMessage } from "./bridge.js";
 import type { UiSettings } from "./types.js";
 
+// The engine owns these settings and every UI shares them. This is what it last sent, with this
+// UI's own changes on top; only the changes are sent back, so another UI's are never undone.
 let currentSettings: UiSettings = { zoom: 1 };
-let pendingSend = false;
+let pendingPatch: Partial<UiSettings> = {};
+let sendTimer: number | null = null;
 const sendDelayMs = 250;
 const DEFAULT_ZOOM = 1;
 
@@ -58,37 +61,38 @@ function captureZoom(): number {
   return readAppliedZoom();
 }
 
-function scheduleSend() {
-  if (pendingSend) return;
-  pendingSend = true;
-  window.setTimeout(() => {
-    pendingSend = false;
-    postMessage({ type: "uiSettingsChanged", settings: currentSettings });
-  }, sendDelayMs);
+function sendPending(): void {
+  if (sendTimer !== null) {
+    window.clearTimeout(sendTimer);
+    sendTimer = null;
+  }
+  const patch = pendingPatch;
+  pendingPatch = {};
+  if (Object.keys(patch).length > 0) {
+    postMessage({ type: "uiSettingsChanged", patch });
+  }
+}
+
+function scheduleSend(patch: Partial<UiSettings>): void {
+  pendingPatch = { ...pendingPatch, ...patch };
+  sendTimer ??= window.setTimeout(sendPending, sendDelayMs);
 }
 
 export function updateUiSettings(patch: Partial<UiSettings>): void {
-  currentSettings = { ...currentSettings, ...patch };
-  if (typeof patch.zoom === "number") {
-    currentSettings.zoom = applyZoomToDocument(patch.zoom);
+  const changes = { ...patch };
+  if (typeof changes.zoom === "number") {
+    changes.zoom = applyZoomToDocument(changes.zoom);
   }
-  if (typeof patch.signalPathHeight === "number" && Number.isFinite(patch.signalPathHeight)) {
-    currentSettings.signalPathHeight = patch.signalPathHeight;
-  }
+  currentSettings = { ...currentSettings, ...changes };
   notifyUiSettingsApplied();
-  scheduleSend();
+  scheduleSend(changes);
 }
 
 export function applyUiSettings(settings?: UiSettings): void {
   if (!settings) return;
-  currentSettings = { ...currentSettings, ...settings };
-
-  const zoom = settings.zoom ?? currentSettings.zoom ?? DEFAULT_ZOOM;
-  currentSettings.zoom = applyZoomToDocument(zoom);
-
-  if (typeof settings.signalPathHeight === "number" && Number.isFinite(settings.signalPathHeight)) {
-    currentSettings.signalPathHeight = settings.signalPathHeight;
-  }
+  // A change still waiting to be sent is newer than the state that crossed it.
+  currentSettings = { ...currentSettings, ...settings, ...pendingPatch };
+  currentSettings.zoom = applyZoomToDocument(currentSettings.zoom ?? DEFAULT_ZOOM);
 
   notifyUiSettingsApplied();
 
@@ -132,7 +136,7 @@ export function startUiSettingsTracking(): void {
 
   const onResize = () => {
     updateMetrics();
-    scheduleSend();
+    scheduleSend({ bounds: currentSettings.bounds });
   };
 
   window.addEventListener("resize", onResize);
@@ -142,15 +146,12 @@ export function startUiSettingsTracking(): void {
 
   window.addEventListener("beforeunload", () => {
     updateMetrics();
-    postMessage({ type: "uiSettingsChanged", settings: currentSettings });
+    pendingPatch = { ...pendingPatch, bounds: currentSettings.bounds };
+    sendPending();
   });
 }
 
-/**
- * Takes values the engine keeps in the UI settings itself (presetRecents) into the blob this
- * module sends back whole, without sending it. uiSettingsChanged replaces the engine's copy,
- * so the blob must carry the engine's current list, never an older one.
- */
+/** Takes values the engine changed itself (presetRecents) into this copy, without sending them back. */
 export function adoptEngineUiSettings(patch: Partial<UiSettings>): void {
   currentSettings = { ...currentSettings, ...patch };
 }

@@ -359,7 +359,7 @@ class Shell
     Ptr BuildStarting();
     Ptr BuildChainStage();
     // ThemeFlyout.cpp: the footer's Theme button, its flyout (the zoom, and a tile per theme), and
-    // the zoom, kept in uiSettings.native.zoom.
+    // the zoom, kept in uiSettings.zoom.
     /// The footer's Theme button, in either frame: it opens the flyout.
     [[nodiscard]] Ptr BuildStackTabs();
     [[nodiscard]] std::shared_ptr<IconButton> BuildThemeButton();
@@ -403,6 +403,7 @@ class Shell
     /// frame's Options sheet (bound, so they follow an undo made in the sheet without a rebuild).
     [[nodiscard]] Ptr BuildHistoryControls();
     void PlayOrStopDemo();
+    void SetDemoRepeat(bool repeat);
     /// The presets loaded, in order, for the control bar's back and forward (preset-undo/redo).
     void NotePresetTrail();
     void StepPresetTrail(int direction);
@@ -1725,6 +1726,7 @@ class Shell
     bool mPlayStageShown = false;     // the full layout's page slot holds the chain and editor
     float mChainAreaHeight = 0.0f;    // the play stage's chain, as tall as its lines
     std::weak_ptr<el::port_base> mChainHScroll, mChainVScroll;
+    bool mDemoRepeat = false;      // the demo clip repeats, for this session as in the web UI
     float mChainAreaLimit = 0.0f;  // how tall it may grow, once the bar under it is dragged
     float mChainDragStart = -1.0f; // the chain's room when that drag began
     // Riff capture's settings, kept while the app runs (RiffDialogs.cpp).
@@ -1760,7 +1762,6 @@ class Shell
     std::shared_ptr<guitarfx::uiclient::TapTempo> mTapTempo;
     bool mWrapChain = true;      // the web UI's signalPathWrapCompact, on unless turned off
     bool mSceneRenaming = false; // a scene chip's name field is open: the row is left as it is
-    int mControlsCollapsedSet = -1, mChainCollapsedSet = -1;            // chosen here, ahead of the settings' echo
     bool mBuiltControlsCollapsed = false, mBuiltChainCollapsed = false; // as the frame and stage were built
 
     // The Tones page: what it shows, and what the service last answered.

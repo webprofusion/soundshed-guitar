@@ -639,10 +639,8 @@ void Shell::OpenOptions(el::rect anchor)
 
     // The chain's history and A/B (the bar has the demo clip in their place), and the demo's repeat.
     // It changes in place, through a binding, as TAP and the metronome's switch do.
-    const auto repeating = [this] { return BoolSetting(mState.appSettings, kDemoRepeatSetting, false); };
-    auto loop = ToolButton(
-        mTheme, mIcons, "ui-loop",
-        [this, repeating] { mSession.Commands().SetSetting(kDemoRepeatSetting, !repeating()); }, 28.0f, 15.0f);
+    const auto repeating = [this] { return mDemoRepeat; };
+    auto loop = ToolButton(mTheme, mIcons, "ui-loop", [this] { SetDemoRepeat(!mDemoRepeat); }, 28.0f, 15.0f);
     loop->Label(Tr("app.repeatDemo"), 11.0f).AccessName(Tr("app.repeatDemo"));
     mLive.Bind(loop, repeating,
                [this](IconButton& b, bool on) { b.Lit(on).Ink(on ? mTheme.Accent() : mTheme.TextSecondary()); });

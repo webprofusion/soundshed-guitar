@@ -47,7 +47,6 @@
     { "key": "midi.setlistOut.bankSelect", "type": "string", "default": "msbLsb" },
     { "key": "midi.setlistOut.channel", "type": "int", "default": 1, "min": 1, "max": 16 },
     { "key": "midi.setlistOut.enabled", "type": "bool", "default": false },
-    { "key": "nativeUi.demoRepeat", "type": "bool", "default": false, "note": "Nano Q only." },
     { "key": "performancePads.assignments", "type": "object" },
     { "key": "performancePads.mode", "type": "string", "default": "setlist" },
     { "key": "performancePads.padCount", "type": "int", "default": 8 },
@@ -88,9 +87,7 @@
     { "key": "toneSharing.user", "type": "object" },
     { "key": "tones.local.setlistPanel", "type": "bool", "default": true },
     { "key": "ui.advancedOptionsEnabled", "type": "bool", "note": "The single switch that came before the feature switches." },
-    { "key": "ui.chainCollapsed", "type": "bool", "default": false, "note": "Rune only, as are controlsCollapsed and signalPathHeight; the web UI keeps its own in browser storage." },
     { "key": "ui.compareEditors", "type": "bool", "default": false, "note": "Debug: the desktop app shows the WebView, Nano Q and Rune UIs in tabs, all open at once (UiCompareEditor)." },
-    { "key": "ui.controlsCollapsed", "type": "bool", "default": false },
     { "key": "ui.density", "type": "string", "default": "auto" },
     { "key": "ui.dspStatus.items", "type": "array" },
     { "key": "ui.effectLayoutPreferences", "type": "array" },
@@ -100,7 +97,6 @@
     { "key": "ui.nativeEditorBetaNoticeShown", "type": "bool", "default": false },
     { "key": "ui.outputStatus.items", "type": "array" },
     { "key": "ui.runeNativeEditor", "type": "bool", "default": true },
-    { "key": "ui.signalPathHeight", "type": "number" },
     { "key": "ui.touchControls", "type": "string", "default": "auto", "note": "Nano Q only." },
     { "key": "ui.transitionAnimations", "type": "bool", "default": false, "note": "Whether view, panel, and overlay changes may be animated. Only Rune follows it so far; a new transition in any UI should too." },
     { "key": "ui.visualizerBackground.fade", "type": "int", "default": 30, "min": 0, "max": 90 },
@@ -120,6 +116,10 @@
     "diagnostics.signalLevelsEnabled",
     "autoLevelInput",
     "autoLevelOutput",
-    "app.lastUpdateCheck"
+    "app.lastUpdateCheck",
+    "nativeUi.demoRepeat",
+    "ui.chainCollapsed",
+    "ui.controlsCollapsed",
+    "ui.signalPathHeight"
   ]
 }

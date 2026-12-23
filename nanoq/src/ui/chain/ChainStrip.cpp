@@ -12,6 +12,7 @@
 
 #include "ui/chain/ChainWires.h"
 #include "ui/input/SystemPreferences.h"
+#include "ui/shell/FrameParts.h"
 
 #include "ui/UiText.h"
 #include "uiclient/ChainDropRules.h"
@@ -167,8 +168,9 @@ bool Shell::IconChain() const
         return true;
     }
 
-    const auto native = mState.uiSettings.find("native");
-    return native != mState.uiSettings.end() && native->is_object() && native->value("chainIcons", false);
+    const auto height = mState.uiSettings.find("signalPathHeight");
+    return height != mState.uiSettings.end() && height->is_number() &&
+           height->get<double>() <= frame::kSignalPathTilesUpTo;
 }
 
 Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& dropHits)
@@ -885,19 +887,10 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
         // stage in the compact split), so the editor under it keeps the rest; past that it
         // scrolls (signalPath/layout.ts SIGNAL_PATH_WRAP_MAX_SHARE, SIGNAL_PATH_SPLIT_MAX_SHARE).
         const float wanted = total + padY;
-        // Unless the bar under it was dragged (chainAreaHeight), up to that share;
+        // Unless the bar under it was dragged (mChainAreaLimit), up to that share;
         // never less than a line, nor so much that the editor has no room.
         // As tiles it is as tall as its lines again: the drag that made them only chose them.
         float limit = mChainAreaLimit;
-
-        if (limit <= 0.0f)
-        {
-            if (const auto native = mState.uiSettings.find("native");
-                native != mState.uiSettings.end() && native->is_object())
-            {
-                limit = native->value("chainAreaHeight", 0.0f);
-            }
-        }
 
         if (icons)
         {

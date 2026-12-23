@@ -77,8 +77,6 @@ export const AppSetting = {
   midiSetlistOutBankSelect: "midi.setlistOut.bankSelect",
   midiSetlistOutChannel: "midi.setlistOut.channel",
   midiSetlistOutEnabled: "midi.setlistOut.enabled",
-  /** Nano Q only. */
-  nativeUiDemoRepeat: "nativeUi.demoRepeat",
   performancePadsAssignments: "performancePads.assignments",
   performancePadsMode: "performancePads.mode",
   performancePadsPadCount: "performancePads.padCount",
@@ -121,11 +119,8 @@ export const AppSetting = {
   tonesLocalSetlistPanel: "tones.local.setlistPanel",
   /** The single switch that came before the feature switches. */
   uiAdvancedOptionsEnabled: "ui.advancedOptionsEnabled",
-  /** Rune only, as are controlsCollapsed and signalPathHeight; the web UI keeps its own in browser storage. */
-  uiChainCollapsed: "ui.chainCollapsed",
   /** Debug: the desktop app shows the WebView, Nano Q and Rune UIs in tabs, all open at once (UiCompareEditor). */
   uiCompareEditors: "ui.compareEditors",
-  uiControlsCollapsed: "ui.controlsCollapsed",
   uiDensity: "ui.density",
   uiDspStatusItems: "ui.dspStatus.items",
   uiEffectLayoutPreferences: "ui.effectLayoutPreferences",
@@ -137,7 +132,6 @@ export const AppSetting = {
   uiNativeEditorBetaNoticeShown: "ui.nativeEditorBetaNoticeShown",
   uiOutputStatusItems: "ui.outputStatus.items",
   uiRuneNativeEditor: "ui.runeNativeEditor",
-  uiSignalPathHeight: "ui.signalPathHeight",
   /** Nano Q only. */
   uiTouchControls: "ui.touchControls",
   /** Whether view, panel, and overlay changes may be animated. Only Rune follows it so far; a new transition in any UI should too. */
@@ -194,7 +188,6 @@ export const AppSettingDefault = {
   midiSetlistOutBankSelect: "msbLsb",
   midiSetlistOutChannel: 1,
   midiSetlistOutEnabled: false,
-  nativeUiDemoRepeat: false,
   performancePadsMode: "setlist",
   performancePadsPadCount: 8,
   presetsSourceFilter: "all",
@@ -204,9 +197,7 @@ export const AppSettingDefault = {
   tone3000UseSoundshedToneSearchApi: true,
   toneSharingFeedLayout: "cards",
   tonesLocalSetlistPanel: true,
-  uiChainCollapsed: false,
   uiCompareEditors: false,
-  uiControlsCollapsed: false,
   uiDensity: "auto",
   uiLanguage: "en",
   uiMouseWheelAdjustsControls: true,

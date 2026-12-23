@@ -147,9 +147,6 @@ inline constexpr int kMidiSetlistOutChannelMin = 1;
 inline constexpr int kMidiSetlistOutChannelMax = 16;
 inline constexpr const char* kMidiSetlistOutEnabled = "midi.setlistOut.enabled";
 inline constexpr bool kMidiSetlistOutEnabledDefault = false;
-/// Nano Q only.
-inline constexpr const char* kNativeUiDemoRepeat = "nativeUi.demoRepeat";
-inline constexpr bool kNativeUiDemoRepeatDefault = false;
 inline constexpr const char* kPerformancePadsAssignments = "performancePads.assignments";
 inline constexpr const char* kPerformancePadsMode = "performancePads.mode";
 inline constexpr const char* kPerformancePadsModeDefault = "setlist";
@@ -201,14 +198,9 @@ inline constexpr const char* kTonesLocalSetlistPanel = "tones.local.setlistPanel
 inline constexpr bool kTonesLocalSetlistPanelDefault = true;
 /// The single switch that came before the feature switches.
 inline constexpr const char* kUiAdvancedOptionsEnabled = "ui.advancedOptionsEnabled";
-/// Rune only, as are controlsCollapsed and signalPathHeight; the web UI keeps its own in browser storage.
-inline constexpr const char* kUiChainCollapsed = "ui.chainCollapsed";
-inline constexpr bool kUiChainCollapsedDefault = false;
 /// Debug: the desktop app shows the WebView, Nano Q and Rune UIs in tabs, all open at once (UiCompareEditor).
 inline constexpr const char* kUiCompareEditors = "ui.compareEditors";
 inline constexpr bool kUiCompareEditorsDefault = false;
-inline constexpr const char* kUiControlsCollapsed = "ui.controlsCollapsed";
-inline constexpr bool kUiControlsCollapsedDefault = false;
 inline constexpr const char* kUiDensity = "ui.density";
 inline constexpr const char* kUiDensityDefault = "auto";
 inline constexpr const char* kUiDspStatusItems = "ui.dspStatus.items";
@@ -225,7 +217,6 @@ inline constexpr bool kUiNativeEditorBetaNoticeShownDefault = false;
 inline constexpr const char* kUiOutputStatusItems = "ui.outputStatus.items";
 inline constexpr const char* kUiRuneNativeEditor = "ui.runeNativeEditor";
 inline constexpr bool kUiRuneNativeEditorDefault = true;
-inline constexpr const char* kUiSignalPathHeight = "ui.signalPathHeight";
 /// Nano Q only.
 inline constexpr const char* kUiTouchControls = "ui.touchControls";
 inline constexpr const char* kUiTouchControlsDefault = "auto";
@@ -239,7 +230,7 @@ inline constexpr int kUiVisualizerBackgroundFadeMax = 90;
 inline constexpr const char* kUiVisualizerBackgroundImage = "ui.visualizerBackground.image";
 
 /// Keys old builds wrote and nothing reads; the engine erases them.
-inline constexpr std::array<const char*, 14> kRetired{{
+inline constexpr std::array<const char*, 18> kRetired{{
     "appSettings",
     "audioSettings",
     "lastPresetJson",
@@ -254,6 +245,10 @@ inline constexpr std::array<const char*, 14> kRetired{{
     "autoLevelInput",
     "autoLevelOutput",
     "app.lastUpdateCheck",
+    "nativeUi.demoRepeat",
+    "ui.chainCollapsed",
+    "ui.controlsCollapsed",
+    "ui.signalPathHeight",
 }};
 } // namespace guitarfx::settings
 

@@ -151,11 +151,10 @@ bool MessageDispatcher::DispatchSettings(PluginController& c, const nlohmann::js
         return true;
     }
 
+    // The engine owns the UI settings and the UI view, and every UI shares the same keys. A UI
+    // sends a merge patch of what the player changed, so it never undoes another UI's change.
     if (type == "uiSettingsChanged")
     {
-        // "native" is Soundshed Nano Q's part of the blob. The web UI sends the whole
-        // blob it knows, which never includes it, so a replace keeps it; Nano Q sends a merge
-        // patch of its own part (docs/plans/native-ui.md, rule C4).
         if (msg.contains("patch") && msg["patch"].is_object())
         {
             if (!c.mUiSettings.is_object())
@@ -167,52 +166,8 @@ bool MessageDispatcher::DispatchSettings(PluginController& c, const nlohmann::js
             c.mAppSettings["uiSettings"] = c.mUiSettings;
             c.SaveAppSettings();
             c.NotifyHostStateChanged();
-            return true;
         }
 
-        if (msg.contains("settings") && msg["settings"].is_object())
-        {
-            const auto native = c.mUiSettings.is_object() && c.mUiSettings.contains("native") ? c.mUiSettings["native"]
-                                                                                              : nlohmann::json();
-            c.mUiSettings = msg["settings"];
-
-            if (!native.is_null() && !c.mUiSettings.contains("native"))
-            {
-                c.mUiSettings["native"] = native;
-            }
-
-            c.mAppSettings["uiSettings"] = c.mUiSettings;
-
-            // Legacy flattened aliases, kept so an older build reading this store still
-            // finds the zoom and window rect. Only ApplyUiSettingsFromAppSettings' fallback
-            // reads them back here.
-            if (c.mUiSettings.contains("zoom"))
-            {
-                c.mAppSettings["uiZoom"] = c.mUiSettings["zoom"];
-            }
-
-            if (c.mUiSettings.contains("bounds"))
-            {
-                c.mAppSettings["uiBounds"] = c.mUiSettings["bounds"];
-            }
-
-            c.SaveAppSettings();
-            c.NotifyHostStateChanged();
-            return true;
-        }
-
-        if (msg.contains("zoom"))
-        {
-            c.mAppSettings["uiZoom"] = msg["zoom"];
-        }
-
-        if (msg.contains("theme"))
-        {
-            c.mAppSettings["theme"] = msg["theme"];
-        }
-
-        c.SaveAppSettings();
-        c.NotifyHostStateChanged();
         return true;
     }
 
@@ -227,35 +182,6 @@ bool MessageDispatcher::DispatchSettings(PluginController& c, const nlohmann::js
 
             c.mUiViewState.merge_patch(msg["patch"]);
             c.NotifyHostStateChanged();
-            return true;
-        }
-
-        if (msg.contains("viewState") && msg["viewState"].is_object())
-        {
-            // The web UI sends its whole view; the native UIs' own entries ("native" for Nano Q,
-            // "rune" for the Rust Rune UI) are kept, so switching editors does not lose them.
-            nlohmann::json kept = nlohmann::json::object();
-
-            for (const char* key : {"native", "rune"})
-            {
-                if (c.mUiViewState.is_object() && c.mUiViewState.contains(key))
-                {
-                    kept[key] = c.mUiViewState[key];
-                }
-            }
-
-            c.mUiViewState = msg["viewState"];
-
-            for (auto& [key, value] : kept.items())
-            {
-                if (!c.mUiViewState.contains(key))
-                {
-                    c.mUiViewState[key] = value;
-                }
-            }
-
-            c.NotifyHostStateChanged();
-            return true;
         }
 
         return true;

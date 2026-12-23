@@ -9,6 +9,7 @@ import { handleJamPanelActivated, initializeJamPanel } from "./jam.js";
 import { openTonesPanel, requestTonesTab, setTonesTabChangeListener } from "./tonesPanelLink.js";
 import { scheduleSignalPathLayoutAdapt } from "./signalPath/layout.js";
 import type { UiViewState } from "./types.js";
+import { getCurrentUiSettings, updateUiSettings } from "./windowSettings.js";
 import { isJamEnabled } from "./buildFlags.js";
 import { Features, isFeatureEnabled, isJamExperienceEnabled } from "./featureFlags.js";
 import { topOpenModal } from "./modalEscape.js";
@@ -29,7 +30,7 @@ function getPlayPanel() { return document.getElementById("panel-visualizer") as 
 function getPerformancePanel() { return document.getElementById("panel-performance") as HTMLElement | null; }
 function isPlayViewMode(value: unknown): value is "visualizer" | "pads" { return value === "visualizer" || value === "pads"; }
 
-let pendingSend = false;
+let pendingViewPatch: UiViewState | null = null;
 const sendDelayMs = 200;
 let applyingViewState = false;
 let playViewMode: "visualizer" | "pads" = "visualizer";
@@ -42,14 +43,16 @@ function updateUiViewState(update: UiViewState): void {
   if (applyingViewState) {
     return;
   }
-  if (pendingSend) {
+  // Only what changed: the engine keeps the view, and every UI shares it.
+  if (pendingViewPatch) {
+    Object.assign(pendingViewPatch, update);
     return;
   }
 
-  pendingSend = true;
+  pendingViewPatch = { ...update };
   window.setTimeout(() => {
-    pendingSend = false;
-    postMessage({ type: "uiViewStateChanged", viewState: getNavigationViewState() });
+    postMessage({ type: "uiViewStateChanged", patch: pendingViewPatch });
+    pendingViewPatch = null;
   }, sendDelayMs);
 }
 
@@ -543,50 +546,43 @@ export function applyUiViewState(state?: UiViewState): void {
   applyingViewState = false;
 }
 
-const CONTROL_BAR_COLLAPSED_KEY = "guitarfx.controlBarCollapsed";
-
-export function initControlBarCollapse(): void {
-  const bar = document.querySelector<HTMLElement>(".control-bar");
-  const btn = document.getElementById("control-bar-collapse-btn");
+/** A bar its button folds away, as the shared UI settings say: other UIs fold it too. */
+function initBarCollapse(
+  bar: HTMLElement | null,
+  btn: HTMLElement | null,
+  setting: "controlBarCollapsed" | "signalPathCollapsed",
+  labels: { expand: string; collapse: string },
+): void {
   if (!bar || !btn) return;
 
-  const apply = (collapsed: boolean) => {
+  const apply = () => {
+    const collapsed = getCurrentUiSettings()[setting] === true;
+    const label = collapsed ? labels.expand : labels.collapse;
     bar.classList.toggle("is-collapsed", collapsed);
     btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    btn.setAttribute("aria-label", collapsed ? tr("app.expandControls") : tr("common.collapseControls"));
-    btn.title = collapsed ? tr("app.expandControls") : tr("common.collapseControls");
+    btn.setAttribute("aria-label", label);
+    btn.title = label;
   };
 
-  // Restore saved state
-  apply(localStorage.getItem(CONTROL_BAR_COLLAPSED_KEY) === "true");
-
-  btn.addEventListener("click", () => {
-    const collapsed = !bar.classList.contains("is-collapsed");
-    apply(collapsed);
-    localStorage.setItem(CONTROL_BAR_COLLAPSED_KEY, String(collapsed));
-  });
+  apply();
+  window.addEventListener("uiSettingsApplied", apply);
+  btn.addEventListener("click", () => updateUiSettings({ [setting]: !bar.classList.contains("is-collapsed") }));
 }
 
-const SIGNAL_PATH_COLLAPSED_KEY = "guitarfx.signalPathCollapsed";
+export function initControlBarCollapse(): void {
+  initBarCollapse(
+    document.querySelector<HTMLElement>(".control-bar"),
+    document.getElementById("control-bar-collapse-btn"),
+    "controlBarCollapsed",
+    { expand: tr("app.expandControls"), collapse: tr("common.collapseControls") },
+  );
+}
 
 export function initSignalPathCollapse(): void {
-  const bar = document.getElementById("signal-path-bar");
-  const btn = document.getElementById("signal-path-collapse-btn");
-  if (!bar || !btn) return;
-
-  const apply = (collapsed: boolean) => {
-    bar.classList.toggle("is-collapsed", collapsed);
-    btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    btn.setAttribute("aria-label", collapsed ? tr("app.expandSignalChain") : tr("app.collapseSignalChain"));
-    btn.title = collapsed ? tr("app.expandSignalChain") : tr("app.collapseSignalChain");
-  };
-
-  // Restore saved state
-  apply(localStorage.getItem(SIGNAL_PATH_COLLAPSED_KEY) === "true");
-
-  btn.addEventListener("click", () => {
-    const collapsed = !bar.classList.contains("is-collapsed");
-    apply(collapsed);
-    localStorage.setItem(SIGNAL_PATH_COLLAPSED_KEY, String(collapsed));
-  });
+  initBarCollapse(
+    document.getElementById("signal-path-bar"),
+    document.getElementById("signal-path-collapse-btn"),
+    "signalPathCollapsed",
+    { expand: tr("app.expandSignalChain"), collapse: tr("app.collapseSignalChain") },
+  );
 }

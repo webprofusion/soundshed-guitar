@@ -171,7 +171,7 @@ The same generator gives Rune the effect ids from `EffectGuids.h`, and the engin
 
 `--check` runs in `npm run verify` and CI. It fails when a generated file is out of date, when a setting's name or a shared address is typed into code, and when code names a setting the registry does not have. That last rule found a fault: the engine looked for layout rules under `ui.layoutPreferences`, while every UI saves them under `ui.effectLayoutPreferences`, so the layout manager never counted a layout chosen by a rule as in use. Both now use the same name.
 
-Three names are Rune's own: `ui.controlsCollapsed`, `ui.chainCollapsed` and `ui.signalPathHeight`. They describe how one window is laid out, and the web keeps its equivalents in browser storage, so they stay separate. Names without a dot (`theme`, `uiZoom`, `looper`) are not in the registry, because the check could not tell them from ordinary words.
+Three names were Rune's own: `ui.controlsCollapsed`, `ui.chainCollapsed` and `ui.signalPathHeight`. Since 2026-12-23 every UI keeps these in the engine's `uiSettings` instead (`controlBarCollapsed`, `signalPathCollapsed`, `signalPathHeight`). Names without a dot (`theme`, `uiZoom`, `looper`) are not in the registry, because the check could not tell them from ordinary words.
 
 ## Logic
 

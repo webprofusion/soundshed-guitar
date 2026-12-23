@@ -941,21 +941,22 @@ void TestSelectSetlistMovesTheCursorOnly()
     Expect(stored->at("setlists") == setlists, "without touching the setlists themselves");
 }
 
-void TestUiSettingsKeepNanosPart()
+void TestUiSettingsArePatched()
 {
     TestHost host(Sandbox("ui-settings"));
     guitarfx::PluginController controller(host);
     controller.Initialize();
     Send(controller, "uiReady");
 
-    Send(controller, "uiSettingsChanged", {{"patch", {{"native", {{"scale", 1.25}}}}}});
-    Send(controller, "uiSettingsChanged", {{"settings", {{"zoom", 1.1}}}});
+    // One UI folds the bar while another, which has not heard of it, changes the zoom.
+    Send(controller, "uiSettingsChanged", {{"patch", {{"controlBarCollapsed", true}}}});
+    Send(controller, "uiSettingsChanged", {{"patch", {{"zoom", 1.1}}}});
     Send(controller, "uiReady");
     controller.OnIdle();
     const auto state = Latest(host, "state");
-    Expect(state && state->at("uiSettings").value("zoom", 0.0) == 1.1, "the web UI's whole-blob write lands");
-    Expect(state && state->at("uiSettings")["native"].value("scale", 0.0) == 1.25,
-           "and keeps Nano Q's part, which it never sends");
+    Expect(state && state->at("uiSettings").value("zoom", 0.0) == 1.1, "a changed UI setting is stored");
+    Expect(state && state->at("uiSettings").value("controlBarCollapsed", false),
+           "and leaves another UI's change alone");
 }
 
 void TestDemoClipsPlayById()
@@ -1156,7 +1157,7 @@ int main()
     TestStartupAlwaysHasAPreset();
     TestOutputMuteSurvivesAPresetLoad();
     TestSelectSetlistMovesTheCursorOnly();
-    TestUiSettingsKeepNanosPart();
+    TestUiSettingsArePatched();
     TestDemoClipsPlayById();
     TestResourceFavoritePatch();
     TestDeleteSendsTheNewList();

@@ -102,36 +102,34 @@ bool Shell::TouchSizes() const
 
 namespace
 {
-bool NativeFlag(const guitarfx::uiclient::ClientState& state, const char* key)
+bool UiFlag(const guitarfx::uiclient::ClientState& state, const char* key)
 {
-    const auto native = state.uiSettings.find("native");
-    return native != state.uiSettings.end() && native->is_object() && native->value(key, false);
+    const auto it = state.uiSettings.find(key);
+    return it != state.uiSettings.end() && it->is_boolean() && it->get<bool>();
 }
 } // namespace
 
 bool Shell::ControlsCollapsed() const
 {
-    return mControlsCollapsedSet >= 0 ? mControlsCollapsedSet == 1 : NativeFlag(mState, "controlBarCollapsed");
+    return UiFlag(mState, "controlBarCollapsed");
 }
 
 bool Shell::ChainCollapsed() const
 {
-    return mChainCollapsedSet >= 0 ? mChainCollapsedSet == 1 : NativeFlag(mState, "chainCollapsed");
+    return UiFlag(mState, "signalPathCollapsed");
 }
 
 void Shell::SetControlsCollapsed(bool collapsed)
 {
     // The frame is rebuilt for the bar's new height on the next tick (OnTick).
-    mControlsCollapsedSet = collapsed ? 1 : 0;
-    mSession.Commands().PatchNativeUiSettings({{"controlBarCollapsed", collapsed}});
+    mSession.Commands().PatchUiSettings({{"controlBarCollapsed", collapsed}});
 }
 
 void Shell::SetChainCollapsed(bool collapsed)
 {
     // The play stage is rebuilt without the chain, or with it, on the next tick (Rebuild).
-    mChainCollapsedSet = collapsed ? 1 : 0;
+    mSession.Commands().PatchUiSettings({{"signalPathCollapsed", collapsed}});
     Mark(kPage);
-    mSession.Commands().PatchNativeUiSettings({{"chainCollapsed", collapsed}});
 }
 
 Ptr Shell::BuildFrame()
@@ -617,10 +615,10 @@ Ptr Shell::BuildPlayStage()
     // button floated at its bottom right; the selected effect's editor takes the rest. The compact
     // frame's split stage is this one too, between its rail, preset bar and footer.
     auto chain = Over(Col({mSceneSlot, mChainSlot}), std::make_shared<StageBackdrop>(mTheme));
-    // The bar between them is dragged to give the chain more room or less (kept in Nano Q's
-    // own UI settings, as chainAreaHeight). Dragged 12 px past the cards' least height the
-    // chain turns to icon tiles, and 12 px down from them back to cards, as the web UI's
-    // splitter switches its two modes (signalPath/layout.ts, chainIcons here).
+    // The bar between them is dragged to give the chain more room or less (for as long
+    // as this view is open; the chosen mode is kept, as signalPathHeight). Dragged 12 px past the cards' least height
+    // the chain turns to icon tiles, and 12 px down from them back to cards, as the web UI's splitter switches its two
+    // modes (signalPath/layout.ts).
     auto handle = std::make_shared<SplitHandle>(mTheme);
     handle->onDrag = [this](float dy, bool done) {
         constexpr float kModeGesture = 12.0f;
@@ -649,14 +647,7 @@ Ptr Shell::BuildPlayStage()
         if (done)
         {
             mChainDragStart = -1.0f;
-            nlohmann::json patch{{"chainIcons", icons}};
-
-            if (!icons)
-            {
-                patch["chainAreaHeight"] = std::round(mChainAreaLimit);
-            }
-
-            mSession.Commands().PatchNativeUiSettings(patch);
+            mSession.Commands().PatchUiSettings({{"signalPathHeight", icons ? kSignalPathTiles : kSignalPathCards}});
         }
     };
     // Its keys and a double click switch between the web UI's two sizes: full cards (as tall
@@ -664,18 +655,16 @@ Ptr Shell::BuildPlayStage()
     handle->Full(!IconChain());
     handle->onMode = [this](bool full) {
         mChainIcons = full ? 0 : 1;
-        nlohmann::json patch{{"chainIcons", !full}};
 
         if (full)
         {
             mChainAreaLimit = 0.0f;
-            patch["chainAreaHeight"] = 0;
         }
 
         mChainSignature.clear();
         mEffectSignature.clear();
         Mark(kChain | kPage);
-        mSession.Commands().PatchNativeUiSettings(patch);
+        mSession.Commands().PatchUiSettings({{"signalPathHeight", full ? kSignalPathCards : kSignalPathTiles}});
     };
     // Where the editor is, for the FX Library to open over.
     return Col({chain, FixedHeight(8, handle),
@@ -696,13 +685,19 @@ void Shell::PlayOrStopDemo()
     {
         if (c->takeId.empty())
         {
-            commands.PreviewDemoClip(c->id, BoolSetting(mState.appSettings, kDemoRepeatSetting, false));
+            commands.PreviewDemoClip(c->id, mDemoRepeat);
         }
         else
         {
             commands.PreviewRiff(c->takeId);
         }
     }
+}
+
+void Shell::SetDemoRepeat(bool repeat)
+{
+    mDemoRepeat = repeat;
+    mSession.Client().Notify(guitarfx::uiclient::Topic::Session); // the bars that show it are redrawn, as for a setting
 }
 
 Ptr Shell::BuildDemoControls(float chooserWidth, bool withRepeat)
@@ -725,10 +720,8 @@ Ptr Shell::BuildDemoControls(float chooserWidth, bool withRepeat)
 
     if (withRepeat)
     {
-        const bool repeat = BoolSetting(mState.appSettings, kDemoRepeatSetting, false);
-        auto loop = ToolButton(
-            mTheme, mIcons, "ui-loop", [this, repeat] { mSession.Commands().SetSetting(kDemoRepeatSetting, !repeat); },
-            26.0f, 14.0f);
+        const bool repeat = mDemoRepeat;
+        auto loop = ToolButton(mTheme, mIcons, "ui-loop", [this] { SetDemoRepeat(!mDemoRepeat); }, 26.0f, 14.0f);
         loop->Lit(repeat).AccessName(Tr("app.repeatDemo"));
         parts.push_back(HGap(2));
         parts.push_back(loop);

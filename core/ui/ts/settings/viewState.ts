@@ -4,7 +4,7 @@
  */
 
 import { postMessage } from "../bridge.js";
-import { getNavigationViewState, mergeNavigationViewState } from "../navigationState.js";
+import { mergeNavigationViewState } from "../navigationState.js";
 
 let suppressViewStateUpdates = false;
 
@@ -16,7 +16,7 @@ export function updateSettingsViewState(update: { equipmentTab?: string; library
   if (suppressViewStateUpdates) {
     return;
   }
-  postMessage({ type: "uiViewStateChanged", viewState: getNavigationViewState() });
+  postMessage({ type: "uiViewStateChanged", patch: { settings: update } });
 }
 
 export function setSettingsViewStateSuppressed(suppressed: boolean): void {

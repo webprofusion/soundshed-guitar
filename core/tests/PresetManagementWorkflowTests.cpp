@@ -1386,7 +1386,7 @@ bool TestUiLayoutIsNotSharedBetweenPluginAndStandalone()
         guitarfx::PluginController app(appHost);
         app.Initialize();
         app.HandleUIMessage(nlohmann::json{{"type", "uiSettingsChanged"},
-                                           {"settings", nlohmann::json{{"zoom", 1.0}, {"signalPathHeight", 300}}}}
+                                           {"patch", nlohmann::json{{"zoom", 1.0}, {"signalPathHeight", 300}}}}
                                 .dump());
     }
 
@@ -1414,7 +1414,7 @@ bool TestUiLayoutIsNotSharedBetweenPluginAndStandalone()
 
     // ...but resizing the editor in a DAW is the project's business.
     plugin.HandleUIMessage(nlohmann::json{{"type", "uiSettingsChanged"},
-                                          {"settings", nlohmann::json{{"zoom", 1.75}, {"signalPathHeight", 640}}}}
+                                          {"patch", nlohmann::json{{"zoom", 1.75}, {"signalPathHeight", 640}}}}
                                .dump());
 
     StoreReader reader(sandbox);

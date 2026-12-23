@@ -8,7 +8,7 @@
 // UI choice, this one (beta) or the web UI (ts/settings/nativeEditor.ts). The first time this UI
 // opens there, it says it is a beta and asks for bug reports.
 //
-// The zoom is the view's scale (the presenter's, in QPlug's hosts), kept in uiSettings.native.zoom
+// The zoom is the view's scale (the presenter's, in QPlug's hosts), kept in uiSettings.zoom
 // with Nano Q's other UI settings: in the app settings and the host's state, so a reopened editor,
 // a restored project and the next launch come back at it.
 
@@ -56,16 +56,9 @@ constexpr const char* kBugReports = guitarfx::links::kIssues;
 
 [[nodiscard]] std::optional<float> StoredZoom(const nlohmann::json& uiSettings)
 {
-    const auto native = uiSettings.find("native");
+    const auto zoom = uiSettings.find("zoom");
 
-    if (native == uiSettings.end() || !native->is_object())
-    {
-        return std::nullopt;
-    }
-
-    const auto zoom = native->find("zoom");
-
-    if (zoom == native->end() || !zoom->is_number())
+    if (zoom == uiSettings.end() || !zoom->is_number())
     {
         return std::nullopt;
     }
@@ -536,7 +529,7 @@ void Shell::SetZoom(float zoom)
     mZoomKnown = true;
     mZoomStored = zoom;
     ApplyZoom(zoom);
-    mSession.Commands().PatchNativeUiSettings({{"zoom", zoom}});
+    mSession.Commands().PatchUiSettings({{"zoom", zoom}});
 }
 
 void Shell::StepZoom(int direction)
@@ -640,7 +633,7 @@ void Shell::SyncZoom()
     if (!SameZoom(current, mZoomStored))
     {
         mZoomStored = current;
-        mSession.Commands().PatchNativeUiSettings({{"zoom", current}});
+        mSession.Commands().PatchUiSettings({{"zoom", current}});
     }
 }
 } // namespace nanoq::ui

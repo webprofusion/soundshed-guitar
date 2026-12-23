@@ -1222,26 +1222,6 @@ void UiCommands::SetTheme(const std::string& theme)
     mClient.Notify(Topic::Session);
 }
 
-void UiCommands::PatchNativeUiSettings(const nlohmann::json& patch)
-{
-    auto& state = mClient.MutableState();
-
-    if (!state.uiSettings.is_object())
-    {
-        state.uiSettings = nlohmann::json::object();
-    }
-
-    auto& native = state.uiSettings["native"];
-
-    if (!native.is_object())
-    {
-        native = nlohmann::json::object();
-    }
-
-    native.merge_patch(patch);
-    mClient.Send("uiSettingsChanged", {{"patch", {{"native", patch}}}});
-}
-
 void UiCommands::PatchUiSettings(const nlohmann::json& patch)
 {
     auto& state = mClient.MutableState();

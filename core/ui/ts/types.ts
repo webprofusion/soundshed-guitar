@@ -160,6 +160,11 @@ export interface UiSettings {
   /** Wrap the signal chain onto more lines instead of scrolling it sideways: at full density when true, at compact (small displays) unless false. */
   signalPathWrap?: boolean;
   signalPathWrapCompact?: boolean;
+  /** The control bar and the signal path folded away by their buttons. */
+  controlBarCollapsed?: boolean;
+  signalPathCollapsed?: boolean;
+  /** The layout designer's folded property groups, as collapsibleGroups.ts groupKey names them. */
+  layoutDesignerCollapsedGroups?: string[];
   presetRecents?: string[];
   /** The FX library's starred effects and recently used ones, as fxLibrary/favorites.ts keys them. */
   fxFavorites?: string[];

@@ -46,7 +46,7 @@ export function applyPresetRecentsFromAppSettings(): void {
 
 /**
  * The engine's recently-played list ("presetRecents", or the UI settings shared sync brings).
- * It goes into the UI settings blob too, since uiSettingsChanged sends that blob back whole.
+ * It goes into the UI settings too, where the list is kept.
  */
 export function applyPresetRecentsFromBackend(presetIds: unknown): void {
   const recents = normalizeRecentPresetIds(presetIds);

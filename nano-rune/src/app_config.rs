@@ -142,9 +142,6 @@ pub const MIDI_SETLIST_OUT_CHANNEL_MIN: i32 = 1;
 pub const MIDI_SETLIST_OUT_CHANNEL_MAX: i32 = 16;
 pub const MIDI_SETLIST_OUT_ENABLED: &str = "midi.setlistOut.enabled";
 pub const MIDI_SETLIST_OUT_ENABLED_DEFAULT: bool = false;
-/// Nano Q only.
-pub const NATIVE_UI_DEMO_REPEAT: &str = "nativeUi.demoRepeat";
-pub const NATIVE_UI_DEMO_REPEAT_DEFAULT: bool = false;
 pub const PERFORMANCE_PADS_ASSIGNMENTS: &str = "performancePads.assignments";
 pub const PERFORMANCE_PADS_MODE: &str = "performancePads.mode";
 pub const PERFORMANCE_PADS_MODE_DEFAULT: &str = "setlist";
@@ -196,14 +193,9 @@ pub const TONES_LOCAL_SETLIST_PANEL: &str = "tones.local.setlistPanel";
 pub const TONES_LOCAL_SETLIST_PANEL_DEFAULT: bool = true;
 /// The single switch that came before the feature switches.
 pub const UI_ADVANCED_OPTIONS_ENABLED: &str = "ui.advancedOptionsEnabled";
-/// Rune only, as are controlsCollapsed and signalPathHeight; the web UI keeps its own in browser storage.
-pub const UI_CHAIN_COLLAPSED: &str = "ui.chainCollapsed";
-pub const UI_CHAIN_COLLAPSED_DEFAULT: bool = false;
 /// Debug: the desktop app shows the WebView, Nano Q and Rune UIs in tabs, all open at once (UiCompareEditor).
 pub const UI_COMPARE_EDITORS: &str = "ui.compareEditors";
 pub const UI_COMPARE_EDITORS_DEFAULT: bool = false;
-pub const UI_CONTROLS_COLLAPSED: &str = "ui.controlsCollapsed";
-pub const UI_CONTROLS_COLLAPSED_DEFAULT: bool = false;
 pub const UI_DENSITY: &str = "ui.density";
 pub const UI_DENSITY_DEFAULT: &str = "auto";
 pub const UI_DSP_STATUS_ITEMS: &str = "ui.dspStatus.items";
@@ -220,7 +212,6 @@ pub const UI_NATIVE_EDITOR_BETA_NOTICE_SHOWN_DEFAULT: bool = false;
 pub const UI_OUTPUT_STATUS_ITEMS: &str = "ui.outputStatus.items";
 pub const UI_RUNE_NATIVE_EDITOR: &str = "ui.runeNativeEditor";
 pub const UI_RUNE_NATIVE_EDITOR_DEFAULT: bool = true;
-pub const UI_SIGNAL_PATH_HEIGHT: &str = "ui.signalPathHeight";
 /// Nano Q only.
 pub const UI_TOUCH_CONTROLS: &str = "ui.touchControls";
 pub const UI_TOUCH_CONTROLS_DEFAULT: &str = "auto";
