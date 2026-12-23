@@ -8,18 +8,6 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
 
             if ok {
                 match action {
-                    "getConsent" => {
-                        let accepted = m
-                            .get("data")
-                            .and_then(|d| d.get("accepted").or_else(|| d.get("consented")))
-                            .and_then(|v| v.as_bool())
-                            .unwrap_or(false);
-                        state.ext.community_consent_accepted = Some(accepted);
-                    }
-                    "acceptConsent" => {
-                        state.ext.community_consent_accepted = Some(true);
-                        state.set_toast(tr("app.communitySharingTermsAccepted"));
-                    }
                     "fetchItemDetail" => {
                         let resp_item_id = m.get("itemId").and_then(|v| v.as_str()).unwrap_or("");
                         let matches_open = state
@@ -267,60 +255,10 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                             }
                         }
                     }
-                    "savePack" => {
-                        state.ext.community_pack_save_busy = false;
-                        state.ext.community_pack_saved_close = true;
-                        let title = m
-                            .get("data")
-                            .and_then(|d| d.get("pack").or(Some(d)))
-                            .and_then(|p| p.get("title"))
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("");
-
-                        if !title.is_empty() {
-                            state.set_toast(tr_args("tones.savingPack", &[("title", &title)]));
-                        }
-                    }
-                    "updateProfile" => {
-                        state.ext.community_profile_save_busy = false;
-                        state.ext.community_profile_saved_close = true;
-
-                        if let Some(u) = m
-                            .get("data")
-                            .and_then(|d| d.get("user").or(Some(d)))
-                            .and_then(|v| v.as_object())
-                        {
-                            let dn = u
-                                .get("displayName")
-                                .or_else(|| u.get("handle"))
-                                .and_then(|x| x.as_str())
-                                .unwrap_or("")
-                                .to_string();
-                            let bio = u.get("bio").and_then(|x| x.as_str()).unwrap_or("").to_string();
-
-                            if !dn.is_empty() {
-                                state.ext.community_account_name = dn.clone();
-                            }
-
-                            if let Some(existing) = state.ext.community_user.as_mut() {
-                                if !dn.is_empty() {
-                                    existing.display_name = dn;
-                                }
-
-                                existing.bio = bio;
-                            }
-                        }
-
-                        state.set_toast(tr("tones.updatedCreatorProfile"));
-                    }
                     _ => {}
                 }
             } else {
-                if action == "savePack" {
-                    state.ext.community_pack_save_busy = false;
-                } else if action == "updateProfile" {
-                    state.ext.community_profile_save_busy = false;
-                } else if action == "fetchItemDetail" {
+                if action == "fetchItemDetail" {
                     let resp_item_id = m.get("itemId").and_then(|v| v.as_str()).unwrap_or("");
 
                     if state
@@ -360,7 +298,19 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
 
             true
         }
-        "layoutExportSaved" | "blendExportSaved" | "debugSnapshotWritten" => {
+        "debugSnapshotWritten" => {
+            // An agent's or another window's snapshot is not this user's news.
+            if m.get("source").and_then(|v| v.as_str()) == Some("footer-button") {
+                let path = m
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("logs/debug-state.json");
+                state.set_toast(format!("{} — {path}", tr("app.debugStateCaptured")));
+            }
+
+            true
+        }
+        "layoutExportSaved" | "blendExportSaved" => {
             let p = m.get("path").and_then(|v| v.as_str()).unwrap_or(tr("common.saved"));
             state.set_toast(tr_args("app.saved", &[("value", &p)]));
             true
@@ -371,35 +321,6 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             }
 
             state.set_toast(tr("app.uninstalledCommunityPresetPack"));
-            true
-        }
-        "toneSharingPresetArchives" => {
-            let expected_req = format!(
-                "ts-pub-{}-{}",
-                state.ext.community_publish_gen, state.ext.community_publish.preset_id
-            );
-            let got_req = m.get("requestId").and_then(|v| v.as_str()).unwrap_or("");
-
-            if !got_req.is_empty() && got_req != expected_req {
-                return Some(true);
-            }
-
-            let pub_st = &mut state.ext.community_publish;
-
-            if let Some(err) = m.get("error").and_then(|v| v.as_str()) {
-                pub_st.step = "error".to_string();
-                pub_st.error = err.to_string();
-            } else {
-                pub_st.public_b64 = m.get("publicBase64").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                pub_st.private_b64 = m
-                    .get("privateBase64")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                pub_st.step = "uploading".to_string();
-                pub_st.error.clear();
-            }
-
             true
         }
         _ => return None,

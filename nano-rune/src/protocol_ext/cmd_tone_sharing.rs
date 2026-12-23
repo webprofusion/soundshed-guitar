@@ -18,8 +18,9 @@ impl ProtocolClient {
         );
     }
 
-    pub fn check_tone3000_health(&self) {
-        self.http_get("t3k-health", &format!("{TONE3000_API}/health"), "{}", false);
+    pub fn check_tone3000_health(&self, state: &ClientState) {
+        let url = format!("{}/health", tone3000_api(&state.ext));
+        self.http_get("t3k-health", &url, "{}", false);
     }
 
     pub(super) fn ts_headers(state: &ClientState, json_ct: bool) -> String {
@@ -94,7 +95,6 @@ impl ProtocolClient {
         self.set_app_setting(state, app_config::TONE_SHARING_SESSION_ID, Value::Null);
         state.ext.community_user = None;
         state.ext.community_account_name.clear();
-        state.ext.community_consent_accepted = None;
         state.ext.community_my_packs.clear();
 
         if state.ext.community_request.starts_with("community:mine:") {
@@ -143,71 +143,15 @@ impl ProtocolClient {
         );
     }
 
-    pub fn ts_delete_item(&self, state: &ClientState, item_id: &str) {
+    pub fn ts_delete_item(&self, state: &ClientState, is_pack: bool, item_id: &str) {
+        let list = if is_pack { "packs" } else { "items" };
         let hdrs = Self::ts_headers(state, false);
         self.http_request(
             &format!("ts-del-item:{item_id}"),
             "DELETE",
-            &format!("{TONE_SHARING_API}/items/{item_id}"),
+            &format!("{TONE_SHARING_API}/{list}/{item_id}"),
             &hdrs,
             &[],
-            false,
-        );
-    }
-
-    pub fn ts_begin_publish(
-        &self,
-        state: &mut ClientState,
-        preset_id: &str,
-        title: &str,
-        description: &str,
-        tags: Vec<String>,
-        pack_id: &str,
-    ) {
-        state.ext.community_publish_gen = state.ext.community_publish_gen.wrapping_add(1);
-        let pub_gen = state.ext.community_publish_gen;
-        state.ext.community_publish = ToneSharingPublishState {
-            pack_id: pack_id.to_string(),
-            preset_id: preset_id.to_string(),
-            title: title.to_string(),
-            description: description.to_string(),
-            tags,
-            step: "building".to_string(),
-            error: String::new(),
-            public_b64: String::new(),
-            private_b64: String::new(),
-            public_asset_id: String::new(),
-            private_asset_id: String::new(),
-            published_item_id: String::new(),
-        };
-        self.send(
-            "buildToneSharingPresetArchives",
-            json!({ "requestId": format!("ts-pub-{pub_gen}-{preset_id}"), "presetId": preset_id }),
-        );
-    }
-
-    pub fn start_tone_sharing_publish_uploads(&self, state: &mut ClientState) {
-        let pub_bytes = decode_base64_bytes(&state.ext.community_publish.public_b64);
-
-        if pub_bytes.is_empty() {
-            state.ext.community_publish.step = "error".to_string();
-            state.ext.community_publish.error = tr("app.emptyArchiveGenerated").to_string();
-            return;
-        }
-
-        let body = json!({
-            "kind": "item_payload",
-            "mimeType": "application/zip",
-            "byteSize": pub_bytes.len(),
-        })
-        .to_string();
-        let hdrs = Self::ts_headers(state, true);
-        self.http_request(
-            "ts-pub:init-pub",
-            "POST",
-            &format!("{TONE_SHARING_API}/uploads/init"),
-            &hdrs,
-            body.as_bytes(),
             false,
         );
     }
@@ -372,249 +316,5 @@ impl ProtocolClient {
             );
             return;
         }
-
-        if !req_id.starts_with("ts-pub:") {
-            return;
-        }
-
-        if !(200..300).contains(&status) {
-            let api_err = serde_json::from_str::<Value>(body_text)
-                .ok()
-                .and_then(|v| {
-                    v.get("error")
-                        .and_then(|e| e.get("message"))
-                        .and_then(|s| s.as_str())
-                        .map(String::from)
-                })
-                .unwrap_or_else(|| tr_args("app.publishFailedAtHttp", &[("reqId", &req_id), ("status", &status)]));
-
-            if req_id.starts_with("ts-pub:pack-") {
-                // The preset is published; only adding it to the pack failed.
-                state.set_toast(tr_args(
-                    "toneSharing.thePackUpdateFailed",
-                    &[
-                        ("outcome", &tr("toneSharing.presetPublished")),
-                        ("message", &api_err),
-                        ("shareNote", &""),
-                    ],
-                ));
-                return;
-            }
-
-            state.ext.community_publish.step = "error".to_string();
-            state.ext.community_publish.error = api_err;
-            return;
-        }
-
-        let val: Value = serde_json::from_str(body_text).unwrap_or(Value::Null);
-        let d = val.get("data").unwrap_or(&val);
-
-        match req_id {
-            "ts-pub:init-pub" => {
-                if let Some(uid) = d.get("uploadId").and_then(|x| x.as_str()) {
-                    let bytes = decode_base64_bytes(&state.ext.community_publish.public_b64);
-                    let mut hm = serde_json::Map::new();
-                    let sid = state.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "");
-
-                    if !sid.is_empty() {
-                        hm.insert("x-session-id".into(), json!(sid));
-                    }
-
-                    hm.insert("Content-Type".into(), json!("application/zip"));
-                    self.http_request(
-                        &format!("ts-pub:put-pub:{uid}"),
-                        "PUT",
-                        &format!("{TONE_SHARING_API}/uploads/{uid}"),
-                        &Value::Object(hm).to_string(),
-                        &bytes,
-                        false,
-                    );
-                } else {
-                    state.ext.community_publish.step = "error".to_string();
-                    state.ext.community_publish.error = tr("app.anErrorOccurred").to_string();
-                }
-            }
-            _ if req_id.starts_with("ts-pub:put-pub:") => {
-                let uid = req_id.trim_start_matches("ts-pub:put-pub:");
-                let body = json!({ "uploadId": uid }).to_string();
-                let hdrs = Self::ts_headers(state, true);
-                self.http_request(
-                    "ts-pub:done-pub",
-                    "POST",
-                    &format!("{TONE_SHARING_API}/uploads/complete"),
-                    &hdrs,
-                    body.as_bytes(),
-                    false,
-                );
-            }
-            "ts-pub:done-pub" => {
-                let aid = d.get("assetId").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                state.ext.community_publish.public_asset_id = aid.clone();
-                let priv_bytes = decode_base64_bytes(&state.ext.community_publish.private_b64);
-
-                if priv_bytes.is_empty() {
-                    state.ext.community_publish.private_asset_id = aid;
-                    self.ts_submit_publish_item(state);
-                } else {
-                    let body =
-                        json!({ "kind": "item_payload", "mimeType": "application/zip", "byteSize": priv_bytes.len() })
-                            .to_string();
-                    let hdrs = Self::ts_headers(state, true);
-                    self.http_request(
-                        "ts-pub:init-priv",
-                        "POST",
-                        &format!("{TONE_SHARING_API}/uploads/init"),
-                        &hdrs,
-                        body.as_bytes(),
-                        false,
-                    );
-                }
-            }
-            "ts-pub:init-priv" => {
-                if let Some(uid) = d.get("uploadId").and_then(|x| x.as_str()) {
-                    let bytes = decode_base64_bytes(&state.ext.community_publish.private_b64);
-                    let mut hm = serde_json::Map::new();
-                    let sid = state.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "");
-
-                    if !sid.is_empty() {
-                        hm.insert("x-session-id".into(), json!(sid));
-                    }
-
-                    hm.insert("Content-Type".into(), json!("application/zip"));
-                    self.http_request(
-                        &format!("ts-pub:put-priv:{uid}"),
-                        "PUT",
-                        &format!("{TONE_SHARING_API}/uploads/{uid}"),
-                        &Value::Object(hm).to_string(),
-                        &bytes,
-                        false,
-                    );
-                } else {
-                    state.ext.community_publish.step = "error".to_string();
-                    state.ext.community_publish.error = tr("app.anErrorOccurred").to_string();
-                }
-            }
-            _ if req_id.starts_with("ts-pub:put-priv:") => {
-                let uid = req_id.trim_start_matches("ts-pub:put-priv:");
-                let body = json!({ "uploadId": uid }).to_string();
-                let hdrs = Self::ts_headers(state, true);
-                self.http_request(
-                    "ts-pub:done-priv",
-                    "POST",
-                    &format!("{TONE_SHARING_API}/uploads/complete"),
-                    &hdrs,
-                    body.as_bytes(),
-                    false,
-                );
-            }
-            "ts-pub:done-priv" => {
-                state.ext.community_publish.private_asset_id =
-                    d.get("assetId").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                self.ts_submit_publish_item(state);
-            }
-            "ts-pub:create" => {
-                if let Some(item_id) = d.get("item").and_then(|i| i.get("id")).and_then(|x| x.as_str()) {
-                    state.ext.community_publish.published_item_id = item_id.to_string();
-                    state.ext.community_publish.step = "publishing".to_string();
-                    let hdrs = Self::ts_headers(state, true);
-                    self.http_request(
-                        "ts-pub:publish",
-                        "POST",
-                        &format!("{TONE_SHARING_API}/items/{item_id}/publish"),
-                        &hdrs,
-                        b"{}",
-                        false,
-                    );
-                } else {
-                    state.ext.community_publish.step = "error".to_string();
-                    state.ext.community_publish.error = tr("app.anErrorOccurred").to_string();
-                }
-            }
-            "ts-pub:publish" => {
-                state.ext.community_publish.step = "done".to_string();
-                state.ext.community_publish.error.clear();
-                let pack_id = state.ext.community_publish.pack_id.clone();
-
-                if pack_id.is_empty() {
-                    state.set_toast(tr_args(
-                        "app.publishedToToneSharing",
-                        &[("title", &state.ext.community_publish.title)],
-                    ));
-                } else {
-                    // Into the pack chosen in the dialog: its items as they are, plus this one, as the
-                    // web UI's addItemToExistingPack.
-                    let hdrs = Self::ts_headers(state, false);
-                    self.http_get(
-                        &format!("ts-pub:pack-get:{pack_id}"),
-                        &format!("{TONE_SHARING_API}/packs/{pack_id}"),
-                        &hdrs,
-                        false,
-                    );
-                }
-            }
-            _ if req_id.starts_with("ts-pub:pack-get:") => {
-                let pack_id = req_id.trim_start_matches("ts-pub:pack-get:");
-                let mut ids: Vec<String> = d
-                    .get("items")
-                    .and_then(|v| v.as_array())
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|it| {
-                                it.get("itemId")
-                                    .or_else(|| it.get("id"))
-                                    .and_then(|x| x.as_str())
-                                    .map(String::from)
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let item_id = state.ext.community_publish.published_item_id.clone();
-
-                if !ids.contains(&item_id) {
-                    ids.push(item_id);
-                }
-
-                let hdrs = Self::ts_headers(state, true);
-                let body = json!({ "itemIds": ids }).to_string();
-                self.http_request(
-                    &format!("ts-pub:pack-add:{pack_id}"),
-                    "POST",
-                    &format!("{TONE_SHARING_API}/packs/{pack_id}/items"),
-                    &hdrs,
-                    body.as_bytes(),
-                    false,
-                );
-            }
-            _ if req_id.starts_with("ts-pub:pack-add:") => {
-                state.set_toast(tr_args(
-                    "toneSharing.addedToThePack",
-                    &[("outcome", &tr("toneSharing.presetPublished")), ("shareNote", &"")],
-                ));
-            }
-            _ => {}
-        }
-    }
-
-    pub(super) fn ts_submit_publish_item(&self, state: &mut ClientState) {
-        let p = &state.ext.community_publish;
-        let body = json!({
-            "type": "preset",
-            "title": p.title,
-            "description": p.description,
-            "tags": p.tags,
-            "payloadAssetId": p.public_asset_id,
-            "privatePayloadAssetId": p.private_asset_id,
-            "sourcePresetId": p.preset_id,
-        })
-        .to_string();
-        let hdrs = Self::ts_headers(state, true);
-        self.http_request(
-            "ts-pub:create",
-            "POST",
-            &format!("{TONE_SHARING_API}/items"),
-            &hdrs,
-            body.as_bytes(),
-            false,
-        );
     }
 }

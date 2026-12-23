@@ -16,105 +16,6 @@ impl ProtocolClient {
         self.send("setInputMode", json!({ "mode": mode }));
     }
 
-    pub fn fetch_community(&self, state: &mut ClientState, section: &str, query: &str) {
-        // Each request has its own id, so only the list last asked for lands (`community_request`).
-        state.ext.community_request = format!("community:{section}:{}", next_request_seq());
-
-        if section == "installed" {
-            state.ext.community_loading = false;
-            state.ext.community_error.clear();
-            let mut items = Vec::new();
-
-            if let Some(arr) = state
-                .ext
-                .app_settings
-                .get(app_config::TONE_SHARING_INSTALLED_PACKS)
-                .and_then(|v| v.as_array())
-            {
-                for it in arr {
-                    if let Some(id) = it.get("id").and_then(|x| x.as_str()) {
-                        items.push(CommunityItem {
-                            id: id.to_string(),
-                            kind: it.get("kind").and_then(|x| x.as_str()).unwrap_or("pack").to_string(),
-                            item_type: it.get("kind").and_then(|x| x.as_str()).unwrap_or("pack").to_string(),
-                            title: it
-                                .get("title")
-                                .and_then(|x| x.as_str())
-                                .unwrap_or(tr("app.installedPack"))
-                                .to_string(),
-                            description: it.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                            creator_name: it
-                                .get("creatorDisplayName")
-                                .or_else(|| it.get("creatorName"))
-                                .and_then(|x| x.as_str())
-                                .unwrap_or(tr("common.installed"))
-                                .to_string(),
-                            creator_handle: String::new(),
-                            creator_avatar_url: String::new(),
-                            creator_bio: String::new(),
-                            downloads: 0,
-                            favorites: 0,
-                            rating: 0.0,
-                            rating_count: 0,
-                            tags: Vec::new(),
-                            thumbnail_url: String::new(),
-                            archive_url: String::new(),
-                            installed: true,
-                            preset_count: it
-                                .get("presetIds")
-                                .and_then(|a| a.as_array())
-                                .map(|a| a.len())
-                                .unwrap_or(1),
-                            moderation_status: String::new(),
-                            moderation_note: String::new(),
-                            featured: false,
-                        });
-                    }
-                }
-            }
-
-            state.ext.community_items = items;
-            return;
-        }
-
-        state.ext.community_loading = true;
-        state.ext.community_error.clear();
-        let page = state.ext.community_page.max(1);
-        let (path, hdrs) = if section == "mine" {
-            let sid = state.ext.setting_str(app_config::TONE_SHARING_SESSION_ID, "");
-            let h = if sid.is_empty() {
-                "{}".to_string()
-            } else {
-                json!({ "x-session-id": sid }).to_string()
-            };
-            ("items/me/list", h)
-        } else if section == "packs" {
-            ("packs", "{}".to_string())
-        } else {
-            ("items", "{}".to_string())
-        };
-        let mut url = format!("{TONE_SHARING_API}/{path}?page={page}&pageSize=36");
-
-        if !query.trim().is_empty() {
-            url.push_str(&format!("&q={}", url_encode(query.trim())));
-        }
-
-        if !state.ext.community_tag_filter.trim().is_empty() {
-            url.push_str(&format!("&tag={}", url_encode(state.ext.community_tag_filter.trim())));
-        }
-
-        self.http_get(&state.ext.community_request, &url, &hdrs, false);
-
-        if section == "items"
-            && query.trim().is_empty()
-            && state.ext.community_tag_filter.trim().is_empty()
-            && state.ext.community_latest_packs.is_empty()
-        {
-            let packs_url = format!("{TONE_SHARING_API}/packs?page=1&pageSize=12");
-            self.http_get("ts-latest-packs", &packs_url, "{}", false);
-        }
-    }
-
     pub fn fetch_tone3000_discover(&self, state: &mut ClientState, force: bool) {
         let fresh = !force
             && !state.ext.t3k_discover_tones.is_empty()
@@ -130,8 +31,9 @@ impl ProtocolClient {
         state.ext.t3k_discover_loading = true;
         state.ext.t3k_discover_error.clear();
         state.ext.t3k_creators_failed = false;
-        let trending_url = format!("{TONE3000_API}/tones/trending");
-        let creators_url = format!("{TONE3000_API}/users?sort=downloads&page=1&page_size=10");
+        let api = tone3000_api(&state.ext);
+        let trending_url = format!("{api}/tones/trending");
+        let creators_url = format!("{api}/users?sort=downloads&page=1&page_size=10");
         self.http_get("t3k-discover:trending", &trending_url, "{}", false);
         self.http_get("t3k-discover:creators", &creators_url, "{}", false);
     }
@@ -185,8 +87,13 @@ impl ProtocolClient {
             return;
         }
 
-        let api_gear = t3k_gear_param(category);
+        // Searches take "full-rig" for what tones and the audio search call "amp-cab".
+        let api_gear = match category {
+            "full-rig" => category,
+            _ => t3k_gear_param(category),
+        };
 
+        let api = tone3000_api(&state.ext);
         let url = if mode == "discover"
             && query.trim().is_empty()
             && arch.is_empty()
@@ -194,9 +101,9 @@ impl ProtocolClient {
             && page == 1
         {
             if !api_gear.is_empty() && api_gear != "all" {
-                format!("{TONE3000_API}/tones/trending?gear={}", url_encode(api_gear))
+                format!("{api}/tones/trending?gear={}", url_encode(api_gear))
             } else {
-                format!("{TONE3000_API}/tones/trending")
+                format!("{api}/tones/trending")
             }
         } else {
             let api_sort = match sort {
@@ -206,7 +113,7 @@ impl ProtocolClient {
                 s => s,
             };
 
-            let mut u = format!("{TONE3000_API}/tones/search?page={page}&page_size=25&sort={api_sort}");
+            let mut u = format!("{api}/tones/search?page={page}&page_size=25&sort={api_sort}");
 
             if !query.trim().is_empty() {
                 u.push_str(&format!("&query={}", url_encode(query.trim())));
@@ -227,47 +134,6 @@ impl ProtocolClient {
         self.http_get(&cache_key, &url, "{}", false);
     }
 
-    pub fn fetch_tone3000_tone_rows(&self, state: &mut ClientState, tone: &Tone3000Tone) {
-        let tid = tone.id.clone();
-        state.ext.t3k_creator_more_tones.clear();
-        state.ext.t3k_creator_more_for = tid.clone();
-        let creator = tone.creator.trim().trim_start_matches('@');
-
-        if !creator.is_empty() && !creator.eq_ignore_ascii_case("Tone3000") {
-            let url = format!(
-                "{TONE3000_API}/tones/search?page=1&page_size=12&sort=downloads-all-time&creators={}",
-                url_encode(creator)
-            );
-            self.http_get(&format!("t3k-row:creator:{tid}"), &url, "{}", false);
-        }
-
-        state.ext.t3k_similar_tones.clear();
-        state.ext.t3k_similar_for = tid.clone();
-        state.ext.t3k_similar_label.clear();
-        state.ext.t3k_similar_query.clear();
-        let seed_query = tone
-            .makes
-            .first()
-            .cloned()
-            .or_else(|| tone.tags.first().cloned())
-            .unwrap_or_default();
-
-        if !seed_query.trim().is_empty() {
-            state.ext.t3k_similar_label = seed_query.clone();
-            state.ext.t3k_similar_query = seed_query.clone();
-            let mut url = format!(
-                "{TONE3000_API}/tones/search?page=1&page_size=12&sort=downloads-all-time&query={}",
-                url_encode(seed_query.trim())
-            );
-
-            if !tone.gear.is_empty() {
-                url.push_str(&format!("&gear={}", url_encode(&tone.gear)));
-            }
-
-            self.http_get(&format!("t3k-row:similar:{tid}"), &url, "{}", false);
-        }
-    }
-
     pub(super) fn t3k_hybrid_post_target(state: &ClientState, suffix: &str) -> (String, String) {
         let token = state.ext.setting_str(app_config::TONE3000_OAUTH_ACCESS_TOKEN, "");
 
@@ -278,7 +144,7 @@ impl ProtocolClient {
             )
         } else {
             (
-                format!("{TONE3000_API}{suffix}"),
+                format!("{}{suffix}", tone3000_api(&state.ext)),
                 json!({ "Content-Type": "application/json" }).to_string(),
             )
         }
@@ -423,20 +289,39 @@ impl ProtocolClient {
         );
     }
 
-    pub fn fetch_tone3000_models(&self, tone_id: &str) {
-        let url1 = format!(
-            "{TONE3000_API}/models?tone_id={}&page=1&page_size=100",
-            url_encode(tone_id)
+    /// The models with a file's content hash (`models/lookup`), answered in `t3k_lookups`.
+    pub fn lookup_tone3000_hash(&self, state: &ClientState, request_id: &str, hash: &str) {
+        let api = tone3000_api(&state.ext);
+        let url = format!(
+            "{api}/models/lookup?content_hash={}&page=1&page_size=25",
+            url_encode(hash)
         );
-        let url2 = format!(
-            "{TONE3000_API}/models?tone_id={}&page=1&page_size=100&architecture=2",
-            url_encode(tone_id)
-        );
-        self.http_get(&format!("t3k-models:{tone_id}:a1"), &url1, "{}", false);
-        self.http_get(&format!("t3k-models:{tone_id}:a2"), &url2, "{}", false);
+        self.http_get(request_id, &url, "{}", false);
+    }
+
+    /// One tone by its id, answered in `t3k_lookups`.
+    pub fn lookup_tone3000_tone(&self, state: &ClientState, request_id: &str, tone_id: &str) {
+        let url = format!("{}/tones/{}", tone3000_api(&state.ext), url_encode(tone_id));
+        self.http_get(request_id, &url, "{}", false);
+    }
+
+    pub fn fetch_tone3000_models(&self, state: &ClientState, tone_id: &str) {
+        self.fetch_tone3000_model_page(state, tone_id, "all", 1);
     }
 
     pub fn fetch_backing_tracks(&self, state: &mut ClientState, query: &str) {
+        let normalized = crate::backing_search::normalize_query(query);
+
+        // The same search again is answered from the stored one, whichever UI made it.
+        if let Some(cache) = crate::backing_search::read(&state.ext.app_settings)
+            && cache.normalized == normalized
+        {
+            state.ext.backing_loading = false;
+            state.ext.backing_error.clear();
+            state.ext.backing_tracks = cache.results;
+            return;
+        }
+
         let api_key = state.ext.setting_str(app_config::JAM_YOUTUBE_API_KEY, "");
 
         if api_key.trim().is_empty() {
@@ -456,11 +341,6 @@ impl ProtocolClient {
 
         state.ext.backing_loading = true;
         state.ext.backing_error.clear();
-        let normalized = if trimmed.to_lowercase().contains("backing track") {
-            trimmed.to_string()
-        } else {
-            tr_args("common.backingTrack2", &[("trimmed", &trimmed)])
-        };
         let url = format!(
             "{}?part=snippet&type=video&videoEmbeddable=true&videoSyndicated=true&maxResults=12&q={}&key={}",
             app_config::LINK_YOUTUBE_SEARCH_API,

@@ -1,394 +1,278 @@
+use super::community_actions::{
+    download_button, feature_button, pack_admin_buttons, preview_button, share_button, view_button,
+};
 use super::*;
+use crate::model_ext::{CommunityPackDetail, CommunityPackItem};
 
-/// Community Pack Detail Modal (shows presets in pack with per-item Preview/Install & Install Full Pack).
-pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
-    let Some(pd) = &s.client.ext.community_pack_detail else {
-        return el();
-    };
-    let pid = pd.id.clone();
-    let title = pd.title.clone();
-    let mut items_col = col().w_full().gap(6.0);
+const HERO_H: f32 = 210.0;
 
-    if pd.loading {
-        items_col = items_col.child(
-            text(tr("tones.loadingPackContents"))
-                .font(theme.ui_font(12.0, 500.0))
-                .color(theme.modal_text_muted()),
-        );
-    } else if !pd.error.is_empty() {
-        items_col = items_col.child(
-            text(tr_args("tones.failedToLoadPack", &[("error", &pd.error)]))
-                .font(theme.ui_font(11.5, 600.0))
-                .color(theme.error()),
-        );
-    } else if pd.items.is_empty() {
-        items_col = items_col.child(
-            text(tr("tones.noIndividualItemsListedClick"))
-                .font(theme.ui_font(11.5, 400.0))
-                .color(theme.modal_text_muted()),
-        );
-    } else {
-        let installed_index = crate::model_ext::InstalledToneSharing::build(
-            s.client.ext.app_settings.get(app_config::TONE_SHARING_INSTALLED_PACKS),
-            &s.client.preset_list,
-        );
-
-        for it in &pd.items {
-            let iid_p = it.item_id.clone();
-            let t_p = it.title.clone();
-            let iid_i = it.item_id.clone();
-            let t_i = it.title.clone();
-            let seed_item = crate::ui::preset_details::community_item_from_pack_entry(
-                &it.item_id,
-                &it.title,
-                &it.description,
-                &pd.creator_name,
-            );
-            let installed = installed_index.contains("item", &it.item_id);
-            items_col = items_col.child(
-                row()
-                    .key(format!("tspd/it/{}", it.item_id))
-                    .w_full()
-                    .px(10.0)
-                    .py(7.0)
-                    .gap(8.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(theme.modal_bg_raised())
-                    .border(1.0, theme.modal_border())
-                    .child(
-                        col()
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .child(
-                                row()
-                                    .center_y()
-                                    .gap(6.0)
-                                    .child(
-                                        el().px(5.0)
-                                            .py(1.0)
-                                            .radius(3.0)
-                                            .fill(set_alpha(theme.modal_text(), 0.08))
-                                            .child(
-                                                text(tr_upper("common.preset"))
-                                                    .font(theme.ui_font(8.0, 700.0).tracking(0.5))
-                                                    .color(theme.modal_text_muted()),
-                                            ),
-                                    )
-                                    .child(
-                                        text(it.title.as_str())
-                                            .font(theme.ui_font(12.0, 600.0))
-                                            .color(theme.modal_text())
-                                            .truncate(),
-                                    )
-                                    .child(if installed {
-                                        el().px(5.0)
-                                            .py(1.0)
-                                            .radius(4.0)
-                                            .fill(set_alpha(theme.success(), 0.16))
-                                            .child(
-                                                text(tr("common.installed"))
-                                                    .font(theme.ui_font(9.0, 700.0))
-                                                    .color(theme.success()),
-                                            )
-                                    } else {
-                                        el()
-                                    }),
-                            )
-                            .child(if !it.description.is_empty() {
-                                text(it.description.as_str())
-                                    .font(theme.ui_font(10.0, 400.0))
-                                    .color(theme.modal_text_muted())
-                                    .truncate()
-                            } else {
-                                el()
-                            }),
-                    )
-                    .child(skinned_button(
-                        &format!("tspd/det/{}", it.item_id),
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-eye"),
-                        Some(tr("common.details")),
-                        None,
-                        24.0,
-                        10.0,
-                        false,
-                        move |s| {
-                            s.open_community_item_detail(seed_item.clone());
-                        },
-                    ))
-                    .child(skinned_button(
-                        &format!("tspd/prev/{}", it.item_id),
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-play"),
-                        Some(tr("common.preview")),
-                        None,
-                        24.0,
-                        10.0,
-                        false,
-                        move |s| {
-                            s.start_community_preview(&iid_p, &t_p);
-                        },
-                    ))
-                    .child(skinned_button(
-                        &format!("tspd/inst/{}", it.item_id),
-                        theme,
-                        &s.assets,
-                        ButtonLook::Primary,
-                        Some("ui-save"),
-                        Some(tr("common.install")),
-                        None,
-                        24.0,
-                        10.0,
-                        false,
-                        move |s| {
-                            s.proto
-                                .send("installCommunityItem", json!({ "itemId": iid_i, "title": t_i }));
-                            s.client.set_toast(tr_args("tones.installing", &[("titleInst", &t_i)]));
-                        },
-                    )),
-            );
-        }
-    }
-
-    let pack_count = if !pd.items.is_empty() {
-        pd.items.len()
-    } else {
-        pd.preset_count
-    };
-    let hero_bg = (!pd.thumbnail_url.is_empty())
-        .then(|| s.assets.remote_image(&pd.thumbnail_url, 640.0))
-        .flatten();
-    let share_url_hero = format!("{}{pid}", app_config::LINK_TONE_SHARING_PACK);
-    let hero_content = col()
+/// The pack's artwork with its title and description over the foot of it.
+fn hero(s: &AppState, theme: &Theme, pack: &CommunityPackDetail) -> El {
+    let shade = |alpha: u32| argb((alpha << 24) | 0x05060C);
+    let art = s.assets.remote_image(&pack.thumbnail_url, 640.0);
+    let accent = theme.accent();
+    let info = col()
         .w_full()
-        .padding(14.0)
+        .px(20.0)
+        .pt(40.0)
+        .pb(16.0)
         .gap(6.0)
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(6.0)
-                .child(
-                    el().px(6.0)
-                        .py(2.0)
-                        .radius(4.0)
-                        .fill(set_alpha(argb(0xFF8F77FF), 0.35))
-                        .child(
-                            text(tr_upper("common.pack"))
-                                .font(theme.ui_font(8.5, 700.0).tracking(0.6))
-                                .color(argb(0xFFEAE5FF)),
-                        ),
-                )
-                .children((pack_count > 0).then(|| {
-                    el().px(6.0)
-                        .py(2.0)
-                        .radius(4.0)
-                        .fill(set_alpha(theme.modal_text(), 0.14))
-                        .child(
-                            text(tr_args("mixer.presets", &[("count", &pack_count)]).to_uppercase())
-                                .font(theme.ui_font(8.5, 700.0).tracking(0.5))
-                                .color(if hero_bg.is_some() {
-                                    argb(0xFFE6E8F0)
-                                } else {
-                                    theme.modal_text_secondary()
-                                }),
-                        )
-                }))
-                .child(spacer())
-                .child(
-                    skinned_button(
-                        "tspd/hero-share",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        Some("ui-share"),
-                        None,
-                        Some(24.0),
-                        24.0,
-                        11.5,
-                        false,
-                        move |s| {
-                            copy_text_to_clipboard(&share_url_hero);
-                            s.client.set_toast(tr("toneSharing.packShareLinkCopiedTo"));
-                        },
-                    )
-                    .help(tr("common.sharePack")),
-                )
-                .child(
-                    skinned_button(
-                        "tspd/x",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        Some("ui-close"),
-                        None,
-                        Some(24.0),
-                        24.0,
-                        12.0,
-                        false,
-                        |s| {
-                            s.client.ext.community_pack_detail = None;
-                        },
-                    )
-                    .help(tr("common.close")),
-                ),
+        .linear_gradient(
+            std::f32::consts::PI,
+            [(0.0, shade(0)), (0.45, shade(0xB8)), (1.0, shade(0xF7))],
         )
         .child(
-            text(pd.title.as_str())
-                .font(theme.title_font(16.0))
-                .color(if hero_bg.is_some() {
-                    argb(0xFFF6F7FB)
-                } else {
-                    theme.modal_text()
-                })
+            row().child(
+                el().px(7.0)
+                    .py(2.0)
+                    .radius(4.0)
+                    .fill(set_alpha(accent, 0.18))
+                    .border(1.0, set_alpha(accent, 0.45))
+                    .child(
+                        text(tr_upper("common.pack"))
+                            .font(theme.ui_font(9.0, 700.0).tracking(1.0))
+                            .color(accent),
+                    ),
+            ),
+        )
+        .child(
+            text(pack.title.as_str())
+                .font(theme.title_font(21.0))
+                .color(argb(0xFFFFFFFF))
+                .w_full()
+                .wrap()
+                .max_lines(2),
+        )
+        .children((!pack.description.trim().is_empty()).then(|| {
+            text(pack.description.trim())
+                .font(theme.ui_font(12.0, 400.0))
+                .color(argb(0xC7FFFFFF))
+                .w_full()
+                .wrap()
+                .max_lines(5)
+        }));
+    let close = el().w_full().absolute(0.0, 0.0).child(
+        row().w_full().px(12.0).pt(10.0).justify_end().child(
+            el().key("tspd/x")
+                .role("button")
+                .label(tr("common.close"))
+                .help(tr("common.close"))
+                .focusable(true)
+                .size(30.0, 30.0)
+                .center()
+                .radius(15.0)
+                .fill(argb(0x8C000000))
+                .hover_fill(argb(0xD1000000))
+                .border(1.0, argb(0x2EFFFFFF))
+                .cursor(Cursor::Pointer)
+                .on_press(|s: &mut AppState| s.client.ext.community_pack_detail = None)
+                .child(icon_el(&s.assets, "ui-close", 12.0, argb(0xFFFFFFFF))),
+        ),
+    );
+    col()
+        .w_full()
+        .min_h(HERO_H)
+        .justify_end()
+        .fill(argb(0xFF14161D))
+        .children(art.map(|px| {
+            el().absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .pixels_fit(&px, SurfaceFit::Fill)
+        }))
+        .child(info)
+        .child(close)
+}
+
+fn preset_row(
+    s: &AppState,
+    theme: &Theme,
+    pack: &CommunityPackDetail,
+    item: &CommunityPackItem,
+    installed: bool,
+) -> El {
+    let id = item.item_id.as_str();
+    let details = crate::ui::preset_details::community_item_from_pack_entry(
+        id,
+        &item.title,
+        &item.description,
+        &pack.creator_name,
+    );
+    let tags: Vec<&String> = item
+        .tags
+        .iter()
+        .filter(|t| !t.trim().eq_ignore_ascii_case("preset"))
+        .collect();
+    let info = col()
+        .grow(1.0)
+        .w(0.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(
+            text(item.title.as_str())
+                .font(theme.ui_font(12.5, 600.0))
+                .color(theme.modal_text())
                 .truncate(),
         )
+        .children((!item.kind.is_empty()).then(|| {
+            text(item.kind.to_uppercase())
+                .font(theme.ui_font(9.0, 500.0).tracking(0.5))
+                .color(theme.modal_text_muted())
+        }))
+        .children((!item.description.trim().is_empty()).then(|| {
+            text(item.description.trim())
+                .font(theme.ui_font(11.0, 400.0))
+                .color(theme.modal_text_secondary())
+                .w_full()
+                .wrap()
+                .max_lines(2)
+        }))
+        .children((!tags.is_empty()).then(|| {
+            let mut chips = row().w_full().gap(4.0).flex_wrap();
+
+            for tag in tags {
+                chips = chips.child(
+                    el().px(6.0)
+                        .py(1.0)
+                        .radius(999.0)
+                        .fill(set_alpha(theme.modal_text(), 0.08))
+                        .child(
+                            text(tag.as_str())
+                                .font(theme.ui_font(9.0, 500.0))
+                                .color(theme.modal_text_secondary()),
+                        ),
+                );
+            }
+
+            chips
+        }));
+    let playing = s.client.ext.previewing_community_item_id == id;
+    row()
+        .key(format!("tspd/it/{id}"))
+        .w_full()
+        .px(10.0)
+        .py(8.0)
+        .gap(10.0)
+        .center_y()
+        .radius(8.0)
+        .fill(theme.modal_bg_raised())
+        .border(1.0, if playing { theme.accent() } else { theme.modal_border() })
+        .child(info)
         .child(
-            text(tr_args("common.by", &[("author", &pd.creator_name)]))
-                .font(theme.ui_font(10.5, 500.0))
-                .color(if hero_bg.is_some() {
-                    argb(0xCCCFD4E2)
-                } else {
-                    theme.modal_text_muted()
-                }),
-        );
-    let hero = if let Some(bg) = hero_bg {
-        el().w_full()
-            .h(112.0)
-            .radius(8.0)
-            .clip_rounded(8.0)
-            .border(1.0, theme.modal_border())
-            .child(
-                el().absolute(0.0, 0.0)
-                    .w_full()
-                    .h_full()
-                    .pixels_fit(&bg, SurfaceFit::Fill),
-            )
-            .child(el().absolute(0.0, 0.0).w_full().h_full().fill(argb(0xA60C0E14)))
-            .child(hero_content)
-    } else {
-        el().w_full()
-            .radius(8.0)
-            .fill(theme.modal_bg_raised())
-            .border(1.0, theme.modal_border())
-            .child(hero_content)
+            row()
+                .gap(6.0)
+                .center_y()
+                .child(view_button(s, theme, &format!("tspd/det/{id}"), &details))
+                .child(preview_button(s, theme, &format!("tspd/prev/{id}"), id, &item.title))
+                .child(download_button(
+                    s,
+                    theme,
+                    &format!("tspd/inst/{id}"),
+                    false,
+                    id,
+                    &item.title,
+                    installed,
+                )),
+        )
+}
+
+/// A pack: its artwork, and its presets to look at, hear or download.
+pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
+    let Some(pack) = &s.client.ext.community_pack_detail else {
+        return el();
     };
+    let installed = InstalledToneSharing::build(
+        s.client.ext.app_settings.get(app_config::TONE_SHARING_INSTALLED_PACKS),
+        &s.client.preset_list,
+    );
+    let count = if pack.items.is_empty() {
+        pack.preset_count
+    } else {
+        pack.items.len()
+    };
+    let ext = &s.client.ext;
+    let listed = ext
+        .community_items
+        .iter()
+        .chain(ext.community_featured.iter().flat_map(|(_, packs)| packs))
+        .find(|i| i.is_pack() && i.id == pack.id);
+    let note = |message: &str| {
+        text(message)
+            .font(theme.ui_font(11.5, 500.0))
+            .color(theme.modal_text_muted())
+            .w_full()
+            .wrap()
+    };
+    let heading = row()
+        .w_full()
+        .gap(6.0)
+        .center_y()
+        .child(
+            text(tr_args("mixer.presets", &[("count", &count)]).to_uppercase())
+                .font(theme.ui_font(10.5, 600.0).tracking(0.6))
+                .color(theme.modal_text_muted()),
+        )
+        .child(spacer())
+        .child(share_button(s, theme, "tspd/share", true, &pack.id))
+        .child(download_button(
+            s,
+            theme,
+            "tspd/inst-all",
+            true,
+            &pack.id,
+            &pack.title,
+            installed.contains("pack", &pack.id),
+        ))
+        .children(listed.and_then(|item| feature_button(s, theme, "tspd/feature", item)))
+        .children(pack_admin_buttons(s, theme, &pack.id, &pack.title));
+    let mut body = col()
+        .key("tspd/body")
+        .w_full()
+        .min_h(0.0)
+        .px(16.0)
+        .pt(12.0)
+        .pb(16.0)
+        .gap(8.0)
+        .scroll(ScrollSpec::default())
+        .child(heading)
+        .child(el().w_full().h(1.0).fill(theme.modal_border()));
+
+    if pack.loading {
+        body = body.child(note(tr("tones.loadingPackContents")));
+    } else if !pack.error.is_empty() {
+        body = body.child(note(&tr_args("tones.failedToLoadPack", &[("error", &pack.error)])).color(theme.error()));
+    } else if pack.items.is_empty() {
+        body = body.child(note(tr("toneSharing.noPresetsInThisPack")));
+    }
+
+    for item in &pack.items {
+        body = body.child(preset_row(
+            s,
+            theme,
+            pack,
+            item,
+            installed.contains("item", &item.item_id),
+        ));
+    }
 
     let card = col()
         .key("ts-pack/card")
-        .w(s.fit_w(560.0))
-        .max_h(s.fit_h((s.viewport[1] - 64.0).clamp(320.0, 620.0)))
-        .padding(16.0)
-        .gap(10.0)
-        .radius(12.0)
+        .w(s.fit_w(620.0))
+        .max_h(s.dialog_room())
+        .radius(14.0)
+        .clip_rounded(14.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
         .shadow(12.0, 32.0, argb(0x99000000))
         .on_press(|_: &mut AppState| {})
-        .child(hero)
-        .child(if s.client.ext.t3k_oauth.status != "connected" {
-            row()
-                .w_full()
-                .px(8.0)
-                .py(5.0)
-                .radius(6.0)
-                .fill(set_alpha(theme.info_col(), 0.12))
-                .border(1.0, set_alpha(theme.info_col(), 0.35))
-                .child(
-                    text(tr("tones.tipConnectTone3000InSettings"))
-                        .font(theme.ui_font(10.0, 500.0))
-                        .color(theme.info_col()),
-                )
-        } else {
-            el()
-        })
-        .child(if !pd.description.is_empty() {
-            text(pd.description.as_str())
-                .font(theme.ui_font(11.5, 400.0))
-                .color(theme.modal_text_secondary())
-        } else {
-            el()
-        })
-        .child(
-            col()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec::default())
-                .child(items_col),
-        )
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(8.0)
-                .child({
-                    let share_url = format!("{}{pid}", app_config::LINK_TONE_SHARING_PACK);
-                    skinned_button(
-                        "tspd/share",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-share"),
-                        Some(tr("common.sharePack")),
-                        None,
-                        28.0,
-                        10.5,
-                        false,
-                        move |s| {
-                            copy_text_to_clipboard(&share_url);
-                            s.client.set_toast(tr("toneSharing.packShareLinkCopiedTo"));
-                        },
-                    )
-                })
-                .child(spacer())
-                .child(skinned_button(
-                    "tspd/close",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("common.close")),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    |s| {
-                        s.client.ext.community_pack_detail = None;
-                    },
-                ))
-                .child(skinned_button(
-                    "tspd/inst-all",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Primary,
-                    Some("ui-save"),
-                    Some(tr("tones.installFullPack")),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    move |s| {
-                        s.proto
-                            .send("installCommunityPack", json!({ "packId": pid, "title": title }));
-                        s.client
-                            .set_toast(tr_args("tones.downloadingInstallingPack", &[("titleInst", &title)]));
-                        s.client.ext.community_pack_detail = None;
-                    },
-                )),
-        );
-
+        .child(hero(s, theme, pack))
+        .child(body);
     el().key("ts-pack/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
         .center()
-        .fill(crate::theme::argb(0x66000000))
+        .fill(argb(0x99000000))
         .on_press(|s: &mut AppState| s.client.ext.community_pack_detail = None)
         .child(card)
 }

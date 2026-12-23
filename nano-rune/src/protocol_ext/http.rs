@@ -23,115 +23,8 @@ pub(super) fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
         return true;
     }
 
-    if req_id.starts_with("community:") {
-        if req_id != state.ext.community_request {
-            return true;
-        }
-
-        state.ext.community_loading = false;
-
-        if !(200..300).contains(&status) {
-            state.ext.community_error = if !err.is_empty() {
-                err.to_string()
-            } else if status == 0 {
-                tr("tones.checkYourInternetConnectionOr").to_string()
-            } else {
-                tr_args("common.http", &[("status", &status)])
-            };
-            return true;
-        }
-
-        state.ext.community_error.clear();
-
-        if let Ok(val) = serde_json::from_str::<Value>(body_text) {
-            let data = val.get("data").unwrap_or(&val);
-            let arr = data
-                .get("items")
-                .or_else(|| data.get("packs"))
-                .or_else(|| val.get("items"))
-                .or_else(|| val.get("packs"))
-                .and_then(|v| v.as_array())
-                .or_else(|| data.as_array())
-                .or_else(|| val.as_array());
-
-            if let Some(items) = arr {
-                let default_kind = if req_id.contains("packs") { "pack" } else { "preset" };
-                let parsed: Vec<CommunityItem> = items
-                    .iter()
-                    .filter_map(|it| parse_community_item(it, default_kind))
-                    .collect();
-                let fetched_count = parsed.len();
-
-                if state.ext.community_page > 1 {
-                    for it in parsed {
-                        if !state.ext.community_items.iter().any(|existing| existing.id == it.id) {
-                            state.ext.community_items.push(it);
-                        }
-                    }
-                } else {
-                    state.ext.community_items = parsed;
-                }
-
-                state.ext.community_has_more = fetched_count >= 36;
-            }
-        } else {
-            state.ext.community_error = tr("app.anErrorOccurred").to_string();
-        }
-
-        return true;
-    }
-
-    if req_id == "ts-latest-packs" {
-        if (200..300).contains(&status)
-            && let Ok(val) = serde_json::from_str::<Value>(body_text)
-        {
-            let data = val.get("data").unwrap_or(&val);
-            let arr = data
-                .get("packs")
-                .or_else(|| data.get("items"))
-                .or_else(|| val.get("packs"))
-                .and_then(|v| v.as_array())
-                .or_else(|| data.as_array());
-
-            if let Some(packs) = arr {
-                state.ext.community_latest_packs =
-                    packs.iter().filter_map(|it| parse_community_item(it, "pack")).collect();
-            }
-        }
-
-        return true;
-    }
-
-    if req_id == "ts-my-packs" {
-        if (200..300).contains(&status)
-            && let Ok(val) = serde_json::from_str::<Value>(body_text)
-        {
-            let data = val.get("data").unwrap_or(&val);
-            let arr = data
-                .get("packs")
-                .or_else(|| data.get("items"))
-                .or_else(|| val.get("packs"))
-                .and_then(|v| v.as_array())
-                .or_else(|| data.as_array());
-
-            if let Some(packs) = arr {
-                state.ext.community_my_packs = packs
-                    .iter()
-                    .filter_map(|p| {
-                        let id = p.get("id").and_then(|x| x.as_str())?.to_string();
-                        let title = p
-                            .get("title")
-                            .or_else(|| p.get("name"))
-                            .and_then(|x| x.as_str())
-                            .unwrap_or(tr("common.untitled"))
-                            .to_string();
-                        Some((id, title))
-                    })
-                    .collect();
-            }
-        }
-
-        return true;
+    if let Some(handled) = community_feed::handle_reply(req_id, status, err, body_text, state) {
+        return handled;
     }
 
     if let Some(handled) = http_t3k::handle_t3k_http_response(req_id, status, err, body_text, state) {
@@ -139,7 +32,10 @@ pub(super) fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     }
 
     if req_id.starts_with("backing:") {
-        state.ext.backing_loading = false;
+        // A stored search shown since this one was sent has already ended the loading state.
+        if !std::mem::take(&mut state.ext.backing_loading) {
+            return true;
+        }
 
         if !(200..300).contains(&status) {
             let api_err = serde_json::from_str::<Value>(body_text).ok().and_then(|v| {
@@ -197,23 +93,8 @@ pub(super) fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                     })
                     .collect();
                 let query = req_id.strip_prefix("backing:search:").unwrap_or("");
-                let cached_items: Vec<Value> = state
-                    .ext
-                    .backing_tracks
-                    .iter()
-                    .map(|v| {
-                        json!({
-                            "videoId": v.video_id,
-                            "title": v.title,
-                            "channel": v.channel,
-                            "thumbnailUrl": v.thumbnail_url,
-                        })
-                    })
-                    .collect();
-                state.ext.backing_search_cache_pending = Some(json!({
-                    "query": query,
-                    "items": cached_items,
-                }));
+                state.ext.backing_search_cache_pending =
+                    crate::backing_search::to_json(query, &state.ext.backing_tracks);
             }
         } else {
             state.ext.backing_error = tr("app.anErrorOccurred").to_string();
@@ -230,11 +111,10 @@ pub(super) fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                 let user_v = val.get("data").and_then(|d| d.get("user")).or_else(|| val.get("user"));
 
                 if let Some(u) = user_v.and_then(|v| v.as_object()) {
-                    let user = parse_tone_sharing_user(u);
-                    state.ext.community_account_name = user.display_name.clone();
-                    state.ext.community_user = Some(user);
+                    state.ext.set_community_user(&json!(u));
                 } else {
                     state.ext.community_user = None;
+                    state.ext.community_nobody = true;
                     state.ext.community_account_name.clear();
                 }
             }
@@ -246,7 +126,6 @@ pub(super) fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                     .is_empty();
             state.ext.community_user = None;
             state.ext.community_account_name.clear();
-            state.ext.community_consent_accepted = None;
             state.ext.community_my_packs.clear();
             state.ext.community_session_expired = true;
 
@@ -266,7 +145,8 @@ pub(super) fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
             state.ext.community_auth_error.clear();
             state.set_toast(tr("app.verificationCodeSentToYour").to_string());
         } else {
-            state.ext.community_auth_error = extract_api_error(body_text, err, status);
+            let message = extract_api_error(body_text, err, status);
+            state.ext.community_auth_error = tr_args("toneSharing.sendCodeFailed", &[("message", &message)]);
         }
 
         return true;
@@ -280,9 +160,7 @@ pub(super) fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                 let d = val.get("data").unwrap_or(&val);
 
                 if let Some(u) = d.get("user").and_then(|v| v.as_object()) {
-                    let user = parse_tone_sharing_user(u);
-                    state.ext.community_account_name = user.display_name.clone();
-                    state.ext.community_user = Some(user);
+                    state.ext.set_community_user(&json!(u));
                 }
             }
 
@@ -291,7 +169,8 @@ pub(super) fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
             state.ext.community_auth_just_verified = true;
             state.set_toast(tr("app.signedInToToneSharing").to_string());
         } else {
-            state.ext.community_auth_error = extract_api_error(body_text, err, status);
+            let message = extract_api_error(body_text, err, status);
+            state.ext.community_auth_error = tr_args("toneSharing.signInFailed", &[("message", &message)]);
         }
 
         return true;
@@ -370,20 +249,6 @@ pub(super) fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                     tr_args("common.http", &[("status", &status)])
                 };
             }
-        }
-
-        return true;
-    }
-
-    if req_id.starts_with("ts-del-item:") {
-        if (200..300).contains(&status) {
-            if let Some(id) = req_id.strip_prefix("ts-del-item:") {
-                state.ext.community_items.retain(|i| i.id != id);
-            }
-
-            state.set_toast(tr("app.deletedSharedPreset").to_string());
-        } else {
-            state.set_toast(tr_args("app.deleteFailedHttp", &[("status", &status)]));
         }
 
         return true;

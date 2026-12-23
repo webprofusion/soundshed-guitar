@@ -50,12 +50,7 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         if above { tab } else { tab.w_full() }
     };
 
-    let signed_in = s.client.ext.community_user.is_some()
-        || !s
-            .client
-            .ext
-            .setting_str(app_config::TONE_SHARING_SESSION_ID, "")
-            .is_empty();
+    let signed_in = s.is_signed_in_to_sharing();
     let acct_label = if !s.client.ext.community_account_name.is_empty() {
         s.client.ext.community_account_name.as_str()
     } else if signed_in {
@@ -88,18 +83,7 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                 .hover_border(theme.accent())
                 .cursor(Cursor::Pointer)
                 .help(tr("common.profile"))
-                .on_press(|s: &mut AppState| {
-                    let (dn, bio) = s
-                        .client
-                        .ext
-                        .community_user
-                        .as_ref()
-                        .map(|u| (u.display_name.clone(), u.bio.clone()))
-                        .unwrap_or_else(|| (s.client.ext.community_account_name.clone(), String::new()));
-                    s.ts_profile_name = crate::text_field::TextEdit::new(&dn);
-                    s.ts_profile_bio = crate::text_field::TextEdit::new(&bio);
-                    s.ts_profile_modal_open = true;
-                })
+                .on_press(|s: &mut AppState| s.open_sharing_account())
                 .child(
                     text(acct_label)
                         .font(theme.ui_font(11.5, 600.0))
@@ -137,11 +121,7 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                 .border(1.0, theme.border_medium())
                 .hover_border(theme.accent())
                 .cursor(Cursor::Pointer)
-                .on_press(|s: &mut AppState| {
-                    s.ts_auth_modal_open = true;
-                    s.client.ext.community_auth_step = "email".to_string();
-                    s.client.ext.community_auth_error.clear();
-                })
+                .on_press(|s: &mut AppState| s.open_sharing_account())
                 .child(
                     text(tr("common.signIn"))
                         .font(theme.ui_font(11.5, 600.0))
@@ -167,12 +147,7 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         30.0,
         11.0,
         !signed_in,
-        |s| {
-            s.ts_pack_edit_id.clear();
-            s.ts_pack_title = crate::text_field::TextEdit::new("");
-            s.ts_pack_desc = crate::text_field::TextEdit::new("");
-            s.ts_pack_modal_open = true;
-        },
+        |s| s.open_pack_editor(None, ""),
     )
     .help(if signed_in {
         tr("common.createPack")
@@ -238,12 +213,19 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.border())
         .child(layout_btn("com/view-cards", "ui-grid", tr("common.cards"), false))
         .child(layout_btn("com/view-list", "ui-list", tr("common.list"), true));
-    let tabs = vec![
+    let mut tabs = vec![
         nav_item(CommunitySection::Presets, tr("common.presets")),
         nav_item(CommunitySection::Packs, tr("common.packs")),
+    ];
+
+    if s.is_sharing_moderator() {
+        tabs.push(nav_item(CommunitySection::Review, tr("app.reviewQueue")));
+    }
+
+    tabs.extend([
         nav_item(CommunitySection::Installed, tr("common.installed")),
         nav_item(CommunitySection::MyContent, tr("common.myContent")),
-    ];
+    ]);
     let sidebar = if above {
         let strip = tab_strip(
             "com/tabs",
@@ -410,6 +392,7 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                     11.0,
                     s.client.ext.community_loading,
                     move |s| {
+                        s.client.ext.community_featured.clear();
                         refetch(s);
                     },
                 )
@@ -463,107 +446,58 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    // Latest Packs horizontal carousel on Presets feed when not actively searching/filtering (feed.ts)
-    if s.tones_community_section == CommunitySection::Presets && !is_searching {
-        let latest_packs: Vec<&crate::model_ext::CommunityItem> = if !s.client.ext.community_latest_packs.is_empty() {
-            s.client.ext.community_latest_packs.iter().take(10).collect()
-        } else {
-            s.client
-                .ext
-                .community_items
-                .iter()
-                .filter(|i| i.kind.eq_ignore_ascii_case("pack"))
-                .take(10)
-                .collect()
-        };
+    // The featured packs over the community presets; a search replaces both.
+    if s.tones_community_section == CommunitySection::Presets
+        && !is_searching
+        && s.client.ext.community_deep_link_filter.is_empty()
+        && !s.client.ext.community_featured.is_empty()
+    {
+        let installed_lookup = InstalledToneSharing::build(
+            s.client.ext.app_settings.get(app_config::TONE_SHARING_INSTALLED_PACKS),
+            &s.client.preset_list,
+        );
 
-        if !latest_packs.is_empty() {
-            let total_packs = latest_packs.len();
-            let offset = s.community_packs_offset.min(total_packs.saturating_sub(1));
-            let max_off = total_packs.saturating_sub(1);
-            let mut fstrip = row().w_full().gap(10.0).scroll_x();
+        for (i, (title, packs)) in s.client.ext.community_featured.iter().enumerate() {
+            let mut strip = row()
+                .key(format!("com/strip/{i}"))
+                .w_full()
+                .gap(10.0)
+                .pb(6.0)
+                .scroll_x();
 
-            for pk in latest_packs.into_iter().skip(offset) {
-                let pk_item = pk.clone();
-                let pk_bg = (!pk.thumbnail_url.is_empty())
-                    .then(|| s.assets.remote_image(&pk.thumbnail_url, 320.0))
-                    .flatten();
-                let is_hero = pk_bg.is_some();
-                let mut tile = col()
-                    .key(format!("com/latest-pk/{}", pk.id))
-                    .w(240.0)
-                    .h(106.0)
-                    .radius(8.0)
-                    .clip_rounded(8.0)
-                    .fill(theme.card())
-                    .border(1.0, theme.border())
-                    .hover_border(theme.accent())
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut AppState| {
-                        s.proto.ts_fetch_pack_detail(&mut s.client, &pk_item);
-                    });
-
-                let inner = col()
-                    .w_full()
-                    .h_full()
-                    .padding(10.0)
-                    .gap(4.0)
-                    .child(
-                        row()
-                            .w_full()
-                            .center_y()
-                            .gap(6.0)
-                            .child(
-                                el().px(5.0)
-                                    .py(1.0)
-                                    .radius(3.0)
-                                    .fill(set_alpha(argb(0xFF8F77FF), if is_hero { 0.4 } else { 0.2 }))
-                                    .child(
-                                        text(tr_upper("common.pack"))
-                                            .font(theme.ui_font(8.0, 700.0))
-                                            .color(if is_hero { argb(0xFFE6E0FF) } else { argb(0xFF8F77FF) }),
-                                    ),
-                            )
-                            .child(spacer())
-                            .child(if pk.preset_count > 0 {
-                                text(tr_args("mixer.presets", &[("count", &pk.preset_count)]))
-                                    .font(theme.ui_font(9.5, 500.0))
-                                    .color(if is_hero { argb(0xDDD6D8E4) } else { theme.text_muted() })
-                            } else {
-                                el()
-                            }),
-                    )
-                    .child(
-                        text(pk.title.as_str())
-                            .font(theme.title_font(12.5))
-                            .color(if is_hero { argb(0xFFF6F7FB) } else { theme.text() })
-                            .truncate(),
-                    )
-                    .child(spacer())
-                    .child(
-                        text(tr_args("common.by", &[("author", &pk.creator_name)]))
-                            .font(theme.ui_font(10.0, 500.0))
-                            .color(if is_hero { argb(0xBBAFB4C6) } else { theme.text_muted() })
-                            .truncate(),
-                    );
-
-                if let Some(bg) = pk_bg {
-                    tile = tile
-                        .child(
-                            el().absolute(0.0, 0.0)
-                                .w(240.0)
-                                .h(106.0)
-                                .pixels_fit(&bg, SurfaceFit::Fill),
-                        )
-                        .child(el().absolute(0.0, 0.0).w(240.0).h(106.0).fill(argb(0x990D0E12)))
-                        .child(inner);
-                } else {
-                    tile = tile.child(inner);
-                }
-
-                fstrip = fstrip.child(tile);
+            for pack in packs {
+                strip = strip.child(community_card::build_strip_card(s, theme, &installed_lookup, pack));
             }
 
+            let last = packs.len().saturating_sub(1);
+            let step = |icon: &str, label: &'static str, forward: bool| {
+                el().key(format!("com/strip/{i}/{icon}"))
+                    .role("button")
+                    .label(label)
+                    .help(label)
+                    .focusable(true)
+                    .size(22.0, 20.0)
+                    .center()
+                    .radius(5.0)
+                    .hover_fill(set_alpha(theme.text(), 0.08))
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState, tx: &mut rune::Tx| {
+                        let at = s.sharing.strip_at.min(last);
+                        s.sharing.strip_at = if forward {
+                            (at + 1).min(last)
+                        } else {
+                            at.saturating_sub(1)
+                        };
+                        let width = if s.tones_community_list_view {
+                            community_card::STRIP_ROW_W
+                        } else {
+                            community_card::CARD_MIN_W
+                        };
+                        let left = s.sharing.strip_at as f32 * (width + community_card::CARD_GAP);
+                        tx.scroll_to_x(&format!("com/strip/{i}"), left);
+                    })
+                    .child(icon_el(&s.assets, icon, 10.0, theme.text_secondary()))
+            };
             feed = feed.child(
                 col()
                     .w_full()
@@ -572,56 +506,17 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                         row()
                             .w_full()
                             .center_y()
-                            .gap(6.0)
+                            .gap(4.0)
                             .child(
-                                text(tr_upper("common.latestPacks"))
-                                    .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                                text(title.to_uppercase())
+                                    .font(theme.ui_font(10.0, 700.0).tracking(0.8))
                                     .color(theme.text_muted()),
                             )
                             .child(spacer())
-                            .children((total_packs > 1).then(|| {
-                                row()
-                                    .gap(4.0)
-                                    .center_y()
-                                    .child(
-                                        skinned_button(
-                                            "com/packs-prev",
-                                            theme,
-                                            &s.assets,
-                                            ButtonLook::Tool,
-                                            Some("ui-prev"),
-                                            None,
-                                            Some(22.0),
-                                            22.0,
-                                            11.0,
-                                            offset == 0,
-                                            |s| {
-                                                s.community_packs_offset = s.community_packs_offset.saturating_sub(1);
-                                            },
-                                        )
-                                        .help(tr("common.prev")),
-                                    )
-                                    .child(
-                                        skinned_button(
-                                            "com/packs-next",
-                                            theme,
-                                            &s.assets,
-                                            ButtonLook::Tool,
-                                            Some("ui-next"),
-                                            None,
-                                            Some(22.0),
-                                            22.0,
-                                            11.0,
-                                            offset >= max_off,
-                                            move |s| {
-                                                s.community_packs_offset = (s.community_packs_offset + 1).min(max_off);
-                                            },
-                                        )
-                                        .help(tr("common.next")),
-                                    )
-                            })),
+                            .child(step("ui-prev", tr("common.previous"), false))
+                            .child(step("ui-next", tr("common.next"), true)),
                     )
-                    .child(fstrip),
+                    .child(strip),
             );
         }
     }

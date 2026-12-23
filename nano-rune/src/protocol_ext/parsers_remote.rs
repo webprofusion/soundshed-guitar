@@ -237,7 +237,7 @@ pub(super) fn t3k_gear_param(cat: &str) -> &str {
     match cat {
         "full-rig" => "amp-cab",
         "preamp" => "outboard",
-        "cab-ir" | "ir" => "cab",
+        "cab-ir" => "cab",
         "room-ir" => "space",
         other => other,
     }
@@ -257,19 +257,15 @@ pub(super) fn extract_api_error(body_text: &str, transport_err: &str, status: i6
 }
 
 pub(super) fn parse_tone_sharing_user(u: &serde_json::Map<String, Value>) -> ToneSharingUser {
-    let dn = u
-        .get("displayName")
-        .or_else(|| u.get("handle"))
-        .or_else(|| u.get("email"))
-        .and_then(|x| x.as_str())
-        .unwrap_or(tr("common.creator"))
-        .to_string();
+    let text = |key: &str| u.get(key).and_then(|x| x.as_str()).unwrap_or("").to_string();
     ToneSharingUser {
-        id: u.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-        email: u.get("email").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-        display_name: dn,
-        handle: u.get("handle").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-        bio: u.get("bio").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        id: text("id"),
+        email: text("email"),
+        display_name: text("displayName"),
+        handle: text("handle"),
+        bio: text("bio"),
+        role: text("role"),
+        avatar_url: resolve_tone_sharing_url(&text("avatarUrl")),
     }
 }
 
@@ -310,7 +306,7 @@ pub(super) fn parse_community_item(it: &Value, default_kind: &str) -> Option<Com
             .str_opt("creatorDisplayName")
             .or_else(|| it.str_opt("creatorName"))
             .or_else(|| it.str_opt("author"))
-            .unwrap_or(tr("app.community"))
+            .unwrap_or("")
             .to_string(),
         creator_handle: it
             .str_opt("creatorProfileHandle")
@@ -361,7 +357,7 @@ pub(super) fn parse_community_item(it: &Value, default_kind: &str) -> Option<Com
     })
 }
 
-pub(super) fn parse_t3k_row_tones(body_text: &str, exclude_tid: &str) -> Option<Vec<Tone3000Tone>> {
+pub(super) fn parse_t3k_row_tones(body_text: &str) -> Option<Vec<Tone3000Tone>> {
     let val = serde_json::from_str::<Value>(body_text).ok()?;
     let arr = val
         .get("data")
@@ -369,11 +365,5 @@ pub(super) fn parse_t3k_row_tones(body_text: &str, exclude_tid: &str) -> Option<
         .or_else(|| val.get("results"))
         .and_then(|v| v.as_array())
         .or_else(|| val.as_array())?;
-    Some(
-        arr.iter()
-            .filter_map(parse_tone3000_tone)
-            .filter(|t| t.id != exclude_tid)
-            .take(12)
-            .collect(),
-    )
+    Some(arr.iter().filter_map(parse_tone3000_tone).collect())
 }

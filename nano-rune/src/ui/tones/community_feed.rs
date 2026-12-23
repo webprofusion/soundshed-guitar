@@ -10,7 +10,7 @@ pub(super) fn append_community_feed(
 ) -> El {
     if s.client.ext.community_loading && s.client.ext.community_items.is_empty() {
         feed = feed.child(
-            el().w_full().py(40.0).center().child(
+            el().w_full().py(8.0).child(
                 text(tr("tones.loadingCommunityTones"))
                     .font(theme.ui_font(12.5, 500.0))
                     .color(theme.text_muted()),
@@ -55,12 +55,7 @@ pub(super) fn append_community_feed(
                 ))),
         );
     } else if s.client.ext.community_items.is_empty() {
-        let signed_in = s.client.ext.community_user.is_some()
-            || !s
-                .client
-                .ext
-                .setting_str(app_config::TONE_SHARING_SESSION_ID, "")
-                .is_empty();
+        let signed_in = s.is_signed_in_to_sharing();
         let q_trim = s.tones_community_search_executed.trim();
         let tag_trim = s.client.ext.community_tag_filter.trim();
         let is_unfiltered_browse = matches!(
@@ -70,10 +65,15 @@ pub(super) fn append_community_feed(
             && tag_trim.is_empty();
         let empty_msg = if s.tones_community_section == CommunitySection::MyContent && !signed_in {
             tr("toneSharing.signInToViewYour").to_string()
+        } else if matches!(
+            s.tones_community_section,
+            CommunitySection::MyContent | CommunitySection::Review
+        ) {
+            tr("library.noContentYetPublishThe").to_string()
         } else if s.tones_community_section == CommunitySection::Installed {
             tr("toneSharing.noInstalledPacksYetImport").to_string()
         } else if is_unfiltered_browse {
-            tr("tones.browseCommunityGuitarPresetsPacks").to_string()
+            tr("library.noContentYetPublishThe").to_string()
         } else if s.tones_community_section == CommunitySection::Presets && (!q_trim.is_empty() || !tag_trim.is_empty())
         {
             let q_part = if q_trim.is_empty() {
@@ -84,7 +84,7 @@ pub(super) fn append_community_feed(
             let t_part = if tag_trim.is_empty() {
                 String::new()
             } else {
-                format!(" ({tag_trim})")
+                tr_args("toneSharing.withTheTag", &[("tagFilter", &tag_trim)])
             };
             tr_args(
                 "toneSharing.noCommunityPresetsMatch",
@@ -93,38 +93,19 @@ pub(super) fn append_community_feed(
         } else {
             tr("app.noMatchWasFound").to_string()
         };
-        let mut empty_col = col().w_full().py(40.0).items_center().gap(10.0).child(
+        feed = feed.child(
             text(empty_msg)
-                .font(theme.ui_font(12.5, 500.0))
+                .font(theme.ui_font(12.0, 500.0))
                 .color(theme.text_secondary())
+                .w_full()
                 .wrap(),
         );
-
-        if is_unfiltered_browse {
-            empty_col = empty_col.child(skinned_button(
-                "com/load-now",
-                theme,
-                &s.assets,
-                ButtonLook::Primary,
-                None,
-                Some(tr("tones.loadCommunityFeed")),
-                None,
-                30.0,
-                11.5,
-                false,
-                |s| {
-                    s.proto.fetch_community(&mut s.client, "items", "");
-                },
-            ));
-        }
-
-        feed = feed.child(empty_col);
     } else {
         let cols = if s.tones_community_list_view {
             1
         } else {
-            let avail_w = s.viewport[0] - if above { 40.0 } else { 260.0 };
-            (avail_w / 220.0).floor().clamp(1.0, 5.0) as usize
+            // The page's padding, and the menu beside it.
+            community_card::card_columns(s.viewport[0] - if above { 28.0 } else { 248.0 })
         };
         let installed_lookup = InstalledToneSharing::build(
             s.client.ext.app_settings.get(app_config::TONE_SHARING_INSTALLED_PACKS),
@@ -199,34 +180,26 @@ pub(super) fn append_community_feed(
             hdr
         };
 
-        if s.tones_community_section == CommunitySection::MyContent {
-            // My Content: split Presets vs Packs into distinct sections like WebView
-            let my_presets: Vec<&crate::model_ext::CommunityItem> = s
-                .client
-                .ext
-                .community_items
-                .iter()
-                .filter(|i| !i.kind.eq_ignore_ascii_case("pack"))
-                .collect();
-            let my_packs: Vec<&crate::model_ext::CommunityItem> = s
-                .client
-                .ext
-                .community_items
-                .iter()
-                .filter(|i| i.kind.eq_ignore_ascii_case("pack"))
-                .collect();
+        let review = s.tones_community_section == CommunitySection::Review;
 
-            if !my_presets.is_empty() {
-                feed = feed.child(section_header(tr_upper("toneSharing.myPresetsOnToneSharing"), true));
-                feed = emit_grid(feed, &my_presets);
-            }
+        if review || s.tones_community_section == CommunitySection::MyContent {
+            let (packs, presets): (Vec<_>, Vec<_>) = s.client.ext.community_items.iter().partition(|i| i.is_pack());
+            let headings = if review {
+                [
+                    "toneSharing.presetsAwaitingApproval",
+                    "toneSharing.packsAwaitingApproval",
+                ]
+            } else {
+                ["toneSharing.myPresetsOnToneSharing", "toneSharing.myPacksOnToneSharing"]
+            };
+            let mut first = true;
 
-            if !my_packs.is_empty() {
-                feed = feed.child(section_header(
-                    tr_upper("toneSharing.myPacksOnToneSharing"),
-                    my_presets.is_empty(),
-                ));
-                feed = emit_grid(feed, &my_packs);
+            for (heading, items) in headings.into_iter().zip([presets, packs]) {
+                if !items.is_empty() {
+                    feed = feed.child(section_header(tr_upper(heading), first));
+                    feed = emit_grid(feed, &items);
+                    first = false;
+                }
             }
         } else {
             let heading = match s.tones_community_section {
@@ -245,50 +218,52 @@ pub(super) fn append_community_feed(
     feed
 }
 
-/// Pinned Community Load More footer (always visible under the scroll area, matching WebView `A4-05`).
+/// The bar under the feed: more presets to add to the list, or the packs a page at a time.
 pub(super) fn build_community_load_more_footer(s: &AppState, theme: &Theme) -> Option<El> {
-    if s.client.ext.community_items.is_empty() || s.tones_community_section == CommunitySection::Installed {
+    let section = s.tones_community_section;
+    let ext = &s.client.ext;
+
+    if ext.community_items.is_empty() || !matches!(section, CommunitySection::Presets | CommunitySection::Packs) {
         return None;
     }
 
-    let loaded_cnt = s.client.ext.community_items.len();
-    let has_more = s.client.ext.community_has_more;
-    let loading = s.client.ext.community_loading;
-    Some(
-        row()
-            .w_full()
-            .pt(6.0)
-            .justify_center()
-            .center_y()
-            .gap(10.0)
-            .children(has_more.then(|| {
-                skinned_button(
-                    "com/next-p",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(if loading {
-                        tr("common.loading")
-                    } else {
-                        tr("common.loadMore")
-                    }),
-                    None,
-                    28.0,
-                    11.0,
-                    loading,
-                    |s| {
-                        s.client.ext.community_page += 1;
-                        let sec = s.tones_community_section.wire_key();
-                        let q = s.tones_community_search.text.clone();
-                        s.proto.fetch_community(&mut s.client, sec, &q);
-                    },
-                )
-            }))
-            .child(
-                text(format!("{} {}", loaded_cnt, tr("common.loaded").to_ascii_lowercase()))
-                    .font(theme.ui_font(11.0, 500.0))
-                    .color(theme.text_muted()),
-            ),
-    )
+    let (loading, more, page) = (ext.community_loading, ext.community_has_more, ext.community_page.max(1));
+    let button = |key: &str, label: &'static str, disabled: bool, step: i32| {
+        skinned_button(
+            key,
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            None,
+            Some(tr(if loading { "common.loading2" } else { label })),
+            None,
+            28.0,
+            11.0,
+            loading || disabled,
+            move |s| {
+                s.client.ext.community_page = (s.client.ext.community_page + step).max(1);
+                let section = s.tones_community_section.wire_key();
+                let query = s.tones_community_search.text.clone();
+                s.proto.fetch_community(&mut s.client, section, &query);
+            },
+        )
+    };
+    let mut bar = row().w_full().pt(6.0).justify_center().center_y().gap(10.0);
+    let count = ext.community_items.len();
+    let label = if section == CommunitySection::Packs {
+        bar = bar
+            .child(button("com/prev-p", "common.previous", page <= 1, -1))
+            .child(button("com/next-p", "common.next", !more, 1));
+        let end = if more { "" } else { " · end of results" };
+        tr_args("common.page2", &[("page", &page), ("totalPages", &end)])
+    } else {
+        bar = bar.child(button("com/next-p", "common.loadMore", !more, 1));
+
+        if more {
+            tr_args("toneSharing.loaded", &[("count", &count)])
+        } else {
+            tr_args("toneSharing.loadedEndOfResults", &[("loadedCount", &count)])
+        }
+    };
+    Some(bar.child(text(label).font(theme.ui_font(11.0, 500.0)).color(theme.text_muted())))
 }
