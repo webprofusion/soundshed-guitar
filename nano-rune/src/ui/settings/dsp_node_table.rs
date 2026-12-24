@@ -344,7 +344,6 @@ mod tests {
                 edge("a", "mix", 0),
                 edge("b", "mix", 0),
             ],
-            ..Default::default()
         };
         let order = signal_order(&graph);
         assert_eq!(order[INPUT_NODE_ID], 0);

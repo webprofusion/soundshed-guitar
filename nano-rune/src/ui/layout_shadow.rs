@@ -62,9 +62,9 @@ fn grow_hull(hull: &[[f32; 2]], r: f32) -> Vec<[f32; 2]> {
         (-(b[0] - a[0])).atan2(b[1] - a[1])
     };
 
-    for i in 0..n {
+    for (i, corner) in hull.iter().enumerate() {
         let before = out_of(i + n - 1);
-        arc(&mut out, hull[i], before, (out_of(i) - before).rem_euclid(TAU));
+        arc(&mut out, *corner, before, (out_of(i) - before).rem_euclid(TAU));
     }
 
     out

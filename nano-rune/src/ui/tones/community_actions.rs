@@ -5,6 +5,7 @@ use super::*;
 use crate::app_state::DropdownMenu;
 use crate::model_ext::CommunityItem;
 
+#[allow(clippy::too_many_arguments)]
 fn icon_button(
     s: &AppState,
     theme: &Theme,

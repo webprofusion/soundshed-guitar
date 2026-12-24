@@ -494,7 +494,7 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                             community_card::CARD_MIN_W
                         };
                         let left = s.sharing.strip_at as f32 * (width + community_card::CARD_GAP);
-                        tx.scroll_to_x(&format!("com/strip/{i}"), left);
+                        tx.scroll_to_x(format!("com/strip/{i}"), left);
                     })
                     .child(icon_el(&s.assets, icon, 10.0, theme.text_secondary()))
             };

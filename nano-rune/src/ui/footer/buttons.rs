@@ -69,6 +69,7 @@ fn ft_icon_btn_face(
 }
 
 /// A tool's button (`.footer-tools-group`): its icon, and its name once the group has room for the names.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn ft_tool_btn<F>(
     key: &str,
     s: &AppState,

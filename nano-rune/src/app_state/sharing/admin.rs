@@ -67,7 +67,7 @@ impl AdminUi {
         let text = |key: &str| record[key].as_str().unwrap_or("").to_string();
         self.saved_title = text("title");
         self.title = TextEdit::new(&self.saved_title);
-        self.description = TextEdit::new(&text("description"));
+        self.description = TextEdit::new(text("description"));
         self.thumbnail_url = text("thumbnailUrl");
         self.creator_id = text("creatorUserId");
         self.featured = record["featured"].as_bool().unwrap_or(false);

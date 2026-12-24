@@ -520,7 +520,7 @@ pub fn tools_menu(s: &AppState, on: Surface) -> Menu {
     let page = on == Surface::Page;
 
     if page && !matches!(list(s, on).source, Source::Folders | Source::Root(_)) {
-        m.item(tr("library.importFiles"), |s| folders::import_files(s));
+        m.item(tr("library.importFiles"), folders::import_files);
     }
 
     if idx.maintained_elsewhere {

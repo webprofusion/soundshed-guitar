@@ -6,6 +6,7 @@ use super::*;
 /// What a dialog's close button, backdrop and Cancel do.
 pub(super) type OnClose = fn(&mut AppState);
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn dialog(
     s: &AppState,
     theme: &Theme,
@@ -181,6 +182,7 @@ pub(super) fn status_line(theme: &Theme, message: &str, busy: bool) -> El {
 }
 
 /// A ticked or empty box with what it stands for, the whole row pressing it.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn check_row(
     s: &AppState,
     theme: &Theme,

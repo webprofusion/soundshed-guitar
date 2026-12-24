@@ -98,7 +98,7 @@ impl Layout {
     }
 
     /// The position a pointer on the radar means; `fine` goes a quarter of the way from `from`.
-    fn from_radar(&self, x: f32, y: f32, from: &Position, fine: bool) -> Position {
+    fn radar_position(&self, x: f32, y: f32, from: &Position, fine: bool) -> Position {
         let (dx, dy) = (x - self.cx, y - CY);
         let radius = dx.hypot(dy);
         // At the centre the angle means nothing.
@@ -124,7 +124,7 @@ impl Layout {
         }
     }
 
-    fn from_arc(&self, x: f32, y: f32, from: &Position, fine: bool) -> Position {
+    fn arc_position(&self, x: f32, y: f32, from: &Position, fine: bool) -> Position {
         let (dx, dy) = ((x - self.arc_x).max(0.0), CY - y);
         let raw = if dx.hypot(dy) < 2.0 {
             from.elevation
@@ -343,7 +343,7 @@ pub(super) fn build_spatial_3d_panel(s: &AppState, node: &GraphNode, theme: &The
         .stroke_styled(vec![at, [at[0], CY]], false, 1.0, dots, dim(grid, 0.10));
     sh = fill_circle(sh, at, 6.0, dim(ink, 0.95));
     labels.push(centred(
-        &tr_upper("common.up"),
+        tr_upper("common.up"),
         ax + 6.0,
         CY - ar - 14.0,
         dim(muted, 0.28),
@@ -452,9 +452,9 @@ pub(super) fn build_spatial_3d_panel(s: &AppState, node: &GraphNode, theme: &The
             };
             let fine = tx.mods().shift || d.press_mods().shift;
             let to = if d.data > 1.5 {
-                layout.from_arc(d.x, d.y, &now, fine)
+                layout.arc_position(d.x, d.y, &now, fine)
             } else {
-                layout.from_radar(d.x, d.y, &now, fine)
+                layout.radar_position(d.x, d.y, &now, fine)
             };
             set_position(s, &nid, to);
         });
@@ -539,12 +539,12 @@ mod tests {
     fn a_point_on_the_radar_is_the_position_drawn_there() {
         let layout = Layout::new(600.0);
         let [x, y] = layout.radar_point(60.0, 3.0);
-        let p = layout.from_radar(x, y, &HOME, false);
+        let p = layout.radar_position(x, y, &HOME, false);
         assert!(
             (p.azimuth - 60.0).abs() < 0.01 && (p.distance - 3.0).abs() < 0.01,
             "{p:?}"
         );
         let [x, y] = layout.arc_point(-35.0);
-        assert!((layout.from_arc(x, y, &HOME, false).elevation + 35.0).abs() < 0.01);
+        assert!((layout.arc_position(x, y, &HOME, false).elevation + 35.0).abs() < 0.01);
     }
 }

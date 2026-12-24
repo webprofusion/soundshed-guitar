@@ -148,7 +148,7 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(field(theme, tr("common.tags"), tag_chips(s, theme)))
         .child(field(
             theme,
-            &tr_upper("toneSharing.addToPackAfterPublishing"),
+            tr_upper("toneSharing.addToPackAfterPublishing"),
             pack_choice(s, theme),
         ))
         .child(status_line(theme, &ui.status, ui.busy));

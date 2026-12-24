@@ -314,7 +314,6 @@ impl ProtocolClient {
                 body.as_bytes(),
                 false,
             );
-            return;
         }
     }
 }

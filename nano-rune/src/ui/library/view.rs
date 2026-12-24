@@ -162,8 +162,11 @@ fn build_list(s: &AppState, theme: &Theme, on: Surface, all: Rc<Listing>) -> El 
         .children(reveal)
 }
 
+/// A button's text and what it does.
+type EmptyAction = (&'static str, fn(&mut AppState, Surface));
+
 fn build_empty(s: &AppState, theme: &Theme, on: Surface, empty: Empty) -> El {
-    let (label, action): (String, Option<(&str, fn(&mut AppState, Surface))>) = match empty {
+    let (label, action): (String, Option<EmptyAction>) = match empty {
         Empty::Loading => (tr("common.loading").to_string(), None),
         Empty::Library => {
             let said = match on {

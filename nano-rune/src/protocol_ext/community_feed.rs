@@ -301,7 +301,9 @@ pub(super) fn handle_reply(req_id: &str, status: i64, err: &str, body: &str, sta
                 .map(|pack| (pack.id, pack.title))
                 .collect();
         }
-    } else if let Some(id) = req_id.strip_prefix("ts-del-item:") {
+    } else {
+        let id = req_id.strip_prefix("ts-del-item:")?;
+
         if ok {
             state.ext.community_items.retain(|i| i.id != id);
             state.set_toast(tr("app.deletedSharedPreset").to_string());
@@ -309,8 +311,6 @@ pub(super) fn handle_reply(req_id: &str, status: i64, err: &str, body: &str, sta
             let why = extract_api_error(body, err, status);
             state.set_toast(tr_args("toneSharing.deleteFailed", &[("message", &why)]));
         }
-    } else {
-        return None;
     }
 
     Some(true)

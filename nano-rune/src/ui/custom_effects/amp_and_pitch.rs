@@ -3,6 +3,9 @@ use crate::blend_mix::blend_mappings;
 use crate::ui::param_groups::{group_params, group_title, param_cell, param_group_boxes};
 use std::collections::BTreeMap;
 
+/// Takes the number typed under a knob.
+type TypedCb = std::rc::Rc<dyn Fn(&mut AppState, f64)>;
+
 /// A knob for one parameter a blend's models were captured at. It is stored as 0 to 1 (below 0 for
 /// a boost past the scale's end) and shown on the parameter's own scale.
 pub struct BlendKnob {
@@ -15,7 +18,7 @@ pub struct BlendKnob {
     /// Where on the dial the models were captured.
     pub marks: Vec<BlendMark>,
     pub set: FloatChangeCb,
-    typed: std::rc::Rc<dyn Fn(&mut AppState, f64)>,
+    typed: TypedCb,
 }
 
 /// A setting some model was captured at.

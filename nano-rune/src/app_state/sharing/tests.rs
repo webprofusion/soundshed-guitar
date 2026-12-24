@@ -3,12 +3,11 @@ use super::*;
 use crate::app_config::effect_guids as guid;
 use flow::ApiError;
 
+/// Each request ("METHOD path") with its body, the notes on the way, and the result.
+type Outcome = (Vec<(String, Value)>, Vec<Note>, Result<Done, String>);
+
 /// Runs a job to its end against `answer`, which plays the server, the engine and the user.
-/// Returns each request ("METHOD path") with its body, and the result.
-fn run(
-    mut job: Flow<Result<Done, String>>,
-    mut answer: impl FnMut(&Ask) -> Reply,
-) -> (Vec<(String, Value)>, Vec<Note>, Result<Done, String>) {
+fn run(mut job: Flow<Result<Done, String>>, mut answer: impl FnMut(&Ask) -> Reply) -> Outcome {
     let (mut calls, mut notes) = (Vec::new(), Vec::new());
 
     for _ in 0..100 {

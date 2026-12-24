@@ -258,7 +258,7 @@ pub(super) fn build_add_models(s: &AppState, theme: &Theme, e: &BlendEdit) -> Op
                 .color(theme.modal_text_muted()),
         )
     } else {
-        let theme = theme.clone();
+        let theme = *theme;
         let ids: Vec<String> = lines.iter().map(|l| l.0.clone()).collect();
         col()
             .key("be/am/rows")

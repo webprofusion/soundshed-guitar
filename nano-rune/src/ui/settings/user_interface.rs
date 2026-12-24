@@ -1,5 +1,8 @@
 use super::*;
 
+/// What choosing a row of a menu does.
+type OnPick = Box<dyn Fn(&mut AppState, usize)>;
+
 pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
     use crate::app_state::UiSubTab;
     let sub_btn = |tab: UiSubTab, lbl: &'static str| {
@@ -40,7 +43,7 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             DensityMode::Full => 2,
         };
 
-        let menu = |key: &str, label: &str, items: Vec<DropdownItem>, on: Box<dyn Fn(&mut AppState, usize)>| {
+        let menu = |key: &str, label: &str, items: Vec<DropdownItem>, on: OnPick| {
             dropdown(key, s, theme, label, None, 30.0, items, on)
                 .w(0.0)
                 .grow(1.0)

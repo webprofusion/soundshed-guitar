@@ -2,7 +2,10 @@ use super::*;
 
 impl AppState {
     pub fn new() -> Self {
-        assert!(!cfg!(test), "this opens the real profile: unit tests use for_tests()");
+        if cfg!(test) {
+            panic!("this opens the real profile: unit tests use for_tests()");
+        }
+
         let asset_root = resolve_ui_asset_root();
         let profile = std::env::var("SOUNDSHED_RUNE_PROFILE").ok();
 

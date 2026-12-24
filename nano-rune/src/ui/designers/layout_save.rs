@@ -122,7 +122,12 @@ fn send_save(s: &mut AppState, thumbnail: Option<String>) {
 fn thumbnail_url(drawn: &rune::Pixels) -> Option<String> {
     let (w, h, rgba) = drawn.to_rgba()?;
     let (width, height, rgba) = shrunk(w, h, &rgba, THUMB_W as u32);
-    let rgb: Vec<u8> = rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+    let rgb: Vec<u8> = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|p| [p[0], p[1], p[2]])
+        .collect();
     let mut jpeg = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, THUMB_QUALITY)
         .encode(&rgb, width, height, image::ExtendedColorType::Rgb8)

@@ -203,6 +203,7 @@ fn toggle_image_art(s: &AppState, cv: Canvas, st: &LayoutControlStyle, on: bool)
 }
 
 /// A switch in this layout: its images when it has them, else the theme's.
+#[allow(clippy::too_many_arguments)]
 pub fn layout_toggle(
     s: &AppState,
     theme: &Theme,

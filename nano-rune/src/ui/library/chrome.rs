@@ -135,6 +135,7 @@ pub fn anchor_of(s: &AppState, key: &str) -> [f32; 4] {
 }
 
 /// A square button with just an icon, as at the end of a row.
+#[allow(clippy::too_many_arguments)]
 pub fn icon_button(
     s: &AppState,
     key: &str,

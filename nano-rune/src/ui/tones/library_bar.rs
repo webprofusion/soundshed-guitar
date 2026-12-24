@@ -105,7 +105,7 @@ pub fn build_library_drop_strip(s: &AppState, theme: &Theme) -> El {
                     s.dragging_library = None;
                     s.library_drop_hover = None;
 
-                    library::drop::drop_on_node(s, &nid_drop, &x);
+                    library::drop::drop_on_node(s, &nid_drop, x);
                 })
                 .child(
                     text(label)

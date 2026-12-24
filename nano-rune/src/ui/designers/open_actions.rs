@@ -231,7 +231,7 @@ mod tests {
     fn a_copy_of_a_copy_counts_up_instead_of_nesting() {
         let first = copy_name("Crow", &[]);
         assert_ne!(first, "Crow");
-        let second = copy_name("Crow", &[first.clone()]);
+        let second = copy_name("Crow", std::slice::from_ref(&first));
         assert_ne!(second, first);
         assert_eq!(copy_name(&first, &["Crow".into(), first.clone()]), second);
         assert_eq!(

@@ -313,7 +313,7 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
                         move |s| {
                             s.ask_prompt(
                                 tr("library.renameOrMergeTag"),
-                                &tr_args("library.renameEnteringAnExistingTag", &[("oldTag", &old)])
+                                tr_args("library.renameEnteringAnExistingTag", &[("oldTag", &old)])
                                     .replace("//", "\n\n"),
                                 "",
                                 &old,

@@ -10,6 +10,7 @@ const SHADE: u32 = 0xE008080C;
 const SHADE_NONE: u32 = 0x0008080C;
 
 /// A round-ended button on a picture: an accent ring, or frosted glass.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn pill_button(
     s: &AppState,
     theme: &Theme,

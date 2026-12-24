@@ -354,6 +354,7 @@ fn shrunk_fit(fit: f32, tall: f32, area_h: f32) -> f32 {
     (fit * (area_h / tall).sqrt().min(0.985)).max(MIN_CONTROLS_FIT)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn default_groups(
     s: &AppState,
     node: &GraphNode,

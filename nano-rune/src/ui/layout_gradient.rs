@@ -234,8 +234,8 @@ fn place_stops(stops: &[(Option<Len>, Color)], length: f32, opacity: f32) -> Vec
     let mut placed = vec![0.0_f32; n];
     placed[0] = at[0].unwrap_or(0.0);
 
-    for i in 1..n {
-        let Some(p) = at[i] else { continue };
+    for (i, p) in at.iter().enumerate().skip(1) {
+        let Some(p) = *p else { continue };
         let p = p.max(placed[from]);
 
         for j in from + 1..=i {
