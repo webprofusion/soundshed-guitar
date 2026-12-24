@@ -583,6 +583,11 @@ build_for_arch() {
         echo "  ⚠ The Rune UI was not built, so it is left out."
     fi
 
+    # What the app and its libraries are licensed under.
+    mkdir -p "$app_dst/licenses"
+    cp -R "${SCRIPT_DIR}/LICENSE" "${SCRIPT_DIR}/THIRD_PARTY_NOTICES.md" "${SCRIPT_DIR}/third-party-licenses" "$app_dst/licenses/"
+    echo "  ✓ Licences → ${app_dst#"$SCRIPT_DIR/"}/licenses"
+
     copy_artifact "$vst3_src" "$vst3_dst"
     stage_clap_bundle "$clap_src" "${artefacts_dir}/CLAP" "$clap_dst"
 

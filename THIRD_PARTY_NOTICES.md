@@ -1,8 +1,37 @@
 # Third-Party Notices
 
 Soundshed Guitar is licensed under AGPL-3.0. The following notices apply to
-third-party software used by the NAM oversampling integration. These notices
-do not alter the AGPL-3.0 licensing of Soundshed Guitar's original code.
+third-party software it includes. These notices do not alter the AGPL-3.0
+licensing of Soundshed Guitar's original code.
+
+The full licence text of every library compiled into the app and plugins is in
+`third-party-licenses/`, which the installers ship beside this file:
+
+- `native-libraries.txt`: the C and C++ libraries, among them JUCE and the
+  libraries it includes, Eigen, Wasmtime, Signalsmith Stretch and CLAP.
+- `rust-crates.txt`: Rune and the other Rust libraries in the Native (Nano) UI.
+
+The sections below say more about the ones that need it.
+
+## Rune
+
+The Native (Nano) UI (`nano-rune/`) is drawn with Rune, used unmodified at the
+revision pinned in `nano-rune/Cargo.toml`.
+
+Source: https://github.com/anomalyco/rune
+
+Copyright (c) 2026 Anomaly. Licensed under the MIT License; the full text, and
+those of Rune's own dependencies, are in `third-party-licenses/rust-crates.txt`.
+
+## Cycfi Elements and Artist
+
+The older native UI, Nano Q (`nanoq/`), is drawn with Elements and its Artist
+graphics library. The build applies the patches in `nanoq/patches/`.
+
+Source: https://github.com/cycfi/elements
+
+Copyright (c) 2014-2026 Joel de Guzman. Licensed under the MIT License; the full
+text is in `third-party-licenses/native-libraries.txt`.
 
 ## NAM-Oversampler
 
@@ -152,6 +181,14 @@ The SMuFL music font alphaTab draws with, shipped as `dist/vendor/alphatab/font/
 Copyright © 2015, Steinberg Media Technologies GmbH. Licensed under the SIL Open
 Font License, Version 1.1; the full text ships beside the font as
 `Bravura-OFL.txt`.
+
+## Inter
+
+The app's own font, shipped in `core/ui/css/fonts/` and built into the native UIs
+(`core/nativeui/fonts/`, which also has static cuts of the three fonts below).
+
+Copyright 2020 The Inter Project Authors. Licensed under the SIL Open Font
+License, Version 1.1; the full text ships beside the font as `OFL.txt`.
 
 ## Oswald
 

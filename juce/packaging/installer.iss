@@ -152,6 +152,10 @@ Source: "{#UiStageDir}\*"; DestDir: "{commonappdata}\{#ProductName}\resources\ui
 #else
 Source: "{#UiStageDir}\*"; DestDir: "{commonappdata}\{#ProductName}\resources\ui"; Excludes: assets\amps\*,*\assets\amps\*,assets\ir\*,*\assets\ir\*; Flags: ignoreversion recursesubdirs createallsubdirs; Components: standalone or vst3 or clap
 #endif
+; What the app and its libraries are licensed under, for every choice of components.
+Source: "..\..\LICENSE"; DestDir: "{commonappdata}\{#ProductName}\licenses"; Flags: ignoreversion
+Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{commonappdata}\{#ProductName}\licenses"; Flags: ignoreversion
+Source: "..\..\third-party-licenses\*"; DestDir: "{commonappdata}\{#ProductName}\licenses\third-party-licenses"; Flags: ignoreversion
 #if IncludeRune == "1"
 ; The Rune UI, one copy for the app and every plugin format, which load it when it is chosen in
 ; Settings. Not in ProgramData with the shared UI: any user can add files there, and this is code

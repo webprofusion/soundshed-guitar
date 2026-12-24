@@ -276,6 +276,10 @@ for bundle in "${APP_DST}/${PRODUCT}.app" "${VST3_DST}/${PRODUCT}.vst3" \
     rm -rf "${bundle}/Contents/Resources/ui"
 done
 echo "  ✓ UI shared once → ${SHARED_RES_DST#"$SCRIPT_DIR/"} ($(du -sh "${SHARED_RES_DST}/ui" | cut -f1))"
+# What the app and its libraries are licensed under.
+mkdir -p "${SHARED_RES_DST}/licenses"
+cp -R "${SCRIPT_DIR}/LICENSE" "${SCRIPT_DIR}/THIRD_PARTY_NOTICES.md" "${SCRIPT_DIR}/third-party-licenses" "${SHARED_RES_DST}/licenses/"
+echo "  ✓ Licences → ${SHARED_RES_DST#"$SCRIPT_DIR/"}/licenses"
 # The Rune UI beside it, one copy for every format too. It is code, so it is signed below.
 if [[ "$BUILD_RUNE" == true && -f "${RUNE_DIR}/${RUNE_LIB}" ]]; then
     cp "${RUNE_DIR}/${RUNE_LIB}" "$SHARED_RES_DST/"

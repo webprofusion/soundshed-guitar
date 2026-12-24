@@ -52,7 +52,7 @@ Want to compile Soundshed Guitar yourself or explore the internals?
 
 Soundshed Guitar is built with open-source and third-party components including JUCE (and CLAP JUCE extensions), NeuralAmpModelerCore, AudioDSPTools, Eigen, Signalsmith Audio, Wasmtime, Microsoft WebView2, nlohmann/json, and others.
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), upstream `LICENSE` files, and package manifests for the exact license terms of each dependency.
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the licence texts in [third-party-licenses/](third-party-licenses/), which the installers ship too. After changing a dependency, run `node tools/gen-third-party-licenses.mjs`.
 
 ## License
 

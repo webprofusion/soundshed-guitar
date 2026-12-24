@@ -12,6 +12,8 @@ on:
       - "core/src/uiclient/ThemeControls.generated.h"
       - "tools/check-rust-file-sizes.js"
       - "tools/rust-file-size-allowlist.json"
+      - "tools/gen-third-party-licenses.mjs"
+      - "third-party-licenses/**"
       - ".github/workflows/rust-checks.yml"
   pull_request:
     paths:
@@ -21,6 +23,8 @@ on:
       - "core/src/uiclient/ThemeControls.generated.h"
       - "tools/check-rust-file-sizes.js"
       - "tools/rust-file-size-allowlist.json"
+      - "tools/gen-third-party-licenses.mjs"
+      - "third-party-licenses/**"
       - ".github/workflows/rust-checks.yml"
   workflow_dispatch:
 
@@ -70,6 +74,9 @@ jobs:
 
       - name: Check Rust file-size ratchet
         run: node tools/check-rust-file-sizes.js
+
+      - name: Check the shipped licence texts list every crate
+        run: node tools/gen-third-party-licenses.mjs --check
 
       - name: Run unit tests
         working-directory: nano-rune
