@@ -297,7 +297,7 @@ bool TestQueryLibraryAndFavorites()
     ok &= Expect(index.QueryEntries(query).total == 0, "unexpected favourite outside the library");
 
     // Starring an unimported indexed entry by its indexEntryId (`idx:<contentHash>`) makes it
-    // appear under favoritesOnly for both Any and NotInLibrary (used by top-level All + ★).
+    // appear under favoritesOnly for both Any and NotInLibrary (used by top-level All + ♥).
     const std::string unimportedFavId = notIn.rows.front().entry.id;
     library.favoriteIds.insert(unimportedFavId);
     query.library = Filter::NotInLibrary;

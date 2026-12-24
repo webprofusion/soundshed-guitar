@@ -105,7 +105,7 @@ class EffectRow final : public Pressable
         return info;
     }
 
-    // F stars it, as a click on its star does; Up and Down step to the card before or after.
+    // F favourites it, as a click on its heart does; Up and Down step to the card before or after.
     bool key(const el::context& ctx, el::key_info k) override
     {
         if (onStar && k.action == el::key_action::press && k.key == el::key_code::f && k.modifiers == 0)
@@ -158,7 +158,7 @@ class EffectRow final : public Pressable
             mIcons.Draw(cnv, mIcon, el::rect{c.x - 9.0f, c.y - 9.0f, c.x + 9.0f, c.y + 9.0f}, mTint);
         }
 
-        // The name stops short of the badge and the star.
+        // The name stops short of the badge and the heart.
         const float nameRight = b.right -
                                 (mBadge == Badge::Custom ? 84.0f
                                  : mBadge != Badge::None ? 54.0f
@@ -227,10 +227,10 @@ class EffectRow final : public Pressable
             FillTrackedText(cnv, TrUpper("common.current"), font, mTheme.TextSecondary(), pill, HAlign::Centre, 0.045f);
         }
 
-        // The star (.fx-favorite-toggle): the accent when starred, faint until hovered otherwise.
+        // The heart (.fx-item-fav): the accent when a favourite, faint until hovered otherwise.
         if (onStar)
         {
-            mIcons.Draw(cnv, "ui-star", StarRect(b),
+            mIcons.Draw(cnv, mFavourite ? "ui-heart-filled" : "ui-heart", StarRect(b),
                         mFavourite ? mTheme.Accent()
                                    : (mHover ? mTheme.TextSecondary() : mTheme.TextMuted().opacity(0.6f)));
         }
@@ -295,7 +295,7 @@ class EffectRow final : public Pressable
         onDrag(mDownAt, btn.pos, false);
     }
 
-    /// Shows the star, filled in when `favourite`; a click on it calls `onStar`.
+    /// Shows the heart, filled in when `favourite`; a click on it calls `onStar`.
     void Star(bool favourite, std::function<void()> toggle)
     {
         mFavourite = favourite;

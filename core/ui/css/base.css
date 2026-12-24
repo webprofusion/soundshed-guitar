@@ -85,7 +85,6 @@ p {
 .resource-browse-icon,
 .resource-nav-icon,
 .resource-clear-icon,
-.plugin-host-favorite-icon,
 .plugin-host-remove-icon,
 .parallel-flow-icon,
 .preset-favorite-icon {
@@ -189,11 +188,22 @@ p {
   line-height: 1.5;
 }
 
-/* Standalone-only UI blocks. The input mode stays in a DAW too: the track decides mono or
+/* The favourite heart (uiIcon.ts): a press on it is a press on its button. */
+.favourite-icon {
+  display: block;
+  flex: none;
+  pointer-events: none;
+}
+
+/* Standalone-only UI blocks. The footer's Rec, with Auto Record, and TAP are the DAW's work. The input mode stays in a DAW too: the track decides mono or
    stereo there, and dual mono is the one choice left (see inputMode.ts). */
 body:not(.is-standalone) .icon-bar .metronome-only,
 body:not(.is-standalone) .main-content .metronome-only {
   display: none;
+}
+
+body:not(.is-standalone) .footer-bar .standalone-only {
+  display: none !important;
 }
 
 /* ===== Metronome Panel ===== */

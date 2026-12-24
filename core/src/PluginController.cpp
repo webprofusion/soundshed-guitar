@@ -1055,7 +1055,13 @@ void PluginController::DrainControlSurfaceRequests()
             StepPresetDirect(request.value);
             break;
         case Kind::KeepAutoRecord:
-            SaveAutoRecordToLibrary();
+
+            // A plugin keeps no performance, so a footswitch mapped in the app does nothing here.
+            if (mHost.IsStandalone())
+            {
+                SaveAutoRecordToLibrary();
+            }
+
             break;
         case Kind::Tuner:
 

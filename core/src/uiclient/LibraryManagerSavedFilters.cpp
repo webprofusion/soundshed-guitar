@@ -213,7 +213,7 @@ std::string DescribeFilter(const Filter& filter)
         return value;
     };
 
-    add(filter.favoritesOnly ? "\xE2\x98\x85" : "");
+    add(filter.favoritesOnly ? "\xE2\x99\xA5" : "");
     add(filter.type != "all" ? labelled(filter.type, {{"nam", Tr("common.models")}, {"ir", Tr("common.irs")}}) : "");
     add(filter.category != "all" ? filter.category : "");
     add(filter.architecture != "all" ? filter.architecture : "");

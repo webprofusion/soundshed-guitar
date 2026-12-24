@@ -363,7 +363,7 @@ void TestSavedFilters()
         f.tags = {"gold"};
         f.query = "plexi";
     }));
-    Expect(described == "\xE2\x98\x85 Models A2 by sam Unused #gold \"plexi\"",
+    Expect(described == "\xE2\x99\xA5 Models A2 by sam Unused #gold \"plexi\"",
            "a filter in a few words: " + described);
 
     // The setting, dropping what is not a named filter.

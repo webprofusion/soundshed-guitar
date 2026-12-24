@@ -535,11 +535,6 @@
   font-weight: 700;
 }
 
-.resource-browser-item-fav-toggle,
-.resource-browser-tone-fav-toggle {
-  font-size: 15px;
-}
-
 .resource-browser-item-fav-toggle:hover:not(:disabled),
 .resource-browser-item-fav-toggle.is-active,
 .resource-browser-tone-fav-toggle:hover:not(:disabled),

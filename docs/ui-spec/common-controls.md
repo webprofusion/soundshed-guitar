@@ -540,8 +540,8 @@ Five stars for grading an item.
 
 One button that marks an item to find it quickly again.
 
-- **Shows**: a heart on presets and Tone3000 tones, a star on resources, effects, plugins, riffs and backing tracks. It
-  is filled when on.
+- **Shows**: the same heart everywhere: presets, Tone3000 tones, resources, effects, plugins, riffs and backing
+  tracks. It is filled when on and an outline when off. Stars are for [ratings](#star-rating).
 - **Actions**: a press adds or removes the favourite at once, with no question.
 - **Rules**:
   - Favourites are remembered. Tone3000 favourites belong to the player's Tone3000 account instead.

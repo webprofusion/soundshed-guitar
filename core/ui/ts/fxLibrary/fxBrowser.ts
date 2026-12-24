@@ -7,7 +7,7 @@
  * Every effect can be dragged into the chain: a press announces "fx-pointer-drag-start" and
  * the signal path, which owns the graph, decides what the drop means. While the host has a
  * pick (replacing a node, or adding at a +), a click or Enter on an effect chooses it too.
- * The star on each effect marks it a favourite.
+ * The heart on each effect marks it a favourite.
  */
 
 import { getBadgeIcon, getFxCategoryIcon, getFxEffectIcon } from "../iconAssets.js";
@@ -32,7 +32,7 @@ import {
   recordFxRecent,
   toggleFxFavorite,
 } from "./favorites.js";
-import { uiIcon } from "../uiIcon.js";
+import { favouriteIcon, uiIcon } from "../uiIcon.js";
 import { tr, trHtml } from "../i18n.js";
 
 export const FX_FAVORITES_TAB = "favorites";
@@ -60,13 +60,13 @@ export type FxBrowserOptions = {
   onTabChange?: (tab: string) => void;
 };
 
-const STAR_SVG = uiIcon("ui-star", { size: 14 });
+const FAVOURITES_SVG = favouriteIcon(true);
 const CLOCK_SVG = uiIcon("ui-clock", { size: 16 });
 
 const MARK_TABS: Record<string, { name: string; icon: string; color: string; empty: string }> = {
   [FX_FAVORITES_TAB]: {
     name: tr("common.favourites"),
-    icon: STAR_SVG,
+    icon: FAVOURITES_SVG,
     color: "var(--color-accent)",
     empty: tr("effects.starAnEffectToKeep"),
   },
@@ -155,7 +155,7 @@ function renderFxItem(effect: FxLibraryItem, pick: FxPick | null, favorite: bool
         <div class="fx-item-type">${escapeHtml(displayCategoryLabel)}</div>
       </div>
       ${currentBadge}${resourceBadge}${blendBadge}${customEffectBadge}${compositeBadge}
-      <button type="button" class="fx-item-fav" aria-pressed="${favorite}" aria-label="${escapeHtml(favoriteLabel)}" title="${favorite ? trHtml("common.removeFromFavourites") : trHtml("common.addToFavourites")}">${STAR_SVG}</button>
+      <button type="button" class="fx-item-fav" aria-pressed="${favorite}" aria-label="${escapeHtml(favoriteLabel)}" title="${favorite ? trHtml("common.removeFromFavourites") : trHtml("common.addToFavourites")}">${favouriteIcon(favorite)}</button>
     </div>
   `;
 }
@@ -385,11 +385,11 @@ export class FxBrowser {
       const target = event.target as HTMLElement | null;
       const el = target?.closest<HTMLElement>(".fx-item");
       if (!el) return;
-      const star = target?.closest(".fx-item-fav");
-      const payload = star ? readFxItemPayload(el) : null;
+      const heart = target?.closest(".fx-item-fav");
+      const payload = heart ? readFxItemPayload(el) : null;
       if (payload) {
-        // Every library redraws, this list too, so a star pressed from the keyboard is refocused.
-        const hadFocus = star === document.activeElement;
+        // Every library redraws, this list too, so a heart pressed from the keyboard is refocused.
+        const hadFocus = heart === document.activeElement;
         const identity = fxPayloadIdentity(payload);
         toggleFxFavorite(identity);
         if (hadFocus) {

@@ -686,14 +686,14 @@ Ptr Shell::BuildRiffRows()
             return b;
         };
 
-        auto star =
-            toolBtn(riff.favorite ? "ui-star-filled" : "ui-star",
+        auto heart =
+            toolBtn(riff.favorite ? "ui-heart-filled" : "ui-heart",
                     riff.favorite ? Tr("riffs.removeFromFavouritesAlsoRemoves") : Tr("riffs.addToFavouritesAlsoMakes"),
                     [this, id = riff.id, on = riff.favorite] { mSession.Commands().SetRiffFavorite(id, !on); });
 
         if (riff.favorite)
         {
-            star->Ink(el::rgba(245, 190, 60, 255));
+            heart->Ink(mTheme.PresetFavorite());
         }
 
         auto used = toolBtn("ui-check-circle", riff.used ? Tr("riffs.markAsUnused") : Tr("common.markAsUsed"),
@@ -712,7 +712,7 @@ Ptr Shell::BuildRiffRows()
                         Tr("common.delete"), [this, id] { mSession.Commands().DeleteRiff(id); });
         });
 
-        std::vector<Ptr> actions{Middle(star), HGap(2), Middle(used)};
+        std::vector<Ptr> actions{Middle(heart), HGap(2), Middle(used)};
 
         if (looperOn)
         {

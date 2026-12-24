@@ -1,7 +1,7 @@
 /**
  * Tones → Models & IRs: the library, the folders on this machine and their index on one page.
  *
- * The rail picks the source; one toolbar (search, Kind, ★, Tags, Sort, Filters, ⋯) serves every
+ * The rail picks the source; one toolbar (search, Kind, ♥, Tags, Sort, Filters, ⋯) serves every
  * source; the list is windowed and, for the index, paged by the engine. This module holds the
  * page's state and decides what is listed; rows and what is done to them live beside it
  * (list.ts, rowEvents.ts, actions.ts, tools.ts) and the rules in model.ts.

@@ -284,7 +284,7 @@ fn set_favourite(s: &mut AppState, id: &str, on: bool) {
     }
 }
 
-/// The name a file in a folder is starred under: its index entry's, or its content's.
+/// The name a file in a folder is a favourite under: its index entry's, or its content's.
 fn folder_favourite_key(row: &LibRow) -> Option<String> {
     if !row.index_entry_id.is_empty() {
         Some(row.index_entry_id.clone())
@@ -293,7 +293,7 @@ fn folder_favourite_key(row: &LibRow) -> Option<String> {
     }
 }
 
-/// The star. A file the index does not know is added to the library, which can hold the star.
+/// The heart. A file the index does not know is added to the library, which can hold the favourite.
 pub fn toggle_favourite(s: &mut AppState, row: &LibRow) {
     let folder_key = folder_favourite_key(row);
 

@@ -70,7 +70,7 @@ const SOURCE_LABELS: Record<string, string> = { "built-in": tr("library.builtIn"
 /** What a filter keeps, in a few words: the name it is offered under, and a chip's tooltip. */
 export function describeLibraryFilter(filter: LibraryFilterState): string {
   const parts = [
-    filter.favoritesOnly ? "★" : "",
+    filter.favoritesOnly ? "♥" : "",
     filter.type !== "all" ? (TYPE_LABELS[filter.type] ?? filter.type) : "",
     filter.category !== "all" ? filter.category : "",
     filter.architecture !== "all" ? filter.architecture : "",

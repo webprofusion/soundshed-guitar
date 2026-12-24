@@ -7,7 +7,7 @@
 //     + Add file… when not pick-only) and FOLDERS (All folders, saved roots with context
 //     menu, + Add folder…), collapsing to a Source dropdown on narrow dialogs (and hiding
 //     FOLDERS in pick-only mode).
-//   - Unified toolbar with Search, aggregated Category selector, ★ Favourites,
+//   - Unified toolbar with Search, aggregated Category selector, ♥ Favourites,
 //     aggregated Tags popover + Manage tags…, Sort, Filters popover, ⋯ Tools, and item count.
 //   - Active filter chips row and folder path/default-location/problems bar.
 //   - Pick-mode Library list (pack-grouped) or virtualized Folder/Index list.

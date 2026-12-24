@@ -14,7 +14,7 @@ import { TONE3000_IR_GEAR_OPTIONS } from "./slot.js";
 import type { Tone3000BulkImporter } from "./tone3000BulkImport.js";
 import { renderToneDetails, renderToneMetaParts, renderToneModelRow } from "./tone3000Rows.js";
 import type { PreviewLoadingState, PreviewState, ResourceBrowserOptions } from "./types.js";
-import { uiIcon } from "../uiIcon.js";
+import { favouriteIcon, uiIcon } from "../uiIcon.js";
 import { tr, trHtml } from "../i18n.js";
 
 /** What the list is drawn from: the tab's results, what is expanded, and the preview. */
@@ -74,7 +74,7 @@ export function renderTone3000ToneList(view: Tone3000ToneListView): string {
           + ` type="button" data-tone-id="${escapeHtml(toneId)}"`
           + ` title="${escapeHtml(favTitle)}" aria-label="${escapeHtml(favTitle)}"`
           + ` aria-pressed="${favorited ? "true" : "false"}"${favPending ? " disabled" : ""}>`
-          + `${favorited ? "♥" : "♡"}</button>`
+          + `${favouriteIcon(favorited)}</button>`
         : "";
       const similarityBadge = similarMatch
         ? `<span class="resource-browser-tone-similarity">${escapeHtml(formatSimilarityPercent(similarMatch.similarity))}</span>`

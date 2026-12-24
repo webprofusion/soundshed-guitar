@@ -483,6 +483,73 @@ void TestInAPlugin(const fs::path& root)
     AutoRecordBuffer::Recording take;
     Check(!service.Read(take), "a plugin never records");
 }
+
+/// The standalone app's setting, read and left alone by a plugin.
+void TestAPluginLeavesTheSetting(const fs::path& root)
+{
+    test::PumpedTestHost host(root / "plugin", std::this_thread::get_id(), looper_session::kSampleRate, kBlock);
+    nlohmann::json settings = {{settings::kRiffLibraryAutoRecordEnabled, true},
+                               {settings::kRiffLibraryAutoRecordSeconds, 60}};
+    const auto saved = settings;
+    int saves = 0;
+    nlohmann::json state;
+    MessageHandlerRegistry registry;
+    AutoRecordService service(
+        host, settings, [&]() { ++saves; }, []() {},
+        [&](const std::string& message) { state = nlohmann::json::parse(message); });
+    service.RegisterMessageHandlers(registry);
+    service.ApplySettingsFromAppSettings();
+    service.Prepare(looper_session::kSampleRate);
+    const auto send = [&](const nlohmann::json& message) {
+        registry.Dispatch(message.value("type", std::string()), message);
+    };
+    send({{"type", "getAutoRecordState"}});
+    Check(!state.value("available", true) && state.value("effectiveSeconds", 1) == 0 &&
+              state.value("filledSeconds", 1) == 0,
+          "on in the settings, a plugin has no Auto Record and no buffer: " + state.dump());
+    send({{"type", "setAutoRecord"}, {"enabled", false}, {"seconds", 120}});
+    Check(settings == saved && saves == 0, "and does not change the setting: " + settings.dump());
+}
+
+/// A plugin that counts the errors it is told to show.
+class PluginAppHost : public LooperHost
+{
+  public:
+    using LooperHost::LooperHost;
+
+    [[nodiscard]] bool IsStandalone() const override
+    {
+        return false;
+    }
+
+    void SendMessageToUI(const std::string& message) override
+    {
+        errors += nlohmann::json::parse(message, nullptr, false).value("type", std::string()) == "error" ? 1 : 0;
+        LooperHost::SendMessageToUI(message);
+    }
+
+    int errors = 0;
+};
+
+/// A footswitch mapped to Keep in the app, then pressed in a DAW.
+void TestAFootswitchInAPlugin(const fs::path& root)
+{
+    PluginAppHost host(root / "plugin-app", std::this_thread::get_id(), looper_session::kSampleRate, kBlock);
+    PluginController controller(host);
+    controller.Initialize();
+    controller.Prepare(looper_session::kSampleRate, kBlock);
+    Session session{host, controller};
+    session.playing = true;
+    session.Run(5.0);
+    session.Send({{"type", "setAutomationSlot"},
+                  {"slotId", "custom.keep"},
+                  {"label", "Keep"},
+                  {"address", "riffs.keepAutoRecord"}});
+    session.Send({{"type", "setAutomationValue"}, {"slotId", "custom.keep"}, {"value", 1.0}});
+    controller.DrainControlSurfaceRequests();
+    Check(host.Count("riffSaved") == 0 && host.errors == 0,
+          "a footswitch keeps nothing in a plugin, and raises no error");
+}
 } // namespace
 
 int main()
@@ -501,6 +568,8 @@ int main()
     TestThreads();
     TestInTheApp(root);
     TestInAPlugin(root);
+    TestAPluginLeavesTheSetting(root);
+    TestAFootswitchInAPlugin(root);
     std::error_code ec;
     fs::remove_all(root, ec);
 

@@ -224,6 +224,6 @@ struct SavedFilter
 /// The same search (trimmed, whatever its case), selects, favourites switch and tags (as a set,
 /// compared as the tag chips are), whatever the sort order.
 [[nodiscard]] bool SameFilter(const Filter& a, const Filter& b);
-/// What a filter keeps, in a few words: `★ NAM A2 by sam Unused #gold "plexi"`, or "Everything".
+/// What a filter keeps, in a few words: `♥ NAM A2 by sam Unused #gold "plexi"`, or "Everything".
 [[nodiscard]] std::string DescribeFilter(const Filter& filter);
 } // namespace guitarfx::uiclient::library_manager

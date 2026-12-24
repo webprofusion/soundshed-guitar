@@ -20,7 +20,7 @@ import {
   resolveBackingTracksTab,
   resolveJamSection,
 } from "./state.js";
-import { uiIcon } from "../uiIcon.js";
+import { favouriteIcon, uiIcon } from "../uiIcon.js";
 import { trHtml } from "../i18n.js";
 
 function renderSearchStatus(jam: JamState): string {
@@ -65,7 +65,7 @@ function renderResultCard(video: JamVideoSummary): string {
         </div>
       </div>
       <div class="jam-result-actions">
-        <button class="jam-favorite-toggle${favorite ? " is-active" : ""}" type="button" data-jam-action="favorite" data-video-id="${videoId}" aria-pressed="${favorite ? "true" : "false"}" aria-label="${favorite ? trHtml("common.removeFromFavourites") : trHtml("common.addToFavourites")}" title="${favorite ? trHtml("common.removeFromFavourites") : trHtml("common.addToFavourites")}">${favorite ? "★" : "☆"}</button>
+        <button class="jam-favorite-toggle${favorite ? " is-active" : ""}" type="button" data-jam-action="favorite" data-video-id="${videoId}" aria-pressed="${favorite ? "true" : "false"}" aria-label="${favorite ? trHtml("common.removeFromFavourites") : trHtml("common.addToFavourites")}" title="${favorite ? trHtml("common.removeFromFavourites") : trHtml("common.addToFavourites")}">${favouriteIcon(favorite, 15)}</button>
       </div>
     </article>
   `;

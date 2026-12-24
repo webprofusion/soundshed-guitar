@@ -179,7 +179,7 @@ Shortcuts to the tools used while playing.
 | **Setlists** | Switches Play between the effect panel and the pads | Always |
 | **Tuner** | Opens the tuner | Always |
 | **MIDI** (tooltip **MIDI & automation**) | Opens MIDI and automation | Always |
-| **Rec** (tooltip **Record riff**) | Opens the [Auto Record menu](#auto-record-menu). Where there is no Auto Record, opens a new riff recording | With the **Riff Library** feature on |
+| **Rec** (tooltip **Record riff**) | Opens the [Auto Record menu](#auto-record-menu) | Standalone, with the **Riff Library** feature on |
 | **Loop** (tooltip **Looper**) | Opens or closes the looper strip | Standalone, with the Looper feature on |
 
 - **See also**: [tools.md](tools.md), [practice.md](practice.md)
@@ -187,7 +187,9 @@ Shortcuts to the tools used while playing.
 ### Auto Record menu
 Auto Record keeps the last stretch of dry guitar in memory, so something can be saved after it was played.
 
-- **Available**: standalone, with the **Riff Library** feature on. A DAW has its own way of doing this.
+- **Available**: standalone, with the **Riff Library** feature on. A DAW has its own way of doing this, so in a plugin the
+  menu is not offered, nothing is recorded or held, and the **Keep Auto Record** MIDI target does nothing. The settings
+  made in the standalone app are kept for it.
 - **Opens from**: **Rec** in the footer. Pressing it again closes the menu.
 - **Shows**, in this order:
   - **Record riff**.
@@ -215,10 +217,11 @@ The tempo and the metronome's most used controls.
 - **Controls**:
   - **BPM**: shows the tempo, such as **120 BPM**, tooltip **Set BPM**. It opens a flyout with a number field and a
     slider, 30 to 300 in steps of 1.
-  - **TAP** (**Tap tempo** when there is room): press three times or more in time to set the tempo.
+  - **TAP** (**Tap tempo** when there is room): press three times or more in time to set the tempo. Standalone only.
   - **Metronome**: opens or closes the metronome.
   - **Click**: starts or stops the metronome's click; lit while it runs.
-- **States**: in a plugin the host sets the tempo, so BPM and **Click** are disabled and tapping does nothing.
+- **States**: in a plugin the host sets the tempo, so **TAP** is not shown, and BPM and **Click** are
+  disabled.
 - **Small windows**: at compact density BPM opens the metronome instead of the flyout.
 - **See also**: [tools.md](tools.md)
 
@@ -234,7 +237,7 @@ A list of the recordings that can be played through the chain.
 
 - **Shows**:
   - The built-in clips, by name.
-  - Then every favourite riff that has a take, as a star and its title. Its preferred take is used, or its first.
+  - Then every favourite riff that has a take, as a heart and its title. Its preferred take is used, or its first.
 - **Rules**:
   - The choice is remembered. If the chosen recording is gone, the first in the list is used.
   - Changing the clip while one plays starts the new one at once.
@@ -380,7 +383,8 @@ A column of labelled icons down the left edge that replaces the header on wide, 
 The compact footer keeps the most used items on one line and puts the rest in an options sheet.
 
 - **Shows**:
-  - At the left: the demo clip and its play button, **Setlists**, **Tuner**, then **Rec** and **Loop** if they fit.
+  - At the left: the demo clip and its play button, **Setlists**, **Tuner**, then **Rec** and **Loop** (standalone only) if
+    they fit.
   - At the right: BPM, **Metronome** and **Click** if they fit, then **OPTIONS**.
 - **Rules**:
   - When room runs out, the clip list narrows first. Then items leave in this order: Click, Metronome, BPM, Loop, Rec.
@@ -396,8 +400,8 @@ The footer controls that do not fit, as labelled rows above the footer.
 - **Shows**:
   - **Chain**: undo, redo, A and B, copy.
   - **Demo audio**: repeat and the more menu.
-  - **MIDI**, and **Rec** and **Loop** when they are not on the bar.
-  - **Tap tempo**, and the other tempo controls that are not on the bar.
+  - **MIDI**, and **Rec** and **Loop** (standalone only) when they are not on the bar.
+  - **Tap tempo** (standalone only), and the other tempo controls that are not on the bar.
   - **Theme**.
   - **Layout**: the [Layout density](#layout-density) choice, at compact density only.
 - **Rules**:

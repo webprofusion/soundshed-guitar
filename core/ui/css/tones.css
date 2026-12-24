@@ -165,8 +165,6 @@
   border: none;
   background: transparent;
   color: var(--text-tertiary);
-  font-size: 16px;
-  line-height: 1.1;
   cursor: pointer;
 }
 
@@ -645,8 +643,6 @@
   border: 1px solid var(--border-browser);
   background: var(--bg-browser-input);
   color: var(--text-secondary);
-  font-size: 14px;
-  line-height: 1;
   cursor: pointer;
   transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
 }

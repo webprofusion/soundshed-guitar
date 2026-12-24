@@ -194,23 +194,25 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                         };
                     },
                 ))
-                .child(skinned_button(
-                    "opt/tap",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("app.tapTempo")),
-                    None,
-                    28.0,
-                    11.0,
-                    !s.client.ext.metronome.editable,
-                    |s| {
-                        if let Some(bpm) = s.client.ext.metronome.record_tap() {
-                            s.proto.set_metronome_bpm(&mut s.client, bpm);
-                        }
-                    },
-                ))
+                .children(s.footer_tap_shown().then(|| {
+                    skinned_button(
+                        "opt/tap",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        None,
+                        Some(tr("app.tapTempo")),
+                        None,
+                        28.0,
+                        11.0,
+                        !s.client.ext.metronome.editable,
+                        |s| {
+                            if let Some(bpm) = s.client.ext.metronome.record_tap() {
+                                s.proto.set_metronome_bpm(&mut s.client, bpm);
+                            }
+                        },
+                    )
+                }))
                 .child(skinned_button(
                     "opt/metro",
                     theme,
@@ -268,7 +270,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                         s.client.demo_repeat = !s.client.demo_repeat;
                     },
                 ))
-                .children(s.client.ext.feature_enabled("riffLibrary").then(|| {
+                .children(s.footer_record_shown().then(|| {
                     skinned_button(
                         "opt/rec",
                         theme,

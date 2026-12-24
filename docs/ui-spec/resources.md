@@ -24,21 +24,21 @@ Every resource has one category, used to filter lists and to match resources to 
   - A resource with no category stays without one until the user sets it.
 
 ### Built-in resources
-Models and IRs that come with the app can be used and starred but not changed.
+Models and IRs that come with the app can be used and marked as favourites but not changed.
 
 - **Rules**:
   - They cannot be edited, tagged, moved to another category or deleted.
   - Trying to edit one says "Built-in models and IRs cannot be edited."
 
 ### Favourites
-A star keeps a resource in the Favourites list, and is shared by the picker and the page.
+A heart keeps a resource in the Favourites list, and is shared by the picker and the page.
 
 - **Controls**:
-  - **★ on a row**: adds the resource to favourites, or takes it off.
-  - **★ in the toolbar** (**Favourites only**): lists only starred resources; hidden while the source is Favourites.
+  - **♥ on a row**: adds the resource to favourites, or takes it off.
+  - **♥ in the toolbar** (**Favourites only**): lists only favourites; hidden while the source is Favourites.
 - **Rules**:
-  - Starring an indexed file in a folder does not add it to the library.
-  - Starring a file that has not been indexed adds it to the library first, and says "Added to your library and
+  - Favouriting an indexed file in a folder does not add it to the library.
+  - Favouriting a file that has not been indexed adds it to the library first, and says "Added to your library and
     favourites".
   - Remembered.
 
@@ -315,7 +315,7 @@ A rail titled "Where to look" chooses which resources are listed.
 |---|---|---|
 | **All** | The library and indexed folders together, without duplicates | Resource Library is on |
 | **All library** | Every library entry | Resource Library is on |
-| **Favourites** | Starred resources | Resource Library is on |
+| **Favourites** | Favourite resources | Resource Library is on |
 | Saved filters | The library with those filters; **✕** deletes it after a confirmation | They suit this kind |
 | **＋ Add file…** | Asks for one file on disk and loads it into the slot | The slot is in the chain |
 | **All folders** | Every file in the saved folders | Always |
@@ -338,7 +338,7 @@ Search, filters and stepping above the picker's list.
 |---|---|---|
 | Search | Matches name, category, tags, gear, creator, tone and file name | Empty |
 | **Category** | Lists one category; only those present, with counts | The slot's category |
-| **★** | Favourites only | Off |
+| **♥** | Favourites only | Off |
 | **Tags** | See [Tags flyout](#tags-flyout) | None |
 | **Sort** | See [Sort orders](#sort-orders) | **Name (A–Z)** |
 | **Filters** | See [Filters flyout](#filters-flyout); filters cannot be saved here | None |
@@ -560,7 +560,7 @@ Search, filters and tools above the page's list.
 |---|---|---|
 | **Search models and IRs…** | Matches name, category, tags, gear, creator, tone and file name | Empty |
 | **Kind** | Lists one kind or one category, with counts | **All kinds** |
-| **★** | Favourites only | Off |
+| **♥** | Favourites only | Off |
 | **Tags** | See [Tags flyout](#tags-flyout); shows how many are on | None |
 | **Sort** | See [Sort orders](#sort-orders) | **Name (A–Z)** |
 | **Filters** | See [Filters flyout](#filters-flyout); shows how many are on | None |
@@ -695,7 +695,7 @@ One line for one model or IR, with its state, main details and actions.
 |---|---|---|
 | **＋** | Adds the file to the library; becomes **✓ In library** | Folder file that is available |
 | **▶** | Page: starts an [audition](#auditioning). Picker: previews in the slot | The file is available |
-| **★** | See [Favourites](#favourites) | Always, unless the folder file is missing |
+| **♥** | See [Favourites](#favourites) | Always, unless the folder file is missing |
 | **ℹ** | Shows or hides the [details](#resource-details) | Always |
 | **⋯** | Opens the [row menu](#row-menu) | Always |
 | **N copies** badge | Lists only the copies | Page |
@@ -759,7 +759,7 @@ Ticking rows opens a bar with actions for all of them.
 | **Select all M** | Ticks everything listed | Not all are ticked |
 | **Tags…** | See [Bulk tags](#bulk-tags) | Any can be tagged |
 | **Set category…** | See [Bulk category](#bulk-category) | Library entries that are not built-in |
-| **★ Favourite** | Stars them all; it never takes a star off | Always |
+| **♥ Favourite** | Adds them all to favourites; it never takes one off | Always |
 | **Add to library (N)** | Adds the folder files that are not there | There are some |
 | **Identify on Tone3000 (N)** | Looks them up | There are some to look up |
 | **Create blend** | Opens the blend editor with the models | Two or more library models, and Blend Tools is on |
@@ -838,7 +838,7 @@ Puts files listed from a folder into the library, one at a time or together.
 - **Actions**:
   - **＋ on a row**, or **Add to library** in its menu or the bulk bar: adds the file.
   - **Choosing it in the picker**, or **Keep** after an audition: adds it as well.
-- **Rules**: the file's name, category, tags, star and Tone3000 match go with it.
+- **Rules**: the file's name, category, tags, favourite and Tone3000 match go with it.
 
 ### Dragging a row to the chain
 Loads a resource into an effect by dropping it there.

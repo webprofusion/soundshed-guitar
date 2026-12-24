@@ -396,20 +396,20 @@ One effect in the FX library or the add chooser.
 - **Shows**:
   - A picture or icon, the name and the category.
   - Badges where they apply: **Current**, what it requires (a model or an IR), blend, composite, **Custom**.
-  - A star.
+  - A favourite heart.
 - **Actions**:
   - Drag it onto a connector to add it there.
   - Drag it onto a tile to replace that effect.
   - Select it to add or replace, in the add chooser and while replacing. In the library opened for adding, selecting a
     card does nothing: drag it.
-  - Press the star to add it to or remove it from **Favourites**.
+  - Press the heart to add it to or remove it from **Favourites**.
 - **Small windows**: on touch, hold the card for about a quarter of a second before dragging. Moving sooner scrolls the
   list.
 
 ### Favourite effects
-Starred effects, in alphabetical order.
+Favourite effects, in alphabetical order.
 
-- **States**: when empty, "Star an effect to keep it here."
+- **States**: when empty, "Press the heart on an effect to keep it here."
 - **Rules**: remembered. A blend or custom effect that is deleted leaves the list, and returns if it is restored.
 
 ### Recent effects

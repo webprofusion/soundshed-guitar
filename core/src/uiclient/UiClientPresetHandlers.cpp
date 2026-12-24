@@ -134,7 +134,7 @@ void ApplyMetronome(MetronomeState& metronome, const nlohmann::json& json)
 }
 
 /// Favourite riffs as demo clips, as core/ui/ts/demoAudio.ts lists them: each by its
-/// preferred take (else its first), titled with a star.
+/// preferred take (else its first), titled with a heart.
 std::vector<DemoClip> FavouriteRiffClips(const nlohmann::json& library)
 {
     std::vector<DemoClip> clips;
@@ -167,7 +167,7 @@ std::vector<DemoClip> FavouriteRiffClips(const nlohmann::json& library)
         if (!takeId.empty())
         {
             clips.push_back(
-                {"riff:" + takeId, "\xE2\x98\x85 " + riff.value("title", std::string(Tr("common.riff"))), takeId});
+                {"riff:" + takeId, "\xE2\x99\xA5 " + riff.value("title", std::string(Tr("common.riff"))), takeId});
         }
     }
 

@@ -293,7 +293,7 @@ fn demo_clip_choices(s: &AppState) -> Vec<(String, String)> {
         .iter()
         .filter(|r| r.favorite && !r.take_id.is_empty())
     {
-        out.push((format!("riff:{}", r.take_id), format!("★ {}", r.title)));
+        out.push((format!("riff:{}", r.take_id), format!("♥ {}", r.title)));
     }
 
     out
@@ -307,7 +307,7 @@ fn selected_demo_label(s: &AppState) -> String {
             .riffs
             .iter()
             .find(|r| r.take_id == tid)
-            .map(|r| format!("★ {}", r.title))
+            .map(|r| format!("♥ {}", r.title))
             .unwrap_or_else(|| tr("common.riff").to_string())
     } else {
         s.client

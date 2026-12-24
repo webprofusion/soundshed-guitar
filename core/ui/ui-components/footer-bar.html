@@ -67,7 +67,7 @@
             <ssg-icon name="ui-midi" class="footer-tool-icon footer-midi-icon"></ssg-icon>
             <span class="footer-tool-label">{{app.midi}}</span>
           </button>
-          <button class="footer-btn footer-icon-btn metronome-only" id="footer-riff-record-btn" type="button" aria-label="{{app.recordRiff}}" title="{{app.recordRiff}}">
+          <button class="footer-btn footer-icon-btn standalone-only" id="footer-riff-record-btn" type="button" aria-label="{{app.recordRiff}}" title="{{app.recordRiff}}">
             <ssg-icon name="ui-dot" class="footer-tool-icon footer-record-icon"></ssg-icon>
             <span class="footer-tool-label">{{common.rec}}</span>
           </button>
@@ -87,7 +87,7 @@
             </label>
             <input type="range" id="footer-bpm-slider" min="30" max="300" step="1" />
           </div>
-          <button class="footer-btn" id="footer-tap-btn" type="button"><span class="footer-tap-short">{{common.tap}}</span><span class="footer-tool-label">{{app.tapTempo}}</span></button>
+          <button class="footer-btn standalone-only" id="footer-tap-btn" type="button"><span class="footer-tap-short">{{common.tap}}</span><span class="footer-tool-label">{{app.tapTempo}}</span></button>
           <button
             class="footer-btn footer-icon-btn footer-metronome-btn metronome-only"
             id="footer-metronome-btn"

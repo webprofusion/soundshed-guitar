@@ -43,7 +43,7 @@ function getDemoAudioSources(): DemoAudioSource[] {
         : riff.takes[0].id;
       return {
         id: `riff:${preferredTakeId}`,
-        title: `★ ${riff.title}`,
+        title: `♥ ${riff.title}`,
         kind: "riff",
         takeId: preferredTakeId,
       };
@@ -247,7 +247,7 @@ function toggleActionsMenu(button: HTMLButtonElement, menu: HTMLElement): void {
 }
 
 function buildDemoRenderSuggestedName(sample: DemoAudioSource): string {
-  const sourceName = sample.title.replace(/^★\s*/, "").trim();
+  const sourceName = sample.title.replace(/^♥\s*/, "").trim();
   const presetName = getActivePresetForRender()?.name?.trim() || "current-preset";
   return `${sanitizeFilename(presetName, "current-preset")}-${sanitizeFilename(sourceName || "demo-audio", "demo-audio")}.wav`;
 }
@@ -562,11 +562,11 @@ export async function renderSelectedDemoAudio(): Promise<void> {
   if (sample.kind === "riff") {
     renderDemoAudio({
       takeId: sample.takeId,
-      title: sample.title.replace(/^★\s*/, ""),
+      title: sample.title.replace(/^♥\s*/, ""),
       suggestedName,
       ...renderRatePayload,
     });
-    showNotification(tr("audio.chooseExportLocation"), sample.title.replace(/^★\s*/, ""));
+    showNotification(tr("audio.chooseExportLocation"), sample.title.replace(/^♥\s*/, ""));
     appendLog(`render demo audio requested → ${sample.takeId} @ ${renderRateLabel}`);
     return;
   }

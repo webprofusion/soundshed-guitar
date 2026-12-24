@@ -923,6 +923,45 @@ mod key_tests {
     }
 
     #[test]
+    fn a_plugin_footer_has_no_rec_or_tap() {
+        use rune::{Env, Runtime};
+
+        let shown = |standalone: bool, riffs: bool, size: [f32; 2], sheet: bool, keys: &[&str]| -> Vec<bool> {
+            let mut s = AppState::for_ui_tests();
+            s.viewport = size;
+            s.client.ext.environment.standalone = standalone;
+            s.client
+                .ext
+                .app_settings
+                .insert("features.riffLibrary.enabled".to_string(), serde_json::json!(riffs));
+            s.options_sheet_open = sheet;
+            let mut rt = Runtime::new(s, ui::shell::view, (size[0], size[1]), Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(1.0 / 60.0);
+            keys.iter().map(|key| rt.find(key).is_some()).collect()
+        };
+
+        // Rec and TAP, then what stays beside them.
+        let wide = ["ft/rec", "ft/tap", "ft/metro-modal", "ft/tuner"];
+        assert_eq!(
+            shown(true, true, [1600.0, 900.0], false, &wide),
+            [true, true, true, true]
+        );
+        assert_eq!(
+            shown(true, false, [1600.0, 900.0], false, &wide),
+            [false, true, true, true]
+        );
+        assert_eq!(
+            shown(false, true, [1600.0, 900.0], false, &wide),
+            [false, false, true, true]
+        );
+
+        let sheet = ["opt/rec", "opt/tap", "opt/metro"];
+        assert_eq!(shown(true, true, [1024.0, 700.0], true, &sheet), [true, true, true]);
+        assert_eq!(shown(false, true, [1024.0, 700.0], true, &sheet), [false, false, true]);
+    }
+
+    #[test]
     fn practice_tool_keyboard_shortcuts_control_speed_seek_and_loop() {
         let mut s = AppState::for_ui_tests();
         s.page = model::Page::Jam;

@@ -330,7 +330,7 @@ class BrowserRow final : public el::element, public Focusable, public TapTarget
     bool indent = false;      // a model under its tone (the Tone3000 tab's)
     bool groupMember = false; // a model under its pack's row: indented, a bar down its left edge
     bool dimmed = false;      // listed but not for this slot (a folder's file of the other type)
-    int star = -1;            // -1: none; 0 or 1: the favourite star, off or on
+    int star = -1;            // -1: none; 0 or 1: the favourite heart, off or on
     std::function<void()> onClick, onDouble, onButton, onStar, onMenu;
 
     /// Icon buttons shown at the right while the row is hovered or chosen (.resource-browser-item-actions:
@@ -495,7 +495,7 @@ class BrowserRow final : public el::element, public Focusable, public TapTarget
         {
             const float cy = face.top + face.height() * 0.5f;
             mStar = el::rect{right - 16.0f, cy - 8.0f, right, cy + 8.0f};
-            mIcons.Draw(cnv, "ui-star", mStar,
+            mIcons.Draw(cnv, star > 0 ? "ui-heart-filled" : "ui-heart", mStar,
                         star > 0 ? mTheme.Accent() : mTheme.TextMuted().opacity(mHover ? 0.8f : 0.4f));
             right = mStar.left - 10.0f;
         }

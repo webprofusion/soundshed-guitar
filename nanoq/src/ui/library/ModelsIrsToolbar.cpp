@@ -1,5 +1,5 @@
 // Tones > Models & IRs (ModelsIrsPage.h): the toolbar and its menus, the count, the chips row and
-// a folder source's path. One grammar for every source: search, Kind, the star, Tags, Sort,
+// a folder source's path. One grammar for every source: search, Kind, the heart, Tags, Sort,
 // Filters and the tools menu.
 
 #include "config/AppConfig.generated.h"
@@ -106,15 +106,16 @@ Ptr ModelsIrsPage::BuildToolbar()
     // Implied on Favourites, where it is not shown.
     if (mSource != Source::Favourites)
     {
-        auto star = std::make_shared<IconButton>(theme, s.mIcons, "ui-star", IconButton::Look::Boxed);
-        star->Size(30, 26).Lit(mFilter.favoritesOnly);
-        star->Tooltip(mFilter.favoritesOnly ? Tr("library.showingFavouritesOnly") : Tr("common.favouritesOnly"));
-        star->AccessName(Tr("common.favouritesOnly"));
-        star->onClick = [this] {
+        auto heart = std::make_shared<IconButton>(
+            theme, s.mIcons, mFilter.favoritesOnly ? "ui-heart-filled" : "ui-heart", IconButton::Look::Boxed);
+        heart->Size(30, 26).Lit(mFilter.favoritesOnly);
+        heart->Tooltip(mFilter.favoritesOnly ? Tr("library.showingFavouritesOnly") : Tr("common.favouritesOnly"));
+        heart->AccessName(Tr("common.favouritesOnly"));
+        heart->onClick = [this] {
             mFilter.favoritesOnly = !mFilter.favoritesOnly;
             ViewChanged();
         };
-        add(star);
+        add(heart);
     }
 
     add(s.ToolSelect(

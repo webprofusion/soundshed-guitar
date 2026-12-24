@@ -33,7 +33,7 @@ describe("saved library filters", () => {
     expect(describeLibraryFilter(filter({}))).toBe("Everything");
     expect(
       describeLibraryFilter(filter({ favoritesOnly: true, type: "nam", architecture: "A2", creator: "sam", usage: "unused", tags: ["gold"], query: "plexi" })),
-    ).toBe('★ Models A2 by sam Unused #gold "plexi"');
+    ).toBe('♥ Models A2 by sam Unused #gold "plexi"');
   });
 
   it("reads the setting, dropping what is not a named filter", () => {

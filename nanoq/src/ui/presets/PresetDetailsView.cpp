@@ -1564,7 +1564,7 @@ void Shell::ShowPresetDetailModal()
     }
     else
     {
-        auto favBtn = std::make_shared<IconButton>(mTheme, mIcons, localFav ? "ui-star-filled" : "ui-star",
+        auto favBtn = std::make_shared<IconButton>(mTheme, mIcons, localFav ? "ui-heart-filled" : "ui-heart",
                                                    IconButton::Look::Chip);
         favBtn->Size(100.0f, kFooterBtnH)
             .IconSize(13.0f)

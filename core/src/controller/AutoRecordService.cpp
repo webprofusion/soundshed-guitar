@@ -96,6 +96,13 @@ void AutoRecordService::ApplySettingsFromAppSettings()
 
 void AutoRecordService::HandleSet(const nlohmann::json& payload)
 {
+    // The standalone app's setting: a plugin neither records nor changes what that app keeps.
+    if (!mHost.IsStandalone())
+    {
+        SendState(true);
+        return;
+    }
+
     Settings wanted;
     {
         const std::lock_guard<std::mutex> lock(mMutex);

@@ -454,7 +454,7 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
     }
     else
     {
-        // Plain A to Z: a favourite is found with the star filter, not by floating it.
+        // Plain A to Z: a favourite is found with the heart filter, not by floating it.
         std::stable_sort(kept.begin(), kept.end(), byName);
     }
 

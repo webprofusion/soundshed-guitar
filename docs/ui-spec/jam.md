@@ -46,7 +46,7 @@ Each section follows its own feature switch, and all switches are on by default.
     practice tool.
 
 ## Backing tracks
-Finds YouTube videos to play along with and keeps the ones the user stars.
+Finds YouTube videos to play along with and keeps the ones the user marks as favourites.
 
 - **Available**: when the feature switch **Jam Panel** is on.
 
@@ -87,15 +87,15 @@ One video, shown the same way in Search and in Favourites.
 - **Shows**: the thumbnail with a play mark over it, the title, and the channel ("Unknown channel" when not known).
 - **Actions**:
   - **Play {title}** (the thumbnail): opens the video in the player. Pressing the rest of the card does nothing.
-  - **Add to favourites** / **Remove from favourites** (the star): takes effect at once, with no confirmation.
+  - **Add to favourites** / **Remove from favourites** (the heart): takes effect at once, with no confirmation.
 
 ### Backing track favourites
-The videos the user has starred.
+The videos the user has marked as favourites.
 
 - **Opens from**: **Favourites** in the section rail.
 - **Shows**: a grid of result cards, the newest favourite first.
 - **States**:
-  - **Empty**: "No favourites yet. Star a backing track to pin it here."
+  - **Empty**: "No favourites yet. Press the heart on a backing track to keep it here."
 - **Rules**: favourites are remembered.
 
 ## Backing track player
@@ -111,10 +111,10 @@ A floating YouTube player that stays open over every view until it is closed.
   - The open video is not reopened in the next session.
 
 ### Player header buttons
-The buttons that star, minimise and close the player.
+The buttons that favourite, minimise and close the player.
 
 - **Actions**:
-  - **Star**: adds the video to favourites or removes it, and updates its card.
+  - **Heart**: adds the video to favourites or removes it, and updates its card.
   - **Minimize player**: collapses the player to its header. The video keeps playing.
   - **Restore player**: takes the place of minimise while minimised, and shows the video again.
   - **Close player**: stops the video and removes the player.

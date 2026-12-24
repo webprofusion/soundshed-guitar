@@ -394,11 +394,7 @@
   height: 16px;
 }
 
-.fx-category-mark[data-category="favorites"] .fx-category-glyph svg {
-  fill: currentColor;
-}
-
-/* The star on each effect: shown on hover or focus, and always once starred. */
+/* The heart on each effect: shown on hover or focus, and always once it is a favourite. */
 .fx-item {
   position: relative;
 }
@@ -419,10 +415,6 @@
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
-}
-
-.fx-item-fav svg {
-  fill: none;
 }
 
 .fx-item:hover .fx-item-fav,
@@ -447,11 +439,7 @@
   color: var(--color-accent);
 }
 
-.fx-item.is-favorite .fx-item-fav svg {
-  fill: currentColor;
-}
-
-/* No hover on a touch screen, so the star is always there to tap. */
+/* No hover on a touch screen, so the heart is always there to tap. */
 @media (hover: none) {
   .fx-item-fav {
     opacity: 1;

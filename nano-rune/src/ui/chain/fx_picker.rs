@@ -181,7 +181,7 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
     cats.push(make_tab(
         "favorites".to_string(),
         tr("common.favourites").to_string(),
-        "ui-star-filled",
+        "ui-heart-filled",
         fav_count,
         theme.accent(),
     ));
@@ -247,7 +247,7 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
             })
             .child(icon_el(
                 &s.assets,
-                if is_fav { "ui-star-filled" } else { "ui-star" },
+                if is_fav { "ui-heart-filled" } else { "ui-heart" },
                 12.0,
                 if is_fav {
                     theme.accent()

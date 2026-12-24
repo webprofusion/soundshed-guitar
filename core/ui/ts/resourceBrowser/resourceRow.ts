@@ -5,7 +5,7 @@
  * A row is first described (`ResourceRow`, from a library entry or a folder file) and then drawn
  * (`renderResourceRow`). The dialog draws the same rows in pick mode: no tick box, and ▶ previews
  * in the slot instead of auditioning in the chain. The same four actions close every row
- * (▶ listen, ★ favourite, ℹ details, ⋯ menu), and `resourceRowMenu` is both the ⋯ menu and the
+ * (▶ listen, ♥ favourite, ℹ details, ⋯ menu), and `resourceRowMenu` is both the ⋯ menu and the
  * right-click menu. The native UI builds its rows the same way (ResourceRowModel).
  */
 
@@ -20,6 +20,7 @@ import {
 import { libraryThumbnailAttr, libraryThumbnailSlot } from "./libraryThumbnails.js";
 import { isPlaceholderGear } from "./tagSuggestions.js";
 import type { FolderListingFile, ResourceType } from "./types.js";
+import { favouriteIcon } from "../uiIcon.js";
 import { tr, trHtml } from "../i18n.js";
 
 export type ResourceRowStatus = "ok" | "notFound" | "moved" | "offline";
@@ -503,7 +504,7 @@ function renderActions(row: ResourceRow, options: ResourceRowRenderOptions): str
       title: row.favourite ? tr("common.removeFromFavourites") : inLibrary ? tr("common.addToFavourites") : tr("library.addToYourLibraryAnd"),
       "aria-label": tr("library.favourite", { name: row.name }),
       "aria-pressed": String(row.favourite),
-    }, row.favourite ? "★" : "☆")
+    }, favouriteIcon(row.favourite))
     : SPACER;
 
   const details = htmlTag("button", {

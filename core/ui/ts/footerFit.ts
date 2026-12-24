@@ -225,7 +225,7 @@ export function initializeFooterFit(isActive: () => boolean): void {
     }
   }
   attributes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-density", "data-compact-layout"] });
-  // Record and the tempo show only in the standalone app, which a body class says.
+  // Record, TAP and the tempo show only in the standalone app, which a body class says.
   attributes.observe(document.body, { attributes: true, attributeFilter: ["class"] });
   // The sheet closing lets a deferred fit run.
   attributes.observe(footer, { attributes: true, attributeFilter: ["class"] });

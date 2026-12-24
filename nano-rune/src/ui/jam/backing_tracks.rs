@@ -40,7 +40,7 @@ pub(crate) fn toggle_backing_favorite(s: &mut AppState, video: &BackingTrackVide
     }));
 }
 
-/// The star of a card and of the player, yellow once pinned.
+/// The heart of a card and of the player, filled once a favourite.
 pub(super) fn star_button(s: &AppState, theme: &Theme, key: &str, video: &BackingTrackVideo, size: f32) -> El {
     let on = s
         .client
@@ -48,11 +48,6 @@ pub(super) fn star_button(s: &AppState, theme: &Theme, key: &str, video: &Backin
         .backing_favorites
         .iter()
         .any(|x| x.video_id == video.video_id);
-    let yellow = if theme.is_light() {
-        theme.warning()
-    } else {
-        argb(0xFFFFD55C)
-    };
     let tip = tr(if on {
         "common.removeFromFavourites"
     } else {
@@ -67,14 +62,14 @@ pub(super) fn star_button(s: &AppState, theme: &Theme, key: &str, video: &Backin
         .center()
         .radius(theme.corner(8.0))
         .fill(if on {
-            set_alpha(yellow, 0.2)
+            set_alpha(theme.preset_favorite(), 0.2)
         } else {
             set_alpha(theme.text(), 0.05)
         })
         .border(
             1.0,
             if on {
-                set_alpha(yellow, 0.5)
+                set_alpha(theme.preset_favorite(), 0.5)
             } else {
                 set_alpha(theme.text(), 0.12)
             },
@@ -85,9 +80,13 @@ pub(super) fn star_button(s: &AppState, theme: &Theme, key: &str, video: &Backin
         .on_press(move |s: &mut AppState| toggle_backing_favorite(s, &video))
         .child(icon_el(
             &s.assets,
-            if on { "ui-star-filled" } else { "ui-star" },
+            if on { "ui-heart-filled" } else { "ui-heart" },
             14.0,
-            if on { yellow } else { theme.text_secondary() },
+            if on {
+                theme.preset_favorite()
+            } else {
+                theme.text_secondary()
+            },
         ))
 }
 

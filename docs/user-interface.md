@@ -328,7 +328,7 @@ keeps the existing Library/Folder behavior.
 | `trimCapturedRiff` | `{startRatio, endRatio}` | Crop the pending take to the markers; answered by `riffCaptureStopped` with `source: "trim"` |
 | `saveRiffTake` | `{riffId?, title, categories, tags, notes, favorite, tempoBpm?, timeSigNum?, timeSigDen?, bars?, presetId?, trimStartRatio?, trimEndRatio?, ...}` | Save the pending take as a new riff (keeping the full WAV and optional non-destructive trim bounds), or with `riffId` as another take of that riff; answered by `riffSaved`. An Auto Record take is written cropped to the trim bounds and 2 s either side |
 | `discardRiffTake` | `{takeId}` | The user threw away the take waiting to be saved. The engine drops Auto Record's, and clears the buffer up to where it ended; answered by `riffCaptureCanceled` and `autoRecordState`. Any other take waits until the next one replaces it |
-| `setAutoRecord` | `{enabled?, seconds?}` | Switch Auto Record, or change how much it keeps (30, 60, 120, 300 or 600; the nearest is taken). Stored as `riffLibrary.autoRecord.*`. Changing either empties it. Answered by `autoRecordState` |
+| `setAutoRecord` | `{enabled?, seconds?}` | Switch Auto Record, or change how much it keeps (30, 60, 120, 300 or 600; the nearest is taken). Stored as `riffLibrary.autoRecord.*`. Changing either empties it. In a plugin it changes and stores nothing. Answered by `autoRecordState` |
 | `getAutoRecordState` | `{}` | Answered by `autoRecordState` |
 | `keepAutoRecord` | `{}` | Offer what Auto Record holds as the pending take, answered by `riffCaptureStopped` with `source: "autoRecord"`. It goes on recording, and forgets the take once it is saved or discarded. An error when nothing has been played or a take is being recorded |
 | `updateRiff` | `{riffId, takeId?, title?, categories?, tags?, notes?, favorite?, used?, usedSongTitle?, tempoBpm?, timeSigNum?, timeSigDen?, metronomeClickEnabled?, patternType?, patternId?, beatPattern?, trimStartRatio?, trimEndRatio?}` | Update an existing riff's metadata, timing, and/or non-destructive start/end trim bounds in place without duplicating WAV files or takes; answered by `riffUpdated` |
@@ -563,7 +563,7 @@ commands (`createSetlist`, `updateSetlist`, `deleteSetlist`, `addSetlistSlot`, `
 `selectSetlist`, `setResourceFavorite` and `setOutputMuted`. Deleting a preset takes it out of
 its folder too. The engine also records the recently played presets and tracks unsaved changes
 itself. The web UI may still draw
-the result before the answer arrives (a scene tab, a favourite star), but the engine's answer is
+the result before the answer arrives (a scene tab, a favourite heart), but the engine's answer is
 what stands. The older whole-document forms (`setPresetFavorites`, `setPresetRatings`,
 `setPresetFolders`, `setSetlists`, a `loadPreset` body) still work, and the web UI uses them for real bulk edits and for
 presets the engine does not store. Installing and removing Tone Sharing tones are engine commands too
@@ -1120,8 +1120,8 @@ a dialog over them closes just the dialog.
   gone, and closes on Escape or a click outside. Both are one `FxBrowser`
   (`fxLibrary/fxBrowser.ts`) over one catalogue (`fxLibrary/catalog.ts`), so they list the
   same effects, blends, custom effects and composites.
-- **Favourites and Recent.** Every effect has a star; the rail's first two tabs list the
-  starred effects (in the order they were starred) and the last 12 put in the chain by a
+- **Favourites and Recent.** Every effect has a heart; the rail's first two tabs list the
+  favourite effects (in the order they were added) and the last 12 put in the chain by a
   drop, a pick or a replacement (most recent first). Both are keys in the UI settings
   (`uiSettings.fxFavorites`, `uiSettings.fxRecents`; `fxLibrary/favorites.ts`), so they are
   shared between instances like the other UI settings. A key whose blend or custom effect has

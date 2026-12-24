@@ -322,8 +322,8 @@ pub(super) fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &
                     theme,
                     &s.assets,
                     if is_fav { ButtonLook::Active } else { ButtonLook::Tool },
+                    Some(if is_fav { "ui-heart-filled" } else { "ui-heart" }),
                     None,
-                    Some(if is_fav { "★" } else { "☆" }),
                     Some(22.0),
                     20.0,
                     10.0,
@@ -508,8 +508,8 @@ pub(super) fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &
                     } else {
                         ButtonLook::Edged
                     },
-                    None,
-                    Some(&format!("★ {}", tr("common.favourites"))),
+                    Some(if favs_only { "ui-heart-filled" } else { "ui-heart" }),
+                    Some(tr("common.favourites")),
                     None,
                     28.0,
                     10.0,

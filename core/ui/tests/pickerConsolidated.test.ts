@@ -309,7 +309,7 @@ describe("Consolidated Effect Resource Picker & aggregated facets", () => {
     modal.close();
   });
 
-  it("lists both Library and Folder favourites under top-level All + ★ and stars indexed files without importing", () => {
+  it("lists both Library and Folder favourites under top-level All + ♥ and favourites indexed files without importing", () => {
     uiState.appSettings = {
       ...uiState.appSettings,
       [RESOURCE_FAVORITES_SETTING]: ["cab-1", "idx:ir-content-v1:fav-folder"],
@@ -365,7 +365,7 @@ describe("Consolidated Effect Resource Picker & aggregated facets", () => {
     const names = [...list.querySelectorAll<HTMLElement>(".resource-row-name")].map((el) => el.textContent);
     expect(names).toEqual(["Alnico Blue 2x12", "Greenback 4x12"]);
 
-    // Turn off favourites filter and star another indexed file: must star idx:<hash> without importing.
+    // Turn off favourites filter and favourite another indexed file: must favourite idx:<hash> without importing.
     document.getElementById("resource-browser-fav")!.click();
     const unfavQuery = postMessageMock.mock.calls.filter(
       (call) => (call[0] as { type?: string })?.type === "queryLocalIndex",

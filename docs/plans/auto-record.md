@@ -14,7 +14,9 @@ the last stretch of dry guitar in memory, so it can be kept after it was played.
   Recording**.
 - On by default on desktop, off on Android and iOS, where the memory and the battery matter more.
 - Nothing reaches the disk until a take is kept and saved.
-- Standalone only: in a DAW the host does this job.
+- Standalone only: in a DAW the host does this job. There the footer has no **Rec**, the engine holds
+  no buffer whatever the saved setting says, `setAutoRecord` changes nothing, and the footswitch is
+  ignored.
 
 ## Behaviour
 

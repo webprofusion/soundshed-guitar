@@ -49,7 +49,7 @@ pub struct SavedFilter {
 }
 
 impl LibraryFilter {
-    /// What it keeps, in a few words, as the other UIs put it: `★ Models A2 by sam Unused #gold "plexi"`.
+    /// What it keeps, in a few words, as the other UIs put it: `♥ Models A2 by sam Unused #gold "plexi"`.
     pub fn describe(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
         let mut select = |value: &str, labels: &[(&str, &str)]| {
@@ -63,7 +63,7 @@ impl LibraryFilter {
                 );
             }
         };
-        select(if self.favorites_only { "★" } else { "all" }, &[]);
+        select(if self.favorites_only { "♥" } else { "all" }, &[]);
         select(&self.kind, &[("nam", tr("common.models")), ("ir", tr("common.irs"))]);
         select(&self.category, &[]);
         select(&self.architecture, &[]);

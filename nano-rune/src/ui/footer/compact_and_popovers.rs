@@ -8,7 +8,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
     let bpm_label = tr_args("common.bpm", &[("tempo", &fmt_bpm(s.client.ext.metronome.bpm))]);
     let fit = CompactFit::new(
         s.compact_strip_width(),
-        s.client.ext.feature_enabled("riffLibrary"),
+        s.footer_record_shown(),
         label_width(&bpm_label) + 20.0,
         label_width(tr("app.options")) + 20.0,
     );

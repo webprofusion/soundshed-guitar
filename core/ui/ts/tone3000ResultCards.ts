@@ -12,6 +12,7 @@ import { getTone3000ImportStatus } from "./tone3000LibraryStatus.js";
 import { isTone3000SignedIn } from "./tone3000.js";
 import { getTone3000ImageUrl } from "./tone3000Shared.js";
 import { escapeHtml } from "./utils.js";
+import { favouriteIcon } from "./uiIcon.js";
 import { tr, trHtml } from "./i18n.js";
 
 /** A browse category: its gear filter for the API and the platform its results must have. */
@@ -79,7 +80,7 @@ export function renderTone3000ResultCard(tone: Tone3000Tone, matched: Tone3000Si
       + ` data-tone-id="${escapeHtml(toneId)}" type="button"`
       + ` title="${escapeHtml(favTitle)}" aria-label="${escapeHtml(favTitle)}"`
       + ` aria-pressed="${favorited ? "true" : "false"}"${favPending ? " disabled" : ""}>`
-      + `${favorited ? "♥" : "♡"}</button>`
+      + `${favouriteIcon(favorited)}</button>`
     : "";
 
   return `

@@ -560,7 +560,7 @@ std::shared_ptr<ResourceRow> Shell::MakeResourceRow(const RowSpec& spec)
             add(true);
         }
     };
-    ResourceRow::Action favourite{"ui-star", Tr("common.favourite"), [star](el::rect) { star(); }};
+    ResourceRow::Action favourite{"ui-heart", Tr("common.favourite"), [star](el::rect) { star(); }};
     favourite.lit = [this, target] {
         if (!target->id.empty())
         {

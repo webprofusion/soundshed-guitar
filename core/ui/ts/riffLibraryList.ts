@@ -5,15 +5,11 @@ import { openTagsPopover } from "./tonesPanel/models/popovers.js";
 import { renderChips } from "./tonesPanel/models/view.js";
 import type { RiffEntry } from "./types.js";
 import { escapeHtml } from "./utils.js";
-import { uiIcon } from "./uiIcon.js";
+import { favouriteIcon, uiIcon } from "./uiIcon.js";
 import { tr, trHtml } from "./i18n.js";
 
 export type RiffFilterMode = "all" | "favorites" | "unused";
 
-const ICON_STAR_OUTLINE =
-  uiIcon("ui-star", { size: 14 });
-const ICON_STAR_FILLED =
-  uiIcon("ui-star-filled", { size: 14, strokeWidth: 2 });
 const ICON_CHECK_CIRCLE =
   uiIcon("ui-check-circle", { size: 14 });
 const ICON_LOOP =
@@ -187,7 +183,7 @@ export function renderRiffCard(
   const favBtn =
     `<button type="button" class="riff-action-btn riff-favorite-btn${riff.favorite ? " riff-fav-active" : ""}"` +
     ` data-riff-id="${safeRiffId}" data-favorite="${riff.favorite ? "true" : "false"}"` +
-    ` title="${favLabel}" aria-label="${favLabel}">${riff.favorite ? ICON_STAR_FILLED : ICON_STAR_OUTLINE}</button>`;
+    ` title="${favLabel}" aria-label="${favLabel}">${favouriteIcon(riff.favorite === true)}</button>`;
   const usedBtn =
     `<button type="button" class="riff-action-btn riff-used-btn${riff.used ? " riff-used-active" : ""}"` +
     ` data-riff-id="${safeRiffId}" data-used="${riff.used ? "true" : "false"}"` +

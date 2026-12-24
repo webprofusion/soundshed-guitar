@@ -155,7 +155,7 @@
 }
 
 .plugin-host-favorite-btn.is-favorite {
-  color: #f3c767;
+  color: var(--color-preset-favorite);
 }
 
 .plugin-host-favorite-btn:hover {
@@ -167,12 +167,6 @@
 .plugin-host-remove-btn:focus-visible {
   outline: 2px solid rgba(90, 138, 219, 0.8);
   outline-offset: 1px;
-}
-
-.plugin-host-favorite-btn .plugin-host-favorite-icon {
-  width: 12px;
-  height: 12px;
-  display: block;
 }
 
 .plugin-host-remove-btn {

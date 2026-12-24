@@ -190,10 +190,9 @@
 }
 
 .theme-light .jam-favorite-toggle.is-active {
-  color: #b56b00;
-  border-color: rgba(181, 107, 0, 0.34);
-  background: linear-gradient(180deg, rgba(255, 219, 128, 0.62), rgba(255, 195, 90, 0.48));
-  box-shadow: 0 6px 12px rgba(181, 107, 0, 0.14);
+  color: var(--color-preset-favorite);
+  border-color: color-mix(in srgb, var(--color-preset-favorite) 50%, transparent);
+  background: color-mix(in srgb, var(--color-preset-favorite) 18%, transparent);
 }
 
 .theme-light .jam-floating-player {
@@ -536,7 +535,7 @@
 }
 
 .theme-light .default-effect-shell .plugin-host-favorite-btn.is-favorite {
-  color: #b88412;
+  color: var(--color-preset-favorite);
 }
 
 .theme-light .default-effect-shell .plugin-host-remove-btn:hover {

@@ -750,13 +750,18 @@ Ptr Shell::BuildTempoControls(bool withTap)
 
     if (withTap)
     {
-        auto tap = std::make_shared<IconButton>(mTheme, mIcons, "");
-        tap->Size(40, 26).Label(Tr("common.tap"), 10.0f).Ink(mTheme.TextSecondary());
-        tap->onClick = [this] { TapTempo(); };
+        // In a DAW the project sets the tempo, so there is none to tap.
+        if (mState.environment.standalone)
+        {
+            auto tap = std::make_shared<IconButton>(mTheme, mIcons, "");
+            tap->Size(40, 26).Label(Tr("common.tap"), 10.0f).Ink(mTheme.TextSecondary());
+            tap->onClick = [this] { TapTempo(); };
+            parts.push_back(HGap(2));
+            parts.push_back(tap);
+        }
+
         auto metronome = ToolButton(mTheme, mIcons, "ui-metronome", [this] { OpenMetronome(); }, 26.0f, 15.0f);
         metronome->Ink(mTheme.TextSecondary());
-        parts.push_back(HGap(2));
-        parts.push_back(tap);
         parts.push_back(HGap(2));
         parts.push_back(metronome);
     }

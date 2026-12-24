@@ -38,7 +38,7 @@ export function rowPayload(row: ResourceRow): ResourceItemDragPayload | null {
 
 // ── Add to library ─────────────────────────────────────────────────────────────
 
-/** Files being added whose library entry is to be starred once the engine has made it. */
+/** Files being added whose library entry is to be a favourite once the engine has made it. */
 const pendingFavourites = new Set<string>();
 const pathKey = (path: string): string => path.replace(/\\/g, "/").toLowerCase();
 let importListenerBound = false;
@@ -94,7 +94,7 @@ export function addRowsToLibrary(rows: ResourceRow[], options: { favourite?: boo
 
 // ── Favourites ─────────────────────────────────────────────────────────────────
 
-/** The star: stars a library entry or an indexed folder file directly; only an unindexed file is added first. */
+/** The heart: favourites a library entry or an indexed folder file directly; only an unindexed file is added first. */
 export function toggleRowFavourite(row: ResourceRow): void {
   const favs = favouriteIds();
   const id = rowLibraryId(row);
@@ -119,7 +119,7 @@ export function toggleRowFavourite(row: ResourceRow): void {
   }
 }
 
-/** The bulk bar's star: favourites library entries and indexed folder files directly; only unindexed files are added. */
+/** The bulk bar's heart: favourites library entries and indexed folder files directly; only unindexed files are added. */
 export function favouriteRows(rows: ResourceRow[]): void {
   const ids: string[] = [];
   const unindexed: ResourceRow[] = [];

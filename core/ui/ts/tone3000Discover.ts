@@ -37,6 +37,7 @@ import type { Tone3000DiscoverData } from "./tone3000DiscoverModel.js";
 import { isTone3000ResultsFresh } from "./tone3000BrowserCache.js";
 import { avatarMarkup, creatorButtonMarkup, verifiedMarkup } from "./tone3000Markup.js";
 import type { Tone3000ImportState } from "./tone3000LibraryStatus.js";
+import { favouriteIcon } from "./uiIcon.js";
 import { tr, trHtml } from "./i18n.js";
 
 export interface Tone3000DiscoverHooks {
@@ -99,7 +100,7 @@ function heroSlideMarkup(tone: Tone3000Tone, index: number): string {
       + ` data-t3k-action="favorite" data-tone-id="${toneId}"`
       + ` title="${escapeHtml(favTitle)}" aria-label="${escapeHtml(favTitle)}"`
       + ` aria-pressed="${favorited ? "true" : "false"}"${favPending ? " disabled" : ""}>`
-      + `<span class="t3k-fav-heart" aria-hidden="true">${favorited ? "♥" : "♡"}</span>`
+      + `<span class="t3k-fav-heart">${favouriteIcon(favorited)}</span>`
       + ` ${favorited ? trHtml("common.favourited") : trHtml("common.favourite")}</button>`
     : "";
   return `

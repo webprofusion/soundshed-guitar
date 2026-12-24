@@ -43,6 +43,7 @@ import {
 import { avatarMarkup, creatorButtonMarkup } from "./tone3000Markup.js";
 import { getTone3000HotListRank } from "./tone3000Discover.js";
 import { getImportedTone3000ModelIds, getTone3000ImportStatus } from "./tone3000LibraryStatus.js";
+import { favouriteIcon } from "./uiIcon.js";
 import { tr, trHtml } from "./i18n.js";
 
 export interface Tone3000TonePageHooks {
@@ -139,7 +140,7 @@ function actionsMarkup(entry: PageEntry): string {
       + ` data-t3k-action="favorite"`
       + ` title="${escapeHtml(favTitle)}" aria-label="${escapeHtml(favTitle)}"`
       + ` aria-pressed="${favorited ? "true" : "false"}"${favPending ? " disabled" : ""}>`
-      + `<span class="t3k-fav-heart" aria-hidden="true">${favorited ? "♥" : "♡"}</span>`
+      + `<span class="t3k-fav-heart">${favouriteIcon(favorited)}</span>`
       + ` ${favorited ? trHtml("common.favourited") : trHtml("common.favourite")}</button>`
     : "";
   return `

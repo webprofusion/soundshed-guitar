@@ -1003,7 +1003,7 @@ An effect that runs another maker's plugin, or an instrument, inside the chain.
 
 - **Shows**:
   - The name of the loaded plugin, or **No plugin selected**.
-  - The user's plugin list, sorted by name: name, format, file path, a favourite star and a remove button.
+  - The user's plugin list, sorted by name: name, format, file path, a favourite heart and a remove button.
   - Standard controls for the host effect itself.
 - **Controls**:
 
@@ -1012,7 +1012,7 @@ An effect that runs another maker's plugin, or an instrument, inside the chain.
 | **+** | Browses for a plugin file, adds it to the list, loads it and opens its window | |
 | **Open Plugin** | Opens the plugin's own window | Disabled with nothing loaded |
 | **All Plugins** / **Favourites** | Filters the list; the second has its count | **All Plugins** |
-| Star | Adds to or removes from favourites | Remembered |
+| Heart | Adds to or removes from favourites | Remembered |
 | × | Removes the plugin from the list | Asks first |
 
 - **Actions**:
@@ -1032,7 +1032,7 @@ What the panel says while a plugin loads or when it cannot.
 - **States**:
   - Loading: **Loading plugin…**; the list waits.
   - Empty list: **No plugins added yet. Use the folder button to browse for a plugin.**
-  - No favourites: **No favourite plugins yet. Click the star on a plugin to favourite it.**
+  - No favourites: **No favourite plugins yet. Click the heart on a plugin to favourite it.**
   - Failed: **Plugin Load Error** with the reason.
   - Wrong kind: **Selected Plugin Type Not Supported**, with the formats this system cannot host.
   - Blocked: **Blocked plugin**. The app cannot host itself.

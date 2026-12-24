@@ -226,7 +226,7 @@ describe("the chooser's library", () => {
     expect(["filter", "pitch"]).toContain(openTab(dropdown));
   });
 
-  it("stars an effect without choosing it or closing, and opens on Favourites next time", async () => {
+  it("favourites an effect without choosing it or closing, and opens on Favourites next time", async () => {
     const onChoose = vi.fn();
     const dropdown = openFrom("amp", "__output__", onChoose);
     showTab(dropdown, "pitch");
@@ -248,7 +248,7 @@ describe("the chooser's library", () => {
 
     item(next, "test-whammy").querySelector<HTMLElement>(".fx-item-fav")!.click();
     expect(listed(next)).toEqual([]);
-    expect(next.textContent).toContain("Star an effect");
+    expect(next.textContent).toContain("Press the heart on an effect");
   });
 
   it("lists what was added most recent first, and opens on Recent when there are no favourites", () => {

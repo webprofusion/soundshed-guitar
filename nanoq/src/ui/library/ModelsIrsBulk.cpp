@@ -139,7 +139,7 @@ Ptr ModelsIrsPage::BuildBulk()
     if (entries + notAdded > 0)
     {
         action(
-            allStarred ? "\xE2\x98\x85 Unfavourite" : "\xE2\x98\x85 Favourite", [this] { FavouriteSelection(); },
+            allStarred ? "\xE2\x99\xA5 Unfavourite" : "\xE2\x99\xA5 Favourite", [this] { FavouriteSelection(); },
             notAdded > 0 ? Tr("library.filesThatAreNotIn") : std::string());
     }
 

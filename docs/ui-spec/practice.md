@@ -30,14 +30,14 @@ Narrows the list by words, by tag and by state.
 - **Shows**:
   - The number of chosen tags on the **Tags** button.
   - A chip "#{tag}" for each chosen tag, which removes it when pressed, and a button that clears them all.
-  - "Tip: Star (favourite) a riff to make it available in the Demo Audio selector when previewing presets."
+  - "Tip: Press the heart on a riff to make it available in the Demo Audio selector when previewing presets."
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
 | Search field | Finds words in the title, notes, tags, categories and stored preset name. Placeholder "Search riffs, tags, notes…" | Empty |
 | **Tags** | Opens a flyout with every category and tag, how many riffs have each, and a search | None chosen |
-| **All** / **Favourites** / **Unused** | Shows every riff, only starred ones, or only those not marked as used | **All** |
+| **All** / **Favourites** / **Unused** | Shows every riff, only favourites, or only those not marked as used | **All** |
 | **Use Riff Preset** | Plays riffs through the preset stored with them | Off; remembered |
 
 - **Rules**:
@@ -57,7 +57,7 @@ One riff in the list, with its details and actions.
 - **Actions**:
   - **Preview** / **Stop preview** (the play button): plays the riff, or stops it.
   - **Press a category or tag**: adds it to the filter, or removes it if it is already chosen.
-  - **Star**: adds the riff to favourites or removes it.
+  - **Heart**: adds the riff to favourites or removes it.
   - **Mark as used** / **Mark as unused**: records whether the riff has been used in a song.
   - **Add to Looper**: adds the riff to the looper as a layer. Only while the looper is available.
   - **Edit riff**: opens the [Edit Riff dialog](#edit-riff-dialog).
@@ -101,7 +101,7 @@ A modal with the recording settings, the recorder, the trim marks and the save f
 
 - **Opens from**:
   - **New Riff** in the Riff Library: opens ready to set up.
-  - **Record riff** in the footer's **Rec** menu: opens and starts at once.
+  - **Record riff** in the footer's **Rec** menu: opens and starts at once. Standalone only.
   - **Keep Last Recording** in the same menu: opens on [what Auto Record held](#auto-record-takes).
 - **Shows**: two settings tabs, **Main** and **Advanced**; the recorder; **Trim + Loop** with the waveform; and once
   there is a take, the save fields.

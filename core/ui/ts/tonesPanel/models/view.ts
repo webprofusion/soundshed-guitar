@@ -7,6 +7,7 @@
 import { htmlAttrs, htmlTag, htmlText } from "../../htmlBuild.js";
 import type { PopupMenuItem } from "../../popupMenu.js";
 import { sameSource, sourceKey, type FilterChip, type ModelsSource } from "./model.js";
+import { favouriteIcon } from "../../uiIcon.js";
 import { tr, trHtml } from "../../i18n.js";
 
 const count = (value: number): string => value.toLocaleString("en-GB");
@@ -188,8 +189,8 @@ export interface BulkModel {
 }
 
 export function renderBulkBar(model: BulkModel): string {
-  const button = (action: string, label: string, title = "", className = "btn btn-secondary"): string =>
-    htmlTag("button", { class: className, type: "button", "data-bulk": action, title: title || undefined }, htmlText(label));
+  const button = (action: string, label: string, title = "", className = "btn btn-secondary", icon = ""): string =>
+    htmlTag("button", { class: className, type: "button", "data-bulk": action, title: title || undefined }, icon + htmlText(label));
   const identify = model.toIdentify > model.identifyBatch
     ? tr("library.identifyOnTone3000Of", { identifyBatch: model.identifyBatch, toIdentify: count(model.toIdentify) })
     : tr("library.identifyOnTone30002", { count: model.toIdentify });
@@ -199,7 +200,7 @@ export function renderBulkBar(model: BulkModel): string {
     `<span class="models-bulk-spacer"></span>`,
     button("tags", tr("library.tags"), tr("library.addOrRemoveTagsOn")),
     model.categorisable ? button("category", tr("library.setCategory")) : "",
-    button("favourite", `★ ${tr("common.favourite")}`, model.toAdd ? tr("library.filesThatAreNotIn") : ""),
+    button("favourite", tr("common.favourite"), model.toAdd ? tr("library.filesThatAreNotIn") : "", "btn btn-secondary models-bulk-fav", favouriteIcon(true, 12)),
     model.toAdd ? button("add", tr("library.addToLibrary3", { toAdd: count(model.toAdd) })) : "",
     model.toIdentify ? button("identify", identify, tr("library.looksEachFileUpOn")) : "",
     model.blendable >= 2 ? button("blend", tr("library.createBlend2")) : "",

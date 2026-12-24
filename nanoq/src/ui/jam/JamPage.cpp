@@ -83,13 +83,14 @@ constexpr float kBarAboveFooter = 40.0f;
 constexpr float kCardMin = 220.0f; // .jam-results: minmax(220px, 1fr)
 
 /// One backing track as a card (.jam-result-card): the thumbnail with a play mark over it, the
-/// title and channel, and the favourite star. With focus Enter plays it and F stars it.
+/// title and channel, and the favourite heart. With focus Enter plays it and F favourites it.
 class VideoCard final : public el::element, public Focusable, public TapTarget
 {
   public:
-    VideoCard(const Theme& theme, jam::Video video, bool favorite,
+    VideoCard(const Theme& theme, Icons& icons, jam::Video video, bool favorite,
               std::function<std::shared_ptr<artist::image>(const std::string&)> image, float width)
-        : mTheme(theme), mVideo(std::move(video)), mFavorite(favorite), mImage(std::move(image)), mWidth(width)
+        : mTheme(theme), mIcons(icons), mVideo(std::move(video)), mFavorite(favorite), mImage(std::move(image)),
+          mWidth(width)
     {
     }
 
@@ -195,7 +196,7 @@ class VideoCard final : public el::element, public Focusable, public TapTarget
         cnv.close_path();
         cnv.fill();
 
-        // The title (two lines at most), the channel, and the star at the right.
+        // The title (two lines at most), the channel, and the heart at the right.
         const auto star = StarRect(b);
         const float x = b.left + 10.0f, w = star.left - 6.0f - x;
         float y = art.bottom + 8.0f;
@@ -217,9 +218,8 @@ class VideoCard final : public el::element, public Focusable, public TapTarget
 
         cnv.fill_style(mHoverStar ? mTheme.Text().opacity(0.08f) : el::rgba(0, 0, 0, 0));
         cnv.fill_round_rect(star, 6.0f);
-        // U+2605 / U+2606, as the web UI's toggle.
-        FillText(cnv, mFavorite ? "\xE2\x98\x85" : "\xE2\x98\x86", Font(Weight::Regular).size(17.0f),
-                 mFavorite ? el::rgba(245, 190, 60, 255) : mTheme.TextSecondary(), star, HAlign::Centre);
+        mIcons.Draw(cnv, mFavorite ? "ui-heart-filled" : "ui-heart", star.inset(7.0f, 7.0f),
+                    mFavorite ? mTheme.PresetFavorite() : mTheme.TextSecondary());
     }
 
     bool click(const el::context& ctx, el::mouse_button btn) override
@@ -289,6 +289,7 @@ class VideoCard final : public el::element, public Focusable, public TapTarget
     }
 
     const Theme& mTheme;
+    Icons& mIcons;
     jam::Video mVideo;
     bool mFavorite;
     std::function<std::shared_ptr<artist::image>(const std::string&)> mImage;
@@ -507,19 +508,20 @@ void Shell::CloseJamPlayer()
 Ptr Shell::BuildJamPlayer(float width, float besideWidth)
 {
     // The web UI's floating player (.jam-floating-player), docked beside the results: the title
-    // and channel over the video, with the favourite star and close.
+    // and channel over the video, with the favourite heart and close.
     const auto& video = *mJamVideo;
     auto title = std::make_shared<Text>(mTheme, video.title, 12.0f, Weight::SemiBold);
     title->Colour(mTheme.Ink());
     auto channel = std::make_shared<Text>(mTheme, video.channelTitle, 10.5f);
     channel->Colour(mTheme.TextSecondary());
     const bool favorite = jam::IsFavorite(jam::Favorites(mState.appSettings), video.videoId);
-    auto star = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
-    star->Size(30, 30).Label(favorite ? "\xE2\x98\x85" : "\xE2\x98\x86", 15.0f);
+    auto star = std::make_shared<IconButton>(mTheme, mIcons, favorite ? "ui-heart-filled" : "ui-heart",
+                                             IconButton::Look::Ghost);
+    star->Size(30, 30).IconSize(15);
 
     if (favorite)
     {
-        star->Ink(el::rgba(245, 190, 60, 255));
+        star->Ink(mTheme.PresetFavorite());
     }
 
     star->onClick = [this, video] { ToggleJamFavorite(video); };
@@ -760,8 +762,8 @@ Ptr Shell::BuildBackingTracks(float width)
             for (std::size_t j = i; j < std::min(list.size(), i + static_cast<std::size_t>(columns)); ++j)
             {
                 const auto video = list[j];
-                auto card = std::make_shared<VideoCard>(mTheme, video, jam::IsFavorite(favorites, video.videoId), image,
-                                                        cardWidth);
+                auto card = std::make_shared<VideoCard>(mTheme, mIcons, video,
+                                                        jam::IsFavorite(favorites, video.videoId), image, cardWidth);
                 card->onPlay = [this, video] { PlayJamVideo(video); };
                 card->onFavorite = [this, video] { ToggleJamFavorite(video); };
                 height = cardWidth * 9.0f / 16.0f + 70.0f;

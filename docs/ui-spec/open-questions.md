@@ -34,15 +34,15 @@ Remove a point when it is settled, and update the area document if the behaviour
 
 ## Shell and common controls
 
-- **The footer keeps Rec, BPM, Metronome and Click in a plugin.** They are marked as standalone-only, but the rule that
-  hides them covers only the header and the main content (checked), so BPM and Click are shown disabled.
-  `core/ui/css/base.css`.
-- **TAP looks enabled in a plugin but does nothing.** Checked. `handleTapTempo` in `metronome.ts`.
+- **The footer keeps BPM, Metronome and Click in a plugin.** They are marked as standalone-only, but the rule that
+  hides them covers only the header and the main content (checked), so BPM and Click are shown disabled. Rec and TAP are
+  hidden there. `core/ui/css/base.css`.
+- **The Metronome dialog keeps its TAP in a plugin**, disabled like the rest of its tempo controls. `metronome.ts`.
 - **Knobs have no fine-drag key.** Shift is a finer drag in IR alignment but a larger step in waveform ranges.
   `knob.ts`, `signalPath/paramsPanel/irAlignmentPanel.ts`, `waveform/rangeSelect.ts`.
 - **Demo audio Repeat is not remembered**, though the clip and render rate are. `demoAudio.ts`.
 - **Few places show that a dragged file can be dropped.** Only resource slots and the Riff Library are highlighted.
-- **Favourites use hearts in some places and stars in others**, and the text mixes Favorite, Fav and Favourites.
+- **The text for favourites mixes** Favorite, Fav and Favourites.
 - **Transition animations has no effect here**, and its hint names another UI. The hint is seen. `settings/appearance.ts`.
 - **Escape closes a menu and the window under it at once.** Seen with a toolbar menu in the resource picker and with
   **Move to** on a preset card. `popupMenu.ts`, `modalEscape.ts`.

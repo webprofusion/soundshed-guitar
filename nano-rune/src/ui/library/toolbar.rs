@@ -209,7 +209,7 @@ pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing
             .on_press(move |s: &mut AppState| set_filter(s, on, |f| f.favourites_only = !f.favourites_only))
             .child(icon_el(
                 &s.assets,
-                if lit { "ui-star-filled" } else { "ui-star" },
+                if lit { "ui-heart-filled" } else { "ui-heart" },
                 13.0,
                 if lit { theme.accent() } else { ink.muted },
             ))

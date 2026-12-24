@@ -700,7 +700,7 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
                         theme,
                         &s.assets,
                         ButtonLook::Tool,
-                        Some(if is_fav { "ui-star-filled" } else { "ui-star" }),
+                        Some(if is_fav { "ui-heart-filled" } else { "ui-heart" }),
                         None,
                         Some(20.0),
                         20.0,

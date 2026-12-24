@@ -569,7 +569,7 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
 {
     // The web UI's plugin host (signalPath/hostedPlugins.ts): the scanned plugins, favourites
     // first then by name, a click loads one; double-click loads and opens the plugin UI;
-    // the star keeps it at the top (plugins.hostFavorites, shared); Open Plugin shows the
+    // the heart keeps it at the top (plugins.hostFavorites, shared); Open Plugin shows the
     // plugin's own window; Browse... loads one from a file.
     constexpr const char* kFavouritesSetting = guitarfx::settings::kPluginsHostFavorites;
     const std::string nodeId = node.id;
@@ -797,7 +797,7 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
             Mark(kPage);
         };
 
-        auto star = std::make_shared<IconButton>(mTheme, mIcons, "ui-star");
+        auto star = std::make_shared<IconButton>(mTheme, mIcons, fav ? "ui-heart-filled" : "ui-heart");
         star->Size(26, 26).IconSize(13).Ink(fav ? mTheme.Accent() : mTheme.TextMuted());
         star->onClick = [this, id = p->id, favourites] {
             auto next = favourites;

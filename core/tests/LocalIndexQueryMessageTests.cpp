@@ -361,7 +361,7 @@ bool TestQueryLocalIndexMessage()
                  "no non-library favourite yet");
 
     // Starring an unimported folder entry by its indexEntryId (`idx:<contentHash>`) makes it
-    // appear under favorites + notIn (top-level All + ★) without importing it into the library.
+    // appear under favorites + notIn (top-level All + ♥) without importing it into the library.
     std::string deltaIndexId;
     const auto deltaQuery = host.Query(controller, {{"query", "DELTA"}});
 

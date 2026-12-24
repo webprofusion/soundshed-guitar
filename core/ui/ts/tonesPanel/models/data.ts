@@ -34,8 +34,8 @@ export function favouriteIds(): Set<string> {
 }
 
 /**
- * Stars or unstars entries. The engine edits one entry at a time and answers with the whole
- * setting; the local copy changes now so the stars redraw without waiting for it.
+ * Adds entries to the favourites or takes them out. The engine edits one entry at a time and answers with the whole
+ * setting; the local copy changes now so the hearts redraw without waiting for it.
  */
 export function setFavourites(resourceIds: string[], favourite: boolean): void {
   const next = favouriteIds();

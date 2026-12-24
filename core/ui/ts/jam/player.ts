@@ -10,7 +10,7 @@
 import type { JamVideoSummary } from "../types.js";
 import { escapeHtml } from "../utils.js";
 import { getApiBaseUrl } from "../apiConfig.js";
-import { getXMarkSvg, renderIcon } from "../iconAssets.js";
+import { getXMarkSvg } from "../iconAssets.js";
 import { getUiZoom } from "../pointerDrag.js";
 import { renderJamPanel } from "./panel.js";
 import {
@@ -23,6 +23,7 @@ import {
   persistPlayerUi,
   toggleFavoriteVideo,
 } from "./state.js";
+import { favouriteIcon } from "../uiIcon.js";
 import { tr, trHtml } from "../i18n.js";
 
 function getDockHostRect(): DOMRect | null {
@@ -211,7 +212,7 @@ export function renderFloatingPlayer(): void {
             <div class="jam-floating-player-channel" id="jam-floating-player-channel"></div>
           </div>
           <div class="jam-floating-player-actions">
-            <button type="button" id="jam-player-favorite" class="jam-favorite-toggle">${renderIcon("ui-star", "jam-player-favorite-icon")}</button>
+            <button type="button" id="jam-player-favorite" class="jam-favorite-toggle"></button>
             <button type="button" id="jam-player-minimize"></button>
             <button type="button" id="jam-player-close" aria-label="${trHtml("jam.closePlayer")}" title="${trHtml("jam.closePlayer")}">${getXMarkSvg()}</button>
           </div>
@@ -284,6 +285,7 @@ export function renderFloatingPlayer(): void {
     const favorite = isFavorite(video.videoId);
     const label = favorite ? tr("common.removeFromFavourites") : tr("common.addToFavourites");
     favoriteButton.classList.toggle("is-active", favorite);
+    favoriteButton.innerHTML = favouriteIcon(favorite, 15);
     favoriteButton.setAttribute("aria-pressed", favorite ? "true" : "false");
     favoriteButton.title = label;
     favoriteButton.setAttribute("aria-label", label);

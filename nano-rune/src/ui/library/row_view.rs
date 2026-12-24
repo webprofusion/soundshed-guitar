@@ -255,7 +255,7 @@ fn meta(s: &AppState, theme: &Theme, on: Surface, r: &LibRow, title: &str) -> El
     line
 }
 
-fn star(s: &AppState, theme: &Theme, on: Surface, r: &LibRow) -> El {
+fn heart(s: &AppState, theme: &Theme, on: Surface, r: &LibRow) -> El {
     let ink = Ink::on(theme, on);
 
     if !can_check(r) {
@@ -267,7 +267,7 @@ fn star(s: &AppState, theme: &Theme, on: Surface, r: &LibRow) -> El {
     icon_button(
         s,
         &format!("{}/fav/{}", on.prefix(), r.key),
-        if lit { "ui-star-filled" } else { "ui-star" },
+        if lit { "ui-heart-filled" } else { "ui-heart" },
         14.0,
         if lit { theme.accent() } else { ink.muted },
         ink.hover(),
@@ -332,7 +332,7 @@ fn buttons(s: &AppState, theme: &Theme, on: Surface, r: &LibRow, picked: bool, e
     } else {
         el().size(28.0, 28.0)
     });
-    out = out.child(star(s, theme, on, r));
+    out = out.child(heart(s, theme, on, r));
     let (info, menu_key, held) = (r.key.clone(), key("menu"), r.clone());
     out.child(icon_button(
         s,

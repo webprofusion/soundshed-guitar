@@ -176,7 +176,7 @@ The tempo is a whole number of beats per minute that can be typed, stepped or ta
   - A tempo out of range is moved to the nearest limit. Text that is not a number goes back to the last tempo.
   - The tempo is set from the third tap, as the average of up to the last 8.
   - A gap of more than 2.5 seconds starts a new set of taps.
-  - The tap button in the footer works the same way with the dialog closed.
+  - The tap button in the footer (standalone only) works the same way with the dialog closed.
 - **Keys**:
   - **Space**: taps, while the dialog is open and no control or field has the focus.
   - **Up** and **Down** in the field: change by 1, or by 10 with Shift.

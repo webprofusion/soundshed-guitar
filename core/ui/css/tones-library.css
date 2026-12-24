@@ -199,6 +199,16 @@
   color: var(--color-preset-favorite);
 }
 
+.models-bulk-fav {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.models-fav-btn[aria-pressed="true"] .favourite-icon {
+  fill: currentColor;
+}
+
 .models-fav-btn,
 .models-tools-btn {
   min-width: 34px;

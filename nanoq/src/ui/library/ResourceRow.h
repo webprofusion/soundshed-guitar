@@ -6,7 +6,7 @@
 // fills one in from a RowSpec).
 //
 // Everything that changes without the list being rebuilt (ticked, highlighted, being listened
-// to, starred) is read as the row draws, so a tick or a star redraws one row and builds nothing.
+// to, starred) is read as the row draws, so a tick or a heart redraws one row and builds nothing.
 
 #include "ui/UiText.h"
 #include "ui/library/ResourceBrowserParts.h"
@@ -84,7 +84,7 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
         std::string icon;
         std::string tooltip;
         std::function<void(el::rect row)> onClick;
-        std::function<bool()> lit; // drawn in the accent while true (a star that is on)
+        std::function<bool()> lit; // drawn in the accent while true (a favourite, its heart filled)
         bool enabled = true;
         std::string label; // words in place of the icon: the quiet "In library" mark
     };
@@ -325,7 +325,7 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
                 cnv.fill_round_rect(r, 6.0f);
             }
 
-            mIcons.Draw(cnv, action.icon, r.inset(7.0f, 7.0f),
+            mIcons.Draw(cnv, lit && action.icon == "ui-heart" ? "ui-heart-filled" : action.icon, r.inset(7.0f, 7.0f),
                         !action.enabled            ? mTheme.TextMuted().opacity(0.3f)
                         : lit                      ? mTheme.Accent()
                         : action.icon == "ui-play" ? mTheme.Accent().opacity(mHover ? 1.0f : 0.75f)

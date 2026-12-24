@@ -27,6 +27,7 @@ import { escapeHtml } from "../utils.js";
 import { collectPresetTags, describePresetCount, flattenPresetFolders, isLocalPresetSort, sortLocalPresets } from "./localPresetsModel.js";
 import type { LocalPresetSort } from "./localPresetsModel.js";
 import { initSetlistBuilder, refreshSetlistBuilder } from "./setlistBuilder.js";
+import { favouriteIcon } from "../uiIcon.js";
 import { tr, trHtml } from "../i18n.js";
 
 const NO_TAGS: ReadonlySet<string> = new Set<string>();
@@ -138,7 +139,7 @@ function renderCard(preset: Preset): string {
       <div class="tones-local-card-body">
         <div class="tones-local-card-header">
           <h3 class="tones-local-card-title">${escapeHtml(name)}</h3>
-          <button class="tones-local-card-fav${favorite ? " active" : ""}" type="button" data-action="favorite" aria-pressed="${favorite ? "true" : "false"}" title="${favorite ? trHtml("common.removeFromFavourites") : trHtml("common.addToFavourites")}" aria-label="${favorite ? trHtml("common.removeFromFavourites") : trHtml("common.addToFavourites")}">${favorite ? "♥" : "♡"}</button>
+          <button class="tones-local-card-fav${favorite ? " active" : ""}" type="button" data-action="favorite" aria-pressed="${favorite ? "true" : "false"}" title="${favorite ? trHtml("common.removeFromFavourites") : trHtml("common.addToFavourites")}" aria-label="${favorite ? trHtml("common.removeFromFavourites") : trHtml("common.addToFavourites")}">${favouriteIcon(favorite, 16)}</button>
         </div>
         ${description ? `<p class="tones-local-card-description">${escapeHtml(description)}</p>` : ""}
         ${folderPath ? `<div class="tones-local-card-folder" title="${escapeHtml(folderPath)}">${escapeHtml(folderPath)}</div>` : ""}

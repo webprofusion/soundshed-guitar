@@ -40,7 +40,7 @@ fn fmt_bpm(bpm: f64) -> String {
     format!("{}", (bpm * 10.0).round() / 10.0)
 }
 
-/// The demo clip the footer select shows (a favourite riff reads "★ title").
+/// The demo clip the footer select shows (a favourite riff reads "♥ title").
 fn demo_clip_label(s: &AppState) -> String {
     if let Some(tid) = s.client.active_demo_clip_id.strip_prefix("riff:") {
         s.client
@@ -49,8 +49,8 @@ fn demo_clip_label(s: &AppState) -> String {
             .riffs
             .iter()
             .find(|r| r.take_id == tid)
-            .map(|r| format!("★ {}", r.title))
-            .unwrap_or_else(|| format!("★ {}", tr("common.riff")))
+            .map(|r| format!("♥ {}", r.title))
+            .unwrap_or_else(|| format!("♥ {}", tr("common.riff")))
     } else {
         s.client
             .demo_clips
@@ -78,7 +78,7 @@ fn demo_clip_choices(s: &AppState) -> Vec<(String, String)> {
         .iter()
         .filter(|r| r.favorite && !r.take_id.is_empty())
     {
-        out.push((format!("riff:{}", r.take_id), format!("★ {}", r.title)));
+        out.push((format!("riff:{}", r.take_id), format!("♥ {}", r.title)));
     }
 
     out
@@ -363,7 +363,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             .help(tr("app.midiAutomation")),
         );
 
-    if s.client.ext.feature_enabled("riffLibrary") {
+    if s.footer_record_shown() {
         tools_group = tools_group.child(record_anchor(
             ft_tool_btn(
                 "ft/rec",
@@ -470,7 +470,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 .help(tr("app.setBpm")),
             "anchor/bpm",
         ))
-        .children((!squeezed).then(|| {
+        .children((!squeezed && s.footer_tap_shown()).then(|| {
             ft_text_btn("ft/tap", s, theme, None, tr("common.tap"), false, |s| {
                 if !s.client.ext.metronome.editable {
                     return;

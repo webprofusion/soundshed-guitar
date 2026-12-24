@@ -541,7 +541,7 @@ pub fn build_bar(s: &AppState, theme: &Theme) -> Option<El> {
         let rows = chosen.clone();
         bar = bar.child(button(
             "fav",
-            Some("ui-star"),
+            Some("ui-heart"),
             tr("common.favourite"),
             ButtonLook::Edged,
             false,

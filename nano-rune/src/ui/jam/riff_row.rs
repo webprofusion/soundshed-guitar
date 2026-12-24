@@ -363,7 +363,7 @@ fn row_actions(s: &AppState, theme: &Theme, r: &RiffItem, take_id: String) -> El
         .child(
             act(
                 "fav",
-                if fav { "ui-star-filled" } else { "ui-star" },
+                if fav { "ui-heart-filled" } else { "ui-heart" },
                 fav,
                 if fav {
                     "riffs.removeFromFavouritesAlsoRemoves"

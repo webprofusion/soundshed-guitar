@@ -19,3 +19,8 @@ export function uiIcon(name: UiIconName, options: { size?: number; className?: s
   const text = Object.entries(all).map(([key, value]) => `${key}="${value}"`).join(" ");
   return `<svg ${text} aria-hidden="true" focusable="false">${body}</svg>`;
 }
+
+/** The favourite mark everywhere in the app: a heart, filled once it is a favourite. */
+export function favouriteIcon(favourite: boolean, size = 14): string {
+  return uiIcon(favourite ? "ui-heart-filled" : "ui-heart", { size, className: "favourite-icon" });
+}

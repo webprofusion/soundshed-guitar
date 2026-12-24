@@ -1668,8 +1668,8 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                                                 true)},
                                 .width = width,
                                 .height = 250.0f,
-                                .description = detail,
-                                .onClose = cancelConflict});
+                                .onClose = cancelConflict,
+                                .description = detail});
                     return;
                 }
 

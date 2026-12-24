@@ -765,6 +765,15 @@ void Shell::OpenOptions(el::rect anchor)
     const float rowHeight = touch ? 40.0f : 28.0f;
     const float space = touch ? 0.0f : 10.0f;
     auto rule = [this] { return FixedHeight(1, Fill(mTheme.Text().opacity(0.07f), std::make_shared<el::element>())); };
+    std::vector<Ptr> tempoRow{HGap(8), FixedWidth(72, tempo), HGap(6)};
+
+    // In a DAW the project sets the tempo, so there is none to tap.
+    if (mState.environment.standalone)
+    {
+        tempoRow.insert(tempoRow.end(), {tap, HGap(space)});
+    }
+
+    tempoRow.insert(tempoRow.end(), {metronome, HGap(touch ? 0 : 6), tick, Stretch()});
     std::vector<Ptr> rows{FixedHeight(rowHeight, Row({BuildHistoryControls(), Stretch(), loop})),
                           VGap(8),
                           rule(),
@@ -774,8 +783,7 @@ void Shell::OpenOptions(el::rect anchor)
                           VGap(8),
                           rule(),
                           VGap(8),
-                          FixedHeight(rowHeight, Row({HGap(8), FixedWidth(72, tempo), HGap(6), tap, HGap(space),
-                                                      metronome, HGap(touch ? 0 : 6), tick, Stretch()})),
+                          FixedHeight(rowHeight, Row(tempoRow)),
                           VGap(8),
                           rule(),
                           VGap(8),
