@@ -201,6 +201,7 @@ fn the_picked_project_follows_the_tab() {
     for key in ["savedAt", "links", "youtube", "futureField"] {
         assert_eq!(entry(&s, 1)[key], entry(&seeded(), 1)[key], "{key}");
     }
+
     assert_eq!(entry(&s, 0), entry(&seeded(), 0));
     assert_eq!(entry(&s, 2), entry(&seeded(), 2));
 }
