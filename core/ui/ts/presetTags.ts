@@ -20,3 +20,31 @@ export function renderTagChips(container: HTMLElement, tags: readonly string[], 
     .map((tag) => `<button type="button" class="${escapeHtml(chipClass)}" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`)
     .join("");
 }
+
+/** Fills a picker with the standard tags and makes its chips toggle, the ones added later too. */
+export function initializeTagPicker(picker: HTMLElement, chipClass: string): void {
+  renderTagChips(picker, STANDARD_TAGS, chipClass);
+  picker.addEventListener("click", (event) => {
+    (event.target as HTMLElement | null)?.closest(`.${chipClass}`)?.classList.toggle("active");
+  });
+}
+
+/** The tags ticked in a picker. */
+export function getTagPickerValue(picker: HTMLElement | null, chipClass: string): string[] {
+  return Array.from(picker?.querySelectorAll<HTMLButtonElement>(`.${chipClass}.active`) ?? [])
+    .map((chip) => chip.dataset.tag ?? "")
+    .filter(Boolean);
+}
+
+/**
+ * Ticks an item's tags in a picker. Tags the standard list lacks get chips of their own, so that
+ * saving keeps them; those of the item shown before go.
+ */
+export function setTagPickerValue(picker: HTMLElement | null, tags: readonly string[], chipClass: string): void {
+  if (!picker) return;
+  const own = new Set(tags.filter((tag) => tag && !STANDARD_TAGS.includes(tag)));
+  renderTagChips(picker, [...STANDARD_TAGS, ...own], chipClass);
+  picker.querySelectorAll<HTMLButtonElement>(`.${chipClass}`).forEach((chip) => {
+    chip.classList.toggle("active", tags.includes(chip.dataset.tag ?? ""));
+  });
+}

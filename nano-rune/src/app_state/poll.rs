@@ -329,7 +329,7 @@ impl AppState {
                     .setting_str(crate::practice_projects::LAST_PROJECT_KEY, "");
 
                 if self.can_recall_practice_project(&last_id) {
-                    self.recall_practice_project(&last_id);
+                    self.reopen_practice_project(&last_id);
                     should_repaint = true;
                 }
             }

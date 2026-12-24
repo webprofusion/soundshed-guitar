@@ -9,19 +9,6 @@ they start with another folder. Points marked **checked** were read a second tim
 
 Remove a point when it is settled, and update the area document if the behaviour changed.
 
-## Could lose the user's work
-
-- **The first visit to the Practice Tool opens the last project**, which can bring its own preset with it. Opening the
-  project is checked. `maybeAutoLoadLastPracticeToolProject` in `practiceTool/projectsPanel.ts`.
-- **The save dialog drops tags outside the standard set.** Checked. It saves only the lit tag chips.
-  `getPresetTagsPickerValue` in `presets/saveModal.ts`.
-- **Validate / Clean Up removes fields it does not know**, including the designed input level and the Tone Sharing
-  origin. The allowed list is checked. `PRESET_ALLOWED_KEYS` in `presets/validate.ts`.
-- **Cancel in the resource picker can empty a slot** that held a file which is not in the library: it puts back the
-  resource id with an empty path. Checked. `close` in `resourceBrowser.ts`.
-- **Cancel in the blend editor does not undo everything**: a blend made from Tone3000 stays, and so do knob changes made
-  with Try. `tone3000BrowserActions.ts`, `resourceBrowser/tone3000BulkImport.ts`.
-
 ## Fails without telling the user, or tells them wrongly
 
 - **Community Presets results and errors are written to an element that does not exist**, so a failed download, share or
@@ -37,6 +24,10 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **Files whose licence does not allow passing them on are uploaded** when they came from a provider other than
   Tone3000. Checked: the licence is tested only for providers the app can download from, and Tone3000 is the only one.
   `shouldReferenceRemotely` in `presets/remoteArchiveResources.ts`.
+- **Publishing also uploads a private copy of the preset with every file in it**, Tone3000's and those under any licence
+  included. Nobody who installs the preset is given it, as far as the app shows; what the server does with it was not
+  checked. `uploadPresetArchives` in `toneSharingPanel/itemUpload.ts`, `upload_preset` in
+  `nano-rune/src/app_state/sharing/jobs.rs`.
 - **A tone's page never shows its licence.** `tone3000TonePageModel.ts`.
 - **Publish does not check the Tone Sharing feature switch.** Checked in the publish flow. `openPublishPresetFlow` in
   `presets/actions.ts`.

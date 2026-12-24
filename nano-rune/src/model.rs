@@ -1,6 +1,7 @@
 use crate::app_config;
 use crate::i18n::tr;
 use crate::model_ext::ExtendedState;
+use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub const INPUT_NODE_ID: &str = "__input__";
@@ -109,6 +110,8 @@ pub struct ResourceRef {
     pub resource_id: String,
     pub file_path: String,
     pub embedded_id: String,
+    /// What the preset records about the file: its provider, its hash.
+    pub source: Value,
 }
 
 impl ResourceRef {
@@ -553,6 +556,7 @@ pub struct ResourcePickerState {
     pub category: String,
     pub original_resource_id: String,
     pub original_file_path: String,
+    pub original_source: Value,
 }
 
 #[derive(Clone, Debug)]

@@ -62,6 +62,7 @@ pub(crate) fn build_simple_cab_tools(s: &AppState, node: &GraphNode, info: &Effe
             category: "cab".to_string(),
             original_resource_id: last,
             original_file_path: String::new(),
+            original_source: Default::default(),
         });
     };
     let node_type = node.node_type.clone();

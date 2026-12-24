@@ -67,6 +67,9 @@ void TestCleanup()
         {"global", {{"inputTrim", 0}}},
         {"stray", true},
         {"irId", ""},
+        {"designedPeakInputDbfs", -12.0},
+        {"toneSharingOrigin", {{"itemId", "i1"}, {"republishBlocked", true}}},
+        {"composite", {{"id", "c1"}}},
         {"graph",
          {{"nodes",
            {{{"id", "amp"}, {"type", "nam"}, {"resources", {{{"id", "m1"}, {"type", "model"}}}}},
@@ -92,6 +95,8 @@ void TestCleanup()
     Expect(!c.contains("stray") && !c.contains("global") && !c.contains("description") && !c.contains("tags") &&
                !c.contains("irId"),
            "unknown, legacy and empty fields go");
+    Expect(c.value("designedPeakInputDbfs", 0.0) == -12.0 && c.contains("toneSharingOrigin") && c.contains("composite"),
+           "the designed input level, where it came from and a composite's own definition stay");
     Expect(c["graph"]["nodes"][0]["resources"][0] == json({{"resourceId", "m1"}, {"resourceType", "model"}}),
            "a resource ref's legacy aliases fold in");
     Expect(result.normalizedAliases == 2, "two aliases folded");

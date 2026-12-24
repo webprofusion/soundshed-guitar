@@ -5,7 +5,7 @@
 
 import { updateAppSetting } from "../appSettingsStore.js";
 import { showNotification } from "../notifications.js";
-import { STANDARD_TAGS, renderTagChips } from "../presetTags.js";
+import { STANDARD_TAGS, initializeTagPicker } from "../presetTags.js";
 import { escapeHtml } from "../utils.js";
 import { closeSignInModal, openToneSharingSignInModal, previewSelectedProfileAvatar, saveProfile, sendCode, signOut, verifyCode } from "./account.js";
 import { setActionButtonBusy, syncFeatureToggleButton, syncPackPreviewButtons } from "./actionButtons.js";
@@ -314,13 +314,9 @@ export function bindTopControls(): void {
     }
   });
 
-  // Populate from the standard tag list, then wire tag chip toggles in publish modal
   const toneSharingTagsPicker = element<HTMLElement>("tone-sharing-tags-picker");
   if (toneSharingTagsPicker) {
-    renderTagChips(toneSharingTagsPicker, STANDARD_TAGS, "tone-sharing-tag-chip");
-    toneSharingTagsPicker.querySelectorAll<HTMLButtonElement>(".tone-sharing-tag-chip").forEach((btn) => {
-      btn.addEventListener("click", () => btn.classList.toggle("active"));
-    });
+    initializeTagPicker(toneSharingTagsPicker, "tone-sharing-tag-chip");
   }
 
   // Publish preset modal (opened from preset chooser)

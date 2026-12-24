@@ -342,7 +342,7 @@ A modal collects the title, description and tags of a preset and uploads it.
 |---|---|---|
 | **Title** | Names the shared preset | The preset's name; also used when left blank |
 | **Description** | Describes it | The preset's description |
-| **Tags** | Turns standard tags on or off | The preset's tags |
+| **Tags** | Turns the standard tags, and any other the preset has, on or off | The preset's tags |
 | **+ New Pack** | Makes a new pack with this preset after publishing | Off |
 | Draft pack list | Adds the preset to one of the user's draft packs after publishing | None |
 | **Cancel** | Closes without publishing | |

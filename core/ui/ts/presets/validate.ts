@@ -32,6 +32,9 @@ export const PRESET_ALLOWED_KEYS = new Set([
   "tags",
   "createdAt",
   "modifiedAt",
+  "designedPeakInputDbfs",
+  "toneSharingOrigin",
+  "composite",
 ]);
 
 export const PRESET_OPTIONAL_STRING_KEYS = [

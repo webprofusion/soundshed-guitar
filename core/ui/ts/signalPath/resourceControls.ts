@@ -160,6 +160,8 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
       resourceBrowserModal.open({
         resourceType,
         currentId: current.id,
+        currentPath: current.filePath,
+        currentSource: current.source,
         nodeId,
         resourceIndex,
         exposedResourceId,

@@ -52,6 +52,9 @@ pub struct BlendEdit {
     auditioned: bool,
     audition_at: Option<Instant>,
     pub try_values: BTreeMap<String, f64>,
+    /// What the node's knobs were at before Try moved them, for leaving without Save.
+    try_originals: BTreeMap<String, f64>,
+    preset_id: String,
     pub cells: HashMap<String, BlendCell>,
     pub pick: Option<BlendModelPick>,
     loudness: Option<Receiver<BTreeMap<String, f64>>>,
@@ -141,6 +144,8 @@ fn begin(s: &mut AppState) {
         auditioned: false,
         audition_at: None,
         try_values: BTreeMap::new(),
+        try_originals: BTreeMap::new(),
+        preset_id: s.client.active_preset_id.clone(),
         cells: HashMap::new(),
         pick: None,
         loudness: None,
@@ -189,11 +194,21 @@ pub fn poll_blend_editor(s: &mut AppState, tx: &mut Tx) {
 fn finish_closing(s: &mut AppState) {
     s.client.ext.blend_picks = None;
 
-    if let Some(e) = s.blend_editor.edit.take()
-        && e.auditioned
+    let Some(e) = s.blend_editor.edit.take() else {
+        return;
+    };
+
+    if e.auditioned
         && let Some(original) = &e.original
     {
         s.proto.save_blend_json(original);
+    }
+
+    // A preset loaded meanwhile may have a node with this id, which Try never moved.
+    if e.preset_id == s.client.active_preset_id {
+        for (param, value) in &e.try_originals {
+            set_node_knob(s, &e.node_id, param, *value);
+        }
     }
 }
 
@@ -204,8 +219,8 @@ fn close(s: &mut AppState) {
 
 /// The blend was deleted: nothing of it is to be put back.
 pub fn blend_deleted(s: &mut AppState, id: &str) {
-    if s.blend_editor.edit.as_ref().is_some_and(|e| e.data.id == id) {
-        s.blend_editor.edit = None;
+    if let Some(e) = s.blend_editor.edit.as_mut().filter(|e| e.data.id == id) {
+        e.auditioned = false;
         close(s);
     }
 }
@@ -369,6 +384,7 @@ pub(super) fn save(s: &mut AppState) {
 
     if let Some(e) = s.blend_editor.edit.as_mut() {
         e.auditioned = false;
+        e.try_originals.clear();
     }
 
     close(s);
@@ -437,6 +453,7 @@ pub(super) fn pick_from_tone3000(s: &mut AppState) {
         category: String::new(),
         original_resource_id: String::new(),
         original_file_path: String::new(),
+        original_source: Value::Null,
     });
 }
 
@@ -618,19 +635,24 @@ pub(super) fn try_value(s: &AppState, e: &BlendEdit, param: &str) -> f64 {
 
 /// Turns a Try knob. Opened from a node it is that node's knob, so the blend is heard.
 pub(super) fn set_try(s: &mut AppState, param: &str, value: f64) {
+    let Some(e) = s.blend_editor.edit.as_ref() else {
+        return;
+    };
+    let was = try_value(s, e, param);
     let Some(e) = s.blend_editor.edit.as_mut() else {
         return;
     };
+    e.try_originals.entry(param.to_string()).or_insert(was);
     e.try_values.insert(param.to_string(), value);
     let node_id = e.node_id.clone();
-    let here = s
-        .client
-        .active_preset
-        .as_ref()
-        .and_then(|p| p.graph.find_node(&node_id));
+    set_node_knob(s, &node_id, param, value);
+}
+
+fn set_node_knob(s: &mut AppState, node_id: &str, param: &str, value: f64) {
+    let here = s.client.active_preset.as_ref().and_then(|p| p.graph.find_node(node_id));
 
     if here.is_some_and(|n| n.params.get(param) != Some(&value)) {
-        s.proto.set_node_param(&mut s.client, &node_id, param, value);
+        s.proto.set_node_param(&mut s.client, node_id, param, value);
     }
 }
 
@@ -663,4 +685,54 @@ pub(super) fn row_facts(s: &AppState, b: &BlendEditData) -> HashMap<String, Mode
         .iter()
         .filter_map(|r| Some((r.id.clone(), library_model(&s.client, &r.id)?)))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tried(values: &[(&str, f64)]) -> AppState {
+        let mut s = AppState::for_ui_tests();
+        s.client.active_preset.as_mut().unwrap().graph.nodes.push(GraphNode {
+            id: "blend-node".into(),
+            params: values.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
+            ..Default::default()
+        });
+        open_blend_editor_for_node(&mut s, BlendDefinition::default(), "blend-node");
+        set_try(&mut s, "gain", 0.6);
+        set_try(&mut s, "gain", 0.9);
+        assert_eq!(knob(&s), Some(0.9));
+        s
+    }
+
+    fn knob(s: &AppState) -> Option<f64> {
+        let graph = &s.client.active_preset.as_ref()?.graph;
+        graph.find_node("blend-node")?.params.get("gain").copied()
+    }
+
+    #[test]
+    fn leaving_without_save_puts_the_tried_knobs_back() {
+        let mut s = tried(&[("gain", 0.2)]);
+        request_close_blend_editor(&mut s);
+        assert!(!s.blend_editor.open);
+        assert_eq!(knob(&s), Some(0.2));
+    }
+
+    #[test]
+    fn a_preset_loaded_meanwhile_is_left_alone() {
+        let mut s = tried(&[("gain", 0.2)]);
+        s.client.active_preset_id = "another".into();
+        request_close_blend_editor(&mut s);
+        assert_eq!(knob(&s), Some(0.9));
+    }
+
+    #[test]
+    fn save_keeps_the_tried_knobs() {
+        let mut s = tried(&[("gain", 0.2)]);
+        s.blend_editor.name = TextEdit::new("Mine");
+        add_to_blend(&mut s, &["model-a".to_string()]);
+        save(&mut s);
+        assert!(!s.blend_editor.open);
+        assert_eq!(knob(&s), Some(0.9));
+    }
 }

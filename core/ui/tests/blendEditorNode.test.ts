@@ -6,7 +6,8 @@ vi.mock("../ts/notifications.js", () => ({ clearNotification: vi.fn(), showNotif
 vi.mock("../ts/logging.js", () => ({ appendLog: vi.fn() }));
 
 // The editor looks its modal up at construction, so the page exists first.
-document.body.innerHTML = `<div id="blend-editor-modal" style="display: none;"></div>`;
+document.body.innerHTML = `<div id="blend-editor-modal" style="display: none;"></div>
+  <div id="blend-editor-table"></div><div id="blend-test-controls"></div>`;
 
 const { EffectGuids } = await import("../ts/effectGuids.js");
 const { postMessage } = await import("../ts/bridge.js");
@@ -39,6 +40,48 @@ describe("blend editor Test knobs", () => {
 
     const node = (editor as unknown as { getActiveNode(): GraphNode | null }).getActiveNode();
     expect(node).toBe(draft.graph.nodes[0]);
+  });
+});
+
+describe("leaving the blend editor after Try", () => {
+  type Internals = { save(): void; requestClose(): Promise<void>; };
+
+  /** An editor on the node's blend, its Gain knob turned from 0.2 to 0.9 by Try. */
+  function tried(presetId = "p1") {
+    vi.mocked(postMessage).mockClear();
+    const node = blendNode();
+    uiState.activePresetId = "p1";
+    uiState.activePresetDraft = presetWith(node);
+    const mapping = (id: string, gain: number) => ({ id, parameters: { gain } });
+    const editor = new BlendEditorModal({
+      getBlendLibrary: () => [{ id: "b", name: "B", category: "amp", models: ["m1", "m2"], parameters: ["gain"], modelMappings: [mapping("m1", 0), mapping("m2", 1)] }],
+      getResourceLibrary: () => uiState.resourceLibrary,
+    });
+    editor.open(node);
+    const knob = document.querySelector<HTMLElement>('#blend-test-controls .blend-test-knob[data-param-id="gain"]')!;
+    knob.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    expect(node.params.gain).not.toBe(0.2);
+    if (presetId !== "p1") uiState.activePresetDraft = { ...presetWith(node), id: presetId };
+    return { editor: editor as unknown as Internals, node, turned: node.params.gain };
+  }
+
+  it("puts the node's knobs back without Save", async () => {
+    const { editor, node } = tried();
+    await editor.requestClose();
+    expect(node.params.gain).toBe(0.2);
+    expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: "updateSignalPathNodeParam", value: 0.2 }));
+  });
+
+  it("keeps them on Save", () => {
+    const { editor, node, turned } = tried();
+    editor.save();
+    expect(node.params.gain).toBe(turned);
+  });
+
+  it("leaves a preset loaded meanwhile alone", async () => {
+    const { editor, node, turned } = tried("p2");
+    await editor.requestClose();
+    expect(node.params.gain).toBe(turned);
   });
 });
 

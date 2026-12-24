@@ -12,7 +12,7 @@ import { PRESET_FOLDER_ALL_ID } from "./sorting.js";
 import { findFolderForPreset, isVirtualPresetFolderId } from "../presets/folders.js";
 import { stripLegacyGlobals } from "../presets/sanitize.js";
 import { normalizePresetScenes } from "../presetScenes.js";
-import { STANDARD_TAGS, renderTagChips } from "../presetTags.js";
+import { getTagPickerValue, initializeTagPicker, setTagPickerValue } from "../presetTags.js";
 import { generateUserPresetId } from "../presetV2.js";
 import { clonePreset, getActivePresetForRender, setActivePresetDraft, setActivePresetIsNew, setActivePresetSnapshot, setPresetDirty, uiState } from "../state.js";
 import { cachePreset, putLibraryPresetFirst, replaceLibraryPreset, setActivePresetId, setActivePresetSceneId, showAllLibraryPresets } from "../presetLibraryStore.js";
@@ -318,20 +318,11 @@ export function saveCurrentPreset(): void {
 }
 
 export function getPresetTagsPickerValue(): string[] {
-  const picker = document.getElementById("preset-tags-picker");
-  if (!picker) return [];
-  return Array.from(picker.querySelectorAll<HTMLButtonElement>(".preset-tag-chip.active"))
-    .map((btn) => btn.dataset.tag ?? "")
-    .filter(Boolean);
+  return getTagPickerValue(document.getElementById("preset-tags-picker"), "preset-tag-chip");
 }
 
 export function setPresetTagsPickerValue(tags: string[]): void {
-  const picker = document.getElementById("preset-tags-picker");
-  if (!picker) return;
-  const tagSet = new Set(tags);
-  picker.querySelectorAll<HTMLButtonElement>(".preset-tag-chip").forEach((btn) => {
-    btn.classList.toggle("active", tagSet.has(btn.dataset.tag ?? ""));
-  });
+  setTagPickerValue(document.getElementById("preset-tags-picker"), tags, "preset-tag-chip");
 }
 
 export function formatPeakDb(value: number | null | undefined): string {
@@ -378,13 +369,9 @@ export function initializeSavePresetModal(): void {
   const confirmBtn = document.getElementById("save-preset-confirm");
   const modal = document.getElementById("save-preset-modal");
 
-  // Populate from the standard tag list, then wire tag chip toggle clicks
   const tagsPicker = document.getElementById("preset-tags-picker");
   if (tagsPicker) {
-    renderTagChips(tagsPicker, STANDARD_TAGS, "preset-tag-chip");
-    tagsPicker.querySelectorAll<HTMLButtonElement>(".preset-tag-chip").forEach((btn) => {
-      btn.addEventListener("click", () => btn.classList.toggle("active"));
-    });
+    initializeTagPicker(tagsPicker, "preset-tag-chip");
   }
 
   if (closeBtn) {

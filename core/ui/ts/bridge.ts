@@ -704,3 +704,24 @@ export function sendRetoneLooperLayers(layerIds: string[] | "all", revert = fals
 export function sendAddRiffAsLooperLayer(takeId: string): void {
   postMessage({ type: "addRiffAsLooperLayer", takeId });
 }
+
+/** Puts back all a slot held before something else was heard in it. */
+export function restoreNodeResource(
+  nodeId: string,
+  resourceType: string,
+  original: { id: string; filePath: string; parameterValue?: number; source?: Record<string, string> },
+  resourceIndex?: number,
+  exposedResourceId?: string,
+): void {
+  postMessage({
+    type: "updateNodeResource",
+    nodeId,
+    resourceType,
+    resourceId: original.id,
+    filePath: original.filePath,
+    source: original.source,
+    resourceIndex,
+    parameterValue: original.parameterValue,
+    exposedResourceId,
+  });
+}

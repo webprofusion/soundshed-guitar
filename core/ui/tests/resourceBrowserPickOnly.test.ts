@@ -87,3 +87,43 @@ describe("a resource browser opened without a node", () => {
     ]);
   });
 });
+
+describe("closing a slot's resource browser without a pick", () => {
+  const previousLibrary = uiState.resourceLibrary;
+  const source = { provider: "tone3000", providerKey: "9" };
+  let sent: Array<Record<string, unknown>>;
+
+  beforeEach(() => {
+    document.body.innerHTML = markup;
+    sent = [];
+    window.IPlugSendMsg = (message: string) => sent.push(JSON.parse(message) as Record<string, unknown>);
+    uiState.resourceLibrary = { ...previousLibrary, ir: [ir("ir-a", "Alpha 4x12"), ir("ir-b", "Bravo 2x12")] };
+    vi.stubGlobal("CSS", { escape: (value: string) => value.replace(/["\\]/g, "\\$&") });
+  });
+
+  afterEach(async () => {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    delete window.IPlugSendMsg;
+    vi.unstubAllGlobals();
+    uiState.resourceLibrary = previousLibrary;
+    document.body.innerHTML = "";
+  });
+
+  const cancelAfterHearing = (slot: Partial<ResourceBrowserOptions>): Record<string, unknown> | undefined => {
+    new ResourceBrowserModal().open({ resourceType: "ir", nodeId: "cab", contextKey: "test-slot", onSelect: () => {}, ...slot });
+    document.querySelector<HTMLElement>('.resource-browser-item[data-resource-id="ir-b"]')!.click();
+    expect(sent.filter((message) => message.type === "updateNodeResource").at(-1)).toMatchObject({ resourceId: "ir-b" });
+    document.querySelector<HTMLButtonElement>("#resource-browser-cancel")!.click();
+    return sent.filter((message) => message.type === "updateNodeResource").at(-1);
+  };
+
+  it("puts back a file that is not in the library", () => {
+    expect(cancelAfterHearing({ currentId: "", currentPath: "D:/irs/mine.wav" }))
+      .toMatchObject({ nodeId: "cab", resourceId: "", filePath: "D:/irs/mine.wav" });
+  });
+
+  it("puts back a missing model with where it can be downloaded", () => {
+    expect(cancelAfterHearing({ currentId: "gone", currentPath: "", currentSource: source }))
+      .toMatchObject({ resourceId: "gone", filePath: "", source });
+  });
+});

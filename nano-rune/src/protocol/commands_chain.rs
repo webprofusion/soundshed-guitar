@@ -247,30 +247,45 @@ impl ProtocolClient {
         file_path: &str,
         resource_index: i32,
     ) {
+        self.put_node_resource(
+            state,
+            node_id,
+            ResourceRef {
+                resource_type: resource_type.to_string(),
+                resource_id: resource_id.to_string(),
+                file_path: file_path.to_string(),
+                ..Default::default()
+            },
+            resource_index,
+        );
+    }
+
+    /// Fills a slot with all that `r` says: also what it held before something else was heard.
+    pub fn put_node_resource(&self, state: &mut ClientState, node_id: &str, r: ResourceRef, resource_index: i32) {
         // The blend editor's pick is no node's: the editor takes it.
         if node_id == crate::model_ext::BLEND_PICK_NODE {
-            if let Some(picks) = state.ext.blend_picks.as_mut().filter(|_| !resource_id.is_empty()) {
-                picks.push(resource_id.to_string());
+            if let Some(picks) = state.ext.blend_picks.as_mut().filter(|_| !r.resource_id.is_empty()) {
+                picks.push(r.resource_id);
             }
 
             return;
         }
 
+        let mut payload = json!({
+            "nodeId": node_id,
+            "resourceType": r.resource_type,
+            "resourceId": r.resource_id,
+            "filePath": r.file_path
+        });
+
+        if r.source.is_object() {
+            payload["source"] = r.source.clone();
+        }
+
         if let Some(p) = &mut state.active_preset {
             if let Some(n) = p.graph.find_node_mut(node_id) {
-                let r = ResourceRef {
-                    resource_type: resource_type.to_string(),
-                    resource_id: resource_id.to_string(),
-                    file_path: file_path.to_string(),
-                    embedded_id: String::new(),
-                };
-
                 if resource_index <= 0 {
-                    n.resource = if resource_id.is_empty() && file_path.is_empty() {
-                        None
-                    } else {
-                        Some(r.clone())
-                    };
+                    n.resource = Some(r.clone()).filter(|r| !r.is_empty());
                 }
 
                 let idx = resource_index.max(0) as usize;
@@ -284,13 +299,6 @@ impl ProtocolClient {
 
             state.active_preset_dirty = true;
         }
-
-        let mut payload = json!({
-            "nodeId": node_id,
-            "resourceType": resource_type,
-            "resourceId": resource_id,
-            "filePath": file_path
-        });
 
         if resource_index >= 0 {
             payload["resourceIndex"] = json!(resource_index);

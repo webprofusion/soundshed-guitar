@@ -207,9 +207,8 @@ pub struct AuditionState {
     pub node_id: String,
     pub node_label: String,
     pub resource_type: String,
-    /// What the slot held before the first listen; both empty is an empty slot.
-    pub original_id: String,
-    pub original_path: String,
+    /// What the slot held before the first listen; an empty id and path is an empty slot.
+    pub original: crate::model::ResourceRef,
     pub current_key: String,
     pub current_name: String,
 }

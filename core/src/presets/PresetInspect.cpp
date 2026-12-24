@@ -33,7 +33,10 @@ const std::set<std::string, std::less<>> kAllowedKeys = {"id",
                                                          "author",
                                                          "tags",
                                                          "createdAt",
-                                                         "modifiedAt"};
+                                                         "modifiedAt",
+                                                         "designedPeakInputDbfs",
+                                                         "toneSharingOrigin",
+                                                         "composite"};
 
 constexpr std::array<std::string_view, 5> kOptionalStrings = {"category", "description", "customModelPath",
                                                               "customIrPath", "author"};

@@ -9,6 +9,10 @@ import type { LibraryResource } from "../types.js";
 export type ResourceBrowserOptions = {
   resourceType: "nam" | "ir";
   currentId?: string;
+  /// The rest of what the slot holds, for closing without a pick to put back: a file that is not
+  /// in the library, and what the preset records about a model.
+  currentPath?: string;
+  currentSource?: Record<string, string>;
   /// The node a pick is auditioned on. Without one the browser only picks:
   /// nothing previews through the chain, and File… (which loads straight onto
   /// a node) is hidden.

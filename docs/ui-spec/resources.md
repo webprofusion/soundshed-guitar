@@ -268,7 +268,7 @@ Selecting an item plays it in the slot at once; nothing is settled until the use
 | Row, or **▶** on it | Loads the item into the slot as a preview | |
 | Double press on a row | Chooses the item and closes | |
 | **OK** | Chooses the selected item and closes | Library tab only; needs a selection |
-| **Cancel**, **×**, a press outside | Closes and puts the original back | |
+| **Cancel**, **×**, a press outside | Closes and puts back what the slot held, also a file outside the library or a missing model | |
 
 - **States**:
   - **Previewing**: a notice names the item and says to click OK to confirm.

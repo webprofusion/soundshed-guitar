@@ -244,7 +244,13 @@ export function findPracticeToolProject(projectId: string): PracticeToolProject 
  */
 export function capturePracticeToolProject(
   name: string,
-  options: { includePreset: boolean; projectId?: string; tab?: Pick<PracticeToolProject, "tab" | "youtube"> } = { includePreset: false }
+  options: {
+    includePreset: boolean;
+    /** The preset to record in place of the active one. */
+    preset?: Pick<PracticeToolProject, "presetId" | "presetName">;
+    projectId?: string;
+    tab?: Pick<PracticeToolProject, "tab" | "youtube">;
+  } = { includePreset: false }
 ): PracticeToolProject | null {
   const player = uiState.practiceTool;
   const trimmedName = name.trim();
@@ -254,9 +260,9 @@ export function capturePracticeToolProject(
   if (!player || (!player.filePath && !tabView.youtube) || !trimmedName) {
     return null;
   }
-  const presetId = options.includePreset ? uiState.activePresetId : null;
+  const presetId = options.includePreset ? options.preset?.presetId ?? uiState.activePresetId : null;
   const presetName = presetId
-    ? (uiState.presets.find((preset) => preset.id === presetId)?.name ?? "")
+    ? (options.preset?.presetName ?? uiState.presets.find((preset) => preset.id === presetId)?.name ?? "")
     : "";
   // Links are edited on the saved project, not captured from the player, so
   // saving over a project must not drop the ones already attached to it.

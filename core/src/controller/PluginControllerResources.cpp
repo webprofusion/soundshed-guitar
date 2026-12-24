@@ -2076,6 +2076,7 @@ void PluginController::HandleCancelPreviewResourceRequest(const nlohmann::json& 
         updatePayload["resourceId"] = original.resourceId;
         updatePayload["filePath"] = util::PathToUtf8(original.filePath);
         updatePayload["resourceIndex"] = mPreviewState.resourceIndex;
+        updatePayload["source"] = original.source;
         HandleUpdateNodeResourceRequest(updatePayload);
     }
 

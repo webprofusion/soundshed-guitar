@@ -637,6 +637,7 @@ fn main() {
                     category: "all".to_string(),
                     original_resource_id: String::new(),
                     original_file_path: String::new(),
+                    original_source: Default::default(),
                 });
             }),
             ("gate-flyout", |s| {

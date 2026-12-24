@@ -37,6 +37,7 @@ pub(super) fn parse_resource_ref(v: &Value) -> Option<ResourceRef> {
         resource_id: obj.get("resourceId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
         file_path: obj.get("filePath").and_then(|x| x.as_str()).unwrap_or("").to_string(),
         embedded_id: obj.get("embeddedId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        source: obj.get("source").cloned().unwrap_or_default(),
     };
 
     if r.is_empty() { None } else { Some(r) }

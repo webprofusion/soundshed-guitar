@@ -6,6 +6,7 @@
  * until it is kept. Leaving the bar alone leaves the chain as it sounds.
  */
 
+import { restoreNodeResource } from "../bridge.js";
 import { showNotification } from "../notifications.js";
 import { getNodeEffectInfo } from "../presetV2.js";
 import { uiState } from "../state.js";
@@ -26,7 +27,7 @@ interface AuditionSession {
   slot: NodeResourceDropSlot;
   resourceType: DragResourceType;
   /** What the slot held before the first listen; an empty id and path is an empty slot. */
-  original: { id: string; filePath: string; name: string; parameterValue?: number };
+  original: { id: string; filePath: string; name: string; parameterValue?: number; source?: Record<string, string> };
   current: ResourceItemDragPayload;
   steps?: ResourceStepSource;
 }
@@ -134,6 +135,7 @@ async function auditionInto(target: AuditionTarget, payload: ResourceItemDragPay
         ? getNodeResourceDisplayName(target.node, target.slot.resourceIndex, payload.resourceType)
         : "",
       parameterValue: before.parameterValue,
+      source: before.source,
     },
     current: payload,
     steps,
@@ -172,15 +174,7 @@ function revertAudition(): void {
   if (!reverted) return;
   endAudition();
   const { original } = reverted;
-  sendNodeResourceUpdate(
-    reverted.nodeId,
-    reverted.resourceType,
-    original.id,
-    original.id ? "" : original.filePath,
-    reverted.slot.resourceIndex,
-    original.parameterValue,
-    reverted.slot.exposedResourceId,
-  );
+  restoreNodeResource(reverted.nodeId, reverted.resourceType, original, reverted.slot.resourceIndex, reverted.slot.exposedResourceId);
   showNotification(tr("common.reverted"), original.name ? tr("library.isBackOn", { nodeLabel: reverted.nodeLabel, name: original.name }) : tr("library.isEmptyAgain", { nodeLabel: reverted.nodeLabel }));
 }
 

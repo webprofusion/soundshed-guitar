@@ -298,3 +298,22 @@ fn only_web_addresses_become_links() {
         assert_eq!(normalize_link_url(bad), None, "{bad}");
     }
 }
+
+#[test]
+fn the_first_visit_leaves_the_preset_alone_and_saving_keeps_the_projects_own() {
+    let mut s = seeded();
+    loaded(&mut s, "C:/Music/song.wav");
+    s.client.active_preset_id = "mine".into();
+    s.reopen_practice_project("p1");
+    assert!(s.pending_preset_action.is_none());
+    assert_eq!(s.client.active_preset_id, "mine");
+    assert_eq!(s.pt_project_sel, "p1");
+    s.save_practice_project();
+    assert_eq!(entry(&s, 1)["presetId"], json!("old"));
+    assert_eq!(entry(&s, 1)["presetName"], json!("Old preset"));
+
+    // Another preset chosen since is the one to save.
+    s.client.active_preset_id = "other".into();
+    s.save_practice_project();
+    assert_eq!(entry(&s, 1)["presetId"], json!("other"));
+}

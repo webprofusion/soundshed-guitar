@@ -181,8 +181,8 @@ Knobs for moving through the blend and seeing, or hearing, which models play.
   - Parameter knobs run from 0 to 10 in steps of 0.1. The **Blend** knob runs from 0 to 1 in steps of 0.01.
   - Knobs start at the node's own values. Without a node, parameters start in the middle of the captured values and
     **Blend** starts at 0.
-  - When the editor was opened from a node, the **Try** knobs move that node's knobs. **Cancel** does not move them
-    back.
+  - When the editor was opened from a node, the **Try** knobs move that node's knobs. **Save** keeps them there. Leaving
+    without saving moves them back, without asking.
 
 ### Hearing blend edits
 
@@ -255,7 +255,8 @@ Imports a tone's models and makes a blend of them.
   - Needs a Tone3000 sign-in when models have to be imported.
   - Fewer than two models imported: "Blend creation failed. A blend needs at least two imported models."
 - **Rules**:
-  - The blend is named "{tone} Blend", saved straight away and opened in the editor.
+  - The editor opens with a new, unsaved blend named "{tone} Blend". Leaving without saving keeps the imported models
+    but no blend.
   - If the same blend was made before, that one opens.
 - **See also**: [tone3000.md](tone3000.md)
 

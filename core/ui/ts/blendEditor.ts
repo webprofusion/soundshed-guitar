@@ -95,6 +95,9 @@ export class BlendEditorModal {
   private auditioned = false;
   private auditionTimer: ReturnType<typeof setTimeout> | null = null;
   private testParams: Record<string, number> = {};
+  /** What the node's knobs were at before Try moved them, for leaving without Save. */
+  private tryOriginals = new Map<string, number>();
+  private presetId = "";
   /** Given by openWithDefinition's caller; called with the blend when Save closes the editor. */
   private onSaved: ((blend: BlendDefinition) => void) | null = null;
 
@@ -189,6 +192,8 @@ export class BlendEditorModal {
     this.onSaved = onSaved ?? null;
     this.auditioned = false;
     this.testParams = {};
+    this.tryOriginals.clear();
+    this.presetId = getActivePresetForRender()?.id ?? "";
     // A factory blend saved is a copy of the user's own, so it is heard only on Save.
     this.liveAudition = Boolean(nodeId) && Boolean(saved) && !saved?.factory;
 
@@ -254,6 +259,7 @@ export class BlendEditorModal {
     if (this.auditioned && this.original) {
       postMessage({ type: "saveBlendDefinition", blend: this.original });
     }
+    this.restoreTriedKnobs();
     if (this.modal.dataset.nodeId) {
       // The Try knobs move the node's knobs; the params panel shows them where they are now.
       requestNodeParamsRefresh();
@@ -265,6 +271,23 @@ export class BlendEditorModal {
     this.original = null;
     this.auditioned = false;
     this.onSaved = null;
+  }
+
+  /** Puts the node's knobs back where they were before Try, unless Save has kept them. */
+  private restoreTriedKnobs(): void {
+    // A preset loaded meanwhile may have a node with this id, which Try never moved.
+    const node = getActivePresetForRender()?.id === this.presetId ? this.getActiveNode() : null;
+    if (node) {
+      this.tryOriginals.forEach((value, paramId) => this.setNodeKnob(node, paramId, value));
+    }
+    this.tryOriginals.clear();
+  }
+
+  private setNodeKnob(node: GraphNode, paramId: string, value: number): void {
+    if (node.params[paramId] !== value) {
+      node.params[paramId] = value;
+      sendSignalPathNodeParamUpdate(node.id, paramId, value);
+    }
   }
 
   private getActiveNode(): GraphNode | null {
@@ -578,6 +601,7 @@ export class BlendEditorModal {
     const onSaved = this.onSaved;
     // Saved: nothing for Cancel to put back.
     this.auditioned = false;
+    this.tryOriginals.clear();
     this.close();
     onSaved?.(blend);
   }
@@ -663,9 +687,11 @@ export class BlendEditorModal {
           this.updatePlaying();
           // Opened from a node, the Try knobs are its knobs, so the blend is heard.
           const node = this.getActiveNode();
-          if (node && node.params[paramId] !== normalized) {
-            node.params[paramId] = normalized;
-            sendSignalPathNodeParamUpdate(node.id, paramId, normalized);
+          if (node) {
+            if (!this.tryOriginals.has(paramId)) {
+              this.tryOriginals.set(paramId, this.startingValue(paramId));
+            }
+            this.setNodeKnob(node, paramId, normalized);
           }
         },
       });

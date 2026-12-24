@@ -4,7 +4,6 @@
  * onto the signal chain.
  */
 
-import { postMessage } from "./bridge.js";
 import { appendLog } from "./logging.js";
 import { showNotification } from "./notifications.js";
 import { inferTone3000ResourceType } from "./signalPath/resourceItemDragEvents.js";
@@ -63,7 +62,7 @@ export async function importTone3000ToneFromButton(
   }
 }
 
-/** Saves a blend of the NAM models an import brought in and opens it in the blend editor. */
+/** Opens a new blend of the NAM models an import brought in; the editor's Save stores it. */
 export function createTone3000BlendFromImport(
   tone: Tone3000Tone,
   imported: Awaited<ReturnType<typeof importTone3000Models>>,
@@ -73,12 +72,7 @@ export function createTone3000BlendFromImport(
     showNotification(tr("tone3000.blendCreationFailed"), tr("tone3000.noNamModelsWereImported"));
     return;
   }
-  const blend = createTone3000BlendDefinition(tone, blendIds, imported.importedNamNames);
-  postMessage({
-    type: "saveBlendDefinition",
-    blend,
-  });
-  openBlendEditorWithDefinition(blend);
+  openBlendEditorWithDefinition(createTone3000BlendDefinition(tone, blendIds, imported.importedNamNames));
 }
 
 /** A dragged card: the matched capture when an audio search found one, else the whole tone. */

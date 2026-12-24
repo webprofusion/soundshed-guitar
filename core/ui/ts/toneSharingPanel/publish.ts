@@ -5,6 +5,7 @@
 
 import { showConfirm } from "../dialogs.js";
 import { showNotification } from "../notifications.js";
+import { getTagPickerValue, setTagPickerValue } from "../presetTags.js";
 import { summarizeSignalChainIssues, validatePresetSignalChain } from "../signalPath/chainValidation.js";
 import { uiState } from "../state.js";
 import { apiFetch } from "./api.js";
@@ -126,20 +127,11 @@ export function closeToneSharingPublishPresetModal(force = false): void {
 }
 
 export function getToneSharingTagsPickerValue(): string[] {
-  const picker = element<HTMLElement>("tone-sharing-tags-picker");
-  if (!picker) return [];
-  return Array.from(picker.querySelectorAll<HTMLButtonElement>(".tone-sharing-tag-chip.active"))
-    .map((btn) => btn.dataset.tag ?? "")
-    .filter(Boolean);
+  return getTagPickerValue(element<HTMLElement>("tone-sharing-tags-picker"), "tone-sharing-tag-chip");
 }
 
 export function setToneSharingTagsPickerValue(tags: string[]): void {
-  const picker = element<HTMLElement>("tone-sharing-tags-picker");
-  if (!picker) return;
-  const tagSet = new Set(tags);
-  picker.querySelectorAll<HTMLButtonElement>(".tone-sharing-tag-chip").forEach((btn) => {
-    btn.classList.toggle("active", tagSet.has(btn.dataset.tag ?? ""));
-  });
+  setTagPickerValue(element<HTMLElement>("tone-sharing-tags-picker"), tags, "tone-sharing-tag-chip");
 }
 
 export async function uploadAndPublishItem(): Promise<void> {

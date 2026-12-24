@@ -104,15 +104,16 @@ describe("Tone3000 Import All and Create Blend", () => {
     expect(opened).toHaveLength(0);
   });
 
-  it("saves a blend of every model, closes the picker and opens the blend editor", async () => {
+  it("closes the picker and opens the blend editor on a blend of every model, saving nothing", async () => {
     const { importer, closeModal } = makeImporter({ imported: ["1"] });
     await importer.importAll(tone, models, true);
 
-    const saved = sent.find((message) => message.type === "saveBlendDefinition")?.blend;
-    expect(saved?.models).toEqual(["tone3000:1", "tone3000:2", "tone3000:3"]);
-    expect(saved?.toneGroupId).toBe("42");
+    // Only the editor's Save stores it, so its Cancel leaves no blend behind.
+    expect(sent.some((message) => message.type === "saveBlendDefinition")).toBe(false);
     expect(closeModal).toHaveBeenCalledOnce();
-    expect(opened).toEqual([saved]);
+    expect(opened).toHaveLength(1);
+    expect(opened[0].models).toEqual(["tone3000:1", "tone3000:2", "tone3000:3"]);
+    expect(opened[0].toneGroupId).toBe("42");
     // Started from a NAM node's picker, so the editor's Save offers the blend in its place.
     expect(sourceNodes).toEqual([{ presetId: "p1", nodeId: "n1" }]);
   });

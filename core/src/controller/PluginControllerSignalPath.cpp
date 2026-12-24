@@ -20,6 +20,7 @@
     #include "dsp/effects/WasmEffect.h"
 #endif
 #include "presets/PresetStorage.h"
+#include "presets/PresetTypesJson.h"
 #include "resources/ResourceLibrary.h"
 #include "util/PathEncoding.h"
 #include "i18n/Strings.h"
@@ -536,22 +537,13 @@ void PluginController::HandleUpdateNodeResourceRequest(const nlohmann::json& pay
         else
         {
             // What was saved about the old resource is not about the new one. The next save
-            // records the new one's from the library (StampResourceSources).
+            // records the new one's from the library (StampResourceSources). A cancelled preview
+            // sends back all the slot had: its id, its path and what was saved about it.
             if (!ref.resourceId.empty() || !ref.filePath.empty())
             {
-                slot.source.clear();
-            }
-
-            if (!ref.resourceId.empty())
-            {
                 slot.resourceId = ref.resourceId;
-                slot.filePath.clear();
-            }
-
-            if (!ref.filePath.empty())
-            {
                 slot.filePath = ref.filePath;
-                slot.resourceId.clear();
+                slot.source = DeserializeResourceSource(payload);
             }
 
             if (!ref.embeddedId.empty())

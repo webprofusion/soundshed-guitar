@@ -399,6 +399,7 @@ impl AppState {
             pt_project_name: crate::text_field::TextEdit::new(""),
             pt_project_include_preset: false,
             pt_pending_project: None,
+            pt_opened_without_preset: None,
             pt_last_file: 0,
             jam_riff_repeat: true,
             setlist_effects_edit_mode: false,

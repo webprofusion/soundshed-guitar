@@ -136,6 +136,17 @@ void SetSettingsEnvRoot(const fs::path& root)
 #endif
 }
 
+/// An empty folder for one test, which the settings then live in.
+fs::path FreshSandbox(const std::string& name)
+{
+    const fs::path sandbox = fs::temp_directory_path() / "guitarfx-preview-workflow-tests" / name;
+    std::error_code ec;
+    fs::remove_all(sandbox, ec);
+    fs::create_directories(sandbox, ec);
+    SetSettingsEnvRoot(sandbox);
+    return sandbox;
+}
+
 guitarfx::Preset BuildSingleNodeResourcePreset(const std::string& nodeId, const std::string& resourceType,
                                                const std::string& resourceId, int resourceSlots = 1)
 {
@@ -183,11 +194,7 @@ bool LoadPreset(guitarfx::PluginController& controller, const guitarfx::Preset& 
 
 bool TestPreviewApplyAndCancel(const std::string& resourceType)
 {
-    const fs::path sandbox = fs::temp_directory_path() / "guitarfx-preview-workflow-tests" / resourceType;
-    std::error_code ec;
-    fs::remove_all(sandbox, ec);
-    fs::create_directories(sandbox, ec);
-    SetSettingsEnvRoot(sandbox);
+    const fs::path sandbox = FreshSandbox(resourceType);
 
     TestHost host(sandbox);
     guitarfx::PluginController controller(host);
@@ -284,11 +291,7 @@ bool TestPreviewApplyAndCancel(const std::string& resourceType)
 
 bool TestPreviewHonorsResourceIndex()
 {
-    const fs::path sandbox = fs::temp_directory_path() / "guitarfx-preview-workflow-tests" / "index";
-    std::error_code ec;
-    fs::remove_all(sandbox, ec);
-    fs::create_directories(sandbox, ec);
-    SetSettingsEnvRoot(sandbox);
+    const fs::path sandbox = FreshSandbox("index");
 
     TestHost host(sandbox);
     guitarfx::PluginController controller(host);
@@ -373,98 +376,52 @@ bool TestPreviewHonorsResourceIndex()
 
 bool TestLibraryPreviewCloseRevertsOriginal()
 {
-    const fs::path sandbox = fs::temp_directory_path() / "guitarfx-preview-workflow-tests" / "library-revert";
-    std::error_code ec;
-    fs::remove_all(sandbox, ec);
-    fs::create_directories(sandbox, ec);
-    SetSettingsEnvRoot(sandbox);
-
+    const fs::path sandbox = FreshSandbox("library-revert");
     TestHost host(sandbox);
     guitarfx::PluginController controller(host);
 
-    auto preset = BuildSingleNodeResourcePreset("amp-node", "nam", "original-lib-id", 1);
-
-    if (!LoadPreset(controller, preset))
+    if (!LoadPreset(controller, BuildSingleNodeResourcePreset("amp-node", "nam", "original-lib-id", 1)))
     {
         std::cerr << "Failed to load preset for library preview revert test\n";
         return false;
     }
 
-    nlohmann::json previewSelect;
-    previewSelect["type"] = "updateNodeResource";
-    previewSelect["nodeId"] = "amp-node";
-    previewSelect["resourceType"] = "nam";
-    previewSelect["resourceId"] = "preview-lib-id";
-    previewSelect["filePath"] = "";
-    previewSelect["resourceIndex"] = 0;
-    controller.HandleUIMessage(previewSelect.dump());
+    using Source = std::map<std::string, std::string>;
+    // What the UI sends to hear something, and on a close without a pick to put back what was there.
+    const auto holds = [&controller](const std::string& id, const std::string& path, const Source& source,
+                                     const char* complaint) {
+        controller.HandleUIMessage(nlohmann::json{{"type", "updateNodeResource"},
+                                                  {"nodeId", "amp-node"},
+                                                  {"resourceType", "nam"},
+                                                  {"resourceId", id},
+                                                  {"filePath", path},
+                                                  {"source", source},
+                                                  {"resourceIndex", 0}}
+                                       .dump());
+        const auto& active = controller.GetActivePreset();
+        const auto* node = active ? active->graph.FindNode("amp-node") : nullptr;
+        const bool ok = node && !node->resources.empty() && node->resources[0].resourceId == id &&
+                        node->resources[0].filePath == fs::path(path) && node->resources[0].source == source;
 
-    const auto& activeAfterPreview = controller.GetActivePreset();
+        if (!ok)
+        {
+            std::cerr << complaint << "\n";
+        }
 
-    if (!activeAfterPreview)
-    {
-        return false;
-    }
+        return ok;
+    };
 
-    const auto* previewNode = activeAfterPreview->graph.FindNode("amp-node");
-
-    if (!previewNode || previewNode->resources.empty())
-    {
-        return false;
-    }
-
-    if (previewNode->resources[0].resourceId != "preview-lib-id")
-    {
-        std::cerr << "Preview selection did not update to temporary library resource\n";
-        return false;
-    }
-
-    // Simulate modal close without confirm: UI reverts with updateNodeResource to original ID.
-    nlohmann::json revert;
-    revert["type"] = "updateNodeResource";
-    revert["nodeId"] = "amp-node";
-    revert["resourceType"] = "nam";
-    revert["resourceId"] = "original-lib-id";
-    revert["filePath"] = "";
-    revert["resourceIndex"] = 0;
-    controller.HandleUIMessage(revert.dump());
-
-    const auto& activeAfterRevert = controller.GetActivePreset();
-
-    if (!activeAfterRevert)
-    {
-        return false;
-    }
-
-    const auto* revertedNode = activeAfterRevert->graph.FindNode("amp-node");
-
-    if (!revertedNode || revertedNode->resources.empty())
-    {
-        return false;
-    }
-
-    if (revertedNode->resources[0].resourceId != "original-lib-id")
-    {
-        std::cerr << "Library preview close did not restore original resource\n";
-        return false;
-    }
-
-    if (!revertedNode->resources[0].filePath.empty())
-    {
-        std::cerr << "Reverted library resource should not keep filePath override\n";
-        return false;
-    }
-
-    return true;
+    const Source source{{"provider", "tone3000"}, {"providerKey", "9"}};
+    return holds("preview-lib-id", "", {}, "Preview selection did not update to temporary library resource") &&
+           holds("original-lib-id", "", {}, "Library preview close did not restore original resource") &&
+           holds("original-lib-id", "C:/models/mine.nam", source, "The slot did not get its path and source back") &&
+           holds("preview-lib-id", "", {}, "A model heard in the slot kept something of the old one") &&
+           holds("", "C:/models/loose.nam", {}, "A file sent alone should be all the slot holds");
 }
 
 bool TestPreviewMissingDataNoMutation()
 {
-    const fs::path sandbox = fs::temp_directory_path() / "guitarfx-preview-workflow-tests" / "missing-data";
-    std::error_code ec;
-    fs::remove_all(sandbox, ec);
-    fs::create_directories(sandbox, ec);
-    SetSettingsEnvRoot(sandbox);
+    const fs::path sandbox = FreshSandbox("missing-data");
 
     TestHost host(sandbox);
     guitarfx::PluginController controller(host);
@@ -505,11 +462,7 @@ bool TestPreviewMissingDataNoMutation()
 
 bool TestPreviewMissingNodeIdNoMutation()
 {
-    const fs::path sandbox = fs::temp_directory_path() / "guitarfx-preview-workflow-tests" / "missing-node-id";
-    std::error_code ec;
-    fs::remove_all(sandbox, ec);
-    fs::create_directories(sandbox, ec);
-    SetSettingsEnvRoot(sandbox);
+    const fs::path sandbox = FreshSandbox("missing-node-id");
 
     TestHost host(sandbox);
     guitarfx::PluginController controller(host);
@@ -549,11 +502,7 @@ bool TestPreviewMissingNodeIdNoMutation()
 
 bool TestCancelWithoutActivePreviewNoMutation()
 {
-    const fs::path sandbox = fs::temp_directory_path() / "guitarfx-preview-workflow-tests" / "cancel-no-preview";
-    std::error_code ec;
-    fs::remove_all(sandbox, ec);
-    fs::create_directories(sandbox, ec);
-    SetSettingsEnvRoot(sandbox);
+    const fs::path sandbox = FreshSandbox("cancel-no-preview");
 
     TestHost host(sandbox);
     guitarfx::PluginController controller(host);

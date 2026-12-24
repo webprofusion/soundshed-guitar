@@ -365,11 +365,16 @@ impl AppState {
         set(&mut proj, "tab", tab);
 
         let preset_id = &self.client.active_preset_id;
+        let keeps_its_own = self
+            .pt_opened_without_preset
+            .as_ref()
+            .is_some_and(|(project, preset)| project == str_of(&proj, "id") && preset == preset_id)
+            && !str_of(&proj, "presetId").is_empty();
 
         if !self.pt_project_include_preset {
             set(&mut proj, "presetId", None);
             set(&mut proj, "presetName", None);
-        } else if !preset_id.is_empty() {
+        } else if !preset_id.is_empty() && !keeps_its_own {
             let name = self.client.find_preset_summary(preset_id).map(|p| json!(p.name));
             set(&mut proj, "presetId", Some(json!(preset_id)));
             set(&mut proj, "presetName", name);
@@ -485,6 +490,16 @@ impl AppState {
     /// Picking a project: open its track (unless it is the loaded one) and apply the rest once
     /// the engine reports the file loaded, as the WebView's pending recall does.
     pub fn recall_practice_project(&mut self, id: &str) {
+        self.open_practice_project(id, true);
+    }
+
+    /// The last project, on the first visit. Nobody asked for its preset, so the one being
+    /// played stays.
+    pub fn reopen_practice_project(&mut self, id: &str) {
+        self.open_practice_project(id, false);
+    }
+
+    fn open_practice_project(&mut self, id: &str, with_preset: bool) {
         let Some(proj) = find(self, id) else {
             return;
         };
@@ -494,6 +509,7 @@ impl AppState {
         self.pt_project_sel = id.to_string();
         self.pt_project_name = crate::text_field::TextEdit::new(str_of(&proj, "name").trim());
         self.pt_project_include_preset = !preset_id.is_empty();
+        self.pt_opened_without_preset = None;
 
         if !path.is_empty() && !loaded && !can_reopen(&path) {
             self.client.set_toast(format!(
@@ -506,7 +522,11 @@ impl AppState {
 
         // The active preset is left alone: loading it again would undo the edits made since.
         if !preset_id.is_empty() && preset_id != self.client.active_preset_id {
-            self.request_preset_action(PendingPresetAction::LoadPreset(preset_id));
+            if with_preset {
+                self.request_preset_action(PendingPresetAction::LoadPreset(preset_id));
+            } else {
+                self.pt_opened_without_preset = Some((id.to_string(), self.client.active_preset_id.clone()));
+            }
         }
 
         self.set_last_practice_project(id);

@@ -428,10 +428,10 @@ The **Details** tab holds the name, folder and description.
 | **Preset Name** | Names the preset; focused and selected on opening | Required |
 | **Category** | A free text label shown on the card | The preset's own, "User" for a new preset |
 | **Description** | Free text | Optional |
-| **Tags** | Turns each standard tag on or off | None |
+| **Tags** | Turns each standard tag, and any other the preset has, on or off | The preset's own |
 
 - **States**: **No name**: "Preset name is required" is shown and the dialog stays open.
-- **Rules**: only the standard tags can be given here.
+- **Rules**: a tag outside the standard set can be kept or taken off here, but not added.
 
 ### Save input level
 
@@ -450,7 +450,8 @@ The **Advanced** tab shows the preset's own data and can check and tidy it.
 - **Shows**: the preset's data as text that can be read but not changed.
 - **Actions**:
   - **Validate**: reports "No issues found." or lists what is wrong.
-  - **Clean Up**: removes unknown, empty and outdated entries and reports what was removed.
+  - **Clean Up**: removes unknown, empty and outdated entries and reports what was removed. Everything the app itself
+    stores in a preset stays.
 - **Rules**: a cleaned preset is stored only if the dialog is then saved.
 
 ### After saving

@@ -37,6 +37,11 @@ import { tr, trHtml } from "../i18n.js";
 // Which saved project the bar is pointing at.
 let selectedProjectId: string | null = null;
 let autoLoadAttempted = false;
+/**
+ * The project that opened by itself, without its preset, and the preset played then. While that
+ * one still plays, saving the project keeps its own preset.
+ */
+let openedWithoutPreset: { projectId: string; activePresetId: string | null } | null = null;
 
 function getSelect(): HTMLSelectElement | null {
   return document.getElementById("practice-tool-project-select") as HTMLSelectElement | null;
@@ -181,7 +186,12 @@ async function saveCurrentProject(): Promise<void> {
   }
 
   const includePreset = getIncludePresetToggle()?.checked ?? false;
-  const project = capturePracticeToolProject(name, { includePreset, projectId: existing?.id, tab: tabView });
+  const project = capturePracticeToolProject(name, {
+    includePreset,
+    preset: existing && keepsItsPreset(existing.id) ? existing : undefined,
+    projectId: existing?.id,
+    tab: tabView,
+  });
   if (!project) {
     showNotification(tr("practice.unableToSaveProject"), tr("practice.thePracticeToolHasNo"));
     return;
@@ -198,7 +208,21 @@ async function saveCurrentProject(): Promise<void> {
   showNotification(existing ? tr("practice.projectUpdated", { name: project.name }) : tr("practice.projectSaved", { name: project.name }));
 }
 
-function loadSelectedProject(): void {
+/** Whether a project opened without its preset is still played with the preset there was then. */
+function keepsItsPreset(projectId: string): boolean {
+  return openedWithoutPreset?.projectId === projectId && openedWithoutPreset.activePresetId === uiState.activePresetId;
+}
+
+/** Ticks Include preset when the picked project has one. */
+function syncIncludePresetToggle(project: PracticeToolProject): void {
+  const includePreset = getIncludePresetToggle();
+  if (includePreset && !includePreset.disabled) {
+    includePreset.checked = Boolean(project.presetId);
+  }
+}
+
+function loadSelectedProject(withPreset = true): void {
+  openedWithoutPreset = null;
   if (!selectedProjectId) {
     return;
   }
@@ -223,7 +247,11 @@ function loadSelectedProject(): void {
   // that is already loaded is left alone — the project records only which preset,
   // so reloading it would just put the saved copy back over the edits made since.
   if (project.presetId && project.presetId !== uiState.activePresetId) {
-    requestPracticeToolPresetRecall(project.presetId);
+    if (withPreset) {
+      requestPracticeToolPresetRecall(project.presetId);
+    } else {
+      openedWithoutPreset = { projectId: project.id, activePresetId: uiState.activePresetId };
+    }
   }
 
   writeLastPracticeToolProjectId(project.id);
@@ -266,7 +294,8 @@ async function deleteSelectedProject(): Promise<void> {
 /**
  * Auto-loads the last loaded/saved project the first time the user visits the
  * Practice Tool in this session, provided nothing is already loaded and the
- * project's track can be reopened.
+ * project's track can be reopened. Nobody asked for the project's preset, so the
+ * one being played stays.
  */
 export function maybeAutoLoadLastPracticeToolProject(): boolean {
   if (autoLoadAttempted) {
@@ -295,7 +324,9 @@ export function maybeAutoLoadLastPracticeToolProject(): boolean {
   if (nameInput) {
     nameInput.value = project.name;
   }
-  loadSelectedProject();
+  renderPracticeToolProjects();
+  syncIncludePresetToggle(project);
+  loadSelectedProject(false);
   renderPracticeToolProjects();
   return true;
 }
@@ -314,9 +345,8 @@ export function bindPracticeToolProjectActions(): void {
       if (nameInput && project) {
         nameInput.value = project.name;
       }
-      const includePreset = getIncludePresetToggle();
-      if (includePreset && project && !includePreset.disabled) {
-        includePreset.checked = Boolean(project.presetId);
+      if (project) {
+        syncIncludePresetToggle(project);
       }
       renderPracticeToolProjects();
       // Picking a project is asking for it: there is no separate Load step.
@@ -333,6 +363,13 @@ export function bindPracticeToolProjectActions(): void {
         void saveCurrentProject();
       }
     });
+  }
+
+  const includePreset = getIncludePresetToggle();
+  if (includePreset && includePreset.dataset.bound !== "true") {
+    includePreset.dataset.bound = "true";
+    // Ticked by hand it means the preset being played.
+    includePreset.addEventListener("change", () => { openedWithoutPreset = null; });
   }
 
   const saveBtn = document.getElementById("practice-tool-project-save") as HTMLButtonElement | null;

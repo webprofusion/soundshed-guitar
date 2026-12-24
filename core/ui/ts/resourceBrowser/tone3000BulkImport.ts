@@ -10,7 +10,6 @@
  */
 
 import { BLEND_EDITOR_OPEN_EVENT, findBlendForToneGroup, type BlendEditorOpenDetail } from "../blendUtils.js";
-import { postMessage } from "../bridge.js";
 import { EffectGuids } from "../effectGuids.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { showNotification } from "../notifications.js";
@@ -196,9 +195,9 @@ export class Tone3000BulkImporter {
   }
 
   /**
-   * Saves a blend of the tone's models, or finds the one made before, and opens it in the blend
-   * editor. Started from a NAM node's picker, the editor is told which node, so its Save can offer
-   * the blend in that node's place.
+   * Opens the blend editor on a new blend of the tone's models, which its Save stores, or on the
+   * one made before. Started from a NAM node's picker, the editor is told which node, so its Save
+   * can offer the blend in that node's place.
    */
   private openBlend(
     tone: Tone3000Tone,
@@ -221,15 +220,11 @@ export class Tone3000BulkImporter {
     }
 
     const toneGroupId = String(tone.id);
-    let blend: BlendDefinition | undefined = findBlendForToneGroup(uiState.blendLibrary ?? [], toneGroupId, blendIds);
-    if (!blend) {
-      blend = {
-        ...createTone3000BlendDefinition(tone, blendIds, modelNames),
-        toneGroupId,
-        toneGroupTitle: tone.title ?? tone.name ?? "",
-      };
-      postMessage({ type: "saveBlendDefinition", blend });
-    }
+    const blend: BlendDefinition = findBlendForToneGroup(uiState.blendLibrary ?? [], toneGroupId, blendIds) ?? {
+      ...createTone3000BlendDefinition(tone, blendIds, modelNames),
+      toneGroupId,
+      toneGroupTitle: tone.title ?? tone.name ?? "",
+    };
 
     const preset = getSignalPathPreset();
     const node = options.nodeId ? preset?.graph?.nodes.find((candidate) => candidate.id === options.nodeId) : undefined;

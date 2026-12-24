@@ -188,6 +188,13 @@ pub fn build_inline_resource_slot(
     let cat_open = slot_category;
 
     let open_picker = move |s: &mut AppState| {
+        let slot = s
+            .client
+            .active_preset
+            .as_ref()
+            .and_then(|p| p.graph.find_node(&nid_open))
+            .and_then(|n| n.resource_at(slot_index.max(0) as usize));
+        let original_source = slot.map(|r| r.source.clone()).unwrap_or_default();
         s.close_all_popovers();
         s.resource_search = crate::text_field::TextEdit::new("");
         s.resource_picker_for_cab_match = false;
@@ -199,6 +206,7 @@ pub fn build_inline_resource_slot(
             category: cat_open.clone(),
             original_resource_id: cid_open.clone(),
             original_file_path: fp_open.clone(),
+            original_source,
         });
     };
 

@@ -522,7 +522,8 @@ Brings back everything the project holds.
   - The active loop is active again.
   - A stored preset is loaded too, unless it is already the current one. Unsaved changes to the current preset are asked
     about as usual.
-  - On the first visit in a session, with nothing loaded, the last used project loads by itself.
+  - On the first visit in a session, with nothing loaded, the last used project loads by itself. The current preset stays,
+    and saving the project keeps the project's own preset until another preset is chosen or **Preset** is pressed.
 
 ### Deleting a project
 Removes the project and leaves its track alone.

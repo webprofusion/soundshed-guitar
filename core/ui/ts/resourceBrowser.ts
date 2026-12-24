@@ -8,7 +8,7 @@
  */
 
 import { recordAppSetting } from "./appSettingsStore.js";
-import { postMessage, sendResourceFavorite } from "./bridge.js";
+import { postMessage, restoreNodeResource, sendResourceFavorite } from "./bridge.js";
 import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "./featureFlags.js";
 import { showNotification } from "./notifications.js";
 import { ResourceEditPopover, type EditPopoverOptions } from "./resourceBrowser/editPopover.js";
@@ -422,17 +422,16 @@ export class ResourceBrowserModal {
     this.tone3000Tab.invalidateRequests();
     if (this.previewState?.active) this.cancelPreview();
 
-    const needLibraryRevert = this.libraryPreviewActive && this.selectedResourceId !== this.originalResourceId;
+    const original = {
+      id: this.originalResourceId,
+      filePath: this.options?.currentPath ?? "",
+      source: this.options?.currentSource,
+    };
+    const needLibraryRevert = this.libraryPreviewActive
+      && (this.selectedResourceId !== original.id || Boolean(original.filePath || original.source));
     const needFolderRevert = this.libraryView.folders.folderPreviewActive;
     if (this.options?.nodeId && (needLibraryRevert || needFolderRevert)) {
-      postMessage({
-        type: "updateNodeResource",
-        nodeId: this.options.nodeId,
-        resourceType: this.options.resourceType,
-        resourceId: this.originalResourceId,
-        filePath: "",
-        resourceIndex: this.options.resourceIndex ?? 0,
-      });
+      restoreNodeResource(this.options.nodeId, this.options.resourceType, original, this.options.resourceIndex ?? 0);
     }
 
     this.libraryPreviewActive = false;

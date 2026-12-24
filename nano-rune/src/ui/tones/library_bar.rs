@@ -168,16 +168,14 @@ pub(crate) fn audition_row(s: &mut AppState, row: &LibRow) {
         .is_some_and(|a| a.node_id == nid && a.preset_id == s.client.active_preset_id);
 
     if !same_session {
-        let (orig_id, orig_path, label) = s
+        let (original, label) = s
             .client
             .active_preset
             .as_ref()
             .and_then(|p| p.graph.find_node(&nid))
             .map(|n| {
-                let r = n.resource_at(0);
                 (
-                    r.map(|r| r.resource_id.clone()).unwrap_or_default(),
-                    r.map(|r| r.file_path.clone()).unwrap_or_default(),
+                    n.resource_at(0).cloned().unwrap_or_default(),
                     if n.title.is_empty() {
                         s.client
                             .find_effect_type(&n.node_type)
@@ -194,8 +192,10 @@ pub(crate) fn audition_row(s: &mut AppState, row: &LibRow) {
             node_id: nid.clone(),
             node_label: label,
             resource_type: row.resource_type.clone(),
-            original_id: orig_id,
-            original_path: orig_path,
+            original: crate::model::ResourceRef {
+                resource_type: row.resource_type.clone(),
+                ..original
+            },
             current_key: String::new(),
             current_name: String::new(),
         });
@@ -345,20 +345,7 @@ pub(crate) fn build_audition_bar(s: &AppState, theme: &Theme, all: &Listing) -> 
                 false,
                 |s| {
                     if let Some(a) = s.audition.take() {
-                        if !a.original_id.is_empty() || a.original_path.is_empty() {
-                            s.proto
-                                .set_node_resource(&mut s.client, &a.node_id, &a.resource_type, &a.original_id, 0);
-                        } else {
-                            s.proto.set_node_resource_with_path(
-                                &mut s.client,
-                                &a.node_id,
-                                &a.resource_type,
-                                "",
-                                &a.original_path,
-                                0,
-                            );
-                        }
-
+                        s.proto.put_node_resource(&mut s.client, &a.node_id, a.original, 0);
                         s.request_response_if_needed();
                     }
                 },

@@ -10,7 +10,7 @@ use rune::{Color, Cursor, El, SurfaceFit, col, el, row, spacer, text};
 use crate::app_config;
 use crate::app_state::AppState;
 use crate::i18n::tr;
-use crate::model::ResourcePickerState;
+use crate::model::{ResourcePickerState, ResourceRef};
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::library::{self, Surface};
 use crate::ui::widgets::{ButtonLook, skinned_button};
@@ -54,25 +54,15 @@ fn revert_picker(s: &mut AppState) {
         let (cur_id, cur_fp) = current_slot_ref(s, &p);
 
         if cur_id != p.original_resource_id || cur_fp != p.original_file_path {
-            if !p.original_resource_id.is_empty() || p.original_file_path.is_empty() {
-                s.proto.set_node_resource(
-                    &mut s.client,
-                    &p.node_id,
-                    &p.resource_type,
-                    &p.original_resource_id,
-                    p.resource_index,
-                );
-            } else {
-                s.proto.set_node_resource_with_path(
-                    &mut s.client,
-                    &p.node_id,
-                    &p.resource_type,
-                    &p.original_resource_id,
-                    &p.original_file_path,
-                    p.resource_index,
-                );
-            }
-
+            let original = ResourceRef {
+                resource_type: p.resource_type,
+                resource_id: p.original_resource_id,
+                file_path: p.original_file_path,
+                source: p.original_source,
+                ..Default::default()
+            };
+            s.proto
+                .put_node_resource(&mut s.client, &p.node_id, original, p.resource_index);
             s.request_response_if_needed();
         }
     }
@@ -328,4 +318,49 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| revert_picker(s))
         .child(card)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::GraphNode;
+    use serde_json::json;
+
+    #[test]
+    fn cancel_puts_back_all_the_slot_held() {
+        let mut s = AppState::for_ui_tests();
+        let held = |id: &str, path: &str| ResourceRef {
+            resource_type: "ir".into(),
+            resource_id: id.into(),
+            file_path: path.into(),
+            source: json!({ "provider": "tone3000", "providerKey": "9" }),
+            ..Default::default()
+        };
+
+        for original in [
+            held("gone", ""),
+            held("", "D:/irs/mine.wav"),
+            held("gone", "D:/irs/mine.wav"),
+        ] {
+            let graph = &mut s.client.active_preset.as_mut().unwrap().graph;
+            graph.nodes.retain(|n| n.id != "cab-test");
+            graph.nodes.push(GraphNode {
+                id: "cab-test".into(),
+                resources: vec![original.clone()],
+                ..Default::default()
+            });
+            s.resource_picker = Some(ResourcePickerState {
+                node_id: "cab-test".into(),
+                resource_type: "ir".into(),
+                original_resource_id: original.resource_id.clone(),
+                original_file_path: original.file_path.clone(),
+                original_source: original.source.clone(),
+                ..Default::default()
+            });
+            s.proto.set_node_resource(&mut s.client, "cab-test", "ir", "heard", 0);
+            revert_picker(&mut s);
+            let node = s.client.active_preset.as_ref().unwrap().graph.find_node("cab-test");
+            assert_eq!(node.unwrap().resources[0], original);
+        }
+    }
 }

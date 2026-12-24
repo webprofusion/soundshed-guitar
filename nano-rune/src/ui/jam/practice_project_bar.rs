@@ -120,7 +120,11 @@ pub(super) fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
                         .opacity(if no_preset { 0.45 } else { 1.0 })
                         .disabled(no_preset)
                         .help(tr("jam.alsoSaveTheCurrentlySelected"))
-                        .on_press(move |s: &mut AppState| s.pt_project_include_preset = !include)
+                        .on_press(move |s: &mut AppState| {
+                            s.pt_project_include_preset = !include;
+                            // Ticked by hand it means the preset being played.
+                            s.pt_opened_without_preset = None;
+                        })
                         .child(
                             el().size(14.0, 14.0)
                                 .radius(3.0)
