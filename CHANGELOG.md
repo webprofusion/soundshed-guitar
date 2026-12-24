@@ -81,6 +81,7 @@ A major update bringing Tone 3000 Discover and Search by Audio, a built-in Guita
   * Reverbs clear stale tails when bypassed and re-enabled.
   * Reloading a preset now updates the open effect panel to show the saved settings. (#56)
   * Opening an older DAW project no longer removes practice projects, saved loops, favourites, performance pads or input levelling profiles you have added since. All but the profiles are no longer stored in DAW projects: they stay with your copy of Soundshed Guitar.
+  * DAW projects no longer include your Tone Sharing profile, server addresses, or settings that belong to your computer (such as the riff folder, multi-core processing and choice of app UI), and opening someone else's project no longer changes yours.
   * macOS: added **Settings…** (`⌘,`) to the app menu. (#60)
   * Updated underlying audio engine and bundled libraries for improved stability and security.
 

@@ -288,6 +288,12 @@ class PluginController
     /// folders). Kept out of host state: each is stored whole, so an old project's copy would be
     /// written over the newer one by the next edit made in that project.
     [[nodiscard]] static bool IsUserCollectionSettingKey(const std::string& key);
+    /// A setting that describes this PC or this installation: a folder on its disk, how it runs the
+    /// DSP, which UI it opens. It means nothing in a project opened on another one.
+    [[nodiscard]] static bool IsMachineSettingKey(const std::string& key);
+    /// Any of the three above. Host state is neither written with such a key nor takes one from an
+    /// older project.
+    [[nodiscard]] static bool IsKeptOutOfHostState(const std::string& key);
 
     [[nodiscard]] IPluginHost& GetHost()
     {

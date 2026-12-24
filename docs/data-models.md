@@ -301,6 +301,12 @@ Rules that keep this honest:
   They are skipped on restore too, for projects saved before this. A new setting that holds a list
   or map like these belongs in that function. Input levelling profiles do travel, so that the
   project keeps its trim: the ones this instance lacks are added by id, and none are replaced.
+- Nor does anything that describes this PC (`IsMachineSettingKey()`): the riff folder and last-used
+  locations, the installation id, multi-core and the NAM engine, the choice of UI, the effect panel's
+  background picture (a file stored here). Account settings include the Tone Sharing and Tone3000
+  proxy addresses, because the sign-in is sent to the first: a project must never be able to name
+  the server. `IsKeptOutOfHostState()` is the test for all three, used on save and on restore. A new
+  setting that holds a path, an address or an account detail belongs in one of them.
 - Merging is not applying. Anything merged from host state must also be pushed to the DSP,
   or the instance runs on what `Initialize()` read from the store while the UI reports the
   project's values back.

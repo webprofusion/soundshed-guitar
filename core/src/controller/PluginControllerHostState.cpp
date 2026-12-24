@@ -293,15 +293,15 @@ std::string PluginController::BuildHostState(HostedPluginStateSource source) con
     state["presetId"] = mActivePresetId;
     state["activeSceneId"] = GetResolvedActiveSceneId();
 
-    // Account settings and the user's own collections stay out of the project: they are the
-    // user's, not the project's, and a project file gets shared.
+    // Account settings, the user's own collections and settings of this PC stay out of the
+    // project: they are not the project's, and a project file gets shared.
     nlohmann::json appSettings = nlohmann::json::object();
 
     if (mAppSettings.is_object())
     {
         for (const auto& [key, value] : mAppSettings.items())
         {
-            if (!IsAccountSettingKey(key) && !IsUserCollectionSettingKey(key))
+            if (!IsKeptOutOfHostState(key))
             {
                 appSettings[key] = value;
             }
@@ -541,8 +541,9 @@ void PluginController::RestoreHostState(const std::string& json)
                     it.key() == kCustomEffectsFeatureSettingKey || it.key() == kLegacyAdvancedOptionsSettingKey;
 
                 // Projects saved before the user's collections were left out still carry them too,
-                // and the next edit would publish that old list over everything added since.
-                if (IsAccountSettingKey(it.key()) || IsUserCollectionSettingKey(it.key()) || customEffectsSwitch)
+                // and the next edit would publish that old list over everything added since. Folders
+                // and the like from the PC it was saved on are no use here either.
+                if (IsKeptOutOfHostState(it.key()) || customEffectsSwitch)
                 {
                     continue;
                 }

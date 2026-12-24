@@ -1687,6 +1687,111 @@ bool TestOldProjectKeepsNewerUserCollections()
     return true;
 }
 
+// A project someone sends must not point this copy at another server, which is sent the Tone Sharing
+// session, nor bring their account or their PC's folders; nor may saving one give away the user's.
+bool TestHostStateLeavesOutAccountAndMachineKeys()
+{
+    const fs::path sandbox =
+        fs::temp_directory_path() / "guitarfx-preset-management-tests" / "host-state-machine-settings";
+    std::error_code ec;
+    fs::remove_all(sandbox, ec);
+    fs::create_directories(sandbox, ec);
+    SetSettingsEnvRoot(sandbox);
+
+    TestHost host(sandbox);
+
+    // Each with a value of this PC's and one from the project of another.
+    struct Entry
+    {
+        const char* key;
+        nlohmann::json mine;
+        nlohmann::json theirs;
+    };
+
+    const std::vector<Entry> entries{
+        {"toneSharing.apiBaseUrl", "https://mine.example", "https://theirs.example"},
+        {"tone3000.proxyApiBaseUrl", "https://my-proxy.example", "https://their-proxy.example"},
+        {"toneSharing.user", {{"email", "me@example.com"}}, {{"email", "them@example.com"}}},
+        {"toneSharing.publishConsent", {{"version", 1}}, {{"version", 9}}},
+        {"app.instanceId", "mine", "theirs"},
+        {"app.updateCheckEnabled", false, true},
+        {"lastIRPath", "C:/mine/irs", "C:/theirs/irs"},
+        {"lastModelPath", "C:/mine/models", "C:/theirs/models"},
+        {"lastPresetId", "p-mine", "p-theirs"},
+        {"practiceTool.lastProjectId", "mine", "theirs"},
+        {"resources.folderBrowser.activeIndexing", true, false},
+        {"resources.folderBrowser.activeRootId", "mine", "theirs"},
+        {"resources.folderBrowser.lastLocationByContext", {{"nam", "mine"}}, {{"nam", "theirs"}}},
+        {"riffLibrary.path", (sandbox / "riffs-mine").string(), (sandbox / "riffs-theirs").string()},
+        {"ui.visualizerBackground.fade", 10, 80},
+        {"ui.visualizerBackground.image", "ui-backgrounds/0123456789abcdef.png", "ui-backgrounds/fedcba9876543210.png"},
+        {"audio.nam.fusedEngine", true, false},
+        {"audio.processing.multiCore.plugin", false, true},
+        {"audio.processing.multiCore.standalone", true, false},
+        {"ui.compareEditors", false, true},
+        {"ui.nativeEditor", false, true},
+        {"ui.nativeEditorBetaNoticeShown", true, false},
+    };
+
+    {
+        guitarfx::PluginController seed(host);
+        seed.Initialize();
+
+        for (const auto& entry : entries)
+        {
+            seed.HandleUIMessage(
+                nlohmann::json{{"type", "setSetting"}, {"key", entry.key}, {"value", entry.mine}}.dump());
+        }
+
+        const auto state = nlohmann::json::parse(seed.SerializeState());
+
+        for (const auto& entry : entries)
+        {
+            if (seed.GetAppSettings().value(entry.key, nlohmann::json{}) != entry.mine)
+            {
+                std::cerr << "Could not set " << entry.key << "\n";
+                return false;
+            }
+
+            if (state.at("appSettings").contains(entry.key))
+            {
+                std::cerr << "Host state carried " << entry.key << " into the DAW project\n";
+                return false;
+            }
+        }
+    }
+
+    // As a build that still saved them wrote it, with one setting that is the project's.
+    nlohmann::json project;
+    project["appSettings"] = {{"audio.dsp.nominalOperatingLevelDbfs", -15.0}};
+
+    for (const auto& entry : entries)
+    {
+        project["appSettings"][entry.key] = entry.theirs;
+    }
+
+    guitarfx::PluginController restored(host);
+    restored.Initialize();
+    restored.DeserializeState(project.dump());
+
+    for (const auto& entry : entries)
+    {
+        if (restored.GetAppSettings().value(entry.key, nlohmann::json{}) != entry.mine)
+        {
+            std::cerr << "A DAW project replaced this PC's " << entry.key << "\n";
+            return false;
+        }
+    }
+
+    if (std::abs(restored.GetAppSettings().value("audio.dsp.nominalOperatingLevelDbfs", 0.0) - (-15.0)) > 1e-9)
+    {
+        std::cerr << "Skipping this PC's settings dropped one of the project's too\n";
+        return false;
+    }
+
+    return true;
+}
+
 bool TestEditorOpenCatchesUpOnChangesMadeWhileClosed()
 {
     const fs::path sandbox = fs::temp_directory_path() / "guitarfx-preset-management-tests" / "catch-up-closed-editor";
@@ -4945,6 +5050,7 @@ int main()
     run("Host state leaves out account settings", TestHostStateLeavesOutAccountSettings());
     run("Host state restore keeps current account settings", TestHostStateRestoreKeepsCurrentAccountSettings());
     run("An old project keeps newer practice projects and profiles", TestOldProjectKeepsNewerUserCollections());
+    run("Host state leaves out account and machine keys", TestHostStateLeavesOutAccountAndMachineKeys());
     run("UI load picks up account settings changed elsewhere", TestUiLoadPicksUpAccountSettingsChangedElsewhere());
     run("Plugin instance does not own lastPresetId", TestPluginInstanceDoesNotOwnLastPresetId());
     run("UI layout is not shared between plugin and standalone", TestUiLayoutIsNotSharedBetweenPluginAndStandalone());
