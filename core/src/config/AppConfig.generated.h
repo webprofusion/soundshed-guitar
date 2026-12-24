@@ -215,8 +215,6 @@ inline constexpr const char* kUiNativeEditor = "ui.nativeEditor";
 inline constexpr const char* kUiNativeEditorBetaNoticeShown = "ui.nativeEditorBetaNoticeShown";
 inline constexpr bool kUiNativeEditorBetaNoticeShownDefault = false;
 inline constexpr const char* kUiOutputStatusItems = "ui.outputStatus.items";
-inline constexpr const char* kUiRuneNativeEditor = "ui.runeNativeEditor";
-inline constexpr bool kUiRuneNativeEditorDefault = true;
 /// Nano Q only.
 inline constexpr const char* kUiTouchControls = "ui.touchControls";
 inline constexpr const char* kUiTouchControlsDefault = "auto";
@@ -230,7 +228,7 @@ inline constexpr int kUiVisualizerBackgroundFadeMax = 90;
 inline constexpr const char* kUiVisualizerBackgroundImage = "ui.visualizerBackground.image";
 
 /// Keys old builds wrote and nothing reads; the engine erases them.
-inline constexpr std::array<const char*, 18> kRetired{{
+inline constexpr std::array<const char*, 19> kRetired{{
     "appSettings",
     "audioSettings",
     "lastPresetJson",
@@ -248,6 +246,7 @@ inline constexpr std::array<const char*, 18> kRetired{{
     "nativeUi.demoRepeat",
     "ui.chainCollapsed",
     "ui.controlsCollapsed",
+    "ui.runeNativeEditor",
     "ui.signalPathHeight",
 }};
 } // namespace guitarfx::settings
@@ -311,7 +310,7 @@ inline constexpr std::array<Definition, 21> kAll{{
     {Id::EffectLayouts, "features.effectLayouts.enabled", "Effect Layout Editor", "Shows custom effect layout editing controls and the layout manager.", false, true},
     {Id::ResourceCleanup, "features.resourceCleanup.enabled", "Resource Cleanup Tools", "Enables bulk cleanup of unused imported NAM and IR resources.", false, true},
     {Id::FactoryPresetArchives, "features.factoryPresetArchives.enabled", "Factory Preset Archive Tools", "Enables factory preset archive authoring controls used during development.", false, true},
-    {Id::DebugStateCapture, "features.debugStateCapture.enabled", "Capture Debug State", "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection.", false, true},
+    {Id::DebugStateCapture, "features.debugStateCapture.enabled", "Capture Debug State", "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection, and the switch that opens every UI in tabs in Settings > User Interface.", false, true},
     {Id::EffectsPerformancePads, "features.effectsPerformancePads.enabled", "Effects Performance Pads", "Enables experimental Performance Pad assignments for toggling individual effects. These controls may change or be removed over time.", false, true},
 }};
 

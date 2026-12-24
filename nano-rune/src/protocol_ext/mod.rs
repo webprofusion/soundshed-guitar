@@ -197,10 +197,6 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
             e.native_editor_only = b;
         }
 
-        if let Some(b) = env.get("runeNativeEditor").and_then(|x| x.as_bool()) {
-            e.rune_native_editor = b;
-        }
-
         if let Some(b) = env.get("compareEditors").and_then(|x| x.as_bool()) {
             e.compare_editors = b;
         }

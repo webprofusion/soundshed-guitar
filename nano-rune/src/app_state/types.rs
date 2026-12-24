@@ -214,6 +214,8 @@ pub struct AuditionState {
 
 #[derive(Clone, Debug)]
 pub enum ConfirmAction {
+    /// Open the bug reports page (the beta notice).
+    ReportBug,
     /// Download these missing TONE3000 models again, under their library ids.
     DownloadMissingModels(Vec<crate::model_ext::MissingResource>),
     DeletePreset(String),
@@ -281,7 +283,8 @@ impl ConfirmAction {
 
         !matches!(
             self,
-            Self::DownloadMissingModels(..)
+            Self::ReportBug
+                | Self::DownloadMissingModels(..)
                 | Self::OverwriteSetlistPad(..)
                 | Self::OverwriteEffectPreset(..)
                 | Self::OverwritePracticeProject
@@ -306,7 +309,8 @@ pub struct ConfirmModalState {
     pub confirm_label: String,
     pub action: ConfirmAction,
     pub danger: bool,
-    pub alert_only: bool,
+    /// The other button, and what it does. None is Cancel, which does nothing.
+    pub other: Option<(String, ConfirmAction)>,
     pub prompt: Option<(String, TextEdit)>,
 }
 

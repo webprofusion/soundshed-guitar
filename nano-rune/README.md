@@ -69,15 +69,15 @@ nano-rune/
         └── settings.rs      # 6-tab Settings Panel (General, Audio/MIDI, DSP Perf, UI, Collections, Help)
 ```
 
-## Running Inside JUCE (`Soundshed Guitar.exe` — Experimental Toggle)
+## Running Inside JUCE (`Soundshed Guitar.exe`)
 
-When enabled via the experimental setting **`ui.runeNativeEditor`** (**Settings → User Interface → Use Rust Rune for Nano UI**), selecting **Native (Nano)** UI launches the Rust Rune UI embedded directly inside the JUCE window via `juce/source/RuneUiEditor.{h,cpp}` and the Rune UI library (`rune::embed::LayerHost`). `build_windows.bat`, `build_macos.sh` and `build_linux.sh` build that library and ship it: see [BUILD.md](../BUILD.md#rune-ui).
+Selecting **Native (Nano)** as the App UI launches the Rust Rune UI embedded directly inside the JUCE window via `juce/source/RuneUiEditor.{h,cpp}` and the Rune UI library (`rune::embed::LayerHost`). `build_windows.bat`, `build_macos.sh` and `build_linux.sh` build that library and ship it: see [BUILD.md](../BUILD.md#rune-ui).
 
 - **Windows**: draws into a child HWND with Direct3D 12 and takes its own input.
 - **macOS and Linux**: draws into a surface over the editor (`juce/source/RuneUiSurface*`: a Metal layer, or an X11 window drawn with Vulkan or OpenGL). The surface lets input through to JUCE, which `RuneUiEditor` passes on. YouTube backing tracks open in the browser: only Windows has a web view for them. The macOS side has not been built or run yet (2026-12-17).
 
 - **100% of audio stays in JUCE**: ASIO/WASAPI audio devices, MIDI I/O, DAW plugin hosting (`processBlock`), demo audio playback, tuner, metronome, looper, and hosted VST3/AU plugins all run through `PluginProcessorAdapter` untouched.
-- **Live 3-way editor switching**: You can toggle seamlessly between WebView, C++ Nano Q, and Rust Rune at runtime without interrupting audio.
+- **Live editor switching**: You can switch between the WebView and Rune at runtime without interrupting audio. C++ Nano Q stands in when the Rune library is missing or cannot start, and has a tab in the UI comparison (**Settings → User Interface**, with the **Capture Debug State** Power Feature on).
 - **Finding the library**: `RuneUiEditor` takes the file `SOUNDSHED_RUNE_UI_DLL` names, one beside the app or plugin binary, `nano-rune/target/release` (only for a build run from this repository), or the installed copy, in that order. If there is none, or Rune can't start (no usable GPU, say), the C++ Nano Q editor is used.
 
 ```powershell

@@ -664,6 +664,8 @@ if(SOUNDSHED_RUNE_UI)
         "${CMAKE_CURRENT_SOURCE_DIR}/source/rune/RuneUiInput.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/source/rune/RuneUiInput.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/source/rune/RuneUiWin32Host.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source/rune/ScreenReader.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source/rune/ScreenReader.cpp"
     )
     if(APPLE)
         set(_rune_surface "${CMAKE_CURRENT_SOURCE_DIR}/source/RuneUiSurface_mac.mm")

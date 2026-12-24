@@ -1,14 +1,14 @@
 #pragma once
 
 /**
- * RuneUiEditor — Experimental Rust + Rune GPU native editor hosted inside JUCE.
+ * RuneUiEditor — the native UI, "Nano": the Rust + Rune GPU editor hosted inside JUCE.
  *
  * Loaded dynamically from the Rune UI library (`soundshed_nano_rune_ui.dll`,
- * `libsoundshed_nano_rune_ui.dylib` or `.so`, built by tools/build-rune-ui.mjs) when both `ui.nativeEditor` and
- * `ui.runeNativeEditor` are enabled. Audio processing, MIDI, audio device settings, and hosted
- * plugins remain 100% inside JUCE (`PluginProcessorAdapter`); this editor only renders the UI
- * into a child window over the editor area and exchanges JSON messages with the controller. That
- * window takes its own input on Windows; on macOS and Linux (RuneUiSurface) JUCE passes it on.
+ * `libsoundshed_nano_rune_ui.dylib` or `.so`, built by tools/build-rune-ui.mjs) when `ui.nativeEditor`
+ * is on. Without the library, or where it cannot start, NanoQUiEditor stands in. Audio processing, MIDI, audio device
+ * settings, and hosted plugins remain 100% inside JUCE (`PluginProcessorAdapter`); this editor only renders the UI into
+ * a child window over the editor area and exchanges JSON messages with the controller. That window takes its own input
+ * on Windows; on macOS and Linux (RuneUiSurface) JUCE passes it on.
  */
 
 #include "editor/SoundshedEditorBase.h"
@@ -71,6 +71,9 @@ class RuneUiEditor final : public soundshed::editor::SoundshedEditorBase
     /// `window` and `display` as rune_ui_create takes them.
     void startRune(void* window, void* display, int pixelWidth, int pixelHeight);
     void runeFailedToStart();
+    /// Asks, once in this process, whether to go back to the standard UI when a screen reader is
+    /// running. In the system's own dialog, which it can read.
+    void offerStandardUiToScreenReader();
     /// The display shows a new frame. Draws the next one if anything changed.
     void displayRefreshed();
     /// Draws what changed, now or at the next refresh: at most one frame for each, as another would

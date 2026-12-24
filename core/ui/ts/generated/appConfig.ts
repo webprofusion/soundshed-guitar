@@ -131,7 +131,6 @@ export const AppSetting = {
   uiNativeEditor: "ui.nativeEditor",
   uiNativeEditorBetaNoticeShown: "ui.nativeEditorBetaNoticeShown",
   uiOutputStatusItems: "ui.outputStatus.items",
-  uiRuneNativeEditor: "ui.runeNativeEditor",
   /** Nano Q only. */
   uiTouchControls: "ui.touchControls",
   /** Whether view, panel, and overlay changes may be animated. Only Rune follows it so far; a new transition in any UI should too. */
@@ -202,7 +201,6 @@ export const AppSettingDefault = {
   uiLanguage: "en",
   uiMouseWheelAdjustsControls: true,
   uiNativeEditorBetaNoticeShown: false,
-  uiRuneNativeEditor: true,
   uiTouchControls: "auto",
   uiTransitionAnimations: false,
   uiVisualizerBackgroundFade: 30,
@@ -434,7 +432,7 @@ export const FEATURE_GROUPS: readonly FeatureGroupDefinition[] = [
         "id": "debugStateCapture",
         "key": "features.debugStateCapture.enabled",
         "label": "Capture Debug State",
-        "description": "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection.",
+        "description": "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection, and the switch that opens every UI in tabs in Settings > User Interface.",
         "defaultEnabled": false,
         "legacyAdvanced": true
       },

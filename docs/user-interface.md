@@ -735,20 +735,27 @@ which controls development/authoring tools.
 is true: the host can build either editor (`IPluginHost::SupportsNativeEditor`; every desktop
 build on Windows and macOS, where `SOUNDSHED_NANOQ_UI` is on by default, and never the
 JUCE iOS or Android builds, which are not shipped: mobile ships Nano Q's own apps). Linux has no
-choice to show: it uses the native UI only (below). On, the JUCE app draws itself with Nano Q's
-native UI (`juce/source/NanoQUiEditor.*`, see [plans/nano-q-ui-in-juce.md](plans/nano-q-ui-in-juce.md))
-instead of the WebView. It is an ordinary `setSetting`; the JUCE adapter also passes the change to
-the standalone window, which swaps its editor in place with no relaunch (`MainWindow::switchEditorIfChosen`
-in `juce/source/Main.cpp`). A plugin's next editor follows the setting, so in a DAW it applies when the
-plugin window is next opened, for every instance (the flyout says so under the choice). The way
-back is the same App UI choice in the native UI's own theme flyout (`Shell::BuildAppUiChoice`,
-`nanoq/src/ui/shell/ThemeFlyout.cpp`), under the same condition; Nano Q's own app never shows it.
-While the native UI is up the standalone's window title ends in "(Nano UI)" (`MainWindow::updateTitle`).
+choice to show: it uses the native UI only (below). On, the JUCE app draws itself with the Rune UI
+(`juce/source/RuneUiEditor.*`, see [nano-rune](../nano-rune/README.md)) instead of the WebView. Where
+the Rune library is missing or cannot start, the older native UI, Nano Q, stands in
+(`juce/source/NanoQUiEditor.*`, see [plans/nano-q-ui-in-juce.md](plans/nano-q-ui-in-juce.md)). It is an
+ordinary `setSetting`; the JUCE adapter also passes the change to the standalone window, which swaps its
+editor in place with no relaunch (`MainWindow::switchEditorIfChosen` in `juce/source/Main.cpp`). A
+plugin's next editor follows the setting, so in a DAW it applies when the plugin window is next opened,
+for every instance (the flyout says so under the choice). The way back is the same App UI choice in the
+native UI's own theme flyout (`Shell::BuildAppUiChoice`, `nanoq/src/ui/shell/ThemeFlyout.cpp`), under
+the same condition; Nano Q's own app never shows it. While the native UI is up the standalone's window
+title ends in "(Nano UI)" (`MainWindow::updateTitle`).
 
 The first time the native UI opens in Soundshed Guitar it shows a notice that it is a beta still in
-development, with a **Report a bug** button to the GitHub issues (`Shell::ShowNativeUiBetaNoticeOnce`);
+development, with a **Report a bug** button to the GitHub issues
+(`AppState::show_beta_notice_once` in Rune, `Shell::ShowNativeUiBetaNoticeOnce` in Nano Q);
 seeing it sets `ui.nativeEditorBetaNoticeShown`, a shared app setting, so it shows once for every
 instance.
+
+Neither native UI can be read by a screen reader. When one is running as the native UI opens, the app
+offers to go back to the standard UI, in the system's own dialog for Rune
+(`RuneUiEditor::offerStandardUiToScreenReader`). Not where the native UI is the only one.
 
 Two more ways in, for a machine where the WebView cannot run:
 
@@ -773,8 +780,9 @@ Two more ways in, for a machine where the WebView cannot run:
 ### Every UI in tabs (`ui.compareEditors`, a debug setting)
 
 For comparing the UIs. **Settings → User Interface → UI Comparison (Debug) → Show all UIs in tabs**
-is in all three UIs, shown where the host supports it (`IPluginHost::SupportsEditorComparison`,
-broadcast as `environment.compareEditors`): the desktop app, unless it is native UI only. A plugin
+is in all three UIs, shown with the **Capture Debug State** Power Feature on (or while the comparison
+is) where the host supports it (`IPluginHost::SupportsEditorComparison`, broadcast as
+`environment.compareEditors`): the desktop app, unless it is native UI only. A plugin
 ignores the setting. On, the standalone's editor is `UiCompareEditor` (`juce/source/UiCompareEditor.*`):
 a bar of tabs, **Web**, **Nano Q** and **Rune** (where its library is found), over the real editor for
 each. The tab the App UI choice asks for opens first. The others are built when first opened and then

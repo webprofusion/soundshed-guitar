@@ -275,6 +275,8 @@ pub struct AppState {
     pub page_before_settings: Page,
     /// The startup update check has been sent (or skipped because Settings turns it off).
     pub update_check_done: bool,
+    /// `show_beta_notice_once` has looked, this session.
+    pub beta_notice_checked: bool,
     /// When the active practice loop's settings last changed, to save them once the faders rest.
     pub practice_loop_save_at: Option<Instant>,
     /// Whether the Scale Guide was on screen at the last poll, to ask the engine for its view

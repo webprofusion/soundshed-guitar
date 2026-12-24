@@ -924,21 +924,11 @@ Ptr Shell::BuildSettingsPage()
 
 #endif
 
-            if (mState.environment.runeNativeEditor)
-            {
-                beginCard(Tr("settings.nativeUiExperimental"));
-                toggle(
-                    Tr("settings.useRustRuneForNano"),
-                    [boolOr] { return boolOr(guitarfx::kRuneNativeEditorSettingKey, true); },
-                    setBool(guitarfx::kRuneNativeEditorSettingKey));
-                // Where Nano is the only UI there is no Theme menu choice to mention.
-                describe(Tr(mState.environment.nativeEditorOnly ? "settings.whenNativeNanoUiIsSelected"
-                                                                : "settings.whenNativeNanoUiIs"));
-                endCard();
-            }
-
-            // For comparing the UIs: the host puts all of them in tabs (UiCompareEditor).
-            if (mState.environment.compareEditors)
+            // For comparing the UIs: the host puts all of them in tabs (UiCompareEditor). With the
+            // other debug tool, and wherever it is already on.
+            if (mState.environment.compareEditors &&
+                (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::DebugStateCapture) ||
+                 boolOr(guitarfx::kCompareEditorsSettingKey, false)))
             {
                 beginCard(Tr("settings.compareUisDebug"));
                 toggle(

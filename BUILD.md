@@ -157,13 +157,13 @@ When cross-compiling, the helper uses the toolchain files under `cmake/toolchain
 
 ### The UI on Linux
 
-On Linux the app and its plugins always draw themselves with the native (Nano Q) UI. The WebKitGTK (Standard) UI is not used there and there is no switch to it: the Theme flyout has no **App UI** choice, and `--native-ui` / `--web-ui` do nothing. WebKitGTK does not need to be installed to run the app. It is still needed to build it (`libwebkit2gtk-4.1-dev`), because JUCE's web view module is still compiled in. A Linux build cannot turn the native UI off: configuring with `-DSOUNDSHED_NANOQ_UI=OFF` fails.
+On Linux the app and its plugins always draw themselves with the native (Nano) UI. The WebKitGTK (Standard) UI is not used there and there is no switch to it: the Theme flyout has no **App UI** choice, and `--native-ui` / `--web-ui` do nothing. WebKitGTK does not need to be installed to run the app. It is still needed to build it (`libwebkit2gtk-4.1-dev`), because JUCE's web view module is still compiled in. A Linux build cannot turn the native UI off: configuring with `-DSOUNDSHED_NANOQ_UI=OFF` fails.
 
 ---
 
 ## Rune UI
 
-The app and plugins can also draw themselves with the experimental Rust UI in [nano-rune](nano-rune/README.md): **Settings > User Interface > Use Rust Rune for Nano UI**, with **App UI** set to **Native (Nano)** (Linux is always native). It is a library they load at run time, so a build without it works and hides the option.
+The app and plugins can also draw themselves with the Rust UI in [nano-rune](nano-rune/README.md): it is what **App UI** set to **Native (Nano)** opens (Linux is always native). It is a library they load at run time. Without it, or where it cannot start, Native (Nano) opens the older C++ UI, Nano Q, instead.
 
 The three build scripts build it with [tools/build-rune-ui.mjs](tools/build-rune-ui.mjs) and put one copy in the installer or archive, which the app and every plugin format share:
 

@@ -118,7 +118,6 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     void HandleAudioDeviceRequest(const std::string& requestJson) override;
     [[nodiscard]] bool SupportsNativeEditor() const override;
     [[nodiscard]] bool NativeEditorOnly() const override;
-    [[nodiscard]] bool SupportsRuneNativeEditor() const override;
     [[nodiscard]] bool SupportsEditorComparison() const override;
     void NotifyStateChanged() override;
     void NotifyDeferredStateRestored() override;

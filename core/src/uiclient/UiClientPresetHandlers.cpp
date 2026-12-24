@@ -450,7 +450,6 @@ void UiClient::RegisterPresetHandlers()
                 s.environment.audioDeviceSettings = env.value("audioDeviceSettings", false);
                 s.environment.nativeEditor = env.value("nativeEditor", false);
                 s.environment.nativeEditorOnly = env.value("nativeEditorOnly", false);
-                s.environment.runeNativeEditor = env.value("runeNativeEditor", false);
                 s.environment.compareEditors = env.value("compareEditors", false);
                 s.environment.language = env.value("language", "en");
                 s.environment.languages.clear();

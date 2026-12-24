@@ -282,6 +282,7 @@ impl AppState {
             settings_col_subtab: CollectionsSubTab::Composites,
             page_before_settings: Page::Chain,
             update_check_done: false,
+            beta_notice_checked: false,
             practice_loop_save_at: None,
             scale_guide_was_visible: false,
             deferred_startup_sent,

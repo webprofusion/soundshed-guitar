@@ -1,9 +1,9 @@
 /**
- * The theme flyout's "App UI" choice: this UI, or the native UI from Soundshed Nano Q (beta).
+ * The theme flyout's "App UI" choice: this UI, or the native UI, Nano (beta).
  *
  * Only where the host can build either editor (environment.nativeEditor: the desktop app and
  * plugins on Windows and macOS, where SOUNDSHED_NANOQ_UI is on). Never on iOS, iPadOS or
- * Android: those ship Soundshed Nano Q's own apps (nanoq/ios, nanoq/android). Nor on Linux, which
+ * Android, which ship Soundshed Nano Q's own apps (nanoq/ios, nanoq/android). Nor on Linux, which
  * uses only the native UI, so this page is never loaded there. The setting is the
  * engine's (guitarfx::kNativeEditorSettingKey): the standalone app swaps its editor as soon as it
  * changes, and a plugin's next window follows it. The native UI's theme flyout has the same
@@ -14,10 +14,10 @@ import { updateAppSetting } from "../appSettingsStore.js";
 import { uiState } from "../state.js";
 import { getSettingValue } from "./values.js";
 import { AppSetting } from "../generated/appConfig.js";
+import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { tr } from "../i18n.js";
 
 export const NATIVE_EDITOR_SETTING = AppSetting.uiNativeEditor;
-export const RUNE_NATIVE_EDITOR_SETTING = AppSetting.uiRuneNativeEditor;
 /** Debug: the desktop app shows every UI it has in tabs, all open at once (UiCompareEditor). */
 export const COMPARE_EDITORS_SETTING = AppSetting.uiCompareEditors;
 
@@ -54,14 +54,6 @@ export function initNativeEditorToggle(): void {
     all[(current + (event.key === "ArrowRight" ? 1 : all.length - 1)) % all.length].focus();
   });
 
-  const runeToggle = document.getElementById("rune-native-editor-toggle") as HTMLInputElement | null;
-  if (runeToggle && runeToggle.dataset.bound !== "true") {
-    runeToggle.dataset.bound = "true";
-    runeToggle.addEventListener("change", () => {
-      updateAppSetting(RUNE_NATIVE_EDITOR_SETTING, runeToggle.checked);
-    });
-  }
-
   const compareToggle = document.getElementById("compare-editors-toggle") as HTMLInputElement | null;
   if (compareToggle && compareToggle.dataset.bound !== "true") {
     compareToggle.dataset.bound = "true";
@@ -93,19 +85,13 @@ export function refreshNativeEditorToggle(): void {
 
   markChoice(getSettingValue(NATIVE_EDITOR_SETTING) === true);
 
-  const runeSection = document.getElementById("rune-native-editor-section");
-  const runeSupported = Boolean(uiState.environment?.runeNativeEditor);
-  runeSection?.toggleAttribute("hidden", !runeSupported);
-  const runeToggle = document.getElementById("rune-native-editor-toggle") as HTMLInputElement | null;
-  if (runeToggle) {
-    runeToggle.checked = getSettingValue(RUNE_NATIVE_EDITOR_SETTING) !== false;
-  }
-
-  document
-    .getElementById("compare-editors-section")
-    ?.toggleAttribute("hidden", !uiState.environment?.compareEditors);
+  // For whoever is debugging the UIs, so with the other debug tool, and wherever it is already on.
+  const comparing = getSettingValue(COMPARE_EDITORS_SETTING) === true;
+  const offerComparison =
+    Boolean(uiState.environment?.compareEditors) && (comparing || isFeatureEnabled(Features.DebugStateCapture));
+  document.getElementById("compare-editors-section")?.toggleAttribute("hidden", !offerComparison);
   const compareToggle = document.getElementById("compare-editors-toggle") as HTMLInputElement | null;
   if (compareToggle) {
-    compareToggle.checked = getSettingValue(COMPARE_EDITORS_SETTING) === true;
+    compareToggle.checked = comparing;
   }
 }

@@ -410,7 +410,6 @@ void PluginController::BroadcastState(StateScope scope)
             {"audioDeviceSettings", mHost.SupportsAudioDeviceSettings()},
             {"nativeEditor", mHost.SupportsNativeEditor()},
             {"nativeEditorOnly", mHost.NativeEditorOnly()},
-            {"runeNativeEditor", mHost.SupportsRuneNativeEditor()},
             {"compareEditors", mHost.SupportsEditorComparison()},
             {"language", CurrentLanguage()},
             {"languages", LanguagesToOffer()},

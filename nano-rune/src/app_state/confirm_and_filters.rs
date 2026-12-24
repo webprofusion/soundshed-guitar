@@ -284,9 +284,52 @@ impl AppState {
             confirm_label: confirm_label.into(),
             action,
             danger,
-            alert_only: false,
+            other: None,
             prompt: None,
         });
+    }
+
+    /// The first time this UI opens over the standard one: that it is a beta, and the way back. A
+    /// shared setting, so it shows once for the app and every plugin. Waits while another dialog is up.
+    pub(super) fn show_beta_notice_once(&mut self) -> bool {
+        if self.beta_notice_checked
+            || !self.client.have_state
+            || self.client.ext.app_settings.is_empty()
+            || self.confirm_modal.is_some()
+        {
+            return false;
+        }
+
+        self.beta_notice_checked = true;
+        let ext = &self.client.ext;
+
+        if !ext.environment.native_editor
+            || ext.environment.native_editor_only
+            || ext.setting_bool(
+                app_config::UI_NATIVE_EDITOR_BETA_NOTICE_SHOWN,
+                app_config::UI_NATIVE_EDITOR_BETA_NOTICE_SHOWN_DEFAULT,
+            )
+        {
+            return false;
+        }
+
+        self.proto.set_app_setting(
+            &mut self.client,
+            app_config::UI_NATIVE_EDITOR_BETA_NOTICE_SHOWN,
+            serde_json::json!(true),
+        );
+        self.ask_confirm(
+            tr("app.nativeUiNanoIsIn"),
+            format!("{}\n\n{}", tr("app.theNativeUiNanoIs"), tr("app.toGoBackToThe")),
+            tr("common.ok"),
+            ConfirmAction::Noop,
+        );
+
+        if let Some(notice) = &mut self.confirm_modal {
+            notice.other = Some((tr("app.reportABug").to_string(), ConfirmAction::ReportBug));
+        }
+
+        true
     }
 
     pub fn ask_prompt(
@@ -304,7 +347,7 @@ impl AppState {
             confirm_label: confirm_label.into(),
             action,
             danger: false,
-            alert_only: false,
+            other: None,
             prompt: Some((placeholder.into(), TextEdit::new(initial))),
         });
         self.pending_focus_key = Some("confirm/prompt-input".to_string());
@@ -353,6 +396,7 @@ impl AppState {
 
     pub fn execute_confirm_action(&mut self, action: ConfirmAction) {
         match action {
+            ConfirmAction::ReportBug => self.proto.open_url(app_config::LINK_ISSUES),
             ConfirmAction::DeletePreset(id) => {
                 let deleting_active = self.client.active_preset_id == id;
                 self.proto.delete_preset(&id);

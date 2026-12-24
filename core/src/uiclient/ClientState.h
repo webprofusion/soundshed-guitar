@@ -893,8 +893,6 @@ struct Environment
     bool nativeEditor = false;
     /// It builds only the native UI (IPluginHost::NativeEditorOnly): no way back to the web UI.
     bool nativeEditorOnly = false;
-    /// Host supports the experimental Rust + Rune native editor DLL.
-    bool runeNativeEditor = false;
     /// The host can show its editors in tabs (guitarfx::kCompareEditorsSettingKey, a debug setting).
     bool compareEditors = false;
     std::string language = "en";     // what the engine chose when it started

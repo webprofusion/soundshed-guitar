@@ -12,6 +12,7 @@ import { escapeHtml } from "../utils.js";
 import { advancedTabButton, blendsTabButton, blendsTabPanel, compositeTabButton, compositeTabPanel, equipmentLibraryTabButton, equipmentTabButtons, factoryArchiveExportEffectPresetsToggle, factoryArchiveLoadingRow, factoryArchiveLoadingToggle, factoryArchiveSettingsSection, featureGroupsContainer, footerRiffRecordButton, jamFloatingPlayerRoot, jamPanel, jamPanelButton, jamPlayerDock, layoutsTabButton, layoutsTabPanel, libraryTabButtons, libraryToolsHeading, libraryToolsSection, resourceLibraryTabButton, riffStorageSettingsSection, tone3000SettingsHeading, tone3000SettingsSection } from "./dom.js";
 import { syncUserInputCalibrationToolbarTabs } from "./inputCalibration.js";
 import { refreshLibraryView } from "./libraryView.js";
+import { refreshNativeEditorToggle } from "./nativeEditor.js";
 import { activateAdvancedSubTab, activateEquipmentTab, activateLibraryTab, resolveAdvancedSubTabId, resolveEquipmentTabId, resolveLibraryTabId } from "./tabs.js";
 import { trText } from "../i18n.js";
 
@@ -177,6 +178,8 @@ export function syncFeatureVisibility(): void {
   setElementVisibility(jamFloatingPlayerRoot, jamEnabled);
   setElementVisibility(footerRiffRecordButton, riffLibraryEnabled);
   setElementVisibility(footerDebugCaptureButton, debugStateCaptureEnabled);
+  // The switch that opens every UI in tabs is with the debug tools.
+  refreshNativeEditorToggle();
 
   if (factoryArchiveSettingsSection) {
     factoryArchiveSettingsSection.toggleAttribute("hidden", !factoryPresetArchivesEnabled);

@@ -19,19 +19,15 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
         );
         let transitions = s.transition_animations();
         let native_ui = s.client.ext.setting_bool(app_config::UI_NATIVE_EDITOR, false);
-        // Unset means on (Nano defaults to Rune), matching PluginProcessorAdapter::wantsRuneNativeEditor.
-        let rune_ui = s.client.ext.setting_bool(
-            app_config::UI_RUNE_NATIVE_EDITOR,
-            app_config::UI_RUNE_NATIVE_EDITOR_DEFAULT,
-        );
         // Nothing to switch to where native is the only UI, as on Linux.
         let show_native_opt = s.client.ext.environment.native_editor && !s.client.ext.environment.native_editor_only;
-        let show_rune_opt = s.client.ext.environment.rune_native_editor;
         let compare_uis = s
             .client
             .ext
             .setting_bool(app_config::UI_COMPARE_EDITORS, app_config::UI_COMPARE_EDITORS_DEFAULT);
-        let show_compare_opt = s.client.ext.environment.compare_editors;
+        // With the other debug tool, and wherever it is already on.
+        let show_compare_opt = s.client.ext.environment.compare_editors
+            && (compare_uis || s.client.ext.feature_enabled("debugStateCapture"));
         let dens_opts = [
             (DensityMode::Auto, "auto", tr("common.autoLayout")),
             (DensityMode::Compact, "compact", tr("common.compact")),
@@ -148,36 +144,18 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             ))
             .child(background_card(s, theme));
 
-        if show_native_opt || show_rune_opt {
-            let mut native_col = col().w_full().gap(10.0);
-
-            if show_native_opt {
-                native_col = native_col.child(setting_toggle_row(
-                    "set/native-ui",
-                    tr("settings.useNativeNanoEditor"),
-                    tr("settings.switchBetweenTheLightweightNative"),
-                    native_ui,
-                    theme,
-                    move |s| {
-                        s.proto
-                            .set_app_setting(&mut s.client, app_config::UI_NATIVE_EDITOR, json!(!native_ui))
-                    },
-                ));
-            }
-
-            if show_rune_opt {
-                native_col = native_col.child(setting_toggle_row(
-                    "set/rune-native-ui",
-                    tr("settings.useRustRuneForNano"),
-                    tr("settings.whenNativeNanoUiIsSelected"),
-                    rune_ui,
-                    theme,
-                    move |s| {
-                        s.proto
-                            .set_app_setting(&mut s.client, app_config::UI_RUNE_NATIVE_EDITOR, json!(!rune_ui))
-                    },
-                ));
-            }
+        if show_native_opt {
+            let native_col = col().w_full().gap(10.0).child(setting_toggle_row(
+                "set/native-ui",
+                tr("settings.useNativeNanoEditor"),
+                tr("settings.switchBetweenTheLightweightNative"),
+                native_ui,
+                theme,
+                move |s| {
+                    s.proto
+                        .set_app_setting(&mut s.client, app_config::UI_NATIVE_EDITOR, json!(!native_ui))
+                },
+            ));
 
             stack = stack.child(section_card(
                 tr_upper("settings.nativeUiExperimental"),

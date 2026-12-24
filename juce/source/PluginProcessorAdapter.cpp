@@ -885,48 +885,27 @@ PluginProcessorAdapter::EditorKind PluginProcessorAdapter::expectsEditorKindAtLa
 {
 #if SOUNDSHED_NANOQ_UI
 
+    // Nano Q last time means that Rune could not start, or an earlier version chose it. Warming
+    // Rune up again is not worth it for the first, and the second is right from the next launch.
+    #if SOUNDSHED_RUNE_UI
+    const auto nativeKind = lastShownEditor != EditorKind::NanoQ && RuneUiEditor::isLibraryAvailable()
+                                ? EditorKind::Rune
+                                : EditorKind::NanoQ;
+    #else
+    const auto nativeKind = EditorKind::NanoQ;
+    #endif
+
     if (nativeEditorOnlyHere())
     {
-    #if SOUNDSHED_RUNE_UI
-        return lastShownEditor == EditorKind::Rune && RuneUiEditor::isLibraryAvailable() ? EditorKind::Rune
-                                                                                         : EditorKind::NanoQ;
-    #else
-        return EditorKind::NanoQ;
-    #endif
+        return nativeKind;
     }
 
     if (const auto& choice = launchEditorChoice(); choice.has_value())
     {
-        if (!*choice)
-        {
-            return EditorKind::WebView;
-        }
-
-    #if SOUNDSHED_RUNE_UI
-        return lastShownEditor == EditorKind::Rune && RuneUiEditor::isLibraryAvailable() ? EditorKind::Rune
-                                                                                         : EditorKind::NanoQ;
-    #else
-        return EditorKind::NanoQ;
-    #endif
+        return *choice ? nativeKind : EditorKind::WebView;
     }
 
-    #if SOUNDSHED_RUNE_UI
-
-    if (lastShownEditor == EditorKind::Rune && !RuneUiEditor::isLibraryAvailable())
-    {
-        return EditorKind::NanoQ;
-    }
-
-    #else
-
-    if (lastShownEditor == EditorKind::Rune)
-    {
-        return EditorKind::NanoQ;
-    }
-
-    #endif
-
-    return lastShownEditor;
+    return lastShownEditor == EditorKind::WebView ? EditorKind::WebView : nativeKind;
 #else
     juce::ignoreUnused(lastShownEditor);
     return EditorKind::WebView;
@@ -1638,15 +1617,6 @@ bool PluginProcessorAdapter::NativeEditorOnly() const
     return nativeEditorOnlyHere();
 }
 
-bool PluginProcessorAdapter::SupportsRuneNativeEditor() const
-{
-#if SOUNDSHED_RUNE_UI
-    return RuneUiEditor::isLibraryAvailable();
-#else
-    return false;
-#endif
-}
-
 bool PluginProcessorAdapter::wantsNativeEditor() const
 {
     if (!SupportsNativeEditor())
@@ -1666,14 +1636,11 @@ bool PluginProcessorAdapter::wantsNativeEditor() const
 
 bool PluginProcessorAdapter::wantsRuneNativeEditor() const
 {
-    if (!wantsNativeEditor() || !SupportsRuneNativeEditor())
-    {
-        return false;
-    }
-
-    const auto& settings = mController.GetAppSettings();
-    const auto it = settings.find(guitarfx::kRuneNativeEditorSettingKey);
-    return it == settings.end() || !it->is_boolean() || it->get<bool>();
+#if SOUNDSHED_RUNE_UI
+    return wantsNativeEditor() && RuneUiEditor::isLibraryAvailable();
+#else
+    return false;
+#endif
 }
 
 bool PluginProcessorAdapter::SupportsEditorComparison() const
@@ -1917,8 +1884,7 @@ void PluginProcessorAdapter::handleWebMessage(const juce::String& message)
         const auto settingKey = obj->getProperty("key").toString();
         choseEditor =
             obj->getProperty("type").toString() == "setSetting" &&
-            (settingKey == guitarfx::kNativeEditorSettingKey || settingKey == guitarfx::kRuneNativeEditorSettingKey ||
-             settingKey == guitarfx::kCompareEditorsSettingKey);
+            (settingKey == guitarfx::kNativeEditorSettingKey || settingKey == guitarfx::kCompareEditorsSettingKey);
 
         const auto typeId = juce::Identifier{"type"};
         const auto urlId = juce::Identifier{"url"};

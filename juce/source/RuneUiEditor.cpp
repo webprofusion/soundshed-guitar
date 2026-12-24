@@ -3,6 +3,7 @@
 #include "PluginProcessorAdapter.h"
 #include "i18n/Strings.h"
 #include "rune/RuneUiImpl.h"
+#include "rune/ScreenReader.h"
 #include "util/PathEncoding.h"
 
 #include <nlohmann/json.hpp>
@@ -344,6 +345,43 @@ void RuneUiEditor::startRune(void* window, void* display, int pixelWidth, int pi
 
     drawFrame();
     notifyReadyToShow();
+    offerStandardUiToScreenReader();
+}
+
+void RuneUiEditor::offerStandardUiToScreenReader()
+{
+    static bool asked = false;
+
+    // Nothing to go back to where this is the only UI, and the comparison is there to look at it.
+    if (asked || processorRef.NativeEditorOnly() || isHostedInComparison() || !isScreenReaderRunning())
+    {
+        return;
+    }
+
+    asked = true;
+    auto message = juce::String::fromUTF8(guitarfx::Tr("app.theNativeUiNanoCant"));
+
+    if (!processorRef.IsStandalone())
+    {
+        message << juce::String::fromUTF8(guitarfx::Tr("app.itOpensWhenThePlugin"));
+    }
+
+    constexpr int useStandardUi = 1;
+    const auto options = juce::MessageBoxOptions()
+                             .withIconType(juce::MessageBoxIconType::QuestionIcon)
+                             .withTitle(juce::String::fromUTF8(guitarfx::Tr("app.aScreenReaderIsRunning")))
+                             .withMessage(message)
+                             .withButton(juce::String::fromUTF8(guitarfx::Tr("app.useTheStandardUi")), useStandardUi)
+                             .withButton(juce::String::fromUTF8(guitarfx::Tr("common.cancel")), 0)
+                             .withAssociatedComponent(this);
+    juce::NativeMessageBox::showForOptionsAsync(
+        options, [safeThis = juce::Component::SafePointer<RuneUiEditor>(this)](int result) {
+            if (safeThis != nullptr && result == useStandardUi)
+            {
+                soundshed::editor::sendUiMessage(safeThis->processorRef, "setSetting",
+                                                 {{"key", guitarfx::kNativeEditorSettingKey}, {"value", false}});
+            }
+        });
 }
 
 void RuneUiEditor::runeFailedToStart()

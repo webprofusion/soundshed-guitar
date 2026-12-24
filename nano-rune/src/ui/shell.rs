@@ -1354,21 +1354,30 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let mut actions = row().w_full().justify_end().gap(8.0);
 
-    if !cm.alert_only {
-        actions = actions.child(skinned_button(
-            "confirm/cancel",
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            None,
-            Some(tr("common.cancel")),
-            None,
-            30.0,
-            12.0,
-            false,
-            |s| s.cancel_confirm(),
-        ));
-    }
+    let (other_label, other_action) = match &cm.other {
+        Some((label, act)) => (label.as_str(), Some(act.clone())),
+        None => (tr("common.cancel"), None),
+    };
+
+    actions = actions.child(skinned_button(
+        "confirm/cancel",
+        theme,
+        &s.assets,
+        ButtonLook::Edged,
+        None,
+        Some(other_label),
+        None,
+        30.0,
+        12.0,
+        false,
+        move |s| {
+            s.cancel_confirm();
+
+            if let Some(act) = &other_action {
+                s.execute_confirm_action(act.clone());
+            }
+        },
+    ));
 
     actions = actions.child(skinned_button(
         "confirm/ok",

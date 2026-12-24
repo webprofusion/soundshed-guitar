@@ -226,3 +226,31 @@ fn a_pads_save_button_assigns_when_held_only() {
     rt.pointer_up(x, y);
     assert_eq!(rt.state.client.ext.setlists.banks[0].slots[1], active);
 }
+
+#[test]
+fn the_beta_notice_shows_once_and_only_where_there_is_another_ui() {
+    let fresh = |native_only: bool| {
+        let mut s = AppState::for_ui_tests();
+        s.confirm_modal = None;
+        s.beta_notice_checked = false;
+        s.client.ext.environment.native_editor = true;
+        s.client.ext.environment.native_editor_only = native_only;
+        s.client
+            .ext
+            .app_settings
+            .insert(app_config::UI_NATIVE_EDITOR.into(), true.into());
+        s
+    };
+
+    let mut s = fresh(false);
+    assert!(s.show_beta_notice_once());
+    let other = s.confirm_modal.as_ref().and_then(|c| c.other.clone());
+    assert!(matches!(other, Some((_, ConfirmAction::ReportBug))));
+
+    // The next window finds the shared setting.
+    s.confirm_modal = None;
+    s.beta_notice_checked = false;
+    assert!(!s.show_beta_notice_once() && s.confirm_modal.is_none());
+
+    assert!(!fresh(true).show_beta_notice_once());
+}

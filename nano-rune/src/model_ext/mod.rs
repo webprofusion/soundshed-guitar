@@ -45,7 +45,6 @@ pub struct EnvironmentState {
     pub audio_device_settings: bool,
     pub native_editor: bool,
     pub native_editor_only: bool,
-    pub rune_native_editor: bool,
     /// The host can show its editors in tabs (`ui.compareEditors`, a debug setting).
     pub compare_editors: bool,
     /// The languages to offer in Settings, as (code, name).

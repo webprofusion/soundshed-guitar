@@ -293,6 +293,7 @@ impl AppState {
         self.sync_youtube_player();
         self.sync_practice_tab_view();
         self.maybe_check_for_updates();
+        should_repaint |= self.show_beta_notice_once();
 
         if self.sync_remote_images() {
             should_repaint = true;

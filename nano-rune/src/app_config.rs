@@ -210,8 +210,6 @@ pub const UI_NATIVE_EDITOR: &str = "ui.nativeEditor";
 pub const UI_NATIVE_EDITOR_BETA_NOTICE_SHOWN: &str = "ui.nativeEditorBetaNoticeShown";
 pub const UI_NATIVE_EDITOR_BETA_NOTICE_SHOWN_DEFAULT: bool = false;
 pub const UI_OUTPUT_STATUS_ITEMS: &str = "ui.outputStatus.items";
-pub const UI_RUNE_NATIVE_EDITOR: &str = "ui.runeNativeEditor";
-pub const UI_RUNE_NATIVE_EDITOR_DEFAULT: bool = true;
 /// Nano Q only.
 pub const UI_TOUCH_CONTROLS: &str = "ui.touchControls";
 pub const UI_TOUCH_CONTROLS_DEFAULT: &str = "auto";
@@ -257,7 +255,7 @@ pub const FEATURES: &[Feature] = &[
     Feature { id: "effectLayouts", key: "features.effectLayouts.enabled", label: "Effect Layout Editor", description: "Shows custom effect layout editing controls and the layout manager.", core: false, legacy_advanced: true },
     Feature { id: "resourceCleanup", key: "features.resourceCleanup.enabled", label: "Resource Cleanup Tools", description: "Enables bulk cleanup of unused imported NAM and IR resources.", core: false, legacy_advanced: true },
     Feature { id: "factoryPresetArchives", key: "features.factoryPresetArchives.enabled", label: "Factory Preset Archive Tools", description: "Enables factory preset archive authoring controls used during development.", core: false, legacy_advanced: true },
-    Feature { id: "debugStateCapture", key: "features.debugStateCapture.enabled", label: "Capture Debug State", description: "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection.", core: false, legacy_advanced: true },
+    Feature { id: "debugStateCapture", key: "features.debugStateCapture.enabled", label: "Capture Debug State", description: "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection, and the switch that opens every UI in tabs in Settings > User Interface.", core: false, legacy_advanced: true },
     Feature { id: "effectsPerformancePads", key: "features.effectsPerformancePads.enabled", label: "Effects Performance Pads", description: "Enables experimental Performance Pad assignments for toggling individual effects. These controls may change or be removed over time.", core: false, legacy_advanced: true },
 ];
 
