@@ -580,5 +580,15 @@ mod phase1_wire_tests {
         assert!(st.ext.riffs.capture.has_audio, "the take still waits");
         apply_extended_message("riffSaved", &json!({ "riffId": "r2" }), &mut st);
         assert!(!st.ext.riffs.capture.has_audio);
+
+        st.ext.riffs.capture.has_audio = true;
+        apply_extended_message("riffCaptureCanceled", &json!({ "takeId": "k" }), &mut st);
+        assert!(
+            st.ext.riffs.capture.has_audio,
+            "a cancelled recording is not the take waiting"
+        );
+        let discarded = json!({ "takeId": "t1", "source": "autoRecord" });
+        apply_extended_message("riffCaptureCanceled", &discarded, &mut st);
+        assert!(!st.ext.riffs.capture.has_audio, "thrown away, it is gone");
     }
 }

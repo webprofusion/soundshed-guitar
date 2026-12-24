@@ -167,6 +167,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                 state.demo_playing = true;
                 let capture = &mut state.ext.riffs.capture;
                 capture.preview_at = capture.is_preview_of(pid).then(std::time::Instant::now);
+                capture.preview_from = capture.start_ratio;
 
                 if !pid.is_empty() {
                     if state.demo_clips.iter().any(|c| c.id == pid) {

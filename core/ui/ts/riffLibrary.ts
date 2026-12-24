@@ -313,6 +313,7 @@ function startCapturedPreviewAnimation(): void {
   stopCapturedPreviewAnimation(false);
   capturedPreviewActive = true;
   capturedPreviewStartMs = performance.now();
+  previewStartRatio = clampTrimRange(trimStartRatio, trimEndRatio).start;
   capturedPreviewDurationMs = durationSec * 1000;
   capturedPreviewProgress = 0;
   renderCapturedPlayButton();
@@ -421,13 +422,16 @@ function syncTrimControlsFromState(): void {
 
 // A drag emits a marker update per pointer event. Each one costs the engine a
 // region rebuild (a fresh wrap crossfade) behind the DSP lock, so coalesce them
-// the way the Practice Tool coalesces its own loop-region sends. The loop only
-// changes at the next wrap anyway, so the trailing send is imperceptible.
+// the way the Practice Tool does. A start marker is heard from once it rests.
 const REGION_SEND_DEBOUNCE_MS = 80;
 let regionSendTimer: ReturnType<typeof setTimeout> | null = null;
+let previewStartRatio = 0; // the start the preview plays from
 
 function sendPreviewRegionNow(): void {
   const range = clampTrimRange(trimStartRatio, trimEndRatio);
+  // The engine plays from a start that moved at once, so the playhead goes there too.
+  if (range.start !== previewStartRatio) capturedPreviewStartMs = performance.now();
+  previewStartRatio = range.start;
   setRiffPreviewRegion(range.start, range.end, isCapturedRepeatEnabled());
 }
 

@@ -457,6 +457,7 @@ void PluginController::HandleTrimCapturedRiffRequest(const nlohmann::json& paylo
     captureSnapshot->sampleRate = sourceCapture->sampleRate;
     captureSnapshot->bitsPerSample = sourceCapture->bitsPerSample;
     captureSnapshot->cropToMarks = sourceCapture->cropToMarks;
+    captureSnapshot->autoRecordEnd = sourceCapture->autoRecordEnd;
     captureSnapshot->startedAt = sourceCapture->startedAt;
     captureSnapshot->endedAt = std::chrono::steady_clock::now();
     const auto waveformPeaks = BuildWaveformPeaks(captureSnapshot->left, captureSnapshot->right, 256);
@@ -893,6 +894,7 @@ bool PluginController::SaveRiffTake(const std::shared_ptr<const RiffTake>& captu
 
     SendMessageToUI(msg.dump());
     SendRiffLibraryStateToUI();
+    ClearAutoRecordOf(*capture);
     return true;
 }
 
@@ -1237,7 +1239,7 @@ void PluginController::HandlePreviewCapturedRiffRequest(const nlohmann::json& pa
 
 /// Retunes the loop of a preview that is already playing, so dragging the trim
 /// markers mid-preview moves the loop instead of leaving the audio on the range
-/// it started with while the on-screen markers say otherwise.
+/// it started with while the on-screen markers say otherwise. A moved start is played from at once.
 void PluginController::HandleSetRiffPreviewRegionRequest(const nlohmann::json& payload)
 {
     if (!mDemoPreview)
@@ -1247,7 +1249,18 @@ void PluginController::HandleSetRiffPreviewRegionRequest(const nlohmann::json& p
 
     const double startRatio = std::clamp(payload.value("startRatio", 0.0), 0.0, 1.0);
     const double endRatio = std::clamp(payload.value("endRatio", 1.0), 0.0, 1.0);
-    mDemoPreview->SetPreviewRegionByRatio(startRatio, endRatio, payload.value("repeat", false));
+    const bool restarted = mDemoPreview->SetPreviewRegionByRatio(startRatio, endRatio, payload.value("repeat", false));
+
+    if (restarted)
+    {
+        // The click counts from where the take now starts.
+        std::lock_guard<std::mutex> lock(mDSPMutex);
+
+        if (mMetronome->IsGuidanceForPreview())
+        {
+            mMetronome->RequestReset();
+        }
+    }
 
     if (payload.contains("metronomeClickEnabled") && payload["metronomeClickEnabled"].is_boolean())
     {

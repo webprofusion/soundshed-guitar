@@ -336,6 +336,12 @@ bool MessageDispatcher::DispatchLibraryAndComposite(PluginController& c, const n
         return true;
     }
 
+    if (type == "discardRiffTake")
+    {
+        c.DiscardAutoRecordTake(msg.value("takeId", std::string{}));
+        return true;
+    }
+
     if (type == "updateRiff")
     {
         c.HandleUpdateRiffRequest(msg);

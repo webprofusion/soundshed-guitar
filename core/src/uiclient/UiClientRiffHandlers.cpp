@@ -289,6 +289,11 @@ void UiCommands::SetRiffPreviewRegion(double startRatio, double endRatio, bool r
     mClient.Send("setRiffPreviewRegion", payload);
 }
 
+void UiCommands::DiscardRiffTake(const std::string& takeId)
+{
+    mClient.Send("discardRiffTake", {{"takeId", takeId}});
+}
+
 void UiCommands::SaveRiffTake(const RiffSave& save)
 {
     nlohmann::json payload = {{"title", save.title}, {"categories", save.categories}, {"tags", save.tags},

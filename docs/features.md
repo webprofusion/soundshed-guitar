@@ -461,7 +461,8 @@ Built-in test signals for non-destructive preset auditioning without live guitar
 - **Playback control**: Preview any clip; stops on `stopDemoAudio` message.
 - **Region and repeat**: `StartPreview` accepts an optional `region`
   (`{startSec, endSec, looping}`) confining playback to a slice and optionally
-  repeating it; `setRiffPreviewRegion` retunes it mid-playback. Omitted, the whole
+  repeating it; `setRiffPreviewRegion` retunes it mid-playback, playing
+  from a start that moved at once. Omitted, the whole
   clip plays once — which is what the demo/preset previews do.
 - Engine sends `previewStarted`, `previewComplete`, `previewStopped` notifications.
   A looping preview never reports `previewComplete`: it runs until stopped.

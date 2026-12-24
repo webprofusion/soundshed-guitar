@@ -18,6 +18,9 @@ namespace
 // features loop the same way and should sound the same doing it.
 constexpr double kPreviewCrossfadeSeconds = 0.008;
 constexpr std::size_t kMaxPreviewCrossfadeFrames = 16384; // ~340ms @ 48kHz; safety ceiling
+constexpr double kJumpFadeSeconds = 0.015;                // a moved start marker
+/// A start that moved less than this is the same one, converted from another length.
+constexpr double kSameStartSeconds = 0.001;
 constexpr double kHalfPi = 1.5707963267948966;
 } // namespace
 
@@ -207,6 +210,15 @@ void DemoPreviewService::MixIntoInput(float** inputs, int numSamples)
 
     while (i < numSamples)
     {
+        if (mJumpPos < mJumpL.size())
+        {
+            const size_t take = std::min(mJumpL.size() - mJumpPos, static_cast<size_t>(numSamples - i));
+            mixRun(i, mJumpL.data() + mJumpPos, mJumpR.data() + mJumpPos, take);
+            mJumpPos += take;
+            i += static_cast<int>(take);
+            continue;
+        }
+
         // Play out the wrap crossfade first when one is in flight. It was
         // computed on the message thread; here it is only a copy.
         if (looping && mCarryPos < region->carryL.size())
@@ -257,16 +269,29 @@ void DemoPreviewService::MixIntoInput(float** inputs, int numSamples)
     }
 }
 
-void DemoPreviewService::SetPreviewRegion(double startSec, double endSec, bool looping)
+bool DemoPreviewService::SetPreviewRegion(double startSec, double endSec, bool looping)
 {
     auto buffer = std::atomic_load_explicit(&mDemoAudioBuffer, std::memory_order_acquire);
 
-    if (!buffer)
+    if (!buffer || buffer->channelSamples.empty())
     {
-        return;
+        return false;
     }
 
     auto region = BuildRegion(buffer, startSec, endSec, looping);
+    const auto previous = std::atomic_load_explicit(&mPreviewRegion, std::memory_order_acquire);
+    const auto& left = buffer->channelSamples.front();
+    const auto& right = buffer->channelSamples.size() > 1 ? buffer->channelSamples[1] : left;
+    const std::size_t start = region ? region->startFrame : 0;
+    const std::size_t end = region ? region->endFrame : left.size();
+    const double moved =
+        std::abs(static_cast<double>(start) - (previous ? static_cast<double>(previous->startFrame) : 0.0));
+    const bool jump =
+        moved > kSameStartSeconds * buffer->sampleRate && mDemoAudioActive.load(std::memory_order_acquire);
+    // Allocated ahead of the lock, and the old ones freed after it.
+    const std::size_t fade =
+        jump ? std::min(end - start, static_cast<std::size_t>(kJumpFadeSeconds * buffer->sampleRate)) : 0;
+    std::vector<float> jumpL(fade), jumpR(fade);
 
     // Taking the DSP lock keeps the swap off the audio thread's toes for the
     // same reason StartPreview does; the audio thread itself still only does an
@@ -276,27 +301,49 @@ void DemoPreviewService::SetPreviewRegion(double startSec, double endSec, bool l
     // switched on mid-play put the new seam into the next block.
     mCarryPos = region ? region->carryL.size() : 0;
     std::atomic_store_explicit(&mPreviewRegion, region, std::memory_order_release);
+
+    if (jump)
+    {
+        const std::size_t from = mDemoAudioCursor.load(std::memory_order_relaxed);
+
+        for (std::size_t n = 0; n < fade; ++n)
+        {
+            const double t = (static_cast<double>(n) + 0.5) / static_cast<double>(fade);
+            const float fadeOut = from + n < left.size() ? static_cast<float>(std::cos(t * kHalfPi)) : 0.0f;
+            const float fadeIn = static_cast<float>(std::sin(t * kHalfPi));
+            const std::size_t old = std::min(from + n, left.size() - 1);
+            jumpL[n] = left[old] * fadeOut + left[start + n] * fadeIn;
+            jumpR[n] = right[old] * fadeOut + right[start + n] * fadeIn;
+        }
+
+        mJumpL.swap(jumpL);
+        mJumpR.swap(jumpR);
+        mJumpPos = 0;
+        mDemoAudioCursor.store(start + fade, std::memory_order_release);
+    }
+
+    return jump;
 }
 
-void DemoPreviewService::SetPreviewRegionByRatio(double startRatio, double endRatio, bool looping)
+bool DemoPreviewService::SetPreviewRegionByRatio(double startRatio, double endRatio, bool looping)
 {
     auto buffer = std::atomic_load_explicit(&mDemoAudioBuffer, std::memory_order_acquire);
 
     if (!buffer || buffer->channelSamples.empty() || buffer->sampleRate <= 0.0)
     {
-        return;
+        return false;
     }
 
     const double totalSec = static_cast<double>(buffer->channelSamples[0].size()) / buffer->sampleRate;
 
     if (totalSec <= 0.0)
     {
-        return;
+        return false;
     }
 
     const double clampedStart = std::clamp(startRatio, 0.0, 1.0);
     const double clampedEnd = std::clamp(endRatio, 0.0, 1.0);
-    SetPreviewRegion(clampedStart * totalSec, clampedEnd * totalSec, looping);
+    return SetPreviewRegion(clampedStart * totalSec, clampedEnd * totalSec, looping);
 }
 
 void DemoPreviewService::StartPreview(const nlohmann::json& payload)
@@ -438,6 +485,7 @@ void DemoPreviewService::StartDecodedPreview(const std::vector<std::uint8_t>& de
         // Past the carry: the wrap crossfade is for the seam, and a preview that opened with
         // it smeared the end of the loop over its start and then played that start again.
         mCarryPos = region ? region->carryL.size() : 0;
+        mJumpPos = mJumpL.size();
         mStartDelay = 0;
         mTargetGain.store(1.0f, std::memory_order_relaxed);
         mCurrentGain = 1.0f;
@@ -514,6 +562,7 @@ double DemoPreviewService::StartPreviewFromSamples(std::vector<float> samples, d
         mCurrentGain = clampedGain;
         mDemoAudioCursor.store(0, std::memory_order_release);
         mCarryPos = 0;
+        mJumpPos = mJumpL.size();
         std::atomic_store_explicit(&mPreviewRegion, std::shared_ptr<const PreviewRegion>{}, std::memory_order_release);
         std::atomic_store_explicit(&mDemoAudioBuffer, buffer, std::memory_order_release);
         mPresetMixer.SetStereoDemoOverride(false);

@@ -173,6 +173,16 @@ bool AutoRecordService::Read(AutoRecordBuffer::Recording& out)
            mBuffer.Read(out);
 }
 
+void AutoRecordService::ClearTo(std::int64_t end)
+{
+    {
+        const std::lock_guard<std::mutex> lock(mMutex);
+        mBuffer.ClearTo(end);
+    }
+
+    SendState(true);
+}
+
 nlohmann::json AutoRecordService::BuildState()
 {
     const std::lock_guard<std::mutex> lock(mMutex);

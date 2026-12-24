@@ -249,6 +249,25 @@ fn closing_new_riff_asks_about_a_take_recorded_since_it_opened() {
 }
 
 #[test]
+fn a_previews_playhead_goes_to_a_start_marker_that_moved() {
+    let mut s = with_rig();
+    let earlier = std::time::Instant::now() - std::time::Duration::from_secs(2);
+    let capture = &mut s.client.ext.riffs.capture;
+    capture.preview_at = Some(earlier);
+    capture.set_trim(0.0, 0.5);
+    s.send_riff_preview_region(false);
+    assert_eq!(
+        s.client.ext.riffs.capture.preview_at,
+        Some(earlier),
+        "the end alone moved"
+    );
+
+    s.client.ext.riffs.capture.set_trim(0.25, 0.5);
+    s.send_riff_preview_region(false);
+    assert!(s.client.ext.riffs.capture.preview_at.unwrap() > earlier);
+}
+
+#[test]
 fn new_riffs_buttons_and_the_shortcuts_ask_over_the_window() {
     for shortcut in ['k', 'o', ','] {
         let mut s = with_rig();

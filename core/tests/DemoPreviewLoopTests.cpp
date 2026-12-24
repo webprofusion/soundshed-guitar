@@ -486,9 +486,51 @@ bool TestLoopStartsAtItsStartNotTheSeam()
     return hasFade && startsAtStart;
 }
 
+/// A start marker that moves is played from at once, over a crossfade; an end marker, or the same
+/// start again, leaves playback where it is.
+bool TestMovedStartPlaysFromThere()
+{
+    std::cout << "\nA moved start marker is played from at once\n";
+    Fixture f;
+    const std::size_t total = 48000;
+    // Every sample says where it is.
+    const auto ramp = MakeRamp(total, 0, total);
+    const auto valueAt = [](std::size_t at) { return -1.0f + 2.0f * static_cast<float>(at) / 48000.0f; };
+    const auto near = [](float a, float b) { return std::abs(a - b) < 1e-3f; };
+    DemoPreviewServiceTestAccess::Seat(*f.svc, ramp, ramp, kSampleRate, 0.0, 0.5, false);
+    (void)Render(*f.svc, 512, 10);
+
+    const bool endStays = !f.svc->SetPreviewRegionByRatio(0.0, 0.9, false);
+    const auto after = Render(*f.svc, 512, 1);
+    Report("A moved end leaves playback where it is:", endStays && near(after.front(), valueAt(5120)));
+
+    const bool startMoves = f.svc->SetPreviewRegionByRatio(0.5, 0.9, false);
+    const auto jumped = Render(*f.svc, 512, 4);
+    const bool playsFromStart = startMoves && near(jumped[1500], valueAt(24000 + 1500));
+    const bool smooth = near(jumped.front(), valueAt(5632)) && LargestJump(jumped) < 0.01;
+    Report("A moved start plays from there:", playsFromStart);
+    Report("Without a click:", smooth);
+
+    const bool sameStays = !f.svc->SetPreviewRegionByRatio(0.5, 0.9, true);
+    Report("The same start again does not:", sameStays);
+
+    // To the end of the region and no further, from a start close to it.
+    (void)f.svc->SetPreviewRegionByRatio(0.899, 0.9, false);
+    const auto tail = Render(*f.svc, 512, 2);
+    const bool ends = tail.back() == 0.0f && !DemoPreviewServiceTestAccess::IsActive(*f.svc) &&
+                      !f.svc->SetPreviewRegionByRatio(0.1, 0.9, false);
+    Report("A finished preview is not started again:", ends);
+    return endStays && near(after.front(), valueAt(5120)) && playsFromStart && smooth && sameStays && ends;
+}
+
 int main()
 {
     bool allPassed = true;
+
+    if (!TestMovedStartPlaysFromThere())
+    {
+        allPassed = false;
+    }
 
     if (!TestLoopWrapIsCrossfadedNotCut())
     {

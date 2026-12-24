@@ -181,6 +181,19 @@ impl AppState {
         }
     }
 
+    /// The take waiting to be saved was thrown away. The engine lets go of Auto Record's, and of the
+    /// playing it was made from.
+    pub(super) fn discard_riff_take(&mut self) {
+        let c = &self.client.ext.riffs.capture;
+
+        if !c.active {
+            self.proto
+                .send("discardRiffTake", serde_json::json!({ "takeId": c.take_id }));
+        }
+
+        self.close_all_popovers();
+    }
+
     /// Opens Edit Riff on one of a riff's takes, with everything the library holds about it.
     pub fn open_riff_editor(&mut self, riff_id: &str, take_id: &str) {
         let Some(riff) = self.client.ext.riffs.riffs.iter().find(|r| r.id == riff_id).cloned() else {
@@ -288,10 +301,16 @@ impl AppState {
 
     /// Retunes the preview that is playing to the trim markers and Repeat.
     pub fn send_riff_preview_region(&mut self, with_click: bool) {
-        let capture = &self.client.ext.riffs.capture;
+        let capture = &mut self.client.ext.riffs.capture;
 
         if capture.preview_at.is_none() {
             return;
+        }
+
+        // The engine plays from a start that moved at once, so the playhead goes there too.
+        if capture.start_ratio != capture.preview_from {
+            capture.preview_from = capture.start_ratio;
+            capture.preview_at = Some(Instant::now());
         }
 
         let mut region = serde_json::json!({

@@ -7,6 +7,7 @@
  *  - it pauses after a silence and starts again with the moment before the note; a rest shorter
  *    than that is kept as long as it was
  *  - the last performance is found past a short knock after it, and ends with its ring-out
+ *  - what was saved or thrown away is forgotten: what is played after it is a recording of its own
  *  - the audio thread allocates nothing, and a copy taken while it records has no torn samples
  *  - in the app: on by default, keeping makes a riff take marked round the performance, saving that
  *    crops it, the footswitch saves straight to the library, and off holds nothing
@@ -188,6 +189,53 @@ void TestFindsThePerformance()
     Check(tiny.Read(take) && !take.segments.empty(), "a window of silence still reads");
 }
 
+void TestClears()
+{
+    AutoRecordBuffer buffer;
+    buffer.Configure(kRate, Seconds(60), false);
+    Player player{buffer};
+    AutoRecordBuffer::Recording take;
+
+    // Cleared at once, as by the footswitch, and played again before the pause.
+    player.Run(10, true);
+    player.Run(2, false);
+    Check(buffer.Read(take), "there is something to clear");
+    buffer.ClearTo(take.end);
+    Check(buffer.Poll().filled == 0 && buffer.Poll().performance == 0, "clearing empties it");
+    player.Run(3, false);
+    Check(buffer.Poll().filled == 0 && !buffer.Read(take), "the silence after it is not a recording");
+    player.Run(5, true);
+    Check(buffer.Read(take) && take.segments.size() == 1 &&
+              Near(static_cast<std::int64_t>(take.left.size()), 5 + AutoRecordBuffer::kLeadInSeconds, 0.05),
+          "the next recording starts with its own first note");
+    Check(take.left.back() == Player::Note(player.played - 1) && take.segments[0].start == 0, "and holds only that");
+
+    // Cleared once the pause has come, as after a while in New Riff.
+    player.Run(2, false);
+    Check(buffer.Read(take), "a second take");
+    const auto second = take.end;
+    player.Run(30, false);
+    buffer.ClearTo(second);
+    Check(buffer.Poll().filled == 0, "the rest of the pause goes with it");
+    player.Run(4, true);
+    Check(Near(buffer.Poll().filled, 4 + AutoRecordBuffer::kLeadInSeconds, 0.05), "and is not in the next");
+
+    // Played on while the take waited: that is kept.
+    Check(buffer.Read(take), "a third take");
+    player.Run(6, true);
+    buffer.ClearTo(take.end);
+    Check(Near(buffer.Poll().filled, 6, 0.01) && !buffer.Poll().paused, "what was played since the take stays");
+    buffer.ClearTo(second);
+    Check(Near(buffer.Poll().filled, 6, 0.01), "an older take clears nothing more");
+
+    // A take from before the length changed says nothing about the new buffer.
+    Check(buffer.Read(take), "a fourth take");
+    buffer.Configure(kRate, Seconds(30), false);
+    player.Run(5, true);
+    buffer.ClearTo(take.end);
+    Check(Near(buffer.Poll().filled, 5, 0.01), "a take of the old buffer clears nothing in the new one");
+}
+
 void TestNoiseFloor()
 {
     // Hiss at -52 dBFS, above the quietest threshold: it is learnt as the floor, and pauses.
@@ -362,6 +410,23 @@ void TestInTheApp(const fs::path& root)
         Check(std::abs(entry.value("trimStartRatio", 0.0) - 0.4) < 0.001, "in the file's own terms");
     }
 
+    const auto filled = [&]() { return host.Last("autoRecordState").value("filledSeconds", 99); };
+    Check(filled() == 1, "saving forgets the take, and keeps the second played since: " + std::to_string(filled()));
+
+    // Thrown away, here after cropping it.
+    session.Send({{"type", "keepAutoRecord"}});
+    const std::string offered = host.Last("riffCaptureStopped").value("takeId", "");
+    session.Send({{"type", "trimCapturedRiff"}, {"startRatio", 0.1}, {"endRatio", 0.9}});
+    session.Send({{"type", "discardRiffTake"}, {"takeId", "another"}});
+    session.Send({{"type", "getAutoRecordState"}});
+    Check(filled() == 1 && host.Count("riffCaptureCanceled") == 0, "another take's discard is not this one's");
+    session.Send({{"type", "discardRiffTake"}, {"takeId", offered}});
+    Check(filled() == 0 && host.Last("riffCaptureCanceled").value("source", "") == "autoRecord",
+          "throwing the take away forgets it");
+    const int savedCount = host.Count("riffSaved");
+    session.Send({{"type", "saveRiffTake"}, {"title", "Gone"}});
+    Check(host.Count("riffSaved") == savedCount, "and it no longer waits to be saved");
+
     // The footswitch: a MIDI-mapped trigger, parked and drained.
     session.Send({{"type", "setAutoRecord"}, {"seconds", 30}});
     Check(host.Last("autoRecordState").value("seconds", 0) == 30 &&
@@ -381,6 +446,11 @@ void TestInTheApp(const fs::path& root)
           "the footswitch saves to the library");
     Check(host.Count("riffCaptureStopped") == stopped, "without touching the take waiting to be saved");
     const std::string title = direct["library"]["riffs"].back().value("title", "");
+    Check(filled() == 0, "and the buffer starts again");
+    session.Send({{"type", "setAutomationValue"}, {"slotId", "custom.keep"}, {"value", 0.0}});
+    session.Send({{"type", "setAutomationValue"}, {"slotId", "custom.keep"}, {"value", 1.0}});
+    controller.DrainControlSurfaceRequests();
+    Check(host.Count("riffSaved") == savedCount + 1, "a second press saves nothing twice");
     Check(title.rfind("Auto Record 20", 0) == 0 && title.find(':') == std::string::npos, "titled by when: " + title);
 
     session.Send({{"type", "setAutoRecord"}, {"enabled", false}});
@@ -425,6 +495,7 @@ int main()
     TestRollsOver();
     TestPausesInSilence();
     TestFindsThePerformance();
+    TestClears();
     TestNoiseFloor();
     TestChannels();
     TestThreads();

@@ -27,7 +27,12 @@ never pauses, and then this is a plain rolling window.
 
 **Keep** offers the whole buffer as a riff take, with the marks round the last performance: the newest
 segment with at least 3 s of sound (or the newest of all), and up to 1 s of ring-out. Saving writes the
-marked part and up to 2 s either side. Keep does not empty the buffer.
+marked part and up to 2 s either side.
+
+**Saving or discarding the take clears it**, so that the next recording is not added to one already
+dealt with. It clears up to where the take ended: what was played while New Riff was open is a
+recording of its own. Until the take is saved or discarded the buffer goes on as it was, so a failed
+save loses nothing.
 
 **The footswitch** (`riffs.keepAutoRecord`) saves the last performance straight to the Riff Library,
 since a player on stage is not looking at a dialog. A take waiting in New Riff is left alone.
@@ -48,6 +53,8 @@ since a player on stage is not looking at a dialog. A take waiting in New Riff i
 - The audio thread does one copy and one peak scan a block: no allocation and no lock. The ring is
   allocated on the message thread, and readers copy the window and check that the writer did not
   reach it meanwhile.
+- Clearing moves a mark on the message thread; the samples stay until overwritten. The audio thread is
+  told, so that the next note starts a new segment.
 - The longest lengths are shortened at high sample rates, to bound the memory. `effectiveSeconds` in
   `autoRecordState` is the length really in use.
 

@@ -43,6 +43,7 @@ let trimDirty = false;
 let selectedHandle: RangeHandle = "start";
 let previewActive = false;
 let previewStartMs = 0;
+let previewStartRatio = 0; // the start the preview plays from
 let previewProgress = 0;
 let previewAnimFrame: number | null = null;
 let regionSendTimer: ReturnType<typeof setTimeout> | null = null;
@@ -93,6 +94,11 @@ function isRepeatEnabled(): boolean {
 
 function sendPreviewRegionNow(includeClick = false): void {
   const range = getTrimRange();
+  // The engine plays from a start that moved at once, so the playhead goes there too.
+  if (range.start !== previewStartRatio) {
+    previewStartRatio = range.start;
+    previewStartMs = performance.now();
+  }
   if (includeClick) {
     const { tempoBpm, timeSigNum, timeSigDen, clickEnabled } = readTimingInputs();
     setRiffPreviewRegion(range.start, range.end, isRepeatEnabled(), {
@@ -253,6 +259,7 @@ function startEditPreviewAnimation(): void {
   stopEditPreviewAnimation(false);
   previewActive = true;
   previewStartMs = performance.now();
+  previewStartRatio = getTrimRange().start;
   previewProgress = 0;
   renderPreviewButton();
 

@@ -646,6 +646,12 @@ export function getAutoRecordState(): void {
   postMessage({ type: "getAutoRecordState" });
 }
 
+/** The user threw the unsaved take away. The engine lets go of Auto Record's, and of the playing it
+ * was made from (riffCaptureCanceled); any other take waits until the next one. */
+export function discardRiffTake(takeId: string): void {
+  postMessage({ type: "discardRiffTake", takeId });
+}
+
 /** Offers what Auto Record holds as a riff take (riffCaptureStopped, source "autoRecord"). */
 export function keepAutoRecord(): void {
   postMessage({ type: "keepAutoRecord" });

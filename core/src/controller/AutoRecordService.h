@@ -57,6 +57,8 @@ class AutoRecordService
 
     /// Everything held, copied. False when it is less than kMinKeepSeconds.
     [[nodiscard]] bool Read(AutoRecordBuffer::Recording& out);
+    /// A recording that ended at `end` was saved or thrown away: it is forgotten, and the UI told.
+    void ClearTo(std::int64_t end);
 
     // ── Audio thread ─────────────────────────────────────────────────────────────────
     /// How the input is combined, as the mixer runs it. Known under the DSP lock only, so each

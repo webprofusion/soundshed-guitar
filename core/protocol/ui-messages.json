@@ -63,6 +63,7 @@
     "deleteRiff",
     "deleteSetlist",
     "deleteSignalPathNode",
+    "discardRiffTake",
     "disconnectTone3000OAuth",
     "dismissLooperRecovery",
     "duplicatePreset",

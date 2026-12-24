@@ -63,6 +63,22 @@ struct AutoRecordBuffer::Ring
             }
         }
 
+        const std::int64_t cleared = restartAfter.load(std::memory_order_relaxed);
+
+        if (cleared != kNone)
+        {
+            restartAfter.store(kNone, std::memory_order_relaxed);
+            const std::size_t last = segmentCount.load(std::memory_order_relaxed) - 1;
+
+            // Silent since what was cleared: the next note starts a segment, as after a pause.
+            if (!paused.load(std::memory_order_relaxed) &&
+                sounds[last % kMaxSegments].load(std::memory_order_relaxed) <= cleared)
+            {
+                paused.store(true, std::memory_order_relaxed);
+                leadAt = 0;
+            }
+        }
+
         const bool loud = peak > Threshold();
         NoteFloor(peak, count);
         std::int64_t at = written.load(std::memory_order_relaxed);
@@ -172,12 +188,18 @@ struct AutoRecordBuffer::Ring
     const bool stereo;
 
     std::array<std::vector<float>, 2> audio;
-    std::atomic<std::int64_t> written{0}; ///< Samples ever recorded; the ring holds the last `capacity`
+    /// Samples ever recorded; the ring holds the last `capacity`. Goes on from the ring before it, so
+    /// that a Recording's end means nothing in a later ring.
+    std::atomic<std::int64_t> written{0};
+    static constexpr std::int64_t kNone = -1;
+    std::atomic<std::int64_t> restartAfter{kNone}; ///< ClearTo()'s word to the audio thread
     std::atomic<bool> paused{true};
     /// Segment n is at n % kMaxSegments: where it starts, and the end of its last sound.
     std::array<std::atomic<std::int64_t>, kMaxSegments> starts{};
     std::array<std::atomic<std::int64_t>, kMaxSegments> sounds{};
     std::atomic<std::size_t> segmentCount{0};
+
+    std::int64_t clearedTo = 0; ///< Message side only: nothing before this is held
 
     // Audio thread only.
     std::array<std::vector<float>, 2> lead; ///< The last moments of a pause
@@ -213,15 +235,27 @@ void AutoRecordBuffer::Configure(double sampleRate, std::int64_t windowSamples, 
     }
 
     // Both this pair and Process()'s are sequentially consistent, so either the audio thread's next
-    // block sees the new ring, or the block still using the old one shows here as mInBlock.
-    mLive.store(next.get());
+    // block sees that the ring is gone, or the block still using it shows here as mInBlock.
+    mLive.store(nullptr);
 
     while (mInBlock.load())
     {
         std::this_thread::yield();
     }
 
+    if (mRing)
+    {
+        mWrittenBefore = mRing->written.load(std::memory_order_acquire);
+    }
+
     mRing = std::move(next);
+
+    if (mRing)
+    {
+        mRing->written.store(mWrittenBefore, std::memory_order_relaxed);
+        mRing->clearedTo = mWrittenBefore;
+        mLive.store(mRing.get());
+    }
 }
 
 void AutoRecordBuffer::Process(const float* const* inputs, int numSamples, InputFold fold) noexcept
@@ -298,6 +332,28 @@ std::vector<AutoRecordBuffer::Segment> AutoRecordBuffer::SegmentsIn(const Ring& 
     return segments;
 }
 
+AutoRecordBuffer::Held AutoRecordBuffer::HeldAt(const Ring& ring, std::int64_t end)
+{
+    Held held;
+    held.from = std::max(end - ring.window, ring.clearedTo);
+    held.segments = SegmentsIn(ring, held.from, end);
+
+    // Only the silence after what was cleared, or that silence ahead of the first note since.
+    if (held.from == ring.clearedTo)
+    {
+        const std::int64_t silence = held.segments.empty() ? end - held.from : held.segments.front().start;
+        held.from += silence;
+
+        for (Segment& segment : held.segments)
+        {
+            segment.start -= silence;
+            segment.end -= silence;
+        }
+    }
+
+    return held;
+}
+
 std::size_t AutoRecordBuffer::PickPerformance(const std::vector<Segment>& segments, double sampleRate)
 {
     const std::int64_t enough = Samples(kPerformanceSeconds + kRingOutSeconds, sampleRate);
@@ -323,13 +379,13 @@ AutoRecordBuffer::Status AutoRecordBuffer::Poll() const
     }
 
     const std::int64_t end = mRing->written.load(std::memory_order_acquire);
-    status.filled = std::min(end, mRing->window);
+    const Held held = HeldAt(*mRing, end);
+    status.filled = end - held.from;
     status.paused = mRing->paused.load(std::memory_order_relaxed);
-    const auto segments = SegmentsIn(*mRing, end - status.filled, end);
 
-    if (!segments.empty())
+    if (!held.segments.empty())
     {
-        const Segment& segment = segments[PickPerformance(segments, mRing->sampleRate)];
+        const Segment& segment = held.segments[PickPerformance(held.segments, mRing->sampleRate)];
         status.performance = segment.end - segment.start;
     }
 
@@ -350,8 +406,9 @@ bool AutoRecordBuffer::Read(Recording& out) const
     for (int attempt = 0; attempt < 4; ++attempt)
     {
         const std::int64_t end = ring.written.load(std::memory_order_acquire);
-        const std::int64_t length = std::min(end, ring.window);
-        const std::int64_t begin = end - length;
+        Held held = HeldAt(ring, end);
+        const std::int64_t begin = held.from;
+        const std::int64_t length = end - begin;
 
         if (length <= 0)
         {
@@ -375,7 +432,8 @@ bool AutoRecordBuffer::Read(Recording& out) const
         }
 
         out.sampleRate = ring.sampleRate;
-        out.segments = SegmentsIn(ring, begin, end);
+        out.segments = std::move(held.segments);
+        out.end = end;
 
         if (ring.written.load(std::memory_order_acquire) + unpublished - begin <= ring.capacity)
         {
@@ -390,5 +448,16 @@ bool AutoRecordBuffer::Read(Recording& out) const
     }
 
     return false;
+}
+
+void AutoRecordBuffer::ClearTo(std::int64_t end)
+{
+    if (!mRing || end <= mRing->clearedTo)
+    {
+        return;
+    }
+
+    mRing->clearedTo = end;
+    mRing->restartAfter.store(end, std::memory_order_relaxed);
 }
 } // namespace guitarfx

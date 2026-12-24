@@ -162,7 +162,20 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     auto save = std::make_shared<Button>(mTheme, editing != nullptr ? Tr("riffs.saveTake") : Tr("common.saveRiff"),
                                          std::function<void()>{}, Button::Style::Primary);
     save->MinWidth(110);
-    auto close = std::make_shared<Button>(mTheme, Tr("common.close"), [this] { CloseOverlay(); }, Button::Style::Plain);
+    // What Auto Record held goes with its take, so closing asks first.
+    const auto leave = [this] {
+        const auto& c = mState.riffs.capture;
+
+        if (c.phase == RiffCapture::Phase::Complete && c.hasAudio && c.takeId == mAutoRecordTakeId)
+        {
+            OpenConfirm(Tr("riffs.unsavedTake"), Tr("riffs.discardThisTake"), Tr("common.discard"),
+                        [this, takeId = c.takeId] { mSession.Commands().DiscardRiffTake(takeId); });
+            return;
+        }
+
+        CloseOverlay();
+    };
+    auto close = std::make_shared<Button>(mTheme, Tr("common.close"), leave, Button::Style::Plain);
     close->MinWidth(88);
 
     const auto sampleRate = [this] { return mState.telemetry.sampleRate; };
@@ -320,11 +333,13 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     });
 
     wave->onRange = [this, marks, repeat, lastRegionSend, sync, previewing](float start, float end, bool done) {
+        const bool startMoves = start != marks->first;
         *marks = {start, end};
-        // A preview playing follows the markers, at most every 80 ms while they move.
+        // A preview playing follows the end marker, at most every 80 ms while it moves. It plays
+        // from a moved start at once, so that waits for the marker to be let go.
         const double now = guitarfx::uiclient::LooperClockNow();
 
-        if (previewing() && (done || now - *lastRegionSend >= 0.08))
+        if (previewing() && (done || (!startMoves && now - *lastRegionSend >= 0.08)))
         {
             *lastRegionSend = now;
             mSession.Commands().SetRiffPreviewRegion(start, end, *repeat);
@@ -400,8 +415,8 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         mSession.Commands().SaveRiffTake(riff);
     });
     title->on_text = [sync](std::string_view) { sync(); };
-    title->on_escape = [this] { CloseOverlay(); };
-    tags->on_escape = [this] { CloseOverlay(); };
+    title->on_escape = leave;
+    tags->on_escape = leave;
 
     auto hint = std::make_shared<Text>(mTheme, Tr("riffs.countsInThenRecordsFrom"), 10.5f);
     hint->Colour(mTheme.TextSecondary());
@@ -434,7 +449,8 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
          .actions = {close, save},
          .width = 640.0f,
          .height = 600.0f,
-         .padY = 14.0f});
+         .padY = 14.0f,
+         .onClose = leave});
 
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Riffs, sync));
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Demo, sync));

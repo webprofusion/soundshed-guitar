@@ -32,6 +32,37 @@ void PluginController::CreateAutoRecord(const std::function<void(const std::stri
     mAutoRecord->RegisterMessageHandlers(mMessageHandlers);
 }
 
+void PluginController::ClearAutoRecordOf(const RiffTake& take)
+{
+    if (take.autoRecordEnd >= 0)
+    {
+        mAutoRecord->ClearTo(take.autoRecordEnd);
+    }
+}
+
+void PluginController::DiscardAutoRecordTake(const std::string& takeId)
+{
+    std::shared_ptr<RiffTake> discarded;
+    {
+        std::lock_guard<std::mutex> lock(mDSPMutex);
+
+        if (mRiffCapture && mRiffCapture->autoRecordEnd >= 0 && mRiffCapture->takeId == takeId)
+        {
+            discarded = std::move(mRiffCapture);
+            mRiffCapture.reset();
+        }
+    }
+
+    if (!discarded)
+    {
+        return;
+    }
+
+    SendMessageToUI(
+        nlohmann::json{{"type", "riffCaptureCanceled"}, {"takeId", takeId}, {"source", "autoRecord"}}.dump());
+    ClearAutoRecordOf(*discarded);
+}
+
 std::shared_ptr<RiffTake> PluginController::TakeFromAutoRecord()
 {
     AutoRecordBuffer::Recording recording;
@@ -45,6 +76,7 @@ std::shared_ptr<RiffTake> PluginController::TakeFromAutoRecord()
     auto take = std::make_shared<RiffTake>();
     take->complete = true;
     take->cropToMarks = true;
+    take->autoRecordEnd = recording.end;
     take->takeId = BuildRiffTakeId();
     take->sampleRate = recording.sampleRate;
     take->endedAt = std::chrono::steady_clock::now();

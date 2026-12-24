@@ -1234,6 +1234,11 @@ class PluginController
     void OfferAutoRecordTake();
     /// Saves its last performance straight to the riff library (the footswitch's way).
     void SaveAutoRecordToLibrary();
+    /// `take` was saved or thrown away: if it is Auto Record's, the buffer forgets it.
+    void ClearAutoRecordOf(const RiffTake& take);
+    /// The user threw away the take waiting to be saved. Only Auto Record's is let go of; any other
+    /// waits until the next one replaces it.
+    void DiscardAutoRecordTake(const std::string& takeId);
     /// Writes `capture` to the riff library as saveRiffTake's `payload` describes it.
     bool SaveRiffTake(const std::shared_ptr<const RiffTake>& capture, const nlohmann::json& payload);
     /// Message thread: what the take being recorded has done since the last call — started (an

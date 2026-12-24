@@ -99,6 +99,8 @@ pub struct RiffCaptureState {
     pub trim_dirty: bool,
     /// When this take's preview began, while it plays.
     pub preview_at: Option<std::time::Instant>,
+    /// The start marker it plays from.
+    pub preview_from: f64,
     /// A recording or import (true) just finished, for the app to offer saving it.
     pub new_take: Option<bool>,
     /// The new take is Auto Record's, for New Riff to open on.
@@ -130,6 +132,7 @@ impl Default for RiffCaptureState {
             beat_pattern: String::new(),
             trim_dirty: false,
             preview_at: None,
+            preview_from: 0.0,
             new_take: None,
             from_auto_record: false,
         }

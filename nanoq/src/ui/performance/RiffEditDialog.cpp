@@ -545,12 +545,14 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
         });
 
         wave->onRange = [this, draft, sync, previewing](float start, float end, bool done) {
+            const bool startMoves = start != draft->trimStart;
             draft->trimStart = start;
             draft->trimEnd = end;
             draft->trimDirty = true;
             const double now = guitarfx::uiclient::LooperClockNow();
 
-            if (previewing() && (done || now - draft->lastRegionSend >= 0.08))
+            // A moved start is played from at once, so that waits for the marker to be let go.
+            if (previewing() && (done || (!startMoves && now - draft->lastRegionSend >= 0.08)))
             {
                 draft->lastRegionSend = now;
                 mSession.Commands().SetRiffPreviewRegion(start, end, draft->repeat);

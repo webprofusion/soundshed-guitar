@@ -1589,7 +1589,8 @@ class Shell
     void OpenKeptAutoRecord();
     std::weak_ptr<IconButton> mRecordButton;
     bool mAutoRecordOn = false;
-    int mAutoRecordSerial = 0; // the last kept take New Riff opened on
+    int mAutoRecordSerial = 0;     // the last kept take New Riff opened on
+    std::string mAutoRecordTakeId; // and its id, which cropping it keeps
     /// Edits an existing library riff in place (metadata, timing, optional Advanced trim & export).
     void OpenRiffEdit(const std::string& riffId, const std::string& takeId = {});
     /// Shows the Jam page's Riff Library section (the riff library is inline there, as the web's).

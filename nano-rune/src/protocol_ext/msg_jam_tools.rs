@@ -102,6 +102,13 @@ fn apply_riff_capture_stopped(m: &Value, c: &mut RiffCaptureState) {
     c.bar_align_offset = 0.0;
 }
 
+fn forget_take(c: &mut RiffCaptureState) {
+    *c = RiffCaptureState {
+        count_in_bars: c.count_in_bars,
+        ..Default::default()
+    };
+}
+
 pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Option<bool> {
     Some(match msg_type {
         // ── Practice Tool ────────────────────────────────────────────────
@@ -364,11 +371,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
 
             // The engine lets go of a take once it is saved.
             if msg_type == "riffSaved" && !kept && state.ext.riffs.capture.editing_riff_id.is_empty() {
-                let count_in_bars = state.ext.riffs.capture.count_in_bars;
-                state.ext.riffs.capture = RiffCaptureState {
-                    count_in_bars,
-                    ..Default::default()
-                };
+                forget_take(&mut state.ext.riffs.capture);
             }
 
             if let Some(lib) = m.get("library").and_then(|v| v.as_object()) {
@@ -421,8 +424,15 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             true
         }
         "riffCaptureCanceled" => {
-            state.ext.riffs.capture.armed = false;
-            state.ext.riffs.capture.active = false;
+            let c = &mut state.ext.riffs.capture;
+            c.armed = false;
+            c.active = false;
+
+            // Auto Record's take, which the user has just thrown away.
+            if m.get("source").and_then(|v| v.as_str()) == Some("autoRecord") && c.editing_riff_id.is_empty() {
+                forget_take(c);
+            }
+
             true
         }
         // ── Setlists ─────────────────────────────────────────────────────

@@ -98,6 +98,7 @@ void Shell::OpenKeptAutoRecord()
     }
 
     mAutoRecordSerial = capture.serial;
+    mAutoRecordTakeId = capture.takeId;
     mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive)] {
         if (alive.lock())
         {

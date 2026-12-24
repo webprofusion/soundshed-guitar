@@ -161,7 +161,8 @@ Marks the part of the take to keep, listens to it, and can cut the rest away.
 | **Crop to Markers** | Cuts the take to the marks | |
 
 - **Rules**:
-  - Moving a mark or changing **Repeat** while it plays takes effect without starting again.
+  - Moving **Start** during playback jumps to the new start as soon as the mark rests or is let go.
+  - Moving **End** or changing **Repeat** while it plays takes effect without starting again.
   - Without cropping, saving keeps the whole recording and stores the marks with it.
 - **Keys**: Left and Right move the selected mark by 0.01 seconds, with Shift by 0.1 seconds.
 - **See also**: [common-controls.md](common-controls.md)
@@ -191,6 +192,7 @@ What Auto Record held arrives as a take waiting to be saved, in the New Riff dia
   - The take is everything held, with the marks round the last performance. Earlier playing is outside the marks.
   - Saving keeps the marked part with up to 2 seconds either side, not the whole take.
   - It is not lined up with the bar.
+  - Saving or discarding the take clears it from Auto Record. A discarded take is gone: the dialog opens without it.
   - The **Keep Auto Record** MIDI target saves the last performance as a riff at once, without the dialog. The riff is
     named "Auto Record" with the date and time, and tagged "auto-record".
 

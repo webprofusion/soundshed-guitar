@@ -54,15 +54,17 @@ class DemoPreviewService
     [[nodiscard]] bool IsExcludedFromTuner() const noexcept;
 
     /// Retargets the region of the *currently playing* preview, so dragging a
-    /// pair of trim markers retunes the loop without restarting the clip.
+    /// pair of trim markers retunes the loop without restarting the clip. When
+    /// the start moves, playback jumps to it (over a short crossfade), for the
+    /// user to hear where the clip now starts; true then.
     /// Message-thread only: it re-renders the wrap crossfade, which must never
     /// happen on the audio thread. An inverted or degenerate pair clears the
     /// region (whole clip, played once). No-op with nothing playing.
-    void SetPreviewRegion(double startSec, double endSec, bool looping);
+    bool SetPreviewRegion(double startSec, double endSec, bool looping);
 
     /// Like SetPreviewRegion, but specified in [0, 1] ratios of the currently
     /// loaded preview buffer so it works for both captured takes and library takes.
-    void SetPreviewRegionByRatio(double startRatio, double endRatio, bool looping);
+    bool SetPreviewRegionByRatio(double startRatio, double endRatio, bool looping);
 
   private:
     // Grants DemoPreviewServiceTestAccess (core/tests/DemoPreviewLoopTests.cpp)
@@ -131,6 +133,12 @@ class DemoPreviewService
     // Audio-thread only: how far through the wrap crossfade we are. Past the
     // carry's size means "not currently crossfading".
     std::size_t mCarryPos = 0;
+
+    // The crossfade from where playback was to a start marker that moved, and how much of it has
+    // played. Under the DSP lock, which the audio thread holds in MixIntoInput.
+    std::vector<float> mJumpL;
+    std::vector<float> mJumpR;
+    std::size_t mJumpPos = 0;
 
     // Audio-thread only, set under the DSP lock with the buffer: frames of silence still to go
     // before a preview that is waiting for the metronome's bar line.

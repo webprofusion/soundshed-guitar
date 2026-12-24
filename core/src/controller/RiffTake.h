@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -38,6 +39,9 @@ struct RiffTake
     /// Auto Record's: minutes around one performance. Saving keeps what is between the marks and a
     /// little either side, where another take is saved whole.
     bool cropToMarks = false;
+    /// Auto Record's: where it ended (AutoRecordBuffer::Recording::end), to clear that far once it is
+    /// saved or thrown away. -1 for any other take.
+    std::int64_t autoRecordEnd = -1;
     /// Where the performance is, as shares of the take.
     double markStart = 0.0;
     double markEnd = 1.0;

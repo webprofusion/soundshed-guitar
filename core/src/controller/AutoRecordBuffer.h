@@ -53,6 +53,7 @@ class AutoRecordBuffer
         double sampleRate = 0.0;
         std::vector<Segment> segments; ///< Oldest first; never empty when there is audio
         std::size_t performance = 0;   ///< The segment that is the last thing played
+        std::int64_t end = 0;          ///< Where it ends, for ClearTo()
     };
 
     struct Status
@@ -73,6 +74,9 @@ class AutoRecordBuffer
     [[nodiscard]] Status Poll() const;
     /// Everything in the window. False when there is nothing in it.
     [[nodiscard]] bool Read(Recording& out) const;
+    /// Forgets everything up to `end`, a Recording's: it has been saved or thrown away. What was
+    /// played after it stays, and is a recording of its own.
+    void ClearTo(std::int64_t end);
 
     /// Bytes Configure() would allocate.
     [[nodiscard]] static std::size_t BytesFor(double sampleRate, std::int64_t windowSamples, bool stereo) noexcept;
@@ -84,11 +88,20 @@ class AutoRecordBuffer
   private:
     struct Ring;
 
+    /// What the window has at `end`, a count of samples: from where, and the segments in it.
+    struct Held
+    {
+        std::int64_t from = 0;
+        std::vector<Segment> segments;
+    };
+
+    [[nodiscard]] static Held HeldAt(const Ring& ring, std::int64_t end);
     [[nodiscard]] static std::vector<Segment> SegmentsIn(const Ring& ring, std::int64_t from, std::int64_t to);
     [[nodiscard]] static std::size_t PickPerformance(const std::vector<Segment>& segments, double sampleRate);
 
     std::unique_ptr<Ring> mRing; ///< Owned by the message side
     std::atomic<Ring*> mLive{nullptr};
     std::atomic<bool> mInBlock{false};
+    std::int64_t mWrittenBefore = 0; ///< Samples recorded into the rings before this one
 };
 } // namespace guitarfx

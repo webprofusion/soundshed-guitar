@@ -203,7 +203,8 @@ Auto Record keeps the last stretch of dry guitar in memory, so something can be 
   - While it is on, **Rec** has a ring round its dot, and its tooltip says how much is held.
   - Silence is not kept: it pauses 8 seconds after the last sound and goes on at the next note.
   - Nothing is written to disk until it is kept and saved. Turning it off, or closing the app, forgets what is held.
-  - Keeping does not empty it.
+  - Once the last recording is saved as a riff or discarded, it is forgotten, and the next one starts empty. Anything
+    played since it was kept stays.
   - A new length takes effect at once. The switch and the lengths leave the menu open; the other two close it.
 - **See also**: [Auto Record takes](practice.md#auto-record-takes)
 

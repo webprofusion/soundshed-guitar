@@ -449,6 +449,9 @@ class UiCommands
         double trimEndRatio = 1.0;
     };
 
+    /// The user threw the pending take away. The engine lets go of Auto Record's, and of the playing
+    /// it was made from (riffCaptureCanceled); another waits for the next.
+    void DiscardRiffTake(const std::string& takeId);
     /// Saves the pending take (riffSaved, then riffLibraryState).
     void SaveRiffTake(const RiffSave& save);
 

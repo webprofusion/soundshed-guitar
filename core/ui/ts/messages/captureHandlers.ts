@@ -115,6 +115,8 @@ export function onRiffCaptureStopped(payload: IncomingPayload): void {
 export function onRiffCaptureCanceled(payload: IncomingPayload): void {
   appendLog(`riff capture cancelled ← ${(payload as { takeId?: string }).takeId ?? "take"}`);
   applyRiffCaptureState({ active: false, complete: false, takeId: "", capturedSamples: 0, sampleRate: 0, hasAudio: false, waveformPeaks: [], barAlignOffsetSamples: 0 });
+  // Auto Record's take, which the user has just said to discard.
+  if ((payload as { source?: string }).source === "autoRecord") return;
   showNotification(tr("app.riffCaptureCancelled"));
 }
 
