@@ -8,6 +8,7 @@ import { classNames, htmlAttrs, htmlTag, htmlText } from "../../htmlBuild.js";
 import { renderIcon } from "../../iconAssets.js";
 import { groupCountLabel, renderGroupHeader, sharedCreator } from "../../resourceBrowser/groupHeader.js";
 import { hasLibraryPackDetails, renderLibraryPackDetailsPanel } from "../../resourceBrowser/libraryDetails.js";
+import { canBlendModels } from "../../resourceBrowser/packBlend.js";
 import { groupLibraryByPack, nameWithinPack } from "../../resourceBrowser/libraryPacks.js";
 import { compareNames } from "../../resourceBrowser/nameOrder.js";
 import { libraryThumbnailAttr, libraryThumbnailSlot } from "../../resourceBrowser/libraryThumbnails.js";
@@ -43,6 +44,7 @@ export interface PackDetailsEntry {
   key: string;
   kind: "pack-details";
   packKey: string;
+  title: string;
   rows: ResourceRow[];
 }
 
@@ -62,6 +64,15 @@ export function rowEntries(rows: ResourceRow[]): ListEntry[] {
 function packResourceKind(rows: ResourceRow[]): "nam" | "ir" | "mixed" {
   const first = rows[0]?.resourceType ?? "nam";
   return rows.some((row) => row.resourceType !== first) ? "mixed" : first;
+}
+
+function packModelIds(rows: ResourceRow[]): string[] {
+  return rows.filter((row) => row.resourceType === "nam").map((row) => row.libraryId);
+}
+
+/** The members a pack's "Delete unused" would take. */
+export function unusedPackRows(rows: ResourceRow[]): ResourceRow[] {
+  return rows.filter((row) => !row.inUse && !row.builtIn);
 }
 
 function packToneInfo(rows: ResourceRow[]): { title?: string; representativeId?: string } {
@@ -113,7 +124,7 @@ export function packEntries(
     if (open) {
       const items = members.map((row) => row.resource).filter((item): item is LibraryResource => Boolean(item));
       const tone = packToneInfo(members);
-      const showTabs = hasLibraryPackDetails(items, tone.title);
+      const showTabs = hasLibraryPackDetails(items, tone.title) || canBlendModels(packModelIds(members));
       const section: PackSection = showTabs ? (sectionOf?.(pack.key) ?? "models") : "models";
       if (showTabs) {
         const kind = packResourceKind(members);
@@ -121,7 +132,7 @@ export function packEntries(
         entries.push({ key: `pack-tabs:${pack.key}`, kind: "pack-tabs", packKey: pack.key, section, modelsLabel });
       }
       if (section === "details") {
-        entries.push({ key: `pack-details:${pack.key}`, kind: "pack-details", packKey: pack.key, rows: members });
+        entries.push({ key: `pack-details:${pack.key}`, kind: "pack-details", packKey: pack.key, title: pack.title, rows: members });
       } else {
         for (const row of members) {
           entries.push({ key: row.key, kind: "row", row, groupMember: true, title: nameWithinPack(row.name, pack) });
@@ -173,8 +184,11 @@ function renderPack(entry: PackEntry, highlighted: boolean): string {
     thumbAttr: first?.resource ? libraryThumbnailAttr(resourceType, first.resource) : "",
     thumbSlot: libraryThumbnailSlot(resourceType, first?.resource),
   });
+  // Kept in its place with nothing to offer, so that the arrows of all packs line up.
+  const empty = !unusedPackRows(entry.rows).length;
   const menu = htmlTag("button", {
-    class: "resource-browser-action-icon-btn resource-row-menu-btn",
+    class: classNames("resource-browser-action-icon-btn", "resource-row-menu-btn", empty && "is-empty"),
+    disabled: empty,
     type: "button",
     "data-pack-menu": entry.packKey,
     title: tr("library.moreActions"),
@@ -210,6 +224,7 @@ function renderPackDetails(entry: PackDetailsEntry): string {
     tone3000Title: tone.title,
     representativeId: tone.representativeId,
     resourceType: packResourceKind(entry.rows),
+    blend: { packKey: entry.packKey, title: entry.title, modelIds: packModelIds(entry.rows) },
   });
   return `<div${htmlAttrs({ class: "models-pack-details-entry", "data-entry-key": entry.key, "data-pack-details": entry.packKey })}>${body}</div>`;
 }

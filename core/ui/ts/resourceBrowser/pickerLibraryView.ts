@@ -196,6 +196,7 @@ export class PickerLibraryView {
       previewFolderFile: (path) => this.previewFolderFile(path),
       cancelTone3000Preview: () => this.host.cancelTone3000Preview(),
       confirmSelection: () => this.host.confirmSelection(),
+      closeModal: () => this.host.closeModal(),
       isResourceFavorite: (id) => this.host.isResourceFavorite(id),
       setResourceFavorite: (id, fav) => this.host.setResourceFavorite(id, fav),
       openEditPopover: (id, type) => this.host.openEditPopover(id, type),

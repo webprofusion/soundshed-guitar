@@ -13,6 +13,8 @@ import {
   countLibraryCopies, gearLabel, isRowAvailable, isRowInLibrary, renderResourceRow, resourceRowMenu, rowFromFolderFile,
   rowFromLibraryResource, rowLibraryId, type ResourceRowContext,
 } from "../ts/resourceBrowser/resourceRow.js";
+import { pressedPackBlend } from "../ts/resourceBrowser/packBlend.js";
+import { uiState } from "../ts/state.js";
 import { packEntries, renderEntry } from "../ts/tonesPanel/models/list.js";
 import { bindRowEvents } from "../ts/tonesPanel/models/rowEvents.js";
 import type { ModelsPageHost, PageState } from "../ts/tonesPanel/models/pageState.js";
@@ -293,6 +295,33 @@ describe("drawing a row", () => {
     const html = renderEntry(openDetails[2], { selected: new Set(), highlightKey: null, expandedKey: null, detailsFor: () => "", hideCategory: false });
     expect(html).toContain("models-pack-details-entry");
     expect(html).toContain("Marshall pack");
+  });
+
+  it("offers Create blend in a pack's Details, and keeps the header's ⋯ for what is unused", () => {
+    const previous = uiState.appSettings;
+    const state = { selected: new Set<string>(), highlightKey: null, expandedKey: null, detailsFor: () => "", hideCategory: false };
+    // Nothing else is known of these, so the Details tab is there for the blend alone.
+    const members = (inUse: boolean) => ["p-1", "p-2"].map((id) => rowFromLibraryResource(
+      entry({ id, name: `Plexi "A" ${id}`, category: "", tags: [], inUse, metadata: { factoryArchiveKey: "Plexi" } }), "nam", context(),
+    ));
+    const open = (inUse: boolean) => packEntries(members(inUse), () => true, false, false, () => "details");
+    try {
+      uiState.appSettings = { "features.blendTools.enabled": true };
+      const entries = open(false);
+      expect(entries.map((item) => item.kind)).toEqual(["pack", "pack-tabs", "pack-details"]);
+      const button = dom(renderEntry(entries[2], state)).querySelector(".resource-browser-details-blend-btn")!;
+      expect(button.textContent).toBe("Create blend");
+      expect(pressedPackBlend(button)).toMatchObject({ modelIds: ["p-1", "p-2"] });
+
+      const menu = (list: ReturnType<typeof open>) => dom(renderEntry(list[0], state)).querySelector<HTMLButtonElement>("[data-pack-menu]")!;
+      expect(menu(entries).disabled).toBe(false);
+      expect(menu(open(true)).disabled).toBe(true);
+
+      uiState.appSettings = { "features.blendTools.enabled": false };
+      expect(open(false).map((item) => item.kind)).toEqual(["pack", "row", "row"]);
+    } finally {
+      uiState.appSettings = previous;
+    }
   });
 
   it("makes the In use badge clickable on the page and renders a Used by tab with Play and Edit actions", () => {

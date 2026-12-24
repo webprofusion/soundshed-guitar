@@ -326,8 +326,10 @@ fn try_strip(
             text(line.as_str())
                 .font(theme.ui_font(11.5, 400.0))
                 .color(theme.modal_text_muted())
+                .truncate()
                 .grow(1.0)
-                .min_w(200.0)
+                .w(200.0)
+                .min_w(0.0)
                 .help(line.as_str()),
         )
 }

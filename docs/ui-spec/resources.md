@@ -58,9 +58,11 @@ Resources from one Tone3000 tone, or from one factory archive, are listed togeth
 
 - **Shows**: picture, title, number of models or IRs, and the creator.
 - **Actions**:
-  - **Press the header**: opens or closes the group.
+  - **Press the header**: opens or closes the group. The arrow at its right end shows which.
   - **Models**, **IRs** or **Models & IRs**: a tab that lists the members. In the picker it always reads **Models**.
   - **Details**: a tab with what is known about the tone.
+  - **Create blend**, in **Details**: opens the blend editor with the group's models, closing the picker first. Needs
+    two models and the Blend Tools feature switch. Not offered in the blend editor's own picker.
 - **Rules**:
   - A group needs at least two listed members. The user's own files are never grouped by folder.
   - A group with no title is named from what its members' names have in common.
@@ -725,10 +727,8 @@ Actions for a whole tone group on the page.
 
 - **Opens from**: **⋯** on the group's header.
 - **Actions**:
-  - **Create blend…**: opens the blend editor with the group's models. Needs two models and the Blend Tools feature
-    switch.
   - **Delete unused (N)…**: deletes the members no preset or blend uses, after a confirmation; the rest are kept.
-- **States**: "Nothing to do for this pack" when neither applies.
+- **States**: no **⋯** when no member is unused.
 - **Rules**: groups are closed on the page until opened, or while searching.
 
 ### Page list keys

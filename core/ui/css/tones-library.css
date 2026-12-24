@@ -470,6 +470,10 @@
   flex: none;
 }
 
+.models-pack-row > .resource-row-menu-btn.is-empty {
+  visibility: hidden;
+}
+
 /* Expanded group contents: indent clearly on both sides under the pack header with a left guide
    bar, matching the grouped resource picker. */
 .models-list .resource-browser-library-entry.is-group-member,

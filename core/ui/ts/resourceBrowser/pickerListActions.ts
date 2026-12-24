@@ -25,6 +25,7 @@ import { buildFolderTransferPayload, sendLocalIndexEdit } from "./folderSuperpow
 import { lookUpFolderFileOnTone3000 } from "./folderTone3000.js";
 import { isDoubleClickExempt, isSecondClickOfDouble } from "./helpers.js";
 import { copyLibraryResourcePath } from "./libraryDetails.js";
+import { blendSourceNode, openBlendForResources, pressedPackBlend } from "./packBlend.js";
 import type { PickerFolderState } from "./pickerFolderState.js";
 import { folderFavoriteKey, resourceRowMenu, rowFromFolderFile, rowFromLibraryResource, type ResourceRowContext } from "./resourceRow.js";
 import { copyPath, deleteRows, removeRowFromIndex, revealPath } from "./rowActions.js";
@@ -47,6 +48,7 @@ export interface PickerListActionsHost {
   previewFolderFile(path: string): void;
   cancelTone3000Preview(): void;
   confirmSelection(): void;
+  closeModal(): void;
   isResourceFavorite(id: string): boolean;
   setResourceFavorite(id: string, fav: boolean): void;
   openEditPopover(id: string, type: ResourceType): void;
@@ -113,6 +115,15 @@ async function handleLibraryClick(event: Event, target: HTMLElement, host: Picke
     if (tone && isFeatureEnabled(Features.Tone3000)) {
       host.openTone3000Source(tone, res?.metadata?.architectureVersion, res);
     }
+    return;
+  }
+
+  const packBlend = pressedPackBlend(target);
+  if (packBlend) {
+    // Read before closing, which forgets what the picker was opened for.
+    const sourceNode = blendSourceNode(options.nodeId);
+    host.closeModal();
+    openBlendForResources(packBlend.title, packBlend.packKey, packBlend.modelIds, sourceNode);
     return;
   }
 

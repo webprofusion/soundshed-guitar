@@ -139,8 +139,8 @@ Row content, left to right:
   that takes one. Keep or revert afterwards."
 
 Pack groups (library, when "Group packs" is on): the header shows name, count and the pack's ⋯
-menu ("Create blend…" where the UI has it, "Delete unused (N)…" only when N > 0 and the pack is not
-built-in, item 24). No button on the header itself.
+menu ("Delete unused (N)…" only when N > 0 and the pack is not built-in, item 24). "Create blend" is in
+the pack's Details tab, where the UI has it. No button on the header itself.
 
 ## 3. Behaviour that must be right
 

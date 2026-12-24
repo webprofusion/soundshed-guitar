@@ -11,6 +11,7 @@ use super::{Surface, actions, list_mut};
 use crate::app_state::AppState;
 use crate::i18n::{tr, tr_args};
 use crate::theme::{Theme, set_alpha};
+use crate::ui::resource_picker::revert_picker;
 use crate::ui::widgets::{ButtonLook, skinned_button};
 
 /// The Models and Details tabs under an open pack's header.
@@ -114,28 +115,51 @@ pub fn build_pack_details(s: &AppState, theme: &Theme, on: Surface, all: &Listin
         .filter(|_| s.client.ext.feature_enabled("tone3000"))
         .map(|tone| {
             let help = tr_args("library.openOnTheTone3000Tab", &[("title", &tone.title)]);
-            row().child(
-                skinned_button(
-                    &format!("{}/pack-t3k/{}", on.prefix(), p.key),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("library.openOnTone3000")),
-                    None,
-                    26.0,
-                    11.0,
-                    false,
-                    move |s| actions::open_tone(s, tone.clone()),
-                )
-                .help(help),
+            skinned_button(
+                &format!("{}/pack-t3k/{}", on.prefix(), p.key),
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                None,
+                Some(tr("library.openOnTone3000")),
+                None,
+                26.0,
+                11.0,
+                false,
+                move |s| actions::open_tone(s, tone.clone()),
             )
+            .help(help)
         });
+    let models = actions::blendable(rows.iter().copied());
+    let blend = (actions::blends_offered(s) && models.len() >= 2).then(|| {
+        let (title, key) = (p.title.clone(), p.key.clone());
+        skinned_button(
+            &format!("{}/pack-blend/{}", on.prefix(), p.key),
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            None,
+            Some(tr("library.createBlend2")),
+            None,
+            26.0,
+            11.0,
+            false,
+            move |s| {
+                if on == Surface::Picker {
+                    revert_picker(s);
+                }
+
+                actions::create_blend(s, &title, &key, models.clone());
+            },
+        )
+    });
+    let buttons =
+        (open.is_some() || blend.is_some()).then(|| row().gap(6.0).flex_wrap().children(open).children(blend));
     let body = col()
         .w_full()
         .gap(9.0)
         .children(build_card(s, theme, ink, on, lead, true))
-        .children(open)
+        .children(buttons)
         .child(facts)
         .child(
             st.value(if description.is_empty() {

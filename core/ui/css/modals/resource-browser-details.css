@@ -27,6 +27,7 @@
 
 /* A Tone3000 model's way back to its tone on the Tone3000 tab, and any model's lookup there by content hash. */
 .resource-browser-details-tone3000-btn,
+.resource-browser-details-blend-btn,
 .resource-browser-details-tone3000-lookup-btn {
   margin: 0 0 8px;
   padding: 4px 10px;
@@ -44,8 +45,20 @@
 }
 
 .resource-browser-details-tone3000-btn:hover,
+.resource-browser-details-blend-btn:hover,
 .resource-browser-details-tone3000-lookup-btn:hover:not(:disabled) {
   background: var(--bg-browser-hover);
+}
+
+/* A pack's Details: its way to the tone, and Create blend. */
+.resource-browser-pack-details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.resource-browser-pack-details-actions > button {
+  margin: 0;
 }
 
 .resource-browser-details-tone3000-lookup-btn:disabled {

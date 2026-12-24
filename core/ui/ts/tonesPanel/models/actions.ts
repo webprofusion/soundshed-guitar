@@ -4,7 +4,6 @@
  * rows it acts on; the page only ever hands it rows that are listed.
  */
 
-import { BLEND_EDITOR_OPEN_EVENT, findBlendForToneGroup, type BlendEditorOpenDetail } from "../../blendUtils.js";
 import { postMessage } from "../../bridge.js";
 import { showNotification } from "../../notifications.js";
 import { showBulkCategoryModal, showSelectionTagsModal } from "../../resourceBrowser/bulkTagModal.js";
@@ -17,11 +16,10 @@ import { folderFavoriteKey, isRowAvailable, isRowInLibrary, rowLibraryId, type R
 import { countTags } from "../../resourceBrowser/tagBar.js";
 import { suggestTagsForMany } from "../../resourceBrowser/tagSuggestions.js";
 import type { ResourceItemDragPayload } from "../../signalPath/resourceItemDragEvents.js";
-import { uiState } from "../../state.js";
-import type { BlendDefinition } from "../../types.js";
 import { favouriteIds, setFavourites } from "./data.js";
 import { tr } from "../../i18n.js";
 
+export { openBlendForResources } from "../../resourceBrowser/packBlend.js";
 export { copyPath, deleteRows, describeRows, removeRowFromIndex, revealPath } from "../../resourceBrowser/rowActions.js";
 
 /** The category a file is added to the library under: its own, else "cab" for an IR, else none. */
@@ -233,22 +231,6 @@ export async function setRowsCategory(rows: ResourceRow[], categories: string[])
   });
   showNotification(tr("library.categorySet"), tr("library.movedTo", { entries: describeRows(entries), category }));
   return true;
-}
-
-export function openBlendForResources(title: string, packKey: string, modelIds: string[]): void {
-  if (modelIds.length < 2) return;
-  const existing = packKey ? findBlendForToneGroup(uiState.blendLibrary ?? [], packKey, modelIds) : undefined;
-  const blend: BlendDefinition = existing ?? {
-    id: typeof crypto !== "undefined" && "randomUUID" in crypto
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-    name: title,
-    category: "amp",
-    models: modelIds,
-    modelMappings: [],
-    blendMode: "interpolate",
-  };
-  document.dispatchEvent(new CustomEvent<BlendEditorOpenDetail>(BLEND_EDITOR_OPEN_EVENT, { detail: { blend } }));
 }
 
 /** The models among `rows` that a blend can be made of: those in the library. */

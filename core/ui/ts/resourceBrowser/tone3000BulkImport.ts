@@ -10,15 +10,15 @@
  */
 
 import { BLEND_EDITOR_OPEN_EVENT, findBlendForToneGroup, type BlendEditorOpenDetail } from "../blendUtils.js";
-import { EffectGuids } from "../effectGuids.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { showNotification } from "../notifications.js";
-import { getSignalPathPreset, uiState } from "../state.js";
+import { uiState } from "../state.js";
 import { isTone3000AuthReady } from "../tone3000.js";
 import type { Tone3000Model, Tone3000Tone } from "../tone3000ApiTypes.js";
 import { createTone3000BlendDefinition } from "../tone3000Shared.js";
 import type { BlendDefinition } from "../types.js";
 import { escapeHtml } from "../utils.js";
+import { blendSourceNode } from "./packBlend.js";
 import { slotImportCategory } from "./slot.js";
 import type { Tone3000Navigator } from "./tone3000Navigation.js";
 import type { ResourceBrowserOptions, ResourceType } from "./types.js";
@@ -226,14 +226,7 @@ export class Tone3000BulkImporter {
       toneGroupTitle: tone.title ?? tone.name ?? "",
     };
 
-    const preset = getSignalPathPreset();
-    const node = options.nodeId ? preset?.graph?.nodes.find((candidate) => candidate.id === options.nodeId) : undefined;
-    const detail: BlendEditorOpenDetail = {
-      blend,
-      sourceNode: preset && node && node.type !== EffectGuids.kAmpNamBlend
-        ? { presetId: preset.id, nodeId: node.id }
-        : undefined,
-    };
+    const detail: BlendEditorOpenDetail = { blend, sourceNode: blendSourceNode(options.nodeId) };
 
     this.host.closeModal();
     document.dispatchEvent(new CustomEvent(BLEND_EDITOR_OPEN_EVENT, { detail }));

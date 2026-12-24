@@ -128,6 +128,7 @@ pub(super) fn build_table(
             .child(
                 row()
                     .grow(1.0)
+                    .w(0.0)
                     .min_w(0.0)
                     .gap(6.0)
                     .center_y()
@@ -139,7 +140,9 @@ pub(super) fn build_table(
                             } else {
                                 theme.error()
                             })
+                            .truncate()
                             .grow(1.0)
+                            .w(0.0)
                             .min_w(0.0)
                             .help(name.as_str()),
                     )

@@ -5,6 +5,11 @@ pub struct FxLibraryDrag {
     pub(crate) entry: FxPickerEntry,
 }
 
+/// The categories beside the cards, wide enough for the longest of them.
+const RAIL_W: f32 = 186.0;
+const CARD_GAP: f32 = 8.0;
+const CARD_MIN_W: f32 = 240.0;
+
 /// Where the FX library shows: under the chain, hanging from the + it adds at, or over the page.
 #[derive(Clone, Copy, PartialEq)]
 enum Place {
@@ -365,17 +370,16 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
         );
     }
 
-    let cols = if flyout {
-        if s.viewport[0] >= 560.0 { 2 } else { 1 }
-    } else if docked && s.viewport[0] >= 1120.0 {
-        4
-    } else if !narrow {
-        3
-    } else if s.viewport[0] >= 480.0 {
-        2
+    let (panel_w, panel_h) = if flyout {
+        (560.0, 440.0)
     } else {
-        1
+        (
+            (s.viewport[0] - 80.0).clamp(560.0, 860.0),
+            (s.viewport[1] - 110.0).clamp(360.0, 560.0),
+        )
     };
+    let list_w = if docked { s.viewport[0] } else { s.fit_w(panel_w) } - if narrow { 32.0 } else { RAIL_W + 57.0 };
+    let cols = if flyout { 1 } else { card_columns(list_w) };
     let mut iter = cards.into_iter();
 
     loop {
@@ -427,15 +431,6 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
                     pick_first_effect_picker_item(s);
                 }),
         );
-
-    let (panel_w, panel_h) = if flyout {
-        (560.0, 440.0)
-    } else {
-        (
-            (s.viewport[0] - 80.0).clamp(560.0, 860.0),
-            (s.viewport[1] - 110.0).clamp(360.0, 560.0),
-        )
-    };
 
     // Beside the title a phone leaves no room to read what is typed.
     let (head_search, own_search) = if narrow {
@@ -535,11 +530,11 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
                 .gap(12.0)
                 .child(
                     col()
-                        .w(166.0)
+                        .w(RAIL_W)
                         .h_full()
                         .min_h(0.0)
                         .scroll(ScrollSpec::default())
-                        .child(col().w(160.0).gap(3.0).children(cats)),
+                        .child(col().w(RAIL_W - 6.0).gap(3.0).children(cats)),
                 )
                 .child(el().w(1.0).h_full().fill(theme.modal_border()))
                 .child(
@@ -552,6 +547,11 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
                         .child(grid),
                 )
         })
+}
+
+/// How many cards go side by side, each with room for its name beside its picture, badge and star.
+fn card_columns(list_w: f32) -> usize {
+    ((list_w + CARD_GAP) / (CARD_MIN_W + CARD_GAP)).floor().max(1.0) as usize
 }
 
 /// A folder for an effect that needs a file, or what the user made it as.
@@ -571,5 +571,18 @@ fn fx_badge(s: &AppState, theme: &Theme, badge: &FxBadge) -> El {
         FxBadge::Custom => el()
             .help(tr("library.savedCustomEffect"))
             .child(text(tr("common.custom")).font(theme.ui_font(9.0, 400.0)).color(ink)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::card_columns;
+
+    #[test]
+    fn cards_keep_room_for_their_names() {
+        assert_eq!(card_columns(100.0), 1);
+        assert_eq!(card_columns(487.0), 1);
+        assert_eq!(card_columns(488.0), 2);
+        assert_eq!(card_columns(1037.0), 4);
     }
 }

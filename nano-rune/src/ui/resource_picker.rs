@@ -44,7 +44,8 @@ pub(crate) fn stop_remote_preview(s: &mut AppState) {
     }
 }
 
-fn revert_picker(s: &mut AppState) {
+/// Closes the picker and puts back what the slot held when it opened.
+pub(crate) fn revert_picker(s: &mut AppState) {
     stop_remote_preview(s);
     s.lib_ui.cab_pick = None;
 

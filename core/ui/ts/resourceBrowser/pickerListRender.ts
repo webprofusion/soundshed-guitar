@@ -155,12 +155,16 @@ export function renderPickerLibraryList(ctx: PickerRenderContext): void {
     tone3000,
     hideCategory: filter.category !== "all",
     titleInPack,
-  }), (_pack, items) => {
+  }), (pack, items) => {
     const toneItem = tone3000 ? items.find((item) => tone3000ToneFromResource(item)) : undefined;
     return renderLibraryPackDetailsPanel(items, {
       tone3000Title: toneItem ? tone3000ToneFromResource(toneItem)?.title : undefined,
       representativeId: toneItem?.id,
       resourceType,
+      // The blend editor's own picker adds to the blend being edited instead.
+      blend: resourceType === "nam" && !ctx.options.onImportMany
+        ? { packKey: pack.key, title: pack.title, modelIds: items.map((item) => item.id) }
+        : undefined,
     });
   });
   ctx.observeVisibleUsage(resourceType);

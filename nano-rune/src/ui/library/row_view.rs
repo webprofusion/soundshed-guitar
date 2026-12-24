@@ -604,13 +604,34 @@ pub fn build_pack(s: &AppState, theme: &Theme, on: Surface, all: &Listing, p: &P
     let marked = list(s, on).highlight.as_deref() == Some(highlight_key.as_str());
     let (key, open) = (p.key.clone(), p.open);
     let menu_key = format!("{prefix}/pack-menu/{}", p.key);
-    let held: std::rc::Rc<(String, String, Vec<LibRow>)> = std::rc::Rc::new((
-        p.title.clone(),
-        p.key.clone(),
-        rows.iter().map(|r| (*r).clone()).collect(),
-    ));
+    let held: std::rc::Rc<Vec<LibRow>> = std::rc::Rc::new(rows.iter().map(|r| (*r).clone()).collect());
     let (by_button, by_right) = (held.clone(), held);
-    let line = row()
+    let right_key = p.key.clone();
+    let more = if actions::pack_menu(&by_button).is_empty() {
+        // Its place is kept, so that the arrows of all packs line up.
+        el().size(28.0, 28.0)
+    } else {
+        anchored(
+            icon_button(
+                s,
+                &menu_key,
+                "ui-more",
+                13.0,
+                ink.muted,
+                ink.hover(),
+                tr("library.moreActions"),
+                {
+                    let menu_key = menu_key.clone();
+                    move |s| {
+                        let at = anchor_of(s, &menu_key);
+                        actions::pack_menu(&by_button).open(s, &menu_key, at);
+                    }
+                },
+            ),
+            &menu_key,
+        )
+    };
+    let mut line = row()
         .key(format!("{prefix}/pack/{}", p.key))
         .role("button")
         .w_full()
@@ -625,20 +646,17 @@ pub fn build_pack(s: &AppState, theme: &Theme, on: Surface, all: &Listing, p: &P
             toggle_pack(s, on, &key, !open);
         })
         .on_secondary_press(move |s: &mut AppState, pt, _tx: &mut Tx| {
-            highlight(s, on, &format!("pack:{}", by_right.1));
-            let key = format!("{prefix}/pack-ctx/{}", by_right.1);
-            actions::pack_menu(s, &by_right.0, &by_right.1, &by_right.2).open(s, &key, [pt.x, pt.y, 0.0, 0.0]);
-        })
-        .child(
-            el().w(if on == Surface::Page { 24.0 } else { 12.0 })
-                .center()
-                .child(icon_el(
-                    &s.assets,
-                    if p.open { "ui-chevron-down" } else { "ui-chevron-right" },
-                    10.0,
-                    ink.muted,
-                )),
-        )
+            highlight(s, on, &format!("pack:{right_key}"));
+            let key = format!("{prefix}/pack-ctx/{right_key}");
+            actions::pack_menu(&by_right).open(s, &key, [pt.x, pt.y, 0.0, 0.0]);
+        });
+
+    // The place of the rows' tick boxes, so that the pictures line up.
+    if on == Surface::Page {
+        line = line.child(el().w(24.0));
+    }
+
+    let line = line
         .child(build_resource_thumbnail(s, theme, kind, image))
         .child(
             col()
@@ -659,25 +677,20 @@ pub fn build_pack(s: &AppState, theme: &Theme, on: Surface, all: &Listing, p: &P
                         .truncate(),
                 ),
         )
-        .child(anchored(
-            icon_button(
-                s,
-                &menu_key,
-                "ui-more",
-                13.0,
+        .child(
+            icon_el(
+                &s.assets,
+                if p.open { "ui-chevron-down" } else { "ui-chevron-right" },
+                11.0,
                 ink.muted,
-                ink.hover(),
-                tr("library.moreActions"),
-                {
-                    let menu_key = menu_key.clone();
-                    move |s| {
-                        let at = anchor_of(s, &menu_key);
-                        actions::pack_menu(s, &by_button.0, &by_button.1, &by_button.2).open(s, &menu_key, at);
-                    }
-                },
-            ),
-            &menu_key,
-        ));
+            )
+            .help(if p.open {
+                tr("common.hideModels")
+            } else {
+                tr("common.showModels")
+            }),
+        )
+        .child(more);
     frame(line, theme, ink, false, marked).fill(ink.raised)
 }
 

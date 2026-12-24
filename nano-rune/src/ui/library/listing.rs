@@ -226,7 +226,7 @@ fn library(s: &AppState, on: Surface, filter: &ModelsFilter, ctx: &RowContext) -
             .map(|p| p.original_resource_id.as_str())
             .filter(|id| !id.is_empty());
         let open_all = !query.is_empty() || (on == Surface::Picker && filter.favourites_only);
-        pack_lines(&rows, filter.sort == "name", |p| {
+        pack_lines(&rows, filter.sort == "name", super::actions::blends_offered(s), |p| {
             let default = open_all || held.is_some_and(|id| p.rows.iter().any(|&i| rows[i].library_id == id));
             let open = l.packs_open.get(&p.key).copied().unwrap_or(default);
             (open, l.pack_details.contains(&p.key))
@@ -247,8 +247,9 @@ fn library(s: &AppState, on: Surface, filter: &ModelsFilter, ctx: &RowContext) -
 }
 
 /// The rows with those of one pack gathered under its header: where its first stood, or, in a list
-/// that is A to Z, where the pack's title falls. A pack of one is a row like any other.
-pub fn pack_lines(rows: &[LibRow], by_title: bool, state: impl Fn(&Pack) -> (bool, bool)) -> Vec<Line> {
+/// that is A to Z, where the pack's title falls. A pack of one is a row like any other. With
+/// `blends`, a pack that can be blended has a Details tab for it, whatever else is known.
+pub fn pack_lines(rows: &[LibRow], by_title: bool, blends: bool, state: impl Fn(&Pack) -> (bool, bool)) -> Vec<Line> {
     let mut at = std::collections::HashMap::new();
     let mut groups: Vec<Pack> = Vec::new();
 
@@ -303,7 +304,8 @@ pub fn pack_lines(rows: &[LibRow], by_title: bool, state: impl Fn(&Pack) -> (boo
             continue;
         }
 
-        let has_details = g.rows.iter().any(|&i| pack_row_has_details(&rows[i]));
+        let has_details = g.rows.iter().any(|&i| pack_row_has_details(&rows[i]))
+            || blends && super::actions::blendable(g.rows.iter().map(|&i| &rows[i])).len() >= 2;
 
         if has_details {
             lines.push(Line::PackTabs {
@@ -502,9 +504,9 @@ mod tests {
             row("3", "Zed Brown - Lead", "tone:7", "Zed Brown"),
             row("4", "Mid", "tone:8", "Only one"),
         ];
-        let closed = pack_lines(&rows, true, |_| (false, false));
+        let closed = pack_lines(&rows, true, false, |_| (false, false));
         assert_eq!(shown(&rows, &closed), ["Alpha", "Mid", "[Zed Brown 2]"]);
-        let open = pack_lines(&rows, false, |_| (true, false));
+        let open = pack_lines(&rows, false, false, |_| (true, false));
         assert_eq!(
             shown(&rows, &open),
             ["Alpha", "[Zed Brown 2]", "Brown 1", "Lead", "Mid"]
@@ -515,9 +517,20 @@ mod tests {
     fn an_open_pack_with_details_has_tabs() {
         let mut rows = vec![row("1", "A 1", "tone:7", ""), row("2", "A 2", "tone:7", "")];
         rows[0].creator = "sam".into();
-        let models = pack_lines(&rows, true, |_| (true, false));
+        let models = pack_lines(&rows, true, false, |_| (true, false));
         assert_eq!(shown(&rows, &models)[1], "tabs");
-        let details = pack_lines(&rows, true, |_| (true, true));
+        let details = pack_lines(&rows, true, false, |_| (true, true));
         assert_eq!(shown(&rows, &details)[1..], ["tabs", "details"]);
+    }
+
+    #[test]
+    fn a_pack_that_can_be_blended_has_tabs() {
+        let mut rows = vec![row("1", "A 1", "tone:7", "A"), row("2", "A 2", "tone:7", "A")];
+        let tabs =
+            |rows: &[LibRow], blends| shown(rows, &pack_lines(rows, true, blends, |_| (true, false)))[1] == "tabs";
+        assert!(!tabs(&rows, true), "neither is a model");
+        rows.iter_mut().for_each(|r| r.resource_type = "nam".into());
+        assert!(tabs(&rows, true));
+        assert!(!tabs(&rows, false));
     }
 }

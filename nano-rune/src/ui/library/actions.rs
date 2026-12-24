@@ -387,17 +387,10 @@ pub fn row_menu(on: Surface, row: &LibRow) -> Menu {
     m
 }
 
-pub fn pack_menu(s: &AppState, title: &str, key: &str, rows: &[LibRow]) -> Menu {
+/// What a pack's ⋯ offers; empty when every member is in use or built in.
+pub fn pack_menu(rows: &[LibRow]) -> Menu {
     let mut m = Menu::default();
-    let models = blendable(rows);
     let unused: Vec<LibRow> = rows.iter().filter(|r| !r.in_use && !r.built_in).cloned().collect();
-
-    if s.client.ext.feature_enabled("blendTools") && models.len() >= 2 {
-        let (title, key) = (title.to_string(), key.to_string());
-        m.item(tr("library.createBlend"), move |s| {
-            create_blend(s, &title, &key, models.clone())
-        });
-    }
 
     if !unused.is_empty() {
         m.item(tr_args("library.deleteUnused", &[("count", &unused.len())]), move |s| {
@@ -405,19 +398,21 @@ pub fn pack_menu(s: &AppState, title: &str, key: &str, rows: &[LibRow]) -> Menu 
         });
     }
 
-    if m.is_empty() {
-        m.note(tr("library.nothingToDoForThis"));
-    }
-
     m
 }
 
 /// The library models among the rows, which a blend can be made of.
-pub fn blendable(rows: &[LibRow]) -> Vec<String> {
-    rows.iter()
+pub fn blendable<'a>(rows: impl IntoIterator<Item = &'a LibRow>) -> Vec<String> {
+    rows.into_iter()
         .filter(|r| r.resource_type == "nam" && !r.library_id.is_empty())
         .map(|r| r.library_id.clone())
         .collect()
+}
+
+/// Whether blends are offered: with Blend Tools on, but not in the blend editor's own model
+/// browser, which adds to the blend being edited.
+pub fn blends_offered(s: &AppState) -> bool {
+    s.client.ext.feature_enabled("blendTools") && s.client.ext.blend_picks.is_none()
 }
 
 /// Opens the blend editor on the models: on the pack's own blend if it has one of them all.

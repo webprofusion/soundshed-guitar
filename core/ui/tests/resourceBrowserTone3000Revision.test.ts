@@ -1,3 +1,4 @@
+import { BLEND_EDITOR_OPEN_EVENT, type BlendEditorOpenDetail } from "../ts/blendUtils.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ResourceBrowserModal } from "../ts/resourceBrowser.js";
 import { formatTone3000Architecture } from "../ts/resourceBrowser/tone3000Rows.js";
@@ -278,5 +279,37 @@ describe("Tone 3000 resource browser usability and consistency", () => {
     expect(detailsPanel).not.toBeNull();
     expect(detailsPanel.textContent).toContain("Pack description");
     expect(detailsPanel.textContent).toContain("Open on Tone3000");
+  });
+
+  it("makes a blend of a Library group from its Details, closing the picker first", () => {
+    const settings = uiState.appSettings;
+    uiState.appSettings = { ...settings, "features.blendTools.enabled": true };
+    uiState.resourceLibrary = {
+      nam: ["m1", "m2"].map((id) => ({ id, name: `Pack - ${id}`, filePath: `C:\\NAM\\${id}.nam`, metadata: { toneId: "7", toneTitle: "Pack" } })),
+      ir: [],
+    };
+    const opened: BlendEditorOpenDetail[] = [];
+    const listen = (event: Event): void => { opened.push((event as CustomEvent<BlendEditorOpenDetail>).detail); };
+    document.addEventListener(BLEND_EDITOR_OPEN_EVENT, listen);
+    const showDetails = (): HTMLElement => {
+      const list = document.getElementById("resource-browser-library-list")!;
+      const header = list.querySelector<HTMLElement>('.resource-browser-pack-header[data-pack-key="tone:7"]')!;
+      if (header.getAttribute("aria-expanded") !== "true") header.click();
+      list.querySelector<HTMLElement>('[data-pack-key="tone:7"][data-pack-section="details"]')!.click();
+      return list;
+    };
+    try {
+      browser.open({ resourceType: "nam", nodeId: "amp", onSelect: () => {}, onImportMany: () => {} });
+      expect(showDetails().querySelector(".resource-browser-details-blend-btn")).toBeNull();
+      browser.close();
+
+      browser.open({ resourceType: "nam", nodeId: "amp", onSelect: () => {} });
+      showDetails().querySelector<HTMLElement>(".resource-browser-details-blend-btn")!.click();
+      expect(opened.map((detail) => [detail.blend.name, detail.blend.models])).toEqual([["Pack", ["m1", "m2"]]]);
+      expect(document.getElementById("resource-browser-modal")!.style.display).toBe("none");
+    } finally {
+      document.removeEventListener(BLEND_EDITOR_OPEN_EVENT, listen);
+      uiState.appSettings = settings;
+    }
   });
 });
