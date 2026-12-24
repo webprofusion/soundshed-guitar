@@ -108,6 +108,24 @@ cmake --build c:\Work\GIT\soundshed-guitar\juce\Builds --config Release --target
 - The Linux x64 library is 35.6 MB, built and drawn under Xvfb with Mesa's software Vulkan driver. macOS has only been type-checked (both architectures).
 - `media` stays on although nothing here plays media: without it this Rune revision does not compile on Windows.
 
+### Other compiler settings tried
+
+Same PC, 2026-12-23, rustc 1.100.1, median of 5 rounds. The page and list columns are new, and the frame times are not comparable with the table above (different harness and app version). `dist` stayed as it was: nothing here was both smaller and as fast, or 10% faster.
+
+| Library | Size | Compressed (xz) | Resize | Knob drag | Page switch | List scroll |
+|---|---|---|---|---|---|---|
+| **`dist` as shipped** | 41.0 MB | 11.3 MB | 6.46 ms | 5.71 ms | 13.43 ms | 4.62 ms |
+| `opt-level = "z"` | 34.0 MB | 9.4 MB | +16% | +13% | -4% | +13% |
+| `"z"`, with the hot crates at 3 | 39.8 MB | 11.3 MB | +3% | 0% | +1% | -1% |
+| `opt-level = 3` with profile-guided optimization | 52.2 MB | 14.3 MB | -7% | -7% | -9% | -5% |
+| `lto = "thin"` | 42.2 MB | 11.3 MB | +6% | +1% | +4% | +3% |
+
+- Differences under about 5% are within the spread between rounds.
+- The hot crates, from the profile: `rune` (52% of block counts), `rune-render`, `rune-image`, `rune-motion`, `rune-taffy`, `taffy` and `rune-paint`. This crate is about 2%. Only a tenth of the functions ran in the training session.
+- About a third of a frame's UI-thread CPU is the graphics driver, Windows and the heap, which no Rust setting changes.
+- Link-time optimization is most of the build: one thread for 10 minutes or more, and about 4 GB of memory. Do not run two at once on a PC with little memory free.
+- Profile-guided optimization needs rustup's `llvm-tools`, an instrumented build and a training run, and the profile goes stale as the code and Rune change.
+
 ## Building & Running Standalone (Windows PowerShell)
 
 ### 1. Build the C++ Bridge DLL
