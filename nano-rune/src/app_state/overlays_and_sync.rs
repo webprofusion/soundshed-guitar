@@ -45,6 +45,7 @@ impl AppState {
             || self.input_mode_flyout_open
             || self.input_levelling_flyout_open
             || self.bpm_popover_open
+            || self.record_menu_open
             || self.sg_setup_open
             || self.pt_mix_open
             || self.context_menu.is_some()

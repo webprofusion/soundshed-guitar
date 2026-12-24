@@ -219,6 +219,10 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(footer::build_bpm_popover_overlay(s, &theme));
     }
 
+    if s.record_menu_open {
+        root = root.child(footer::build_record_menu_overlay(s, &theme));
+    }
+
     if s.demo_clip_menu_open {
         root = root.child(footer::build_demo_clip_menu_overlay(s, &theme));
     }

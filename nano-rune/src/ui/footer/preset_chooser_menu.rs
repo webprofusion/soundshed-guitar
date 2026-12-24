@@ -133,7 +133,7 @@ pub(super) fn build(s: &AppState, theme: &Theme) -> Option<El> {
     )
 }
 
-fn menu_row(theme: &Theme, key: String, label: &str, hint: String, depth: usize, off: bool) -> El {
+pub(super) fn menu_row(theme: &Theme, key: String, label: &str, hint: String, depth: usize, off: bool) -> El {
     let ink = if off {
         theme.modal_text_muted()
     } else {

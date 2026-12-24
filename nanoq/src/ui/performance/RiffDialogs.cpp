@@ -68,7 +68,18 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
 
     const auto* editing = appendRiffId.empty() ? nullptr : mState.riffs.Find(appendRiffId);
     // The markers (0..1 of the take), the take they were set for, and the preview's repeat.
-    auto marks = std::make_shared<std::pair<float, float>>(0.0f, 1.0f);
+    const auto takeMarks = [this]() -> std::pair<float, float> {
+        const auto& c = mState.riffs.capture;
+
+        // Auto Record's take is minutes long: the markers are round the last performance.
+        if (c.source == "autoRecord")
+        {
+            return {static_cast<float>(c.trimStartRatio), static_cast<float>(c.trimEndRatio)};
+        }
+
+        return {0.0f, 1.0f};
+    };
+    auto marks = std::make_shared<std::pair<float, float>>(takeMarks());
     auto markedSerial = std::make_shared<int>(mState.riffs.capture.serial);
     auto repeat = std::make_shared<bool>(true);
     auto lastRegionSend = std::make_shared<double>(0.0);
@@ -163,7 +174,7 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     auto closePosted = std::make_shared<bool>(false);
     auto sync = [this, tempo, countIn, click, record, status, wave, startText, endText, preview, repeatButton, crop,
                  favourite, favouriteOn, storePreset, storePresetOn, save, title, marks, markedSerial, repeat,
-                 savedSerial, closePosted, sampleRate, previewing] {
+                 savedSerial, closePosted, sampleRate, previewing, takeMarks] {
         const auto& riffs = mState.riffs;
         const auto& c = riffs.capture;
 
@@ -208,7 +219,7 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         if (c.serial != *markedSerial)
         {
             *markedSerial = c.serial;
-            *marks = {0.0f, 1.0f};
+            *marks = takeMarks();
 
             if (c.capturedSamples > 0 && c.barAlignOffsetSamples > 0 && c.barAlignOffsetSamples * 2 < c.capturedSamples)
             {

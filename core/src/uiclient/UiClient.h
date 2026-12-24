@@ -60,6 +60,7 @@ enum class Topic
     Automation,      // automation slots and registry, MIDI and key learn, the MIDI Log
     InputLevelling,  // input levelling profiles and training
     Riffs,           // the riff library and the take being captured
+    AutoRecord,      // how much of the last playing the engine holds
     Looper,          // the looper's state, layers, waveforms and projects
     EffectLayouts,   // the custom effect layout library and its images
     PracticeTool,    // the Practice Tool's backing track and transport

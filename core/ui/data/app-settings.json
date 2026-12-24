@@ -67,6 +67,8 @@
     { "key": "resources.library.groupPacks", "type": "bool", "default": true },
     { "key": "resources.modelsIrs.source", "type": "string" },
     { "key": "resources.savedFilters", "type": "array" },
+    { "key": "riffLibrary.autoRecord.enabled", "type": "bool", "note": "Unset is on for desktop and off for phones and tablets; the engine says which in autoRecordState." },
+    { "key": "riffLibrary.autoRecord.seconds", "type": "int", "default": 120, "note": "One of ui-shared.json's autoRecordSecondsOptions." },
     { "key": "riffLibrary.path", "type": "string" },
     { "key": "riffLibrary.usePresetOnPlayback", "type": "bool", "default": false },
     { "key": "scaleGuide.progressions", "type": "array" },

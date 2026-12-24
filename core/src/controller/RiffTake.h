@@ -35,6 +35,12 @@ struct RiffTake
     std::vector<float> right;
     double sampleRate = 0.0;
     int bitsPerSample = 16;
+    /// Auto Record's: minutes around one performance. Saving keeps what is between the marks and a
+    /// little either side, where another take is saved whole.
+    bool cropToMarks = false;
+    /// Where the performance is, as shares of the take.
+    double markStart = 0.0;
+    double markEnd = 1.0;
     std::chrono::steady_clock::time_point startedAt;
     std::chrono::steady_clock::time_point endedAt;
 };

@@ -38,6 +38,7 @@
     { "value": 176400, "label": "176.4 kHz" },
     { "value": 192000, "label": "192 kHz" }
   ],
+  "autoRecordSecondsOptions": [30, 60, 120, 300, 600],
   "looperLimits": {
     "maxSecondsOptions": [30, 60, 120, 300],
     "memoryBudgetOptions": [128, 256, 512, 1024, 2048],

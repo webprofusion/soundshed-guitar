@@ -150,6 +150,11 @@ impl AppState {
             self.jam_ui.import_title.clear();
             self.jam_riff_cap_tab = 0;
             self.jam_riff_capture_open = true;
+        } else if self.client.ext.riffs.capture.from_auto_record {
+            // What Auto Record holds moves on: closing asks, as about a take just recorded.
+            self.jam_ui.take_at_opening.clear();
+            self.jam_riff_cap_tab = 0;
+            self.jam_riff_capture_open = true;
         }
     }
 

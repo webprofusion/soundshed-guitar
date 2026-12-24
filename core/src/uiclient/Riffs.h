@@ -42,4 +42,6 @@ inline constexpr int kRiffCaptureMaxBars = 64;
 
 /// Seconds as the trim markers show them: "1.25 s".
 [[nodiscard]] std::string FormatRiffSeconds(double seconds);
+/// "1:24".
+[[nodiscard]] std::string FormatClock(int seconds);
 } // namespace guitarfx::uiclient

@@ -179,6 +179,7 @@ impl AppState {
             output_status_flyout_open: false,
             bpm_popover_open: false,
             demo_clip_menu_open: false,
+            record_menu_open: false,
             tuner_modal_open: false,
             metronome_modal_open: false,
             midi_modal_open: false,

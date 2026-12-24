@@ -624,6 +624,11 @@ set(GUITARFX_CORE_SOURCES
     src/controller/LooperProjectFiles.h
     src/controller/LooperProjectFiles.cpp
     src/controller/LooperWorker.h
+    src/controller/AutoRecordBuffer.h
+    src/controller/AutoRecordBuffer.cpp
+    src/controller/AutoRecordService.h
+    src/controller/AutoRecordService.cpp
+    src/controller/PluginControllerAutoRecord.cpp
     src/controller/RiffRecorder.h
     src/controller/RiffRecorder.cpp
     src/controller/RiffTake.h

@@ -1580,6 +1580,16 @@ class Shell
     /// The riff capture dialog; `arm` starts counting in at once (the footer's Rec), and
     /// `appendRiffId` saves the take as another take of that riff.
     void OpenRiffCapture(bool arm, const std::string& appendRiffId = {});
+    // Auto Record's flyout on the footer's Rec button (RecordMenu.cpp).
+    /// Rec: the flyout, or recording at once where there is no Auto Record.
+    void PressFooterRecord(el::rect anchor);
+    void OpenRecordMenu(el::rect anchor);
+    [[nodiscard]] std::string FooterRecordTooltip() const;
+    void SyncAutoRecord();
+    void OpenKeptAutoRecord();
+    std::weak_ptr<IconButton> mRecordButton;
+    bool mAutoRecordOn = false;
+    int mAutoRecordSerial = 0; // the last kept take New Riff opened on
     /// Edits an existing library riff in place (metadata, timing, optional Advanced trim & export).
     void OpenRiffEdit(const std::string& riffId, const std::string& takeId = {});
     /// Shows the Jam page's Riff Library section (the riff library is inline there, as the web's).

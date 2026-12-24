@@ -2,6 +2,8 @@
 
 #include "controller/RiffRecorder.h"
 
+#include "dsp/MultiPresetMixer.h"
+
 #include <algorithm>
 
 namespace guitarfx
@@ -187,6 +189,29 @@ bool RiffRecorder::Process(float** inputs, int numSamples, InputFold fold) noexc
     const bool ended = mWasRecording && !recording;
     mWasRecording = recording;
     return ended;
+}
+
+RiffRecorder::InputFold RiffRecorder::FoldOf(const MultiPresetMixer& mixer)
+{
+    if (mixer.GetInputChannelCount() < 2)
+    {
+        return InputFold::Left;
+    }
+
+    if (!mixer.IsHostControlledInput() && mixer.IsMonoMode())
+    {
+        switch (mixer.GetInputChannel())
+        {
+        case MultiPresetMixer::kInputChannelRight:
+            return InputFold::Right;
+        case MultiPresetMixer::kInputChannelSum:
+            return InputFold::Sum;
+        default:
+            return InputFold::Left;
+        }
+    }
+
+    return mixer.IsDualMono() && mixer.GetOutputChannelCount() < 2 ? InputFold::Sum : InputFold::Stereo;
 }
 
 RiffRecorder::Status RiffRecorder::Poll() const

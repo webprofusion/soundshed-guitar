@@ -105,6 +105,15 @@ inline constexpr std::array<SampleRate, 7> kRenderSampleRates{{
 }};
 
 /// Seconds.
+inline constexpr std::array<int, 5> kAutoRecordSecondsOptions{{
+    30,
+    60,
+    120,
+    300,
+    600,
+}};
+
+/// Seconds.
 inline constexpr std::array<int, 4> kLooperMaxSecondsOptions{{
     30,
     60,

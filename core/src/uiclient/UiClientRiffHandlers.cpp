@@ -113,6 +113,8 @@ void UiClient::RegisterRiffHandlers()
         c.hasAudio = m.value("hasAudio", false);
         c.peaks = PeaksOf(m, "waveformPeaks");
         c.source = source;
+        c.trimStartRatio = m.value("trimStartRatio", 0.0);
+        c.trimEndRatio = m.value("trimEndRatio", 1.0);
         c.originalTakeId = m.value("originalTakeId", std::string{});
         ReadTiming(c, m);
 
@@ -126,6 +128,16 @@ void UiClient::RegisterRiffHandlers()
         Notify(Topic::Riffs);
     });
 
+    On("autoRecordState", [this](const nlohmann::json& m) {
+        auto& a = mState.autoRecord;
+        a.available = m.value("available", false);
+        a.enabled = m.value("enabled", false);
+        a.seconds = m.value("seconds", 0);
+        a.filledSeconds = m.value("filledSeconds", 0);
+        a.performanceSeconds = m.value("performanceSeconds", 0);
+        Notify(Topic::AutoRecord);
+    });
+
     On("riffCaptureCanceled", [this](const nlohmann::json&) {
         mState.riffs.capture = RiffCapture{};
         Notify(Topic::Riffs);
@@ -134,9 +146,15 @@ void UiClient::RegisterRiffHandlers()
     // The pending take is in the library now; the library itself follows as riffLibraryState.
     On("riffSaved", [this](const nlohmann::json& m) {
         auto& riffs = mState.riffs;
-        riffs.capture = RiffCapture{};
+
+        // The Keep Auto Record footswitch saves past the pending take, which still waits.
+        if (m.value("source", std::string{}) != "autoRecord")
+        {
+            riffs.capture = RiffCapture{};
+            ++riffs.savedSerial;
+        }
+
         riffs.lastSavedRiffId = m.value("riffId", std::string{});
-        ++riffs.savedSerial;
         PostNotification({Notification::Kind::Info, Tr("common.riffSaved"), m.value("path", std::string{})});
         Notify(Topic::Riffs);
     });
@@ -177,6 +195,23 @@ void UiClient::RegisterRiffHandlers()
 }
 
 // ── Commands ────────────────────────────────────────────────────────────────────
+
+void UiCommands::SetAutoRecordEnabled(bool enabled)
+{
+    mClient.MutableState().autoRecord.enabled = enabled;
+    mClient.Send("setAutoRecord", {{"enabled", enabled}});
+}
+
+void UiCommands::SetAutoRecordSeconds(int seconds)
+{
+    mClient.MutableState().autoRecord.seconds = seconds;
+    mClient.Send("setAutoRecord", {{"seconds", seconds}});
+}
+
+void UiCommands::KeepAutoRecord()
+{
+    mClient.Send("keepAutoRecord");
+}
 
 void UiCommands::GetRiffLibrary()
 {

@@ -598,7 +598,8 @@ The editor sets a custom slot's name and what it controls.
   - **Apply**: saves the name and target.
   - **Cancel**: closes the editor without saving.
 - **Rules**:
-  - The groups are **Global**, setlist, presets, other (scenes and the looper), signal chain, then each kind of effect.
+  - The groups are **Global**, setlist, presets, other (scenes, the looper and **Keep Auto Record**), signal chain,
+    then each kind of effect.
   - The signal chain group has the chain's input and output gain.
   - Each effect offers on/off, bypass, and each of its parameters.
   - A target that is no longer on the list is shown as the current choice.

@@ -22,6 +22,8 @@
 
 namespace guitarfx
 {
+class MultiPresetMixer;
+
 class RiffRecorder
 {
   public:
@@ -81,6 +83,9 @@ class RiffRecorder
         Right,  ///< Mono from input 2 (right), duplicated to both channels
         Sum,    ///< Mono sum 0.5 * (L + R), duplicated to both channels
     };
+
+    /// The mixer's own way of combining its inputs. Holding the DSP lock.
+    [[nodiscard]] static InputFold FoldOf(const MultiPresetMixer& mixer);
 
     // ── Audio thread, under the DSP lock ─────────────────────────────────────────────
     /// One block of the host input (`inputs[1]` may be null), folded according to `fold`. True on

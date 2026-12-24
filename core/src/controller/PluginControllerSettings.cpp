@@ -11,6 +11,7 @@
 
 #include "BundledApiKeys.h" // generated at configure time
 #include "config/AppConfig.generated.h"
+#include "controller/AutoRecordService.h"
 #include "controller/LooperService.h"
 #include "controller/MetronomeService.h"
 
@@ -285,7 +286,7 @@ bool PluginController::IsUserCollectionSettingKey(const std::string& key)
 
 bool PluginController::IsMachineSettingKey(const std::string& key)
 {
-    static constexpr std::array<std::string_view, 18> kKeys{
+    static constexpr std::array<std::string_view, 20> kKeys{
         // This installation.
         settings::kAppInstanceId,
         settings::kAppUpdateCheckEnabled,
@@ -297,6 +298,8 @@ bool PluginController::IsMachineSettingKey(const std::string& key)
         settings::kResourcesFolderBrowserActiveIndexing,
         settings::kResourcesFolderBrowserActiveRootId,
         settings::kResourcesFolderBrowserLastLocationByContext,
+        settings::kRiffLibraryAutoRecordEnabled,
+        settings::kRiffLibraryAutoRecordSeconds,
         settings::kRiffLibraryPath,
         settings::kUiVisualizerBackgroundFade,
         settings::kUiVisualizerBackgroundImage,
@@ -540,6 +543,11 @@ bool PluginController::ApplySettingsToRuntime(SettingsApplyMode mode)
     if (mLooper)
     {
         mLooper->ApplySettingsFromAppSettings();
+    }
+
+    if (mAutoRecord)
+    {
+        mAutoRecord->ApplySettingsFromAppSettings();
     }
 
     settingsChanged |= ApplyDspLevelTargetSettingsFromAppSettings();

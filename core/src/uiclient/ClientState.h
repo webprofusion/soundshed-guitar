@@ -696,9 +696,11 @@ struct RiffCapture
     bool hasAudio = false;
     std::vector<float> peaks;               // 0..1; while recording, over the whole buffer the take can fill
     std::int64_t barAlignOffsetSamples = 0; // where the first bar starts, from an armed capture
-    std::string source;                     // "", "import", "trim", "editLoad" or "looper"
-    std::string originalTakeId;             // editLoad: the library take it came from
-    int serial = 0;                         // counts takes made complete, so a view can reset its markers
+    std::string source;                     // "", "import", "trim", "editLoad", "looper" or "autoRecord"
+    double trimStartRatio = 0.0;            // where an "autoRecord" take's last performance is
+    double trimEndRatio = 1.0;
+    std::string originalTakeId; // editLoad: the library take it came from
+    int serial = 0;             // counts takes made complete, so a view can reset its markers
 };
 
 /// Waveform & duration loaded on demand when Edit Riff -> Advanced opens, kept separate from
@@ -727,6 +729,28 @@ struct RiffState
     std::string lastSavedRiffId;
 
     [[nodiscard]] const Riff* Find(const std::string& riffId) const;
+};
+
+// ── Auto Record (Topic::AutoRecord) ─────────────────────────────────────────────
+
+/// The last minutes of dry guitar, held by the engine to be kept after they were played.
+struct AutoRecord
+{
+    bool available = false; // the standalone app, with the Riff Library on
+    bool enabled = false;
+    int seconds = 0;            // the length chosen
+    int filledSeconds = 0;      // how much is held
+    int performanceSeconds = 0; // and how much of it is the last thing played
+
+    [[nodiscard]] bool On() const
+    {
+        return available && enabled;
+    }
+
+    [[nodiscard]] bool CanKeep() const
+    {
+        return On() && filledSeconds >= 1;
+    }
 };
 
 // ── Looper (Topic::Looper) ──────────────────────────────────────────────────────
@@ -1151,6 +1175,7 @@ struct ClientState
     InputLevellingState inputLevelling;
     RiffState riffs;
     LooperState looper;
+    AutoRecord autoRecord;
     PracticeToolTrack practiceTool;
     LayoutState layouts; // custom effect layouts and their images (Topic::EffectLayouts)
 

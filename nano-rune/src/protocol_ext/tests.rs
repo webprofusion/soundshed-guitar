@@ -553,4 +553,32 @@ mod phase1_wire_tests {
         let ids: Vec<&str> = st.ext.community_items.iter().map(|i| i.id.as_str()).collect();
         assert_eq!(ids, vec!["p1", "p2", "p3"]);
     }
+
+    #[test]
+    fn auto_record_take_keeps_its_marks_and_a_footswitch_save_leaves_it() {
+        let mut st = ClientState::default();
+        assert!(apply_extended_message(
+            "autoRecordState",
+            &json!({ "available": true, "enabled": true, "seconds": 120, "filledSeconds": 84,
+                     "performanceSeconds": 43 }),
+            &mut st,
+        ));
+        assert!(st.ext.auto_record.can_keep());
+        assert_eq!(crate::model_ext::clock(st.ext.auto_record.filled_seconds), "1:24");
+
+        apply_extended_message(
+            "riffCaptureStopped",
+            &json!({ "source": "autoRecord", "takeId": "t1", "hasAudio": true, "capturedSamples": 4_032_000,
+                     "trimStartRatio": 0.5, "trimEndRatio": 0.9, "peaks": [0.1, 0.2] }),
+            &mut st,
+        );
+        let c = &st.ext.riffs.capture;
+        assert!(c.from_auto_record && c.trim_dirty);
+        assert!((c.start_ratio - 0.5).abs() < 1e-6 && (c.end_ratio - 0.9).abs() < 1e-6);
+
+        apply_extended_message("riffSaved", &json!({ "riffId": "r1", "source": "autoRecord" }), &mut st);
+        assert!(st.ext.riffs.capture.has_audio, "the take still waits");
+        apply_extended_message("riffSaved", &json!({ "riffId": "r2" }), &mut st);
+        assert!(!st.ext.riffs.capture.has_audio);
+    }
 }

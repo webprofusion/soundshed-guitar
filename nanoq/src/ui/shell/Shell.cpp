@@ -252,6 +252,10 @@ void Shell::Subscribe()
         }
     }));
 
+    // The footer's Rec shows whether Auto Record is on, and New Riff opens on a take it kept.
+    mSubscriptions.push_back(client.Subscribe(Topic::AutoRecord, [this] { SyncAutoRecord(); }));
+    mSubscriptions.push_back(client.Subscribe(Topic::Riffs, [this] { OpenKeptAutoRecord(); }));
+
     // The Riff Library section lists the riffs, and Loop while the looper can take one.
     // General Settings shows the Riff Library storage path, so sync it when Topic::Riffs lands.
     for (const auto topic : {Topic::Riffs, Topic::Looper})

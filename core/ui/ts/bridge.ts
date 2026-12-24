@@ -637,6 +637,20 @@ export function sendLooperCommand(command: string): void {
   postMessage({ type: "looperCommand", command });
 }
 
+/** Auto Record's switch and length; the engine answers with autoRecordState. */
+export function setAutoRecord(settings: { enabled?: boolean; seconds?: number }): void {
+  postMessage({ type: "setAutoRecord", ...settings });
+}
+
+export function getAutoRecordState(): void {
+  postMessage({ type: "getAutoRecordState" });
+}
+
+/** Offers what Auto Record holds as a riff take (riffCaptureStopped, source "autoRecord"). */
+export function keepAutoRecord(): void {
+  postMessage({ type: "keepAutoRecord" });
+}
+
 /** Looper settings, any of setLooper's fields. */
 export function sendLooperSettings(settings: Record<string, unknown>): void {
   postMessage({ type: "setLooper", ...settings });

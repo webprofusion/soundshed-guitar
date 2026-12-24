@@ -15,6 +15,7 @@ import { onGateLearnStatus } from "./gateLearn.js";
 import { onAudioDeviceLevels, onAudioDeviceState } from "./messages/audioDeviceHandlers.js";
 import { onDemoAudioRenderFailed, onDemoAudioRenderSaved, onMetronomeBeat, onPracticeToolFileLoaded, onPracticeToolPlaybackEnded, onPracticeToolSmartMetronomeState, onPracticeToolStemsState, onPracticeToolTransportState, onPreviewComplete, onPreviewStarted, onPreviewStopped, onRiffCaptureCanceled, onRiffCaptureProgress, onRiffCaptureStarted, onRiffCaptureStopped, onRiffExported, onRiffExportFailed, onRiffLibraryState, onRiffSaved, onRiffUpdated } from "./messages/captureHandlers.js";
 import { onAutomation, onMidiLearnCapture, onMidiLog } from "./messages/controlSurfaceHandlers.js";
+import { applyAutoRecordState } from "./autoRecord.js";
 import { onLooperLayers, onLooperProjectSaved, onLooperProjects, onLooperState, onLooperWaveforms } from "./messages/looperHandlers.js";
 import { DEBUG_SNAPSHOT_SKIP_TYPES, onCaptureDebugSnapshot, onDebugSnapshotWritten, scheduleUiDebugSnapshot } from "./messages/debugSnapshot.js";
 import { onCompositeDefinitionAdded, onCompositeDefinitionRemoved, onCompositeLibrary, onCompositePresetList, onCompositePresetLoaded, onCompositePresetSaved, onCustomEffectLibrary, onCustomEffectSaved, onEffectCatalog, onEffectResponse, onGeneratedCustomEffectBundleExportFailed, onGeneratedCustomEffectBundleExportSaved, onIrAlignment, onIrAlignmentResponse, onSimpleCabIrMatch } from "./messages/effectHandlers.js";
@@ -69,6 +70,7 @@ const MESSAGE_HANDLERS: Record<string, MessageHandler> = {
   "practiceToolSmartMetronomeState": onPracticeToolSmartMetronomeState,
   "practiceToolTabLoaded": onPracticeToolTabLoaded,
   "practiceToolTabFailed": onPracticeToolTabFailed,
+  "autoRecordState": applyAutoRecordState,
   "looperState": onLooperState,
   "looperLayers": onLooperLayers,
   "looperWaveforms": onLooperWaveforms,

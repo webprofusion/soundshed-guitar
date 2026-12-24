@@ -86,6 +86,7 @@ namespace looper_render
 struct Graphs;
 }
 class HostStateRelay;
+class AutoRecordService;
 class RiffRecorder;
 
 /// How ApplySettingsToRuntime() treats settings a plugin instance owns rather than shares.
@@ -1224,6 +1225,17 @@ class PluginController
     /// looper-projects index, and a layer exported as a riff arriving as the take to save.
     /// Defined in PluginControllerRiffs.cpp.
     void CreateLooper(const std::function<void(const std::string&)>& sendToUI);
+    // Auto Record's side of the riff library, in PluginControllerAutoRecord.cpp.
+    void CreateAutoRecord(const std::function<void(const std::string&)>& sendToUI);
+    /// Everything Auto Record holds as a riff take, with the last performance's marks in it. Null,
+    /// with the reason told to the UI, when it holds nothing to keep.
+    [[nodiscard]] std::shared_ptr<RiffTake> TakeFromAutoRecord();
+    /// Offers that take to the New Riff dialog, as the one waiting to be saved.
+    void OfferAutoRecordTake();
+    /// Saves its last performance straight to the riff library (the footswitch's way).
+    void SaveAutoRecordToLibrary();
+    /// Writes `capture` to the riff library as saveRiffTake's `payload` describes it.
+    bool SaveRiffTake(const std::shared_ptr<const RiffTake>& capture, const nlohmann::json& payload);
     /// Message thread: what the take being recorded has done since the last call — started (an
     /// armed take heard its first note), progressed, filled up — sent to the UI. The recorder
     /// publishes it; nothing is sent from the audio thread.
@@ -1505,6 +1517,7 @@ class PluginController
     std::unique_ptr<PracticeToolService> mPracticeTool;
     /// The looper's message-thread half (LooperService.h): answers the looper messages itself.
     std::unique_ptr<LooperService> mLooper;
+    std::unique_ptr<AutoRecordService> mAutoRecord;
     std::unique_ptr<Tone3000OAuthService> mTone3000OAuth;
     void InitUiBackendServices();
     std::unique_ptr<RemoteContentService> mRemoteContent;

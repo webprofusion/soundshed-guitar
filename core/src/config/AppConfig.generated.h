@@ -172,6 +172,11 @@ inline constexpr const char* kResourcesLibraryGroupPacks = "resources.library.gr
 inline constexpr bool kResourcesLibraryGroupPacksDefault = true;
 inline constexpr const char* kResourcesModelsIrsSource = "resources.modelsIrs.source";
 inline constexpr const char* kResourcesSavedFilters = "resources.savedFilters";
+/// Unset is on for desktop and off for phones and tablets; the engine says which in autoRecordState.
+inline constexpr const char* kRiffLibraryAutoRecordEnabled = "riffLibrary.autoRecord.enabled";
+/// One of ui-shared.json's autoRecordSecondsOptions.
+inline constexpr const char* kRiffLibraryAutoRecordSeconds = "riffLibrary.autoRecord.seconds";
+inline constexpr int kRiffLibraryAutoRecordSecondsDefault = 120;
 inline constexpr const char* kRiffLibraryPath = "riffLibrary.path";
 inline constexpr const char* kRiffLibraryUsePresetOnPlayback = "riffLibrary.usePresetOnPlayback";
 inline constexpr bool kRiffLibraryUsePresetOnPlaybackDefault = false;

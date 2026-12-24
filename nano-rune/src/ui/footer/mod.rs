@@ -4,12 +4,14 @@ mod options_sheet;
 mod preset_chooser;
 mod preset_chooser_body;
 mod preset_chooser_menu;
+mod record_menu;
 
 pub use compact_and_popovers::{
     build_bpm_popover_overlay, build_compact_footer, build_demo_clip_menu_overlay, build_theme_flyout_overlay,
 };
 pub use options_sheet::build_options_sheet_overlay;
 pub use preset_chooser::build_preset_chooser_overlay;
+pub use record_menu::build_record_menu_overlay;
 
 use buttons::{FT_BTN, ft_icon_btn, ft_text_btn, ft_tool_btn, tools_named};
 
@@ -362,19 +364,20 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         );
 
     if s.client.ext.feature_enabled("riffLibrary") {
-        tools_group = tools_group.child(
+        tools_group = tools_group.child(record_anchor(
             ft_tool_btn(
                 "ft/rec",
                 s,
                 theme,
-                "ui-dot",
+                record_menu::icon(s),
                 tr("common.rec"),
-                s.jam_riff_capture_open,
+                s.jam_riff_capture_open || s.record_menu_open,
                 Some(theme.error()),
-                |s| s.open_and_arm_riff_capture(),
+                |s| s.press_footer_record(),
             )
-            .help(tr("app.recordRiff")),
-        );
+            .help(s.footer_record_help()),
+            record_menu::ANCHOR,
+        ));
     }
 
     if s.looper_available() {

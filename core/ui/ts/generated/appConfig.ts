@@ -97,6 +97,10 @@ export const AppSetting = {
   resourcesLibraryGroupPacks: "resources.library.groupPacks",
   resourcesModelsIrsSource: "resources.modelsIrs.source",
   resourcesSavedFilters: "resources.savedFilters",
+  /** Unset is on for desktop and off for phones and tablets; the engine says which in autoRecordState. */
+  riffLibraryAutoRecordEnabled: "riffLibrary.autoRecord.enabled",
+  /** One of ui-shared.json's autoRecordSecondsOptions. */
+  riffLibraryAutoRecordSeconds: "riffLibrary.autoRecord.seconds",
   riffLibraryPath: "riffLibrary.path",
   riffLibraryUsePresetOnPlayback: "riffLibrary.usePresetOnPlayback",
   scaleGuideProgressions: "scaleGuide.progressions",
@@ -192,6 +196,7 @@ export const AppSettingDefault = {
   presetsSourceFilter: "all",
   resourcesFolderBrowserActiveIndexing: false,
   resourcesLibraryGroupPacks: true,
+  riffLibraryAutoRecordSeconds: 120,
   riffLibraryUsePresetOnPlayback: false,
   tone3000UseSoundshedToneSearchApi: true,
   toneSharingFeedLayout: "cards",

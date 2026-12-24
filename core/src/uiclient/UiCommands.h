@@ -514,6 +514,12 @@ class UiCommands
     /// Loads a library take's waveform and saved trim bounds for the editor's Advanced section.
     void LoadRiffTakeForEdit(const std::string& takeId);
 
+    // ── Auto Record (Topic::AutoRecord) ───────────────────────────────────────────────
+    void SetAutoRecordEnabled(bool enabled);
+    void SetAutoRecordSeconds(int seconds);
+    /// What it holds as the pending riff take (riffCaptureStopped, source "autoRecord").
+    void KeepAutoRecord();
+
     // ── Looper (Topic::Looper) ────────────────────────────────────────────────────────
     /// "recPlayDub", "stop", "undo", "redo" or "clear".
     void LooperCommand(const std::string& command);

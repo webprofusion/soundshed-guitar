@@ -791,8 +791,13 @@ std::vector<Ptr> Shell::BuildCaptureButtons(float size, bool labelled, bool with
     if (mState.environment.standalone &&
         guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::RiffLibrary))
     {
-        auto rec = ToolButton(mTheme, mIcons, "ui-record", [this] { OpenRiffCapture(true); }, size, 14.0f);
-        rec->Ink(mTheme.Error()).AccessName(Tr("app.recordRiff"));
+        // A ring round the dot: Auto Record is on (RecordMenu.cpp).
+        mAutoRecordOn = mState.autoRecord.On();
+        auto rec = ToolButton(mTheme, mIcons, mAutoRecordOn ? "ui-dot-ring" : "ui-dot", {}, size, 14.0f);
+        rec->onClick = [this, r = rec.get()] { PressFooterRecord(r->Bounds()); };
+        rec->Ink(mTheme.Error()).Tooltip(FooterRecordTooltip());
+        rec->AccessName(Tr("app.recordRiff"));
+        mRecordButton = rec;
 
         if (mWide)
         {

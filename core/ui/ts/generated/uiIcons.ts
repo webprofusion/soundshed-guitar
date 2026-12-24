@@ -46,6 +46,7 @@ export type SharedIconName =
   | "ui-close"
   | "ui-copy"
   | "ui-dot"
+  | "ui-dot-ring"
   | "ui-download"
   | "ui-edit"
   | "ui-effect"

@@ -1,6 +1,7 @@
 #include "MessageDispatcher.h"
 #include "PluginController.h"
 #include "config/AppConfig.generated.h"
+#include "controller/AutoRecordService.h"
 #include "controller/LocalFolderIndexer.h"
 #include "controller/TelemetryPublisher.h"
 
@@ -115,6 +116,12 @@ bool MessageDispatcher::DispatchSettings(PluginController& c, const nlohmann::js
         if (key == settings::kAudioProcessingMultiCoreStandalone || key == settings::kAudioProcessingMultiCorePlugin)
         {
             c.ApplyMultiCoreSettingFromAppSettings();
+        }
+
+        if (key == settings::kFeaturesRiffLibraryEnabled || key == settings::kRiffLibraryAutoRecordEnabled ||
+            key == settings::kRiffLibraryAutoRecordSeconds)
+        {
+            c.mAutoRecord->ApplySettingsFromAppSettings();
         }
 
         if (key == settings::kAudioNamFusedEngine)

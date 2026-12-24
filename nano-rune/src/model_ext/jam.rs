@@ -43,6 +43,34 @@ pub struct RiffItem {
     pub waveform_peaks: Vec<f32>,
 }
 
+/// Seconds as "1:24".
+pub fn clock(seconds: i32) -> String {
+    format!("{}:{:02}", seconds.max(0) / 60, seconds.max(0) % 60)
+}
+
+/// Auto Record, as the engine reports it (`autoRecordState`): the last minutes of dry guitar.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AutoRecordState {
+    /// The standalone app, with the Riff Library on.
+    pub available: bool,
+    pub enabled: bool,
+    /// The length chosen.
+    pub seconds: i32,
+    /// How much is held, and how much of it is the last thing played.
+    pub filled_seconds: i32,
+    pub performance_seconds: i32,
+}
+
+impl AutoRecordState {
+    pub fn on(&self) -> bool {
+        self.available && self.enabled
+    }
+
+    pub fn can_keep(&self) -> bool {
+        self.on() && self.filled_seconds >= 1
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct RiffCaptureState {
     pub active: bool,
@@ -73,6 +101,8 @@ pub struct RiffCaptureState {
     pub preview_at: Option<std::time::Instant>,
     /// A recording or import (true) just finished, for the app to offer saving it.
     pub new_take: Option<bool>,
+    /// The new take is Auto Record's, for New Riff to open on.
+    pub from_auto_record: bool,
 }
 
 impl Default for RiffCaptureState {
@@ -101,6 +131,7 @@ impl Default for RiffCaptureState {
             trim_dirty: false,
             preview_at: None,
             new_take: None,
+            from_auto_record: false,
         }
     }
 }

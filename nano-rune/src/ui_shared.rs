@@ -111,6 +111,15 @@ pub const RENDER_SAMPLE_RATES: &[SampleRate] = &[
 ];
 
 /// Seconds.
+pub const AUTO_RECORD_SECONDS_OPTIONS: &[i32] = &[
+    30,
+    60,
+    120,
+    300,
+    600,
+];
+
+/// Seconds.
 pub const LOOPER_MAX_SECONDS_OPTIONS: &[i32] = &[
     30,
     60,

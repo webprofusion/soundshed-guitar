@@ -242,6 +242,7 @@ void UiClient::SendDeferredStartupOnce()
     Send("getEffectPresets");
     Send("getAutomation");
     Send("getLooperState");
+    Send("getAutoRecordState");
 }
 
 void UiClient::Send(std::string_view type, nlohmann::json payload)

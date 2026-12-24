@@ -281,6 +281,13 @@ std::vector<std::string> SplitRiffList(const std::string& text)
     return out;
 }
 
+std::string FormatClock(int seconds)
+{
+    char text[24];
+    std::snprintf(text, sizeof(text), "%d:%02d", std::max(0, seconds) / 60, std::max(0, seconds) % 60);
+    return text;
+}
+
 std::string FormatRiffSeconds(double seconds)
 {
     char text[24];

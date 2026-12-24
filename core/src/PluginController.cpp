@@ -16,6 +16,7 @@
 #include "PluginController.h"
 #include "MessageDispatcher.h"
 #include "config/AppConfig.generated.h"
+#include "controller/AutoRecordService.h"
 #include "controller/ControlSurfaceQueue.h"
 #include "controller/ControllerDisplayFeed.h"
 #include "controller/DemoPreviewService.h"
@@ -157,6 +158,7 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
     });
     mRiffRecorder = std::make_unique<RiffRecorder>();
     CreateLooper(sendToUI);
+    CreateAutoRecord(sendToUI);
     mPracticeTool->RegisterMessageHandlers(mMessageHandlers);
     RegisterPracticeTabMessages(mMessageHandlers,
                                 {[this](std::function<void(const BrowseFileResult&)> done) {
@@ -555,7 +557,7 @@ void PluginController::Initialize()
         [this]() { return GetSetlistBankNumber(); }, [this](int index) { mControlSurface->RequestScene(index); },
         [this]() { return GetActiveSceneIndex(); }, [this](int delta) { mControlSurface->AddPresetDelta(delta); },
         [this](bool enabled) { mControlSurface->RequestTuner(enabled); },
-        [this]() { return mTuner && mTuner->IsActive(); });
+        [this]() { return mTuner && mTuner->IsActive(); }, [this]() { mControlSurface->RequestKeepAutoRecord(); });
 
     // Load automation.json
     const auto automationData = LoadUiStorageJson("automation.json", nlohmann::json::object());
@@ -628,6 +630,8 @@ void PluginController::Prepare(double sampleRate, int blockSize)
         }
     }
 
+    mAutoRecord->Prepare(sampleRate);
+
     // Report initial latency to the host (e.g. IR cab partition size may be
     // known only after Prepare sets the sample rate).
     UpdateHostLatency();
@@ -655,6 +659,13 @@ void PluginController::Reset()
 
 bool PluginController::ProcessAudio(float** inputs, float** outputs, int numSamples)
 {
+    // Auto Record first, and off the lock: a block given up below is a dropout the player hears, not
+    // a hole in what is kept.
+    if (!mOfflineRendering.load(std::memory_order_relaxed))
+    {
+        mAutoRecord->Process(inputs, numSamples);
+    }
+
     // Try to acquire the DSP lock without blocking the audio thread.
     std::unique_lock<std::mutex> lock(mDSPMutex, std::try_to_lock);
 
@@ -693,34 +704,11 @@ void PluginController::ProcessAudioLocked(float** inputs, float** outputs, int n
     // Riff capture records the host input ahead of the demo clip and calibration, applying the
     // mixer's configured input fold (so a mono guitar on input 2 lands on both channels rather than
     // playing back right-only); a take that fills up stops the click.
+    const auto fold = RiffRecorder::FoldOf(mPresetMixer);
+    mAutoRecord->NoteFold(fold);
+
     if (mRiffRecorder->HasTake())
     {
-        RiffRecorder::InputFold fold = RiffRecorder::InputFold::Stereo;
-
-        if (mPresetMixer.GetInputChannelCount() < 2)
-        {
-            fold = RiffRecorder::InputFold::Left;
-        }
-        else if (!mPresetMixer.IsHostControlledInput() && mPresetMixer.IsMonoMode())
-        {
-            switch (mPresetMixer.GetInputChannel())
-            {
-            case MultiPresetMixer::kInputChannelRight:
-                fold = RiffRecorder::InputFold::Right;
-                break;
-            case MultiPresetMixer::kInputChannelSum:
-                fold = RiffRecorder::InputFold::Sum;
-                break;
-            default:
-                fold = RiffRecorder::InputFold::Left;
-                break;
-            }
-        }
-        else if (mPresetMixer.IsDualMono() && mPresetMixer.GetOutputChannelCount() < 2)
-        {
-            fold = RiffRecorder::InputFold::Sum;
-        }
-
         if (mRiffRecorder->Process(inputs, numSamples, fold))
         {
             DeactivateRiffGuidance(false);
@@ -845,6 +833,7 @@ void PluginController::OnIdle()
     PollSharedSyncState();
     PublishRiffCaptureNotices();
     mLooper->OnIdle();
+    mAutoRecord->OnIdle();
 
     // Has the editor's reported size settled? Commit it as the remembered size and tell
     // the host its saved state is stale so the project keeps it. Deferred by one idle tick
@@ -1064,6 +1053,9 @@ void PluginController::DrainControlSurfaceRequests()
             break;
         case Kind::PresetDelta:
             StepPresetDirect(request.value);
+            break;
+        case Kind::KeepAutoRecord:
+            SaveAutoRecordToLibrary();
             break;
         case Kind::Tuner:
 

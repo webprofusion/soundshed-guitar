@@ -200,7 +200,8 @@ void AutomationSlotTable::InitializeRegistry(
     const std::function<int()>& getSetlistBankBase, const std::function<void(int)>& selectSetlistBank,
     const std::function<int()>& getSetlistBankNumber, const std::function<void(int)>& selectSceneByIndex,
     const std::function<int()>& getActiveSceneIndex, const std::function<void(int)>& stepPreset,
-    const std::function<void(bool)>& setTunerActive, const std::function<bool()>& getTunerActive)
+    const std::function<void(bool)>& setTunerActive, const std::function<bool()>& getTunerActive,
+    const std::function<void()>& keepAutoRecord)
 {
     mMixer = &mixer;
     mGetSetlistCursor = getSetlistCursor;
@@ -216,6 +217,7 @@ void AutomationSlotTable::InitializeRegistry(
     mStepPreset = stepPreset;
     mSetTunerActive = setTunerActive;
     mGetTunerActive = getTunerActive;
+    mKeepAutoRecord = keepAutoRecord;
 
     // global.inputTrim
     {
@@ -284,6 +286,25 @@ void AutomationSlotTable::InitializeRegistry(
             };
             mRegistry.Register(e);
         }
+    }
+
+    // riffs.keepAutoRecord — the last performance into the Riff Library, for a footswitch. Parked for
+    // the message thread, which writes the file. Not in kDefaultSlots either.
+    {
+        ParamRegistryEntry e;
+        e.address = "riffs.keepAutoRecord";
+        e.label = "Keep Auto Record";
+        e.minValue = 0.0;
+        e.maxValue = 1.0;
+        e.isTrigger = true;
+        e.get = []() { return 0.0; };
+        e.apply = [this](double, bool) {
+            if (mKeepAutoRecord)
+            {
+                mKeepAutoRecord();
+            }
+        };
+        mRegistry.Register(e);
     }
 
     // looper.level — every layer's level together

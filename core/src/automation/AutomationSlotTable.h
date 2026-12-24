@@ -62,7 +62,8 @@ class AutomationSlotTable
         const std::function<int()>& getSetlistBankBase, const std::function<void(int)>& selectSetlistBank,
         const std::function<int()>& getSetlistBankNumber, const std::function<void(int)>& selectSceneByIndex,
         const std::function<int()>& getActiveSceneIndex, const std::function<void(int)>& stepPreset = {},
-        const std::function<void(bool)>& setTunerActive = {}, const std::function<bool()>& getTunerActive = {});
+        const std::function<void(bool)>& setTunerActive = {}, const std::function<bool()>& getTunerActive = {},
+        const std::function<void()>& keepAutoRecord = {});
 
     /// Load custom slots + default overrides from automation.json JSON. Replaces the slots in
     /// place, so only where nothing else can be reading them; otherwise BuildSlotsFromJson and
@@ -433,6 +434,7 @@ class AutomationSlotTable
     // Callbacks for global tuner on/off
     std::function<void(bool)> mSetTunerActive;
     std::function<bool()> mGetTunerActive;
+    std::function<void()> mKeepAutoRecord;
 
     // MIDI learn state
     std::optional<std::string> mMidiLearnSlotId;

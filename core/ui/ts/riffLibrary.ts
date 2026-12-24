@@ -2,6 +2,7 @@ import { armRiffCapture, deleteRiff, getRiffLibrary, importRiffWav, markRiffUsed
 import { showConfirm } from "./dialogs.js";
 import { cancelNewRiff, noteTakeAtOpening } from "./riffUnsavedTake.js";
 import { Features, isFeatureEnabled } from "./featureFlags.js";
+import { bindRecordButton } from "./autoRecord.js";
 import { requestLooperRender } from "./looper/refresh.js";
 import { appendLog } from "./logging.js";
 import { getLooperStatus } from "./looper/state.js";
@@ -41,7 +42,7 @@ let riffSearchQuery = "";
 let riffFilterMode: RiffFilterMode = "all";
 let riffSelectedTags: string[] = [];
 
-function openRiffCaptureModal(): void {
+export function openRiffCaptureModal(): void {
   const modal = document.getElementById("riff-capture-modal") as HTMLDivElement | null;
   if (!modal) {
     return;
@@ -270,6 +271,13 @@ export function applyRiffCaptureState(capture: Partial<RiffCaptureState>): void 
   syncTrimControlsFromState();
   renderCapturedWaveform();
   renderCapturedPlayButton();
+}
+
+/** Sets the markers of the take in New Riff. */
+export function markCapturedTake(startRatio: number, endRatio: number): void {
+  ({ start: trimStartRatio, end: trimEndRatio } = clampTrimRange(startRatio, endRatio));
+  syncTrimControlsFromState();
+  renderCapturedWaveform();
 }
 
 /** Called with periodic waveform updates during active recording */
@@ -881,15 +889,10 @@ function bindRiffLibraryActions(): void {
     });
   }
 
-  if (footerRecordButton && footerRecordButton.dataset.bound !== "true") {
-    footerRecordButton.dataset.bound = "true";
-    footerRecordButton.addEventListener("click", () => {
-      openRiffCaptureModal();
-      if (!startRiffCaptureFromModal()) {
-        appendLog("riff capture footer rec ignored — capture already active");
-      }
-    });
-  }
+  bindRecordButton(footerRecordButton, () => {
+    openRiffCaptureModal();
+    if (!startRiffCaptureFromModal()) appendLog("riff capture footer rec ignored — capture already active");
+  });
 
   if (captureModalCloseBtn && captureModalCloseBtn.dataset.bound !== "true") {
     captureModalCloseBtn.dataset.bound = "true";

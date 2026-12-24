@@ -167,6 +167,11 @@ pub const RESOURCES_LIBRARY_GROUP_PACKS: &str = "resources.library.groupPacks";
 pub const RESOURCES_LIBRARY_GROUP_PACKS_DEFAULT: bool = true;
 pub const RESOURCES_MODELS_IRS_SOURCE: &str = "resources.modelsIrs.source";
 pub const RESOURCES_SAVED_FILTERS: &str = "resources.savedFilters";
+/// Unset is on for desktop and off for phones and tablets; the engine says which in autoRecordState.
+pub const RIFF_LIBRARY_AUTO_RECORD_ENABLED: &str = "riffLibrary.autoRecord.enabled";
+/// One of ui-shared.json's autoRecordSecondsOptions.
+pub const RIFF_LIBRARY_AUTO_RECORD_SECONDS: &str = "riffLibrary.autoRecord.seconds";
+pub const RIFF_LIBRARY_AUTO_RECORD_SECONDS_DEFAULT: i32 = 120;
 pub const RIFF_LIBRARY_PATH: &str = "riffLibrary.path";
 pub const RIFF_LIBRARY_USE_PRESET_ON_PLAYBACK: &str = "riffLibrary.usePresetOnPlayback";
 pub const RIFF_LIBRARY_USE_PRESET_ON_PLAYBACK_DEFAULT: bool = false;

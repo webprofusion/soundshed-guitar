@@ -144,6 +144,8 @@ pub struct AppState {
     pub output_status_flyout_open: bool,
     pub bpm_popover_open: bool,
     pub demo_clip_menu_open: bool,
+    /// Auto Record's flyout, on the footer's Rec button.
+    pub record_menu_open: bool,
     pub tuner_modal_open: bool,
     pub metronome_modal_open: bool,
     pub midi_modal_open: bool,

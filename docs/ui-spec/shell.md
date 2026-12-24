@@ -179,10 +179,33 @@ Shortcuts to the tools used while playing.
 | **Setlists** | Switches Play between the effect panel and the pads | Always |
 | **Tuner** | Opens the tuner | Always |
 | **MIDI** (tooltip **MIDI & automation**) | Opens MIDI and automation | Always |
-| **Rec** (tooltip **Record riff**) | Opens a new riff recording | Always |
+| **Rec** (tooltip **Record riff**) | Opens the [Auto Record menu](#auto-record-menu). Where there is no Auto Record, opens a new riff recording | With the **Riff Library** feature on |
 | **Loop** (tooltip **Looper**) | Opens or closes the looper strip | Standalone, with the Looper feature on |
 
 - **See also**: [tools.md](tools.md), [practice.md](practice.md)
+
+### Auto Record menu
+Auto Record keeps the last stretch of dry guitar in memory, so something can be saved after it was played.
+
+- **Available**: standalone, with the **Riff Library** feature on. A DAW has its own way of doing this.
+- **Opens from**: **Rec** in the footer. Pressing it again closes the menu.
+- **Shows**, in this order:
+  - **Record riff**.
+  - **Auto Record**, on or off. Under it, what is held: "{m:ss} of playing held in memory", "Nothing played yet" or
+    "Off: nothing is kept".
+  - **Keep Last Recording**, with the length of the last performance.
+  - **Keep up to**: **30 seconds**, **1 minute**, **2 minutes** (default), **5 minutes** or **10 minutes**.
+- **Actions**:
+  - **Record riff**: opens the New Riff dialog and starts at once.
+  - **Keep Last Recording**: opens the New Riff dialog on what is held. Disabled until something is held.
+- **Rules**:
+  - It is on by default on a computer, and off on phones and tablets.
+  - While it is on, **Rec** has a ring round its dot, and its tooltip says how much is held.
+  - Silence is not kept: it pauses 8 seconds after the last sound and goes on at the next note.
+  - Nothing is written to disk until it is kept and saved. Turning it off, or closing the app, forgets what is held.
+  - Keeping does not empty it.
+  - A new length takes effect at once. The switch and the lengths leave the menu open; the other two close it.
+- **See also**: [Auto Record takes](practice.md#auto-record-takes)
 
 ### Footer tempo
 

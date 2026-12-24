@@ -101,7 +101,8 @@ A modal with the recording settings, the recorder, the trim marks and the save f
 
 - **Opens from**:
   - **New Riff** in the Riff Library: opens ready to set up.
-  - **Record riff** in the footer: opens and starts at once.
+  - **Record riff** in the footer's **Rec** menu: opens and starts at once.
+  - **Keep Last Recording** in the same menu: opens on [what Auto Record held](#auto-record-takes).
 - **Shows**: two settings tabs, **Main** and **Advanced**; the recorder; **Trim + Loop** with the waveform; and once
   there is a take, the save fields.
 - **Actions**:
@@ -181,6 +182,17 @@ The fields that name and describe the take before it is saved.
 | **Preset** | The preset stored with the riff, or **None (use active preset)** | The current preset |
 
 - **Rules**: an empty title shows "Riff title is required" and does not save.
+
+### Auto Record takes
+What Auto Record held arrives as a take waiting to be saved, in the New Riff dialog.
+
+- **Opens from**: **Keep Last Recording** in the footer's [Auto Record menu](shell.md#auto-record-menu).
+- **Rules**:
+  - The take is everything held, with the marks round the last performance. Earlier playing is outside the marks.
+  - Saving keeps the marked part with up to 2 seconds either side, not the whole take.
+  - It is not lined up with the bar.
+  - The **Keep Auto Record** MIDI target saves the last performance as a riff at once, without the dialog. The riff is
+    named "Auto Record" with the date and time, and tagged "auto-record".
 
 ### Looper layers as riffs
 A layer sent from the looper arrives as a take waiting to be saved.

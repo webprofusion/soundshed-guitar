@@ -73,8 +73,21 @@ fn apply_riff_capture_stopped(m: &Value, c: &mut RiffCaptureState) {
     c.end_ratio = 1.0;
     c.trim_dirty = false;
 
+    c.from_auto_record = text("source") == "autoRecord";
+
     if c.has_audio && text("source") != "trim" {
         c.new_take = Some(text("source") == "import");
+    }
+
+    // The markers are round the last performance, and saving keeps what is between them.
+    if c.from_auto_record {
+        c.start_ratio = num("trimStartRatio")
+            .unwrap_or(0.0)
+            .clamp(0.0, 1.0 - MIN_TRIM_SPAN_RATIO);
+        c.end_ratio = num("trimEndRatio")
+            .unwrap_or(1.0)
+            .clamp(c.start_ratio + MIN_TRIM_SPAN_RATIO, 1.0);
+        c.trim_dirty = true;
     }
 
     // A recording starts mid count-in: the start marker goes to its first bar line.
@@ -327,9 +340,30 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             }
         }
         // ── Riff Library & Capture ───────────────────────────────────────
+        "autoRecordState" => {
+            let flag = |key: &str| m.get(key).and_then(|v| v.as_bool()).unwrap_or(false);
+            let whole = |key: &str| m.get(key).and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            let next = AutoRecordState {
+                available: flag("available"),
+                enabled: flag("enabled"),
+                seconds: whole("seconds"),
+                filled_seconds: whole("filledSeconds"),
+                performance_seconds: whole("performanceSeconds"),
+            };
+            let changed = next != state.ext.auto_record;
+            state.ext.auto_record = next;
+            changed
+        }
         "riffLibraryState" | "riffSaved" | "riffUpdated" => {
+            // The Keep Auto Record footswitch saves past the take waiting here.
+            let kept = m.get("source").and_then(|v| v.as_str()) == Some("autoRecord");
+
+            if kept {
+                state.set_toast(tr("common.riffSaved").to_string());
+            }
+
             // The engine lets go of a take once it is saved.
-            if msg_type == "riffSaved" && state.ext.riffs.capture.editing_riff_id.is_empty() {
+            if msg_type == "riffSaved" && !kept && state.ext.riffs.capture.editing_riff_id.is_empty() {
                 let count_in_bars = state.ext.riffs.capture.count_in_bars;
                 state.ext.riffs.capture = RiffCaptureState {
                     count_in_bars,

@@ -124,6 +124,16 @@ impl ProtocolClient {
         self.send("setLooper", payload);
     }
 
+    /// Auto Record's switch (`enabled`) or length (`seconds`); the engine answers with its state.
+    pub fn set_auto_record(&self, payload: Value) {
+        self.send("setAutoRecord", payload);
+    }
+
+    /// Offers what Auto Record holds as a riff take, for New Riff to open on.
+    pub fn keep_auto_record(&self) {
+        self.send("keepAutoRecord", json!({}));
+    }
+
     pub fn set_looper_layer(&self, payload: Value) {
         self.send("setLooperLayer", payload);
     }

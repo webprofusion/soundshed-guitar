@@ -143,6 +143,14 @@ export const SHARED_RENDER_SAMPLE_RATES: readonly SharedSampleRate[] = [
   }
 ];
 
+export const SHARED_AUTO_RECORD_SECONDS: readonly number[] = [
+  30,
+  60,
+  120,
+  300,
+  600
+];
+
 export const SHARED_LOOPER_LIMITS = {
   "maxSecondsOptions": [
     30,

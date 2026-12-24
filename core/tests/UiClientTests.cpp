@@ -3057,6 +3057,22 @@ void TestRiffMessages()
            "a captured take keeps where its first bar starts");
     Expect(RiffCaptureStatus(riffs.capture, 0.0) == "Captured \xC2\xB7 8.0 s, 4 bars", "and says how long it is");
 
+    // Auto Record: its state, a take it kept, and a footswitch save that leaves the waiting take be.
+    deliver({{"type", "autoRecordState"},
+             {"available", true},
+             {"enabled", true},
+             {"seconds", 120},
+             {"filledSeconds", 84},
+             {"performanceSeconds", 43}});
+    Expect(client.State().autoRecord.CanKeep() && FormatClock(client.State().autoRecord.filledSeconds) == "1:24",
+           "Auto Record says how much it holds");
+    const int savedBefore = riffs.savedSerial;
+    const std::string waiting = riffs.capture.takeId;
+    deliver({{"type", "riffSaved"}, {"riffId", "riff-auto"}, {"takeId", "take-auto"}, {"source", "autoRecord"}});
+    Expect(riffs.savedSerial == savedBefore && riffs.capture.takeId == waiting &&
+               riffs.capture.phase == RiffCapture::Phase::Complete,
+           "the footswitch's save is not the waiting take's");
+
     deliver({{"type", "riffCaptureStopped"},
              {"takeId", "k1"},
              {"bars", 2},

@@ -281,6 +281,11 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                         11.0,
                         false,
                         |s| {
+                            if s.client.ext.auto_record.available {
+                                s.press_footer_record();
+                                return;
+                            }
+
                             s.close_all_popovers();
                             s.jam_riff_capture_open = true;
                         },

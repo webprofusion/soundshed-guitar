@@ -167,6 +167,7 @@ pub fn start_extended(proto: &ProtocolClient) {
     proto.send("setInputMode", json!({}));
     proto.send("getAppInfo", json!({}));
     proto.send("getLooperState", json!({}));
+    proto.send("getAutoRecordState", json!({}));
     proto.send("getLooperProjects", json!({}));
     proto.send("getCompositePresetList", json!({}));
     // The startup update check waits for the settings (AppState::maybe_check_for_updates).

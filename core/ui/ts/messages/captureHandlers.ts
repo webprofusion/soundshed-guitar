@@ -10,7 +10,7 @@ import { applyMetronomeBeat } from "../metronome.js";
 import { showNotification } from "../notifications.js";
 import { applyPracticeToolFileLoaded, applyPracticeToolPlaybackEnded, applyPracticeToolSmartMetronomeState, applyPracticeToolStemsState, applyPracticeToolTransportState } from "../practiceTool.js";
 import { handleRiffEditAudioLoaded, handleRiffEditPreviewPhase, handleRiffExportFinished } from "../riffEditorModal.js";
-import { applyRiffCaptureProgress, applyRiffCaptureState, applyRiffLibraryState, handleCapturedPreviewComplete, handleRiffPreviewPlayback, handleSavedRiffPreviewComplete } from "../riffLibrary.js";
+import { applyRiffCaptureProgress, applyRiffCaptureState, applyRiffLibraryState, handleCapturedPreviewComplete, handleRiffPreviewPlayback, handleSavedRiffPreviewComplete, markCapturedTake, openRiffCaptureModal } from "../riffLibrary.js";
 import { onScaleGuidePlaybackEnded, onScaleGuidePlaybackStarted, SCALE_GUIDE_PREVIEW_ID } from "../scaleGuide/playback.js";
 import { uiState } from "../state.js";
 import type { RiffLibrary } from "../types.js";
@@ -71,6 +71,8 @@ export function onRiffCaptureStopped(payload: IncomingPayload): void {
     });
     return;
   }
+  // Opened before the take is in, so that closing asks about it as one just recorded.
+  if (source === "autoRecord") openRiffCaptureModal();
   applyRiffCaptureState({
     active: false,
     complete: true,
@@ -94,6 +96,11 @@ export function onRiffCaptureStopped(payload: IncomingPayload): void {
           .filter((value): value is number => typeof value === "number")
       : [],
   });
+  if (source === "autoRecord") {
+    const marks = payload as { trimStartRatio?: number; trimEndRatio?: number };
+    markCapturedTake(marks.trimStartRatio ?? 0, marks.trimEndRatio ?? 1);
+    return;
+  }
   showNotification(
     source === "import"
       ? tr("app.riffWavImported")

@@ -79,6 +79,7 @@ impl AppState {
 
         self.bpm_popover_open = false;
         self.demo_clip_menu_open = false;
+        self.record_menu_open = false;
         self.tuner_modal_open = false;
         self.metronome_modal_open = false;
         self.midi_modal_open = false;
@@ -263,6 +264,7 @@ impl AppState {
         close!(self.controls_sheet_open, self.controls_sheet_open = false);
         close!(self.theme_flyout_open, self.theme_flyout_open = false);
         close!(self.demo_clip_menu_open, self.demo_clip_menu_open = false);
+        close!(self.record_menu_open, self.record_menu_open = false);
         close!(self.bpm_popover_open, self.bpm_popover_open = false);
         close!(self.output_status_flyout_open, {
             self.output_status_flyout_open = false;
@@ -648,6 +650,32 @@ impl AppState {
                 self.proto.set_setlist_cursor(idx);
             }
             PendingPresetAction::StartArchiveSession(path) => self.start_preset_archive_session(&path),
+        }
+    }
+
+    /// The footer's Rec: its flyout, or recording at once where there is no Auto Record.
+    pub fn press_footer_record(&mut self) {
+        if !self.client.ext.auto_record.available {
+            self.open_and_arm_riff_capture();
+            return;
+        }
+
+        let open = !self.record_menu_open;
+        self.close_all_popovers();
+        self.record_menu_open = open;
+    }
+
+    /// What the footer's Rec says it does.
+    pub fn footer_record_help(&self) -> String {
+        let auto = &self.client.ext.auto_record;
+
+        if auto.on() {
+            tr_args(
+                "autoRecord.recIsOn",
+                &[("time", &crate::model_ext::clock(auto.filled_seconds))],
+            )
+        } else {
+            tr("app.recordRiff").to_string()
         }
     }
 

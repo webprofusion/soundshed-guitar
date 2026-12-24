@@ -187,6 +187,19 @@ function focusable(menu: HTMLElement): HTMLButtonElement[] {
   return Array.from(menu.querySelectorAll<HTMLButtonElement>(".popup-menu-item:not(:disabled)"));
 }
 
+/** Redraws the open menu with `items`, for one that shows something changing. The focus stays put. */
+export function updatePopupMenu(items: PopupMenuItem[]): void {
+  if (!menuElement) return;
+  const html = items.map(renderItem).join("");
+  const focused = document.activeElement instanceof HTMLElement && menuElement.contains(document.activeElement)
+    ? document.activeElement.dataset.menuId
+    : undefined;
+  menuElement.innerHTML = html;
+  if (focused === undefined) return;
+  const rows = focusable(menuElement);
+  (rows.find((row) => row.dataset.menuId === focused) ?? rows[0])?.focus({ preventScroll: true });
+}
+
 /**
  * Opens the menu and answers with the id chosen, or null when it was dismissed. With
  * `keepOpen`, each choice is given to `onChoose`, which answers with the items to show next;
@@ -209,6 +222,8 @@ export function openPopupMenu(
   menu.setAttribute("aria-label", options.label);
   // The compact Controls sheet closes on clicks outside it unless they land in one of its popovers.
   menu.setAttribute("data-control-bar-popover", "");
+  // As does the compact footer's OPTIONS sheet.
+  menu.setAttribute("data-footer-popover", "");
   menu.innerHTML = options.items.map(renderItem).join("");
   menu.addEventListener("contextmenu", (event) => event.preventDefault());
 
@@ -221,11 +236,7 @@ export function openPopupMenu(
       return;
     }
     const next = onChoose?.(id);
-    if (next) {
-      const at = focusable(menu).indexOf(button);
-      menu.innerHTML = next.map(renderItem).join("");
-      (focusable(menu)[at] ?? focusable(menu)[0])?.focus({ preventScroll: true });
-    }
+    if (next) updatePopupMenu(next);
   });
 
   menu.addEventListener("keydown", (event) => {

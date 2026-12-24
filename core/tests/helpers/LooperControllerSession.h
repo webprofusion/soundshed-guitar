@@ -60,7 +60,7 @@ class LooperHost : public test::PumpedTestHost
         const std::lock_guard<std::mutex> lock(mMutex);
         const std::string type = parsed.value("type", std::string());
 
-        if (type.rfind("looper", 0) == 0 || type.rfind("riff", 0) == 0)
+        if (type.rfind("looper", 0) == 0 || type.rfind("riff", 0) == 0 || type.rfind("autoRecord", 0) == 0)
         {
             mLast[type] = parsed;
             ++mCounts[type];

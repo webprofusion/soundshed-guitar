@@ -92,24 +92,29 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
         }))
         // Riff capture is part of the Riff Library, so it goes when that feature is off (as the full footer).
         .children(fit.has(CompactItem::Record).then(|| {
-            skinned_button(
-                "cft/rec",
-                theme,
-                &s.assets,
-                if s.jam_riff_capture_open {
-                    ButtonLook::Unsaved
-                } else {
-                    ButtonLook::Tool
-                },
-                Some("ui-dot"),
-                None,
-                Some(24.0),
-                24.0,
-                11.0,
-                false,
-                |s| s.open_and_arm_riff_capture(),
+            record_anchor(
+                skinned_button(
+                    "cft/rec",
+                    theme,
+                    &s.assets,
+                    if s.jam_riff_capture_open {
+                        ButtonLook::Unsaved
+                    } else if s.record_menu_open {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Tool
+                    },
+                    Some(super::record_menu::icon(s)),
+                    None,
+                    Some(24.0),
+                    24.0,
+                    11.0,
+                    false,
+                    |s| s.press_footer_record(),
+                )
+                .help(s.footer_record_help()),
+                super::record_menu::ANCHOR,
             )
-            .help(tr("app.recordRiff"))
         }))
         .children(fit.has(CompactItem::Setlists).then(|| {
             skinned_button(
