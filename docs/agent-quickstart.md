@@ -11,6 +11,7 @@ If you only load a few files, use these:
 - docs/fx-library.md
 - docs/data-models.md
 - docs/user-interface.md
+- docs/ui-spec/README.md (what every view, control and action does; change it with the behaviour)
 - .github/copilot-instructions.md
 
 ## Core Entry Points

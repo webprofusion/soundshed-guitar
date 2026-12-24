@@ -38,7 +38,7 @@ function openMenu(button: HTMLButtonElement, last = false): void {
       return;
     }
     closeMenu(true);
-    createDefaultPreset(configuration);
+    void createDefaultPreset(configuration);
   });
   menu.addEventListener("keydown", (event) => {
     if (!menu) {

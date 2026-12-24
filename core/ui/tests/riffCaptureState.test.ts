@@ -1,6 +1,8 @@
 /**
  * The riff capture modal's view of a take, as the engine's messages move it along.
  *
+ *   - Cancel and × ask before a take that is being recorded, or was not saved, goes.
+ *
  *   - Arming ends when the take starts: the engine never sends `armed` itself. Left set, a take the
  *     engine finished on its own (the buffer full) still read "Armed", and Stop or Close then sent
  *     a cancel that threw the finished take away.
@@ -15,10 +17,15 @@ vi.mock("../ts/bridge.js", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   stopRiffCapture: (...args: unknown[]) => stopRiffCapture(...args),
 }));
+const showConfirm = vi.fn<(message: string, title?: string) => Promise<boolean>>();
+vi.mock("../ts/dialogs.js", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  showConfirm: (message: string, title?: string) => showConfirm(message, title),
+}));
 vi.mock("../ts/notifications.js", () => ({ showNotification: vi.fn(), clearNotification: vi.fn() }));
 
 const { uiState } = await import("../ts/state.js");
-const { applyRiffCaptureState } = await import("../ts/riffLibrary.js");
+const { applyRiffCaptureState, initializeRiffLibraryPanel } = await import("../ts/riffLibrary.js");
 const { onRiffCaptureStarted, onRiffCaptureStopped } = await import("../ts/messages/captureHandlers.js");
 
 beforeEach(() => {
@@ -47,5 +54,62 @@ describe("riff capture state", () => {
 
     onRiffCaptureStopped({ type: "riffCaptureStopped", source: "trim", takeId: "t2", capturedSamples: 91200, sampleRate: 48000, hasAudio: true } as never);
     expect(uiState.riffCapture.barAlignOffsetSamples).toBe(0);
+  });
+});
+
+describe("closing New Riff", () => {
+  const modal = () => document.getElementById("riff-capture-modal") as HTMLElement;
+  const press = async (id: string) => {
+    document.getElementById(id)!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  const record = (takeId: string) =>
+    applyRiffCaptureState({ active: false, complete: true, hasAudio: true, takeId, capturedSamples: 48000, sampleRate: 48000 });
+
+  beforeEach(() => {
+    showConfirm.mockReset();
+    document.body.innerHTML = `
+      <button id="riff-open-capture-modal"></button>
+      <div id="riff-capture-modal" style="display: none">
+        <button id="riff-capture-modal-close"></button>
+        <button id="riff-capture-modal-cancel"></button>
+      </div>`;
+    initializeRiffLibraryPanel();
+  });
+
+  it("closes without asking when nothing was recorded", async () => {
+    await press("riff-open-capture-modal");
+    await press("riff-capture-modal-cancel");
+    expect(showConfirm).not.toHaveBeenCalled();
+    expect(modal().style.display).toBe("none");
+  });
+
+  it("asks before an unsaved take goes, and stays open when the user says no", async () => {
+    await press("riff-open-capture-modal");
+    record("new-take");
+    showConfirm.mockResolvedValueOnce(false);
+    await press("riff-capture-modal-close");
+    expect(showConfirm).toHaveBeenCalledWith("Discard this take?", "Unsaved take");
+    expect(modal().style.display).toBe("flex");
+
+    showConfirm.mockResolvedValueOnce(true);
+    await press("riff-capture-modal-cancel");
+    expect(modal().style.display).toBe("none");
+  });
+
+  it("asks while recording, and leaves the recording running when the user says no", async () => {
+    await press("riff-open-capture-modal");
+    applyRiffCaptureState({ active: true, takeId: "running" });
+    showConfirm.mockResolvedValue(false);
+    await press("riff-capture-modal-cancel");
+    expect(showConfirm).toHaveBeenCalledTimes(1);
+    expect(stopRiffCapture).not.toHaveBeenCalled();
+  });
+
+  it("does not ask about a take that was there before it opened", async () => {
+    record("old-take");
+    await press("riff-open-capture-modal");
+    await press("riff-capture-modal-cancel");
+    expect(showConfirm).not.toHaveBeenCalled();
   });
 });

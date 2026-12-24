@@ -8,7 +8,8 @@
  *   - Removing a composite preset, from a list card or the mixer toolbar
  */
 
-import { uiState, setPresetDirty } from "./state.js";
+import { uiState } from "./state.js";
+import { confirmDiscardPresetEdits } from "./unsavedChanges.js";
 import type { CompositePreset } from "./types.js";
 import {
   saveCompositePreset,
@@ -245,15 +246,11 @@ function buildCompositePresetChip(cp: CompositePreset, slotNames: readonly strin
 // ── Load / save / delete flows ────────────────────────────────────────────────
 
 /**
- * Loading a Multi-Rig replaces every mixer slot, so unsaved edits to whichever
- * preset is focused would be lost — ask first, the same as picking a preset.
+ * Loading a Multi-Rig replaces every mixer slot, so unsaved edits to any of the
+ * rigs would be lost — ask first, the same as picking a preset.
  */
 async function handleLoadCompositePresetFlow(preset: CompositePreset): Promise<void> {
-  if (uiState.presetDirty) {
-    const confirmDiscard = await showConfirm(tr("common.discardUnsavedChanges"), tr("common.unsavedChanges"));
-    if (!confirmDiscard) return;
-    setPresetDirty(false);
-  }
+  if (!(await confirmDiscardPresetEdits())) return;
   loadCompositePreset(preset.id);
 }
 

@@ -120,3 +120,6 @@ set_aax.sh
 
 # Held while a macOS build runs (juce/packaging/macos-build-lock.sh)
 .build_macos.lock/
+
+# Built from docs/ui-spec/*.md by tools/ui-spec.mjs
+/docs/ui-spec/index.html

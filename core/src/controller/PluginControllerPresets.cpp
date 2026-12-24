@@ -887,6 +887,8 @@ void PluginController::ApplyPreset(const Preset& preset)
     // A rebuild of the preset already running (a chain edit, a scene) carries its hosted
     // plugins over from the chain it replaced, rather than having made each one again.
     mPresetMixer.CompleteInstanceHandOvers();
+    // The swap left this preset the only one in the mix.
+    mUnfocusedRigBaselines.clear();
     NotifyHostStateChanged();
 }
 

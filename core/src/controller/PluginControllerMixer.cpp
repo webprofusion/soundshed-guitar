@@ -64,6 +64,7 @@ void PluginController::ClearActivePresetMixerState()
     }
 
     mMixerPresetJsonCache.clear();
+    mUnfocusedRigBaselines.clear();
 }
 
 bool PluginController::AddActivePreset(const Preset& preset, const std::string& presetId, const std::string& name)
@@ -222,6 +223,8 @@ void PluginController::RemoveActivePreset(const std::string& presetId)
         mMixerPresetJsonCache.erase(presetId);
     }
 
+    mUnfocusedRigBaselines.erase(presetId);
+
     UpdateHostLatency();
 }
 
@@ -260,12 +263,14 @@ void PluginController::FocusMixerPreset(const std::string& presetId)
     // Switch the editing/display target only. The DSP mixer instances keep running
     // untouched so audio is unaffected — this just makes graph edits and the
     // broadcast "preset" state target the mixer slot the user is currently viewing.
+    StoreFocusedRigBaseline();
     NormalizePresetScenes(*presetOpt);
     mActiveSceneId = GetDefaultPresetSceneId(*presetOpt);
     mActivePreset = std::move(presetOpt);
     mActivePresetId = presetId;
     mActivePresetJson = PresetStorage::SerializeToJson(*mActivePreset);
     mMixerPresetJsonCache[presetId] = mActivePresetJson;
+    RestoreFocusedRigBaseline();
 
     mPendingPresetStateBroadcast = true;
 }

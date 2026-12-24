@@ -70,11 +70,13 @@ describe("setlist slots", () => {
     expect(uiState.presetLoadingId).toBe("clean");
   });
 
-  it("the preset's own slot is still a load while Multi-Rig plays others beside it", async () => {
+  it("the preset's own slot is still a load, which asks, while Multi-Rig plays others beside it", async () => {
     uiState.mixer!.activePresetIds = ["wah-tone", "clean"];
+    showConfirm.mockResolvedValue(true);
 
     await selectSetlistSlot(0);
 
+    expect(showConfirm).toHaveBeenCalledTimes(1);
     expect(uiState.presetLoadingId).toBe("wah-tone");
   });
 

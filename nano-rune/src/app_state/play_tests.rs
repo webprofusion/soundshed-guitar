@@ -129,6 +129,160 @@ fn leaving_a_composite_asks_only_when_it_was_edited() {
 }
 
 #[test]
+fn taking_out_a_rig_asks_only_when_that_rig_was_edited() {
+    let mut s = with_rig();
+    let on_screen = s.client.active_preset_id.clone();
+    let state = |unsaved: bool| {
+        serde_json::json!({
+            "activePresetIds": [on_screen.clone(), "b", "c"],
+            "mixer": { "presets": { on_screen.clone(): {}, "b": { "unsaved": unsaved }, "c": {} } },
+        })
+    };
+    let rigs = |s: &AppState| s.client.ext.mixer.active_preset_ids.clone();
+    crate::protocol_ext::apply_extended_state(&state(true), &mut s.client);
+    s.client.ext.mixer.active_composite_preset_id = "mix".into();
+    s.client.active_preset_dirty = false;
+
+    // Another rig's edits are no reason to ask about this one.
+    s.request_rig_removal("c");
+    assert!(s.confirm_modal.is_none());
+    assert_eq!(rigs(&s), [on_screen.as_str(), "b"]);
+    assert!(s.client.ext.mixer.active_composite_preset_id.is_empty());
+
+    // Edited, though it is not the one on screen: Cancel keeps it, OK takes it out.
+    s.request_rig_removal("b");
+    s.cancel_confirm();
+    assert_eq!(rigs(&s), [on_screen.as_str(), "b"]);
+    s.request_rig_removal("b");
+    let asked = s.confirm_modal.take().expect("asks");
+    assert!(!asked.danger);
+    s.execute_confirm_action(asked.action);
+    assert_eq!(rigs(&s), [on_screen.as_str()]);
+
+    // The one on screen goes by the preset's own flag.
+    crate::protocol_ext::apply_extended_state(&state(false), &mut s.client);
+    s.client.active_preset_dirty = true;
+    s.request_rig_removal(&on_screen);
+    assert!(s.confirm_modal.is_some());
+}
+
+/// The preset on screen and rig "b", which has unsaved edits.
+fn with_an_edited_rig_off_screen() -> AppState {
+    let mut s = with_rig();
+    let on_screen = s.client.active_preset_id.clone();
+    let state = serde_json::json!({
+        "activePresetIds": [on_screen.clone(), "b"],
+        "mixer": { "presets": { on_screen: {}, "b": { "unsaved": true } } },
+    });
+    crate::protocol_ext::apply_extended_state(&state, &mut s.client);
+    s.client.active_preset_dirty = false;
+    s
+}
+
+#[test]
+fn a_load_asks_about_every_rig_and_offers_save_for_the_one_on_screen_only() {
+    let shown = |s: AppState, key: &str| {
+        let mut rt = Runtime::new(s, crate::ui::shell::view, (1280.0, 820.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+        rt.find(key).is_some()
+    };
+    let asked = |edit: fn(&mut AppState)| {
+        let mut s = with_an_edited_rig_off_screen();
+        s.viewport = [1280.0, 820.0];
+        edit(&mut s);
+        s.request_preset_action(PendingPresetAction::NewPreset(String::new()));
+        s
+    };
+    assert!(asked(|_| {}).pending_preset_action.is_some());
+    assert!(!shown(asked(|_| {}), "unsaved/save"));
+
+    let mine: fn(&mut AppState) = |s| {
+        s.client.ext.mixer.slots.get_mut("b").unwrap().unsaved = false;
+        s.client.active_preset_dirty = true;
+    };
+    assert!(shown(asked(mine), "unsaved/save"));
+
+    let none = asked(|s| s.client.ext.mixer.slots.get_mut("b").unwrap().unsaved = false);
+    assert!(none.pending_preset_action.is_none());
+}
+
+#[test]
+fn edits_let_go_for_a_load_that_fails_are_asked_about_again() {
+    let mut s = with_an_edited_rig_off_screen();
+    s.client.active_preset_dirty = true;
+    s.execute_preset_action(PendingPresetAction::SelectSetlistCursor(0));
+    assert!(
+        !s.client.any_rig_unsaved(),
+        "a second press before the answer does not ask"
+    );
+
+    let error = serde_json::json!({ "message": "no such preset" });
+    crate::protocol_ext::apply_extended_message("error", &error, &mut s.client);
+    assert!(s.client.active_preset_dirty && s.client.other_rig_unsaved());
+}
+
+#[test]
+fn closing_new_riff_asks_about_a_take_recorded_since_it_opened() {
+    let mut s = with_rig();
+    let asks = |s: &mut AppState| {
+        s.request_close_riff();
+        s.confirm_modal
+            .take()
+            .is_some_and(|c| matches!(c.action, ConfirmAction::DiscardRiffTake))
+    };
+    s.open_new_riff();
+    s.client.ext.riffs.capture.active = true;
+    assert!(asks(&mut s) && s.jam_riff_capture_open);
+
+    let capture = &mut s.client.ext.riffs.capture;
+    capture.active = false;
+    capture.has_audio = true;
+    capture.take_id = "take".into();
+    assert!(asks(&mut s) && s.jam_riff_capture_open);
+    s.execute_confirm_action(ConfirmAction::DiscardRiffTake);
+    assert!(!s.jam_riff_capture_open);
+
+    // The take is still there when New Riff opens again, and has been asked about.
+    s.open_new_riff();
+    assert!(!asks(&mut s) && !s.jam_riff_capture_open);
+}
+
+#[test]
+fn new_riffs_buttons_and_the_shortcuts_ask_over_the_window() {
+    for shortcut in ['k', 'o', ','] {
+        let mut s = with_rig();
+        s.viewport = [1280.0, 820.0];
+        s.open_new_riff();
+        s.client.ext.riffs.capture.has_audio = true;
+        s.client.ext.riffs.capture.take_id = "take".into();
+        assert!(press(&mut s, Key::Command(shortcut)));
+        assert!(s.jam_riff_capture_open && s.confirm_modal.is_some(), "Ctrl+{shortcut}");
+    }
+
+    let mut s = with_rig();
+    s.viewport = [1280.0, 820.0];
+    s.open_new_riff();
+    s.client.ext.riffs.capture.active = true;
+    let mut rt = Runtime::new(s, crate::ui::shell::view, (1280.0, 820.0), Env::new(true, 1.0));
+    let mut now = 0.0;
+    let mut click = |rt: &mut Runtime<AppState>, key: &str| {
+        for _ in 0..30 {
+            now += 1.0 / 60.0;
+            rt.frame(now);
+        }
+
+        rt.click(key);
+    };
+    click(&mut rt, "rcap/cancel");
+    click(&mut rt, "confirm/cancel");
+    assert!(rt.state.jam_riff_capture_open && rt.state.confirm_modal.is_none());
+    click(&mut rt, "rcap/close");
+    click(&mut rt, "confirm/ok");
+    assert!(!rt.state.jam_riff_capture_open);
+}
+
+#[test]
 fn the_docked_fx_library_is_no_dialog_and_enter_adds_nothing() {
     let mut s = with_rig();
     s.viewport = [1280.0, 820.0];

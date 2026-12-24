@@ -206,6 +206,7 @@ void Configure(Node* node)
 - Signal chain: docs/signal-chain.md
 - Effects/resources: docs/fx-library.md
 - Presets/storage: docs/data-models.md
+- UI behaviour: docs/ui-spec/README.md (update it when the behaviour changes, then run `node tools/ui-spec.mjs --check`)
 - UI/messaging: docs/user-interface.md
 - Network / remote integrations: docs/network-api.md
 - Theming: docs/theme-system.md

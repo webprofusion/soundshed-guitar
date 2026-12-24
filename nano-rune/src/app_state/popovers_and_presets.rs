@@ -355,10 +355,7 @@ impl AppState {
     /// Loads community item `item_id` for preview, keeping the preset to go back to when none is
     /// being previewed yet. Prompts to save/discard first if the active preset has unsaved edits.
     pub fn start_community_preview(&mut self, item_id: &str, title: &str) {
-        if self.client.ext.prior_preset_before_preview.is_empty()
-            && self.client.active_preset_dirty
-            && self.client.active_preset.is_some()
-        {
+        if self.client.ext.prior_preset_before_preview.is_empty() && self.client.any_rig_unsaved() {
             self.request_preset_action(PendingPresetAction::PreviewCommunityItem(
                 item_id.to_string(),
                 title.to_string(),
@@ -556,10 +553,10 @@ impl AppState {
         h.hovered = false;
     }
 
-    /// Gatekeeper for switching away from the active preset: prompts Save / Discard / Cancel
-    /// if the current preset has unsaved edits.
+    /// Gatekeeper for everything that replaces what is playing: asks first when any rig has
+    /// unsaved edits, on screen or not.
     pub fn request_preset_action(&mut self, action: PendingPresetAction) {
-        if self.client.active_preset_dirty && self.client.active_preset.is_some() {
+        if self.client.any_rig_unsaved() {
             self.pending_preset_action = Some(action);
         } else {
             self.execute_preset_action(action);
@@ -568,7 +565,7 @@ impl AppState {
 
     pub fn execute_preset_action(&mut self, action: PendingPresetAction) {
         self.pending_preset_action = None;
-        self.client.active_preset_dirty = false;
+        self.client.let_edits_go();
 
         match action {
             PendingPresetAction::LoadPreset(id) => {
@@ -650,6 +647,7 @@ impl AppState {
             PendingPresetAction::SelectSetlistCursor(idx) => {
                 self.proto.set_setlist_cursor(idx);
             }
+            PendingPresetAction::StartArchiveSession(path) => self.start_preset_archive_session(&path),
         }
     }
 

@@ -1,5 +1,6 @@
 import { armRiffCapture, deleteRiff, getRiffLibrary, importRiffWav, markRiffUsed, previewCapturedRiffRange, previewRiffTake, saveRiffTake, sendAddRiffAsLooperLayer, setMetronome, setRiffFavorite, setRiffLibraryPath, setRiffPreviewRegion, stopPreviewPlayback, stopRiffCapture, trimCapturedRiff } from "./bridge.js";
 import { showConfirm } from "./dialogs.js";
+import { cancelNewRiff, noteTakeAtOpening } from "./riffUnsavedTake.js";
 import { Features, isFeatureEnabled } from "./featureFlags.js";
 import { requestLooperRender } from "./looper/refresh.js";
 import { appendLog } from "./logging.js";
@@ -63,6 +64,7 @@ function openRiffCaptureModal(): void {
   if (metroVolumeLabel) metroVolumeLabel.textContent = `${Math.round(volumeDb)} dB`;
   if (clickEnabledInput) clickEnabledInput.checked = uiState.riffCapture?.metronomeClickEnabled ?? false;
   activateRiffCaptureTab("main");
+  noteTakeAtOpening();
   modal.style.display = "flex";
 }
 
@@ -891,16 +893,12 @@ function bindRiffLibraryActions(): void {
 
   if (captureModalCloseBtn && captureModalCloseBtn.dataset.bound !== "true") {
     captureModalCloseBtn.dataset.bound = "true";
-    captureModalCloseBtn.addEventListener("click", () => {
-      closeRiffCaptureModal();
-    });
+    captureModalCloseBtn.addEventListener("click", () => void cancelNewRiff(closeRiffCaptureModal));
   }
 
   if (captureModalCancelBtn && captureModalCancelBtn.dataset.bound !== "true") {
     captureModalCancelBtn.dataset.bound = "true";
-    captureModalCancelBtn.addEventListener("click", () => {
-      closeRiffCaptureModal();
-    });
+    captureModalCancelBtn.addEventListener("click", () => void cancelNewRiff(closeRiffCaptureModal));
   }
 
   if (captureModal && captureModal.dataset.bound !== "true") {

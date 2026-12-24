@@ -1,0 +1,79 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fbfbfa, #17181a);
+  --bar: light-dark(#f1f1ee, #1f2124);
+  --line: light-dark(#dcdcd6, #34373b);
+  --text: light-dark(#1d1f21, #e4e5e6);
+  --quiet: light-dark(#5e6368, #9aa0a6);
+  --accent: light-dark(#a8480b, #f0a15e);
+  --hover: light-dark(#eeede8, #24272a);
+  --mark: light-dark(#ffe28a, #6b5210);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
+[hidden] { display: none !important; }
+header {
+  position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  padding: 10px 20px; background: var(--bar); border-bottom: 1px solid var(--line);
+}
+h1 { margin: 0; font-size: 16px; font-weight: 650; }
+#search {
+  flex: 1 1 220px; max-width: 420px; padding: 6px 10px; font: inherit; color: inherit;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+}
+#count { color: var(--quiet); font-size: 13px; min-width: 5em; }
+button { font: inherit; font-size: 13px; color: inherit; background: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover { background: var(--hover); }
+.levels { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+#crumbs { padding: 8px 20px 0; font-size: 14px; color: var(--quiet); }
+#crumbs a + a::before { content: "\203A"; margin: 0 8px; color: var(--quiet); }
+main { max-width: 1100px; padding: 12px 20px 60vh; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+#tree, #tree ul[role="group"] { list-style: none; margin: 0; padding: 0; }
+.node { outline: none; }
+.row { display: flex; align-items: baseline; gap: 8px; padding: 3px 6px; border-radius: 5px; cursor: pointer; }
+.row:hover { background: var(--hover); }
+.node:focus-visible > .row { outline: 2px solid var(--accent); outline-offset: -1px; }
+.twist { flex: none; width: 12px; text-align: center; color: var(--quiet); font-size: 11px; }
+.node[aria-expanded] > .row > .twist::before { content: "\25B6"; }
+.node[aria-expanded="true"] > .row > .twist::before { content: "\25BC"; }
+.node:not([aria-expanded]) > .row > .twist::before { content: "\2022"; }
+.title { flex: none; max-width: 60%; font-weight: 600; }
+.l1 > .row > .title { font-size: 17px; }
+.l3 > .row > .title, .l4 > .row > .title { font-weight: 550; }
+.summary { min-width: 0; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node[aria-expanded="true"] > .row > .summary, .current > .row > .summary { white-space: normal; }
+.focus { flex: none; margin-left: auto; padding: 0 8px; opacity: 0; }
+.row:hover > .focus, .node:focus-visible > .row > .focus, .focus:focus-visible { opacity: 1; }
+.body { display: none; margin-left: 11px; padding-left: 14px; border-left: 1px solid var(--line); }
+.node[aria-expanded="true"] > .body { display: block; }
+
+dl { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 14px; margin: 4px 0 10px; padding: 0 6px; }
+dt { color: var(--quiet); font-size: 13px; padding-top: 1px; }
+dd { margin: 0; }
+dd p { margin: 0; }
+dd p::first-letter { text-transform: uppercase; }
+dd ul { margin: 0; padding-left: 18px; }
+.table { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 14px; }
+th, td { padding: 4px 12px 4px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+th { color: var(--quiet); font-weight: 550; }
+mark { background: var(--mark); color: inherit; border-radius: 2px; }
+
+/* Focus: only the chosen entry and what is inside it. Search: only what matches. */
+.focused .node:not(.within, .path) { display: none; }
+.focused .path > .row, .focused .path > .body > dl { display: none; }
+.focused .path > .body { display: block; margin: 0; padding: 0; border: 0; }
+.searching .node:not(.hit, .above, .under) { display: none; }
+
+@media (max-width: 720px) {
+  .row { flex-wrap: wrap; }
+  .title { max-width: calc(100% - 20px); }
+  .node:not([aria-expanded="true"]) > .row > .summary { flex-basis: 100%; padding-left: 20px; }
+  dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  dt { margin-top: 6px; }
+  .levels { margin-left: 0; }
+}
+@media print { header, .focus { display: none !important; } .body { display: block !important; } }

@@ -516,6 +516,55 @@ void PluginController::UpdateActivePresetDirty()
     }
 }
 
+void PluginController::StoreFocusedRigBaseline()
+{
+    // The check is throttled, and this is the last one the outgoing rig gets.
+    mNextDirtyCheckSeconds = 0.0;
+    UpdateActivePresetDirty();
+
+    // The working copy can outlive its slot (MirrorActivePresetJson); a rig that has left the mix
+    // has nothing to come back to.
+    if (!mActivePreset || !mMixerPresetJsonCache.contains(mActivePresetId))
+    {
+        return;
+    }
+
+    mUnfocusedRigBaselines[mActivePresetId] = {std::move(mActivePresetBaselinePreset), std::move(mActivePresetBaseline),
+                                               mActivePresetBaselineStale, mActivePresetDirty};
+    mActivePresetBaselinePreset.reset();
+    mActivePresetBaseline.clear();
+    mActivePresetBaselineStale = false;
+}
+
+void PluginController::RestoreFocusedRigBaseline()
+{
+    mNextDirtyCheckSeconds = 0.0;
+    auto stored = mUnfocusedRigBaselines.extract(mActivePresetId);
+
+    if (stored.empty())
+    {
+        // First time this rig is focused: the next check takes its baseline.
+        return;
+    }
+
+    mActivePresetBaselinePreset = std::move(stored.mapped().preset);
+    mActivePresetBaseline = std::move(stored.mapped().comparisonForm);
+    mActivePresetBaselineStale = stored.mapped().stale;
+    mActivePresetBaselineId = mActivePresetId;
+    RecordPresetRecent(mActivePresetId);
+}
+
+bool PluginController::IsRigDirty(const std::string& presetId) const
+{
+    if (presetId == mActivePresetId)
+    {
+        return mActivePresetDirty;
+    }
+
+    const auto it = mUnfocusedRigBaselines.find(presetId);
+    return it != mUnfocusedRigBaselines.end() && it->second.dirty;
+}
+
 void PluginController::FoldAutomationNodeChanges()
 {
     // The latest for each node parameter and each bypassed type, however long since the last call

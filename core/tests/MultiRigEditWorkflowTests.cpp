@@ -14,6 +14,8 @@
  *    same processors), its mix settings, the Multi-Rig trim and its slot JSON, and the rebuilt
  *    rig keeps its own mix level and pan;
  *  - switching rig tabs brings back each rig with its edits;
+ *  - each rig's unsaved-changes flag is its own: it survives another rig being focused, is sent
+ *    for every rig in the mix, and goes when the rig is saved or the edit is put back;
  *  - with one rig left, a structural edit still goes through the ordinary swap.
  */
 
@@ -88,6 +90,20 @@ nlohmann::json PresetJson(const Preset& preset)
 {
     return nlohmann::json::parse(PresetStorage::SerializeToJson(preset));
 }
+
+/// Keeps what the controller sends the UI, for UnsavedFlags().
+class RecordingHost : public test::PumpedTestHost
+{
+  public:
+    using PumpedTestHost::PumpedTestHost;
+
+    void SendMessageToUI(const std::string& message) override
+    {
+        sent.push_back(message);
+    }
+
+    std::vector<std::string> sent;
+};
 
 class Harness
 {
@@ -169,7 +185,7 @@ class Harness
         return active ? active->id : std::string{"<none>"};
     }
 
-    test::PumpedTestHost host;
+    RecordingHost host;
     PluginController controller;
 };
 
@@ -205,6 +221,91 @@ std::string RigBEditsIn(const std::string& slotJson)
 
     NormalizePresetScenes(*preset);
     return RigBEdits(preset->scenes.empty() ? preset->graph : preset->scenes.front().graph);
+}
+
+/// Each rig's unsaved-changes flag as the UI is sent it, "a=… b=…", with the focused rig's own.
+std::string UnsavedFlags(Harness& h)
+{
+    h.host.sent.clear();
+    h.Send({{"type", "requestState"}});
+    h.controller.OnIdle();
+    h.host.Pump();
+
+    for (auto it = h.host.sent.rbegin(); it != h.host.sent.rend(); ++it)
+    {
+        const auto message = nlohmann::json::parse(*it, nullptr, false);
+
+        if (message.is_object() && message.value("type", "") == "state")
+        {
+            const auto& presets = message["mixer"]["presets"];
+            const auto flag = [&](const char* rig) {
+                return !presets.contains(rig) ? "gone" : presets[rig].value("unsaved", false) ? "yes" : "no";
+            };
+            return std::string{"a="} + flag(kRigA) + " b=" + flag(kRigB) +
+                   " focused=" + (message.value("activePresetDirty", false) ? "yes" : "no");
+        }
+    }
+
+    return "no state";
+}
+
+/// Unsaved changes are kept per rig while the focus moves between them.
+bool RunUnsavedFlags(const fs::path& sandbox)
+{
+    Harness h(sandbox);
+    h.Send({{"type", "uiReady"}});
+    bool passed = true;
+    const auto expect = [&](const std::string& what, const std::string& wanted) {
+        const std::string got = UnsavedFlags(h);
+        passed = Check(got == wanted, "unsaved, " + what + ": " + got) && passed;
+    };
+    const auto focus = [&](const char* rig) { h.Send({{"type", "focusMixerPreset"}, {"presetId", rig}}); };
+    const auto setRate = [&](const char* rig, const char* node, double value) {
+        h.Send({{"type", "updateSignalPathNodeParam"},
+                {"presetId", rig},
+                {"nodeId", node},
+                {"paramKey", "rate"},
+                {"value", value}});
+    };
+
+    const Preset rigA = BuildRig(kRigA, {Node("trem-a", EffectGuids::kTremolo, {{"rate", 2.0}})});
+    const Preset rigB = BuildRig(kRigB, {Node("trem-b", EffectGuids::kTremolo, {{"rate", 4.0}})});
+    h.Send({{"type", "loadPreset"}, {"presetId", kRigA}, {"preset", PresetJson(rigA)}});
+    h.Send({{"type", "addActivePreset"}, {"presetId", kRigB}, {"name", kRigB}, {"preset", PresetJson(rigB)}});
+    expect("nothing edited", "a=no b=no focused=no");
+
+    setRate(kRigA, "trem-a", 3.0);
+    expect("rig A edited", "a=yes b=no focused=yes");
+    focus(kRigB);
+    expect("rig B focused", "a=yes b=no focused=no");
+    focus(kRigA);
+    expect("back on rig A", "a=yes b=no focused=yes");
+    setRate(kRigA, "trem-a", 2.0);
+    expect("rig A put back", "a=no b=no focused=no");
+
+    focus(kRigB);
+    setRate(kRigB, "trem-b", 5.0);
+    focus(kRigA);
+    expect("rig B edited, then left", "a=no b=yes focused=no");
+    focus(kRigB);
+    h.Send({{"type", "savePreset"}, {"presetId", kRigB}, {"name", kRigB}, {"saveMode", "overwrite"}});
+    focus(h.FocusedId() == kRigB ? kRigA : kRigB);
+    expect("rig B saved", "a=no b=no focused=no");
+
+    focus(kRigA);
+    setRate(kRigA, "trem-a", 3.0);
+    focus(kRigB);
+    h.Send({{"type", "removeActivePreset"}, {"presetId", kRigA}});
+    expect("rig A removed", "a=gone b=no focused=no");
+    h.Send({{"type", "addActivePreset"}, {"presetId", kRigA}, {"name", kRigA}, {"preset", PresetJson(rigA)}});
+    expect("rig A added again", "a=no b=no focused=no");
+
+    setRate(kRigB, "trem-b", 6.0);
+    focus(kRigA);
+    h.Send({{"type", "loadPreset"}, {"presetId", kRigB}, {"preset", PresetJson(rigB)}});
+    h.Send({{"type", "newPreset"}, {"configuration", "empty"}});
+    expect("a new preset in place of both", "a=gone b=gone focused=no");
+    return passed;
 }
 
 void MapNodeSlot(PluginController& controller, const std::string& slotId, const std::string& address, int cc)
@@ -369,6 +470,7 @@ int main()
     bool passed = false;
     {
         passed = Run(sandbox);
+        passed = RunUnsavedFlags(sandbox / "unsaved") && passed;
     }
 
     fs::remove_all(sandbox, ec);

@@ -1,7 +1,7 @@
 use super::*;
 
 /// Asked when leaving an edited preset: OK drops the changes (`confirmDiscardIfDirty`), and Rune
-/// offers to save them too.
+/// offers to save them too, when they are all in the rig on screen.
 pub fn build_unsaved_changes_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let Some(pending) = s.pending_preset_action.clone() else {
         return el();
@@ -13,6 +13,35 @@ pub fn build_unsaved_changes_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let p_discard = pending.clone();
     let p_save = pending;
+    // Save keeps the rig on screen only, so it is not offered when another one would lose edits.
+    let save = (!s.client.other_rig_unsaved()).then(|| {
+        skinned_button(
+            "unsaved/save",
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            Some("ui-save"),
+            Some(if is_factory {
+                tr("app.saveAs")
+            } else {
+                tr("common.save")
+            }),
+            None,
+            28.0,
+            11.0,
+            false,
+            move |s| {
+                s.pending_preset_action = None;
+                s.after_save_action = Some(p_save.clone());
+
+                if is_factory || s.client.active_preset_created {
+                    open_save_modal(s, is_factory);
+                } else {
+                    s.proto.save_preset(&s.client);
+                }
+            },
+        )
+    });
 
     let card = col()
         .key("unsaved-modal/card")
@@ -81,32 +110,7 @@ pub fn build_unsaved_changes_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         s.pending_preset_action = None;
                     },
                 ))
-                .child(skinned_button(
-                    "unsaved/save",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    Some("ui-save"),
-                    Some(if is_factory {
-                        tr("app.saveAs")
-                    } else {
-                        tr("common.save")
-                    }),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    move |s| {
-                        s.pending_preset_action = None;
-                        s.after_save_action = Some(p_save.clone());
-
-                        if is_factory || s.client.active_preset_created {
-                            open_save_modal(s, is_factory);
-                        } else {
-                            s.proto.save_preset(&s.client);
-                        }
-                    },
-                ))
+                .children(save)
                 .child(skinned_button(
                     "unsaved/discard",
                     theme,

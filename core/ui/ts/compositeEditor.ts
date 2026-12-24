@@ -26,6 +26,7 @@ import { appendLog } from "./logging.js";
 import { showConfirm } from "./dialogs.js";
 import { layoutDesigner } from "./layoutDesigner.js";
 import { getActivePresetForRender, setPresetDirty, uiState } from "./state.js";
+import { confirmDiscardPresetEdits } from "./unsavedChanges.js";
 import type { GraphNode, Preset, SignalGraph } from "./types.js";
 import { escapeHtml } from "./utils.js";
 import { tr, trHtml } from "./i18n.js";
@@ -73,13 +74,6 @@ let activeCompositeTab: CompositeEditorTab = "chain";
 // Initialization
 // ─────────────────────────────────────────────────────────────
 
-async function confirmDiscardIfDirty(): Promise<boolean> {
-  if (!uiState.presetDirty) return true;
-  const discard = await showConfirm(tr("common.discardUnsavedChanges"), tr("common.unsavedChanges"));
-  if (discard) setPresetDirty(false);
-  return discard;
-}
-
 export function initCompositeEditor(): void {
   if (initialized) return;
   initialized = true;
@@ -89,7 +83,7 @@ export function initCompositeEditor(): void {
     renderCompositeList();
   });
 
-  compositeNewBtn?.addEventListener("click", () => void confirmDiscardIfDirty().then((ok) => {
+  compositeNewBtn?.addEventListener("click", () => void confirmDiscardPresetEdits().then((ok) => {
     if (!ok) return;
     activeCompositeTab = "chain";
     postMessage({ type: "newComposite" });
@@ -102,7 +96,7 @@ export function initCompositeEditor(): void {
   tabPropsBtn?.addEventListener("click", () => setCompositeEditorTab("properties"));
   bannerSaveBtn?.addEventListener("click", () => saveActiveComposite(false));
   bannerSaveAsBtn?.addEventListener("click", () => saveActiveComposite(true));
-  bannerCancelBtn?.addEventListener("click", () => void confirmDiscardIfDirty().then((ok) => {
+  bannerCancelBtn?.addEventListener("click", () => void confirmDiscardPresetEdits().then((ok) => {
     if (!ok) return;
     activeCompositeTab = "chain";
     setPresetDirty(false);
@@ -163,7 +157,7 @@ export function focusCompositeEditorPanel(): void {
 
 export function openCompositeForEdit(id: string): void {
   initCompositeEditor();
-  void confirmDiscardIfDirty().then((ok) => {
+  void confirmDiscardPresetEdits().then((ok) => {
     if (!ok) return;
     activeCompositeTab = "chain";
     postMessage({ type: "openCompositeForEdit", compositeId: id });
@@ -380,7 +374,7 @@ export function renderCompositeList(): void {
     btn.addEventListener("click", () => {
       const id = (btn as HTMLElement).dataset.compositeId;
       if (!id) return;
-      void confirmDiscardIfDirty().then((ok) => {
+      void confirmDiscardPresetEdits().then((ok) => {
         if (!ok) return;
         activeCompositeTab = "chain";
         postMessage({ type: "cloneComposite", compositeId: id });

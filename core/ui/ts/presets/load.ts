@@ -5,13 +5,13 @@
 
 import { postMessage } from "../bridge.js";
 import { REMOTE_BASE_URL, getDefaultPresets } from "../dataLibraries.js";
-import { showConfirm } from "../dialogs.js";
 import { appendLog } from "../logging.js";
 import { clearNotification, showNotification } from "../notifications.js";
 import { setFavoriteToggleState } from "../presets/favorites.js";
 import { requestPresetFromBackend } from "../presets/fetch.js";
 import { stripLegacyGlobals } from "../presets/sanitize.js";
 import { normalizePresetScenes } from "../presetScenes.js";
+import { confirmDiscardPresetEdits } from "../unsavedChanges.js";
 import { clonePreset, getActivePresetForRender, setActivePresetDraft, setActivePresetIsNew, setActivePresetSnapshot, setPresetDirty, uiState } from "../state.js";
 import { cachePreset, isStoredPreset, resetLibrary, setActivePresetId, setActivePresetSceneId, setPresetLoadingId } from "../presetLibraryStore.js";
 import type { Attachment, GlobalSignalChainConfig, Preset } from "../types.js";
@@ -159,6 +159,7 @@ function loadStoredPreset(presetId: string): void {
     setActivePresetIsNew(false);
     setActivePresetSnapshot(draft);
     setActivePresetDraft(draft);
+    setPresetDirty(false);
     setFavoriteToggleState(presetId);
     updatePresetDropdownSelection();
   }
@@ -179,13 +180,7 @@ function loadStoredPreset(presetId: string): void {
 export async function applyPresetFromLibrary(presetId: string): Promise<void> {
   // Loading the preset being edited reloads its saved copy, so it discards the edits just as
   // surely as switching away does.
-  if (uiState.presetDirty && uiState.activePresetId) {
-    const confirmDiscard = await showConfirm(tr("common.discardUnsavedChanges"), tr("common.unsavedChanges"));
-    if (!confirmDiscard) {
-      return;
-    }
-    setPresetDirty(false);
-  }
+  if (!(await confirmDiscardPresetEdits())) return;
   if (isStoredPreset(presetId)) {
     loadStoredPreset(presetId);
     return;

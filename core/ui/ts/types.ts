@@ -375,6 +375,8 @@ export interface MixerPresetState {
   mute: boolean;
   solo: boolean;
   inputSource?: PresetInputSource;
+  /** The engine's unsaved-changes flag for this rig, kept while another rig has the focus. */
+  unsaved?: boolean;
 }
 
 export interface CompositePresetSlot {

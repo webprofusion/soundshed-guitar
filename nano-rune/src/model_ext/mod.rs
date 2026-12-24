@@ -151,6 +151,8 @@ pub struct MixerSlotState {
     pub muted: bool,
     pub solo: bool,
     pub input_source: String, // "all" | "left" | "right"
+    /// The rig has edits that are not saved, on screen or not.
+    pub unsaved: bool,
 }
 
 impl Default for MixerSlotState {
@@ -162,6 +164,7 @@ impl Default for MixerSlotState {
             muted: false,
             solo: false,
             input_source: "all".to_string(),
+            unsaved: false,
         }
     }
 }

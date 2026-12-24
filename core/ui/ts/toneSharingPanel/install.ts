@@ -12,8 +12,7 @@ import { postMessage } from "../bridge.js";
 import { showAlert, showConfirm } from "../dialogs.js";
 import type { IncomingPayload } from "../messages/types.js";
 import { showNotification } from "../notifications.js";
-import { setActivePresetId } from "../presetLibraryStore.js";
-import { setPresetDirty, uiState } from "../state.js";
+import { showImportedPreset } from "../presets/showImportedPreset.js";
 import type { RemoteResourceRef } from "../remoteResources.js";
 import { getLibraryResource } from "../resourceLibrary.js";
 import { arrayBufferToBase64 } from "../utils.js";
@@ -211,18 +210,8 @@ export async function installDownloadedArchives(request: {
   const presetIds = stringList(reply.presetIds);
   const latestId = presetIds[presetIds.length - 1];
   if (latestId) {
-    let shouldLoad = true;
-    if (uiState.presetDirty && uiState.activePresetId) {
-      shouldLoad = await showConfirm(tr("common.discardUnsavedChanges"), tr("common.unsavedChanges"));
-      if (shouldLoad) {
-        setPresetDirty(false);
-      }
-    }
-    if (shouldLoad) {
-      // The engine leaves the running preset alone; the last one installed is the one shown.
-      setActivePresetId(latestId);
-      postMessage({ type: "loadPreset", presetId: latestId });
-    }
+    // The engine leaves the running preset alone; the last one installed is the one shown.
+    await showImportedPreset(latestId);
   }
 
   const name = request.downloads.length === 1 ? request.downloads[0].title : request.entry.title;

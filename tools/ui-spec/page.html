@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soundshed Guitar UI specification</title>
+<style><!--STYLE--></style>
+</head>
+<body>
+<header>
+  <h1>UI specification</h1>
+  <input id="search" type="search" placeholder="Search (press /)" aria-label="Search the specification" autocomplete="off">
+  <span id="count" role="status"></span>
+  <span class="levels" role="group" aria-label="Expand to">
+    <button type="button" data-level="0">Areas</button>
+    <button type="button" data-level="1">Subsections</button>
+    <button type="button" data-level="2">Features</button>
+    <button type="button" data-level="9">Everything</button>
+  </span>
+</header>
+<nav id="crumbs" aria-label="Focused entry" hidden></nav>
+<main>
+<ul id="tree" role="tree" aria-label="UI specification">
+<!--TREE-->
+</ul>
+<p id="none" hidden>Nothing matches.</p>
+</main>
+<script><!--SCRIPT--></script>
+</body>
+</html>

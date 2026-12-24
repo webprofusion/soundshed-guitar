@@ -1,7 +1,7 @@
 {
   "activeCompositePresetId": [
+    "mixerRigRemoval.ts",
     "multiPresetMixer.ts",
-    "signalPath/mixer.ts",
     "views.ts"
   ],
   "activePresetDraft": [
@@ -41,15 +41,6 @@
     "messages/sharedSync.ts",
     "messages/stateHandlers.ts"
   ],
-  "compositeEditDefinition": [
-    "state.ts"
-  ],
-  "compositeEditMode": [
-    "state.ts"
-  ],
-  "compositeEditPreset": [
-    "state.ts"
-  ],
   "compositeLibrary": [
     "compositeEffects.ts"
   ],
@@ -81,9 +72,7 @@
     "presetLibraryStore.ts"
   ],
   "focusedMixerPresetId": [
-    "signalPath/mixer.ts",
-    "state.ts",
-    "views.ts"
+    "state.ts"
   ],
   "globalSignalChain": [
     "controls.ts",
@@ -171,9 +160,6 @@
   "signalTest": [
     "messages/signalPathHandlers.ts",
     "messages/stateHandlers.ts"
-  ],
-  "tone3000Session": [
-    "tone3000.ts"
   ],
   "uiSettings": [
     "messages/sharedSync.ts",

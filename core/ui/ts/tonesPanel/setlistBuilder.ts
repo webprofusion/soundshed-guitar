@@ -205,7 +205,7 @@ function handleClick(event: MouseEvent): void {
       });
       return;
     case "setlist-slot":
-      selectSetlistPad(slotIndexOf(target));
+      void selectSetlistPad(slotIndexOf(target));
       return;
     case "clear-setlist-slot":
       // The × is a deliberate press on one pad; it asks nothing, as removing a slot from the

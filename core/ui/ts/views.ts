@@ -1,8 +1,9 @@
 import { renderDemoAudioControls, bindDemoAudioControls } from "./demoAudio.js";
 import { uiState, setFocusedMixerPresetId } from "./state.js";
-import { addMixerSlot, normalizePresetInputSource, removeMixerSlot, setMixerMixGainDb, updateMixerSlot } from "./mixerStore.js";
+import { addMixerSlot, normalizePresetInputSource, setMixerMixGainDb, updateMixerSlot } from "./mixerStore.js";
+import { removeRigFromMix } from "./mixerRigRemoval.js";
 import { cachePreset } from "./presetLibraryStore.js";
-import { addActivePreset, removeActivePreset, setPresetMix, setPresetPan, setPresetMute, setPresetSolo, setPresetInputSource, setMixGainDb, focusMixerPreset } from "./bridge.js";
+import { addActivePreset, setPresetMix, setPresetPan, setPresetMute, setPresetSolo, setPresetInputSource, setMixGainDb, focusMixerPreset } from "./bridge.js";
 import { escapeHtml, idAccentColor } from "./utils.js";
 import { updateSignalPathClipIndicators, renderSignalPathBar } from "./signalPath.js";
 import { renderIcon, getCheckmarkSvg, getXMarkSvg, getPlaySvg } from "./iconAssets.js";
@@ -230,13 +231,11 @@ function bindMixerControls(container: HTMLElement): void {
 
     if (removeBtn) {
       removeBtn.addEventListener("click", () => {
-        removeActivePreset(pid);
-        removeMixerSlot(pid);
-        if (uiState.focusedMixerPresetId === pid) {
-          uiState.focusedMixerPresetId = uiState.mixer?.activePresetIds[0] ?? null;
-        }
-        renderMixerPanel();
-        renderSignalPathBar();
+        void removeRigFromMix(pid).then((removed) => {
+          if (!removed) return;
+          renderMixerPanel();
+          renderSignalPathBar();
+        });
       });
     }
 
@@ -483,18 +482,19 @@ export function renderPresetList(
         const pid = addBtn.dataset.presetId ?? "";
         if (!pid) return;
         const alreadyIn = uiState.mixer?.activePresetIds.includes(pid) ?? false;
-        // Changing mixer membership means it no longer matches whatever
-        // Multi-Rig preset it was loaded from/saved as, if any.
-        uiState.activeCompositePresetId = null;
         if (alreadyIn) {
-          removeActivePreset(pid);
-          removeMixerSlot(pid);
-          addBtn.textContent = tr("common.mixer");
-          addBtn.classList.remove("in-mixer");
-          addBtn.title = tr("app.addToMixer");
-          renderSignalPathBar();
-          renderMixerPanel();
+          void removeRigFromMix(pid).then((removed) => {
+            if (!removed) return;
+            addBtn.textContent = tr("common.mixer");
+            addBtn.classList.remove("in-mixer");
+            addBtn.title = tr("app.addToMixer");
+            renderSignalPathBar();
+            renderMixerPanel();
+          });
         } else {
+          // Changing mixer membership means it no longer matches whatever
+          // Multi-Rig preset it was loaded from/saved as, if any.
+          uiState.activeCompositePresetId = null;
           // Cache the preset's full data immediately so the signal chain tab is
           // populated before the C++ round-trip completes.
           const cachedPreset = uiState.presetCache.get(pid);

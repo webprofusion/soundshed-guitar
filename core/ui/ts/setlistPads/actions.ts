@@ -26,6 +26,7 @@ import type { Setlist } from "../types.js";
 import { defaultSetlistName, firstEmptySlot, nextSetlistBank, pickActiveSetlist, planPadMove, slotPresetId } from "./model.js";
 import { AppSetting } from "../generated/appConfig.js";
 import { tr } from "../i18n.js";
+import { confirmDiscardPresetEdits } from "../unsavedChanges.js";
 
 const views = new Set<() => void>();
 
@@ -141,8 +142,8 @@ export async function deleteActiveSetlistBankWithConfirm(): Promise<boolean> {
   return true;
 }
 
-/** Plays a pad's preset, as a footswitch would. */
-export function selectSetlistPad(index: number): void {
+/** Plays a pad's preset, as a footswitch would, but asks before it drops unsaved changes. */
+export async function selectSetlistPad(index: number): Promise<void> {
   const setlist = getActiveSetlist();
   const presetId = slotPresetId(setlist, index);
   if (!setlist) {
@@ -153,11 +154,16 @@ export function selectSetlistPad(index: number): void {
     showNotification(tr("setlist.emptyPath"), tr("setlist.assignAPresetToThis"));
     return;
   }
+  // A pad for the preset already playing loads nothing, so it drops nothing either.
+  const reloads = !isOnlyPlayingPreset(presetId);
+  if (reloads && !(await confirmDiscardPresetEdits())) {
+    return;
+  }
   uiState.setlistCursorIndex = index;
   // The backend switches the preset off this one message and reports it with "presetLoaded",
   // which re-renders the pads. Loading it from here as well rebuilt the whole DSP graph a
-  // second time and doubled the switch time. A pad for the preset already playing loads nothing.
-  if (!isOnlyPlayingPreset(presetId)) {
+  // second time and doubled the switch time.
+  if (reloads) {
     setPresetLoadingId(presetId);
   }
   postMessage({ type: "setSetlistCursor", cursorIndex: index });

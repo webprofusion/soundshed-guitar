@@ -8,7 +8,7 @@ use super::model::{ModelsFilter, Source, describe_rows, grouped};
 use super::row::{LibRow, RowStatus, is_favourite, norm_path};
 use super::{Surface, edit, folders, identify, list, list_mut, restart, tag_manager};
 use crate::app_config;
-use crate::app_state::{AppState, ConfirmAction, TonesTab};
+use crate::app_state::{AppState, ConfirmAction, PendingPresetAction, TonesTab};
 use crate::i18n::{tr, tr_args};
 use crate::model::Page;
 use crate::model_ext::{BlendDefinition, ResourceUse, Tone3000Tone};
@@ -75,7 +75,7 @@ impl LibraryAction {
                     .set_toast(tr_args("library.removedFromAllEditableResources", &[("tag", &tag)]));
             }
             Self::LoadPreset { id, edit } => {
-                s.client.active_preset_dirty = false;
+                s.client.let_edits_go();
                 load_preset(s, &id, edit);
             }
         }
@@ -449,7 +449,7 @@ pub fn create_blend(s: &mut AppState, title: &str, pack_key: &str, models: Vec<S
 /// Goes to what uses an entry: loads the preset, or opens the blend, combo effect or chain.
 pub fn open_use(s: &mut AppState, used: &ResourceUse, edit: bool) {
     match used.kind.as_str() {
-        "preset" if s.client.active_preset_dirty && s.client.active_preset_id != used.id => confirm(
+        "preset" if s.client.any_rig_unsaved() => confirm(
             s,
             tr("common.unsavedChanges"),
             tr("common.discardUnsavedChanges").to_string(),
@@ -460,7 +460,7 @@ pub fn open_use(s: &mut AppState, used: &ResourceUse, edit: bool) {
             },
         ),
         "preset" => load_preset(s, &used.id, edit),
-        "composite" => s.proto.open_composite_for_edit(&used.id),
+        "composite" => s.request_preset_action(PendingPresetAction::EditComposite(used.id.clone(), false)),
         "blend" => {
             if let Some(b) = s.client.ext.blends.iter().find(|b| b.id == used.id).cloned() {
                 crate::ui::designers::open_blend_editor(s, b);

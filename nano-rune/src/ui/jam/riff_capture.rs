@@ -38,7 +38,7 @@ pub(super) fn window_header(s: &AppState, theme: &Theme, key: &str, title: &str,
                 26.0,
                 13.0,
                 false,
-                close_riff_window,
+                AppState::request_close_riff,
             )
             .help(tr("common.close")),
         )
@@ -381,7 +381,7 @@ pub(super) fn footer(s: &AppState, theme: &Theme, save: &str, disabled: bool, on
             30.0,
             11.5,
             false,
-            close_riff_window,
+            AppState::request_close_riff,
         ))
         .child(skinned_button(
             "rcap/save",

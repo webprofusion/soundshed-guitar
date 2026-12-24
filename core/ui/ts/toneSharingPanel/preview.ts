@@ -7,8 +7,8 @@ import { postMessage } from "../bridge.js";
 import type { IncomingPayload } from "../messages/types.js";
 import { showNotification } from "../notifications.js";
 import type { ArchivePreview } from "../presets/archiveTypes.js";
-import { showConfirm } from "../dialogs.js";
-import { setPresetDirty, uiState } from "../state.js";
+import { uiState } from "../state.js";
+import { confirmDiscardPresetEdits } from "../unsavedChanges.js";
 import { syncFeedPreviewButton } from "./actionButtons.js";
 import { toneSharingFetch } from "./api.js";
 import { element } from "./dom.js";
@@ -90,13 +90,7 @@ export async function clearPreviewPreset(): Promise<void> {
 export async function previewPreset(itemId: string, itemTitle: string): Promise<boolean> {
   // The first preview replaces the preset being played, and stopping it reloads that preset's
   // saved copy, so unsaved edits would go either way: ask first, as loading from the library does.
-  if (!previewState.itemId && uiState.presetDirty && uiState.activePresetId) {
-    const discard = await showConfirm(tr("common.discardUnsavedChanges"), tr("common.unsavedChanges"));
-    if (!discard) {
-      return false;
-    }
-    setPresetDirty(false);
-  }
+  if (!previewState.itemId && !(await confirmDiscardPresetEdits())) return false;
   const requestId = ++previewRequestId;
   // Save original preset ID so we can restore it later (only on first preview)
   if (!previewState.itemId) {

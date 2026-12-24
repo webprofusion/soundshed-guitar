@@ -57,6 +57,7 @@ impl ProtocolClient {
 
         if let Some(dirty) = m.get("activePresetDirty").and_then(|v| v.as_bool()) {
             state.active_preset_dirty = dirty;
+            state.let_go_edits.clear();
         }
 
         sync_composite_edit_from_active_preset(state);
@@ -151,6 +152,8 @@ impl ProtocolClient {
     }
 
     pub(super) fn apply_preset_loaded(&mut self, m: &Value, state: &mut ClientState) {
+        state.let_go_edits.clear();
+
         if let Some(preset_val) = m.get("preset").filter(|v| v.is_object()) {
             let mut preset = parse_preset(preset_val);
             let prev_id = state.active_preset_id.clone();

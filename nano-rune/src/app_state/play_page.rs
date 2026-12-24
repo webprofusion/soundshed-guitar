@@ -203,6 +203,40 @@ impl AppState {
         }
     }
 
+    /// Takes a rig out of the Multi-Rig mix, asking first when it has unsaved edits. Only OK and
+    /// Cancel: the "Unsaved changes" dialog's Save would save the rig on screen, which may be
+    /// another one.
+    pub fn request_rig_removal(&mut self, preset_id: &str) {
+        if self.client.rig_unsaved(preset_id) {
+            self.ask_confirm(
+                tr("common.unsavedChanges"),
+                tr("common.discardUnsavedChanges"),
+                tr("common.ok"),
+                ConfirmAction::RemoveRig(preset_id.to_string()),
+            );
+        } else {
+            self.remove_rig(preset_id);
+        }
+    }
+
+    pub(super) fn remove_rig(&mut self, preset_id: &str) {
+        let mixer = &mut self.client.ext.mixer;
+        mixer.active_preset_ids.retain(|id| id != preset_id);
+        mixer.slots.remove(preset_id);
+        // The mix is no longer the Multi-Rig it was loaded from, so Save makes a new one.
+        mixer.active_composite_preset_id.clear();
+
+        // The focus moves on before the rig goes: the engine would otherwise keep the removed rig
+        // as the preset being edited, unsaved edits and all.
+        if preset_id == self.client.active_preset_id
+            && let Some(next) = mixer.active_preset_ids.first()
+        {
+            self.proto.focus_mixer_preset(next);
+        }
+
+        self.proto.remove_active_preset_from_mixer(preset_id);
+    }
+
     /// Closes an FX library that would add at a connector the chain no longer has.
     pub(super) fn close_lost_fx_picker(&mut self) {
         if let Some(PickerTarget::InsertOnEdge(edge)) = &self.effect_picker {

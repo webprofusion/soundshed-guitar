@@ -566,7 +566,7 @@ function handleRootClick(event: MouseEvent): void {
     return;
   }
   if (action === "setlist-slot") {
-    selectSetlistPad(Number.parseInt(target.dataset.slotIndex ?? "-1", 10));
+    void selectSetlistPad(Number.parseInt(target.dataset.slotIndex ?? "-1", 10));
     return;
   }
   if (action === "assign-setlist-slot") {
@@ -668,7 +668,7 @@ function handleAssignPointerUp(event: PointerEvent): void {
     const setlist = getActiveSetlist();
     const existingPresetId = setlist?.slots[slotIndex]?.presetId?.trim() ?? "";
     if (existingPresetId) {
-      selectSetlistPad(slotIndex);
+      void selectSetlistPad(slotIndex);
     }
     showNotification(tr("setlist.holdToAssign"), tr("setlist.pressAndHoldTheSave"));
   }

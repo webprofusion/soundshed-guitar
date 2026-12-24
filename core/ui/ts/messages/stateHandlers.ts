@@ -193,6 +193,7 @@ export function onState(payload: IncomingPayload): void {
         mute: Boolean(entry?.mute),
         solo: Boolean(entry?.solo),
         inputSource: normalizePresetInputSource(entry?.inputSource),
+        unsaved: Boolean(entry?.unsaved),
       };
     };
 

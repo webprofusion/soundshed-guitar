@@ -25,6 +25,7 @@ import type { SavePresetMode } from "./savePresetMessage.js";
 import { updatePresetActionButtons } from "./toolbar.js";
 import { stripGlobalSignalChainForSave, summarizePresetForSaveLog } from "./validate.js";
 import { tr } from "../i18n.js";
+import { confirmDiscardPresetEdits } from "../unsavedChanges.js";
 
 // Save preset modal helpers: the modal saves the working copy, never an import.
 export type SavePresetModalMode = Exclude<SavePresetMode, "import">;
@@ -142,7 +143,8 @@ function resolveNewPresetFolderId(): string {
  * New: the engine builds the chosen configuration and loads it unsaved, answering with
  * "presetLoaded" marked `created`, which adoptCreatedPreset files in the library.
  */
-export function createDefaultPreset(configuration: "empty" | "basic" = "basic"): void {
+export async function createDefaultPreset(configuration: "empty" | "basic" = "basic"): Promise<void> {
+  if (!(await confirmDiscardPresetEdits())) return;
   newPresetFolderId = resolveNewPresetFolderId();
   postMessage({ type: "newPreset", configuration });
 }

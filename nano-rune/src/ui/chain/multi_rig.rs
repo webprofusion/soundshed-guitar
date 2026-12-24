@@ -63,7 +63,8 @@ pub(super) fn build_multi_rig_tabs(s: &AppState, theme: &Theme) -> Option<El> {
                 .center()
                 .cursor(Cursor::Pointer)
                 .help(tr("common.remove"))
-                .on_press(move |s: &mut AppState| s.proto.remove_active_preset_from_mixer(&pid_rm))
+                .key(format!("mr/tab-close/{pid}"))
+                .on_press(move |s: &mut AppState| s.request_rig_removal(&pid_rm))
                 .child(icon_el(&s.assets, "ui-close", 8.0, theme.text_muted())),
         );
 
@@ -149,11 +150,7 @@ pub(super) fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
             .cloned()
             .unwrap_or(crate::model_ext::MixerSlotState {
                 preset_id: pid.clone(),
-                mix: 1.0,
-                pan: 0.0,
-                muted: false,
-                solo: false,
-                input_source: "all".to_string(),
+                ..Default::default()
             });
         let pid1 = pid.clone();
         let pid2 = pid.clone();

@@ -1,11 +1,12 @@
 import { uiState, clonePreset, setActivePresetDraft, setFocusedMixerPresetId, isActivePresetComposite } from "../state.js";
-import { normalizePresetInputSource, removeMixerSlot, setMixerMixGainDb, updateMixerSlot } from "../mixerStore.js";
+import { normalizePresetInputSource, setMixerMixGainDb, updateMixerSlot } from "../mixerStore.js";
 import { setActivePresetId, setActivePresetSceneId } from "../presetLibraryStore.js";
 import type {
   Preset,
   PresetInputSource,
 } from "../types.js";
-import { postMessage, setPresetMix, setPresetPan, setPresetMute, setPresetSolo, setPresetInputSource, setMixGainDb, removeActivePreset, focusMixerPreset } from "../bridge.js";
+import { postMessage, setPresetMix, setPresetPan, setPresetMute, setPresetSolo, setPresetInputSource, setMixGainDb, focusMixerPreset } from "../bridge.js";
+import { removeRigFromMix } from "../mixerRigRemoval.js";
 import { escapeHtml, idAccentColor } from "../utils.js";
 import { GenericKnob, formatGainDb } from "../controls.js";
 import { renderIcon } from "../iconAssets.js";
@@ -114,22 +115,16 @@ export function renderMixerPresetTabs(): void {
       e.stopPropagation();
       const pid = closeEl.dataset.closePresetId ?? "";
       if (!pid) return;
-      removeActivePreset(pid);
-      removeMixerSlot(pid);
-      if (uiState.focusedMixerPresetId === pid) {
-        uiState.focusedMixerPresetId = uiState.mixer?.activePresetIds[0] ?? null;
-      }
-      // The mixer's membership no longer matches whatever Multi-Rig preset it
-      // was loaded from/saved as, if any — a subsequent Save should create a
-      // new one rather than silently overwrite the old one.
-      uiState.activeCompositePresetId = null;
-      // Update any "✓ In Mixer" button in the preset list for this preset
-      document.querySelectorAll<HTMLButtonElement>(`.preset-add-to-mixer-btn[data-preset-id="${CSS.escape(pid)}"]`).forEach((btn) => {
-        btn.textContent = tr("common.mixer");
-        btn.classList.remove("in-mixer");
-        btn.title = tr("app.addToMixer");
+      void removeRigFromMix(pid).then((removed) => {
+        if (!removed) return;
+        // Update any "✓ In Mixer" button in the preset list for this preset
+        document.querySelectorAll<HTMLButtonElement>(`.preset-add-to-mixer-btn[data-preset-id="${CSS.escape(pid)}"]`).forEach((btn) => {
+          btn.textContent = tr("common.mixer");
+          btn.classList.remove("in-mixer");
+          btn.title = tr("app.addToMixer");
+        });
+        requestSignalPathRender();
       });
-      requestSignalPathRender();
     });
   });
 

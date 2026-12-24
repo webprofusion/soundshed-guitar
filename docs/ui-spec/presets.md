@@ -1,0 +1,820 @@
+# Presets
+
+Presets are chosen, saved, organised, shared as files and played live from the views in this area.
+
+- **Rules**:
+  - A preset holds its chain, scenes and details. The global effects are never saved in a preset.
+  - **Factory** presets come with the app. **User** presets are the user's own.
+  - The presets and their folders, ratings, favourites and setlists are remembered.
+- **See also**: [signal-chain.md](signal-chain.md) for scenes and the live Multi-Rig mix, [tones.md](tones.md) for the
+  Tones page and shared presets.
+
+## Preset bar
+
+The middle of the control bar names the loaded preset and holds the commands for it.
+
+- **Shows**: the preset name with its heart and badge, then buttons for the commands below.
+- **See also**: [control-bar.md](control-bar.md)
+
+### Preset name
+
+The name of the loaded preset doubles as the button that opens the preset library.
+
+- **Shows**: the preset's name, or **Select Preset** when none is loaded.
+- **Actions**:
+  - Press: opens the preset library, or closes it.
+  - Drag: takes the loaded preset to a folder in the library or to a setlist pad.
+- **States**:
+  - **Loading**: marked while a preset loads. The playing preset stays until the new one is ready.
+  - **Unsaved changes**: the name and **Save** are both marked.
+- **See also**: [Preset library](#preset-library)
+
+### Favourite button
+
+The heart beside the name adds the loaded preset to the favourites or takes it out.
+
+- **States**: filled for a favourite. With no preset loaded it asks the user to select one.
+
+### Status badge
+
+A badge by the name says what kind of preset is loaded.
+
+- **States**: the first of these that applies:
+  - **No preset**: nothing is loaded.
+  - **Archive**: the preset belongs to a temporary archive session.
+  - **Imported**: it came from Tone Sharing, and needs **Save As** before it can be published.
+  - **New**: a new draft that has not been saved yet.
+  - **User**: the user's own preset.
+  - **Factory**: a factory preset. **Save As** makes a copy that can be edited.
+- **Rules**:
+  - "Unsaved" is added to the badge when there are unsaved changes.
+  - A preset counts as unsaved only while it differs from its saved copy. Putting a change back clears the mark.
+- **Small windows**: the badge is left out when there is no room for it.
+
+### Previous and next preset
+
+Two buttons step through the presets the library is listing.
+
+- **Actions**: **Previous Preset** and **Next Preset** load the neighbour in alphabetical order.
+- **Rules**:
+  - They follow the library's folder, source filter, tags and search, even while the library is closed.
+  - They wrap round at both ends, and do nothing when the list is empty.
+  - When the loaded preset is not in the list, **Next** starts at the first and **Previous** at the last.
+  - Unsaved changes are asked about first.
+
+### New preset
+
+A small menu starts a new preset from nothing or from a basic chain.
+
+- **Opens from**: the new preset button.
+- **Actions**:
+  - **Empty Preset**: the input goes straight to the output.
+  - **Basic Signal Chain**: a starting chain with an amp and a cab, and a gate that is off.
+- **Rules**:
+  - The new preset is called "New Preset", has the category "User" and loads at once.
+  - It goes in the folder open in the library, or in none when that is not one of the user's folders.
+  - It is a draft until it is saved.
+  - It asks the [Unsaved changes question](#unsaved-changes-question) first.
+- **Keys**:
+  - Up or Down on the button opens the menu.
+  - Up and Down move, wrapping at the ends. Home and End go to the first and last.
+  - Escape closes it and returns to the button.
+
+### Save
+
+**Save** stores the changes to the loaded preset.
+
+- **Actions**: overwrites the user's preset at once, without asking.
+- **States**:
+  - **New draft**: opens the save dialog to ask for the details first.
+  - **Factory preset**: disabled. The tooltip points to **Save As**.
+  - **Composite effect open for editing**: saves the composite effect. See [designers.md](designers.md).
+- **See also**: [Save dialog](#save-dialog)
+
+### Save As
+
+**Save As** stores the loaded preset, with its changes, as a new preset.
+
+- **Available**: when a saved preset is loaded. A new draft uses **Save**.
+- **Actions**: opens the save dialog for a new copy.
+- **Rules**: this is also how a preset is duplicated and how a factory preset becomes editable.
+- **Small windows**: it is in the extra functions menu only.
+
+### Edit preset details
+
+The pencil opens the save dialog on the loaded preset, to rename it or change its other details.
+
+- **Available**: hidden for a new draft and disabled for a factory preset.
+- **Rules**: with a composite effect open for editing, it opens that effect's details. See [designers.md](designers.md).
+
+### Random preset
+
+A button loads a preset picked at random.
+
+- **Rules**:
+  - It picks from what the library is listing, or from every preset when that list is empty.
+  - It does not pick the loaded preset when there is another.
+  - Unsaved changes are asked about first. An empty library says so.
+
+### Preset history
+
+Back and forward buttons go through the presets loaded earlier in the session.
+
+- **Actions**: **Back to previously loaded preset** and **Forward to next loaded preset**.
+- **States**: each is disabled at its end of the history.
+- **Rules**:
+  - The last 10 loaded presets are kept, for the session only.
+  - Loading the same preset twice running counts once.
+  - Loading another preset after going back drops the forward entries.
+  - A preset comes back as it was saved. Unsaved changes are asked about first and are not kept in the history.
+
+### Publish button
+
+A button starts sharing the loaded preset with the community.
+
+- **States**:
+  - **No preset**: disabled.
+  - **Imported from Tone Sharing**: explains that a copy must be made with **Save As** first.
+  - **Signed out**: goes to the community view and asks the user to sign in.
+- **See also**: [tones.md](tones.md) for the publish dialog
+
+### Extra functions menu
+
+The "..." button lists the less used preset commands, and those the bar has no room for.
+
+- **Actions**: in this order:
+  - **Save As**
+  - **Create Composite Effect…**: only with the Composite Effects feature switch on. See [designers.md](designers.md).
+  - **Export preset**
+  - **Export archive session**: only during an archive session, with the number of presets.
+  - **Import preset**
+  - **Exit archive session**: only during an archive session.
+  - **Delete preset**: disabled for factory presets.
+- **Rules**: the menu and the preset library are never open together.
+- **Keys**: Escape or a press outside closes it.
+- **Small windows**: history back and forward come first in the menu, then any buttons that no longer fit on the bar.
+
+### Preset bar in small windows
+
+Buttons move into the extra functions menu when the preset name needs their space.
+
+- **Rules**:
+  - They leave the bar in this order: random, publish, edit, save. They come back in reverse.
+  - The name, new preset and extra functions buttons always stay.
+  - A command does the same thing, and is disabled in the same cases, in either place.
+  - Buttons show icons without words.
+  - In a very narrow window the name has the first line to itself and the buttons go below it.
+
+### Community preview
+
+While a shared preset is being tried out, the preset name gives way to a preview label.
+
+- **Shows**: "Previewing preset:" and the title.
+- **Actions**: **×** (**Clear preview and restore original preset**) goes back to the preset loaded before.
+- **Rules**: the first preview asks about unsaved changes, because the earlier preset comes back as it was saved.
+- **See also**: [tones.md](tones.md)
+
+## Loading a preset
+
+Loading replaces the chain with another preset, after a check for unsaved changes.
+
+- **Rules**:
+  - A preset opens on its first scene. Loading the loaded preset again keeps the current scene.
+  - Echo and reverb tails of the old preset ring on for a short time. See [settings.md](settings.md).
+  - If a preset cannot be loaded, the user is told and the old one stays.
+
+### Unsaved changes question
+
+Before a load would lose changes, the app asks whether to discard them.
+
+- **Shows**: **Unsaved changes**, "Discard unsaved changes?".
+- **Actions**:
+  - **OK** goes ahead and drops the changes.
+  - **Cancel** keeps the loaded preset and its changes.
+- **Rules**:
+  - It is asked by the library, previous and next, random, history, loading a saved Multi-Rig and the first community
+    preview. Loading the same preset again also asks.
+  - It is also asked by a new preset, a setlist pad, an import that is about to load a preset, a temporary session,
+    opening a composite effect for editing, and taking a preset out of a Multi-Rig.
+  - In a Multi-Rig each preset keeps its own unsaved changes, on screen or not. Anything that loads asks when any of them
+    has some. Taking a preset out asks only about that one.
+  - A load that fails keeps the changes, and the next load asks about them again.
+  - It is not asked by a delete, or by a footswitch or other MIDI control.
+
+### Missing models
+
+When a loaded preset or host project uses models or IRs that are not in the library, the user is told which.
+
+- **Shows**: "A model is missing" or the number missing, with their names.
+- **Actions**: for models that came from Tone3000:
+  - **Download**: fetches them again, after which the preset plays as it did before.
+  - **Not now**: leaves the slots empty.
+- **States**: a message says whether all, some or none could be downloaded.
+- **Rules**:
+  - The question lists up to 6 names and counts the rest.
+  - Each model is asked about once in a session.
+  - An identical copy already in the library is used without asking.
+  - Download is offered only while the Tone3000 feature is on.
+- **See also**: [resources.md](resources.md), [tone3000.md](tone3000.md)
+
+## Preset library
+
+A large flyout under the preset name lists every preset, by folder, for finding and loading.
+
+- **Opens from**: the preset name. Other features also open it to pick a preset, and then it closes after the choice.
+- **Shows**:
+  - A header with the search box, source filter, export button and **×**.
+  - A row of tags, the folder tree with its tools, and the list of presets.
+  - The tabs **Presets** and **Multi-Rig** when the Multi-Rig Mixer feature switch is on.
+- **Rules**:
+  - It opens with the loaded preset and its folder in view. If the current list does not hold that preset, the library
+    changes to a folder that does.
+  - It stays open after a preset is loaded.
+  - A press on the name again, on **×** or outside closes it.
+- **Keys**: Escape closes it, unless a menu or dialog is open over it.
+
+### Search presets
+
+The search box narrows the list as the user types.
+
+- **Rules**:
+  - It looks in the name, category and description, and ignores upper and lower case. Tags have their own filter.
+  - It works together with the folder, source and tags.
+  - On the **Multi-Rig** tab it searches the saved Multi-Rigs instead.
+
+### Source filter
+
+Three buttons choose between all presets, the user's own and the factory ones.
+
+- **Controls**: **All** (default), **User**, **Factory**.
+- **Rules**:
+  - The choice is remembered, and shared with **Your Presets** on the Tones page.
+  - Folder counts follow it.
+  - With the Factory Preset Packs feature switch off, factory presets are not listed anywhere. None are deleted.
+
+### Tag filter
+
+A row of standard tags narrows the list to presets that have them.
+
+- **Shows**: ambient, atmospheric, bass, clean, crunch, dual-amp, high-gain, lead, live, rhythm, stereo, studio.
+- **Actions**: a press on a tag turns it on or off.
+- **Rules**:
+  - With several tags on, a preset must have all of them.
+  - The choice lasts for the session.
+- **Small windows**: the row scrolls sideways.
+
+### Preset list
+
+The list shows a card for each preset that fits the folder and filters.
+
+- **Shows**: on each card, name, category, folder path, tags, description, rating and its buttons.
+- **Actions**:
+  - Press a card: loads the preset.
+  - **Details**: opens the [Preset details](#preset-details) and closes the library.
+  - **+ Mixer**: adds the preset to the live mix. It changes to **In Mixer**, and a second press takes the preset out,
+    asking first when it has unsaved changes.
+    Only with the Multi-Rig Mixer feature switch on. See [signal-chain.md](signal-chain.md).
+  - Secondary menu: moves the preset to a folder.
+  - Drag: files the preset, or puts it on a setlist pad.
+- **States**:
+  - **Loaded** and **loading** presets are marked.
+  - **Nothing matches**: "No presets match your current search or folder."
+  - **No presets at all**: "No presets available yet." with **Browse Tone Sharing**, which opens the community view.
+- **Rules**: the order is alphabetical, with numbers in order of value, so "Preset 2" is before "Preset 10".
+- **Small windows**: on a short screen the cards leave out tags, description and the rating's text.
+
+### Ratings
+
+Five stars on each card record how much the user likes a preset.
+
+- **Shows**: "Not rated", or the rating out of 5.
+- **Actions**: press a star to give that rating. Press the same star again to clear it.
+- **Rules**: rating or favouriting a preset that came from Tone Sharing also tells the community. See
+  [tones.md](tones.md).
+
+### Library in small windows
+
+On a small window the library fills the space it has and its parts scroll.
+
+- **Small windows**:
+  - In a narrow window the folder tree is above the list.
+  - In landscape the folder tools are under the tree.
+  - On a short screen the tree becomes a button showing the folder's name and count. It opens the tree over the list,
+    and choosing a folder or pressing outside closes it.
+
+## Preset folders
+
+Folders group presets in the library without copying them.
+
+- **Rules**:
+  - A preset is in one folder at most.
+  - Folders can be nested.
+  - The selected folder is remembered.
+
+### Folder tree
+
+The tree lists the built-in groups first and then the user's folders in alphabetical order.
+
+- **Shows**:
+  - **Recents**: the last 4 presets loaded, newest first. Loading one already listed does not move it.
+  - **Favourites**: every preset with its heart on.
+  - **All Presets**: everything.
+  - The user's folders, indented by level.
+  - The number of presets beside each entry.
+- **Actions**: a press on an entry lists its presets.
+- **Rules**:
+  - A folder lists the presets in its subfolders too.
+  - Counts follow the source filter, but not the tags or the search.
+
+### Folder tools
+
+A name field and three buttons under the tree create, rename and delete folders.
+
+- **Actions**:
+  - **Create folder in current folder**: makes a folder with the typed name inside the selected folder, or at the top
+    level, and selects it.
+  - **Rename current folder**: gives the selected folder the typed name, after a question.
+  - **Delete current folder**: removes the folder and its subfolders, after a question, and goes to **All Presets**.
+- **States**: rename and delete are disabled while a built-in group is selected.
+- **Rules**:
+  - A name is required.
+  - Deleting a folder never deletes presets.
+
+### Move a preset to a folder
+
+A preset is filed by dragging it or from its secondary menu.
+
+- **Actions**:
+  - **Move to** in a card's secondary menu lists **No folder** and every folder. The present one is marked "Here now".
+  - Drag a card, or the preset name on the control bar, to a folder.
+- **Rules**:
+  - A drop on **Favourites** turns the favourite on or off.
+  - A drop on **All Presets** takes the preset out of its folder.
+  - **Recents** takes no drops.
+  - A drag starts after a short movement with a mouse, or after a short hold with touch, so that touch can still scroll.
+  - When a drag leaves the library, the library fades so that the pads behind it can take the drop.
+
+### Move a folder
+
+Dragging a folder changes where it is in the tree.
+
+- **Actions**:
+  - Drop on another folder: puts it inside.
+  - Drop on the indent at the left of a nested folder: puts it beside that folder.
+  - Drop on **All Presets**: puts it at the top level.
+- **Rules**:
+  - A folder cannot go inside itself or one of its subfolders.
+  - The tree scrolls when the drag is near its top or bottom.
+
+### Folder menu
+
+The secondary menu of a user's folder offers to share it as a pack.
+
+- **Actions**: **Create Pack…**: closes the library and starts a pack with the folder's presets.
+- **States**:
+  - **Empty folder**: disabled.
+  - **Signed out**: explains that packs need an account and goes to sign in.
+- **See also**: [tones.md](tones.md)
+
+## Saved Multi-Rig presets
+
+A Multi-Rig preset stores a live mix of several presets, and is loaded from its own tab in the library.
+
+- **Available**: when the Multi-Rig Mixer feature switch is on.
+- **Rules**:
+  - It refers to its presets and does not copy them, so later changes to a preset are heard in the mix.
+  - It stores each preset's level, pan, mute and solo, and the level of the mix.
+  - It is not part of preset export, packs or setlists.
+- **See also**: [signal-chain.md](signal-chain.md) for making and saving a mix
+
+### Multi-Rig list
+
+The **Multi-Rig** tab shows a card for each saved mix.
+
+- **Shows**: on each card, name, number of presets, their names, description and tags. The loaded one is marked.
+- **Actions**:
+  - Press a card: loads the mix in place of everything in the mixer.
+  - **×**: deletes the saved mix, after a question. This cannot be undone.
+- **States**:
+  - **None saved**: explains how to make one from the **Presets** tab.
+  - **Nothing matches**: says so, with the search text.
+- **Rules**:
+  - Unsaved changes are asked about before loading.
+  - A preset that no longer exists is left out and reported. The rest load.
+  - Search looks in the name, description, tags and the names of the presets inside.
+- **Keys**: Enter or Space loads the focused card. Delete deletes it.
+
+## Save dialog
+
+One modal names a preset, describes it, files it and checks it.
+
+- **Opens from**: **Edit preset details**, **Save As**, or **Save** on a new draft.
+- **States**:
+  - **Overwrite Preset**: changes the loaded preset's details and saves it.
+  - **Save Preset**: saves a new draft for the first time. The button reads **Save Preset**.
+  - **Save Preset As**: saves a new copy. The button reads **Save New Preset**.
+- **Rules**: **Cancel**, **×** or a press outside closes it without saving and without asking.
+- **Keys**: Escape closes it without saving.
+
+### Save details
+
+The **Details** tab holds the name, folder and description.
+
+- **Controls**:
+
+| Control | What it does | Range / default |
+|---|---|---|
+| **Save Folder** | The folder to file it in; **All Presets** means none | The preset's folder, else the one open in the library |
+| **Preset Name** | Names the preset; focused and selected on opening | Required |
+| **Category** | A free text label shown on the card | The preset's own, "User" for a new preset |
+| **Description** | Free text | Optional |
+| **Tags** | Turns each standard tag on or off | None |
+
+- **States**: **No name**: "Preset name is required" is shown and the dialog stays open.
+- **Rules**: only the standard tags can be given here.
+
+### Save input level
+
+The **Input Peak Level** block records the input level the preset was designed for.
+
+- **Shows**:
+  - **Raw Input Peak (10s)**: the live peak of the last 10 seconds, before any trim.
+  - **Designed Peak**: the level stored with the preset, or "—".
+- **Actions**: **Apply Current** copies the live peak to the designed peak. It is stored when the preset is saved.
+- **States**: with no signal measured yet, it says no peak is available.
+
+### Save checks
+
+The **Advanced** tab shows the preset's own data and can check and tidy it.
+
+- **Shows**: the preset's data as text that can be read but not changed.
+- **Actions**:
+  - **Validate**: reports "No issues found." or lists what is wrong.
+  - **Clean Up**: removes unknown, empty and outdated entries and reports what was removed.
+- **Rules**: a cleaned preset is stored only if the dialog is then saved.
+
+### After saving
+
+A saved preset becomes the loaded one, with no unsaved changes.
+
+- **Rules**:
+  - A message confirms the save.
+  - A copy made with **Save As** is a user preset, whatever it was copied from.
+  - A copy of a preset from Tone Sharing no longer counts as imported, so it can be published.
+
+## Preset details
+
+A modal gives everything known about one preset without loading it.
+
+- **Opens from**: **Details** on a preset card. Shared presets use the same dialog with other buttons. See
+  [tones.md](tones.md).
+- **Rules**: **Close**, **×** or a press outside closes it.
+- **Keys**: Escape closes it.
+
+### Details information
+
+The top of the dialog describes the preset.
+
+- **Shows**:
+  - Badges: **Factory Preset** or **Local Preset**, the category, and **Composite** when it uses composite effects.
+  - The title, description and tags.
+  - The creator, when known.
+  - The folder path, rating, favourite and Tone Sharing source, where they apply.
+  - The number of effects, and of scenes when there is more than one.
+  - The designed input level, and the input and output trims when they are not zero.
+
+### Details signal chain
+
+A picture of the preset's chain shows its effects and how they connect.
+
+- **Shows**: the chain, for viewing only, and a tab for each scene when there is more than one.
+- **Actions**: choosing a scene shows that scene. If the preset is the loaded one, the scene also changes in the sound.
+- **States**:
+  - **Loading**: "Loading signal chain…"
+  - **Not available**: says that there is no chain data, or why it could not load.
+- **Rules**: for the loaded preset it opens on the current scene.
+
+### Details resources
+
+A list names each model, IR, blend and plugin the preset uses.
+
+- **Shows**: each one once, with its kind and name.
+- **States**: **Missing**: marks one that is not in the library.
+- **Rules**: the list is left out when the preset uses none.
+
+### Details demo audio
+
+A clip can be played through the preset from the dialog.
+
+- **Available**: when there are demo clips.
+- **Controls**:
+  - Clip list: chooses the clip. A change while playing starts the new one.
+  - Play and stop: loads the preset first, on the scene shown, after asking about unsaved changes.
+  - Repeat: plays the clip over and over.
+- **See also**: [shell.md](shell.md) for the demo audio in the footer
+
+### Details buttons
+
+The buttons at the foot load the preset or mark it.
+
+- **Actions**:
+  - **Favourite**: turns the favourite on or off. It reads **Favourited** when on.
+  - **Load Preset**: loads the preset on the scene shown and closes the dialog. It reads **Loaded**, and is disabled,
+    for the loaded preset.
+  - **Close**
+
+## Managing presets
+
+Presets are renamed, copied and deleted from the preset bar.
+
+### Rename a preset
+
+A preset is renamed by changing its name in the save dialog.
+
+- **Opens from**: **Edit preset details**.
+- **Rules**: a factory preset cannot be renamed. Two presets can have the same name.
+
+### Duplicate a preset
+
+A copy of a preset is made with **Save As**.
+
+- **Opens from**: **Save As** on the preset bar or in the extra functions menu.
+
+### Delete a preset
+
+The loaded preset can be deleted from the extra functions menu.
+
+- **Opens from**: **Delete preset** in the extra functions menu.
+- **Actions**: asks to confirm by name, then deletes it and says so.
+- **Rules**:
+  - It is also taken out of its folder and the favourites.
+  - The first preset in the library is then loaded.
+
+### Factory preset rules
+
+Factory presets can be used in every way except changed.
+
+- **Rules**:
+  - They cannot be edited, overwritten, renamed or deleted. Edits can be heard and then kept with **Save As**.
+  - They can be rated, made favourites, filed in folders, put on pads and exported.
+  - The Factory Preset Archive Tools feature switch, meant for development, lets them be changed.
+  - During an archive session every preset can be changed.
+
+## Preset files
+
+Presets move between computers as files that carry the models and IRs they need.
+
+### Export one preset
+
+The loaded preset is saved to a file with everything it uses.
+
+- **Opens from**: **Export preset** in the extra functions menu.
+- **Actions**: asks where to save, then says where the file went.
+- **States**:
+  - **Something left out**: a warning names each item that could not be included.
+  - **Failed**: says why. Cancelling is silent.
+- **Rules**: the file name ends in ".soundshed.preset".
+
+### Export several presets
+
+A whole folder or library is saved to one archive file.
+
+- **Opens from**: the export button in the preset library.
+- **Actions**: exports the selected folder, or every preset when **All Presets** is selected.
+- **States**: disabled when there is nothing to export. The tooltip gives the folder and the number of presets.
+- **Rules**:
+  - Subfolders and their structure are included.
+  - The search, tags and source filter are not taken into account.
+  - The file is named after the folder and ends in ".soundshed.presets".
+
+### Import presets
+
+A preset file, an archive or a generated pack is added to the library.
+
+- **Opens from**: **Import preset** in the extra functions menu.
+- **Shows**: a question with the pack's title, kind and number of presets, resources and blends, and whether models will
+  come from Tone3000.
+- **Actions**: **OK** imports. **Cancel** changes nothing.
+- **States**: a message gives the number imported, or the reason it failed.
+- **Rules**:
+  - Imported presets are always added as new ones and never replace any.
+  - They go in a top-level folder named after the pack, with the archive's own folders inside it. A folder with that
+    name already there is used.
+  - Models and IRs already in the library are used again.
+  - Models that must come from Tone3000 are downloaded.
+  - One of the imported presets is loaded at the end. With unsaved changes the app asks first. **Cancel** keeps the
+    current preset, and the imported ones stay in the library.
+  - The pack is listed with the installed packs. See [tones.md](tones.md).
+
+### Models missing after import
+
+A dialog lists the models that could not be brought in with a pack.
+
+- **Shows**: "Some models are missing" and their names.
+- **Rules**:
+  - The presets are still imported. Their slots for those models are empty.
+  - Code for custom effects is never imported from a preset file.
+
+### Drop a preset file
+
+A preset file dropped anywhere on the window offers to import it.
+
+- **Shows**: **Preset Pack Drop**, asking whether to import the pack to the library.
+- **Actions**:
+  - **OK** imports it as above.
+  - **Cancel** offers a temporary session instead, for a preset archive. A second **Cancel** does nothing.
+- **Rules**: when several files are dropped, the first preset file is used.
+- **See also**: [Archive session](#archive-session), [shell.md](shell.md) for other dropped files
+
+### Archive session
+
+An archive can be opened in place of the library for a while, without importing it.
+
+- **Opens from**: a second question after a dropped archive is not imported.
+- **Shows**: only the archive's presets, each with the **Archive** badge.
+- **Actions**: in the extra functions menu:
+  - **Export archive session**: saves the presets, with any changes, to an archive.
+  - **Exit archive session**: brings the normal library back.
+- **States**: messages tell the user when a session is loading, started, ended or failed.
+- **Rules**:
+  - The user's own library is not changed.
+  - Every preset in the session can be edited, saved and deleted.
+  - A restart also ends the session. Changes that were not exported are lost.
+
+## Setlists
+
+A setlist is an ordered list of presets for playing live, chosen by number.
+
+- **Rules**:
+  - Each setlist is a **bank** with a name, a bank number and numbered slots, also called paths.
+  - No two setlists have the same bank number.
+  - A slot holds one preset or none. A preset can be in several slots.
+  - One setlist is current, and one of its slots is current. Both are remembered.
+- **See also**: [Performance pads](#performance-pads), [Setlist builder](#setlist-builder)
+
+### Current bank and slot
+
+The app keeps its place in the setlist as slots and banks are chosen.
+
+- **Rules**:
+  - Choosing a bank goes to its first slot and loads nothing.
+  - Choosing a slot loads its preset alone, in place of any live mix.
+  - Choosing a slot whose preset already plays alone keeps its unsaved changes.
+  - Unsaved changes are not asked about.
+  - When the current setlist is deleted, the next one becomes current, or the one before.
+
+### Setlist remote control
+
+Pedals, MIDI and the host can step through slots and banks.
+
+- **Rules**:
+  - The views follow a slot or bank chosen from outside.
+  - The app can also send the bank and slot to a MIDI device when they are chosen in the app. This is off by default.
+- **See also**: [tools.md](tools.md) for mappings and MIDI output
+
+## Performance pads
+
+Large pads for playing live take the place of the effect panel on the Play view.
+
+- **Opens from**: **Setlists** in the footer.
+- **Shows**: a header with the pad count, a strip for the bank, and the pads.
+- **Rules**: whether the pads show, how many, and their mode are all remembered.
+- **See also**: [shell.md](shell.md)
+
+### Pads header
+
+The header chooses what the pads do and how many there are.
+
+- **Controls**:
+
+| Control | What it does | Range / default |
+|---|---|---|
+| **Add bank** | Adds an empty setlist with the next bank number and opens its name for editing | |
+| **Setlist** / **Effects** | Whether pads load presets or switch effects | **Setlist** |
+| **Pads** | How many pads are shown | 4, 6 or 8 / 8 |
+
+- **Rules**:
+  - **Add bank** shows only at the last bank, or when there is none.
+  - **Effects** shows only with its feature switch on.
+  - The number of pads is shared with the setlist builder. Slots beyond it stay in the setlist.
+
+### Bank strip
+
+The strip names the current bank and moves to the banks on each side.
+
+- **Shows**: the bank's number and name, how many of its slots are visible, and the names of the banks before and after.
+- **Actions**:
+  - Previous and next: go to that bank. They read **First** and **Last**, and are disabled, at the ends.
+  - **Edit**: opens the bank's name for editing.
+- **States**: **No bank**: "Create a bank to start assigning paths."
+- **Rules**: the app starts with one empty bank, **Bank 1**.
+
+### Edit a bank
+
+The bank's name can be changed, and the bank deleted, in the strip.
+
+- **Opens from**: **Edit** in the bank strip, or **Add bank**.
+- **Actions**:
+  - **Save**: keeps the new name.
+  - **Cancel**: puts the old name back.
+  - **Delete**: deletes the setlist, after a question. Its presets are not deleted.
+- **Rules**: a name is required. The bank number is given automatically and cannot be changed.
+- **Keys**: Enter saves. Escape cancels.
+
+### Setlist pads
+
+Each pad loads the preset in its slot.
+
+- **Shows**: the pad's number, the preset's name or **Empty Path**, and what a press will do.
+- **Actions**: a press loads the preset. On an empty pad it asks the user to assign one first.
+- **States**: **Current**: the pad last chosen is marked.
+- **Rules**: a press asks first when there are unsaved changes. The pad of the only preset playing changes nothing and
+  does not ask.
+
+### Assign a preset to a pad
+
+A preset is put on a pad from the pad itself or by dropping it there.
+
+- **Actions**:
+  - Hold the pad's save button for half a second: puts the loaded preset on the pad.
+  - Drop a preset on the pad from the preset library or from the name on the control bar.
+- **States**: a short press on the save button loads the pad's preset, and "Hold to assign" is shown.
+- **Rules**:
+  - Replacing another preset asks first. Dropping the same preset says that nothing changed.
+  - A message confirms the change.
+- **Keys**: Enter or Space on the save button assigns at once.
+
+### Clear a pad
+
+The current pad can be emptied from the keyboard.
+
+- **Rules**: it asks first. The other pads keep their places.
+- **Keys**: Delete clears the current pad, unless the user is typing or an effect in the chain has the focus.
+
+## Setlist builder
+
+A panel on the Your Presets tab of the Tones page builds a setlist by dragging.
+
+- **Opens from**: **Setlist** on the **Your Presets** tab of the Tones page. It is shown by default and the choice is
+  remembered.
+- **Shows**:
+  - A list of banks when there is more than one, the bank strip, **Add bank** and the number of pads.
+  - A hint on how to use it, and the pads with a count of the presets on them.
+- **See also**: [tones.md](tones.md), [Bank strip](#bank-strip)
+
+### Fill the setlist
+
+Presets are dragged from the list to the pads.
+
+- **Actions**:
+  - Drop on a pad: puts the preset there. Replacing another preset asks first.
+  - Drop elsewhere in the panel: puts it on the first empty pad.
+  - Press a pad: loads its preset, asking first when there are unsaved changes.
+- **States**: when every visible pad is full, the preset is added after them and a message says how to reach it.
+- **Rules**: with no bank yet, a drop makes the first one.
+
+### Reorder the setlist
+
+Pads are dragged to change the order, and cleared one at a time.
+
+- **Actions**:
+  - Drag a pad to a full pad: moves it there, and the ones between shift along.
+  - Drag a pad to an empty pad: moves it there.
+  - **×** on a pad: empties it without asking.
+- **Rules**: the current slot stays with its preset when the order changes.
+
+## Effects pads
+
+In **Effects** mode each pad switches one effect in the loaded preset on or off.
+
+- **Available**: when the Effects Performance Pads feature switch is on (experimental, off by default).
+- **Rules**:
+  - The assignments are remembered for each preset.
+  - Turning the feature switch off returns the pads to **Setlist** mode.
+  - Presets cannot be dropped on these pads.
+
+### Use effects pads
+
+A press on a pad switches its effect.
+
+- **Shows**: the pad's number, the effect's name and its state, and the name of the loaded preset above the pads.
+- **Actions**: a press turns the effect on or off. On an unassigned pad it selects the pad for assignment.
+- **States**:
+  - **On** and **Off**: the effect's state.
+  - **Unassigned**: "Tap to assign".
+  - **Missing**: the effect is no longer in the chain, and a press asks the user to assign the pad again.
+  - **No preset** or **no effects**: a message says what is needed.
+
+### Assign effects to pads
+
+A panel by the pads links each pad to an effect in the chain.
+
+- **Controls**:
+
+| Control | What it does | Range / default |
+|---|---|---|
+| **Pad** | The pad to change | The selected pad |
+| **Effect type** | Narrows the list of effects | |
+| **Node** | The effect in the chain | |
+| **Assign** | Links the pad to the effect | |
+| **Clear Pad** | Removes the link, without asking | |

@@ -674,6 +674,12 @@ class PluginController
     void ResetActivePresetBaseline();
     void CaptureActivePresetBaseline();
     void UpdateActivePresetDirty();
+    /// Moves the focused rig's baseline to mUnfocusedRigBaselines, before the focus leaves it.
+    void StoreFocusedRigBaseline();
+    /// Takes back the baseline of the rig that has just been focused, if it has one.
+    void RestoreFocusedRigBaseline();
+    /// Whether a rig in the mix has unsaved changes, focused or not.
+    [[nodiscard]] bool IsRigDirty(const std::string& presetId) const;
     [[nodiscard]] static std::string PresetComparisonForm(const Preset& preset);
 
     // Effect analysis (controller/PluginControllerEffectAnalysis.cpp): an effect's response
@@ -1338,6 +1344,19 @@ class PluginController
     double mNextDirtyCheckSeconds = 0.0;
     bool mActivePresetDirty = false;
     bool mOutputMuted = false;
+
+    /// A Multi-Rig rig's baseline while another rig has the focus, so its unsaved edits are still
+    /// known then and when it is focused again. FocusMixerPreset() puts it away and takes it back;
+    /// a rig never focused has none, as nothing has edited it.
+    struct UnfocusedRigBaseline
+    {
+        std::optional<Preset> preset;
+        std::string comparisonForm;
+        bool stale = false;
+        bool dirty = false;
+    };
+
+    std::map<std::string, UnfocusedRigBaseline> mUnfocusedRigBaselines;
 
     // Per-slot preset JSON cache, kept in sync with MultiPresetMixer instances.
     // Used by BroadcastState to send full graph data to the UI for each mixer slot.

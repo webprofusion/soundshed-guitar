@@ -357,6 +357,11 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
             false
         }
+        // These open something in New Riff's place, so they ask about its take as Cancel does.
+        _ if matches!(chord_char(ev), Some('k' | 'o' | ',')) && s.riff_take_at_risk() => {
+            s.request_close_riff();
+            true
+        }
         _ if chord_char(ev) == Some('k') => {
             let opening = !s.command_palette_open;
             s.close_all_popovers();

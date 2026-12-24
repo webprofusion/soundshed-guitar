@@ -1,5 +1,8 @@
 # User Interface
 
+This is the message protocol and how the web UI is built. What the UI shows and does, for any UI, is in
+[ui-spec/](ui-spec/README.md).
+
 ## Key Files
 - `core/ui/ts/messages.ts` — Message handlers and state application
 - `core/ui/ts/state.ts` — UI state management
@@ -443,6 +446,7 @@ Fields for what the engine owns rather than the UI:
 | Field | Scope | Meaning |
 |-------|-------|---------|
 | `activePresetDirty` | Both, with `preset` | The active preset's unsaved-changes flag, as `presetDirtyChanged` reports it |
+| `mixer.presets[id].unsaved` | Both | The same flag for each Multi-Rig rig. The engine keeps a rig's baseline while another rig has the focus, so an edited rig still reads as unsaved after `focusMixerPreset` moves away and back |
 | `outputMuted` | Both | The output mute (`setOutputMuted`) |
 | `demoClips` | Full | `[{id, title}]`, the demo clips from `ui/demo/clips.json`, for `previewDemoAudio {clipId}` and `renderDemoAudio {clipId}` |
 | `uiSettings.presetRecents` | Full | The recently played presets the engine records (`presetRecents`) |

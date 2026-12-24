@@ -625,8 +625,12 @@ impl AppState {
                 crate::ui::designers::reset_layout_designer_in_place(self);
             }
             ConfirmAction::ExitCompositeEdit => self.exit_composite_edit(),
+            ConfirmAction::DiscardRiffTake => self.close_all_popovers(),
+            ConfirmAction::RemoveRig(preset_id) => self.remove_rig(&preset_id),
             ConfirmAction::ImportPresetPack(path, _) => self.import_preset_pack(&path),
-            ConfirmAction::StartArchiveSession(path) => self.start_preset_archive_session(&path),
+            ConfirmAction::StartArchiveSession(path) => {
+                self.request_preset_action(PendingPresetAction::StartArchiveSession(path));
+            }
             ConfirmAction::Noop | ConfirmAction::RenamePresetFolder(_) => {}
         }
     }

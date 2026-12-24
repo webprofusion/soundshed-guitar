@@ -452,6 +452,15 @@ void PluginController::HealReferencesFromLocalIndex(const storage::LocalIndexPru
         }
     }
 
+    // As for the active preset, a path put right is not an edit of a rig that is not focused.
+    for (auto& [slotId, baseline] : mUnfocusedRigBaselines)
+    {
+        if (baseline.preset && healPreset(*baseline.preset))
+        {
+            baseline.stale = true;
+        }
+    }
+
     // 4b. Blends referencing a healed NAM library entry.
     if (!runningNeedsRebuild && !healedLibraryKeys.empty() && mBlendLibrary.is_array())
     {

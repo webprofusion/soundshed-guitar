@@ -1,6 +1,6 @@
 import { showNotification } from "../notifications.js";
 import { uiState } from "../state.js";
-import { cachePreset, putLibraryPresetFirst, setActivePresetId } from "../presetLibraryStore.js";
+import { cachePreset, putLibraryPresetFirst } from "../presetLibraryStore.js";
 import { arrayBufferToBase64, sha256HexFromBase64 } from "../utils.js";
 import { buildArchiveFileNameWithHash, generateResourceId, requestResourceData, sanitizeFilename } from "../archiveUtils.js";
 import type { BlendDefinition, Preset, ResourceRef, SignalGraph, ToneSharingOriginMetadata } from "../types.js";
@@ -21,6 +21,8 @@ import { requestPresetLibraryRefresh } from "./refresh.js";
 import { cachePresetInMemory } from "./cache.js";
 import type { SavePresetMessage } from "./savePresetMessage.js";
 import { tr } from "../i18n.js";
+import { showImportedPreset } from "./showImportedPreset.js";
+import { confirmDiscardPresetEdits } from "../unsavedChanges.js";
 export function buildPresetImportSignature(preset: Preset): string {
   const json = JSON.stringify(preset ?? null);
   let hash = 5381;
@@ -229,6 +231,8 @@ export async function startPresetArchiveSessionFromFile(file: File): Promise<boo
   if (!(await isPresetArchiveDropCandidate(file))) {
     return false;
   }
+  // The session plays its first preset in place of what is playing.
+  if (!(await confirmDiscardPresetEdits())) return false;
 
   showNotification(tr("presets.loadingPresetArchiveSession"), file.name);
   const data = arrayBufferToBase64(await file.arrayBuffer());
@@ -984,10 +988,7 @@ export async function importPresetArchive(
   }
 
   const latestPreset = importedPresets[importedPresets.length - 1];
-  setActivePresetId(latestPreset.id);
-  // The saves above only put the presets in the library; the engine goes on playing what it
-  // was. The last one imported is what is shown, so it is loaded, by id, once it is stored.
-  postMessage({ type: "loadPreset", presetId: latestPreset.id });
+  const shownPreset = (await showImportedPreset(latestPreset.id)) ? latestPreset : null;
   const importedPresetIds = importedPresets.map((preset) => preset.id);
   const topLevelFolderName = options.topLevelFolderName?.trim();
   
@@ -999,7 +1000,7 @@ export async function importPresetArchive(
     // No folder structure in archive, but top-level folder name was provided
     assignImportedPresetsToTopLevelFolder(topLevelFolderName, importedPresetIds);
   }
-  requestPresetLibraryRefresh(latestPreset);
+  requestPresetLibraryRefresh(shownPreset);
   const uniqueResources = Array.from(new Map(importedResources.map((entry) => [`${entry.type}:${entry.id}`, entry])).values());
   registerInstalledToneSharingPack({
     id: buildInstalledPackEntryId(file, context),
@@ -1176,14 +1177,12 @@ export async function importGeneratedPack(file: File, context: ArchiveImportCont
   }
 
   const latestPreset = importedPresets[0];
-  setActivePresetId(latestPreset.id);
-  // As importPresetArchive: the saves only stock the library, so the preset shown is loaded.
-  postMessage({ type: "loadPreset", presetId: latestPreset.id });
+  const shownPreset = (await showImportedPreset(latestPreset.id)) ? latestPreset : null;
   assignImportedPresetsToTopLevelFolder(
     context.titleHint?.trim() || manifest.packId?.trim() || file.name.replace(/\.zip$/i, ""),
     importedPresets.map((preset) => preset.id),
   );
-  requestPresetLibraryRefresh(latestPreset);
+  requestPresetLibraryRefresh(shownPreset);
   registerInstalledToneSharingPack({
     id: buildInstalledPackEntryId(file, {
       ...context,

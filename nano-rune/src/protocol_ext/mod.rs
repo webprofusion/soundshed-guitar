@@ -379,6 +379,7 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
                             .and_then(|x| x.as_str())
                             .unwrap_or("all")
                             .to_string(),
+                        unsaved: sv.get("unsaved").and_then(|x| x.as_bool()).unwrap_or(false),
                     },
                 );
             }

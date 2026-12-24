@@ -844,6 +844,8 @@ pub struct ClientState {
     pub loading_preset_id: String,
     pub active_scene_id: String,
     pub active_preset_dirty: bool,
+    /// The rigs whose unsaved edits the user let go for a load that has not answered yet.
+    pub let_go_edits: Vec<String>,
     pub active_preset_created: bool,
     pub active_preset: Option<Preset>,
     pub preset_list: Vec<PresetSummary>,
@@ -894,6 +896,7 @@ impl Default for ClientState {
             loading_preset_id: String::new(),
             active_scene_id: String::new(),
             active_preset_dirty: false,
+            let_go_edits: Vec::new(),
             active_preset_created: false,
             active_preset: None,
             preset_list: Vec::new(),
@@ -939,6 +942,56 @@ impl ClientState {
     pub fn set_toast(&mut self, msg: impl Into<String>) {
         self.toast = Some(msg.into());
         self.toast_at = Some(std::time::Instant::now());
+    }
+
+    /// Whether a rig in the mix has unsaved edits, on screen or not.
+    pub fn rig_unsaved(&self, preset_id: &str) -> bool {
+        if preset_id == self.active_preset_id {
+            self.active_preset_dirty
+        } else {
+            self.ext.mixer.slots.get(preset_id).is_some_and(|x| x.unsaved)
+        }
+    }
+
+    /// Whether a rig other than the one on screen has unsaved edits.
+    pub fn other_rig_unsaved(&self) -> bool {
+        let rigs = &self.ext.mixer.active_preset_ids;
+        rigs.iter()
+            .any(|id| *id != self.active_preset_id && self.rig_unsaved(id))
+    }
+
+    /// Whether loading something else would lose unsaved edits.
+    pub fn any_rig_unsaved(&self) -> bool {
+        (self.active_preset_dirty && self.active_preset.is_some()) || self.other_rig_unsaved()
+    }
+
+    /// The user let every unsaved edit go, for a load. The engine still has them until it loads.
+    pub fn let_edits_go(&mut self) {
+        let mut rigs = self.ext.mixer.active_preset_ids.clone();
+
+        if !rigs.contains(&self.active_preset_id) {
+            rigs.push(self.active_preset_id.clone());
+        }
+
+        rigs.retain(|id| self.rig_unsaved(id));
+        self.mark_rigs(&rigs, false);
+        self.let_go_edits = rigs;
+    }
+
+    /// The load failed, so the edits let go for it are still there to be asked about.
+    pub fn take_back_edits(&mut self) {
+        let rigs = std::mem::take(&mut self.let_go_edits);
+        self.mark_rigs(&rigs, true);
+    }
+
+    fn mark_rigs(&mut self, rigs: &[String], unsaved: bool) {
+        for id in rigs {
+            if *id == self.active_preset_id {
+                self.active_preset_dirty = unsaved;
+            } else if let Some(slot) = self.ext.mixer.slots.get_mut(id) {
+                slot.unsaved = unsaved;
+            }
+        }
     }
 }
 

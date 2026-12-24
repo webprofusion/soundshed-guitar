@@ -688,6 +688,7 @@ The editor's startup trace is outside `data/v1`, at `<ROOT>/logs/soundshed-start
 - [fx-library.md](fx-library.md) — Full effect parameter tables
 - [data-models.md](data-models.md) — PresetV2, SignalGraph, ResourceRef JSON schemas
 - [composite-effects.md](composite-effects.md) — Composite effect data model and lifecycle
+- [ui-spec/](ui-spec/README.md) — What every view, control and action in the UI does
 - [user-interface.md](user-interface.md) — Full message catalog and UI architecture
 - [network-api.md](network-api.md) — REST API spec and plugin format details
 - [preset-library-organization.md](preset-library-organization.md) — Folder/setlist organization rules

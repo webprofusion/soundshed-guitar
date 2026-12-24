@@ -10,9 +10,9 @@
 
 import { generateResourceId } from "../archiveUtils.js";
 import { postMessage } from "../bridge.js";
-import { showConfirm } from "../dialogs.js";
 import { showNotification } from "../notifications.js";
-import { setPresetDirty, uiState } from "../state.js";
+import { uiState } from "../state.js";
+import { confirmDiscardPresetEdits } from "../unsavedChanges.js";
 import { setPresetLoadingId } from "../presetLibraryStore.js";
 import type { Setlist } from "../types.js";
 import { renderActivePreset } from "./filter.js";
@@ -71,15 +71,11 @@ export async function selectSetlistSlot(index: number): Promise<void> {
   if (!activeSetlist || index < 0 || index >= activeSetlist.slots.length) return;
   const presetId = activeSetlist.slots[index].presetId;
   if (!presetId) return;
-  if (uiState.presetDirty && uiState.activePresetId && uiState.activePresetId !== presetId) {
-    const confirmDiscard = await showConfirm(tr("common.discardUnsavedChanges"), tr("common.unsavedChanges"));
-    if (!confirmDiscard) return;
-    setPresetDirty(false);
-  }
+  const reloads = !isOnlyPlayingPreset(presetId);
+  if (reloads && !(await confirmDiscardPresetEdits())) return;
   uiState.setlistCursorIndex = index;
   // "setSetlistCursor" is the single switch verb â€” the backend moves the cursor *and* swaps
   // the preset in, matching what a footswitch or MIDI program change does.
-  const reloads = !isOnlyPlayingPreset(presetId);
   postMessage({ type: "setSetlistCursor", cursorIndex: index });
   if (reloads) {
     setPresetLoadingId(presetId);

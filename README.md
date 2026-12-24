@@ -46,7 +46,7 @@ Want to compile Soundshed Guitar yourself or explore the internals?
 
 - **[BUILD.md](BUILD.md)** — Prerequisites, platform build guides (Windows, macOS, Linux, iOS, Android), SIMD options, and optional formats (such as AAX).
 - **[TESTING.md](TESTING.md)** — Test suites, benchmarks, audio A/B checks, and plugin validators.
-- **[docs/](docs/)** — Architecture overview, signal chain internals, effect library reference, UI protocol, and theme documentation.
+- **[docs/](docs/)** — Architecture overview, signal chain internals, effect library reference, UI protocol, and theme documentation. [docs/ui-spec/](docs/ui-spec/README.md) specifies what the UI shows and does.
 
 ## Third-Party Libraries and Components
 

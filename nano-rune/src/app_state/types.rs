@@ -158,6 +158,8 @@ pub enum PendingPresetAction {
     CloneComposite(String),
     NewComposite,
     SelectSetlistCursor(usize),
+    /// Play a dropped archive's presets for this session only.
+    StartArchiveSession(PathBuf),
 }
 
 /// The payload a Models & IRs row carries while dragged onto the chain.
@@ -269,6 +271,10 @@ pub enum ConfirmAction {
     ResetLayoutDesigner,
     /// Leave composite editing, dropping what was not saved.
     ExitCompositeEdit,
+    /// Close New Riff over a take that was not saved.
+    DiscardRiffTake,
+    /// Take a rig with unsaved edits out of the Multi-Rig mix.
+    RemoveRig(String),
     /// A dropped preset pack, with its title when it can be opened for this session only instead.
     ImportPresetPack(PathBuf, Option<String>),
     StartArchiveSession(PathBuf),
@@ -294,6 +300,8 @@ impl ConfirmAction {
                 | Self::RenamePresetFolder(..)
                 | Self::SharingYes
                 | Self::ExitCompositeEdit
+                | Self::DiscardRiffTake
+                | Self::RemoveRig(_)
                 | Self::ImportPresetPack(..)
                 | Self::StartArchiveSession(..)
                 | Self::SplitBlendVoicings

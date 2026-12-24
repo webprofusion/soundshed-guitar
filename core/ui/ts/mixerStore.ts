@@ -59,6 +59,7 @@ export function mergeMixerState(update: {
       inputSource: typeof slot.inputSource === "string"
         ? normalizePresetInputSource(slot.inputSource)
         : normalizePresetInputSource(current.inputSource),
+      unsaved: current.unsaved,
     };
   }
 }

@@ -600,6 +600,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
         "error" => {
             state.loading_preset_id.clear();
             state.ext.practice_load_failed = true;
+            state.take_back_edits();
             // Shown as "message: detail", as the WebView's onError does. Any error used to stop
             // the demo display too, though the engine reports the demo's own state separately
             // (previewStopped / previewComplete), so that is left to those.

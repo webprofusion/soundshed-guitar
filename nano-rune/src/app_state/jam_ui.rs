@@ -8,6 +8,8 @@ pub struct JamUi {
     pub riff_categories: Vec<String>,
     /// The dropped file's name, for the title of the take it becomes.
     pub import_title: String,
+    /// The take that was there when New Riff opened: closing it asks only about a newer one.
+    take_at_opening: String,
     /// The metronome window was opened from the riff editor, which follows it until it closes.
     pub riff_metro_sync: bool,
     /// The metronome's click when that window opened, to tell whether it was switched there.
@@ -108,6 +110,7 @@ impl AppState {
             capture.tempo_bpm = bpm.round().clamp(30.0, 300.0);
         }
 
+        self.jam_ui.take_at_opening = self.client.ext.riffs.capture.take_id.clone();
         self.jam_ui.import_title.clear();
         self.reset_riff_save_fields();
         self.jam_riff_cap_tab = 0;
@@ -142,9 +145,34 @@ impl AppState {
                 self.riff_save_tag_list = last.tags.clone();
             }
 
+            // The file it came from is still there, so closing does not ask about it.
+            self.jam_ui.take_at_opening = self.client.ext.riffs.capture.take_id.clone();
             self.jam_ui.import_title.clear();
             self.jam_riff_cap_tab = 0;
             self.jam_riff_capture_open = true;
+        }
+    }
+
+    /// Whether closing New Riff would lose something: it is recording, or a take was recorded
+    /// since it opened and not saved.
+    pub fn riff_take_at_risk(&self) -> bool {
+        let c = &self.client.ext.riffs.capture;
+        let new_take = c.has_audio && c.take_id != self.jam_ui.take_at_opening;
+        self.jam_riff_capture_open && c.editing_riff_id.is_empty() && (c.active || new_take)
+    }
+
+    /// Cancel and × of New Riff and Edit Riff, and the shortcuts that would close them. New Riff
+    /// asks first when a take would be lost.
+    pub fn request_close_riff(&mut self) {
+        if self.riff_take_at_risk() {
+            self.ask_confirm(
+                tr("riffs.unsavedTake"),
+                tr("riffs.discardThisTake"),
+                tr("common.ok"),
+                ConfirmAction::DiscardRiffTake,
+            );
+        } else {
+            self.close_all_popovers();
         }
     }
 

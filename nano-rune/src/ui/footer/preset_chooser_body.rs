@@ -338,7 +338,7 @@ pub(super) fn build_preset_chooser_body(
                                 false,
                                 move |s| {
                                     if in_mixer {
-                                        s.proto.remove_active_preset_from_mixer(&pid_mix);
+                                        s.request_rig_removal(&pid_mix);
                                         return;
                                     }
 
