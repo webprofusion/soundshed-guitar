@@ -1,6 +1,6 @@
 /**
- * Create blend on a group of library models: the button in the group's Details tab, on the
- * Models & IRs page and in the picker, and opening the blend editor on the models.
+ * Create blend on a group of library models: the button beside the group's tabs while its Models
+ * tab is open, on the Models & IRs page and in the picker, and opening the blend editor on the models.
  */
 
 import { BLEND_EDITOR_OPEN_EVENT, findBlendForToneGroup, type BlendEditorOpenDetail, type BlendSourceNode } from "../blendUtils.js";
@@ -26,7 +26,7 @@ export function canBlendModels(modelIds: string[]): boolean {
 export function renderPackBlendButton(blend: PackBlend | undefined): string {
   if (!blend || !canBlendModels(blend.modelIds)) return "";
   return htmlTag("button", {
-    class: "resource-browser-details-blend-btn",
+    class: "resource-browser-pack-blend-btn",
     type: "button",
     "data-blend-pack": blend.packKey,
     "data-blend-title": blend.title,
@@ -36,7 +36,7 @@ export function renderPackBlendButton(blend: PackBlend | undefined): string {
 
 /** The group whose Create blend was pressed, or null for a press on anything else. */
 export function pressedPackBlend(target: Element): PackBlend | null {
-  const button = target.closest<HTMLElement>(".resource-browser-details-blend-btn");
+  const button = target.closest<HTMLElement>(".resource-browser-pack-blend-btn");
   if (!button) return null;
   return {
     packKey: button.dataset.blendPack ?? "",

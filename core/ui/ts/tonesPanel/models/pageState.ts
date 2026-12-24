@@ -6,7 +6,8 @@
 import type { DetailsTab } from "../../resourceBrowser/libraryDetails.js";
 import type { ResourceRow } from "../../resourceBrowser/resourceRow.js";
 import type { VirtualList } from "../../resourceBrowser/virtualList.js";
-import type { ListEntry, PackSection } from "./list.js";
+import type { PackSection } from "../../resourceBrowser/libraryPacks.js";
+import type { ListEntry } from "./list.js";
 import type { KindOption, ModelsFilter, ModelsSource } from "./model.js";
 
 /** What the page is showing. The row modules read it and ask for changes through `ModelsPageHost`. */

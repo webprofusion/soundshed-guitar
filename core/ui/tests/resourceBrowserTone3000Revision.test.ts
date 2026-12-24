@@ -281,7 +281,7 @@ describe("Tone 3000 resource browser usability and consistency", () => {
     expect(detailsPanel.textContent).toContain("Open on Tone3000");
   });
 
-  it("makes a blend of a Library group from its Details, closing the picker first", () => {
+  it("makes a blend of a Library group from beside its tabs, closing the picker first", () => {
     const settings = uiState.appSettings;
     uiState.appSettings = { ...settings, "features.blendTools.enabled": true };
     uiState.resourceLibrary = {
@@ -291,20 +291,19 @@ describe("Tone 3000 resource browser usability and consistency", () => {
     const opened: BlendEditorOpenDetail[] = [];
     const listen = (event: Event): void => { opened.push((event as CustomEvent<BlendEditorOpenDetail>).detail); };
     document.addEventListener(BLEND_EDITOR_OPEN_EVENT, listen);
-    const showDetails = (): HTMLElement => {
+    const openGroup = (): HTMLElement => {
       const list = document.getElementById("resource-browser-library-list")!;
       const header = list.querySelector<HTMLElement>('.resource-browser-pack-header[data-pack-key="tone:7"]')!;
       if (header.getAttribute("aria-expanded") !== "true") header.click();
-      list.querySelector<HTMLElement>('[data-pack-key="tone:7"][data-pack-section="details"]')!.click();
       return list;
     };
     try {
       browser.open({ resourceType: "nam", nodeId: "amp", onSelect: () => {}, onImportMany: () => {} });
-      expect(showDetails().querySelector(".resource-browser-details-blend-btn")).toBeNull();
+      expect(openGroup().querySelector(".resource-browser-pack-blend-btn")).toBeNull();
       browser.close();
 
       browser.open({ resourceType: "nam", nodeId: "amp", onSelect: () => {} });
-      showDetails().querySelector<HTMLElement>(".resource-browser-details-blend-btn")!.click();
+      openGroup().querySelector<HTMLElement>(".resource-browser-pack-blend-btn")!.click();
       expect(opened.map((detail) => [detail.blend.name, detail.blend.models])).toEqual([["Pack", ["m1", "m2"]]]);
       expect(document.getElementById("resource-browser-modal")!.style.display).toBe("none");
     } finally {

@@ -25,7 +25,7 @@ import {
 } from "./folderRows.js";
 import { canLookUpFolderFile, folderFileTone3000Metadata } from "./folderTone3000.js";
 import { renderLibraryItemDetailsPanel, renderLibraryPackDetailsPanel } from "./libraryDetails.js";
-import type { LibraryPackGrouping } from "./libraryPacks.js";
+import type { LibraryPack, LibraryPackGrouping } from "./libraryPacks.js";
 import type { PickerFolderState } from "./pickerFolderState.js";
 import { pickerAllCount } from "./pickerLibraryModel.js";
 import {
@@ -145,6 +145,10 @@ export function renderPickerLibraryList(ctx: PickerRenderContext): void {
     openAll: Boolean(filter.query.trim()) || filter.favouritesOnly,
     isFavorite: ctx.isResourceFavorite,
     resourceType,
+    // The blend editor's own picker adds to the blend being edited instead.
+    blendOf: (pack: LibraryPack, items: LibraryResource[]) => resourceType === "nam" && !options.onImportMany
+      ? { packKey: pack.key, title: pack.title, modelIds: items.map((item) => item.id) }
+      : undefined,
   };
   const tone3000 = isFeatureEnabled(Features.Tone3000);
   list.innerHTML = ctx.packGrouping.render(list, filtered, packOptions, (res, titleInPack) => renderPickerLibraryItemRow(res, {
@@ -155,16 +159,12 @@ export function renderPickerLibraryList(ctx: PickerRenderContext): void {
     tone3000,
     hideCategory: filter.category !== "all",
     titleInPack,
-  }), (pack, items) => {
+  }), (_pack, items) => {
     const toneItem = tone3000 ? items.find((item) => tone3000ToneFromResource(item)) : undefined;
     return renderLibraryPackDetailsPanel(items, {
       tone3000Title: toneItem ? tone3000ToneFromResource(toneItem)?.title : undefined,
       representativeId: toneItem?.id,
       resourceType,
-      // The blend editor's own picker adds to the blend being edited instead.
-      blend: resourceType === "nam" && !ctx.options.onImportMany
-        ? { packKey: pack.key, title: pack.title, modelIds: items.map((item) => item.id) }
-        : undefined,
     });
   });
   ctx.observeVisibleUsage(resourceType);

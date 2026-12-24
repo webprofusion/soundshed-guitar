@@ -15,7 +15,6 @@ import { showNotification } from "../notifications.js";
 import { showPrompt } from "../dialogs.js";
 import { copyTextToClipboard, escapeHtml, findResourceById } from "../utils.js";
 import { formatBytes, formatGearDescription, getResourceCreator, getResourceTags, normalizeArchitectureBadge } from "./helpers.js";
-import { renderPackBlendButton, type PackBlend } from "./packBlend.js";
 import { isPlaceholderGear } from "./tagSuggestions.js";
 import { toneTypeLabel } from "./resourceRow.js";
 import { hasTone3000Card, renderTone3000Card, TONE3000_CARD_KEYS } from "./tone3000Card.js";
@@ -358,8 +357,6 @@ export interface LibraryPackDetailsOptions {
   /** The library entry whose tone is opened for the pack. */
   representativeId?: string;
   resourceType?: string;
-  /** What Create blend makes a blend of; left out where it is not offered. */
-  blend?: PackBlend;
 }
 
 /** Whether a pack carries overall details worth a Details tab (card, description, creator, gear, platform or tags). */
@@ -378,8 +375,7 @@ export function hasLibraryPackDetails(items: LibraryResource[], tone3000Title?: 
 
 /**
  * The Details tab inside an expanded Library pack group: pack-level Tone3000 card, a link to
- * open the full collection on the Tone3000 tab, Create blend, the pack description, and shared
- * metadata/tags.
+ * open the full collection on the Tone3000 tab, the pack description, and shared metadata/tags.
  */
 export function renderLibraryPackDetailsPanel(
   items: LibraryResource[],
@@ -417,8 +413,6 @@ export function renderLibraryPackDetailsPanel(
        </button>`
     : "";
 
-  const actions = tone3000Action + renderPackBlendButton(options.blend);
-
   const metaHtml = infoRows.map(([label, value]) => `
     <span class="resource-browser-tone-metadata-badge">
       <span class="resource-browser-tone-metadata-label">${escapeHtml(label)}</span>
@@ -432,7 +426,7 @@ export function renderLibraryPackDetailsPanel(
   return `
     <div class="resource-browser-tone-details-panel resource-browser-pack-details-panel">
       ${showCard ? renderTone3000Card(metadata, { packLevel: true }) : ""}
-      ${actions ? `<div class="resource-browser-pack-details-actions">${actions}</div>` : ""}
+      ${tone3000Action ? `<div>${tone3000Action}</div>` : ""}
       <div class="resource-browser-tone-metadata">${metaHtml}</div>
       <div class="resource-browser-tone-details-description">${escapeHtml(description || tr("common.noDescriptionProvided"))}</div>
       <div class="resource-browser-tone-details-tags">${tagsHtml}</div>

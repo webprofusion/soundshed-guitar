@@ -140,7 +140,7 @@ Row content, left to right:
 
 Pack groups (library, when "Group packs" is on): the header shows name, count and the pack's ⋯
 menu ("Delete unused (N)…" only when N > 0 and the pack is not built-in, item 24). "Create blend" is in
-the pack's Details tab, where the UI has it. No button on the header itself.
+the pack's Models tab, where the UI has it. No button on the header itself.
 
 ## 3. Behaviour that must be right
 

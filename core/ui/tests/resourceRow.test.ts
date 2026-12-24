@@ -297,21 +297,24 @@ describe("drawing a row", () => {
     expect(html).toContain("Marshall pack");
   });
 
-  it("offers Create blend in a pack's Details, and keeps the header's ⋯ for what is unused", () => {
+  it("offers Create blend beside a pack's tabs while its models are listed, and keeps the header's ⋯ for what is unused", () => {
     const previous = uiState.appSettings;
     const state = { selected: new Set<string>(), highlightKey: null, expandedKey: null, detailsFor: () => "", hideCategory: false };
-    // Nothing else is known of these, so the Details tab is there for the blend alone.
+    // Nothing else is known of these, so the tabs are there for the blend alone.
     const members = (inUse: boolean) => ["p-1", "p-2"].map((id) => rowFromLibraryResource(
       entry({ id, name: `Plexi "A" ${id}`, category: "", tags: [], inUse, metadata: { factoryArchiveKey: "Plexi" } }), "nam", context(),
     ));
-    const open = (inUse: boolean) => packEntries(members(inUse), () => true, false, false, () => "details");
+    const open = (inUse: boolean, section: "models" | "details" = "models") => packEntries(members(inUse), () => true, false, false, () => section);
     try {
       uiState.appSettings = { "features.blendTools.enabled": true };
       const entries = open(false);
-      expect(entries.map((item) => item.kind)).toEqual(["pack", "pack-tabs", "pack-details"]);
-      const button = dom(renderEntry(entries[2], state)).querySelector(".resource-browser-details-blend-btn")!;
+      expect(entries.map((item) => item.kind)).toEqual(["pack", "pack-tabs", "row", "row"]);
+      const button = dom(renderEntry(entries[1], state)).querySelector(".resource-browser-pack-blend-btn")!;
       expect(button.textContent).toBe("Create blend");
       expect(pressedPackBlend(button)).toMatchObject({ modelIds: ["p-1", "p-2"] });
+      for (const entry of open(false, "details")) {
+        expect(dom(renderEntry(entry, state)).querySelector(".resource-browser-pack-blend-btn")).toBeNull();
+      }
 
       const menu = (list: ReturnType<typeof open>) => dom(renderEntry(list[0], state)).querySelector<HTMLButtonElement>("[data-pack-menu]")!;
       expect(menu(entries).disabled).toBe(false);

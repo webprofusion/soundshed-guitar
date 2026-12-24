@@ -248,7 +248,7 @@ fn library(s: &AppState, on: Surface, filter: &ModelsFilter, ctx: &RowContext) -
 
 /// The rows with those of one pack gathered under its header: where its first stood, or, in a list
 /// that is A to Z, where the pack's title falls. A pack of one is a row like any other. With
-/// `blends`, a pack that can be blended has a Details tab for it, whatever else is known.
+/// `blends`, a pack that can be blended has its tabs, which hold Create blend, whatever else is known.
 pub fn pack_lines(rows: &[LibRow], by_title: bool, blends: bool, state: impl Fn(&Pack) -> (bool, bool)) -> Vec<Line> {
     let mut at = std::collections::HashMap::new();
     let mut groups: Vec<Pack> = Vec::new();

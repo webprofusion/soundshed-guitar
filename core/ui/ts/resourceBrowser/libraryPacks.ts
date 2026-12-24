@@ -9,11 +9,12 @@
  */
 
 import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
+import { classNames, htmlTag, htmlText } from "../htmlBuild.js";
 import type { LibraryResource } from "../types.js";
-import { escapeHtml } from "../utils.js";
 import { groupCountLabel, renderGroupHeader, sharedCreator } from "./groupHeader.js";
 import { getResourceCreator } from "./helpers.js";
 import { isThumbnailCandidate, libraryThumbnailAttr, libraryThumbnailSlot } from "./libraryThumbnails.js";
+import { renderPackBlendButton, type PackBlend } from "./packBlend.js";
 import { LIBRARY_GROUP_PACKS_SETTING } from "./settings.js";
 import { tr, trHtml } from "../i18n.js";
 
@@ -150,6 +151,24 @@ export function groupLibraryByPack(
   });
 }
 
+export type PackSection = "models" | "details";
+
+/** The tabs of an open group. Create blend stands at their far end while the models are listed. */
+export function renderPackSectionTabs(packKey: string, active: PackSection, modelsLabel: string, blend?: PackBlend): string {
+  const tab = (section: PackSection, label: string): string => htmlTag("button", {
+    class: classNames("resource-browser-tone-section-tab", "resource-browser-pack-section-tab", active === section && "is-active"),
+    type: "button",
+    role: "tab",
+    "aria-selected": String(active === section),
+    "data-pack-key": packKey,
+    "data-pack-section": section,
+  }, htmlText(label));
+  return `<div class="resource-browser-tone-section-tabs resource-browser-pack-tabs">`
+    + `<div class="resource-browser-pack-tabs-list" role="tablist" aria-label="${trHtml("library.packSections")}">`
+    + `${tab("models", modelsLabel)}${tab("details", tr("common.details"))}</div>`
+    + `${active === "models" ? renderPackBlendButton(blend) : ""}</div>`;
+}
+
 export function isPackGroupingEnabled(): boolean {
   return getAppSetting(LIBRARY_GROUP_PACKS_SETTING) !== false;
 }
@@ -162,7 +181,7 @@ export class LibraryPackGrouping {
   /** A group the user opened (true) or closed (false); otherwise the default rule applies. */
   private readonly toggled = new Map<string, boolean>();
   /** Which tab ("models" or "details") is active inside an open pack group. */
-  private readonly sectionByPack = new Map<string, "models" | "details">();
+  private readonly sectionByPack = new Map<string, PackSection>();
   private bound = false;
 
   constructor(
@@ -210,13 +229,6 @@ export class LibraryPackGrouping {
     this.sectionByPack.set(key, "models");
   }
 
-  private renderSectionTabs(packKey: string, active: "models" | "details"): string {
-    const keyAttr = escapeHtml(packKey);
-    const modelsTab = `<button class="resource-browser-tone-section-tab resource-browser-pack-section-tab${active === "models" ? " is-active" : ""}" type="button" role="tab" aria-selected="${active === "models" ? "true" : "false"}" data-pack-key="${keyAttr}" data-pack-section="models">${trHtml("common.models")}</button>`;
-    const detailsTab = `<button class="resource-browser-tone-section-tab resource-browser-pack-section-tab${active === "details" ? " is-active" : ""}" type="button" role="tab" aria-selected="${active === "details" ? "true" : "false"}" data-pack-key="${keyAttr}" data-pack-section="details">${trHtml("common.details")}</button>`;
-    return `<div class="resource-browser-tone-section-tabs" role="tablist" aria-label="${trHtml("library.packSections")}">${modelsTab}${detailsTab}</div>`;
-  }
-
   private syncButton(enabled: boolean): void {
     const button = document.getElementById(this.toggleButtonId);
     button?.classList.toggle("is-active", enabled);
@@ -246,6 +258,8 @@ export class LibraryPackGrouping {
       preserveOrder?: boolean;
       maxEntries?: number;
       renderPackPrefix?: (pack: LibraryPack, items: LibraryResource[]) => string;
+      /** What Create blend makes a blend of; undefined where it is not offered. */
+      blendOf?: (pack: LibraryPack, items: LibraryResource[]) => PackBlend | undefined;
     },
     renderRow: (resource: LibraryResource, titleInPack?: string) => string,
     renderDetails?: (pack: LibraryPack, items: LibraryResource[]) => string,
@@ -302,7 +316,7 @@ export class LibraryPackGrouping {
             ? renderDetails(pack, entry.items)
             : `<div class="resource-browser-pack-items">${entry.items.map((item) => renderRow(item, nameWithinPack(item.name?.trim() || item.id, pack))).join("")}</div>`;
           body = renderDetails
-            ? `<div class="resource-browser-tone-sections">${this.renderSectionTabs(pack.key, activeSection)}<div class="resource-browser-tone-section-panel" role="tabpanel">${panelContent}</div></div>`
+            ? `<div class="resource-browser-tone-sections">${renderPackSectionTabs(pack.key, activeSection, tr("common.models"), options.blendOf?.(pack, entry.items))}<div class="resource-browser-tone-section-panel" role="tabpanel">${panelContent}</div></div>`
             : panelContent;
         }
         return `

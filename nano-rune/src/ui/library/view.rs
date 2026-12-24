@@ -69,7 +69,7 @@ fn build_line(s: &AppState, theme: &Theme, on: Surface, all: &Listing, line: &Li
         Line::Row { at, title } => build_row(s, theme, on, &all.rows[*at], title.as_deref()),
         Line::Dir { name, path } => build_dir(s, theme, on, name, path),
         Line::Pack(p) => build_pack(s, theme, on, all, p),
-        Line::PackTabs { pack, details } => details_pack::build_pack_tabs(theme, on, all, pack, *details),
+        Line::PackTabs { pack, details } => details_pack::build_pack_tabs(s, theme, on, all, pack, *details),
         Line::PackDetails(p) => details_pack::build_pack_details(s, theme, on, all, p),
         Line::Foot(t) => el()
             .w_full()

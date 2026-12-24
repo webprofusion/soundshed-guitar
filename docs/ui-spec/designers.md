@@ -236,7 +236,7 @@ The ways to begin a blend from models the user already has or has found.
 Makes a blend from a library pack or from selected models.
 
 - **Opens from**:
-  - **Create blend** in a pack's **Details** tab, in the library or the picker, for packs with two or more models.
+  - **Create blend** in a pack's **Models** tab, in the library or the picker, for packs with two or more models.
   - **Create blend** with two or more library models selected.
 - **Rules**:
   - The editor opens with a new, unsaved blend, its models placed from their names. A blend from a selection is named
