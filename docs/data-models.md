@@ -294,6 +294,13 @@ Rules that keep this honest:
   that blocks saves and rebases `mAppSettingsBaseline` on the way out; without it,
   reopening an old project republishes its whole settings snapshot over settings the user
   has changed since.
+- What the user builds up across projects never travels in host state: practice projects, loops and
+  tabs, favourites, recents, saved folders and filters, pad assignments, installed packs
+  (`IsUserCollectionSettingKey()`), as account settings do not (`IsAccountSettingKey()`). Each is
+  stored whole, so a project holding an old copy would delete everything newer at the next edit.
+  They are skipped on restore too, for projects saved before this. A new setting that holds a list
+  or map like these belongs in that function. Input levelling profiles do travel, so that the
+  project keeps its trim: the ones this instance lacks are added by id, and none are replaced.
 - Merging is not applying. Anything merged from host state must also be pushed to the DSP,
   or the instance runs on what `Initialize()` read from the store while the UI reports the
   project's values back.

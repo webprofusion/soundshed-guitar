@@ -284,6 +284,10 @@ class PluginController
     /// They live only in the shared store, so entering one anywhere makes it available
     /// everywhere. Host state never carries them, in either direction.
     [[nodiscard]] static bool IsAccountSettingKey(const std::string& key);
+    /// A list or map the user builds up across every project (practice projects, favourites, saved
+    /// folders). Kept out of host state: each is stored whole, so an old project's copy would be
+    /// written over the newer one by the next edit made in that project.
+    [[nodiscard]] static bool IsUserCollectionSettingKey(const std::string& key);
 
     [[nodiscard]] IPluginHost& GetHost()
     {

@@ -1602,6 +1602,91 @@ nlohmann::json ProjectWithLevelTargetAndCalibration()
     return project;
 }
 
+// Reopening a project saved when the user had one practice project, then changing that project's
+// tablature, once left only that one: the list is stored whole, and the project's copy was old.
+bool TestOldProjectKeepsNewerUserCollections()
+{
+    const fs::path sandbox =
+        fs::temp_directory_path() / "guitarfx-preset-management-tests" / "host-state-user-collections";
+    std::error_code ec;
+    fs::remove_all(sandbox, ec);
+    fs::create_directories(sandbox, ec);
+    SetSettingsEnvRoot(sandbox);
+
+    TestHost host(sandbox);
+    const auto named = [](const char* id) { return nlohmann::json{{"id", id}, {"name", id}, {"gainDb", 2.0}}; };
+    const auto set = [](guitarfx::PluginController& controller, const char* key, const nlohmann::json& value) {
+        controller.HandleUIMessage(nlohmann::json{{"type", "setSetting"}, {"key", key}, {"value", value}}.dump());
+    };
+
+    {
+        guitarfx::PluginController seed(host);
+        seed.Initialize();
+        set(seed, "practiceTool.projects", nlohmann::json::array({named("a"), named("b"), named("c")}));
+        set(seed, "audio.userInputCalibration.profiles", nlohmann::json::array({named("p1"), named("p2")}));
+
+        if (nlohmann::json::parse(seed.SerializeState()).at("appSettings").contains("practiceTool.projects"))
+        {
+            std::cerr << "Host state carried the user's practice projects into the DAW project\n";
+            return false;
+        }
+    }
+
+    // As a build that still saved them wrote it, with a profile that has been deleted since.
+    nlohmann::json oldProject;
+    oldProject["appSettings"] = nlohmann::json{
+        {"practiceTool.projects", nlohmann::json::array({named("a")})},
+        {"audio.userInputCalibration.profiles", nlohmann::json::array({named("p1"), named("p-old")})},
+        {"audio.userInputCalibration.activeProfileId", "p-old"},
+    };
+
+    guitarfx::PluginController restored(host);
+    restored.Initialize();
+    restored.DeserializeState(oldProject.dump());
+
+    // What an edit in any UI does: take the list this instance holds, change one entry, store it.
+    auto projects = restored.GetAppSettings().value("practiceTool.projects", nlohmann::json::array());
+
+    if (projects.empty())
+    {
+        std::cerr << "The restored instance has no practice projects\n";
+        return false;
+    }
+
+    projects[0]["tab"] = "song.gp";
+    set(restored, "practiceTool.projects", projects);
+    restored.HandleUIMessage(
+        nlohmann::json{{"type", "renameInputLevellingProfile"}, {"id", "p1"}, {"name", "Renamed"}}.dump());
+
+    StoreReader reader(sandbox);
+
+    if (!reader.Ok())
+    {
+        return false;
+    }
+
+    const auto stored = reader.AppSettings();
+
+    if (stored.value("practiceTool.projects", nlohmann::json::array()).size() != 3)
+    {
+        std::cerr << "Editing a practice project in an old DAW project deleted the newer ones\n";
+        return false;
+    }
+
+    const auto profiles = stored.value("audio.userInputCalibration.profiles", nlohmann::json::array());
+
+    for (const char* id : {"p1", "p2", "p-old"})
+    {
+        if (!ContainsEntryWithId(profiles, "id", id))
+        {
+            std::cerr << "Editing an input levelling profile in an old DAW project lost " << id << "\n";
+            return false;
+        }
+    }
+
+    return true;
+}
+
 bool TestEditorOpenCatchesUpOnChangesMadeWhileClosed()
 {
     const fs::path sandbox = fs::temp_directory_path() / "guitarfx-preset-management-tests" / "catch-up-closed-editor";
@@ -4859,6 +4944,7 @@ int main()
     run("Host state restore applies merged settings", TestHostStateRestoreAppliesMergedSettings());
     run("Host state leaves out account settings", TestHostStateLeavesOutAccountSettings());
     run("Host state restore keeps current account settings", TestHostStateRestoreKeepsCurrentAccountSettings());
+    run("An old project keeps newer practice projects and profiles", TestOldProjectKeepsNewerUserCollections());
     run("UI load picks up account settings changed elsewhere", TestUiLoadPicksUpAccountSettingsChangedElsewhere());
     run("Plugin instance does not own lastPresetId", TestPluginInstanceDoesNotOwnLastPresetId());
     run("UI layout is not shared between plugin and standalone", TestUiLayoutIsNotSharedBetweenPluginAndStandalone());

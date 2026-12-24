@@ -80,6 +80,7 @@ A major update bringing Tone 3000 Discover and Search by Audio, a built-in Guita
   * Chorus, Phaser, Digital Delay, and 3D Spatial recover cleanly if an earlier effect glitches.
   * Reverbs clear stale tails when bypassed and re-enabled.
   * Reloading a preset now updates the open effect panel to show the saved settings. (#56)
+  * Opening an older DAW project no longer removes practice projects, saved loops, favourites, performance pads or input levelling profiles you have added since. All but the profiles are no longer stored in DAW projects: they stay with your copy of Soundshed Guitar.
   * macOS: added **Settings…** (`⌘,`) to the app menu. (#60)
   * Updated underlying audio engine and bundled libraries for improved stability and security.
 

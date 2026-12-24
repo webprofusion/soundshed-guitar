@@ -27,6 +27,8 @@
 #include "dsp/effects/NAMSlimmableSettings.h"
 #include "presets/PresetStorage.h"
 
+#include <algorithm>
+
 using namespace guitarfx::controller_detail;
 
 namespace guitarfx
@@ -42,6 +44,41 @@ bool IsPlausibleEditorWindowSize(int width, int height)
 
     return width >= kMinRememberedEditorDimension && height >= kMinRememberedEditorDimension &&
            width <= kMaxRememberedEditorDimension && height <= kMaxRememberedEditorDimension;
+}
+
+// The input levelling profiles this instance has, and any only the project knows. A project keeps
+// the profile it was saved with even if that has gone since, but must not drop the newer ones:
+// the list is stored whole, so the next profile saved or renamed would publish what is missing.
+nlohmann::json WithMissingProfiles(nlohmann::json profiles, const nlohmann::json& fromProject)
+{
+    if (!profiles.is_array())
+    {
+        return fromProject;
+    }
+
+    if (!fromProject.is_array())
+    {
+        return profiles;
+    }
+
+    const auto idOf = [](const nlohmann::json& profile) {
+        const auto id = profile.find("id");
+        return id != profile.end() && id->is_string() ? id->get<std::string>() : std::string{};
+    };
+
+    for (const auto& candidate : fromProject)
+    {
+        const std::string id = idOf(candidate);
+        const bool known = std::any_of(profiles.begin(), profiles.end(),
+                                       [&](const nlohmann::json& profile) { return idOf(profile) == id; });
+
+        if (!id.empty() && !known)
+        {
+            profiles.push_back(candidate);
+        }
+    }
+
+    return profiles;
 }
 } // namespace
 
@@ -256,15 +293,15 @@ std::string PluginController::BuildHostState(HostedPluginStateSource source) con
     state["presetId"] = mActivePresetId;
     state["activeSceneId"] = GetResolvedActiveSceneId();
 
-    // Account settings stay out of the project: they are the user's, not the project's,
-    // and a project file gets shared.
+    // Account settings and the user's own collections stay out of the project: they are the
+    // user's, not the project's, and a project file gets shared.
     nlohmann::json appSettings = nlohmann::json::object();
 
     if (mAppSettings.is_object())
     {
         for (const auto& [key, value] : mAppSettings.items())
         {
-            if (!IsAccountSettingKey(key))
+            if (!IsAccountSettingKey(key) && !IsUserCollectionSettingKey(key))
             {
                 appSettings[key] = value;
             }
@@ -503,10 +540,16 @@ void PluginController::RestoreHostState(const std::string& json)
                 const bool customEffectsSwitch =
                     it.key() == kCustomEffectsFeatureSettingKey || it.key() == kLegacyAdvancedOptionsSettingKey;
 
-                if (!IsAccountSettingKey(it.key()) && !customEffectsSwitch)
+                // Projects saved before the user's collections were left out still carry them too,
+                // and the next edit would publish that old list over everything added since.
+                if (IsAccountSettingKey(it.key()) || IsUserCollectionSettingKey(it.key()) || customEffectsSwitch)
                 {
-                    mAppSettings[it.key()] = it.value();
+                    continue;
                 }
+
+                mAppSettings[it.key()] = it.key() == kUserInputCalibrationProfilesSettingKey
+                                             ? WithMissingProfiles(mAppSettings[it.key()], it.value())
+                                             : it.value();
             }
 
             // Merging is not applying. These values have to reach the DSP, or the

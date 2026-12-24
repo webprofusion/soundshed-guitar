@@ -30,9 +30,11 @@
 #include "presets/PresetStorage.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <optional>
+#include <string_view>
 
 using namespace guitarfx::controller_detail;
 
@@ -251,6 +253,28 @@ bool PluginController::IsAccountSettingKey(const std::string& key)
     return IsSensitiveDebugKey(key) || key == kTone3000UseSoundshedApiSettingKey ||
            key == kTone3000OAuthExpiresAtSettingKey || key == kTone3000OAuthUsernameSettingKey ||
            key == kTone3000OAuthClientIdSettingKey;
+}
+
+bool PluginController::IsUserCollectionSettingKey(const std::string& key)
+{
+    static constexpr std::array<std::string_view, 15> kKeys{
+        settings::kJamFavorites,
+        settings::kJamSearchCache,
+        settings::kPerformancePadsAssignments,
+        settings::kPluginsHostFavorites,
+        settings::kPracticeToolLoops,
+        settings::kPracticeToolProjects,
+        settings::kPracticeToolTabs,
+        settings::kPresetsRecents,
+        settings::kResourcesFavorites,
+        settings::kResourcesFolderBrowserDefaultLocationByContext,
+        settings::kResourcesFolderBrowserRoots,
+        settings::kResourcesSavedFilters,
+        settings::kScaleGuideProgressions,
+        settings::kToneSharingInstalledPacks,
+        settings::kUiEffectLayoutPreferences,
+    };
+    return std::find(kKeys.begin(), kKeys.end(), key) != kKeys.end();
 }
 
 bool PluginController::ApplyNamQualitySettings()
