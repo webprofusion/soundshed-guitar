@@ -63,7 +63,7 @@ The input group's meter and knob show and set how strong the guitar signal is.
 
 ### Input meter
 
-A peak meter shows the signal as it arrives, before any trim.
+A peak meter shows what the amp hears: the signal after the input mode and any trim.
 
 - **Shows**:
   - The live level, with a mark at the held peak.
@@ -75,9 +75,24 @@ A peak meter shows the signal as it arrives, before any trim.
   - **Levelling on**: the options button is marked and its tooltip names the active profile.
 - **Rules**:
   - The peak is held for 2 seconds.
+  - A guitar plugged into an input that is not selected does not move it.
+  - Clipping at the interface still shows, even when a trim brings the level down again.
   - Zones are green up to -24 dBFS, yellow from -18 dBFS and red from -6 dBFS.
   - Some themes draw it as a needle gauge instead.
 - **See also**: [Input settings flyout](#input-settings-flyout), [common-controls.md](common-controls.md)
+
+### No input message
+
+One line says why nothing is heard, since the meter and the chain look the same as when nobody is playing.
+
+- **Available**: standalone only. A plugin's input belongs to the host.
+- **Shows**: across the bottom of the control bar, the most important [device problem](settings.md#device-problems) in the
+  words Settings uses, such as "No input is selected, so the amp hears nothing.", and **Audio settings**.
+- **Actions**: pressing the line opens Settings on **Audio & MIDI**.
+- **Rules**:
+  - It is there on every view except Settings, for as long as the problem lasts.
+  - The driver's own error for a refused setting is shown in Settings only.
+- **Small windows**: it is under the preset bar and keeps the full width.
 
 ### Input level knob
 
@@ -180,7 +195,7 @@ When sound arrives on the input that is not selected, a hint offers to switch to
   - **Dismiss**: closes the hint and stops it returning until the input mode changes.
 - **Rules**:
   - It appears after steady signal on the other input while the selected input is quiet.
-  - It hides by itself after 8 seconds. Pointing at it or focusing it pauses the countdown.
+  - It stays until it is answered or the signal on the other input stops. Choosing any mode in the menu answers it.
   - Hiding by itself does not stop it from appearing again.
   - It attaches to the **Controls** button, or to the bar, when the mode button is hidden.
 - **Keys**: Escape dismisses it.

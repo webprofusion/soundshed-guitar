@@ -5,7 +5,6 @@
 
 import { BLEND_EDITOR_OPEN_EVENT, findBlendForToneGroup, type BlendEditorOpenDetail, type BlendSourceNode } from "../blendUtils.js";
 import { EffectGuids } from "../effectGuids.js";
-import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { htmlTag } from "../htmlBuild.js";
 import { trHtml } from "../i18n.js";
 import { getSignalPathPreset, uiState } from "../state.js";
@@ -18,9 +17,9 @@ export interface PackBlend {
   modelIds: string[];
 }
 
-/** Whether a blend can be made of these models: two or more, with Blend Tools on. */
+/** Whether a blend can be made of these models: two or more. */
 export function canBlendModels(modelIds: string[]): boolean {
-  return modelIds.length >= 2 && isFeatureEnabled(Features.BlendTools);
+  return modelIds.length >= 2;
 }
 
 export function renderPackBlendButton(blend: PackBlend | undefined): string {

@@ -39,6 +39,7 @@ interface InputModeOption {
 
 let currentInputMode: InputModeName = "mono1";
 let hostControlledInput = false;
+let effectiveMode = "";
 let modeOptions: InputModeOption[] = [];
 /** The listed mode that is ticked: in a DAW anything but dual mono is "as the track is". */
 let shownMode: InputModeName = "mono1";
@@ -49,6 +50,8 @@ let sharedPluginCount = 0;
 /** The one thing worth saying about the input as it stands, or "". */
 let statusNote = "";
 let triggerTooltip = "";
+/** What the engine said about the other input, while the signal on it lasts. It says so once. */
+let otherInputSignal: OtherInputSignalDetectedPayload | null = null;
 
 // Key names must match core/src/controller/internal/InputModeSettings.h.
 const INPUT_CHANNEL_SETTING = AppSetting.inputChannelMono;
@@ -309,6 +312,7 @@ function closeInputModeFlyout(returnFocus = false): void {
   if (returnFocus) {
     trigger?.focus();
   }
+  offerOtherInput();
 }
 
 function openInputModeFlyout(focus: boolean): void {
@@ -356,6 +360,8 @@ function chooseInputMode(mode: InputModeName): void {
     return;
   }
 
+  // Any choice answers the hint, the input already in use included.
+  otherInputSignal = null;
   hideOtherInputHint();
   if (mode !== currentInputMode) {
     clearDismissedOtherInputHint();
@@ -502,29 +508,57 @@ export function handleInputModeChanged(payload: InputModeChangedPayload): void {
     currentInputMode = inputModeFromSettings(payload.monoMode, payload.inputChannel ?? 0, payload.dualMono === true);
   }
 
+  hideOtherInputHint();
   if (currentInputMode !== previousMode) {
     clearDismissedOtherInputHint();
+    otherInputSignal = null;
   }
-  hideOtherInputHint();
 
   hostControlledInput = payload.hostControlled ?? hostControlledInput;
   modeOptions = payload.options ?? modeOptions;
   shownMode = isInputModeName(payload.shownMode) ? payload.shownMode : currentInputMode;
   fallbackName = payload.fallback ?? "";
+  effectiveMode = payload.effectiveMode ?? "";
   sharedPluginCount = payload.effectiveMode === "dualMono" ? payload.dualMonoShared ?? 0 : 0;
   statusNote = payload.note ?? "";
   triggerTooltip = payload.tooltip ?? "";
 
   renderInputModeControl();
+  offerOtherInput();
+}
+
+/**
+ * What a recording hears, by name. The shared cases are `recorderInput` in core/ui/data/logic-cases.json.
+ * Stereo and dual mono on a device with one input run as mono, from that input.
+ */
+export function inputHeardBy(mode: string, running: string, hostControlled: boolean): string {
+  if (hostControlled) return tr("audio.theTrack");
+  if (mode === "mono2") return tr("common.input2");
+  if (mode === "monoSum") return tr("audio.inputs1And2");
+  return mode === "mono1" || running === "mono" ? tr("common.input1") : tr("audio.inputs1And2");
+}
+
+export function recorderInputName(): string {
+  return inputHeardBy(currentInputMode, effectiveMode, hostControlledInput);
 }
 
 export type { OtherInputSignalDetectedPayload };
 
 export function handleOtherInputSignalDetected(payload: OtherInputSignalDetectedPayload): void {
-  if (hostControlledInput || !isStandaloneUi()) {
+  otherInputSignal = payload;
+  offerOtherInput();
+}
+
+export function handleOtherInputSignalEnded(): void {
+  otherInputSignal = null;
+  hideOtherInputHint();
+}
+
+function offerOtherInput(): void {
+  if (!otherInputSignal || hostControlledInput || !isStandaloneUi()) {
     return;
   }
-  showOtherInputHint(payload, {
+  showOtherInputHint(otherInputSignal, {
     getCurrentMode: () => currentInputMode,
     isFlyoutOpen,
     canSwitchTo: (mode) => optionFor(mode)?.unavailable === undefined,

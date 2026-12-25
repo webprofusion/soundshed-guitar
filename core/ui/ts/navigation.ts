@@ -114,6 +114,14 @@ export function onOpenSettings(): void {
   switchMainPanel("settings");
 }
 
+/** Settings > Audio & MIDI, from the line under the input meter that says why nothing is heard. */
+export function initAudioDeviceNotice(): void {
+  document.getElementById("audio-device-notice")?.addEventListener("click", () => {
+    switchMainPanel("settings");
+    activateEquipmentTab("audio-midi");
+  });
+}
+
 /** The panel Settings was opened from, which closing it returns to. Play when it was the first thing shown. */
 let panelBeforeSettings = "visualizer";
 
@@ -241,7 +249,7 @@ export function switchMainPanel(panelId: string): void {
     if (requestedSettingsTab) {
       activateEquipmentTab(requestedSettingsTab);
     }
-    if (isFeatureEnabled(Features.Tone3000)) {
+    if (isFeatureEnabled(Features.OnlineTones)) {
       void ensureTone3000Session().then(() => refreshTone3000AccountStatus());
     }
   }

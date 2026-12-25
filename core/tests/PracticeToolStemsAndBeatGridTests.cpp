@@ -257,11 +257,11 @@ void TestSmartMetronomeSpeedScaling()
 void TestFeatureFlagDefaults()
 {
     uiclient::ClientState state;
-    Check(uiclient::IsFeatureEnabled(state, uiclient::Feature::PracticeStems),
-          "PracticeStems should default to enabled (core feature)");
-    state.appSettings[settings::kFeaturesPracticeStemsEnabled] = false;
-    Check(!uiclient::IsFeatureEnabled(state, uiclient::Feature::PracticeStems),
-          "PracticeStems should disable when setting is false");
+    Check(uiclient::IsFeatureEnabled(state, uiclient::Feature::JamPage),
+          "the Jam page, which has the stems, should be on by default");
+    state.appSettings[settings::kFeaturesJamPageEnabled] = false;
+    Check(!uiclient::IsFeatureEnabled(state, uiclient::Feature::JamPage),
+          "the Jam page should switch off when its setting is false");
 }
 } // namespace
 

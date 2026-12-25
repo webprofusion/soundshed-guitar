@@ -13,7 +13,7 @@
               "Browse"
             <button aria-label="Previous resource" class="preset-action-btn resource-nav-btn resource-nav-prev-btn" data-nav-direction="prev" data-node-id="node-fixture" data-resource-index="0" data-resource-type="nam" disabled="" title="Previous resource" type="button">
               <span aria-hidden="true" class="resource-nav-icon"> {--icon-url: url('/images/icons/ui/ui-prev.svg')}
-            <button aria-haspopup="dialog" class="resource-picker-label" data-node-id="node-fixture" data-resource-index="0" data-resource-type="nam" title="Plexi Crunch" type="button">
+            <button aria-haspopup="dialog" class="resource-picker-label" data-node-id="node-fixture" data-resource-index="0" data-resource-type="nam" title="D:/NAM/plexi crunch.nam" type="button">
               <span class="resource-picker-label-text">
                 "Plexi Crunch"
               <span aria-hidden="true" class="resource-picker-label-caret"> {--icon-url: url('/images/icons/ui/ui-caret.svg')}
@@ -21,8 +21,6 @@
               <span aria-hidden="true" class="resource-nav-icon"> {--icon-url: url('/images/icons/ui/ui-next.svg')}
             <button class="resource-clear-btn" data-node-id="node-fixture" data-resource-index="0" data-resource-type="nam" title="Clear selected resource">
               <span aria-hidden="true" class="resource-clear-icon"> {--icon-url: url('/images/icons/ui/ui-close.svg')}
-          <div class="resource-path-info" title="D:/NAM/plexi crunch.nam">
-            "D:/NAM/plexi crunch.nam"
       <div class="custom-layout-control"> {position: absolute; left: 16px; top: 112px; display: flex; flex-direction: column; align-items: center; max-width: 544px}
         <span class="custom-control-label"> {font-size: 10px; color: var(--text-dark-secondary); margin-bottom: 4px}
           "Cabinet"
@@ -68,7 +66,7 @@
               "Browse"
             <button aria-label="Previous resource" class="preset-action-btn resource-nav-btn resource-nav-prev-btn" data-nav-direction="prev" data-node-id="node-fixture" data-resource-index="0" data-resource-type="nam" disabled="" title="Previous resource" type="button">
               <span aria-hidden="true" class="resource-nav-icon"> {--icon-url: url('/images/icons/ui/ui-prev.svg')}
-            <button aria-haspopup="dialog" class="resource-picker-label" data-node-id="node-fixture" data-resource-index="0" data-resource-type="nam" title="Plexi Crunch" type="button">
+            <button aria-haspopup="dialog" class="resource-picker-label" data-node-id="node-fixture" data-resource-index="0" data-resource-type="nam" title="D:/NAM/plexi crunch.nam" type="button">
               <span class="resource-picker-label-text">
                 "Plexi Crunch"
               <span aria-hidden="true" class="resource-picker-label-caret"> {--icon-url: url('/images/icons/ui/ui-caret.svg')}
@@ -76,8 +74,6 @@
               <span aria-hidden="true" class="resource-nav-icon"> {--icon-url: url('/images/icons/ui/ui-next.svg')}
             <button class="resource-clear-btn" data-node-id="node-fixture" data-resource-index="0" data-resource-type="nam" title="Clear selected resource">
               <span aria-hidden="true" class="resource-clear-icon"> {--icon-url: url('/images/icons/ui/ui-close.svg')}
-          <div class="resource-path-info" title="D:/NAM/plexi crunch.nam">
-            "D:/NAM/plexi crunch.nam"
       <div class="custom-layout-control"> {position: absolute; left: 16px; top: 112px; display: flex; flex-direction: column; align-items: center; max-width: 544px}
         <span class="custom-control-label"> {font-size: 10px; color: var(--text-dark-secondary); margin-bottom: 4px}
           "Cabinet"

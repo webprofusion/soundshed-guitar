@@ -79,7 +79,9 @@ Small marks for the state of an effect and of what it has loaded.
   - **OFF**: the effect is bypassed. The tile is also faded and dashed.
   - **A1**, **A2** or **Custom**: the architecture of the loaded neural model, when known.
   - **Warning mark** with a red outline: a model or IR the effect uses is missing. The tooltip lists what is missing.
-- **Rules**: a resource counts as missing when it is not in the library or its file cannot be found.
+- **Rules**:
+  - A model or IR counts as missing when it is not in the library or its file cannot be found.
+  - One that a community preview brought with it is not missing, though the library does not have it.
 - **See also**: replacing a missing resource, [resources.md](resources.md)
 
 #### Clip light
@@ -563,7 +565,7 @@ Replaces the chain with one strip per preset and a master strip.
 ### Master strip
 The level of the whole mix, and saving it.
 
-- **Available**: Save and Delete need the **Multi-Rig Mixer** feature switch. **Out** is always there.
+- **Available**: Save and Delete need the **Multi-Rig** feature switch. **Out** is always there.
 - **Controls**:
 
 | Control | What it does | Range / default |

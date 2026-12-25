@@ -839,7 +839,7 @@ export function updateSignalDiagnosticsView(): void {
     return;
   }
 
-  inputVuMeter.update(diagnostics.rawInput ?? diagnostics.input);
+  inputVuMeter.update(diagnostics.input); // After the input mode and the trim: what the amp hears.
   outputVuMeter.update(diagnostics.output);
   updateSignalPathClipIndicators();
 }

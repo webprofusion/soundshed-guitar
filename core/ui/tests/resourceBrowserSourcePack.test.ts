@@ -34,7 +34,7 @@ describe("opening a resource's Tone3000 source pack", () => {
     document.body.innerHTML = markup;
     uiState.resourceLibrary = { nam: [source], ir: [] };
     uiState.appSettings = {
-      "features.tone3000.enabled": true,
+      "features.onlineTones.enabled": true,
       "tone3000.useSoundshedToneSearchApi": true,
     };
     sent = [];
@@ -117,7 +117,7 @@ describe("opening a resource's Tone3000 source pack", () => {
   });
 
   it("does not open or fetch Tone3000 when the feature is disabled", () => {
-    uiState.appSettings["features.tone3000.enabled"] = false;
+    uiState.appSettings["features.onlineTones.enabled"] = false;
     open();
     expect(document.querySelector("[data-tab-panel='library']")?.classList.contains("active")).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();

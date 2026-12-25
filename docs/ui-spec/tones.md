@@ -8,8 +8,7 @@ The Tones view is where the user finds, tries, installs, organises and shares pr
 A strip of tabs across the top switches between the four sections of the Tones view.
 
 - **Available**:
-  - **Community Presets** needs the Tone Sharing feature switch.
-  - **TONE3000** needs the Tone3000 Integration feature switch.
+  - **Community Presets** and **TONE3000** need the **Online Tones** feature switch.
   - **Your Presets** and **Library** are always there.
 - **Actions**:
   - **Select a tab**: shows that section.

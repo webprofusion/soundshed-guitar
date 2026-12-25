@@ -391,7 +391,6 @@ export class PickerLibraryView {
       wantedSource = start.root ? { group: "folders", id: "root", rootId: start.root.id } : { group: "folders", id: "all" };
     }
     this.source = resolveSource(wantedSource, {
-      library: isFeatureEnabled(Features.ResourceLibrary),
       savedFilterNames: pickerSavedFilterNames(options.resourceType),
       rootIds: roots.map((r) => r.id),
     });
@@ -469,7 +468,6 @@ export class PickerLibraryView {
     if (this.source.group === "folders" && !this.isIndexView()) this.folders.saveCurrentScrollPosition();
     const previous = this.source;
     const resolved = resolveSource(next, {
-      library: isFeatureEnabled(Features.ResourceLibrary),
       savedFilterNames: pickerSavedFilterNames(options.resourceType),
       rootIds: getFolderRoots().map((r) => r.id),
     });
@@ -665,7 +663,7 @@ export class PickerLibraryView {
       rowContext,
       selected: Boolean(this.host.getSelectedResourceId()) && res.id === this.host.getSelectedResourceId(),
       expanded: this.expandedLibraryItemId === res.id,
-      tone3000: isFeatureEnabled(Features.Tone3000),
+      tone3000: isFeatureEnabled(Features.OnlineTones),
       hideCategory: this.filter.category !== "all",
     }) : undefined);
   }

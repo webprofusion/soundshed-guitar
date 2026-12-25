@@ -731,14 +731,11 @@ on; it used to be the "Animate signal flow" setting (`ui.signalFlowAnimation`, n
 
 ### Features
 
-**Factory Preset Packs** (`features.factoryPresetPacks.enabled`) is a default-on
-Core Feature. Switching it off hides presets identified by the engine's
-`presetList` as `source: "factory"` from the preset chooser, including search,
-folders, Favorites and Recents. The preference is saved and takes effect immediately.
-It does not delete packs, unload the currently playing preset, or prevent existing
-setlists and mixer slots from loading factory presets. Switching it on restores
-the entries. This is separate from the Power Feature **Factory Preset Archive Tools**,
-which controls development/authoring tools.
+Four core switches, on until switched off (`core/ui/data/features.json`): **Online Tones** (`onlineTones`), **Jam**
+(`jamPage`), **Recording and Looper** (`recording`) and **Multi-Rig** (`multiRig`). They replace eleven. The engine turns
+a profile's old switches into these when it loads the settings, and a project's when it restores it
+(`core/src/config/OldFeatureSwitches.h`, from the file's `replaces` and `alwaysOn`), so no UI reads an old key. A switch
+that covers several is off only if all of them were off. Factory presets, the resource library and blends have no switch.
 
 **App UI** (`ui.nativeEditor`, `core/ui/ts/settings/nativeEditor.ts`) is a Standard | Native
 (Nano) Beta choice at the bottom of the footer's theme flyout, shown only when `environment.nativeEditor`
@@ -1322,7 +1319,7 @@ appends " (copy)" so the two are distinguishable in the picker.
 
 ## Looper strip (`core/ui/ts/looper.ts`, `core/ui/ts/looper/`)
 
-Behind the Looper feature flag (Settings → User Interface → Features, power group) and only in the standalone app
+Behind the Recording and Looper feature switch (Settings → User Interface → Features) and only in the standalone app
 (`looperState.available`). The flag drives the engine: the strip sends `setLooper {enabled}` when
 the two disagree. The footer's Loop button opens a strip docked above the footer, so it stays over
 every panel: the one-button transport (Rec, then Play, then Dub), Stop, Undo, Redo and Clear; a
@@ -1365,7 +1362,7 @@ folders on one page (`tonesPanel/models/`, panel `ui-components/panels/tones-mod
   `docs/plans/models-irs-page.md`; Nano Q's page is `nanoq/src/ui/library/ModelsIrs*.cpp` over
   `core/src/uiclient/ModelsIrs.h`.
 
-- Community Presets follows the Tone Sharing feature and Tone 3000 its own; Your Presets has
+- Community Presets and Tone 3000 follow the Online Tones feature; Your Presets has
   none, so the Tones panel itself is always available and falls back to it.
 - A tab starts (its first request to a server, its first render) only once it is on screen: when
   it is picked with Tones open, or when Tones opens on it. Selecting one while Tones is closed,
@@ -1570,7 +1567,7 @@ eq → bridge → state would otherwise close a cycle.
   the engine's render-ahead ring) and flushed on release. Looping follows loop
   selection rather than a separate toggle. Playback state itself is authoritative
   from the engine (`practiceToolTransportState`), not assumed optimistically in the UI.
-- Gated behind `Features.PracticeTool` (`features.practiceTool.enabled`,
+- Gated behind `Features.JamPage` (`features.jamPage.enabled`,
   default on), included in `JAM_PANEL_FEATURE_IDS` so the Jam panel experience as a
   whole still shows if only this section is enabled.
 

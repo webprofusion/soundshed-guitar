@@ -4,7 +4,6 @@
  */
 
 import { getAppSetting } from "../appSettingsStore.js";
-import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { deduplicateResourcesByHashAndPath, resolveResourceIdAlias } from "../resourceDedup.js";
 import { uiState } from "../state.js";
 import {
@@ -60,26 +59,20 @@ export function pickerRailModel(
   offlineFolders: ReadonlySet<string>,
   canAddFile = false,
 ): RailModel {
-  const libraryOn = isFeatureEnabled(Features.ResourceLibrary);
   const rawFavs = getAppSetting(RESOURCE_FAVORITES_SETTING);
   const favourites = new Set(Array.isArray(rawFavs) ? rawFavs.filter((v): v is string => typeof v === "string") : []);
-  let libraryCount = 0;
   let favouriteCount = 0;
-  if (libraryOn) {
-    const deduped = deduplicateResourcesByHashAndPath(uiState.resourceLibrary[resourceType] ?? []).deduped;
-    libraryCount = deduped.length;
-    for (const resource of deduped) {
-      const contentHash = (resource.metadata?.contentHash ?? "").trim();
-      if (favourites.has(resource.id) || (contentHash && favourites.has(`idx:${contentHash}`))) favouriteCount += 1;
-    }
+  const { deduped } = deduplicateResourcesByHashAndPath(uiState.resourceLibrary[resourceType] ?? []);
+  for (const resource of deduped) {
+    const contentHash = (resource.metadata?.contentHash ?? "").trim();
+    if (favourites.has(resource.id) || (contentHash && favourites.has(`idx:${contentHash}`))) favouriteCount += 1;
   }
   const totalEntries = localIndexStatus().stats?.totalEntries;
   const indexCount = typeof totalEntries === "number" ? totalEntries : null;
   return {
-    library: libraryOn,
-    canAddFile: libraryOn && canAddFile,
-    allCount: libraryOn ? pickerAllCount(resourceType) : null,
-    libraryCount,
+    canAddFile,
+    allCount: pickerAllCount(resourceType),
+    libraryCount: deduped.length,
     favouriteCount,
     savedFilters: pickerSavedFilterNames(resourceType),
     indexCount,

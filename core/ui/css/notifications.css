@@ -1,0 +1,52 @@
+/* The message at the foot of the window, and the one button it can carry. */
+
+.notification-toast {
+  position: fixed;
+  bottom: 52px;
+  left: 50%;
+  transform: translateX(-50%) translateY(8px);
+  z-index: 200;
+  background: var(--toast-bg, var(--bg-elevated, #2a2a2a));
+  color: var(--toast-ink, var(--text-dark-primary, #ddd));
+  font-size: 11px;
+  padding: 7px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--toast-border, var(--border-color, #444));
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  white-space: nowrap;
+  max-width: 90vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notification-toast.visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* The toast lets presses through to what is under it; its one button does not. */
+.notification-action {
+  margin: -7px -14px -7px 8px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.notification-action:hover,
+.notification-action:focus-visible {
+  background: var(--overlay-accent-light);
+}
+
+.notification-action:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}

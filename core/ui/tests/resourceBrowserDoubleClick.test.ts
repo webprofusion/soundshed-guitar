@@ -43,7 +43,7 @@ describe("double clicking a resource in the browser", () => {
   beforeEach(() => {
     document.body.innerHTML = markup;
     uiState.resourceLibrary = { nam: [nam("amp-a", "Alpha"), nam("amp-b", "Bravo"), imported], ir: [] };
-    uiState.appSettings = { "features.tone3000.enabled": true, "tone3000.useSoundshedToneSearchApi": true };
+    uiState.appSettings = { "features.onlineTones.enabled": true, "tone3000.useSoundshedToneSearchApi": true };
     window.IPlugSendMsg = () => {};
     vi.stubGlobal("CSS", { escape: (value: string) => value.replace(/["\\]/g, "\\$&") });
     if (!("scrollIntoView" in Element.prototype)) {

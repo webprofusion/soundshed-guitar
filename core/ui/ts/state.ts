@@ -189,7 +189,6 @@ export const uiState: UiState = {
   tone3000Session: null,
   jam: {
     activeSection: "backingTracks",
-    activeTab: "search",
     query: "",
     results: [],
     favorites: [],

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { EffectGuids } from "../ts/effectGuids.js";
-import { Features, getFeatureSettingKey } from "../ts/featureFlags.js";
 import { getBlendState, renderBlendInfoHtml, updateBlendMatchSummary } from "../ts/signalPathBlend.js";
 import { uiState } from "../ts/state.js";
 import type { BlendDefinition, GraphNode } from "../ts/types.js";
@@ -38,17 +37,16 @@ describe("the blend info block in the effect panel", () => {
     uiState.appSettings = originalSettings;
   });
 
-  function useLibrary(blendTools: boolean): void {
+  function useLibrary(): void {
     uiState.blendLibrary = [blend];
     uiState.resourceLibrary = {
       ...uiState.resourceLibrary,
       nam: [{ id: "m-low", name: "JCM G2" }, { id: "m-high", name: "JCM G8" }],
     } as typeof uiState.resourceLibrary;
-    uiState.appSettings = { ...uiState.appSettings, [getFeatureSettingKey(Features.BlendTools)]: blendTools };
   }
 
   it("is the name with a pencil and the mode on one row, and the playing model under it", () => {
-    useLibrary(true);
+    useLibrary();
     const panel = render(makeNode());
     const row = panel.querySelector(".blend-info-row");
     expect(row?.querySelector(".blend-info-name")?.textContent).toBe("Marshall JCM 800 Mod");
@@ -59,13 +57,8 @@ describe("the blend info block in the effect panel", () => {
     expect(panel.textContent).not.toContain("Models:");
   });
 
-  it("leaves the pencil out without Blend Tools", () => {
-    useLibrary(false);
-    expect(render(makeNode()).querySelector(".blend-info-edit-btn")).toBeNull();
-  });
-
   it("follows the knob in place", () => {
-    useLibrary(true);
+    useLibrary();
     const node = makeNode();
     const panel = render(node);
     node.params.gain = 0.8;
@@ -76,7 +69,7 @@ describe("the blend info block in the effect panel", () => {
   });
 
   it("says when the blend is missing, and what the node does meanwhile", () => {
-    useLibrary(true);
+    useLibrary();
     const node = makeNode("gone");
     const panel = render(node);
     expect(panel.querySelector(".blend-info-block")?.classList.contains("is-missing")).toBe(true);

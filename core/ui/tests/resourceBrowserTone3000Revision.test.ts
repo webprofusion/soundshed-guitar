@@ -22,7 +22,7 @@ describe("Tone 3000 resource browser usability and consistency", () => {
     document.body.innerHTML = markup;
     uiState.resourceLibrary = { nam: [], ir: [] };
     uiState.appSettings = {
-      "features.tone3000.enabled": true,
+      "features.onlineTones.enabled": true,
       "tone3000.useSoundshedToneSearchApi": true,
     };
     window.IPlugSendMsg = () => {};
@@ -283,7 +283,6 @@ describe("Tone 3000 resource browser usability and consistency", () => {
 
   it("makes a blend of a Library group from beside its tabs, closing the picker first", () => {
     const settings = uiState.appSettings;
-    uiState.appSettings = { ...settings, "features.blendTools.enabled": true };
     uiState.resourceLibrary = {
       nam: ["m1", "m2"].map((id) => ({ id, name: `Pack - ${id}`, filePath: `C:\\NAM\\${id}.nam`, metadata: { toneId: "7", toneTitle: "Pack" } })),
       ir: [],

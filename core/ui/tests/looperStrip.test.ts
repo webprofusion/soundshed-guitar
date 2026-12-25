@@ -31,7 +31,7 @@ const strip = document.getElementById("looper-strip") as HTMLElement;
 const button = document.getElementById("footer-looper-btn") as HTMLButtonElement;
 
 function setFlag(on: boolean): void {
-  uiState.appSettings = { ...(uiState.appSettings ?? {}), "features.looper.enabled": on };
+  uiState.appSettings = { ...(uiState.appSettings ?? {}), "features.recording.enabled": on };
   document.dispatchEvent(new Event(FEATURE_FLAGS_CHANGED_EVENT));
 }
 

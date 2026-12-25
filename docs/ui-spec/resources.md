@@ -45,7 +45,7 @@ A heart keeps a resource in the Favourites list, and is shared by the picker and
 ### Pictures
 Every row has a fixed place for a picture, taken from the Tone3000 tone the resource came from.
 
-- **Available**: pictures need the Tone3000 feature switch.
+- **Available**: pictures need the **Online Tones** feature switch.
 - **States**:
   - **No picture**: an empty box marked **NAM** or **IR**.
   - **Found later**: the picture appears in place without moving the row.
@@ -62,8 +62,8 @@ Resources from one Tone3000 tone, or from one factory archive, are listed togeth
   - **Models**, **IRs** or **Models & IRs**: a tab that lists the members. In the picker it always reads **Models**.
   - **Details**: a tab with what is known about the tone.
   - **Create blend**, at the far end of the tabs while the models are listed: opens the blend editor with the group's
-    models, closing the picker first. Needs two models and the Blend Tools feature switch. Not offered in the blend
-    editor's own picker.
+    models, closing the picker first. Needs two models. Not offered in the blend editor's own
+    picker.
 - **Rules**:
   - A group needs at least two listed members. The user's own files are never grouped by folder.
   - A group with no title is named from what its members' names have in common.
@@ -141,7 +141,7 @@ Saved folders are scanned so that their files can be searched and matched withou
 ### Identify on Tone3000
 Looks files up by their content on Tone3000, whatever they are called, and takes the matching tone's details.
 
-- **Available**: with the Tone3000 feature switch, for models and WAV IRs with no known tone.
+- **Available**: with the **Online Tones** feature switch, for models and WAV IRs with no known tone.
 - **Opens from**: the tools menu, the bulk bar, or a resource's details.
 - **States**:
   - **Working**: the button reads "Identifying…".
@@ -397,7 +397,7 @@ Rows of resources, and of subfolders in a folder, one of which can be selected.
 ## Picker Tone3000 tab
 Finds, previews and imports Tone3000 models or IRs without leaving the slot.
 
-- **Available**: with the Tone3000 feature switch.
+- **Available**: with the **Online Tones** feature switch.
 - **Shows**: the view buttons **Browse**, **By Audio** and **Favourites**; the view's controls; a list of tones; and a
   "Powered by TONE3000" link to the Tone3000 site.
 - **See also**: [tone3000.md](tone3000.md) for the full Tone3000 page, accounts and sign-in.
@@ -504,7 +504,7 @@ Adds every model of an open tone to the library, and can make a blend of them.
 - **Actions**:
   - **Import All**, or **Import Remaining** when some are there: imports the models not in the library.
   - **Create Blend**: imports what is missing, closes the picker and opens the blend editor. An existing blend of the
-    tone is opened instead of a new one. Models only, with the Blend Tools feature switch.
+    tone is opened instead of a new one. Models only.
   - **Add All to Blend**: replaces **Create Blend** when the blend editor opened the picker; adds every model to it.
 - **States**:
   - **Importing**: "Importing x of y...".
@@ -533,7 +533,6 @@ The rail on the page, which chooses what the list holds.
   - **⋯ on a folder**, or a secondary press: **Rescan**, **Show in file manager**, **Remove from list…**.
   - **✕ on a saved filter**: deletes it after a confirmation.
 - **Rules**:
-  - **All** and the Library group need the Resource Library feature switch.
   - Removing a folder keeps its files on disk, and keeps anything from it that is in the library.
   - Changing between library and folders drops the filters the new source cannot apply.
   - Opening a folder clears the search, tags, status and favourites filters.
@@ -762,7 +761,7 @@ Ticking rows opens a bar with actions for all of them.
 | **♥ Favourite** | Adds them all to favourites; it never takes one off | Always |
 | **Add to library (N)** | Adds the folder files that are not there | There are some |
 | **Identify on Tone3000 (N)** | Looks them up | There are some to look up |
-| **Create blend** | Opens the blend editor with the models | Two or more library models, and Blend Tools is on |
+| **Create blend** | Opens the blend editor with the models | Two or more library models |
 | **Delete…** | See [Deleting from the library](#deleting-from-the-library) | Library entries |
 | **Clear** | Unticks everything | Always |
 
@@ -811,7 +810,7 @@ Shows library entries that are the same file, so that extra copies can be remove
 ### Removing unused resources
 Deletes the files the app stores that nothing uses, to free space.
 
-- **Available**: with the Resource Cleanup Tools and Resource Library feature switches.
+- **Available**: with the **Resource Cleanup Tools** feature switch.
 - **Opens from**: **Remove unused (N, size)…** in the [Tools menu](#tools-menu).
 - **Rules**:
   - It asks to confirm, with the number and size.

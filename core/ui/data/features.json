@@ -5,17 +5,10 @@
       "title": "Core Features",
       "description": "These are the default features enabled in the app which you can optionally switch off.",
       "features": [
-        { "id": "factoryPresetPacks", "label": "Factory Preset Packs", "description": "Shows factory presets in the preset chooser. Switch off to hide them without deleting packs or changing the preset currently playing." },
-        { "id": "tone3000", "label": "Tone3000 Integration", "description": "Shows Tone3000 browsing and account controls." },
-        { "id": "resourceLibrary", "label": "Resource Library", "description": "Shows the local model and IR library management tools." },
-        { "id": "blendTools", "label": "Blend Tools", "description": "Enables tone-group blend creation and the blend manager." },
-        { "id": "riffLibrary", "label": "Riff Library", "description": "Shows riff capture, import, and take management workflows." },
-        { "id": "toneSharing", "label": "Tone Sharing", "description": "Shows the tone-sharing panel and publishing workflows." },
-        { "id": "jam", "label": "Jam Panel", "description": "Shows backing-track search and the floating jam player." },
-        { "id": "practiceTool", "label": "Practice Tool", "description": "Shows the Jam panel's local backing-track player with tempo/pitch control and named loop sections." },
-        { "id": "practiceStems", "label": "Practice Stems & Smart Metronome", "description": "Split Practice Tool backing tracks into 6 mixable stems (Drums, Bass, Guitar, Piano, Vocals, Other) using a local neural model (~55 MB one-time download) and sync the app metronome and tempo-aware effects to the track's detected BPM and time signature." },
-        { "id": "multiRig", "label": "Multi-Rig Mixer", "description": "Run two or more presets at once, balance them in the signal path's Mix tab, and save the combination as a Multi-Rig preset. Adds the Add to Mixer action and the Multi-Rig tab in the preset library." },
-        { "id": "looper", "label": "Looper", "description": "Standalone: a phrase looper docked above the footer. Record a loop, layer overdubs on it, and mix, mute or remove each layer. Each layer keeps the tone it was played with. Adds a Loop button to the footer." }
+        { "id": "onlineTones", "label": "Online Tones", "description": "Community presets to browse and share, and models and IRs from TONE3000. These need an internet connection.", "replaces": ["tone3000", "toneSharing"] },
+        { "id": "jamPage", "label": "Jam", "description": "Backing tracks, scales, and the Practice Tool, which slows down and loops your own songs and can split them into instruments.", "replaces": ["jam", "practiceTool", "practiceStems"] },
+        { "id": "recording", "label": "Recording and Looper", "description": "Record riffs and keep them in the Riff Library, on the Jam page. In the desktop app, this also adds Rec and Loop to the footer.", "replaces": ["riffLibrary", "looper"] },
+        { "id": "multiRig", "label": "Multi-Rig", "description": "Play two or more presets at once, balance them in the signal chain's Mix tab, and save them together as one Multi-Rig preset." }
       ]
     },
     {
@@ -35,5 +28,6 @@
         { "id": "effectsPerformancePads", "label": "Effects Performance Pads", "description": "Enables experimental Performance Pad assignments for toggling individual effects. These controls may change or be removed over time.", "legacyAdvanced": true }
       ]
     }
-  ]
+  ],
+  "alwaysOn": ["factoryPresetPacks", "resourceLibrary", "blendTools"]
 }

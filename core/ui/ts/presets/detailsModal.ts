@@ -22,7 +22,7 @@ import { getNodeEffectInfo } from "../presetV2.js";
 import { getLibraryResource } from "../resourceLibrary.js";
 import { renderSignalGraphHtml, type SignalGraphRenderOptions } from "../signalPath/graphRender.js";
 import { getNodeResourceDisplayName } from "../signalPath/nodeLabels.js";
-import { getNodeResourceAtIndex } from "../signalPath/nodeResources.js";
+import { getNodeResourceAtIndex, isPreviewResource } from "../signalPath/nodeResources.js";
 import { uiState } from "../state.js";
 import type { GraphNode, Preset, PresetScene, SignalGraph } from "../types.js";
 import { escapeHtml, idAccentColor } from "../utils.js";
@@ -361,7 +361,7 @@ function collectResourceSummary(
       let status: string | undefined;
       let missing = false;
       if (options.showMissingBadges) {
-        if (ref.id && (!libraryEntry || libraryEntry.fileMissing)) {
+        if (ref.id && !isPreviewResource(ref) && (!libraryEntry || libraryEntry.fileMissing)) {
           status = tr("common.missing");
           missing = true;
         }

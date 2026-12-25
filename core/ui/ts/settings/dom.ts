@@ -52,8 +52,6 @@ export const equipmentTabButtons = Array.from(document.querySelectorAll(".equipm
 
 export const equipmentTabPanels = Array.from(document.querySelectorAll(".equipment-tab-panel"));
 
-export const equipmentLibraryTabButton = document.querySelector('.equipment-tab-btn[data-equipment-tab="library"]') as HTMLElement | null;
-
 
 export const zoomLevelSelect = document.getElementById("zoom-level-select") as HTMLSelectElement | null;
 
@@ -130,29 +128,17 @@ export const tone3000ProxyHealthCheckButton = document.getElementById("tone3000-
 
 export const tone3000ProxyHealthStatus = document.getElementById("tone3000-proxy-health-status") as HTMLElement | null;
 
-export const advancedTabButton = document.querySelector('.library-tab-btn[data-library-tab="advanced"]') as HTMLElement | null;
-
-export const resourceLibraryTabButton = document.querySelector('.library-tab-btn[data-library-tab="resources"]') as HTMLElement | null;
-
 export const compositeTabButton = document.querySelector('.advanced-sub-tab-btn[data-advanced-tab="composites"]') as HTMLElement | null;
-
-export const blendsTabButton = document.querySelector('.advanced-sub-tab-btn[data-advanced-tab="blends"]') as HTMLElement | null;
 
 export const layoutsTabButton = document.querySelector('.advanced-sub-tab-btn[data-advanced-tab="layouts"]') as HTMLElement | null;
 
 export const compositeTabPanel = document.getElementById("advanced-tab-composites") as HTMLElement | null;
-
-export const blendsTabPanel = document.getElementById("advanced-tab-blends") as HTMLElement | null;
 
 export const layoutsTabPanel = document.getElementById("advanced-tab-layouts") as HTMLElement | null;
 
 export const tone3000SettingsHeading = document.getElementById("settings-tone3000-heading") as HTMLElement | null;
 
 export const tone3000SettingsSection = document.getElementById("settings-tone3000-section") as HTMLElement | null;
-
-export const libraryToolsHeading = document.getElementById("settings-library-tools-heading") as HTMLElement | null;
-
-export const libraryToolsSection = document.getElementById("settings-library-tools-section") as HTMLElement | null;
 
 export const riffStorageSettingsSection = document.getElementById("settings-riff-storage-section") as HTMLElement | null;
 

@@ -11,7 +11,6 @@
 
 import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
 import { getRecentPresets, loadFavoritePresetIds } from "../presets/favorites.js";
-import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { collectPresetIds, findFolderById, isVirtualPresetFolderId } from "../presets/folders.js";
 import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID, sortPresetsAlphabetically } from "../presets/sorting.js";
 import { getActivePresetForRender, uiState } from "../state.js";
@@ -84,10 +83,6 @@ export function getFilteredPresets(query: string, scope: PresetFilterScope = {})
   // Full preset bodies (e.g. from recents) may not carry source; the engine's library index does.
   const factoryIds = new Set(uiState.presets.filter((preset) => preset.source === "factory").map((preset) => preset.id));
   const isFactoryPreset = (preset: Preset): boolean => preset.source === "factory" || factoryIds.has(preset.id);
-
-  if (!isFeatureEnabled(Features.FactoryPresetPacks)) {
-    basePresets = basePresets.filter((preset) => !isFactoryPreset(preset));
-  }
 
   if (sourceFilter === "user") {
     basePresets = basePresets.filter((preset) => !isFactoryPreset(preset));

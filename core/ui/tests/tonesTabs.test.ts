@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../ts/featureFlags.js", () => ({
   FEATURE_FLAGS_CHANGED_EVENT: "featureFlagsChanged",
-  Features: { ToneSharing: "toneSharing", Tone3000: "tone3000", ResourceLibrary: "resourceLibrary" },
+  Features: { OnlineTones: "onlineTones" },
   isFeatureEnabled: (id: string) => mocks.enabled.has(id),
 }));
 vi.mock("../ts/toneSharingPanel.js", () => ({ initializeToneSharingPanel: mocks.initializeToneSharingPanel }));
@@ -41,9 +41,7 @@ const tabButton = (id: string): HTMLElement => document.querySelector<HTMLElemen
 
 beforeEach(() => {
   mocks.enabled.clear();
-  mocks.enabled.add("toneSharing");
-  mocks.enabled.add("tone3000");
-  mocks.enabled.add("resourceLibrary");
+  mocks.enabled.add("onlineTones");
   vi.clearAllMocks();
   setTonesTabChangeListener(() => {});
 });
@@ -57,8 +55,8 @@ describe("resolveTonesTabId", () => {
   it("falls back to the first enabled tab for an unknown or disabled one", () => {
     expect(resolveTonesTabId("nonsense")).toBe("community");
     expect(resolveTonesTabId(undefined)).toBe("community");
-    mocks.enabled.delete("tone3000");
-    expect(resolveTonesTabId("tone3000")).toBe("community");
+    mocks.enabled.delete("onlineTones");
+    expect(resolveTonesTabId("tone3000")).toBe("local");
   });
 
   it("always has Your Presets, with every feature off", () => {
@@ -153,13 +151,14 @@ describe("activateTonesTab", () => {
     expect(mocks.showModelsPage).toHaveBeenLastCalledWith("library");
   });
 
-  it("hides the tabs whose feature is off and moves off a disabled one", () => {
+  it("leaves the tabs of what is on this computer when Online Tones is off, and moves off a disabled one", () => {
     mountPanel(true);
     initializeTonesPanel("community");
-    mocks.enabled.delete("toneSharing");
+    mocks.enabled.delete("onlineTones");
     initializeTonesPanel();
     expect(tabButton("community").hasAttribute("hidden")).toBe(true);
-    expect(tabButton("tone3000").hasAttribute("hidden")).toBe(false);
+    expect(tabButton("tone3000").hasAttribute("hidden")).toBe(true);
+    expect(tabButton("models").hasAttribute("hidden")).toBe(false);
     expect(activePanelId()).toBe("tones-tab-local");
   });
 });

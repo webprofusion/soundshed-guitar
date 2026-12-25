@@ -8,7 +8,7 @@ Recording and keeping riffs, and practising along with an audio file.
 ## Riff Library
 The list of recorded and imported riffs, each a take of dry guitar that plays through any preset.
 
-- **Available**: when the feature switch **Riff Library** is on (the default).
+- **Available**: when the feature switch **Recording and Looper** is on (the default).
 - **Rules**:
   - A riff holds one or more takes. The list shows, plays and edits one of them, the preferred one.
   - Riffs marked as favourites are also offered as demo audio when previewing presets.
@@ -94,17 +94,17 @@ Adds an audio file to the library as a new riff.
 ## Riff recording
 Records what the guitar plays, before any effects, and saves it as a riff.
 
-- **Available**: when the feature switch **Riff Library** is on.
+- **Available**: when the feature switch **Recording and Looper** is on.
 
 ### New Riff dialog
-A modal with the recording settings, the recorder, the trim marks and the save fields.
+A modal with the recording settings and the recorder and, once there is a take, the trim marks and the save fields.
 
 - **Opens from**:
   - **New Riff** in the Riff Library: opens ready to set up.
   - **Record riff** in the footer's **Rec** menu: opens and starts at once. Standalone only.
   - **Keep Last Recording** in the same menu: opens on [what Auto Record held](#auto-record-takes).
-- **Shows**: two settings tabs, **Main** and **Advanced**; the recorder; **Trim + Loop** with the waveform; and once
-  there is a take, the save fields.
+- **Shows**: two settings tabs, **Main** and **Advanced**, and the recorder. Once there is a take, also **Trim + Loop**
+  with the waveform, and the save fields.
 - **Actions**:
   - **Save Take**: saves the part between the marks as a new riff and closes the dialog. Disabled until there is a take.
   - **Cancel** or ×: closes the dialog, asking "Discard this take?" first while recording or with an unsaved take.
@@ -122,7 +122,6 @@ The settings on the two tabs of the New Riff dialog.
 |---|---|---|
 | **Tempo** (Main) | The tempo to record at | 30 to 300 BPM; the metronome's tempo |
 | **↩ Metro** (Main) | Copies the metronome's current tempo | "Metronome is not active" when there is none |
-| **Status** (Main) | Says what the recorder is doing | "Idle" |
 | **Time signature** (Advanced) | The bar length. Beside it, the length of the marked part in bars | 1 to 16 / 1 to 16; default 4/4 |
 | **Count-in** (Advanced) | Bars of click before recording | 0 to 8; default 1 |
 | **Click volume** (Advanced) | The metronome's volume, changed at once | -60 to +6 dB in steps of 1; the metronome's |
@@ -132,14 +131,18 @@ The settings on the two tabs of the New Riff dialog.
 #### Recording a take
 Arms the recorder, which starts by itself when the guitar is played.
 
+- **Shows**: the record button, and beside it a line that says what the recorder is doing.
 - **Actions**:
   - **● Record**: counts in and then waits for the first note.
   - **Stop**: ends the take and keeps it. Before the first note it cancels.
 - **States**:
-  - **Armed**: "● REC" in the header, and the status "Armed · {tempo} BPM · count-in active · waiting for signal…".
-  - **Recording**: the waveform grows as the user plays, and the status reads "Recording · ~{n} bar(s) @ {tempo} BPM".
-  - **Finished**: "Captured {take} ({seconds}, {n} bar(s))".
-  - **No take**: the waveform reads "No capture yet".
+  - **No take**: "Press Record and play". The waveform, its marks and what works on them are not shown.
+  - **Waiting for the first note**: "● REC" in the header, and "Play to start. Listening to Input 1.", naming what is
+    recorded: **Input 1**, **Input 2**, **Inputs 1 and 2**, or in a plugin **the track**. When no input can be heard, the
+    line says that instead, such as "No input is selected, so the amp hears nothing."
+  - **Recording**: the waveform appears and grows as the user plays, and the line reads "Recording · ~{n} bars @
+    {tempo} BPM".
+  - **Finished**: "Captured · {seconds} s, {n} bars", or "Nothing was recorded".
 - **Rules**:
   - The recording starts at the first note, not at the end of the count-in.
   - A take is at most 64 bars long and then ends by itself.
@@ -300,7 +303,7 @@ Writes the marked part of the riff to a 16-bit WAV file.
 ## Practice Tool
 Plays an audio file at any speed and pitch, with loops, tablature, stems and saved projects.
 
-- **Available**: when the feature switch **Practice Tool** is on (the default).
+- **Available**: when the feature switch **Jam** is on (the default).
 - **Shows**: the project bar, the waveform, the transport, and tabs for **Loops**, **Tablature**, **Stems & Beat** and
   **Links**.
 - **Rules**:
@@ -638,7 +641,6 @@ Marks where bars start in the track or video, so that the cursor keeps with it.
 ## Practice stems and beat
 Splits the track into instruments and makes the metronome follow it.
 
-- **Available**: when the feature switch **Practice Stems & Smart Metronome** is on (the default).
 - **Opens from**: the **Stems & Beat** tab, which has a dot while stems are ready or being made, or the metronome is
   synced.
 

@@ -306,7 +306,6 @@ describe("drawing a row", () => {
     ));
     const open = (inUse: boolean, section: "models" | "details" = "models") => packEntries(members(inUse), () => true, false, false, () => section);
     try {
-      uiState.appSettings = { "features.blendTools.enabled": true };
       const entries = open(false);
       expect(entries.map((item) => item.kind)).toEqual(["pack", "pack-tabs", "row", "row"]);
       const button = dom(renderEntry(entries[1], state)).querySelector(".resource-browser-pack-blend-btn")!;
@@ -319,9 +318,6 @@ describe("drawing a row", () => {
       const menu = (list: ReturnType<typeof open>) => dom(renderEntry(list[0], state)).querySelector<HTMLButtonElement>("[data-pack-menu]")!;
       expect(menu(entries).disabled).toBe(false);
       expect(menu(open(true)).disabled).toBe(true);
-
-      uiState.appSettings = { "features.blendTools.enabled": false };
-      expect(open(false).map((item) => item.kind)).toEqual(["pack", "row", "row"]);
     } finally {
       uiState.appSettings = previous;
     }

@@ -161,7 +161,7 @@ export async function offerMissingPresetResources(): Promise<void> {
     appendLog(`missing ${resource.type} "${resource.id}" (${resource.name})`);
   }
 
-  const fetchable = isFeatureEnabled(Features.Tone3000)
+  const fetchable = isFeatureEnabled(Features.OnlineTones)
     ? missing.map((resource) => remoteRefForMissingResource(resource)).filter((ref): ref is RemoteResourceRef => ref !== null)
     : [];
   const unfetchable = missing.filter((resource) => !fetchable.some((ref) => ref.id === resource.id && ref.type === resource.type));

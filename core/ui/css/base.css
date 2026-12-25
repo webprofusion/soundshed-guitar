@@ -444,34 +444,6 @@ body:not(.is-standalone) .footer-bar .standalone-only {
   color: var(--color-accent);
 }
 
-/* Floating notification toast — floats above the footer, auto-dismissed */
-.notification-toast {
-  position: fixed;
-  bottom: 52px;
-  left: 50%;
-  transform: translateX(-50%) translateY(8px);
-  z-index: 200;
-  background: var(--toast-bg, var(--bg-elevated, #2a2a2a));
-  color: var(--toast-ink, var(--text-dark-primary, #ddd));
-  font-size: 11px;
-  padding: 7px 16px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--toast-border, var(--border-color, #444));
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.2s ease, transform 0.2s ease;
-  white-space: nowrap;
-  max-width: 90vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.notification-toast.visible {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
-}
-
 /* Global Drag State */
 body.fx-dragging .signal-path-nodes {
   background: var(--overlay-accent-light);

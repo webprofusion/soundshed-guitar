@@ -11,7 +11,6 @@ import { getAppSetting, updateAppSetting } from "../../appSettingsStore.js";
 import { postMessage } from "../../bridge.js";
 import { createDeferredView } from "../../deferredView.js";
 import { showConfirm, showPrompt } from "../../dialogs.js";
-import { Features, isFeatureEnabled } from "../../featureFlags.js";
 import { showNotification } from "../../notifications.js";
 import { closePopupMenu, openPopupMenu } from "../../popupMenu.js";
 import {
@@ -133,10 +132,6 @@ function isShown(): boolean {
 
 const view = createDeferredView(isShown, () => draw());
 
-function libraryOn(): boolean {
-  return isFeatureEnabled(Features.ResourceLibrary);
-}
-
 function activeFolder(): FolderRoot | null {
   const source = state.source;
   return source.group === "folders" && source.id === "root" ? getFolderRoots().find((root) => root.id === source.rootId) ?? null : null;
@@ -254,19 +249,16 @@ function railModel(): RailModel {
   const favourites = favouriteIds();
   let libraryCount = 0;
   let favouriteCount = 0;
-  if (libraryOn()) {
-    for (const type of ["nam", "ir"]) {
-      for (const resource of uiState.resourceLibrary[type] ?? []) {
-        libraryCount += 1;
-        const contentHash = (resource.metadata?.contentHash ?? "").trim();
-        if (favourites.has(resource.id) || (contentHash && favourites.has(`idx:${contentHash}`))) favouriteCount += 1;
-      }
+  for (const type of ["nam", "ir"]) {
+    for (const resource of uiState.resourceLibrary[type] ?? []) {
+      libraryCount += 1;
+      const contentHash = (resource.metadata?.contentHash ?? "").trim();
+      if (favourites.has(resource.id) || (contentHash && favourites.has(`idx:${contentHash}`))) favouriteCount += 1;
     }
   }
   const total = localIndexStatus().stats?.totalEntries;
   return {
-    library: libraryOn(),
-    allCount: libraryOn() ? aggregatedTotalCount() : null,
+    allCount: aggregatedTotalCount(),
     libraryCount,
     favouriteCount,
     savedFilters: readSavedLibraryFilters().map((saved) => saved.name),
@@ -390,7 +382,6 @@ function rememberSource(): void {
 function setSource(next: ModelsSource): void {
   const previous = state.source;
   const resolved = resolveSource(next, {
-    library: libraryOn(),
     savedFilterNames: readSavedLibraryFilters().map((saved) => saved.name),
     rootIds: getFolderRoots().map((root) => root.id),
   });
@@ -787,7 +778,6 @@ export function showModelsPage(legacySource: "library" | "folders" | null = null
   if (first) { setSource(parseSourceKey(getAppSetting(AppSetting.resourcesModelsIrsSource)) ?? { group: "library", id: "all" }); return; }
   // The feature flags, the saved folders or the saved filters may have changed while it was away.
   const resolved = resolveSource(state.source, {
-    library: libraryOn(),
     savedFilterNames: readSavedLibraryFilters().map((saved) => saved.name),
     rootIds: getFolderRoots().map((root) => root.id),
   });

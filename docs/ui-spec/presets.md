@@ -214,7 +214,7 @@ When a loaded preset or host project uses models or IRs that are not in the libr
   - The question lists up to 6 names and counts the rest.
   - Each model is asked about once in a session.
   - An identical copy already in the library is used without asking.
-  - Download is offered only while the Tone3000 feature is on.
+  - Download is offered only while the **Online Tones** feature switch is on.
 - **See also**: [resources.md](resources.md), [tone3000.md](tone3000.md)
 
 ## Preset library
@@ -225,7 +225,7 @@ A large flyout under the preset name lists every preset, by folder, for finding 
 - **Shows**:
   - A header with the search box, source filter, export button and **×**.
   - A row of tags, the folder tree with its tools, and the list of presets.
-  - The tabs **Presets** and **Multi-Rig** when the Multi-Rig Mixer feature switch is on.
+  - The tabs **Presets** and **Multi-Rig** when the Multi-Rig feature switch is on.
 - **Rules**:
   - It opens with the loaded preset and its folder in view. If the current list does not hold that preset, the library
     changes to a folder that does.
@@ -250,7 +250,6 @@ Three buttons choose between all presets, the user's own and the factory ones.
 - **Rules**:
   - The choice is remembered, and shared with **Your Presets** on the Tones page.
   - Folder counts follow it.
-  - With the Factory Preset Packs feature switch off, factory presets are not listed anywhere. None are deleted.
 
 ### Tag filter
 
@@ -273,7 +272,7 @@ The list shows a card for each preset that fits the folder and filters.
   - **Details**: opens the [Preset details](#preset-details) and closes the library.
   - **+ Mixer**: adds the preset to the live mix. It changes to **In Mixer**, and a second press takes the preset out,
     asking first when it has unsaved changes.
-    Only with the Multi-Rig Mixer feature switch on. See [signal-chain.md](signal-chain.md).
+    Only with the Multi-Rig feature switch on. See [signal-chain.md](signal-chain.md).
   - Secondary menu: moves the preset to a folder.
   - Drag: files the preset, or puts it on a setlist pad.
 - **States**:
@@ -380,7 +379,7 @@ The secondary menu of a user's folder offers to share it as a pack.
 
 A Multi-Rig preset stores a live mix of several presets, and is loaded from its own tab in the library.
 
-- **Available**: when the Multi-Rig Mixer feature switch is on.
+- **Available**: when the Multi-Rig feature switch is on.
 - **Rules**:
   - It refers to its presets and does not copy them, so later changes to a preset are heard in the mix.
   - It stores each preset's level, pan, mute and solo, and the level of the mix.
@@ -726,8 +725,9 @@ The bank's name can be changed, and the bank deleted, in the strip.
 
 Each pad loads the preset in its slot.
 
-- **Shows**: the pad's number, the preset's name or **Empty Path**, and what a press will do.
-- **Actions**: a press loads the preset. On an empty pad it asks the user to assign one first.
+- **Shows**: the pad's number, the preset's name or **Empty**, and what a press will do. An empty pad says "Press to add"
+  and the name of the preset playing.
+- **Actions**: a press loads the preset. On an empty pad it puts the preset playing there.
 - **States**: **Current**: the pad last chosen is marked.
 - **Rules**: a press asks first when there are unsaved changes. The pad of the only preset playing changes nothing and
   does not ask.
@@ -737,12 +737,14 @@ Each pad loads the preset in its slot.
 A preset is put on a pad from the pad itself or by dropping it there.
 
 - **Actions**:
-  - Hold the pad's save button for half a second: puts the loaded preset on the pad.
+  - Press an empty pad: puts the preset playing on it.
+  - Hold a full pad's save button for half a second: replaces its preset with the one playing.
   - Drop a preset on the pad from the preset library or from the name on the control bar.
 - **States**: a short press on the save button loads the pad's preset, and "Hold to assign" is shown.
 - **Rules**:
   - Replacing another preset asks first. Dropping the same preset says that nothing changed.
-  - A message confirms the change.
+  - A message confirms the change. After a press on an empty pad it has **Undo**, which empties the pad again.
+  - A preset that was never saved, or one being previewed, cannot go on a pad. The message says to save it first.
 - **Keys**: Enter or Space on the save button assigns at once.
 
 ### Clear a pad
@@ -770,7 +772,8 @@ Presets are dragged from the list to the pads.
 - **Actions**:
   - Drop on a pad: puts the preset there. Replacing another preset asks first.
   - Drop elsewhere in the panel: puts it on the first empty pad.
-  - Press a pad: loads its preset, asking first when there are unsaved changes.
+  - Press a pad: loads its preset, asking first when there are unsaved changes. On an empty pad, puts the preset
+    playing there.
 - **States**: when every visible pad is full, the preset is added after them and a message says how to reach it.
 - **Rules**: with no bank yet, a drop makes the first one.
 

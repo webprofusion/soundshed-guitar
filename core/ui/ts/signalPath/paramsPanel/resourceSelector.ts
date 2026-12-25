@@ -4,7 +4,6 @@
  */
 
 import { EffectGuids } from "../../effectGuids.js";
-import { Features, isFeatureEnabled } from "../../featureFlags.js";
 import { renderIcon } from "../../iconAssets.js";
 import type { LayoutResourceControlDef } from "../../layoutRenderer.js";
 import { EffectTypeRegistry } from "../../presetV2.js";
@@ -19,7 +18,7 @@ import type { GraphNode, LibraryResource, Preset } from "../../types.js";
 import { escapeHtml } from "../../utils.js";
 import { buildHostedPluginListHtml, buildHostedPluginLoadErrorHtml, buildHostedPluginLoadingIndicatorHtml } from "../hostedPlugins.js";
 import { getNodeResourceDisplayName } from "../nodeLabels.js";
-import { getNodeResourceAtIndex } from "../nodeResources.js";
+import { getNodeResourceAtIndex, getResourceBaseName } from "../nodeResources.js";
 import { collectPreferredNodeResourceIds, getDeduplicatedLibraryResources } from "../nodeTypes.js";
 import { resolveResourceContextKey, resolveResourceNavigationCategoryHint } from "../resourceContext.js";
 import type { IrAbSlots } from "./irAbPanel.js";
@@ -139,7 +138,7 @@ export function buildNodeResourceSelector(
           return `<option value="${escapeHtml(res.id)}" ${selected}>${escapeHtml(res.name)}</option>`;
         }).join("");
         const customOption = current.filePath
-          ? `<option value="__custom__" selected>${trHtml("library.custom", { pop: escapeHtml(current.filePath.split("/").pop()) })}</option>`
+          ? `<option value="__custom__" selected>${trHtml("library.custom", { pop: escapeHtml(getResourceBaseName(current.filePath)) })}</option>`
           : "";
         const hostedPluginOpenButton = resourceType === "plugin"
           ? `<button type="button" class="resource-picker-btn plugin-host-open-btn" data-node-id="${escapeHtml(node.id)}" ${hasCurrentSelection ? "" : "disabled"}>${trHtml("common.openPlugin")}</button>`
@@ -207,7 +206,6 @@ export function buildNodeResourceSelector(
             </div>
             ${isPluginPicker ? buildHostedPluginListHtml(node, resourceIndex, exposedResource.resourceId) : ""}
             ${hostedPluginLoadError}
-            ${current.filePath && !isPluginPicker ? `<div class="resource-path-info" title="${escapeHtml(current.filePath)}">${escapeHtml(current.filePath)}</div>` : ""}
           `;
 
         customLayoutResourceControls.push({
@@ -253,7 +251,7 @@ export function buildNodeResourceSelector(
           <div class="node-resource-selector" data-node-id="${escapeHtml(node.id)}">
             <label>${trHtml("common.blend")}</label>
             <div class="resource-controls">
-              ${isFeatureEnabled(Features.BlendTools) ? `<button class="blend-open-btn" data-node-id="${escapeHtml(node.id)}">${trHtml("common.editBlend")}</button>` : ""}
+              <button class="blend-open-btn" data-node-id="${escapeHtml(node.id)}">${trHtml("common.editBlend")}</button>
             </div>
           </div>
         `;
@@ -271,7 +269,7 @@ export function buildNodeResourceSelector(
       const current = getNodeResourceAtIndex(node, index);
       const resourceOptions = buildOptions(current.id);
       const customOption = current.filePath
-        ? `<option value="__custom__" selected>${trHtml("library.custom", { pop: escapeHtml(current.filePath.split("/").pop()) })}</option>`
+        ? `<option value="__custom__" selected>${trHtml("library.custom", { pop: escapeHtml(getResourceBaseName(current.filePath)) })}</option>`
         : "";
       const indexAttr = includeIndexAttr ? `data-resource-index="${index}"` : "";
       const isPluginPicker = resourceType === "plugin";
@@ -355,7 +353,6 @@ export function buildNodeResourceSelector(
           </div>
           ${isPluginPicker ? buildHostedPluginListHtml(node, index) : ""}
           ${hostedPluginLoadError}
-          ${current.filePath && !isPluginPicker ? `<div class="resource-path-info" title="${escapeHtml(current.filePath)}">${escapeHtml(current.filePath)}</div>` : ""}
         `;
 
       customLayoutResourceControls.push({

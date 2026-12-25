@@ -2,9 +2,20 @@ import type {
   GraphNode,
   Preset,
 } from "../types.js";
+import { uiState } from "../state.js";
+import { PREVIEW_PRESET_PREFIX } from "../toneSharingPanel/state.js";
 import {
   getSelectedNodeId,
 } from "./state.js";
+
+/**
+ * Whether a model or IR is one the engine staged for the preview that is playing: a temporary file under the
+ * reference's own id. The library does not have it, and nothing is missing.
+ */
+export function isPreviewResource(ref: { filePath?: string }): boolean {
+  return Boolean(ref.filePath) && (uiState.activePresetId ?? "").startsWith(PREVIEW_PRESET_PREFIX);
+}
+
 export function getResourceBaseName(filePath: string): string {
   const normalized = filePath.replace(/\\/g, "/");
   return normalized.split("/").pop() || filePath;

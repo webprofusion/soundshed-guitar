@@ -54,7 +54,7 @@ describe("the Library details panel's way back to Tone3000", () => {
     document.body.innerHTML = markup;
     window.IPlugSendMsg = () => {};
     uiState.resourceLibrary = { ...previousLibrary, nam: [fromTone3000, local] };
-    uiState.appSettings = { ...previousSettings, [getFeatureSettingKey(Features.Tone3000)]: true };
+    uiState.appSettings = { ...previousSettings, [getFeatureSettingKey(Features.OnlineTones)]: true };
     mocks.fetchModels.mockReset().mockResolvedValue([{ id: 418176, name: "JCM800 2203 - G4", model_url: "https://x/g4.nam" }]);
     mocks.notify.mockReset();
     vi.stubGlobal("CSS", { escape: (value: string) => value.replace(/["\\]/g, "\\$&") });
@@ -99,7 +99,7 @@ describe("the Library details panel's way back to Tone3000", () => {
   it("offers nothing for a model that did not come from Tone3000, or with Tone3000 off", () => {
     expect(openDetails(local.id).querySelector(".resource-browser-details-tone3000-btn")).toBeNull();
 
-    uiState.appSettings = { ...uiState.appSettings, [getFeatureSettingKey(Features.Tone3000)]: false };
+    uiState.appSettings = { ...uiState.appSettings, [getFeatureSettingKey(Features.OnlineTones)]: false };
     expect(openDetails(fromTone3000.id).querySelector(".resource-browser-details-tone3000-btn")).toBeNull();
   });
 
@@ -121,7 +121,7 @@ describe("a picker opened on a model from Tone3000 whose tone will not open", ()
     document.body.innerHTML = markup;
     window.IPlugSendMsg = () => {};
     uiState.resourceLibrary = { ...previousLibrary, nam: [fromTone3000, local] };
-    uiState.appSettings = { ...previousSettings, [getFeatureSettingKey(Features.Tone3000)]: true };
+    uiState.appSettings = { ...previousSettings, [getFeatureSettingKey(Features.OnlineTones)]: true };
     mocks.notify.mockReset();
     mocks.fetchModels.mockReset();
     vi.stubGlobal("CSS", { escape: (value: string) => value.replace(/["\\]/g, "\\$&") });

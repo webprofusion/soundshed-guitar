@@ -53,8 +53,8 @@ The header's tabs switch between Play, Tones and Jam.
     [signal-chain.md](signal-chain.md) and [effect-panel.md](effect-panel.md).
   - **TONES**: shows Tones on the tab last used. See [tones.md](tones.md).
   - **JAM**: shows Jam. See [jam.md](jam.md).
-- **States**: **JAM** is hidden when Jam, the Riff Library and the Practice Tool are all switched off, or when the build
-  does not include them. If Jam is showing at that moment, Play takes its place.
+- **States**: **JAM** is hidden when the feature switches **Jam** and **Recording and Looper** are both off, or when
+  the build does not include it. If Jam is showing at that moment, Play takes its place.
 - **Rules**:
   - Changing view does not change the sound or stop playback.
   - The control bar stays above every view. The signal chain shows on Play only, so other views use the full height.
@@ -179,15 +179,15 @@ Shortcuts to the tools used while playing.
 | **Setlists** | Switches Play between the effect panel and the pads | Always |
 | **Tuner** | Opens the tuner | Always |
 | **MIDI** (tooltip **MIDI & automation**) | Opens MIDI and automation | Always |
-| **Rec** (tooltip **Record riff**) | Opens the [Auto Record menu](#auto-record-menu) | Standalone, with the **Riff Library** feature on |
-| **Loop** (tooltip **Looper**) | Opens or closes the looper strip | Standalone, with the Looper feature on |
+| **Rec** (tooltip **Record riff**) | Opens the [Auto Record menu](#auto-record-menu) | Standalone, with **Recording and Looper** on |
+| **Loop** (tooltip **Looper**) | Opens or closes the looper strip | Standalone, with **Recording and Looper** on |
 
 - **See also**: [tools.md](tools.md), [practice.md](practice.md)
 
 ### Auto Record menu
 Auto Record keeps the last stretch of dry guitar in memory, so something can be saved after it was played.
 
-- **Available**: standalone, with the **Riff Library** feature on. A DAW has its own way of doing this, so in a plugin the
+- **Available**: standalone, with **Recording and Looper** on. A DAW has its own way of doing this, so in a plugin the
   menu is not offered, nothing is recorded or held, and the **Keep Auto Record** MIDI target does nothing. The settings
   made in the standalone app are kept for it.
 - **Opens from**: **Rec** in the footer. Pressing it again closes the menu.

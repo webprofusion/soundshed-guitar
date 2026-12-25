@@ -6,7 +6,7 @@
  * One owner of the state: applyAutoRecordState writes it, the button and an open flyout follow.
  */
 
-import { getAutoRecordState, keepAutoRecord, setAutoRecord } from "./bridge.js";
+import { keepAutoRecord, setAutoRecord } from "./bridge.js";
 import { SHARED_AUTO_RECORD_SECONDS } from "./generated/uiShared.js";
 import { tr } from "./i18n.js";
 import { closePopupMenu, isPopupMenuOpen, openPopupMenu, updatePopupMenu, type PopupMenuItem } from "./popupMenu.js";
@@ -105,7 +105,11 @@ async function openRecordMenu(anchor: HTMLButtonElement, record: () => void): Pr
   menuOpen = false;
 }
 
-/** The footer's Rec button: the flyout, or `record` at once where there is no Auto Record. */
+/**
+ * The footer's Rec button: the flyout, or `record` at once where there is no Auto Record. It does not ask the
+ * engine for the state: this runs before the page can receive the answer, so main.ts asks with the other
+ * start-up requests.
+ */
 export function bindRecordButton(recordButton: HTMLButtonElement | null, record: () => void): void {
   if (!recordButton || recordButton === button) return;
   button = recordButton;
@@ -114,5 +118,4 @@ export function bindRecordButton(recordButton: HTMLButtonElement | null, record:
     else record();
   });
   renderButton();
-  getAutoRecordState();
 }

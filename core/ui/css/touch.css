@@ -526,12 +526,20 @@
     min-height: 40px;
   }
 
-  html :is(.tone-sharing-toolbar-btn, #jam-search-button) {
+  html :is(.tone-sharing-toolbar-btn, #jam-search-button, .jam-start-word) {
     min-height: 40px;
   }
 
   html .tone-sharing-nav-btn {
     min-height: 32px;
+  }
+
+  html .automation-slot-row button,
+  html .automation-add-mapping button,
+  html .automation-add-slot,
+  html .notification-action,
+  html .audio-device-notice {
+    min-height: 36px;
   }
 
   html .tone-sharing-account-chip {

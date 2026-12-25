@@ -3,7 +3,6 @@
  * its buttons does. It is only ever given rows that are listed.
  */
 
-import { Features, isFeatureEnabled } from "../../featureFlags.js";
 import { FOLDER_LOOKUP_BATCH } from "../../resourceBrowser/folderTone3000.js";
 import { isRowAvailable, isRowInLibrary, type ResourceRow } from "../../resourceBrowser/resourceRow.js";
 import {
@@ -21,7 +20,7 @@ export function bulkModel(chosen: ResourceRow[], listed: number): BulkModel {
     toAdd: chosen.filter((row) => row.origin === "file" && !isRowInLibrary(row) && isRowAvailable(row)).length,
     toIdentify: filesToIdentify(chosen).length,
     identifyBatch: FOLDER_LOOKUP_BATCH,
-    blendable: isFeatureEnabled(Features.BlendTools) ? blendableIds(chosen).length : 0,
+    blendable: blendableIds(chosen).length,
     deletable: chosen.filter((row) => row.origin === "library" && !row.builtIn).length,
   };
 }

@@ -470,7 +470,7 @@ Built-in test signals for non-destructive preset auditioning without live guitar
 
 ### Looper
 
-A phrase looper docked above the footer (standalone, behind the Looper feature flag): record a
+A phrase looper docked above the footer (standalone, behind the Recording and Looper feature switch): record a
 loop, layer overdubs on it (held across the wrap, one layer per pass), and mix, mute, solo,
 balance or remove each layer, with undo and redo. Press or Armed starts, Free or Bars lengths, a
 count-in on the metronome. The metronome is the loop's click: it stops when the loop stops and

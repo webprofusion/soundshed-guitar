@@ -1,9 +1,10 @@
 /**
- * Temporary popover anchored near the control bar's input mode trigger when sustained audio is
- * detected on the unselected mono input channel (e.g. Input 2 while Mono In 1 is selected).
+ * Popover anchored near the control bar's input mode trigger while sustained audio arrives on
+ * the unselected mono input channel (e.g. Input 2 while Mono In 1 is selected).
  *
- * Non-modal and auto-dismissed so it never blocks playing; clicking Switch changes the input
- * mode in one click, and clicking Dismiss suppresses the same pair until the input mode changes.
+ * Non-modal, so it never blocks playing. It stays until it is answered or the signal stops: a
+ * player who hears nothing may take a while to look for the reason. Clicking Switch changes the
+ * input mode in one click, and clicking Dismiss suppresses the same pair until the mode changes.
  */
 import { inputModeIcon } from "./inputModeIcons.js";
 import { getUiZoom } from "./pointerDrag.js";
@@ -25,8 +26,6 @@ export interface OtherInputHintCallbacks {
   onSwitch: (mode: SuggestedMonoMode) => void;
 }
 
-export const HINT_AUTO_DISMISS_MS = 8000;
-const HINT_RESUME_MIN_MS = 2000;
 const VIEWPORT_MARGIN = 8;
 const POPOVER_GAP = 6;
 
@@ -34,10 +33,6 @@ const CLOSE_ICON =
   uiIcon("ui-close");
 
 let popoverEl: HTMLDivElement | null = null;
-let dismissTimer: ReturnType<typeof setTimeout> | null = null;
-let dismissDeadline = 0;
-let remainingMs = 0;
-let timerPaused = false;
 let repositionFrame = 0;
 let listenersBound = false;
 let activeSuggestedMode: SuggestedMonoMode | null = null;
@@ -65,40 +60,6 @@ function findAnchorElement(): HTMLElement | null {
     }
   }
   return document.getElementById("input-mode-trigger");
-}
-
-function clearDismissTimer(): void {
-  if (dismissTimer !== null) {
-    clearTimeout(dismissTimer);
-    dismissTimer = null;
-  }
-}
-
-function startDismissTimer(durationMs: number): void {
-  clearDismissTimer();
-  timerPaused = false;
-  remainingMs = Math.max(0, durationMs);
-  dismissDeadline = Date.now() + remainingMs;
-  dismissTimer = setTimeout(() => {
-    dismissTimer = null;
-    hideOtherInputHint();
-  }, remainingMs);
-}
-
-function pauseDismissTimer(): void {
-  if (timerPaused || dismissTimer === null) {
-    return;
-  }
-  timerPaused = true;
-  remainingMs = Math.max(HINT_RESUME_MIN_MS, dismissDeadline - Date.now());
-  clearDismissTimer();
-}
-
-function resumeDismissTimer(): void {
-  if (!timerPaused || !popoverEl || popoverEl.hidden) {
-    return;
-  }
-  startDismissTimer(Math.max(HINT_RESUME_MIN_MS, remainingMs));
 }
 
 function positionHintPopover(): void {
@@ -180,15 +141,6 @@ function ensurePopoverElement(): HTMLDivElement {
   el.setAttribute("data-control-bar-popover", "");
   el.hidden = true;
 
-  el.addEventListener("pointerenter", pauseDismissTimer);
-  el.addEventListener("pointerleave", resumeDismissTimer);
-  el.addEventListener("focusin", pauseDismissTimer);
-  el.addEventListener("focusout", (event) => {
-    const next = event.relatedTarget as Node | null;
-    if (!next || !el.contains(next)) {
-      resumeDismissTimer();
-    }
-  });
   el.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       event.stopPropagation();
@@ -203,8 +155,6 @@ function ensurePopoverElement(): HTMLDivElement {
 }
 
 export function hideOtherInputHint(): void {
-  clearDismissTimer();
-  timerPaused = false;
   activeSuggestedMode = null;
   activeSourceMode = null;
   if (popoverEl) {
@@ -314,6 +264,5 @@ export function showOtherInputHint(
   activeSourceMode = currentMode;
   el.hidden = false;
   positionHintPopover();
-  startDismissTimer(HINT_AUTO_DISMISS_MS);
   return true;
 }

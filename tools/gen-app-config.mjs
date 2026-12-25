@@ -26,14 +26,21 @@ import path from 'node:path';
 import { ROOT, camel, cppString, pascal, readJson, real, rustString, screaming, writeOrCheck } from './lib/codegen.mjs';
 
 const { settings: ownSettings, retired } = readJson('core/ui/data/app-settings.json');
-const { groups } = readJson('core/ui/data/features.json');
+const { groups, alwaysOn } = readJson('core/ui/data/features.json');
 const licences = readJson('core/ui/data/licences.json');
 const imageLicences = [
   ...licences.creativeCommons.map(({ spdx, label }) => ({ id: spdx, label })),
   ...licences.otherImageLicences,
 ];
+const featureKey = (id) => `features.${id}.enabled`;
 const features = groups.flatMap((group) =>
-  group.features.map((feature) => ({ legacyAdvanced: false, ...feature, group: group.id, key: `features.${feature.id}.enabled` })));
+  group.features.map((feature) => ({ legacyAdvanced: false, ...feature, group: group.id, key: featureKey(feature.id) })));
+// Switches that older versions had: into the one that covers them now, or into none. The engine
+// turns a profile's old choices into the new ones, so no UI knows about them.
+const replaced = [
+  ...features.flatMap((feature) => (feature.replaces ?? []).map((id) => ({ id, by: feature.id }))),
+  ...alwaysOn.map((id) => ({ id, by: '' })),
+];
 const settings = [
   ...ownSettings,
   ...features.map((feature) => ({ key: feature.key, type: 'bool', default: feature.group === 'core' })),
@@ -178,6 +185,10 @@ function cpp() {
     'enum class Id',
     '{',
     ...features.map((f) => `    ${pascal(f.id)},`),
+    '    AlwaysOn, // not a switch: what used to have one',
+    '',
+    '    // The names the switches had before they were merged. Use the new one in new code.',
+    ...replaced.map(({ id, by }) => `    ${pascal(id)} = ${by ? pascal(by) : 'AlwaysOn'},`),
     '};',
     '',
     'struct Definition',
@@ -192,6 +203,15 @@ function cpp() {
     '',
     ...table('In Id\'s order, which is the order Settings lists them in.', 'Definition', 'kAll', features.map((f) =>
       `{Id::${pascal(f.id)}, ${cppString(f.key)}, ${cppString(f.label)}, ${cppString(f.description)}, ${f.group === 'core'}, ${f.legacyAdvanced}}`)),
+    '',
+    'struct Replaced',
+    '{',
+    '    const char* key; ///< the setting an older version kept its switch in',
+    '    const char* by;  ///< the setting of the switch that covers it now; "" when it is always on',
+    '};',
+    '',
+    ...table('Read by config/OldFeatureSwitches.h.', 'Replaced', 'kReplaced', replaced.map(({ id, by }) =>
+      `{${cppString(featureKey(id))}, ${cppString(by && featureKey(by))}}`)),
     '',
     'struct Group',
     '{',
@@ -274,6 +294,12 @@ function rust() {
     '    /// With no setting of its own it reads as ui.advancedOptionsEnabled.',
     '    pub legacy_advanced: bool,',
     '}',
+    '',
+    '/// The ids the switches had before they were merged, and the one that covers each now. An id in',
+    '/// neither list is always on.',
+    'pub const REPLACED_FEATURES: &[(&str, &str)] = &[',
+    ...replaced.filter(({ by }) => by).map(({ id, by }) => `    (${rustString(id)}, ${rustString(by)}),`),
+    '];',
     '',
     '/// In the order Settings lists them in.',
     'pub const FEATURES: &[Feature] = &[',
