@@ -100,12 +100,16 @@ void Shell::OpenDemoClips()
 
 void Shell::OpenDemoActions(el::rect anchor)
 {
-    // The web UI's demo actions menu: the render's sample rate ("Device rate" renders at
+    // The web UI's demo actions menu: repeat, the render's sample rate ("Device rate" renders at
     // the engine's) and Render WAV, which renders the chosen clip through the
     // preset.
 
     const int chosen = static_cast<int>(NumberSetting(mState.appSettings, kDemoRenderRateSetting, 0.0));
-    std::vector<MenuItem> items{{Tr("common.rate"), false, true, {}}};
+    std::vector<MenuItem> items{
+        {Tr("common.repeat"), mDemoRepeat, false, [this] { SetDemoRepeat(!mDemoRepeat); }},
+        {Tr("common.rate"), false, true, {}},
+    };
+    items.front().tooltip = Tr("common.repeatDemoAudio");
 
     for (const auto& r : guitarfx::uiclient::shared::kRenderSampleRates)
     {

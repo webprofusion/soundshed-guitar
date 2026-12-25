@@ -550,7 +550,7 @@ void Shell::SetDemoRepeat(bool repeat)
     mSession.Client().Notify(guitarfx::uiclient::Topic::Session); // the bars that show it are redrawn, as for a setting
 }
 
-Ptr Shell::BuildDemoControls(float chooserWidth, bool withRepeat)
+Ptr Shell::BuildDemoControls(float chooserWidth)
 {
     const auto* clip = SelectedDemoClip();
     const bool playing = mState.demo.playing;
@@ -566,18 +566,7 @@ Ptr Shell::BuildDemoControls(float chooserWidth, bool withRepeat)
     play->Lit(playing).Disabled(clip == nullptr);
     play->AccessName(playing ? Tr("app.stopDemo") : Tr("app.playDemo"));
 
-    std::vector<Ptr> parts{chooserBox, HGap(4), play};
-
-    if (withRepeat)
-    {
-        const bool repeat = mDemoRepeat;
-        auto loop = ToolButton(mTheme, mIcons, "ui-loop", [this] { SetDemoRepeat(!mDemoRepeat); }, 26.0f, 14.0f);
-        loop->Lit(repeat).AccessName(Tr("app.repeatDemo"));
-        parts.push_back(HGap(2));
-        parts.push_back(loop);
-    }
-
-    return Tight(parts);
+    return Tight({chooserBox, HGap(4), play});
 }
 
 Ptr Shell::BuildTempoControls(bool withTap)
@@ -638,47 +627,32 @@ Ptr Shell::BuildTempoControls(bool withTap)
 }
 
 /// The footers' Rec (the riff capture dialog, counting in at once: the standalone app with the
-/// riff library on, as the web UI's) and Loop (the looper strip) buttons, those that apply.
-std::vector<Ptr> Shell::BuildCaptureButtons(float size, bool labelled, bool withLoop)
+/// riff library on, as the web UI's), or none where it does not apply.
+std::shared_ptr<IconButton> Shell::BuildRecordButton(float size)
 {
-    std::vector<Ptr> buttons;
-
-    if (mState.environment.standalone &&
-        guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::RiffLibrary))
+    if (!mState.environment.standalone ||
+        !guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::RiffLibrary))
     {
-        // A ring round the dot: Auto Record is on (RecordMenu.cpp).
-        mAutoRecordOn = mState.autoRecord.On();
-        auto rec = ToolButton(mTheme, mIcons, mAutoRecordOn ? "ui-dot-ring" : "ui-dot", {}, size, 14.0f);
-        rec->onClick = [this, r = rec.get()] { PressFooterRecord(r->Bounds()); };
-        rec->Ink(mTheme.Error()).Tooltip(FooterRecordTooltip());
-        rec->AccessName(Tr("app.recordRiff"));
-        mRecordButton = rec;
-
-        if (mWide)
-        {
-            rec->Styled(IconButton::Look::Footer);
-        }
-
-        if (labelled)
-        {
-            rec->Label(Tr("common.rec"), 11.0f);
-        }
-
-        buttons.push_back(rec);
+        return nullptr;
     }
 
-    if (withLoop)
+    // A ring round the dot: Auto Record is on (RecordMenu.cpp).
+    mAutoRecordOn = mState.autoRecord.On();
+    auto rec = ToolButton(mTheme, mIcons, mAutoRecordOn ? "ui-dot-ring" : "ui-dot", {}, size, 14.0f);
+    rec->onClick = [this, r = rec.get()] { PressFooterRecord(r->Bounds()); };
+    rec->Ink(mTheme.Error()).Tooltip(FooterRecordTooltip());
+    rec->AccessName(Tr("app.recordRiff"));
+    mRecordButton = rec;
+
+    if (mWide)
     {
-        if (auto loop = BuildLoopButton(size, labelled))
-        {
-            buttons.push_back(loop);
-        }
+        rec->Styled(IconButton::Look::Footer);
     }
 
-    return buttons;
+    return rec;
 }
 
-std::shared_ptr<IconButton> Shell::BuildLoopButton(float size, bool labelled)
+std::shared_ptr<IconButton> Shell::BuildLoopButton(float size)
 {
     if (!LooperShown())
     {
@@ -692,13 +666,7 @@ std::shared_ptr<IconButton> Shell::BuildLoopButton(float size, bool labelled)
     {
         loop->Styled(IconButton::Look::Footer);
     }
-
-    if (labelled)
-    {
-        loop->Label(Tr("common.loop"), 11.0f);
-    }
-
-    if (!mLooperOpen && !mWide)
+    else if (!mLooperOpen)
     {
         loop->Ink(mTheme.TextSecondary());
     }
@@ -710,15 +678,12 @@ std::shared_ptr<IconButton> Shell::BuildLoopButton(float size, bool labelled)
 
 Ptr Shell::BuildWideFooter()
 {
-    // As footer.css: the history at the left, then four groups (demo, tools, tempo, view) that
-    // share the rest equally, 16 px either side of a divider between each; every button is a
-    // 28 px footer button, faceless until hovered.
+    // As footer.css: the history, the demo clip, the tools, the tempo and the theme, a divider
+    // between each. Every button is a 28 px footer button, faceless until hovered.
     const float width = ViewSize().x;
-    constexpr float kPadX = 18.0f, kHistoryWidth = 148.0f, kGroupGap = 16.0f;
-    const float groupWidth =
-        std::max(0.0f, (width - 2.0f * kPadX - kHistoryWidth - 10.0f - 3.0f * (2.0f * kGroupGap + 1.0f)) / 4.0f);
+    constexpr float kPadX = 18.0f, kToolGap = 6.0f, kLabelPad = 12.0f;
     auto divider = [this] {
-        return Pad(kGroupGap, 7, kGroupGap, 7,
+        return Pad(0, 7, 0, 7,
                    FixedWidth(1, Fill(mTheme.TextSecondary().opacity(0.24f), std::make_shared<el::element>())));
     };
     const auto tool = [this](const char* icon, std::function<void()> onClick, float iconSize = 16.0f) {
@@ -741,46 +706,73 @@ Ptr Shell::BuildWideFooter()
     auto midi = tool("ui-midi", [this] { OpenMidiAutomation(); }); // MIDI & Automation
     midi->AccessName(Tr("common.midiAutomation"));
 
-    // The tools spelt out beside their icons once their group is 330 px wide, as the web UI's
-    // (footer.css's container query).
-    const bool toolLabels = groupWidth >= 330.0f;
-
-    if (toolLabels)
-    {
-        pads->Label(Tr("app.setlists"), 11.0f);
-        tuner->Label(Tr("common.tuner"), 11.0f);
-        midi->Label(Tr("app.midi"), 11.0f);
-    }
-
     // The tools in the web UI's order, Rec first as agreed: Rec, Setlists, Tuner, MIDI, Loop.
-    std::vector<Ptr> tools;
+    std::vector<std::pair<std::shared_ptr<IconButton>, std::string>> tools;
 
-    for (auto& b : BuildCaptureButtons(28.0f, toolLabels, false))
+    if (auto rec = BuildRecordButton(28.0f))
     {
-        tools.insert(tools.end(), {b, HGap(6)});
+        tools.emplace_back(rec, Tr("common.rec"));
     }
 
-    tools.insert(tools.end(), {pads, HGap(6), tuner, HGap(6), midi});
+    tools.emplace_back(pads, Tr("app.setlists"));
+    tools.emplace_back(tuner, Tr("common.tuner"));
+    tools.emplace_back(midi, Tr("app.midi"));
 
-    if (auto loop = BuildLoopButton(28.0f, toolLabels))
+    if (auto loop = BuildLoopButton(28.0f))
     {
-        tools.insert(tools.end(), {HGap(6), loop});
+        tools.emplace_back(loop, Tr("common.loop"));
     }
 
-    // The demo's actions (#footer-demo-audio-actions-btn): the render's rate and Render WAV.
+    // Each has its name beside its icon wherever the names fit, which the default window does: what
+    // the bar holds besides is the history (148), the demo's play and "..." (62) with a clip chooser
+    // of at least 100, the tempo and the theme (about 260), and 10 px at least round each divider.
+    float named = 0.0f;
+
+    for (const auto& [button, name] : tools)
+    {
+        named += 22.0f + kLabelPad + kToolGap +
+                 MeasureTextWidth(name, Font(Weight::SemiBold).size(metrics::Readable(11.0f)));
+    }
+
+    constexpr float kChooserLeast = 100.0f;
+    const float rest = 2.0f * kPadX + 148.0f + 62.0f + kChooserLeast + 260.0f + 4.0f * 21.0f;
+    const bool labels = width >= rest + named;
+    const float spare =
+        width - rest - (labels ? named : static_cast<float>(tools.size()) * (metrics::Hit(28.0f) + kToolGap));
+    std::vector<Ptr> toolRow;
+
+    for (auto& [button, name] : tools)
+    {
+        if (labels)
+        {
+            button->Label(name, 11.0f).LabelPadding(kLabelPad);
+        }
+
+        if (!toolRow.empty())
+        {
+            toolRow.push_back(HGap(kToolGap));
+        }
+
+        toolRow.push_back(button);
+    }
+
+    // The demo's own menu (#footer-demo-audio-actions-btn): repeat, the render's rate, Render WAV.
     auto actions = tool("ui-more", {}, 14.0f);
     actions->AccessName(Tr("audio.demoAudioActions"));
     actions->onClick = [this, a = actions.get()] { OpenDemoActions(a->Bounds()); };
 
-    auto group = [groupWidth](Ptr content) { return FixedWidth(groupWidth, content); };
-    std::vector<Ptr> row{
-        HGap(kPadX), FixedWidth(kHistoryWidth, Row({BuildHistoryControls(), Stretch()})), HGap(10),
-        group(Row({BuildDemoControls(width >= 1180.0f ? 150.0f : 120.0f, true), HGap(4), actions, Stretch()})),
-        divider(), group(Row({Stretch(), Tight(tools), Stretch()})), divider(),
-        group(Row({Stretch(), BuildTempoControls(true), Stretch()})), divider(),
-        // The zoom, and the choice between this UI and the web one, are in the theme's flyout, as
-        // the web UI's.
-        group(Row({Stretch(), BuildThemeButton()})), HGap(kPadX)};
+    std::vector<Ptr> row{HGap(kPadX), FixedWidth(148, Row({BuildHistoryControls(), Stretch()}))};
+
+    // The zoom, and the choice between this UI and the web one, are in the theme's flyout, as the
+    // web UI's.
+    for (auto& group :
+         {Tight({BuildDemoControls(kChooserLeast + std::clamp(spare * 0.5f, 0.0f, 80.0f)), HGap(4), actions}),
+          Tight(toolRow), BuildTempoControls(true), Ptr(BuildThemeButton())})
+    {
+        row.insert(row.end(), {Stretch(), divider(), Stretch(), group});
+    }
+
+    row.push_back(HGap(kPadX));
     // Touch sizes: the buttons are hit over the footer's whole height.
     return Dressed(mTheme, mTheme.Footer(), &Backdrops::footer, PadXY(0, metrics::Touch() ? 0 : 7, Row(row)));
 }

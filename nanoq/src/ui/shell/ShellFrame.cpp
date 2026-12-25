@@ -524,12 +524,12 @@ Ptr Shell::BuildTransport()
                    FixedWidth(1, Fill(mTheme.Text().opacity(0.08f), std::make_shared<el::element>())));
     };
 
-    std::vector<Ptr> row{HGap(8), BuildDemoControls(width >= (touch ? 820.0f : 720.0f) ? 150.0f : 112.0f, false),
-                         divider(), pads};
+    std::vector<Ptr> row{HGap(8), BuildDemoControls(width >= (touch ? 820.0f : 720.0f) ? 150.0f : 112.0f), divider(),
+                         pads};
 
-    for (auto& b : BuildCaptureButtons(26.0f, false, false))
+    if (auto rec = BuildRecordButton(26.0f))
     {
-        row.insert(row.end(), {HGap(gap), b});
+        row.insert(row.end(), {HGap(gap), rec});
     }
 
     row.push_back(Stretch());

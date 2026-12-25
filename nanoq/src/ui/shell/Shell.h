@@ -418,7 +418,7 @@ class Shell
     Ptr BuildPlayStage();
     Ptr BuildWideFooter();
     /// The demo clip chooser and its play button, as both footers show them.
-    [[nodiscard]] Ptr BuildDemoControls(float chooserWidth, bool withRepeat);
+    [[nodiscard]] Ptr BuildDemoControls(float chooserWidth);
     /// The tempo, tap and the metronome's switch, as both footers show them.
     [[nodiscard]] Ptr BuildTempoControls(bool withTap);
     /// Undo, redo, the A/B pair and the copy between them: the full footer, and the compact
@@ -1665,11 +1665,10 @@ class Shell
     void ToggleLooper();
     [[nodiscard]] std::string LooperShape() const;
     Ptr BuildLooperStrip();
-    /// `labelled`: each spelt out beside its icon, as the full footer does when it is wide.
-    /// `withLoop`: the Loop button too; the compact frame has it on the rail instead.
-    std::vector<Ptr> BuildCaptureButtons(float size, bool labelled = false, bool withLoop = true);
-    /// The looper's button, or null where the looper isn't offered.
-    [[nodiscard]] std::shared_ptr<IconButton> BuildLoopButton(float size, bool labelled);
+    /// The footers' Rec and Loop buttons, or null where they are not offered. The compact frame has
+    /// Loop on the rail instead.
+    [[nodiscard]] std::shared_ptr<IconButton> BuildRecordButton(float size);
+    [[nodiscard]] std::shared_ptr<IconButton> BuildLoopButton(float size);
     void SyncLooper();
     void SyncLooperLive();
     void RepaintLooperLive();
