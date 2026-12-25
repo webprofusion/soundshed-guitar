@@ -121,7 +121,7 @@ Ptr Shell::BuildTonesLocal()
 
     column.push_back(VGap(6));
 
-    column.push_back(BuildPresetFilterLines(listWidth));
+    column.push_back(BuildPresetFilterLines(mLocal, listWidth));
 
     // A heart or a load rebuilds the page where it was; another folder or filter starts at the top.
     std::string key = PresetFolderShown() + "|" + PresetSourceFilterValue(ActivePresetSourceFilter(mState)) + "|" +

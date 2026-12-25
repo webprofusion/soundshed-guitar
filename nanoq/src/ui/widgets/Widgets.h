@@ -192,6 +192,13 @@ class Button : public el::element, public Drawn, public Focusable, public TapTar
         return *this;
     }
 
+    /// How tall it is, where a row's own height is too much (a line of tag chips).
+    Button& Height(float h)
+    {
+        mHeight = h;
+        return *this;
+    }
+
     /// What it says under a resting pointer, as the web's title= (Tooltip.h).
     Button& Tooltip(std::string text)
     {
@@ -231,6 +238,7 @@ class Button : public el::element, public Drawn, public Focusable, public TapTar
     bool mFlexible = false;
     HAlign mAlign = HAlign::Centre;
     float mFaceHeight = 0.0f;
+    float mHeight = metrics::kRowHeight;
 };
 
 /// Where an arrow, Page Up or Down, Home or End takes a control at `value` (0..1): a hundredth a

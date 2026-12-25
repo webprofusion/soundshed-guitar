@@ -142,6 +142,15 @@ Ptr Shell::BuildPresetOrder()
     return FixedWidth(kPresetOrderWidth, button);
 }
 
+namespace
+{
+/// The chips of a line of tags: a finger's height on a touch screen, else small.
+float TagLineHeight()
+{
+    return metrics::Touch() ? metrics::kRowHeight : 28.0f;
+}
+} // namespace
+
 std::vector<Ptr> Shell::BuildPresetTagLines(float width)
 {
     // Each finds something in the folder on show.
@@ -180,7 +189,7 @@ std::vector<Ptr> Shell::BuildPresetTagLines(float width)
                 RebuildPresetBrowsers();
             },
             Button::Style::Flat);
-        chip->Selected(on).TextSize(11.0f);
+        chip->Selected(on).TextSize(11.0f).Height(TagLineHeight());
         const float w = MeasureTextWidth(tag, font) + 2.0f * metrics::kPad;
 
         if (lineWidth > 0.0f && lineWidth + 4.0f + w > width)
@@ -202,22 +211,30 @@ std::vector<Ptr> Shell::BuildPresetTagLines(float width)
     return lines;
 }
 
-Ptr Shell::BuildPresetFilterLines(float width)
+Ptr Shell::BuildPresetFilterLines(PresetBrowser& browser, float width)
 {
+    // Two lines at most: beside the setlist in a small window there would be six, and no list.
+    auto lines = BuildPresetTagLines(width - kPresetOrderWidth - 8.0f);
+
+    float lineHeight = TagLineHeight() + 4.0f;
+
+    if (lines.size() > 2)
+    {
+        constexpr float kScrollBar = 8.0f;
+        lines = BuildPresetTagLines(el::full_extent);
+        lines.front() = KeptHScroll(Pad(0, 0, 0, kScrollBar, lines.front()), browser.tagScroll);
+        lineHeight = TagLineHeight() + kScrollBar;
+    }
+
     std::vector<Ptr> column;
 
-    for (auto& line : BuildPresetTagLines(width - kPresetOrderWidth - 8.0f))
+    for (auto& line : lines)
     {
-        column.push_back(FixedHeight(30, std::move(line)));
-        column.push_back(VGap(4));
+        column.push_back(FixedHeight(lineHeight, std::move(line)));
     }
 
-    if (column.empty())
-    {
-        column.push_back(Stretch());
-    }
-
-    const float height = 17.0f * static_cast<float>(std::max<std::size_t>(column.size(), 2));
+    const float height = std::max(34.0f, lineHeight * static_cast<float>(column.size()));
+    column.push_back(Stretch());
     return FixedHeight(height,
                        Row({Col(std::move(column)), HGap(8),
                             FixedWidth(kPresetOrderWidth, Col({FixedHeight(30, BuildPresetOrder()), Stretch()}))}));

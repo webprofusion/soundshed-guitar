@@ -1100,6 +1100,7 @@ class Shell
         Ptr searchElement;
         SlotPtr list;
         std::weak_ptr<ScrollAnchor> folderScroll, listScroll;
+        std::weak_ptr<el::port_base> tagScroll;
     };
 
     static constexpr float kPresetSourcesWidth = 134.0f;
@@ -1119,7 +1120,7 @@ class Shell
     /// The tag chips, in as many lines as they need in `width`.
     [[nodiscard]] std::vector<Ptr> BuildPresetTagLines(float width);
     /// The tag chips with the order at their right.
-    [[nodiscard]] Ptr BuildPresetFilterLines(float width);
+    [[nodiscard]] Ptr BuildPresetFilterLines(PresetBrowser& browser, float width);
     [[nodiscard]] Ptr BuildFolderColumn(PresetBrowser& browser);
     void ShowPresetFolder(const std::string& folderId);
     [[nodiscard]] Ptr BuildPresetListContent(PresetBrowser& browser);

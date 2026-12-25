@@ -275,7 +275,7 @@ el::view_limits Button::limits(const el::basic_context& ctx) const
 {
     const auto font = Font(Weight::Medium).size(mSize);
     const auto size = el::measure_text(ctx.canvas, mText, font);
-    const float h = metrics::kRowHeight;
+    const float h = mHeight;
 
     if (mFlexible)
     {

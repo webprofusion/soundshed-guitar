@@ -282,7 +282,7 @@ Ptr Shell::BuildPresetChooser()
         // One line of chips that scrolls sideways.
         for (auto& line : BuildPresetTagLines(el::full_extent))
         {
-            bar.push_back(HScroll(std::move(line)));
+            bar.push_back(KeptHScroll(std::move(line), mChooser.tagScroll));
         }
 
         if (bar.size() == 4)
@@ -304,7 +304,7 @@ Ptr Shell::BuildPresetChooser()
         // The chips wrap onto as many lines as they need (.preset-tag-filter-bar is flex-wrap),
         // measured against the popover's inside.
         const float inside = std::min(760.0f, ViewSize().x - 24.0f) - 28.0f;
-        column.push_back(BuildPresetFilterLines(inside));
+        column.push_back(BuildPresetFilterLines(mChooser, inside));
 
         column.push_back(VGap(4));
 
