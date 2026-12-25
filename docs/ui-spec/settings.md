@@ -235,7 +235,8 @@ The **DSP Performance** tab shows the processing load and has the settings that 
 - **Shows**: three figures above its own tabs, whichever tab is open.
   - **DSP Load**: the share of the time available that processing takes, as a percentage.
   - **Peak Load**: the highest load over the length of the load plot.
-  - **I/O Latency**: in samples and in ms.
+  - **Chain latency**: the delay the effects add, in samples and in ms. The audio device's own delay is under
+    **Audio & MIDI**.
 
 ### Signal diagnostics
 Live figures show the level going in and coming out of the chain.

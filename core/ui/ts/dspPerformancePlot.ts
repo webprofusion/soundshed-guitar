@@ -133,7 +133,7 @@ export function updateDSPPerformancePlot(): void {
   ctx.setLineDash([]);
 }
 
-/** DSP Load, Peak Load and I/O Latency, over the section's sub-tabs. */
+/** DSP Load, Peak Load and Chain latency, over the section's sub-tabs. */
 function updateDSPPerformanceFigures(history: number[]): void {
   const currentLoad = history[history.length - 1];
   const loadValue = document.getElementById("dsp-load-value");
