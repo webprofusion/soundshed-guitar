@@ -123,7 +123,7 @@ pub(super) fn build_layouts_subtab(s: &AppState, theme: &Theme, col_q: &str) -> 
                     s.ask_confirm(
                         tr("common.deleteLayout"),
                         tr_args("common.deleteLayout2", &[("name", &name)]),
-                        tr("common.ok"),
+                        tr("common.delete"),
                         action.clone(),
                     );
                 },

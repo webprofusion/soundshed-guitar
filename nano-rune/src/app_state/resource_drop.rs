@@ -235,7 +235,7 @@ impl AppState {
         self.ask_confirm(
             tr("presets.presetPackDrop"),
             tr_args(message, &[("title", &title)]),
-            tr("common.ok"),
+            tr("common.import2"),
             ConfirmAction::ImportPresetPack(path, session.then_some(title)),
         );
     }
@@ -282,7 +282,7 @@ impl AppState {
             self.ask_confirm(
                 tr("presets.useTemporarySession"),
                 tr_args("presets.switchToTemporarySessionMode", &[("title", &title)]),
-                tr("common.ok"),
+                tr("common.start"),
                 ConfirmAction::StartArchiveSession(path),
             );
         }

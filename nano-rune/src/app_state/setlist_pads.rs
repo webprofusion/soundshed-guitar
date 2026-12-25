@@ -124,7 +124,7 @@ impl AppState {
                         "setlist.replacePadFromTo",
                         &[("index", &(pad + 1)), ("existingPresetId", &old), ("presetId", &name)],
                     ),
-                    tr("common.ok"),
+                    tr("common.replace2"),
                     ConfirmAction::OverwriteSetlistPad(bank_id, pad, preset_id, name),
                 );
             }
@@ -195,7 +195,7 @@ impl AppState {
                 "setlist.clearPadAssignmentFor",
                 &[("index", &(pad + 1)), ("presetId", &name)],
             ),
-            tr("common.ok"),
+            tr("common.clear"),
             ConfirmAction::ClearSetlistPad(bank, pad),
         );
         true

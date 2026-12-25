@@ -580,7 +580,7 @@ impl AppState {
         self.ask_confirm(
             tr("practice.loadNewFile"),
             tr("practice.loadingANewFileWill"),
-            tr("common.ok"),
+            tr("common.load"),
             action,
         );
     }

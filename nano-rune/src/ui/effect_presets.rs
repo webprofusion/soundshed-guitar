@@ -86,7 +86,7 @@ fn save_preset(s: &mut AppState, node_id: &str, effect_type: &str, user_names: &
         s.ask_confirm(
             tr("presets.overwritePreset"),
             tr_args("presets.replaceTheSavedSettingsNamed", &[("name", &name)]),
-            tr("common.ok"),
+            tr("common.replace2"),
             ConfirmAction::OverwriteEffectPreset(effect_type.to_string(), name, node_id.to_string()),
         );
         return;
@@ -242,7 +242,7 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
                     s.ask_confirm(
                         tr("common.deletePreset"),
                         tr_args("presets.deleteTheSavedSettingsNamed", &[("name", &p.name)]),
-                        tr("common.ok"),
+                        tr("common.delete"),
                         ConfirmAction::DeleteEffectPreset(et.clone(), p.id.clone()),
                     );
                 }

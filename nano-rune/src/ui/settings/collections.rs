@@ -459,7 +459,7 @@ fn composites_list(s: &AppState, theme: &Theme, query: &str) -> El {
                     s.ask_confirm(
                         tr("composites.deleteComposite"),
                         tr_args("composites.deleteCompositeThisCannotBe", &[("name", &name)]),
-                        tr("common.ok"),
+                        tr("common.delete"),
                         ConfirmAction::DeleteComposite(delete_id.clone()),
                     );
                 },
@@ -593,7 +593,7 @@ fn blends_list(s: &AppState, theme: &Theme, query: &str) -> El {
                     s.ask_confirm(
                         tr("common.deleteBlend"),
                         tr_args("blends.deleteBlendThisCannotBe", &[("original", &name)]),
-                        tr("common.ok"),
+                        tr("common.delete"),
                         ConfirmAction::DeleteBlend(id.clone()),
                     );
                 },

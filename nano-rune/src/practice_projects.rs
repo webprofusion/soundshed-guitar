@@ -275,7 +275,7 @@ impl AppState {
             Some(existing) if !name.is_empty() && !self.client.ext.practice.file_path.is_empty() => self.ask_confirm(
                 tr("practice.overwriteProject"),
                 tr_args("practice.overwriteTheSavedProject", &[("name", &existing)]),
-                tr("common.ok"),
+                tr("common.replace2"),
                 ConfirmAction::OverwritePracticeProject,
             ),
             _ => self.save_practice_project(),
