@@ -726,8 +726,9 @@ The bank's name can be changed, and the bank deleted, in the strip.
 
 Each pad loads the preset in its slot.
 
-- **Shows**: the pad's number, the preset's name or **Empty Path**, and what a press will do.
-- **Actions**: a press loads the preset. On an empty pad it asks the user to assign one first.
+- **Shows**: the pad's number, the preset's name or **Empty**, and what a press will do. An empty pad says "Press to add"
+  and the name of the preset playing.
+- **Actions**: a press loads the preset. On an empty pad it puts the preset playing there.
 - **States**: **Current**: the pad last chosen is marked.
 - **Rules**: a press asks first when there are unsaved changes. The pad of the only preset playing changes nothing and
   does not ask.
@@ -737,12 +738,14 @@ Each pad loads the preset in its slot.
 A preset is put on a pad from the pad itself or by dropping it there.
 
 - **Actions**:
-  - Hold the pad's save button for half a second: puts the loaded preset on the pad.
+  - Press an empty pad: puts the preset playing on it.
+  - Hold a full pad's save button for half a second: replaces its preset with the one playing.
   - Drop a preset on the pad from the preset library or from the name on the control bar.
 - **States**: a short press on the save button loads the pad's preset, and "Hold to assign" is shown.
 - **Rules**:
   - Replacing another preset asks first. Dropping the same preset says that nothing changed.
-  - A message confirms the change.
+  - A message confirms the change. After a press on an empty pad it has **Undo**, which empties the pad again.
+  - A preset that was never saved, or one being previewed, cannot go on a pad. The message says to save it first.
 - **Keys**: Enter or Space on the save button assigns at once.
 
 ### Clear a pad
@@ -770,7 +773,8 @@ Presets are dragged from the list to the pads.
 - **Actions**:
   - Drop on a pad: puts the preset there. Replacing another preset asks first.
   - Drop elsewhere in the panel: puts it on the first empty pad.
-  - Press a pad: loads its preset, asking first when there are unsaved changes.
+  - Press a pad: loads its preset, asking first when there are unsaved changes. On an empty pad, puts the preset
+    playing there.
 - **States**: when every visible pad is full, the preset is added after them and a message says how to reach it.
 - **Rules**: with no bank yet, a drop makes the first one.
 

@@ -534,6 +534,7 @@
     min-height: 32px;
   }
 
+  html .notification-action,
   html .audio-device-notice {
     min-height: 36px;
   }

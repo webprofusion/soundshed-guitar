@@ -55,7 +55,6 @@ Remove a point when it is settled, and update the area document if the behaviour
 
 - **The list filter resets after New or save** while the folder and search still show the old choice.
   `presets/saveModal.ts`, `presetLibraryStore.ts`.
-- **The empty pads text points to a library that has no setlist editor.** `setlistPads/view.ts`.
 - **Preset cards and folder rows cannot be reached from the keyboard.** `views.ts`.
 - **Previous from a new draft skips the preset that was playing.** Seen.
 - **Add bank opens the name for editing but does not put the cursor in it.** Seen.

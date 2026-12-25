@@ -472,6 +472,30 @@ body:not(.is-standalone) .footer-bar .standalone-only {
   transform: translateX(-50%) translateY(0);
 }
 
+/* The toast lets presses through to what is under it; its one button does not. */
+.notification-action {
+  margin: -7px -14px -7px 8px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.notification-action:hover,
+.notification-action:focus-visible {
+  background: var(--overlay-accent-light);
+}
+
+.notification-action:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 /* Global Drag State */
 body.fx-dragging .signal-path-nodes {
   background: var(--overlay-accent-light);
