@@ -943,11 +943,13 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                     .font(theme.title_font(15.0))
                     .color(theme.text()),
             )
-            .child(
+            // The narrow builder says how to start in the panel below.
+            .children((!builder).then(|| {
                 text(tr("setlist.createABankToStart"))
                     .font(theme.ui_font(10.5, 500.0))
-                    .color(theme.text_muted()),
-            )
+                    .color(theme.text_muted())
+                    .truncate()
+            }))
     };
     let bank_strip = row()
         .w_full()
