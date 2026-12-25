@@ -8,7 +8,7 @@ const confirmAnswer = { value: true };
 vi.mock("../ts/notifications.js", () => ({ clearNotification: vi.fn(), showNotification: vi.fn() }));
 vi.mock("../ts/dialogs.js", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  showConfirm: vi.fn(async () => confirmAnswer.value),
+  askToSave: vi.fn(async () => (confirmAnswer.value ? "discard" : "cancel")),
 }));
 vi.mock("../ts/toneSharingPanel/api.js", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -23,7 +23,7 @@ const sent: Array<Record<string, unknown>> = [];
 window.IPlugSendMsg = (message: string) => sent.push(JSON.parse(message) as Record<string, unknown>);
 
 const { uiState } = await import("../ts/state.js");
-const { showConfirm } = await import("../ts/dialogs.js");
+const { askToSave } = await import("../ts/dialogs.js");
 const { previewState } = await import("../ts/toneSharingPanel/state.js");
 const { configureToneSharingHostActions } = await import("../ts/toneSharingPanel/hostActions.js");
 configureToneSharingHostActions({ prepareArchiveRemoteResourcesForPreview: async () => undefined } as never);
@@ -38,7 +38,7 @@ describe("community preset preview", () => {
   beforeEach(() => {
     sent.length = 0;
     confirmAnswer.value = true;
-    vi.mocked(showConfirm).mockClear();
+    vi.mocked(askToSave).mockClear();
     previewState.itemId = null;
     previewState.title = null;
     previewState.priorPresetId = null;
@@ -52,7 +52,7 @@ describe("community preset preview", () => {
 
     await previewPreset("item-1", "Shared Lead");
 
-    expect(showConfirm).toHaveBeenCalledTimes(1);
+    expect(askToSave).toHaveBeenCalledTimes(1);
     expect(sent).toEqual([]);
     expect(previewState.itemId).toBeNull();
     expect(uiState.presetDirty).toBe(true);
@@ -61,7 +61,7 @@ describe("community preset preview", () => {
   it("does not ask when nothing is unsaved", async () => {
     await previewPreset("item-1", "Shared Lead");
 
-    expect(showConfirm).not.toHaveBeenCalled();
+    expect(askToSave).not.toHaveBeenCalled();
     expect(previewState).toMatchObject({ itemId: "item-1", title: "Shared Lead", priorPresetId: "mine" });
   });
 

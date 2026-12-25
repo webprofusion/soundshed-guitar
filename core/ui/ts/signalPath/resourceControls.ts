@@ -398,6 +398,7 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
             const confirmed = await showConfirm(
               tr("effects.removeFromYourPluginLibrary", { resourceName: selectedPluginName }),
               tr("common.removePlugin"),
+              { ok: tr("common.remove"), danger: true },
             );
             if (!confirmed) {
               return;

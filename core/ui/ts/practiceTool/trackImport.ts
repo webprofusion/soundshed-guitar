@@ -48,7 +48,8 @@ export async function confirmResetIfNeeded(): Promise<boolean> {
   }
   return showConfirm(
     tr("practice.loadingANewFileWill"),
-    tr("practice.loadNewFile")
+    tr("practice.loadNewFile"),
+    { ok: tr("practice.loadNewFile") },
   );
 }
 

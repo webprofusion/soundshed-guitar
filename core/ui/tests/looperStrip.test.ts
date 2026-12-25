@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../ts/notifications.js", () => ({ clearNotification: vi.fn(), showNotification: vi.fn() }));
-vi.mock("../ts/dialogs.js", () => ({ showConfirm: vi.fn(async () => true) }));
+vi.mock("../ts/dialogs.js", () => ({ showConfirm: vi.fn(async () => true), askToSave: vi.fn(async () => "discard") }));
 
 document.body.innerHTML = `
   <div class="looper-strip" id="looper-strip" hidden></div>
@@ -24,7 +24,7 @@ const { uiState } = await import("../ts/state.js");
 const { FEATURE_FLAGS_CHANGED_EVENT } = await import("../ts/featureFlags.js");
 const { initializeLooper } = await import("../ts/looper.js");
 const { onLooperLayers, onLooperProjects, onLooperState } = await import("../ts/messages/looperHandlers.js");
-const { showConfirm } = await import("../ts/dialogs.js");
+const { askToSave } = await import("../ts/dialogs.js");
 const { showNotification } = await import("../ts/notifications.js");
 
 const strip = document.getElementById("looper-strip") as HTMLElement;
@@ -155,7 +155,7 @@ describe("the looper strip", () => {
     row?.querySelector<HTMLButtonElement>("[data-looper-open]")?.click();
     await Promise.resolve();
     await Promise.resolve();
-    expect(vi.mocked(showConfirm)).toHaveBeenCalled();
+    expect(vi.mocked(askToSave)).toHaveBeenCalled();
     expect(sent).toContainEqual({ type: "loadLooperProject", projectId: "p1" });
     row?.querySelector<HTMLButtonElement>("[data-looper-delete]")?.click();
     await Promise.resolve();
@@ -168,6 +168,38 @@ describe("the looper strip", () => {
     }
     strip.querySelector<HTMLButtonElement>('[data-looper-layer-export="riff"]')?.click();
     expect(sent).toContainEqual({ type: "exportLooperLayer", layerId: "L1", as: "riff" });
+  });
+
+  it("saves the loop playing before it opens another, and keeps it when the save fails", async () => {
+    const open = async () => {
+      onLooperProjects({ type: "looperProjects", projects: [{ id: "p1", title: "Verse", lengthSec: 8, layerCount: 2 }] });
+      strip.querySelector<HTMLButtonElement>('.looper-project-row[data-project-id="p1"] [data-looper-open]')?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+    const playing = { state: "playing", playing: true, lengthSec: 8, layerCount: 1, dirty: true };
+    const loads = () => sent.filter((message) => message.type === "loadLooperProject");
+    state(playing);
+    vi.mocked(askToSave).mockResolvedValueOnce("save");
+    await open();
+    expect(sent).toContainEqual({ type: "saveLooperProject", title: "" });
+    state({ ...playing, notice: "saveFailed" });
+    state({ ...playing, dirty: false });
+    expect(loads()).toEqual([]);
+
+    state(playing);
+    vi.mocked(askToSave).mockResolvedValueOnce("save");
+    await open();
+    state(playing);
+    expect(loads()).toEqual([]);
+    state({ ...playing, dirty: false });
+    state({ ...playing, dirty: false });
+    expect(loads()).toEqual([{ type: "loadLooperProject", projectId: "p1" }]);
+
+    state(playing);
+    vi.mocked(askToSave).mockResolvedValueOnce("cancel");
+    await open();
+    expect(loads()).toHaveLength(1);
   });
 
   it("re-amps a layer, reverts it, re-amps them all, and adds a riff as a layer", () => {

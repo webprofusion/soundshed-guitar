@@ -272,7 +272,7 @@ async function confirmDeleteLayout(key: string, layoutId: string): Promise<void>
   }
 
   const name = entry.layout.name || entry.layout.effectType;
-  const confirmed = await showConfirm(tr("common.deleteLayout2", { name }), tr("common.deleteLayout"));
+  const confirmed = await showConfirm(tr("common.deleteLayout2", { name }), tr("common.deleteLayout"), { ok: tr("common.delete"), danger: true });
   if (!confirmed) return;
 
   // Send delete request to engine

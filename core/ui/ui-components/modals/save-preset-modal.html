@@ -5,30 +5,23 @@
       <button class="modal-close" id="save-preset-modal-close">×</button>
     </div>
     <div class="modal-body">
-      <div class="preset-modal-tabs tab-bar">
-        <button class="preset-modal-tab-btn tab-btn active" data-preset-modal-tab="details" type="button">{{common.details}}</button>
-        <button class="preset-modal-tab-btn tab-btn" data-preset-modal-tab="advanced" type="button">{{common.advanced}}</button>
+      <div class="form-group">
+        <label for="preset-name-input">{{common.name}}</label>
+        <input type="text" id="preset-name-input" placeholder="{{presets.myCustomPreset}}" />
       </div>
-      <div class="preset-modal-tab-panel active" data-preset-modal-tab-panel="details">
-        <div class="form-group">
-          <label for="preset-folder-select">{{common.saveFolder}}</label>
-          <select id="preset-folder-select" class="themed-select"></select>
-        </div>
-        <div class="form-group">
-          <label for="preset-name-input">{{common.presetName}}</label>
-          <input type="text" id="preset-name-input" placeholder="{{presets.myCustomPreset}}" />
-        </div>
-        <div class="form-group">
-          <label for="preset-category-input">{{common.category}}</label>
-          <input type="text" id="preset-category-input" placeholder="{{common.user}}" value="User" />
-        </div>
+      <div class="form-group">
+        <label for="preset-folder-select">{{common.folder}}</label>
+        <select id="preset-folder-select" class="themed-select"></select>
+      </div>
+      <div class="form-group">
+        <label id="preset-tags-label">{{common.tags}}</label>
+        <div class="preset-tags-picker" id="preset-tags-picker" role="group" aria-labelledby="preset-tags-label"></div>
+      </div>
+      <details class="save-preset-more" id="save-preset-more">
+        <summary>{{common.more3}}</summary>
         <div class="form-group">
           <label for="preset-description-input">{{common.description}}</label>
           <textarea id="preset-description-input" placeholder="{{common.optionalDescription}}" rows="3"></textarea>
-        </div>
-        <div class="form-group">
-          <label>{{common.tags}}</label>
-          <div class="preset-tags-picker" id="preset-tags-picker"></div>
         </div>
         <div class="form-group preset-peak-info">
           <label>{{presets.inputPeakLevel}}</label>
@@ -42,8 +35,6 @@
             </div>
           </div>
         </div>
-      </div>
-      <div class="preset-modal-tab-panel" data-preset-modal-tab-panel="advanced">
         <div class="form-group">
           <label>{{presets.presetJsonReadOnly}}</label>
           <div class="preset-advanced-actions">
@@ -55,7 +46,7 @@
             <pre id="preset-json-view" style="user-select: all;"></pre>
           </div>
         </div>
-      </div>
+      </details>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" id="save-preset-cancel">{{common.cancel}}</button>

@@ -181,7 +181,7 @@ export async function installDownloadedArchives(request: {
       tone3000ResourceCount: [...refs.values()].filter((ref) => ref.provider === "tone3000").length,
       packId: request.entry.packId,
     });
-    if (!(await showConfirm(message, tr("common.importPack")))) {
+    if (!(await showConfirm(message, tr("common.importPack"), { ok: tr("common.import2") }))) {
       return null;
     }
   }

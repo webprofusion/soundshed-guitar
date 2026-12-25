@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Preset } from "../ts/types";
 
 const postMessage = vi.fn();
-const showConfirm = vi.fn<(message: string, title?: string) => Promise<boolean>>();
+const askToSave = vi.fn<(message: string) => Promise<"save" | "discard" | "cancel">>();
 
 vi.mock("../ts/bridge.js", () => ({ postMessage: (...args: unknown[]) => postMessage(...args) }));
-vi.mock("../ts/dialogs.js", () => ({ showConfirm: (message: string, title?: string) => showConfirm(message, title) }));
+vi.mock("../ts/dialogs.js", () => ({ showConfirm: vi.fn(), askToSave: (message: string) => askToSave(message) }));
 vi.mock("../ts/notifications.js", () => ({ clearNotification: vi.fn(), showNotification: vi.fn() }));
 vi.mock("../ts/logging.js", () => ({ appendLog: vi.fn() }));
 vi.mock("../ts/dataLibraries.js", () => ({ REMOTE_BASE_URL: "", getDefaultPresets: () => [] }));
@@ -38,7 +38,7 @@ function sent(type: string): unknown[] {
 
 beforeEach(() => {
   postMessage.mockReset();
-  showConfirm.mockReset();
+  askToSave.mockReset();
   uiState.setlists = [{ id: "set-1", name: "Set 1", slots: [{ presetId: "wah-tone" }, { presetId: "clean" }] }] as never;
   uiState.activeSetlistId = "set-1";
   uiState.activePresetId = "wah-tone";
@@ -54,29 +54,29 @@ describe("setlist slots", () => {
   it("a slot for the preset being edited moves the cursor without asking or waiting for a load", async () => {
     await selectSetlistSlot(0);
 
-    expect(showConfirm).not.toHaveBeenCalled();
+    expect(askToSave).not.toHaveBeenCalled();
     expect(sent("setSetlistCursor")).toEqual([{ type: "setSetlistCursor", cursorIndex: 0 }]);
     expect(uiState.presetLoadingId).toBeNull();
     expect(uiState.presetDirty).toBe(true);
   });
 
   it("a slot for another preset still asks before discarding edits, then loads it", async () => {
-    showConfirm.mockResolvedValue(true);
+    askToSave.mockResolvedValue("discard");
 
     await selectSetlistSlot(1);
 
-    expect(showConfirm).toHaveBeenCalledTimes(1);
+    expect(askToSave).toHaveBeenCalledTimes(1);
     expect(sent("setSetlistCursor")).toHaveLength(1);
     expect(uiState.presetLoadingId).toBe("clean");
   });
 
   it("the preset's own slot is still a load, which asks, while Multi-Rig plays others beside it", async () => {
     uiState.mixer!.activePresetIds = ["wah-tone", "clean"];
-    showConfirm.mockResolvedValue(true);
+    askToSave.mockResolvedValue("discard");
 
     await selectSetlistSlot(0);
 
-    expect(showConfirm).toHaveBeenCalledTimes(1);
+    expect(askToSave).toHaveBeenCalledTimes(1);
     expect(uiState.presetLoadingId).toBe("wah-tone");
   });
 
@@ -95,17 +95,17 @@ describe("setlist slots", () => {
 
 describe("loading a preset from the library", () => {
   it("asks before reloading the preset being edited over its unsaved changes", async () => {
-    showConfirm.mockResolvedValue(false);
+    askToSave.mockResolvedValue("cancel");
 
     await applyPresetFromLibrary("wah-tone");
 
-    expect(showConfirm).toHaveBeenCalledTimes(1);
+    expect(askToSave).toHaveBeenCalledTimes(1);
     expect(sent("loadPreset")).toHaveLength(0);
     expect(uiState.presetDirty).toBe(true);
   });
 
   it("reloads it once the discard is confirmed", async () => {
-    showConfirm.mockResolvedValue(true);
+    askToSave.mockResolvedValue("discard");
 
     await applyPresetFromLibrary("wah-tone");
 
@@ -118,7 +118,7 @@ describe("loading a preset from the library", () => {
 
     await applyPresetFromLibrary("wah-tone");
 
-    expect(showConfirm).not.toHaveBeenCalled();
+    expect(askToSave).not.toHaveBeenCalled();
     expect(sent("loadPreset")).toHaveLength(1);
   });
 });

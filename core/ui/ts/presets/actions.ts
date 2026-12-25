@@ -22,11 +22,12 @@ import { cachePreset, removeLibraryPresets, replaceLibraryPreset, setActivePrese
 import { isToneSharingSignedIn, openToneSharingPublishPresetModal, openToneSharingSignInModal } from "../toneSharingPanel.js";
 import type { Preset } from "../types.js";
 import { populatePresetFolderSelect } from "./folderControls.js";
-import { initPresetModalAdvancedActions, initPresetModalTabs, setPresetModalActiveTab, updatePresetModalJson, updatePresetModalReport } from "./inspectModal.js";
+import { initPresetModalAdvancedActions, updatePresetModalJson, updatePresetModalReport } from "./inspectModal.js";
 import { getFilteredPresets, populatePresetDropdown, renderActivePreset, updatePresetDropdownSelection } from "./filter.js";
 import { applyPresetFromLibrary } from "./load.js";
 import { initializePresetActionsMenu } from "./actionsMenu.js";
-import { configureSavePresetModalLabels, populateSavePresetModalFields, resolvePresetModalFolderId, updateSavePresetModalPeakInfo } from "./saveModal.js";
+import { configureSavePresetModalLabels, openSavePresetModal, populateSavePresetModalFields, updateSavePresetModalPeakInfo, waitForSaveDialog } from "./saveModal.js";
+import { waitForPresetSave } from "./saveOutcome.js";
 import { initializeNewPresetMenu } from "./newPresetMenu.js";
 import { canModifyPreset, isActivePresetNewDraft, updatePresetActionButtons } from "./toolbar.js";
 import { stripGlobalSignalChainForSave } from "./validate.js";
@@ -77,7 +78,7 @@ export async function deleteCurrentPreset(): Promise<void> {
   const preset = uiState.presetCache.get(activePresetId);
   const presetName = preset?.name ?? tr("common.unknown");
 
-  const confirmed = await showConfirm(tr("presets.areYouSureYouWant", { presetName }), tr("common.deletePreset"));
+  const confirmed = await showConfirm(tr("presets.areYouSureYouWant", { presetName }), tr("common.deletePreset"), { ok: tr("common.delete"), danger: true });
   if (!confirmed) {
     return;
   }
@@ -112,8 +113,12 @@ export async function deleteCurrentPreset(): Promise<void> {
   }
 }
 
-// Save (overwrite) current preset
-export function saveOverwriteCurrentPreset(): void {
+/**
+ * Save. The user's own preset is overwritten at once; a new draft is asked for its details, and
+ * a preset that cannot be overwritten (a factory one) opens the save dialog to keep a copy.
+ * Resolves to the id it is stored under once the engine has it, or null when it was not saved.
+ */
+export function saveOverwriteCurrentPreset(): Promise<string | null> {
   const activePreset = getActivePresetForRender();
   if (activePreset?.composite) {
     postMessage({
@@ -130,29 +135,29 @@ export function saveOverwriteCurrentPreset(): void {
     });
     setPresetDirty(false);
     showNotification(tr("common.compositeSaved"), activePreset.name);
-    return;
+    return waitForPresetSave();
   }
 
   const activePresetId = uiState.activePresetId;
   if (!activePresetId) {
     showNotification(tr("common.error"), tr("presets.noPresetSelected"));
-    return;
+    return Promise.resolve(null);
   }
 
   if (isActivePresetNewDraft()) {
     openEditPresetModal();
-    return;
+    return waitForSaveDialog();
   }
 
   if (!canModifyPreset(activePresetId)) {
-    showNotification(tr("common.error"), tr("presets.cannotOverwriteFactoryPresetsUse"));
-    return;
+    openSavePresetModal();
+    return waitForSaveDialog();
   }
 
   const existingPreset = getActivePresetForRender();
   if (!existingPreset) {
     showNotification(tr("common.error"), tr("presets.presetNotFound"));
-    return;
+    return Promise.resolve(null);
   }
 
   // Build updated preset with current parameters from graph nodes
@@ -188,6 +193,7 @@ export function saveOverwriteCurrentPreset(): void {
   setActivePresetDraft(updatedPreset);
   setPresetDirty(false);
   showNotification(tr("common.presetSaved"), existingPreset.name);
+  return waitForPresetSave();
 }
 
 // Open edit preset modal (reuses save modal with pre-filled data)
@@ -223,12 +229,10 @@ export function openEditPresetModal(): void {
   delete modal.dataset.sourcePresetId;
 
   const folderSelect = document.getElementById("preset-folder-select") as HTMLSelectElement | null;
-  populatePresetFolderSelect(folderSelect, resolvePresetModalFolderId(activePresetId));
+  populatePresetFolderSelect(folderSelect, activePresetId);
   populateSavePresetModalFields(preset);
 
-  initPresetModalTabs(modal);
   initPresetModalAdvancedActions(modal);
-  setPresetModalActiveTab(modal, "details");
   updatePresetModalJson(preset);
   updatePresetModalReport([]);
   delete modal.dataset.cleanedPreset;
@@ -281,7 +285,7 @@ export function initializePresetActionButtons(): void {
   initializeNewPresetMenu();
 
   if (saveBtn) {
-    saveBtn.addEventListener("click", saveOverwriteCurrentPreset);
+    saveBtn.addEventListener("click", () => void saveOverwriteCurrentPreset());
   }
 
   if (createCompositeBtn) {

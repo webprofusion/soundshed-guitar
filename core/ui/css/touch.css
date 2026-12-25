@@ -29,8 +29,8 @@
     .default-effect-shell-meter-toggle, .resource-nav-btn, .resource-clear-btn,
     .resource-picker-label, .node-param-tab,
     .nav-tab, .nav-settings-btn, .tab-btn, .preset-lib-tab, .preset-tag-filter-chip, .preset-tag-chip,
-    .preset-library-close-btn, .preset-library-export-btn, .preset-folder-toolbar-btn,
-    .preset-add-to-mixer-btn, .preset-rating-star, .fx-item-fav, .fx-selector-close,
+    .preset-library-close-btn, .preset-library-export-btn, .preset-folder-more, .preset-item-more, .preset-item-heart,
+    .preset-rating-star, .fx-item-fav, .fx-selector-close,
     .tone-sharing-card-btn, .tone-sharing-layout-btn, .tone-sharing-account-chip,
     .looper-btn, .looper-segment, .looper-click-toggle, .looper-tempo-chip,
     .looper-layers-toggle, .looper-more-btn, .looper-step,
@@ -46,8 +46,8 @@
     .default-effect-shell-toggle, .default-effect-shell-meter-toggle,
     .resource-nav-btn, .resource-clear-btn, .resource-picker-label, .node-param-tab,
     .nav-tab, .nav-settings-btn, .tab-btn, .preset-lib-tab, .preset-tag-filter-chip, .preset-tag-chip,
-    .preset-library-close-btn, .preset-library-export-btn, .preset-folder-toolbar-btn,
-    .preset-add-to-mixer-btn, .preset-rating-star, .fx-item-fav, .fx-selector-close,
+    .preset-library-close-btn, .preset-library-export-btn, .preset-folder-more, .preset-item-more, .preset-item-heart,
+    .preset-rating-star, .fx-item-fav, .fx-selector-close,
     .tone-sharing-card-btn, .tone-sharing-layout-btn, .tone-sharing-account-chip,
     .looper-btn, .looper-segment, .looper-click-toggle, .looper-tempo-chip,
     .looper-layers-toggle, .looper-more-btn, .looper-step,
@@ -444,27 +444,29 @@
     --hit: -8px;
   }
 
-  html .preset-folder-toolbar {
-    gap: 10px;
-  }
-
-  html .preset-folder-toolbar-btn {
-    --hit: -5px;
-  }
-
-  html .preset-folder-item {
+  html :is(.preset-folder-item, .preset-folder-new) {
     min-height: 40px;
   }
 
-  /* Over the stars' hit areas where the two meet (a dense card puts the stars
-     right under it). */
-  html .preset-add-to-mixer-btn {
-    z-index: 2;
-    --hit: -10px -6px;
+  /* No pointer to hover with. */
+  html .preset-folder-more {
+    opacity: 1;
   }
 
-  /* Each star is a 40px column, the row's height and more, drawn over the row's
-     other parts: 200px for the five, touching. */
+  html .preset-list {
+    --row-height: 40px;
+  }
+
+  html :is(.preset-folder-more, .preset-item-more, .preset-item-heart) {
+    width: 40px;
+    height: 40px;
+  }
+
+  html :is(.preset-item-more, .preset-item-heart) {
+    margin-left: -10px;
+  }
+
+  /* Each star is a 40px column: 200px for the five, touching. */
   html .preset-rating-stars {
     gap: 0;
   }
@@ -473,12 +475,6 @@
     z-index: 1;
     min-width: 40px;
     --hit: -13px 0;
-  }
-
-  /* A dense card (short screen) has 8px between its star row and the next card. */
-  html[data-compact-short] .preset-rating-star {
-    min-height: 22px;
-    --hit: -10px 0 -8px;
   }
 
   html .preset-folder-picker {
@@ -541,7 +537,7 @@
     min-height: 30px;
   }
 
-  html .modal .preset-modal-tab-btn {
+  html .save-preset-more > summary {
     min-height: 36px;
     --hit: -2px -3px;
   }

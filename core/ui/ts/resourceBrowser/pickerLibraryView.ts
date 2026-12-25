@@ -42,6 +42,7 @@ import {
 import {
   deletePickerSavedFilter, openPickerFiltersMenu, openPickerFolderMenu, openPickerKindMenu, openPickerSortMenu,
   openPickerSourceMenu, openPickerTagsMenu, openPickerToolsMenu, type PickerMenusHost,
+  useResourceLabel,
 } from "./pickerToolbarMenus.js";
 import type { ResourceRowContext } from "./resourceRow.js";
 import {
@@ -703,7 +704,7 @@ export class PickerLibraryView {
         filePath: path,
         resourceIndex: options.resourceIndex ?? 0,
       });
-      showNotification(tr("common.previewing"), tr("library.clickOkToConfirm", { resourceId: this.folders.folderFileDisplayName(path) }));
+      showNotification(tr("common.previewing"), tr("library.pressToKeepIt", { name: this.folders.folderFileDisplayName(path), action: useResourceLabel(options.resourceType) }));
     }
     this.host.updateSelectButtonState();
     if (!this.els) return;

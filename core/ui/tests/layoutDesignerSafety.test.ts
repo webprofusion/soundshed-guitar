@@ -97,12 +97,12 @@ describe("layout designer: nothing is lost by accident", () => {
     expect(dialogOpen()).toBe(false);
     expect(designerOpen()).toBe(true);
 
-    // With nothing selected, Escape asks to close; confirming discards.
+    // With nothing selected, Escape asks to close.
     pressKey("Escape"); // deselect the new layer
     pressKey("Escape");
     await flush();
     expect(dialogOpen()).toBe(true);
-    el("dialog-ok").click();
+    el("dialog-other").click(); // Don't save
     await flush();
     expect(designerOpen()).toBe(false);
   });
@@ -113,7 +113,7 @@ describe("layout designer: nothing is lost by accident", () => {
     el("layout-designer-close").click();
     await flush();
     expect(dialogOpen()).toBe(true);
-    el("dialog-ok").click();
+    el("dialog-other").click(); // Don't save
     await flush();
   });
 

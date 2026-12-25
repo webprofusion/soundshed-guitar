@@ -136,10 +136,6 @@ html[data-density="compact"] .preset-library-popover.open .preset-library-body {
   min-height: 0;
 }
 
-html[data-density="compact"] .preset-library-popover.open .preset-list-column {
-  min-height: 0;
-}
-
 html[data-density="compact"] .preset-library-popover.open .preset-folder-tree,
 html[data-density="compact"] .preset-library-popover.open .preset-list {
   max-height: none;
@@ -165,45 +161,6 @@ html[data-density="compact"] .preset-library-popover.open .preset-list {
   }
 }
 
-/*
-  A landscape phone leaves the folders and presets ~150px, and the folder toolbar
-  over the preset list took 40px of it: the list showed one card. The toolbar is
-  about folders, so on the rail it goes under the folder tree and the list runs the
-  full height beside both.
-*/
-@media (min-width: 601px) {
-  html[data-density="compact"][data-compact-layout="rail"] .preset-library-popover.open #preset-library-presets-panel {
-    grid-template-rows: minmax(0, 1fr) auto;
-    row-gap: 6px;
-  }
-
-  html[data-density="compact"][data-compact-layout="rail"] .preset-library-popover.open #preset-library-presets-panel .preset-list-column {
-    display: contents;
-  }
-
-  html[data-density="compact"][data-compact-layout="rail"] .preset-library-popover.open .preset-folder-tree {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  html[data-density="compact"][data-compact-layout="rail"] .preset-library-popover.open .preset-folder-toolbar {
-    grid-column: 1;
-    grid-row: 2;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  html[data-density="compact"][data-compact-layout="rail"] .preset-library-popover.open #preset-folder-name {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-
-  html[data-density="compact"][data-compact-layout="rail"] .preset-library-popover.open .preset-list {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
-}
-
 /* The Multi-Rig list kept the desktop's 420px cap inside a popover shorter than
    that, and ran 49-83px out of it on a phone. It fills the panel and scrolls. */
 html[data-density="compact"] .preset-library-popover.open .preset-library-multi-rig-panel:not([hidden]) {
@@ -225,33 +182,22 @@ html[data-compact-short][data-compact-layout="rail"] .preset-library-popover.ope
 
 /*
   A short screen (a phone held sideways, an 800x480 panel: data-compact-short) has
-  about 200px under the library's header, and the folder tree, its tools and the
-  tag row took all but one card of it. There the list comes first:
-
-  - The tree folds into the picker at the start of the tag row (folderPicker.ts),
-    which drops it, with the folder tools at its foot, over the top of the list.
-    The list spans the whole body; the tree and tools take its first two rows
-    only while open.
-  - Cards are two lines: the name with its Mixer button, then the source badge,
-    the folder path and the stars. Tags and description are left to taller
-    screens.
+  about 200px under the library's header, and the folder tree took much of it. The
+  tree folds into the picker at the start of the tag row (folderPicker.ts), which
+  drops it over the top of the list; the list spans the whole body.
 */
 html[data-compact-short] .preset-library-popover.open > .preset-library {
   gap: 6px;
   margin-bottom: 0;
 }
 
-html[data-compact-short] .preset-library-popover .preset-library-filter-row {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 8px;
+/* The search gives way, or the × drops onto a line of its own. */
+html[data-compact-short] .preset-library-popover #preset-search {
+  flex-basis: 100px;
   min-width: 0;
 }
 
 html[data-compact-short] .preset-library-popover .preset-library-filter-row .preset-tag-filter-bar {
-  flex: 1 1 auto;
-  min-width: 0;
   padding: 0;
 }
 
@@ -261,12 +207,8 @@ html[data-compact-short] .preset-library:not(:has(> #preset-library-presets-pane
 
 html[data-density="compact"][data-compact-short] .preset-library-popover.open #preset-library-presets-panel {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, auto) auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 0;
-}
-
-html[data-density="compact"][data-compact-short] .preset-library-popover.open #preset-library-presets-panel .preset-list-column {
-  display: contents;
 }
 
 html[data-density="compact"][data-compact-short] .preset-library-popover.open .preset-list {
@@ -275,109 +217,29 @@ html[data-density="compact"][data-compact-short] .preset-library-popover.open .p
   padding: 0 4px 0 0;
 }
 
-html[data-density="compact"][data-compact-short] .preset-library-popover.open :is(.preset-folder-tree, .preset-folder-toolbar) {
+html[data-density="compact"][data-compact-short] .preset-library-popover.open .preset-folder-tree {
   display: none;
   z-index: 2;
   grid-column: 1;
+  grid-row: 1;
+  align-self: start;
   justify-self: start;
   width: min(100%, 360px);
+  max-height: 100%;
   box-sizing: border-box;
+  padding: 4px;
   border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
   background: var(--bg-secondary);
   box-shadow: 0 14px 28px rgba(0, 0, 0, 0.4);
-}
-
-html[data-density="compact"][data-compact-short] .preset-library-popover.open .preset-folder-tree {
-  grid-row: 1;
-  padding: 4px;
-  border-bottom: none;
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-}
-
-html[data-density="compact"][data-compact-short] .preset-library-popover.open .preset-folder-toolbar {
-  grid-row: 2;
-  padding: 6px;
-  border-top: 1px solid var(--border-dark);
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
 
 html[data-density="compact"][data-compact-short] .preset-library-popover.open .folders-open .preset-folder-tree {
   display: block;
 }
 
-html[data-density="compact"][data-compact-short] .preset-library-popover.open .folders-open .preset-folder-toolbar {
-  display: flex;
-}
-
-html[data-compact-short] .preset-list .preset-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 10px;
-  margin-bottom: 4px;
-  padding: 4px 10px;
-}
-
-html[data-compact-short] .preset-list .preset-item header {
-  grid-column: 1 / -1;
-  align-items: center;
-  margin-bottom: 0;
-  min-width: 0;
-}
-
-/* "In Mixer" carries a tick that made the playing preset's card 4px taller. */
-html[data-compact-short] .preset-list .preset-item .preset-add-to-mixer-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-}
-
-html[data-compact-short] .preset-list .preset-item .preset-add-to-mixer-btn svg {
-  width: 12px;
-  height: 12px;
-}
-
 html[data-compact-short] .preset-library-popover.open {
   padding: 8px;
-}
-
-html[data-compact-short] .preset-list .preset-item h3 {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-html[data-compact-short] .preset-list .preset-item .preset-item-meta {
-  grid-column: 1;
-  grid-row: 2;
-  flex-wrap: nowrap;
-  align-items: center;
-  min-width: 0;
-  margin-bottom: 0;
-  overflow: hidden;
-}
-
-html[data-compact-short] .preset-list .preset-item .preset-category-badge {
-  flex: none;
-}
-
-html[data-compact-short] .preset-list .preset-item .preset-folder-path {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-html[data-compact-short] .preset-list .preset-item :is(.preset-item-tags, p, .preset-rating-label) {
-  display: none;
-}
-
-html[data-compact-short] .preset-list .preset-item .preset-rating {
-  grid-column: 2;
-  grid-row: 2;
-  margin-top: 0;
 }
 
 /* The FX library's effects fill the list's width, 200px or more each: a third

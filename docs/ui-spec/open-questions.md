@@ -43,8 +43,8 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **Demo audio Repeat is not remembered**, though the clip and render rate are. `demoAudio.ts`.
 - **Few places show that a dragged file can be dropped.** Only resource slots and the Riff Library are highlighted.
 - **The text for favourites mixes** Favorite, Fav and Favourites.
-- **Escape closes a menu and the window under it at once.** Seen with a toolbar menu in the resource picker and with
-  **Move to** on a preset card. `popupMenu.ts`, `modalEscape.ts`.
+- **Escape closes a menu and the window under it at once.** Seen with a toolbar menu in the resource picker.
+  `popupMenu.ts`, `modalEscape.ts`.
 - **Several modals leave the keyboard focus behind them** when they open: Global EQ, Preset details, Account, New Riff,
   Backing Track EQ, Metronome, Tuner and the resource picker. Seen. The save dialog, questions and MIDI & Automation do
   take it.
@@ -52,9 +52,6 @@ Remove a point when it is settled, and update the area document if the behaviour
 
 ## Presets, setlists and pads
 
-- **The list filter resets after New or save** while the folder and search still show the old choice.
-  `presets/saveModal.ts`, `presetLibraryStore.ts`.
-- **Preset cards and folder rows cannot be reached from the keyboard.** `views.ts`.
 - **Previous from a new draft skips the preset that was playing.** Seen.
 - **Add bank opens the name for editing but does not put the cursor in it.** Seen.
 - **Previous and Next follow the library's filter while the library is closed.** `presets/controls.ts`.

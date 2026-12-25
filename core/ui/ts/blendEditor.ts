@@ -13,7 +13,7 @@ import { findBlendUsage, formatBlendUsageReason } from "./blendUsage.js";
 import { describeBlendMix, getBlendParamSpec, normalizeBlendValue, denormalizeBlendValue } from "./blendUtils.js";
 import { postMessage } from "./bridge.js";
 import { GenericKnob } from "./controls.js";
-import { showConfirm } from "./dialogs.js";
+import { askToSave, showConfirm } from "./dialogs.js";
 import { showNotification } from "./notifications.js";
 import { sendSignalPathNodeParamUpdate } from "./signalPath/commands.js";
 import { requestNodeParamsRefresh } from "./signalPath/render.js";
@@ -239,8 +239,12 @@ export class BlendEditorModal {
       return;
     }
     if (this.editedDefinitionKey() !== this.openedAs) {
-      const discard = await showConfirm(tr("common.discardUnsavedChanges"), tr("common.unsavedChanges"));
-      if (!discard) {
+      const answer = await askToSave(tr("presets.saveTheChangesTo", { name: this.state.name.trim() || tr("blends.thisBlend") }));
+      if (answer === "save") {
+        // Closes once saved; a blend that cannot be (no name, no models) says why and stays open.
+        this.save();
+      }
+      if (answer !== "discard") {
         return;
       }
     }
@@ -553,7 +557,7 @@ export class BlendEditorModal {
     const confirmed = await showConfirm(
       tr("blends.deleteBlendThisCannotBe", { original: original.name || original.id }),
       tr("common.deleteBlend"),
-      { ok: tr("common.delete"), cancel: tr("common.cancel") },
+      { ok: tr("common.delete"), danger: true },
     );
     if (!confirmed || this.state !== state) {
       return;

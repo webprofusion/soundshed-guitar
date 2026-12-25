@@ -118,6 +118,22 @@ export function getPresetFolderPath(presetId: string): string | null {
   return path ? path.join(" > ") : folder.name;
 }
 
+/** `getPresetFolderPath` for every filed preset, for a caller that wants many of them. */
+export function getPresetFolderPaths(): Map<string, string> {
+  const paths = new Map<string, string>();
+  const walk = (folders: PresetFolder[], parent: string): void => {
+    for (const folder of folders) {
+      const path = parent ? `${parent} > ${folder.name}` : folder.name;
+      (folder.presetIds ?? []).forEach((id) => {
+        if (!paths.has(id)) paths.set(id, path);
+      });
+      walk(folder.children ?? [], path);
+    }
+  };
+  walk(uiState.presetFolders ?? [], "");
+  return paths;
+}
+
 export function ensurePresetFolders(persistChanges: boolean = true): void {
   const stored = loadPresetFoldersFromState();
   uiState.presetFolders = stored;

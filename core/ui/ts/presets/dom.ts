@@ -13,6 +13,10 @@ export const presetSearchElement = document.getElementById("preset-search") as H
 /** The All / User / Factory segmented filter in the library popover header. */
 export const presetSourceFilter = document.getElementById("preset-source-filter") as HTMLElement | null;
 
+export const presetTagFilterBar = document.getElementById("preset-tag-filter-bar") as HTMLElement | null;
+
+export const presetSortSelect = document.getElementById("preset-sort") as HTMLSelectElement | null;
+
 /** The heart toggle in the preset toolbar. */
 export const presetFavoriteToggle = document.getElementById("preset-favorite");
 
@@ -61,14 +65,6 @@ export const presetListElement = document.getElementById("preset-list");
 
 /** The library's folder tree, rendered alongside the rows. */
 export const presetFolderTreeElement = document.getElementById("preset-folder-tree");
-
-export const presetFolderNameInput = document.getElementById("preset-folder-name") as HTMLInputElement | null;
-
-export const presetFolderAddButton = document.getElementById("preset-folder-add") as HTMLButtonElement | null;
-
-export const presetFolderRenameButton = document.getElementById("preset-folder-rename") as HTMLButtonElement | null;
-
-export const presetFolderDeleteButton = document.getElementById("preset-folder-delete") as HTMLButtonElement | null;
 
 export const presetExportFolderButton = document.getElementById("preset-export-folder-btn") as HTMLButtonElement | null;
 

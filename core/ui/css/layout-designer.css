@@ -677,32 +677,19 @@
   gap: 8px;
 }
 
-/* .modal-footer button paints every footer button with the primary fill and outranks .btn-secondary;
-   give the designer's secondary actions back the canonical neutral look. */
-.layout-designer-footer .btn-secondary {
-  background: var(--button-bg);
-  border: 1px solid var(--button-border);
-  color: var(--button-text);
-}
-
-.layout-designer-footer .btn-secondary:hover {
-  background: var(--button-bg-hover);
-  border-color: var(--button-border-hover);
-}
-
 .layout-designer-footer .btn-primary {
   background: linear-gradient(180deg, var(--color-accent) 0%, var(--color-accent-dark) 100%);
   border: 1px solid var(--color-accent-dark);
 }
 
 /* Destructive actions: the footer's Delete and the sidebar's Remove buttons. */
-.layout-designer-footer .layout-danger-btn,
+.layout-designer-footer button.btn.layout-danger-btn,
 .layout-danger-btn {
   color: var(--color-error);
   border-color: color-mix(in srgb, var(--color-error) 70%, transparent);
 }
 
-.layout-designer-footer .layout-danger-btn:hover,
+.layout-designer-footer button.btn.layout-danger-btn:hover,
 .layout-danger-btn:hover {
   background: color-mix(in srgb, var(--color-error) 16%, var(--ld-panel-bg, var(--modal-bg-raised)));
   border-color: var(--color-error);

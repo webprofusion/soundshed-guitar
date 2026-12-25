@@ -11,7 +11,28 @@
 
 namespace guitarfx
 {
-/// What a preset list shows of a preset.
+/// What a preset plays, as its graph and scenes name it, each once and in the order met. For a
+/// search; the names a player knows them by come from controller/internal/PresetContentNames.h.
+struct PresetContents
+{
+    struct Resource
+    {
+        std::string type;
+        std::string id;
+        std::string name; // what the library called it when the preset was last saved
+
+        bool operator==(const Resource&) const = default;
+    };
+
+    std::vector<std::string> effectTypes; // without the chain's input and output
+    std::vector<std::string> titles;      // names the player gave their effects
+    std::vector<Resource> resources;
+    std::vector<std::string> blendIds;
+
+    bool operator==(const PresetContents&) const = default;
+};
+
+/// What a preset list shows of a preset, and searches.
 struct PresetListEntry
 {
     std::string id;
@@ -19,6 +40,7 @@ struct PresetListEntry
     std::string category;
     std::string description;
     std::vector<std::string> tags;
+    PresetContents contents;
 };
 
 /**
@@ -40,9 +62,11 @@ class PresetStorage
     [[nodiscard]] static std::optional<Preset> LoadFromStore(const storage::JsonStore& store, const std::string& id);
     [[nodiscard]] static std::vector<Preset> LoadAllFromStore(const storage::JsonStore& store);
     /// A preset's list fields, read as DeserializeFromJson reads them, without building its graph:
-    /// nullopt where DeserializeFromJson would fail on them. The graph and scenes are not looked
-    /// at, so a preset whose graph alone will not load is summarised all the same.
+    /// nullopt where DeserializeFromJson would fail on them. Of the graph and scenes only what
+    /// PresetContents names is read, so a preset whose graph alone will not load is summarised
+    /// all the same.
     [[nodiscard]] static std::optional<PresetListEntry> SummarizeJson(const std::string& json);
+    [[nodiscard]] static PresetContents ContentsOf(const Preset& preset);
     static bool RemoveFromStore(storage::JsonStore& store, const std::string& id);
     [[nodiscard]] static bool ExistsInStore(const storage::JsonStore& store, const std::string& id);
 

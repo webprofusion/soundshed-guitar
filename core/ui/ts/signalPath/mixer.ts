@@ -16,7 +16,7 @@ import { isMixTabActive, setMixTabActive } from "./state.js";
 import { requestSignalPathRender } from "./render.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { uiIcon } from "../uiIcon.js";
-import { tr, trHtml } from "../i18n.js";
+import { trHtml } from "../i18n.js";
 export const mixerPresetTabCollator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
 /** The same floppy glyph as the header's Save button. */
@@ -117,12 +117,6 @@ export function renderMixerPresetTabs(): void {
       if (!pid) return;
       void removeRigFromMix(pid).then((removed) => {
         if (!removed) return;
-        // Update any "✓ In Mixer" button in the preset list for this preset
-        document.querySelectorAll<HTMLButtonElement>(`.preset-add-to-mixer-btn[data-preset-id="${CSS.escape(pid)}"]`).forEach((btn) => {
-          btn.textContent = tr("common.mixer");
-          btn.classList.remove("in-mixer");
-          btn.title = tr("app.addToMixer");
-        });
         requestSignalPathRender();
       });
     });

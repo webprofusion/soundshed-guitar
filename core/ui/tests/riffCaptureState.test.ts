@@ -25,9 +25,11 @@ vi.mock("../ts/bridge.js", async (importOriginal) => ({
   setRiffPreviewRegion: (...args: unknown[]) => setRiffPreviewRegion(...args),
 }));
 const showConfirm = vi.fn<(message: string, title?: string) => Promise<boolean>>();
+const askToSave = vi.fn<(message: string) => Promise<"save" | "discard" | "cancel">>();
 vi.mock("../ts/dialogs.js", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   showConfirm: (message: string, title?: string) => showConfirm(message, title),
+  askToSave: (message: string) => askToSave(message),
 }));
 vi.mock("../ts/notifications.js", () => ({ showNotification: vi.fn(), clearNotification: vi.fn() }));
 
@@ -75,6 +77,7 @@ describe("closing New Riff", () => {
 
   beforeEach(() => {
     showConfirm.mockReset();
+    askToSave.mockReset();
     document.body.innerHTML = `
       <button id="riff-open-capture-modal"></button>
       <div id="riff-capture-modal" style="display: none">
@@ -88,19 +91,20 @@ describe("closing New Riff", () => {
     await press("riff-open-capture-modal");
     await press("riff-capture-modal-cancel");
     expect(showConfirm).not.toHaveBeenCalled();
+    expect(askToSave).not.toHaveBeenCalled();
     expect(modal().style.display).toBe("none");
   });
 
-  it("asks before an unsaved take goes, and stays open when the user says no", async () => {
+  it("asks before an unsaved take goes, and stays open when the user cancels", async () => {
     await press("riff-open-capture-modal");
     record("new-take");
-    showConfirm.mockResolvedValueOnce(false);
+    askToSave.mockResolvedValueOnce("cancel");
     await press("riff-capture-modal-close");
-    expect(showConfirm).toHaveBeenCalledWith("Discard this take?", "Unsaved take");
+    expect(askToSave).toHaveBeenCalledWith("This take has not been saved. Save it?");
     expect(modal().style.display).toBe("flex");
     expect(discardRiffTake).not.toHaveBeenCalled();
 
-    showConfirm.mockResolvedValueOnce(true);
+    askToSave.mockResolvedValueOnce("discard");
     await press("riff-capture-modal-cancel");
     expect(modal().style.display).toBe("none");
     expect(discardRiffTake).toHaveBeenCalledExactlyOnceWith("new-take");
@@ -108,6 +112,21 @@ describe("closing New Riff", () => {
     // The engine lets go of Auto Record's take, and so does the dialog.
     onRiffCaptureCanceled({ type: "riffCaptureCanceled", takeId: "new-take", source: "autoRecord" } as never);
     expect(uiState.riffCapture.hasAudio).toBe(false);
+  });
+
+  it("presses the dialog's own Save when the user wants the take", async () => {
+    const save = document.createElement("button");
+    save.id = "riff-capture-modal-save-take";
+    const pressed = vi.fn();
+    save.addEventListener("click", pressed);
+    document.getElementById("riff-capture-modal")!.append(save);
+    await press("riff-open-capture-modal");
+    record("new-take");
+    discardRiffTake.mockClear();
+    askToSave.mockResolvedValueOnce("save");
+    await press("riff-capture-modal-cancel");
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(discardRiffTake).not.toHaveBeenCalled();
   });
 
   it("asks while recording, and leaves the recording running when the user says no", async () => {
@@ -124,5 +143,6 @@ describe("closing New Riff", () => {
     await press("riff-open-capture-modal");
     await press("riff-capture-modal-cancel");
     expect(showConfirm).not.toHaveBeenCalled();
+    expect(askToSave).not.toHaveBeenCalled();
   });
 });

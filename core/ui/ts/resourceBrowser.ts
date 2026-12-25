@@ -15,6 +15,7 @@ import { ResourceEditPopover, type EditPopoverOptions } from "./resourceBrowser/
 import { getResourceCreator, getResourceTags, normalizeFilterValue, normalizeNamArchitectureBadge, resolveLibraryCategoryFromHint } from "./resourceBrowser/helpers.js";
 import { NavigationLists } from "./resourceBrowser/navigationListing.js";
 import { PickerLibraryView } from "./resourceBrowser/pickerLibraryView.js";
+import { useResourceLabel } from "./resourceBrowser/pickerToolbarMenus.js";
 import { DEFAULT_RESOURCE_CONTEXT_KEY, RESOURCE_FAVORITES_SETTING } from "./resourceBrowser/settings.js";
 import { TONE3000_IR_GEAR_OPTIONS, slotImportCategory, slotLibraryCategoryHint, slotStateKey, slotTitle, slotTone3000IrGear } from "./resourceBrowser/slot.js";
 import { tone3000PreviewPayload } from "./resourceBrowser/tone3000Navigation.js";
@@ -667,7 +668,7 @@ export class ResourceBrowserModal {
       resourceIndex: this.options.resourceIndex ?? 0,
     });
     const resource = findResourceById(uiState.resourceLibrary[this.options.resourceType] ?? [], resourceId);
-    showNotification(tr("common.previewing"), tr("library.clickOkToConfirm", { resourceId: resource?.name || resourceId }));
+    showNotification(tr("common.previewing"), tr("library.pressToKeepIt", { name: resource?.name || resourceId, action: useResourceLabel(this.options.resourceType) }));
   }
 
   public openEditResource(resourceId: string, resourceType: ResourceType): void {
@@ -801,7 +802,7 @@ export class ResourceBrowserModal {
       ? Boolean(this.libraryView.folders.selectedFolderPath)
       : Boolean(this.selectedResourceId || (this.libraryView.isAllMode() && this.libraryView.folders.selectedFolderPath)));
     this.selectBtn.disabled = !hasSelection;
-    this.selectBtn.textContent = tr("common.ok");
+    this.selectBtn.textContent = useResourceLabel(this.options?.resourceType);
   }
 
   private getOrBuildLibraryNavigationState(resourceType: ResourceType, options?: NavigationCacheOptions): ResourceNavigationState | null {
