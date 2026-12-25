@@ -6,6 +6,7 @@ mod output_status;
 mod pickup_match_tab;
 mod preset_menus;
 mod preset_pill;
+mod preset_row;
 mod save_modal;
 mod save_modal_tabs;
 mod unsaved_and_update;
@@ -24,7 +25,8 @@ pub(crate) use preset_menus::find_folder_for_preset;
 use preset_menus::*;
 pub use preset_menus::{build_new_preset_menu_overlay, build_preset_extra_menu_overlay, open_save_modal};
 use preset_pill::*;
-pub use preset_pill::{build_controls_sheet_overlay, build_preset_pill};
+use preset_row::{more_key, save_key, step_key};
+pub use preset_pill::{KindAt, build_controls_sheet_overlay, build_preset_pill};
 pub use save_modal::build_save_preset_modal_overlay;
 pub use unsaved_and_update::{build_unsaved_changes_modal_overlay, build_update_modal_overlay};
 pub use wide_bar::build_wide_control_bar;
@@ -60,7 +62,7 @@ pub(crate) fn tool_key_has_box(theme: &Theme) -> bool {
             || (key.box_.border > 0.0 && visible(key.box_.border_colour)))
 }
 
-/// PUBLISH's tooltip: what it does, or that it needs an account first.
+/// Publish's tooltip: what it does, or that it needs an account first.
 fn publish_hint(s: &AppState) -> &'static str {
     if s.is_signed_in_to_sharing() {
         tr("presets.publishThisPresetToTone")
@@ -69,7 +71,7 @@ fn publish_hint(s: &AppState) -> &'static str {
     }
 }
 
-/// PUBLISH. Without an account it goes to Tones to sign in, as the web UI does.
+/// Publish. Without an account it goes to Tones to sign in, as the web UI does.
 fn open_publish(s: &mut AppState) {
     s.close_all_popovers();
     crate::ui::tones::open_publish_modal(s);
@@ -122,186 +124,37 @@ fn build_community_preview_banner(s: &AppState, theme: &Theme, key_suffix: &str)
         ))
 }
 
-/// Compact 40 px top bar (identical to `nq-ref-dark.png`: `<`, preset pill + heart + Factory badge, `>`, New, Edit, Save, Random, Share, More, CONTROLS).
+/// The compact top bar: the preset, Save, "..." and CONTROLS.
 pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
-    // As the WebView's `@media (max-width: 540px)`: the preset has the first line to itself, with
-    // CONTROLS and the actions under it.
     let strip = s.compact_strip_width();
-    let two_lines = s.viewport[0] <= 540.0;
-    let sharing = s.client.ext.feature_enabled("toneSharing");
-    let extra_w = (if sharing { 33.0 } else { 0.0 }) + 20.0; // +20 for chevrons on New & More
-    let pill_beside = |controls_w: f32| strip - 2.0 * COMPACT_PAD - 7.0 * 33.0 - extra_w - 5.0 - controls_w;
+    // Beside the name: previous, next, Save, "..." and CONTROLS, with the gaps between them.
+    let name_beside = |controls_w: f32| strip - 2.0 * COMPACT_PAD - 4.0 * 33.0 - 5.0 - controls_w;
     let controls_w = label_width(tr("app.controls")) + 20.0;
+    // In a very narrow window the name has the first line to itself, with the buttons under it.
+    let two_lines = name_beside(28.0) < COMPACT_NAME_ROOM;
     // CONTROLS is its icon where its label would leave the preset's name too little room.
-    let controls_icon = !two_lines && pill_beside(controls_w) < COMPACT_NAME_ROOM;
+    let controls_icon = !two_lines && name_beside(controls_w) < COMPACT_NAME_ROOM;
     let pill_w = if two_lines {
         strip - 2.0 * COMPACT_PAD - 2.0 * 33.0
     } else {
-        pill_beside(if controls_icon { 28.0 } else { controls_w })
+        name_beside(if controls_icon { 28.0 } else { controls_w })
     };
-    let preset_pill = build_preset_pill(s, theme, 30.0, pill_w >= COMPACT_BADGE_ROOM);
-    let is_previewing = !s.client.ext.previewing_community_title.is_empty();
-    let can_publish = s.client.active_preset.is_some() && !is_previewing;
+    let kind = if pill_w >= COMPACT_BADGE_ROOM {
+        KindAt::Beside
+    } else {
+        KindAt::Nowhere
+    };
 
     let line = || row().w_full().gap(5.0).center_y();
     let selector = line()
-        .child(
-            skinned_button(
-                "top/prev",
-                theme,
-                &s.assets,
-                ButtonLook::Soft,
-                Some("ui-prev"),
-                None,
-                Some(28.0),
-                28.0,
-                16.0,
-                false,
-                |s| s.request_preset_action(PendingPresetAction::StepPreset(-1)),
-            )
-            .help(tr("common.previousPreset")),
-        )
-        .child(preset_pill.grow(1.0).min_w(0.0))
-        .child(
-            skinned_button(
-                "top/next",
-                theme,
-                &s.assets,
-                ButtonLook::Soft,
-                Some("ui-next"),
-                None,
-                Some(28.0),
-                28.0,
-                16.0,
-                false,
-                |s| s.request_preset_action(PendingPresetAction::StepPreset(1)),
-            )
-            .help(tr("common.nextPreset")),
-        );
-    let mut actions = row()
+        .child(step_key(s, theme, "top/prev", -1, 28.0))
+        .child(build_preset_pill(s, theme, 30.0, kind).w(0.0).grow(1.0).min_w(0.0))
+        .child(step_key(s, theme, "top/next", 1, 28.0));
+    let actions = row()
         .gap(5.0)
         .center_y()
-        .child(record_anchor(
-            tb_btn(
-                "top/new",
-                s,
-                theme,
-                Some("ui-new"),
-                None,
-                true,
-                true,
-                TbLook::Tool(s.new_preset_menu_open),
-                false,
-                |s| {
-                    let open = !s.new_preset_menu_open;
-                    s.close_all_popovers();
-                    s.new_preset_menu_open = open;
-                },
-            )
-            .help(tr("presets.chooseANewPresetConfiguration")),
-            "anchor/tb-new",
-        ))
-        .child(
-            skinned_button(
-                "top/edit",
-                theme,
-                &s.assets,
-                ButtonLook::Tool,
-                Some("ui-edit"),
-                None,
-                Some(28.0),
-                28.0,
-                13.0,
-                s.client.active_preset.is_none()
-                    || (s.preset_read_only() && !s.client.ext.composite_edit.active),
-                |s| {
-                    if s.client.ext.composite_edit.active {
-                        let cid = s.client.ext.composite_edit.composite_id.clone();
-                        crate::ui::designers::open_composite_editor_for_active(s, &cid);
-                    } else {
-                        open_save_modal(s, false);
-                    }
-                },
-            )
-            .help(tr("presets.editPresetDetails")),
-        )
-        .child(
-            skinned_button(
-                "top/save",
-                theme,
-                &s.assets,
-                if s.save_wanted() {
-                    ButtonLook::Unsaved
-                } else {
-                    ButtonLook::Tool
-                },
-                Some("ui-save"),
-                None,
-                Some(28.0),
-                28.0,
-                13.0,
-                !s.can_save_preset(),
-                |s| s.save_active_preset(),
-            )
-            .help(s.save_hint()),
-        )
-        .child(
-            skinned_button(
-                "top/random",
-                theme,
-                &s.assets,
-                ButtonLook::Tool,
-                Some("ui-random"),
-                None,
-                Some(28.0),
-                28.0,
-                13.0,
-                false,
-                |s| s.request_preset_action(PendingPresetAction::RandomPreset),
-            )
-            .help(tr("presets.loadARandomPreset")),
-        );
-
-    if sharing {
-        actions = actions.child(
-            tb_btn(
-                "top/publish",
-                s,
-                theme,
-                Some("ui-upload"),
-                None,
-                false,
-                true,
-                TbLook::Share,
-                !can_publish,
-                |s| {
-                    open_publish(s);
-                },
-            )
-            .help(publish_hint(s)),
-        );
-    }
-
-    actions = actions.child(record_anchor(
-        tb_btn(
-            "top/more",
-            s,
-            theme,
-            Some("ui-more"),
-            None,
-            true,
-            true,
-            TbLook::Tool(s.preset_extra_menu_open),
-            false,
-            |s| {
-                let open = !s.preset_extra_menu_open;
-                s.close_all_popovers();
-                s.preset_extra_menu_open = open;
-            },
-        )
-        .help(tr("presets.extraPresetFunctions")),
-        "anchor/tb-more",
-    ));
+        .child(save_key(s, theme, "top/save", two_lines, 28.0))
+        .child(more_key(s, theme, "top/more", 28.0));
     let controls = skinned_button(
         "top/controls",
         theme,
@@ -374,136 +227,6 @@ const COMPACT_PAD: f32 = 8.0;
 const COMPACT_BADGE_ROOM: f32 = 340.0;
 /// The least a pill beside a labelled CONTROLS is left with.
 const COMPACT_NAME_ROOM: f32 = 240.0;
-const BADGE_ROOM: f32 = 280.0;
-/// WebView `.preset-action-btn-label-essential` (`toolbar.css` `@media (max-width: 1320px)`):
-/// NEW and PUBLISH spell out their labels above this viewport width when room allows.
-const ESSENTIAL_LABELS_MIN_VIEWPORT: f32 = 1320.0;
-
-/// How the preset keys are drawn in the room between the two knob groups. A row wider than that
-/// would run under them, where no press reaches its ends.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct PresetKeys {
-    /// NEW and PUBLISH spelt out beside their icons.
-    essential_labels: bool,
-    /// SAVE and SAVE AS spelt out beside their icons.
-    labels: bool,
-    dividers: bool,
-    key_gap: f32,
-    group_gap: f32,
-}
-
-impl PresetKeys {
-    /// The sizes of a key, and of one with a caret, with labels and without.
-    const KEY: [f32; 2] = [30.0, 28.0];
-    const MENU: [f32; 2] = [40.0, 38.0];
-    const KEY_GAP: [f32; 2] = [4.0, 6.0];
-    const GROUP_GAP: [f32; 2] = [6.0, 8.0];
-
-    fn estimated_width(self, sharing: bool) -> f32 {
-        let size = if self.labels || self.essential_labels { 0 } else { 1 };
-        let new_w = if self.essential_labels {
-            43.0 + label_width(tr_upper("common.new"))
-        } else {
-            Self::MENU[size]
-        };
-        let edit_w = Self::KEY[size];
-        let save_w = if self.labels {
-            33.0 + label_width(tr_upper("common.save"))
-        } else {
-            Self::KEY[size]
-        };
-        let save_as_w = if self.labels {
-            33.0 + label_width(tr_upper("common.saveAs"))
-        } else {
-            Self::KEY[size]
-        };
-        let group1 = new_w + edit_w + save_w + save_as_w + 3.0 * self.key_gap;
-        let random_w = Self::KEY[size];
-        let history_w = 2.0 * Self::KEY[size] + self.key_gap;
-        let publish_w = if !sharing {
-            0.0
-        } else if self.essential_labels {
-            33.0 + label_width(tr_upper("common.publish"))
-        } else {
-            Self::KEY[size]
-        };
-        let more_w = Self::MENU[size];
-        let groups: f32 = if sharing { 5.0 } else { 4.0 };
-        let dividers: f32 = if self.dividers { groups - 1.0 } else { 0.0 };
-        let outer_gaps = (groups + dividers - 1.0).max(0.0);
-        group1 + random_w + history_w + publish_w + more_w + dividers + outer_gaps * self.group_gap
-    }
-
-    /// The fullest row that fits `room`: NEW+PUBLISH above 1320 px, then SAVE+SAVE AS, then
-    /// icon-only with dividers, then icon-only without dividers.
-    fn that_fit(room: f32, viewport_w: f32, sharing: bool) -> Self {
-        if viewport_w > ESSENTIAL_LABELS_MIN_VIEWPORT {
-            let full = Self {
-                essential_labels: true,
-                labels: true,
-                dividers: true,
-                key_gap: Self::KEY_GAP[0],
-                group_gap: Self::GROUP_GAP[0],
-            };
-
-            if full.estimated_width(sharing) <= room {
-                return full;
-            }
-        }
-
-        let saves = Self {
-            essential_labels: false,
-            labels: true,
-            dividers: true,
-            key_gap: Self::KEY_GAP[1],
-            group_gap: Self::GROUP_GAP[1],
-        };
-
-        if saves.estimated_width(sharing) <= room {
-            return saves;
-        }
-
-        let saves_tight = Self {
-            essential_labels: false,
-            labels: true,
-            dividers: true,
-            key_gap: Self::KEY_GAP[0],
-            group_gap: Self::GROUP_GAP[0],
-        };
-
-        if saves_tight.estimated_width(sharing) <= room {
-            return saves_tight;
-        }
-
-        let groups: f32 = if sharing { 5.0 } else { 4.0 };
-        let keys_no_gaps = Self::MENU[1] + Self::KEY[1] * (if sharing { 7.0 } else { 6.0 }) + Self::MENU[1];
-        let dividers: f32 = groups - 1.0;
-        let divided_gaps: f32 = 4.0 + (groups + dividers - 1.0);
-        let divided_gap = (room - keys_no_gaps - dividers) / divided_gaps;
-
-        if divided_gap >= 3.0 {
-            return Self {
-                essential_labels: false,
-                labels: false,
-                dividers: true,
-                key_gap: divided_gap.min(Self::KEY_GAP[1]),
-                group_gap: divided_gap.min(Self::GROUP_GAP[1]),
-            };
-        }
-
-        let plain_gaps: f32 = 4.0 + (groups - 1.0);
-        let plain_gap = ((room - keys_no_gaps) / plain_gaps).clamp(1.0, Self::GROUP_GAP[0]);
-
-        Self {
-            essential_labels: false,
-            labels: false,
-            dividers: false,
-            key_gap: plain_gap.min(Self::KEY_GAP[0]),
-            group_gap: plain_gap,
-        }
-    }
-}
-
 /// No less than a key's label takes, so a row said to fit does.
 pub(super) fn label_width(label: &str) -> f32 {
     label.chars().map(|c| if c.is_ascii() { 7.2 } else { 11.0 }).sum()
@@ -512,38 +235,6 @@ pub(super) fn label_width(label: &str) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_preset_keys_fit_the_room_between_the_knobs() {
-        for sharing in [false, true] {
-            for viewport_w in [1100.0_f32, 1440.0] {
-                for room in 285..750 {
-                    let keys = PresetKeys::that_fit(room as f32, viewport_w, sharing);
-                    assert!(
-                        keys.estimated_width(sharing) <= room as f32 + 0.1,
-                        "vp={viewport_w} room={room} sharing={sharing}: {keys:?} w={}",
-                        keys.estimated_width(sharing)
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn the_labels_go_first_and_then_the_dividers() {
-        let shown = [(700.0, 1440.0), (600.0, 1280.0), (400.0, 1280.0), (290.0, 1280.0)]
-            .map(|(room, vp)| PresetKeys::that_fit(room, vp, true))
-            .map(|k| (k.essential_labels, k.labels, k.dividers));
-        assert_eq!(
-            shown,
-            [
-                (true, true, true),
-                (false, true, true),
-                (false, false, true),
-                (false, false, false),
-            ]
-        );
-    }
 
     #[test]
     fn fmt_signed_db_suppresses_negative_zero() {

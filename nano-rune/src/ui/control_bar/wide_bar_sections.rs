@@ -1,6 +1,9 @@
 use super::wide_bar::{wide_measured, wide_pill_btn_base, wide_stack_label};
 use super::*;
 
+/// Save shows its word where the name still has room beside it.
+const SAVE_WORD_ROOM: f32 = 480.0;
+
 pub(super) fn build_wide_centre(
     s: &AppState,
     theme: &Theme,
@@ -9,10 +12,6 @@ pub(super) fn build_wide_centre(
     col_gap: f32,
     cell_gap: f32,
 ) -> El {
-    // Centre: Preset Toolbar over Preset Selector
-    let can_back = s.client.preset_trail_pos > 0;
-    let can_fwd = s.client.preset_trail_pos + 1 < s.client.preset_trail.len();
-    let sharing = s.client.ext.feature_enabled("toneSharing");
     let left_w = if s.control_bar_sides[0] > 1.0 {
         s.control_bar_sides[0]
     } else {
@@ -24,269 +23,32 @@ pub(super) fn build_wide_centre(
         48.0 + 68.0 + 46.0 + 16.0 + meter_col_w + 2.0 * cell_gap
     };
     let room = (s.viewport[0] - 2.0 * (outer_pad + col_gap) - left_w - right_w).max(0.0);
-    let toolbar_room = (room.min(800.0) - 16.0).max(0.0);
-    let keys = PresetKeys::that_fit(toolbar_room, s.viewport[0], sharing);
-    let tight = !(keys.labels || keys.essential_labels);
-    let save_lbl = |label: &'static str| keys.labels.then_some(label);
-    let essential_lbl = |label: &'static str| keys.essential_labels.then_some(label);
-    let vdiv = || {
-        keys.dividers
-            .then(|| el().w(1.0).h(24.0).fill(set_alpha(theme.text(), 0.14)))
-    };
-
-    let edit_disabled =
-        s.client.active_preset.is_none() || (s.preset_read_only() && !s.client.ext.composite_edit.active);
-    let group1 = row()
-        .center_y()
-        .gap(keys.key_gap)
-        .child(record_anchor(
-            tb_btn(
-                "tb/new",
-                s,
-                theme,
-                Some("ui-new"),
-                essential_lbl(tr_upper("common.new")),
-                true,
-                tight,
-                TbLook::Tool(s.new_preset_menu_open),
-                false,
-                |s| {
-                    let open = !s.new_preset_menu_open;
-                    s.close_all_popovers();
-                    s.new_preset_menu_open = open;
-                },
-            )
-            .help(tr("presets.chooseANewPresetConfiguration")),
-            "anchor/tb-new",
-        ))
-        .child(
-            tb_btn(
-                "tb/edit",
-                s,
-                theme,
-                Some("ui-edit"),
-                None,
-                false,
-                tight,
-                TbLook::Tool(false),
-                edit_disabled,
-                |s| {
-                    if s.client.ext.composite_edit.active {
-                        let cid = s.client.ext.composite_edit.composite_id.clone();
-                        crate::ui::designers::open_composite_editor_for_active(s, &cid);
-                    } else {
-                        open_save_modal(s, false);
-                    }
-                },
-            )
-            .help(if edit_disabled {
-                tr("presets.saveAsToEditFactory")
-            } else {
-                tr("presets.editPresetDetails")
-            }),
-        )
-        .child(
-            tb_btn(
-                "tb/save",
-                s,
-                theme,
-                Some("ui-save"),
-                save_lbl(tr_upper("common.save")),
-                false,
-                tight,
-                if s.save_wanted() {
-                    TbLook::Unsaved
-                } else {
-                    TbLook::Tool(false)
-                },
-                !s.can_save_preset(),
-                |s| s.save_active_preset(),
-            )
-            .help(s.save_hint())
-            .help_keys(["Ctrl", "S"]),
-        )
-        .child(
-            tb_btn(
-                "tb/save-as",
-                s,
-                theme,
-                Some("ui-save-as"),
-                save_lbl(tr_upper("common.saveAs")),
-                false,
-                tight,
-                TbLook::Tool(false),
-                s.client.active_preset.is_none(),
-                |s| open_save_modal(s, true),
-            )
-            .help(tr("presets.saveThisPresetAsA")),
-        );
-
-    let history_group = row()
-        .center_y()
-        .gap(keys.key_gap)
-        .child(
-            tb_btn(
-                "tb/back",
-                s,
-                theme,
-                Some("ui-undo"),
-                None,
-                false,
-                tight,
-                TbLook::Tool(false),
-                !can_back,
-                |s| {
-                    if s.client.preset_trail_pos > 0 {
-                        let target = s.client.preset_trail_pos - 1;
-                        s.request_preset_action(PendingPresetAction::TrailNav(target));
-                    }
-                },
-            )
-            .help(tr("presets.backToPreviouslyLoadedPreset")),
-        )
-        .child(
-            tb_btn(
-                "tb/fwd",
-                s,
-                theme,
-                Some("ui-redo"),
-                None,
-                false,
-                tight,
-                TbLook::Tool(false),
-                !can_fwd,
-                |s| {
-                    if s.client.preset_trail_pos + 1 < s.client.preset_trail.len() {
-                        let target = s.client.preset_trail_pos + 1;
-                        s.request_preset_action(PendingPresetAction::TrailNav(target));
-                    }
-                },
-            )
-            .help(tr("presets.forwardToNextLoadedPreset")),
-        );
-
-    let toolbar = row()
-        .h(28.0)
-        .center_y()
-        .gap(keys.group_gap)
-        .child(group1)
-        .children(vdiv())
-        .child(
-            tb_btn(
-                "tb/random",
-                s,
-                theme,
-                Some("ui-random"),
-                None,
-                false,
-                tight,
-                TbLook::Tool(false),
-                false,
-                |s| s.request_preset_action(PendingPresetAction::RandomPreset),
-            )
-            .help(tr("presets.loadARandomPreset")),
-        )
-        .children(vdiv())
-        .child(history_group)
-        .children(vdiv())
-        .children(sharing.then(|| {
-            tb_btn(
-                "tb/publish",
-                s,
-                theme,
-                Some("ui-share"),
-                essential_lbl(tr_upper("common.publish")),
-                false,
-                tight,
-                TbLook::Share,
-                false,
-                |s| {
-                    s.close_all_popovers();
-                    open_publish(s);
-                },
-            )
-            .help(publish_hint(s))
-        }))
-        .children(vdiv().filter(|_| sharing))
-        .child(record_anchor(
-            tb_btn(
-                "tb/more",
-                s,
-                theme,
-                Some("ui-more"),
-                None,
-                true,
-                tight,
-                TbLook::Tool(s.preset_extra_menu_open),
-                false,
-                |s| {
-                    let open = !s.preset_extra_menu_open;
-                    s.close_all_popovers();
-                    s.preset_extra_menu_open = open;
-                },
-            )
-            .help(tr("presets.extraPresetFunctions")),
-            "anchor/tb-more",
-        ));
-
-    let selector_row = row()
+    let bar = row()
         .w_full()
-        .h(36.0)
         .center_y()
-        .gap(6.0)
-        .child(with_midi_learn(
-            skinned_button(
-                "sel/prev",
-                theme,
-                &s.assets,
-                ButtonLook::Soft,
-                Some("ui-prev"),
-                None,
-                Some(28.0),
-                28.0,
-                20.0,
-                false,
-                |s| s.request_preset_action(PendingPresetAction::StepPreset(-1)),
-            )
-            .help(tr("common.previousPreset")),
-            "preset.previous".to_string(),
-            tr("common.previousPreset").to_string(),
-        ))
+        .gap(8.0)
+        .child(step_key(s, theme, "sel/prev", -1, 34.0))
         .child(
-            build_preset_pill(s, theme, 36.0, room.min(800.0) - 84.0 >= BADGE_ROOM)
+            build_preset_pill(s, theme, 48.0, KindAt::Under)
+                .w(0.0)
                 .grow(1.0)
                 .min_w(0.0),
         )
-        .child(with_midi_learn(
-            skinned_button(
-                "sel/next",
-                theme,
-                &s.assets,
-                ButtonLook::Soft,
-                Some("ui-next"),
-                None,
-                Some(28.0),
-                28.0,
-                20.0,
-                false,
-                |s| s.request_preset_action(PendingPresetAction::StepPreset(1)),
-            )
-            .help(tr("common.nextPreset")),
-            "preset.next".to_string(),
-            tr("common.nextPreset").to_string(),
-        ));
+        .child(step_key(s, theme, "sel/next", 1, 34.0))
+        .child(save_key(s, theme, "tb/save", room >= SAVE_WORD_ROOM, 34.0))
+        .child(more_key(s, theme, "tb/more", 34.0));
 
     let mut centre = col()
         .grow(1.0)
         .min_w(320.0)
         .max_w(800.0)
+        // As tall as the knobs beside it, and with room for a line under the name.
+        .min_h(98.0)
         .px(8.0)
-        .pt(6.0)
-        .pb(6.0)
         .items_center()
-        .gap(14.0)
-        .child(toolbar)
-        .child(selector_row);
+        .justify_center()
+        .gap(8.0)
+        .child(bar);
 
     if !s.client.ext.previewing_community_title.is_empty() {
         centre = centre.child(build_community_preview_banner(s, theme, "wide"));
