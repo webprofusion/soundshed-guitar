@@ -48,7 +48,7 @@ inline std::vector<std::string> Wrap(artist::canvas& cnv, std::string text, cons
 /// A small rounded label on a card (.tone-sharing-chip, .tag-badge).
 inline float DrawChip(artist::canvas& cnv, const std::string& text, float x, float y, el::color ink, el::color fill)
 {
-    const auto font = Font(Weight::SemiBold).size(9.0f);
+    const auto font = Font(Weight::SemiBold).size(10.0f);
     const float w = el::measure_text(cnv, text, font).x + 12.0f;
     const el::rect r{x, y, x + w, y + 15.0f};
     cnv.fill_style(fill);
@@ -281,7 +281,7 @@ class ToneCard final : public el::element, public Focusable, public TapTarget
 
                 for (const auto& tag : mTone.tags)
                 {
-                    const float cw = el::measure_text(cnv, tag, Font(Weight::SemiBold).size(9.0f)).x + 12.0f;
+                    const float cw = el::measure_text(cnv, tag, Font(Weight::SemiBold).size(10.0f)).x + 12.0f;
 
                     if (tx + cw > x + w)
                     {
@@ -315,7 +315,7 @@ class ToneCard final : public el::element, public Focusable, public TapTarget
                 cnv.add_circle(artist::circle(c, 8.0f));
                 cnv.fill();
                 FillText(cnv, creator.substr(creator[0] == '@' && creator.size() > 1 ? 1 : 0, 1),
-                         Font(Weight::SemiBold).size(9.0f), mTheme.Ink(),
+                         Font(Weight::SemiBold).size(10.0f), mTheme.Ink(),
                          el::rect{c.x - 8.0f, c.y - 8.0f, c.x + 8.0f, c.y + 8.0f}, HAlign::Centre);
             }
 
@@ -363,7 +363,7 @@ class ToneCard final : public el::element, public Focusable, public TapTarget
 
         if (const auto creator = tones::CreatorLine(mTone); !creator.empty())
         {
-            const auto font = Font(Weight::SemiBold).size(10.5f);
+            const auto font = Font(Weight::SemiBold).size(11.0f);
             const float w = std::min(MeasureTextWidth(creator, font), 160.0f);
             creatorLeft = actionsLeft - w;
             FillText(cnv, Ellipsize(cnv, creator, font, w), font, mTheme.Ink(),
@@ -423,7 +423,7 @@ class ToneCard final : public el::element, public Focusable, public TapTarget
 
             if (!a.label.empty())
             {
-                FillText(cnv, a.label, Font(Weight::SemiBold).size(9.5f), ink, r, HAlign::Centre);
+                FillText(cnv, a.label, Font(Weight::SemiBold).size(10.0f), ink, r, HAlign::Centre);
             }
             else
             {

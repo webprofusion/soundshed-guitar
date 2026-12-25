@@ -463,7 +463,7 @@ bool Button::cursor(const el::context& ctx, el::point, el::cursor_tracking statu
     {
         if (hover)
         {
-            Tooltips::Hover(this, ctx.bounds, mTooltip);
+            Tooltips::Hover(this, ToView(ctx, ctx.bounds), mTooltip);
         }
         else
         {
@@ -759,7 +759,7 @@ void MeterBar::draw(const el::context& ctx)
             text = number;
         }
 
-        FillText(cnv, text, Font(Weight::Regular).size(9.0f), mTheme.TextMuted(),
+        FillText(cnv, text, Font(Weight::Regular).size(10.0f), mTheme.TextMuted(),
                  el::rect{b.left - 6.0f, b.top, b.right + 6.0f, b.top + (Gauge() ? 12.0f : 10.0f)},
                  Text::Align::Centre);
 

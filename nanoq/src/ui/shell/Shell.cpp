@@ -8,6 +8,7 @@
 #include "ui/library/ModelsIrsPage.h"
 #include "ui/widgets/ControlSkin.h"
 #include "ui/widgets/LongPress.h"
+#include "ui/widgets/Scaled.h"
 #include "ui/widgets/Tooltip.h"
 #include "ui/widgets/TouchHold.h"
 #include "uiclient/FeatureFlags.h"
@@ -666,7 +667,7 @@ void Shell::Rebuild()
 
     if (mDirty & kScenes)
     {
-        Fill(*mSceneSlot, BuildScenes());
+        Fill(*mSceneSlot, Zoomed(BuildScenes(), StageZoom()));
     }
 
     if ((mDirty & kPage) && playStage)

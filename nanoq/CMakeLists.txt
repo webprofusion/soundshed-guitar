@@ -600,6 +600,10 @@ add_executable(NanoQDragGestureTests "${CMAKE_CURRENT_SOURCE_DIR}/tests/DragGest
 target_include_directories(NanoQDragGestureTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 add_test(NAME NanoQDragGestureTests COMMAND NanoQDragGestureTests)
 
+add_executable(NanoQStageZoomTests "${CMAKE_CURRENT_SOURCE_DIR}/tests/StageZoomTests.cpp")
+target_include_directories(NanoQStageZoomTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+add_test(NAME NanoQStageZoomTests COMMAND NanoQStageZoomTests)
+
 # The standalone's device latency guard and its MIDI output queue.
 add_executable(NanoQStandaloneDeviceTests "${CMAKE_CURRENT_SOURCE_DIR}/tests/StandaloneDeviceTests.cpp")
 target_include_directories(NanoQStandaloneDeviceTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")

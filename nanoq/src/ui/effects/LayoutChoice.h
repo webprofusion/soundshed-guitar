@@ -183,7 +183,7 @@ class LayoutChoice final : public Pressable
         const float right = b.right - (mKind == Kind::Trigger ? 30.0f : 8.0f);
         const auto nameFont = Font(Weight::SemiBold).size(metrics::Readable(12.0f));
         const auto metaFont = Font(Weight::Regular).size(metrics::Readable(10.5f));
-        const auto badgeFont = Font(Weight::SemiBold).size(8.5f);
+        const auto badgeFont = Font(Weight::SemiBold).size(10.0f);
         const std::string badge = Upper(mBadge);
         const float badgeW = badge.empty() ? 0.0f : TrackedWidth(cnv, badge, badgeFont, 0.08f) + 12.0f;
         const float nameRoom = std::max(20.0f, right - x - (badgeW > 0.0f ? badgeW + 6.0f : 0.0f));

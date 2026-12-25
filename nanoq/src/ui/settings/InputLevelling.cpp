@@ -152,7 +152,7 @@ void Shell::OpenInputLevelling(el::rect anchor, bool pickupTab)
         const auto& levelling = mState.inputLevelling;
         const auto* active = levelling.trainingActive ? nullptr : levelling.Active();
 
-        auto title = std::make_shared<Text>(mTheme, TrUpper("common.inputLevelling"), 9.0f, Weight::SemiBold);
+        auto title = std::make_shared<Text>(mTheme, TrUpper("common.inputLevelling"), 10.0f, Weight::SemiBold);
         title->Colour(mTheme.DarkOr(el::rgba(220, 227, 243, 173), mTheme.TextSecondary()));
         auto subtitle = std::make_shared<Text>(mTheme,
                                                levelling.trainingActive ? Tr("settings.trainingBypassActive")

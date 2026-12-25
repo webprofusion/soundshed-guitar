@@ -9,6 +9,7 @@
 
 #include "ui/input/Focus.h"
 
+#include "ui/Drawn.h"
 #include "ui/widgets/VirtualList.h"
 
 #ifdef _WIN32
@@ -93,7 +94,7 @@ void Walk(const el::context& ctx, el::element& e, Path& path, std::vector<FocusT
         if (ctx.bounds.width() > 0.0f && ctx.bounds.height() > 0.0f &&
             (e.wants_focus() || (options.forAccess && !f->Describe().enabled)))
         {
-            out.push_back({&e, f, ctx.bounds, path, {}, 0, label(), false, !e.wants_focus()});
+            out.push_back({&e, f, ToView(ctx, ctx.bounds), path, {}, 0, label(), false, !e.wants_focus()});
         }
 
         return;
@@ -105,7 +106,7 @@ void Walk(const el::context& ctx, el::element& e, Path& path, std::vector<FocusT
         {
             if (ctx.bounds.width() > 0.0f && ctx.bounds.height() > 0.0f && s->DescribeStatic())
             {
-                out.push_back({&e, nullptr, ctx.bounds, path, {}, 0, {}, true, true});
+                out.push_back({&e, nullptr, ToView(ctx, ctx.bounds), path, {}, 0, {}, true, true});
             }
 
             return;
@@ -159,7 +160,7 @@ void Walk(const el::context& ctx, el::element& e, Path& path, std::vector<FocusT
     // An Elements text field.
     if (dynamic_cast<el::basic_text_box*>(&e) != nullptr && e.wants_focus() && ctx.bounds.width() > 0.0f)
     {
-        out.push_back({&e, nullptr, ctx.bounds, path, {}, 0, label(), false});
+        out.push_back({&e, nullptr, ToView(ctx, ctx.bounds), path, {}, 0, label(), false});
     }
 }
 

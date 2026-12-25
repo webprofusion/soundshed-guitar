@@ -525,7 +525,7 @@ class BrowserRow final : public el::element, public Focusable, public TapTarget
 
         if (!note.empty())
         {
-            const auto font = Font(Weight::SemiBold).size(10.5f);
+            const auto font = Font(Weight::SemiBold).size(11.0f);
             const float w = el::measure_text(cnv, note, font).x;
             FillText(cnv, note, font, noteColour.alpha > 0.0f ? noteColour : mTheme.TextMuted(),
                      el::rect{right - w, face.top, right, face.bottom}, HAlign::Right);
@@ -533,7 +533,7 @@ class BrowserRow final : public el::element, public Focusable, public TapTarget
         }
 
         const auto titleFont = Font(Weight::SemiBold).size(12.0f);
-        const auto detailFont = Font(Weight::Regular).size(10.5f);
+        const auto detailFont = Font(Weight::Regular).size(11.0f);
         const auto ink = dimmed ? mTheme.TextMuted() : mTheme.Ink();
 
         if (mDetail.empty())

@@ -113,10 +113,10 @@ inline Ptr Build(const std::shared_ptr<State>& state, const std::weak_ptr<Slot>&
         return VGap(0.0f);
     }
 
-    auto label = std::make_shared<Text>(state->theme, TrUpper("common.suggested"), 9.5f, Weight::SemiBold);
+    auto label = std::make_shared<Text>(state->theme, TrUpper("common.suggested"), 10.0f, Weight::SemiBold);
     label->Colour(state->labelColour).Tracking(0.06f).Fixed(true);
     const float labelWidth =
-        MeasureTextWidth(TrUpper("common.suggested"), Font(Weight::SemiBold).size(9.5f)) * 1.12f + 4.0f;
+        MeasureTextWidth(TrUpper("common.suggested"), Font(Weight::SemiBold).size(10.0f)) * 1.12f + 4.0f;
 
     std::vector<Ptr> rows, row{FixedWidth(labelWidth, Middle(label))};
     float x = labelWidth;

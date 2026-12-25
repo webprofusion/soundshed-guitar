@@ -137,7 +137,7 @@ Ptr Shell::BuildEffectPadsBody(int columns, bool short_)
     else
     {
         const auto field = [this](const char* label, Ptr picker) {
-            auto caption = std::make_shared<Text>(mTheme, label, 10.5f, Weight::SemiBold);
+            auto caption = std::make_shared<Text>(mTheme, label, 11.0f, Weight::SemiBold);
             caption->Colour(mTheme.TextSecondary());
             return Col({FixedHeight(15, caption), VGap(5), FixedHeight(32, picker)});
         };

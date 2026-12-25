@@ -19,6 +19,7 @@
 // keyboard (OnScreenKeyboard.h): it draws the panel over the layer, takes the presses on it, and
 // moves the layer up so the field stays clear of it.
 
+#include "ui/Drawn.h"
 #include "ui/input/Focus.h"
 #include "ui/input/OnScreenKeyboard.h"
 #include "ui/widgets/LongPress.h"
@@ -589,7 +590,7 @@ class KeyRouter final : public cycfi::elements::proxy_base
 
                 if (box == nullptr || box->editable())
                 {
-                    found = TypingTarget{lctx.bounds, ctx.bounds, box == nullptr};
+                    found = TypingTarget{ToView(lctx, lctx.bounds), ToView(ctx, ctx.bounds), box == nullptr};
                 }
             });
         });

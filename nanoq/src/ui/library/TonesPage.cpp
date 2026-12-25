@@ -43,7 +43,7 @@ namespace
 /// A section's heading (.tone-sharing-row-title): small capitals.
 Ptr SectionTitle(const Theme& theme, const std::string& text)
 {
-    auto t = std::make_shared<Text>(theme, Upper(text), 9.5f, Weight::SemiBold);
+    auto t = std::make_shared<Text>(theme, Upper(text), 10.0f, Weight::SemiBold);
     t->AccessHeading(2); // a section title, to a screen reader
     t->Colour(theme.TextSecondary());
     return FixedHeight(26, Pad(2, 10, 0, 2, t));
@@ -434,8 +434,9 @@ Ptr Shell::BuildTonesCommunity()
         };
         // The field gives way down to 120 px so All tags and Clear stay in view at 640 wide (its
         // own minimum is its hint's width).
-        body.push_back(FixedHeight(
-            30, Row({WidthRange(120.0f, el::full_extent, mTonesSearchElement), HGap(8), tag, HGap(6), clear})));
+        body.push_back(
+            FixedHeight(30, Row({WidthRange(120.0f, el::full_extent, FramedField(mTheme, mTonesSearchElement)), HGap(8),
+                                 tag, HGap(6), clear})));
         body.push_back(VGap(4));
     }
 

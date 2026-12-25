@@ -553,7 +553,7 @@ bool ParamKnob::key(const el::context& ctx, el::key_info k)
 
     if (IsMenuKey(k) && onMenu)
     {
-        onMenu(cycfi::artist::center_point(ctx.bounds));
+        onMenu(ToView(ctx, cycfi::artist::center_point(ctx.bounds)));
         return true;
     }
 
@@ -652,7 +652,7 @@ bool ParamKnob::click(const el::context& ctx, el::mouse_button btn)
     {
         if (btn.down)
         {
-            onMenu(btn.pos);
+            onMenu(ToView(ctx, btn.pos));
         }
 
         return true;
@@ -697,7 +697,7 @@ bool ParamKnob::click(const el::context& ctx, el::mouse_button btn)
         // Held, a finger's press is the right click: MIDI Learn (LongPress.h).
         if (onMenu)
         {
-            LongPress::Press(btn.pos, [self = weak_from_this(), at = btn.pos] {
+            LongPress::Press(ToView(ctx, btn.pos), [self = weak_from_this(), at = ToView(ctx, btn.pos)] {
                 if (const auto knob = self.lock())
                 {
                     static_cast<ParamKnob&>(*knob).HeldForMenu(at);

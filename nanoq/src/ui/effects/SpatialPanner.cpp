@@ -126,7 +126,7 @@ void Label(canvas& cnv, const std::string& text, el::color colour, float x, floa
                       : baseline == Baseline::Bottom ? y - kLabelLine
                                                      : y - kLabelLine / 2.0f;
     const float left = align == HAlign::Left ? x : align == HAlign::Right ? x - kRoom : x - kRoom / 2.0f;
-    FillText(cnv, text, Font().size(9.0f), colour, el::rect{left, top, left + kRoom, top + kLabelLine}, align);
+    FillText(cnv, text, Font().size(10.0f), colour, el::rect{left, top, left + kRoom, top + kLabelLine}, align);
 }
 
 /// A circle stroked in dashes `on` long with `off` between, from the right round clockwise, as

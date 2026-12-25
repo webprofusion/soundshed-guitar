@@ -106,7 +106,7 @@ class DropArea final : public el::proxy_base
     {
         // The areas drawn inside this one count it.
         static int nesting = 0;
-        mSpot->bounds = ctx.bounds;
+        mSpot->bounds = ToView(ctx, ctx.bounds);
         mSpot->nesting = nesting;
         mSpot->drawn = true;
         ++nesting;

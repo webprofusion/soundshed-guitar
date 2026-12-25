@@ -524,10 +524,10 @@ inline constexpr float kTouchCellExtra = 40.0f;
     return Touch() ? std::max(drawn, target) : drawn;
 }
 
-/// A label read to work a control: at least `floor` px with touch sizes.
-[[nodiscard]] inline float Readable(float size, float floor = 11.0f) noexcept
+/// The size of a label read to work a control, never under 11 px. Badges and units go down to 10.
+[[nodiscard]] inline float Readable(float size) noexcept
 {
-    return Touch() ? std::max(size, floor) : size;
+    return std::max(size, 11.0f);
 }
 
 /// A face `w` by `h` centred in larger bounds (a control's hit area), never past them.

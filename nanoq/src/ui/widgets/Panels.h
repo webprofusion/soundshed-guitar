@@ -58,7 +58,7 @@ class ArchBadge final : public el::element
   public:
     /// `size` and `height` for a larger chip of the same look: the editor's Calibrated
     /// (.default-effect-shell-chip-calibration).
-    explicit ArchBadge(std::string text, float size = 8.0f, float height = 13.0f)
+    explicit ArchBadge(std::string text, float size = 10.0f, float height = 15.0f)
         : mText(std::move(text)), mSize(size), mHeight(height)
     {
     }

@@ -251,7 +251,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
     };
 
     const auto sectionTitle = [this](const std::string& text) {
-        auto t = std::make_shared<Text>(mTheme, Upper(text), 9.5f, Weight::SemiBold);
+        auto t = std::make_shared<Text>(mTheme, Upper(text), 10.0f, Weight::SemiBold);
         t->Colour(mTheme.TextSecondary()).Tracking(0.1f).AccessHeading(3);
         return FixedHeight(16, t);
     };

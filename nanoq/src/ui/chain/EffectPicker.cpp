@@ -686,7 +686,7 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
         auto band = Over(Pad(14, 6, 8, 6, Row({Middle(flyTitle), HGap(10), Stretch(FixedHeight(30, search))})),
                          el::share(Surface(mTheme.Bar(), mTheme.ModalRule(), 0.0f)));
         auto flyPanel =
-            Col({FixedHeight(44, band), Row({FixedWidth(164, Pad(6, 6, 6, 6, s->left)), Pad(8, 8, 8, 0, s->right)})});
+            Col({FixedHeight(44, band), Row({FixedWidth(188, Pad(6, 6, 6, 6, s->left)), Pad(8, 8, 8, 0, s->right)})});
         ShowPopover(flyPanel, *plus, flyWidth, flyHeight, above);
         mOnOverlayClosed = [state] { state->fill = nullptr; };
         return;

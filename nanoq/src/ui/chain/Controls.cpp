@@ -641,7 +641,7 @@ void Shell::ShowOtherInputHint(int activeChannel, int selectedChannel)
                                         Weight::SemiBold);
     title->Colour(mTheme.Ink());
     auto subtitle =
-        std::make_shared<Text>(mTheme, Tr("common.inputIsCurrentlySelected", {{"inputNum", selectedNum}}), 10.5f);
+        std::make_shared<Text>(mTheme, Tr("common.inputIsCurrentlySelected", {{"inputNum", selectedNum}}), 11.0f);
     subtitle->Colour(mTheme.TextMuted());
 
     auto closeBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-close");

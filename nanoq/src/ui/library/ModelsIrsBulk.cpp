@@ -714,7 +714,7 @@ void ModelsIrsPage::OpenTagsDialog(std::vector<std::string> keys)
 
     std::vector<Ptr> column;
     const auto label = [this](const std::string& text) {
-        auto line = std::make_shared<Text>(s.mTheme, text, 10.5f, Weight::SemiBold);
+        auto line = std::make_shared<Text>(s.mTheme, text, 11.0f, Weight::SemiBold);
         line->Colour(s.mTheme.TextSecondary());
         return Ptr(FixedHeight(18, line));
     };

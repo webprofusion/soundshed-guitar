@@ -15,6 +15,7 @@
 #include "ui/shell/FrameParts.h"
 
 #include "ui/UiText.h"
+#include "ui/widgets/Scaled.h"
 #include "uiclient/ChainDropRules.h"
 #include "uiclient/ChainLayout.h"
 #include "uiclient/EffectLayouts.h"
@@ -115,8 +116,8 @@ std::string Shell::ChainSignature() const
     // (the looper strip's coming and going too) whether the chain scrolls, and the split its cap.
     std::string s = mSelectedNode + "|" + mState.activePresetId + "|" + mState.activeSceneId + "|" +
                     std::to_string(static_cast<int>(ViewSize().x / 16.0f)) + "x" +
-                    std::to_string(static_cast<int>(StageHeight() / 24.0f)) + (Split() ? "s" : "t") +
-                    (mWide ? "w" : "");
+                    std::to_string(static_cast<int>(StageHeight() / 24.0f)) + "z" + std::to_string(StageZoom()) +
+                    (Split() ? "s" : "t") + (mWide ? "w" : "");
 
     for (const auto& node : mState.activePreset->graph.nodes)
     {
@@ -195,10 +196,10 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
     {
         if (mWide || PlayStageShown())
         {
-            mChainAreaHeight = 260.0f + SceneRowHeight();
+            mChainAreaHeight = 260.0f * StageZoom() + SceneRowHeight();
         }
 
-        return BuildInlineMixer();
+        return Zoomed(BuildInlineMixer(), StageZoom());
     }
 
     Ptr compositeBanner;
@@ -207,7 +208,7 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
     {
         const std::string displayName =
             mState.activePreset->name.empty() ? std::string(Tr("common.composite3")) : mState.activePreset->name;
-        auto label = std::make_shared<Text>(mTheme, TrUpper("common.compositeEffect"), 10.5f, Weight::SemiBold);
+        auto label = std::make_shared<Text>(mTheme, TrUpper("common.compositeEffect"), 11.0f, Weight::SemiBold);
         label->Colour(mTheme.Accent());
         auto title = std::make_shared<Text>(mTheme, displayName, 12.0f, Weight::SemiBold);
         title->Colour(mTheme.Text());
@@ -716,7 +717,8 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
 
     // ── Lines: as many segments as fit the width, never fewer than one; one line, scrolling
     // sideways, with the wrap switched off ──
-    const float viewWidth = StageWidth();
+    const float zoom = dropStrip ? 1.0f : StageZoom();
+    const float viewWidth = StageWidth() / zoom;
     // Touch sizes (when the + is not in the scene row): keep the last node clear of the 40 px +
     // floated at the bottom right (touch.css).
     const float touchRightPad = (!dropStrip && metrics::Touch() && !AddInSceneRow()) ? 48.0f : 0.0f;
@@ -857,7 +859,7 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
     // A touch screen's round + floats over the bottom right of the chain (.signal-path-add-menu)
     // without taking a vertical row of its own; the compact split puts it in the scene row instead.
     // With a mouse the + on every connector and the one after the scenes do both of its things.
-    const auto withFloatingAdd = [this, &compositeBanner](Ptr content) -> Ptr {
+    const auto withFloatingAdd = [this, &compositeBanner, zoom](Ptr content) -> Ptr {
         Ptr wrapped = content;
 
         if (metrics::Touch() && !AddInSceneRow())
@@ -872,10 +874,10 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
 
         if (compositeBanner)
         {
-            return Col({compositeBanner, Stretch(std::move(wrapped), 1.0)});
+            return Zoomed(Col({compositeBanner, Stretch(std::move(wrapped), 1.0)}), zoom);
         }
 
-        return wrapped;
+        return Zoomed(std::move(wrapped), zoom);
     };
 
     // The block sits under the scene chips with the add button floated at its bottom right; it
@@ -889,7 +891,8 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
         // Unless the bar under it was dragged (mChainAreaLimit), up to that share;
         // never less than a line, nor so much that the editor has no room.
         // As tiles it is as tall as its lines again: the drag that made them only chose them.
-        float limit = mChainAreaLimit;
+        float limit = mChainAreaLimit / zoom;
+        const float stage = StageHeight() / zoom;
 
         if (icons)
         {
@@ -899,8 +902,8 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
         const float floor = rowHeight + padY;
         // Dragged, it leaves the stage 146 px for the rest (the full layout's window less 360 px,
         // as it was, with the bars taken out, so it holds for the compact frame's too).
-        const float most = limit > 0.0f ? std::clamp(limit, floor, std::max(floor, StageHeight() - 146.0f))
-                                        : std::max(floor, mWide ? ViewSize().y * 0.5f : StageHeight() * 0.45f);
+        const float most = limit > 0.0f ? std::clamp(limit, floor, std::max(floor, stage - 146.0f / zoom))
+                                        : std::max(floor, mWide ? ViewSize().y * 0.5f / zoom : stage * 0.45f);
 
         // The compact split makes room rather than falling back to Chain and Effect taking turns:
         // cards that need more lines than their share, or a short stage, give way to tiles. Not
@@ -915,7 +918,8 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
 
         // Dragged, the chain gets that room whatever it holds (centred in it, or scrolling).
         const float area = limit > 0.0f ? most : std::min(wanted, most);
-        mChainAreaHeight = area + SceneRowHeight() + (compositeBanner ? 32.0f : 0.0f); // the scene chips (and rig tabs)
+        mChainAreaHeight =
+            (area + (compositeBanner ? 32.0f : 0.0f)) * zoom + SceneRowHeight(); // the scenes (and rig tabs)
         const auto centred = [area](Ptr block, float height) -> Ptr {
             if (height >= area)
             {
@@ -943,7 +947,7 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
     }
 
     // Staged: the stage less the scene chips (and rig tabs); the add button floats over it.
-    const float stageHeight = StageHeight() - SceneRowHeight();
+    const float stageHeight = (StageHeight() - SceneRowHeight()) / zoom;
 
     if (!mWrapChain)
     {

@@ -25,18 +25,18 @@ namespace
 namespace artist = cycfi::artist;
 
 constexpr float kRadius = 6.0f; // --radius-md
-constexpr float kLabelSize = 7.0f;
-constexpr float kValueSize = 10.0f;
+constexpr float kLabelSize = 10.0f;
+constexpr float kValueSize = 11.0f;
 constexpr float kLineHeight = 1.21f; // the face's normal line height, as CSS sets a line
-constexpr float kPadLeft = 7.0f, kPadTop = 5.0f, kPadRight = 15.0f, kPadBottom = 5.0f;
+constexpr float kPadLeft = 7.0f, kPadTop = 3.0f, kPadRight = 15.0f, kPadBottom = 3.0f;
 constexpr float kPadRightTouch = 20.0f; // room for the larger x a finger gets
-constexpr float kLabelGap = 2.0f;
+constexpr float kLabelGap = 1.0f;
 constexpr float kTileHeight =
     1.0f + kPadTop + kLabelSize * kLineHeight + kLabelGap + kValueSize * kLineHeight + kPadBottom + 1.0f;
 constexpr float kTileGap = 4.0f;
 constexpr float kAddWidth = 24.0f;
 
-/// A tile's name: 7 px bold capitals, 0.1em apart, in rgba(198, 206, 225, 0.68).
+/// A tile's name: 10 px bold capitals, 0.1em apart, in rgba(198, 206, 225, 0.68).
 ControlText LabelSkin(const Theme& theme)
 {
     return {0xADC6CEE1u, kLabelSize, 700, 0.1f, true, theme.Controls().body.family};
@@ -219,7 +219,7 @@ class DspTile final : public Pressable
 
         const bool fire = mDown && onRemove;
         mDown = false;
-        mBounds = ctx.bounds;
+        mBounds = ToView(ctx, ctx.bounds);
 
         if (fire)
         {

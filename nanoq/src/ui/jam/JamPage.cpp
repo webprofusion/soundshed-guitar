@@ -209,7 +209,7 @@ class VideoCard final : public el::element, public Focusable, public TapTarget
             y += 15.0f;
         }
 
-        const auto chipFont = Font(Weight::Medium).size(9.5f);
+        const auto chipFont = Font(Weight::Medium).size(10.0f);
         const auto channel = Ellipsize(cnv, mVideo.channelTitle, chipFont, w - 12.0f);
         const float cw = el::measure_text(cnv, channel, chipFont).x + 12.0f;
         const el::rect chip{x, b.bottom - 24.0f, x + cw, b.bottom - 8.0f};
@@ -512,7 +512,7 @@ Ptr Shell::BuildJamPlayer(float width, float besideWidth)
     const auto& video = *mJamVideo;
     auto title = std::make_shared<Text>(mTheme, video.title, 12.0f, Weight::SemiBold);
     title->Colour(mTheme.Ink());
-    auto channel = std::make_shared<Text>(mTheme, video.channelTitle, 10.5f);
+    auto channel = std::make_shared<Text>(mTheme, video.channelTitle, 11.0f);
     channel->Colour(mTheme.TextSecondary());
     const bool favorite = jam::IsFavorite(jam::Favorites(mState.appSettings), video.videoId);
     auto star = std::make_shared<IconButton>(mTheme, mIcons, favorite ? "ui-heart-filled" : "ui-heart",
@@ -747,7 +747,7 @@ Ptr Shell::BuildBackingTracks(float width)
     auto go = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Accent);
     go->Size(80, 30).Label(mJamLoading ? Tr("common.searching2") : Tr("common.search"), 11.0f).Disabled(mJamLoading);
     go->onClick = [this] { RunJamSearch(); }; // the box keeps mJamQuery current
-    body.push_back(FixedHeight(30, Row({mJamSearchElement, HGap(8), go})));
+    body.push_back(FixedHeight(30, Row({FramedField(mTheme, mJamSearchElement), HGap(8), go})));
     body.push_back(VGap(10));
 
     const auto favorites = jam::Favorites(mState.appSettings);
@@ -913,7 +913,7 @@ Ptr Shell::BuildRiffSection()
     }
 
     std::vector<Ptr> toolbarItems{
-        Middle(FixedHeight(32, Rounded(mTheme.Tertiary(), 6.0f, mRiffSearchField))), HGap(8),
+        Middle(FixedHeight(32, FramedField(mTheme, mRiffSearchField))), HGap(8),
         Middle(ToolSelect(
             Tr("common.tags"), !mRiffTags.empty(), [this](el::rect anchor) { OpenRiffTagsPanel(anchor); },
             static_cast<int>(mRiffTags.size()))),

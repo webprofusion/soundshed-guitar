@@ -480,9 +480,9 @@ Ptr Shell::BuildPlayStage()
         }
 
         const float wanted = mChainDragStart + dy;
-        const bool icons = mChainDragIcons
-                               ? dy < kModeGesture
-                               : wanted < kCardHeight + kChainFullPadTop + kChainFullPadBottom - kModeGesture;
+        const bool icons = mChainDragIcons ? dy < kModeGesture
+                                           : wanted / StageZoom() <
+                                                 kCardHeight + kChainFullPadTop + kChainFullPadBottom - kModeGesture;
         mChainIcons = icons ? 1 : 0;
 
         if (!icons)

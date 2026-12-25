@@ -845,7 +845,7 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
         auto readout = std::make_shared<Text>(theme, FormatSnippetReadout(src.startSec, src.endSec), 11.5f,
                                               validSpan ? Weight::Regular : Weight::SemiBold);
         readout->Colour(validSpan ? theme.Text() : theme.Error()).Fixed(true);
-        auto privacy = std::make_shared<Text>(theme, Tr("tone3000.dragHandles260S"), 10.5f);
+        auto privacy = std::make_shared<Text>(theme, Tr("tone3000.dragHandles260S"), 11.0f);
         privacy->Colour(theme.TextMuted());
         rows.push_back(FixedHeight(18, Row({Middle(readout), HGap(12), Middle(privacy)})));
     }
@@ -858,7 +858,7 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
         hint->Colour(theme.TextMuted());
         rows.push_back(FixedHeight(32, Row({Middle(browseBtn), HGap(10), Middle(hint)})));
         rows.push_back(VGap(4));
-        auto note = std::make_shared<Text>(theme, Tr("tone3000.tone3000StoresUploadedSnippetsTo"), 10.5f);
+        auto note = std::make_shared<Text>(theme, Tr("tone3000.tone3000StoresUploadedSnippetsTo"), 11.0f);
         note->Colour(theme.TextMuted());
         rows.push_back(FixedHeight(16, note));
     }

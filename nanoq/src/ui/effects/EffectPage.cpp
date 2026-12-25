@@ -13,6 +13,7 @@
 
 #include "dsp/EffectGuids.h"
 #include "ui/UiText.h"
+#include "ui/widgets/Scaled.h"
 #include "uiclient/BlendMix.h"
 #include "uiclient/EffectLayouts.h"
 #include "uiclient/ExposedResources.h"
@@ -572,7 +573,7 @@ std::string Shell::EffectPageSignature() const
     std::string s = node->id + "|" + node->type + "|" + NodeDisplayName(mState, *node) + "|" +
                     (node->enabled ? "1" : "0") + "|" + (mShowAdvanced ? "adv" : "main") + "|" +
                     std::to_string(static_cast<int>(width / 24.0f)) + "x" +
-                    std::to_string(static_cast<int>(StageHeight() / 24.0f)) + "|" +
+                    std::to_string(static_cast<int>(StageHeight() / 24.0f)) + "z" + std::to_string(StageZoom()) + "|" +
                     NodeArchitectureBadge(mState, *node) + "|cm" + node->channelMode +
                     (mState.appSettings.value(guitarfx::settings::kAudioSignalPathChannelModeControl,
                                               guitarfx::settings::kAudioSignalPathChannelModeControlDefault)
@@ -722,6 +723,24 @@ std::string Shell::EffectPageSignature() const
 
 Ptr Shell::BuildEffectPage()
 {
+    const float room = PlayStageShown() ? StageHeight() - mChainAreaHeight - 10.0f : StageHeight();
+    float zoom = StageZoom();
+    float height = 0.0f;
+    auto page = BuildEffectPage(zoom, height);
+
+    // A tall panel keeps all its controls in view before it gets larger ones.
+    while (zoom > 1.0f && height > room)
+    {
+        zoom = FittedStageZoom(zoom, height, room);
+        page = BuildEffectPage(zoom, height);
+    }
+
+    return page;
+}
+
+Ptr Shell::BuildEffectPage(float zoom, float& height)
+{
+    height = 0.0f;
     mEffectPlot.reset();
     mMultibandPlot.reset();
     mEffectDspStatus.reset();
@@ -732,7 +751,7 @@ Ptr Shell::BuildEffectPage()
     {
         auto hint = std::make_shared<Text>(mTheme, Tr("effects.chooseAnEffectInThe"), 13.0f);
         hint->Colour(mTheme.TextMuted()).Alignment(Text::Align::Centre);
-        return Over(PadXY(24, 48, Col({FixedHeight(24, hint), std::make_shared<el::element>()})),
+        return Over(Zoomed(PadXY(24, 48, Col({FixedHeight(24, hint), std::make_shared<el::element>()})), zoom),
                     std::make_shared<EffectBackdrop>(mTheme, mState.appSettings, 0.0f));
     }
 
@@ -779,8 +798,8 @@ Ptr Shell::BuildEffectPage()
     // what the chain and the bar under it leave: as wide as its controls, as the web UI's panel,
     // never under half the stage nor past it.
     const bool split = PlayStageShown();
-    const float stageWidth = StageWidth();
-    const float stageHeight = split ? StageHeight() - mChainAreaHeight - 10.0f : StageHeight();
+    const float stageWidth = StageWidth() / zoom;
+    const float stageHeight = (split ? StageHeight() - mChainAreaHeight - 10.0f : StageHeight()) / zoom;
 
     // The IR Cabinet's IR A and IR B side by side, each with its own controls, the blend between.
     const bool irAb = hasSlots && !layoutPlacesSlots && node->type == guitarfx::EffectGuids::kCabIr && !customControls;
@@ -2080,9 +2099,9 @@ Ptr Shell::BuildEffectPage()
         if (guitarfx::uiclient::NodeNamFullyCalibrated(mState, *node))
         {
             const std::string text = TrUpper("effects.calibrated");
-            rightSide.push_back(std::make_shared<ArchBadge>(text, 9.0f, 22.0f));
+            rightSide.push_back(std::make_shared<ArchBadge>(text, 10.0f, 22.0f));
             rightSide.push_back(HGap(8));
-            channelsWidth += MeasureTextWidth(text, Font(Weight::SemiBold).size(9.0f)) + 21.0f + 8.0f;
+            channelsWidth += MeasureTextWidth(text, Font(Weight::SemiBold).size(10.0f)) + 21.0f + 8.0f;
         }
 
         if (channelsControl)
@@ -2154,7 +2173,7 @@ Ptr Shell::BuildEffectPage()
     auto led = std::make_shared<HeaderLed>(node->enabled, false);
     auto title = std::make_shared<Text>(mTheme, titleText, kTitleSize, Weight::Title);
     title->Colour(mTheme.EffectTitleInk());
-    auto subtitle = std::make_shared<Text>(mTheme, subtitleText, metrics::Readable(8.0f, 10.0f), Weight::SemiBold);
+    auto subtitle = std::make_shared<Text>(mTheme, subtitleText, 10.0f, Weight::SemiBold);
     subtitle->Colour(mTheme.TextMuted()).Fixed(true).Tracking(0.12f);
 
     // The titles (.default-effect-shell-titles): the name, and under it the kind and the badge.
@@ -2203,7 +2222,7 @@ Ptr Shell::BuildEffectPage()
     // shows or hides the DSP status. Narrower, the header keeps its two sides only.
     if (!boundary && split && stageWidth >= 860.0f)
     {
-        const auto subtitleFont = Font(Weight::SemiBold).size(metrics::Readable(8.0f, 10.0f));
+        const auto subtitleFont = Font(Weight::SemiBold).size(10.0f);
         std::size_t glyphs = 0;
 
         for (const unsigned char ch : subtitleText)
@@ -2216,7 +2235,7 @@ Ptr Shell::BuildEffectPage()
 
         if (!badgeText.empty())
         {
-            subtitleWidth += 6.0f + MeasureTextWidth(badgeText, Font(Weight::SemiBold).size(8.0f)) + 12.0f;
+            subtitleWidth += 6.0f + MeasureTextWidth(badgeText, Font(Weight::SemiBold).size(10.0f)) + 12.0f;
         }
 
         const float titlesWidth =
@@ -2551,7 +2570,7 @@ Ptr Shell::BuildEffectPage()
                 NoteChainEdit();
                 Mark(kValues);
             };
-            auto state = std::make_shared<Text>(mTheme, "", 9.0f);
+            auto state = std::make_shared<Text>(mTheme, "", 10.0f);
             state->Colour(mTheme.TextMuted()).Fixed(true);
             mLive.Bind(
                 state, [muted] { return std::string(muted() ? Tr("common.muted") : Tr("common.active")); }, &Text::Set);
@@ -2803,7 +2822,7 @@ Ptr Shell::BuildEffectPage()
 
         float layoutHeight = 0.0f;
         auto drawn = BuildEffectLayout(*node, *layout, sectionInner, roomBelow, standard, standardSize, layoutHeight,
-                                       controlsFit);
+                                       zoom, controlsFit);
         addToSection(drawn, layoutHeight);
     }
     else
@@ -2886,7 +2905,9 @@ Ptr Shell::BuildEffectPage()
         stage = Col({placed, std::make_shared<el::element>()});
     }
 
-    return Over(stage, std::make_shared<EffectBackdrop>(mTheme, mState.appSettings, panelHeight + 120.0f));
+    height = panelHeight * zoom;
+    return Over(Zoomed(stage, zoom),
+                std::make_shared<EffectBackdrop>(mTheme, mState.appSettings, (panelHeight + 120.0f) * zoom));
 }
 
 void Shell::SyncEffectValues()

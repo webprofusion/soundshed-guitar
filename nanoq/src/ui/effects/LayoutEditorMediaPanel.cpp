@@ -77,7 +77,7 @@ struct MediaForm
 
     void Heading(const std::string& title, float top = 12.0f)
     {
-        auto t = std::make_shared<Text>(theme, Upper(title), 9.5f, Weight::SemiBold);
+        auto t = std::make_shared<Text>(theme, Upper(title), 10.0f, Weight::SemiBold);
         t->Colour(theme.ModalTextSecondary()).Tracking(0.1f).AccessHeading(3);
         rows.push_back(VGap(top));
         rows.push_back(FixedHeight(16, Middle(t)));

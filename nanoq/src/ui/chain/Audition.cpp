@@ -412,7 +412,7 @@ void Shell::ShowAuditionBar()
     const auto index = placed ? static_cast<std::size_t>(at - keys.begin()) : 0;
 
     const std::string labelText = Tr("effects.auditioningOn", {{"nodeLabel", UpperAscii(session.nodeLabel)}});
-    auto label = std::make_shared<Text>(mTheme, labelText, 9.5f, Weight::SemiBold);
+    auto label = std::make_shared<Text>(mTheme, labelText, 10.0f, Weight::SemiBold);
     label->Colour(mTheme.Accent()).Tracking(0.06f);
     auto name = std::make_shared<Text>(mTheme, current.name, 13.0f, Weight::SemiBold);
     name->Colour(mTheme.Text());
@@ -464,7 +464,7 @@ void Shell::ShowAuditionBar()
     // cut short first.
     const float room = std::min(760.0f, ViewSize().x - 32.0f);
     const float fixed = 14.0f + 8.0f + 10.0f + tailWidth + 10.0f;
-    const float labelWidth = MeasureTextWidth(labelText, Font(Weight::SemiBold).size(9.5f)) * 1.1f + 4.0f;
+    const float labelWidth = MeasureTextWidth(labelText, Font(Weight::SemiBold).size(10.0f)) * 1.1f + 4.0f;
     const float nameWidth = MeasureTextWidth(current.name, Font(Weight::SemiBold).size(13.0f)) + 4.0f;
     const float textWidth = std::clamp(std::max(labelWidth, nameWidth), 60.0f, std::max(60.0f, room - fixed));
 

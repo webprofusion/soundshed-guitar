@@ -302,7 +302,7 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
 
             if (!action.label.empty())
             {
-                const auto font = Font(Weight::Medium).size(10.5f);
+                const auto font = Font(Weight::Medium).size(11.0f);
                 const float w = MeasureTextWidth(action.label, font) + 18.0f;
                 const el::rect r{right - w, cy - 13.0f, right, cy + 13.0f};
                 mActionRects[i] = r;
@@ -336,7 +336,7 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
 
         right -= 8.0f;
         const auto titleFont = Font(Weight::SemiBold).size(12.5f);
-        const auto detailFont = Font(Weight::Regular).size(10.5f);
+        const auto detailFont = Font(Weight::Regular).size(11.0f);
         const auto ink = dimmed ? mTheme.TextMuted() : mTheme.Ink();
         const el::rect titleLine{x, face.top + 5.0f, right, face.top + 22.0f};
         const el::rect metaLine{x, face.top + 23.0f, right, face.bottom - 4.0f};
@@ -344,7 +344,7 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
         // The badges at the title line's right end; the title takes what is left.
         float badgeLeft = right;
         mBadgeRects.assign(badges.size(), el::rect{});
-        const auto badgeFont = Font(Weight::SemiBold).size(9.5f);
+        const auto badgeFont = Font(Weight::SemiBold).size(10.0f);
 
         for (std::size_t i = badges.size(); i-- > 0;)
         {
@@ -403,7 +403,7 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
         }
 
         mTagRects.assign(tags.size(), el::rect{});
-        const auto pillFont = Font(Weight::Medium).size(9.5f);
+        const auto pillFont = Font(Weight::Medium).size(10.0f);
         mx += tags.empty() ? 0.0f : 8.0f;
 
         for (std::size_t i = 0; i < tags.size(); ++i)
@@ -670,7 +670,7 @@ class DropButton final : public Pressable
             const el::rect badge{right - 18.0f, cy - 8.0f, right, cy + 8.0f};
             cnv.fill_style(mTheme.Accent());
             cnv.fill_round_rect(badge, 8.0f);
-            FillText(cnv, std::to_string(count), Font(Weight::SemiBold).size(9.5f), mTheme.OnAccent(), badge,
+            FillText(cnv, std::to_string(count), Font(Weight::SemiBold).size(10.0f), mTheme.OnAccent(), badge,
                      HAlign::Centre);
             right = badge.left - 2.0f;
         }

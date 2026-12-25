@@ -775,7 +775,7 @@ Ptr Shell::BuildLooperLayers()
 
                 if (layer.recording)
                 {
-                    auto tag = std::make_shared<Text>(mTheme, Tr("looper.recording"), 10.5f, Weight::SemiBold);
+                    auto tag = std::make_shared<Text>(mTheme, Tr("looper.recording"), 11.0f, Weight::SemiBold);
                     tag->Colour(mTheme.Error());
                     first.insert(first.end(), {HGap(8), FixedWidth(70, tag)});
                 }
@@ -1108,7 +1108,7 @@ void Shell::OpenLooperLoops()
                 detail += Tr("looper.bars3", {{"bars", p.bars}});
             }
 
-            auto meta = std::make_shared<Text>(mTheme, detail, 10.5f);
+            auto meta = std::make_shared<Text>(mTheme, detail, 11.0f);
             meta->Colour(mTheme.TextSecondary());
             auto remove = std::make_shared<Button>(
                 mTheme, "\xC3\x97",

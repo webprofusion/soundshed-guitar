@@ -270,8 +270,8 @@ Ptr Shell::BuildGateLearn(GateLearnTarget target)
 {
     const bool multiband = !target.bandLabels.empty();
     auto meter = std::make_shared<GateLearnMeter>(mTheme, multiband ? kBandMeterHeight : kMeterHeight);
-    auto low = std::make_shared<Text>(mTheme, WholeDb(target.minDb), 9.0f);
-    auto high = std::make_shared<Text>(mTheme, WholeDb(target.maxDb), 9.0f);
+    auto low = std::make_shared<Text>(mTheme, WholeDb(target.minDb), 10.0f);
+    auto high = std::make_shared<Text>(mTheme, WholeDb(target.maxDb), 10.0f);
     low->Colour(mTheme.TextSecondary());
     high->Colour(mTheme.TextSecondary()).Alignment(Text::Align::Right);
     auto status = std::make_shared<Text>(mTheme, "", 11.0f);
@@ -374,7 +374,7 @@ Ptr Shell::BuildGateLearn(GateLearnTarget target)
 
     for (size_t band = 0; band < target.bandLabels.size(); ++band)
     {
-        auto label = std::make_shared<Text>(mTheme, target.bandLabels[band], 9.0f);
+        auto label = std::make_shared<Text>(mTheme, target.bandLabels[band], 10.0f);
         label->Colour(mTheme.TextSecondary()).Alignment(Text::Align::Right);
         auto bandMeter = band == 0 ? meter : std::make_shared<GateLearnMeter>(mTheme, kBandMeterHeight);
 

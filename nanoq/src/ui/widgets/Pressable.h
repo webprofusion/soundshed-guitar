@@ -71,14 +71,14 @@ class Pressable : public el::element, public Drawn, public Focusable, public Tap
     {
         if (mEnabled && IsMenuKey(k) && onMenu)
         {
-            mBounds = ctx.bounds;
-            onMenu(cycfi::artist::center_point(ctx.bounds));
+            mBounds = ToView(ctx, ctx.bounds);
+            onMenu(cycfi::artist::center_point(mBounds));
             return true;
         }
 
         if (IsPressKey(k))
         {
-            return Activate(ctx.bounds);
+            return Activate(ToView(ctx, ctx.bounds));
         }
 
         return false;
@@ -90,7 +90,7 @@ class Pressable : public el::element, public Drawn, public Focusable, public Tap
         {
             if (btn.down)
             {
-                onMenu(btn.pos);
+                onMenu(ToView(ctx, btn.pos));
             }
 
             return true;
@@ -106,7 +106,7 @@ class Pressable : public el::element, public Drawn, public Focusable, public Tap
             if (btn.num_clicks >= 2 && onDoubleClick)
             {
                 mDown = false;
-                mBounds = ctx.bounds;
+                mBounds = ToView(ctx, ctx.bounds);
                 Tooltips::Press();
                 ctx.view.refresh(ctx);
                 Pressed();
@@ -121,8 +121,9 @@ class Pressable : public el::element, public Drawn, public Focusable, public Tap
             // Held, a finger's press is the right click (LongPress.h).
             if (onMenu)
             {
-                mBounds = ctx.bounds;
-                LongPress::Press(btn.pos, [menu = onMenu, at = btn.pos] { menu(at); });
+                mBounds = ToView(ctx, ctx.bounds);
+                const auto at = ToView(ctx, btn.pos);
+                LongPress::Press(at, [menu = onMenu, at] { menu(at); });
             }
 
             return true;
@@ -130,7 +131,7 @@ class Pressable : public el::element, public Drawn, public Focusable, public Tap
 
         const bool fire = mDown && ctx.bounds.includes(btn.pos) && !LongPress::Fired();
         mDown = false;
-        mBounds = ctx.bounds;
+        mBounds = ToView(ctx, ctx.bounds);
         ctx.view.refresh(ctx);
 
         if (fire && onClick)
@@ -154,7 +155,7 @@ class Pressable : public el::element, public Drawn, public Focusable, public Tap
 
         if (hover)
         {
-            Tooltips::Hover(this, ctx.bounds, TooltipText());
+            Tooltips::Hover(this, ToView(ctx, ctx.bounds), TooltipText());
         }
         else
         {

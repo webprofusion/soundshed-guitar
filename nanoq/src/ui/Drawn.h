@@ -16,6 +16,22 @@ namespace nanoq::ui
 {
 namespace el = cycfi::elements;
 
+/// A point in the view's coordinates, where menus, tooltips and drags are placed, from one in a
+/// control's own: they differ inside something drawn at a scale (widgets/Scaled.h).
+inline el::point ToView(const el::context& ctx, el::point p)
+{
+    const auto device = ctx.canvas.user_to_device(p);
+    const float scale = ctx.view.scale() > 0.0f ? ctx.view.scale() : 1.0f;
+    return {device.x / scale, device.y / scale};
+}
+
+inline el::rect ToView(const el::context& ctx, const el::rect& r)
+{
+    const auto tl = ToView(ctx, r.top_left());
+    const auto br = ToView(ctx, r.bottom_right());
+    return {tl.x, tl.y, br.x, br.y};
+}
+
 class Drawn
 {
   public:

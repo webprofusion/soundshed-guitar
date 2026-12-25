@@ -1001,7 +1001,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             {
                 // renderToneDetails: badges, the description, the tags.
                 const auto badge = [this](const std::string& label, const std::string& value) -> Ptr {
-                    auto name = std::make_shared<Text>(mTheme, label, 10.5f);
+                    auto name = std::make_shared<Text>(mTheme, label, 11.0f);
                     name->Colour(mTheme.TextMuted()).Fixed(true);
                     auto text = std::make_shared<Text>(mTheme, value, 11.0f, Weight::SemiBold);
                     text->Colour(mTheme.Ink()).Fixed(true);

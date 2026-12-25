@@ -168,7 +168,7 @@ Ptr Shell::BuildDspFigures()
     SyncDspDiagnostics(true);
 
     const auto tile = [this](const char* label, std::string DspSnapshot::* field, float width) {
-        auto l = std::make_shared<Text>(mTheme, label, 9.0f, Weight::SemiBold);
+        auto l = std::make_shared<Text>(mTheme, label, 10.0f, Weight::SemiBold);
         l->Colour(mTheme.TextMuted());
         auto v = std::make_shared<Text>(mTheme, mDspSnapshot.*field, 16.0f, Weight::SemiBold);
         v->Colour(mTheme.Ink());
@@ -197,7 +197,7 @@ Ptr Shell::BuildDspDiagnostics(float width)
         return t;
     };
     const auto heading = [this](const std::string& text, bool right) {
-        auto t = std::make_shared<Text>(mTheme, Upper(text), 9.5f, Weight::SemiBold);
+        auto t = std::make_shared<Text>(mTheme, Upper(text), 10.0f, Weight::SemiBold);
         t->AccessHeading(3); // a section title, to a screen reader
         t->Colour(mTheme.TextSecondary()).Alignment(right ? HAlign::Right : HAlign::Left);
         return t;

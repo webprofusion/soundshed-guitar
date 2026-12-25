@@ -1034,7 +1034,7 @@ std::string DetectActiveStemPreset(const std::vector<guitarfx::uiclient::Practic
 
 Ptr Heading(const Theme& theme, const std::string& text)
 {
-    auto t = std::make_shared<Text>(theme, Upper(text), 9.5f, Weight::SemiBold);
+    auto t = std::make_shared<Text>(theme, Upper(text), 10.0f, Weight::SemiBold);
     t->AccessHeading(2); // a section title, to a screen reader
     t->Colour(theme.TextSecondary());
     return t;
@@ -1146,7 +1146,7 @@ Ptr Shell::BuildPracticeTool(float width)
             element = el::share(std::move(e));
         }
 
-        return Rounded(mTheme.Tertiary(), 6.0f, Pad(8, 0, 8, 0, element));
+        return FramedField(mTheme, element);
     };
     const auto hintText = [this](const std::string& text, float size = 11.0f) {
         auto t = std::make_shared<Text>(mTheme, text, size);
@@ -1220,7 +1220,7 @@ Ptr Shell::BuildPracticeTool(float width)
 
     if (width >= 820.0f)
     {
-        body.push_back(FixedHeight(30, Row({Middle(title), Stretch(), Row(bar)})));
+        body.push_back(FixedHeight(30, Row({Middle(title), Stretch(), Tight(bar)})));
     }
     else
     {
@@ -1673,7 +1673,7 @@ Ptr Shell::BuildPracticeTool(float width)
                 auto name =
                     std::make_shared<Text>(mTheme, loop.name, 11.5f, active ? Weight::SemiBold : Weight::Regular);
                 name->Colour(mTheme.Text()).Fixed(true);
-                auto range = std::make_shared<Text>(mTheme, LoopRange(loop), 10.5f);
+                auto range = std::make_shared<Text>(mTheme, LoopRange(loop), 11.0f);
                 range->Colour(mTheme.TextSecondary()).Fixed(true);
 
                 std::vector<Ptr> topInfo{Middle(name), HGap(8), Middle(range)};
@@ -1695,7 +1695,7 @@ Ptr Shell::BuildPracticeTool(float width)
                     {
                         char pBuf[24];
                         std::snprintf(pBuf, sizeof(pBuf), "%+.1f st", loop.settings->pitchSemitones);
-                        auto ptTxt = std::make_shared<Text>(mTheme, pBuf, 9.5f, Weight::SemiBold);
+                        auto ptTxt = std::make_shared<Text>(mTheme, pBuf, 10.0f, Weight::SemiBold);
                         ptTxt->Colour(mTheme.Text()).Fixed(true);
                         topInfo.push_back(HGap(6));
                         topInfo.push_back(
@@ -2159,7 +2159,7 @@ Ptr Shell::BuildPracticeTool(float width)
                 open->Label(described, 11.5f).Ink(mTheme.Accent());
                 open->Tooltip(url);
                 open->onClick = [this, url] { mSession.Commands().OpenUrl(url); };
-                auto address = std::make_shared<Text>(mTheme, url, 10.5f);
+                auto address = std::make_shared<Text>(mTheme, url, 11.0f);
                 address->Colour(mTheme.TextMuted());
                 auto erase = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
                 erase->Size(26, 26).Label("\xE2\x9C\x95", 11.0f);
@@ -2253,7 +2253,7 @@ void Shell::OpenPracticeMix()
     rows.push_back(VGap(4));
     rows.push_back(FixedHeight(30, Row({eqBtn, Stretch()})));
     rows.push_back(VGap(8));
-    auto hint = std::make_shared<Text>(mTheme, Tr("jam.doubleClickAnySliderTo"), 10.5f);
+    auto hint = std::make_shared<Text>(mTheme, Tr("jam.doubleClickAnySliderTo"), 11.0f);
     hint->Colour(mTheme.TextMuted());
     rows.push_back(FixedHeight(18, hint));
 

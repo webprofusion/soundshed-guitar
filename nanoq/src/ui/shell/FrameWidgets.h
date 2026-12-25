@@ -184,7 +184,7 @@ class PresetPill final : public Pressable
         }
         else if (!badge.empty())
         {
-            const auto badgeFont = Font(Weight::SemiBold).size(9.0f);
+            const auto badgeFont = Font(Weight::SemiBold).size(10.0f);
             constexpr float kTracking = 0.06f;
             const float w = TrackedWidth(cnv, badge, badgeFont, kTracking) + 14.0f;
             const float cy = b.top + b.height() * 0.5f;
@@ -576,7 +576,7 @@ class SceneChip final : public Pressable
         // Held, a finger's press renames it, as a right click does (LongPress.h).
         if (btn.state == el::mouse_button::left && btn.down && onMenu)
         {
-            LongPress::Press(btn.pos, onMenu);
+            LongPress::Press(ToView(ctx, btn.pos), onMenu);
         }
 
         const float removeZone = metrics::Touch() ? kRemoveZone : 18.0f;

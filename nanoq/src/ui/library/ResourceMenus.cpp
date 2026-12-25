@@ -314,7 +314,7 @@ Ptr Shell::LibraryPackDetailsPanel(const std::vector<std::pair<std::string, std:
     }
 
     const auto badge = [this](const std::string& label, const std::string& value) -> Ptr {
-        auto name = std::make_shared<Text>(mTheme, label, 10.5f);
+        auto name = std::make_shared<Text>(mTheme, label, 11.0f);
         name->Colour(mTheme.TextMuted()).Fixed(true);
         auto text = std::make_shared<Text>(mTheme, value, 11.0f, Weight::SemiBold);
         text->Colour(mTheme.Ink()).Fixed(true);
@@ -1311,7 +1311,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
                 }
 
                 ++shownGroups;
-                auto lbl = std::make_shared<Text>(mTheme, Tr("library.similar", {{"summary", summary}}), 10.5f);
+                auto lbl = std::make_shared<Text>(mTheme, Tr("library.similar", {{"summary", summary}}), 11.0f);
                 lbl->Colour(mTheme.TextSecondary());
                 auto mergeBtn = std::make_shared<Button>(
                     mTheme, Tr("library.mergeInto2", {{"tag", canonical.first}}),
@@ -1365,7 +1365,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
 
             auto nameLbl = std::make_shared<Text>(mTheme, tag, 12.0f, Weight::Medium);
             nameLbl->Colour(active ? mTheme.Accent() : mTheme.Text());
-            auto countLbl = std::make_shared<Text>(mTheme, Tr("library.itemCount", {{"count", count}}), 10.5f);
+            auto countLbl = std::make_shared<Text>(mTheme, Tr("library.itemCount", {{"count", count}}), 11.0f);
             countLbl->Colour(mTheme.TextMuted());
 
             auto filterBtn = std::make_shared<Button>(
@@ -1388,7 +1388,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
 
             if (builtIn)
             {
-                auto lockLbl = std::make_shared<Text>(mTheme, Tr("library.builtIn"), 10.5f);
+                auto lockLbl = std::make_shared<Text>(mTheme, Tr("library.builtIn"), 11.0f);
                 lockLbl->Colour(mTheme.TextMuted());
                 actions.push_back(HGap(8));
                 actions.push_back(Middle(lockLbl));

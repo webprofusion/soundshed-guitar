@@ -307,7 +307,7 @@ void LayoutEditorCanvas::draw(const el::context& ctx)
                                 std::min(box.bottom - 3.0f, box.top + 17.0f)};
             cnv.fill_style(el::rgba(20, 20, 24, 195));
             cnv.fill_round_rect(pill, 3.0f);
-            FillText(cnv, Tr("layouts.pwr"), Font(Weight::SemiBold).size(9.0f), accent, pill, HAlign::Centre);
+            FillText(cnv, Tr("layouts.pwr"), Font(Weight::SemiBold).size(10.0f), accent, pill, HAlign::Centre);
         }
 
         if (&item == hovered && !(item.ref == st->selected))

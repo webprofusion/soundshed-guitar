@@ -129,12 +129,12 @@ class MenuRow final : public Pressable
                 return;
             }
 
-            FillText(cnv, Upper(mLabel), Font(Weight::SemiBold).size(9.0f), mTheme.TextMuted(),
+            FillText(cnv, Upper(mLabel), Font(Weight::SemiBold).size(10.0f), mTheme.TextMuted(),
                      el::rect{b.left + 12.0f, b.top + 6.0f, b.right - 8.0f, b.bottom}, HAlign::Left);
 
             if (!mBadge.empty())
             {
-                const auto font = Font(Weight::SemiBold).size(9.0f);
+                const auto font = Font(Weight::SemiBold).size(10.0f);
                 const auto text = Upper(mBadge);
                 const float w = TrackedWidth(cnv, text, font, 0.08f) + 14.0f;
                 const float cy = b.top + 6.0f + (b.bottom - b.top - 6.0f) * 0.5f;
@@ -181,7 +181,7 @@ class MenuRow final : public Pressable
         else
         {
             const float mid = b.top + b.height() * 0.5f;
-            const auto small = Font(Weight::Regular).size(10.5f);
+            const auto small = Font(Weight::Regular).size(11.0f);
             FillText(cnv, Ellipsize(cnv, mLabel, font, b.right - 22.0f - left), font, labelInk,
                      el::rect{left, mid - 16.0f, b.right - 22.0f, mid}, HAlign::Left);
             FillText(cnv, Ellipsize(cnv, mSubtitle, small, b.right - 22.0f - left), small,
@@ -217,7 +217,7 @@ class MenuNote final : public el::element
 {
   public:
     MenuNote(const Theme& theme, std::string text, float width)
-        : mTheme(theme), mText(std::make_shared<Paragraph>(theme, std::move(text), width - 8.0f, 10.5f))
+        : mTheme(theme), mText(std::make_shared<Paragraph>(theme, std::move(text), width - 8.0f, 11.0f))
     {
         mText->Colour(theme.TextMuted());
     }

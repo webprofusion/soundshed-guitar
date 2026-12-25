@@ -94,7 +94,7 @@ Ptr Shell::BuildPresetSearch(PresetBrowser& browser)
         browser.searchBox->set_text(mPresetSearch);
     }
 
-    return Over(PadXY(10, 0, Middle(browser.searchElement)), el::share(Surface(mTheme.Input(), mTheme.Border(), 6.0f)));
+    return FramedField(mTheme, browser.searchElement);
 }
 
 Ptr Shell::BuildPresetSources()

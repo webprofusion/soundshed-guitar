@@ -711,7 +711,7 @@ Ptr Shell::BuildRiffRows()
 
         if (!extraLine.empty())
         {
-            auto extra = std::make_shared<Text>(mTheme, extraLine, 10.5f);
+            auto extra = std::make_shared<Text>(mTheme, extraLine, 11.0f);
             extra->Colour(mTheme.TextMuted());
             infoLines.push_back(FixedHeight(15, extra));
         }

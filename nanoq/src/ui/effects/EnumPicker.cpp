@@ -166,7 +166,7 @@ class GroupTile final : public Pressable
         const auto nameFont = Font(Weight::SemiBold).size(10.0f);
         FillText(cnv, Ellipsize(cnv, mName, nameFont, b.width() - 6.0f), nameFont, mTheme.Ink(),
                  el::rect{b.left + 3.0f, b.top + 32.0f, b.right - 3.0f, b.top + 45.0f}, HAlign::Centre);
-        const auto countFont = Font(Weight::Regular).size(9.0f);
+        const auto countFont = Font(Weight::Regular).size(10.0f);
         FillText(cnv, std::to_string(mCount), countFont, mTheme.TextSecondary(),
                  el::rect{b.left, b.top + 45.0f, b.right, b.top + 56.0f}, HAlign::Centre);
     }

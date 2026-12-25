@@ -505,7 +505,7 @@ Ptr ModelsIrsPage::BuildRail()
 {
     std::vector<Ptr> column;
     const auto heading = [this](const char* text) {
-        auto title = std::make_shared<Text>(s.mTheme, text, 9.5f, Weight::SemiBold);
+        auto title = std::make_shared<Text>(s.mTheme, text, 10.0f, Weight::SemiBold);
         title->Colour(s.mTheme.TextMuted());
         title->AccessHeading(3);
         return Ptr(FixedHeight(26, Pad(10, 10, 0, 2, title)));

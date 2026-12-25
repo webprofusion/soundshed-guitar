@@ -109,7 +109,7 @@ class PublishTagChip final : public Pressable
   private:
     static el::font_descr ChipFont()
     {
-        return Font(Weight::Medium).size(10.5f);
+        return Font(Weight::Medium).size(11.0f);
     }
 
     const Theme& mTheme;
@@ -125,7 +125,7 @@ Ptr WrapTagChips(const std::vector<std::shared_ptr<PublishTagChip>>& chips, floa
     std::vector<Ptr> line;
     float x = 0.0f;
     constexpr float kGap = 6.0f;
-    const auto font = Font(Weight::Medium).size(10.5f);
+    const auto font = Font(Weight::Medium).size(11.0f);
 
     for (const auto& chip : chips)
     {
@@ -1157,7 +1157,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
 
                         mSession.View().refresh();
                     };
-                    auto hintEl = std::make_shared<Text>(mTheme, hint, 10.5f);
+                    auto hintEl = std::make_shared<Text>(mTheme, hint, 11.0f);
                     hintEl->Colour(mTheme.TextMuted());
                     rows.push_back(FixedHeight(26, Row({cb, Stretch(), Middle(hintEl)})));
                 }

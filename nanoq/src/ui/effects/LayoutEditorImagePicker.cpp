@@ -193,7 +193,7 @@ class ImagePickerItem final : public Pressable
             facts += Tr("common.factory3");
         }
 
-        FillText(cnv, facts, Font(Weight::Regular).size(10.5f), mTheme.TextMuted(),
+        FillText(cnv, facts, Font(Weight::Regular).size(11.0f), mTheme.TextMuted(),
                  el::rect{tx, b.top + 27.0f, tr, b.bottom - 6.0f}, HAlign::Left);
     }
 

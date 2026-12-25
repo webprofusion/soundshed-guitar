@@ -122,7 +122,7 @@ class MultiRigCard final : public Pressable
         // Its presets as chips, as many as fit on the line.
         if (!mSlots.empty())
         {
-            const auto chipFont = Font(Weight::Medium).size(10.5f);
+            const auto chipFont = Font(Weight::Medium).size(11.0f);
             float x = b.left + 12.0f;
 
             for (const auto& name : mSlots)
@@ -156,7 +156,7 @@ class MultiRigCard final : public Pressable
         // Its tags, as the preset cards' category badge.
         if (!mTags.empty())
         {
-            const auto tagFont = Font(Weight::SemiBold).size(9.5f);
+            const auto tagFont = Font(Weight::SemiBold).size(10.0f);
             float x = b.left + 12.0f;
 
             for (const auto& tag : mTags)

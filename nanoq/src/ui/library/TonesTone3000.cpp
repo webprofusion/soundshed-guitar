@@ -223,7 +223,7 @@ class Tone3000CardFace final : public el::element
 
         if (!pillText.empty())
         {
-            const auto font = Font(Weight::SemiBold).size(9.0f);
+            const auto font = Font(Weight::SemiBold).size(10.0f);
             const auto text = Upper(pillText);
             const float bw = MeasureTextWidth(text, font) + text.size() * 0.54f + 14.0f;
             const el::rect badge{x + w - bw, y + 1.0f, x + w, y + 16.0f};
@@ -958,7 +958,7 @@ Ptr Shell::BuildTonesTone3000()
         // The field keeps `typed` as it changes (on_text).
         search->onClick = searchFromField;
         controls.push_back(HGap(14));
-        controls.push_back(WidthRange(120.0f, el::full_extent, b.boxElement));
+        controls.push_back(WidthRange(120.0f, el::full_extent, FramedField(mTheme, b.boxElement)));
         controls.push_back(HGap(8));
         controls.push_back(sort);
         controls.push_back(HGap(8));

@@ -372,14 +372,14 @@ Ptr Shell::BuildLayoutEditorPanel()
 
     std::vector<Ptr> rows;
     const auto heading = [&](const std::string& text, float top = 12.0f) {
-        auto t = std::make_shared<Text>(mTheme, Upper(text), 9.5f, Weight::SemiBold);
+        auto t = std::make_shared<Text>(mTheme, Upper(text), 10.0f, Weight::SemiBold);
         t->Colour(mTheme.ModalTextSecondary()).Tracking(0.1f).AccessHeading(3);
         rows.push_back(VGap(top));
         rows.push_back(FixedHeight(16, Middle(t)));
         rows.push_back(VGap(4));
     };
     const auto note = [&](const std::string& text) {
-        auto p = std::make_shared<Paragraph>(mTheme, text, inner, 10.5f);
+        auto p = std::make_shared<Paragraph>(mTheme, text, inner, 11.0f);
         p->Colour(mTheme.ModalTextMuted());
         rows.push_back(FixedHeight(std::max(p->Height(), 16.0f), p));
     };

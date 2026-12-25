@@ -766,7 +766,7 @@ class PowerSwitch final : public Pressable
         cnv.fill();
 
         const bool lit = on >= 0.5f;
-        const auto font = Font(Weight::SemiBold).size(7.5f);
+        const auto font = Font(Weight::SemiBold).size(10.0f);
         const el::rect label = lit ? el::rect{b.left + 3.0f, b.top, thumb.x - thumbR, b.bottom}
                                    : el::rect{thumb.x + thumbR, b.top, b.right - 3.0f, b.bottom};
         FillText(cnv, lit ? Tr("common.on") : Tr("common.offCaps"), font, el::rgba(255, 255, 255, lit ? 240 : 170),

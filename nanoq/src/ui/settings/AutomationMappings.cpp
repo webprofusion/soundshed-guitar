@@ -76,7 +76,7 @@ Ptr Shell::BuildMappingRow(const AutomationSlotInfo& slot)
 
     if (!scope.empty())
     {
-        auto line = std::make_shared<Text>(mTheme, scope, 10.5f);
+        auto line = std::make_shared<Text>(mTheme, scope, 11.0f);
         line->Colour(mTheme.TextMuted());
         what.push_back(FixedHeight(14, line));
     }

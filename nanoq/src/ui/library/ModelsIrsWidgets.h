@@ -303,7 +303,7 @@ class PackHeader final : public Pressable
         right = chevron.left - 6.0f;
 
         const auto titleFont = Font(Weight::SemiBold).size(12.0f);
-        const auto metaFont = Font(Weight::Regular).size(10.5f);
+        const auto metaFont = Font(Weight::Regular).size(11.0f);
         FillText(cnv, Ellipsize(cnv, mTitle, titleFont, std::max(0.0f, right - x)), titleFont, mTheme.Ink(),
                  el::rect{x, face.top + 4.0f, right, face.top + 21.0f}, HAlign::Left);
         FillText(cnv, Ellipsize(cnv, mMeta, metaFont, std::max(0.0f, right - x)), metaFont, mTheme.TextMuted(),

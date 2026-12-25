@@ -211,6 +211,9 @@ struct LayoutViewInput
     const guitarfx::GraphNode* node = nullptr;
     const guitarfx::uiclient::EffectTypeInfo* type = nullptr;
     double scale = 1.0;
+    /// All it is drawn at, the play stage's zoom with it, to keep its text readable; 0 (the layout
+    /// editor and its pictures) shows the text at the size the layout gives.
+    double drawnScale = 0.0;
     /// A backdrop layout's standard controls, `defaultControlsSize` big at their own scale.
     Ptr defaultControls;
     el::extent defaultControlsSize{0.0f, 0.0f};

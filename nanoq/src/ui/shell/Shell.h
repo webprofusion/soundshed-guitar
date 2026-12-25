@@ -32,6 +32,7 @@
 #include "ui/effects/ResponsePlot.h"
 #include "ui/chain/EffectRows.h"
 #include "ui/presets/PresetDrag.h"
+#include "ui/shell/StageZoom.h"
 #include "ui/shell/FrameWidgets.h"
 #include "ui/widgets/Buttons.h"
 #include "ui/widgets/Panels.h"
@@ -326,7 +327,15 @@ class Shell
     /// or more (BuildScenes). Touch sizes give the chips a 40 px row.
     [[nodiscard]] float SceneRowHeight() const
     {
-        return (metrics::Touch() ? 40.0f : 24.0f) + (MultiRigShown() ? 26.0f : 0.0f);
+        return ((metrics::Touch() ? 40.0f : 24.0f) + (MultiRigShown() ? 26.0f : 0.0f)) * StageZoom();
+    }
+
+    /// The scale the scenes, the chain and the effect's panel are drawn at in the full layout. The
+    /// panel's may be less, to show all of it (BuildEffectPage). Heights kept between them, such as
+    /// mChainAreaHeight, are the view's.
+    [[nodiscard]] float StageZoom() const
+    {
+        return mWide ? StageZoomFor(ViewSize().x, ViewSize().y) : 1.0f;
     }
 
     /// What a page under its section chips (or beside its side list) shows of its body without
@@ -641,6 +650,8 @@ class Shell
     // EffectPage.cpp
     [[nodiscard]] std::string EffectPageSignature() const;
     Ptr BuildEffectPage();
+    /// The page at a scale, and how much of the stage's height it would take there.
+    Ptr BuildEffectPage(float zoom, float& height);
     void SyncEffectValues();
     void OpenEffectPresets();
     /// An enum's flyout (EnumPicker.cpp): search, its groups as tiles, its choices; hung from `anchor`.
@@ -669,7 +680,7 @@ class Shell
     /// drawn at the layout's scale times `controlsFit` (under 1 when they shrink into their area).
     [[nodiscard]] Ptr BuildEffectLayout(const guitarfx::GraphNode& node, const guitarfx::uiclient::EffectLayout& layout,
                                         float width, float availableHeight, Ptr defaultControls,
-                                        el::extent controlsSize, float& height, float controlsFit = 1.0f);
+                                        el::extent controlsSize, float& height, float zoom, float controlsFit = 1.0f);
     // LayoutPicker.cpp: choosing between the standard controls and the effect's layouts.
     /// The header's split toggle (signalPath/layoutSwitch.ts): the standard controls in one tap
     /// on its left half, the layout picker from its right; whichever is showing is lit. Null when

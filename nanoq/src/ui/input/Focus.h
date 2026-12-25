@@ -265,7 +265,7 @@ struct FocusTarget
 {
     el::element* element = nullptr;
     Focusable* focusable = nullptr; // null for an Elements text box
-    el::rect bounds;                // in the walk's coordinates
+    el::rect bounds;                // in the view's coordinates
     /// The composites from the walk's root down to it, each with the index of the child taken.
     std::vector<std::pair<el::composite_base*, std::size_t>> path;
     /// FocusKey(), and how many targets before this one share it.

@@ -1441,7 +1441,7 @@ void ChordBoxView::draw(const el::context& ctx)
 
         if (finger > 0)
         {
-            FillText(cnv, std::to_string(finger), Font(Weight::SemiBold).size(9.0f),
+            FillText(cnv, std::to_string(finger), Font(Weight::SemiBold).size(10.0f),
                      root ? el::rgba(255, 255, 255, 255) : mTheme.ScaleGuide().boxText,
                      {cx - 6.0f, rowY(fret) - 6.0f, cx + 6.0f, rowY(fret) + 6.0f}, HAlign::Centre);
         }

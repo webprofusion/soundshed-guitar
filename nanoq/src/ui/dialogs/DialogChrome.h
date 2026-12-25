@@ -248,6 +248,13 @@ class CheckBox final : public Pressable
     bool mRadio = false;
 };
 
+/// A text field on a page, in a box as tall as the row it is in. The field is as tall as its line and
+/// in the middle; given the row's height it would sit at the top of it.
+[[nodiscard]] inline Ptr FramedField(const Theme& theme, Ptr field)
+{
+    return Over(PadXY(10, 0, Middle(std::move(field))), el::share(Surface(theme.Input(), theme.Border(), 6.0f)));
+}
+
 /// A picker's trigger (the web UI's .metro-select-trigger and themed selects): the choice in a filled box with a
 /// chevron at the right, its border lit under the pointer. A tap opens the list under it.
 class PickerField final : public Pressable
@@ -664,7 +671,7 @@ class Segmented final : public el::element, public Drawn, public Focusable
   private:
     [[nodiscard]] static el::font_descr BadgeFont()
     {
-        return Font(Weight::SemiBold).size(9.0f);
+        return Font(Weight::SemiBold).size(10.0f);
     }
 
     [[nodiscard]] std::string BadgeOf(std::size_t i) const

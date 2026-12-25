@@ -107,7 +107,7 @@ std::function<Ptr(const LayoutResourceSlot&, const std::string&, float)> Shell::
 
 Ptr Shell::BuildEffectLayout(const guitarfx::GraphNode& node, const EffectLayout& layout, float width,
                              float availableHeight, Ptr defaultControls, el::extent controlsSize, float& height,
-                             float controlsFit)
+                             float zoom, float controlsFit)
 {
     // The pictures' list is asked for the first time a layout draws, as the web UI asks; the
     // pictures themselves are read from their files as they are drawn.
@@ -123,6 +123,7 @@ Ptr Shell::BuildEffectLayout(const guitarfx::GraphNode& node, const EffectLayout
     input.node = &node;
     input.type = mState.FindEffectType(node.type);
     input.scale = fit.scale;
+    input.drawnScale = fit.scale * zoom;
     input.defaultControls = std::move(defaultControls);
     input.defaultControlsSize = controlsSize;
     input.defaultControlsFit = controlsFit;

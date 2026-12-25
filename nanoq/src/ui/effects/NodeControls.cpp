@@ -208,7 +208,7 @@ class LoadedBadge final : public el::element
         auto& cnv = ctx.canvas;
         cnv.fill_style(mTheme.Accent());
         cnv.fill_round_rect(ctx.bounds, ctx.bounds.height() * 0.5f);
-        FillText(cnv, mLetter, Font(Weight::SemiBold).size(9.0f), mTheme.Input(), ctx.bounds, HAlign::Centre);
+        FillText(cnv, mLetter, Font(Weight::SemiBold).size(10.0f), mTheme.Input(), ctx.bounds, HAlign::Centre);
     }
 
   private:
@@ -262,7 +262,7 @@ Ptr Shell::BuildResourceSlot(const guitarfx::GraphNode& node, const std::string&
 
     // The row the web UI draws (.resource-slot-row): the slot's name in small capitals, previous,
     // the loaded resource (a tap opens the library, where Browse is too), next, and clear.
-    auto heading = std::make_shared<Text>(mTheme, Upper(label), 9.0f, Weight::SemiBold);
+    auto heading = std::make_shared<Text>(mTheme, Upper(label), 10.0f, Weight::SemiBold);
     heading->AccessHeading(2); // a section title, to a screen reader
     heading->Colour(mTheme.DarkOr(el::rgba(220, 227, 243, 173), mTheme.TextSecondary())).Fixed(true);
 
@@ -423,9 +423,9 @@ Ptr Shell::BuildResourceSlot(const guitarfx::GraphNode& node, const std::string&
         return Col({FixedHeight(16, heading), VGap(6), FixedHeight(metrics::Touch() ? 36 : 26, controls)});
     }
 
-    return Row(
-        {FixedWidth(std::max(46.0f, MeasureTextWidth(Upper(label), Font(Weight::SemiBold).size(9.0f)) + 4.0f), heading),
-         HGap(10), controls});
+    return Row({FixedWidth(std::max(46.0f, MeasureTextWidth(Upper(label), Font(Weight::SemiBold).size(10.0f)) + 4.0f),
+                           heading),
+                HGap(10), controls});
 }
 
 Ptr Shell::BuildSplitBranches(const guitarfx::GraphNode& splitter)
@@ -845,7 +845,7 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
     {
         auto title = std::make_shared<Text>(mTheme, Tr("effects.pluginLoadError"), 11.0f, Weight::SemiBold);
         title->Colour(el::rgba(255, 170, 160, 255));
-        auto detail = std::make_shared<Text>(mTheme, loadFailure, 10.5f);
+        auto detail = std::make_shared<Text>(mTheme, loadFailure, 11.0f);
         detail->Colour(mTheme.TextSecondary());
         column.push_back(FixedHeight(
             kPluginErrorHeight, Over(Pad(10, 6, 10, 6, Col({FixedHeight(16, title), FixedHeight(16, detail)})),
@@ -912,7 +912,7 @@ Ptr Shell::BuildBlendInfo(const guitarfx::GraphNode& node)
     };
     const std::string definitionMode = blend != nullptr ? blend->blendMode : "interpolate";
 
-    auto heading = std::make_shared<Text>(mTheme, TrUpper("common.blend"), 9.0f, Weight::SemiBold);
+    auto heading = std::make_shared<Text>(mTheme, TrUpper("common.blend"), 10.0f, Weight::SemiBold);
     heading->Colour(mTheme.TextMuted()).Fixed(true);
     std::string title = blend != nullptr ? blend->name : Tr("blends.blendNotFound");
 

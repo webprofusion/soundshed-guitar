@@ -66,7 +66,7 @@ class Connector final : public el::element, public Drawn, public Focusable, publ
 
     bool key(const el::context& ctx, el::key_info k) override
     {
-        return IsPressKey(k) && Activate(ctx.bounds);
+        return IsPressKey(k) && Activate(ToView(ctx, ctx.bounds));
     }
 
     /// The graph edge this cable draws, so a dragged card can be dropped on it.
@@ -119,7 +119,7 @@ class Connector final : public el::element, public Drawn, public Focusable, publ
 
         if (mHits && mEdge)
         {
-            mHits->NoteCable(*mEdge, b);
+            mHits->NoteCable(*mEdge, ToView(ctx, b));
         }
 
         const bool dropHere = mHits && mEdge && mHits->hoverEdge && *mHits->hoverEdge == *mEdge;

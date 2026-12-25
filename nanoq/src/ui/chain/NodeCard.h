@@ -135,21 +135,20 @@ constexpr float kChainFullPadBottom = 8.0f;
 constexpr float kChainIconPadTop = 2.0f;
 constexpr float kChainIconPadBottom = 6.0f;
 
-/// The card's name, its detail and its model's badge: 10, 8 and 8 px, or with touch sizes 11, 10
-/// and 10.
+/// The card's name, its detail and its model's badge.
 inline float CardNameSize()
 {
-    return metrics::Readable(10.0f);
+    return 11.0f;
 }
 
 inline float CardDetailSize()
 {
-    return metrics::Readable(8.0f, 10.0f);
+    return 10.0f;
 }
 
 inline float CardBadgeSize()
 {
-    return metrics::Readable(8.0f, 10.0f);
+    return 10.0f;
 }
 
 /// A card's width for its text, estimated from its length so the wrap can be worked out before
@@ -380,7 +379,7 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
 
         if (mHits && !mNodeId.empty())
         {
-            mHits->NoteCard(mNodeId, CardRect(ctx.bounds, CardHeight()));
+            mHits->NoteCard(mNodeId, ToView(ctx, CardRect(ctx.bounds, CardHeight())));
         }
 
         // While dragged, the card follows the pointer.
@@ -852,7 +851,7 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
 
             if (btn.down && power && onPowerMenu)
             {
-                onPowerMenu(btn.pos);
+                onPowerMenu(ToView(ctx, btn.pos));
             }
             else if (btn.down && onMenu)
             {
@@ -884,13 +883,14 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
 
             if (!mDownOnPower && !mDownOnRemove && HoldToDrag())
             {
-                TouchHold::Press(btn.pos.x, btn.pos.y);
+                const auto at = ToView(ctx, btn.pos);
+                TouchHold::Press(at.x, at.y);
             }
 
             // Held, a finger's press opens the card's menu, as a right click does (LongPress.h).
             if (!mDownOnPower && !mDownOnRemove && onMenu)
             {
-                LongPress::Press(btn.pos, onMenu);
+                LongPress::Press(ToView(ctx, btn.pos), onMenu);
             }
 
             return true;
@@ -915,7 +915,7 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
 
             if (onDrag)
             {
-                onDrag(mDownAt, btn.pos, true);
+                onDrag(ToView(ctx, mDownAt), ToView(ctx, btn.pos), true);
             }
 
             ctx.view.refresh();
@@ -983,7 +983,7 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
         LongPress::Cancel();
         mDragging = true;
         mDragOffset = offset;
-        onDrag(mDownAt, btn.pos, false);
+        onDrag(ToView(ctx, mDownAt), ToView(ctx, btn.pos), false);
         ctx.view.refresh();
     }
 
@@ -1002,7 +1002,7 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
         // The card's tooltip (name, type and badge), or its corner button's.
         if (inside)
         {
-            Tooltips::Hover(this, ctx.bounds,
+            Tooltips::Hover(this, ToView(ctx, ctx.bounds),
                             power    ? std::string(mLook.enabled ? Tr("common.bypass") : Tr("effects.enable"))
                             : remove ? std::string(Tr("common.remove"))
                                      : TooltipText());

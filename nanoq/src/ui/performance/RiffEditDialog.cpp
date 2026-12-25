@@ -283,7 +283,7 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
         auto repeatCheck = std::make_shared<CheckBox>(mTheme, Tr("common.repeat"));
         auto resetTrimBtn = smallBtn(Tr("riffs.resetBounds"), 104.0f);
 
-        auto exportHint = std::make_shared<Text>(mTheme, "", 10.5f);
+        auto exportHint = std::make_shared<Text>(mTheme, "", 11.0f);
         exportHint->Colour(mTheme.TextMuted());
         auto exportDiBtn = smallBtn(Tr("riffs.exportDi"), 92.0f);
         auto exportRenderedBtn = smallBtn(Tr("riffs.exportRendered"), 122.0f);
@@ -731,7 +731,7 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
 
             if (draft->advanced)
             {
-                auto trimHint = std::make_shared<Text>(mTheme, Tr("riffs.nonDestructiveFullRecordingStays"), 10.5f);
+                auto trimHint = std::make_shared<Text>(mTheme, Tr("riffs.nonDestructiveFullRecordingStays"), 11.0f);
                 trimHint->Colour(mTheme.TextMuted());
 
                 body.push_back(VGap(8));
