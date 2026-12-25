@@ -534,6 +534,9 @@
     min-height: 32px;
   }
 
+  html .automation-slot-row button,
+  html .automation-add-mapping button,
+  html .automation-add-slot,
   html .notification-action,
   html .audio-device-notice {
     min-height: 36px;

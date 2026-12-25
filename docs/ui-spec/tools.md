@@ -555,9 +555,30 @@ The dialog has a tab each for mappings, keyboard keys and incoming MIDI.
 - **Rules**: the last tab used stays selected for the session.
 
 ### Automation slots
-Slots are listed in three groups: default, custom, and those of the active preset.
+The **Mappings** tab lists the user's own mappings. Everything else that can be mapped is behind **Add mapping**.
 
-- **Shows**: **Default Slots**, then **Custom Slots ({n}/16)**, then **Preset Mappings** when the preset has any.
+- **Shows**:
+  - A line that says the easiest way to map a control: right-click it, or hold it on a touch screen, and choose
+    **MIDI Learn**.
+  - One list: the default slots that have a MIDI control, then every custom slot, then the preset mappings.
+  - **+ Add mapping**, and [what is sent to the MIDI device](#messages-to-the-controller), folded away.
+- **States**:
+  - **None yet**: "No mappings yet."
+- **Rules**: default slots with no MIDI control are not listed. They are found under **Add mapping**.
+
+#### Add mapping
+A mapping can be made without finding the control first.
+
+- **Opens from**: **+ Add mapping** on the **Mappings** and **Keyboard** tabs.
+- **Controls**:
+  - **What should it control?**: a list of everything that can be controlled, in groups.
+- **Actions**:
+  - **Learn**: waits for the MIDI control or key, and shows the new mapping in the list.
+  - **Cancel**: closes it.
+- **Rules**:
+  - A target with no slot gets a custom slot, named after it.
+  - Cancelling the learning leaves a custom slot in the list, where it can be learnt again or removed.
+  - When all 16 custom slots are in use, a message says so.
 
 #### Default slots
 A fixed set of slots covers the actions used most on stage.
@@ -580,17 +601,15 @@ A fixed set of slots covers the actions used most on stage.
 Custom slots can target almost any control in the app.
 
 - **Actions**:
-  - **+ Add Custom Slot**: adds a slot called **New Slot**, with no target.
-  - **Target**: opens the slot's target editor. It reads **Close** while the editor is open.
-  - **Remove** (×): removes the slot at once, without asking.
+  - **Edit**: opens the slot's target editor. It reads **Close** while the editor is open.
 - **Rules**:
-  - There can be 16 custom slots. The add button is hidden when all are in use.
+  - There can be 16 custom slots. [Add mapping](#add-mapping) and MIDI learn make them.
   - A new custom slot reaches the DAW after the plugin is loaded again.
 
 #### Slot target editor
 The editor sets a custom slot's name and what it controls.
 
-- **Opens from**: **Target** on a custom slot.
+- **Opens from**: **Edit** on a custom slot.
 - **Controls**:
   - **Label**: the slot's name. When blank, the name is made from the target.
   - **Target parameter**: a list of everything that can be controlled, in groups.
@@ -618,19 +637,20 @@ A preset can hold its own MIDI mappings, which work only while it is active.
   - They are not copied when the preset is duplicated, exported or shared, and go when it is deleted.
 
 ### Slot row
-Each row shows a slot's target and mappings, with buttons to learn, test and clear them.
+Each row shows one mapping, with buttons to learn, test and remove it.
 
 - **Shows**:
-  - The slot's label, and its target with the range and unit.
-  - The MIDI control, such as "CC 7 ch1", or a dash when there is none. The channel can also be "any".
+  - The slot's label. Below it, the target's name when the slot was given another, or "Only in {preset}".
+  - The MIDI control, such as "CC 7 ch1". The channel can also be "any". Without one it reads "No MIDI control yet", or
+    "Move a MIDI control…" while learning.
   - The mode, for a slot with a MIDI control.
-  - The keys, marked "trig" for an action or "=0.50" for a set value, or a dash when there are none.
 - **Actions**:
   - **Learn**: waits for the next MIDI control moved. It reads **Listening…**, and pressing it again cancels.
   - **Test**: fires the mapping now. Shown on slots that perform an action, custom and preset slots, and the tuner.
-  - **Clear MIDI mapping** (×): removes the MIDI control.
-  - **Clear keyboard mapping** (×): removes all the slot's keys.
-- **Rules**: clearing does not ask.
+  - **Remove mapping** (×): removes the mapping.
+- **Rules**:
+  - Removing does not ask.
+  - A default slot, or a custom slot that also has a key, loses its MIDI control only. Any other slot goes with it.
 
 #### MIDI modes
 The mode sets how a MIDI control's value drives the target.
@@ -701,12 +721,14 @@ A bar shows that the app is waiting for a MIDI control.
 Computer keys can fire the same slots as MIDI controls.
 
 - **Opens from**: the **Keyboard** tab.
-- **Shows**: every default and custom slot, with its keys.
+- **Shows**: the slots that have a key, with their keys, and [Add mapping](#add-mapping). A key that sets a value is
+  shown with it, such as "x = 0.50".
 - **Actions**:
   - **Learn**: waits for a key and adds it to the slot. It reads **Press a key…**, and pressing it again cancels.
-  - **Clear**: removes all the slot's keys.
+  - **Remove mapping** (×): removes all the slot's keys.
 - **States**:
-  - **Old mapping to Space**: a line explains that it never fires and can be cleared.
+  - **None yet**: "No mappings yet."
+  - **Old mapping to Space**: a line explains that it never works and should be removed.
 - **Rules**:
   - A key on a slot that performs an action, or switches something, fires it on each press.
   - A key on a slot that sets a value moves it to the middle of its range.
@@ -730,7 +752,7 @@ A program change fires the slot it is mapped to, and a bank select sent before i
 ### Messages to the controller
 The app can tell a MIDI device which preset and setlist slot is active.
 
-- **Opens from**: the top of the **Mappings** tab.
+- **Opens from**: **What is sent to your MIDI device** at the end of the **Mappings** tab, shut at first.
 - **Controls**:
 
 | Control | What it does | Range / default |
