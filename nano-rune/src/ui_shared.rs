@@ -189,6 +189,16 @@ pub const LOOP_NAME_TEMPLATES: &[&str] = &[
     "Breakdown",
 ];
 
+/// Ready-made backing track searches, offered before the first one.
+pub const JAM_STARTER_SEARCHES: &[&str] = &[
+    "Slow blues in A",
+    "Classic rock in E minor",
+    "Funk in D minor",
+    "Jazz swing in B flat",
+    "Metal in E minor",
+    "Acoustic ballad in G",
+];
+
 pub const HELP_TOPICS: &[HelpTopic] = &[
     HelpTopic { id: "signal-path", title: "Signal Path", body: "Click a node to edit its parameters, drag it to reorder the chain. A bypassed node is dimmed and outlined but stays in the preset and is saved with it; deleting is what takes it out. The handle under the chain switches between the full and icon-only views — drag it, or double-click for full.", link_url: "", link_label: "" },
     HelpTopic { id: "presets-and-scenes", title: "Presets and Scenes", body: "Scenes are variations stored inside one preset, so switching between them does not reload the preset. Add to Mixer runs two or more presets at once and opens a Mix tab in the signal path; saving from that tab stores the combination as a Multi-Rig preset, listed under the library's Multi-Rig tab.", link_url: "", link_label: "" },

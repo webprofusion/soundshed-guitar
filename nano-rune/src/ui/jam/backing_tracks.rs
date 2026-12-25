@@ -206,17 +206,67 @@ fn api_key_row(s: &AppState, theme: &Theme) -> El {
 fn status_of(s: &AppState, favs_only: bool) -> Option<(&str, bool)> {
     let ext = &s.client.ext;
 
-    if ext.backing_loading {
+    if favs_only {
+        let none = ext.backing_favorites.is_empty();
+        none.then(|| (tr("jam.noFavouritesYetStarA"), false))
+    } else if ext.backing_loading {
         Some((tr("jam.searchingYoutubeForBackingTracks"), false))
     } else if !ext.backing_error.is_empty() {
         Some((ext.backing_error.as_str(), true))
-    } else if favs_only && ext.backing_favorites.is_empty() {
-        Some((tr("jam.noFavouritesYetStarA"), false))
-    } else if !favs_only && ext.backing_tracks.is_empty() {
-        Some((tr("jam.searchForAnArtistSong"), false))
     } else {
         None
     }
+}
+
+/// Before the first search: ready-made ones to press. Nothing is searched for until the player asks.
+fn start_card(s: &AppState, theme: &Theme) -> El {
+    let word = |i: usize, words: &'static str| {
+        el().key(format!("jam/bt-start/{i}"))
+            .role("button")
+            .focusable(true)
+            .h(if s.is_wide() { 34.0 } else { 40.0 })
+            .px(14.0)
+            .center()
+            .radius(20.0)
+            .fill(theme.card())
+            .border(1.0, theme.border_medium())
+            .hover_border(theme.accent())
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| {
+                s.jam_backing_search = crate::text_field::TextEdit::new(words);
+                search(s);
+            })
+            .child(text(words).font(theme.ui_font(13.0, 400.0)).color(theme.text()))
+    };
+    col()
+        .w_full()
+        .padding(24.0)
+        .gap(10.0)
+        .radius(theme.corner(16.0))
+        .fill(theme.card())
+        .border(1.0, theme.border_medium())
+        .child(
+            text(tr("jam.whatDoYouWantToPlay"))
+                .font(theme.ui_font(16.0, 600.0))
+                .color(theme.text())
+                .w_full()
+                .wrap(),
+        )
+        .child(
+            text(tr("jam.typeAnArtistSongKeyOr"))
+                .font(theme.ui_font(13.0, 400.0))
+                .color(theme.text_secondary())
+                .w_full()
+                .wrap(),
+        )
+        .child(
+            row().w_full().gap(8.0).flex_wrap().children(
+                ui_shared::JAM_STARTER_SEARCHES
+                    .iter()
+                    .enumerate()
+                    .map(|(i, words)| word(i, words)),
+            ),
+        )
 }
 
 pub(super) fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) -> El {
@@ -257,6 +307,8 @@ pub(super) fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_onl
                         .wrap(),
                 ),
         );
+    } else if !favs_only && s.client.ext.backing_tracks.is_empty() {
+        content = content.child(start_card(s, theme));
     } else {
         content = content.child(card_grid(s, theme, favs_only));
     }
@@ -416,9 +468,9 @@ mod tests {
     fn one_line_says_why_there_are_no_cards() {
         let mut s = AppState::for_tests();
         assert_eq!(status_of(&s, true), Some((tr("jam.noFavouritesYetStarA"), false)));
-        assert_eq!(status_of(&s, false), Some((tr("jam.searchForAnArtistSong"), false)));
-        s.client.ext.backing_error = "Quota".into();
-        assert_eq!(status_of(&s, false), Some(("Quota", true)));
+        assert_eq!(status_of(&s, false), None, "the ready-made searches stand there");
+        s.client.ext.backing_error = "Busy".into();
+        assert_eq!(status_of(&s, false), Some(("Busy", true)));
         s.client.ext.backing_loading = true;
         assert_eq!(
             status_of(&s, false),

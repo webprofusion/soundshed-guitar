@@ -38,19 +38,9 @@ pub(super) fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
         }
 
         if !(200..300).contains(&status) {
-            let api_err = serde_json::from_str::<Value>(body_text).ok().and_then(|v| {
-                v.get("error")
-                    .and_then(|e| e.get("message"))
-                    .and_then(|s| s.as_str())
-                    .map(String::from)
-            });
-            state.ext.backing_error = api_err.unwrap_or_else(|| {
-                if !err.is_empty() {
-                    err.to_string()
-                } else {
-                    tr_args("common.http", &[("status", &status)])
-                }
-            });
+            eprintln!("[nano-rune] backing track search failed: {status} {err} {body_text}");
+            state.ext.backing_tracks.clear();
+            state.ext.backing_error = tr(crate::backing_search::failure_text(status, body_text)).to_string();
             return true;
         }
 
@@ -97,7 +87,7 @@ pub(super) fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                     crate::backing_search::to_json(query, &state.ext.backing_tracks);
             }
         } else {
-            state.ext.backing_error = tr("app.anErrorOccurred").to_string();
+            state.ext.backing_error = tr("jam.searchDidNotWork").to_string();
         }
 
         return true;

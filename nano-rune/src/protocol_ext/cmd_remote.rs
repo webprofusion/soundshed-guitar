@@ -312,6 +312,14 @@ impl ProtocolClient {
     pub fn fetch_backing_tracks(&self, state: &mut ClientState, query: &str) {
         let normalized = crate::backing_search::normalize_query(query);
 
+        // Back to the ready-made searches; nothing is asked of the service.
+        if normalized.is_empty() {
+            state.ext.backing_loading = false;
+            state.ext.backing_error.clear();
+            state.ext.backing_tracks.clear();
+            return;
+        }
+
         // The same search again is answered from the stored one, whichever UI made it.
         if let Some(cache) = crate::backing_search::read(&state.ext.app_settings)
             && cache.normalized == normalized
@@ -330,15 +338,6 @@ impl ProtocolClient {
             return;
         }
 
-        let trimmed = query.trim();
-
-        if trimmed.is_empty() {
-            state.ext.backing_loading = false;
-            state.ext.backing_tracks.clear();
-            state.ext.backing_error = tr("jam.enterASearchTermTo").to_string();
-            return;
-        }
-
         state.ext.backing_loading = true;
         state.ext.backing_error.clear();
         let url = format!(
@@ -347,6 +346,6 @@ impl ProtocolClient {
             url_encode(&normalized),
             url_encode(api_key.trim())
         );
-        self.http_get(&format!("backing:search:{trimmed}"), &url, "{}", false);
+        self.http_get(&format!("backing:search:{}", query.trim()), &url, "{}", false);
     }
 }

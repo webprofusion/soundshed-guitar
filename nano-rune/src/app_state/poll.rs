@@ -206,16 +206,6 @@ impl AppState {
                 }
             }
 
-            if let Some(cache) = crate::backing_search::read(&self.client.ext.app_settings) {
-                if self.jam_backing_search.text.is_empty() {
-                    self.jam_backing_search = TextEdit::new(&cache.query);
-                }
-
-                if self.client.ext.backing_tracks.is_empty() {
-                    self.client.ext.backing_tracks = cache.results;
-                }
-            }
-
             self.proto.send_window_chrome_for_theme(&self.client.theme);
         }
 
@@ -413,6 +403,7 @@ impl AppState {
 
         self.scale_guide_was_visible = sg_visible;
 
+        self.open_jam_once();
         // Hydrate full resource usage/storage stats and local-folder index stats lazily once
         // the user opens a panel that shows them.
         let in_library_or_picker =

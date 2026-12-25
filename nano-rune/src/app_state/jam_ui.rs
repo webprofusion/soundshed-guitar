@@ -16,6 +16,8 @@ pub struct JamUi {
     riff_metro_enabled: bool,
     /// Where the user last clicked in the practice track, for Jump Back.
     pub jump_back_point: Option<f64>,
+    /// Jam has been shown since the app started.
+    pub opened: bool,
     /// The backing track whose picture the pointer is on.
     pub hovered_track: String,
     /// A press on the practice waveform has turned into a sweep or a drag of an edge.
@@ -58,6 +60,25 @@ fn default_riff_title(riffs: &[RiffItem], import_title: &str) -> String {
 }
 
 impl AppState {
+    /// The first visit to Jam opens on the player's own backing tracks, when there are any. It
+    /// never searches: every player shares one daily allowance.
+    pub(super) fn open_jam_once(&mut self) {
+        if self.page != Page::Jam || self.jam_ui.opened || !self.client.have_state {
+            return;
+        }
+
+        self.jam_ui.opened = true;
+        let ext = &self.client.ext;
+
+        if self.jam_section == JamSection::BackingSearch
+            && !ext.backing_favorites.is_empty()
+            && ext.backing_tracks.is_empty()
+            && !ext.backing_loading
+        {
+            self.jam_section = JamSection::BackingFavs;
+        }
+    }
+
     /// Runs with each poll. True when something on screen changed.
     pub(super) fn poll_jam(&mut self) -> bool {
         let mut repaint = false;
@@ -371,6 +392,30 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_visit_to_jam_opens_on_favourites_and_never_searches() {
+        let open = |favourites: usize, results: usize| {
+            let mut s = AppState::for_tests();
+            s.client.have_state = true;
+            s.client.ext.backing_favorites = vec![Default::default(); favourites];
+            s.client.ext.backing_tracks = vec![Default::default(); results];
+            s.open_jam_once();
+            assert!(!s.jam_ui.opened, "not on another page");
+            s.page = Page::Jam;
+            s.open_jam_once();
+            assert!(!s.client.ext.backing_loading);
+            s
+        };
+        assert_eq!(open(0, 0).jam_section, JamSection::BackingSearch);
+        assert_eq!(open(2, 3).jam_section, JamSection::BackingSearch);
+        let mut s = open(2, 0);
+        assert_eq!(s.jam_section, JamSection::BackingFavs);
+
+        s.jam_section = JamSection::BackingSearch;
+        s.open_jam_once();
+        assert_eq!(s.jam_section, JamSection::BackingSearch, "only the first visit");
+    }
 
     #[test]
     fn a_new_take_is_named_after_its_file_or_its_number() {
