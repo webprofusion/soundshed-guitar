@@ -182,6 +182,16 @@ inline constexpr std::array<const char*, 9> kLoopNameTemplates{{
     "Breakdown",
 }};
 
+/// Ready-made backing track searches, offered before the first one.
+inline constexpr std::array<const char*, 6> kJamStarterSearches{{
+    "Slow blues in A",
+    "Classic rock in E minor",
+    "Funk in D minor",
+    "Jazz swing in B flat",
+    "Metal in E minor",
+    "Acoustic ballad in G",
+}};
+
 /// Nano Q's.
 inline constexpr std::array<HelpTopic, 7> kHelpTopics{{
     {"signal-path", "Signal Path", "Click a card to edit its effect, and drag it to move it, onto a cable or into a branch. The power button bypasses an effect: it stays in the preset, faded, and is saved with it; Delete takes it out. In the full layout, drag the bar under the chain up for icon tiles and down again for cards.", "", ""},

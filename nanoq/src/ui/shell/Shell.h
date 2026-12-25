@@ -1300,6 +1300,8 @@ class Shell
     /// waveform while it is a track it would take.
     void TrackPracticeDrop(const std::vector<std::string>& paths, bool leaving);
     [[nodiscard]] Ptr BuildBackingTracks(float width);
+    /// Before the first search: ready-made ones to press.
+    [[nodiscard]] Ptr BuildJamStart(float width);
     // ScaleGuidePage.cpp: the Scales section, the Scale Guide drawn from the engine's view model
     // with the web UI's own settings (uiclient/ScaleGuide.h), and its LISTEN.
     [[nodiscard]] Ptr BuildScaleGuide(float width);
@@ -1376,8 +1378,8 @@ class Shell
     std::string mJamQuery;
     std::vector<guitarfx::uiclient::jam::Video> mJamResults;
     bool mJamLoading = false;
-    bool mJamSearched = false; // the first visit's search, or the cache, has been tried
-    int mJamGeneration = 0;    // answers to an older search are dropped
+    bool mJamOpened = false; // Jam has been shown since the app started
+    int mJamGeneration = 0;  // answers to an older search are dropped
     std::string mJamError;
     std::shared_ptr<el::basic_input_box> mJamSearchBox;
     Ptr mJamSearchElement;

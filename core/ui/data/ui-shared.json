@@ -89,6 +89,14 @@
     "Turnaround",
     "Breakdown"
   ],
+  "jamStarterSearches": [
+    "Slow blues in A",
+    "Classic rock in E minor",
+    "Funk in D minor",
+    "Jazz swing in B flat",
+    "Metal in E minor",
+    "Acoustic ballad in G"
+  ],
   "helpTopics": [
     {
       "id": "signal-path",

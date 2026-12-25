@@ -77,9 +77,20 @@ void TestResults()
                "the fallbacks");
     }
 
-    Expect(jam::DescribeError(nlohmann::json::parse(R"({"error":{"message":"  quota  "}})")) == "quota",
-           "the API's message");
-    Expect(jam::DescribeError(nullptr) == "Request failed.", "no message");
+    // A refusal is said in one plain sentence, never in the service's own words.
+    const std::string busy = "Backing track search is busy. Try again tomorrow, or open a file in the Practice Tool.";
+    const std::string failed = "The search did not work. Check your connection and try again.";
+    const auto quota = nlohmann::json::parse(
+        R"({"error":{"message":"The request cannot be completed because you have exceeded your quota."}})");
+    const auto reason = nlohmann::json::parse(R"({"error":{"errors":[{"reason":"dailyLimitExceeded"}]}})");
+    const auto forbidden = nlohmann::json::parse(R"({"error":{"message":"API key not valid."}})");
+    Expect(jam::DescribeError(403, quota) == busy && jam::DescribeError(403, reason) == busy,
+           "the day's searches used");
+    Expect(jam::DescribeError(429, nullptr) == busy, "too many at once");
+    Expect(jam::DescribeError(403, forbidden) == failed, "refused for another reason");
+    Expect(jam::DescribeError(500, quota) == failed && jam::DescribeError(0, nullptr) == failed, "no use as an answer");
+    Expect(jam::DescribeError(403, nullptr) == failed && jam::DescribeError(403, "quota") == failed,
+           "not an error body");
 }
 
 void TestFavoritesAndCache()

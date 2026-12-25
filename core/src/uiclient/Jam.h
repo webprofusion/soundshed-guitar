@@ -23,7 +23,7 @@ namespace guitarfx::uiclient::jam
 inline constexpr const char* kApiKeySetting = settings::kJamYoutubeApiKey;
 inline constexpr const char* kFavoritesSetting = settings::kJamFavorites;
 inline constexpr const char* kSearchCacheSetting = settings::kJamSearchCache;
-inline constexpr const char* kDefaultQuery = "backing track";
+
 inline constexpr int kSearchMaxResults = 12;
 
 struct Video
@@ -47,8 +47,10 @@ struct Video
 /// The videos in a search answer; entries without a video id are left out.
 [[nodiscard]] std::vector<Video> ParseSearchResults(const nlohmann::json& payload);
 
-/// The API's own message from a failed answer, or "Request failed.".
-[[nodiscard]] std::string DescribeError(const nlohmann::json& payload);
+/// What to say about a search that failed (`status` 0 when no answer came). Everyone shares one
+/// daily allowance of searches, so a used-up one is the usual reason, and the service's own text for
+/// it (quota metrics, project numbers) means nothing to a player.
+[[nodiscard]] std::string DescribeError(int status, const nlohmann::json& payload);
 
 /// The bundled key, or empty when this build has none.
 [[nodiscard]] std::string ApiKey(const nlohmann::json& appSettings);

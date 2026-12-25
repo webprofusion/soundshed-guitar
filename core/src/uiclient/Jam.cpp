@@ -280,20 +280,19 @@ std::vector<Video> ParseSearchResults(const nlohmann::json& payload)
     return videos;
 }
 
-std::string DescribeError(const nlohmann::json& payload)
+std::string DescribeError(int status, const nlohmann::json& payload)
 {
-    if (payload.is_object() && payload.contains("error") && payload["error"].is_object())
-    {
-        auto message = StringField(payload["error"], "message");
-        const auto first = message.find_first_not_of(" \t\r\n");
+    bool busy = status == 429;
 
-        if (first != std::string::npos)
-        {
-            return message.substr(first, message.find_last_not_of(" \t\r\n") - first + 1);
-        }
+    if (status == 403 && payload.is_object() && payload.contains("error"))
+    {
+        auto said = payload["error"].dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+        std::transform(said.begin(), said.end(), said.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        busy = said.find("quota") != std::string::npos || said.find("limit") != std::string::npos;
     }
 
-    return Tr("common.requestFailed2");
+    return Tr(busy ? "jam.searchIsBusy" : "jam.searchDidNotWork");
 }
 
 std::string ApiKey(const nlohmann::json& appSettings)

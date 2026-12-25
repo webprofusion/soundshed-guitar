@@ -68,6 +68,9 @@ function typescript(doc) {
     '',
     `export const SHARED_LOOP_NAME_TEMPLATES: readonly string[] = ${json(doc.loopNameTemplates)};`,
     '',
+    '/** Ready-made backing track searches, offered before the first one. */',
+    `export const SHARED_JAM_STARTER_SEARCHES: readonly string[] = ${json(doc.jamStarterSearches)};`,
+    '',
   ].join('\n');
 }
 
@@ -163,6 +166,8 @@ function cpp(doc) {
       })),
     ...cppArray('Song sections offered for a loop\'s name.', 'const char*', 'kLoopNameTemplates',
       doc.loopNameTemplates.map(cppString)),
+    ...cppArray('Ready-made backing track searches, offered before the first one.', 'const char*', 'kJamStarterSearches',
+      doc.jamStarterSearches.map(cppString)),
     ...cppArray('Nano Q\'s.', 'HelpTopic', 'kHelpTopics', helpTopicsFor(doc, 'nanoq').map((t) =>
       `{${[t.id, t.title, t.body, t.linkUrl ?? '', t.linkLabel ?? ''].map(cppString).join(', ')}}`)),
   ].join('\n').trimEnd() + '\n// clang-format on\n} // namespace guitarfx::uiclient::shared\n';
@@ -272,6 +277,8 @@ function rust(doc) {
     ...FADERS.map(fader),
     '',
     ...rustArray('Song sections offered for a loop\'s name.', '&str', 'LOOP_NAME_TEMPLATES', doc.loopNameTemplates.map(rustString)),
+    ...rustArray('Ready-made backing track searches, offered before the first one.', '&str', 'JAM_STARTER_SEARCHES',
+      doc.jamStarterSearches.map(rustString)),
     ...rustArray('', 'HelpTopic', 'HELP_TOPICS', helpTopicsFor(doc, 'rune').map((t) =>
       `HelpTopic { id: ${rustString(t.id)}, title: ${rustString(t.title)}, body: ${rustString(t.body)}, link_url: ${rustString(t.linkUrl ?? '')}, link_label: ${rustString(t.linkLabel ?? '')} }`)),
   ].join('\n').trimEnd() + '\n';

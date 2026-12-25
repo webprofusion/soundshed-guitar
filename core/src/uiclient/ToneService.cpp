@@ -229,8 +229,7 @@ void ToneService::SearchBackingTracks(const std::string& normalizedQuery, const 
 
                 if (result.status < 200 || result.status >= 300)
                 {
-                    auto error = result.status == 0 ? result.error : jam::DescribeError(payload);
-                    callback({}, error.empty() ? std::string(Tr("common.requestFailed2")) : error);
+                    callback({}, jam::DescribeError(static_cast<int>(result.status), payload));
                     return;
                 }
 

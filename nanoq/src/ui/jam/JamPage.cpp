@@ -20,6 +20,7 @@
 #include "Paths.h"
 #include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
+#include "uiclient/UiShared.generated.h"
 
 #include <algorithm>
 #include <cmath>
@@ -377,11 +378,13 @@ std::string Shell::JamPageSignature() const
 void Shell::RunJamSearch()
 {
     const auto query = jam::NormalizeQuery(mJamQuery);
-    mJamSearched = true;
 
     if (query.empty())
     {
-        mJamError = Tr("jam.enterASearchTermTo");
+        // Back to the ready-made searches; nothing is asked of the service.
+        ++mJamGeneration;
+        mJamLoading = false;
+        mJamError.clear();
         mJamResults.clear();
         Mark(kPage);
         return;
@@ -428,7 +431,6 @@ void Shell::RunJamSearch()
             {
                 mJamResults.clear();
                 mJamError = error;
-                ShowToast(Tr("jam.jamSearchFailed"), error, true);
             }
             else
             {
@@ -663,6 +665,60 @@ void Shell::SyncJamPlayerBar()
     ShowBar(mJamBarSlot, mJamPlayerBar);
 }
 
+Ptr Shell::BuildJamStart(float width)
+{
+    // Before the first search: ready-made ones to press. Nothing is searched for until the player
+    // asks, as every player shares one daily allowance of searches.
+    auto title = std::make_shared<Text>(mTheme, Tr("jam.whatDoYouWantToPlay"), 15.0f, Weight::SemiBold);
+    title->Colour(mTheme.Ink()).Alignment(Text::Align::Centre);
+    auto hint = std::make_shared<Text>(mTheme, Tr("jam.typeAnArtistSongKeyOr"), 12.0f);
+    hint->Colour(mTheme.TextMuted()).Alignment(Text::Align::Centre);
+    const float rowHeight = metrics::Hit(32.0f);
+    std::vector<Ptr> rows{VGap(18), FixedHeight(24, title), FixedHeight(22, hint), VGap(10)}, row;
+    float used = 0.0f;
+    const auto endRow = [&] {
+        row.insert(row.begin(), Stretch());
+        row.push_back(Stretch());
+        rows.push_back(FixedHeight(rowHeight, Row(std::exchange(row, {}))));
+        rows.push_back(VGap(8));
+        used = 0.0f;
+    };
+
+    for (const char* words : guitarfx::uiclient::shared::kJamStarterSearches)
+    {
+        const float w = MeasureTextWidth(words, Font(Weight::Medium).size(metrics::kSmallText)) + 28.0f;
+
+        if (!row.empty() && used + w > std::min(width, 620.0f))
+        {
+            endRow();
+        }
+
+        auto button = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
+        button->Size(w, rowHeight).Label(words, metrics::kSmallText);
+        button->onClick = [this, words] {
+            mJamQuery = words;
+
+            if (mJamSearchBox)
+            {
+                mJamSearchBox->set_text(mJamQuery);
+            }
+
+            RunJamSearch();
+        };
+
+        if (!row.empty())
+        {
+            row.push_back(HGap(8));
+        }
+
+        row.push_back(button);
+        used += w + 8.0f;
+    }
+
+    endRow();
+    return Col(std::move(rows));
+}
+
 Ptr Shell::BuildBackingTracks(float width)
 {
     const bool search = mJamSection == JamSection::Search;
@@ -670,37 +726,6 @@ Ptr Shell::BuildBackingTracks(float width)
 
     if (search)
     {
-        // The first visit searches the default query, unless the last search is kept.
-        if (!mJamSearched && !mJamLoading)
-        {
-            mJamSearched = true;
-
-            if (const auto cache = jam::ReadSearchCache(mState.appSettings))
-            {
-                mJamQuery = cache->query;
-                mJamResults = cache->results;
-                mJamError = mJamResults.empty() ? Tr("jam.noMatchingBackingTracksFound") : "";
-            }
-            else
-            {
-                if (mJamQuery.empty())
-                {
-                    mJamQuery = jam::kDefaultQuery;
-                }
-
-                if (!jam::ApiKey(mState.appSettings).empty() && jam::Favorites(mState.appSettings).empty())
-                {
-                    // After this build, so the page it marks is the next one.
-                    mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive)] {
-                        if (alive.lock())
-                        {
-                            RunJamSearch();
-                        }
-                    });
-                }
-            }
-        }
-
         if (!mJamSearchBox)
         {
             auto [element, box] = el::input_box(Tr("jam.searchByArtistSongKey"), Font(Weight::Regular), 1.0f);
@@ -745,7 +770,7 @@ Ptr Shell::BuildBackingTracks(float width)
     }
     else if (search && list.empty())
     {
-        body.push_back(Message(mTheme, Tr("jam.searchForAnArtistSong")));
+        body.push_back(BuildJamStart(width));
     }
     else
     {
@@ -1058,6 +1083,13 @@ Ptr Shell::BuildJamPage()
     if (std::find(sections.begin(), sections.end(), mJamSection) == sections.end())
     {
         mJamSection = sections.front();
+    }
+
+    // The first visit opens on the player's own tracks when there are any.
+    if (!std::exchange(mJamOpened, true) && mJamSection == JamSection::Search &&
+        !jam::Favorites(mState.appSettings).empty())
+    {
+        mJamSection = JamSection::Favorites;
     }
 
     // The side list takes 245 px in the full layout.
