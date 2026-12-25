@@ -640,7 +640,7 @@ Lines up IR B with IR A in time and polarity, and shows what the pair sounds lik
 - **Available**: with both IRs loaded. It stays in view under both control tabs.
 - **Shows**:
   - The offset in ms, with the distance it stands for: B so many cm **closer** or **further away**, or **B where it was
-    captured**.
+    recorded**.
   - The match at this offset in percent, marked when the two cancel.
   - On the strip, a dashed line at the best offset and a solid one at the current offset. Above the middle the IRs
     reinforce; below it they cancel.

@@ -172,7 +172,7 @@ struct MidiLearnMenuItem
 
 /// Runs a menu action (midiLearnMenu.ts runMenuAction). A learn goes into the slot that already
 /// drives the control, or one made for it (with `presetId`, that preset's own). Returns a line
-/// to show the user ("Cleared MIDI mapping for Gain"), or why it could not ("all 16 custom slots
+/// to show the user ("Cleared MIDI mapping for Gain"), or why it could not ("all 16 mappings
 /// are in use"); empty for a learn that started.
 std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& state, MidiLearnMenuAction action,
                                    const MidiLearnTarget& target, bool* refused = nullptr);

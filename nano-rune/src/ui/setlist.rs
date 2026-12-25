@@ -242,7 +242,7 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                     .wrap(),
             )
     } else {
-        // performancePads.ts renderHeader: "Add bank" (on the last bank) | Setlist/Effects | Pads.
+        // performancePads.ts renderHeader: "Add setlist" (on the last one) | Setlist/Effects | Pads.
         let is_last = sl.banks.is_empty() || bank_idx + 1 >= sl.banks.len();
         let mode_btn = |key: &str, label: &'static str, active: bool, fx: bool| {
             row()
@@ -934,7 +934,7 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
             .fill(theme.card())
             .border(1.0, theme.border())
             .child(
-                text(tr_upper("common.noBank"))
+                text(tr_upper("common.setlist"))
                     .font(theme.ui_font(10.0, 800.0).tracking(0.8))
                     .color(theme.accent()),
             )

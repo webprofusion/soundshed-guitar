@@ -335,7 +335,7 @@ Ptr Shell::BuildMixerTabs()
         tray->push_back(HGap(4));
     }
 
-    auto mix = std::make_shared<SceneChip>(mTheme, Tr("common.mix"), mMixTab);
+    auto mix = std::make_shared<SceneChip>(mTheme, Tr("common.multiRig"), mMixTab);
     mix->onClick = [this] {
         mMixTab = true;
         mChainSignature.clear();
@@ -508,9 +508,9 @@ Ptr Shell::BuildInlineMixer()
 
 void Shell::SaveMultiRig()
 {
-    // The web UI's Save Multi-Rig Mix (save-multi-rig-modal): Title, a three-row Description and
+    // The web UI's Save Multi-Rig (save-multi-rig-modal): Title, a three-row Description and
     // the tags, the standard ones and any the Multi-Rigs use. A Multi-Rig already loaded is
-    // edited in place ("Edit Multi-Rig Mix", Update Mix). It takes two presets or more.
+    // edited in place ("Edit Multi-Rig", Update Multi-Rig). It takes two presets or more.
     if (mState.mixer.activePresetIds.size() < 2)
     {
         ShowToast(Tr("mixer.addAtLeast2Presets"), "", false);

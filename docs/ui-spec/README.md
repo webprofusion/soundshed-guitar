@@ -14,14 +14,14 @@ code structure, storage, processing or sound; those belong to the backend docume
 | [common-controls.md](common-controls.md) | Controls used in several places: knobs, sliders, pickers, meters, plots, waveform selection, menus, drag and drop |
 | [control-bar.md](control-bar.md) | Input and output level, input mode, levelling, noise gate, transpose, global effects, pickup match, output status |
 | [presets.md](presets.md) | Preset bar, preset library, folders, saving, details, import and export, setlists and pads |
-| [signal-chain.md](signal-chain.md) | Chain display and editing, scenes, effect library, splits, undo and A/B, Multi-Rig mixing |
+| [signal-chain.md](signal-chain.md) | Chain display and editing, scenes, effect library, splits, undo and A/B, Multi-Rig |
 | [effect-panel.md](effect-panel.md) | Selected-effect view, parameter controls, effect presets, layout choice, effects with their own displays |
 | [resources.md](resources.md) | Model and IR picker, Models & IRs page, tags, filters, folders, details, import |
 | [designers.md](designers.md) | Blend editor, composite effects, custom effects, layout designer |
 | [tones.md](tones.md) | Community presets and packs, publishing, accounts, Your Presets, Tone Builder |
 | [tone3000.md](tone3000.md) | Tone3000 discovery, search, tone pages, favourites, import |
 | [jam.md](jam.md) | Backing tracks and player, Scale Guide |
-| [practice.md](practice.md) | Riff Library, riff capture and editing, Practice Tool |
+| [practice.md](practice.md) | Riff Library, riff recording and editing, Practice Tool |
 | [tools.md](tools.md) | Tuner, metronome, looper, MIDI and automation |
 | [settings.md](settings.md) | Every settings section, feature switches |
 
@@ -75,7 +75,7 @@ translatable.
 | Custom layout | A designed face for an effect, used in place of its standard controls |
 | Multi-Rig | Two or more presets playing at once |
 | Setlist | An ordered list of presets |
-| Pad | A large button that recalls a setlist slot |
+| Pad | A large button that recalls one preset of a setlist |
 | Pack | A published collection of presets. The UI also uses the word for a tone group |
 | Tone group | Models or IRs that came from one Tone3000 tone, listed together |
 | Riff | A saved recording of dry guitar |

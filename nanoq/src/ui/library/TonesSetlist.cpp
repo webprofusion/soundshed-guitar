@@ -106,7 +106,7 @@ Ptr Shell::BuildTonesSetlist(float width)
     title->AccessHeading(2);
     auto add =
         std::make_shared<Button>(mTheme, Tr("setlist.addBank"), [this] { AddSetlistBank(); }, Button::Style::Plain);
-    add->TextSize(11.0f).MinWidth(76);
+    add->TextSize(11.0f).MinWidth(88);
 
     std::vector<Ptr> controls;
 

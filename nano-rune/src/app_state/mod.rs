@@ -136,7 +136,7 @@ pub struct AppState {
     pub preset_details_scene_idx: usize,
     pub community_detail_scene_idx: usize,
     pub multi_rig_save_modal_open: bool,
-    /// The saved mix the open "Edit Multi-Rig Mix" dialog updates; none for a new one.
+    /// The saved mix the open "Edit Multi-Rig" dialog updates; none for a new one.
     pub multi_rig_save_id: Option<String>,
     pub multi_rig_save_name: TextEdit,
     pub multi_rig_save_desc: TextEdit,

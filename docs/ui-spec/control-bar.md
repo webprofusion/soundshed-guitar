@@ -238,38 +238,38 @@ A profile stores a fixed trim that brings one guitar and interface setting to a 
   - **Train Input Level**: opens the training dialog.
 - **States**:
   - **Active profile**: marked **ACTIVE**, with a note giving its trim and target level.
-  - **Other profiles**: show the trim, and their description or, without one, the captured peak.
+  - **Other profiles**: show the trim, and their description or, without one, the measured peak.
   - **Training**: no profile shows as active.
 - **Rules**: one profile at most is active. The profiles and the choice are remembered.
 - **See also**: [Input level training](#input-level-training). The same list is in [settings.md](settings.md).
 
 ### Input level training
 
-A dialog captures the loudest playing and saves the trim that brings it to -12 dBFS.
+A dialog measures the loudest playing and saves the trim that brings it to -12 dBFS.
 
 - **Opens from**: **Train Input Level** in the input settings, or the training button in the settings.
 - **Shows**:
   - Advice to play the loudest picking or strumming expected with this guitar and interface gain.
   - **Live Peak**: the raw input before any trim.
-  - **Captured Peak**: the highest peak so far.
-  - **Recommended Trim**: the trim this capture would give.
+  - **Measured Peak**: the highest peak so far.
+  - **Recommended Trim**: the trim this peak would give.
   - A status line saying what to do next.
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Reset Peak Hold** | Clears the captured peak and any clipping | |
+| **Reset Peak Hold** | Clears the measured peak and any clipping | |
 | **Profile Name** | Names the profile; focused when the dialog opens | Required, up to 80 characters |
 | **Description** | Optional notes, such as pickup and gain position | Up to 200 characters |
 | **Save Profile** | Saves the profile, makes it active and closes | |
 | **Cancel** | Closes without saving | |
 
 - **States**:
-  - **Nothing captured**: the figures show "-" and the status asks the user to play.
-  - **Captured**: the status gives the peak, the trim and the target.
-  - **Clipped**: the status asks to turn the interface gain down and capture again.
+  - **Nothing measured**: the figures show "-" and the status asks the user to play.
+  - **Measured**: the status gives the peak, the trim and the target.
+  - **Clipped**: the status asks to turn the interface gain down and measure again.
 - **Rules**:
-  - **Save Profile** needs a name, a captured peak and no clipping.
+  - **Save Profile** needs a name, a measured peak and no clipping.
   - The active profile's trim is off while the dialog is open.
   - Closing without saving puts the previous profile back.
   - The user is told whether saving worked.

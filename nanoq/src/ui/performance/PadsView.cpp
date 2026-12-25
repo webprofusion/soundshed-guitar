@@ -48,8 +48,8 @@ Ptr Shell::BuildPadsView()
     {
         auto add =
             std::make_shared<Button>(mTheme, Tr("setlist.addBank"), [this] { AddSetlistBank(); }, Button::Style::Plain);
-        add->TextSize(11.0f).MinWidth(80);
-        header.push_back(FixedWidth(80, Middle(FixedHeight(30, add))));
+        add->TextSize(11.0f).MinWidth(92);
+        header.push_back(FixedWidth(92, Middle(FixedHeight(30, add))));
     }
 
     header.push_back(Stretch());
@@ -107,7 +107,7 @@ Ptr Shell::BuildPadsView()
     const bool editing = setlist != nullptr && mPadsEditingId == setlist->id;
     auto pads = BuildSetlistPadGrid(false, columns);
 
-    // The bank strip shows with no setlist too ("No bank", "No setlist selected"), as the web's.
+    // The bank strip shows with no setlist too ("Setlist", "No setlist selected"), as the web's.
     column.push_back(FixedHeight(editing ? 136.0f : (short_ ? 72.0f : 95.0f), strip));
     column.push_back(VGap(gap));
 
@@ -295,7 +295,7 @@ Ptr Shell::BuildSetlistBankStrip(bool compact)
     }
     else
     {
-        auto none = std::make_shared<BankCurrent>(mTheme, Tr("common.noBank"), Tr("setlist.noSetlistSelected"),
+        auto none = std::make_shared<BankCurrent>(mTheme, Tr("common.setlist"), Tr("setlist.noSetlistSelected"),
                                                   Tr("setlist.createABankToStart"), false);
         none->compact = compact;
         current = none;

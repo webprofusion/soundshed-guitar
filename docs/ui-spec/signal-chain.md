@@ -120,7 +120,7 @@ Connectors and tiles light up where signal is passing, so a silent point in the 
 ### Wrap button
 Switches the chain between one line that scrolls sideways and as many lines as it needs.
 
-- **Available**: hidden while the chain is collapsed and on the **Mix** tab.
+- **Available**: hidden while the chain is collapsed and on the **Multi-Rig** tab.
 - **Shows**: "Wrap the signal chain onto more lines" or "Show the signal chain on one line", whichever it will do.
 - **Rules**:
   - A line breaks only between effects on the main path. A split is never broken across lines.
@@ -208,7 +208,7 @@ The **+** on a connector opens a chooser that adds an effect at exactly that poi
 A round **+** in the chain's corner with a small menu for adding effects and scenes.
 
 - **Available**: when touch is the main pointer. With a mouse the **+** on a connector and the **+** after the scenes do the
-  same. Disabled with no preset. Hidden on the **Mix** tab.
+  same. Disabled with no preset. Hidden on the **Multi-Rig** tab.
 - **Actions**:
   - **Add Effect…**: opens the [effect library](#effect-library) with its search box focused.
   - **Add Scene…**: adds a scene, as in [Add a scene](#add-a-scene). Not offered while editing a composite effect.
@@ -327,7 +327,7 @@ A preset can hold several versions of its chain, and the player switches between
 ### Scenes strip
 A row of scene badges over the top left of the chain.
 
-- **Available**: hidden while the chain is collapsed and on the **Mix** tab.
+- **Available**: hidden while the chain is collapsed and on the **Multi-Rig** tab.
 - **Shows**:
   - One badge per scene, in order, with the playing one marked.
   - A **+** badge at the end.
@@ -469,7 +469,7 @@ While a model or IR is dragged on a page that does not show the chain, the chain
 - **States**:
   - **Nothing can take a model**: "Nothing here takes a model: add a NAM Amp or NAM Pedal first".
   - **Nothing can take an IR**: "Nothing here takes an IR: add an IR Cabinet or IR Reverb first".
-- **Rules**: it goes away when the drag ends. It does not appear while the **Mix** tab is chosen.
+- **Rules**: it goes away when the drag ends. It does not appear while the **Multi-Rig** tab is chosen.
 
 ### Drop a tone group
 Dropping a group of captures on the chain adds them as one blend.
@@ -526,35 +526,35 @@ Two versions of the chain to switch between and compare.
   - Only the live version is saved with the preset.
 
 ## Multi-Rig on the chain
-With two or more presets in the mixer, tabs over the chain choose which one to edit and open the mix.
+With two or more presets playing at once, tabs over the chain choose which one to edit and balance them.
 
 - **Opens from**: **Add to Multi-Rig** in a preset's menu in the preset library.
 - **Rules**:
-  - Tabs show whenever the mixer holds two or more presets, and go when it falls below two.
+  - Tabs show whenever two or more presets are playing, and go when there are fewer.
   - Tabs do not show while editing a composite effect.
 - **See also**: adding presets, and the list of saved Multi-Rigs, [presets.md](presets.md)
 
 ### Preset tabs
-One tab per preset in the mixer, in the order they were added.
+One tab per preset in the Multi-Rig, in the order they were added.
 
 - **Shows**: the preset's name, with marks for **In 1** or **In 2** (its input), **M** (muted) and **S** (solo).
 - **Actions**:
   - Select a tab to edit that preset. The chain, scenes and preset name follow it.
-  - **×** (**Remove from mixer**) takes the preset out of the mix. It [asks about unsaved
+  - **×** (**Remove from Multi-Rig**) takes the preset out. It [asks about unsaved
     changes](presets.md#unsaved-changes-question) first when that preset has any, whichever tab is chosen.
 - **Rules**:
   - All presets keep playing whichever tab is chosen, and each keeps its unsaved edits.
   - When the chosen preset is removed, the first one left is chosen.
 
-### Mix tab
+### Multi-Rig tab
 Replaces the chain with one strip per preset and a master strip.
 
-- **Opens from**: **⚖ Mix** at the right of the tabs. Pressing it again returns to the chain.
+- **Opens from**: **⚖ Multi-Rig** at the right of the tabs. Pressing it again returns to the chain.
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Mix** | The preset's level in the mix | 0 to 100%, default 100% |
+| **Mix** | The preset's level | 0 to 100%, default 100% |
 | **Pan** | Its position from left to right | L100 to R100, default C |
 | **Mute** | Silences the preset | Off |
 | **Solo** | Plays only the presets that are soloed | Off |
@@ -565,26 +565,26 @@ Replaces the chain with one strip per preset and a master strip.
   - The scenes strip, wrap button and floating add button are hidden here.
 
 ### Master strip
-The level of the whole mix, and saving it.
+The level of the presets together, and saving them.
 
 - **Available**: Save and Delete need the **Multi-Rig** feature switch. **Out** is always there.
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Out** | The mix's own level, ahead of the global effects and output | -24 to +12 dB, default 0 dB |
-| Save | Opens [Save Multi-Rig Mix](#save-multi-rig-mix) | |
-| Delete | Deletes the saved Multi-Rig this mix came from, after a question | Disabled until the mix is saved or loaded |
+| **Out** | The level of the Multi-Rig, ahead of the global effects and output | -24 to +12 dB, default 0 dB |
+| Save | Opens [Save Multi-Rig](#save-multi-rig) | |
+| Delete | Deletes the saved Multi-Rig, after a question | Disabled until it is saved or loaded |
 
-- **States**: with fewer than two presets, saving is refused: "Add at least 2 presets to the mixer before saving a
-  Multi-Rig."
+- **States**: with fewer than two presets, saving is refused: "Add at least 2 presets to the Multi-Rig before
+  saving it."
 - **Rules**:
-  - A mix that was saved or loaded updates that Multi-Rig when saved again.
+  - A Multi-Rig that was saved or loaded is updated when saved again.
   - Adding or removing a preset breaks that link, so the next save makes a new Multi-Rig.
   - **Out** is saved with the Multi-Rig and is separate from the output level in the control bar.
 
-### Save Multi-Rig Mix
-A modal that names the mix and saves it as a Multi-Rig preset.
+### Save Multi-Rig
+A modal that names the presets playing and saves them as a Multi-Rig preset.
 
 - **Opens from**: Save on the master strip.
 - **Controls**:
@@ -594,12 +594,12 @@ A modal that names the mix and saves it as a Multi-Rig preset.
 | **Title** | The Multi-Rig's name | Required, up to 80 characters |
 | **Description** | Free text | Optional |
 | **Tags** | Standard tags, and tags other Multi-Rigs use | None |
-| **Save Mix** / **Update Mix** | Saves and closes | |
+| **Save Multi-Rig** / **Update Multi-Rig** | Saves and closes | |
 | **Cancel**, **×** | Close without saving | |
 
 - **States**:
-  - **New**: titled **Save Multi-Rig Mix**, empty.
-  - **Updating**: titled **Edit Multi-Rig Mix**, filled in with what was saved.
+  - **New**: titled **Save Multi-Rig**, empty.
+  - **Updating**: titled **Edit Multi-Rig**, filled in with what was saved.
   - **No title**: the box is marked and the modal stays open.
 - **Rules**: a message confirms the save.
 - **Keys**: Enter in the title saves. Ctrl+Enter (Cmd+Enter) in the description saves. Escape closes.

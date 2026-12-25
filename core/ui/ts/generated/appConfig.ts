@@ -286,7 +286,7 @@ export const FEATURE_GROUPS: readonly FeatureGroupDefinition[] = [
         "id": "multiRig",
         "key": "features.multiRig.enabled",
         "label": "Multi-Rig",
-        "description": "Play two or more presets at once, balance them in the signal chain's Mix tab, and save them together as one Multi-Rig preset.",
+        "description": "Play two or more presets at once, balance them in the signal chain's Multi-Rig tab, and save them together as one Multi-Rig preset.",
         "defaultEnabled": true,
         "legacyAdvanced": false
       }
@@ -364,7 +364,7 @@ export const FEATURE_GROUPS: readonly FeatureGroupDefinition[] = [
       {
         "id": "debugStateCapture",
         "key": "features.debugStateCapture.enabled",
-        "label": "Capture Debug State",
+        "label": "Save Debug State",
         "description": "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection, and the switch that opens every UI in tabs in Settings > User Interface.",
         "defaultEnabled": false,
         "legacyAdvanced": true

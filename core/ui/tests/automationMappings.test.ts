@@ -96,7 +96,7 @@ describe("the MIDI mappings", () => {
     list("automation-add-mapping").querySelector("select")!.value = address;
     press('#automation-add-mapping [data-add="learn"]');
     expect(postMessage).not.toHaveBeenCalled();
-    expect(document.getElementById("notification-area")!.textContent).toContain("all 1 custom slots are in use");
+    expect(document.getElementById("notification-area")!.textContent).toContain("all 1 mappings are in use");
   });
 
   it("take away the mapping but keep a slot that something else uses", () => {

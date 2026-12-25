@@ -122,7 +122,7 @@ impl AppState {
             .set_ui_setting(&mut self.client, "controlBarCollapsed", next.into());
     }
 
-    /// Opens "Save Multi-Rig Mix". A mix that is saved already is edited instead, so its name,
+    /// Opens "Save Multi-Rig". A mix that is saved already is edited instead, so its name,
     /// description and tags are kept (`openSaveCompositePresetModal`).
     pub fn open_multi_rig_save(&mut self) {
         self.close_all_popovers();

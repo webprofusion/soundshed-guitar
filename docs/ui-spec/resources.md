@@ -915,7 +915,7 @@ Loads a model or IR into an effect by dropping it there.
 - **Rules**:
   - A library entry is loaded at once.
   - A file that is not in the library starts an [audition](#auditioning) on that effect.
-  - The drop strip does not appear while the chain area shows the Mix tab.
+  - The drop strip does not appear while the chain area shows the Multi-Rig tab.
 - **See also**: [signal-chain.md](signal-chain.md)
 
 ## Auditioning

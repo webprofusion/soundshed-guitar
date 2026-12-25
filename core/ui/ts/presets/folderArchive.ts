@@ -35,7 +35,7 @@ export function getPresetFolderExportName(folderId: string): string {
     return "All-Presets";
   }
   if (folderId === PRESET_FOLDER_FAVORITES_ID) {
-    return "Favorite-Presets";
+    return "Favourite-Presets";
   }
   if (folderId === PRESET_FOLDER_RECENTS_ID) {
     return "Recent-Presets";

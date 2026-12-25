@@ -96,7 +96,7 @@ See `docs/agent-quickstart.md` → "Live UI testing" for when to reach for this.
   files causes `C1041` PDB-lock errors that look like real compile failures.
   Kill stray `cmake.exe`/`MSBuild.exe`/`Soundshed Guitar.exe` processes
   before re-running a build or relaunch.
-- Feature flags (e.g. "Multi-Rig Mixer") default off and persist across
+- Feature flags (e.g. "Multi-Rig") default off and persist across
   restarts once toggled — check `#feature-toggle-<id>` state before
   assuming a feature is hidden/broken.
 - Mixer/session state persists across app restarts too; a fresh launch is

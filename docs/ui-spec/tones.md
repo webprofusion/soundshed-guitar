@@ -534,18 +534,18 @@ A row of controls over the list searches and filters it.
 - **Small windows**: on a short screen with the setlist shown, the number of presets is left out.
 
 ### Setlist panel
-A panel beside the list builds setlist banks by dragging presets onto numbered pads.
+A panel beside the list builds setlists by dragging presets onto numbered pads.
 
-- **Shows**: the current bank's label, name and pads, its number of presets, and a line of help.
+- **Shows**: the current setlist's number, name and pads, its number of presets, and a line of help.
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Add bank** | Creates the next bank and opens its name for editing | |
-| Bank list | Goes to any bank | Shown with more than one bank |
-| Previous bank, next bank | Go one bank back or on; each names its neighbour | Disabled at the ends |
-| **Edit** | Opens the bank's name with **Save**, **Cancel** and **Delete** | |
-| **Pads** | Sets the pads shown per bank | 4, 6 or 8; shared with the performance pads |
+| **Add setlist** | Creates the next setlist and opens its name for editing | |
+| Setlist list | Goes to any setlist | Shown with more than one |
+| Previous setlist, next setlist | Go one setlist back or on; each names its neighbour | Disabled at the ends |
+| **Edit** | Opens the setlist's name with **Save**, **Cancel** and **Delete** | |
+| **Pads** | Sets the pads shown per setlist | 4, 6 or 8; shared with the performance pads |
 
 - **Actions**:
   - **Select a pad**: loads its preset, asking first when there are unsaved changes.
@@ -554,10 +554,10 @@ A panel beside the list builds setlist banks by dragging presets onto numbered p
   - **Drag a pad onto a filled pad**: moves it to that place in the order.
   - **Drag a pad onto an empty pad**: moves it there and empties the first one.
   - **× on a pad**: empties it without asking.
-  - **Delete** a bank: asks to confirm.
-- **States**: with no bank, the panel says to add a bank and drag presets onto its pads.
+  - **Delete** a setlist: asks to confirm.
+- **States**: with no setlist, the panel says to add one and drag presets onto its pads.
 - **Rules**:
-  - A blank bank name is refused.
+  - A blank name is refused.
   - The current pad is highlighted and reads **Current**.
 - **Keys**: while editing the name, Enter saves and Escape cancels. On touch, hold a pad before dragging it.
 - **See also**: [presets.md](presets.md) for setlists and performance pads.

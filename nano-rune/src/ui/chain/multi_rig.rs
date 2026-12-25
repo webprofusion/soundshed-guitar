@@ -2,7 +2,7 @@ use super::*;
 use crate::ui::widgets::toggle_switch;
 
 /// Multi-Rig Mixer tab strip shown when >=2 presets are active (`signalPath/mixer.ts`):
-/// underlined rig tabs with "⚖ Mix" aligned to the far right.
+/// underlined rig tabs with "⚖ Multi-Rig" aligned to the far right.
 pub(super) fn build_multi_rig_tabs(s: &AppState, theme: &Theme) -> Option<El> {
     let ids = &s.client.ext.mixer.active_preset_ids;
 
@@ -99,7 +99,7 @@ pub(super) fn build_multi_rig_tabs(s: &AppState, theme: &Theme) -> Option<El> {
             .on_press(|s: &mut AppState| s.chain_mixer_view = !s.chain_mixer_view)
             .child(
                 row().h(26.0).px(6.0).gap(4.0).center_y().child(
-                    text(format!("⚖ {}", tr("common.mix")))
+                    text(tr("mixer.mix"))
                         .font(theme.ui_font(11.0, if s.chain_mixer_view { 700.0 } else { 600.0 }))
                         .color(if s.chain_mixer_view {
                             theme.accent()
@@ -401,7 +401,7 @@ pub(super) fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
     el().key("mr/mixer-scroll").w_full().h_full().child(strips)
 }
 
-/// Dedicated "Save Multi-Rig Mix" modal (A1-42): Title, Description, tag chips, Cancel / Save Mix.
+/// Dedicated "Save Multi-Rig" modal (A1-42): Title, Description, tag chips, Cancel / Save Multi-Rig.
 pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let editing = s.multi_rig_save_id.is_some();
     let mut chip_row = row().w_full().gap(5.0).flex_wrap();

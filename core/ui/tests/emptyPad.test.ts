@@ -23,7 +23,7 @@ function pads(variant: "performance" | "builder" = "performance"): HTMLElement[]
 beforeEach(() => {
   postMessage.mockClear();
   toast.replaceChildren();
-  uiState.setlists = [{ id: "bank-1", name: "Bank 1", bank: 1, slots: [{ presetId: "other" }] } as unknown as Setlist];
+  uiState.setlists = [{ id: "bank-1", name: "Setlist 1", bank: 1, slots: [{ presetId: "other" }] } as unknown as Setlist];
   uiState.activeSetlistId = "bank-1";
   uiState.presets = [{ id: "clean", name: "Clean <1>" }, { id: "other", name: "Other" }] as unknown as typeof uiState.presets;
   uiState.activePresetId = "clean";

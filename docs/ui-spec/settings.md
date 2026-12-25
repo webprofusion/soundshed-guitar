@@ -329,7 +329,7 @@ These settings protect the output and match models to the audio interface.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Output Protection Ceiling** | The level the output limiter holds the mix under | -6 to 0 dBFS in steps of 0.1, default -1 |
+| **Output Protection Ceiling** | The level the output limiter holds the output under | -6 to 0 dBFS in steps of 0.1, default -1 |
 | **Output Limiter** | Catches peaks at the very end of the chain | Off |
 | **Full Level on Mono Outputs** | Removes the 3 dB drop of a centred rig on a mono output | Off |
 | **NAM Auto Input Calibration** | Sets each model's input level from its own details and the level below | On |
@@ -400,7 +400,7 @@ The player can put their own picture behind the effect panel.
 ### Interface comparison
 A debug switch opens every interface the app has in tabs of one window, on the same engine.
 
-- **Available**: desktop only, while **Capture Debug State** is on or the comparison is already on.
+- **Available**: desktop only, while **Save Debug State** is on or the comparison is already on.
 - **Controls**: **Show all UIs in tabs**, default off.
 
 ## Feature switches
@@ -429,7 +429,7 @@ These features are part of the normal app and can be switched off.
 | **Online Tones** | Community presets and publishing, TONE3000 in Tones and in the model picker, matching of library files, and the TONE3000 account | On |
 | **Jam** | Backing tracks and their floating player, scales, and the Practice Tool with its stems | On |
 | **Recording and Looper** | The Riff Library and its storage, and **Rec** and **Loop** in the footer | On. The footer buttons are in the standalone app only |
-| **Multi-Rig** | Playing several presets at once, the **Mix** tab and the **Multi-Rig** tab in the preset library | On |
+| **Multi-Rig** | Playing several presets at once, the **Multi-Rig** tab over the chain and the one in the preset library | On |
 
 - **Rules**: the Jam view is shown while **Jam** or **Recording and Looper** is on.
 
@@ -448,7 +448,7 @@ These features are for advanced use, or are still being developed.
 | **Effect Layout Editor** | Designing effect layouts, and the **Effect Layouts** list in [Collections](resources.md#collections) | Off |
 | **Model and IR Cleanup Tools** | Removing unused imported models and IRs in bulk | Off |
 | **Factory Preset Archive Tools** | Editing factory presets, archive sessions, and the archive settings below | Off |
-| **Capture Debug State** | The debug button in the footer, and the switch that compares interfaces | Off |
+| **Save Debug State** | The debug button in the footer, and the switch that compares interfaces | Off |
 | **Effects Performance Pads** | Pads that switch single effects on and off | Off |
 
 - **See also**: [designers.md](designers.md), [tones.md](tones.md), [presets.md](presets.md)
@@ -466,12 +466,12 @@ Two settings help with making the preset packs that come with the app.
 
 - **See also**: [presets.md](presets.md)
 
-### Debug capture
+### Debug state
 A footer button saves a picture of the app's state, for finding faults.
 
-- **Available**: while **Capture Debug State** is on.
+- **Available**: while **Save Debug State** is on.
 - **Actions**: the button writes the state to the app's logs folder.
-- **States**: a notification says "Capturing debug state" and "Snapshot will be written to the app logs folder."
+- **States**: a notification says "Saving debug state" and "Snapshot will be written to the app logs folder."
 - **Rules**: passwords, keys and sign-in details are left out.
 
 ## Help

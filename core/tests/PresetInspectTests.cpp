@@ -177,7 +177,7 @@ void TestSetlists()
     uic::ClientState state;
     Expect(uic::ActiveSetlist(state) == nullptr, "no setlist without setlists");
     Expect(uic::NextSetlistBank(state.setlists) == 1, "the first bank is 1");
-    Expect(uic::SetlistBankLabel(nullptr) == "No bank", "no bank without a setlist");
+    Expect(uic::SetlistBankLabel(nullptr) == "No setlist", "no setlist picked");
 
     state.setlists.resize(3);
     state.setlists[0].id = "a";
@@ -189,8 +189,8 @@ void TestSetlists()
     state.activeSetlistId = "c";
     Expect(uic::ActiveSetlist(state)->id == "c", "the active one");
     Expect(uic::NextSetlistBank(state.setlists) == 6, "one past the highest bank");
-    Expect(uic::SetlistBankLabel(&state.setlists[0]) == "Bank 2", "a bank's number");
-    Expect(uic::SetlistBankLabel(&state.setlists[1]) == "Unassigned bank", "a setlist without a number");
+    Expect(uic::SetlistBankLabel(&state.setlists[0]) == "Setlist 2", "a setlist's number");
+    Expect(uic::SetlistBankLabel(&state.setlists[1]) == "Setlist without a number", "a setlist without a number");
 
     Expect(uic::PerformancePadCount(state) == 8, "eight pads by default");
     state.appSettings[uic::kPerformancePadCountSetting] = 6;

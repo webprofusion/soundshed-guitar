@@ -303,7 +303,7 @@ mod tests {
 
         let c = &mut s.client.ext.riffs.capture;
         (c.has_audio, c.full_duration_sec, c.bars) = (true, 3.96, 2);
-        assert_eq!(capture_status(&s), "Captured · 4.0 s, 2 bars");
+        assert_eq!(capture_status(&s), "Recorded · 4.0 s, 2 bars");
     }
 
     #[test]

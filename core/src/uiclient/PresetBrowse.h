@@ -122,8 +122,8 @@ inline constexpr const char* kPerformancePadCountSetting = settings::kPerformanc
 /// The bank a new setlist takes: one past the highest in use, or 1 (getNextSuggestedBank).
 [[nodiscard]] int NextSetlistBank(const std::vector<Setlist>& setlists);
 
-/// The pads' bank heading: "Bank 2", "Unassigned bank" for a setlist without a number, "No
-/// bank" for none.
+/// The pads' setlist heading: "Setlist 2", "Setlist without a number", or "No
+/// setlist" for none.
 [[nodiscard]] std::string SetlistBankLabel(const Setlist* setlist);
 
 /// How many performance pads show: the setting when it is 4, 6 or 8, else 8.

@@ -2616,7 +2616,7 @@ void TestInputLevelling()
     Expect(closeTo(levelling.training.recommendedTrimDb, 8.0, 0.1), "the trim is target - captured");
     Expect(!levelling.training.clipped && CanSaveInputLevellingTraining(levelling), "an unclipped peak can be saved");
     Expect(InputLevellingTrainingStatus(levelling) ==
-               "Captured -20.0 dBFS. Saving this profile will apply +8.0 dB toward a -12.0 dBFS target.",
+               "Measured -20.0 dBFS. Saving this profile will apply +8.0 dB toward a -12.0 dBFS target.",
            "the status says what saving applies");
 
     play(0.02f, 10); // quieter playing does not lower the captured peak
@@ -3021,7 +3021,7 @@ void TestFailedImportIsToldOnce()
     const auto& imports = client.State().resourceImports;
     Expect(imports.count(requestId) == 1 &&
                imports.at(requestId).status == guitarfx::uiclient::ResourceImport::Status::Failed &&
-               imports.at(requestId).detail == "This effect has no fixed response to capture as an IR",
+               imports.at(requestId).detail == "This effect has no fixed response to save as an IR",
            "a refused export is marked failed, with the engine's reason");
     Expect(resourceCalls > 0, "and whoever waits on it is told");
     Expect(client.TakeNotifications().empty(), "who shows it, so no notification does as well");
@@ -3198,7 +3198,7 @@ void TestRiffMessages()
     // A refused capture never starts: the dialog must not wait on it.
     deliver(
         {{"type", "riffCaptureArmed"}, {"takeId", "k2"}, {"tempoBpm", 100.0}, {"timeSigNum", 3}, {"timeSigDen", 4}});
-    deliver({{"type", "error"}, {"message", "Riff Capture"}, {"detail", "No audio device"}});
+    deliver({{"type", "error"}, {"message", "Riff Recording"}, {"detail", "No audio device"}});
     Expect(riffs.capture.phase == RiffCapture::Phase::Idle, "a refused capture is dropped");
 
     deliver({{"type", "previewStarted"}, {"id", "t2"}, {"title", "Chug"}});

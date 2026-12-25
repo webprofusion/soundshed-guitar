@@ -105,7 +105,7 @@ export function changeSetlistBank(delta: number): void {
   selectSetlistBank(setlists[nextIndex].id);
 }
 
-/** Makes the next bank ("Bank N", the next free number) and shows it. */
+/** Makes the next bank ("Setlist N", the next free number) and shows it. */
 export function addSetlistBank(): Setlist | null {
   const bank = nextSetlistBank(uiState.setlists ?? []);
   const created = createSetlist(defaultSetlistName(bank), bank);

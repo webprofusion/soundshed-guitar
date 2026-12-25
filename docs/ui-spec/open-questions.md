@@ -16,7 +16,7 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **A refused custom module gives no reason.** `core/src/controller/PluginControllerSignalPath.cpp`.
 - **A blend import can fail silently.** `blendManager.ts`, `blendArchive.ts`.
 - **A saved Multi-Rig whose presets no longer exist still says it loaded.** An error names each missing preset, but the
-  mix is left empty and the header still names the earlier preset. Checked. `HandleLoadCompositePresetRequest` in
+  Multi-Rig is left empty and the header still names the earlier preset. Checked. `HandleLoadCompositePresetRequest` in
   `core/src/controller/PluginControllerCustomEffects.cpp`.
 
 ## Publishing and licences
@@ -42,7 +42,6 @@ Remove a point when it is settled, and update the area document if the behaviour
   `knob.ts`, `signalPath/paramsPanel/irAlignmentPanel.ts`, `waveform/rangeSelect.ts`.
 - **Demo audio Repeat is not remembered**, though the clip and render rate are. `demoAudio.ts`.
 - **Few places show that a dragged file can be dropped.** Only model and IR slots and the Riff Library are highlighted.
-- **The text for favourites mixes** Favorite, Fav and Favourites.
 - **Escape closes a menu and the window under it at once.** Seen with a toolbar menu in the model picker.
   `popupMenu.ts`, `modalEscape.ts`.
 - **Several modals leave the keyboard focus behind them** when they open: Global EQ, Preset details, Account, New Riff,
@@ -53,7 +52,7 @@ Remove a point when it is settled, and update the area document if the behaviour
 ## Presets, setlists and pads
 
 - **Previous from a new draft skips the preset that was playing.** Seen.
-- **Add bank opens the name for editing but does not put the cursor in it.** Seen.
+- **Add setlist opens the name for editing but does not put the cursor in it.** Seen.
 - **Previous and Next follow the library's filter while the library is closed.** `presets/controls.ts`.
 - **Dropping a favourite on Favourites removes it.** `presets/folderControls.ts`.
 - **A .presetz file can be picked but not dropped.** `presets/archive.ts`.
@@ -69,7 +68,7 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **Changing an effect's channel mode cannot be undone.** `signalPath/historyModel.ts`.
 - **Selecting a card in the docked Effect Library does nothing**; it can only be dragged, so there is no keyboard way to
   add from it. `choose` in `fxLibrary/fxBrowser.ts`.
-- **Multi-Rig tabs are in slot order but the Mix strips are alphabetical.** `signalPath/mixer.ts`.
+- **Multi-Rig tabs are in slot order but the strips in the Multi-Rig tab are alphabetical.** `signalPath/mixer.ts`.
 - **Only another UI has** a right-click menu on tiles, adding a split from **+**, and MIDI Learn from a scene badge.
 
 ## Effect panel

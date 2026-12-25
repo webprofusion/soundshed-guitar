@@ -85,7 +85,7 @@ function renderCurrentBank(setlist: Setlist | null, options: SetlistBankViewOpti
   if (!setlist) {
     return `
       <div class="performance-bank-current">
-        <span>${trHtml("common.noBank")}</span>
+        <span>${trHtml("common.setlist")}</span>
         <strong>${trHtml("setlist.noSetlistSelected")}</strong>
         <small>${trHtml("setlist.createABankToStart")}</small>
       </div>
