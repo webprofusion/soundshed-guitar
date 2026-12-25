@@ -86,6 +86,8 @@ export const AppSetting = {
   practiceToolProjects: "practiceTool.projects",
   practiceToolTabStaves: "practiceTool.tabStaves",
   practiceToolTabs: "practiceTool.tabs",
+  /** The folder last chosen in the save dialog; empty for none. */
+  presetsLastSaveFolderId: "presets.lastSaveFolderId",
   presetsRecents: "presets.recents",
   presetsSourceFilter: "presets.sourceFilter",
   resourcesFavorites: "resources.favorites",

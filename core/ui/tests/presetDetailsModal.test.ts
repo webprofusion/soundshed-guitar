@@ -62,7 +62,7 @@ describe("Preset Details modal", () => {
     });
   });
 
-  it("renders local preset metadata, tags, category, and read-only signal chain with scene tabs", async () => {
+  it("renders local preset metadata and tags, not the category, and read-only signal chain with scene tabs", async () => {
     const { closePresetDetailsModal } = await import("../ts/presets/detailsModal.js");
     const { openLocalPresetDetails } = await import("../ts/presets/localDetails.js");
 
@@ -94,7 +94,7 @@ describe("Preset Details modal", () => {
     expect(modal.style.display).toBe("flex");
     expect(document.getElementById("preset-details-title")?.textContent).toBe("British Crunch");
     expect(document.getElementById("preset-details-description")?.textContent).toContain("Classic 80s Marshall crunch");
-    expect(document.getElementById("preset-details-badges")?.textContent).toContain("Rock");
+    expect(document.getElementById("preset-details-badges")?.textContent).not.toContain("Rock");
     expect(document.getElementById("preset-details-tags")?.textContent).toContain("marshall");
     expect(document.getElementById("preset-details-creator")?.textContent).toContain("@ampbuilder");
     expect(document.getElementById("preset-details-meta-grid")?.textContent).toContain("Live Set");

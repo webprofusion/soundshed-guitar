@@ -158,6 +158,8 @@ inline constexpr const char* kPracticeToolLoops = "practiceTool.loops";
 inline constexpr const char* kPracticeToolProjects = "practiceTool.projects";
 inline constexpr const char* kPracticeToolTabStaves = "practiceTool.tabStaves";
 inline constexpr const char* kPracticeToolTabs = "practiceTool.tabs";
+/// The folder last chosen in the save dialog; empty for none.
+inline constexpr const char* kPresetsLastSaveFolderId = "presets.lastSaveFolderId";
 inline constexpr const char* kPresetsRecents = "presets.recents";
 inline constexpr const char* kPresetsSourceFilter = "presets.sourceFilter";
 inline constexpr const char* kPresetsSourceFilterDefault = "all";

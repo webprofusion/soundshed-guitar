@@ -665,11 +665,6 @@ export function openPresetDetailsView(view: PresetDetailsView): void {
       resolveBlendName: loaded.resolveBlendName ?? view.resolveBlendName,
     };
 
-    // Merge preset category badge if the view didn't already include one.
-    const hasCategoryBadge = (view.badges ?? []).some((b) => b.variant === "category");
-    if (!hasCategoryBadge && loaded.preset.category?.trim()) {
-      renderBadges([...(view.badges ?? []), { label: loaded.preset.category.trim(), variant: "category" }]);
-    }
     if (descEl && !descEl.textContent?.trim() && loaded.preset.description?.trim()) {
       descEl.textContent = loaded.preset.description.trim();
     }

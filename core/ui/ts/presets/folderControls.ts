@@ -8,45 +8,40 @@
  * way; the local copy changes at once and the engine's presetFolders reply confirms it.
  */
 
+import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
 import { postMessage } from "../bridge.js";
+import { AppSetting } from "../generated/appConfig.js";
 import { showNotification } from "../notifications.js";
 import { presetSearchElement } from "../presets/dom.js";
 import { toggleFavoritePreset } from "../presets/favorites.js";
-import { ensurePresetFolders, findFolderById, findFolderWithParent, isDescendantFolder, isVirtualPresetFolderId, removePresetFromFolders, sortPresetFoldersAlphabetically } from "../presets/folders.js";
+import { ensurePresetFolders, findFolderById, findFolderWithParent, isDescendantFolder, isVirtualPresetFolderId, removePresetFromFolders } from "../presets/folders.js";
 import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID } from "../presets/sorting.js";
 import { uiState } from "../state.js";
 import type { PresetFolder } from "../types.js";
 import { presetFolderDeleteButton, presetFolderRenameButton } from "./dom.js";
 import { filterPresets } from "./filter.js";
+import { isFactoryFolderId, saveFolderChoices } from "./saveFolders.js";
 import { escapeHtml } from "../utils.js";
 import { tr } from "../i18n.js";
 
-export function populatePresetFolderSelect(select: HTMLSelectElement | null, selectedId?: string | null): void {
+/** Fills the save dialog's folder list, starting where `saveFolderChoices` says. */
+export function populatePresetFolderSelect(select: HTMLSelectElement | null, presetId: string | null): void {
   if (!select) return;
-
-  const folders = sortPresetFoldersAlphabetically(uiState.presetFolders ?? []);
-  const options: Array<{ id: string; label: string }> = [
-    { id: PRESET_FOLDER_ALL_ID, label: tr("common.allPresets") },
-  ];
-
-  const buildOptions = (nodes: PresetFolder[], depth: number): void => {
-    nodes.forEach((folder) => {
-      const indent = "\u00A0".repeat(depth * 2);
-      options.push({ id: folder.id, label: `${indent}${folder.name}` });
-      if (folder.children?.length) {
-        buildOptions(folder.children, depth + 1);
-      }
-    });
-  };
-
-  buildOptions(folders, 0);
-
-  select.innerHTML = options
-    .map((option) => `<option value="${escapeHtml(option.id)}">${escapeHtml(option.label)}</option>`)
+  const last = getAppSetting(AppSetting.presetsLastSaveFolderId);
+  const { folders, selected } = saveFolderChoices(uiState.presetFolders ?? [], presetId, typeof last === "string" ? last : "");
+  select.innerHTML = [{ id: PRESET_FOLDER_ALL_ID, name: tr("common.noFolder"), depth: 0 }, ...folders]
+    .map(({ id, name, depth }) => `<option value="${escapeHtml(id)}">${"\u00A0".repeat(depth * 2)}${escapeHtml(name)}</option>`)
     .join("");
+  select.value = selected || PRESET_FOLDER_ALL_ID;
+}
 
-  const resolved = selectedId ?? uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID;
-  select.value = resolved || PRESET_FOLDER_ALL_ID;
+/** Files a preset where the save dialog says, and starts the next one there. */
+export function fileSavedPreset(presetId: string, folderId: string): void {
+  movePresetToFolder(presetId, folderId);
+  const last = isVirtualPresetFolderId(folderId) || isFactoryFolderId(folderId) ? "" : folderId;
+  if (last !== (getAppSetting(AppSetting.presetsLastSaveFolderId) ?? "")) {
+    updateAppSetting(AppSetting.presetsLastSaveFolderId, last);
+  }
 }
 
 export function applyPresetFoldersFromBackend(folders: PresetFolder[], activeFolderId?: string | null): void {

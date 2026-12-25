@@ -71,7 +71,7 @@ A small menu starts a new preset from nothing or from a basic chain.
   - **Empty Preset**: the input goes straight to the output.
   - **Basic Signal Chain**: a starting chain with an amp and a cab, and a gate that is off.
 - **Rules**:
-  - The new preset is called "New Preset", has the category "User" and loads at once.
+  - The new preset is called "New Preset" and loads at once.
   - It goes in the folder open in the library, or in none when that is not one of the user's folders.
   - It is a draft until it is saved.
   - It asks the [Unsaved changes question](#unsaved-changes-question) first.
@@ -244,7 +244,7 @@ A large flyout under the preset name lists every preset, by folder, for finding 
 The search box narrows the list as the user types.
 
 - **Rules**:
-  - It looks in the name, category and description, and ignores upper and lower case. Tags have their own filter.
+  - It looks in the name and description, and ignores upper and lower case. Tags have their own filter.
   - It works together with the folder, source and tags.
   - On the **Multi-Rig** tab it searches the saved Multi-Rigs instead.
 
@@ -276,7 +276,7 @@ A row of tags narrows the list to presets that have them.
 
 The list shows a card for each preset that fits the folder and filters.
 
-- **Shows**: on each card, name, category, folder path, tags, description, rating and its buttons.
+- **Shows**: on each card, name, folder path, tags, description, rating and its buttons.
 - **Actions**:
   - Press a card: loads the preset.
   - **Details**: opens the [Preset details](#preset-details) and closes the library.
@@ -415,36 +415,43 @@ The **Multi-Rig** tab shows a card for each saved mix.
 
 ## Save dialog
 
-One modal names a preset, describes it, files it and checks it.
+One dialog names a preset, files it and tags it. What few saves need is under **More**.
 
-- **Opens from**: **Edit preset details**, **Save As**, or **Save** on a new draft.
+- **Opens from**: **Edit preset details**, **Save As**, or **Save** on a new draft or a factory preset with changes.
 - **States**:
   - **Overwrite Preset**: changes the loaded preset's details and saves it.
   - **Save Preset**: saves a new draft for the first time. The button reads **Save Preset**.
   - **Save Preset As**: saves a new copy. The button reads **Save New Preset**.
-- **Rules**: **Cancel**, **×** or a press outside closes it without saving and without asking.
+- **Rules**:
+  - **More** is closed each time the dialog opens.
+  - **Cancel**, **×** or a press outside closes it without saving and without asking.
 - **Keys**: Escape closes it without saving.
 
 ### Save details
 
-The **Details** tab holds the name, folder and description.
+The dialog opens on the name, the folder and the tags. **More** opens the rest.
 
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Save Folder** | The folder to file it in; **All Presets** means none | The preset's folder, else the one open in the library |
-| **Preset Name** | Names the preset; focused and selected on opening | Required |
-| **Category** | A free text label shown on the card | The preset's own, "User" for a new preset |
-| **Description** | Free text | Optional |
+| **Name** | Names the preset; focused and selected on opening | Required |
+| **Folder** | The folder to file it in, or **No folder** | See below |
 | **Tags** | Turns each standard tag, and any other the preset has, on or off | The preset's own |
+| **More** | Opens the description, [input level](#save-input-level) and [checks](#save-checks) | Closed |
+| **Description** | Free text, under **More** | Optional |
 
 - **States**: **No name**: "Preset name is required" is shown and the dialog stays open.
-- **Rules**: a tag outside the standard set can be kept or taken off here, but not added.
+- **Rules**:
+  - A preset being changed starts on its own folder. A copy, or a preset in no folder, starts on the folder last saved
+    to, or on **No folder**.
+  - The folders of factory packs are not listed, as an update rebuilds them. One is listed only for a preset that is
+    already in it.
+  - A tag outside the standard set can be kept or taken off here, but not added.
 
 ### Save input level
 
-The **Input Peak Level** block records the input level the preset was designed for.
+The **Input Peak Level** block, under **More**, records the input level the preset was designed for.
 
 - **Shows**:
   - **Raw Input Peak (10s)**: the live peak of the last 10 seconds, before any trim.
@@ -454,7 +461,7 @@ The **Input Peak Level** block records the input level the preset was designed f
 
 ### Save checks
 
-The **Advanced** tab shows the preset's own data and can check and tidy it.
+The end of **More** shows the preset's own data and can check and tidy it.
 
 - **Shows**: the preset's data as text that can be read but not changed.
 - **Actions**:
@@ -486,7 +493,7 @@ A modal gives everything known about one preset without loading it.
 The top of the dialog describes the preset.
 
 - **Shows**:
-  - Badges: **Factory Preset** or **Local Preset**, the category, and **Composite** when it uses composite effects.
+  - Badges: **Factory Preset** or **Local Preset**, and **Composite** when it uses composite effects.
   - The title, description and tags.
   - The creator, when known.
   - The folder path, rating, favourite and Tone Sharing source, where they apply.

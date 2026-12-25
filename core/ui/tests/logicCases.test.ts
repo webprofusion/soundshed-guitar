@@ -9,6 +9,7 @@ import { formatFlyoutParamValue } from "../ts/flyoutParamControls.js";
 import { formatParamValue, knobValueFormatter } from "../ts/paramValueFormat.js";
 import type { ParamTaper } from "../ts/paramTaper.js";
 import { FADER_SPECS } from "../ts/practiceTool/faders.js";
+import { saveFolderChoices } from "../ts/presets/saveFolders.js";
 import { offeredPresetTags } from "../ts/presets/tagFilter.js";
 import type { ParameterDef } from "../ts/presetV2.js";
 import { normaliseLicenceId } from "../ts/remoteResources.js";
@@ -102,5 +103,11 @@ describe("shared logic cases", () => {
 
   it.each(cases.presetTagFilter)("offers the preset tags worth pressing: $name", ({ tags, chosen, offers }) => {
     expect(offeredPresetTags(tags.map((entry) => ({ tags: entry })), new Set(chosen))).toEqual(offers);
+  });
+
+  it.each(cases.saveFolders.cases)("offers folders to save in: $name", ({ presetId, last, offers, selected }) => {
+    const choices = saveFolderChoices(cases.saveFolders.tree, presetId, last);
+    expect(choices.folders.map((folder) => [folder.id, folder.depth])).toEqual(offers);
+    expect(choices.selected).toBe(selected);
   });
 });

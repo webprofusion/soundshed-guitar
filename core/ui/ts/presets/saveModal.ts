@@ -9,7 +9,7 @@ import { appendLog } from "../logging.js";
 import { showNotification } from "../notifications.js";
 import { cachePresetInMemory } from "../presets/cache.js";
 import { PRESET_FOLDER_ALL_ID } from "./sorting.js";
-import { findFolderForPreset, isVirtualPresetFolderId } from "../presets/folders.js";
+import { isVirtualPresetFolderId } from "../presets/folders.js";
 import { stripLegacyGlobals } from "../presets/sanitize.js";
 import { normalizePresetScenes } from "../presetScenes.js";
 import { getTagPickerValue, initializeTagPicker, setTagPickerValue } from "../presetTags.js";
@@ -18,10 +18,11 @@ import { clonePreset, getActivePresetForRender, setActivePresetDraft, setActiveP
 import { renameMixerSlot } from "../mixerStore.js";
 import { cachePreset, putLibraryPresetFirst, replaceLibraryPreset, setActivePresetId, setActivePresetSceneId, showAllLibraryPresets } from "../presetLibraryStore.js";
 import type { Preset } from "../types.js";
-import { movePresetToFolder, populatePresetFolderSelect } from "./folderControls.js";
-import { initPresetModalAdvancedActions, initPresetModalTabs, setPresetModalActiveTab, updatePresetModalJson, updatePresetModalReport } from "./inspectModal.js";
+import { fileSavedPreset, movePresetToFolder, populatePresetFolderSelect } from "./folderControls.js";
+import { initPresetModalAdvancedActions, updatePresetModalJson, updatePresetModalReport } from "./inspectModal.js";
 import { populatePresetDropdown } from "./filter.js";
 import { requestPresetUIRender } from "./refresh.js";
+import { isFactoryFolderId } from "./saveFolders.js";
 import { waitForPresetSave } from "./saveOutcome.js";
 import type { SavePresetMode } from "./savePresetMessage.js";
 import { updatePresetActionButtons } from "./toolbar.js";
@@ -57,31 +58,19 @@ export function configureSavePresetModalLabels(mode: SavePresetModalMode): void 
 
 export function populateSavePresetModalFields(preset: Preset | null): void {
   const nameInput = document.getElementById("preset-name-input") as HTMLInputElement | null;
-  const categoryInput = document.getElementById("preset-category-input") as HTMLInputElement | null;
   const descriptionInput = document.getElementById("preset-description-input") as HTMLTextAreaElement | null;
+  const more = document.getElementById("save-preset-more") as HTMLDetailsElement | null;
 
+  if (more) {
+    more.open = false;
+  }
   if (nameInput) {
     nameInput.value = preset?.name ?? "";
-  }
-  if (categoryInput) {
-    categoryInput.value = preset?.category || "User";
   }
   if (descriptionInput) {
     descriptionInput.value = preset?.description || "";
   }
   setPresetTagsPickerValue(preset?.tags ?? []);
-}
-
-export function resolvePresetModalFolderId(presetId?: string | null): string {
-  if (presetId) {
-    const presetFolder = findFolderForPreset(uiState.presetFolders ?? [], presetId);
-    if (presetFolder?.id) {
-      return presetFolder.id;
-    }
-  }
-
-  const activeFolderId = uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID;
-  return isVirtualPresetFolderId(activeFolderId) ? PRESET_FOLDER_ALL_ID : activeFolderId;
 }
 
 export function openCreatePresetModal(mode: Extract<SavePresetModalMode, "save-as" | "save-new">, sourcePreset: Preset | null): void {
@@ -98,12 +87,10 @@ export function openCreatePresetModal(mode: Extract<SavePresetModalMode, "save-a
   configureSavePresetModalLabels(mode);
 
   const folderSelect = document.getElementById("preset-folder-select") as HTMLSelectElement | null;
-  populatePresetFolderSelect(folderSelect, resolvePresetModalFolderId(sourcePreset?.id ?? null));
+  populatePresetFolderSelect(folderSelect, null);
   populateSavePresetModalFields(sourcePreset);
 
-  initPresetModalTabs(modal);
   initPresetModalAdvancedActions(modal);
-  setPresetModalActiveTab(modal, "details");
   updatePresetModalJson(sourcePreset);
   updatePresetModalReport([]);
   delete modal.dataset.cleanedPreset;
@@ -151,7 +138,7 @@ let newPresetFolderId: string | null = null;
 
 function resolveNewPresetFolderId(): string {
   const activeFolderId = uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID;
-  return isVirtualPresetFolderId(activeFolderId) ? PRESET_FOLDER_ALL_ID : activeFolderId;
+  return isVirtualPresetFolderId(activeFolderId) || isFactoryFolderId(activeFolderId) ? PRESET_FOLDER_ALL_ID : activeFolderId;
 }
 
 /**
@@ -188,11 +175,9 @@ export function saveCurrentPreset(): void {
   const modal = document.getElementById("save-preset-modal");
   const folderSelect = document.getElementById("preset-folder-select") as HTMLSelectElement | null;
   const nameInput = document.getElementById("preset-name-input") as HTMLInputElement | null;
-  const categoryInput = document.getElementById("preset-category-input") as HTMLInputElement | null;
   const descriptionInput = document.getElementById("preset-description-input") as HTMLTextAreaElement | null;
 
   const name = nameInput?.value?.trim() || "";
-  const category = categoryInput?.value?.trim() || "User";
   const description = descriptionInput?.value?.trim() || "";
   const tags = getPresetTagsPickerValue();
 
@@ -235,7 +220,6 @@ export function saveCurrentPreset(): void {
       const updatedPreset: Preset = {
         ...basePreset,
         name,
-        category,
         description,
         tags: tags.length > 0 ? tags : undefined,
         attachments: baseAttachments,
@@ -254,7 +238,7 @@ export function saveCurrentPreset(): void {
         saveMode,
         presetId: updatedPreset.id,
         name: updatedPreset.name,
-        category: updatedPreset.category,
+        category: updatedPreset.category || "User",
         description: updatedPreset.description,
         ...(sceneId ? { sceneId } : {}),
         includeGlobalSignalChain: includeGlobalFx,
@@ -267,7 +251,7 @@ export function saveCurrentPreset(): void {
       showAllLibraryPresets();
       populatePresetDropdown();
       requestPresetUIRender(clonePreset(updatedPreset));
-      movePresetToFolder(editingPresetId, selectedFolderId);
+      fileSavedPreset(editingPresetId, selectedFolderId);
       closeSavePresetModal(waitForPresetSave());
       showNotification(tr("presets.presetUpdated"), name);
       setActivePresetIsNew(false);
@@ -286,7 +270,6 @@ export function saveCurrentPreset(): void {
     ...basePreset,
     id: newPresetId,
     name,
-    category,
     description,
     tags: tags.length > 0 ? tags : undefined,
     attachments: baseAttachments,
@@ -306,7 +289,7 @@ export function saveCurrentPreset(): void {
     saveMode,
     presetId: newPreset.id,
     name: newPreset.name,
-    category: newPreset.category,
+    category: newPreset.category || "User",
     description: newPreset.description,
     ...(saveMode === "save-as" ? { sourcePresetId, requireNewPresetId: true } : {}),
     ...(sceneId ? { sceneId } : {}),
@@ -317,9 +300,7 @@ export function saveCurrentPreset(): void {
   postMessage(savePayload);
   showAllLibraryPresets();
   cachePreset(newPreset);
-  if (selectedFolderId) {
-    movePresetToFolder(newPreset.id, selectedFolderId);
-  }
+  fileSavedPreset(newPreset.id, selectedFolderId);
   // The engine keeps the slot playing and gives it the new id; the mix here follows at once.
   const previousId = uiState.activePresetId;
   if (previousId) {

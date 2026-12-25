@@ -48,9 +48,6 @@ export function openLocalPresetDetails(presetId: string): void {
   const badges: PresetDetailsBadge[] = [
     { label: factory ? tr("presets.factoryPreset") : tr("presets.localPreset") },
   ];
-  if (preset.category?.trim()) {
-    badges.push({ label: preset.category.trim(), variant: "category" });
-  }
   if (preset.composite) {
     badges.push({ label: tr("common.composite3") });
   }

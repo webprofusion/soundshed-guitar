@@ -411,11 +411,7 @@ export function renderPresetList(
         }).join("");
         const label = rating === null ? tr("common.notRated") : `${rating}/5`;
         const folderPath = options?.getFolderPath?.(preset.id) ?? "";
-        const category = preset.category ?? "";
         const metaParts = [
-          category
-            ? `<span class="preset-category-badge">${escapeHtml(category)}</span>`
-            : "",
           folderPath
             ? `<span class="preset-folder-path">${escapeHtml(folderPath)}</span>`
             : "",

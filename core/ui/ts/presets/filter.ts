@@ -115,7 +115,7 @@ export function getFilteredPresets(query: string, scope: PresetFilterScope = {})
   }
 
   const filteredPresets = basePresets.filter((preset) => {
-    const tokens = [preset.name, preset.category, preset.description];
+    const tokens = [preset.name, preset.description];
     return tokens.some((token) => token && token.toLowerCase().includes(normalized));
   });
 

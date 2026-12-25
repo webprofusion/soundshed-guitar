@@ -538,7 +538,7 @@
     min-height: 30px;
   }
 
-  html .modal .preset-modal-tab-btn {
+  html .save-preset-more > summary {
     min-height: 36px;
     --hit: -2px -3px;
   }

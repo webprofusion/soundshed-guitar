@@ -22,11 +22,11 @@ import { cachePreset, removeLibraryPresets, replaceLibraryPreset, setActivePrese
 import { isToneSharingSignedIn, openToneSharingPublishPresetModal, openToneSharingSignInModal } from "../toneSharingPanel.js";
 import type { Preset } from "../types.js";
 import { populatePresetFolderSelect } from "./folderControls.js";
-import { initPresetModalAdvancedActions, initPresetModalTabs, setPresetModalActiveTab, updatePresetModalJson, updatePresetModalReport } from "./inspectModal.js";
+import { initPresetModalAdvancedActions, updatePresetModalJson, updatePresetModalReport } from "./inspectModal.js";
 import { getFilteredPresets, populatePresetDropdown, renderActivePreset, updatePresetDropdownSelection } from "./filter.js";
 import { applyPresetFromLibrary } from "./load.js";
 import { closePresetExtraActionsMenu, togglePresetExtraActionsMenu } from "./popover.js";
-import { configureSavePresetModalLabels, openSavePresetModal, populateSavePresetModalFields, resolvePresetModalFolderId, updateSavePresetModalPeakInfo, waitForSaveDialog } from "./saveModal.js";
+import { configureSavePresetModalLabels, openSavePresetModal, populateSavePresetModalFields, updateSavePresetModalPeakInfo, waitForSaveDialog } from "./saveModal.js";
 import { waitForPresetSave } from "./saveOutcome.js";
 import { initializeNewPresetMenu } from "./newPresetMenu.js";
 import { canModifyPreset, isActivePresetNewDraft, updatePresetActionButtons } from "./toolbar.js";
@@ -229,12 +229,10 @@ export function openEditPresetModal(): void {
   delete modal.dataset.sourcePresetId;
 
   const folderSelect = document.getElementById("preset-folder-select") as HTMLSelectElement | null;
-  populatePresetFolderSelect(folderSelect, resolvePresetModalFolderId(activePresetId));
+  populatePresetFolderSelect(folderSelect, activePresetId);
   populateSavePresetModalFields(preset);
 
-  initPresetModalTabs(modal);
   initPresetModalAdvancedActions(modal);
-  setPresetModalActiveTab(modal, "details");
   updatePresetModalJson(preset);
   updatePresetModalReport([]);
   delete modal.dataset.cleanedPreset;
