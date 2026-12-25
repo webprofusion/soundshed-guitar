@@ -545,6 +545,7 @@ One tab per preset in the Multi-Rig, in the order they were added.
 - **Rules**:
   - All presets keep playing whichever tab is chosen, and each keeps its unsaved edits.
   - When the chosen preset is removed, the first one left is chosen.
+  - When the tabs do not fit they scroll, and the **Multi-Rig** tab stays in view at the right.
 
 ### Multi-Rig tab
 Replaces the chain with one strip per preset and a master strip.
