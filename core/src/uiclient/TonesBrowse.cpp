@@ -159,27 +159,29 @@ std::vector<PresetSummary> SortLocalPresets(const ClientState& state, std::vecto
     return presets;
 }
 
-std::vector<std::string> CollectPresetTags(const std::vector<PresetSummary>& presets)
+std::vector<std::string> OfferedPresetTags(const std::vector<PresetSummary>& presets,
+                                           const std::vector<std::string>& chosen)
 {
-    std::set<std::string> seen;
-    std::vector<std::string> tags;
+    std::set<std::string> offered(chosen.begin(), chosen.end());
 
     for (const auto& preset : presets)
     {
+        const bool shown = std::all_of(chosen.begin(), chosen.end(), [&preset](const std::string& tag) {
+            return std::find(preset.tags.begin(), preset.tags.end(), tag) != preset.tags.end();
+        });
+
         for (const auto& tag : preset.tags)
         {
-            if (auto trimmed = Trim(tag); !trimmed.empty() && seen.insert(trimmed).second)
+            if (shown && !Trim(tag).empty())
             {
-                tags.push_back(std::move(trimmed));
+                offered.insert(tag);
             }
         }
     }
 
-    // In name order, ignoring case (the web's collator); exact ties by bytes.
-    std::sort(tags.begin(), tags.end(), [](const std::string& l, const std::string& r) {
-        const auto ll = Lower(l), lr = Lower(r);
-        return ll != lr ? ll < lr : l < r;
-    });
+    std::vector<std::string> tags(offered.begin(), offered.end());
+    std::stable_sort(tags.begin(), tags.end(),
+                     [](const std::string& l, const std::string& r) { return CompareNamesNaturally(l, r) < 0; });
     return tags;
 }
 

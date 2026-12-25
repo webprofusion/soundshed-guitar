@@ -255,6 +255,24 @@ void TestSuggestedTags(const nlohmann::json& cases)
     }
 }
 
+void TestPresetTagFilter(const nlohmann::json& cases)
+{
+    for (const auto& item : cases)
+    {
+        std::vector<ui::PresetSummary> presets;
+
+        for (const auto& tags : item["tags"])
+        {
+            ui::PresetSummary preset;
+            preset.tags = tags.get<std::vector<std::string>>();
+            presets.push_back(std::move(preset));
+        }
+
+        Expect(ui::OfferedPresetTags(presets, item["chosen"].get<std::vector<std::string>>()), item["offers"],
+               "preset tags: " + item["name"].get<std::string>());
+    }
+}
+
 void TestSavedFilters(const nlohmann::json& cases)
 {
     namespace lm = ui::library_manager;
@@ -289,6 +307,7 @@ int main()
     TestBlendMix(cases["blendMix"]);
     TestSuggestedTags(cases["suggestedTags"]);
     TestSavedFilters(cases["savedFilters"]);
+    TestPresetTagFilter(cases["presetTagFilter"]);
 
     if (gFailures == 0)
     {

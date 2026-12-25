@@ -37,8 +37,11 @@ enum class LocalPresetSort
 [[nodiscard]] std::vector<PresetSummary> SortLocalPresets(const ClientState& state, std::vector<PresetSummary> presets,
                                                           LocalPresetSort sort, bool keepOrder);
 
-/// Every tag the presets carry, trimmed, once each, in name order (collectPresetTags).
-[[nodiscard]] std::vector<std::string> CollectPresetTags(const std::vector<PresetSummary>& presets);
+/// The tags worth a button over a preset list (offeredPresetTags): those that still find something
+/// together with the ones already `chosen`, and the chosen ones, which must be there to be turned
+/// off. In name order. `presets` are the folder's, before a tag or a search has narrowed them.
+[[nodiscard]] std::vector<std::string> OfferedPresetTags(const std::vector<PresetSummary>& presets,
+                                                         const std::vector<std::string>& chosen = {});
 
 /// Two letters for a card with no artwork (presetInitials): the first two words' initials, else
 /// the first two characters, a leading number skipped ("01 Big Muff" is BM); "?" for none.

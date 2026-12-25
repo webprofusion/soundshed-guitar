@@ -17,7 +17,7 @@
 #include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/PresetBrowse.h"
-#include "uiclient/ToneSharing.h"
+#include "uiclient/TonesBrowse.h"
 
 #include <algorithm>
 
@@ -613,11 +613,15 @@ Ptr Shell::BuildPresetChooser()
 
     std::vector<Ptr> column{FixedHeight(36, Row(header)), VGap(8)};
 
-    // ── The tag chips (.preset-tag-filter-bar) ──
-    const auto tagChips = [this] {
+    // ── The tag chips (.preset-tag-filter-bar): each finds something in the folder on show ──
+    PresetQuery inFolder;
+    inFolder.folderId = mQuery.folderId;
+    inFolder.source = ActivePresetSourceFilter(mState);
+    const auto tags = OfferedPresetTags(FilterPresets(mState, inFolder), mPresetTags);
+    const auto tagChips = [this, &tags] {
         std::vector<Ptr> chips;
 
-        for (const auto& tag : tones::StandardTags())
+        for (const auto& tag : tags)
         {
             const bool on = std::find(mPresetTags.begin(), mPresetTags.end(), tag) != mPresetTags.end();
             auto chip = std::make_shared<Button>(
@@ -752,7 +756,6 @@ Ptr Shell::BuildPresetChooser()
             }
         };
 
-        const auto tags = tones::StandardTags();
         std::size_t tagIndex = 0;
 
         for (const auto& chip : tagChips())

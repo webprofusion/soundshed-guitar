@@ -641,7 +641,7 @@ Ptr Shell::BuildTonesLocal()
     PresetQuery folderQuery;
     folderQuery.folderId = mLocalFolder;
     folderQuery.source = sourceFilter;
-    const auto tags = CollectPresetTags(FilterPresets(mState, folderQuery));
+    const auto tags = OfferedPresetTags(FilterPresets(mState, folderQuery));
 
     // A tag no preset in this folder carries any more stops filtering.
     if (!mLocalTag.empty() && std::find(tags.begin(), tags.end(), mLocalTag) == tags.end())
