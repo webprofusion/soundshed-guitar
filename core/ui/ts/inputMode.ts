@@ -49,6 +49,8 @@ let sharedPluginCount = 0;
 /** The one thing worth saying about the input as it stands, or "". */
 let statusNote = "";
 let triggerTooltip = "";
+/** What the engine said about the other input, while the signal on it lasts. It says so once. */
+let otherInputSignal: OtherInputSignalDetectedPayload | null = null;
 
 // Key names must match core/src/controller/internal/InputModeSettings.h.
 const INPUT_CHANNEL_SETTING = AppSetting.inputChannelMono;
@@ -309,6 +311,7 @@ function closeInputModeFlyout(returnFocus = false): void {
   if (returnFocus) {
     trigger?.focus();
   }
+  offerOtherInput();
 }
 
 function openInputModeFlyout(focus: boolean): void {
@@ -356,6 +359,8 @@ function chooseInputMode(mode: InputModeName): void {
     return;
   }
 
+  // Any choice answers the hint, the input already in use included.
+  otherInputSignal = null;
   hideOtherInputHint();
   if (mode !== currentInputMode) {
     clearDismissedOtherInputHint();
@@ -502,10 +507,11 @@ export function handleInputModeChanged(payload: InputModeChangedPayload): void {
     currentInputMode = inputModeFromSettings(payload.monoMode, payload.inputChannel ?? 0, payload.dualMono === true);
   }
 
+  hideOtherInputHint();
   if (currentInputMode !== previousMode) {
     clearDismissedOtherInputHint();
+    otherInputSignal = null;
   }
-  hideOtherInputHint();
 
   hostControlledInput = payload.hostControlled ?? hostControlledInput;
   modeOptions = payload.options ?? modeOptions;
@@ -516,15 +522,26 @@ export function handleInputModeChanged(payload: InputModeChangedPayload): void {
   triggerTooltip = payload.tooltip ?? "";
 
   renderInputModeControl();
+  offerOtherInput();
 }
 
 export type { OtherInputSignalDetectedPayload };
 
 export function handleOtherInputSignalDetected(payload: OtherInputSignalDetectedPayload): void {
-  if (hostControlledInput || !isStandaloneUi()) {
+  otherInputSignal = payload;
+  offerOtherInput();
+}
+
+export function handleOtherInputSignalEnded(): void {
+  otherInputSignal = null;
+  hideOtherInputHint();
+}
+
+function offerOtherInput(): void {
+  if (!otherInputSignal || hostControlledInput || !isStandaloneUi()) {
     return;
   }
-  showOtherInputHint(payload, {
+  showOtherInputHint(otherInputSignal, {
     getCurrentMode: () => currentInputMode,
     isFlyoutOpen,
     canSwitchTo: (mode) => optionFor(mode)?.unavailable === undefined,

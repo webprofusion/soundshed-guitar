@@ -13,7 +13,7 @@ import { renderCompositeList } from "../compositeEditor.js";
 import { handleCompositeLibrary } from "../compositeEffects.js";
 import type { CompositeEffectDefinition } from "../compositeTypes.js";
 import { applyOutputMuted, handleAmpCabStateChanged, syncControlsFromState } from "../controls.js";
-import { applyStoredInputChannel, handleInputModeChanged, handleOtherInputSignalDetected } from "../inputMode.js";
+import { applyStoredInputChannel, handleInputModeChanged, handleOtherInputSignalDetected, handleOtherInputSignalEnded } from "../inputMode.js";
 import type { InputModeChangedPayload, OtherInputSignalDetectedPayload } from "../inputMode.js";
 import { handleCustomEffectLibrary } from "../customEffects.js";
 import { applyDemoClips, applyStoredDemoAudioSelection, refreshDemoAudioSelectors } from "../demoAudio.js";
@@ -367,6 +367,10 @@ export function onInputModeChanged(payload: IncomingPayload): void {
   const modePayload = payload as InputModeChangedPayload;
   handleInputModeChanged(modePayload);
   appendLog(`Input mode changed: ${modePayload.mode ?? "?"} (in force: ${modePayload.effectiveMode ?? "?"})`);
+}
+
+export function onOtherInputSignalEnded(): void {
+  handleOtherInputSignalEnded();
 }
 
 export function onOtherInputSignalDetected(payload: IncomingPayload): void {

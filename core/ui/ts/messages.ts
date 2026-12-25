@@ -32,7 +32,7 @@ import { onSharedSyncState, onSharedSyncUpdated } from "./messages/sharedSync.js
 import { onTone3000OAuthRefreshed, onTone3000OAuthStatus } from "./tone3000.js";
 import { onInputLevelling, onInputLevellingSaved, onInputLevellingTraining } from "./settings/inputCalibration.js";
 import { onGlobalSignalChainChanged, onSignalPathNodeConfigUpdated, onSignalPathNodeParamUpdated, onSignalPathTestResult, onSpatialPosition } from "./messages/signalPathHandlers.js";
-import { onAmpCabStateChanged, onAppInfo, onAppSettingChanged, onError, onInputModeChanged, onOtherInputSignalDetected, onOutputMutedChanged, onResourceLibrary, onState, onTheme } from "./messages/stateHandlers.js";
+import { onAmpCabStateChanged, onAppInfo, onAppSettingChanged, onError, onInputModeChanged, onOtherInputSignalDetected, onOtherInputSignalEnded, onOutputMutedChanged, onResourceLibrary, onState, onTheme } from "./messages/stateHandlers.js";
 import { onInstalledPresetArchiveDeleted, onPresetArchivesInstalled, onPresetArchivesInstallFailed } from "./toneSharingPanel/install.js";
 import { onPresetArchivePreviewed, onPresetArchivePreviewFailed } from "./toneSharingPanel/preview.js";
 import { onDspPerformance, onSld, onSldA, onSldL, onSldRoster, onSldS } from "./messages/telemetry.js";
@@ -165,6 +165,7 @@ const MESSAGE_HANDLERS: Record<string, MessageHandler> = {
   "debugSnapshotWritten": onDebugSnapshotWritten,
   "inputModeChanged": onInputModeChanged,
   "otherInputSignalDetected": onOtherInputSignalDetected,
+  "otherInputSignalEnded": onOtherInputSignalEnded,
   "ampCabStateChanged": onAmpCabStateChanged,
   "dspPerformance": onDspPerformance,
   "sldRoster": onSldRoster,

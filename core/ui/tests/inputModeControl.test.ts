@@ -202,7 +202,7 @@ describe("other-input signal switch hint popover", () => {
     vi.useRealTimers();
   });
 
-  it("shows a temporary popover near the input selector and switches on click", async () => {
+  it("shows a popover near the input selector and switches on click", async () => {
     vi.useFakeTimers();
     await start(true, { "inputChannel.monoMode": true, "inputChannel.mono": 0 });
     engineSays("mono1");
@@ -232,23 +232,32 @@ describe("other-input signal switch hint popover", () => {
     ]);
   });
 
-  it("auto-dismisses after the timeout and pauses while hovered", async () => {
+  it("stays until the signal stops, and comes back when it does", async () => {
     vi.useFakeTimers();
     await start(true, { "inputChannel.monoMode": true, "inputChannel.mono": 0 });
     engineSays("mono1");
 
     inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
-    const el = hint()!;
-    expect(el.hidden).toBe(false);
+    vi.advanceTimersByTime(10 * 60 * 1000);
+    expect(hint()?.hidden).toBe(false);
+    // The same mode sent again, as when the device's channels change, is no answer.
+    engineSays("mono1");
+    expect(hint()?.hidden).toBe(false);
 
-    vi.advanceTimersByTime(5000);
-    el.dispatchEvent(new Event("pointerenter"));
-    vi.advanceTimersByTime(10000);
-    expect(el.hidden).toBe(false);
+    inputMode.handleOtherInputSignalEnded();
+    expect(hint()?.hidden).toBe(true);
+    inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
+    expect(hint()?.hidden).toBe(false);
+  });
 
-    el.dispatchEvent(new Event("pointerleave"));
-    vi.advanceTimersByTime(3500);
-    expect(el.hidden).toBe(true);
+  it("takes choosing the input in use as an answer", async () => {
+    await start(true, { "inputChannel.monoMode": true, "inputChannel.mono": 0 });
+    engineSays("mono1");
+    inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
+    trigger().click();
+    (flyout().querySelector('[aria-checked="true"]') as HTMLElement).click();
+    expect(flyout().hidden).toBe(true);
+    expect(hint()?.hidden).toBe(true);
   });
 
   it("suppresses the dismissed channel pair until input mode changes", async () => {
@@ -283,10 +292,11 @@ describe("other-input signal switch hint popover", () => {
     expect(flyout().hidden).toBe(false);
     expect(hint()?.hidden).toBe(true);
 
-    // While flyout is open, incoming hints are ignored.
+    // A signal that starts while the flyout is open waits for it to close: the engine says it once.
     inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
     expect(hint()?.hidden).toBe(true);
-    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    flyout().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(hint()?.hidden).toBe(false);
 
     // Single-input device cannot switch to mono2.
     engineSays("mono, one input");

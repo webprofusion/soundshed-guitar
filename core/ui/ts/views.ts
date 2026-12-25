@@ -839,7 +839,8 @@ export function updateSignalDiagnosticsView(): void {
     return;
   }
 
-  inputVuMeter.update(diagnostics.rawInput ?? diagnostics.input);
+  // After the input mode and the trim: a guitar in the socket the amp is not listening to must read as silence.
+  inputVuMeter.update(diagnostics.input);
   outputVuMeter.update(diagnostics.output);
   updateSignalPathClipIndicators();
 }
