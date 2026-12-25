@@ -37,7 +37,6 @@ constexpr std::pair<std::string_view, LibraryCollection> kCollectionSources[] = 
 
 ModelsIrsPage::ModelsIrsPage(Shell& shell) : s(shell)
 {
-    mSource = LibraryOn() ? Source::Library : Source::AllFolders;
 }
 
 ModelsIrsPage::~ModelsIrsPage()
@@ -46,11 +45,6 @@ ModelsIrsPage::~ModelsIrsPage()
     {
         s.mSession.Tones().RemoveListener(mToneListener);
     }
-}
-
-bool ModelsIrsPage::LibraryOn() const
-{
-    return IsFeatureEnabled(s.mState, Feature::ResourceLibrary);
 }
 
 bool ModelsIrsPage::AllSource() const
@@ -173,8 +167,7 @@ std::string ModelsIrsPage::Signature(const Shell& shell)
 {
     // What the whole page is laid out again for. Its content refills its own regions.
     return std::to_string(static_cast<int>(shell.StageWidth())) + (shell.mWide ? "w" : "n") +
-           (IsFeatureEnabled(shell.mState, Feature::ResourceLibrary) ? "L" : "") +
-           (IsFeatureEnabled(shell.mState, Feature::Tone3000) ? "T" : "") +
+           (IsFeatureEnabled(shell.mState, Feature::OnlineTones) ? "T" : "") +
            (IsFeatureEnabled(shell.mState, Feature::ResourceCleanup) ? "C" : "") + "|" +
            std::to_string(shell.Collections().size()) +
            (shell.mModelsIrs && shell.mModelsIrs->ShowsCollection()
@@ -213,25 +206,6 @@ void ModelsIrsPage::Start()
     s.mSession.Client().Send("requestResourceLibrary");
 
     RestoreSource();
-
-    // It opens on the saved folder last used, when there is no library to open on.
-    if (!LibraryOn() && mRememberedSource.empty())
-    {
-        const auto active = s.mState.appSettings.value(kActiveRootSetting, nlohmann::json());
-
-        if (active.is_string())
-        {
-            for (const auto& folder : mi::SavedFolders(s.mState.appSettings))
-            {
-                if (folder.id == active.get<std::string>())
-                {
-                    mSource = Source::Folder;
-                    mRootId = folder.id;
-                    mFolderPath = folder.path;
-                }
-            }
-        }
-    }
 }
 
 std::string ModelsIrsPage::SourceKey() const
@@ -288,10 +262,7 @@ void ModelsIrsPage::RestoreSource()
 
     if (key == "all")
     {
-        if (LibraryOn())
-        {
-            mSource = Source::All;
-        }
+        mSource = Source::All;
     }
     else if (key == "folders:all")
     {
@@ -308,10 +279,6 @@ void ModelsIrsPage::RestoreSource()
                 mFolderPath = folder.path;
             }
         }
-    }
-    else if (!LibraryOn())
-    {
-        return;
     }
     else if (key == "library:favourites")
     {
@@ -343,17 +310,12 @@ void ModelsIrsPage::RememberSource()
 
 void ModelsIrsPage::Validate()
 {
-    if ((LibrarySource() || AllSource()) && !LibraryOn())
-    {
-        mSource = Source::AllFolders;
-    }
-
     // A collection whose feature has been switched off.
     if (const auto on = s.Collections(); ShowsCollection() && std::none_of(on.begin(), on.end(), [this](const auto& c) {
                                              return c.first == mCollection;
                                          }))
     {
-        mSource = LibraryOn() ? Source::Library : Source::AllFolders;
+        mSource = Source::Library;
     }
 
     if (mSource == Source::SavedFilter)
@@ -372,7 +334,7 @@ void ModelsIrsPage::Validate()
 
     if (mSource == Source::Folder && !Root())
     {
-        mSource = LibraryOn() ? Source::Library : Source::AllFolders;
+        mSource = Source::Library;
         mRootId.clear();
         mFolderPath.clear();
     }
@@ -387,7 +349,7 @@ void ModelsIrsPage::Open(bool folders)
         return;
     }
 
-    if (!folders && LibraryOn())
+    if (!folders)
     {
         mSource = Source::Library;
     }
@@ -549,51 +511,46 @@ Ptr ModelsIrsPage::BuildRail()
         return Ptr(FixedHeight(26, Pad(10, 10, 0, 2, title)));
     };
 
-    if (LibraryOn())
-    {
-        const auto all = mi::LibraryItems(s.mState);
-        const auto favourites = std::count_if(all.begin(), all.end(), [this](const lm::Item& item) {
-            return IsLibraryResourceFavorite(s.mState, *item.resource);
-        });
-        auto combined =
-            std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.all"),
-                                        mi::Grouped(mi::AggregatedTotalCount(s.mState)), mSource == Source::All);
-        combined->Tooltip(Tr("library.everythingInYourLibraryAnd"));
-        combined->onClick = [this] { SetSource(Source::All); };
-        column.push_back(combined);
-        column.push_back(heading(TrUpper("common.library")));
-        auto everything =
-            std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.allLibrary"),
-                                        mi::Grouped(static_cast<std::int64_t>(all.size())), mSource == Source::Library);
-        everything->onClick = [this] { SetSource(Source::Library); };
-        column.push_back(everything);
-        auto starred = std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.favourites"),
-                                                   mi::Grouped(static_cast<std::int64_t>(favourites)),
-                                                   mSource == Source::Favourites);
-        starred->onClick = [this] { SetSource(Source::Favourites); };
-        column.push_back(starred);
+    const auto all = mi::LibraryItems(s.mState);
+    const auto favourites = std::count_if(all.begin(), all.end(), [this](const lm::Item& item) {
+        return IsLibraryResourceFavorite(s.mState, *item.resource);
+    });
+    auto combined = std::make_shared<RailEntry>(
+        s.mTheme, s.mIcons, Tr("common.all"), mi::Grouped(mi::AggregatedTotalCount(s.mState)), mSource == Source::All);
+    combined->Tooltip(Tr("library.everythingInYourLibraryAnd"));
+    combined->onClick = [this] { SetSource(Source::All); };
+    column.push_back(combined);
+    column.push_back(heading(TrUpper("common.library")));
+    auto everything =
+        std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.allLibrary"),
+                                    mi::Grouped(static_cast<std::int64_t>(all.size())), mSource == Source::Library);
+    everything->onClick = [this] { SetSource(Source::Library); };
+    column.push_back(everything);
+    auto starred =
+        std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.favourites"),
+                                    mi::Grouped(static_cast<std::int64_t>(favourites)), mSource == Source::Favourites);
+    starred->onClick = [this] { SetSource(Source::Favourites); };
+    column.push_back(starred);
 
-        for (const auto& saved :
-             lm::ParseSavedFilters(s.mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json())))
-        {
-            auto entry = std::make_shared<RailEntry>(s.mTheme, s.mIcons, saved.name, std::string(),
-                                                     mSource == Source::SavedFilter && mSavedName == saved.name);
-            entry->Tooltip(lm::DescribeFilter(saved.filter));
-            entry->onClick = [this, name = saved.name] { SetSource(Source::SavedFilter, name); };
-            entry->sideIcon = "ui-close";
-            entry->sideTooltip = Tr("library.deleteThisSavedFilter");
-            entry->onSide = [this, name = saved.name](el::rect) {
-                s.OpenConfirm(Tr("library.deleteSavedFilter"), Tr("library.deleteTheSavedFilter", {{"name", name}}),
-                              Tr("common.delete"), [this, name] {
-                                  auto filters = lm::ParseSavedFilters(
-                                      s.mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json()));
-                                  std::erase_if(filters, [&name](const lm::SavedFilter& f) { return f.name == name; });
-                                  s.mSession.Commands().SetSetting(lm::kSavedFiltersSetting,
-                                                                   lm::SavedFiltersJson(filters));
-                              });
-            };
-            column.push_back(entry);
-        }
+    for (const auto& saved :
+         lm::ParseSavedFilters(s.mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json())))
+    {
+        auto entry = std::make_shared<RailEntry>(s.mTheme, s.mIcons, saved.name, std::string(),
+                                                 mSource == Source::SavedFilter && mSavedName == saved.name);
+        entry->Tooltip(lm::DescribeFilter(saved.filter));
+        entry->onClick = [this, name = saved.name] { SetSource(Source::SavedFilter, name); };
+        entry->sideIcon = "ui-close";
+        entry->sideTooltip = Tr("library.deleteThisSavedFilter");
+        entry->onSide = [this, name = saved.name](el::rect) {
+            s.OpenConfirm(Tr("library.deleteSavedFilter"), Tr("library.deleteTheSavedFilter", {{"name", name}}),
+                          Tr("common.delete"), [this, name] {
+                              auto filters = lm::ParseSavedFilters(
+                                  s.mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json()));
+                              std::erase_if(filters, [&name](const lm::SavedFilter& f) { return f.name == name; });
+                              s.mSession.Commands().SetSetting(lm::kSavedFiltersSetting, lm::SavedFiltersJson(filters));
+                          });
+        };
+        column.push_back(entry);
     }
 
     // What is made of the models and effects: composites, blends and layouts.
@@ -684,26 +641,23 @@ void ModelsIrsPage::OpenSourceMenu(el::rect anchor)
     // The rail as a list, at the compact size.
     std::vector<MenuItem> items;
 
-    if (LibraryOn())
-    {
-        const auto all = mi::LibraryItems(s.mState);
-        const auto favourites = std::count_if(all.begin(), all.end(), [this](const lm::Item& item) {
-            return IsLibraryResourceFavorite(s.mState, *item.resource);
-        });
-        items.push_back({Tr("library.all", {{"state", mi::Grouped(mi::AggregatedTotalCount(s.mState))}}),
-                         mSource == Source::All, false, [this] { SetSource(Source::All); }});
-        items.push_back({Tr("common.library"), false, true, {}});
-        items.push_back({Tr("library.allLibrary", {{"count", mi::Grouped(static_cast<std::int64_t>(all.size()))}}),
-                         mSource == Source::Library, false, [this] { SetSource(Source::Library); }});
-        items.push_back({Tr("common.favourites2", {{"count", mi::Grouped(static_cast<std::int64_t>(favourites))}}),
-                         mSource == Source::Favourites, false, [this] { SetSource(Source::Favourites); }});
+    const auto all = mi::LibraryItems(s.mState);
+    const auto favourites = std::count_if(all.begin(), all.end(), [this](const lm::Item& item) {
+        return IsLibraryResourceFavorite(s.mState, *item.resource);
+    });
+    items.push_back({Tr("library.all", {{"state", mi::Grouped(mi::AggregatedTotalCount(s.mState))}}),
+                     mSource == Source::All, false, [this] { SetSource(Source::All); }});
+    items.push_back({Tr("common.library"), false, true, {}});
+    items.push_back({Tr("library.allLibrary", {{"count", mi::Grouped(static_cast<std::int64_t>(all.size()))}}),
+                     mSource == Source::Library, false, [this] { SetSource(Source::Library); }});
+    items.push_back({Tr("common.favourites2", {{"count", mi::Grouped(static_cast<std::int64_t>(favourites))}}),
+                     mSource == Source::Favourites, false, [this] { SetSource(Source::Favourites); }});
 
-        for (const auto& saved :
-             lm::ParseSavedFilters(s.mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json())))
-        {
-            items.push_back({saved.name, mSource == Source::SavedFilter && mSavedName == saved.name, false,
-                             [this, name = saved.name] { SetSource(Source::SavedFilter, name); }});
-        }
+    for (const auto& saved :
+         lm::ParseSavedFilters(s.mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json())))
+    {
+        items.push_back({saved.name, mSource == Source::SavedFilter && mSavedName == saved.name, false,
+                         [this, name = saved.name] { SetSource(Source::SavedFilter, name); }});
     }
 
     if (const auto collections = s.Collections(); !collections.empty())

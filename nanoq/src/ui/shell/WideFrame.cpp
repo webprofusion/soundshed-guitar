@@ -631,7 +631,7 @@ Ptr Shell::BuildTempoControls(bool withTap)
 std::shared_ptr<IconButton> Shell::BuildRecordButton(float size)
 {
     if (!mState.environment.standalone ||
-        !guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::RiffLibrary))
+        !guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::Recording))
     {
         return nullptr;
     }

@@ -2444,7 +2444,6 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "jam.backingTrackVolumeBalanceAnd", one: "", other: "Backing track Volume, Balance and EQ" },
     StringEntry { key: "jam.backingTracks", one: "", other: "Backing Tracks" },
     StringEntry { key: "jam.backingTracksAreDisabledIn", one: "", other: "Backing tracks are disabled in Settings > Features." },
-    StringEntry { key: "jam.backingTracksAreTurnedOff", one: "", other: "Backing tracks are turned off in Settings > User Interface > Features." },
     StringEntry { key: "jam.barStartsHere", one: "", other: "Bar starts here" },
     StringEntry { key: "jam.capo", one: "", other: "{tuningName} · Capo {capo}" },
     StringEntry { key: "jam.chord", one: "", other: "Chord: {heardChord}" },

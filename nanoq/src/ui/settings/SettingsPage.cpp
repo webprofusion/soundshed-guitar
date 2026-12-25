@@ -330,7 +330,7 @@ Ptr Shell::BuildSettingsPage()
 
         endCard();
 
-        if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::Tone3000))
+        if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::OnlineTones))
         {
             heading("Tone3000");
             beginCard(Tr("settings.tone3000Account"));
@@ -384,35 +384,28 @@ Ptr Shell::BuildSettingsPage()
             endCard();
         }
 
-        // Library: export presets/blends (Resource Library) and riff storage path (Riff Library).
-        const bool showResourceLib =
-            guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ResourceLibrary);
-        const bool showRiffLib = guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::RiffLibrary);
+        // Library: the export, the indexing, and where riffs are kept while Recording is on.
+        const bool showRiffLib = guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::Recording);
 
-        // Library Indexing is under it whatever is switched off.
         heading(Tr("common.library"));
 
-        if (showResourceLib)
+        beginCard(Tr("settings.exportPresetsBlends"));
         {
-            beginCard(Tr("settings.exportPresetsBlends"));
-            {
-                auto export_ = std::make_shared<Button>(
-                    mTheme, Tr("settings.exportLibrary"),
-                    [this, &commands] { commands.ExportLibraryArchive(mLibraryExportAll); }, Button::Style::Plain);
-                export_->TextSize(metrics::kSmallText);
-                auto kind = std::make_shared<Text>(mTheme, ".soundshed-library.zip", metrics::kSmallText);
-                kind->Colour(mTheme.TextSecondary());
-                row(Tr("settings.resources"),
-                    Row({picker(
-                             Tr("settings.resources"),
-                             {Tr("settings.onlyResourcesUsedByPresets"), Tr("settings.allResourcesInLibrary")},
-                             [this] { return mLibraryExportAll ? 1 : 0; },
-                             [this](int i) { mLibraryExportAll = i == 1; }),
-                         HGap(8), Middle(FixedHeight(32, export_)), HGap(8), Middle(kind), Stretch()}));
-            }
-            describe(Tr("settings.exportsYourPresetsAndEvery"));
-            endCard();
+            auto export_ = std::make_shared<Button>(
+                mTheme, Tr("settings.exportLibrary"),
+                [this, &commands] { commands.ExportLibraryArchive(mLibraryExportAll); }, Button::Style::Plain);
+            export_->TextSize(metrics::kSmallText);
+            auto kind = std::make_shared<Text>(mTheme, ".soundshed-library.zip", metrics::kSmallText);
+            kind->Colour(mTheme.TextSecondary());
+            row(Tr("settings.resources"),
+                Row({picker(
+                         Tr("settings.resources"),
+                         {Tr("settings.onlyResourcesUsedByPresets"), Tr("settings.allResourcesInLibrary")},
+                         [this] { return mLibraryExportAll ? 1 : 0; }, [this](int i) { mLibraryExportAll = i == 1; }),
+                     HGap(8), Middle(FixedHeight(32, export_)), HGap(8), Middle(kind), Stretch()}));
         }
+        describe(Tr("settings.exportsYourPresetsAndEvery"));
+        endCard();
 
         // Active indexing (the engine's kActiveIndexingSettingKey): only the standalone scans.
         beginCard(Tr("settings.libraryIndexing"));
@@ -888,13 +881,6 @@ Ptr Shell::BuildSettingsPage()
 
                     const auto feature = info.id;
 
-                    // The Resource Library row shows only while Blend Tools is on, as the web UI's.
-                    if (feature == guitarfx::uiclient::Feature::ResourceLibrary &&
-                        !guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::BlendTools))
-                    {
-                        continue;
-                    }
-
                     toggle(
                         TrText(info.label),
                         [this, feature] { return guitarfx::uiclient::IsFeatureEnabled(mState, feature); },
@@ -967,7 +953,7 @@ Ptr Shell::BuildSettingsPage()
         card.push_back(VGap(6));
         card.push_back(FixedHeight(40, button("soundshed.com", [&commands] { commands.OpenUrl(kWebsite); })));
 
-        if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::Tone3000))
+        if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::OnlineTones))
         {
             auto check = std::make_shared<Button>(
                 mTheme, Tr("settings.checkApiHealth"),

@@ -431,7 +431,7 @@ void ModelsIrsPage::AddDetailsRow(std::vector<VirtualRow>& rows, const Listed& l
              }
 
              // Its tone opens on the Tone 3000 tab, where that tab is.
-             if (IsFeatureEnabled(s.mState, Feature::Tone3000))
+             if (IsFeatureEnabled(s.mState, Feature::OnlineTones))
              {
                  if (const auto tone = tone3000::SourceToneOf(*entry))
                  {
@@ -801,7 +801,7 @@ void ModelsIrsPage::AddLibraryRows(std::vector<VirtualRow>& rows)
 
         if (open)
         {
-            const bool tone3000On = IsFeatureEnabled(s.mState, Feature::Tone3000);
+            const bool tone3000On = IsFeatureEnabled(s.mState, Feature::OnlineTones);
             bool hasNam = false;
             bool hasIr = false;
             bool hasDetails = false;

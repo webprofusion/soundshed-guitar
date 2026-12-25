@@ -260,7 +260,7 @@ void UiClient::SyncLooperEnabled()
         return;
     }
 
-    const bool on = IsFeatureEnabled(mState, Feature::Looper);
+    const bool on = IsFeatureEnabled(mState, Feature::Recording);
 
     if (l.settings.enabled == on)
     {

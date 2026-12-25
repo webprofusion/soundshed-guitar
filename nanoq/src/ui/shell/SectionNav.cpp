@@ -247,7 +247,7 @@ void Shell::OpenPublishInfo(bool pack)
     auto text = std::make_shared<Paragraph>(
         mTheme, Tr(pack ? "toneSharing.howToPublishAPack" : "toneSharing.howToPublishAPreset"), 420.0f, 13.0f);
     text->Colour(mTheme.ModalText());
-    const bool tones = guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ToneSharing);
+    const bool tones = guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::OnlineTones);
     std::vector<Ptr> actions;
 
     if (tones)

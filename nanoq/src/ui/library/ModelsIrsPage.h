@@ -126,7 +126,6 @@ class ModelsIrsPage
     /// A folder source shown through the index: every folder, or one with a search, a tag, a
     /// status, the star filter or a file's copies in force.
     [[nodiscard]] bool IndexView() const;
-    [[nodiscard]] bool LibraryOn() const;
     [[nodiscard]] Ptr SourceButton();
     [[nodiscard]] std::optional<SavedFolder> Root() const;
     [[nodiscard]] Filter EffectiveFilter() const;

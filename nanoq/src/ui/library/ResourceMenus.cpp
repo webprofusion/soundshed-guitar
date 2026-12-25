@@ -871,7 +871,7 @@ Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::strin
         AppendToneCard(head, subject.metadata, inner, false, hooks.onOpenTone);
     }
 
-    if (IsFeatureEnabled(mState, Feature::Tone3000) && FolderToneLookup::CanLookUpEntry(*r))
+    if (IsFeatureEnabled(mState, Feature::OnlineTones) && FolderToneLookup::CanLookUpEntry(*r))
     {
         const bool busy = mSession.FolderLookup().LookingUpEntry(resourceType, resourceId);
         const std::string label = busy ? Tr("library.lookingUpModelOnTone3000")
@@ -973,7 +973,7 @@ Ptr Shell::FolderFileDetailsPanel(const ResourceFolderListing::File& file, const
         AppendToneCard(head, *matched, inner, false, hooks.onOpenTone);
     }
 
-    if (IsFeatureEnabled(mState, Feature::Tone3000) && subject.fileThere && FolderToneLookup::CanLookUp(file))
+    if (IsFeatureEnabled(mState, Feature::OnlineTones) && subject.fileThere && FolderToneLookup::CanLookUp(file))
     {
         const bool busy = mSession.FolderLookup().Running();
         const std::string label =

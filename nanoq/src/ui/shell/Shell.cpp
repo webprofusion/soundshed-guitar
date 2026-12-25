@@ -1136,6 +1136,11 @@ void Shell::LeavePads()
 
 void Shell::ShowPage(Page page)
 {
+    if (page == Page::Jam && !JamShown())
+    {
+        page = Page::Chain; // back from Settings, where the features on it were just switched off
+    }
+
     if (page == mPage)
     {
         return;

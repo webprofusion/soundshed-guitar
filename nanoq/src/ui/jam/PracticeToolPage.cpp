@@ -1094,35 +1094,29 @@ std::string Shell::PracticeToolSignature() const
         }
     }
 
-    const bool stemsFeature = guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::PracticeStems);
-    s += stemsFeature ? "|SF1" : "|SF0";
+    const auto& st = t.stems;
+    const auto& sm = t.smartMetronome;
+    s += "|st:" + st.status + ":" + std::to_string(static_cast<int>(st.progress * 100.0)) + ":" +
+         (st.cachedAvailable ? "1" : "0") + (st.modelDownloaded ? "1" : "0") + ":" + st.error;
 
-    if (stemsFeature)
+    bool allDefaultGain = !st.stems.empty();
+
+    for (const auto& ch : st.stems)
     {
-        const auto& st = t.stems;
-        const auto& sm = t.smartMetronome;
-        s += "|st:" + st.status + ":" + std::to_string(static_cast<int>(st.progress * 100.0)) + ":" +
-             (st.cachedAvailable ? "1" : "0") + (st.modelDownloaded ? "1" : "0") + ":" + st.error;
+        s += "," + ch.id + (ch.muted ? "m" : "") + (ch.solo ? "s" : "") + (ch.waveformPeaks.empty() ? "" : "w");
 
-        bool allDefaultGain = !st.stems.empty();
-
-        for (const auto& ch : st.stems)
+        if (std::abs(ch.gain - 1.0) > 0.01)
         {
-            s += "," + ch.id + (ch.muted ? "m" : "") + (ch.solo ? "s" : "") + (ch.waveformPeaks.empty() ? "" : "w");
-
-            if (std::abs(ch.gain - 1.0) > 0.01)
-            {
-                allDefaultGain = false;
-            }
+            allDefaultGain = false;
         }
-
-        s += allDefaultGain ? ":dg1" : ":dg0";
-
-        s += "|sm:" + std::to_string(sm.enabled ? 1 : 0) + ":" + std::to_string(sm.valid ? 1 : 0) + ":" +
-             std::to_string(static_cast<int>(std::llround(sm.bpm * 10.0))) + ":" +
-             std::to_string(static_cast<int>(std::llround(sm.effectiveBpm * 10.0))) + ":" +
-             std::to_string(sm.timeSigNum) + "/" + std::to_string(sm.timeSigDen) + (sm.fromDrums ? "d" : "");
     }
+
+    s += allDefaultGain ? ":dg1" : ":dg0";
+
+    s += "|sm:" + std::to_string(sm.enabled ? 1 : 0) + ":" + std::to_string(sm.valid ? 1 : 0) + ":" +
+         std::to_string(static_cast<int>(std::llround(sm.bpm * 10.0))) + ":" +
+         std::to_string(static_cast<int>(std::llround(sm.effectiveBpm * 10.0))) + ":" + std::to_string(sm.timeSigNum) +
+         "/" + std::to_string(sm.timeSigDen) + (sm.fromDrums ? "d" : "");
 
     s += PracticeTabAvailable() ? "|TA1" : "|TA0";
     s += "|tb:" + std::to_string(t.tab.generation) + (mPractice->TabOpen() ? "" : "c") + ":" +
@@ -1502,14 +1496,8 @@ Ptr Shell::BuildPracticeTool(float width)
 
     // ── Supporting Workspace Tab Bar: Loops (default) | Tablature (when WebView available) | Stems & Beat | Links ──
     const bool tabAvailable = PracticeTabAvailable();
-    const bool stemsFeature = guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::PracticeStems);
 
     if (!tabAvailable && mPracticeSubTab == PracticeSubTab::Tab)
-    {
-        mPracticeSubTab = PracticeSubTab::Loops;
-    }
-
-    if (!stemsFeature && mPracticeSubTab == PracticeSubTab::Stems)
     {
         mPracticeSubTab = PracticeSubTab::Loops;
     }
@@ -1539,8 +1527,8 @@ Ptr Shell::BuildPracticeTool(float width)
         const std::string tabLabel = hasTab ? Tr("practice.tablature") : Tr("common.tablature");
         const std::string linksLabel =
             linkCount > 0 ? (Tr("practice.links", {{"linkCount", linkCount}})) : Tr("common.links");
-        const bool stemsDot = stemsFeature && (track.stems.status == "ready" || track.stems.status == "separating" ||
-                                               track.stems.status == "downloading" || track.smartMetronome.enabled);
+        const bool stemsDot = (track.stems.status == "ready" || track.stems.status == "separating" ||
+                               track.stems.status == "downloading" || track.smartMetronome.enabled);
         const std::string stemsLabel = stemsDot ? Tr("practice.stemsBeat") : Tr("common.stemsBeat");
 
         std::vector<Ptr> tabs{makeTab(PracticeSubTab::Loops, loopsLabel, loopCount > 0 ? 96.0f : 76.0f)};
@@ -1551,11 +1539,8 @@ Ptr Shell::BuildPracticeTool(float width)
             tabs.push_back(makeTab(PracticeSubTab::Tab, tabLabel, hasTab ? 106.0f : 92.0f));
         }
 
-        if (stemsFeature)
-        {
-            tabs.push_back(HGap(6));
-            tabs.push_back(makeTab(PracticeSubTab::Stems, stemsLabel, stemsDot ? 124.0f : 112.0f));
-        }
+        tabs.push_back(HGap(6));
+        tabs.push_back(makeTab(PracticeSubTab::Stems, stemsLabel, stemsDot ? 124.0f : 112.0f));
 
         tabs.push_back(HGap(6));
         tabs.push_back(makeTab(PracticeSubTab::Links, linksLabel, linkCount > 0 ? 92.0f : 72.0f));
@@ -1836,7 +1821,7 @@ Ptr Shell::BuildPracticeTool(float width)
                                         Pad(12, 10, 12, 10, hintText(Tr("practice.openAGuitarProGp"), 11.0f)))));
         }
     }
-    else if (mPracticeSubTab == PracticeSubTab::Stems && stemsFeature)
+    else if (mPracticeSubTab == PracticeSubTab::Stems)
     {
         const auto& sm = track.smartMetronome;
         const auto& st = track.stems;

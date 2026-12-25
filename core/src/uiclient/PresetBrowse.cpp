@@ -555,14 +555,6 @@ std::vector<PresetSummary> FilterPresets(const ClientState& state, const PresetQ
         base = state.presetList;
     }
 
-    // Factory presets switched off (Settings > Features) are left out of every list.
-    if (!IsFeatureEnabled(state, Feature::FactoryPresetPacks))
-    {
-        base.erase(
-            std::remove_if(base.begin(), base.end(), [](const PresetSummary& p) { return p.source == "factory"; }),
-            base.end());
-    }
-
     if (query.source == PresetSourceFilter::User)
     {
         std::erase_if(base, [](const PresetSummary& p) { return p.source == "factory"; });

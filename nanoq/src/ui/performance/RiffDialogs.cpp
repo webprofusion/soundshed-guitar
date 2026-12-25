@@ -555,7 +555,8 @@ std::string Shell::RiffSectionSignature() const
 
 bool Shell::RiffLooperOn() const
 {
-    return guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::Looper) && mState.looper.available;
+    return guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::Recording) &&
+           mState.looper.available;
 }
 
 Ptr Shell::BuildRiffRows()

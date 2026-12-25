@@ -2446,7 +2446,6 @@ extern const StringEntry kEnglishStrings[] = {
     {"jam.backingTrackVolumeBalanceAnd", nullptr, "Backing track Volume, Balance and EQ"},
     {"jam.backingTracks", nullptr, "Backing Tracks"},
     {"jam.backingTracksAreDisabledIn", nullptr, "Backing tracks are disabled in Settings > Features."},
-    {"jam.backingTracksAreTurnedOff", nullptr, "Backing tracks are turned off in Settings > User Interface > Features."},
     {"jam.barStartsHere", nullptr, "Bar starts here"},
     {"jam.capo", nullptr, "{tuningName} \302\267 Capo {capo}"},
     {"jam.chord", nullptr, "Chord: {heardChord}"},

@@ -18,7 +18,7 @@ using namespace frame;
 std::vector<const std::vector<guitarfx::uiclient::DemoClip>*> Shell::DemoClipLists() const
 {
     // The built-in clips, and the favourite riffs unless the riff library is switched off.
-    if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::RiffLibrary))
+    if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::Recording))
     {
         return {&mState.demo.clips, &mState.demo.riffClips};
     }
@@ -89,7 +89,7 @@ void Shell::OpenDemoClips()
                          }});
     }
 
-    if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::RiffLibrary))
+    if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::Recording))
     {
         items.push_back({Tr("app.riffs"), false, true, {}});
         items.push_back({Tr("app.riffLibrary"), false, false, [this] { OpenRiffLibrary(); }});

@@ -592,7 +592,7 @@ void ModelsIrsPage::OpenToolsMenu(el::rect anchor)
         items.push_back(std::move(scanned));
     }
 
-    if (IsFeatureEnabled(state, Feature::Tone3000) && !library)
+    if (IsFeatureEnabled(state, Feature::OnlineTones) && !library)
     {
         const auto files = FilesToIdentify();
 
@@ -624,7 +624,7 @@ void ModelsIrsPage::OpenToolsMenu(el::rect anchor)
                          })});
     }
 
-    if (LibraryOn() && IsFeatureEnabled(state, Feature::ResourceCleanup))
+    if (IsFeatureEnabled(state, Feature::ResourceCleanup))
     {
         const auto stats = lm::CleanupStats(state, "all");
 
@@ -639,17 +639,14 @@ void ModelsIrsPage::OpenToolsMenu(el::rect anchor)
 
     items.push_back({Tr("common.manageTags"), false, false, later([this] { OpenTagManager(); })});
 
-    if (LibraryOn())
-    {
-        MenuItem stored{
-            Tr("library.storedByTheApp",
-               {{"totalBytes", FormatBytes(static_cast<std::int64_t>(state.resourceStorage.appDataTotalBytes))}}),
-            false,
-            false,
-            {}};
-        stored.disabled = true;
-        items.push_back(std::move(stored));
-    }
+    MenuItem stored{
+        Tr("library.storedByTheApp",
+           {{"totalBytes", FormatBytes(static_cast<std::int64_t>(state.resourceStorage.appDataTotalBytes))}}),
+        false,
+        false,
+        {}};
+    stored.disabled = true;
+    items.push_back(std::move(stored));
 
     s.OpenDropdown(el::rect{anchor.right - 280.0f, anchor.top, anchor.right, anchor.bottom}, std::move(items), 280.0f);
 }

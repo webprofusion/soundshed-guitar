@@ -308,28 +308,27 @@ Ptr Message(const Theme& theme, const std::string& text, bool error = false)
 
 bool Shell::JamShown() const
 {
-    return IsFeatureEnabled(mState, Feature::Jam) || IsFeatureEnabled(mState, Feature::RiffLibrary) ||
-           IsFeatureEnabled(mState, Feature::PracticeTool);
+    return IsFeatureEnabled(mState, Feature::JamPage) || IsFeatureEnabled(mState, Feature::Recording);
 }
 
 std::vector<Shell::JamSection> Shell::JamSections() const
 {
-    // The web UI's order; each section follows its feature switch (Scales is always there).
+    // The web UI's order; the Riff Library has a switch of its own.
+    const bool jamPage = IsFeatureEnabled(mState, Feature::JamPage);
     std::vector<JamSection> sections;
 
-    if (IsFeatureEnabled(mState, Feature::Jam))
+    if (jamPage)
     {
         sections.push_back(JamSection::BackingTracks);
+        sections.push_back(JamSection::Scales);
     }
 
-    sections.push_back(JamSection::Scales);
-
-    if (IsFeatureEnabled(mState, Feature::RiffLibrary))
+    if (IsFeatureEnabled(mState, Feature::Recording))
     {
         sections.push_back(JamSection::Riffs);
     }
 
-    if (IsFeatureEnabled(mState, Feature::PracticeTool))
+    if (jamPage)
     {
         sections.push_back(JamSection::Practice);
     }
@@ -719,51 +718,42 @@ Ptr Shell::BuildBackingTracks(float width)
     // or failed leaves the favourites there (jam/panel.ts renderBackingTracks).
     std::vector<Ptr> body;
 
-    if (IsFeatureEnabled(mState, Feature::Jam))
+    if (!mJamSearchBox)
     {
-        if (!mJamSearchBox)
-        {
-            auto [element, box] = el::input_box(Tr("jam.searchByArtistSongKey"), Font(Weight::Regular), 1.0f);
-            mJamSearchBox = box;
-            mJamSearchElement = el::share(std::move(element));
-            mJamSearchBox->on_text = [this](std::string_view text) {
-                mJamQuery = std::string(text);
+        auto [element, box] = el::input_box(Tr("jam.searchByArtistSongKey"), Font(Weight::Regular), 1.0f);
+        mJamSearchBox = box;
+        mJamSearchElement = el::share(std::move(element));
+        mJamSearchBox->on_text = [this](std::string_view text) {
+            mJamQuery = std::string(text);
 
-                if (mJamQuery.empty())
-                {
-                    RunJamSearch(); // puts the favourites back
-                }
-            };
-            mJamSearchBox->on_escape = [this] {
-                mJamSearchBox->set_text("");
-                mJamQuery.clear();
-                RunJamSearch();
-            };
-            mJamSearchBox->on_enter = [this](std::string_view text) {
-                mJamQuery = std::string(text);
-                RunJamSearch();
-                return true;
-            };
-            mJamSearchBox->set_text(mJamQuery);
-        }
-
-        auto go = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Accent);
-        go->Size(80, 30)
-            .Label(mJamLoading ? Tr("common.searching2") : Tr("common.search"), 11.0f)
-            .Disabled(mJamLoading);
-        go->onClick = [this] { RunJamSearch(); }; // the box keeps mJamQuery current
-        body.push_back(FixedHeight(30, Row({mJamSearchElement, HGap(8), go})));
-        body.push_back(VGap(10));
+            if (mJamQuery.empty())
+            {
+                RunJamSearch(); // puts the favourites back
+            }
+        };
+        mJamSearchBox->on_escape = [this] {
+            mJamSearchBox->set_text("");
+            mJamQuery.clear();
+            RunJamSearch();
+        };
+        mJamSearchBox->on_enter = [this](std::string_view text) {
+            mJamQuery = std::string(text);
+            RunJamSearch();
+            return true;
+        };
+        mJamSearchBox->set_text(mJamQuery);
     }
+
+    auto go = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Accent);
+    go->Size(80, 30).Label(mJamLoading ? Tr("common.searching2") : Tr("common.search"), 11.0f).Disabled(mJamLoading);
+    go->onClick = [this] { RunJamSearch(); }; // the box keeps mJamQuery current
+    body.push_back(FixedHeight(30, Row({mJamSearchElement, HGap(8), go})));
+    body.push_back(VGap(10));
 
     const auto favorites = jam::Favorites(mState.appSettings);
     const auto& list = mJamResults.empty() ? favorites : mJamResults;
 
-    if (!IsFeatureEnabled(mState, Feature::Jam))
-    {
-        body.push_back(Message(mTheme, Tr("jam.backingTracksAreTurnedOff")));
-    }
-    else if (mJamLoading)
+    if (mJamLoading)
     {
         body.push_back(Message(mTheme, Tr("jam.searchingYoutubeForBackingTracks")));
     }
@@ -1091,6 +1081,11 @@ void Shell::OpenRiffTagsPanel(el::rect anchor)
 Ptr Shell::BuildJamPage()
 {
     const auto sections = JamSections();
+
+    if (sections.empty())
+    {
+        return std::make_shared<el::element>(); // switched off in another editor while it was shown
+    }
 
     if (std::find(sections.begin(), sections.end(), mJamSection) == sections.end())
     {

@@ -1196,9 +1196,9 @@ bool Shell::TonesSectionOn(TonesSection section) const
     switch (section)
     {
     case TonesSection::Community:
-        return guitarfx::uiclient::IsFeatureEnabled(mState, Feature::ToneSharing);
+        return guitarfx::uiclient::IsFeatureEnabled(mState, Feature::OnlineTones);
     case TonesSection::Tone3000:
-        return guitarfx::uiclient::IsFeatureEnabled(mState, Feature::Tone3000);
+        return guitarfx::uiclient::IsFeatureEnabled(mState, Feature::OnlineTones);
     default:
         return true;
     }

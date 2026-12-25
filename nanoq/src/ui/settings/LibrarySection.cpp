@@ -174,10 +174,7 @@ std::vector<std::pair<LibraryCollection, std::string>> Shell::Collections() cons
         on.emplace_back(LibraryCollection::Composites, Tr("common.compositeEffects"));
     }
 
-    if (IsFeatureEnabled(mState, Feature::BlendTools))
-    {
-        on.emplace_back(LibraryCollection::Blends, Tr("library.blends"));
-    }
+    on.emplace_back(LibraryCollection::Blends, Tr("library.blends"));
 
     if (IsFeatureEnabled(mState, Feature::EffectLayouts))
     {

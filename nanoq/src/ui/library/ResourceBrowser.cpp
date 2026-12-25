@@ -232,7 +232,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
     // What this slot's browser had last time; the first time, Tone3000 searches the slot's gear
     // (A2 captures for a model).
-    const bool tone3000On = IsFeatureEnabled(mState, Feature::Tone3000);
+    const bool tone3000On = IsFeatureEnabled(mState, Feature::OnlineTones);
     auto& memorySlot = mResourceBrowserMemory[resourceType + ":" + b->role.context + (b->onPick ? ":pick" : "")];
 
     if (!memorySlot)
@@ -1438,7 +1438,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         // Consolidated Library (with Folders mode) + Tone 3000 (when enabled).
         std::vector<Ptr> tabs{HGap(4), tab(Tr("common.library"), Tab::Library)};
 
-        if (!b->onPick && guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::Tone3000))
+        if (!b->onPick && guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::OnlineTones))
         {
             tabs.push_back(tab(Tr("common.tone3000"), Tab::Tone3000));
         }

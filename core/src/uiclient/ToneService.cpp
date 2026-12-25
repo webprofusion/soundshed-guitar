@@ -1716,7 +1716,7 @@ void ToneService::CheckMissingModels()
     mMissingSignature = std::move(signature);
     std::vector<tone3000::RemoteRef> fetchable;
     std::vector<std::string> unfetchable;
-    const bool tone3000On = IsFeatureEnabled(state, Feature::Tone3000);
+    const bool tone3000On = IsFeatureEnabled(state, Feature::OnlineTones);
 
     for (auto& ref : tone3000::MissingPresetRefs(state, *state.activePreset))
     {

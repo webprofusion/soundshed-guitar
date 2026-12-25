@@ -203,7 +203,7 @@ const ResourceThumbnails::Picture* ResourceThumbnailFetcher::Find(const std::str
 void ResourceThumbnailFetcher::Update()
 {
     // Cached pictures show regardless; the network is only asked while Tone3000 is switched on.
-    if (!IsFeatureEnabled(mClient.State(), Feature::Tone3000))
+    if (!IsFeatureEnabled(mClient.State(), Feature::OnlineTones))
     {
         return;
     }

@@ -149,7 +149,7 @@ Ptr ModelsIrsPage::BuildBulk()
                [this] { AddSelectionToLibrary(); });
     }
 
-    if (toIdentify > 0 && IsFeatureEnabled(s.mState, Feature::Tone3000))
+    if (toIdentify > 0 && IsFeatureEnabled(s.mState, Feature::OnlineTones))
     {
         const auto batch = std::min<std::size_t>(toIdentify, FolderToneLookup::kBatch);
         auto identify = action(

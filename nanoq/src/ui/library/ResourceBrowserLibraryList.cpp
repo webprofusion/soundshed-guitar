@@ -216,7 +216,7 @@ Ptr PickerLibraryPane::BuildAllList()
     }
 
     const float listWidth = ListWidth();
-    const bool tone3000On = !mPickOnly && IsFeatureEnabled(s.mState, Feature::Tone3000);
+    const bool tone3000On = !mPickOnly && IsFeatureEnabled(s.mState, Feature::OnlineTones);
     const auto https = [](std::string url) {
         return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0 ? url : std::string();
     };
@@ -527,7 +527,7 @@ Ptr PickerLibraryPane::BuildLibraryList()
     };
 
     const float listWidth = ListWidth();
-    const bool tone3000On = !mPickOnly && IsFeatureEnabled(s.mState, Feature::Tone3000);
+    const bool tone3000On = !mPickOnly && IsFeatureEnabled(s.mState, Feature::OnlineTones);
     const auto withDetails = [this, listWidth, tone3000On](Ptr row, const LibraryResource* r, bool groupMember) -> Ptr {
         if (mExpandedId != r->id)
         {
