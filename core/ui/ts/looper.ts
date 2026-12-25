@@ -56,7 +56,7 @@ let enabledSent: boolean | null = null;
 let initialized = false;
 
 function isLooperOn(): boolean {
-  return isFeatureEnabled(Features.Looper);
+  return isFeatureEnabled(Features.Recording);
 }
 
 /** What changes the strip's markup, as opposed to what moves while it plays. */

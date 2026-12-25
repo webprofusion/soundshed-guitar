@@ -70,8 +70,6 @@ inline constexpr const char* kFactoryPresetsArchiveLoadingEnabled = "factoryPres
 inline constexpr bool kFactoryPresetsArchiveLoadingEnabledDefault = true;
 inline constexpr const char* kFactoryPresetsExportIncludesEffectPresets = "factoryPresets.exportIncludesEffectPresets";
 inline constexpr bool kFactoryPresetsExportIncludesEffectPresetsDefault = false;
-inline constexpr const char* kFeaturesBlendToolsEnabled = "features.blendTools.enabled";
-inline constexpr bool kFeaturesBlendToolsEnabledDefault = true;
 inline constexpr const char* kFeaturesCompositeEffectsEnabled = "features.compositeEffects.enabled";
 inline constexpr bool kFeaturesCompositeEffectsEnabledDefault = false;
 inline constexpr const char* kFeaturesCustomEffectsEnabled = "features.customEffects.enabled";
@@ -86,32 +84,20 @@ inline constexpr const char* kFeaturesExperimentalEffectsEnabled = "features.exp
 inline constexpr bool kFeaturesExperimentalEffectsEnabledDefault = false;
 inline constexpr const char* kFeaturesFactoryPresetArchivesEnabled = "features.factoryPresetArchives.enabled";
 inline constexpr bool kFeaturesFactoryPresetArchivesEnabledDefault = false;
-inline constexpr const char* kFeaturesFactoryPresetPacksEnabled = "features.factoryPresetPacks.enabled";
-inline constexpr bool kFeaturesFactoryPresetPacksEnabledDefault = true;
-inline constexpr const char* kFeaturesJamEnabled = "features.jam.enabled";
-inline constexpr bool kFeaturesJamEnabledDefault = true;
-inline constexpr const char* kFeaturesLooperEnabled = "features.looper.enabled";
-inline constexpr bool kFeaturesLooperEnabledDefault = true;
+inline constexpr const char* kFeaturesJamPageEnabled = "features.jamPage.enabled";
+inline constexpr bool kFeaturesJamPageEnabledDefault = true;
 inline constexpr const char* kFeaturesMultiRigEnabled = "features.multiRig.enabled";
 inline constexpr bool kFeaturesMultiRigEnabledDefault = true;
+inline constexpr const char* kFeaturesOnlineTonesEnabled = "features.onlineTones.enabled";
+inline constexpr bool kFeaturesOnlineTonesEnabledDefault = true;
 inline constexpr const char* kFeaturesPickupMatchEnabled = "features.pickupMatch.enabled";
 inline constexpr bool kFeaturesPickupMatchEnabledDefault = false;
-inline constexpr const char* kFeaturesPracticeStemsEnabled = "features.practiceStems.enabled";
-inline constexpr bool kFeaturesPracticeStemsEnabledDefault = true;
-inline constexpr const char* kFeaturesPracticeToolEnabled = "features.practiceTool.enabled";
-inline constexpr bool kFeaturesPracticeToolEnabledDefault = true;
+inline constexpr const char* kFeaturesRecordingEnabled = "features.recording.enabled";
+inline constexpr bool kFeaturesRecordingEnabledDefault = true;
 inline constexpr const char* kFeaturesResourceCleanupEnabled = "features.resourceCleanup.enabled";
 inline constexpr bool kFeaturesResourceCleanupEnabledDefault = false;
-inline constexpr const char* kFeaturesResourceLibraryEnabled = "features.resourceLibrary.enabled";
-inline constexpr bool kFeaturesResourceLibraryEnabledDefault = true;
-inline constexpr const char* kFeaturesRiffLibraryEnabled = "features.riffLibrary.enabled";
-inline constexpr bool kFeaturesRiffLibraryEnabledDefault = true;
-inline constexpr const char* kFeaturesTone3000Enabled = "features.tone3000.enabled";
-inline constexpr bool kFeaturesTone3000EnabledDefault = true;
 inline constexpr const char* kFeaturesToneBuilderEnabled = "features.toneBuilder.enabled";
 inline constexpr bool kFeaturesToneBuilderEnabledDefault = false;
-inline constexpr const char* kFeaturesToneSharingEnabled = "features.toneSharing.enabled";
-inline constexpr bool kFeaturesToneSharingEnabledDefault = true;
 inline constexpr const char* kGlobalFxSettings = "globalFx.settings";
 inline constexpr const char* kInputChannelDualMono = "inputChannel.dualMono";
 inline constexpr bool kInputChannelDualMonoDefault = false;
@@ -261,17 +247,10 @@ namespace guitarfx::features
 {
 enum class Id
 {
-    FactoryPresetPacks,
-    Tone3000,
-    ResourceLibrary,
-    BlendTools,
-    RiffLibrary,
-    ToneSharing,
-    Jam,
-    PracticeTool,
-    PracticeStems,
+    OnlineTones,
+    JamPage,
+    Recording,
     MultiRig,
-    Looper,
     ToneBuilder,
     ExperimentalEffects,
     PickupMatch,
@@ -282,6 +261,19 @@ enum class Id
     FactoryPresetArchives,
     DebugStateCapture,
     EffectsPerformancePads,
+    AlwaysOn, // not a switch: what used to have one
+
+    // The names the switches had before they were merged. Use the new one in new code.
+    Tone3000 = OnlineTones,
+    ToneSharing = OnlineTones,
+    Jam = JamPage,
+    PracticeTool = JamPage,
+    PracticeStems = JamPage,
+    RiffLibrary = Recording,
+    Looper = Recording,
+    FactoryPresetPacks = AlwaysOn,
+    ResourceLibrary = AlwaysOn,
+    BlendTools = AlwaysOn,
 };
 
 struct Definition
@@ -295,18 +287,11 @@ struct Definition
 };
 
 /// In Id's order, which is the order Settings lists them in.
-inline constexpr std::array<Definition, 21> kAll{{
-    {Id::FactoryPresetPacks, "features.factoryPresetPacks.enabled", "Factory Preset Packs", "Shows factory presets in the preset chooser. Switch off to hide them without deleting packs or changing the preset currently playing.", true, false},
-    {Id::Tone3000, "features.tone3000.enabled", "Tone3000 Integration", "Shows Tone3000 browsing and account controls.", true, false},
-    {Id::ResourceLibrary, "features.resourceLibrary.enabled", "Resource Library", "Shows the local model and IR library management tools.", true, false},
-    {Id::BlendTools, "features.blendTools.enabled", "Blend Tools", "Enables tone-group blend creation and the blend manager.", true, false},
-    {Id::RiffLibrary, "features.riffLibrary.enabled", "Riff Library", "Shows riff capture, import, and take management workflows.", true, false},
-    {Id::ToneSharing, "features.toneSharing.enabled", "Tone Sharing", "Shows the tone-sharing panel and publishing workflows.", true, false},
-    {Id::Jam, "features.jam.enabled", "Jam Panel", "Shows backing-track search and the floating jam player.", true, false},
-    {Id::PracticeTool, "features.practiceTool.enabled", "Practice Tool", "Shows the Jam panel's local backing-track player with tempo/pitch control and named loop sections.", true, false},
-    {Id::PracticeStems, "features.practiceStems.enabled", "Practice Stems & Smart Metronome", "Split Practice Tool backing tracks into 6 mixable stems (Drums, Bass, Guitar, Piano, Vocals, Other) using a local neural model (~55 MB one-time download) and sync the app metronome and tempo-aware effects to the track's detected BPM and time signature.", true, false},
-    {Id::MultiRig, "features.multiRig.enabled", "Multi-Rig Mixer", "Run two or more presets at once, balance them in the signal path's Mix tab, and save the combination as a Multi-Rig preset. Adds the Add to Mixer action and the Multi-Rig tab in the preset library.", true, false},
-    {Id::Looper, "features.looper.enabled", "Looper", "Standalone: a phrase looper docked above the footer. Record a loop, layer overdubs on it, and mix, mute or remove each layer. Each layer keeps the tone it was played with. Adds a Loop button to the footer.", true, false},
+inline constexpr std::array<Definition, 14> kAll{{
+    {Id::OnlineTones, "features.onlineTones.enabled", "Online Tones", "Community presets to browse and share, and models and IRs from TONE3000. These need an internet connection.", true, false},
+    {Id::JamPage, "features.jamPage.enabled", "Jam", "Backing tracks, scales, and the Practice Tool, which slows down and loops your own songs and can split them into instruments.", true, false},
+    {Id::Recording, "features.recording.enabled", "Recording and Looper", "Record riffs and keep them in the Riff Library, on the Jam page. In the desktop app, this also adds Rec and Loop to the footer.", true, false},
+    {Id::MultiRig, "features.multiRig.enabled", "Multi-Rig", "Play two or more presets at once, balance them in the signal chain's Mix tab, and save them together as one Multi-Rig preset.", true, false},
     {Id::ToneBuilder, "features.toneBuilder.enabled", "AI Tone Builder", "Adds a Tone Builder button to Tone Sharing: it checks the community presets first, then researches a tone, picks NAM captures and IRs, and builds ready-to-play presets, which are published on Tone Sharing as Soundshed for everyone.", false, false},
     {Id::ExperimentalEffects, "features.experimentalEffects.enabled", "Experimental Effects", "Shows experimental work-in-progress effects in the FX library. These effects may change or be removed over time.", false, true},
     {Id::PickupMatch, "features.pickupMatch.enabled", "Pickup Match", "Experimental: makes your guitar's pickup sound like another, a single coil like a humbucker or the other way round, ahead of every preset. Adds a Pickup Match tab to the input meter's flyout (the chevron under the meter). While this is off, Pickup Match is off too.", false, false},
@@ -317,6 +302,26 @@ inline constexpr std::array<Definition, 21> kAll{{
     {Id::FactoryPresetArchives, "features.factoryPresetArchives.enabled", "Factory Preset Archive Tools", "Enables factory preset archive authoring controls used during development.", false, true},
     {Id::DebugStateCapture, "features.debugStateCapture.enabled", "Capture Debug State", "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection, and the switch that opens every UI in tabs in Settings > User Interface.", false, true},
     {Id::EffectsPerformancePads, "features.effectsPerformancePads.enabled", "Effects Performance Pads", "Enables experimental Performance Pad assignments for toggling individual effects. These controls may change or be removed over time.", false, true},
+}};
+
+struct Replaced
+{
+    const char* key; ///< the setting an older version kept its switch in
+    const char* by;  ///< the setting of the switch that covers it now; "" when it is always on
+};
+
+/// Read by config/OldFeatureSwitches.h.
+inline constexpr std::array<Replaced, 10> kReplaced{{
+    {"features.tone3000.enabled", "features.onlineTones.enabled"},
+    {"features.toneSharing.enabled", "features.onlineTones.enabled"},
+    {"features.jam.enabled", "features.jamPage.enabled"},
+    {"features.practiceTool.enabled", "features.jamPage.enabled"},
+    {"features.practiceStems.enabled", "features.jamPage.enabled"},
+    {"features.riffLibrary.enabled", "features.recording.enabled"},
+    {"features.looper.enabled", "features.recording.enabled"},
+    {"features.factoryPresetPacks.enabled", ""},
+    {"features.resourceLibrary.enabled", ""},
+    {"features.blendTools.enabled", ""},
 }};
 
 struct Group

@@ -21,8 +21,6 @@ export interface RailFolder {
 }
 
 export interface RailModel {
-  /** The library group shows only with the Resource Library feature on. */
-  library: boolean;
   /** Whether the Library section offers "+ Add file…" to open and import a file from disk. */
   canAddFile?: boolean;
   /** Combined deduplicated count across Library and Indexed Folders (null when unknown). */
@@ -55,28 +53,26 @@ const railCount = (value: number | null): string => (value === null ? "" : `<spa
 
 export function renderRail(model: RailModel): string {
   const parts: string[] = [];
-  if (model.library) {
-    const combined: ModelsSource = { group: "all", id: "all" };
-    const all: ModelsSource = { group: "library", id: "all" };
-    const favourites: ModelsSource = { group: "library", id: "favourites" };
-    parts.push(railRow(combined, model.active, railButton(combined, model.active, tr("common.all"), railCount(model.allCount ?? null), tr("library.everythingInYourLibraryAnd"))));
-    parts.push(`<div class="models-rail-heading">${trHtml("common.library")}</div>`);
-    parts.push(railRow(all, model.active, railButton(all, model.active, tr("common.allLibrary"), railCount(model.libraryCount))));
-    parts.push(railRow(favourites, model.active, railButton(favourites, model.active, tr("common.favourites"), railCount(model.favouriteCount))));
-    for (const name of model.savedFilters) {
-      const source: ModelsSource = { group: "library", id: "saved", name };
-      const remove = htmlTag("button", {
-        class: "models-rail-side",
-        type: "button",
-        "data-delete-filter": name,
-        title: tr("library.deleteThisSavedFilter"),
-        "aria-label": tr("library.deleteTheSavedFilter2", { name }),
-      }, "✕");
-      parts.push(railRow(source, model.active, railButton(source, model.active, name, "", tr("library.savedFilter")) + remove));
-    }
-    if (model.canAddFile) {
-      parts.push(`<div class="models-rail-row"><button class="models-rail-btn models-rail-add" type="button" data-add-file title="${trHtml("library.addAFileFromDisk")}">${trHtml("library.addFile")}</button></div>`);
-    }
+  const combined: ModelsSource = { group: "all", id: "all" };
+  const all: ModelsSource = { group: "library", id: "all" };
+  const favourites: ModelsSource = { group: "library", id: "favourites" };
+  parts.push(railRow(combined, model.active, railButton(combined, model.active, tr("common.all"), railCount(model.allCount ?? null), tr("library.everythingInYourLibraryAnd"))));
+  parts.push(`<div class="models-rail-heading">${trHtml("common.library")}</div>`);
+  parts.push(railRow(all, model.active, railButton(all, model.active, tr("common.allLibrary"), railCount(model.libraryCount))));
+  parts.push(railRow(favourites, model.active, railButton(favourites, model.active, tr("common.favourites"), railCount(model.favouriteCount))));
+  for (const name of model.savedFilters) {
+    const source: ModelsSource = { group: "library", id: "saved", name };
+    const remove = htmlTag("button", {
+      class: "models-rail-side",
+      type: "button",
+      "data-delete-filter": name,
+      title: tr("library.deleteThisSavedFilter"),
+      "aria-label": tr("library.deleteTheSavedFilter2", { name }),
+    }, "✕");
+    parts.push(railRow(source, model.active, railButton(source, model.active, name, "", tr("library.savedFilter")) + remove));
+  }
+  if (model.canAddFile) {
+    parts.push(`<div class="models-rail-row"><button class="models-rail-btn models-rail-add" type="button" data-add-file title="${trHtml("library.addAFileFromDisk")}">${trHtml("library.addFile")}</button></div>`);
   }
   const everywhere: ModelsSource = { group: "folders", id: "all" };
   parts.push(`<div class="models-rail-heading">${trHtml("common.folders")}</div>`);
@@ -123,15 +119,13 @@ export function railMenuItems(model: RailModel): PopupMenuItem[] {
     radio: true,
     checked: sameSource(source, model.active),
   });
-  if (model.library) {
-    items.push(entry({ group: "all", id: "all" }, tr("common.all"), model.allCount == null ? undefined : count(model.allCount)));
-    items.push({ id: "", label: tr("common.library"), note: true, separator: true });
-    items.push(entry({ group: "library", id: "all" }, tr("common.allLibrary"), count(model.libraryCount)));
-    items.push(entry({ group: "library", id: "favourites" }, tr("common.favourites"), count(model.favouriteCount)));
-    for (const name of model.savedFilters) items.push(entry({ group: "library", id: "saved", name }, name));
-    if (model.canAddFile) items.push({ id: ADD_FILE_MENU_ID, label: tr("common.addFile") });
-  }
-  items.push({ id: "", label: tr("common.folders"), note: true, separator: items.length > 0 });
+  items.push(entry({ group: "all", id: "all" }, tr("common.all"), model.allCount == null ? undefined : count(model.allCount)));
+  items.push({ id: "", label: tr("common.library"), note: true, separator: true });
+  items.push(entry({ group: "library", id: "all" }, tr("common.allLibrary"), count(model.libraryCount)));
+  items.push(entry({ group: "library", id: "favourites" }, tr("common.favourites"), count(model.favouriteCount)));
+  for (const name of model.savedFilters) items.push(entry({ group: "library", id: "saved", name }, name));
+  if (model.canAddFile) items.push({ id: ADD_FILE_MENU_ID, label: tr("common.addFile") });
+  items.push({ id: "", label: tr("common.folders"), note: true, separator: true });
   items.push(entry({ group: "folders", id: "all" }, tr("common.allFolders"), model.indexCount === null ? undefined : count(model.indexCount)));
   for (const folder of model.folders) {
     items.push(entry({ group: "folders", id: "root", rootId: folder.id }, folder.label, folder.offline ? tr("library.driveNotConnected") : undefined));

@@ -249,7 +249,7 @@ export function switchMainPanel(panelId: string): void {
     if (requestedSettingsTab) {
       activateEquipmentTab(requestedSettingsTab);
     }
-    if (isFeatureEnabled(Features.Tone3000)) {
+    if (isFeatureEnabled(Features.OnlineTones)) {
       void ensureTone3000Session().then(() => refreshTone3000AccountStatus());
     }
   }

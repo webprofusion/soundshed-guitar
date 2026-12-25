@@ -235,7 +235,7 @@ The metronome starts and stops from its dialog, the footer or the looper.
 ## Looper
 A looper for recording a phrase and playing over it, with each overdub kept as its own layer.
 
-- **Available**: standalone only, while the **Looper** feature switch is on.
+- **Available**: standalone only, while the **Recording and Looper** feature switch is on.
 - **Rules**:
   - A loop holds up to 16 layers.
   - Each layer keeps the tone it was played with. Changing preset does not change layers already recorded.

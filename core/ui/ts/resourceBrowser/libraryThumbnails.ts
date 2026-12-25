@@ -222,7 +222,7 @@ function patchRows(): void {
 }
 
 function networkAllowed(): boolean {
-  return isFeatureEnabled(Features.Tone3000) && typeof fetch === "function";
+  return isFeatureEnabled(Features.OnlineTones) && typeof fetch === "function";
 }
 
 function pumpFetches(): void {

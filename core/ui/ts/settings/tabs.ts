@@ -11,7 +11,7 @@ import { initBlendManager, renderBlendList } from "../blendManager.js";
 import { postMessage } from "../bridge.js";
 import { flushShownViews } from "../deferredView.js";
 import { initCompositeEditor, renderCompositeList } from "../compositeEditor.js";
-import { Features, areAdvancedLibraryFeaturesEnabled, isFeatureEnabled } from "../featureFlags.js";
+import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { initLayoutManager, renderLayoutList } from "../layoutManager.js";
 import { scheduleDSPPerformancePlotUpdate } from "../dspPerformancePlot.js";
 import { updateSignalDiagnosticsView } from "../views.js";
@@ -28,7 +28,7 @@ const LIBRARY_TAB_IDS = ["advanced"];
 export function isLibraryTabEnabled(tabId: string): boolean {
   switch (tabId) {
     case "advanced":
-      return areAdvancedLibraryFeaturesEnabled();
+      return true;
     default:
       return false;
   }
@@ -42,15 +42,6 @@ export function resolveLibraryTabId(preferredTabId: string): string | null {
   return LIBRARY_TAB_IDS.find((tabId) => isLibraryTabEnabled(tabId)) ?? null;
 }
 
-export function isEquipmentTabEnabled(tabId: string): boolean {
-  switch (tabId) {
-    case "library":
-      return areAdvancedLibraryFeaturesEnabled();
-    default:
-      return true;
-  }
-}
-
 /**
  * Section tabs that became sub-tabs: Features moved under UI. A saved view or a link that
  * names the old tab opens the section it is in now, on its sub-tab.
@@ -62,19 +53,17 @@ const MOVED_EQUIPMENT_TABS: Record<string, { tab: string; subTabs: string; subTa
 export function resolveEquipmentTabId(preferredTabId: string): string {
   const orderedTabs = ["settings", "audio-midi", "performance", "ui", "library", "help"];
   const wantedTabId = MOVED_EQUIPMENT_TABS[preferredTabId]?.tab ?? preferredTabId;
-  if (orderedTabs.includes(wantedTabId) && isEquipmentTabEnabled(wantedTabId)) {
+  if (orderedTabs.includes(wantedTabId)) {
     return wantedTabId;
   }
 
-  return orderedTabs.find((tabId) => isEquipmentTabEnabled(tabId)) ?? "settings";
+  return "settings";
 }
 
 export function isAdvancedSubTabEnabled(tabId: string): boolean {
   switch (tabId) {
     case "composites":
       return isFeatureEnabled(Features.CompositeEffects);
-    case "blends":
-      return isFeatureEnabled(Features.BlendTools);
     case "layouts":
       return isFeatureEnabled(Features.EffectLayouts);
     default:

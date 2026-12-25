@@ -29,7 +29,7 @@ Remove a point when it is settled, and update the area document if the behaviour
   checked. `uploadPresetArchives` in `toneSharingPanel/itemUpload.ts`, `upload_preset` in
   `nano-rune/src/app_state/sharing/jobs.rs`.
 - **A tone's page never shows its licence.** `tone3000TonePageModel.ts`.
-- **Publish does not check the Tone Sharing feature switch.** Checked in the publish flow. `openPublishPresetFlow` in
+- **Publish does not check the Online Tones feature switch.** Checked in the publish flow. `openPublishPresetFlow` in
   `presets/actions.ts`.
 
 ## Shell and common controls
@@ -138,7 +138,6 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **Practice Tool keys do nothing while a button has the focus.** `practiceTool/workspace.ts`.
 - **A riff's other takes cannot be chosen.** `riffLibrary.ts`, `riffLibraryList.ts`.
 - **The Drum (MIDI) pattern has no effect.** The control is seen in New Riff. `core/src/controller/PluginControllerMetronome.cpp`.
-- **The Scale Guide has no feature switch of its own.** `jam/state.ts`.
 - **The backing track player always opens full size**, though its minimised state is saved. `jam/player.ts`.
 - **There is nowhere to enter a YouTube key**, though another UI has one.
 
@@ -148,8 +147,6 @@ Remove a point when it is settled, and update the area document if the behaviour
   `core/src/dsp/looper/LooperEngineActions.cpp`, `looper/state.ts`.
 - **During a first take of a set number of bars the main button says Play but is ignored** until the last bar.
 - **After a Bars take also decides what follows a Free take.** Checked. Same file.
-- **The Resource Library switch is hidden while Blend Tools is off**, though the two are separate. Checked.
-  `settings/features.ts`.
 - **A learnt computer key always sets a parameter to half way.** `AutomationKeyboard.cpp`.
 - **Nothing warns that two mappings use the same MIDI control or key.**
 - **Saved loops cannot be renamed.**

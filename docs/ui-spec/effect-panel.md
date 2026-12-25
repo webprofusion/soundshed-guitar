@@ -548,7 +548,7 @@ Plays several captures of one amp or pedal, chosen or mixed by its knobs.
 | One knob per captured setting, such as Gain | Chooses the setting to play | Lowest to highest captured value; middle |
 | **Blend** | Sweeps through the models in order; shown when no settings are mapped | First to last |
 | **Blend mode** | **Default** (the blend's own), **Interpolate** or **Snap** | **Default** |
-| **Edit blend** (pencil) | Opens the blend editor | With Blend Tools switched on |
+| **Edit blend** (pencil) | Opens the blend editor | Always |
 
 - **States**: **Blend not found**, "This node plays its input dry until it is given a blend.", when the blend is no
   longer in the library.

@@ -2,7 +2,7 @@
 
 The tools for building blends, composite effects, custom effects and custom effect layouts.
 
-- **Available**: each tool has its own feature switch in [settings.md](settings.md): **Blend Tools**,
+- **Available**: blends always are. Each other tool has its own feature switch in [settings.md](settings.md):
   **Composite Effects**, **Custom Effects** and **Effect Layout Editor**.
 - **Rules**: turning a switch off hides the tool. It does not delete anything made with it.
 - **See also**:
@@ -13,7 +13,6 @@ The tools for building blends, composite effects, custom effects and custom effe
 
 A modal that builds one effect from several captures of the same amp or pedal.
 
-- **Available**: when **Blend Tools** is on.
 - **Opens from**:
   - **Edit blend** on a blend node in the effect panel.
   - **+ New Blend** and **Edit** in the blend list in Settings.

@@ -1490,12 +1490,13 @@ void TestChainDropRules()
 void TestFeatureFlagsAndFxMarks()
 {
     ClientState state;
-    Expect(IsFeatureEnabled(state, Feature::ToneSharing) && !IsFeatureEnabled(state, Feature::PickupMatch),
+    Expect(IsFeatureEnabled(state, Feature::OnlineTones) && !IsFeatureEnabled(state, Feature::PickupMatch),
            "unset, a feature reads as the web UI's default");
-    state.appSettings["features.toneSharing.enabled"] = false;
+    state.appSettings["features.onlineTones.enabled"] = false;
     state.appSettings["features.pickupMatch.enabled"] = true;
-    Expect(!IsFeatureEnabled(state, Feature::ToneSharing) && IsFeatureEnabled(state, Feature::PickupMatch),
+    Expect(!IsFeatureEnabled(state, Feature::OnlineTones) && IsFeatureEnabled(state, Feature::PickupMatch),
            "set, it reads as set");
+    Expect(IsFeatureEnabled(state, Feature::AlwaysOn), "what no longer has a switch is on");
 
     state.appSettings[settings::kUiAdvancedOptionsEnabled] = true;
     Expect(IsFeatureEnabled(state, Feature::CompositeEffects) && !IsFeatureEnabled(state, Feature::ToneBuilder),
@@ -3118,7 +3119,7 @@ void TestLooperMessages()
                              [](const nlohmann::json& m) { return m.value("type", "") == "setLooper"; });
     };
     const auto& looper = client.State().looper;
-    client.MutableState().appSettings["features.looper.enabled"] = true;
+    client.MutableState().appSettings["features.recording.enabled"] = true;
 
     const nlohmann::json playing = {{"type", "looperState"},
                                     {"available", true},
@@ -3191,7 +3192,7 @@ void TestLooperMessages()
     Expect(sent.back() == nlohmann::json({{"type", "exportLooperProject"}, {"as", "mix"}, {"repeats", 4}}),
            "the loop's export");
 
-    client.MutableState().appSettings["features.looper.enabled"] = false;
+    client.MutableState().appSettings["features.recording.enabled"] = false;
     client.SyncLooperEnabled();
     Expect(setLoopers() == 2 && sent.back().value("enabled", true) == false,
            "switching the feature off turns the engine's looper off");

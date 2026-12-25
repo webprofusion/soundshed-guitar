@@ -399,7 +399,7 @@ export class ResourceBrowserModal {
     this.syncAvailableTabs();
 
     const currentResource = findResourceById(uiState.resourceLibrary[options.resourceType] ?? [], options.currentId ?? "");
-    const sourceTone = isFeatureEnabled(Features.Tone3000) ? tone3000ToneFromResource(currentResource) : null;
+    const sourceTone = isFeatureEnabled(Features.OnlineTones) ? tone3000ToneFromResource(currentResource) : null;
     const requestedTab: ResourceBrowserTab = options.initialTab === "tone3000"
       ? "tone3000"
       : options.initialTab === "folder" || options.initialTab === "library"
@@ -444,7 +444,7 @@ export class ResourceBrowserModal {
 
   private handleFeatureFlagsChanged(): void {
     if (!this.initialized) return;
-    if (!isFeatureEnabled(Features.Tone3000)) {
+    if (!isFeatureEnabled(Features.OnlineTones)) {
       this.tone3000Tab.invalidateRequests();
       if (this.previewState?.active) this.cancelPreview();
       this.previewLoading = null;
@@ -455,7 +455,7 @@ export class ResourceBrowserModal {
   }
 
   private syncAvailableTabs(): void {
-    const tone3000Enabled = isFeatureEnabled(Features.Tone3000);
+    const tone3000Enabled = isFeatureEnabled(Features.OnlineTones);
     const tone3000TabButton = this.tabButtons.find((button) => button.dataset.tab === "tone3000") ?? null;
     const tone3000TabPanel = this.tabPanels.find((panel) => panel.dataset.tabPanel === "tone3000") ?? null;
 
@@ -478,7 +478,7 @@ export class ResourceBrowserModal {
   }
 
   private setActiveTab(tab: ResourceBrowserTab, loadInitialResults = true): void {
-    const normalized: ResourceBrowserTab = tab === "tone3000" && isFeatureEnabled(Features.Tone3000) ? "tone3000" : "library";
+    const normalized: ResourceBrowserTab = tab === "tone3000" && isFeatureEnabled(Features.OnlineTones) ? "tone3000" : "library";
     this.activeTab = normalized;
 
     this.tabButtons.forEach((btn) => {

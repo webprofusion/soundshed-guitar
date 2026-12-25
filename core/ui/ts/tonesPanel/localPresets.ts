@@ -169,7 +169,7 @@ function renderEmpty(inFolder: number): string {
     return `<div class="tones-local-empty">${label}</div>`;
   }
   // The tab strip (tabs.ts) answers data-tones-open-tab, so this module need not import it.
-  const browse = isFeatureEnabled(Features.ToneSharing)
+  const browse = isFeatureEnabled(Features.OnlineTones)
     ? `<button type="button" class="btn btn-secondary" data-tones-open-tab="community">${trHtml("common.browseCommunityPresets")}</button>`
     : "";
   return `<div class="tones-local-empty"><p>${trHtml("common.noPresetsOnThisMachine")}</p>${browse}</div>`;
@@ -315,7 +315,7 @@ export function initLocalPresetsBrowser(): void {
         refreshSetlistBuilder();
       }
     });
-    // Factory Preset Packs decides whether the factory presets are listed at all.
+    // Online Tones decides whether an empty folder offers to browse for presets.
     document.addEventListener(FEATURE_FLAGS_CHANGED_EVENT, () => localPresetsView.request());
   }
 

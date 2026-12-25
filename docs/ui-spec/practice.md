@@ -8,7 +8,7 @@ Recording and keeping riffs, and practising along with an audio file.
 ## Riff Library
 The list of recorded and imported riffs, each a take of dry guitar that plays through any preset.
 
-- **Available**: when the feature switch **Riff Library** is on (the default).
+- **Available**: when the feature switch **Recording and Looper** is on (the default).
 - **Rules**:
   - A riff holds one or more takes. The list shows, plays and edits one of them, the preferred one.
   - Riffs marked as favourites are also offered as demo audio when previewing presets.
@@ -94,7 +94,7 @@ Adds an audio file to the library as a new riff.
 ## Riff recording
 Records what the guitar plays, before any effects, and saves it as a riff.
 
-- **Available**: when the feature switch **Riff Library** is on.
+- **Available**: when the feature switch **Recording and Looper** is on.
 
 ### New Riff dialog
 A modal with the recording settings and the recorder and, once there is a take, the trim marks and the save fields.
@@ -303,7 +303,7 @@ Writes the marked part of the riff to a 16-bit WAV file.
 ## Practice Tool
 Plays an audio file at any speed and pitch, with loops, tablature, stems and saved projects.
 
-- **Available**: when the feature switch **Practice Tool** is on (the default).
+- **Available**: when the feature switch **Jam** is on (the default).
 - **Shows**: the project bar, the waveform, the transport, and tabs for **Loops**, **Tablature**, **Stems & Beat** and
   **Links**.
 - **Rules**:
@@ -641,7 +641,6 @@ Marks where bars start in the track or video, so that the cursor keeps with it.
 ## Practice stems and beat
 Splits the track into instruments and makes the metronome follow it.
 
-- **Available**: when the feature switch **Practice Stems & Smart Metronome** is on (the default).
 - **Opens from**: the **Stems & Beat** tab, which has a dot while stems are ready or being made, or the metronome is
   synced.
 

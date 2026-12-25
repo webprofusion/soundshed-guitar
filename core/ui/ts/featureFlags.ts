@@ -11,9 +11,6 @@ export type { FeatureDefinition, FeatureGroupDefinition, FeatureId };
 export const FEATURE_DEFINITIONS: readonly FeatureDefinition[] = FEATURE_GROUPS.flatMap((group) => group.features);
 
 const FEATURE_MAP = new Map<FeatureId, FeatureDefinition>(FEATURE_DEFINITIONS.map((feature) => [feature.id, feature]));
-const ADVANCED_LIBRARY_FEATURE_IDS: FeatureId[] = [Features.CompositeEffects, Features.BlendTools, Features.EffectLayouts];
-const LIBRARY_TAB_FEATURES: FeatureId[] = [Features.Tone3000, Features.ResourceLibrary, ...ADVANCED_LIBRARY_FEATURE_IDS];
-const JAM_PANEL_FEATURE_IDS: FeatureId[] = [Features.Jam, Features.RiffLibrary, Features.PracticeTool];
 
 function getFeatureDefinition(featureId: FeatureId): FeatureDefinition {
   const definition = FEATURE_MAP.get(featureId);
@@ -44,18 +41,7 @@ export function isFeatureEnabled(featureId: FeatureId): boolean {
   return definition.defaultEnabled;
 }
 
-export function areAnyFeaturesEnabled(featureIds: readonly FeatureId[]): boolean {
-  return featureIds.some((featureId) => isFeatureEnabled(featureId));
-}
-
-export function areAdvancedLibraryFeaturesEnabled(): boolean {
-  return areAnyFeaturesEnabled(ADVANCED_LIBRARY_FEATURE_IDS);
-}
-
-export function isLibraryExperienceEnabled(): boolean {
-  return areAnyFeaturesEnabled(LIBRARY_TAB_FEATURES);
-}
-
+/** The Jam page has the Jam sections and the Riff Library, which is Recording's. */
 export function isJamExperienceEnabled(): boolean {
-  return areAnyFeaturesEnabled(JAM_PANEL_FEATURE_IDS);
+  return isFeatureEnabled(Features.JamPage) || isFeatureEnabled(Features.Recording);
 }

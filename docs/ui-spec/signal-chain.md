@@ -565,7 +565,7 @@ Replaces the chain with one strip per preset and a master strip.
 ### Master strip
 The level of the whole mix, and saving it.
 
-- **Available**: Save and Delete need the **Multi-Rig Mixer** feature switch. **Out** is always there.
+- **Available**: Save and Delete need the **Multi-Rig** feature switch. **Out** is always there.
 - **Controls**:
 
 | Control | What it does | Range / default |

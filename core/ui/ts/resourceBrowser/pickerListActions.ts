@@ -112,7 +112,7 @@ async function handleLibraryClick(event: Event, target: HTMLElement, host: Picke
   if (toneBtn) {
     const res = findResourceById(uiState.resourceLibrary[options.resourceType] ?? [], toneBtn.dataset.resourceId ?? "");
     const tone = tone3000ToneFromResource(res);
-    if (tone && isFeatureEnabled(Features.Tone3000)) {
+    if (tone && isFeatureEnabled(Features.OnlineTones)) {
       host.openTone3000Source(tone, res?.metadata?.architectureVersion, res);
     }
     return;

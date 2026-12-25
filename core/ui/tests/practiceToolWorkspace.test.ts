@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FEATURE_FLAGS_CHANGED_EVENT } from "../ts/featureFlags.js";
 import { createDefaultPracticeToolEq } from "../ts/practiceTool/eq.js";
 import {
   applyPracticeToolStemsState,
@@ -120,27 +119,6 @@ describe("Practice Tool workspace tabs", () => {
     expect(byId("practice-tool-tabpanel-links").hidden).toBe(false);
   });
 
-  it("hides the Stems tab when the feature flag is off and falls back to Loops", () => {
-    uiState.appSettings = { "features.practiceStems.enabled": false };
-    bindPracticeToolWorkspace();
-    renderPracticeToolWorkspace();
-    expect(byId("practice-tool-subtab-stems").hidden).toBe(true);
-
-    uiState.appSettings = { "features.practiceStems.enabled": true };
-    document.dispatchEvent(new Event(FEATURE_FLAGS_CHANGED_EVENT));
-    expect(byId("practice-tool-subtab-stems").hidden).toBe(false);
-
-    byId("practice-tool-subtab-stems").click();
-    expect(getActivePracticeToolSubTab()).toBe("stems");
-    expect(byId("practice-tool-tabpanel-stems").hidden).toBe(false);
-
-    uiState.appSettings = { "features.practiceStems.enabled": false };
-    document.dispatchEvent(new Event(FEATURE_FLAGS_CHANGED_EVENT));
-    expect(byId("practice-tool-subtab-stems").hidden).toBe(true);
-    expect(getActivePracticeToolSubTab()).toBe("loops");
-    expect(byId("practice-tool-tabpanel-loops").hidden).toBe(false);
-  });
-
   it("shows loop and link count badges only when non-empty", () => {
     renderPracticeToolWorkspace();
     expect(byId("practice-tool-tab-badge-loops").hidden).toBe(true);
@@ -211,7 +189,6 @@ describe("Practice Tool Mix popover", () => {
 
 describe("Practice Tool stem track rows", () => {
   it("renders a row per stem with title, controls, and waveform canvas and preserves peaks across mix updates", () => {
-    uiState.appSettings = { "features.practiceStems.enabled": true };
     applyPracticeToolStemsState({
       status: "ready",
       stems: [

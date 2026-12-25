@@ -4,7 +4,6 @@
  */
 
 import { EffectGuids } from "../../effectGuids.js";
-import { Features, isFeatureEnabled } from "../../featureFlags.js";
 import { renderIcon } from "../../iconAssets.js";
 import type { LayoutResourceControlDef } from "../../layoutRenderer.js";
 import { EffectTypeRegistry } from "../../presetV2.js";
@@ -252,7 +251,7 @@ export function buildNodeResourceSelector(
           <div class="node-resource-selector" data-node-id="${escapeHtml(node.id)}">
             <label>${trHtml("common.blend")}</label>
             <div class="resource-controls">
-              ${isFeatureEnabled(Features.BlendTools) ? `<button class="blend-open-btn" data-node-id="${escapeHtml(node.id)}">${trHtml("common.editBlend")}</button>` : ""}
+              <button class="blend-open-btn" data-node-id="${escapeHtml(node.id)}">${trHtml("common.editBlend")}</button>
             </div>
           </div>
         `;

@@ -28,8 +28,6 @@ Six tabs split the settings by subject.
 - **Shows**: **General**, **Audio & MIDI**, **DSP Performance**, **User Interface**, **Collections** and **Help**.
 - **Rules**:
   - The last tab used is remembered, and so is the last list used in **Collections**.
-  - **Collections** is hidden while **Composite Effects**, **Blend Tools** and **Effect Layout Editor** are all off.
-  - When the tab in use becomes hidden, the first available tab is shown.
   - The tabs inside **DSP Performance** and **User Interface** open on their first tab each session.
 - **Small windows**: the tabs become one row that scrolls sideways, and each label moves above its control.
 
@@ -61,7 +59,7 @@ This section shows the version in use and controls the check for a new one.
 ### Tone3000 account
 The player signs in to Tone3000 to see their favourites there.
 
-- **Available**: while the **Tone3000 Integration** feature switch is on.
+- **Available**: while the **Online Tones** feature switch is on.
 - **Shows**: a status line under the buttons.
 - **Actions**:
   - **Sign in with Tone3000**: opens the sign-in page in the browser.
@@ -83,7 +81,7 @@ The player signs in to Tone3000 to see their favourites there.
 ### Soundshed API health
 A button tests the online service that Tone3000 searches go through.
 
-- **Available**: while the **Tone3000 Integration** feature switch is on.
+- **Available**: while the **Online Tones** feature switch is on.
 - **Actions**: **Check API Health** runs the test. It is disabled while the test runs.
 - **States**: the line under the button is one of "API health: not checked.", "API health: checking...", "API health: OK"
   or "API health: failed ({reason})".
@@ -91,7 +89,6 @@ A button tests the online service that Tone3000 searches go through.
 ### Library export
 The whole library can be saved as one archive, as a backup or to move to another computer.
 
-- **Available**: while the **Resource Library** feature switch is on.
 - **Controls**:
 
 | Control | What it does | Range / default |
@@ -124,7 +121,7 @@ Active indexing keeps the library in step with the model and IR folders.
 ### Riff library storage
 The player chooses the folder where riff takes and their details are stored.
 
-- **Available**: while the **Riff Library** feature switch is on.
+- **Available**: while the **Recording and Looper** feature switch is on.
 - **Controls**:
   - **Library Path**: the folder, as text.
   - **Set Path**: uses the folder typed.
@@ -425,7 +422,8 @@ Each switch has a name and a description, and takes effect at once.
   - Core features are on by default and power features are off.
   - Turning a feature off hides it. It deletes nothing, and the feature's data is there when it is turned on again.
   - When the view in use belongs to a feature that is turned off, the app goes to Play.
-  - The **Resource Library** switch is hidden while **Blend Tools** is off.
+  - Earlier versions had more switches. A profile keeps its choice: a switch that took the place of several is off only
+    when all of them had been turned off, and what no longer has a switch is on.
 
 ### Core features
 These features are part of the normal app and can be switched off.
@@ -434,19 +432,12 @@ These features are part of the normal app and can be switched off.
 
 | Switch | What it shows or hides | Default and dependencies |
 |---|---|---|
-| **Factory Preset Packs** | Factory presets in the preset library. Hiding them does not delete packs or change the preset playing | On |
-| **Tone3000 Integration** | The Tone3000 tab, Tone3000 in the model picker, matching of library files, and the account settings | On |
-| **Resource Library** | The tools for managing local models and IRs, and the library export | On |
-| **Blend Tools** | Making and editing blends, and the **Blends** list in **Collections** | On |
-| **Riff Library** | The Riff Library, the record button in the footer, and riff storage in Settings | On |
-| **Tone Sharing** | The community presets tab and publishing | On |
-| **Jam Panel** | Backing tracks and their floating player | On |
-| **Practice Tool** | The player for local backing tracks, with tempo, pitch and loops | On |
-| **Practice Stems & Smart Metronome** | Splitting a track into six stems, and following its tempo | On. Needs **Practice Tool**, and a download of about 55 MB the first time |
-| **Multi-Rig Mixer** | Playing several presets at once, the **Mix** tab and the **Multi-Rig** tab in the preset library | On |
-| **Looper** | The looper and its footer button | On. Standalone only |
+| **Online Tones** | Community presets and publishing, TONE3000 in Tones and in the model picker, matching of library files, and the TONE3000 account | On |
+| **Jam** | Backing tracks and their floating player, scales, and the Practice Tool with its stems | On |
+| **Recording and Looper** | The Riff Library and its storage, and **Rec** and **Loop** in the footer | On. The footer buttons are in the standalone app only |
+| **Multi-Rig** | Playing several presets at once, the **Mix** tab and the **Multi-Rig** tab in the preset library | On |
 
-- **Rules**: the Jam view is shown while any of **Jam Panel**, **Riff Library** and **Practice Tool** is on.
+- **Rules**: the Jam view is shown while **Jam** or **Recording and Looper** is on.
 
 ### Power features
 These features are for advanced use, or are still being developed.
@@ -455,13 +446,13 @@ These features are for advanced use, or are still being developed.
 
 | Switch | What it shows or hides | Default and dependencies |
 |---|---|---|
-| **AI Tone Builder** | The Tone Builder button in the community presets | Off. Needs **Tone Sharing**, and an account that may use it |
+| **AI Tone Builder** | The Tone Builder button in the community presets | Off. Needs **Online Tones**, and an account that may use it |
 | **Experimental Effects** | Effects still in development, in the effect library | Off |
 | **Pickup Match** | The Pickup Match tab in the input meter's flyout | Off. Turning it off also turns Pickup Match itself off |
 | **Custom Effects** | The custom effect generator, saved custom effects, and the designer on an effect | Off |
 | **Composite Effects** | Making and editing composite effects, and their list in **Collections** | Off |
 | **Effect Layout Editor** | Designing effect layouts, and the **Effect Layouts** list in **Collections** | Off |
-| **Resource Cleanup Tools** | Removing unused imported models and IRs in bulk | Off. Needs **Resource Library** |
+| **Resource Cleanup Tools** | Removing unused imported models and IRs in bulk | Off |
 | **Factory Preset Archive Tools** | Editing factory presets, archive sessions, and the archive settings below | Off |
 | **Capture Debug State** | The debug button in the footer, and the switch that compares interfaces | Off |
 | **Effects Performance Pads** | Pads that switch single effects on and off | Off |
@@ -492,10 +483,9 @@ A footer button saves a picture of the app's state, for finding faults.
 ## Collections
 The **Collections** tab lists the player's composite effects, blends and effect layouts.
 
-- **Available**: while at least one of **Composite Effects**, **Blend Tools** and **Effect Layout Editor** is on.
 - **Shows**:
   - "Models, IRs, their tags and what the app stores are under **Tones → Library**.", with **Open Library →**.
-  - A tab for each list whose feature switch is on: **Composite Effects**, **Blends** and **Effect Layouts**.
+  - A tab for each list: **Blends**, and **Composite Effects** and **Effect Layouts** while their feature switches are on.
 - **Rules**: each list is sorted by name. The search narrows it as the player types.
 - **See also**: [resources.md](resources.md), [designers.md](designers.md)
 
@@ -520,7 +510,6 @@ The list of composite effects, with buttons to make, edit, copy and delete them.
 ### Blends list
 The list of blends, with buttons to make, edit, import, export and delete them.
 
-- **Available**: while **Blend Tools** is on.
 - **Shows**: each row has the name, **Factory** or **In use** where it applies, the category, the number of models and
   controls, how it blends, and the tone group it came from.
 - **Actions**:

@@ -65,8 +65,6 @@ pub const FACTORY_PRESETS_ARCHIVE_LOADING_ENABLED: &str = "factoryPresets.archiv
 pub const FACTORY_PRESETS_ARCHIVE_LOADING_ENABLED_DEFAULT: bool = true;
 pub const FACTORY_PRESETS_EXPORT_INCLUDES_EFFECT_PRESETS: &str = "factoryPresets.exportIncludesEffectPresets";
 pub const FACTORY_PRESETS_EXPORT_INCLUDES_EFFECT_PRESETS_DEFAULT: bool = false;
-pub const FEATURES_BLEND_TOOLS_ENABLED: &str = "features.blendTools.enabled";
-pub const FEATURES_BLEND_TOOLS_ENABLED_DEFAULT: bool = true;
 pub const FEATURES_COMPOSITE_EFFECTS_ENABLED: &str = "features.compositeEffects.enabled";
 pub const FEATURES_COMPOSITE_EFFECTS_ENABLED_DEFAULT: bool = false;
 pub const FEATURES_CUSTOM_EFFECTS_ENABLED: &str = "features.customEffects.enabled";
@@ -81,32 +79,20 @@ pub const FEATURES_EXPERIMENTAL_EFFECTS_ENABLED: &str = "features.experimentalEf
 pub const FEATURES_EXPERIMENTAL_EFFECTS_ENABLED_DEFAULT: bool = false;
 pub const FEATURES_FACTORY_PRESET_ARCHIVES_ENABLED: &str = "features.factoryPresetArchives.enabled";
 pub const FEATURES_FACTORY_PRESET_ARCHIVES_ENABLED_DEFAULT: bool = false;
-pub const FEATURES_FACTORY_PRESET_PACKS_ENABLED: &str = "features.factoryPresetPacks.enabled";
-pub const FEATURES_FACTORY_PRESET_PACKS_ENABLED_DEFAULT: bool = true;
-pub const FEATURES_JAM_ENABLED: &str = "features.jam.enabled";
-pub const FEATURES_JAM_ENABLED_DEFAULT: bool = true;
-pub const FEATURES_LOOPER_ENABLED: &str = "features.looper.enabled";
-pub const FEATURES_LOOPER_ENABLED_DEFAULT: bool = true;
+pub const FEATURES_JAM_PAGE_ENABLED: &str = "features.jamPage.enabled";
+pub const FEATURES_JAM_PAGE_ENABLED_DEFAULT: bool = true;
 pub const FEATURES_MULTI_RIG_ENABLED: &str = "features.multiRig.enabled";
 pub const FEATURES_MULTI_RIG_ENABLED_DEFAULT: bool = true;
+pub const FEATURES_ONLINE_TONES_ENABLED: &str = "features.onlineTones.enabled";
+pub const FEATURES_ONLINE_TONES_ENABLED_DEFAULT: bool = true;
 pub const FEATURES_PICKUP_MATCH_ENABLED: &str = "features.pickupMatch.enabled";
 pub const FEATURES_PICKUP_MATCH_ENABLED_DEFAULT: bool = false;
-pub const FEATURES_PRACTICE_STEMS_ENABLED: &str = "features.practiceStems.enabled";
-pub const FEATURES_PRACTICE_STEMS_ENABLED_DEFAULT: bool = true;
-pub const FEATURES_PRACTICE_TOOL_ENABLED: &str = "features.practiceTool.enabled";
-pub const FEATURES_PRACTICE_TOOL_ENABLED_DEFAULT: bool = true;
+pub const FEATURES_RECORDING_ENABLED: &str = "features.recording.enabled";
+pub const FEATURES_RECORDING_ENABLED_DEFAULT: bool = true;
 pub const FEATURES_RESOURCE_CLEANUP_ENABLED: &str = "features.resourceCleanup.enabled";
 pub const FEATURES_RESOURCE_CLEANUP_ENABLED_DEFAULT: bool = false;
-pub const FEATURES_RESOURCE_LIBRARY_ENABLED: &str = "features.resourceLibrary.enabled";
-pub const FEATURES_RESOURCE_LIBRARY_ENABLED_DEFAULT: bool = true;
-pub const FEATURES_RIFF_LIBRARY_ENABLED: &str = "features.riffLibrary.enabled";
-pub const FEATURES_RIFF_LIBRARY_ENABLED_DEFAULT: bool = true;
-pub const FEATURES_TONE3000_ENABLED: &str = "features.tone3000.enabled";
-pub const FEATURES_TONE3000_ENABLED_DEFAULT: bool = true;
 pub const FEATURES_TONE_BUILDER_ENABLED: &str = "features.toneBuilder.enabled";
 pub const FEATURES_TONE_BUILDER_ENABLED_DEFAULT: bool = false;
-pub const FEATURES_TONE_SHARING_ENABLED: &str = "features.toneSharing.enabled";
-pub const FEATURES_TONE_SHARING_ENABLED_DEFAULT: bool = true;
 pub const GLOBAL_FX_SETTINGS: &str = "globalFx.settings";
 pub const INPUT_CHANNEL_DUAL_MONO: &str = "inputChannel.dualMono";
 pub const INPUT_CHANNEL_DUAL_MONO_DEFAULT: bool = false;
@@ -239,19 +225,24 @@ pub struct Feature {
     pub legacy_advanced: bool,
 }
 
+/// The ids the switches had before they were merged, and the one that covers each now. An id in
+/// neither list is always on.
+pub const REPLACED_FEATURES: &[(&str, &str)] = &[
+    ("tone3000", "onlineTones"),
+    ("toneSharing", "onlineTones"),
+    ("jam", "jamPage"),
+    ("practiceTool", "jamPage"),
+    ("practiceStems", "jamPage"),
+    ("riffLibrary", "recording"),
+    ("looper", "recording"),
+];
+
 /// In the order Settings lists them in.
 pub const FEATURES: &[Feature] = &[
-    Feature { id: "factoryPresetPacks", key: "features.factoryPresetPacks.enabled", label: "Factory Preset Packs", description: "Shows factory presets in the preset chooser. Switch off to hide them without deleting packs or changing the preset currently playing.", core: true, legacy_advanced: false },
-    Feature { id: "tone3000", key: "features.tone3000.enabled", label: "Tone3000 Integration", description: "Shows Tone3000 browsing and account controls.", core: true, legacy_advanced: false },
-    Feature { id: "resourceLibrary", key: "features.resourceLibrary.enabled", label: "Resource Library", description: "Shows the local model and IR library management tools.", core: true, legacy_advanced: false },
-    Feature { id: "blendTools", key: "features.blendTools.enabled", label: "Blend Tools", description: "Enables tone-group blend creation and the blend manager.", core: true, legacy_advanced: false },
-    Feature { id: "riffLibrary", key: "features.riffLibrary.enabled", label: "Riff Library", description: "Shows riff capture, import, and take management workflows.", core: true, legacy_advanced: false },
-    Feature { id: "toneSharing", key: "features.toneSharing.enabled", label: "Tone Sharing", description: "Shows the tone-sharing panel and publishing workflows.", core: true, legacy_advanced: false },
-    Feature { id: "jam", key: "features.jam.enabled", label: "Jam Panel", description: "Shows backing-track search and the floating jam player.", core: true, legacy_advanced: false },
-    Feature { id: "practiceTool", key: "features.practiceTool.enabled", label: "Practice Tool", description: "Shows the Jam panel's local backing-track player with tempo/pitch control and named loop sections.", core: true, legacy_advanced: false },
-    Feature { id: "practiceStems", key: "features.practiceStems.enabled", label: "Practice Stems & Smart Metronome", description: "Split Practice Tool backing tracks into 6 mixable stems (Drums, Bass, Guitar, Piano, Vocals, Other) using a local neural model (~55 MB one-time download) and sync the app metronome and tempo-aware effects to the track's detected BPM and time signature.", core: true, legacy_advanced: false },
-    Feature { id: "multiRig", key: "features.multiRig.enabled", label: "Multi-Rig Mixer", description: "Run two or more presets at once, balance them in the signal path's Mix tab, and save the combination as a Multi-Rig preset. Adds the Add to Mixer action and the Multi-Rig tab in the preset library.", core: true, legacy_advanced: false },
-    Feature { id: "looper", key: "features.looper.enabled", label: "Looper", description: "Standalone: a phrase looper docked above the footer. Record a loop, layer overdubs on it, and mix, mute or remove each layer. Each layer keeps the tone it was played with. Adds a Loop button to the footer.", core: true, legacy_advanced: false },
+    Feature { id: "onlineTones", key: "features.onlineTones.enabled", label: "Online Tones", description: "Community presets to browse and share, and models and IRs from TONE3000. These need an internet connection.", core: true, legacy_advanced: false },
+    Feature { id: "jamPage", key: "features.jamPage.enabled", label: "Jam", description: "Backing tracks, scales, and the Practice Tool, which slows down and loops your own songs and can split them into instruments.", core: true, legacy_advanced: false },
+    Feature { id: "recording", key: "features.recording.enabled", label: "Recording and Looper", description: "Record riffs and keep them in the Riff Library, on the Jam page. In the desktop app, this also adds Rec and Loop to the footer.", core: true, legacy_advanced: false },
+    Feature { id: "multiRig", key: "features.multiRig.enabled", label: "Multi-Rig", description: "Play two or more presets at once, balance them in the signal chain's Mix tab, and save them together as one Multi-Rig preset.", core: true, legacy_advanced: false },
     Feature { id: "toneBuilder", key: "features.toneBuilder.enabled", label: "AI Tone Builder", description: "Adds a Tone Builder button to Tone Sharing: it checks the community presets first, then researches a tone, picks NAM captures and IRs, and builds ready-to-play presets, which are published on Tone Sharing as Soundshed for everyone.", core: false, legacy_advanced: false },
     Feature { id: "experimentalEffects", key: "features.experimentalEffects.enabled", label: "Experimental Effects", description: "Shows experimental work-in-progress effects in the FX library. These effects may change or be removed over time.", core: false, legacy_advanced: true },
     Feature { id: "pickupMatch", key: "features.pickupMatch.enabled", label: "Pickup Match", description: "Experimental: makes your guitar's pickup sound like another, a single coil like a humbucker or the other way round, ahead of every preset. Adds a Pickup Match tab to the input meter's flyout (the chevron under the meter). While this is off, Pickup Match is off too.", core: false, legacy_advanced: false },

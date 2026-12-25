@@ -254,19 +254,19 @@ export function findVideoById(videoId: string): JamVideoSummary | undefined {
 }
 
 export function isBackingTracksFeatureEnabled(): boolean {
-  return isFeatureEnabled(Features.Jam);
+  return isFeatureEnabled(Features.JamPage);
 }
 
 export function isRiffLibraryFeatureEnabled(): boolean {
-  return isFeatureEnabled(Features.RiffLibrary);
+  return isFeatureEnabled(Features.Recording);
 }
 
 export function isPracticeToolFeatureEnabled(): boolean {
-  return isFeatureEnabled(Features.PracticeTool);
+  return isFeatureEnabled(Features.JamPage);
 }
 
 export function isScalesFeatureEnabled(): boolean {
-  return true;
+  return isFeatureEnabled(Features.JamPage);
 }
 
 export function resolveJamSection(preferredSection: JamSectionId): JamSectionId {

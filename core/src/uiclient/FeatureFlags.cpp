@@ -12,6 +12,11 @@ const features::Definition& FeatureInfo(Feature feature)
 
 bool IsFeatureEnabled(const ClientState& state, Feature feature)
 {
+    if (feature == Feature::AlwaysOn)
+    {
+        return true;
+    }
+
     const auto& info = FeatureInfo(feature);
     const auto it = state.appSettings.find(info.key);
 

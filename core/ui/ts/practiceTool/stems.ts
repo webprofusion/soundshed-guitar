@@ -1,7 +1,6 @@
 /**
  * Practice Tool — Stem Separation (6-stem mixer) & Smart Metronome UI.
  *
- * Toggleable via `Features.PracticeStems` (Settings -> Features -> Core Features, enabled by default).
  * Displays stems in guitarist-friendly order (Guitar, Drums, Bass, Vocals, Piano, Other)
  * and syncs the app metronome + tempo-aware effects to the track's detected beat grid.
  */
@@ -13,7 +12,6 @@ import {
   setPracticeToolSmartMetronome,
   setPracticeToolStem,
 } from "../bridge.js";
-import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "../featureFlags.js";
 import { uiState } from "../state.js";
 import { drawWaveform } from "../waveform/render.js";
 import { getInterpolatedPositionSec, requestPracticeToolSeek } from "./playhead.js";
@@ -154,12 +152,6 @@ export function applyPracticeToolSmartMetronomeState(payload: Record<string, unk
 export function renderPracticeToolStems(): void {
   const section = document.getElementById("practice-tool-stems-section");
   if (!section) {
-    return;
-  }
-
-  const featureEnabled = isFeatureEnabled(Features.PracticeStems);
-  section.hidden = !featureEnabled;
-  if (!featureEnabled) {
     return;
   }
 
@@ -618,13 +610,7 @@ export function bindPracticeToolStemsActions(): void {
   }
 }
 
-let featureListenerBound = false;
-
 export function initializePracticeToolStems(): void {
   bindPracticeToolStemsActions();
-  if (!featureListenerBound) {
-    featureListenerBound = true;
-    document.addEventListener(FEATURE_FLAGS_CHANGED_EVENT, () => renderPracticeToolStems());
-  }
   renderPracticeToolStems();
 }

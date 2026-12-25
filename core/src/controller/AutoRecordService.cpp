@@ -87,8 +87,8 @@ void AutoRecordService::ApplySettingsFromAppSettings()
         const Settings defaults{kEnabledDefault, settings::kRiffLibraryAutoRecordSecondsDefault};
         mSettings.enabled = ReadBool(mAppSettings, settings::kRiffLibraryAutoRecordEnabled, defaults.enabled);
         mSettings.seconds = OfferedSeconds(mAppSettings, settings::kRiffLibraryAutoRecordSeconds, defaults.seconds);
-        const auto& feature = features::kAll[static_cast<std::size_t>(features::Id::RiffLibrary)];
-        mFeatureOn = ReadBool(mAppSettings, feature.key, feature.core);
+        mFeatureOn =
+            ReadBool(mAppSettings, settings::kFeaturesRecordingEnabled, settings::kFeaturesRecordingEnabledDefault);
     }
 
     ConfigureBuffer();

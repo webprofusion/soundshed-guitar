@@ -18,6 +18,7 @@
 
 #include "IPluginHost.h"
 #include "PluginController.h"
+#include "config/OldFeatureSwitches.h"
 #include "dsp/EffectGuids.h"
 #include "dsp/LevelTargets.h"
 #include "dsp/effects/NAMSampleRate.h"
@@ -3016,6 +3017,157 @@ bool TestLoadAppSettingsPrunesUnusedLegacyKeys()
     return true;
 }
 
+/// What each set of old feature switches becomes: a new switch is off only when every switch it
+/// covers had been switched off.
+bool TestOldFeatureSwitchesBecomeTheNewOnes()
+{
+    using nlohmann::json;
+    const json none = json::object();
+
+    const auto settings = [](std::initializer_list<std::pair<const char*, bool>> switches) {
+        json result = json::object();
+
+        for (const auto& [id, on] : switches)
+        {
+            result[std::string("features.") + id + ".enabled"] = on;
+        }
+
+        return result;
+    };
+
+    struct Case
+    {
+        const char* name;
+        json before;
+        json after;
+    };
+
+    const std::vector<Case> cases = {
+        {"nothing chosen", none, none},
+        {"other switches are left", settings({{"multiRig", false}, {"pickupMatch", true}}),
+         settings({{"multiRig", false}, {"pickupMatch", true}})},
+        {"both online off", settings({{"tone3000", false}, {"toneSharing", false}}),
+         settings({{"onlineTones", false}})},
+        {"TONE3000 only", settings({{"tone3000", true}, {"toneSharing", false}}), settings({{"onlineTones", true}})},
+        {"community only", settings({{"tone3000", false}, {"toneSharing", true}}), settings({{"onlineTones", true}})},
+        {"one off, the other never touched", settings({{"tone3000", false}}), settings({{"onlineTones", true}})},
+        {"all of Jam off", settings({{"jam", false}, {"practiceTool", false}, {"practiceStems", false}}),
+         settings({{"jamPage", false}})},
+        {"only the practice tool on", settings({{"jam", false}, {"practiceTool", true}, {"practiceStems", false}}),
+         settings({{"jamPage", true}})},
+        {"only stems off", settings({{"practiceStems", false}}), settings({{"jamPage", true}})},
+        {"recording and looper off", settings({{"riffLibrary", false}, {"looper", false}}),
+         settings({{"recording", false}})},
+        {"looper off, riffs on", settings({{"riffLibrary", true}, {"looper", false}}), settings({{"recording", true}})},
+        {"riffs off, looper on", settings({{"riffLibrary", false}, {"looper", true}}), settings({{"recording", true}})},
+        {"switches that are gone hide nothing",
+         settings({{"factoryPresetPacks", false}, {"resourceLibrary", false}, {"blendTools", false}}), none},
+        {"everything off",
+         settings({{"factoryPresetPacks", false},
+                   {"tone3000", false},
+                   {"resourceLibrary", false},
+                   {"blendTools", false},
+                   {"riffLibrary", false},
+                   {"toneSharing", false},
+                   {"jam", false},
+                   {"practiceTool", false},
+                   {"practiceStems", false},
+                   {"multiRig", false},
+                   {"looper", false}}),
+         settings({{"onlineTones", false}, {"jamPage", false}, {"recording", false}, {"multiRig", false}})},
+        {"a newer choice wins", settings({{"onlineTones", false}, {"tone3000", true}}),
+         settings({{"onlineTones", false}})},
+        {"a value that is not a switch counts as on",
+         json{{"features.tone3000.enabled", "no"}, {"features.toneSharing.enabled", false}},
+         settings({{"onlineTones", true}})},
+    };
+
+    for (const auto& test : cases)
+    {
+        json result = test.before;
+        const bool changed = guitarfx::features::ReplaceOldSwitches(result);
+
+        if (result != test.after || changed != (test.before != test.after))
+        {
+            std::cerr << "Old feature switches, " << test.name << ": got " << result.dump() << "\n";
+            return false;
+        }
+
+        if (guitarfx::features::ReplaceOldSwitches(result))
+        {
+            std::cerr << "Old feature switches, " << test.name << ": a second pass changed something\n";
+            return false;
+        }
+    }
+
+    json notSettings = json::array();
+    return !guitarfx::features::ReplaceOldSwitches(notSettings);
+}
+
+/// The same through a profile on disk, and through a DAW project saved by an older version.
+bool TestOldFeatureSwitchesInProfileAndProject()
+{
+    const fs::path sandbox = fs::temp_directory_path() / "guitarfx-preset-management-tests" / "old-feature-switches";
+    std::error_code ec;
+    fs::remove_all(sandbox, ec);
+    fs::create_directories(sandbox, ec);
+    SetSettingsEnvRoot(sandbox);
+
+    const fs::path settingsPath = sandbox / "Soundshed Guitar" / "data" / "v1" / "settings" / "app.json";
+    fs::create_directories(settingsPath.parent_path(), ec);
+    std::ofstream(settingsPath) << nlohmann::json{
+        {"features.riffLibrary.enabled", false},
+        {"features.looper.enabled", false},
+        {"features.tone3000.enabled", false},
+        {"features.blendTools.enabled",
+         false}}.dump();
+
+    TestHost host(sandbox, {}, true);
+    guitarfx::PluginController controller(host);
+    controller.Initialize();
+
+    StoreReader reader(sandbox);
+
+    if (!reader.Ok())
+    {
+        return false;
+    }
+
+    for (const auto& settings : {controller.GetAppSettings(), reader.AppSettings()})
+    {
+        if (settings.value("features.recording.enabled", true) ||
+            !settings.value("features.onlineTones.enabled", false) ||
+            settings.contains("features.riffLibrary.enabled") || settings.contains("features.looper.enabled") ||
+            settings.contains("features.tone3000.enabled") || settings.contains("features.blendTools.enabled"))
+        {
+            std::cerr << "The profile's old feature switches were not replaced: " << settings.dump() << "\n";
+            return false;
+        }
+    }
+
+    // The project's choice is the project's, whatever this PC's profile has.
+    TestHost pluginHost(sandbox);
+    guitarfx::PluginController plugin(pluginHost);
+    plugin.Initialize();
+    plugin.DeserializeState(nlohmann::json{{"appSettings",
+                                            {{"features.riffLibrary.enabled", true},
+                                             {"features.looper.enabled", false},
+                                             {"features.jam.enabled", false},
+                                             {"features.practiceTool.enabled", false},
+                                             {"features.practiceStems.enabled", false}}}}
+                                .dump());
+    const auto& restored = plugin.GetAppSettings();
+
+    if (!restored.value("features.recording.enabled", false) || restored.value("features.jamPage.enabled", true) ||
+        restored.contains("features.jam.enabled"))
+    {
+        std::cerr << "The project's old feature switches were not replaced: " << restored.dump() << "\n";
+        return false;
+    }
+
+    return true;
+}
+
 bool TestUserInputCalibrationTrainingBypassesActiveProfileWithoutPersistingSelection()
 {
     const fs::path sandbox =
@@ -5075,6 +5227,8 @@ int main()
     run("Load preset preserves disabled NAM calibration toggle", TestLoadPresetPreservesDisabledNamCalibrationToggle());
     run("Load app settings applies user input calibration", TestLoadAppSettingsAppliesUserInputCalibrationProfile());
     run("Load app settings prunes unused legacy keys", TestLoadAppSettingsPrunesUnusedLegacyKeys());
+    run("Old feature switches become the new ones", TestOldFeatureSwitchesBecomeTheNewOnes());
+    run("Old feature switches in a profile and a project", TestOldFeatureSwitchesInProfileAndProject());
     run("User input calibration training bypasses active profile",
         TestUserInputCalibrationTrainingBypassesActiveProfileWithoutPersistingSelection());
     run("Save preset does not persist global FX settings", TestSavePresetDoesNotPersistGlobalFxSettings());

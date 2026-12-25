@@ -1,61 +1,39 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { uiState } from "../ts/state.js";
-import { FEATURE_GROUPS, Features, isFeatureEnabled } from "../ts/featureFlags.js";
+import { FEATURE_GROUPS, Features, getFeatureSettingKey, isFeatureEnabled, isJamExperienceEnabled } from "../ts/featureFlags.js";
+import { AppSetting } from "../ts/generated/appConfig.js";
+import { resolveJamSection } from "../ts/jam/state.js";
 
 const idsIn = (group: "core" | "power"): string[] =>
   FEATURE_GROUPS.find(({ id }) => id === group)?.features.map(({ id }) => id) ?? [];
 
-describe("Factory Preset Packs feature flag", () => {
+describe("the core switches", () => {
+  const core = [Features.OnlineTones, Features.JamPage, Features.Recording, Features.MultiRig];
+
   beforeEach(() => {
     uiState.appSettings = {};
   });
 
-  it("is on by default and listed under Core Features", () => {
-    expect(isFeatureEnabled(Features.FactoryPresetPacks)).toBe(true);
-    expect(idsIn("core")).toContain(Features.FactoryPresetPacks);
-    expect(idsIn("power")).not.toContain(Features.FactoryPresetPacks);
+  it("are four, on until switched off, whatever the old advanced options say", () => {
+    expect(idsIn("core")).toEqual(core);
+    uiState.appSettings = { "ui.advancedOptionsEnabled": false };
+    for (const feature of core) expect(isFeatureEnabled(feature)).toBe(true);
+    for (const feature of core) {
+      uiState.appSettings = { [getFeatureSettingKey(feature)]: false };
+      expect(core.filter((other) => !isFeatureEnabled(other))).toEqual([feature]);
+    }
   });
 
-  it("does not follow the legacy advanced-options or archive-authoring switches", () => {
-    uiState.appSettings = {
-      "ui.advancedOptionsEnabled": false,
-      "features.factoryPresetArchives.enabled": false,
-    };
-    expect(isFeatureEnabled(Features.FactoryPresetPacks)).toBe(true);
-  });
-
-  it("respects an explicitly saved preference", () => {
-    uiState.appSettings = { "features.factoryPresetPacks.enabled": false };
-    expect(isFeatureEnabled(Features.FactoryPresetPacks)).toBe(false);
-    uiState.appSettings = { "features.factoryPresetPacks.enabled": true };
-    expect(isFeatureEnabled(Features.FactoryPresetPacks)).toBe(true);
-  });
-});
-
-describe("Multi-Rig feature flag", () => {
-  beforeEach(() => {
-    uiState.appSettings = {} as typeof uiState.appSettings;
-  });
-
-  it("is on by default", () => {
-    expect(isFeatureEnabled(Features.MultiRig)).toBe(true);
-  });
-
-  it("no longer follows the legacy advanced-options switch", () => {
-    uiState.appSettings = { "ui.advancedOptionsEnabled": false } as unknown as typeof uiState.appSettings;
-    expect(isFeatureEnabled(Features.MultiRig)).toBe(true);
-  });
-
-  it("stays off for a user who switched it off explicitly", () => {
-    uiState.appSettings = { "features.multiRig.enabled": false } as unknown as typeof uiState.appSettings;
-    expect(isFeatureEnabled(Features.MultiRig)).toBe(false);
-  });
-
-  it("is listed under Core Features, not Power Features", () => {
-    const core = FEATURE_GROUPS.find((group) => group.id === "core");
-    const power = FEATURE_GROUPS.find((group) => group.id === "power");
-    expect(idsIn("core")).toContain(Features.MultiRig);
-    expect(idsIn("power")).not.toContain(Features.MultiRig);
+  it("show the Jam page while Jam or Recording is on, each with its own sections", () => {
+    const sections = (): string[] => (["backingTracks", "scales", "riffs", "practiceTool"] as const).filter((id) => resolveJamSection(id) === id);
+    uiState.appSettings = { [AppSetting.featuresJamPageEnabled]: false };
+    expect(isJamExperienceEnabled()).toBe(true);
+    expect(sections()).toEqual(["riffs"]);
+    uiState.appSettings = { [AppSetting.featuresRecordingEnabled]: false };
+    expect(isJamExperienceEnabled()).toBe(true);
+    expect(sections()).toEqual(["backingTracks", "scales", "practiceTool"]);
+    uiState.appSettings = { [AppSetting.featuresJamPageEnabled]: false, [AppSetting.featuresRecordingEnabled]: false };
+    expect(isJamExperienceEnabled()).toBe(false);
   });
 });
 
@@ -77,44 +55,5 @@ describe("Pickup Match feature flag", () => {
   it("is on for a user who switched it on", () => {
     uiState.appSettings = { "features.pickupMatch.enabled": true } as unknown as typeof uiState.appSettings;
     expect(isFeatureEnabled(Features.PickupMatch)).toBe(true);
-  });
-});
-
-describe("Blend Tools feature flag", () => {
-  beforeEach(() => {
-    uiState.appSettings = {} as typeof uiState.appSettings;
-  });
-
-  it("is on by default and listed under Core Features", () => {
-    expect(isFeatureEnabled(Features.BlendTools)).toBe(true);
-    expect(idsIn("core")).toContain(Features.BlendTools);
-    expect(idsIn("power")).not.toContain(Features.BlendTools);
-  });
-
-  it("no longer follows the legacy advanced-options switch", () => {
-    uiState.appSettings = { "ui.advancedOptionsEnabled": false } as unknown as typeof uiState.appSettings;
-    expect(isFeatureEnabled(Features.BlendTools)).toBe(true);
-  });
-
-  it("stays off for a user who switched it off explicitly", () => {
-    uiState.appSettings = { "features.blendTools.enabled": false } as unknown as typeof uiState.appSettings;
-    expect(isFeatureEnabled(Features.BlendTools)).toBe(false);
-  });
-});
-
-describe("Looper feature flag", () => {
-  beforeEach(() => {
-    uiState.appSettings = {} as typeof uiState.appSettings;
-  });
-
-  it("is on by default and listed under Core Features", () => {
-    expect(isFeatureEnabled(Features.Looper)).toBe(true);
-    expect(idsIn("core")).toContain(Features.Looper);
-    expect(idsIn("power")).not.toContain(Features.Looper);
-  });
-
-  it("stays off for a user who switched it off explicitly", () => {
-    uiState.appSettings = { "features.looper.enabled": false } as unknown as typeof uiState.appSettings;
-    expect(isFeatureEnabled(Features.Looper)).toBe(false);
   });
 });

@@ -1066,7 +1066,7 @@ function bindRiffLibraryActions(): void {
 }
 
 function isRiffLooperAvailable(): boolean {
-  return isFeatureEnabled(Features.Looper) && Boolean(getLooperStatus()?.available);
+  return isFeatureEnabled(Features.Recording) && Boolean(getLooperStatus()?.available);
 }
 
 function renderRiffLibraryList(): void {

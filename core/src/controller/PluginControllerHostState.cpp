@@ -20,6 +20,7 @@
 
 #include "PluginController.h"
 
+#include "config/OldFeatureSwitches.h"
 #include "controller/HostStateRelay.h"
 #include "controller/internal/HostedPluginSupport.h"
 #include "controller/internal/ResourceSources.h"
@@ -530,7 +531,11 @@ void PluginController::RestoreHostState(const std::string& json)
                 mAppSettings = nlohmann::json::object();
             }
 
-            for (auto it = incomingSettings->begin(); it != incomingSettings->end(); ++it)
+            // A project from an older version has that version's feature switches.
+            nlohmann::json projectSettings = *incomingSettings;
+            features::ReplaceOldSwitches(projectSettings);
+
+            for (auto it = projectSettings.begin(); it != projectSettings.end(); ++it)
             {
                 // Projects saved before account settings were left out still carry them.
                 // Taking one would put this instance on a key, sign-in or Tone3000 mode

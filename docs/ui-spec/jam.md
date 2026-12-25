@@ -1,7 +1,7 @@
 # Jam
 Backing tracks to play along with, a guide to scales, chords and arpeggios, and the way in to riffs and practice.
 
-- **Available**: when at least one of the feature switches **Jam Panel**, **Riff Library** and **Practice Tool** is on.
+- **Available**: when the feature switch **Jam** or **Recording and Looper** is on.
 - **See also**: [practice.md](practice.md) for the Riff Library and the Practice Tool, [shell.md](shell.md) for the
   main views and the header, [settings.md](settings.md) for the feature switches.
 
@@ -29,16 +29,16 @@ A vertical list of buttons at the side that selects which section is shown.
 - **Small windows**: the rail is a strip of chips above the section that scrolls sideways. The hint is not shown.
 
 ### Section availability
-Each section follows its own feature switch, and all switches are on by default.
+The sections follow two feature switches, both on by default.
 
 - **Controls**:
 
 | Section | Feature switch |
 |---|---|
-| **Backing Tracks** | **Jam Panel** |
-| **Scales** | None: always there while Jam is |
-| **Riff Library** | **Riff Library** |
-| **Practice Tool** | **Practice Tool** |
+| **Backing Tracks** | **Jam** |
+| **Scales** | **Jam** |
+| **Riff Library** | **Recording and Looper** |
+| **Practice Tool** | **Jam** |
 
 - **Rules**:
   - A section whose switch is off has no button.
@@ -48,7 +48,7 @@ Each section follows its own feature switch, and all switches are on by default.
 ## Backing tracks
 Finds YouTube videos to play along with and keeps the ones the user marks as favourites.
 
-- **Available**: when the feature switch **Jam Panel** is on.
+- **Available**: when the feature switch **Jam** is on.
 
 ### Backing track search
 A search field over one list: the results of a search, and otherwise the player's favourites.
