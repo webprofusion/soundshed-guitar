@@ -134,6 +134,7 @@ function ensureModal(): HTMLElement {
       const ok = await showConfirm(
         tr("library.mergeInto", { sources: sources.map((s) => `"${s}"`).join(", "), targetTag }),
         tr("library.mergeSimilarTags"),
+        { ok: tr("common.merge") },
       );
       if (!ok || !currentAdapter) return;
       for (const src of sources) {
@@ -166,7 +167,7 @@ function ensureModal(): HTMLElement {
         const entered = await showPrompt(
           tr("library.renameEnteringAnExistingTag", { oldTag }),
           oldTag,
-          { title: tr("library.renameOrMergeTag") },
+          { title: tr("library.renameOrMergeTag"), okLabel: tr("common.rename") },
         );
         if (entered === null || !currentAdapter) return;
         const next = entered.trim();
@@ -186,6 +187,7 @@ function ensureModal(): HTMLElement {
         const ok = await showConfirm(
           tr("library.removeTagFromResources", { tag, count }),
           tr("library.deleteTag"),
+          { ok: tr("common.delete"), danger: true },
         );
         if (!ok || !currentAdapter) return;
         await currentAdapter.onDeleteTag(tag);

@@ -10,15 +10,16 @@
  */
 
 import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
-import { getRecentPresets, loadFavoritePresetIds } from "../presets/favorites.js";
-import { collectPresetIds, findFolderById, isVirtualPresetFolderId } from "../presets/folders.js";
-import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID, sortPresetsAlphabetically } from "../presets/sorting.js";
+import { getPresetRating, getRecentPresets, loadFavoritePresetIds } from "../presets/favorites.js";
+import { collectPresetIds, findFolderById, getPresetFolderPaths, isVirtualPresetFolderId } from "../presets/folders.js";
+import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID, normalizePresetSort, sortPresets, type PresetSort } from "../presets/sorting.js";
 import { getActivePresetForRender, uiState } from "../state.js";
 import { setFilteredPresets } from "../presetLibraryStore.js";
 import type { Preset } from "../types.js";
 import { renderMixerPanel } from "../views.js";
 import { presetChooserLabel, presetSearchElement } from "./dom.js";
 import { requestPresetUIRender } from "./refresh.js";
+import { getPresetContents, presetMatchesSearch, presetSearchWords } from "./search.js";
 import { AppSetting } from "../generated/appConfig.js";
 import { tr } from "../i18n.js";
 
@@ -49,77 +50,110 @@ export function setPresetSourceFilter(filter: PresetSourceFilter): void {
     return;
   }
   updateAppSetting(PRESET_SOURCE_FILTER_SETTING, next);
-  filterPresets(presetSearchElement?.value ?? "");
+  filterPresets(getPresetSearch());
 }
 
-/** Which folder, tags and source to filter by, for a view that keeps its own (Tones' Your Presets). */
-export interface PresetFilterScope {
-  folderId?: string | null;
-  tags?: ReadonlySet<string>;
-  source?: PresetSourceFilter;
+export function getPresetSort(): PresetSort {
+  return normalizePresetSort(getAppSetting(AppSetting.presetsSort));
 }
 
-/**
- * The presets a folder, a source filter, a set of tags and a search leave. With no scope it is
- * the preset popover's own folder and tag chips, plus the persisted source filter.
- */
-export function getFilteredPresets(query: string, scope: PresetFilterScope = {}): Preset[] {
-  const normalized = query.trim().toLowerCase();
-  const activeFolderId = (scope.folderId !== undefined ? scope.folderId : uiState.activePresetFolderId) ?? PRESET_FOLDER_ALL_ID;
-  const tagFilters = scope.tags ?? activeTagFilters;
-  const sourceFilter = scope.source ?? getPresetSourceFilter();
-  const preserveOrder = activeFolderId === PRESET_FOLDER_RECENTS_ID;
-  let basePresets = uiState.presets.slice();
-
-  if (activeFolderId === PRESET_FOLDER_FAVORITES_ID) {
-    const favorites = loadFavoritePresetIds();
-    basePresets = basePresets.filter((preset) => favorites.has(preset.id));
+export function setPresetSort(sort: PresetSort): void {
+  if (getPresetSort() === sort) {
+    return;
   }
+  updateAppSetting(AppSetting.presetsSort, sort);
+  filterPresets(getPresetSearch());
+}
 
-  if (activeFolderId === PRESET_FOLDER_RECENTS_ID) {
-    basePresets = getRecentPresets();
+/** What is being searched for. The library's own box holds it, whichever list it was typed in. */
+export function getPresetSearch(): string {
+  return presetSearchElement?.value ?? "";
+}
+
+export function setPresetSearch(query: string): void {
+  if (presetSearchElement && presetSearchElement.value !== query) {
+    presetSearchElement.value = query;
   }
+  filterPresets(query);
+}
 
-  // Full preset bodies (e.g. from recents) may not carry source; the engine's library index does.
+/** Which presets are the factory ones: a full body (from Recents, say) may not carry its source. */
+function factoryPresetTest(): (preset: Preset) => boolean {
   const factoryIds = new Set(uiState.presets.filter((preset) => preset.source === "factory").map((preset) => preset.id));
-  const isFactoryPreset = (preset: Preset): boolean => preset.source === "factory" || factoryIds.has(preset.id);
+  return (preset) => preset.source === "factory" || factoryIds.has(preset.id);
+}
 
-  if (sourceFilter === "user") {
-    basePresets = basePresets.filter((preset) => !isFactoryPreset(preset));
-  } else if (sourceFilter === "factory") {
-    basePresets = basePresets.filter((preset) => isFactoryPreset(preset));
+/** Whether the source filter leaves a preset in. */
+function sourceTest(): (preset: Preset) => boolean {
+  const isFactoryPreset = factoryPresetTest();
+  const source = getPresetSourceFilter();
+  return (preset) => source === "all" || isFactoryPreset(preset) === (source === "factory");
+}
+
+/** The presets the open folder and the source filter leave, before any tag or search, in no order. */
+export function getPresetsInFolder(): Preset[] {
+  const folderId = uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID;
+  let presets = folderId === PRESET_FOLDER_RECENTS_ID ? getRecentPresets() : uiState.presets;
+
+  if (folderId === PRESET_FOLDER_FAVORITES_ID) {
+    const favorites = loadFavoritePresetIds();
+    presets = presets.filter((preset) => favorites.has(preset.id));
   }
-
-  if (!isVirtualPresetFolderId(activeFolderId)) {
-    const folder = findFolderById(uiState.presetFolders ?? [], activeFolderId);
+  if (!isVirtualPresetFolderId(folderId)) {
+    const folder = findFolderById(uiState.presetFolders ?? [], folderId);
     if (folder) {
       const allowedIds = collectPresetIds(folder);
-      basePresets = basePresets.filter((preset) => allowedIds.has(preset.id));
+      presets = presets.filter((preset) => allowedIds.has(preset.id));
     }
   }
+  return presets.filter(sourceTest());
+}
 
-  if (tagFilters.size > 0) {
-    basePresets = basePresets.filter((preset) => {
-      const presetTags = preset.tags ?? [];
-      return Array.from(tagFilters).every((tag) => presetTags.includes(tag));
-    });
+/** Answers how many presets a folder lists, its subfolders' included. One pass over the library for them all. */
+export function createPresetFolderCounter(): (folderId: string) => number {
+  const inSource = sourceTest();
+  const listed = new Set(uiState.presets.filter(inSource).map((preset) => preset.id));
+  const count = (ids: Iterable<string>): number => {
+    let found = 0;
+    for (const id of ids) if (listed.has(id)) found += 1;
+    return found;
+  };
+  return (folderId) => {
+    if (folderId === PRESET_FOLDER_ALL_ID) return listed.size;
+    if (folderId === PRESET_FOLDER_FAVORITES_ID) return count(loadFavoritePresetIds());
+    if (folderId === PRESET_FOLDER_RECENTS_ID) return getRecentPresets().filter(inSource).length;
+    const folder = findFolderById(uiState.presetFolders ?? [], folderId);
+    return folder ? count(collectPresetIds(folder)) : 0;
+  };
+}
+
+/** The presets the open folder, the source filter, the tags and a search leave, in the chosen order. */
+export function getFilteredPresets(query: string): Preset[] {
+  let presets = getPresetsInFolder();
+
+  if (activeTagFilters.size > 0) {
+    const wanted = Array.from(activeTagFilters);
+    presets = presets.filter((preset) => wanted.every((tag) => preset.tags?.includes(tag)));
   }
 
-  if (!normalized) {
-    return preserveOrder ? basePresets : sortPresetsAlphabetically(basePresets);
+  const words = presetSearchWords(query);
+  if (words.length > 0) {
+    const folders = getPresetFolderPaths();
+    presets = presets.filter((preset) => presetMatchesSearch({
+      name: preset.name,
+      description: preset.description,
+      tags: preset.tags,
+      folder: folders.get(preset.id),
+      contents: getPresetContents(preset.id),
+    }, words));
   }
 
-  const filteredPresets = basePresets.filter((preset) => {
-    const tokens = [preset.name, preset.category, preset.description];
-    return tokens.some((token) => token && token.toLowerCase().includes(normalized));
-  });
-
-  return preserveOrder ? filteredPresets : sortPresetsAlphabetically(filteredPresets);
+  return sortPresets(presets, getPresetSort(), getPresetRating, uiState.activePresetFolderId === PRESET_FOLDER_RECENTS_ID);
 }
 
 /** Re-applies the folder, tag and search filter to the list, without redrawing. */
 export function refilterPresets(): void {
-  setFilteredPresets(getFilteredPresets(presetSearchElement?.value ?? ""));
+  setFilteredPresets(getFilteredPresets(getPresetSearch()));
 }
 
 export function renderActivePreset(): void {

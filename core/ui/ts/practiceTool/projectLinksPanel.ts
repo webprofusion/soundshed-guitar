@@ -120,7 +120,7 @@ async function removeLink(linkId: string): Promise<void> {
   if (!projectId || !link) {
     return;
   }
-  if (!(await showConfirm(tr("practice.removeTheLinkFromThis", { link: describePracticeToolLink(link) }), tr("practice.removeLink")))) {
+  if (!(await showConfirm(tr("practice.removeTheLinkFromThis", { link: describePracticeToolLink(link) }), tr("practice.removeLink"), { ok: tr("common.remove") }))) {
     return;
   }
   removePracticeToolProjectLink(projectId, linkId);

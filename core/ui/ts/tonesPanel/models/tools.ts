@@ -109,7 +109,7 @@ export async function removeUnused(): Promise<void> {
   const confirmed = await showConfirm(
     tr("library.removeUnusedModelsAndIrs", { total: count(summary.deletable.length), size, count: summary.deletable.length }),
     tr("library.removeUnused2"),
-    { ok: tr("common.remove") },
+    { ok: tr("common.remove"), danger: true },
   );
   if (!confirmed) return;
   postMessage({

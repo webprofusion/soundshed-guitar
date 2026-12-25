@@ -571,14 +571,31 @@ A dialog that states something and waits for **OK**.
 
 ### Confirmation
 
-A dialog that asks before an action that cannot be undone or that discards work.
+A dialog that asks before an action that cannot be undone.
 
-- **Shows**: the title **Confirm** unless the question has its own, the question, **Cancel** and **OK**. The buttons
-  may carry wording that names the action.
+- **Shows**: a title, the question, **Cancel** and a button that names the action, such as **Delete**, **Replace** or
+  **Import**. Never **OK**.
 - **Rules**:
+  - A button that takes away or writes over something is in the danger colour; any other is in the main colour.
+  - **Cancel** is plain, here and in every other dialog.
   - **Cancel** has the focus, so a stray Enter never deletes anything.
   - The close button and a press outside the dialog count as **Cancel**.
   - A second question replaces the first, which counts as cancelled.
+- **Keys**: Escape cancels.
+
+### Save question
+
+Asked wherever going on would lose work that has not been saved: a preset, a composite, a blend, a layout, a take or a
+loop.
+
+- **Shows**: **Unsaved changes**, what would be lost, **Cancel**, **Don't save** and **Save**.
+- **Actions**:
+  - **Save** saves the work, then goes on. When it cannot be saved, nothing is lost and the work stays open.
+  - **Don't save** goes on without it.
+  - **Cancel** stays.
+- **Rules**:
+  - **Save** has the focus, as the answer that loses nothing.
+  - The close button and a press outside the dialog count as **Cancel**.
 - **Keys**: Escape cancels.
 
 ### Text prompt
@@ -586,7 +603,7 @@ A dialog that asks before an action that cannot be undone or that discards work.
 A dialog that asks for a name or other text.
 
 - **Shows**: the title **Enter a value** unless it has its own, the question, a field with the current text selected,
-  **Cancel** and **OK**.
+  **Cancel** and **OK**, or a button that names the action, such as **Rename** or **Save**.
 - **Rules**: longer texts use a field with several lines.
 - **Keys**: Enter accepts, except in a field with several lines, where it starts a new line. Escape cancels.
 

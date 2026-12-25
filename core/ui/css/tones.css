@@ -42,25 +42,6 @@
   grid-template-rows: minmax(0, 1fr);
 }
 
-.tones-local-folder {
-  gap: 8px;
-}
-
-.tones-local-folder-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tones-local-folder-count {
-  flex: none;
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
-}
-
 .tones-local-toolbar {
   display: flex;
   flex: none;
@@ -81,11 +62,6 @@
   font-size: 12px;
 }
 
-.tones-local-toolbar select {
-  flex: 0 1 150px;
-  min-width: 0;
-}
-
 .tones-local-summary {
   margin-left: auto;
   font-size: 11px;
@@ -93,168 +69,27 @@
   white-space: nowrap;
 }
 
-.tones-local-grid {
-  display: grid;
+/* The library's own tree and list (css/preset-library/library.css), as tall as the page. */
+.tones-local-shell :is(.preset-folder-tree, .preset-list) {
   flex: 1 1 auto;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  /* Not `auto`: a card clips its corners, so its minimum height is zero, and in a grid of
-     fixed height auto rows shrink to that before the grid scrolls. */
-  grid-auto-rows: max-content;
-  align-content: start;
-  gap: 12px;
   min-height: 0;
-  overflow-y: auto;
-  /* Room for the loaded card's ring, which the scroll container would clip. */
-  padding: 1px 4px 4px 1px;
+  max-height: none;
+  padding: 0;
+  overflow-x: hidden;
 }
 
-.tones-local-card {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--border-medium);
-  border-radius: var(--radius-xl);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--bg-control), #000 6%) 0%, color-mix(in srgb, var(--bg-control), #000 14%) 100%);
-  cursor: pointer;
-  transition: border-color 0.15s ease;
+.tones-local-shell .preset-library-filter-row {
+  padding-bottom: 8px;
 }
 
-.tones-local-card:hover {
-  border-color: color-mix(in srgb, var(--accent-primary), var(--border-medium) 45%);
-}
-
-.tones-local-card.active {
-  border-color: var(--accent-primary);
-  box-shadow: inset 0 0 0 1px var(--accent-primary);
-}
-
-.tones-local-card.loading {
-  opacity: 0.7;
-}
-
-.tones-local-card-body {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  padding: 10px 12px;
-}
-
-.tones-local-card-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.tones-local-card-title {
-  min-width: 0;
-  margin: 0;
-  font-size: 14px;
-  font-weight: 620;
-  line-height: 1.25;
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-
-.tones-local-card-fav {
-  flex: none;
-  padding: 0 2px;
-  border: none;
-  background: transparent;
-  color: var(--text-tertiary);
-  cursor: pointer;
-}
-
-.tones-local-card-fav:hover,
-.tones-local-card-fav.active {
-  color: var(--color-primary);
-}
-
-.tones-local-card-description {
-  display: -webkit-box;
-  margin: 0;
-  overflow: hidden;
-  font-size: 12px;
-  line-height: 1.35;
-  color: color-mix(in srgb, var(--text-primary), var(--text-muted) 30%);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-
-.tones-local-card-folder {
-  overflow: hidden;
-  font-size: 11px;
-  color: var(--text-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tones-local-card-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.tones-local-card-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px 10px;
-  border-top: 1px solid color-mix(in srgb, var(--border-light), transparent 26%);
-  background: color-mix(in srgb, var(--bg-control), transparent 30%);
-}
-
-.tones-local-card-load {
-  flex: none;
-  min-width: 72px;
-  padding: 6px 12px;
-  border: none;
-  border-radius: var(--radius-md);
-  background: var(--color-primary);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.tones-local-card-load:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-/* The loaded preset's button says so rather than offering to load it again; clicking it
-   still reloads the saved copy. */
-.tones-local-card.active .tones-local-card-load {
-  border: 1px solid var(--accent-primary);
-  background: transparent;
-  color: var(--text-primary);
-}
-
-.tones-local-empty {
-  display: flex;
-  flex-direction: column;
-  grid-column: 1 / -1;
-  align-items: center;
-  gap: 10px;
-  padding: 28px 12px;
-  color: var(--text-tertiary);
-  font-size: 12px;
-  text-align: center;
-}
-
-.tones-local-empty p {
-  margin: 0;
+.tones-local-shell .preset-tag-filter-bar {
+  padding: 0;
 }
 
 /* ── Your Presets: the setlist builder (tonesPanel/setlistBuilder.ts) ────────────
  *
  * The Performance tab's bank strip and pads (css/performance-pads.css), sized for a column
- * down the right of the cards: its tokens are that view's, smaller, and the pads two across.
+ * down the right of the list: its tokens are that view's, smaller, and the pads two across.
  */
 
 .tones-local-shell.has-setlist {
@@ -499,9 +334,12 @@
     padding-bottom: 8px;
   }
 
-  .tones-local-shell .tone-sharing-browse-nav {
+  .tones-local-shell .preset-folder-tree {
     max-height: 150px;
-    overflow-y: auto;
+  }
+
+  .tones-local-shell.has-setlist .tones-setlist-builder {
+    max-height: 26vh;
   }
 }
 
@@ -709,10 +547,35 @@ html[data-density="compact"] .tones-tabs .tones-tab-btn {
   }
 }
 
-html[data-density="compact"] .tones-local-grid {
+/* A short screen has no height for the setlist under the list: it stays beside it. */
+html[data-compact-short] .tones-local-shell.has-setlist {
+  grid-template-columns: 120px minmax(0, 1fr) 240px;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+html[data-compact-short] .tones-local-shell.has-setlist .tones-setlist-builder {
+  grid-column: auto;
+  max-height: none;
+  padding: 0 0 0 8px;
+  border-top: 0;
+  border-left: 1px solid var(--border-medium);
+}
+
+html[data-compact-short] .tones-setlist-builder .performance-bank-strip {
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+}
+
+html[data-compact-short] .tones-setlist-builder .performance-bank-current {
+  padding: 10px 6px;
+}
+
+html[data-compact-short] .tones-local-shell.has-setlist .tones-local-summary {
+  display: none;
+}
+
+/* The page's middle scrolls as one here, toolbar and all. */
+html[data-density="compact"] .tones-local-shell .preset-list {
   flex: none;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 8px;
   overflow: visible;
 }
 

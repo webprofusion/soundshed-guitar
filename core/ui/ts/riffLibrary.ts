@@ -1059,7 +1059,7 @@ function bindRiffLibraryActions(): void {
       if (deleteButton) {
         const riffId = deleteButton.dataset.riffId ?? "";
         const riffTitle = (uiState.riffLibrary?.riffs ?? []).find((r) => r.id === riffId)?.title ?? riffId;
-        if (riffId) void showConfirm(tr("common.deleteThisCannotBeUndone", { riffTitle }), tr("common.deleteRiff")).then((ok) => { if (ok) deleteRiff(riffId); });
+        if (riffId) void showConfirm(tr("common.deleteThisCannotBeUndone", { riffTitle }), tr("common.deleteRiff"), { ok: tr("common.delete"), danger: true }).then((ok) => { if (ok) deleteRiff(riffId); });
       }
     });
   }

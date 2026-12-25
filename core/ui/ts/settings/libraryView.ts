@@ -117,7 +117,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
     const input = await showPrompt(
       tr("library.replaceTagAcrossMatchingResources", { oldTag, count: editableMatches.length }),
       oldTag,
-      { title: tr("library.replaceTag2") },
+      { title: tr("library.replaceTag2"), okLabel: tr("common.replace2") },
     );
     if (input === null) {
       return;
@@ -172,7 +172,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
     const input = await showPrompt(
       tr("library.renameTagAcrossAllResources", { oldTag, count: editableMatches.length }),
       oldTag,
-      { title: tr("library.renameTag2") },
+      { title: tr("library.renameTag2"), okLabel: tr("common.rename") },
     );
     if (input === null) {
       return;
@@ -216,6 +216,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
       const confirmed = await showConfirm(
         tr("library.removeTagFromResourcesIn", { targetTag, count: editableAll.length }),
         tr("library.deleteTag"),
+        { ok: tr("common.delete"), danger: true },
       );
       if (!confirmed) {
         return;

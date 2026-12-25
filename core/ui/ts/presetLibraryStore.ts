@@ -110,11 +110,6 @@ export function setFilteredPresets(presets: Preset[]): void {
   uiState.filteredPresets = presets;
 }
 
-/** Shows the whole list again, unfiltered. */
-export function showAllLibraryPresets(): void {
-  uiState.filteredPresets = uiState.presets.slice();
-}
-
 // ── The cache ────────────────────────────────────────────────────────────────
 
 /**

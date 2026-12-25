@@ -14,37 +14,6 @@ export function getPresetForModal(): Preset | null {
   return activePreset ? clonePreset(activePreset) : null;
 }
 
-export function setPresetModalActiveTab(modal: HTMLElement, tabId: string): void {
-  const tabButtons = Array.from(modal.querySelectorAll<HTMLElement>(".preset-modal-tab-btn"));
-  const tabPanels = Array.from(modal.querySelectorAll<HTMLElement>(".preset-modal-tab-panel"));
-  tabButtons.forEach((button) => {
-    const active = button.dataset.presetModalTab === tabId;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-selected", active ? "true" : "false");
-  });
-  tabPanels.forEach((panel) => {
-    const active = panel.dataset.presetModalTabPanel === tabId;
-    panel.classList.toggle("active", active);
-  });
-}
-
-export function initPresetModalTabs(modal: HTMLElement): void {
-  if (modal.dataset.tabsBound === "true") {
-    return;
-  }
-  modal.dataset.tabsBound = "true";
-  modal.addEventListener("click", (event) => {
-    const target = (event.target as HTMLElement | null)?.closest(".preset-modal-tab-btn") as HTMLElement | null;
-    if (!target) {
-      return;
-    }
-    const tabId = target.dataset.presetModalTab;
-    if (tabId) {
-      setPresetModalActiveTab(modal, tabId);
-    }
-  });
-}
-
 export function updatePresetModalJson(preset: Preset | null): void {
   const pre = document.getElementById("preset-json-view") as HTMLPreElement | null;
   if (!pre) {

@@ -73,7 +73,7 @@ export function bindBlendDeleteButtons(groups: ToneGroup[], container: HTMLEleme
 
       const message = tr("blends.deleteResourcesFrom", { count: deletable.length, title: group.title, usedCount: (usedCount ? tr("blends.usedResourcesWillBeKept", { usedCount }) : ""), skipped: (skipped ? tr("blends.nonDeletableResourcesWillBe", { skipped }) : "") });
 
-      const confirmed = await showConfirm(message, tr("blends.deleteGroup"));
+      const confirmed = await showConfirm(message, tr("blends.deleteGroup"), { ok: tr("common.delete"), danger: true });
       if (!confirmed) {
         return;
       }

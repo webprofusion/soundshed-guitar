@@ -56,7 +56,7 @@ beforeEach(() => {
 
 describe("saving a preset-backed composite effect", () => {
   it("Save routes to saveActiveAsComposite with composite metadata", () => {
-    saveOverwriteCurrentPreset();
+    void saveOverwriteCurrentPreset();
 
     expect(postMessage).toHaveBeenCalledTimes(1);
     const sent = postMessage.mock.calls[0][0] as Record<string, unknown>;

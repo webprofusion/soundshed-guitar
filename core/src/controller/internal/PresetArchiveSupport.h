@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -99,14 +100,14 @@ struct ParsedFactoryPresetArchive
     const std::string& archiveKey, const nlohmann::json& archivePresetFolders,
     const std::unordered_map<std::string, std::string>& presetIdMapping);
 
-[[nodiscard]] bool IsFactoryArchiveTopLevelFolder(const std::string& archiveKey, const nlohmann::json& folder);
-
-/// Merges an archive's folders into the stored folder list, replacing any
-/// previous contribution from the same archive.
+/// Merges an archive's folders into the stored folder list. A changed pack adds its new folders
+/// and files its new presets; everything the player arranged stays, their own presets and folders
+/// inside the pack's folders included. `knownPresetIds` are the archive's presets this profile
+/// had before, which stay wherever they are now.
 void UpdateFactoryPresetFolders(storage::JsonStore& store, const std::string& archiveKey,
                                 const nlohmann::json& archivePresetFolders,
                                 const std::unordered_map<std::string, std::string>& presetIdMapping,
-                                const std::vector<std::string>& removedPresetIds);
+                                const std::unordered_set<std::string>& knownPresetIds);
 
 [[nodiscard]] nlohmann::json BuildPresetArchiveSessionFolders(
     const std::string& archiveKey, const nlohmann::json& archivePresetFolders,

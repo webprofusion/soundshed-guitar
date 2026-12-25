@@ -1385,13 +1385,12 @@ folders on one page (`tonesPanel/models/`, panel `ui-components/panels/tones-mod
   everything that means "go to tone sharing" uses the first; plain `"sharing"` opens the tab
   Tones was left on. navigation.ts reaches the panel through `tonesPanelLink.ts`, because the
   panel loads presets and preset loading imports navigation.
-- Your Presets is a second view of the preset library, not a second library: the popover's
-  filter rules (`getFilteredPresets` with a scope), favourites and ratings, and a card loads its
-  preset through `applyPresetFromLibrary`. Its folder, search, tag and sort are its own, so
-  browsing there does not move the popover. It redraws when the library does
-  (`onPresetUIRendered` in `presets/refresh.ts`). The engine's preset list carries `id`, `name`,
-  `category` and `source`, so a card shows a description or tags, and the tag filter appears,
-  only for entries that have them.
+- Your Presets and the library under the preset name are one list in two places
+  (`presets/listView.ts`): rows (`presets/presetRows.ts`), folder tree (`presets/folderTree.ts`), search,
+  source, tags and sort are shared, so each always shows what was chosen in the other. Both redraw
+  when the library does (`onPresetUIRendered` in `presets/refresh.ts`), if they are on screen. Rows
+  are drawn a part at a time as they come into view (`growingList.ts`): with 4000 presets, drawing
+  them all took 0.7 s for each letter typed in the search.
 - **Tone 3000 asks Tone3000 as little as it can** (`tone3000BrowserCache.ts`). Every page of
   results shown in the last hour is kept in memory under its request (mode, category, search,
   sort, page), and the one last on screen is also in localStorage, so a category, the sort, a

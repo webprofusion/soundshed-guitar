@@ -253,6 +253,7 @@ export function bindHostedPluginListControls(node: GraphNode): void {
           const confirmed = await showConfirm(
             tr("effects.removeFromYourPluginLibrary", { resourceName }),
             tr("common.removePlugin"),
+            { ok: tr("common.remove"), danger: true },
           );
           if (!confirmed) {
             return;

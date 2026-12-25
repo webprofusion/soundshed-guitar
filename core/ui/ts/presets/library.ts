@@ -1,25 +1,19 @@
 /**
- * The preset list as the user sees it: the library rows, the details pane and
- * the tag filter bar. The filtered set and the chooser label are in filter.ts.
+ * The preset library under the preset name: its list, and the redraw that everything which changes
+ * a preset asks for (presets/refresh.ts). The filtered set and the chooser label are in filter.ts;
+ * how a list looks and works is in listView.ts, shared with Tones > Your Presets.
  */
 
 import { createDeferredView } from "../deferredView.js";
 import { bindDemoAudioControls } from "../demoAudio.js";
-import { switchMainPanel } from "../navigation.js";
-import { STANDARD_TAGS, renderTagChips } from "../presetTags.js";
-import { getPresetRating, setPresetRating } from "../presets/favorites.js";
-import { getPresetFolderPath, sortPresetFoldersAlphabetically } from "../presets/folders.js";
-import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID, sortPresetsAlphabetically } from "../presets/sorting.js";
 import { renderSignalPathBar } from "../signalPath.js";
-import { uiState } from "../state.js";
 import type { Preset } from "../types.js";
-import { renderPresetDetails, renderPresetList } from "../views.js";
-import { activeTagFilters, filterPresets, getFilteredPresets, getPresetSourceFilter, refilterPresets } from "./filter.js";
-import { movePresetFolder, setActivePresetFolder, syncPresetFolderToolbarState } from "./folderControls.js";
-import { presetLibraryPopover, presetSourceFilter } from "./dom.js";
+import { renderPresetDetails } from "../views.js";
+import { refilterPresets } from "./filter.js";
+import { presetFolderTreeElement, presetLibraryPopover, presetListElement, presetSearchElement, presetSortSelect, presetSourceFilter, presetTagFilterBar } from "./dom.js";
 import { syncPresetFolderPickerLabel } from "./folderPicker.js";
+import { bindPresetListView, renderPresetListView, type PresetListView } from "./listView.js";
 import { applyPresetFromLibrary, bindLoadButtons, requestSignalPathTest } from "./load.js";
-import { openLocalPresetDetails } from "./localDetails.js";
 import { closePresetLibraryPopover, takePresetChooserOverride } from "./popover.js";
 import { notifyPresetUIRendered, setPresetUIRenderer } from "./refresh.js";
 import { updatePresetFolderExportButtons } from "./toolbar.js";
@@ -36,7 +30,6 @@ const presetRowsView = createDeferredView(
 export function renderPresetUI(preset: Preset | null): void {
   // Settings can arrive after the preset list, and saves can reset the filtered view.
   refilterPresets();
-  syncPresetFolderToolbarState();
   presetRowsView.request();
 
   renderPresetDetails(preset, {
@@ -55,82 +48,33 @@ export function renderPresetUI(preset: Preset | null): void {
   notifyPresetUIRendered();
 }
 
-const NO_TAGS: ReadonlySet<string> = new Set<string>();
-
-function syncPresetSourceFilterButtons(): void {
-  if (!presetSourceFilter) {
-    return;
-  }
-  const active = getPresetSourceFilter();
-  presetSourceFilter.querySelectorAll<HTMLButtonElement>("[data-source-filter]").forEach((button) => {
-    const selected = button.dataset.sourceFilter === active;
-    button.classList.toggle("active", selected);
-    button.setAttribute("aria-pressed", String(selected));
-  });
-}
+const listView: PresetListView = {
+  search: presetSearchElement,
+  source: presetSourceFilter,
+  tags: presetTagFilterBar,
+  sort: presetSortSelect,
+  folders: presetFolderTreeElement,
+  list: presetListElement,
+};
 
 function renderPresetRows(): void {
-  syncPresetSourceFilterButtons();
-  const visiblePresets = uiState.activePresetFolderId === PRESET_FOLDER_RECENTS_ID
-    ? uiState.filteredPresets
-    : sortPresetsAlphabetically(uiState.filteredPresets);
-  const countInFolder = (folderId: string): number => getFilteredPresets("", { folderId, tags: NO_TAGS }).length;
-
-  renderPresetList(visiblePresets, uiState.activePresetId, async (presetId) => {
-    const override = takePresetChooserOverride();
-    if (override) {
-      await override(presetId);
-      closePresetLibraryPopover();
-      return;
-    }
-    await applyPresetFromLibrary(presetId);
-  }, {
-    folders: sortPresetFoldersAlphabetically(uiState.presetFolders ?? []),
-    activeFolderId: uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID,
-    onSelectFolder: setActivePresetFolder,
-    onMoveFolder: movePresetFolder,
-    getRating: getPresetRating,
-    onRate: setPresetRating,
-    getFolderPath: getPresetFolderPath,
-    allCount: countInFolder(PRESET_FOLDER_ALL_ID),
-    getFolderCount: countInFolder,
-    recentsCount: countInFolder(PRESET_FOLDER_RECENTS_ID),
-    recentsActive: uiState.activePresetFolderId === PRESET_FOLDER_RECENTS_ID,
-    onSelectRecents: () => setActivePresetFolder(PRESET_FOLDER_RECENTS_ID),
-    favoritesCount: countInFolder(PRESET_FOLDER_FAVORITES_ID),
-    favoritesActive: uiState.activePresetFolderId === PRESET_FOLDER_FAVORITES_ID,
-    onSelectFavorites: () => setActivePresetFolder(PRESET_FOLDER_FAVORITES_ID),
-    hasAnyPresets: uiState.presets.length > 0,
-    onOpenToneSharing: () => {
-      closePresetLibraryPopover();
-      switchMainPanel("tones-community");
-    },
-    onOpenDetails: (presetId) => {
-      closePresetLibraryPopover();
-      openLocalPresetDetails(presetId);
-    },
-  });
+  renderPresetListView(listView);
   syncPresetFolderPickerLabel();
 }
 
-export function initializePresetTagFilterBar(): void {
-  const bar = document.getElementById("preset-tag-filter-bar");
-  if (!bar) return;
-  renderTagChips(bar, STANDARD_TAGS, "preset-tag-filter-chip");
-  bar.querySelectorAll<HTMLButtonElement>(".preset-tag-filter-chip").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const tag = btn.dataset.tag ?? "";
-      if (!tag) return;
-      if (activeTagFilters.has(tag)) {
-        activeTagFilters.delete(tag);
-        btn.classList.remove("active");
-      } else {
-        activeTagFilters.add(tag);
-        btn.classList.add("active");
+/** The library's list and what filters it. Bound once; what they show is drawn by renderPresetRows. */
+export function initializePresetLibraryList(): void {
+  bindPresetListView(listView, {
+    load: async (presetId) => {
+      const override = takePresetChooserOverride();
+      if (override) {
+        await override(presetId);
+        closePresetLibraryPopover();
+        return;
       }
-      const searchInput = document.getElementById("preset-search") as HTMLInputElement | null;
-      filterPresets(searchInput?.value ?? "");
-    });
+      await applyPresetFromLibrary(presetId);
+    },
+    leave: closePresetLibraryPopover,
   });
 }
 

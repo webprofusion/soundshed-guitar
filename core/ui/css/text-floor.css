@@ -17,7 +17,7 @@ html :is(.control-bar-tab, .footer-actions-toggle, .compact-stage-tab,
   .flyout-param-value, .output-status-flyout-title, .output-status-flyout .dsp-status-tile > strong, .models-rail-heading,
   .performance-header-action, .performance-bank-inline-action, .performance-pad-count span,
   .input-mode-trigger-label, .scene-badge-label, .scene-badge-add,
-  .eq-band-title, .preset-add-to-mixer-btn, .preset-folder-path, .gate-learn-band-label,
+  .eq-band-title, .preset-item-folder, .gate-learn-band-label,
   .tone-sharing-card-btn, .tone-sharing-card-item-title, .tone-sharing-card-creator-handle,
   .tone-sharing-card-item-description, .tone-sharing-row-title) {
   font-size: 11px !important;

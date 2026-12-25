@@ -653,6 +653,44 @@ void TestSaveSetsTagsAndFolder()
            "the preset list carries the tags");
 }
 
+// The list and a save say what is in a preset, by name, so that a search can look there.
+void TestListNamesWhatAPresetPlays()
+{
+    TestHost host(Sandbox("list-contents"));
+    guitarfx::PluginController controller(host);
+    controller.Initialize();
+
+    auto preset = BuildTwoScenePreset("user-rig");
+    guitarfx::GraphNode amp;
+    amp.id = "amp";
+    amp.type = guitarfx::EffectGuids::kAmpNam;
+    amp.resources = {{"nam", "not-in-the-library"}};
+    amp.resources[0].source = {{"name", "Marshall JCM 800"}};
+    preset.scenes[1].graph.nodes.push_back(amp);
+    Store(controller, preset);
+
+    const auto has = [](const nlohmann::json& contents, const char* name) {
+        return std::find(contents.begin(), contents.end(), name) != contents.end();
+    };
+    Send(controller, "getPresetList");
+    const auto list = Latest(host, "presetList");
+    bool listed = false;
+
+    for (const auto& entry : list->at("presets"))
+    {
+        const auto contents = entry.value("contents", nlohmann::json::array());
+        listed = listed || (entry.value("id", "") == "user-rig" && has(contents, "Marshall JCM 800") &&
+                            has(contents, "Neural Amp (NAM)"));
+    }
+
+    Expect(listed, "the list names a preset's effects and models, in any scene");
+
+    Send(controller, "loadPreset", {{"presetId", "user-rig"}});
+    Send(controller, "savePreset", {{"saveMode", "save-as"}, {"name", "Copy"}, {"category", "User"}});
+    const auto saved = Latest(host, "presetSaved");
+    Expect(saved && has(saved->value("contents", nlohmann::json::array()), "Marshall JCM 800"), "and so does a save");
+}
+
 // The setlist commands keep the web UI's rules (presets/setlists.ts) and answer with setlists
 // and setlistCursorChanged.
 void TestSetlistCommands()
@@ -1148,6 +1186,7 @@ int main()
     TestPresetFolderCommands();
     TestSetlistCommands();
     TestSaveSetsTagsAndFolder();
+    TestListNamesWhatAPresetPlays();
     TestRecentsKeepTheWebUiRules();
     TestImportSaveLeavesThePlayingPresetAlone();
     TestImportWithoutABodyIsRefused();

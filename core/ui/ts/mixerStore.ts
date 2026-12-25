@@ -89,6 +89,15 @@ export function removeMixerSlot(presetId: string): void {
   delete mixer.presets[presetId];
 }
 
+/** A playing preset was saved as another: its slot keeps its place and settings under the new id. */
+export function renameMixerSlot(presetId: string, newId: string, name?: string): void {
+  const mixer = uiState.mixer;
+  if (!mixer || !mixer.activePresetIds.includes(presetId) || mixer.activePresetIds.includes(newId)) return;
+  mixer.activePresetIds = mixer.activePresetIds.map((id) => (id === presetId ? newId : id));
+  mixer.presets[newId] = { ...(mixer.presets[presetId] ?? defaultSlot(newId)), id: newId, name, unsaved: false };
+  delete mixer.presets[presetId];
+}
+
 /** Changes one slot's mix, pan, mute or solo. A preset not in the mixer is ignored. */
 export function updateMixerSlot(presetId: string, change: Partial<SlotMix>): void {
   const slot = uiState.mixer?.presets[presetId];

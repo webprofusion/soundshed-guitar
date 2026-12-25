@@ -1,8 +1,7 @@
 import { renderDemoAudioControls, bindDemoAudioControls } from "./demoAudio.js";
 import { uiState, setFocusedMixerPresetId } from "./state.js";
-import { addMixerSlot, normalizePresetInputSource, setMixerMixGainDb, updateMixerSlot } from "./mixerStore.js";
+import { normalizePresetInputSource, setMixerMixGainDb, updateMixerSlot } from "./mixerStore.js";
 import { removeRigFromMix } from "./mixerRigRemoval.js";
-import { cachePreset } from "./presetLibraryStore.js";
 import { addActivePreset, setPresetMix, setPresetPan, setPresetMute, setPresetSolo, setPresetInputSource, setMixGainDb, focusMixerPreset } from "./bridge.js";
 import { escapeHtml, idAccentColor } from "./utils.js";
 import { updateSignalPathClipIndicators, renderSignalPathBar } from "./signalPath.js";
@@ -11,17 +10,12 @@ import { enhanceRangeInput, formatGainDb } from "./controls.js";
 import { MIX_GAIN_MAX_DB, MIX_GAIN_MIN_DB } from "./multiPresetMixerSupport.js";
 import { getFriendlyGraphNodeName, getGraphTopologicalOrder, renderDspNodeTableHtml } from "./dspNodeTable.js";
 import { isDSPDiagnosticsVisible } from "./dspPerformancePlot.js";
-import type { Preset, PresetFolder, SignalLevelDiagnostics, SignalPeakHoldEntry } from "./types.js";
-import { Features, isFeatureEnabled } from "./featureFlags.js";
+import type { Preset, SignalLevelDiagnostics, SignalPeakHoldEntry } from "./types.js";
 import { createVuMeter } from "./vuMeter.js";
-import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID } from "./presets/sorting.js";
-import { beginPresetFolderDrag } from "./presets/folderDrag.js";
 import { nodeDspPerformanceKey } from "./dspPerformance.js";
 import { tr, trHtml } from "./i18n.js";
 
-const presetListElement = document.getElementById("preset-list");
 const presetDetailsElement = document.getElementById("preset-details");
-const presetFolderTreeElement = document.getElementById("preset-folder-tree");
 
 
 interface RenderHooks {
@@ -287,248 +281,6 @@ export function renderMixerPanel(): void {
   if (!panel) return;
   panel.innerHTML = buildMixerMarkup();
   bindMixerControls(panel);
-}
-
-export function renderPresetList(
-  presets: Preset[],
-  activePresetId: string | null,
-  onSelect: (presetId: string) => void | Promise<void>,
-  options?: {
-    folders: PresetFolder[];
-    activeFolderId: string | null;
-    onSelectFolder: (folderId: string) => void;
-    onMoveFolder: (folderId: string, targetParentId: string) => void;
-    getRating: (presetId: string) => number | null;
-    onRate: (presetId: string, rating: number | null) => void;
-    getFolderPath?: (presetId: string) => string | null;
-    allCount?: number;
-    getFolderCount?: (folderId: string) => number;
-    recentsCount: number;
-    recentsActive: boolean;
-    onSelectRecents: () => void;
-    favoritesCount: number;
-    favoritesActive: boolean;
-    onSelectFavorites: () => void;
-    hasAnyPresets?: boolean;
-    onOpenToneSharing?: () => void;
-    onOpenDetails?: (presetId: string) => void;
-  },
-): void {
-  if (!presetListElement) {
-    return;
-  }
-
-  if (presetFolderTreeElement && options) {
-    const { folders, activeFolderId, onSelectFolder, onMoveFolder, allCount, getFolderCount, recentsCount, recentsActive, onSelectRecents, favoritesCount, favoritesActive, onSelectFavorites } = options;
-    const activeId = activeFolderId ?? PRESET_FOLDER_ALL_ID;
-    const allPresetCount = allCount ?? uiState.presets.length;
-
-    const renderFolderTree = (nodes: PresetFolder[], depth: number, parentId: string): string =>
-      nodes
-        .map((folder) => {
-          const indent = `<span class="preset-folder-indent" style="margin-left: ${depth * 12}px"></span>`;
-          const count = getFolderCount ? getFolderCount(folder.id) : folder.presetIds.length;
-          const childMarkup = folder.children?.length ? renderFolderTree(folder.children, depth + 1, folder.id) : "";
-          return `
-            <div class="preset-folder-item ${activeId === folder.id ? "active" : ""}" data-folder-id="${escapeHtml(folder.id)}" data-parent-id="${escapeHtml(parentId)}" data-depth="${depth}">
-              ${indent}
-              <span class="folder-name">${escapeHtml(folder.name)}</span>
-              <span class="folder-count">${count}</span>
-            </div>
-            ${childMarkup}
-          `;
-        })
-        .join("");
-
-    presetFolderTreeElement.innerHTML = `
-      <div class="preset-folder-item ${recentsActive ? "active" : ""}" data-folder-id="${PRESET_FOLDER_RECENTS_ID}">
-        <span class="folder-name">${trHtml("common.recents")}</span>
-        <span class="folder-count">${recentsCount}</span>
-      </div>
-      <div class="preset-folder-item ${favoritesActive ? "active" : ""}" data-folder-id="${PRESET_FOLDER_FAVORITES_ID}">
-        <span class="folder-name">${trHtml("common.favourites")}</span>
-        <span class="folder-count">${favoritesCount}</span>
-      </div>
-      <div class="preset-folder-item ${activeId === PRESET_FOLDER_ALL_ID ? "active" : ""}" data-folder-id="${PRESET_FOLDER_ALL_ID}">
-        <span class="folder-name">${trHtml("common.allPresets")}</span>
-        <span class="folder-count">${allPresetCount}</span>
-      </div>
-      ${renderFolderTree(folders, 0, PRESET_FOLDER_ALL_ID)}
-    `;
-
-    presetFolderTreeElement.querySelectorAll<HTMLElement>(".preset-folder-item").forEach((item) => {
-      item.addEventListener("click", () => {
-        const folderId = item.dataset.folderId ?? PRESET_FOLDER_ALL_ID;
-        if (folderId === PRESET_FOLDER_RECENTS_ID) {
-          onSelectRecents();
-        } else if (folderId === PRESET_FOLDER_FAVORITES_ID) {
-          onSelectFavorites();
-        } else {
-          onSelectFolder(folderId);
-        }
-      });
-
-      // Folders move by pointer (presets/folderDrag.ts), and presets land on them by pointer
-      // too (presets/drag.ts). A file from the OS is left for the global importer.
-      item.addEventListener("pointerdown", (event) => {
-        beginPresetFolderDrag(event, item, presetFolderTreeElement, onMoveFolder);
-      });
-    });
-  }
-
-  if (!presets.length) {
-    const hasAnyPresets = options?.hasAnyPresets ?? uiState.presets.length > 0;
-
-    if (hasAnyPresets) {
-      presetListElement.innerHTML = '<p class="preset-library-empty">' + trHtml("app.noPresetsMatchYourCurrent") + '</p>';
-      return;
-    }
-
-    presetListElement.innerHTML = `
-      <div class="preset-library-empty">
-        <p>${trHtml("app.noPresetsAvailableYet")}</p>
-        <button type="button" class="btn btn-secondary" data-empty-preset-cta="tone-sharing">${trHtml("app.browseToneSharing")}</button>
-      </div>
-    `;
-
-    const ctaButton = presetListElement.querySelector<HTMLButtonElement>('[data-empty-preset-cta="tone-sharing"]');
-    if (ctaButton && options?.onOpenToneSharing) {
-      ctaButton.addEventListener("click", () => {
-        options.onOpenToneSharing?.();
-      });
-    }
-    return;
-  }
-
-  presetListElement.innerHTML = presets
-    .map(
-      (preset) => {
-        const rating = options?.getRating(preset.id) ?? null;
-        const stars = Array.from({ length: 5 }, (_, index) => {
-          const value = index + 1;
-          const active = rating !== null && value <= rating ? "active" : "";
-          return `<button class="preset-rating-star ${active}" data-rating="${value}" type="button">★</button>`;
-        }).join("");
-        const label = rating === null ? tr("common.notRated") : `${rating}/5`;
-        const folderPath = options?.getFolderPath?.(preset.id) ?? "";
-        const category = preset.category ?? "";
-        const metaParts = [
-          category
-            ? `<span class="preset-category-badge">${escapeHtml(category)}</span>`
-            : "",
-          folderPath
-            ? `<span class="preset-folder-path">${escapeHtml(folderPath)}</span>`
-            : "",
-        ].filter(Boolean).join("");
-        const tagChips = (preset.tags ?? []).length > 0
-          ? `<div class="preset-item-tags">${(preset.tags ?? []).map((t) => `<span class="preset-item-tag">${escapeHtml(t)}</span>`).join("")}</div>`
-          : "";
-        const inMixer = uiState.mixer?.activePresetIds.includes(preset.id) ?? false;
-        const showMixerControls = isFeatureEnabled(Features.MultiRig);
-        const addToMixerBtn = showMixerControls
-          ? `<button class="preset-add-to-mixer-btn${inMixer ? " in-mixer" : ""}" data-preset-id="${escapeHtml(preset.id)}" title="${inMixer ? trHtml("app.alreadyInMixer") : trHtml("app.addToMixer")}" type="button">${inMixer ? trHtml("app.inMixer", { checkmarkSvg: getCheckmarkSvg() }) : trHtml("common.mixer")}</button>`
-          : "";
-        const detailsBtn = options?.onOpenDetails
-          ? `<button class="preset-item-details-btn" data-preset-id="${escapeHtml(preset.id)}" title="${trHtml("common.viewPresetDetails")}" aria-label="${trHtml("common.viewPresetDetails")}" type="button">${trHtml("common.details")}</button>`
-          : "";
-
-        const isLoadingPreset = preset.id === uiState.presetLoadingId;
-
-        return `
-        <article class="preset-item ${preset.id === activePresetId ? "active" : ""}${isLoadingPreset ? " loading" : ""}" data-id="${escapeHtml(preset.id)}">
-          <header>
-            <h3>${escapeHtml(preset.name)}</h3>
-            <div class="preset-item-header-actions">${detailsBtn}${addToMixerBtn}</div>
-          </header>
-          ${metaParts ? `<div class="preset-item-meta">${metaParts}</div>` : ""}
-          ${tagChips}
-          <p>${escapeHtml(preset.description ?? "")}</p>
-          <div class="preset-rating" data-preset-id="${escapeHtml(preset.id)}">
-            <span class="preset-rating-label">${label}</span>
-            <div class="preset-rating-stars">
-              ${stars}
-            </div>
-          </div>
-        </article>
-      `;
-      },
-    )
-    .join("");
-
-  presetListElement.querySelectorAll<HTMLElement>("article.preset-item").forEach((element) => {
-    element.addEventListener("click", async () => {
-      const presetId = element.getAttribute("data-id");
-      if (presetId) {
-        await onSelect(presetId);
-      }
-    });
-
-    const detailsBtn = element.querySelector<HTMLButtonElement>(".preset-item-details-btn");
-    if (detailsBtn && options?.onOpenDetails) {
-      detailsBtn.addEventListener("click", (event) => {
-        event.stopPropagation();
-        const pid = detailsBtn.dataset.presetId ?? "";
-        if (pid) {
-          options.onOpenDetails?.(pid);
-        }
-      });
-    }
-
-    // Add-to-mixer button — toggles inclusion in mixer
-    const addBtn = element.querySelector<HTMLButtonElement>(".preset-add-to-mixer-btn");
-    if (addBtn) {
-      addBtn.addEventListener("click", (event) => {
-        event.stopPropagation();
-        const pid = addBtn.dataset.presetId ?? "";
-        if (!pid) return;
-        const alreadyIn = uiState.mixer?.activePresetIds.includes(pid) ?? false;
-        if (alreadyIn) {
-          void removeRigFromMix(pid).then((removed) => {
-            if (!removed) return;
-            addBtn.textContent = tr("common.mixer");
-            addBtn.classList.remove("in-mixer");
-            addBtn.title = tr("app.addToMixer");
-            renderSignalPathBar();
-            renderMixerPanel();
-          });
-        } else {
-          // Changing mixer membership means it no longer matches whatever
-          // Multi-Rig preset it was loaded from/saved as, if any.
-          uiState.activeCompositePresetId = null;
-          // Cache the preset's full data immediately so the signal chain tab is
-          // populated before the C++ round-trip completes.
-          const cachedPreset = uiState.presetCache.get(pid);
-          if (!cachedPreset?.graph?.nodes?.length) {
-            const fromList = uiState.presets.find((p) => p.id === pid);
-            if (fromList?.graph?.nodes?.length) {
-              cachePreset(fromList, pid);
-            }
-          }
-          addActivePreset(pid);
-          addMixerSlot(pid, uiState.presets.find((p) => p.id === pid)?.name ?? pid);
-          addBtn.innerHTML = tr("app.inMixer", { checkmarkSvg: getCheckmarkSvg() });
-          addBtn.classList.add("in-mixer");
-          addBtn.title = tr("app.removeFromMixer");
-          renderSignalPathBar();
-        }
-      });
-    }
-  });
-
-  presetListElement.querySelectorAll<HTMLButtonElement>(".preset-rating-star").forEach((button) => {
-    button.addEventListener("click", (event) => {
-      event.stopPropagation();
-      const wrapper = button.closest<HTMLElement>(".preset-rating");
-      const presetId = wrapper?.dataset.presetId ?? "";
-      const ratingValue = Number(button.dataset.rating ?? 0);
-      if (!presetId || !options) {
-        return;
-      }
-      const current = options.getRating(presetId);
-      const next = current === ratingValue ? null : ratingValue;
-      options.onRate(presetId, next);
-    });
-  });
 }
 
 function getPresetSignalChainStages(preset: Preset | null): string[] {

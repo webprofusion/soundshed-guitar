@@ -73,10 +73,16 @@ export function updatePresetActionButtons(): void {
       : tr("presets.saveAsToEditFactory");
   }
   if (saveBtn) {
-    saveBtn.disabled = !canModify;
-    saveBtn.title = canModify
-      ? (isNewPresetDraft ? tr("presets.savePresetDetailsFirst") : tr("presets.saveChangesToThisPreset"))
-      : tr("presets.factoryPresetsCannotBeOverwritten");
+    // Save always has a way to keep what changed, so only an unchanged preset turns it off.
+    const canSave = hasActivePreset && (Boolean(uiState.presetDirty) || isNewPresetDraft || isActivePresetComposite());
+    saveBtn.disabled = !canSave;
+    saveBtn.title = !canSave
+      ? tr("presets.noChangesToSave")
+      : isNewPresetDraft
+        ? tr("presets.savePresetDetailsFirst")
+        : canModify
+          ? tr("presets.saveChangesToThisPreset")
+          : tr("presets.saveThisPresetAsA");
     saveBtn.classList.toggle("preset-action-btn-unsaved", Boolean(uiState.presetDirty));
   }
   if (saveAsBtn) {
@@ -171,7 +177,6 @@ export function updatePresetActionButtons(): void {
 
 export function updatePresetFolderExportButtons(): void {
   const activeFolderId = uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID;
-  const folderPresets = getPresetsForFolderId(activeFolderId);
   const folderName = activeFolderId === PRESET_FOLDER_ALL_ID
     ? tr("common.allPresets")
     : activeFolderId === PRESET_FOLDER_FAVORITES_ID
@@ -182,7 +187,7 @@ export function updatePresetFolderExportButtons(): void {
 
   if (presetExportFolderButton) {
     const isAll = activeFolderId === PRESET_FOLDER_ALL_ID;
-    const count = isAll ? uiState.presets.length : folderPresets.length;
+    const count = isAll ? uiState.presets.length : getPresetsForFolderId(activeFolderId).length;
     const archiveSession = getPresetArchiveSessionState();
     const title = count
       ? (archiveSession && isAll

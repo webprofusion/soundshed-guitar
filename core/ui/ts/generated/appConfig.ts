@@ -79,7 +79,11 @@ export const AppSetting = {
   practiceToolProjects: "practiceTool.projects",
   practiceToolTabStaves: "practiceTool.tabStaves",
   practiceToolTabs: "practiceTool.tabs",
+  /** The folder last chosen in the save dialog; empty for none. */
+  presetsLastSaveFolderId: "presets.lastSaveFolderId",
   presetsRecents: "presets.recents",
+  /** The order of the preset lists: name or rating. */
+  presetsSort: "presets.sort",
   presetsSourceFilter: "presets.sourceFilter",
   resourcesFavorites: "resources.favorites",
   resourcesFolderBrowserActiveIndexing: "resources.folderBrowser.activeIndexing",
@@ -179,6 +183,7 @@ export const AppSettingDefault = {
   midiSetlistOutEnabled: false,
   performancePadsMode: "setlist",
   performancePadsPadCount: 8,
+  presetsSort: "name",
   presetsSourceFilter: "all",
   resourcesFolderBrowserActiveIndexing: false,
   resourcesLibraryGroupPacks: true,

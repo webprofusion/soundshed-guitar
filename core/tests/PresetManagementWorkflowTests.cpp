@@ -11,6 +11,8 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -19,6 +21,7 @@
 #include "IPluginHost.h"
 #include "PluginController.h"
 #include "config/OldFeatureSwitches.h"
+#include "controller/internal/PresetArchiveSupport.h"
 #include "dsp/EffectGuids.h"
 #include "dsp/LevelTargets.h"
 #include "dsp/effects/NAMSampleRate.h"
@@ -3964,6 +3967,89 @@ bool TestFactoryPresetArchiveStartupImport()
     return true;
 }
 
+/// A new version of a pack adds what is new and leaves the rest as the player arranged it: their
+/// own presets and folders inside the pack's folders, and the factory presets they moved.
+bool TestFactoryPackUpdateKeepsTheFolders()
+{
+    using nlohmann::json;
+    const auto update = [](guitarfx::storage::JsonStore& store, const json& packFolders,
+                           const std::unordered_map<std::string, std::string>& ids,
+                           const std::unordered_set<std::string>& known) {
+        guitarfx::controller_detail::UpdateFactoryPresetFolders(store, "Pack", packFolders, ids, known);
+        return store.Get(guitarfx::storage::ItemType::kDocument, "preset-folders").value_or(json::object());
+    };
+    const auto folder = [](const char* name, json ids, json children = json::array()) {
+        return json{{"name", name}, {"presetIds", std::move(ids)}, {"children", std::move(children)}};
+    };
+
+    const fs::path sandbox = fs::temp_directory_path() / "guitarfx-preset-management-tests" / "factory-folders";
+    std::error_code ec;
+    fs::remove_all(sandbox, ec);
+    fs::create_directories(sandbox, ec);
+    guitarfx::storage::JsonStore store;
+    std::string error;
+
+    if (!store.Open(sandbox / "soundshed.db", error))
+    {
+        std::cerr << "The store did not open: " << error << "\n";
+        return false;
+    }
+
+    const json first = json::array({folder("Pack", json::array(), json::array({folder("Leads", {"a", "b", "c"})}))});
+    auto document = update(store, first, {{"a", "A"}, {"b", "B"}, {"c", "C"}}, {});
+
+    if (document["folders"].size() != 1 ||
+        document["folders"][0]["children"][0]["presetIds"] != json::array({"A", "B", "C"}))
+    {
+        std::cerr << "A new pack's folders were not added: " << document.dump() << "\n";
+        return false;
+    }
+
+    // The player renames the pack's folder, files a copy and a folder in it, moves B out to a
+    // folder of their own and takes C out of every folder.
+    auto& leads = document["folders"][0]["children"][0];
+    document["folders"][0]["name"] = "Bought with the app";
+    leads["presetIds"] = {"A", "my-copy"};
+    leads["children"].push_back(
+        {{"id", "mine"}, {"name", "Mine"}, {"presetIds", {"my-other"}}, {"children", json::array()}});
+    document["folders"].push_back(
+        {{"id", "live"}, {"name", "Live"}, {"presetIds", {"B"}}, {"children", json::array()}});
+    store.Put(guitarfx::storage::ItemType::kDocument, "preset-folders", document);
+
+    const json second = json::array(
+        {folder("Pack", json::array(), json::array({folder("Leads", {"a", "b", "c", "d"}), folder("Bass", {"e"})}))});
+    const auto updated =
+        update(store, second, {{"a", "A"}, {"b", "B"}, {"c", "C"}, {"d", "D"}, {"e", "E"}}, {"A", "B", "C"});
+
+    auto expected = document;
+    expected["folders"][0]["children"][0]["presetIds"].push_back("D");
+    expected["folders"][0]["children"].push_back({{"id", "factory-archive-folder::Pack::Pack_Bass"},
+                                                  {"name", "Bass"},
+                                                  {"presetIds", {"E"}},
+                                                  {"children", json::array()}});
+
+    if (updated != expected)
+    {
+        std::cerr << "A pack update changed the player's folders:\n" << updated.dump() << "\n";
+        return false;
+    }
+
+    // The whole folder deleted: an update brings back the presets that are in no folder, as before.
+    store.Put(guitarfx::storage::ItemType::kDocument, "preset-folders",
+              {{"folders", json::array({document["folders"][1]})}, {"activeFolderId", "live"}});
+    const auto restored =
+        update(store, second, {{"a", "A"}, {"b", "B"}, {"c", "C"}, {"d", "D"}, {"e", "E"}}, {"A", "B", "C"});
+
+    if (restored["activeFolderId"] != "live" || restored["folders"].size() != 2 ||
+        restored["folders"][1]["children"][0]["presetIds"] != json::array({"A", "C", "D"}))
+    {
+        std::cerr << "A deleted pack folder was not restored: " << restored.dump() << "\n";
+        return false;
+    }
+
+    return true;
+}
+
 bool TestStandaloneDeserializeStateIgnoresEmbeddedPresetSnapshot()
 {
     const fs::path sandbox =
@@ -5235,6 +5321,7 @@ int main()
     run("Save/Get/Delete preset workflow", TestSaveGetDeletePresetWorkflow());
     run("Save As creates new preset id", TestSaveAsCreatesNewPresetId());
     run("Factory preset archive startup import", TestFactoryPresetArchiveStartupImport());
+    run("Factory pack update keeps the folders", TestFactoryPackUpdateKeepsTheFolders());
     run("Preset archive session mode", TestPresetArchiveSessionMode());
     run("Standalone ignores embedded host snapshot", TestStandaloneDeserializeStateIgnoresEmbeddedPresetSnapshot());
     run("Standalone startup keeps selected input channel", TestStandaloneStartupInputModeOverridesRestoredPreset());

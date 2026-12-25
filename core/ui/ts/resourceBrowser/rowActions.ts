@@ -57,7 +57,7 @@ export async function deleteRows(rows: ResourceRow[]): Promise<boolean> {
   lines.push(stored > 0
     ? tr("library.filesStoredByTheApp", { stored: formatBytes(stored) })
     : tr("library.filesInYourOwnFolders"));
-  if (!(await showConfirm(lines.join("\n\n"), deletable.length === 1 ? tr("common.delete") : tr("common.delete2", { name: deletable.length }), { ok: tr("common.delete") }))) return false;
+  if (!(await showConfirm(lines.join("\n\n"), deletable.length === 1 ? tr("common.delete") : tr("common.delete2", { name: deletable.length }), { ok: tr("common.delete"), danger: true }))) return false;
   postMessage({
     type: "cleanupResourceLibrary",
     scope: "all",
