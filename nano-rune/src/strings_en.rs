@@ -4727,6 +4727,7 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "settings.capturedSavingThisProfileWill", one: "", other: "Captured {capturedPeakDbfs}. Saving this profile will apply {recommendedTrimDb} toward a {targetPeakDbfs} target." },
     StringEntry { key: "settings.carryDelayReverbTails", one: "", other: "Carry Delay & Reverb Tails" },
     StringEntry { key: "settings.catchesPeaksAtTheVery", one: "", other: "Catches peaks at the very end of the chain, at the ceiling above. Applies to the whole output, not to any one preset." },
+    StringEntry { key: "settings.chainLatency", one: "", other: "Chain latency" },
     StringEntry { key: "settings.checkApiHealth", one: "", other: "Check API Health" },
     StringEntry { key: "settings.checkForUpdates", one: "", other: "Check for Updates" },
     StringEntry { key: "settings.checkForUpdatesOnStartup", one: "", other: "Check for updates on startup" },

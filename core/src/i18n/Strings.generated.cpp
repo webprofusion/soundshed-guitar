@@ -4729,6 +4729,7 @@ extern const StringEntry kEnglishStrings[] = {
     {"settings.capturedSavingThisProfileWill", nullptr, "Captured {capturedPeakDbfs}. Saving this profile will apply {recommendedTrimDb} toward a {targetPeakDbfs} target."},
     {"settings.carryDelayReverbTails", nullptr, "Carry Delay & Reverb Tails"},
     {"settings.catchesPeaksAtTheVery", nullptr, "Catches peaks at the very end of the chain, at the ceiling above. Applies to the whole output, not to any one preset."},
+    {"settings.chainLatency", nullptr, "Chain latency"},
     {"settings.checkApiHealth", nullptr, "Check API Health"},
     {"settings.checkForUpdates", nullptr, "Check for Updates"},
     {"settings.checkForUpdatesOnStartup", nullptr, "Check for updates on startup"},
