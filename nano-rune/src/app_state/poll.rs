@@ -10,7 +10,8 @@ impl AppState {
         // complete signal chain ahead of preset lists, folders, setlists, and looper metadata.
         if !self.deferred_startup_sent && self.client.have_state {
             self.deferred_startup_sent = true;
-            self.proto.start_deferred();
+            self.proto
+                .start_deferred(self.client.ext.environment.audio_device_settings);
         }
 
         if self.update_preset_rows_ahead(Instant::now()) {
@@ -402,8 +403,8 @@ impl AppState {
         }
 
         self.scale_guide_was_visible = sg_visible;
-
         self.open_jam_once();
+
         // Hydrate full resource usage/storage stats and local-folder index stats lazily once
         // the user opens a panel that shows them.
         let in_library_or_picker =

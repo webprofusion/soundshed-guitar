@@ -615,6 +615,7 @@ export const STRINGS = {
   "audio.aSeparateRigPerInput": "A separate rig per input",
   "audio.abc": "ABC",
   "audio.appliedGloballyBeforeTheChain": "Applied globally before the chain",
+  "audio.audioSettings": "Audio settings",
   "audio.captureDebugState": "Capture debug state",
   "audio.captureTheCurrentUiAnd": "Capture the current UI and backend debug state",
   "audio.capturingDebugState": "Capturing debug state",

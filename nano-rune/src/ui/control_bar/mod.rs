@@ -1,3 +1,4 @@
+mod device_notice;
 mod gate_flyout;
 mod input_flyouts;
 mod input_levelling_flyout;
@@ -11,6 +12,7 @@ mod unsaved_and_update;
 mod wide_bar;
 mod wide_bar_sections;
 
+pub use device_notice::build_device_notice;
 pub use gate_flyout::build_gate_settings_flyout_overlay;
 pub use input_flyouts::{
     build_input_levelling_modal_overlay, build_input_mode_flyout_overlay, build_other_input_hint_overlay,

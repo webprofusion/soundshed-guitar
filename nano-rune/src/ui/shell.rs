@@ -45,6 +45,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .child(build_wide_tab_bar(s, &theme))
             .child(hairline())
             .child(control_bar::build_wide_control_bar(s, &theme))
+            .children(control_bar::build_device_notice(s, &theme))
             .child(hairline())
             .child(stage_content);
 
@@ -62,6 +63,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .child(build_portrait_nav_bar(s, &theme))
             .child(hairline())
             .child(control_bar::build_compact_top_bar(s, &theme))
+            .children(control_bar::build_device_notice(s, &theme))
             .child(hairline());
 
         if !split && matches!(s.page, Page::Chain | Page::Effect | Page::Setlist) {
@@ -93,6 +95,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .min_w(0.0)
             .h_full()
             .child(control_bar::build_compact_top_bar(s, &theme))
+            .children(control_bar::build_device_notice(s, &theme))
             .child(hairline())
             .child(stage_content);
 

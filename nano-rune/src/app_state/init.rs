@@ -58,7 +58,7 @@ impl AppState {
                     if client.have_state && client.active_preset.is_some() && !client.catalog.is_empty() {
                         if !deferred_startup_sent {
                             deferred_startup_sent = true;
-                            proto.start_deferred();
+                            proto.start_deferred(client.ext.environment.audio_device_settings);
                         }
 
                         std::thread::sleep(std::time::Duration::from_millis(40));
