@@ -1041,6 +1041,9 @@ class Shell
     [[nodiscard]] Ptr BuildPadsView();
     /// Puts a preset (`presetId`, else the one playing) on a pad of the active setlist, asking
     /// before it replaces another.
+    /// Puts the preset playing on an empty pad of the active setlist. The message offers to take
+    /// it off again.
+    void FillEmptyPad(int index);
     void AssignSetlistPad(int index, const std::string& presetId = {});
     /// Empties a pad, asking first unless `confirm` is false (the setlist builder's ×).
     void ClearSetlistPad(int index, bool confirm = true);
@@ -1701,7 +1704,15 @@ class Shell
     /// Adds the chosen effect on this edge of the graph.
     void OpenEffectPickerOnEdge(const guitarfx::GraphEdge& edge, std::optional<el::rect> plus = std::nullopt);
     void ExpectAddedNode();
-    void ShowToast(const std::string& title, const std::string& detail, bool isError);
+
+    /// The one button a message can carry, such as the Undo of what it reports.
+    struct ToastAction
+    {
+        std::string label;
+        std::function<void()> run;
+    };
+
+    void ShowToast(const std::string& title, const std::string& detail, bool isError, ToastAction action = {});
     /// What the FX Library lists: the catalog's effects, then the blends and saved Custom Effects.
     [[nodiscard]] std::vector<guitarfx::uiclient::FxLibraryItem> OfferedEffects() const;
 

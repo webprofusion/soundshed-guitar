@@ -38,6 +38,11 @@ bool EffectsPadModeActive(const ClientState& state)
            IsFeatureEnabled(state, Feature::EffectsPerformancePads);
 }
 
+const PresetSummary* PresetForEmptyPad(const ClientState& state)
+{
+    return state.activePresetId.empty() ? nullptr : state.FindPresetSummary(state.activePresetId);
+}
+
 PerformancePadAssignments NormalisePadAssignments(const nlohmann::json& value)
 {
     PerformancePadAssignments result;

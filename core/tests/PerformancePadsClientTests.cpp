@@ -255,6 +255,22 @@ void TestSaveRules()
     Expect(uic::CanSaveActivePreset(state) && uic::SavesActivePresetAsCopy(state), "a new preset");
 }
 
+void TestPresetForEmptyPad()
+{
+    uic::ClientState state;
+    Expect(uic::PresetForEmptyPad(state) == nullptr, "nothing playing");
+
+    uic::PresetSummary own;
+    own.id = "user-crunch";
+    own.name = "Crunch";
+    state.presetList = {own};
+    state.activePresetId = "new-draft";
+    Expect(uic::PresetForEmptyPad(state) == nullptr, "a preset never saved could not be loaded by the pad");
+    state.activePresetId = "user-crunch";
+    const auto* preset = uic::PresetForEmptyPad(state);
+    Expect(preset != nullptr && preset->name == "Crunch", "the one playing");
+}
+
 /// What would be lost when another preset takes the place of those playing, or a rig leaves the mix.
 void TestUnsavedRules()
 {
@@ -416,6 +432,7 @@ int main()
     TestDraft();
     TestPads();
     TestSaveRules();
+    TestPresetForEmptyPad();
     TestUnsavedRules();
     TestMode();
     TestArchiveSession();

@@ -1,7 +1,8 @@
 // The performance pads, as the web UI's (performancePads.ts, performance-pads.css): the active
 // setlist as large pads, one per slot, under a bank strip that steps to the setlist before and
-// after it and edits this one. A tap on a pad plays its preset; its save button, held, puts the
-// preset playing on it, asking first when that replaces another. Add bank makes the next setlist,
+// after it and edits this one. A tap on a pad plays its preset, and on an empty one puts the preset
+// playing on it, with Undo in the message; a full pad's save button, held, replaces its preset with
+// the one playing, asking first. Add bank makes the next setlist,
 // and the PADS picker shows 4, 6 or 8 of them (performancePads.padCount, shared with the web UI).
 // With the Effects Performance Pads feature on, the mode switch also offers Effects, the pads
 // toggling nodes of the preset playing instead (EffectPadsView.cpp). In the full layout the pads
@@ -334,6 +335,7 @@ Ptr Shell::BuildSetlistPadGrid(bool builder, int columns)
     if (setlist != nullptr)
     {
         const int cursor = mState.setlistCursor;
+        const auto* toAdd = PresetForEmptyPad(mState);
         const std::string id = setlist->id;
         std::vector<Ptr> rows;
 
@@ -357,6 +359,15 @@ Ptr Shell::BuildSetlistPadGrid(bool builder, int columns)
                 if (!presetId.empty())
                 {
                     pad->onClick = [this, index] { SelectSetlistSlot(index); };
+                }
+                else
+                {
+                    pad->onClick = [this, index] { FillEmptyPad(index); };
+
+                    if (toAdd != nullptr)
+                    {
+                        pad->addHint = Tr("setlist.pressToAdd", {{"preset", toAdd->name}});
+                    }
                 }
 
                 if (builder)
@@ -455,6 +466,37 @@ Ptr Shell::BuildSetlistPadGrid(bool builder, int columns)
     }
 
     return pads;
+}
+
+void Shell::FillEmptyPad(int index)
+{
+    const Setlist* setlist = ActiveSetlist(mState);
+    const auto* preset = PresetForEmptyPad(mState);
+
+    if (setlist == nullptr)
+    {
+        return;
+    }
+
+    if (preset == nullptr)
+    {
+        ShowToast(Tr("setlist.saveAPresetThenPress"), {}, false);
+        return;
+    }
+
+    mSession.Commands().SetSetlistSlot(setlist->id, index, preset->id);
+    ShowToast(Tr("setlist.pad", {{"draftPadIndex", index + 1}, {"label", preset->name}}), {}, false,
+              {Tr("common.undo"), [this, id = setlist->id, index, presetId = preset->id] {
+                   // Another bank is on show, or the pad has been given something else: there is
+                   // nothing of ours to undo.
+                   const Setlist* current = ActiveSetlist(mState);
+
+                   if (current != nullptr && current->id == id && index < static_cast<int>(current->presetIds.size()) &&
+                       current->presetIds[static_cast<std::size_t>(index)] == presetId)
+                   {
+                       ClearSetlistPad(index, false);
+                   }
+               }});
 }
 
 void Shell::AssignSetlistPad(int index, const std::string& dropped)

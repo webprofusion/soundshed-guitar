@@ -134,6 +134,11 @@ using PerformancePadAssignments = std::map<std::string, std::vector<PerformanceP
 /// feature is on. Without the feature they are always the setlist's.
 [[nodiscard]] bool EffectsPadModeActive(const ClientState& state);
 
+/// The preset a press puts on an empty pad: the one playing, when it is one a pad can load again.
+/// Null for a preset never saved, a preview and a pack's preset, which are not in the library
+/// (setlistPads/actions.ts presetForEmptyPad).
+[[nodiscard]] const PresetSummary* PresetForEmptyPad(const ClientState& state);
+
 /// The assignments a stored setting holds, as normalizeAssignments reads them: an entry without a
 /// whole pad index of 0 or more, or without a node, is dropped, and so is a preset left with none.
 [[nodiscard]] PerformancePadAssignments NormalisePadAssignments(const nlohmann::json& value);

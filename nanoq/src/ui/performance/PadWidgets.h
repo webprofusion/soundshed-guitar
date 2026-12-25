@@ -24,9 +24,10 @@ inline el::color CurrentInk(const Theme& theme)
 }
 
 /// One pad (.performance-setlist-pad): its number in a chip at the top, the preset's name large
-/// at the foot with CURRENT, TAP TO LOAD or ASSIGN IN SETLIST under it, and the save button at
-/// the right. The one playing is green; an empty one is drawn dashed. A `compact` pad (the setlist
-/// builder's) reads DRAG TO MOVE or DROP A PRESET, and has a clear button at its top right instead.
+/// at the foot with CURRENT or TAP TO LOAD under it, and the save button at the right. The one
+/// playing is green; an empty one is drawn dashed, says what a press adds to it, and has no save
+/// button. A `compact` pad (the setlist builder's) reads DRAG TO MOVE, and has a clear button at
+/// its top right instead.
 /// An `effect` pad (the Effects mode's .performance-effect-pad) names a node: green while it is on
 /// (Current), outlined in the accent while off (Loadable), dashed with none (Empty), red when its
 /// node has gone, ringed while it is the pad being assigned; it has no save button.
@@ -54,6 +55,9 @@ class PerformancePad final : public Pressable
 
     std::optional<Effect> effect;
 
+    /// An empty pad's line: "Press to add {preset}", or nothing with no preset to add.
+    std::string addHint;
+
     /// The save button held (and S): put the preset playing on this pad.
     std::function<void()> onAssign;
     /// The save button tapped, let go before the hold: a hint, and the pad's preset loaded.
@@ -67,7 +71,9 @@ class PerformancePad final : public Pressable
         AccessInfo info = Pressable::Describe();
         info.role = AccessRole::ListItem;
         info.name = NameOr(Tr("common.pad", {{"index", mNumber}}));
-        info.value = effect ? mName + ", " + effect->sub : mState == State::Empty ? std::string("empty") : mName;
+        info.value = effect                   ? mName + ", " + effect->sub
+                     : mState == State::Empty ? Tr("common.empty") + (addHint.empty() ? std::string() : ", " + addHint)
+                                              : mName;
         info.selected = mState == State::Current;
         return info;
     }
@@ -183,11 +189,11 @@ class PerformancePad final : public Pressable
 
         // The name, large, and what a tap does under it.
         const auto save = SaveRect(b);
-        const float textRight = compact || effect ? b.right - inset : save.left - 10.0f;
+        const float textRight = compact || effect || mState == State::Empty ? b.right - inset : save.left - 10.0f;
         const float textWidth = textRight - b.left - inset;
         // As large as the pad's height allows, smaller (down to 15, 12 compact) before a long name
         // is cut short.
-        const std::string name = mState == State::Empty && !effect ? std::string(Tr("common.emptyPath")) : mName;
+        const std::string name = mState == State::Empty && !effect ? std::string(Tr("common.empty")) : mName;
         const float smallest = compact ? 12.0f : 15.0f;
         float nameSize = compact ? 15.0f : std::clamp(b.height() * 0.16f, 17.0f, 24.5f);
 
@@ -205,10 +211,10 @@ class PerformancePad final : public Pressable
                                 : mState == State::Current ? TrUpper("common.current")
                                 : mState == State::Loadable
                                     ? (compact ? TrUpper("setlist.dragToMove") : TrUpper("setlist.tapToLoad"))
-                                : compact ? TrUpper("setlist.dropAPreset")
-                                          : TrUpper("setlist.assignInSetlist");
+                                    : Upper(addHint);
+        const auto subFont = Font(Weight::SemiBold).size(compact ? 9.5f : 11.0f);
         FillText(
-            cnv, sub, Font(Weight::SemiBold).size(compact ? 9.5f : 11.0f),
+            cnv, Ellipsize(cnv, sub, subFont, textWidth), subFont,
             mState == State::Current ? CurrentInk(mTheme) : mTheme.TextSecondary(),
             el::rect{b.left + inset, b.bottom - foot + 2.0f, textRight, b.bottom - foot + (compact ? 15.0f : 19.0f)},
             HAlign::Left);
@@ -231,7 +237,7 @@ class PerformancePad final : public Pressable
             return;
         }
 
-        if (effect)
+        if (!HasSave())
         {
             return;
         }
@@ -267,7 +273,7 @@ class PerformancePad final : public Pressable
                 // The save button is held to assign, by a mouse as by a finger (performancePads.ts
                 // handleAssignPointerDown): the shell's tick runs onAssign once it has been held
                 // LongPress::kHoldSeconds; let go sooner, it is a tap (onSaveTap).
-                mSaveDown = !compact && !effect && SaveRect(ctx.bounds).inset(-3.0f, -3.0f).includes(btn.pos);
+                mSaveDown = HasSave() && SaveRect(ctx.bounds).inset(-3.0f, -3.0f).includes(btn.pos);
 
                 if (mSaveDown)
                 {
@@ -312,7 +318,7 @@ class PerformancePad final : public Pressable
     bool cursor(const el::context& ctx, el::point p, el::cursor_tracking status) override
     {
         const bool in = status != el::cursor_tracking::leaving;
-        const bool saveHover = !compact && !effect && in && SaveRect(ctx.bounds).includes(p);
+        const bool saveHover = HasSave() && in && SaveRect(ctx.bounds).includes(p);
         const bool clearHover = compact && in && ClearRect(ctx.bounds).includes(p);
 
         if (saveHover != mSaveHover || clearHover != mClearHover)
@@ -326,6 +332,12 @@ class PerformancePad final : public Pressable
     }
 
   private:
+    /// The save button is on the setlist's full pads: a press alone fills an empty one.
+    [[nodiscard]] bool HasSave() const
+    {
+        return !compact && !effect && mState != State::Empty;
+    }
+
     static el::rect SaveRect(const el::rect& b)
     {
         return el::rect{b.right - 16.0f - 38.0f, b.bottom - 16.0f - 38.0f, b.right - 16.0f, b.bottom - 16.0f};

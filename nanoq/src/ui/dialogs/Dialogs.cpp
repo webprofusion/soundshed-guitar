@@ -542,7 +542,7 @@ void Shell::OpenAlert(const std::string& title, const std::string& message, std:
                 .description = message});
 }
 
-void Shell::ShowToast(const std::string& title, const std::string& detail, bool isError)
+void Shell::ShowToast(const std::string& title, const std::string& detail, bool isError, ToastAction action)
 {
     auto& view = mSession.View();
 
@@ -559,17 +559,42 @@ void Shell::ShowToast(const std::string& title, const std::string& detail, bool 
     }
 
     // At the bottom, centred, above the transport bar, or above the on-screen keyboard. It takes
-    // no clicks.
+    // no clicks but its button's.
     // Over the audition bar, which waits in the same place.
     const float above = mKeyboard && mKeyboard->Showing() ? OnScreenKeyboard::PanelHeight(ViewSize().y) + 8.0f
                                                           : (mAuditionBar ? 120.0f : 64.0f);
-    auto toast = std::make_shared<Toast>(mTheme, title, detail, isError);
+    std::shared_ptr<Button> button;
+    float actionRoom = 0.0f;
+
+    if (action.run)
+    {
+        button = DialogButton(
+            action.label,
+            [this, run = std::move(action.run)] {
+                if (mToast)
+                {
+                    RemoveLayer(std::exchange(mToast, nullptr));
+                }
+
+                run();
+            },
+            false);
+        actionRoom = 100.0f;
+    }
+
+    Ptr toast = std::make_shared<Toast>(mTheme, title, detail, isError, actionRoom);
+
+    if (button)
+    {
+        toast = Over(Pad(0, 0, 10, 0, Row({Stretch(), Middle(FixedHeight(metrics::Hit(30.0f), button))})), toast);
+    }
+
     // Said too, as the web's toast region (aria-live): an error at once.
     AccessBridge::Announce(detail.empty() ? title : title + ". " + detail, isError);
     mToast = el::share(el::align_bottom(el::align_center(el::margin({0.0f, 0.0f, 0.0f, above}, el::hold_any(toast)))));
     view.add(mToast, false);
 
-    view.post(std::chrono::seconds(isError ? 8 : 4), [&view, shown = mToast, alive = mAlive, this] {
+    view.post(std::chrono::seconds(isError || button ? 8 : 4), [&view, shown = mToast, alive = mAlive, this] {
         if (!*alive)
         {
             return;

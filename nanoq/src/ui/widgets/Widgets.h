@@ -717,11 +717,11 @@ class Backdrop : public el::element
 };
 
 /// A transient message: a title and, under it, a line of detail. It takes no clicks, so what is
-/// under it stays usable while it shows.
+/// under it stays usable while it shows; a button laid over its right end has `actionRoom`.
 class Toast : public el::element
 {
   public:
-    Toast(const Theme& theme, std::string title, std::string detail, bool isError);
+    Toast(const Theme& theme, std::string title, std::string detail, bool isError, float actionRoom = 0.0f);
 
     el::view_limits limits(const el::basic_context& ctx) const override;
     void draw(const el::context& ctx) override;
@@ -733,6 +733,7 @@ class Toast : public el::element
     const Theme& mTheme;
     std::string mTitle, mDetail;
     bool mError;
+    float mActionRoom;
     mutable float mDetailWidth = 0.0f;
     mutable std::optional<std::vector<std::string>> mDetailLines;
 };

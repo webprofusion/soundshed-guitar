@@ -1096,8 +1096,8 @@ bool Backdrop::click(const el::context& ctx, el::mouse_button btn)
 
 // ── Toast ───────────────────────────────────────────────────────────────────────
 
-Toast::Toast(const Theme& theme, std::string title, std::string detail, bool isError)
-    : mTheme(theme), mTitle(std::move(title)), mDetail(std::move(detail)), mError(isError)
+Toast::Toast(const Theme& theme, std::string title, std::string detail, bool isError, float actionRoom)
+    : mTheme(theme), mTitle(std::move(title)), mDetail(std::move(detail)), mError(isError), mActionRoom(actionRoom)
 {
 }
 
@@ -1120,7 +1120,7 @@ const std::vector<std::string>& Toast::DetailLines(float toastWidth) const
     // dash that fits, else mid-word: an error's sentence and a file's path both read whole.
     auto& cnv = MeasureCanvas();
     const auto font = Font(Weight::Regular).size(metrics::kSmallText);
-    const float width = std::max(80.0f, toastWidth - 2.0f * kToastPadX);
+    const float width = std::max(80.0f, toastWidth - 2.0f * kToastPadX - mActionRoom);
     std::vector<std::string> lines;
     std::size_t start = 0;
     const auto size = mDetail.size();
@@ -1241,6 +1241,7 @@ void Toast::draw(const el::context& ctx)
     const auto titleFont = Font(Weight::SemiBold).size(metrics::kTextSize);
     const auto detailFont = Font(Weight::Regular).size(metrics::kSmallText);
     auto inner = b.inset(kToastPadX, 0.0f);
+    inner.right -= mActionRoom;
 
     if (mDetail.empty())
     {
