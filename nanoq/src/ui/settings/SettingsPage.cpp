@@ -116,18 +116,6 @@ Ptr Shell::BuildSettingsPage()
         mState.environment.nativeEditor ? Tr("common.soundshedGuitar") : Tr("app.soundshedNanoQ");
 
     // ── The sections ──
-    // Settings > Library holds behind-the-scenes admin tools (Composites, Blends, Layouts).
-    // Models and IRs are managed in Tones > Models & IRs.
-    mSettingsLibraryShown =
-        guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::BlendTools) ||
-        guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::CompositeEffects) ||
-        guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::EffectLayouts);
-
-    if (!mSettingsLibraryShown && mSettingsSection == SettingsSection::Library)
-    {
-        mSettingsSection = SettingsSection::General;
-    }
-
     std::vector<std::pair<const char*, SettingsSection>> sections{{Tr("common.general"), SettingsSection::General},
                                                                   {Tr("settings.audioMidi"), SettingsSection::Audio},
                                                                   {Tr("settings.dspPerformance"), SettingsSection::Dsp},
@@ -137,11 +125,6 @@ Ptr Shell::BuildSettingsPage()
     if (standalone)
     {
         std::swap(sections[0], sections[1]);
-    }
-
-    if (mSettingsLibraryShown)
-    {
-        sections.emplace_back(Tr("settings.collections"), SettingsSection::Library);
     }
 
     sections.emplace_back(Tr("settings.help"), SettingsSection::Help);
@@ -947,33 +930,6 @@ Ptr Shell::BuildSettingsPage()
             beginCard("");
             describe(Tr("settings.sharedWithSoundshedGuitarSome"));
             endCard();
-        }
-
-        break;
-    }
-    case SettingsSection::Library: {
-        heading(Tr("settings.collections"));
-
-        if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ResourceLibrary))
-        {
-            beginCard(Tr("common.library"));
-            describe(Tr("settings.browseTagAndTidyYour"));
-            auto openBtn = std::make_shared<Button>(
-                mTheme, Tr("common.openLibrary"), [this] { OpenModelsIrs(false); }, Button::Style::Primary);
-            openBtn->TextSize(metrics::kSmallText);
-            card.push_back(FixedHeight(32, Row({FixedWidth(200, openBtn), Stretch()})));
-            endCard();
-        }
-
-        const bool hasAdvanced =
-            guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::CompositeEffects) ||
-            guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::BlendTools) ||
-            guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::EffectLayouts);
-
-        if (hasAdvanced)
-        {
-            page.push_back(BuildLibraryAdvancedSection(textWidth));
-            page.push_back(VGap(18));
         }
 
         break;

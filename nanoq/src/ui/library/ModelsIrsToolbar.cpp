@@ -69,6 +69,13 @@ std::string SourceName(const std::string& source)
 
 // ── The toolbar ──
 
+Ptr ModelsIrsPage::SourceButton()
+{
+    // The compact layout's rail: one button naming the source, at the start of the toolbar.
+    return s.ToolSelect(
+        SourceLabel(), true, [this](el::rect anchor) { OpenSourceMenu(anchor); }, 0, Tr("common.source"));
+}
+
 Ptr ModelsIrsPage::BuildToolbar()
 {
     const auto& theme = s.mTheme;
@@ -142,14 +149,7 @@ Ptr ModelsIrsPage::BuildToolbar()
     more->onClick = [this, button = more.get()] { OpenToolsMenu(button->Bounds()); };
     add(more);
 
-    // The compact layout's rail: one button naming the source, at the start.
-    Ptr source;
-
-    if (!s.mWide)
-    {
-        source = s.ToolSelect(
-            SourceLabel(), true, [this](el::rect anchor) { OpenSourceMenu(anchor); }, 0, Tr("common.source"));
-    }
+    const Ptr source = s.mWide ? Ptr() : SourceButton();
 
     auto count = Middle(mCountSlot);
 

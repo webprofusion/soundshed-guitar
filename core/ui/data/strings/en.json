@@ -3329,7 +3329,6 @@
   "library.effectPreset": "Effect preset",
   "library.effectsParams": "{category} · {effectCount} effects · {paramCount} params{resCount}",
   "library.emptyTheSlotAgainEsc": "Empty the slot again (Esc)",
-  "library.enableCompositeEffectsBlendTools": "Enable Composite Effects, Blend Tools, or Effect Layout Editor in Features to manage them here.",
   "library.enterAReplacementTagName": "Enter a replacement tag name.",
   "library.enterASearchQueryTo": "Enter a search query to browse Tone3000.",
   "library.entries": {
@@ -4906,7 +4905,6 @@
   "settings.automaticallyCorrectNamInputLevel": "Automatically correct NAM input level using model metadata and the interface calibration level below.",
   "settings.automationSlotsConfigured": "{count} automation slots configured",
   "settings.branch": "Branch {char}",
-  "settings.browseTagAndTidyYour": "Browse, tag and tidy your models and IRs, and see what the app stores, in Tones → Models & IRs.",
   "settings.capturedSavingThisProfileWill": "Captured {capturedPeakDbfs}. Saving this profile will apply {recommendedTrimDb} toward a {targetPeakDbfs} target.",
   "settings.carryDelayReverbTails": "Carry Delay & Reverb Tails",
   "settings.catchesPeaksAtTheVery": "Catches peaks at the very end of the chain, at the ceiling above. Applies to the whole output, not to any one preset.",

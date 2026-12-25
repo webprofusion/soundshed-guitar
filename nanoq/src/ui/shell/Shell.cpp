@@ -153,18 +153,11 @@ void Shell::Subscribe()
         if (onModelsIrs())
         {
             mModelsIrs->LibraryChanged();
+            RefillCollection();
         }
         else if (mPage != Page::Settings)
         {
             Mark(kPage);
-        }
-        else if (mSettingsSection == SettingsSection::Library && mLibraryManager.advancedResults)
-        {
-            // Settings lists the blends and composites in its Library section, and refills just
-            // that list: a rebuild would take the search box's focus and the page's scroll.
-            Fill(*mLibraryManager.advancedResults, BuildLibraryAdvancedResults(mLibraryManager.textWidth));
-            mSession.View().layout();
-            mSession.View().refresh();
         }
     }));
     // An audition is of one node of one preset: it is over, saying nothing, once either has gone.
@@ -280,10 +273,12 @@ void Shell::Subscribe()
         mLayoutImages->Clear();
         Mark(kChain); // a card's avatar is its layout's picture (ChainSignature)
 
-        if (PlayShown() || (mPage == Page::Settings && mSettingsSection == SettingsSection::Library))
+        if (PlayShown())
         {
             Mark(kPage);
         }
+
+        RefillCollection();
     }));
     mSubscriptions.push_back(client.Subscribe(Topic::Session, [this] {
         if (PlayShown())
@@ -291,21 +286,12 @@ void Shell::Subscribe()
             Mark(kPage);
         }
         // Settings is patched in place, but a picture chosen or removed for the effect panel
-        // adds or takes away its preview, library feature toggles show/hide Library, and
-        // Advanced library changes (composites/blends) redraw its list.
-        else if (mPage == Page::Settings)
+        // adds or takes away its preview.
+        else if (mPage == Page::Settings &&
+                 guitarfx::uiclient::visualizer_background::Url(mState.appSettings).value_or(std::string()) !=
+                     mSettingsPanelBackground)
         {
-            const bool libraryNow =
-                guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::BlendTools) ||
-                guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::CompositeEffects) ||
-                guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::EffectLayouts);
-
-            if (guitarfx::uiclient::visualizer_background::Url(mState.appSettings).value_or(std::string()) !=
-                    mSettingsPanelBackground ||
-                libraryNow != mSettingsLibraryShown || mSettingsSection == SettingsSection::Library)
-            {
-                Mark(kPage);
-            }
+            Mark(kPage);
         }
     }));
     // The looper strip over the footer, and the footer's Loop button (LooperStrip.cpp).

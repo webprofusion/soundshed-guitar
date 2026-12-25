@@ -53,7 +53,8 @@ class ModelsIrsPage
         Favourites,
         SavedFilter,
         AllFolders,
-        Folder
+        Folder,
+        Collection // composites, blends or layouts (Shell::BuildCollection)
     };
 
     /// The page's regions, each made again alone.
@@ -76,6 +77,8 @@ class ModelsIrsPage
     [[nodiscard]] static std::string Signature(const Shell& shell);
     /// Shows the library, or (`folders`) the saved folders: what a link to either old tab comes to.
     void Open(bool folders);
+    void OpenCollection(LibraryCollection collection);
+    [[nodiscard]] bool ShowsCollection() const;
     void LibraryChanged();  // the library, or what uses it (Topic::Resources)
     void FoldersChanged();  // a listing, an index answer or status, a folder picked (Topic::ResourceFolders)
     void SettingsChanged(); // the saved filters, the stars, the saved folders (Topic::Session)
@@ -124,6 +127,7 @@ class ModelsIrsPage
     /// status, the star filter or a file's copies in force.
     [[nodiscard]] bool IndexView() const;
     [[nodiscard]] bool LibraryOn() const;
+    [[nodiscard]] Ptr SourceButton();
     [[nodiscard]] std::optional<SavedFolder> Root() const;
     [[nodiscard]] Filter EffectiveFilter() const;
     [[nodiscard]] guitarfx::uiclient::models_irs::IndexQuery WantedQuery() const;
@@ -202,8 +206,9 @@ class ModelsIrsPage
     std::string mSavedName;        // the saved filter in force (Source::SavedFilter)
     std::string mRootId;           // the saved folder (Source::Folder)
     std::string mFolderPath;       // the directory shown in it
-    Filter mFilter;                // one grammar for every source: a folder source uses what applies to it
-    std::string mFolderStatus;     // a folder source's status: "", "inLibrary", "notInLibrary", "missing", "offline"
+    LibraryCollection mCollection = LibraryCollection::Composites; // Source::Collection
+    Filter mFilter;            // one grammar for every source: a folder source uses what applies to it
+    std::string mFolderStatus; // a folder source's status: "", "inLibrary", "notInLibrary", "missing", "offline"
     std::string mCopiesKey, mCopiesName; // "Copies of <name>": the content whose copies are listed
 
     // What is listed, ticked and open.

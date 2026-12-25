@@ -172,6 +172,14 @@ struct ResourceBrowserMemory; // ResourceBrowser.cpp
 class PickerLibraryPane;      // library/ResourceBrowserLibrary.h
 class ModelsIrsPage;          // library/ModelsIrsPage.h
 
+/// What Tones > Models & IRs lists under Collections (LibrarySection.cpp).
+enum class LibraryCollection
+{
+    Composites,
+    Blends,
+    Layouts
+};
+
 namespace resource_browser
 {
 class ResourceRow; // library/ResourceRow.h
@@ -1203,6 +1211,7 @@ class Shell
     /// Opens Tones > Models & IRs: on the library, or (`folders`) on the saved folders. What a
     /// link to either of the two tabs it replaced comes to.
     void OpenModelsIrs(bool folders);
+    void OpenCollection(LibraryCollection collection);
 
     // Tones > Models & IRs (library/ModelsIrsPage.h): a part of the shell with its own state,
     // made the first time the page is shown.
@@ -1569,28 +1578,26 @@ class Shell
         Audio,
         Dsp,
         Ui,
-        Library, // while Blend Tools is on (LibrarySection.cpp)
         Help
     };
     std::optional<SettingsSection> mSettingsSection; // the section Settings shows; none until it opens
     int mDspSettingsTab = 0;                         // DSP Performance: Diagnostics, Processing, Levels & Switching
     int mUiSettingsTab = 0;                          // UI: Interface, Features
-    int mLibraryAdvancedTab = 0;                     // Settings > Library: Composite Effects, Blends, Effect Layouts
     Ptr BuildSettingsPage();
     /// A row of tabs inside a section; `tab` is the one shown, and a click shows another.
     [[nodiscard]] Ptr BuildSettingsTabs(std::initializer_list<const char*> labels, int& tab);
 
     // LibrarySection.cpp: Settings > Library's Advanced tabs (composites, blends, layouts), as the web UI's.
-    struct LibraryManagerUi
+    struct CollectionsUi
     {
-        std::string advancedQuery;
-        std::shared_ptr<el::basic_input_box> advancedSearchBox;
-        Ptr advancedSearchElement;
-        SlotPtr advancedResults;
-        float textWidth = 600.0f;
+        std::string query;
+        std::shared_ptr<el::basic_input_box> searchBox;
+        Ptr searchElement;
+        SlotPtr results;
+        LibraryCollection shown = LibraryCollection::Composites;
     };
 
-    LibraryManagerUi mLibraryManager;
+    CollectionsUi mCollections;
     /// Of the settings Models & IRs draws (saved filters, stars, saved folders, pack grouping).
     std::size_t mSavedFiltersStamp = 0;
     int mCompositeEditorTab = 0; // 0 = Signal Chain, 1 = Properties & Exposed
@@ -1603,9 +1610,13 @@ class Shell
     void OpenCompositeLayoutDesigner();
     [[nodiscard]] Ptr BuildMainEffectView();
     [[nodiscard]] Ptr BuildCompositeEditorView(float textWidth);
-    [[nodiscard]] Ptr BuildLibraryAdvancedSection(float textWidth);
-    [[nodiscard]] Ptr BuildLibraryAdvancedResults(float textWidth);
-    bool mSettingsLibraryShown = false; // whether the Settings page was built with Library listed
+    /// The collections whose features are on, with their names.
+    [[nodiscard]] std::vector<std::pair<LibraryCollection, std::string>> Collections() const;
+    /// One of them, with its search; `lead` goes before the search (the compact source button).
+    [[nodiscard]] Ptr BuildCollection(LibraryCollection collection, Ptr lead);
+    [[nodiscard]] Ptr BuildCollectionResults();
+    /// Its list again, where it shows: the search box keeps its focus.
+    void RefillCollection();
 
     // DspPerformance.cpp: Settings → DSP Performance's live figures (the web UI's views.ts and
     // dspNodeTable.ts): the load over the tabs, and the Diagnostics tab's levels, load history and

@@ -1313,6 +1313,14 @@ ModelsIrsPage& Shell::ModelsIrs()
     return *mModelsIrs;
 }
 
+void Shell::OpenCollection(LibraryCollection collection)
+{
+    mTonesSection = TonesSection::ModelsIrs;
+    ModelsIrs().OpenCollection(collection);
+    ShowPage(Page::Tones);
+    Mark(kPage);
+}
+
 void Shell::OpenModelsIrs(bool folders)
 {
     mTonesSection = TonesSection::ModelsIrs;

@@ -24,10 +24,15 @@ namespace
 constexpr float kRailWidth = 196.0f;
 constexpr float kRailGap = 14.0f;
 /// Where the page was left, as the web page writes it too: "library:all", "library:favourites",
-/// "library:saved:<name>", "folders:all" or "folders:root:<folder id>".
+/// "library:saved:<name>", "folders:all", "folders:root:<folder id>" or "collections:<which>".
 constexpr const char* kSourceSetting = guitarfx::settings::kResourcesModelsIrsSource;
 constexpr std::string_view kSavedSourcePrefix = "library:saved:";
 constexpr std::string_view kRootSourcePrefix = "folders:root:";
+constexpr std::pair<std::string_view, LibraryCollection> kCollectionSources[] = {
+    {"collections:composites", LibraryCollection::Composites},
+    {"collections:blends", LibraryCollection::Blends},
+    {"collections:layouts", LibraryCollection::Layouts},
+};
 } // namespace
 
 ModelsIrsPage::ModelsIrsPage(Shell& shell) : s(shell)
@@ -74,9 +79,14 @@ bool ModelsIrsPage::IndexView() const
            !mFilter.tags.empty() || !mFolderStatus.empty() || mFilter.favoritesOnly || !mCopiesKey.empty();
 }
 
+bool ModelsIrsPage::ShowsCollection() const
+{
+    return mSource == Source::Collection;
+}
+
 bool ModelsIrsPage::Showing() const
 {
-    return mBuilt && s.mPage == Page::Tones && s.mTonesSection == Shell::TonesSection::ModelsIrs;
+    return mBuilt && !ShowsCollection() && s.mPage == Page::Tones && s.mTonesSection == Shell::TonesSection::ModelsIrs;
 }
 
 std::optional<ModelsIrsPage::SavedFolder> ModelsIrsPage::Root() const
@@ -165,7 +175,11 @@ std::string ModelsIrsPage::Signature(const Shell& shell)
     return std::to_string(static_cast<int>(shell.StageWidth())) + (shell.mWide ? "w" : "n") +
            (IsFeatureEnabled(shell.mState, Feature::ResourceLibrary) ? "L" : "") +
            (IsFeatureEnabled(shell.mState, Feature::Tone3000) ? "T" : "") +
-           (IsFeatureEnabled(shell.mState, Feature::ResourceCleanup) ? "C" : "");
+           (IsFeatureEnabled(shell.mState, Feature::ResourceCleanup) ? "C" : "") + "|" +
+           std::to_string(shell.Collections().size()) +
+           (shell.mModelsIrs && shell.mModelsIrs->ShowsCollection()
+                ? "c" + std::to_string(static_cast<int>(shell.mModelsIrs->mCollection))
+                : std::string());
 }
 
 void ModelsIrsPage::Start()
@@ -234,6 +248,17 @@ std::string ModelsIrsPage::SourceKey() const
         return "folders:all";
     case Source::Folder:
         return std::string(kRootSourcePrefix) + mRootId;
+    case Source::Collection:
+
+        for (const auto& [name, collection] : kCollectionSources)
+        {
+            if (collection == mCollection)
+            {
+                return std::string(name);
+            }
+        }
+
+        [[fallthrough]];
     default:
         return "library:all";
     }
@@ -250,6 +275,16 @@ void ModelsIrsPage::RestoreSource()
 
     const auto key = left.get<std::string>();
     mRememberedSource = key;
+
+    for (const auto& [name, collection] : kCollectionSources)
+    {
+        if (key == name)
+        {
+            mSource = Source::Collection;
+            mCollection = collection;
+            return;
+        }
+    }
 
     if (key == "all")
     {
@@ -313,6 +348,14 @@ void ModelsIrsPage::Validate()
         mSource = Source::AllFolders;
     }
 
+    // A collection whose feature has been switched off.
+    if (const auto on = s.Collections(); ShowsCollection() && std::none_of(on.begin(), on.end(), [this](const auto& c) {
+                                             return c.first == mCollection;
+                                         }))
+    {
+        mSource = LibraryOn() ? Source::Library : Source::AllFolders;
+    }
+
     if (mSource == Source::SavedFilter)
     {
         const auto saved =
@@ -339,7 +382,7 @@ void ModelsIrsPage::Open(bool folders)
 {
     Start();
 
-    if (folders == !LibrarySource())
+    if (!ShowsCollection() && folders == !LibrarySource())
     {
         return;
     }
@@ -393,6 +436,12 @@ Ptr ModelsIrsPage::Build()
 
     // Each region stretches across: none is of a fixed width, which would narrow the column.
     auto main = Col({mToolbarSlot, mChipsSlot, mPathSlot, VGap(6), mListSlot, mBulkSlot});
+
+    if (ShowsCollection())
+    {
+        main = s.BuildCollection(mCollection, s.mWide ? Ptr() : SourceButton());
+    }
+
     const float padX = s.mWide ? 24.0f : 10.0f;
 
     if (!s.mWide)
@@ -547,6 +596,20 @@ Ptr ModelsIrsPage::BuildRail()
         }
     }
 
+    // What is made of the models and effects: composites, blends and layouts.
+    if (const auto collections = s.Collections(); !collections.empty())
+    {
+        column.push_back(heading(TrUpper("settings.collections")));
+
+        for (const auto& [collection, label] : collections)
+        {
+            auto entry = std::make_shared<RailEntry>(s.mTheme, s.mIcons, label, std::string(),
+                                                     ShowsCollection() && mCollection == collection);
+            entry->onClick = [this, which = collection] { OpenCollection(which); };
+            column.push_back(entry);
+        }
+    }
+
     column.push_back(heading(TrUpper("common.folders")));
     const auto& index = s.mState.localIndex;
     auto everywhere = std::make_shared<RailEntry>(s.mTheme, s.mIcons, Tr("common.allFolders"),
@@ -594,6 +657,17 @@ std::string ModelsIrsPage::SourceLabel() const
         return mSavedName;
     case Source::AllFolders:
         return Tr("common.allFolders");
+    case Source::Collection:
+
+        for (const auto& [collection, label] : s.Collections())
+        {
+            if (collection == mCollection)
+            {
+                return label;
+            }
+        }
+
+        return Tr("settings.collections");
     default:
 
         if (const auto root = Root())
@@ -629,6 +703,17 @@ void ModelsIrsPage::OpenSourceMenu(el::rect anchor)
         {
             items.push_back({saved.name, mSource == Source::SavedFilter && mSavedName == saved.name, false,
                              [this, name = saved.name] { SetSource(Source::SavedFilter, name); }});
+        }
+    }
+
+    if (const auto collections = s.Collections(); !collections.empty())
+    {
+        items.push_back({Tr("settings.collections"), false, true, {}});
+
+        for (const auto& [collection, label] : collections)
+        {
+            items.push_back({label, ShowsCollection() && mCollection == collection, false,
+                             [this, which = collection] { OpenCollection(which); }});
         }
     }
 
@@ -796,9 +881,22 @@ void ModelsIrsPage::AddFolder()
 
 // ── Sources and what they ask for ──
 
+void ModelsIrsPage::OpenCollection(LibraryCollection collection)
+{
+    Start();
+    mCollection = collection;
+    SetSource(Source::Collection);
+    s.Mark(Shell::kPage);
+}
+
 void ModelsIrsPage::SetSource(Source source, const std::string& id)
 {
     const bool wasSaved = mSource == Source::SavedFilter;
+
+    if (ShowsCollection() && source != Source::Collection)
+    {
+        s.Mark(Shell::kPage); // its list and tools take the collection's place
+    }
 
     if (mList && mSource == Source::Folder && !IndexView() && !mFolderPath.empty())
     {
@@ -923,6 +1021,11 @@ void ModelsIrsPage::ViewChanged(unsigned parts)
 
 void ModelsIrsPage::EnsureData(bool force)
 {
+    if (ShowsCollection())
+    {
+        return; // the shell's state holds them
+    }
+
     if (LibrarySource())
     {
         return;

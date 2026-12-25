@@ -1,8 +1,8 @@
-// Settings > Library, as the web UI's settings-library.html: the Advanced tabs (Composite Effects,
-// Blends and Effect Layouts) and the composite editor. The models and IRs themselves are managed
-// on Tones > Models & IRs (library/ModelsIrsPage.h).
+// The Collections of Tones > Models & IRs (library/ModelsIrsPage.h lists them in its rail): Composite
+// Effects, Blends and Effect Layouts, each a list with a search; and the composite editor.
 
 #include "ui/dialogs/DialogChrome.h"
+#include "ui/library/ModelsIrsPage.h"
 #include "ui/library/ResourceBrowserParts.h"
 #include "ui/presets/PresetDrag.h"
 #include "ui/shell/Shell.h"
@@ -163,148 +163,97 @@ bool IsLayoutInUse(const guitarfx::uiclient::ClientState& state, const guitarfx:
 }
 } // namespace
 
-Ptr Shell::BuildLibraryAdvancedSection(float textWidth)
+std::vector<std::pair<LibraryCollection, std::string>> Shell::Collections() const
 {
     using guitarfx::uiclient::Feature;
     using guitarfx::uiclient::IsFeatureEnabled;
-
-    auto& ui = mLibraryManager;
-    std::vector<Ptr> column;
-
-    // Only show sub-tabs whose feature flag is enabled, matching the web UI's settings/features.ts.
-    struct SubTab
-    {
-        int id; // 0 = composites, 1 = blends, 2 = layouts
-        std::string label;
-    };
-
-    std::vector<SubTab> tabs;
+    std::vector<std::pair<LibraryCollection, std::string>> on;
 
     if (IsFeatureEnabled(mState, Feature::CompositeEffects))
     {
-        tabs.push_back({0, Tr("common.compositeEffects")});
+        on.emplace_back(LibraryCollection::Composites, Tr("common.compositeEffects"));
     }
 
     if (IsFeatureEnabled(mState, Feature::BlendTools))
     {
-        tabs.push_back({1, Tr("library.blends")});
+        on.emplace_back(LibraryCollection::Blends, Tr("library.blends"));
     }
 
     if (IsFeatureEnabled(mState, Feature::EffectLayouts))
     {
-        tabs.push_back({2, Tr("common.effectLayouts")});
+        on.emplace_back(LibraryCollection::Layouts, Tr("common.effectLayouts"));
     }
 
-    if (tabs.empty())
+    return on;
+}
+
+void Shell::RefillCollection()
+{
+    if (mCollections.results && mPage == Page::Tones && mTonesSection == TonesSection::ModelsIrs && mModelsIrs &&
+        mModelsIrs->ShowsCollection())
     {
-        auto empty = std::make_shared<Text>(mTheme, Tr("library.enableCompositeEffectsBlendTools"), 11.5f);
-        empty->Colour(mTheme.TextMuted());
-        return Rounded(mTheme.Card(), 8.0f, Pad(16, 14, 16, 14, FixedHeight(36, Middle(empty))));
+        Fill(*mCollections.results, BuildCollectionResults());
+        mSession.View().layout();
+        mSession.View().refresh();
     }
+}
 
-    int selectedIdx = 0;
+Ptr Shell::BuildCollection(LibraryCollection collection, Ptr lead)
+{
+    auto& ui = mCollections;
 
-    for (std::size_t i = 0; i < tabs.size(); ++i)
-    {
-        if (tabs[i].id == mLibraryAdvancedTab)
-        {
-            selectedIdx = static_cast<int>(i);
-            break;
-        }
-    }
-
-    mLibraryAdvancedTab = tabs[static_cast<std::size_t>(selectedIdx)].id;
-
-    std::vector<std::string> tabLabels;
-
-    for (const auto& t : tabs)
-    {
-        tabLabels.push_back(t.label);
-    }
-
-    auto switcher = std::make_shared<Segmented>(mTheme, std::move(tabLabels), 130.0f);
-    switcher->Select(selectedIdx);
-    switcher->onSelect = [this, tabs](int index) {
-        if (index >= 0 && static_cast<std::size_t>(index) < tabs.size())
-        {
-            mLibraryAdvancedTab = tabs[static_cast<std::size_t>(index)].id;
-            mLibraryManager.advancedQuery.clear();
-
-            if (mLibraryManager.advancedSearchBox)
-            {
-                mLibraryManager.advancedSearchBox->set_text("");
-            }
-
-            Mark(kPage);
-        }
-    };
-    column.push_back(FixedHeight(30, Row({FixedWidth(static_cast<float>(tabs.size()) * 132.0f, switcher), Stretch()})));
-    column.push_back(VGap(12));
-
-    if (!ui.advancedSearchBox)
+    if (!ui.searchBox)
     {
         auto [element, box] = el::input_box(Tr("library.search"), Font(Weight::Regular), 1.0f);
-        ui.advancedSearchBox = box;
-        ui.advancedSearchElement = el::share(std::move(element));
-        ui.advancedSearchBox->on_text = [this](std::string_view typed) {
-            mLibraryManager.advancedQuery = std::string(typed);
-
-            if (mLibraryManager.advancedResults)
-            {
-                Fill(*mLibraryManager.advancedResults, BuildLibraryAdvancedResults(mLibraryManager.textWidth));
-                mSession.View().layout();
-                mSession.View().refresh();
-            }
+        ui.searchBox = box;
+        ui.searchElement = el::share(std::move(element));
+        ui.searchBox->on_text = [this](std::string_view typed) {
+            mCollections.query = std::string(typed);
+            RefillCollection();
         };
-        ui.advancedSearchBox->on_enter = [this](std::string_view typed) {
-            mLibraryManager.advancedQuery = std::string(typed);
+        ui.searchBox->on_enter = [](std::string_view) { return true; };
+    }
 
-            if (mLibraryManager.advancedResults)
-            {
-                Fill(*mLibraryManager.advancedResults, BuildLibraryAdvancedResults(mLibraryManager.textWidth));
-                mSession.View().layout();
-                mSession.View().refresh();
-            }
-
-            return true;
-        };
+    // A search is of the collection it was typed in.
+    if (std::exchange(ui.shown, collection) != collection && !ui.query.empty())
+    {
+        ui.query.clear();
+        ui.searchBox->set_text("");
     }
 
     auto search =
-        Over(PadXY(10, 0, Middle(ui.advancedSearchElement)), el::share(Surface(mTheme.Input(), mTheme.Border(), 6.0f)));
+        Over(PadXY(10, 0, Middle(ui.searchElement)), el::share(Surface(mTheme.Input(), mTheme.Border(), 6.0f)));
+    std::vector<Ptr> bar;
 
-    if (mLibraryAdvancedTab == 0)
+    if (lead)
     {
-        auto newBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        newBtn->Size(118, 32).Label(Tr("common.newComposite"), 11.5f);
-        newBtn->onClick = [this] { StartNewComposite(); };
-
-        auto fromChainBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        fromChainBtn->Size(124, 32).Label(Tr("library.savePresetAs"), 11.5f);
-        fromChainBtn->Tooltip(Tr("library.saveTheCurrentPresetsSignal"));
-        fromChainBtn->onClick = [this] { SaveCurrentPresetAsComposite(); };
-
-        column.push_back(FixedHeight(32, Row({Stretch(search, 1.0), HGap(8), newBtn, HGap(6), fromChainBtn})));
-    }
-    else
-    {
-        column.push_back(FixedHeight(32, search));
+        bar.push_back(Middle(std::move(lead)));
+        bar.push_back(HGap(8));
     }
 
-    column.push_back(VGap(10));
+    bar.push_back(Stretch(search, 1.0));
 
-    ui.textWidth = textWidth;
-    ui.advancedResults = MakeSlot();
-    Fill(*ui.advancedResults, BuildLibraryAdvancedResults(textWidth));
-    column.push_back(ui.advancedResults);
+    if (collection == LibraryCollection::Composites)
+    {
+        auto create = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+        create->Size(118, 32).Label(Tr("common.newComposite"), 11.5f);
+        create->onClick = [this] { StartNewComposite(); };
 
-    return Rounded(mTheme.Card(), 8.0f, Pad(16, 14, 16, 14, Col(column)));
+        auto fromChain = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+        fromChain->Size(124, 32).Label(Tr("library.savePresetAs"), 11.5f);
+        fromChain->Tooltip(Tr("library.saveTheCurrentPresetsSignal"));
+        fromChain->onClick = [this] { SaveCurrentPresetAsComposite(); };
+        bar.insert(bar.end(), {HGap(8), create, HGap(6), fromChain});
+    }
+
+    ui.results = MakeSlot();
+    Fill(*ui.results, BuildCollectionResults());
+    return Col({FixedHeight(32, Row(bar)), VGap(10), VScroll(Pad(0, 0, 12, 12, ui.results))});
 }
 
-Ptr Shell::BuildLibraryAdvancedResults(float textWidth)
+Ptr Shell::BuildCollectionResults()
 {
-    auto& ui = mLibraryManager;
-    const std::string queryLower = LowercaseCopy(ui.advancedQuery);
+    const std::string queryLower = LowercaseCopy(mCollections.query);
     std::vector<Ptr> rows;
     const auto text = [this](const std::string& value, float size, el::color colour, Weight weight = Weight::Regular) {
         auto t = std::make_shared<Text>(mTheme, value, size, weight);
@@ -338,9 +287,8 @@ Ptr Shell::BuildLibraryAdvancedResults(float textWidth)
         return LowercaseCopy(a) < LowercaseCopy(b);
     };
 
-    if (mLibraryAdvancedTab == 0)
+    if (mCollections.shown == LibraryCollection::Composites)
     {
-        // Composite Effects
         std::vector<const guitarfx::uiclient::CompositeSummary*> filtered;
 
         for (const auto& c : mState.composites)
@@ -408,9 +356,8 @@ Ptr Shell::BuildLibraryAdvancedResults(float textWidth)
             rows.push_back(rule());
         }
     }
-    else if (mLibraryAdvancedTab == 1)
+    else if (mCollections.shown == LibraryCollection::Blends)
     {
-        // Blends
         std::vector<const guitarfx::uiclient::BlendSummary*> filtered;
 
         for (const auto& b : mState.blends)
@@ -477,7 +424,6 @@ Ptr Shell::BuildLibraryAdvancedResults(float textWidth)
     }
     else
     {
-        // Effect Layouts
         std::vector<const guitarfx::uiclient::LayoutLibraryEntry*> filtered;
 
         for (const auto& [key, entries] : mState.layouts.library.byEffectType)
@@ -558,7 +504,6 @@ Ptr Shell::BuildLibraryAdvancedResults(float textWidth)
         }
     }
 
-    (void)textWidth;
     return Col(rows);
 }
 

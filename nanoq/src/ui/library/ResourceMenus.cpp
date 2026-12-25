@@ -580,9 +580,7 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
 
                 if (kind == "blend" && !id.empty())
                 {
-                    mSettingsSection = SettingsSection::Library;
-                    mLibraryAdvancedTab = 1;
-                    ShowPage(Page::Settings);
+                    OpenCollection(LibraryCollection::Blends);
                     return;
                 }
 
