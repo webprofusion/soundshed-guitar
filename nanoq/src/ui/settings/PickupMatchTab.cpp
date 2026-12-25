@@ -399,7 +399,7 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
                 }
 
                 OpenConfirm(Tr("pickup.deleteGuitar"),
-                            Tr("pickup.deleteTheSavedSettingsFor", {{"name", current->name}}), Tr("common.ok"),
+                            Tr("pickup.deleteTheSavedSettingsFor", {{"name", current->name}}), Tr("common.delete"),
                             [this, &commands, anchor, effectType, id = current->id, name = current->name] {
                                 commands.DeleteEffectPreset(effectType, id);
                                 ShowToast(Tr("pickup.guitarDeleted"), name, false);
@@ -454,7 +454,7 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
             }
 
             OpenConfirm(Tr("pickup.overwriteGuitar"), Tr("pickup.replaceTheSavedSettingsFor", {{"name", entered}}),
-                        Tr("common.ok"), [this, anchor, store] {
+                        Tr("common.replace2"), [this, anchor, store] {
                             store();
                             mPickupFlyout.reset(); // the name is saved: the field starts empty
                             mSession.View().post([this, anchor, alive = mAlive] {

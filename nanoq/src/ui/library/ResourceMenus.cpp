@@ -24,37 +24,6 @@ namespace nanoq::ui
 {
 using namespace guitarfx::uiclient;
 
-void Shell::OpenInlinePrompt(el::rect anchor, const std::string& title, const std::string& initial,
-                             std::function<void(const std::string&)> onSubmit)
-{
-    // A prompt on the drop-down layer, so it stacks over a dialog (the resource chooser) rather
-    // than taking its place as OpenPrompt does.
-    auto heading = std::make_shared<Text>(mTheme, title, 12.5f, Weight::SemiBold);
-    auto [boxElement, box] = el::input_box("", Font(Weight::Regular), 1.0f);
-    box->set_text(initial);
-    auto submit = [this, box, onSubmit] {
-        auto text = box->get_utf8();
-        const auto first = text.find_first_not_of(" \t");
-        const auto last = text.find_last_not_of(" \t");
-        text = first == std::string::npos ? std::string() : text.substr(first, last - first + 1);
-        CloseDropdown();
-        onSubmit(text);
-    };
-    box->on_enter = [submit](std::string_view) {
-        submit();
-        return true;
-    };
-    box->on_escape = [this] { CloseDropdown(); };
-    auto ok = std::make_shared<Button>(mTheme, Tr("common.ok"), submit, Button::Style::Primary);
-    ok->MinWidth(64);
-    auto panel = PadXY(
-        10, 8, Col({FixedHeight(22, heading), FixedHeight(36, Row({el::share(std::move(boxElement)), HGap(6), ok}))}));
-    CloseDropdown();
-    mDropdown = KeyLayer(
-        PlacePanel(panel, anchor, 320.0f, 84.0f, anchor.top > ViewSize().y * 0.6f, [this] { CloseDropdown(); }));
-    mSession.View().add(mDropdown);
-}
-
 namespace
 {
 std::string SpacedLabel(const std::string& key);

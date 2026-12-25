@@ -1594,7 +1594,9 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             CloseOverlay();
         };
         auto ok = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
-        ok->Size(44, 30).Label(Tr("common.ok"), 11.5f).Disabled(!b->previewed);
+        ok->Size(44, 30)
+            .Label(b->resourceType == "ir" ? Tr("common.useThisIr") : Tr("common.useThisModel"), 11.5f)
+            .Disabled(!b->previewed);
         ok->onClick = [this, b] {
             if (b->onPick)
             {

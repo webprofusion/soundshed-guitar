@@ -1,5 +1,6 @@
 // The shell's menus: the preset menu from the top bar, and the menu on a chain card.
 
+#include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
 #include "ui/UiText.h"
@@ -426,27 +427,38 @@ void Shell::ImportPresetArchive(const std::string& path)
 
 void Shell::OfferPresetArchiveDrop(const std::string& path)
 {
-    // The web UI's two questions (presets/archive.ts handleDroppedPresetPack): into the library,
-    // or, cancelled, a session of the archive's presets alone that leaves the library as it is.
+    // Into the library, or opened as a session of the archive's presets alone, which leaves the
+    // library as it is (presets/archive.ts handleDroppedPresetPack).
     const std::string title = guitarfx::util::PathToUtf8(guitarfx::util::PathFromUtf8(path).filename());
+    const float width = std::min(460.0f, std::max(240.0f, ViewSize().x - 48.0f));
+    const std::string question = Tr("presets.importPackIntoYourLibrary", {{"title", title}});
+    auto body = std::make_shared<Paragraph>(mTheme, question, width - 40.0f, metrics::kTextSize);
+    body->Colour(mTheme.ModalTextSecondary());
     const auto session = [this, path, title] {
-        OpenConfirm(Tr("presets.useTemporarySession"), Tr("presets.switchToTemporarySessionMode", {{"title", title}}),
-                    Tr("common.ok"), [this, path, title] {
-                        KeepChangesThen([this, path, title] {
-                            if (mSession.Commands().StartPresetArchiveSession(path))
-                            {
-                                ShowToast(Tr("presets.loadingPresetArchiveSession"), title, false);
-                            }
-                            else
-                            {
-                                ShowToast(Tr("presets.presetArchiveSessionFailed"),
-                                          Tr("app.couldNotRead", {{"title", title}}), true);
-                            }
-                        });
-                    });
+        CloseOverlay();
+        KeepChangesThen([this, path, title] {
+            if (mSession.Commands().StartPresetArchiveSession(path))
+            {
+                ShowToast(Tr("presets.loadingPresetArchiveSession"), title, false);
+            }
+            else
+            {
+                ShowToast(Tr("presets.presetArchiveSessionFailed"), Tr("app.couldNotRead", {{"title", title}}), true);
+            }
+        });
     };
-    OpenConfirm(
-        Tr("presets.presetPackDrop"), Tr("presets.importPackIntoYourLocalLibrary", {{"title", title}}), Tr("common.ok"),
-        [this, path] { ImportPresetArchive(path); }, Tr("common.cancel"), session);
+    const auto import = [this, path] {
+        CloseOverlay();
+        ImportPresetArchive(path);
+    };
+    ShowDialog({.title = Tr("presets.presetPackDrop"),
+                .body = Col({body, Stretch()}),
+                .actions = {DialogButton(
+                                Tr("common.cancel"), [this] { CloseOverlay(); }, false),
+                            DialogButton(Tr("presets.openWithoutImporting"), session, false),
+                            DialogButton(Tr("common.import2"), import, true)},
+                .width = width,
+                .height = kDialogHeaderHeight + kDialogFooterHeight + 36.0f + std::max(50.0f, body->Height()),
+                .description = question});
 }
 } // namespace nanoq::ui
