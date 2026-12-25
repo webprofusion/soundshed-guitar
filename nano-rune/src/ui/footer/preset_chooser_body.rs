@@ -1,12 +1,15 @@
 use super::*;
+use crate::ui::presets::reveal;
+
+pub(super) const FOLDERS_W: f32 = 196.0;
 
 pub(super) fn build_preset_chooser_body(
     s: &AppState,
     theme: &Theme,
     narrow: bool,
-    filtered: &[&crate::model::PresetSummary],
+    none_found: bool,
     folder_tree: El,
-    new_folder_bar: El,
+    rows: El,
 ) -> El {
     if s.preset_chooser_tab == crate::app_state::PresetChooserTab::MultiRig {
         // Multi-Rig Composite Presets tab
@@ -188,279 +191,9 @@ pub(super) fn build_preset_chooser_body(
             .scroll(ScrollSpec::default())
             .child(mr_list)
     } else {
-        let total_pages = filtered.len().div_ceil(CHOOSER_PAGE_SIZE);
-        let page = if total_pages == 0 {
-            0
-        } else {
-            s.preset_chooser_page.min(total_pages - 1)
-        };
-        let start_i = page * CHOOSER_PAGE_SIZE;
+        let mut list = col().w_full().pr(6.0).child(rows);
 
-        let mut list = col().w_full().gap(8.0).pr(6.0);
-
-        for p in filtered.iter().skip(start_i).take(CHOOSER_PAGE_SIZE) {
-            let active = p.id == s.client.active_preset_id;
-            let loading = !active && p.id == s.client.loading_preset_id;
-            let fav = s.client.favorite_preset_ids.contains(&p.id);
-            let rating = s.client.ext.preset_ratings.get(&p.id).copied().unwrap_or(0);
-            let pid_load = p.id.clone();
-            let pid_fav = p.id.clone();
-            let pid_mix = p.id.clone();
-            let pid_det = p.id.clone();
-
-            let mut stars = row().center_y().gap(1.0);
-
-            for st in 1..=5 {
-                let pid_r = p.id.clone();
-                let filled = st <= rating;
-                stars = stars.child(
-                    el().key(format!("pc/st/{}/{st}", p.id))
-                        .size(13.0, 16.0)
-                        .center()
-                        .cursor(Cursor::Pointer)
-                        .on_press(move |s: &mut AppState| {
-                            let new_r = if rating == st { 0 } else { st };
-                            s.proto.set_preset_rating(&mut s.client, &pid_r, new_r);
-                        })
-                        .child(
-                            text(if filled { "★" } else { "☆" })
-                                .font(theme.ui_font(10.5, 600.0))
-                                .color(if filled { theme.accent() } else { theme.text_tertiary() }),
-                        ),
-                );
-            }
-
-            let path = crate::ui::tones::folder_path_for(&s.client.ext.preset_folders, &p.id).unwrap_or_default();
-            let in_mixer = s.client.ext.mixer.active_preset_ids.iter().any(|x| x == &p.id);
-            let mut row_el = col()
-                .key(format!("pc/row/{}", p.id))
-                .role("button")
-                .focusable(true)
-                .w_full()
-                .px(12.0)
-                .py(9.0)
-                .gap(5.0)
-                .radius(8.0)
-                .fill(if active || loading {
-                    theme.accent_tint()
-                } else {
-                    theme.modal_bg_raised()
-                })
-                .border(
-                    if active || loading { 1.5 } else { 1.0 },
-                    if active || loading {
-                        theme.accent()
-                    } else {
-                        theme.modal_border()
-                    },
-                )
-                .hover_fill(set_alpha(theme.modal_text(), 0.07))
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
-                    s.request_preset_action(PendingPresetAction::LoadPreset(pid_load.clone()));
-                })
-                .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .center_y()
-                        .child(
-                            text(p.name.as_str())
-                                .font(theme.ui_font(12.5, 700.0))
-                                .color(theme.modal_text())
-                                .truncate()
-                                .grow(1.0)
-                                .min_w(0.0),
-                        )
-                        .children(loading.then(|| {
-                            text(tr("common.loading"))
-                                .font(theme.ui_font(10.0, 600.0))
-                                .color(theme.accent())
-                        }))
-                        .child(
-                            el().size(18.0, 18.0)
-                                .center()
-                                .cursor(Cursor::Pointer)
-                                .help(if fav {
-                                    tr("common.removeFromFavourites")
-                                } else {
-                                    tr("common.addToFavourites")
-                                })
-                                .on_press(move |s: &mut AppState| {
-                                    s.proto.set_preset_favorite(&mut s.client, &pid_fav, !fav);
-                                })
-                                .child(icon_el(
-                                    &s.assets,
-                                    if fav { "ui-heart-filled" } else { "ui-heart" },
-                                    11.5,
-                                    if fav {
-                                        theme.preset_favorite()
-                                    } else {
-                                        theme.modal_text_muted()
-                                    },
-                                )),
-                        )
-                        .child(skinned_button(
-                            &format!("pc/det/{}", p.id),
-                            theme,
-                            &s.assets,
-                            ButtonLook::Plain,
-                            None,
-                            Some(tr("common.details")),
-                            None,
-                            22.0,
-                            10.5,
-                            false,
-                            move |s| {
-                                s.preset_chooser_open = false;
-                                s.open_preset_details(&pid_det);
-                            },
-                        ))
-                        .child(if s.client.ext.feature_enabled("multiRig") {
-                            skinned_button(
-                                &format!("pc/mix/{}", p.id),
-                                theme,
-                                &s.assets,
-                                if in_mixer {
-                                    ButtonLook::Active
-                                } else {
-                                    ButtonLook::Edged
-                                },
-                                if in_mixer { Some("ui-check") } else { None },
-                                Some(if in_mixer {
-                                    tr("app.inMixer2")
-                                } else {
-                                    tr("common.mixer")
-                                }),
-                                None,
-                                22.0,
-                                10.0,
-                                false,
-                                move |s| {
-                                    if in_mixer {
-                                        s.request_rig_removal(&pid_mix);
-                                        return;
-                                    }
-
-                                    s.proto.add_active_preset_to_mixer(&pid_mix);
-                                },
-                            )
-                        } else {
-                            el()
-                        }),
-                );
-
-            if !p.description.is_empty() {
-                row_el = row_el.child(
-                    text(p.description.as_str())
-                        .font(theme.ui_font(10.5, 400.0))
-                        .color(theme.modal_text_muted())
-                        .truncate(),
-                );
-            }
-
-            let mut meta_row = row().w_full().gap(6.0).center_y().child(
-                el().px(6.0)
-                    .py(2.0)
-                    .radius(4.0)
-                    .fill(set_alpha(theme.modal_text(), 0.09))
-                    .child(
-                        text(if !p.category.is_empty() {
-                            p.category.as_str()
-                        } else if p.source == "factory" {
-                            tr("common.factory")
-                        } else {
-                            tr("common.user")
-                        })
-                        .font(theme.ui_font(9.0, 600.0))
-                        .color(theme.modal_text_secondary()),
-                    ),
-            );
-
-            for tag in p.tags.iter().take(4) {
-                meta_row = meta_row.child(
-                    el().px(5.0)
-                        .py(1.5)
-                        .radius(4.0)
-                        .fill(set_alpha(theme.accent(), 0.12))
-                        .child(text(tag.as_str()).font(theme.ui_font(8.5, 600.0)).color(theme.accent())),
-                );
-            }
-
-            meta_row = meta_row
-                .child(
-                    text(path)
-                        .font(theme.ui_font(10.5, 400.0))
-                        .color(theme.modal_text_muted())
-                        .truncate()
-                        .grow(1.0)
-                        .min_w(0.0),
-                )
-                .child(
-                    text(if rating == 0 {
-                        tr("common.notRated").to_string()
-                    } else {
-                        format!("{rating}/5")
-                    })
-                    .font(theme.ui_font(10.0, 500.0))
-                    .color(theme.modal_text_muted()),
-                )
-                .child(stars);
-
-            row_el = row_el.child(meta_row);
-            list = list.child(preset_chooser_menu::with_preset_moves(row_el, p));
-        }
-
-        if total_pages > 1 {
-            list = list.child(
-                row()
-                    .w_full()
-                    .pt(6.0)
-                    .justify_center()
-                    .center_y()
-                    .gap(8.0)
-                    .child(skinned_button(
-                        "pc/prev-p",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-prev"),
-                        Some(tr("common.prev")),
-                        None,
-                        22.0,
-                        10.0,
-                        page == 0,
-                        |s| {
-                            s.preset_chooser_page = s.preset_chooser_page.saturating_sub(1);
-                        },
-                    ))
-                    .child(
-                        text(tr_args(
-                            "common.page3",
-                            &[("page", &(page + 1)), ("total", &total_pages)],
-                        ))
-                        .font(theme.ui_font(10.5, 600.0))
-                        .color(theme.modal_text_secondary()),
-                    )
-                    .child(skinned_button(
-                        "pc/next-p",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-next"),
-                        Some(tr("common.next")),
-                        None,
-                        22.0,
-                        10.0,
-                        page + 1 >= total_pages,
-                        |s| {
-                            s.preset_chooser_page += 1;
-                        },
-                    )),
-            );
-        }
-
-        if filtered.is_empty() {
+        if none_found {
             list = list.child(
                 el().w_full().py(24.0).center().child(
                     text(tr("app.noPresetsMatchYourCurrent"))
@@ -470,7 +203,9 @@ pub(super) fn build_preset_chooser_body(
             );
         }
 
-        let scroller = |k: &'static str, inner: El| {
+        // Another folder starts at its top.
+        let list_key = format!("pc/scroll-presets/{}", s.preset_chooser_folder);
+        let scroller = |k: String, inner: El| {
             col()
                 .key(k)
                 .w_full()
@@ -482,18 +217,20 @@ pub(super) fn build_preset_chooser_body(
         let folders = col()
             .min_h(0.0)
             .gap(6.0)
-            .child(scroller("pc/scroll-folders", folder_tree));
+            .child(scroller("pc/scroll-folders".to_string(), folder_tree));
         let presets = col()
             .grow(1.0)
             .min_w(0.0)
             .min_h(0.0)
-            .gap(8.0)
-            .child(new_folder_bar)
             .child(
-                scroller("pc/scroll-presets", list).on_layout_tx(|s: &mut AppState, _r, tx| {
+                scroller(list_key.clone(), list).on_layout_tx(move |s: &mut AppState, _r, tx| {
                     if std::mem::take(&mut s.preset_chooser_reveal) {
                         tx.scroll_into_view(format!("pc/fld/{}", s.preset_chooser_folder));
-                        tx.scroll_into_view(format!("pc/row/{}", s.client.active_preset_id));
+                        let at = s
+                            .chooser_presets()
+                            .iter()
+                            .position(|p| p.id == s.client.active_preset_id);
+                        tx.scroll_to(list_key.as_str(), 0.0, at.map_or(0.0, |at| reveal(s, at)));
                     }
 
                     tx.live_only();
@@ -516,7 +253,7 @@ pub(super) fn build_preset_chooser_body(
                 .grow(1.0)
                 .min_h(0.0)
                 .gap(10.0)
-                .child(folders.w(172.0).h_full())
+                .child(folders.w(FOLDERS_W).h_full())
                 .child(presets.h_full())
         }
     }

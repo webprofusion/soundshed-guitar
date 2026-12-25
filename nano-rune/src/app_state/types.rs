@@ -256,6 +256,8 @@ pub enum ConfirmAction {
     DeleteInputLevellingProfile(String),
     Noop,
     RenamePresetFolder(String),
+    /// Make a folder in this one ("" for the top); the name comes from the prompt.
+    NewPresetFolder(String),
     DeleteMultiRigPreset(String),
     DeleteScaleProgression(String),
     DeleteMidiSlot(String),
@@ -296,6 +298,7 @@ impl ConfirmAction {
                 | Self::LoadPracticeFile(_)
                 | Self::LoadLooperProject(..)
                 | Self::RenamePresetFolder(..)
+                | Self::NewPresetFolder(..)
                 | Self::SharingYes
                 | Self::ExitCompositeEdit
                 | Self::DiscardRiffTake

@@ -35,7 +35,6 @@ use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction};
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model::{LevelReading, TelemetryState};
-use crate::name_order::compare_names;
 use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, set_alpha, visible};
 use crate::ui::fit_row::narrow_icon;
 use crate::ui::widgets::{

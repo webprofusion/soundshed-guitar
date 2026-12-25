@@ -1,9 +1,9 @@
 //! Auto Record's flyout, on the footer's Rec button (`ts/autoRecord.ts`): record a riff, keep what
 //! was just played, and how much of it to hold.
 
-use super::preset_chooser_menu::menu_row;
 use super::*;
 use crate::model_ext::{AutoRecordState, clock};
+use crate::ui::presets::menu_row;
 use crate::ui::widgets::toggle_switch;
 use crate::ui_shared::AUTO_RECORD_SECONDS_OPTIONS;
 

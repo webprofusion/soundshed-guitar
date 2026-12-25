@@ -296,6 +296,8 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(effect_panel::build_enum_menu_overlay(s, &theme));
     }
 
+    root = root.children(crate::ui::presets::build_menu_overlay(s, &theme));
+
     if s.sharing.folder_menu.is_some() {
         root = root.child(tones::build_folder_menu_overlay(s, &theme));
     }

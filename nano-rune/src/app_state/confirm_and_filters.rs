@@ -445,7 +445,6 @@ impl AppState {
                 // The engine goes back to All itself.
                 if self.preset_chooser_folder == id {
                     self.preset_chooser_folder.clear();
-                    self.preset_chooser_page = 0;
                 }
 
                 if self.tones_local_folder == id {
@@ -638,7 +637,7 @@ impl AppState {
             ConfirmAction::StartArchiveSession(path) => {
                 self.request_preset_action(PendingPresetAction::StartArchiveSession(path));
             }
-            ConfirmAction::Noop | ConfirmAction::RenamePresetFolder(_) => {}
+            ConfirmAction::Noop | ConfirmAction::RenamePresetFolder(_) | ConfirmAction::NewPresetFolder(_) => {}
         }
     }
 
@@ -653,6 +652,7 @@ impl AppState {
                         .set_toast(format!("{}: {name}", tr("library.folderRenamed")));
                 }
             }
+            ConfirmAction::NewPresetFolder(parent) => self.create_folder_in(input, &parent),
             ConfirmAction::RejectShared(is_pack, id) => self.moderate_shared(is_pack, &id, false, input.trim()),
             ConfirmAction::Library(a) => a.run(self, input),
             other => self.execute_confirm_action(other),

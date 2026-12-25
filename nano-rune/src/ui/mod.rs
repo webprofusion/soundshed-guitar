@@ -26,6 +26,7 @@ pub(crate) mod param_groups;
 pub(crate) mod pitch_range;
 pub(crate) mod plots;
 pub(crate) mod preset_details;
+pub(crate) mod presets;
 pub(crate) mod resource_picker;
 pub(crate) mod resource_rows;
 pub(crate) mod scale_guide;

@@ -256,7 +256,6 @@ impl AppState {
             tones_lib_search: TextEdit::new(""),
             tones_lib_selected: std::collections::HashSet::new(),
             tones_presets_page: 0,
-            preset_chooser_page: 0,
             preset_chooser_reveal: false,
             preset_chooser_menu: None,
             chooser_folder_seen: String::new(),

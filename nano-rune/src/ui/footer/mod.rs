@@ -3,7 +3,6 @@ mod compact_and_popovers;
 mod options_sheet;
 mod preset_chooser;
 mod preset_chooser_body;
-mod preset_chooser_menu;
 mod record_menu;
 
 pub use compact_and_popovers::{
@@ -16,10 +15,9 @@ pub use record_menu::build_record_menu_overlay;
 use buttons::{FT_BTN, ft_icon_btn, ft_text_btn, ft_tool_btn, tools_named};
 
 use crate::app_config;
-use crate::app_state::{AppState, CHOOSER_PAGE_SIZE, DropdownItem, PendingPresetAction, PresetFilter, is_real_folder};
+use crate::app_state::{AppState, DropdownItem, PendingPresetAction, PresetFilter, is_real_folder};
 use crate::i18n::{tr, tr_args, tr_text, tr_upper};
 use crate::model::{DensityMode, Page};
-use crate::name_order::compare_names;
 use crate::theme::{THEMES, Theme, apply_control_box, argb, backdrop_layers, set_alpha};
 use crate::ui::control_bar::label_width;
 use crate::ui::widgets::{

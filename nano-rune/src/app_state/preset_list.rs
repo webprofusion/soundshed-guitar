@@ -3,17 +3,17 @@
 
 use super::*;
 use crate::model_ext::PresetFolder;
+use std::collections::HashMap;
 
 /// The id the engine and the web UI give "All Presets"; the chooser itself holds it as "".
 const ALL_FOLDER_ID: &str = "__all__";
 
-/// How many presets the chooser shows at a time.
-pub const CHOOSER_PAGE_SIZE: usize = 40;
-
-/// What the chooser's right-click menu is for.
+/// What the open "⋯" menu of a preset list is for.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ChooserMenuFor {
     Preset(String),
+    /// The folders to move the preset to.
+    MovePreset(String),
     Folder(String),
 }
 
@@ -162,7 +162,6 @@ impl AppState {
                 at = place(self);
             }
 
-            self.preset_chooser_page = at.unwrap_or(0) / CHOOSER_PAGE_SIZE;
             self.preset_chooser_reveal = at.is_some();
         }
     }
@@ -171,7 +170,6 @@ impl AppState {
     /// preset in it.
     pub fn open_chooser_folder(&mut self, folder: &str) {
         self.preset_chooser_folder = folder.to_string();
-        self.preset_chooser_page = 0;
         let id = if folder.is_empty() { ALL_FOLDER_ID } else { folder };
         self.client.ext.active_folder_id = id.to_string();
         self.chooser_folder_seen = id.to_string();
@@ -191,13 +189,46 @@ impl AppState {
             } else {
                 stored.clone()
             };
-            self.preset_chooser_page = 0;
         }
     }
 
-    /// Makes the folder named in the chooser's field, in the open folder.
-    pub fn create_chooser_folder(&mut self) {
-        let name = self.preset_new_folder_name.text.trim().to_string();
+    /// Each filed preset's folder and those it is in, "Pack > Leads", by preset id.
+    pub fn preset_folder_paths(&self) -> HashMap<&str, String> {
+        fn walk<'a>(folders: &'a [PresetFolder], parent: &str, paths: &mut HashMap<&'a str, String>) {
+            for f in folders {
+                let path = if parent.is_empty() {
+                    f.name.clone()
+                } else {
+                    format!("{parent} > {}", f.name)
+                };
+
+                for id in &f.preset_ids {
+                    paths.entry(id).or_insert_with(|| path.clone());
+                }
+
+                walk(&f.children, &path, paths);
+            }
+        }
+
+        let mut paths = HashMap::new();
+        walk(&self.client.ext.preset_folders, "", &mut paths);
+        paths
+    }
+
+    /// Asks for the name of a new folder in `parent` ("" for the top).
+    pub fn ask_new_preset_folder(&mut self, parent: &str) {
+        self.ask_prompt(
+            tr("presets.newFolder"),
+            "",
+            tr("common.name"),
+            "",
+            tr("presets.create"),
+            ConfirmAction::NewPresetFolder(parent.to_string()),
+        );
+    }
+
+    pub(super) fn create_folder_in(&mut self, name: &str, parent: &str) {
+        let name = name.trim();
 
         if name.is_empty() {
             self.client.set_toast(format!(
@@ -208,10 +239,7 @@ impl AppState {
             return;
         }
 
-        let open = self.preset_chooser_folder.as_str();
-        self.proto
-            .create_preset_folder(&name, if is_real_folder(open) { open } else { "" });
-        self.preset_new_folder_name = TextEdit::new("");
+        self.proto.create_preset_folder(name, parent);
         self.client
             .set_toast(format!("{}: {name}", tr("library.folderCreated")));
     }
@@ -383,7 +411,7 @@ mod tests {
     }
 
     #[test]
-    fn the_chooser_opens_on_the_page_of_the_active_preset() {
+    fn the_chooser_opens_on_the_active_preset() {
         let mut s = library();
         s.client.preset_list = (0..100)
             .map(|i| PresetSummary {
@@ -396,7 +424,46 @@ mod tests {
         s.client.active_preset_id = "p85".into();
         s.toggle_preset_chooser();
         assert!(s.preset_chooser_open && s.preset_chooser_reveal);
-        assert_eq!(s.preset_chooser_page, 2);
+
+        s.viewport = [1200.0, 850.0];
+        let mut rt = rune::Runtime::new(s, crate::ui::shell::view, (1200.0, 850.0), rune::Env::new(true, 1.0));
+
+        for i in 0..60 {
+            rt.frame(i as f64 / 60.0);
+        }
+
+        assert!(rt.find("pc/row/p85").is_some(), "its row is in view");
+        assert!(rt.find("pc/row/p5").is_none(), "only what is in view is built");
+
+        // The "…" of a row, then its Move to folder.
+        rt.click("pc/more/p85");
+        rt.frame(1.1);
+        rt.click("preset-menu/move");
+        rt.frame(1.2);
+        assert!(matches!(
+            rt.state.preset_chooser_menu,
+            Some((ChooserMenuFor::MovePreset(_), ..))
+        ));
+    }
+
+    #[test]
+    fn a_new_folder_is_asked_for_by_name() {
+        let mut s = library();
+        s.ask_new_preset_folder("top");
+        let asked = s.confirm_modal.take().expect("asks").action;
+        assert!(matches!(&asked, ConfirmAction::NewPresetFolder(p) if p == "top"));
+        s.execute_confirm_action_with_text(asked, "  ");
+        assert!(
+            s.client
+                .toast
+                .take()
+                .unwrap()
+                .contains(tr("presets.folderNameRequired"))
+        );
+
+        let paths = s.preset_folder_paths();
+        assert_eq!(paths["f2"], "TOP > SUB");
+        assert!(!paths.contains_key("f1"));
     }
 
     #[test]
