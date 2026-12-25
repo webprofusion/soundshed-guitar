@@ -117,8 +117,7 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
         tabs.push(t3k_tab());
     }
 
-    // Always keep Library (Models & IRs) accessible (matching WebView Tones panel)
-    tabs.push(tab_btn(TonesTab::Library, tr("common.library")));
+    tabs.push(tab_btn(TonesTab::Library, tr("library.modelsIrs")));
     // Community preset preview is already shown in the top control bar banner (A4-12);
     // only show the inline chip here for TONE3000 model/IR auditioning.
     let playing = if s.client.ext.t3k_preview_active {
