@@ -64,6 +64,16 @@ describe("a resource browser opened without a node", () => {
     expect(sent.filter((message) => message.type === "updateNodeResource")).toEqual([]);
   });
 
+  it("names what its button does for the kind it lists", () => {
+    const browser = new ResourceBrowserModal();
+    const use = document.getElementById("resource-browser-select")!;
+    browser.open(pickOnly(() => {}));
+    expect(use.textContent).toBe("Use this IR");
+    document.querySelector<HTMLButtonElement>("#resource-browser-cancel")!.click();
+    browser.open({ resourceType: "nam", nodeId: "amp", resourceIndex: 0, onSelect: () => {} });
+    expect(use.textContent).toBe("Use this model");
+  });
+
   it("shows the caller's title and hint without Add file…, and gives them back to a node's picker", () => {
     const browser = new ResourceBrowserModal();
     const title = document.getElementById("resource-browser-title")!;

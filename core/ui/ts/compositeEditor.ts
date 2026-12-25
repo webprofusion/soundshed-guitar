@@ -469,7 +469,7 @@ async function confirmDeleteComposite(id: string): Promise<void> {
     showNotification(tr("common.deleteBlocked"), tr("composites.isCurrentlyInUse", { name: def.name }));
     return;
   }
-  const confirmed = await showConfirm(tr("composites.deleteCompositeThisCannotBe", { name: def.name }), tr("composites.deleteComposite"));
+  const confirmed = await showConfirm(tr("composites.deleteCompositeThisCannotBe", { name: def.name }), tr("composites.deleteComposite"), { ok: tr("common.delete"), danger: true });
   if (!confirmed) return;
   deleteCompositeDefinition(id);
   renderCompositeList();

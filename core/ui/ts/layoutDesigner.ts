@@ -585,7 +585,7 @@ export class LayoutDesignerModal {
     }
 
     const name = current.entry.layout.name || current.entry.layout.effectType;
-    const confirmed = await showConfirm(tr("common.deleteLayoutThisCannotBe", { name }), tr("common.deleteLayout"));
+    const confirmed = await showConfirm(tr("common.deleteLayoutThisCannotBe", { name }), tr("common.deleteLayout"), { ok: tr("common.delete"), danger: true });
     if (!confirmed) {
       return;
     }

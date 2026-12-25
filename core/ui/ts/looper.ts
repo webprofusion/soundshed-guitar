@@ -273,7 +273,7 @@ function handleClick(event: MouseEvent): void {
     const command = commandButton.dataset.looperCommand ?? "";
 
     if (command === "clear" && status.dirty) {
-      void showConfirm(tr("looper.clearTheLoopItHas"), tr("looper.clearLoop"), { ok: tr("common.clear") }).then((ok) => {
+      void showConfirm(tr("looper.clearTheLoopItHas"), tr("looper.clearLoop"), { ok: tr("common.clear"), danger: true }).then((ok) => {
         if (ok) {
           sendLooperCommand(command);
         }
@@ -314,7 +314,7 @@ function handleClick(event: MouseEvent): void {
   }
 
   if (projectId && target.closest("[data-looper-delete]")) {
-    void showConfirm(tr("looper.deleteThisSavedLoop"), tr("common.deleteLoop"), { ok: tr("common.delete") }).then((ok) => {
+    void showConfirm(tr("looper.deleteThisSavedLoop"), tr("common.deleteLoop"), { ok: tr("common.delete"), danger: true }).then((ok) => {
       if (ok) {
         sendDeleteLooperProject(projectId);
       }

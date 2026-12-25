@@ -3,7 +3,7 @@
  * answers with null on iOS and macOS.
  */
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { askToSave, initializeDialogModals, isDialogOpen, showAlert, showConfirm, showPrompt } from "../ts/dialogs";
+import { askToSave, initializeDialogModals, isDialogOpen, showAlert, showChoice, showConfirm, showPrompt } from "../ts/dialogs";
 import { readPagePart } from "./pageParts";
 
 const markup = readPagePart("modals/dialog-modal.html");
@@ -87,7 +87,7 @@ describe("showPrompt", () => {
 
   it("is cancelled by a dialog opened over it, which hides its field", async () => {
     const answer = showPrompt("Name", "x");
-    const confirmed = showConfirm("Sure?");
+    const confirmed = showConfirm("Sure?", "Delete", { ok: "Delete", danger: true });
     await expect(answer).resolves.toBeNull();
     expect(byId("dialog-input").style.display).toBe("none");
     byId<HTMLButtonElement>("dialog-ok").click();
@@ -107,7 +107,7 @@ describe("keyboard focus", () => {
     document.body.appendChild(opener);
     opener.focus();
 
-    const confirmed = showConfirm("Delete it?");
+    const confirmed = showConfirm("Delete it?", "Delete", { ok: "Delete", danger: true });
     expect(document.activeElement).toBe(byId("dialog-cancel"));
     byId<HTMLButtonElement>("dialog-cancel").click();
     await expect(confirmed).resolves.toBe(false);
@@ -121,8 +121,35 @@ describe("keyboard focus", () => {
     opener.remove();
   });
 
+  it("paints only an answer that takes something away as dangerous, and says what it does", async () => {
+    const ok = byId<HTMLButtonElement>("dialog-ok");
+    const looks = (): string[] => [ok.textContent ?? "", ...["btn-primary", "btn-danger"].filter((name) => ok.classList.contains(name))];
+
+    const deleting = showConfirm("Delete it?", "Delete preset", { ok: "Delete", danger: true });
+    expect(looks()).toEqual(["Delete", "btn-danger"]);
+    expect(byId("dialog-cancel").classList.contains("btn-secondary")).toBe(true);
+    byId<HTMLButtonElement>("dialog-cancel").click();
+    await deleting;
+
+    const importing = showConfirm("Import it?", "Import Pack", { ok: "Import" });
+    expect(looks()).toEqual(["Import", "btn-primary"]);
+    byId<HTMLButtonElement>("dialog-cancel").click();
+    await importing;
+
+    const alerted = showAlert("Done");
+    expect(looks()).toEqual(["OK", "btn-primary"]);
+    ok.click();
+    await alerted;
+  });
+
+  it("leaves window.confirm() reporting the bug and answering no", () => {
+    expect(window.confirm("Delete it?")).toBe(false);
+    expect(byId("dialog-message").textContent).toContain("showConfirm()");
+    byId<HTMLButtonElement>("dialog-ok").click();
+  });
+
   it("keeps Tab inside the dialog", () => {
-    void showConfirm("Discard?");
+    void showConfirm("Discard?", "Delete", { ok: "Delete", danger: true });
     const ok = byId<HTMLButtonElement>("dialog-ok");
     ok.focus();
     byId("dialog-modal").dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
@@ -159,8 +186,26 @@ describe("askToSave", () => {
     }
   });
 
+  it("offers two ways on for a choice, and goes back to Don't save after it", async () => {
+    const other = byId<HTMLButtonElement>("dialog-other");
+    const choice = showChoice("Import it?", "Preset Pack Drop", { ok: "Import", other: "Open without importing" });
+    expect(other.textContent).toBe("Open without importing");
+    other.click();
+    await expect(choice).resolves.toBe("other");
+
+    const imported = showChoice("Import it?", "Preset Pack Drop", { ok: "Import", other: "Open without importing" });
+    byId<HTMLButtonElement>("dialog-ok").click();
+    await expect(imported).resolves.toBe("ok");
+    const left = showChoice("Import it?", "Preset Pack Drop", { ok: "Import", other: "Open without importing" });
+    byId<HTMLButtonElement>("dialog-close").click();
+    await expect(left).resolves.toBe("cancel");
+
+    void askToSave("Save?");
+    expect(other.textContent).toBe("Don't save");
+  });
+
   it("leaves no third button on the next confirm", async () => {
-    const asked = showConfirm("Delete it?");
+    const asked = showConfirm("Delete it?", "Delete", { ok: "Delete", danger: true });
     expect(byId("dialog-other").style.display).toBe("none");
     byId<HTMLButtonElement>("dialog-ok").click();
     await expect(asked).resolves.toBe(true);

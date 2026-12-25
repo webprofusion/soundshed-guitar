@@ -181,7 +181,7 @@ async function saveCurrentProject(): Promise<void> {
   // Saving over the same name is the natural way to update a project, so it
   // asks rather than quietly accumulating duplicates that only differ by id.
   const existing = findPracticeToolProjectByName(name);
-  if (existing && !(await showConfirm(tr("practice.overwriteTheSavedProject", { name: existing.name }), tr("practice.overwriteProject")))) {
+  if (existing && !(await showConfirm(tr("practice.overwriteTheSavedProject", { name: existing.name }), tr("practice.overwriteProject"), { ok: tr("practice.overwriteProject"), danger: true }))) {
     return;
   }
 
@@ -279,7 +279,7 @@ async function deleteSelectedProject(): Promise<void> {
     return;
   }
   const linkNote = project.links?.length ? tr("practice.itsSavedLinksGoWith", { count: project.links.length }) : "";
-  if (!(await showConfirm(tr("practice.deleteTheSavedProjectThe", { name: project.name, linkNote }), tr("practice.deleteProject")))) {
+  if (!(await showConfirm(tr("practice.deleteTheSavedProjectThe", { name: project.name, linkNote }), tr("practice.deleteProject"), { ok: tr("common.delete"), danger: true }))) {
     return;
   }
   if (readLastPracticeToolProjectId() === project.id) {

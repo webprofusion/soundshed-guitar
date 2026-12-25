@@ -557,7 +557,7 @@ export class BlendEditorModal {
     const confirmed = await showConfirm(
       tr("blends.deleteBlendThisCannotBe", { original: original.name || original.id }),
       tr("common.deleteBlend"),
-      { ok: tr("common.delete"), cancel: tr("common.cancel") },
+      { ok: tr("common.delete"), danger: true },
     );
     if (!confirmed || this.state !== state) {
       return;

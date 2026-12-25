@@ -446,7 +446,7 @@ function bindEditor(): void {
   element<HTMLButtonElement>("sg-editor-delete")?.addEventListener("click", () => {
     if (!draft?.id) return;
     const id = draft.id;
-    void showConfirm(`${tr("common.delete")} "${draft.name.trim() || id}"?`, tr("common.delete")).then((ok) => {
+    void showConfirm(`${tr("common.delete")} "${draft.name.trim() || id}"?`, tr("common.delete"), { ok: tr("common.delete"), danger: true }).then((ok) => {
       if (!ok || draft?.id !== id) return;
       userProgressions = mine().filter((p) => p.id !== id);
       saveProgressions(userProgressions);

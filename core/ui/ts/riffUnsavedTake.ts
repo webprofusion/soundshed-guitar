@@ -19,7 +19,7 @@ export function noteTakeAtOpening(): void {
 export async function cancelNewRiff(close: () => void): Promise<void> {
   const capture = uiState.riffCapture;
   if (capture?.active) {
-    if (await showConfirm(tr("riffs.discardThisTake"), tr("riffs.unsavedTake"), { ok: tr("common.discard") })) close();
+    if (await showConfirm(tr("riffs.discardThisTake"), tr("riffs.unsavedTake"), { ok: tr("common.discard"), danger: true })) close();
     return;
   }
   if (capture?.hasAudio && capture.takeId !== takeIdAtOpening) {

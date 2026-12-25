@@ -84,10 +84,27 @@
   transition: transform 0.15s ease, background 0.15s ease;
 }
 
-.modal-footer button.secondary {
-  background: var(--bg-input);
-  color: var(--text-primary);
-  border: 1px solid var(--border-color, #444);
+/* Cancel and the other plain buttons, in every dialog. */
+.modal-footer button:is(.secondary, .btn-secondary) {
+  background: var(--button-bg);
+  color: var(--button-text);
+  border: 1px solid var(--button-border);
+}
+
+.modal-footer button:is(.secondary, .btn-secondary):hover {
+  background: var(--button-bg-hover);
+  border-color: var(--button-border-hover);
+}
+
+/* !important, because the studio themes paint every key with it: a delete stays red in all of them. */
+.modal-footer button.btn-danger {
+  border-color: var(--color-error) !important;
+  background: var(--color-error) !important;
+  color: var(--text-on-accent) !important;
+}
+
+.modal-footer button.btn-danger:hover {
+  background: color-mix(in srgb, var(--color-error) 82%, white) !important;
 }
 
 .modal-footer button:hover {

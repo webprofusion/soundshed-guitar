@@ -121,7 +121,7 @@ function openSaveCompositePresetModal(): void {
   const editing = findActiveCompositePreset();
 
   if (!multiRigSaveModal || !multiRigNameInput) {
-    void showPrompt(tr("mixer.multiRigName"), editing?.name ?? "", { title: tr("mixer.saveMultiRigMix") }).then((entered) => {
+    void showPrompt(tr("mixer.multiRigName"), editing?.name ?? "", { title: tr("mixer.saveMultiRigMix"), okLabel: tr("common.save") }).then((entered) => {
       const name = (entered ?? "").trim();
       if (name) saveCompositePreset(name, editing?.description, editing?.tags, editing?.id);
     });
@@ -269,7 +269,7 @@ export function handleSaveCompositePresetFlow(): void {
 }
 
 async function handleDeleteCompositePresetFlow(preset: CompositePreset): Promise<void> {
-  const confirmed = await showConfirm(tr("mixer.deleteMultiRigThisCannot", { name: preset.name }), tr("mixer.deleteMultiRig3"));
+  const confirmed = await showConfirm(tr("mixer.deleteMultiRigThisCannot", { name: preset.name }), tr("mixer.deleteMultiRig3"), { ok: tr("common.delete"), danger: true });
   if (!confirmed) return;
   removeCompositePreset(preset.id);
   if (uiState.activeCompositePresetId === preset.id) {

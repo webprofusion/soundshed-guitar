@@ -195,7 +195,7 @@ function resolveSceneDropTarget(event: PointerEvent, count: number): SceneDropTa
 
 /** The × is small and sits right beside the badge it removes, so it asks first. */
 async function confirmRemove(sceneId: string, title: string, actions: SceneBadgeActions): Promise<void> {
-  const confirmed = await showConfirm(tr("effects.removeTheSceneFromThis", { title }), tr("common.removeScene"), { ok: tr("common.remove") });
+  const confirmed = await showConfirm(tr("effects.removeTheSceneFromThis", { title }), tr("common.removeScene"), { ok: tr("common.remove"), danger: true });
   if (confirmed) {
     actions.remove(sceneId);
   }

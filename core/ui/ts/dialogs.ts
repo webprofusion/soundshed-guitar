@@ -11,7 +11,11 @@ export type SaveAnswer = "save" | "discard" | "cancel";
 interface DialogOptions {
   title?: string;
   message: string;
+  /** The main button takes something away that does not come back. */
+  danger?: boolean;
   okLabel?: string;
+  /** The third button, in the "save" mode. */
+  otherLabel?: string;
   cancelLabel?: string;
   mode: DialogMode;
   /** A prompt's starting text. */
@@ -89,9 +93,14 @@ function showDialogNow(options: DialogOptions, resolve: (value: DialogAnswer) =>
   dialogMessage.textContent = options.message;
 
   dialogOkButton.textContent = options.okLabel ?? tr("common.ok");
+  dialogOkButton.classList.toggle("btn-danger", options.danger === true);
+  dialogOkButton.classList.toggle("btn-primary", options.danger !== true);
   dialogCancelButton.textContent = options.cancelLabel ?? tr("common.cancel");
   dialogCancelButton.style.display = options.mode === "alert" ? "none" : "inline-flex";
-  if (dialogOtherButton) dialogOtherButton.style.display = options.mode === "save" ? "inline-flex" : "none";
+  if (dialogOtherButton) {
+    dialogOtherButton.textContent = options.otherLabel ?? tr("common.dontSave");
+    dialogOtherButton.style.display = options.mode === "save" ? "inline-flex" : "none";
+  }
 
   activeField = options.mode === "prompt" ? (options.multiline ? dialogTextarea : dialogInput) : null;
   for (const field of [dialogInput, dialogTextarea]) {
@@ -149,18 +158,30 @@ export function showAlert(message: string, title = tr("app.notice")): Promise<vo
   }).then(() => undefined);
 }
 
-export function showConfirm(
-  message: string,
-  title = tr("app.confirm"),
-  labels: { ok?: string; cancel?: string } = {},
-): Promise<boolean> {
+/** What a confirmation's buttons say. */
+export interface ConfirmAction {
+  /** What pressing it does: "Delete", "Import". Never "OK", which says nothing without the question. */
+  ok: string;
+  cancel?: string;
+  /** For what cannot be undone: a delete, an overwrite. */
+  danger?: boolean;
+}
+
+export function showConfirm(message: string, title: string, action: ConfirmAction): Promise<boolean> {
   return openDialog({
     mode: "confirm",
     title,
     message,
-    okLabel: labels.ok ?? tr("common.ok"),
-    cancelLabel: labels.cancel ?? tr("common.cancel"),
+    danger: action.danger,
+    okLabel: action.ok,
+    cancelLabel: action.cancel ?? tr("common.cancel"),
   }).then((answer) => answer === true);
+}
+
+/** A question with two ways on, neither of which loses anything, and Cancel. The keyboard is on `ok`. */
+export async function showChoice(message: string, title: string, choice: { ok: string; other: string }): Promise<"ok" | "other" | "cancel"> {
+  const answer = await openDialog({ mode: "save", title, message, okLabel: choice.ok, otherLabel: choice.other });
+  return answer === "other" ? "other" : answer ? "ok" : "cancel";
 }
 
 /**
@@ -282,7 +303,7 @@ export function initializeDialogModals(): void {
   };
 
   window.confirm = (_message?: string) => {
-    void showConfirm("bug: window.confirm is disabled; use showConfirm() instead");
+    void showAlert("bug: window.confirm is disabled; use showConfirm() instead");
     return false;
   };
 

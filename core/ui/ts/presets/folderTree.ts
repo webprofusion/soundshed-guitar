@@ -89,7 +89,7 @@ export async function openPresetFolderMenu(folderId: string, where: { anchor?: H
   } else if (chosen === "pack") {
     await createPackFromFolder(folderId);
   } else if (chosen === "delete") {
-    if (await showConfirm(tr("presets.deleteAndTheFoldersIn", { name: folder.name }), tr("common.deleteFolder"))) deleteFolderById(folderId);
+    if (await showConfirm(tr("presets.deleteAndTheFoldersIn", { name: folder.name }), tr("common.deleteFolder"), { ok: tr("common.delete"), danger: true })) deleteFolderById(folderId);
   }
 }
 

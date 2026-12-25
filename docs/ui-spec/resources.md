@@ -270,11 +270,11 @@ Selecting an item plays it in the slot at once; nothing is settled until the use
 |---|---|---|
 | Row, or **▶** on it | Loads the item into the slot as a preview | |
 | Double press on a row | Chooses the item and closes | |
-| **OK** | Chooses the selected item and closes | Library tab only; needs a selection |
+| **Use this model**, or **Use this IR** | Chooses the selected item and closes | Library tab only; needs a selection |
 | **Cancel**, **×**, a press outside | Closes and puts back what the slot held, also a file outside the library or a missing model | |
 
 - **States**:
-  - **Previewing**: a notice names the item and says to click OK to confirm.
+  - **Previewing**: a notice names the item and says which button keeps it.
   - **Importing**: a chosen folder file that is not in the library is added to it first, then chosen.
 - **Rules**:
   - The Library tab shows a hint about previewing and double pressing beside the buttons. An opener can replace it.

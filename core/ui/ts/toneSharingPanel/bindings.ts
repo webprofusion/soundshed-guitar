@@ -101,6 +101,7 @@ export function bindBrowseActions(): void {
       const confirmed = await showConfirm(
         tr("toneSharing.deleteInstalledPackPresetsIn", { title, presetCount, resourceCount, archiveLine }),
         tr("toneSharing.deleteInstalledPack"),
+        { ok: tr("common.delete"), danger: true },
       );
       if (!confirmed) {
         return;
@@ -230,7 +231,7 @@ export function bindBrowseActions(): void {
 
     if (button.dataset.action === "delete") {
       const title = card.querySelector(".tone-sharing-card-item-title")?.textContent?.trim() || `${kind} ${id}`;
-      const confirmed = await showConfirm(tr("toneSharing.deleteThisCannotBeUndone", { kind, title }));
+      const confirmed = await showConfirm(tr("toneSharing.deleteThisCannotBeUndone", { kind, title }), tr("common.delete"), { ok: tr("common.delete"), danger: true });
       if (!confirmed) {
         return;
       }

@@ -496,7 +496,7 @@ function addFolder(): void {
 // ── Rail ───────────────────────────────────────────────────────────────────────
 
 async function deleteSavedFilter(name: string): Promise<void> {
-  if (!(await showConfirm(tr("library.deleteTheSavedFilter", { name }), tr("library.deleteSavedFilter"), { ok: tr("common.delete") }))) return;
+  if (!(await showConfirm(tr("library.deleteTheSavedFilter", { name }), tr("library.deleteSavedFilter"), { ok: tr("common.delete"), danger: true }))) return;
   writeSavedLibraryFilters(readSavedLibraryFilters().filter((saved) => saved.name !== name));
   if (state.source.group === "library" && state.source.id === "saved" && state.source.name === name) {
     setSource({ group: "library", id: "all" });
@@ -601,7 +601,7 @@ function manageTags(): void {
 }
 
 async function saveFilters(): Promise<void> {
-  const name = (await showPrompt(tr("library.nameTheseFiltersTheyAppear"), "", { title: tr("library.saveTheseFilters") }))?.trim();
+  const name = (await showPrompt(tr("library.nameTheseFiltersTheyAppear"), "", { title: tr("library.saveTheseFilters"), okLabel: tr("common.save") }))?.trim();
   if (!name) return;
   const saved = withSavedLibraryFilter(readSavedLibraryFilters(), name, toSavedFilter(effectiveFilter()));
   writeSavedLibraryFilters(saved);

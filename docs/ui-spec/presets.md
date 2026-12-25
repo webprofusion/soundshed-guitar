@@ -641,7 +641,7 @@ A preset file, an archive or a generated pack is added to the library.
 - **Opens from**: **Import preset** in the extra functions menu.
 - **Shows**: a question with the pack's title, kind and number of presets, resources and blends, and whether models will
   come from Tone3000.
-- **Actions**: **OK** imports. **Cancel** changes nothing.
+- **Actions**: **Import**. **Cancel** changes nothing.
 - **States**: a message gives the number imported, or the reason it failed.
 - **Rules**:
   - Imported presets are always added as new ones and never replace any.
@@ -668,8 +668,9 @@ A preset file dropped anywhere on the window offers to import it.
 
 - **Shows**: **Preset Pack Drop**, asking whether to import the pack to the library.
 - **Actions**:
-  - **OK** imports it as above.
-  - **Cancel** offers a temporary session instead, for a preset archive. A second **Cancel** does nothing.
+  - **Import** imports it as above.
+  - **Open without importing**, for a preset archive only, starts an [archive session](#archive-session).
+  - **Cancel** changes nothing.
 - **Rules**: when several files are dropped, the first preset file is used.
 - **See also**: [Archive session](#archive-session), [shell.md](shell.md) for other dropped files
 
@@ -677,7 +678,7 @@ A preset file dropped anywhere on the window offers to import it.
 
 An archive can be opened in place of the library for a while, without importing it.
 
-- **Opens from**: a second question after a dropped archive is not imported.
+- **Opens from**: **Open without importing** in the question about a dropped archive.
 - **Shows**: only the archive's presets, each with the **Archive** badge.
 - **Actions**: in the extra functions menu:
   - **Export archive session**: saves the presets, with any changes, to an archive.

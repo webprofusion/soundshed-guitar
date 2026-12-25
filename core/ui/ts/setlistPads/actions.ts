@@ -132,7 +132,7 @@ export async function deleteActiveSetlistBankWithConfirm(): Promise<boolean> {
     showNotification(tr("setlist.noSetlistSelected"), tr("setlist.createASetlistBeforeDeleting"));
     return false;
   }
-  if (!(await showConfirm(tr("common.delete4", { name: setlist.name }), tr("setlist.deleteSetlist")))) {
+  if (!(await showConfirm(tr("common.delete4", { name: setlist.name }), tr("setlist.deleteSetlist"), { ok: tr("common.delete"), danger: true }))) {
     return false;
   }
   if (!deleteActiveSetlist()) {
@@ -192,6 +192,7 @@ export async function assignSetlistSlot(index: number, presetId: string): Promis
     const confirmed = await showConfirm(
       tr("setlist.replacePadFromTo", { index: index + 1, existingPresetId: findPresetName(existingPresetId), presetId: findPresetName(presetId) }),
       tr("setlist.replaceSetlistPath"),
+      { ok: tr("common.replace2") },
     );
     if (!confirmed) {
       return;
@@ -238,6 +239,7 @@ export async function clearSetlistPad(index: number, options: { confirm?: boolea
     const confirmed = await showConfirm(
       tr("setlist.clearPadAssignmentFor", { index: index + 1, presetId: findPresetName(presetId) }),
       tr("setlist.clearPadAssignment"),
+      { ok: tr("setlist.clearPad3") },
     );
     if (!confirmed) {
       return;

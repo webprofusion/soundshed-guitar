@@ -325,13 +325,6 @@
 
 .blend-editor-modal .modal-footer .blend-editor-delete {
   margin-right: auto;
-  background: var(--color-error);
-  border-color: var(--color-error);
-}
-
-.blend-editor-modal .modal-footer .blend-editor-delete:hover {
-  background: color-mix(in srgb, var(--color-error) 82%, white);
-  border-color: color-mix(in srgb, var(--color-error) 82%, white);
 }
 
 /* Add Models: a ticked list of the library, narrowed by search or pack. */
