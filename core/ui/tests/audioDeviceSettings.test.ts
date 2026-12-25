@@ -143,6 +143,37 @@ describe("the alert", () => {
   });
 });
 
+describe("the line under the input meter", () => {
+  const notice = (): HTMLElement => document.getElementById("audio-device-notice")!;
+  beforeEach(() => {
+    document.body.insertAdjacentHTML("beforeend", readPagePart("control-bar.html"));
+  });
+
+  it("says why nothing is heard, and goes once an input is chosen", () => {
+    audioDevice.syncAudioDeviceSettingsAvailability(true);
+    expect(notice().hidden).toBe(true);
+    audioDevice.showAudioDeviceState(state({ inputDevice: "", inputChannels: [] }));
+    expect(notice().hidden).toBe(false);
+    expect(document.getElementById("audio-device-notice-text")!.textContent).toBe("No input is selected, so the amp hears nothing.");
+    audioDevice.showAudioDeviceState(state());
+    expect(notice().hidden).toBe(true);
+  });
+
+  it("leaves a refused request to the Settings page it was made on", () => {
+    audioDevice.syncAudioDeviceSettingsAvailability(true);
+    audioDevice.showAudioDeviceState(state(), "That rate is not supported.");
+    expect(notice().hidden).toBe(true);
+    expect(document.getElementById("audio-device-alert")!.hidden).toBe(false);
+  });
+
+  it("never shows in a plugin, where the DAW owns the input", () => {
+    audioDevice.syncAudioDeviceSettingsAvailability(true);
+    audioDevice.showAudioDeviceState(state({ inputDevice: "" }));
+    audioDevice.markAudioDeviceSettingsUnavailable();
+    expect(notice().hidden).toBe(true);
+  });
+});
+
 describe("the controls", () => {
   it("stay hidden until the engine says it drives the devices, then ask for the state", () => {
     const container = document.getElementById("audio-device-settings")!;

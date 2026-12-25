@@ -618,6 +618,7 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "audio.aSeparateRigPerInput", one: "", other: "A separate rig per input" },
     StringEntry { key: "audio.abc", one: "", other: "ABC" },
     StringEntry { key: "audio.appliedGloballyBeforeTheChain", one: "", other: "Applied globally before the chain" },
+    StringEntry { key: "audio.audioSettings", one: "", other: "Audio settings" },
     StringEntry { key: "audio.captureDebugState", one: "", other: "Capture debug state" },
     StringEntry { key: "audio.captureTheCurrentUiAnd", one: "", other: "Capture the current UI and backend debug state" },
     StringEntry { key: "audio.capturingDebugState", one: "", other: "Capturing debug state" },

@@ -534,6 +534,10 @@
     min-height: 32px;
   }
 
+  html .audio-device-notice {
+    min-height: 36px;
+  }
+
   html .tone-sharing-account-chip {
     min-height: 30px;
   }

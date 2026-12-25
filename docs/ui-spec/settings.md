@@ -204,6 +204,7 @@ One message at the top of the section names the most important problem, with a b
   - "No output is selected, so nothing will be heard."
   - "No input is selected, so the amp hears nothing."
 - **Rules**: the states are listed with the most important first, and only the first that applies is shown.
+- **See also**: the same message [on the other views](control-bar.md#no-input-message).
 
 ### Signal path test
 A test sends a tone through the current chain and reports whether it came out.

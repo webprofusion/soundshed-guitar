@@ -24,6 +24,50 @@
   color: var(--text-primary);
 }
 
+/* The same line under the input meter (ui-components/control-bar.html). Settings says it on its own page. */
+.audio-device-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 16px;
+  border: none;
+  border-top: 1px solid var(--status-error-border);
+  background: var(--status-error-bg);
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.audio-device-notice[hidden],
+html[data-main-panel="settings"] .audio-device-notice {
+  display: none;
+}
+
+.audio-device-notice:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.audio-device-notice svg {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+.audio-device-notice-link {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.audio-device-notice:hover .audio-device-notice-link {
+  text-decoration: underline;
+}
+
 .audio-device-alert-text {
   flex: 1 1 200px;
 }

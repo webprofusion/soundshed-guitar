@@ -79,6 +79,19 @@ A peak meter shows the signal as it arrives, before any trim.
   - Some themes draw it as a needle gauge instead.
 - **See also**: [Input settings flyout](#input-settings-flyout), [common-controls.md](common-controls.md)
 
+### No input message
+
+One line says why nothing is heard, since the meter and the chain look the same as when nobody is playing.
+
+- **Available**: standalone only. A plugin's input belongs to the host.
+- **Shows**: across the bottom of the control bar, the most important [device problem](settings.md#device-problems) in the
+  words Settings uses, such as "No input is selected, so the amp hears nothing.", and **Audio settings**.
+- **Actions**: pressing the line opens Settings on **Audio & MIDI**.
+- **Rules**:
+  - It is there on every view except Settings, for as long as the problem lasts.
+  - The driver's own error for a refused setting is shown in Settings only.
+- **Small windows**: it is under the preset bar and keeps the full width.
+
 ### Input level knob
 
 The **IN** knob trims the signal before it reaches any effect.
