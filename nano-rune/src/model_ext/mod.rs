@@ -431,6 +431,8 @@ pub struct ExtendedState {
     pub practice_load_failed: bool,
     pub backing_tracks: Vec<BackingTrackVideo>,
     pub backing_favorites: Vec<BackingTrackVideo>,
+    /// A search was made, or its stored answer used.
+    pub backing_asked: bool,
     pub backing_loading: bool,
     pub backing_error: String,
     pub active_backing_track: Option<BackingTrackVideo>,
@@ -612,6 +614,7 @@ impl Default for ExtendedState {
             practice_load_failed: false,
             backing_tracks: Vec::new(),
             backing_favorites: Vec::new(),
+            backing_asked: false,
             backing_loading: false,
             backing_error: String::new(),
             active_backing_track: None,

@@ -94,8 +94,7 @@ define_tab_enum!(RpT3kDetailTab {
 });
 
 define_tab_enum!(JamSection {
-    BackingSearch = 0,
-    BackingFavs = 1,
+    BackingTracks = 0,
     ScaleGuide = 2,
     RiffLibrary = 3,
     PracticeTool = 4,

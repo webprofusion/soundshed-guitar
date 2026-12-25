@@ -269,7 +269,7 @@ impl AppState {
             rp_t3k_expanded_tone_id: None,
             rp_t3k_detail_tab: RpT3kDetailTab::Models,
             rp_t3k_sig: String::new(),
-            jam_section: JamSection::BackingSearch, // Default to Backing Search (falls back to Scale Guide if jam disabled)
+            jam_section: JamSection::BackingTracks, // Falls back to Scale Guide with the backing tracks switched off
             jam_backing_search: TextEdit::new(""),
             jam_practice_tab: PracticeTab::Loops,
             pt_mix_open: false,

@@ -438,14 +438,16 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
-                s.jam_section = JamSection::BackingSearch;
+                s.jam_section = JamSection::BackingTracks;
             }),
             ("jam-backing-player", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
-                s.jam_section = JamSection::BackingSearch;
+                s.jam_section = JamSection::BackingTracks;
                 // Made up here: a search would cost the user's YouTube quota.
+                s.client.ext.backing_asked = true;
+                s.jam_backing_search = soundshed_nano_rune_ui::text_field::TextEdit::new("slow blues");
                 s.client.ext.backing_tracks = (1..=12)
                     .map(|n| soundshed_nano_rune_ui::model_ext::BackingTrackVideo {
                         video_id: format!("sample-{n}"),

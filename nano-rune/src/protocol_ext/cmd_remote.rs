@@ -312,7 +312,9 @@ impl ProtocolClient {
     pub fn fetch_backing_tracks(&self, state: &mut ClientState, query: &str) {
         let normalized = crate::backing_search::normalize_query(query);
 
-        // Back to the ready-made searches; nothing is asked of the service.
+        state.ext.backing_asked = !normalized.is_empty();
+
+        // Back to the favourites; nothing is asked of the service.
         if normalized.is_empty() {
             state.ext.backing_loading = false;
             state.ext.backing_error.clear();

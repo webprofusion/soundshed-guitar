@@ -57,8 +57,7 @@ fn fmt_mm_ss(sec: f64) -> String {
 
 const CHROMATIC: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
-/// Full 5-section WebView Jam Panel (`jam-panel.html`):
-/// Backing Tracks Search, Backing Favourites, Scale Guide, Riff Library, Practice Tool.
+/// The Jam view (`jam-panel.html`): Backing Tracks, Scales, Riff Library, Practice Tool.
 pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
     use crate::app_state::JamSection;
     // The WebView's Jam rail (`.jam-section-btn`): a flat list, the open entry ringed, then a hint.
@@ -110,10 +109,7 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
     let mut tabs = Vec::new();
 
     if show_bt {
-        tabs.extend([
-            nav(JamSection::BackingSearch, tr("common.search")),
-            nav(JamSection::BackingFavs, tr("common.favourites")),
-        ]);
+        tabs.push(nav(JamSection::BackingTracks, tr("jam.backingTracks")));
     }
 
     tabs.push(nav(JamSection::ScaleGuide, tr("common.scales")));
@@ -127,8 +123,7 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
     }
 
     let eff_sec = match s.jam_section {
-        JamSection::BackingSearch if show_bt => JamSection::BackingSearch,
-        JamSection::BackingFavs if show_bt => JamSection::BackingFavs,
+        JamSection::BackingTracks if show_bt => JamSection::BackingTracks,
         JamSection::RiffLibrary if show_riffs => JamSection::RiffLibrary,
         JamSection::PracticeTool if show_pt => JamSection::PracticeTool,
         _ => JamSection::ScaleGuide,
@@ -150,10 +145,10 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
             .gap(5.0)
             .children(tabs)
     };
-    // One hint for the whole rail, as the WebView shows (`.jam-sidebar-hint`).
-    let hint = tr("jam.findABackingTrackPin");
-    sidebar = sidebar.children((!above).then(|| {
-        text(hint)
+    // About the YouTube player, so with the backing tracks only (`.jam-sidebar-hint`).
+    let hinted = !above && eff_sec == JamSection::BackingTracks;
+    sidebar = sidebar.children(hinted.then(|| {
+        text(tr("jam.findABackingTrackPin"))
             .font(theme.ui_font(11.0, 400.0))
             .color(theme.text_secondary())
             .wrap()
@@ -167,8 +162,7 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
     }));
 
     let main_view = match eff_sec {
-        JamSection::BackingSearch => build_backing_tracks_section(s, theme, false),
-        JamSection::BackingFavs => build_backing_tracks_section(s, theme, true),
+        JamSection::BackingTracks => build_backing_tracks_section(s, theme),
         JamSection::ScaleGuide => build_scale_guide_section(s, theme),
         JamSection::RiffLibrary => build_riff_library_section(s, theme),
         JamSection::PracticeTool => build_practice_tool_section(s, theme),
@@ -180,5 +174,3 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
         .min_h(0.0)
         .child(with_menu(theme, above, sidebar, main_view))
 }
-
-// ── Section 0 & 1: Backing Tracks Search & Favourites ──────────────────────────

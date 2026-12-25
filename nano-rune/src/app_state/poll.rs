@@ -403,7 +403,6 @@ impl AppState {
         }
 
         self.scale_guide_was_visible = sg_visible;
-        self.open_jam_once();
 
         // Hydrate full resource usage/storage stats and local-folder index stats lazily once
         // the user opens a panel that shows them.

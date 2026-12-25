@@ -2445,6 +2445,7 @@ export const STRINGS = {
   "jam.backingTrack": "Backing track: {title}",
   "jam.backingTrackEq": "Backing track EQ",
   "jam.backingTrackVolumeBalanceAnd": "Backing track Volume, Balance and EQ",
+  "jam.backingTracks": "Backing Tracks",
   "jam.backingTracksAreDisabledIn": "Backing tracks are disabled in Settings > Features.",
   "jam.backingTracksAreTurnedOff": "Backing tracks are turned off in Settings > User Interface > Features.",
   "jam.barStartsHere": "Bar starts here",
