@@ -22,6 +22,7 @@ import { initializeDataLibraries } from "./dataLibraries.js";
 import { buildImportSummaryMessage } from "./presets/archive.js";
 import { importArchiveRemoteResources, prepareArchiveRemoteResourcesForPreview, readArchiveRemoteRefs } from "./presets/remoteArchiveResources.js";
 import { initCompactMode, isCompact } from "./compactMode.js";
+import { initStageZoom } from "./stageZoom.js";
 import { initializeFooterFit } from "./footerFit.js";
 import { initCompactStage } from "./compactStage.js";
 import { installFetchLogger, renderLogEntries } from "./logging.js";
@@ -227,6 +228,7 @@ async function bootstrap(): Promise<void> {
 
   initializeTabButtons();
   initializeControlBarTabs();
+  initStageZoom();
   initCompactStage();
   initCompactStagePersistence();
   initCompactStageDestinations();

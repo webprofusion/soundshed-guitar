@@ -43,7 +43,6 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **Demo audio Repeat is not remembered**, though the clip and render rate are. `demoAudio.ts`.
 - **Few places show that a dragged file can be dropped.** Only resource slots and the Riff Library are highlighted.
 - **The text for favourites mixes** Favorite, Fav and Favourites.
-- **Transition animations has no effect here**, and its hint names another UI. The hint is seen. `settings/appearance.ts`.
 - **Escape closes a menu and the window under it at once.** Seen with a toolbar menu in the resource picker and with
   **Move to** on a preset card. `popupMenu.ts`, `modalEscape.ts`.
 - **Several modals leave the keyboard focus behind them** when they open: Global EQ, Preset details, Account, New Riff,
@@ -65,9 +64,6 @@ Remove a point when it is settled, and update the area document if the behaviour
 
 ## Signal chain
 
-- **A double-press on Input or Output opens the FX library to replace it.** Seen. Choosing an effect then changes
-  nothing. Space, Delete and a flick had no effect either. Dropping a card on them was not tried. The specification says
-  they cannot be moved, replaced, removed or switched off. `isProtectedSignalPathNode` in `signalPath/bypass.ts`, `signalPath.ts`.
 - **After an effect is removed, another tile looks selected while its controls are hidden.** Seen. `signalPath.ts`.
 - **The chain loses the keyboard focus after Space or an undo.** Seen. The next key does nothing until a tile is
   focused again.
@@ -81,7 +77,6 @@ Remove a point when it is settled, and update the area document if the behaviour
 
 ## Effect panel
 
-- **The Splitter, Input and Output panels show an On/Off switch**, and a presets button. Seen. `signalPath/paramsPanel/panel.ts`.
 - **Toggle and latch MIDI mappings exist only per preset.** `midiMapping.ts`.
 - **The empty plugin list says to use the folder button**, but the button is a plus. Seen. `signalPath/hostedPlugins.ts`.
 - **The Harmonizer shows both Interval and Semitones** when only one applies. Seen.

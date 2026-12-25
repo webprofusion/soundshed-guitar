@@ -411,7 +411,5 @@ export function initializeSavePresetModal(): void {
 }
 
 export function initializeSaveAsButton(): void {
-  for (const id of ["preset-save-as-btn", "preset-save-as-toolbar-btn"]) {
-    document.getElementById(id)?.addEventListener("click", openSavePresetModal);
-  }
+  document.getElementById("preset-save-as-btn")?.addEventListener("click", openSavePresetModal);
 }

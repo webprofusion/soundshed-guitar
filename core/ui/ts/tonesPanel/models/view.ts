@@ -6,7 +6,7 @@
 
 import { htmlAttrs, htmlTag, htmlText } from "../../htmlBuild.js";
 import type { PopupMenuItem } from "../../popupMenu.js";
-import { sameSource, sourceKey, type FilterChip, type ModelsSource } from "./model.js";
+import { collectionKey, sameSource, sourceKey, type FilterChip, type ModelsSource } from "./model.js";
 import { favouriteIcon } from "../../uiIcon.js";
 import { tr, trHtml } from "../../i18n.js";
 
@@ -20,6 +20,12 @@ export interface RailFolder {
   offline: boolean;
 }
 
+/** Something the player has made here, listed by a page of its own beside the files. */
+export interface RailCollection {
+  id: string;
+  label: string;
+}
+
 export interface RailModel {
   /** Whether the Library section offers "+ Add file…" to open and import a file from disk. */
   canAddFile?: boolean;
@@ -31,11 +37,16 @@ export interface RailModel {
   /** Files in the index, or null when it has not said yet. */
   indexCount: number | null;
   folders: RailFolder[];
-  active: ModelsSource;
+  /** Only on the page: the picker chooses files. */
+  collections?: RailCollection[];
+  /** The source on show, or a collection's id. */
+  active: ModelsSource | string;
 }
 
-function railButton(source: ModelsSource, active: ModelsSource, label: string, tail: string, title = ""): string {
-  const on = sameSource(source, active);
+const isOn = (source: ModelsSource, active: ModelsSource | string): boolean => typeof active !== "string" && sameSource(source, active);
+
+function railButton(source: ModelsSource, active: ModelsSource | string, label: string, tail: string, title = ""): string {
+  const on = isOn(source, active);
   return htmlTag("button", {
     class: "models-rail-btn",
     type: "button",
@@ -45,8 +56,8 @@ function railButton(source: ModelsSource, active: ModelsSource, label: string, t
   }, `<span class="models-rail-name">${htmlText(label)}</span>${tail}`);
 }
 
-function railRow(source: ModelsSource, active: ModelsSource, inner: string): string {
-  return `<div class="models-rail-row${sameSource(source, active) ? " is-active" : ""}">${inner}</div>`;
+function railRow(source: ModelsSource, active: ModelsSource | string, inner: string): string {
+  return `<div class="models-rail-row${isOn(source, active) ? " is-active" : ""}">${inner}</div>`;
 }
 
 const railCount = (value: number | null): string => (value === null ? "" : `<span class="models-rail-count">${count(value)}</span>`);
@@ -92,12 +103,21 @@ export function renderRail(model: RailModel): string {
     parts.push(railRow(source, model.active, railButton(source, model.active, folder.label, mark, folder.path) + menu));
   }
   parts.push(`<div class="models-rail-row"><button class="models-rail-btn models-rail-add" type="button" data-add-folder>${trHtml("library.addFolder")}</button></div>`);
+  const collections = model.collections ?? [];
+  if (collections.length) parts.push(`<div class="models-rail-heading">${trHtml("settings.collections")}</div>`);
+  for (const { id, label } of collections) {
+    const on = id === model.active;
+    const button = htmlTag("button", { class: "models-rail-btn", type: "button", "data-source": collectionKey(id), "aria-pressed": String(on) },
+      `<span class="models-rail-name">${htmlText(label)}</span>`);
+    parts.push(`<div class="models-rail-row${on ? " is-active" : ""}">${button}</div>`);
+  }
   return parts.join("");
 }
 
 /** What the folded rail's button says: the current source. */
 export function sourceLabel(model: RailModel): string {
   const source = model.active;
+  if (typeof source === "string") return model.collections?.find((entry) => entry.id === source)?.label ?? "";
   if (source.group === "all") return tr("common.all");
   if (source.group === "library") {
     return source.id === "saved" ? source.name : source.id === "favourites" ? tr("common.favourites") : tr("common.library");
@@ -117,7 +137,7 @@ export function railMenuItems(model: RailModel): PopupMenuItem[] {
     label,
     hint,
     radio: true,
-    checked: sameSource(source, model.active),
+    checked: isOn(source, model.active),
   });
   items.push(entry({ group: "all", id: "all" }, tr("common.all"), model.allCount == null ? undefined : count(model.allCount)));
   items.push({ id: "", label: tr("common.library"), note: true, separator: true });
@@ -130,6 +150,9 @@ export function railMenuItems(model: RailModel): PopupMenuItem[] {
   for (const folder of model.folders) {
     items.push(entry({ group: "folders", id: "root", rootId: folder.id }, folder.label, folder.offline ? tr("library.driveNotConnected") : undefined));
   }
+  const collections = model.collections ?? [];
+  if (collections.length) items.push({ id: "", label: tr("settings.collections"), note: true, separator: true });
+  for (const { id, label } of collections) items.push({ id: collectionKey(id), label, radio: true, checked: id === model.active });
   items.push({ id: ADD_FOLDER_MENU_ID, label: tr("common.addFolder"), separator: true });
   return items;
 }

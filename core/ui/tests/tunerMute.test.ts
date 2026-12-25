@@ -12,7 +12,6 @@ function renderTunerModal(): void {
     <button id="footer-tuner-btn"></button>
     <div id="tuner-modal" style="display: none;">
       <button id="tuner-mute-btn" aria-pressed="false"></button>
-      <input type="checkbox" id="tuner-live-toggle" checked />
       <div class="tuner-display">
         <span id="tuner-note-left"></span><span id="tuner-current-note"></span><span id="tuner-note-right"></span>
         <div id="tuner-pitch-indicator"></div>
@@ -31,10 +30,6 @@ async function loadTuner() {
 
 function muteButton(): HTMLButtonElement {
   return document.getElementById("tuner-mute-btn") as HTMLButtonElement;
-}
-
-function liveToggle(): HTMLInputElement {
-  return document.getElementById("tuner-live-toggle") as HTMLInputElement;
 }
 
 function setLiveModeSends(): unknown[] {
@@ -58,24 +53,11 @@ describe("tuner mute button", () => {
     expect(setLiveModeSends()).toEqual([false]);
     expect(muteButton().classList.contains("muted")).toBe(true);
     expect(muteButton().getAttribute("aria-pressed")).toBe("true");
-    expect(liveToggle().checked).toBe(false);
 
     muteButton().click();
 
     expect(setLiveModeSends()).toEqual([false, true]);
     expect(muteButton().classList.contains("muted")).toBe(false);
-    expect(liveToggle().checked).toBe(true);
-  });
-
-  it("follows the Live toggle", async () => {
-    await loadTuner();
-
-    liveToggle().checked = false;
-    liveToggle().dispatchEvent(new Event("change"));
-
-    expect(setLiveModeSends()).toEqual([false]);
-    expect(muteButton().classList.contains("muted")).toBe(true);
-    expect(muteButton().getAttribute("aria-pressed")).toBe("true");
   });
 
   it("follows the engine's reported live mode", async () => {
@@ -84,7 +66,6 @@ describe("tuner mute button", () => {
     tuner.handleTunerLiveModeChanged(false);
 
     expect(muteButton().classList.contains("muted")).toBe(true);
-    expect(liveToggle().checked).toBe(false);
     // Reflecting the engine's state must not echo it back.
     expect(setLiveModeSends()).toEqual([]);
   });

@@ -61,7 +61,6 @@ export const densityLevelSelect = document.getElementById("density-level-select"
 
 /** The same choice in the compact footer's OPTIONS sheet. */
 export const footerDensitySelect = document.getElementById("footer-density-select") as HTMLSelectElement | null;
-export const transitionAnimationsToggle = document.getElementById("transition-animations-toggle") as HTMLInputElement | null;
 export const wheelAdjustToggle = document.getElementById("wheel-adjust-toggle") as HTMLInputElement | null;
 
 export const librarySearchInput = document.getElementById("equipment-library-search") as HTMLInputElement | null;
@@ -81,10 +80,6 @@ export const libraryTagFilterBar = document.getElementById("equipment-library-ta
 export const libraryResults = document.getElementById("equipment-library-results");
 
 export const librarySummary = document.getElementById("equipment-library-summary");
-
-export const libraryTabButtons = Array.from(document.querySelectorAll(".library-tab-btn"));
-
-export const libraryTabPanels = Array.from(document.querySelectorAll(".library-tab-panel"));
 
 export const libraryExportButton = document.getElementById("library-export-btn");
 
@@ -127,14 +122,6 @@ export const tone3000ProxyHealthRow = document.getElementById("tone3000-proxy-he
 export const tone3000ProxyHealthCheckButton = document.getElementById("tone3000-proxy-health-check") as HTMLButtonElement | null;
 
 export const tone3000ProxyHealthStatus = document.getElementById("tone3000-proxy-health-status") as HTMLElement | null;
-
-export const compositeTabButton = document.querySelector('.advanced-sub-tab-btn[data-advanced-tab="composites"]') as HTMLElement | null;
-
-export const layoutsTabButton = document.querySelector('.advanced-sub-tab-btn[data-advanced-tab="layouts"]') as HTMLElement | null;
-
-export const compositeTabPanel = document.getElementById("advanced-tab-composites") as HTMLElement | null;
-
-export const layoutsTabPanel = document.getElementById("advanced-tab-layouts") as HTMLElement | null;
 
 export const tone3000SettingsHeading = document.getElementById("settings-tone3000-heading") as HTMLElement | null;
 

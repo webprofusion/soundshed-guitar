@@ -25,7 +25,8 @@ window.IPlugSendMsg = () => {};
 const SETTINGS_PANEL = readPagePart("panels/settings-panel.html");
 const CLOSE_BUTTON = SETTINGS_PANEL.match(/<button[^>]*id="settings-close-btn"[\s\S]*?<\/button>/)?.[0] ?? "";
 
-const { closeSettings, initializeIconBarTabs, initSettingsClose, switchMainPanel } = await import("../ts/navigation.js");
+const { closeSettings, initializeControlBarTabs, initializeIconBarTabs, initSettingsClose, switchMainPanel } =
+  await import("../ts/navigation.js");
 
 document.body.innerHTML = `
   <header class="icon-bar">
@@ -33,6 +34,12 @@ document.body.innerHTML = `
     <button class="icon-btn" data-panel="sharing"></button>
     <button class="icon-btn nav-settings-btn" data-panel="settings"></button>
   </header>
+  <section class="control-bar">
+    <button type="button" data-control-bar-tab="preset"></button>
+    <button type="button" data-control-bar-tab="controls"></button>
+    <div class="control-bar-panel" id="control-bar-preset-panel"></div>
+    <div class="control-bar-panel" id="control-bar-controls-panel"></div>
+  </section>
   <div class="main-content">
     <div class="tab-panel" id="panel-visualizer"></div>
     <div class="tab-panel" id="panel-sharing"></div>
@@ -40,6 +47,7 @@ document.body.innerHTML = `
   </div>
   <div class="modal" id="some-modal" style="display: none;"></div>`;
 initializeIconBarTabs();
+initializeControlBarTabs();
 initSettingsClose();
 
 const panel = () => document.documentElement.dataset.mainPanel;
@@ -50,6 +58,36 @@ const gear = () => document.querySelector<HTMLButtonElement>(".nav-settings-btn"
 beforeEach(() => {
   switchMainPanel("visualizer");
   (document.getElementById("some-modal") as HTMLElement).style.display = "none";
+});
+
+describe("the control bar away from Play", () => {
+  const strip = () => "controlStrip" in document.documentElement.dataset;
+  const sheet = () => document.querySelector<HTMLElement>(".control-bar")?.dataset.compactControls;
+  const controls = () => document.querySelector<HTMLButtonElement>('[data-control-bar-tab="controls"]')?.click();
+
+  it("is one line, with its controls in a sheet, and the full bar again on Play", () => {
+    expect(strip()).toBe(false);
+    switchMainPanel("sharing");
+    expect(strip()).toBe(true);
+    expect(sheet()).toBe("closed");
+    controls();
+    expect(sheet()).toBe("open");
+    switchMainPanel("visualizer");
+    expect(strip()).toBe(false);
+    expect(sheet()).toBeUndefined();
+    switchMainPanel("sharing");
+    expect(sheet()).toBe("closed");
+  });
+
+  it("gives up its sheet to Escape before Settings closes", () => {
+    switchMainPanel("settings");
+    controls();
+    escape();
+    expect(sheet()).toBe("closed");
+    expect(panel()).toBe("settings");
+    escape();
+    expect(panel()).toBe("visualizer");
+  });
 });
 
 describe("closing Settings", () => {

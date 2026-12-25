@@ -328,7 +328,7 @@ export const FEATURE_GROUPS: readonly FeatureGroupDefinition[] = [
         "id": "compositeEffects",
         "key": "features.compositeEffects.enabled",
         "label": "Composite Effects",
-        "description": "Shows composite effect authoring in Settings → Collections.",
+        "description": "Shows composite effect authoring in Tones → Models & IRs.",
         "defaultEnabled": false,
         "legacyAdvanced": true
       },

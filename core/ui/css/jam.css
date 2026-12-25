@@ -435,41 +435,38 @@
   min-width: 0;
   padding: 11px 14px;
   border-radius: var(--radius-2xl);
-  border: 1px solid rgba(112, 151, 255, 0.34);
-  background: linear-gradient(180deg, rgba(16, 22, 38, 0.94), rgba(8, 12, 22, 0.96));
-  color: rgba(240, 246, 255, 0.94);
-  box-shadow: inset 0 0 0 1px rgba(91, 126, 224, 0.08);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-input);
+  color: var(--text-primary);
 }
 
 .jam-search-row input::placeholder {
-  color: rgba(170, 191, 236, 0.68);
+  color: var(--text-muted);
 }
 
 .jam-search-row input:focus {
   outline: none;
-  border-color: rgba(125, 182, 255, 0.72);
-  box-shadow: 0 0 0 3px rgba(82, 141, 239, 0.2), inset 0 0 0 1px rgba(111, 156, 255, 0.26);
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-ring);
 }
 
 #jam-search-button {
   padding: 10px 16px;
   border-radius: var(--radius-2xl);
-  border: 1px solid rgba(127, 186, 255, 0.36);
-  background: linear-gradient(140deg, #1e75d9, #1aa3d8);
-  color: #f5fbff;
+  border: 1px solid transparent;
+  background: var(--color-accent);
+  color: var(--text-on-accent);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
   cursor: pointer;
-  box-shadow: 0 14px 28px rgba(11, 59, 112, 0.34);
-  transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
+  transition: transform 0.16s ease, filter 0.16s ease;
 }
 
 #jam-search-button:hover {
   transform: translateY(-1px);
   filter: brightness(1.05);
-  box-shadow: 0 18px 30px rgba(10, 55, 105, 0.4);
 }
 
 #jam-search-button:active {
@@ -501,7 +498,7 @@
   flex-direction: column;
   border-radius: var(--radius-xl);
   overflow: hidden;
-  border: 1px solid rgba(104, 142, 255, 0.18);
+  border: 1px solid var(--border-medium);
   background: linear-gradient(180deg, rgba(21, 27, 44, 0.92) 0%, rgba(10, 14, 26, 0.96) 100%);
   position: relative;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
@@ -592,8 +589,8 @@
   border-radius: var(--radius-pill);
   padding: 1px 6px;
   font-size: 9px;
-  border: 1px solid rgba(104, 142, 255, 0.24);
-  background: rgba(104, 142, 255, 0.06);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-secondary);
   color: rgba(210, 225, 255, 0.7);
   max-width: 100%;
   overflow: hidden;
@@ -608,7 +605,7 @@
   gap: 4px;
   align-items: center;
   padding: 5px 8px 7px;
-  border-top: 1px solid rgba(104, 142, 255, 0.1);
+  border-top: 1px solid var(--border-light);
   background: rgba(255, 255, 255, 0.02);
 }
 

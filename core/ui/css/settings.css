@@ -83,16 +83,6 @@
   margin-bottom: 8px;
 }
 
-.library-tab-panel {
-  display: none;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.library-tab-panel.active {
-  display: flex;
-}
-
 .settings-disclosure {
   border: 1px solid var(--border-browser);
   border-radius: var(--radius-lg);
@@ -293,7 +283,8 @@
   grid-template-columns: 120px 1fr;
 }
 
-.settings-row label {
+.settings-row label,
+.settings-row-label {
   font-size: 11px;
   text-transform: uppercase;
   color: var(--text-secondary);

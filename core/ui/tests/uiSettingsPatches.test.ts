@@ -55,7 +55,7 @@ describe("shared UI settings", () => {
   });
 
   it("send a settings tab without the rest of the view", () => {
-    updateSettingsViewState({ libraryTab: "blends" });
-    expect(postMessage).toHaveBeenCalledWith({ type: "uiViewStateChanged", patch: { settings: { libraryTab: "blends" } } });
+    updateSettingsViewState({ equipmentTab: "ui" });
+    expect(postMessage).toHaveBeenCalledWith({ type: "uiViewStateChanged", patch: { settings: { equipmentTab: "ui" } } });
   });
 });

@@ -420,6 +420,13 @@ function bindFlyoutEvents(): void {
   });
 
   trigger.addEventListener("keydown", (event) => {
+    // Opened with the mouse, the list leaves the focus here.
+    if (event.key === "Escape" && isFlyoutOpen()) {
+      closeInputModeFlyout(true);
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !isFlyoutOpen()) {
       event.preventDefault();
       openInputModeFlyout(true);

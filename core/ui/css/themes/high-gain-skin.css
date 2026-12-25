@@ -369,8 +369,7 @@ body.theme-high-gain #panel-visualizer .effect-visualization {
 }
 
 /* The primary key is lit red with a white legend. */
-.theme-high-gain .btn-primary,
-.theme-high-gain .preset-action-btn-primary {
+.theme-high-gain .btn-primary {
   border-color: var(--hg-red-deep) !important;
   background: linear-gradient(180deg, #f0323a 0%, #c9161f 100%) !important;
   color: #ffffff !important;
@@ -380,15 +379,13 @@ body.theme-high-gain #panel-visualizer .effect-visualization {
     0 0 12px -2px var(--hg-glow);
 }
 
-.theme-high-gain .btn-primary:hover,
-.theme-high-gain .preset-action-btn-primary:hover {
+.theme-high-gain .btn-primary:hover {
   border-color: var(--hg-red-deep) !important;
   background: linear-gradient(180deg, #ff4a50 0%, #d81f28 100%) !important;
   color: #ffffff !important;
 }
 
-.theme-high-gain .btn-primary svg,
-.theme-high-gain .preset-action-btn-primary svg {
+.theme-high-gain .btn-primary svg {
   color: #ffffff;
 }
 

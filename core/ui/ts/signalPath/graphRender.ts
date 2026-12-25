@@ -13,7 +13,7 @@ import { resolveLayoutForNode } from "../layoutPreferences.js";
 import { getNodeEffectInfo } from "../presetV2.js";
 import type { GraphNode, SignalGraph } from "../types.js";
 import { escapeHtml, safeImageDataUrl } from "../utils.js";
-import { isToggleableSignalPathNode } from "./bypass.js";
+import { isBoundarySignalPathNode, isToggleableSignalPathNode } from "./bypass.js";
 import { renderBoundaryNode, renderConnectorWrapper, renderSignalChainRow } from "./chainRow.js";
 import { type EdgeRef, buildGraphMaps, pickPrimaryOutgoingEdge, sortEdgesByPort } from "./graph.js";
 import {
@@ -92,7 +92,7 @@ function renderNodeElement(
 
   const icon = getNodeIcon(node.type);
   const categoryClass = getCategoryClass(getNodeCategory(node));
-  const nodeBypassed = isNodeBypassed(node);
+  const nodeBypassed = !isBoundarySignalPathNode(node) && isNodeBypassed(node);
   const bypassedClass = nodeBypassed ? "bypassed" : "";
   const selectedClass = interactive && renderOptions.selectedNodeId === node.id ? "selected" : "";
   const missingEntries = showMissingBadges ? getMissingResourceEntries(node) : [];

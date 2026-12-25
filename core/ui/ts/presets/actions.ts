@@ -25,7 +25,7 @@ import { populatePresetFolderSelect } from "./folderControls.js";
 import { initPresetModalAdvancedActions, initPresetModalTabs, setPresetModalActiveTab, updatePresetModalJson, updatePresetModalReport } from "./inspectModal.js";
 import { getFilteredPresets, populatePresetDropdown, renderActivePreset, updatePresetDropdownSelection } from "./filter.js";
 import { applyPresetFromLibrary } from "./load.js";
-import { closePresetExtraActionsMenu, togglePresetExtraActionsMenu } from "./popover.js";
+import { initializePresetActionsMenu } from "./actionsMenu.js";
 import { configureSavePresetModalLabels, populateSavePresetModalFields, resolvePresetModalFolderId, updateSavePresetModalPeakInfo } from "./saveModal.js";
 import { initializeNewPresetMenu } from "./newPresetMenu.js";
 import { canModifyPreset, isActivePresetNewDraft, updatePresetActionButtons } from "./toolbar.js";
@@ -264,12 +264,9 @@ document.addEventListener("presetDirtyChanged", () => {
 export function initializePresetActionButtons(): void {
   const editBtn = document.getElementById("preset-edit-btn");
   const saveBtn = document.getElementById("preset-save-btn");
-  const saveAsBtn = document.getElementById("preset-save-as-btn");
   const createCompositeBtn = document.getElementById("preset-create-composite-btn");
   const deleteBtn = document.getElementById("preset-delete-btn");
   const publishBtn = document.getElementById("preset-publish-btn");
-  const extraActionsBtn = document.getElementById("preset-extra-actions-btn") as HTMLButtonElement | null;
-  const extraActionsMenu = document.getElementById("preset-extra-actions-menu");
   const exportBtn = document.getElementById("preset-export-btn");
   const exportSessionBtn = document.getElementById("preset-export-session-btn");
   const exitSessionBtn = document.getElementById("preset-exit-session-btn");
@@ -280,92 +277,43 @@ export function initializePresetActionButtons(): void {
     editBtn.addEventListener("click", openEditPresetModal);
   }
 
+  initializePresetActionsMenu();
   initializeNewPresetMenu();
 
   if (saveBtn) {
     saveBtn.addEventListener("click", saveOverwriteCurrentPreset);
   }
 
-  if (saveAsBtn) {
-    saveAsBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      closePresetExtraActionsMenu();
-    });
-  }
-
   if (createCompositeBtn) {
-    createCompositeBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      if ((createCompositeBtn as HTMLButtonElement).disabled) {
-        return;
-      }
-      closePresetExtraActionsMenu();
+    createCompositeBtn.addEventListener("click", () => {
       window.dispatchEvent(new CustomEvent("create-composite-from-chain"));
     });
   }
 
   if (deleteBtn) {
-    deleteBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      closePresetExtraActionsMenu();
+    deleteBtn.addEventListener("click", () => {
       void deleteCurrentPreset();
     });
   }
 
   if (publishBtn) {
-    publishBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      if ((publishBtn as HTMLButtonElement).disabled) {
-        return;
-      }
-      openPublishPresetFlow();
-    });
-  }
-
-  if (extraActionsBtn) {
-    extraActionsBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      togglePresetExtraActionsMenu();
-    });
-  }
-
-  if (extraActionsMenu) {
-    extraActionsMenu.addEventListener("click", (event) => {
-      event.stopPropagation();
-    });
+    publishBtn.addEventListener("click", openPublishPresetFlow);
   }
 
   if (exportBtn) {
-    exportBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      if ((exportBtn as HTMLButtonElement).disabled) {
-        return;
-      }
-      closePresetExtraActionsMenu();
-      exportCurrentPresetArchive();
-    });
+    exportBtn.addEventListener("click", () => exportCurrentPresetArchive());
   }
 
   if (importBtn) {
-    importBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      closePresetExtraActionsMenu();
-      importInput?.click();
-    });
+    importBtn.addEventListener("click", () => importInput?.click());
   }
 
   if (exportSessionBtn) {
-    exportSessionBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      closePresetExtraActionsMenu();
-      exportPresetArchiveSession();
-    });
+    exportSessionBtn.addEventListener("click", () => exportPresetArchiveSession());
   }
 
   if (exitSessionBtn) {
-    exitSessionBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      closePresetExtraActionsMenu();
+    exitSessionBtn.addEventListener("click", () => {
       postMessage({ type: "endPresetArchiveSession" });
     });
   }
@@ -379,16 +327,6 @@ export function initializePresetActionButtons(): void {
       }
     });
   }
-
-  document.addEventListener("click", () => {
-    closePresetExtraActionsMenu();
-  });
-
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      closePresetExtraActionsMenu();
-    }
-  });
 
   updatePresetActionButtons();
 }

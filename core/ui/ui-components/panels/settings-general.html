@@ -1,14 +1,6 @@
-          <div class="equipment-tab-panel active" id="equipment-tab-settings">
+          <div class="equipment-tab-panel" id="equipment-tab-settings" hidden>
 
             <h2>{{settings.softwareUpdates}}</h2>
-            <div class="settings-section">
-              <h3>{{settings.currentVersion}}</h3>
-              <div class="settings-row">
-                <label>{{common.soundshedGuitar}}</label>
-                <span id="current-version-display" class="version-display">—</span>
-              </div>
-            </div>
-
             <div class="settings-section">
               <h3>{{settings.appUpdates}}</h3>
               <div class="settings-row">
@@ -31,11 +23,6 @@
                 <button id="tone3000-oauth-signout" type="button" class="secondary" hidden>{{common.signOut2}}</button>
               </div>
               <div class="settings-hint" id="tone3000-account-status">{{settings.notSignedInSignIn}}</div>
-              <div class="settings-row" id="tone3000-proxy-health-row">
-                <label for="tone3000-proxy-health-check">{{settings.soundshedApiHealth}}</label>
-                <button id="tone3000-proxy-health-check" type="button" class="secondary">{{settings.checkApiHealth}}</button>
-              </div>
-              <div class="settings-hint" id="tone3000-proxy-health-status">{{settings.apiHealthNotChecked}}</div>
             </div>
 
             <h2 id="settings-library-tools-heading">{{common.library}}</h2>

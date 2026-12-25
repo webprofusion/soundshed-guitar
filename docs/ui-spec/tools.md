@@ -13,7 +13,7 @@ A chromatic tuner that shows the nearest note and how far off it is, with an opt
 - **Available**: always, in standalone and plugin.
 - **Rules**:
   - The tuner is chromatic. There is no choice of instrument, string set or tuning.
-  - The units, the **Live Tuner** state, the reference pitch and the intonation results last for the session.
+  - The units, whether the output is muted, the reference pitch and the intonation results last for the session.
 
 ### Opening and closing the tuner
 The tuner runs only while its dialog is open.
@@ -55,14 +55,12 @@ The controls set the units, the reference pitch, and whether the guitar is heard
 | Control | What it does | Range / default |
 |---|---|---|
 | **Cents** / **Hz** | Chooses what the number shows: error in cents or frequency in Hz, both to one decimal | **Cents** |
-| **Live Tuner** | On: the rig is heard while tuning. Off: the output is silent | On |
-| Mute button in the header | The same choice, reversed: **Mute output while tuning** or **Unmute output** | Not muted |
+| **Mute** | Silences the output while tuning. In the header, pressed while muted | Not muted |
 | Reference pitch | The frequency of A4 | 400 to 480 Hz, default 440.0 |
 | **▲** and **▼** | Change the reference pitch by 0.1 Hz | |
 | **Intonation** | Shows or hides the intonation check | Off |
 
 - **Rules**:
-  - The mute button and **Live Tuner** always agree.
   - A reference that is not a number, or is out of range, goes back to the last valid one.
   - Muting for the tuner also silences the looper, which keeps its place. A layer being recorded then stops.
 

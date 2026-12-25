@@ -310,23 +310,20 @@ body.theme-stage #panel-visualizer {
 }
 
 /* The primary key is lit: amber with a dark legend. */
-.theme-stage .btn-primary,
-.theme-stage .preset-action-btn-primary {
+.theme-stage .btn-primary {
   border-color: var(--stage-amber) !important;
   background: var(--stage-amber) !important;
   color: var(--stage-on-amber) !important;
   box-shadow: none;
 }
 
-.theme-stage .btn-primary:hover,
-.theme-stage .preset-action-btn-primary:hover {
+.theme-stage .btn-primary:hover {
   border-color: var(--color-accent-hover) !important;
   background: var(--color-accent-hover) !important;
   color: var(--stage-on-amber) !important;
 }
 
-.theme-stage .btn-primary svg,
-.theme-stage .preset-action-btn-primary svg {
+.theme-stage .btn-primary svg {
   color: var(--stage-on-amber);
 }
 

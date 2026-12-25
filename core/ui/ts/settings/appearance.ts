@@ -6,10 +6,10 @@
 import type { DensityPreference } from "../compactMode.js";
 import { getDensityPreference, setDensityPreference } from "../compactMode.js";
 import { uiState } from "../state.js";
-import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
+import { updateAppSetting } from "../appSettingsStore.js";
 import { WHEEL_ADJUST_SETTING, isWheelAdjustEnabled } from "../wheelAdjust.js";
 import { updateUiSettings } from "../windowSettings.js";
-import { densityLevelSelect, footerDensitySelect, languageSection, languageSelect, transitionAnimationsToggle, wheelAdjustToggle, zoomLevelSelect } from "./dom.js";
+import { densityLevelSelect, footerDensitySelect, languageSection, languageSelect, wheelAdjustToggle, zoomLevelSelect } from "./dom.js";
 import { ZOOM_DEFAULT, ZOOM_LEVEL_OPTIONS, ZOOM_MAX, ZOOM_MIN } from "./keys.js";
 import { tr } from "../i18n.js";
 import { AppSetting, AppSettingDefault } from "../generated/appConfig.js";
@@ -87,25 +87,6 @@ export function initWheelAdjustToggle(): void {
 export function refreshWheelAdjustToggle(): void {
   if (wheelAdjustToggle) {
     wheelAdjustToggle.checked = isWheelAdjustEnabled();
-  }
-}
-
-/** Whether a change of view may be animated. Nothing in this UI does so yet; the Rune UI's pages do. */
-export function initTransitionAnimationsToggle(): void {
-  const toggle = transitionAnimationsToggle;
-  if (!toggle || toggle.dataset.bound === "true") return;
-  toggle.dataset.bound = "true";
-  toggle.addEventListener("change", () => {
-    updateAppSetting(AppSetting.uiTransitionAnimations, toggle.checked);
-  });
-}
-
-/** Shows the stored value; app settings arrive after the panel binds. */
-export function refreshTransitionAnimationsToggle(): void {
-  if (transitionAnimationsToggle) {
-    transitionAnimationsToggle.checked = Boolean(
-      getAppSetting(AppSetting.uiTransitionAnimations) ?? AppSettingDefault.uiTransitionAnimations,
-    );
   }
 }
 

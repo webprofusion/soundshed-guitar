@@ -16,7 +16,7 @@ code structure, storage, processing or sound; those belong to the backend docume
 | [presets.md](presets.md) | Preset bar, preset library, folders, saving, details, import and export, setlists and pads |
 | [signal-chain.md](signal-chain.md) | Chain display and editing, scenes, FX library, splits, undo and A/B, Multi-Rig mixing |
 | [effect-panel.md](effect-panel.md) | Selected-effect view, parameter controls, effect presets, layout choice, effects with their own displays |
-| [resources.md](resources.md) | Model and IR picker, Models & IRs page (the **Library** tab), tags, filters, folders, details, import |
+| [resources.md](resources.md) | Model and IR picker, Models & IRs page, tags, filters, folders, details, import |
 | [designers.md](designers.md) | Blend editor, composite effects, custom effects, layout designer |
 | [tones.md](tones.md) | Community presets and packs, publishing, accounts, Your Presets, Tone Builder |
 | [tone3000.md](tone3000.md) | Tone3000 discovery, search, tone pages, favourites, import |

@@ -296,7 +296,7 @@ inline constexpr std::array<Definition, 14> kAll{{
     {Id::ExperimentalEffects, "features.experimentalEffects.enabled", "Experimental Effects", "Shows experimental work-in-progress effects in the FX library. These effects may change or be removed over time.", false, true},
     {Id::PickupMatch, "features.pickupMatch.enabled", "Pickup Match", "Experimental: makes your guitar's pickup sound like another, a single coil like a humbucker or the other way round, ahead of every preset. Adds a Pickup Match tab to the input meter's flyout (the chevron under the meter). While this is off, Pickup Match is off too.", false, false},
     {Id::CustomEffects, "features.customEffects.enabled", "Custom Effects", "Enables the Custom Effect generator, saved custom-effect entries, and node-level designer actions.", false, true},
-    {Id::CompositeEffects, "features.compositeEffects.enabled", "Composite Effects", "Shows composite effect authoring in Settings \342\206\222 Collections.", false, true},
+    {Id::CompositeEffects, "features.compositeEffects.enabled", "Composite Effects", "Shows composite effect authoring in Tones \342\206\222 Models & IRs.", false, true},
     {Id::EffectLayouts, "features.effectLayouts.enabled", "Effect Layout Editor", "Shows custom effect layout editing controls and the layout manager.", false, true},
     {Id::ResourceCleanup, "features.resourceCleanup.enabled", "Resource Cleanup Tools", "Enables bulk cleanup of unused imported NAM and IR resources.", false, true},
     {Id::FactoryPresetArchives, "features.factoryPresetArchives.enabled", "Factory Preset Archive Tools", "Enables factory preset archive authoring controls used during development.", false, true},

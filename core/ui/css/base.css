@@ -68,8 +68,8 @@ html {
 }
 
 body {
+  accent-color: var(--color-accent);
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  font-optical-sizing: auto;
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: 14px;

@@ -172,7 +172,6 @@ function closeDemoActionsMenu(refocusButton = false): void {
 
   openDemoActionsButton.setAttribute("aria-expanded", "false");
   openDemoActionsMenu.classList.remove("open", "drop-up");
-  openDemoActionsMenu.setAttribute("aria-hidden", "true");
 
   const buttonToFocus = refocusButton ? openDemoActionsButton : null;
   openDemoActionsButton = null;
@@ -227,7 +226,6 @@ function openActionsMenu(button: HTMLButtonElement, menu: HTMLElement): void {
   const availableBelow = window.innerHeight - rect.bottom;
   menu.classList.toggle("drop-up", availableBelow < menuHeight + 12 && rect.top > availableBelow);
   menu.classList.add("open");
-  menu.setAttribute("aria-hidden", "false");
   button.setAttribute("aria-expanded", "true");
 
   openDemoActionsButton = button;
@@ -342,7 +340,7 @@ function bindDemoAudioControlsSet(config: DemoAudioBindConfig): void {
 
 /**
  * Renders compact demo audio controls for the footer bar.
- * Returns an HTML string with select, play, and repeat controls.
+ * The clip and its play button, and "..." with repeat and the render to a file.
  */
 function renderFooterDemoAudioControls(): string {
   if (!getDemoAudioSources().length) {
@@ -360,9 +358,6 @@ function renderFooterDemoAudioControls(): string {
       <button id="footer-play-demo-audio" class="footer-btn footer-icon-btn footer-play-btn" title="${trHtml("audio.playDemoAudio")}">
         ${getPlaySvg()}
       </button>
-      <button id="footer-demo-audio-repeat" class="footer-btn footer-icon-btn footer-repeat-btn" title="${trHtml("common.repeatDemoAudio")}" aria-pressed="false">
-        ${uiIcon("ui-repeat")}
-      </button>
       <div class="footer-demo-actions-wrap demo-actions-wrap">
         <button
           id="footer-demo-audio-actions-button"
@@ -376,7 +371,17 @@ function renderFooterDemoAudioControls(): string {
         >
           ${uiIcon("ui-more", { className: "footer-more-icon" })}
         </button>
-        <div class="demo-audio-actions-menu footer-demo-audio-actions-menu" id="footer-demo-audio-actions-menu" role="menu" aria-hidden="true">
+        <div class="demo-audio-actions-menu footer-demo-audio-actions-menu" id="footer-demo-audio-actions-menu" role="menu" aria-label="${trHtml("audio.demoAudioActions")}">
+          <button
+            id="footer-demo-audio-repeat"
+            class="demo-audio-action-item demo-audio-repeat-item"
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked="false"
+            title="${trHtml("common.repeatDemoAudio")}"
+          >
+            <span>${trHtml("common.repeat")}</span>${uiIcon("ui-check", { className: "demo-audio-repeat-tick" })}
+          </button>
           <label class="demo-render-rate-control" title="${trHtml("audio.renderSampleRate")}">
             <span>${trHtml("common.rate")}</span>
             <select id="footer-demo-render-sample-rate" class="demo-render-rate-select themed-select" aria-label="${trHtml("audio.renderSampleRate")}">
@@ -502,7 +507,7 @@ export function renderDemoAudioControls(): string {
           >
             <span aria-hidden="true">...</span>
           </button>
-          <div class="demo-audio-actions-menu" id="demo-audio-actions-menu" role="menu" aria-hidden="true">
+          <div class="demo-audio-actions-menu" id="demo-audio-actions-menu" role="menu">
             <label class="demo-render-rate-control" title="${trHtml("audio.renderSampleRate")}">
               <span>${trHtml("common.rate")}</span>
               <select id="demo-render-sample-rate" class="demo-render-rate-select themed-select" aria-label="${trHtml("audio.renderSampleRate")}">
@@ -638,13 +643,10 @@ export function setDemoAudioRepeat(enabled: boolean): void {
   if (mainRepeat) {
     mainRepeat.checked = enabled;
   }
-  for (const btnId of ["footer-demo-audio-repeat", "preset-details-demo-repeat"]) {
-    const btn = document.getElementById(btnId);
-    if (btn) {
-      btn.classList.toggle("is-active", enabled);
-      btn.setAttribute("aria-pressed", enabled ? "true" : "false");
-    }
-  }
+  document.getElementById("footer-demo-audio-repeat")?.setAttribute("aria-checked", String(enabled));
+  const detailsRepeat = document.getElementById("preset-details-demo-repeat");
+  detailsRepeat?.classList.toggle("is-active", enabled);
+  detailsRepeat?.setAttribute("aria-pressed", String(enabled));
 }
 
 export function refreshDemoAudioSelectors(): void {

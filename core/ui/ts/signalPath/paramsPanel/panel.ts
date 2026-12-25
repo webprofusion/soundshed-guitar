@@ -9,6 +9,8 @@ import { GRAPHIC_EQ_FREQUENCIES, graphicEqFrequencyBounds } from "../../eqCurve.
 import { Features, isFeatureEnabled } from "../../featureFlags.js";
 import { compositeDefinitionId, isCompositeEffectType } from "../../compositeTypes.js";
 import { isNodeBypassed } from "../../graphNodes.js";
+import { fitStagePanel } from "../../stageZoom.js";
+import { isBoundarySignalPathNode, isToggleableSignalPathNode } from "../bypass.js";
 import { renderIcon } from "../../iconAssets.js";
 import { resolveLayoutForNode } from "../../layoutPreferences.js";
 import { formatParamValue, renderCustomLayout, renderCustomLayoutBackdrop } from "../../layoutRenderer.js";
@@ -435,7 +437,8 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
   // A renamed node keeps its automatic name to hand, on hover.
   const shellUserTitle = getNodeUserTitle(node);
   const shellTitleTooltip = shellUserTitle ? ` title="${escapeHtml(getNodeAutomaticName(node))}"` : "";
-  const canRenameNode = node.id !== "__input__" && node.id !== "__output__";
+  const isBoundaryNode = isBoundarySignalPathNode(node);
+  const canRenameNode = !isBoundaryNode;
   const shellTitleEditButton = canRenameNode
     ? `<button class="default-effect-shell-title-edit" type="button" title="${trHtml("common.rename")}" aria-label="${trHtml("effects.renameEffect")}">${renderIcon("ui-pencil", "default-effect-shell-title-edit-icon")}</button>`
     : "";
@@ -446,9 +449,21 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
       .replace(/\b\w/g, (char) => char.toUpperCase())
   );
   const shellTypeLabel = escapeHtml(typeInfo?.displayName || shellCategoryLabel);
-  const nodeIsBypassed = isNodeBypassed(node);
+  const nodeIsBypassed = !isBoundaryNode && isNodeBypassed(node);
   const shellStatusLabel = nodeIsBypassed ? tr("common.off") : tr("common.on2");
-  const shellBypassTitle = isNodeBypassed(node) ? trHtml("effects.enableEffect") : trHtml("effects.bypassEffect");
+  const shellBypassTitle = nodeIsBypassed ? trHtml("effects.enableEffect") : trHtml("effects.bypassEffect");
+  // A splitter or mixer has none, except where a preset holds one that is off: it needs a way back on.
+  const bypassSwitch = isToggleableSignalPathNode(node) || nodeIsBypassed
+    ? `<button
+              class="default-effect-shell-toggle node-bypass-btn ${nodeIsBypassed ? "bypassed" : ""}"
+              data-node-id="${escapeHtml(node.id)}"
+              type="button"
+              role="switch"
+              aria-checked="${nodeIsBypassed ? "false" : "true"}"
+              title="${shellBypassTitle}"
+              aria-label="${shellBypassTitle}"
+            ><span class="default-effect-shell-toggle-track" aria-hidden="true"></span><span class="default-effect-shell-toggle-label">${shellStatusLabel}</span></button>`
+    : "";
   const architectureBadge = getNodeArchitectureBadge(node);
   const calibrationMetadataChip = getNodeNamCalibrationMetadataChip(node);
   const shellBlendId = getBlendState(node)?.blend?.id || "";
@@ -580,7 +595,7 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
   // Gate on the parameters the registry declares, not on paramDefs: effects that
   // render their own controls (Graphic EQ) blank paramDefs for presentation and
   // would otherwise be denied presets despite having plenty to save.
-  const hasSavableParams = (typeInfo?.parameters?.length ?? 0) > 0;
+  const hasSavableParams = !isBoundaryNode && (typeInfo?.parameters?.length ?? 0) > 0;
   const effectPresetsButton = hasSavableParams
     ? `<button class="default-effect-shell-chip default-effect-shell-chip-presets" type="button" data-effect-presets-open title="${trHtml("effects.factoryAndSavedPresetsFor")}" aria-label="${trHtml("common.effectPresets")}" aria-haspopup="dialog" aria-expanded="false"><span>${trHtml("common.presets")}</span>${renderIcon("ui-caret", "default-effect-shell-chip-caret")}</button>`
     : "";
@@ -592,7 +607,7 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
   nodeParamsPanelElement.innerHTML = `
 
     <div class="node-params-body">
-      <section class="default-effect-shell${isNeuralModel ? " neural-model-effect" : ""}${isNodeBypassed(node) ? " is-bypassed" : ""}${hasCustomLayoutPresentation ? " has-custom-layout" : ""}">
+      <section class="default-effect-shell${isNeuralModel ? " neural-model-effect" : ""}${nodeIsBypassed ? " is-bypassed" : ""}${hasCustomLayoutPresentation ? " has-custom-layout" : ""}">
         <div class="default-effect-shell-header">
           <div class="default-effect-shell-identity">
             <span class="default-effect-shell-led" aria-hidden="true"></span>
@@ -619,15 +634,7 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
             ${effectPresetsButton}
             ${calibrationMetadataChip}
             ${renderChannelModeControl(node)}
-            <button
-              class="default-effect-shell-toggle node-bypass-btn ${nodeIsBypassed ? "bypassed" : ""}"
-              data-node-id="${escapeHtml(node.id)}"
-              type="button"
-              role="switch"
-              aria-checked="${nodeIsBypassed ? "false" : "true"}"
-              title="${shellBypassTitle}"
-              aria-label="${shellBypassTitle}"
-            ><span class="default-effect-shell-toggle-track" aria-hidden="true"></span><span class="default-effect-shell-toggle-label">${shellStatusLabel}</span></button>
+            ${bypassSwitch}
             ${layoutSwitchButton}
           </div>
         </div>
@@ -670,6 +677,7 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
   bindLayoutSwitchButton(node, preset);
   bindParamTabs();
   applyCustomLayoutScaling(nodeParamsPanelElement);
+  fitStagePanel();
   updateSelectedNodePeakMeter();
   updateSelectedNodeDspStatus();
   updateSelectedNodeAnalyzerPanel();

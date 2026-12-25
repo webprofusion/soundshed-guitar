@@ -42,8 +42,8 @@ function findNode(preset: Preset | null | undefined, presetId: string, nodeId: s
 }
 
 /**
- * Opens the FX library on the node's category. A splitter or mixer cannot be replaced, so
- * for one of those it opens as it does from Add FX.
+ * Opens the FX library on the node's category. Input, Output, a splitter and a mixer cannot
+ * be replaced, so for one of those it opens as it does from Add FX.
  */
 export function openReplaceChooser(node: GraphNode, preset: Preset, replaceNode: ReplaceNodeWithFxItem): void {
   const presetId = preset.id;

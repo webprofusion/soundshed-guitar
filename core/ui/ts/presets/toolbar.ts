@@ -53,7 +53,6 @@ export function updatePresetActionButtons(): void {
   const saveBtn = document.getElementById("preset-save-btn") as HTMLButtonElement | null;
   const saveAsBtn = document.getElementById("preset-save-as-btn") as HTMLButtonElement | null;
   const createCompositeBtn = document.getElementById("preset-create-composite-btn") as HTMLButtonElement | null;
-  const saveAsToolbarBtn = document.getElementById("preset-save-as-toolbar-btn") as HTMLButtonElement | null;
   const deleteBtn = document.getElementById("preset-delete-btn") as HTMLButtonElement | null;
   const exportBtn = document.getElementById("preset-export-btn") as HTMLButtonElement | null;
   const importBtn = document.getElementById("preset-import-btn") as HTMLButtonElement | null;
@@ -80,13 +79,11 @@ export function updatePresetActionButtons(): void {
       : tr("presets.factoryPresetsCannotBeOverwritten");
     saveBtn.classList.toggle("preset-action-btn-unsaved", Boolean(uiState.presetDirty));
   }
-  for (const button of [saveAsBtn, saveAsToolbarBtn]) {
-    if (button) {
-      const showSaveAs = hasActivePreset && !isNewPresetDraft;
-      button.hidden = !showSaveAs;
-      button.disabled = !showSaveAs;
-      button.title = tr("presets.saveThisPresetAsA");
-    }
+  if (saveAsBtn) {
+    const showSaveAs = hasActivePreset && !isNewPresetDraft;
+    saveAsBtn.hidden = !showSaveAs;
+    saveAsBtn.disabled = !showSaveAs;
+    saveAsBtn.title = tr("presets.saveThisPresetAsA");
   }
   if (createCompositeBtn) {
     const showCreateComposite = isFeatureEnabled(Features.CompositeEffects)

@@ -13,7 +13,10 @@ Presets are chosen, saved, organised, shared as files and played live from the v
 
 The middle of the control bar names the loaded preset and holds the commands for it.
 
-- **Shows**: the preset name with its heart and badge, then buttons for the commands below.
+- **Shows**, on one line: previous, the heart and the preset's name with its badge, next, **Save** and "...". Every
+  other command is in the "..." menu.
+- **Small windows**: **Save** shows its icon without the word. In a very narrow window the name has the first line to
+  itself and the buttons go below it.
 - **See also**: [control-bar.md](control-bar.md)
 
 ### Preset name
@@ -37,7 +40,7 @@ The heart beside the name adds the loaded preset to the favourites or takes it o
 
 ### Status badge
 
-A badge by the name says what kind of preset is loaded.
+A badge under the name says what kind of preset is loaded.
 
 - **States**: the first of these that applies:
   - **No preset**: nothing is loaded.
@@ -49,7 +52,8 @@ A badge by the name says what kind of preset is loaded.
 - **Rules**:
   - "Unsaved" is added to the badge when there are unsaved changes.
   - A preset counts as unsaved only while it differs from its saved copy. Putting a change back clears the mark.
-- **Small windows**: the badge is left out when there is no room for it.
+- **Small windows**: the badge is beside the name, as it is wherever the control bar is one line, and is left out when
+  there is no room for it.
 
 ### Previous and next preset
 
@@ -66,7 +70,7 @@ Two buttons step through the presets the library is listing.
 
 A small menu starts a new preset from nothing or from a basic chain.
 
-- **Opens from**: the new preset button.
+- **Opens from**: **New preset** in the preset options menu. It takes that menu's place.
 - **Actions**:
   - **Empty Preset**: the input goes straight to the output.
   - **Basic Signal Chain**: a starting chain with an amp and a cab, and a gate that is off.
@@ -76,9 +80,8 @@ A small menu starts a new preset from nothing or from a basic chain.
   - It is a draft until it is saved.
   - It asks the [Unsaved changes question](#unsaved-changes-question) first.
 - **Keys**:
-  - Up or Down on the button opens the menu.
   - Up and Down move, wrapping at the ends. Home and End go to the first and last.
-  - Escape closes it and returns to the button.
+  - Escape closes it and returns to the "..." button.
 
 ### Save
 
@@ -96,21 +99,23 @@ A small menu starts a new preset from nothing or from a basic chain.
 **Save As** stores the loaded preset, with its changes, as a new preset.
 
 - **Available**: when a saved preset is loaded. A new draft uses **Save**.
+- **Opens from**: the preset options menu.
 - **Actions**: opens the save dialog for a new copy.
 - **Rules**: this is also how a preset is duplicated and how a factory preset becomes editable.
-- **Small windows**: it is in the extra functions menu only.
 
 ### Edit preset details
 
-The pencil opens the save dialog on the loaded preset, to rename it or change its other details.
+**Edit preset details** opens the save dialog on the loaded preset, to rename it or change its other details.
 
 - **Available**: hidden for a new draft and disabled for a factory preset.
+- **Opens from**: the preset options menu.
 - **Rules**: with a composite effect open for editing, it opens that effect's details. See [designers.md](designers.md).
 
 ### Random preset
 
-A button loads a preset picked at random.
+**Load random preset** loads a preset picked at random.
 
+- **Opens from**: the preset options menu.
 - **Rules**:
   - It picks from what the library is listing, or from every preset when that list is empty.
   - It does not pick the loaded preset when there is another.
@@ -118,9 +123,10 @@ A button loads a preset picked at random.
 
 ### Preset history
 
-Back and forward buttons go through the presets loaded earlier in the session.
+Two commands go through the presets loaded earlier in the session.
 
-- **Actions**: **Back to previously loaded preset** and **Forward to next loaded preset**.
+- **Opens from**: the preset options menu.
+- **Actions**: **Back to previous preset** and **Forward to next preset**.
 - **States**: each is disabled at its end of the history.
 - **Rules**:
   - The last 10 loaded presets are kept, for the session only.
@@ -128,42 +134,41 @@ Back and forward buttons go through the presets loaded earlier in the session.
   - Loading another preset after going back drops the forward entries.
   - A preset comes back as it was saved. Unsaved changes are asked about first and are not kept in the history.
 
-### Publish button
+### Publish
 
-A button starts sharing the loaded preset with the community.
+**Publish to Tone Sharing** starts sharing the loaded preset with the community.
 
+- **Opens from**: the preset options menu.
 - **States**:
   - **No preset**: disabled.
   - **Imported from Tone Sharing**: explains that a copy must be made with **Save As** first.
   - **Signed out**: goes to the community view and asks the user to sign in.
 - **See also**: [tones.md](tones.md) for the publish dialog
 
-### Extra functions menu
+### Preset options menu
 
-The "..." button lists the less used preset commands, and those the bar has no room for.
+The "..." button lists every preset command that has no button of its own on the bar.
 
-- **Actions**: in this order:
+- **Actions**: in this order, in groups with a line between them:
+  - **New preset**: goes on to the [New preset](#new-preset) menu.
   - **Save As**
+  - **Edit preset details**
+  - **Load random preset**
+  - **Back to previous preset** and **Forward to next preset**
+  - **Publish to Tone Sharing**
   - **Create Composite Effect…**: only with the Composite Effects feature switch on. See [designers.md](designers.md).
   - **Export preset**
   - **Export archive session**: only during an archive session, with the number of presets.
   - **Import preset**
   - **Exit archive session**: only during an archive session.
   - **Delete preset**: disabled for factory presets.
-- **Rules**: the menu and the preset library are never open together.
-- **Keys**: Escape or a press outside closes it.
-- **Small windows**: history back and forward come first in the menu, then any buttons that no longer fit on the bar.
-
-### Preset bar in small windows
-
-Buttons move into the extra functions menu when the preset name needs their space.
-
 - **Rules**:
-  - They leave the bar in this order: random, publish, edit, save. They come back in reverse.
-  - The name, new preset and extra functions buttons always stay.
-  - A command does the same thing, and is disabled in the same cases, in either place.
-  - Buttons show icons without words.
-  - In a very narrow window the name has the first line to itself and the buttons go below it.
+  - The menu and the preset library are never open together.
+  - It scrolls when the window is too short for it.
+- **Keys**:
+  - Up or Down on the button opens the menu at its last or first command.
+  - Up and Down move, passing over what is disabled and wrapping at the ends. Home and End go to the first and last.
+  - Escape or a press outside closes it.
 
 ### Community preview
 
@@ -538,13 +543,13 @@ A preset is renamed by changing its name in the save dialog.
 
 A copy of a preset is made with **Save As**.
 
-- **Opens from**: **Save As** on the preset bar or in the extra functions menu.
+- **Opens from**: **Save As** in the preset options menu.
 
 ### Delete a preset
 
-The loaded preset can be deleted from the extra functions menu.
+The loaded preset can be deleted from the preset options menu.
 
-- **Opens from**: **Delete preset** in the extra functions menu.
+- **Opens from**: **Delete preset** in the preset options menu.
 - **Actions**: asks to confirm by name, then deletes it and says so.
 - **Rules**:
   - It is also taken out of its folder and the favourites.
@@ -568,7 +573,7 @@ Presets move between computers as files that carry the models and IRs they need.
 
 The loaded preset is saved to a file with everything it uses.
 
-- **Opens from**: **Export preset** in the extra functions menu.
+- **Opens from**: **Export preset** in the preset options menu.
 - **Actions**: asks where to save, then says where the file went.
 - **States**:
   - **Something left out**: a warning names each item that could not be included.
@@ -591,7 +596,7 @@ A whole folder or library is saved to one archive file.
 
 A preset file, an archive or a generated pack is added to the library.
 
-- **Opens from**: **Import preset** in the extra functions menu.
+- **Opens from**: **Import preset** in the preset options menu.
 - **Shows**: a question with the pack's title, kind and number of presets, resources and blends, and whether models will
   come from Tone3000.
 - **Actions**: **OK** imports. **Cancel** changes nothing.
@@ -632,7 +637,7 @@ An archive can be opened in place of the library for a while, without importing 
 
 - **Opens from**: a second question after a dropped archive is not imported.
 - **Shows**: only the archive's presets, each with the **Archive** badge.
-- **Actions**: in the extra functions menu:
+- **Actions**: in the preset options menu:
   - **Export archive session**: saves the presets, with any changes, to an archive.
   - **Exit archive session**: brings the normal library back.
 - **States**: messages tell the user when a session is loading, started, ended or failed.
