@@ -74,7 +74,14 @@ void UiCommands::LoadPreset(const std::string& presetId, const std::string& scen
 void UiCommands::StepPreset(int delta, const PresetQuery& shown)
 {
     const auto& state = mClient.State();
-    const auto list = FilterPresets(state, shown);
+    auto query = shown;
+
+    if (query.folderId == kPresetFolderRecents)
+    {
+        query.folderId = kPresetFolderAll;
+    }
+
+    const auto list = FilterPresets(state, query);
 
     if (list.empty())
     {

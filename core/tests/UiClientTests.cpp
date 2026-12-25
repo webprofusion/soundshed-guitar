@@ -259,6 +259,14 @@ void TestClientMirrorsTheEngine()
     const auto expectedNext = list[static_cast<std::size_t>((index("pa") + 1) % static_cast<int>(list.size()))].id;
     Expect(state.activePresetId == expectedNext, "StepPreset(+1) loads the next preset in the list");
 
+    commands.StepPreset(+1, PresetQuery{.folderId = kPresetFolderRecents});
+    Pump(controller, client);
+    Expect(state.activePresetId ==
+               list[static_cast<std::size_t>((index(expectedNext) + 1) % static_cast<int>(list.size()))].id,
+           "from Recents, which each load reorders, it goes through the whole library");
+    commands.LoadPreset(expectedNext);
+    Pump(controller, client);
+
     commands.StepPreset(+1, PresetQuery{.text = "no preset has this name"});
     Pump(controller, client);
     Expect(state.activePresetId == expectedNext, "a list with nothing in it steps nowhere");

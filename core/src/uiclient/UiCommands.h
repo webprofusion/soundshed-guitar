@@ -49,7 +49,8 @@ class UiCommands
     // ── Presets and scenes ──────────────────────────────────────────────────
     void LoadPreset(const std::string& presetId, const std::string& sceneId = {});
     /// Steps through the presets `shown` finds, in its order, wrapping: what the preset list shows,
-    /// as the web UI's previous/next buttons do. `delta` is +1 or -1.
+    /// as the web UI's previous/next buttons do. `delta` is +1 or -1. Recents is stepped through
+    /// as the whole library: each load reorders it, so Next would go to and fro between two.
     void StepPreset(int delta, const PresetQuery& shown);
     void SelectScene(const std::string& sceneId);
     void AddScene(const std::string& title = {});
