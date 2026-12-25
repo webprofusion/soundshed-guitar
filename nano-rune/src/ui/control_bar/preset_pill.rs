@@ -236,353 +236,55 @@ pub(super) fn meter_readout(
         .live_text(&label)
 }
 
-/// Compact Controls popover sheet (opened by the `CONTROLS` button in compact mode).
+/// The one-line bar's Controls sheet: the full bar's input and output groups, hanging under the bar.
+/// Each group stays on its own line, the two side by side where they fit.
 pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
-    let gc = &s.client.global_chain;
-    let card_w = s.fit_w(540.0);
-    let card = col()
-        .key("controls-sheet/card")
-        .w(card_w)
-        .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
-        .padding(18.0)
-        .gap(14.0)
-        .radius(12.0)
-        .fill(theme.modal_bg())
-        .border(1.0, theme.modal_border())
-        .shadow(10.0, 28.0, argb(0x88000000))
-        .on_press(|_: &mut AppState| {})
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .child(
-                    text(tr("app.globalControls"))
-                        .font(theme.title_font(14.0))
-                        .color(theme.modal_text()),
-                )
-                .child(spacer())
-                .child(
-                    skinned_button(
-                        "controls-sheet/close",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        Some("ui-close"),
-                        None,
-                        Some(26.0),
-                        26.0,
-                        14.0,
-                        false,
-                        |s| s.controls_sheet_open = false,
-                    )
-                    .help(tr("common.close")),
-                ),
-        )
-        .child({
-            let pick_in: fn(&TelemetryState) -> LevelReading = |t| t.input;
-            row()
-                .w_full()
-                .justify_around()
-                .center_y()
-                .gap(10.0)
-                .flex_wrap()
-                .child(
-                    col()
-                        .items_center()
-                        .gap(3.0)
-                        .child(meter_readout("sheet/in-readout", theme, s, pick_in, 50.0))
-                        .child(level_meter("sheet/in-meter", theme, s, pick_in, 54.0)),
-                )
-                .child(with_midi_learn(
-                    rotary_knob_editable(
-                        s,
-                        "sheet/in",
-                        theme,
-                        36.0,
-                        ((gc.input_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
-                        0.5,
-                        tr("common.in"),
-                        &fmt_signed_db(gc.input_gain_db),
-                        format!("{:.1}", gc.input_gain_db),
-                        None,
-                        |s, norm| {
-                            let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
-                            s.client.global_chain.input_gain_db = db;
-                            s.proto.set_global_chain_param("input.gain", json!(db));
-                        },
-                        |s, v| {
-                            let db = v.clamp(-12.0, 12.0);
-                            s.client.global_chain.input_gain_db = db;
-                            s.proto.set_global_chain_param("input.gain", json!(db));
-                        },
-                    ),
-                    "global.inputTrim".to_string(),
-                    tr("app.globalInputTrim").to_string(),
-                ))
-                .child(
-                    col()
-                        .items_center()
-                        .gap(6.0)
-                        .child(
-                            rotary_knob_editable(
-                                s,
-                                "sheet/gate",
-                                theme,
-                                36.0,
-                                ((gc.gate_threshold_db + 80.0) / 80.0).clamp(0.0, 1.0) as f32,
-                                0.25,
-                                tr("common.gate"),
-                                &format!("{:.0} dB", gc.gate_threshold_db),
-                                format!("{:.0}", gc.gate_threshold_db),
-                                None,
-                                |s, norm| {
-                                    let db = ((norm as f64) * 80.0 - 80.0).clamp(-80.0, 0.0);
-                                    s.client.global_chain.gate_threshold_db = db;
-                                    s.proto.set_global_chain_param("gate.threshold", json!(db));
-                                },
-                                |s, v| {
-                                    let db = v.clamp(-80.0, 0.0);
-                                    s.client.global_chain.gate_threshold_db = db;
-                                    s.proto.set_global_chain_param("gate.threshold", json!(db));
-                                },
-                            )
-                            .opacity(if gc.gate_enabled { 1.0 } else { 0.48 }),
-                        )
-                        .child(mini_toggle_switch("sheet/gate-on", theme, gc.gate_enabled, |s| {
-                            s.client.global_chain.gate_enabled = !s.client.global_chain.gate_enabled;
-                            let on = s.client.global_chain.gate_enabled;
-                            s.proto.set_global_chain_param("gate.enabled", json!(on));
-                        })),
-                )
-                .child(rotary_knob_editable(
-                    s,
-                    "sheet/transpose",
-                    theme,
-                    36.0,
-                    ((gc.transpose_semitones + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
-                    0.5,
-                    tr("common.transpose"),
-                    &format!("{:+.0} st", gc.transpose_semitones),
-                    format!("{:.0}", gc.transpose_semitones),
-                    None,
-                    |s, norm| {
-                        let st = ((norm as f64) * 24.0 - 12.0).round().clamp(-12.0, 12.0);
-                        s.client.global_chain.transpose_semitones = st;
-                        s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
-                        s.proto
-                            .set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
-                    },
-                    |s, v| {
-                        let st = v.round().clamp(-12.0, 12.0);
-                        s.client.global_chain.transpose_semitones = st;
-                        s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
-                        s.proto
-                            .set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
-                    },
-                ))
-                .child(
-                    col()
-                        .items_center()
-                        .gap(6.0)
-                        .child(
-                            rotary_knob_editable(
-                                s,
-                                "sheet/doubler",
-                                theme,
-                                36.0,
-                                ((gc.doubler_delay_ms - 0.5) / 49.5).clamp(0.0, 1.0) as f32,
-                                ((6.0 - 0.5) / 49.5) as f32,
-                                tr("common.doubler"),
-                                &format!("{:.2} ms", gc.doubler_delay_ms),
-                                format!("{:.2}", gc.doubler_delay_ms),
-                                None,
-                                |s, norm| {
-                                    let ms = (0.5 + (norm as f64) * 49.5).clamp(0.5, 50.0);
-                                    s.client.global_chain.doubler_delay_ms = ms;
-                                    s.proto.set_global_chain_param("doubler.delay", json!(ms));
-                                },
-                                |s, v| {
-                                    let ms = v.clamp(0.5, 50.0);
-                                    s.client.global_chain.doubler_delay_ms = ms;
-                                    s.proto.set_global_chain_param("doubler.delay", json!(ms));
-                                },
-                            )
-                            .opacity(if gc.doubler_enabled { 1.0 } else { 0.48 }),
-                        )
-                        .child(mini_toggle_switch("sheet/doubler-on", theme, gc.doubler_enabled, |s| {
-                            s.client.global_chain.doubler_enabled = !s.client.global_chain.doubler_enabled;
-                            let on = s.client.global_chain.doubler_enabled;
-                            s.proto.set_global_chain_param("doubler.enabled", json!(on));
-                        })),
-                )
-                .child(with_midi_learn(
-                    rotary_knob_editable(
-                        s,
-                        "sheet/out",
-                        theme,
-                        36.0,
-                        ((gc.output_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
-                        0.5,
-                        tr("common.out"),
-                        &fmt_signed_db(gc.output_gain_db),
-                        format!("{:.1}", gc.output_gain_db),
-                        None,
-                        |s, norm| {
-                            let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
-                            s.client.global_chain.output_gain_db = db;
-                            s.proto.set_global_chain_param("output.gain", json!(db));
-                        },
-                        |s, v| {
-                            let db = v.clamp(-12.0, 12.0);
-                            s.client.global_chain.output_gain_db = db;
-                            s.proto.set_global_chain_param("output.gain", json!(db));
-                        },
-                    ),
-                    "global.outputTrim".to_string(),
-                    tr("app.globalOutputTrim").to_string(),
-                ))
-                .child(
-                    col()
-                        .items_center()
-                        .gap(3.0)
-                        .child(meter_readout("sheet/out-readout", theme, s, |t| t.output, 50.0))
-                        .child(level_meter("sheet/out-meter", theme, s, |t| t.output, 54.0)),
-                )
-        })
-        .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .flex_wrap()
-                .child(skinned_button(
-                    "sheet/in-mode",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("app.inputMode")),
-                    None,
-                    26.0,
-                    10.5,
-                    false,
-                    |s| {
-                        s.controls_sheet_open = false;
-                        s.input_mode_flyout_open = true;
-                    },
-                ))
-                .child(skinned_button(
-                    "sheet/in-lvl",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("app.inputLevelling")),
-                    None,
-                    26.0,
-                    10.5,
-                    false,
-                    |s| {
-                        s.controls_sheet_open = false;
-                        s.input_levelling_flyout_open = true;
-                    },
-                ))
-                .child(skinned_button(
-                    "sheet/gate-cfg",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("app.gateLearn")),
-                    None,
-                    26.0,
-                    10.5,
-                    false,
-                    |s| {
-                        s.controls_sheet_open = false;
-                        s.gate_settings_flyout_open = true;
-                    },
-                ))
-                .child(skinned_button(
-                    "sheet/eq",
-                    theme,
-                    &s.assets,
-                    if gc.eq_enabled {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(tr("app.4BandEq")),
-                    None,
-                    26.0,
-                    10.5,
-                    false,
-                    |s| {
-                        s.controls_sheet_open = false;
-                        s.global_eq_open = true;
-                        s.proto.watch_spectrum("post", "global_eq");
-                        s.last_spectrum_watch_key = "post::global_eq".to_string();
-                    },
-                ))
-                .child(skinned_button(
-                    "sheet/out-status",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("app.outputStatus")),
-                    None,
-                    26.0,
-                    10.5,
-                    false,
-                    |s| {
-                        s.controls_sheet_open = false;
-                        s.output_status_flyout_open = true;
-                        let items = output_status_shown_items(s);
+    let meter_col_w = meter_column_width(theme);
+    let cell_gap = if s.is_wide() { 20.0 } else { 10.0 };
+    let groups = row()
+        .flex_wrap()
+        .justify_around()
+        .items_start()
+        .gap(if s.is_wide() { 40.0 } else { 16.0 })
+        .child(build_input_group(s, theme, meter_col_w, cell_gap))
+        .child(build_output_group(s, theme, meter_col_w, cell_gap));
+    let card = dressed(
+        theme,
+        &s.assets,
+        theme.tertiary(),
+        &theme.skin.backdrops.control_bar,
+        theme.corner(10.0),
+        // The bar's own background stays put behind groups that are taller than the window.
+        col()
+            .w_full()
+            // Under the bar, on whichever one or two lines it is.
+            .max_h((s.viewport[1] - 90.0).max(120.0))
+            .scroll(ScrollSpec::default())
+            .child(groups.w_full().px(if s.is_wide() { 18.0 } else { 10.0 }).py(12.0)),
+    )
+    .key("controls-sheet/card")
+    .role("group")
+    .label(tr("app.globalControls"))
+    .border(1.0, theme.modal_border())
+    .shadow(10.0, 28.0, argb(0x88000000))
+    .on_press(|_: &mut AppState| {});
+    // Groups go one above the other only in a sheet of a set width.
+    let card = if s.is_wide() && s.viewport[0] > 980.0 {
+        card
+    } else {
+        card.w((s.compact_strip_width() - 16.0).min(700.0))
+    }
+    .anchored(COMPACT_BAR_KEY, Side::Bottom, Align::End, 4.0);
 
-                        if output_status_shows_loudness(&items) {
-                            s.proto.watch_loudness("output", "");
-                        }
-                    },
-                ))
-                .child(spacer())
-                .child(skinned_button(
-                    "sheet/mute",
-                    theme,
-                    &s.assets,
-                    if s.client.output_muted {
-                        ButtonLook::Unsaved
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    Some(if s.client.output_muted {
-                        "ui-out-muted"
-                    } else {
-                        "ui-out-speaker"
-                    }),
-                    Some(if s.client.output_muted {
-                        tr("common.muted")
-                    } else {
-                        tr("common.mute")
-                    }),
-                    None,
-                    26.0,
-                    10.5,
-                    false,
-                    |s| {
-                        let m = !s.client.output_muted;
-                        s.proto.set_output_muted(&mut s.client, m);
-                    },
-                )),
-        );
-
-    el().key("controls-sheet/backdrop")
-        .absolute(0.0, 0.0)
+    el().absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
-        .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| s.controls_sheet_open = false)
+        .child(
+            el().key("controls-sheet/backdrop")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .on_press(|s: &mut AppState| s.controls_sheet_open = false),
+        )
         .child(card)
 }

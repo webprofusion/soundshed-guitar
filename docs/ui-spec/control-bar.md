@@ -57,7 +57,9 @@ With the one-line bar, the input and output groups open as a sheet over the cont
 - **Available**: with the [one-line bar](#one-line-bar).
 - **Opens from**: the **Controls** button beside the preset name.
 - **Shows**:
-  - The input group and the output group, side by side when there is room, else one above the other.
+  - The input group and the output group of the full bar, with the same knobs, switches, meters and small buttons.
+  - The groups side by side when there is room, else one above the other. Each group stays on one line, with the output
+    meter at its end.
   - A scrolling sheet when it is taller than the window.
 - **Actions**: **Controls** opens the sheet and closes it again.
 - **Rules**:

@@ -46,7 +46,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .child(build_wide_tab_bar(s, &theme))
             .child(hairline())
             .child(if s.control_strip() {
-                control_bar::build_compact_top_bar(s, &theme).key("ctrl/strip")
+                control_bar::build_compact_top_bar(s, &theme)
             } else {
                 control_bar::build_wide_control_bar(s, &theme).key("ctrl/full")
             })
@@ -201,6 +201,11 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(preset_details::build_local_preset_details_modal(s, &theme));
     }
 
+    // Under the flyouts its own controls open.
+    if s.controls_sheet_open && s.control_strip() {
+        root = root.child(control_bar::build_controls_sheet_overlay(s, &theme));
+    }
+
     if s.input_mode_flyout_open {
         root = root.child(control_bar::build_input_mode_flyout_overlay(s, &theme));
     } else if s.client.ext.other_input_hint.suggested_mode.is_some() {
@@ -237,10 +242,6 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 
     if s.theme_flyout_open {
         root = root.child(footer::build_theme_flyout_overlay(s, &theme));
-    }
-
-    if s.controls_sheet_open && s.control_strip() {
-        root = root.child(control_bar::build_controls_sheet_overlay(s, &theme));
     }
 
     if s.options_sheet_open {

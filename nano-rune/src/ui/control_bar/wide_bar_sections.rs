@@ -1,4 +1,4 @@
-use super::wide_bar::{wide_measured, wide_pill_btn_base, wide_stack_label};
+use super::wide_bar::{small_pill, wide_pill_btn_base, wide_stack_label};
 use super::*;
 
 /// Save shows its word where the name still has room beside it.
@@ -96,19 +96,13 @@ pub(super) fn build_wide_centre(
     centre
 }
 
-pub(super) fn build_wide_right_group(
-    s: &AppState,
-    theme: &Theme,
-    gc: &crate::model::GlobalChainConfig,
-    meter_col_w: f32,
-    cell_gap: f32,
-) -> El {
+/// The global output controls: EQ, Doubler, Out and the meter. One line, in the bar and in the sheet.
+pub(super) fn build_output_group(s: &AppState, theme: &Theme, meter_col_w: f32, cell_gap: f32) -> El {
+    let gc = &s.client.global_chain;
     let stack_label = |label: &str| wide_stack_label(theme, label);
     let pill_btn_base = |key: &str, w: f32, h: f32, active: bool, active_col: Color| {
         wide_pill_btn_base(theme, key, w, h, active, active_col)
     };
-    let measured = wide_measured;
-    // Right global group: EQ + DOUBLER + (OUT + 16 px + Output meter & mute)
     let eq_lit = gc.eq_enabled || s.global_eq_open;
     let eq_skin_key = if eq_lit && theme.skin.keys.on.drawn {
         Some((&theme.skin.keys.on, &theme.skin.backdrops.key_on))
@@ -185,7 +179,7 @@ pub(super) fn build_wide_right_group(
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut AppState| {
             let open = !s.global_eq_open;
-            s.close_all_popovers();
+            s.close_popovers_over_controls();
             s.global_eq_open = open;
 
             if open {
@@ -292,7 +286,9 @@ pub(super) fn build_wide_right_group(
         ));
 
     let mute_coral = argb(0xFFF08A65);
-    let out_mute_btn = pill_btn_base("ctrl/mute", 18.0, 14.0, s.client.output_muted, mute_coral)
+    let (mute_w, mute_h) = small_pill(s, 18.0, 14.0);
+    let (_, status_h) = small_pill(s, 18.0, 10.0);
+    let out_mute_btn = pill_btn_base("ctrl/mute", mute_w, mute_h, s.client.output_muted, mute_coral)
         .help(if s.client.output_muted {
             tr("common.unmuteOutput")
         } else {
@@ -320,15 +316,15 @@ pub(super) fn build_wide_right_group(
     let out_status_btn = record_anchor(
         pill_btn_base(
             "ctrl/out-status",
-            18.0,
-            10.0,
+            mute_w,
+            status_h,
             s.output_status_flyout_open,
             theme.accent(),
         )
         .help(tr("audio.outputDspStatus"))
         .on_press(|s: &mut AppState| {
             let open = !s.output_status_flyout_open;
-            s.close_all_popovers();
+            s.close_popovers_over_controls();
             s.output_status_flyout_open = open;
 
             if open && output_status_shows_loudness(&output_status_shown_items(s)) {
@@ -353,7 +349,6 @@ pub(super) fn build_wide_right_group(
     row()
         .items_start()
         .gap(cell_gap)
-        .on_layout_tx(measured(1))
         .child(eq_cell)
         .child(doubler_cell)
         .child(out_pair)

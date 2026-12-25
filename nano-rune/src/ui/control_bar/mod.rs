@@ -30,6 +30,8 @@ use preset_row::{more_key, save_key, step_key};
 pub use save_modal::build_save_preset_modal_overlay;
 pub use unsaved_and_update::build_update_modal_overlay;
 pub use wide_bar::build_wide_control_bar;
+use wide_bar::{build_input_group, meter_column_width};
+use wide_bar_sections::build_output_group;
 
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction};
@@ -44,8 +46,8 @@ use crate::ui::widgets::{
 };
 use crate::ui_shared;
 use rune::{
-    Align, Color, Cursor, El, LineCap, Link, Path, ScrollSpec, Shape, Span, canvas, col, el, rich, row, spacer, text,
-    text_input,
+    Align, Color, Cursor, El, LineCap, Link, Path, ScrollSpec, Shape, Side, Span, canvas, col, el, rich, row, spacer,
+    text, text_input,
 };
 use serde_json::json;
 
@@ -207,6 +209,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
         0.0,
         bar,
     )
+    .key(COMPACT_BAR_KEY)
     .w_full()
     .min_h(42.0)
     .on_layout_tx(|s: &mut AppState, r, tx| {
@@ -220,6 +223,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
     })
 }
 
+const COMPACT_BAR_KEY: &str = "ctrl/strip";
 /// Either side of the compact top bar.
 const COMPACT_PAD: f32 = 8.0;
 /// The preset's badges show in a pill this wide or wider: the name needs the room more.
@@ -275,6 +279,79 @@ mod tests {
             rt.frame(0.1);
             assert_eq!(rt.find("top/controls").is_some(), strip, "{page:?}");
             assert_eq!(rt.find("controls-sheet/card").is_some(), strip, "{page:?}");
+        }
+    }
+
+    fn sheet_at(w: f32, h: f32, theme: &str) -> rune::Runtime<AppState> {
+        let mut s = AppState::for_ui_tests();
+        s.viewport = [w, h];
+        s.client.theme = theme.to_string();
+        s.page = crate::model::Page::Tones;
+        s.controls_sheet_open = true;
+        let mut rt = rune::Runtime::new(s, crate::ui::shell::view, (w, h), rune::Env::new(true, 1.0));
+
+        for i in 0..4 {
+            rt.frame(f64::from(i) * 0.1);
+        }
+
+        rt
+    }
+
+    #[test]
+    fn the_sheet_keeps_each_group_of_the_bar_on_one_line() {
+        for theme in ["dark", "stage", "studio-1973", "studio-2003"] {
+            for (w, h) in [(1280.0, 820.0), (740.0, 420.0), (390.0, 780.0)] {
+                let rt = sheet_at(w, h, theme);
+                let shown = rt.elements();
+                let at = |key: &str| {
+                    let found = shown.iter().find(|e| e.key.as_deref() == Some(key));
+                    found.unwrap_or_else(|| panic!("{key} at {w}, {theme}")).rect
+                };
+                let card = at("controls-sheet/card");
+
+                // From the first control of a group to its last.
+                for group in [
+                    ["ctrl/in-meter", "ctrl/in-gain", "ctrl/gate-thresh", "ctrl/transpose"],
+                    ["ctrl/eq-edit", "ctrl/doubler-delay", "ctrl/out-gain", "ctrl/out-meter"],
+                ] {
+                    for pair in group.windows(2) {
+                        let (a, b) = (at(pair[0]), at(pair[1]));
+                        assert!(b[0] >= a[0] + a[2] - 0.5, "{pair:?} at {w}, {theme}: {a:?} {b:?}");
+                        assert!(b[1] < a[1] + a[3] && a[1] < b[1] + b[3], "{pair:?} at {w}, {theme}");
+                    }
+
+                    let (first, last) = (at(group[0]), at(group[3]));
+                    assert!(
+                        first[0] >= card[0] && last[0] + last[2] <= card[0] + card[2] + 0.5,
+                        "{w}, {theme}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_flyout_opened_from_the_sheet_leaves_it_open() {
+        for key in [
+            "ctrl/in-cal-btn",
+            "ctrl/in-mode",
+            "ctrl/gate-more",
+            "ctrl/out-status",
+            "ctrl/eq-edit",
+        ] {
+            let mut rt = sheet_at(1280.0, 820.0, "dark");
+            rt.click(key);
+            rt.frame(0.5);
+            let s = &rt.state;
+            assert!(
+                s.input_levelling_flyout_open
+                    || s.input_mode_flyout_open
+                    || s.gate_settings_flyout_open
+                    || s.output_status_flyout_open
+                    || s.global_eq_open,
+                "{key}"
+            );
+            assert!(s.controls_sheet_open, "{key}");
         }
     }
 }

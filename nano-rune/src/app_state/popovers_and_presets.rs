@@ -40,6 +40,13 @@ impl AppState {
             .audio_device_action("watchLevels", serde_json::json!({ "enabled": true }));
     }
 
+    /// Closes what is open, but not the Controls sheet: for the flyouts opened from its controls.
+    pub fn close_popovers_over_controls(&mut self) {
+        let sheet = self.controls_sheet_open;
+        self.close_all_popovers();
+        self.controls_sheet_open = sheet;
+    }
+
     pub fn close_all_popovers(&mut self) {
         let was_midi = self.midi_modal_open;
         let was_tuner = self.tuner_modal_open;
@@ -271,7 +278,6 @@ impl AppState {
         });
         close!(self.global_eq_open, self.global_eq_open = false);
         close!(self.options_sheet_open, self.options_sheet_open = false);
-        close!(self.controls_sheet_open, self.controls_sheet_open = false);
         close!(self.theme_flyout_open, self.theme_flyout_open = false);
         close!(self.demo_clip_menu_open, self.demo_clip_menu_open = false);
         close!(self.record_menu_open, self.record_menu_open = false);
@@ -290,6 +296,8 @@ impl AppState {
             self.input_levelling_flyout_open = false
         );
         close!(self.input_mode_flyout_open, self.input_mode_flyout_open = false);
+        // After the flyouts it opens over itself.
+        close!(self.controls_sheet_open, self.controls_sheet_open = false);
         close!(self.preset_details_id.is_some(), self.preset_details_id = None);
         close!(self.multi_rig_save_modal_open, self.multi_rig_save_modal_open = false);
         close!(self.save_preset_modal_open, {

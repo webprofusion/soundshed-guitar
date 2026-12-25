@@ -1088,7 +1088,7 @@ pub fn knob_dial(
     let dial = dial.child(art);
 
     // The control bar's knobs show their name and value beside them, and no hint.
-    let dial = if key.starts_with("ctrl/") || key.starts_with("sheet/") {
+    let dial = if key.starts_with("ctrl/") {
         dial
     } else {
         dial.help(format!(
