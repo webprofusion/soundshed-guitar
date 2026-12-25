@@ -1184,7 +1184,8 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                 } else {
                     theme.ui_font(11.5, 500.0)
                 };
-                let sub = if has_assigned {
+                // The pads beside the preset list have room for one line.
+                let sub = if has_assigned || builder {
                     text(sub).truncate()
                 } else {
                     text(sub).wrap().max_lines(2)
