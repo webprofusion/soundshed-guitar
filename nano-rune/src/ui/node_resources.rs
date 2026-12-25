@@ -169,7 +169,12 @@ fn file_slot(
                 },
             )
             .grow(1.0)
-            .min_w(0.0),
+            .min_w(0.0)
+            .help(if s.client.is_preview_file(cur_file_path) {
+                String::new()
+            } else {
+                cur_file_path.to_string()
+            }),
         )
         .child(button(
             "clear",
@@ -179,13 +184,7 @@ fn file_slot(
             clear,
         ))
         .child(button("browse", "ui-folder", tr("common.browseForFile"), false, browse));
-    let path = (!cur_file_path.is_empty()).then(|| {
-        text(cur_file_path)
-            .font(theme.ui_font(9.0, 400.0))
-            .color(theme.text_muted())
-            .truncate()
-    });
-    col().w_full().gap(3.0).child(controls).children(path)
+    controls
 }
 
 /// The effect's slots in order, the place of each being its index.

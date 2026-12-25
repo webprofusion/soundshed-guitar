@@ -181,6 +181,10 @@ pub fn build_inline_resource_slot(
         cur_id.clone()
     };
 
+    // Where a file from outside the library is, for whoever points at its name.
+    let place = (lib_entry.is_none() && !cur_file_path.is_empty() && !s.client.is_preview_file(&cur_file_path))
+        .then(|| cur_file_path.clone());
+
     let nid_open = node_id.to_string();
     let rt_open = resource_type.to_string();
     let cid_open = cur_id.clone();
@@ -443,6 +447,7 @@ pub fn build_inline_resource_slot(
                 .hover_border(if is_missing { theme.warning() } else { theme.accent() })
                 .cursor(Cursor::Pointer)
                 .on_press(open_picker)
+                .help(place.unwrap_or_default())
                 .child(
                     text(if is_missing {
                         tr_args("effects.fileMissing", &[("name", &display_name)])
@@ -500,14 +505,5 @@ pub fn build_inline_resource_slot(
             .help(tr("common.clear")),
         );
 
-    if lib_entry.is_none() && !cur_file_path.is_empty() {
-        col().w_full().gap(3.0).child(controls).child(
-            text(cur_file_path)
-                .font(theme.ui_font(9.5, 400.0))
-                .color(theme.text_muted())
-                .truncate(),
-        )
-    } else {
-        controls
-    }
+    controls
 }

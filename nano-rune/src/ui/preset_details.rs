@@ -238,7 +238,10 @@ fn collect_resources(
             let mut missing = false;
 
             if show_missing_badges {
-                if !r.resource_id.is_empty() && lib.is_none_or(|lr| lr.file_missing) {
+                if !r.resource_id.is_empty()
+                    && !s.client.is_preview_file(&r.file_path)
+                    && lib.is_none_or(|lr| lr.file_missing)
+                {
                     status = tr("common.missing").to_string();
                     missing = true;
                 }
