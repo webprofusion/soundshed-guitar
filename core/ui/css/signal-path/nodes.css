@@ -136,6 +136,14 @@ body.signal-path-resizing * {
   display: none;
 }
 
+/* A touch screen's button. With a mouse every connector has a + for an effect, and the scene
+   badges end in one for a scene, both already in view. */
+@media not all and (pointer: coarse) {
+  .signal-path-add-menu {
+    display: none;
+  }
+}
+
 .signal-path-add-menu.is-disabled {
   opacity: 0.45;
   pointer-events: none;

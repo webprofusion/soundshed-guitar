@@ -1,5 +1,6 @@
 /**
  * The floating + in the chain's corner, and the menu it opens: Add FX… and Add Scene….
+ * Shown on touch screens only (css/signal-path/nodes.css), where the + on a connector is small.
  *
  * Add FX… opens the FX library, whose effects are dragged onto the chain. On a small
  * display that does not work. The chain has the stage to itself there, so the library

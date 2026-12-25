@@ -609,7 +609,8 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   the resize handle while split is kept until the density changes. Nano Q does the same with
   its icon tiles (`IconChain`, `kSplitCardsMinStage`).
 - **The chain wraps** onto more lines by default here (below).
-- **Adding an effect.** With the chain on its own stage, the floating + menu's Add FX… opens
+- **Adding an effect.** The floating + is for touch screens; with a mouse the +s on the connectors and after the
+  scenes are enough. With the chain on its own stage, the floating + menu's Add FX… opens
   the effect chooser at the end of the chain, the list a + between two nodes opens, instead of
   the FX library, whose effects are added by dragging (`signalPath/addMenu.ts`). The library
   would have to open over the chain it drops onto. In split Add FX… opens the library, which
