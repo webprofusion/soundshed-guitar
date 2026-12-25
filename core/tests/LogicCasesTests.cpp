@@ -306,6 +306,19 @@ void TestSaveFolders(const nlohmann::json& cases)
     }
 }
 
+void TestRecorderInput(const nlohmann::json& cases)
+{
+    namespace im = guitarfx::input_mode;
+
+    for (const auto& item : cases)
+    {
+        im::Capabilities caps;
+        caps.hostControlled = item["hostControlled"];
+        caps.effectiveMode = item["effectiveMode"];
+        Expect(im::HeardName(im::FromId(item["mode"]), caps), item["hears"], "recorder input: " + item.dump());
+    }
+}
+
 void TestSavedFilters(const nlohmann::json& cases)
 {
     namespace lm = ui::library_manager;
@@ -342,6 +355,7 @@ int main()
     TestSavedFilters(cases["savedFilters"]);
     TestPresetTagFilter(cases["presetTagFilter"]);
     TestSaveFolders(cases["saveFolders"]);
+    TestRecorderInput(cases["recorderInput"]);
 
     if (gFailures == 0)
     {

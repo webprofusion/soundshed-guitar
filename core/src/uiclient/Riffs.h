@@ -28,8 +28,11 @@ inline constexpr int kRiffCaptureMaxBars = 64;
 /// The take's length in seconds, or 0 when unknown.
 [[nodiscard]] double RiffCaptureSeconds(const RiffCapture& capture, double sampleRate);
 
-/// The capture dialog's status line: armed, recording, captured, or ready.
-[[nodiscard]] std::string RiffCaptureStatus(const RiffCapture& capture, double sampleRate);
+/// What an armed capture says while it waits for the first note: which input it hears, or, with
+/// none to hear, why playing would never start it.
+[[nodiscard]] std::string RiffWaitingText(const ClientState& state);
+/// The capture dialog's status line: armed (`waiting`), recording, captured, or ready to record.
+[[nodiscard]] std::string RiffCaptureStatus(const RiffCapture& capture, double sampleRate, const std::string& waiting);
 
 /// A take in one line: "4 bars · 120 BPM · 4/4 · 0:08".
 [[nodiscard]] std::string RiffTakeSummary(const RiffTake& take);

@@ -249,6 +249,16 @@
       }
     }
   ],
+  "recorderInput": [
+    {"mode": "mono1", "effectiveMode": "mono", "hostControlled": false, "hears": "Input 1"},
+    {"mode": "mono2", "effectiveMode": "mono", "hostControlled": false, "hears": "Input 2"},
+    {"mode": "monoSum", "effectiveMode": "mono", "hostControlled": false, "hears": "Inputs 1 and 2"},
+    {"mode": "stereo", "effectiveMode": "stereo", "hostControlled": false, "hears": "Inputs 1 and 2"},
+    {"mode": "dualMono", "effectiveMode": "dualMono", "hostControlled": false, "hears": "Inputs 1 and 2"},
+    {"mode": "stereo", "effectiveMode": "mono", "hostControlled": false, "hears": "Input 1"},
+    {"mode": "mono1", "effectiveMode": "stereo", "hostControlled": true, "hears": "the track"},
+    {"mode": "dualMono", "effectiveMode": "dualMono", "hostControlled": true, "hears": "the track"}
+  ],
   "names": [
     ["Amp 2", "Amp 10", -1],
     ["amp 2", "AMP 2", 0],

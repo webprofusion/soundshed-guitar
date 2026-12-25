@@ -187,6 +187,24 @@ std::string RunningName(const Capabilities& caps)
 }
 } // namespace
 
+std::string HeardName(Mode current, const Capabilities& caps)
+{
+    if (caps.hostControlled)
+    {
+        return Tr("audio.theTrack");
+    }
+
+    if (current == Mode::Mono2)
+    {
+        return Tr("common.input2");
+    }
+
+    // Stereo and dual mono on a device with one input run as mono, from that input.
+    return current == Mode::Mono1 || (current != Mode::MonoSum && caps.effectiveMode == "mono")
+               ? Tr("common.input1")
+               : Tr("audio.inputs1And2");
+}
+
 std::string StatusNote(Mode current, const Capabilities& caps)
 {
     if (!caps.known)

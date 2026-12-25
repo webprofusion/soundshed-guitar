@@ -3,6 +3,7 @@
  */
 
 #include "i18n/Strings.h"
+#include "uiclient/AudioDevices.h"
 #include "uiclient/Riffs.h"
 
 #include <algorithm>
@@ -192,7 +193,19 @@ double RiffCaptureSeconds(const RiffCapture& capture, double sampleRate)
     return rate > 0.0 ? static_cast<double>(capture.capturedSamples) / rate : 0.0;
 }
 
-std::string RiffCaptureStatus(const RiffCapture& capture, double sampleRate)
+std::string RiffWaitingText(const ClientState& state)
+{
+    if (auto problem = AudioDeviceNotice(state); !problem.empty())
+    {
+        return problem;
+    }
+
+    const auto& chain = state.globalChain;
+    const auto mode = input_mode::FromSettings(chain.monoMode, chain.inputChannel, chain.dualMono);
+    return Tr("riffs.playToStartListeningTo", {{"input", input_mode::HeardName(mode, state.inputCapabilities)}});
+}
+
+std::string RiffCaptureStatus(const RiffCapture& capture, double sampleRate, const std::string& waiting)
 {
     char text[32];
     std::snprintf(text, sizeof(text), "%.0f", capture.tempoBpm);
@@ -201,7 +214,7 @@ std::string RiffCaptureStatus(const RiffCapture& capture, double sampleRate)
     switch (capture.phase)
     {
     case RiffCapture::Phase::Armed:
-        return Tr("riffs.armed", {{"tempo", tempo}});
+        return waiting;
     case RiffCapture::Phase::Recording: {
         const double perBar = SamplesPerBar(capture, capture.sampleRate > 0.0 ? capture.sampleRate : sampleRate);
         const int bars = perBar > 0.0 ? std::max(1, static_cast<int>(std::ceil(capture.capturedSamples / perBar))) : 0;
@@ -220,7 +233,7 @@ std::string RiffCaptureStatus(const RiffCapture& capture, double sampleRate)
         break;
     }
 
-    return Tr("common.ready");
+    return Tr("riffs.pressRecordAndPlay");
 }
 
 std::string RiffTakeSummary(const RiffTake& take)

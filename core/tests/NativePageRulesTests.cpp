@@ -4,6 +4,7 @@
  */
 
 #include "uiclient/AudioDevices.h"
+#include "uiclient/Riffs.h"
 #include "uiclient/UiClient.h"
 
 #include <iostream>
@@ -79,11 +80,22 @@ void TestDeviceNotice()
     state.environment.audioDeviceSettings = false;
     Expect(uic::AudioDeviceNotice(state).empty(), "never in a plugin");
 }
+
+void TestRiffWaiting()
+{
+    uic::ClientState state;
+    state.globalChain.monoMode = true;
+    state.globalChain.inputChannel = 1;
+    Expect(uic::RiffWaitingText(state) == "Play to start. Listening to Input 2.", "names the input it hears");
+    state.inputCapabilities.hostControlled = true;
+    Expect(uic::RiffWaitingText(state) == "Play to start. Listening to the track.", "in a plugin, the track");
+}
 } // namespace
 
 int main()
 {
     TestDeviceNotice();
+    TestRiffWaiting();
 
     if (gFailures == 0)
     {

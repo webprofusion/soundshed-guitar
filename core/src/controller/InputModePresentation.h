@@ -76,6 +76,9 @@ struct Presentation
 [[nodiscard]] int SharedPluginCount(const Capabilities& caps);
 /// "Mono", "Stereo" or "Dual mono", for what runs.
 [[nodiscard]] std::string EffectiveName(const Capabilities& caps);
+/// What a recording hears, by name: "Input 1", "Input 2", "Inputs 1 and 2" or, in a DAW, "the
+/// track" (logic-cases.json's recorderInput; ts/inputMode.ts inputHeardBy).
+[[nodiscard]] std::string HeardName(Mode current, const Capabilities& caps);
 /// The one thing worth saying about the input as it stands, or "" when the mode speaks for itself.
 [[nodiscard]] std::string StatusNote(Mode current, const Capabilities& caps);
 /// The trigger's tooltip: "Input: <name>. <description>.", what runs when it falls back, and the note.

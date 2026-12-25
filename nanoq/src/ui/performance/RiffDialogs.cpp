@@ -198,10 +198,20 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         return mState.demo.playing && !c.takeId.empty() && mState.demo.previewId == c.takeId;
     };
 
+    // The waveform shows once a take is recording, and its marks and the fields to save it once
+    // there is one: before that there is nothing for them to work on.
+    struct Shown
+    {
+        bool wave = false, take = false;
+        SlotPtr waveSlot = MakeSlot(), takeSlot = MakeSlot();
+        Ptr waveRows, takeRows;
+    };
+
+    const auto shown = std::make_shared<Shown>();
     auto closePosted = std::make_shared<bool>(false);
     auto sync = [this, tempo, countIn, click, record, status, wave, startText, endText, preview, repeatButton, crop,
                  favourite, favouriteOn, storePreset, storePresetOn, save, title, marks, markedSerial, repeat,
-                 savedSerial, closePosted, sampleRate, previewing, takeMarks] {
+                 savedSerial, closePosted, sampleRate, previewing, takeMarks, shown] {
         const auto& riffs = mState.riffs;
         const auto& c = riffs.capture;
 
@@ -239,7 +249,8 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
                     : c.phase == RiffCapture::Phase::Recording ? Tr("common.stop")
                     : complete                                 ? Tr("riffs.recordAgain")
                                                                : Tr("common.record"));
-        status->Set(guitarfx::uiclient::RiffCaptureStatus(c, sampleRate()));
+        status->Set(
+            guitarfx::uiclient::RiffCaptureStatus(c, sampleRate(), guitarfx::uiclient::RiffWaitingText(mState)));
         status->Colour(c.phase == RiffCapture::Phase::Recording ? mTheme.Error() : mTheme.Text());
 
         // A new take: the markers go back to its ends, or to where its first bar starts.
@@ -270,8 +281,18 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
             wave->Range(marks->first, marks->second);
         }
 
-        wave->Empty(c.phase == RiffCapture::Phase::Armed ? Tr("riffs.waitingForSignal")
-                                                         : Tr("riffs.pressRecordAndPlay"));
+        const bool hasTake = complete && c.hasAudio;
+
+        if (const bool hasWave = hasTake || c.phase == RiffCapture::Phase::Recording;
+            hasWave != shown->wave || hasTake != shown->take)
+        {
+            shown->wave = hasWave;
+            shown->take = hasTake;
+            Fill(*shown->waveSlot, hasWave ? shown->waveRows : std::make_shared<el::element>());
+            Fill(*shown->takeSlot, hasTake ? shown->takeRows : std::make_shared<el::element>());
+            mSession.View().layout();
+            mSession.View().refresh();
+        }
 
         const double seconds = guitarfx::uiclient::RiffCaptureSeconds(c, sampleRate());
         startText->Set(
@@ -433,9 +454,6 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     title->on_escape = leave;
     tags->on_escape = leave;
 
-    auto hint = std::make_shared<Text>(mTheme, Tr("riffs.countsInThenRecordsFrom"), 10.5f);
-    hint->Colour(mTheme.TextSecondary());
-
     std::vector<Ptr> countRow{FixedWidth(80, label(TrUpper("common.countIn")))};
 
     for (const auto& b : countIn)
@@ -448,26 +466,31 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     countRow.push_back(Middle(click));
     countRow.push_back(Stretch());
 
+    shown->waveRows = Col({VGap(8), wave});
+    shown->takeRows =
+        Col({VGap(4), FixedHeight(18, Row({startText, Stretch(), endText})), VGap(6),
+             FixedHeight(34, Row({preview, HGap(6), Middle(repeatButton), HGap(6), crop, Stretch()})), VGap(12),
+             FixedHeight(18, label(TrUpper("common.save"))),
+             FixedHeight(40, Row({PadXY(0, 2, el::share(std::move(titleElement))), HGap(8), Middle(favourite)})),
+             FixedHeight(40, PadXY(0, 2, el::share(std::move(tagsElement)))), VGap(2),
+             FixedHeight(26, Row({Middle(storePreset), Stretch()}))});
     ShowDialog(
         {.title = editing != nullptr ? Tr("riffs.editRiffTake") : Tr("common.newRiff"),
-         .body =
-             Col({FixedHeight(18, hint), VGap(10),
-                  FixedHeight(34, Row({FixedWidth(80, label(TrUpper("common.tempo"))), slower, HGap(4),
-                                       FixedWidth(80, tempo), HGap(4), faster, HGap(8), fromMetronome, Stretch()})),
-                  VGap(4), FixedHeight(34, Row(countRow)), VGap(10), FixedHeight(36, Row({record, HGap(12), status})),
-                  VGap(8), wave, VGap(4), FixedHeight(18, Row({startText, Stretch(), endText})), VGap(6),
-                  FixedHeight(34, Row({preview, HGap(6), Middle(repeatButton), HGap(6), crop, Stretch()})), VGap(12),
-                  FixedHeight(18, label(TrUpper("common.save"))),
-                  FixedHeight(40, Row({PadXY(0, 2, el::share(std::move(titleElement))), HGap(8), Middle(favourite)})),
-                  FixedHeight(40, PadXY(0, 2, el::share(std::move(tagsElement)))), VGap(2),
-                  FixedHeight(26, Row({Middle(storePreset), Stretch()}))}),
+         .body = Col({FixedHeight(34, Row({FixedWidth(80, label(TrUpper("common.tempo"))), slower, HGap(4),
+                                           FixedWidth(80, tempo), HGap(4), faster, HGap(8), fromMetronome, Stretch()})),
+                      VGap(4), FixedHeight(34, Row(countRow)), VGap(10),
+                      FixedHeight(36, Row({record, HGap(12), status})), shown->waveSlot, shown->takeSlot}),
          .actions = {close, save},
          .width = 640.0f,
-         .height = 600.0f,
+         .height = 700.0f,
+         .fitsBody = true,
          .padY = 14.0f,
          .onClose = leave});
 
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Riffs, sync));
+    // The input chosen and the devices, which the line beside Record names.
+    mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::GlobalChain, sync));
+    mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Device, sync));
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Demo, sync));
     // Closed while counting in or recording: the take is dropped, as in the web UI; a preview of
     // it stops too.

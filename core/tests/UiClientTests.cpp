@@ -3036,7 +3036,7 @@ void TestRiffMessages()
              {"timeSigDen", 4},
              {"bars", 64}});
     Expect(riffs.capture.phase == RiffCapture::Phase::Armed &&
-               RiffCaptureStatus(riffs.capture, 48000.0).rfind("Armed", 0) == 0,
+               RiffCaptureStatus(riffs.capture, 48000.0, "Play to start.") == "Play to start.",
            "armed");
 
     deliver({{"type", "riffCaptureStarted"},
@@ -3056,7 +3056,7 @@ void TestRiffMessages()
              {"waveformPeaks", std::vector<double>(256, 0.25)}});
     Expect(riffs.capture.peaks.size() == 256 && std::abs(RiffCaptureFill(riffs.capture, 48000.0) - 0.1) < 1e-9,
            "the live trace stops a tenth of the way through the buffer");
-    Expect(RiffCaptureStatus(riffs.capture, 48000.0) == "Recording \xC2\xB7 ~7 bars @ 120 BPM",
+    Expect(RiffCaptureStatus(riffs.capture, 48000.0, "") == "Recording \xC2\xB7 ~7 bars @ 120 BPM",
            "and says how many bars so far");
 
     deliver({{"type", "riffCaptureStopped"},
@@ -3069,7 +3069,7 @@ void TestRiffMessages()
     Expect(riffs.capture.phase == RiffCapture::Phase::Complete && riffs.capture.serial == 1 &&
                riffs.capture.barAlignOffsetSamples == 4800,
            "a captured take keeps where its first bar starts");
-    Expect(RiffCaptureStatus(riffs.capture, 0.0) == "Captured \xC2\xB7 8.0 s, 4 bars", "and says how long it is");
+    Expect(RiffCaptureStatus(riffs.capture, 0.0, "") == "Captured \xC2\xB7 8.0 s, 4 bars", "and says how long it is");
 
     // Auto Record: its state, a take it kept, and a footswitch save that leaves the waiting take be.
     deliver({{"type", "autoRecordState"},
