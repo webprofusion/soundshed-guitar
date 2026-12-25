@@ -198,6 +198,14 @@ enum class EffectPadTap
 /// toolbar's Edit and Save are off otherwise, and Save As makes the copy.
 [[nodiscard]] bool CanModifyActivePreset(const ClientState& state);
 
+/// Whether Save has anything to keep: the preset playing has changes, or the library does not hold
+/// it yet. A factory preset's Save is the copy's (SavesAsCopy), so it is not off for one.
+[[nodiscard]] bool CanSaveActivePreset(const ClientState& state);
+
+/// Save opens the save dialog, for a copy with a name of its own: the preset playing is a factory
+/// one, an archive session's, or new. Otherwise it saves over the preset.
+[[nodiscard]] bool SavesActivePresetAsCopy(const ClientState& state);
+
 /// A real folder by id, searched through the whole tree; null for the virtual ones.
 [[nodiscard]] const PresetFolder* FindPresetFolder(const std::vector<PresetFolder>& folders, const std::string& id);
 

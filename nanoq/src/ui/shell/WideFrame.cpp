@@ -367,8 +367,10 @@ Ptr Shell::BuildHeader()
     const bool favourite = guitarfx::uiclient::IsPresetFavorite(mState, presetId);
     const auto* summary = mState.FindPresetSummary(presetId);
 
-    // Edit and Save only for a preset that may be overwritten, as the web UI's toolbar.
+    // Edit only for a preset that may be overwritten; Save keeps the changes to any, a factory
+    // preset's as a copy, as the web UI's toolbar.
     const bool canModify = havePreset && guitarfx::uiclient::CanModifyActivePreset(mState);
+    const bool canSave = guitarfx::uiclient::CanSaveActivePreset(mState);
 
     // The toolbar with NEW and PUBLISH spelt out or not (`labelled`), and SAVE and SAVE AS spelt
     // out side by side or Save an icon with Save As in the preset menu only (`saves`).
@@ -407,11 +409,11 @@ Ptr Shell::BuildHeader()
         auto edit = boxed("ui-edit", [this] { EditActivePreset(); });
         edit->Disabled(!canModify);
         auto save = boxed("ui-save", [this] { SaveActivePreset(false); });
-        save->Disabled(!canModify);
-        save->Tooltip(SaveTooltip(havePreset, canModify));
+        save->Disabled(!canSave);
+        save->Tooltip(SaveTooltip(mState));
 
         // Save with changes to keep has the red tint (.preset-action-btn-unsaved).
-        save->Unsaved(dirty && canModify);
+        save->Unsaved(dirty && canSave);
 
         // SAVE and SAVE AS side by side (#preset-save-as-toolbar-btn): a copy as easy to find as an
         // overwrite, and the way to keep a factory preset. Padded 8 a side as the web's.

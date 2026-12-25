@@ -160,7 +160,7 @@ Ptr Shell::BuildTopBar()
     };
 
     // The name opens the presets; the heart in it favourites the preset. The source badge
-    // (Factory, User) says why Edit and Save are greyed; the pill shows it only where the name
+    // (Factory, User) says why Save makes a copy; the pill shows it only where the name
     // keeps 180 px, which it works out from its own width as it draws, so the window's width
     // need not be in TopBarSignature (the source is).
     const auto* summary = mState.FindPresetSummary(presetId);
@@ -189,17 +189,17 @@ Ptr Shell::BuildTopBar()
     create->Size(30, 28).Caret(true);
     create->onClick = [this, b = create.get()] { OpenNewPresetMenu(b->Bounds()); };
 
-    // Edit and Save, as the web UI's toolbar (presets/toolbar.ts): only for a preset that may be
-    // overwritten; a factory one is copied with Save As, in the preset menu (the compact bar has
-    // no room for the full layout's SAVE AS key, as the web's).
+    // Edit is only for a preset that may be overwritten; Save keeps the changes to any, a factory
+    // preset's as a copy (SaveActivePreset), as the web UI's toolbar (presets/toolbar.ts).
     const bool canModify = havePreset && guitarfx::uiclient::CanModifyActivePreset(mState);
+    const bool canSave = guitarfx::uiclient::CanSaveActivePreset(mState);
     auto edit = ToolButton(mTheme, mIcons, "ui-edit", [this] { EditActivePreset(); });
     edit->Disabled(!canModify);
     auto save = ToolButton(mTheme, mIcons, "ui-save", [this] { SaveActivePreset(false); });
-    save->Disabled(!canModify);
-    save->Tooltip(SaveTooltip(havePreset, canModify));
+    save->Disabled(!canSave);
+    save->Tooltip(SaveTooltip(mState));
     // Lit in the theme's unsaved colours, as the wide header's and the web's.
-    save->Unsaved(dirty && canModify);
+    save->Unsaved(dirty && canSave);
 
     auto random = ToolButton(mTheme, mIcons, "ui-random", [this] { LoadRandomPreset(); });
     // Share (#preset-publish at the compact size).

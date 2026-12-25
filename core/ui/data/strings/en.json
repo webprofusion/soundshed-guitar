@@ -4452,6 +4452,7 @@
   "presets.newFolderInside": "New folder inside...",
   "presets.newPresetDraftSaveTo": "New preset draft. Save to set the title and store it.",
   "presets.noArchiveSession": "No archive session",
+  "presets.noChangesToSave": "No changes to save",
   "presets.noIssuesFound": "No issues found.",
   "presets.noOutgoingEdgeFromNode": "No outgoing edge from node: {afterNodeId}",
   "presets.noPeakDataAvailableYet": "No peak data available yet",

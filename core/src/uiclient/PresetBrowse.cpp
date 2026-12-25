@@ -310,6 +310,18 @@ bool CanModifyActivePreset(const ClientState& state)
     return IsFeatureEnabled(state, Feature::FactoryPresetArchives);
 }
 
+bool CanSaveActivePreset(const ClientState& state)
+{
+    return state.activePreset.has_value() &&
+           (state.activePresetDirty || state.FindPresetSummary(state.activePresetId) == nullptr);
+}
+
+bool SavesActivePresetAsCopy(const ClientState& state)
+{
+    const auto* summary = state.FindPresetSummary(state.activePresetId);
+    return summary == nullptr || summary->source != "user";
+}
+
 bool IsPresetFavorite(const ClientState& state, const std::string& presetId)
 {
     return std::find(state.presetFavorites.begin(), state.presetFavorites.end(), presetId) !=

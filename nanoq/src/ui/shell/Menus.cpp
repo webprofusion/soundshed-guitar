@@ -279,11 +279,8 @@ void Shell::SaveActivePreset(bool asNew)
         return;
     }
 
-    const auto* summary = mState.FindPresetSummary(mState.activePresetId);
-    const bool userPreset = summary != nullptr && summary->source == "user";
-
     // A factory preset is never overwritten: saving it saves a copy, as the web UI does.
-    if (!asNew && userPreset)
+    if (!asNew && !guitarfx::uiclient::SavesActivePresetAsCopy(mState))
     {
         mSession.Commands().SavePreset();
         return;
@@ -345,8 +342,8 @@ void Shell::OpenPresetMenu(std::optional<el::rect> anchor)
 
     if (havePreset)
     {
-        // Save over it only where the toolbar's Save would; Save As copies any preset.
-        if (canModify)
+        // Save where the toolbar's Save has something to keep; Save As copies any preset.
+        if (guitarfx::uiclient::CanSaveActivePreset(mState))
         {
             items.push_back({Tr("common.save"), false, false, [this] { SaveActivePreset(false); }});
         }

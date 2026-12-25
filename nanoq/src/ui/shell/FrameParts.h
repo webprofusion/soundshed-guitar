@@ -7,6 +7,7 @@
 #include "ui/UiText.h"
 #include "ui/widgets/Buttons.h"
 #include "uiclient/ClientState.h"
+#include "uiclient/PresetBrowse.h"
 
 #include <functional>
 #include <memory>
@@ -59,8 +60,8 @@ inline std::string PresetTitle(const guitarfx::uiclient::ClientState& state)
     return Tr("common.noPreset");
 }
 
-/// The preset pill's badge for where the preset comes from: it says why a factory preset's Edit
-/// and Save are greyed.
+/// The preset pill's badge for where the preset comes from: it says why Save makes a copy of a
+/// factory preset.
 inline std::string SourceLabel(const std::string& source)
 {
     if (source == "user")
@@ -81,12 +82,17 @@ inline std::string SourceLabel(const std::string& source)
     return {};
 }
 
-/// What the preset toolbar's Save says under the pointer (presets/toolbar.ts): a greyed one says
-/// why, and what to do instead.
-inline std::string SaveTooltip(bool havePreset, bool canModify)
+/// What the preset toolbar's Save says under the pointer (presets/toolbar.ts): why it is off, or
+/// that a factory preset's changes go to a copy.
+inline std::string SaveTooltip(const guitarfx::uiclient::ClientState& state)
 {
-    return canModify || !havePreset ? Tr("presets.saveChangesToThisPreset")
-                                    : Tr("presets.factoryPresetsCannotBeOverwritten");
+    if (!guitarfx::uiclient::CanSaveActivePreset(state))
+    {
+        return Tr("presets.noChangesToSave");
+    }
+
+    return guitarfx::uiclient::SavesActivePresetAsCopy(state) ? Tr("presets.saveThisPresetAsA")
+                                                              : Tr("presets.saveChangesToThisPreset");
 }
 
 inline std::shared_ptr<IconButton> ToolButton(const Theme& theme, Icons& icons, const char* icon,

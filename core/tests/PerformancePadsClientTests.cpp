@@ -222,6 +222,39 @@ void TestPads()
     Expect(uic::TapEffectPad(state, pads, 0) == uic::EffectPadTap::NoPreset, "no preset");
 }
 
+/// Save: off only with nothing to keep, and a copy for what cannot be saved over.
+void TestSaveRules()
+{
+    uic::ClientState state;
+    Expect(!uic::CanSaveActivePreset(state), "nothing playing, nothing to save");
+
+    uic::PresetSummary factory, own;
+    factory.id = "factory-clean";
+    factory.source = "factory";
+    own.id = "user-crunch";
+    own.source = "user";
+    state.presetList = {factory, own};
+    state.activePreset.emplace();
+
+    for (const auto* id : {"factory-clean", "user-crunch"})
+    {
+        state.activePresetId = id;
+        state.activePresetDirty = false;
+        Expect(!uic::CanSaveActivePreset(state), "nothing changed, nothing to save");
+        state.activePresetDirty = true;
+        Expect(uic::CanSaveActivePreset(state), "any changed preset can be saved");
+    }
+
+    Expect(!uic::SavesActivePresetAsCopy(state), "the player's own is saved over");
+    state.activePresetId = "factory-clean";
+    Expect(uic::SavesActivePresetAsCopy(state), "a factory preset is saved as a copy");
+
+    // A new preset is in no list yet: it can be kept before anything changes.
+    state.activePresetId = "new-draft";
+    state.activePresetDirty = false;
+    Expect(uic::CanSaveActivePreset(state) && uic::SavesActivePresetAsCopy(state), "a new preset");
+}
+
 void TestMode()
 {
     uic::ClientState state;
@@ -348,6 +381,7 @@ int main()
     TestLabelsAndNodes();
     TestDraft();
     TestPads();
+    TestSaveRules();
     TestMode();
     TestArchiveSession();
 
