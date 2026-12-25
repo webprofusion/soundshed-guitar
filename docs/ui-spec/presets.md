@@ -324,8 +324,8 @@ A menu on each line holds what is needed less often.
   - **Details**: opens the [Preset details](#preset-details) and closes the library.
   - **Move to folder...**: see [Move a preset to a folder](#move-a-preset-to-a-folder).
   - **Add to Multi-Rig**: adds the preset to the live mix. While it is in the mix this reads **Remove from Multi-Rig**,
-    which asks first when the preset has unsaved changes. Only with the Multi-Rig feature switch on. See
-    [signal-chain.md](signal-chain.md).
+    which asks first when the preset has unsaved changes. A preset playing alone has neither. Only with the Multi-Rig
+    feature switch on. See [signal-chain.md](signal-chain.md).
 
 ### Ratings
 

@@ -4099,7 +4099,6 @@
   "mixer.editMultiRigMix": "Edit Multi-Rig Mix",
   "mixer.in1": "  In 1",
   "mixer.in2": "  In 2",
-  "mixer.inTheMixers": "in the mixer's",
   "mixer.input1Left": "Input 1 (Left)",
   "mixer.input2Right": "Input 2 (Right)",
   "mixer.inputChannelSentToThis": "Input channel sent to this rig",
@@ -4111,9 +4110,7 @@
   "mixer.multiRigSaved": "Multi-Rig \"{name}\" saved.",
   "mixer.noMultiRigPresetIs": "No Multi-Rig preset is loaded to delete.",
   "mixer.noMultiRigPresetsMatch": "No Multi-Rig presets match \"{query}\".",
-  "mixer.noMultiRigPresetsSaved": "No Multi-Rig presets saved yet.",
   "mixer.noMultiRigPresetsSavedYet": "No Multi-Rig presets saved yet. On the Presets tab, press ⋯ on two or more presets and choose Add to Multi-Rig. Then press Save in the Mix tab.",
-  "mixer.onTwoOrMorePresets": "on two or more presets, then click",
   "mixer.presets": {
     "one": "{count} preset",
     "other": "{count} presets"
@@ -4121,9 +4118,6 @@
   "mixer.saveMultiRigMix": "Save Multi-Rig Mix",
   "mixer.saveMultiRigPreset": "Save Multi-Rig preset",
   "mixer.saveThisMixAsA": "Save this mix as a Multi-Rig preset",
-  "mixer.switchToThe": "Switch to the",
-  "mixer.tab": "tab.",
-  "mixer.tabClick": "tab, click",
   "mixer.updateMix": "Update Mix",
   "mixer.updateMultiRigPreset": "Update Multi-Rig preset",
   "mixer.updateThisMultiRigPreset": "Update this Multi-Rig preset",
