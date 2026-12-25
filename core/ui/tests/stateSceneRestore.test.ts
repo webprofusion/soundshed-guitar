@@ -15,6 +15,7 @@ vi.mock("../ts/presets.js", () => ({
   applyPresetArchiveSessionState: vi.fn(),
   applyPresetRecentsFromAppSettings: () => strayRedraw(),
   populatePresetDropdown: vi.fn(),
+  refilterPresets: vi.fn(),
   rejectPendingPresetRequest: vi.fn(),
   renderActivePreset: vi.fn(),
   updatePresetActionButtons: vi.fn(),

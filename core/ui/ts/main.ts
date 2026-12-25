@@ -9,7 +9,6 @@ import {
   initializeSaveAsButton,
   initializeSavePresetModal,
   initializePresetActionButtons,
-  initializePresetTagFilterBar,
   handleDroppedPresetPack,
   renderActivePreset,
   populatePresetDropdown,
@@ -266,7 +265,6 @@ async function bootstrap(): Promise<void> {
   initializeSavePresetModal();
   initializeSaveAsButton();
   initializePresetActionButtons();
-  initializePresetTagFilterBar();
   initializeTuner();
   initializeMetronome();
   initializeAutomationPanel();

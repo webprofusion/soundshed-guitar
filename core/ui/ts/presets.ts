@@ -25,7 +25,6 @@ export { beginPresetDrag, registerPresetDropZone } from "./presets/drag.js";
 export { setFavoriteToggleState } from "./presets/favorites.js";
 export { applyPresetFoldersFromBackend } from "./presets/folderControls.js";
 export { PRESET_SOURCE_FILTER_SETTING, filterPresets, populatePresetDropdown, refilterPresets, renderActivePreset, updatePresetDropdownSelection } from "./presets/filter.js";
-export { initializePresetTagFilterBar } from "./presets/library.js";
 export { applyPresetFromLibrary, bindLoadButtons, loadIRFromPath, loadModelFromPath, loadPresetIndex, requestSignalPathTest } from "./presets/load.js";
 export { openPresetChooserForSelection, syncPresetLibraryFeatureVisibility } from "./presets/popover.js";
 export { applyPresetFavoritesFromBackend, applyPresetRatingsFromBackend, applyPresetRecentsFromAppSettings, applyPresetRecentsFromBackend } from "./presets/recents.js";

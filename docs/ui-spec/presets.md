@@ -55,9 +55,9 @@ A badge by the name says what kind of preset is loaded.
 
 Two buttons step through the presets the library is listing.
 
-- **Actions**: **Previous Preset** and **Next Preset** load the neighbour in alphabetical order.
+- **Actions**: **Previous Preset** and **Next Preset** load the neighbour in the order of that list.
 - **Rules**:
-  - They follow the library's folder, source filter, tags and search, even while the library is closed.
+  - They follow the library's folder, source filter, tags, search and sort, even while the library is closed.
   - They wrap round at both ends, and do nothing when the list is empty.
   - When the loaded preset is not in the list, **Next** starts at the first and **Previous** at the last.
   - Unsaved changes are asked about first.
@@ -230,12 +230,14 @@ A large flyout under the preset name lists every preset, by folder, for finding 
 - **Opens from**: the preset name. Other features also open it to pick a preset, and then it closes after the choice.
 - **Shows**:
   - A header with the search box, source filter, export button and **×**.
-  - A row of tags, the folder tree, and the list of presets.
+  - A row of tags with the sort, the folder tree, and the list of presets.
   - The tabs **Presets** and **Multi-Rig** when the Multi-Rig Mixer feature switch is on.
 - **Rules**:
   - It opens with the loaded preset and its folder in view. If the current list does not hold that preset, the library
     changes to a folder that does.
   - It stays open after a preset is loaded.
+  - The folder, search, source, tags and sort are shared with **Your Presets** on the Tones page, which shows the same
+    list full size. See [tones.md](tones.md#your-presets).
   - A press on the name again, on **×** or outside closes it.
 - **Keys**: Escape closes it, unless a menu or dialog is open over it.
 
@@ -258,7 +260,7 @@ Three buttons choose between all presets, the user's own and the factory ones.
 
 - **Controls**: **All** (default), **User**, **Factory**.
 - **Rules**:
-  - The choice is remembered, and shared with **Your Presets** on the Tones page.
+  - The choice is remembered.
   - Folder counts follow it.
   - With the Factory Preset Packs feature switch off, factory presets are not listed anywhere. None are deleted.
 
@@ -276,6 +278,17 @@ A row of tags narrows the list to presets that have them.
   - The choice lasts for the session.
 - **Small windows**: the row scrolls sideways.
 
+### Sort
+
+A drop-down at the end of the tags sets the order of the list.
+
+- **Controls**: **Name A-Z** (default) or **Top rated**.
+- **Rules**:
+  - The choice is remembered.
+  - By name, numbers are in order of value, so "Preset 2" is before "Preset 10".
+  - Top rated puts the highest rating first and the unrated last, by name within a rating.
+  - Recents keeps its newest-first order when sorted by name.
+
 ### Preset list
 
 The list shows one line for each preset that fits the folder and filters.
@@ -289,9 +302,12 @@ The list shows one line for each preset that fits the folder and filters.
   - Drag: files the preset, or puts it on a setlist pad.
 - **States**:
   - **Loaded** and **loading** presets are marked.
-  - **Nothing matches**: "No presets match your current search or folder."
-  - **No presets at all**: "No presets available yet." with **Browse Tone Sharing**, which opens the community view.
-- **Rules**: the order is alphabetical, with numbers in order of value, so "Preset 2" is before "Preset 10".
+  - **Nothing matches**: "No presets match this search."
+  - **No favourites**: "No favourites yet. Use the heart on a preset to keep it here."
+  - **No recent presets**: "Presets you load will show up here."
+  - **Empty folder**: "This folder is empty."
+  - **No presets at all**: "No presets on this machine yet." with **Browse Community Presets**, when Tone Sharing is on.
+- **Rules**: a redraw keeps the list where it was scrolled to. Another folder, search or sort starts at the top.
 - **Keys**: Tab reaches each name, heart and **⋯**. Enter or Space presses it.
 - **Small windows**: in a narrow list the tags are left out.
 

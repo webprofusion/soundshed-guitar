@@ -8,13 +8,13 @@ import { topOpenModal } from "../modalEscape.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { showNotification } from "../notifications.js";
 import { exportSelectedPresetCollectionArchive } from "../presets/archive.js";
-import { presetFavoriteToggle, presetSearchElement } from "../presets/dom.js";
+import { presetFavoriteToggle } from "../presets/dom.js";
 import { toggleFavoritePreset } from "../presets/favorites.js";
 import { uiState } from "../state.js";
-import { nextPresetBtn, presetExportFolderButton, presetExtraActionsBtn, presetExtraActionsMenu, presetHistoryBackItem, presetHistoryForwardItem, presetLibraryCloseButton, presetLibraryPopover, presetRedoBtn, presetSelector, presetSourceFilter, presetUndoBtn, prevPresetBtn, randomPresetBtn } from "./dom.js";
+import { nextPresetBtn, presetExportFolderButton, presetExtraActionsBtn, presetExtraActionsMenu, presetHistoryBackItem, presetHistoryForwardItem, presetLibraryCloseButton, presetLibraryPopover, presetRedoBtn, presetSelector, presetUndoBtn, prevPresetBtn, randomPresetBtn } from "./dom.js";
 import { initializePresetDrag } from "./drag.js";
 import { stepPresetHistory } from "./history.js";
-import { filterPresets, normalizePresetSourceFilter, setPresetSourceFilter, updatePresetDropdownSelection } from "./filter.js";
+import { updatePresetDropdownSelection } from "./filter.js";
 import { initializePresetLibraryList } from "./library.js";
 import { applyPresetFromLibrary } from "./load.js";
 import { closePresetExtraActionsMenu, closePresetLibraryPopover, syncPresetLibraryFeatureVisibility, togglePresetLibraryPopover } from "./popover.js";
@@ -175,23 +175,6 @@ export function initializePresetControls(): void {
       if (preset) {
         await applyPresetFromLibrary(preset.id);
       }
-    });
-  }
-
-  if (presetSearchElement) {
-    presetSearchElement.addEventListener("input", (event) => {
-      filterPresets((event.target as HTMLInputElement).value ?? "");
-    });
-  }
-
-  if (presetSourceFilter) {
-    presetSourceFilter.addEventListener("click", (event) => {
-      const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-source-filter]");
-      const next = button?.dataset.sourceFilter;
-      if (!next) {
-        return;
-      }
-      setPresetSourceFilter(normalizePresetSourceFilter(next));
     });
   }
 

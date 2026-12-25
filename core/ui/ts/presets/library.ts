@@ -1,27 +1,21 @@
 /**
- * The preset list as the user sees it: the library rows, the details pane and
- * the tag filter bar. The filtered set and the chooser label are in filter.ts.
+ * The preset library under the preset name: its list, and the redraw that everything which changes
+ * a preset asks for (presets/refresh.ts). The filtered set and the chooser label are in filter.ts;
+ * how a list looks and works is in listView.ts, shared with Tones > Your Presets.
  */
 
 import { createDeferredView } from "../deferredView.js";
 import { bindDemoAudioControls } from "../demoAudio.js";
-import { switchMainPanel } from "../navigation.js";
-import { renderTagChips } from "../presetTags.js";
-import { PRESET_FOLDER_ALL_ID } from "../presets/sorting.js";
-import { trHtml } from "../i18n.js";
 import { renderSignalPathBar } from "../signalPath.js";
-import { uiState } from "../state.js";
 import type { Preset } from "../types.js";
 import { renderPresetDetails } from "../views.js";
-import { activeTagFilters, filterPresets, getFilteredPresets, getPresetSourceFilter, refilterPresets } from "./filter.js";
-import { presetFolderTreeElement, presetLibraryPopover, presetListElement, presetSourceFilter } from "./dom.js";
+import { refilterPresets } from "./filter.js";
+import { presetFolderTreeElement, presetLibraryPopover, presetListElement, presetSearchElement, presetSortSelect, presetSourceFilter, presetTagFilterBar } from "./dom.js";
 import { syncPresetFolderPickerLabel } from "./folderPicker.js";
-import { bindPresetFolderTree, renderPresetFolderTree } from "./folderTree.js";
+import { bindPresetListView, renderPresetListView, type PresetListView } from "./listView.js";
 import { applyPresetFromLibrary, bindLoadButtons, requestSignalPathTest } from "./load.js";
 import { closePresetLibraryPopover, takePresetChooserOverride } from "./popover.js";
-import { bindPresetRows, renderPresetRows as renderPresetRowList } from "./presetRows.js";
 import { notifyPresetUIRendered, setPresetUIRenderer } from "./refresh.js";
-import { offeredPresetTags } from "./tagFilter.js";
 import { updatePresetFolderExportButtons } from "./toolbar.js";
 
 /**
@@ -54,53 +48,23 @@ export function renderPresetUI(preset: Preset | null): void {
   notifyPresetUIRendered();
 }
 
-const NO_TAGS: ReadonlySet<string> = new Set<string>();
-
-function syncPresetSourceFilterButtons(): void {
-  if (!presetSourceFilter) {
-    return;
-  }
-  const active = getPresetSourceFilter();
-  presetSourceFilter.querySelectorAll<HTMLButtonElement>("[data-source-filter]").forEach((button) => {
-    const selected = button.dataset.sourceFilter === active;
-    button.classList.toggle("active", selected);
-    button.setAttribute("aria-pressed", String(selected));
-  });
-}
+const listView: PresetListView = {
+  search: presetSearchElement,
+  source: presetSourceFilter,
+  tags: presetTagFilterBar,
+  sort: presetSortSelect,
+  folders: presetFolderTreeElement,
+  list: presetListElement,
+};
 
 function renderPresetRows(): void {
-  syncPresetSourceFilterButtons();
-  renderPresetTagFilterBar();
-  if (presetFolderTreeElement) {
-    renderPresetFolderTree(
-      presetFolderTreeElement,
-      uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID,
-      (folderId) => getFilteredPresets("", { folderId, tags: NO_TAGS }).length,
-    );
-  }
-  if (presetListElement) {
-    const { scrollTop } = presetListElement;
-    presetListElement.innerHTML = uiState.filteredPresets.length ? renderPresetRowList(uiState.filteredPresets) : renderNoPresets();
-    presetListElement.scrollTop = scrollTop;
-  }
+  renderPresetListView(listView);
   syncPresetFolderPickerLabel();
 }
 
-function renderNoPresets(): string {
-  if (uiState.presets.length > 0) {
-    return `<p class="preset-library-empty">${trHtml("app.noPresetsMatchYourCurrent")}</p>`;
-  }
-  return `
-    <div class="preset-library-empty">
-      <p>${trHtml("app.noPresetsAvailableYet")}</p>
-      <button type="button" class="btn btn-secondary" data-empty-preset-cta="tone-sharing">${trHtml("app.browseToneSharing")}</button>
-    </div>`;
-}
-
-/** The library's list and folders. Bound once; what they show is drawn by renderPresetRows. */
+/** The library's list and what filters it. Bound once; what they show is drawn by renderPresetRows. */
 export function initializePresetLibraryList(): void {
-  bindPresetFolderTree(presetFolderTreeElement);
-  bindPresetRows(presetListElement, {
+  bindPresetListView(listView, {
     load: async (presetId) => {
       const override = takePresetChooserOverride();
       if (override) {
@@ -111,41 +75,6 @@ export function initializePresetLibraryList(): void {
       await applyPresetFromLibrary(presetId);
     },
     leave: closePresetLibraryPopover,
-  });
-  presetListElement?.addEventListener("click", (event) => {
-    if (event.target instanceof Element && event.target.closest('[data-empty-preset-cta="tone-sharing"]')) {
-      closePresetLibraryPopover();
-      switchMainPanel("tones-community");
-    }
-  });
-}
-
-/** Draws a button for each tag that finds something in the folder, the chosen ones marked. */
-function renderPresetTagFilterBar(): void {
-  const bar = document.getElementById("preset-tag-filter-bar");
-  if (!bar) return;
-  const focused = bar.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.tag : undefined;
-  renderTagChips(bar, offeredPresetTags(getFilteredPresets("", { tags: NO_TAGS }), activeTagFilters), "preset-tag-filter-chip");
-  bar.querySelectorAll<HTMLButtonElement>(".preset-tag-filter-chip").forEach((chip) => {
-    const active = activeTagFilters.has(chip.dataset.tag ?? "");
-    chip.classList.toggle("active", active);
-    chip.setAttribute("aria-pressed", String(active));
-    if (focused !== undefined && chip.dataset.tag === focused) {
-      chip.focus({ preventScroll: true });
-    }
-  });
-}
-
-export function initializePresetTagFilterBar(): void {
-  // Delegated, as the chips are redrawn with every list.
-  document.getElementById("preset-tag-filter-bar")?.addEventListener("click", (event) => {
-    const tag = (event.target as HTMLElement | null)?.closest<HTMLElement>(".preset-tag-filter-chip")?.dataset.tag;
-    if (!tag) return;
-    if (!activeTagFilters.delete(tag)) {
-      activeTagFilters.add(tag);
-    }
-    const searchInput = document.getElementById("preset-search") as HTMLInputElement | null;
-    filterPresets(searchInput?.value ?? "");
   });
 }
 

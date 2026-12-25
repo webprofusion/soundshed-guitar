@@ -13,6 +13,10 @@ export const presetSearchElement = document.getElementById("preset-search") as H
 /** The All / User / Factory segmented filter in the library popover header. */
 export const presetSourceFilter = document.getElementById("preset-source-filter") as HTMLElement | null;
 
+export const presetTagFilterBar = document.getElementById("preset-tag-filter-bar") as HTMLElement | null;
+
+export const presetSortSelect = document.getElementById("preset-sort") as HTMLSelectElement | null;
+
 /** The heart toggle in the preset toolbar. */
 export const presetFavoriteToggle = document.getElementById("preset-favorite");
 

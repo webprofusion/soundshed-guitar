@@ -16,11 +16,11 @@ import { getTagPickerValue, initializeTagPicker, setTagPickerValue } from "../pr
 import { generateUserPresetId } from "../presetV2.js";
 import { clonePreset, getActivePresetForRender, setActivePresetDraft, setActivePresetIsNew, setActivePresetSnapshot, setFocusedMixerPresetId, setPresetDirty, uiState } from "../state.js";
 import { renameMixerSlot } from "../mixerStore.js";
-import { cachePreset, putLibraryPresetFirst, replaceLibraryPreset, setActivePresetId, setActivePresetSceneId, showAllLibraryPresets } from "../presetLibraryStore.js";
+import { cachePreset, putLibraryPresetFirst, replaceLibraryPreset, setActivePresetId, setActivePresetSceneId } from "../presetLibraryStore.js";
 import type { Preset } from "../types.js";
 import { fileSavedPreset, movePresetToFolder, populatePresetFolderSelect } from "./folderControls.js";
 import { initPresetModalAdvancedActions, updatePresetModalJson, updatePresetModalReport } from "./inspectModal.js";
-import { populatePresetDropdown } from "./filter.js";
+import { populatePresetDropdown, refilterPresets } from "./filter.js";
 import { requestPresetUIRender } from "./refresh.js";
 import { isFactoryFolderId } from "./saveFolders.js";
 import { waitForPresetSave } from "./saveOutcome.js";
@@ -160,7 +160,7 @@ export function adoptCreatedPreset(preset: Preset): void {
   newPresetFolderId = null;
 
   putLibraryPresetFirst(clonePreset(preset));
-  showAllLibraryPresets();
+  refilterPresets();
   if (folderId) {
     movePresetToFolder(preset.id, folderId);
   }
@@ -248,7 +248,7 @@ export function saveCurrentPreset(): void {
       postMessage(savePayload);
       cachePreset(updatedPreset, editingPresetId);
       replaceLibraryPreset(updatedPreset, editingPresetId);
-      showAllLibraryPresets();
+      refilterPresets();
       populatePresetDropdown();
       requestPresetUIRender(clonePreset(updatedPreset));
       fileSavedPreset(editingPresetId, selectedFolderId);
@@ -298,7 +298,7 @@ export function saveCurrentPreset(): void {
   };
   appendLog(`save preset → ${newPreset.name} (${summarizePresetForSaveLog(newPreset)})`);
   postMessage(savePayload);
-  showAllLibraryPresets();
+  refilterPresets();
   cachePreset(newPreset);
   fileSavedPreset(newPreset.id, selectedFolderId);
   // The engine keeps the slot playing and gives it the new id; the mix here follows at once.

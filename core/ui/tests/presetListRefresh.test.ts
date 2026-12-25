@@ -16,10 +16,10 @@ document.getElementById("preset-library-popover")!.classList.add("open");
 const { uiState } = await import("../ts/state.js");
 const { onPresetList, onPresetSaved } = await import("../ts/messages/presetHandlers.js");
 const { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID } = await import("../ts/presets/sorting.js");
-const { isStoredPreset, showAllLibraryPresets } = await import("../ts/presetLibraryStore.js");
+const { isStoredPreset, setFilteredPresets } = await import("../ts/presetLibraryStore.js");
 const { notePresetContents } = await import("../ts/presets/search.js");
 const { activeTagFilters, getFilteredPresets } = await import("../ts/presets/filter.js");
-const { initializePresetTagFilterBar, renderPresetUI } = await import("../ts/presets/library.js");
+const { initializePresetLibraryList, renderPresetUI } = await import("../ts/presets/library.js");
 
 const summary = (id: string) => ({ id, name: id, category: "User" });
 
@@ -92,7 +92,7 @@ describe("the tag filter", () => {
   });
 
   it("offers no tag that would show an empty list", () => {
-    initializePresetTagFilterBar();
+    initializePresetLibraryList();
     renderPresetUI(null);
     expect(chips().map((chip) => chip.dataset.tag)).toEqual(["ambient", "clean", "high-gain", "lead"]);
 
@@ -151,7 +151,7 @@ describe("hiding factory preset packs", () => {
     expect(uiState.filteredPresets).toHaveLength(3);
 
     uiState.appSettings = { "features.factoryPresetPacks.enabled": false };
-    showAllLibraryPresets();
+    setFilteredPresets(uiState.presets.slice());
     renderPresetUI(uiState.presetCache.get("pack-clean") ?? null);
     expect(uiState.filteredPresets.map((preset) => preset.id)).toEqual(["session-clean", "user-clean"]);
     expect(uiState.activePresetId).toBe("pack-clean");

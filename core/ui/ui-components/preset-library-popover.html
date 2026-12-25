@@ -1,4 +1,4 @@
-        <div class="preset-library-popover" id="preset-library-popover" aria-hidden="true">
+        <div class="preset-library-popover preset-list-view" id="preset-library-popover" aria-hidden="true">
           <section class="preset-library" id="preset-library">
             <div class="preset-library-header">
               <div class="preset-library-tabs" role="tablist" hidden>
@@ -26,8 +26,12 @@
                 <span class="preset-folder-picker-count"></span>
                 <ssg-icon name="ui-caret" width="14" height="14"></ssg-icon>
               </button>
-              <!-- presets/library.ts renders the chips (initializePresetTagFilterBar). -->
+              <!-- presets/listView.ts renders the chips. -->
               <div class="preset-tag-filter-bar" id="preset-tag-filter-bar"></div>
+              <select id="preset-sort" class="themed-select preset-sort" aria-label="{{common.sortPresets}}">
+                <option value="name">{{common.nameAZ2}}</option>
+                <option value="rating">{{common.topRated}}</option>
+              </select>
             </div>
             <div class="preset-library-body" id="preset-library-presets-panel" role="tabpanel" aria-labelledby="preset-lib-tab-presets">
               <div class="preset-folder-tree" id="preset-folder-tree"></div>

@@ -11,6 +11,7 @@ import type { ParamTaper } from "../ts/paramTaper.js";
 import { FADER_SPECS } from "../ts/practiceTool/faders.js";
 import { saveFolderChoices } from "../ts/presets/saveFolders.js";
 import { presetMatchesSearch, presetSearchWords } from "../ts/presets/search.js";
+import { normalizePresetSort, sortPresets } from "../ts/presets/sorting.js";
 import { offeredPresetTags } from "../ts/presets/tagFilter.js";
 import type { ParameterDef } from "../ts/presetV2.js";
 import { normaliseLicenceId } from "../ts/remoteResources.js";
@@ -104,6 +105,14 @@ describe("shared logic cases", () => {
 
   it.each(cases.presetTagFilter)("offers the preset tags worth pressing: $name", ({ tags, chosen, offers }) => {
     expect(offeredPresetTags(tags.map((entry) => ({ tags: entry })), new Set(chosen))).toEqual(offers);
+  });
+
+  it.each(cases.presetSort)("orders presets: $name", ({ sort, recents, presets, order }) => {
+    const ratings = new Map(presets.map(([id, , rating]) => [id as string, rating as number]));
+    const input = presets.map(([id, name]) => ({ id: id as string, name: name as string }));
+    const sorted = sortPresets(input, normalizePresetSort(sort), (id) => ratings.get(id) || null, recents);
+    expect(sorted.map((preset) => preset.id)).toEqual(order);
+    expect(input.map((preset) => preset.id)).toEqual(presets.map(([id]) => id));
   });
 
   it.each(cases.saveFolders.cases)("offers folders to save in: $name", ({ presetId, last, offers, selected }) => {

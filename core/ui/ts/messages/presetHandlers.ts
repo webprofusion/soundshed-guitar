@@ -17,7 +17,7 @@ import { setFactoryPackEffectPresets } from "../signalPath/effectPresets.js";
 import { markNodeParamsPanelStale } from "../signalPath/paramsPanel.js";
 import { applyEnginePresetDirty, clonePreset, setActivePresetDraft, setActivePresetIsNew, setActivePresetSnapshot, setPresetDirty, uiState } from "../state.js";
 import { setMixerSlots } from "../mixerStore.js";
-import { cachePreset, markPresetStored, putLibraryPresetFirst, setActivePresetId, setActivePresetSceneId, setLibraryPresets, setPresetLoadingId, setStoredPresetIds, showAllLibraryPresets } from "../presetLibraryStore.js";
+import { cachePreset, markPresetStored, putLibraryPresetFirst, setActivePresetId, setActivePresetSceneId, setLibraryPresets, setPresetLoadingId, setStoredPresetIds } from "../presetLibraryStore.js";
 import type { Preset, PresetFolder, Setlist, StoredEffectPreset } from "../types.js";
 import { markIgnoreNextStatePreset } from "./echoGuard.js";
 import { normalizePresetResources } from "./normalize.js";
@@ -133,7 +133,7 @@ export function onPresetSaved(payload: IncomingPayload): void {
     setPresetDirty(false);
     if (!uiState.presets.some((p) => p.id === savedPreset.id)) {
       putLibraryPresetFirst(clonePreset(savedPreset));
-      showAllLibraryPresets();
+      refilterPresets();
       populatePresetDropdown();
     }
     renderActivePreset();

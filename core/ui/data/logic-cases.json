@@ -535,6 +535,13 @@
     { "name": "a chosen tag nothing here has", "tags": [["lead"]], "chosen": ["bass"], "offers": ["bass"] },
     { "name": "blank tags and the user's own", "tags": [["Zed 2", " ", ""], ["zed 10"]], "chosen": [], "offers": ["Zed 2", "zed 10"] }
   ],
+  "presetSort": [
+    { "name": "by name, numbers as numbers", "sort": "name", "recents": false, "presets": [["c", "Crunch 10", 5], ["a", "clean", 0], ["b", "Crunch 2", 1]], "order": ["a", "b", "c"] },
+    { "name": "Recents keeps its own order", "sort": "name", "recents": true, "presets": [["c", "Crunch 10", 5], ["a", "clean", 0], ["b", "Crunch 2", 1]], "order": ["c", "a", "b"] },
+    { "name": "top rated first, by name within a rating, the unrated last", "sort": "rating", "recents": false, "presets": [["c", "Crunch 10", 5], ["a", "clean", 0], ["d", "Zed", 2], ["b", "Crunch 2", 5]], "order": ["b", "c", "d", "a"] },
+    { "name": "Recents by rating", "sort": "rating", "recents": true, "presets": [["c", "Crunch 10", 0], ["a", "clean", 3]], "order": ["a", "c"] },
+    { "name": "an order this version does not know", "sort": "newest", "recents": false, "presets": [["b", "B", 5], ["a", "A", 0]], "order": ["a", "b"] }
+  ],
   "saveFolders": {
     "tree": [
       { "id": "f-live", "name": "Live", "presetIds": ["mine"], "children": [{ "id": "f-sunday", "name": "Sunday", "children": [], "presetIds": [] }] },

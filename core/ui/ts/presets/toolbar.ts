@@ -180,7 +180,6 @@ export function updatePresetActionButtons(): void {
 
 export function updatePresetFolderExportButtons(): void {
   const activeFolderId = uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID;
-  const folderPresets = getPresetsForFolderId(activeFolderId);
   const folderName = activeFolderId === PRESET_FOLDER_ALL_ID
     ? tr("common.allPresets")
     : activeFolderId === PRESET_FOLDER_FAVORITES_ID
@@ -191,7 +190,7 @@ export function updatePresetFolderExportButtons(): void {
 
   if (presetExportFolderButton) {
     const isAll = activeFolderId === PRESET_FOLDER_ALL_ID;
-    const count = isAll ? uiState.presets.length : folderPresets.length;
+    const count = isAll ? uiState.presets.length : getPresetsForFolderId(activeFolderId).length;
     const archiveSession = getPresetArchiveSessionState();
     const title = count
       ? (archiveSession && isAll

@@ -191,17 +191,13 @@ html[data-compact-short] .preset-library-popover.open > .preset-library {
   margin-bottom: 0;
 }
 
-html[data-compact-short] .preset-library-popover .preset-library-filter-row {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 8px;
+/* The search gives way, or the × drops onto a line of its own. */
+html[data-compact-short] .preset-library-popover #preset-search {
+  flex-basis: 100px;
   min-width: 0;
 }
 
 html[data-compact-short] .preset-library-popover .preset-library-filter-row .preset-tag-filter-bar {
-  flex: 1 1 auto;
-  min-width: 0;
   padding: 0;
 }
 

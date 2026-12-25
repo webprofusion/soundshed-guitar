@@ -9,6 +9,7 @@
 import { getCompositePresetList } from "../bridge.js";
 import { flushShownViews } from "../deferredView.js";
 import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "../featureFlags.js";
+import { growListTo } from "../growingList.js";
 import { presetSearchElement } from "../presets/dom.js";
 import { setFavoriteToggleState } from "../presets/favorites.js";
 import { findFolderForPreset } from "../presets/folders.js";
@@ -54,6 +55,9 @@ function revealActivePresetInChooser(): void {
   }
 
   requestAnimationFrame(() => {
+    if (presetListElement) {
+      growListTo(presetListElement, uiState.filteredPresets.findIndex((preset) => preset.id === activePresetId));
+    }
     presetListElement
       ?.querySelector(`[data-id="${CSS.escape(activePresetId)}"]`)
       ?.scrollIntoView({ block: "nearest" });
@@ -196,7 +200,7 @@ export function syncPresetLibraryFeatureVisibility(): void {
 
 document.addEventListener(FEATURE_FLAGS_CHANGED_EVENT, () => {
   syncPresetLibraryFeatureVisibility();
-  filterPresets(presetSearchElement?.value ?? ""); // the "+ Mixer" buttons follow the Multi-Rig flag
+  filterPresets(presetSearchElement?.value ?? ""); // the factory packs' switch decides what is listed
 });
 
 document.addEventListener("mixerPresetTabSelected", (event) => {

@@ -73,7 +73,7 @@ describe("the preset toolbar's Save and Save As", () => {
     expect(button("preset-save-btn").disabled).toBe(false);
     expect(button("preset-save-btn").title).toBe("Save this preset as a new copy");
 
-    saveOverwriteCurrentPreset();
+    void saveOverwriteCurrentPreset();
     const modal = document.getElementById("save-preset-modal") as HTMLElement;
     expect(modal.style.display).toBe("flex");
     expect(modal.dataset.saveMode).toBe("save-as");

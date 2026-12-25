@@ -96,10 +96,24 @@ html:not([data-density="compact"]) .preset-library-popover.open {
   min-height: 140px;
 }
 
-/* The tag row and, on a short screen, the folder picker before it
-   (css/compact/overlays.css). Elsewhere the row is the tag bar alone. */
+/* The tags and the sort and, on a short screen, the folder picker before them
+   (css/compact/overlays.css). */
 .preset-library-filter-row {
-  display: contents;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.preset-library-filter-row > .preset-tag-filter-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.preset-library-filter-row > .preset-sort {
+  flex: none;
+  padding: 5px 8px;
 }
 
 .preset-folder-picker {
@@ -292,6 +306,7 @@ body.preset-dragging .preset-library-popover.drag-released {
 }
 
 .preset-list {
+  --row-height: 32px;
   container: preset-rows / inline-size;
 }
 
@@ -432,16 +447,13 @@ body.preset-dragging .preset-library-popover.drag-released {
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 3fr) auto auto;
   align-items: center;
   column-gap: 10px;
-  height: 32px;
+  height: var(--row-height);
   padding: 0 4px 0 0;
   border-radius: var(--radius-md);
   color: var(--text-tertiary);
   cursor: pointer;
   /* A row is a drag source (ts/presets/drag.ts): a press that moves drags it rather than selecting text. */
   user-select: none;
-  /* A library of thousands draws only the rows in sight. */
-  content-visibility: auto;
-  contain-intrinsic-height: 32px;
 }
 
 /* Beside a folder tree on a small screen: the name matters most. */

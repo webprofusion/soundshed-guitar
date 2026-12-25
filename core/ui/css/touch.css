@@ -458,9 +458,8 @@
     opacity: 1;
   }
 
-  html .preset-item {
-    height: 40px;
-    contain-intrinsic-height: 40px;
+  html .preset-list {
+    --row-height: 40px;
   }
 
   html :is(.preset-folder-more, .preset-item-more, .preset-item-heart) {

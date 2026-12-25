@@ -8,6 +8,7 @@ import {
   presetLibraryPresetsPanel,
   presetLibraryPresetsTab,
   presetLibraryTabs,
+  presetSortSelect,
   presetSourceFilter,
 } from "./dom.js";
 
@@ -38,8 +39,9 @@ export function selectPresetLibraryTab(tab: PresetLibraryTab): void {
   if (presetLibraryMultiRigPanel) {
     presetLibraryMultiRigPanel.hidden = tab !== "multiRig";
   }
-  if (presetSourceFilter) {
-    presetSourceFilter.hidden = tab !== "presets";
+  // Neither applies to the saved Multi-Rigs.
+  for (const control of [presetSourceFilter, presetSortSelect]) {
+    if (control) control.hidden = tab !== "presets";
   }
 }
 
