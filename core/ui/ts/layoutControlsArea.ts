@@ -9,6 +9,8 @@
  * they are in the document, and again whenever their size changes.
  */
 
+import { setControlsScale } from "./layoutTextFloor.js";
+
 export interface LayoutControlsArea {
   width: number;
   height: number;
@@ -49,7 +51,9 @@ export function fitDefaultControls(wrapper: HTMLElement): void {
   if (!width || !height || !scaleX || !scaleY) return;
 
   // offsetHeight is the height before the transform, so each step is measured as laid out.
+  // The text is held to a readable size (layoutTextFloor.ts), so it depends on the fit being tried.
   const drawnHeight = (fit: number) => {
+    setControlsScale(wrapper, scaleY * fit);
     wrapper.style.width = `${width / (scaleX * fit)}px`;
     return wrapper.offsetHeight * scaleY * fit;
   };
@@ -69,6 +73,7 @@ export function fitDefaultControls(wrapper: HTMLElement): void {
   const round = (n: number) => Math.floor(n * 10000) / 10000;
   const drawnX = round(scaleX * fit);
   wrapper.style.width = `${width / drawnX}px`;
+  setControlsScale(wrapper, round(scaleY * fit));
   wrapper.style.transform = `scale(${drawnX}, ${round(scaleY * fit)})`;
 }
 

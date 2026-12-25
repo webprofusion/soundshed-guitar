@@ -14,13 +14,22 @@ The control bar sets what goes into and out of every preset, and holds the prese
 
 ## Bar layout
 
-The bar can be collapsed, and rearranges itself when the window is small.
+The bar can be collapsed. It becomes one line away from Play, and rearranges itself when the window is small.
+
+### One-line bar
+
+One line holds the preset bar and a **Controls** button, so that the other views have the height.
+
+- **Available**: on **Tones**, **Jam** and **Settings** at any size, and on every view in the small-window layout.
+- **Shows**: the preset bar, then **Controls**. The kind of preset is beside its name.
+- **Actions**: **Controls** opens the [controls sheet](#controls-sheet).
+- **Rules**: the bar takes its full form again on **Play**, unless the window is small.
 
 ### Collapse control bar
 
 A small button at the bar's corner folds the bar away to leave more room for the content.
 
-- **Available**: at full size. The small-window layout has no collapse button.
+- **Available**: when the bar has its full form. The one-line bar has no collapse button.
 - **Shows**: only the label **CONTROLS** and the expand button while collapsed.
 - **Actions**:
   - **Collapse controls**: folds the bar away.
@@ -28,7 +37,8 @@ A small button at the bar's corner folds the bar away to leave more room for the
 - **Rules**:
   - The choice is remembered.
   - Opening the preset library expands a collapsed bar.
-  - A bar collapsed at full size shows normally in the small-window layout, and is collapsed again when the window grows.
+  - A collapsed bar still shows as the one-line bar on other views and in small windows, and is collapsed again on
+    returning to Play or when the window grows.
 
 ### Preset and Controls tabs
 
@@ -42,9 +52,9 @@ On a narrow window kept at full size, two tabs show one half of the bar at a tim
 
 ### Controls sheet
 
-In the small-window layout, the input and output groups open as a sheet over the content.
+With the one-line bar, the input and output groups open as a sheet over the content.
 
-- **Available**: in the small-window layout only.
+- **Available**: with the [one-line bar](#one-line-bar).
 - **Opens from**: the **Controls** button beside the preset name.
 - **Shows**:
   - The input group and the output group, side by side when there is room, else one above the other.
@@ -53,7 +63,7 @@ In the small-window layout, the input and output groups open as a sheet over the
 - **Rules**:
   - A press outside the sheet closes it.
   - A flyout, menu or dialog opened from the sheet does not close it.
-  - It closes when the window grows out of the small-window layout.
+  - It closes when the bar takes its full form.
   - The preset bar is always visible and is not part of the sheet.
 - **Keys**: Escape closes the sheet, unless a modal is open over it.
 
@@ -63,7 +73,7 @@ The input group's meter and knob show and set how strong the guitar signal is.
 
 ### Input meter
 
-A peak meter shows the signal as it arrives, before any trim.
+A peak meter shows what the amp hears: the signal after the input mode and any trim.
 
 - **Shows**:
   - The live level, with a mark at the held peak.
@@ -75,9 +85,24 @@ A peak meter shows the signal as it arrives, before any trim.
   - **Levelling on**: the options button is marked and its tooltip names the active profile.
 - **Rules**:
   - The peak is held for 2 seconds.
+  - A guitar plugged into an input that is not selected does not move it.
+  - Clipping at the interface still shows, even when a trim brings the level down again.
   - Zones are green up to -24 dBFS, yellow from -18 dBFS and red from -6 dBFS.
   - Some themes draw it as a needle gauge instead.
 - **See also**: [Input settings flyout](#input-settings-flyout), [common-controls.md](common-controls.md)
+
+### No input message
+
+One line says why nothing is heard, since the meter and the chain look the same as when nobody is playing.
+
+- **Available**: standalone only. A plugin's input belongs to the host.
+- **Shows**: across the bottom of the control bar, the most important [device problem](settings.md#device-problems) in the
+  words Settings uses, such as "No input is selected, so the amp hears nothing.", and **Audio settings**.
+- **Actions**: pressing the line opens Settings on **Audio & MIDI**.
+- **Rules**:
+  - It is there on every view except Settings, for as long as the problem lasts.
+  - The driver's own error for a refused setting is shown in Settings only.
+- **Small windows**: it is under the preset bar and keeps the full width.
 
 ### Input level knob
 
@@ -180,7 +205,7 @@ When sound arrives on the input that is not selected, a hint offers to switch to
   - **Dismiss**: closes the hint and stops it returning until the input mode changes.
 - **Rules**:
   - It appears after steady signal on the other input while the selected input is quiet.
-  - It hides by itself after 8 seconds. Pointing at it or focusing it pauses the countdown.
+  - It stays until it is answered or the signal on the other input stops. Choosing any mode in the menu answers it.
   - Hiding by itself does not stop it from appearing again.
   - It attaches to the **Controls** button, or to the bar, when the mode button is hidden.
 - **Keys**: Escape dismisses it.

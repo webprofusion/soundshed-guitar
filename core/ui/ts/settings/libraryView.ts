@@ -8,7 +8,6 @@
 import { postMessage } from "../bridge.js";
 import { createDeferredView } from "../deferredView.js";
 import { showConfirm, showPrompt } from "../dialogs.js";
-import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { renderIcon } from "../iconAssets.js";
 import { showNotification } from "../notifications.js";
 import { escapeHtml } from "../utils.js";
@@ -118,7 +117,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
     const input = await showPrompt(
       tr("library.replaceTagAcrossMatchingResources", { oldTag, count: editableMatches.length }),
       oldTag,
-      { title: tr("library.replaceTag2") },
+      { title: tr("library.replaceTag2"), okLabel: tr("common.replace2") },
     );
     if (input === null) {
       return;
@@ -173,7 +172,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
     const input = await showPrompt(
       tr("library.renameTagAcrossAllResources", { oldTag, count: editableMatches.length }),
       oldTag,
-      { title: tr("library.renameTag2") },
+      { title: tr("library.renameTag2"), okLabel: tr("common.rename") },
     );
     if (input === null) {
       return;
@@ -217,6 +216,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
       const confirmed = await showConfirm(
         tr("library.removeTagFromResourcesIn", { targetTag, count: editableAll.length }),
         tr("library.deleteTag"),
+        { ok: tr("common.delete"), danger: true },
       );
       if (!confirmed) {
         return;
@@ -396,7 +396,7 @@ export function createResourceLibraryController(elements: ResourceLibraryElement
               </div>
             </div>
             <div class="results-item-actions equipment-library-item-actions">
-              ${isFeatureEnabled(Features.BlendTools) ? `<button class="equipment-library-create-blend" data-group-id="${escapeHtml(group.groupId)}">${trHtml("common.createBlend")}</button>` : ""}
+              <button class="equipment-library-create-blend" data-group-id="${escapeHtml(group.groupId)}">${trHtml("common.createBlend")}</button>
               <button class="equipment-library-delete-group icon-btn danger" data-group-id="${escapeHtml(group.groupId)}" title="${trHtml("library.deleteGroup")}">${uiIcon("ui-trash", { size: 14 })}</button>
             </div>
           </div>

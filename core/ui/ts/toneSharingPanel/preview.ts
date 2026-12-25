@@ -14,7 +14,7 @@ import { toneSharingFetch } from "./api.js";
 import { element } from "./dom.js";
 import { getToneSharingHostActions } from "./hostActions.js";
 import { readDownload } from "./install.js";
-import { previewState } from "./state.js";
+import { PREVIEW_PRESET_PREFIX, previewState } from "./state.js";
 import { tr } from "../i18n.js";
 
 export function showPreviewIndicator(title: string): void {
@@ -202,9 +202,6 @@ export function onPresetArchivePreviewFailed(payload: IncomingPayload): void {
   previewState.priorPresetId = null;
   hidePreviewIndicator();
 }
-
-/** The id the engine plays a preview under: "preview-<item id>" (`PluginControllerTonePreview.cpp`). */
-const PREVIEW_PRESET_PREFIX = "preview-";
 
 /**
  * A preset that is not a preview has loaded (the library, a pad, MIDI, a setlist): the preview has

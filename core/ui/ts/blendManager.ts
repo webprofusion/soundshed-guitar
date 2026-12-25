@@ -164,6 +164,7 @@ async function confirmDeleteBlend(blendId: string): Promise<void> {
   const confirmed = await showConfirm(
     tr("blends.deleteBlendThisCannotBe", { original: blend.name || blend.id }),
     tr("common.deleteBlend"),
+    { ok: tr("common.delete"), danger: true },
   );
   if (!confirmed) {
     return;

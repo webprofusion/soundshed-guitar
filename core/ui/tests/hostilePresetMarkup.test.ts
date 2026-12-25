@@ -122,7 +122,7 @@ describe("a hostile preset renders as text", () => {
     const ids = Array.from(panel.querySelectorAll<HTMLElement>("[data-node-id]"), (element) => element.dataset.nodeId);
     expect(ids.length).toBeGreaterThan(3);
     expect(ids.every((id) => id === HOSTILE)).toBe(true);
-    expect(panel.querySelector(".resource-path-info")?.textContent).toBe(`C:\\${HOSTILE}.nam`);
+    expect(panel.querySelector<HTMLElement>(".resource-picker-label")?.title).toBe(`C:\\${HOSTILE}.nam`);
     expect(panel.querySelector(".resource-picker-label-text")?.textContent).toBe(`${HOSTILE}.nam`);
   });
 

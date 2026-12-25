@@ -26,6 +26,7 @@ import { getActivePresetForRender } from "../state.js";
 import type { CompositePreset, CustomEffectLibrary } from "../types.js";
 import type { IncomingPayload } from "./types.js";
 import { tr } from "../i18n.js";
+import { notePresetSaveAnswer } from "../presets/saveOutcome.js";
 
 export function onCompositeLibrary(payload: IncomingPayload): void {
   const compPayload = payload as { definitions?: CompositeEffectDefinition[] };
@@ -249,6 +250,7 @@ export function onCompositeDefinitionAdded(payload: IncomingPayload): void {
     handleCompositeDefinitionAdded(compAddPayload.definition);
     refreshFxSelector();
     renderCompositeList();
+    notePresetSaveAnswer(compAddPayload.definition.id);
   }
 }
 

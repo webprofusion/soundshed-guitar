@@ -9,7 +9,6 @@ import {
   initializeSaveAsButton,
   initializeSavePresetModal,
   initializePresetActionButtons,
-  initializePresetTagFilterBar,
   handleDroppedPresetPack,
   renderActivePreset,
   populatePresetDropdown,
@@ -22,6 +21,7 @@ import { initializeDataLibraries } from "./dataLibraries.js";
 import { buildImportSummaryMessage } from "./presets/archive.js";
 import { importArchiveRemoteResources, prepareArchiveRemoteResourcesForPreview, readArchiveRemoteRefs } from "./presets/remoteArchiveResources.js";
 import { initCompactMode, isCompact } from "./compactMode.js";
+import { initStageZoom } from "./stageZoom.js";
 import { initializeFooterFit } from "./footerFit.js";
 import { initCompactStage } from "./compactStage.js";
 import { installFetchLogger, renderLogEntries } from "./logging.js";
@@ -36,7 +36,7 @@ import { renderFooterDemoAudio } from "./demoAudio.js";
 import { initDensitySelect, initZoomControls, initUserInputCalibrationControls, requestInputLevelling } from "./settings.js";
 import { initThemeFlyout } from "./themeFlyout.js";
 import { initNativeEditorToggle } from "./settings/nativeEditor.js";
-import { postMessage, requestLooperState } from "./bridge.js";
+import { getAutoRecordState, postMessage, requestLooperState } from "./bridge.js";
 import { initWindowChrome } from "./windowChrome.js";
 import { initializeMetronome } from "./metronome.js";
 import { initializeAutomationPanel, requestAutomationState } from "./automationPanel.js";
@@ -52,7 +52,7 @@ import { initResourceSlotDragHighlight } from "./signalPath/resourceFileDrag.js"
 import { initializeCustomEffectDesignerModal } from "./customEffectDesigner.js";
 import { initializeDialogModals } from "./dialogs.js";
 import { initializeModalEscape, topOpenModal } from "./modalEscape.js";
-import { activateTab, initCompactStageDestinations, initCompactStagePersistence, initializeControlBarTabs, initializeIconBarTabs, initSettingsClose, initializePlayFooterPadsToggle, initializeTabButtons, switchMainPanel, initControlBarCollapse, initSignalPathCollapse } from "./navigation.js";
+import { activateTab, initCompactStageDestinations, initCompactStagePersistence, initializeControlBarTabs, initializeIconBarTabs, initAudioDeviceNotice, initSettingsClose, initializePlayFooterPadsToggle, initializeTabButtons, switchMainPanel, initControlBarCollapse, initSignalPathCollapse } from "./navigation.js";
 // Loaded for its registration: navigation opens the Tones panel through tonesPanelLink.ts.
 import "./tonesPanel.js";
 import { handleDroppedRiffAudioFiles, initializeRiffLibraryPanel } from "./riffLibrary.js";
@@ -227,6 +227,7 @@ async function bootstrap(): Promise<void> {
 
   initializeTabButtons();
   initializeControlBarTabs();
+  initStageZoom();
   initCompactStage();
   initCompactStagePersistence();
   initCompactStageDestinations();
@@ -236,6 +237,7 @@ async function bootstrap(): Promise<void> {
   // Ensure listeners for icon bar tabs (Play/Tones/Jam/Settings) are attached early
   initializeIconBarTabs({ onEq: openEqModal });
   initSettingsClose();
+  initAudioDeviceNotice();
 
   // Force initial main panel visibility via legacy logic (adds .active)
   switchMainPanel('visualizer');
@@ -266,7 +268,6 @@ async function bootstrap(): Promise<void> {
   initializeSavePresetModal();
   initializeSaveAsButton();
   initializePresetActionButtons();
-  initializePresetTagFilterBar();
   initializeTuner();
   initializeMetronome();
   initializeAutomationPanel();
@@ -348,6 +349,7 @@ async function bootstrap(): Promise<void> {
     const dispatchDeferred = () => {
       requestPresetLibraryStartupData();
       requestLooperState();
+      getAutoRecordState();
       requestAutomationState();
       requestInputLevelling();
     };

@@ -83,16 +83,6 @@
   margin-bottom: 8px;
 }
 
-.library-tab-panel {
-  display: none;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.library-tab-panel.active {
-  display: flex;
-}
-
 .settings-disclosure {
   border: 1px solid var(--border-browser);
   border-radius: var(--radius-lg);
@@ -293,7 +283,8 @@
   grid-template-columns: 120px 1fr;
 }
 
-.settings-row label {
+.settings-row label,
+.settings-row-label {
   font-size: 11px;
   text-transform: uppercase;
   color: var(--text-secondary);
@@ -610,176 +601,4 @@
 .equipment-library-item-meta a:hover {
   opacity: 1;
   text-decoration: underline;
-}
-
-.riff-capture-row {
-  grid-template-columns: 120px minmax(120px, 1fr) auto minmax(120px, 1fr);
-}
-
-.riff-drop-hint {
-  margin-bottom: 10px;
-  padding: 10px 12px;
-  border-radius: var(--radius-lg);
-  border: 1px dashed var(--border-medium);
-  background: var(--bg-browser-card);
-  color: var(--text-secondary);
-  font-size: 11px;
-}
-
-#app.riff-drop-active .riff-drop-hint {
-  border-color: var(--color-primary);
-  background: var(--bg-card);
-  color: var(--text-primary);
-}
-
-.riff-timesig-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.riff-timesig-inline input {
-  width: 60px;
-}
-
-.riff-capture-actions,
-.riff-library-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.riff-capture-tabs {
-  margin-bottom: 12px;
-}
-
-.riff-capture-tab-panel {
-  display: none;
-}
-
-.riff-capture-tab-panel.active {
-  display: block;
-}
-
-.riff-trim-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.riff-icon-btn {
-  min-width: 32px;
-  padding: 5px 8px;
-  font-size: 13px;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.riff-icon-btn svg {
-  display: block;
-  pointer-events: none;
-}
-
-.riff-fav-active {
-  color: var(--color-primary);
-}
-
-.riff-used-active {
-  color: var(--color-primary);
-  opacity: 0.75;
-}
-
-.riff-delete-btn:hover {
-  color: var(--status-error-text);
-  border-color: var(--status-error-border);
-}
-
-.riff-record-btn.recording {
-  border-color: var(--status-error-border);
-  color: var(--status-error-text);
-}
-
-/* REC indicator badge — hidden by default, pulses red while recording is active */
-.riff-rec-indicator {
-  display: none;
-  margin-left: auto;
-  margin-right: 8px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: var(--status-error-text);
-  background: var(--status-error-bg, rgba(220, 60, 60, 0.15));
-  border: 1px solid var(--status-error-border);
-  border-radius: var(--radius-sm);
-  padding: 2px 7px;
-  user-select: none;
-  animation: riff-rec-blink 1s ease-in-out infinite;
-}
-
-@keyframes riff-rec-blink {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0.4; }
-}
-
-.riff-capture-modal-content.recording .riff-rec-indicator,
-.riff-capture-modal-content.armed .riff-rec-indicator {
-  display: inline-block;
-}
-
-.riff-capture-modal-content.recording,
-.riff-capture-modal-content.armed {
-  border-color: var(--status-error-border);
-}
-
-/* Sync-from-metronome mini button next to tempo input */
-.riff-sync-metro-btn {
-  padding: 3px 8px;
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.riff-capture-save-section {
-  margin-top: 14px;
-  border-top: 1px solid var(--border-medium);
-  padding-top: 10px;
-}
-
-.riff-capture-save-divider {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  margin-bottom: 8px;
-}
-
-.riff-save-modal {
-  z-index: 1010;
-}
-
-.riff-save-modal-content {
-  width: min(640px, 90vw);
-}
-
-.riff-capture-modal-content {
-  width: min(760px, 92vw);
-}
-
-.riff-library-item .equipment-library-item-meta {
-  row-gap: 4px;
-}
-
-.riff-waveform-wrap {
-  margin-top: 10px;
-  border: 1px solid var(--border-medium);
-  border-radius: var(--radius-lg);
-  background: var(--bg-input);
-  overflow: hidden;
-}
-
-.riff-capture-waveform {
-  height: 120px;
 }

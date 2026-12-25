@@ -22,7 +22,7 @@ const count = (value: number): string => value.toLocaleString("en-GB");
 
 /** The files among `rows` that Tone3000 has not been asked about yet. */
 export function filesToIdentify(rows: ResourceRow[]): FolderListingFile[] {
-  if (!isFeatureEnabled(Features.Tone3000)) return [];
+  if (!isFeatureEnabled(Features.OnlineTones)) return [];
   const files: FolderListingFile[] = [];
   for (const row of rows) {
     if (row.origin === "file" && row.file && row.status === "ok" && needsFolderLookup(row.file)) files.push(row.file);
@@ -66,7 +66,7 @@ export function toolsMenuItems(options: {
   }
 
   const summary = getAppDataCleanupSummary("all");
-  if (isFeatureEnabled(Features.ResourceCleanup) && isFeatureEnabled(Features.ResourceLibrary) && summary.unusedCount > 0) {
+  if (isFeatureEnabled(Features.ResourceCleanup) && summary.unusedCount > 0) {
     const size = summary.unusedBytes > 0 ? `, ${formatBytes(summary.unusedBytes)}` : "";
     items.push({ id: "remove-unused", label: tr("library.removeUnused", { unusedCount: count(summary.unusedCount), size }), separator: true });
   }
@@ -109,7 +109,7 @@ export async function removeUnused(): Promise<void> {
   const confirmed = await showConfirm(
     tr("library.removeUnusedModelsAndIrs", { total: count(summary.deletable.length), size, count: summary.deletable.length }),
     tr("library.removeUnused2"),
-    { ok: tr("common.remove") },
+    { ok: tr("common.remove"), danger: true },
   );
   if (!confirmed) return;
   postMessage({

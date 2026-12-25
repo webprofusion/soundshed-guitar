@@ -1,5 +1,6 @@
 /**
  * The floating + in the chain's corner, and the menu it opens: Add FX… and Add Scene….
+ * Shown on touch screens only (css/signal-path/nodes.css), where the + on a connector is small.
  *
  * Add FX… opens the FX library, whose effects are dragged onto the chain. On a small
  * display that does not work. The chain has the stage to itself there, so the library
@@ -14,6 +15,7 @@
 
 import { isCompactStaged } from "../compactMode.js";
 import { expandFxSelector } from "../fxSelector.js";
+import { getEffectiveZoom } from "../pointerDrag.js";
 import { isActivePresetComposite } from "../state.js";
 import {
   signalPathAddMenu,
@@ -37,8 +39,9 @@ function setSignalPathAddMenuOpen(open: boolean): void {
       signalPathAddSceneButton.hidden = isComp;
     }
     const triggerRect = signalPathAddMenuTrigger.getBoundingClientRect();
-    signalPathAddMenuOptions.style.right = `${Math.max(8, window.innerWidth - triggerRect.right)}px`;
-    signalPathAddMenuOptions.style.bottom = `${Math.max(8, window.innerHeight - triggerRect.top + 8)}px`;
+    const zoom = getEffectiveZoom(signalPathAddMenuTrigger);
+    signalPathAddMenuOptions.style.right = `${Math.max(8, (window.innerWidth - triggerRect.right) / zoom)}px`;
+    signalPathAddMenuOptions.style.bottom = `${Math.max(8, (window.innerHeight - triggerRect.top) / zoom + 8)}px`;
   } else {
     signalPathAddMenuOptions.style.removeProperty("right");
     signalPathAddMenuOptions.style.removeProperty("bottom");

@@ -273,12 +273,6 @@ html[data-density="compact"]:not([data-compact-split]) .default-effect-shell .re
   padding-block: 0;
 }
 
-/* A file loaded from disk shows its full path on a line of its own. The picker's
-   label already names the file. */
-html[data-density="compact"]:not([data-compact-split]) .default-effect-shell .resource-path-info {
-  display: none;
-}
-
 /* A drag-and-drop affordance, on a display that is usually touched. The picker
    itself still opens on tap, and drop still works if a pointer can do it. */
 html[data-density="compact"]:not([data-compact-split]) .default-effect-shell .resource-picker-label-hint {

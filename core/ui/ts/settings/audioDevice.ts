@@ -324,6 +324,24 @@ function renderAlert(state: AudioDeviceState | null): void {
   }
 }
 
+/**
+ * The same line under the input meter, on every view: with no input the meter and the chain look just as they do
+ * when nobody is playing. Without the last request's error, which belongs to the Settings page it was made on.
+ */
+function renderNotice(): void {
+  const problem = audioDeviceProblem();
+  el("audio-device-notice")?.toggleAttribute("hidden", !problem);
+  const text = el("audio-device-notice-text");
+  if (text) {
+    text.textContent = problem;
+  }
+}
+
+/** What stops the app being heard or hearing the guitar, or "". Always "" in a plugin. */
+export function audioDeviceProblem(): string {
+  return available && current ? audioDeviceAlert(current, "")?.text ?? "" : "";
+}
+
 function renderMidi(state: AudioDeviceState): void {
   const list = el("audio-device-midi-inputs");
   if (list) {
@@ -384,11 +402,13 @@ function renderLatency(): void {
 }
 
 function render(): void {
+  renderNotice();
   const container = el("audio-device-settings");
   if (!container) {
     return;
   }
   container.hidden = !available;
+  el("audio-device-host-hint")?.toggleAttribute("hidden", available);
   el("midi-device-settings")?.toggleAttribute("hidden", !available || !current);
   container.dataset.state = current ? "ready" : "loading";
   renderAlert(current);

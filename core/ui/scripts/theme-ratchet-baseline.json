@@ -12,7 +12,7 @@
     "themeSelectors": 0
   },
   "base.css": {
-    "literals": 10,
+    "literals": 9,
     "themeSelectors": 0
   },
   "compact/overlays.css": {
@@ -59,8 +59,12 @@
     "literals": 0,
     "themeSelectors": 3
   },
+  "jam-player.css": {
+    "literals": 9,
+    "themeSelectors": 0
+  },
   "jam.css": {
-    "literals": 54,
+    "literals": 34,
     "themeSelectors": 0
   },
   "layout-designer.css": {
@@ -113,6 +117,10 @@
   },
   "navigation.css": {
     "literals": 5,
+    "themeSelectors": 0
+  },
+  "notifications.css": {
+    "literals": 1,
     "themeSelectors": 0
   },
   "performance-pads.css": {
@@ -208,7 +216,7 @@
     "themeSelectors": 0
   },
   "signal-path/plugin-list.css": {
-    "literals": 21,
+    "literals": 20,
     "themeSelectors": 0
   },
   "signal-path/resource-picker.css": {
@@ -233,7 +241,7 @@
     "skinRules": 192
   },
   "themes/light-skin.css": {
-    "skinRules": 205
+    "skinRules": 204
   },
   "themes/stage-skin.css": {
     "skinRules": 152

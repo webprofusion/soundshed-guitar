@@ -15,6 +15,7 @@ import { ResourceEditPopover, type EditPopoverOptions } from "./resourceBrowser/
 import { getResourceCreator, getResourceTags, normalizeFilterValue, normalizeNamArchitectureBadge, resolveLibraryCategoryFromHint } from "./resourceBrowser/helpers.js";
 import { NavigationLists } from "./resourceBrowser/navigationListing.js";
 import { PickerLibraryView } from "./resourceBrowser/pickerLibraryView.js";
+import { useResourceLabel } from "./resourceBrowser/pickerToolbarMenus.js";
 import { DEFAULT_RESOURCE_CONTEXT_KEY, RESOURCE_FAVORITES_SETTING } from "./resourceBrowser/settings.js";
 import { TONE3000_IR_GEAR_OPTIONS, slotImportCategory, slotLibraryCategoryHint, slotStateKey, slotTitle, slotTone3000IrGear } from "./resourceBrowser/slot.js";
 import { tone3000PreviewPayload } from "./resourceBrowser/tone3000Navigation.js";
@@ -399,7 +400,7 @@ export class ResourceBrowserModal {
     this.syncAvailableTabs();
 
     const currentResource = findResourceById(uiState.resourceLibrary[options.resourceType] ?? [], options.currentId ?? "");
-    const sourceTone = isFeatureEnabled(Features.Tone3000) ? tone3000ToneFromResource(currentResource) : null;
+    const sourceTone = isFeatureEnabled(Features.OnlineTones) ? tone3000ToneFromResource(currentResource) : null;
     const requestedTab: ResourceBrowserTab = options.initialTab === "tone3000"
       ? "tone3000"
       : options.initialTab === "folder" || options.initialTab === "library"
@@ -444,7 +445,7 @@ export class ResourceBrowserModal {
 
   private handleFeatureFlagsChanged(): void {
     if (!this.initialized) return;
-    if (!isFeatureEnabled(Features.Tone3000)) {
+    if (!isFeatureEnabled(Features.OnlineTones)) {
       this.tone3000Tab.invalidateRequests();
       if (this.previewState?.active) this.cancelPreview();
       this.previewLoading = null;
@@ -455,7 +456,7 @@ export class ResourceBrowserModal {
   }
 
   private syncAvailableTabs(): void {
-    const tone3000Enabled = isFeatureEnabled(Features.Tone3000);
+    const tone3000Enabled = isFeatureEnabled(Features.OnlineTones);
     const tone3000TabButton = this.tabButtons.find((button) => button.dataset.tab === "tone3000") ?? null;
     const tone3000TabPanel = this.tabPanels.find((panel) => panel.dataset.tabPanel === "tone3000") ?? null;
 
@@ -478,7 +479,7 @@ export class ResourceBrowserModal {
   }
 
   private setActiveTab(tab: ResourceBrowserTab, loadInitialResults = true): void {
-    const normalized: ResourceBrowserTab = tab === "tone3000" && isFeatureEnabled(Features.Tone3000) ? "tone3000" : "library";
+    const normalized: ResourceBrowserTab = tab === "tone3000" && isFeatureEnabled(Features.OnlineTones) ? "tone3000" : "library";
     this.activeTab = normalized;
 
     this.tabButtons.forEach((btn) => {
@@ -667,7 +668,7 @@ export class ResourceBrowserModal {
       resourceIndex: this.options.resourceIndex ?? 0,
     });
     const resource = findResourceById(uiState.resourceLibrary[this.options.resourceType] ?? [], resourceId);
-    showNotification(tr("common.previewing"), tr("library.clickOkToConfirm", { resourceId: resource?.name || resourceId }));
+    showNotification(tr("common.previewing"), tr("library.pressToKeepIt", { name: resource?.name || resourceId, action: useResourceLabel(this.options.resourceType) }));
   }
 
   public openEditResource(resourceId: string, resourceType: ResourceType): void {
@@ -801,7 +802,7 @@ export class ResourceBrowserModal {
       ? Boolean(this.libraryView.folders.selectedFolderPath)
       : Boolean(this.selectedResourceId || (this.libraryView.isAllMode() && this.libraryView.folders.selectedFolderPath)));
     this.selectBtn.disabled = !hasSelection;
-    this.selectBtn.textContent = tr("common.ok");
+    this.selectBtn.textContent = useResourceLabel(this.options?.resourceType);
   }
 
   private getOrBuildLibraryNavigationState(resourceType: ResourceType, options?: NavigationCacheOptions): ResourceNavigationState | null {

@@ -34,6 +34,10 @@ export function sourceKey(source: ModelsSource): string {
   return source.id === "root" ? `folders:root:${source.rootId}` : "folders:all";
 }
 
+/** The same, for one of the player's own lists (collections.ts), which is not a source of files. */
+export const COLLECTION_KEY = "collections:";
+export const collectionKey = (id: string): string => COLLECTION_KEY + id;
+
 export function parseSourceKey(key: unknown): ModelsSource | null {
   if (typeof key !== "string") return null;
   if (key === "all") return ALL_SOURCES;
@@ -49,21 +53,16 @@ export function sameSource(a: ModelsSource, b: ModelsSource): boolean {
 }
 
 /**
- * The source to show: the one asked for when it still exists, else the nearest that does. The
- * library group is only there with the Resource Library feature on; a saved filter or a folder
- * may have been deleted since the page was left.
+ * The source to show: the one asked for when it still exists, else the nearest that does. A saved
+ * filter or a folder may have been deleted since the page was left.
  */
 export function resolveSource(
   wanted: ModelsSource | null,
-  available: { library: boolean; savedFilterNames: string[]; rootIds: string[] },
+  available: { savedFilterNames: string[]; rootIds: string[] },
 ): ModelsSource {
-  const fallback: ModelsSource = available.library
-    ? LIBRARY_ALL
-    : available.rootIds.length ? { group: "folders", id: "root", rootId: available.rootIds[0] } : FOLDERS_ALL;
-  if (!wanted) return fallback;
-  if (wanted.group === "all") return available.library ? ALL_SOURCES : fallback;
+  if (!wanted) return LIBRARY_ALL;
+  if (wanted.group === "all") return ALL_SOURCES;
   if (wanted.group === "library") {
-    if (!available.library) return fallback;
     if (wanted.id === "saved") {
       const name = available.savedFilterNames.find((candidate) => candidate.toLowerCase() === wanted.name.toLowerCase());
       return name ? { group: "library", id: "saved", name } : LIBRARY_ALL;

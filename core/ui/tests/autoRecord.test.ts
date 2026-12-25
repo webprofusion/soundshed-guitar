@@ -6,6 +6,8 @@
  *   - The take the engine offers opens New Riff, marked where the last performance is.
  */
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const setAutoRecord = vi.fn();
@@ -42,6 +44,13 @@ beforeEach(() => {
 });
 
 describe("Auto Record's flyout", () => {
+  // Bound while the page starts, before it can receive an answer: a request here was lost, and Rec recorded at once.
+  it("leaves asking for the state to the start-up requests", () => {
+    expect(getAutoRecordState).not.toHaveBeenCalled();
+    const main = readFileSync(resolve(__dirname, "../ts/main.ts"), "utf8");
+    expect(main.indexOf("getAutoRecordState();")).toBeGreaterThan(main.indexOf("window.IPlugReceiveData ="));
+  });
+
   it("records at once where there is no Auto Record", () => {
     applyAutoRecordState({ ...ON, available: false });
     button.click();

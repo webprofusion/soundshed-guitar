@@ -47,22 +47,9 @@
   gap: 4px;
 }
 
-.automation-section {
-  margin-bottom: 20px;
-}
-
-.automation-section h3 {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--modal-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 8px;
-}
-
 .automation-slot-row {
   display: grid;
-  grid-template-columns: 120px 1fr 210px 120px auto;
+  grid-template-columns: minmax(0, 1fr) 210px auto;
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
@@ -75,10 +62,18 @@ html[data-density="compact"] .automation-slot-row {
   gap: 6px 8px;
 }
 
+html[data-density="compact"] .automation-slot-actions {
+  grid-column: 1 / -1;
+}
+
 @media (max-width: 720px) {
   .automation-slot-row {
     grid-template-columns: 1fr auto;
     gap: 6px 8px;
+  }
+
+  .automation-slot-actions {
+    grid-column: 1 / -1;
   }
 }
 
@@ -90,16 +85,31 @@ html[data-density="compact"] .automation-slot-row {
   text-overflow: ellipsis;
 }
 
-.automation-slot-address {
-  color: var(--modal-text-secondary);
-  font-size: 11px;
-  white-space: nowrap;
+/* What the mapping is for: its target when renamed, or the one preset it works in. */
+.automation-slot-label small {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--modal-text-secondary);
 }
 
-.automation-slot-midi,
-.automation-slot-key {
+.automation-no-mappings {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--modal-text-muted);
+  font-size: 12px;
+}
+
+/* The buttons of a row, at the end of it whatever the row has. */
+.automation-slot-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.automation-slot-midi {
   color: var(--modal-text-muted);
   font-size: 11px;
   font-family: var(--font-mono, monospace);
@@ -302,7 +312,40 @@ html[data-density="compact"] .automation-slot-row {
   color: var(--modal-text);
 }
 
-/* Option switches at the top of the Mappings tab */
+.automation-remove-btn {
+  margin-left: 4px;
+}
+
+.automation-remove-btn svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+}
+
+.automation-add-mapping {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* What the app sends out, shut under the mappings: most players need none of it. */
+.midi-output {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--modal-border-medium);
+}
+
+.midi-output > summary {
+  width: fit-content;
+  color: var(--modal-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.midi-output[open] > summary {
+  margin-bottom: 12px;
+}
+
+/* Option switches under it */
 .midi-option-toggle {
   width: fit-content;
   margin-bottom: 12px;
@@ -408,32 +451,7 @@ html[data-density="compact"] .automation-slot-row {
   color: var(--modal-text-secondary);
 }
 
-/* Inline clear buttons in mapping rows */
-.automation-clear-btn {
-  display: inline-block;
-  padding: 0 4px;
-  margin-left: 4px;
-  border: none;
-  background: transparent;
-  color: var(--modal-text-muted);
-  font-size: 11px;
-  cursor: pointer;
-  vertical-align: middle;
-  line-height: 1;
-  border-radius: 3px;
-  transition: all 0.15s;
-}
-
-.automation-clear-btn:hover {
-  color: var(--color-accent);
-  background: rgba(255, 255, 255, 0.08);
-}
-
 /* Keyboard tab */
-.keyboard-slot-row {
-  grid-template-columns: 120px 1fr auto;
-}
-
 .keyboard-slot-row .automation-slot-key-display {
   color: var(--modal-text-muted);
   font-size: 11px;

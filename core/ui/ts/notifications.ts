@@ -2,6 +2,16 @@ const notificationElement = document.getElementById("notification-area");
 let _dismissTimer: ReturnType<typeof setTimeout> | null = null;
 const SEVERITY_WORDS = new Set(["success", "warning", "error", "info"]);
 
+export interface NotificationAction {
+  /** What the button says: "Undo". */
+  label: string;
+  run: () => void;
+}
+
+const TOAST_MS = 4000;
+/** Long enough to read the message, decide, and reach the button. */
+const TOAST_WITH_ACTION_MS = 8000;
+
 export function clearNotification(): void {
   if (!notificationElement) return;
   if (_dismissTimer !== null) {
@@ -22,8 +32,10 @@ export function clearNotification(): void {
  * payload field amounts to — shows no toast at all rather than an empty one,
  * and leaves whatever is already on screen alone. Use `clearNotification()` to
  * take a toast down early.
+ *
+ * `action` puts one button beside the message, such as the Undo of what it reports.
  */
-export function showNotification(message: string, detail = ""): void {
+export function showNotification(message: string, detail = "", action?: NotificationAction): void {
   if (!notificationElement) return;
   if (SEVERITY_WORDS.has(detail.trim().toLowerCase())) {
     // Would render as "Layout saved: success". Treat it as the mistake it is.
@@ -44,8 +56,19 @@ export function showNotification(message: string, detail = ""): void {
     _dismissTimer = null;
   }
   notificationElement.textContent = resolvedMessage;
+  if (action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "notification-action";
+    button.textContent = action.label;
+    button.addEventListener("click", () => {
+      clearNotification();
+      action.run();
+    });
+    notificationElement.append(button);
+  }
   notificationElement.classList.add("visible");
   _dismissTimer = setTimeout(() => {
     clearNotification();
-  }, 4000);
+  }, action ? TOAST_WITH_ACTION_MS : TOAST_MS);
 }

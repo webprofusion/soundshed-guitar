@@ -2,7 +2,7 @@
   "activeCompositePresetId": [
     "mixerRigRemoval.ts",
     "multiPresetMixer.ts",
-    "views.ts"
+    "presets/presetRows.ts"
   ],
   "activePresetDraft": [
     "state.ts"

@@ -138,12 +138,22 @@ export function getUiZoom(): number {
   return Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
 }
 
+/** The zoom an element is drawn at: the body's, times that of anything between (the stage's, stageZoom.ts). */
+export function getEffectiveZoom(element: Element): number {
+  let zoom = 1;
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    const own = Number.parseFloat(window.getComputedStyle(node).zoom);
+    zoom *= Number.isFinite(own) && own > 0 ? own : 1;
+  }
+  return zoom;
+}
+
 export function isPointerDragActive(): boolean {
   return Boolean(session?.active);
 }
 
 function positionPreview(preview: HTMLElement, event: PointerEvent): void {
-  const zoom = getUiZoom();
+  const zoom = getEffectiveZoom(preview);
   preview.style.left = `${Math.round(event.clientX / zoom)}px`;
   preview.style.top = `${Math.round(event.clientY / zoom)}px`;
 }
@@ -158,8 +168,10 @@ function createPreview(active: PointerDragSession<PointerDragTarget>, event: Poi
     return preview;
   }
   const rect = spec.source.getBoundingClientRect();
-  const zoom = getUiZoom();
+  const zoom = getEffectiveZoom(spec.source);
   const preview = spec.source.cloneNode(true) as HTMLElement;
+  // The copy hangs from the body, outside whatever zoom its source is drawn at.
+  preview.style.zoom = String(zoom / getUiZoom());
   preview.classList.remove("dragging", "drag-over", "selected");
   preview.classList.add(...spec.previewClass.split(/\s+/).filter(Boolean));
   preview.removeAttribute("id");

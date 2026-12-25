@@ -62,7 +62,7 @@ function usageForRow(row: ResourceRow): { names: string[]; items: ResourceUseIte
 
 /** The details panel under a row. `allOpen` keeps "All metadata" open across the list's redraws. */
 export function detailsForRow(row: ResourceRow, allOpen: boolean, activeTab: DetailsTab = "details"): string {
-  const tone3000 = isFeatureEnabled(Features.Tone3000);
+  const tone3000 = isFeatureEnabled(Features.OnlineTones);
   const kind = [kindLabel(row.resourceType), row.category ? kindName(row.category) : ""].filter(Boolean).join(" · ");
   const usedBy = usageForRow(row);
   const activePresetId = uiState.activePresetId ?? undefined;

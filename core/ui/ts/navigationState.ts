@@ -7,11 +7,7 @@ let viewState: UiViewState = {
   playView: "visualizer",
   presetTab: "details",
   tonesTab: "community",
-  settings: {
-    equipmentTab: "settings",
-    libraryTab: "resources",
-    advancedTab: "composites",
-  },
+  settings: {},
 };
 
 export function getNavigationViewState(): UiViewState {

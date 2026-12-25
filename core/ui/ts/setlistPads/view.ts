@@ -5,13 +5,14 @@
  * knows. Every control carries a `data-performance-action`; each view binds its own clicks.
  *
  * The builder draws the bank's configured pad count (4, 6 or 8), each pad with a clear button
- * rather than the save button: a preset is put on a pad by dragging it there.
+ * rather than the save button: a preset is put on a pad by dragging it there. In both, a press on
+ * an empty pad puts the preset playing on it.
  */
 
 import { uiState } from "../state.js";
 import type { Setlist } from "../types.js";
 import { escapeHtml } from "../utils.js";
-import { findPresetName } from "./actions.js";
+import { findPresetName, presetForEmptyPad } from "./actions.js";
 import { setlistBankLabel } from "./model.js";
 import { uiIcon } from "../uiIcon.js";
 import { tr, trHtml } from "../i18n.js";
@@ -37,13 +38,14 @@ function renderPad(setlist: Setlist, padIndex: number, options: SetlistBankViewO
   const active = padIndex === (uiState.setlistCursorIndex ?? 0);
   const empty = !presetId;
   const builder = options.variant === "builder";
-  const sub = active && !empty
-    ? tr("common.current")
-    : empty
-      ? (builder ? tr("setlist.dropAPreset") : tr("setlist.assignInSetlist"))
+  const toAdd = empty ? presetForEmptyPad() : null;
+  const sub = empty
+    ? (toAdd ? tr("setlist.pressToAdd", { preset: toAdd.name }) : "")
+    : active
+      ? tr("common.current")
       : (builder ? tr("setlist.dragToMove") : tr("setlist.tapToLoad"));
-  const side = builder
-    ? (empty ? "" : `
+  const side = empty ? "" : builder
+    ? `
         <button
           class="performance-pad-assign-btn performance-pad-clear-btn"
           type="button"
@@ -51,7 +53,7 @@ function renderPad(setlist: Setlist, padIndex: number, options: SetlistBankViewO
           data-slot-index="${padIndex}"
           aria-label="${trHtml("setlist.clearPad2", { padIndex: padIndex + 1 })}"
           title="${trHtml("setlist.clearPad3")}"
-        >${CLEAR_ICON}</button>`)
+        >${CLEAR_ICON}</button>`
     : `
         <button
           class="performance-pad-assign-btn"
@@ -69,12 +71,11 @@ function renderPad(setlist: Setlist, padIndex: number, options: SetlistBankViewO
           data-performance-action="setlist-slot"
           data-slot-index="${padIndex}"
           aria-pressed="${active}"
-          ${empty ? "aria-disabled=\"true\"" : ""}
-          ${presetName ? `title="${escapeHtml(presetName)}"` : ""}
+          ${presetName || sub ? `title="${escapeHtml(presetName || sub)}"` : ""}
         >
           <span class="performance-pad-number">${padIndex + 1}</span>
-          <span class="performance-pad-main">${empty ? trHtml("common.emptyPath") : escapeHtml(presetName)}</span>
-          <span class="performance-pad-sub">${sub}</span>
+          <span class="performance-pad-main">${empty ? trHtml("common.empty") : escapeHtml(presetName)}</span>
+          <span class="performance-pad-sub">${escapeHtml(sub)}</span>
         </button>${side}
       </div>
     `;

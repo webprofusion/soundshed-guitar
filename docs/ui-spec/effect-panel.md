@@ -47,13 +47,14 @@ The line at the top that names the effect and holds the actions that apply to al
 | Level meter | Shows the output peak; pressing it opens or closes DSP status | -48 to 0 dBFS |
 | DSP status button | Opens or closes DSP status | Closed |
 | **Edit Composite** | Opens the composite's inner chain for editing | Composites, with Composite Effects switched on |
-| **Presets** | Opens the effect's presets | Every effect with at least one parameter |
+| **Presets** | Opens the effect's presets | Every effect with at least one parameter. Not on Input or Output |
 | **Calibrated** | Marks a calibrated model; not a button | Shown when it applies |
 | Channels | How the effect takes a stereo input | **Follow** |
-| **On** / **Off** switch | Turns the effect on or bypasses it | On |
+| **On** / **Off** switch | Turns the effect on or bypasses it | On. Not on Input, Output, Splitter or Mixer |
 | Layout toggle | Standard controls or a custom layout | See [Layout toggle](#layout-toggle) |
 
 - **Rules**:
+  - A splitter or mixer that a preset holds switched off does show the switch, so that it can be turned on again.
   - **Calibrated** shows only when every loaded model states both its input and its output level.
   - There is no description of the effect and no actions menu in the panel. Replace, split and delete are chain actions.
 - **Small windows**:
@@ -508,7 +509,8 @@ The row that shows the model or IR an effect plays, and changes it.
 - **States**:
   - Empty: "Choose a model, or drop a .nam file here" or "Choose an IR, or drop a .wav file here".
   - Missing: the saved name, marked as missing.
-  - Loaded from a file outside the library: the file's path is shown under the name.
+  - Loaded from a file outside the library: the file's name. Pointing at it shows where the file is.
+  - Playing in a community preview: the model's own name, never the temporary file behind it.
   - Fetching: the arrows are busy while the next one downloads from Tone3000.
 - **Rules**:
   - A choice in the picker loads at once.
@@ -517,7 +519,7 @@ The row that shows the model or IR an effect plays, and changes it.
   - The arrows step through the list last used for this kind of effect: the library, a folder or a Tone3000 result.
     The Tone3000 list wraps round.
   - Slots of a composite have no arrows.
-- **Small windows**: the caption sits beside the slot, and the file path and the drop hint are left out.
+- **Small windows**: the caption sits beside the slot, and the drop hint is left out.
 - **See also**: [resources.md](resources.md), [tone3000.md](tone3000.md).
 
 ## Amps and models
@@ -547,7 +549,7 @@ Plays several captures of one amp or pedal, chosen or mixed by its knobs.
 | One knob per captured setting, such as Gain | Chooses the setting to play | Lowest to highest captured value; middle |
 | **Blend** | Sweeps through the models in order; shown when no settings are mapped | First to last |
 | **Blend mode** | **Default** (the blend's own), **Interpolate** or **Snap** | **Default** |
-| **Edit blend** (pencil) | Opens the blend editor | With Blend Tools switched on |
+| **Edit blend** (pencil) | Opens the blend editor | Always |
 
 - **States**: **Blend not found**, "This node plays its input dry until it is given a blend.", when the blend is no
   longer in the library.
@@ -944,7 +946,7 @@ The two ends of the chain, each with one level control.
 
 - **Controls**: **Gain**, -24 to +24 dB, default 0.
 - **Rules**:
-  - They cannot be renamed or removed.
+  - They cannot be renamed, removed, replaced or switched off, and have no effect presets.
   - They belong to the preset. The control bar's input and output levels are separate.
 - **See also**: [control-bar.md](control-bar.md).
 

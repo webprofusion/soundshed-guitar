@@ -16,7 +16,7 @@ import {
   type PresetDetailsCreator,
   type PresetDetailsMetaItem,
 } from "./detailsModal.js";
-import { getPresetRating, isPresetFavorite, toggleFavoritePreset } from "./favorites.js";
+import { getPresetRating, setPresetRating, isPresetFavorite, toggleFavoritePreset } from "./favorites.js";
 import { requestPresetFromBackend } from "./fetch.js";
 import { getPresetFolderPath } from "./folders.js";
 import { applyPresetFromLibrary } from "./load.js";
@@ -40,7 +40,6 @@ export function openLocalPresetDetails(presetId: string): void {
 
   const isActive = preset.id === uiState.activePresetId;
   const folderPath = getPresetFolderPath(preset.id);
-  const rating = getPresetRating(preset.id);
   const favorite = isPresetFavorite(preset.id);
   const factory = isFactoryPreset(preset);
   const origin = preset.toneSharingOrigin;
@@ -48,9 +47,6 @@ export function openLocalPresetDetails(presetId: string): void {
   const badges: PresetDetailsBadge[] = [
     { label: factory ? tr("presets.factoryPreset") : tr("presets.localPreset") },
   ];
-  if (preset.category?.trim()) {
-    badges.push({ label: preset.category.trim(), variant: "category" });
-  }
   if (preset.composite) {
     badges.push({ label: tr("common.composite3") });
   }
@@ -59,9 +55,11 @@ export function openLocalPresetDetails(presetId: string): void {
   if (folderPath) {
     metaItems.push({ label: tr("common.folder"), value: folderPath });
   }
-  if (rating !== null) {
-    metaItems.push({ label: tr("common.rating"), value: `${"★".repeat(rating)}${"☆".repeat(5 - rating)} (${rating}/5)` });
-  }
+  metaItems.push({
+    label: tr("common.rating"),
+    value: "",
+    stars: { rating: getPresetRating(preset.id), onRate: (rating) => setPresetRating(preset.id, rating) },
+  });
   if (favorite) {
     metaItems.push({ label: tr("common.favourite"), value: tr("presets.yes") });
   }

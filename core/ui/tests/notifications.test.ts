@@ -36,6 +36,22 @@ describe("showNotification", () => {
     expect(toast.textContent).toBe("Failed to apply preset: disk full");
   });
 
+  it("offers one action, for longer, and goes when it is used", async () => {
+    const { showNotification, toast } = await loadWithToastElement();
+    const run = vi.fn();
+    showNotification("Pad 3: Clean", "", { label: "Undo", run });
+    vi.advanceTimersByTime(4000);
+    const button = toast.querySelector("button")!;
+    expect(button.textContent).toBe("Undo");
+    button.click();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(toast.classList.contains("visible")).toBe(false);
+
+    showNotification("Pad 3: Clean", "", { label: "Undo", run });
+    vi.advanceTimersByTime(8000);
+    expect(toast.querySelector("button")).toBeNull();
+  });
+
   it("shows nothing when there is nothing to say", async () => {
     const { showNotification, toast } = await loadWithToastElement();
     showNotification("");

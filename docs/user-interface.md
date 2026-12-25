@@ -610,7 +610,8 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   the resize handle while split is kept until the density changes. Nano Q does the same with
   its icon tiles (`IconChain`, `kSplitCardsMinStage`).
 - **The chain wraps** onto more lines by default here (below).
-- **Adding an effect.** With the chain on its own stage, the floating + menu's Add FX… opens
+- **Adding an effect.** The floating + is for touch screens; with a mouse the +s on the connectors and after the
+  scenes are enough. With the chain on its own stage, the floating + menu's Add FX… opens
   the effect chooser at the end of the chain, the list a + between two nodes opens, instead of
   the FX library, whose effects are added by dragging (`signalPath/addMenu.ts`). The library
   would have to open over the chain it drops onto. In split Add FX… opens the library, which
@@ -635,14 +636,21 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   Jam tab rows 12px). In split the floating + moves to the scene tray's row (40px, the row's height), so
   the chain needs no clearance beside it; elsewhere the chain keeps 48px clear of it.
   Icons inside buttons take no pointer events, so a tap on an icon is a tap on its button
-  (`css/base.css`). At compact density, and on touch at any density, text read to operate a
-  control is 11px or more; badges and units may be 10 (the effect's ON/OFF switch is 48px
+  (`css/base.css`). Text read to operate a control is 11px or more at every density
+  (`css/text-floor.css`); badges and units may be 10 (the effect's ON/OFF switch is 48px
   wide for it), and a narrow effect header drops its type words before the title is cut.
-- **The preset name keeps its room** (`ts/presets/toolbarFit.ts`). At compact density the
-  name's pill keeps at least 200px or 40% of the strip; when the toolbar's buttons do not
-  fit beside that, Random, then Publish, Edit and Save leave the bar for entries in the
-  "..." menu (New and "..." stay), measured on every resize. The entries click the buttons
-  and carry their disabled state.
+  Custom layouts scale their text with the rest, so `layoutTextFloor.ts` gives the CSS
+  their scale to hold the floor against.
+- **The stage grows with the window** (`ts/stageZoom.ts`): at full density the chain and the
+  effect panel take a CSS zoom of their own, on top of the UI zoom on the body. Inside them,
+  divide client rects by `getEffectiveZoom(element)`, not `getUiZoom()`; flyouts hung from
+  the body still use `getUiZoom()`.
+- **The one-line control bar** (`html[data-control-strip]`, `ts/controlStrip.ts`, `css/control-strip.css`) is the
+  preset bar and a Controls button that opens the input and output groups as a sheet. Compact density has it on
+  every view, full density on every view but Play.
+- **The preset name keeps its room.** The preset bar is previous, heart, name, next, Save and "..." at every
+  size; all other commands are in the "..." menu (`ts/presets/actionsMenu.ts`), so nothing has to be fitted
+  by measuring. The bar is a size container: where the trims leave it narrow, Save drops its word.
 - **Escape closes the top dialog** (`ts/modalEscape.ts`) by clicking its own × (or Cancel),
   for the dialogs without Escape handling of their own; the riff capture and the dialogs
   that handle Escape themselves are left alone, and a field in the dialog that uses Escape
@@ -731,14 +739,11 @@ on; it used to be the "Animate signal flow" setting (`ui.signalFlowAnimation`, n
 
 ### Features
 
-**Factory Preset Packs** (`features.factoryPresetPacks.enabled`) is a default-on
-Core Feature. Switching it off hides presets identified by the engine's
-`presetList` as `source: "factory"` from the preset chooser, including search,
-folders, Favorites and Recents. The preference is saved and takes effect immediately.
-It does not delete packs, unload the currently playing preset, or prevent existing
-setlists and mixer slots from loading factory presets. Switching it on restores
-the entries. This is separate from the Power Feature **Factory Preset Archive Tools**,
-which controls development/authoring tools.
+Four core switches, on until switched off (`core/ui/data/features.json`): **Online Tones** (`onlineTones`), **Jam**
+(`jamPage`), **Recording and Looper** (`recording`) and **Multi-Rig** (`multiRig`). They replace eleven. The engine turns
+a profile's old switches into these when it loads the settings, and a project's when it restores it
+(`core/src/config/OldFeatureSwitches.h`, from the file's `replaces` and `alwaysOn`), so no UI reads an old key. A switch
+that covers several is off only if all of them were off. Factory presets, the resource library and blends have no switch.
 
 **App UI** (`ui.nativeEditor`, `core/ui/ts/settings/nativeEditor.ts`) is a Standard | Native
 (Nano) Beta choice at the bottom of the footer's theme flyout, shown only when `environment.nativeEditor`
@@ -809,10 +814,12 @@ own `uiVisibility` is dropped while it is a tab, since it reports itself hidden 
 ## Settings → Audio & MIDI
 
 The Settings panel's own tab strip (`core/ui/ts/settings/tabs.ts`, markup in
-`ui-components/panels/settings-panel.html`): General, **Audio & MIDI**, DSP Performance,
-UI, Library, Help. General is Software Updates, then Tone3000, then the library export. Audio &
-MIDI holds the two device sections below and nothing else. DSP Performance shows DSP Load, Peak
-Load and I/O Latency over three sub-tabs: **Diagnostics** (the input/output levels, the load plot
+`ui-components/panels/settings-panel.html`): **Audio & MIDI**, General, DSP Performance,
+UI, Help. Where the app has no devices of its own (a plugin) General comes first, and Settings opens
+on the first tab until the player has used one (`arrangeEquipmentTabs`). General is Software Updates,
+then Tone3000, then the library export; the version and the API check are at the end of Help. Audio &
+MIDI holds the two device sections below. DSP Performance shows DSP Load, Peak
+Load and Chain latency over three sub-tabs: **Diagnostics** (the input/output levels, the load plot
 and the per-node table, `ts/dspNodeTable.ts`: one dense row per node, grouped by chain and in
 signal order), **Processing** (cores, Fast NAM Engine, NAM quality) and **Levels & Switching**
 (Preset Switching and Advanced DSP Level Targets). A section's sub-tabs are a
@@ -1322,7 +1329,7 @@ appends " (copy)" so the two are distinguishable in the picker.
 
 ## Looper strip (`core/ui/ts/looper.ts`, `core/ui/ts/looper/`)
 
-Behind the Looper feature flag (Settings → User Interface → Features, power group) and only in the standalone app
+Behind the Recording and Looper feature switch (Settings → User Interface → Features) and only in the standalone app
 (`looperState.available`). The flag drives the engine: the strip sends `setLooper {enabled}` when
 the two disagree. The footer's Loop button opens a strip docked above the footer, so it stays over
 every panel: the one-button transport (Rec, then Play, then Dub), Stop, Undo, Redo and Clear; a
@@ -1355,6 +1362,9 @@ folders on one page (`tonesPanel/models/`, panel `ui-components/panels/tones-mod
   One toolbar serves every source (search, Kind, favourites, Tags, Sort, a Filters popover and a
   ⋯ tools menu); at compact density, or when the page is 660 px wide or less, the rail becomes a
   drop-down at the start of the toolbar.
+- **Collections**, at the end of the rail, are the blends, effect layouts and composite effects, which
+  used to be a tab in Settings. `models/collections.ts` shows one in place of the files; the lists
+  still belong to `blendManager.ts`, `layoutManager.ts` and `compositeEditor.ts`.
   Every row, library entry or file, is drawn by `resourceBrowser/resourceRow.ts`, which the slot
   dialog uses too, with the same actions (listen, favourite, details, ⋯ menu; a file also has
   "Add to library"). The library list is filtered and sorted in the page (`models/model.ts`); a
@@ -1365,7 +1375,7 @@ folders on one page (`tonesPanel/models/`, panel `ui-components/panels/tones-mod
   `docs/plans/models-irs-page.md`; Nano Q's page is `nanoq/src/ui/library/ModelsIrs*.cpp` over
   `core/src/uiclient/ModelsIrs.h`.
 
-- Community Presets follows the Tone Sharing feature and Tone 3000 its own; Your Presets has
+- Community Presets and Tone 3000 follow the Online Tones feature; Your Presets has
   none, so the Tones panel itself is always available and falls back to it.
 - A tab starts (its first request to a server, its first render) only once it is on screen: when
   it is picked with Tones open, or when Tones opens on it. Selecting one while Tones is closed,
@@ -1375,13 +1385,12 @@ folders on one page (`tonesPanel/models/`, panel `ui-components/panels/tones-mod
   everything that means "go to tone sharing" uses the first; plain `"sharing"` opens the tab
   Tones was left on. navigation.ts reaches the panel through `tonesPanelLink.ts`, because the
   panel loads presets and preset loading imports navigation.
-- Your Presets is a second view of the preset library, not a second library: the popover's
-  filter rules (`getFilteredPresets` with a scope), favourites and ratings, and a card loads its
-  preset through `applyPresetFromLibrary`. Its folder, search, tag and sort are its own, so
-  browsing there does not move the popover. It redraws when the library does
-  (`onPresetUIRendered` in `presets/refresh.ts`). The engine's preset list carries `id`, `name`,
-  `category` and `source`, so a card shows a description or tags, and the tag filter appears,
-  only for entries that have them.
+- Your Presets and the library under the preset name are one list in two places
+  (`presets/listView.ts`): rows (`presets/presetRows.ts`), folder tree (`presets/folderTree.ts`), search,
+  source, tags and sort are shared, so each always shows what was chosen in the other. Both redraw
+  when the library does (`onPresetUIRendered` in `presets/refresh.ts`), if they are on screen. Rows
+  are drawn a part at a time as they come into view (`growingList.ts`): with 4000 presets, drawing
+  them all took 0.7 s for each letter typed in the search.
 - **Tone 3000 asks Tone3000 as little as it can** (`tone3000BrowserCache.ts`). Every page of
   results shown in the last hour is kept in memory under its request (mode, category, search,
   sort, page), and the one last on screen is also in localStorage, so a category, the sort, a
@@ -1570,7 +1579,7 @@ eq → bridge → state would otherwise close a cycle.
   the engine's render-ahead ring) and flushed on release. Looping follows loop
   selection rather than a separate toggle. Playback state itself is authoritative
   from the engine (`practiceToolTransportState`), not assumed optimistically in the UI.
-- Gated behind `Features.PracticeTool` (`features.practiceTool.enabled`,
+- Gated behind `Features.JamPage` (`features.jamPage.enabled`,
   default on), included in `JAM_PANEL_FEATURE_IDS` so the Jam panel experience as a
   whole still shows if only this section is enabled.
 

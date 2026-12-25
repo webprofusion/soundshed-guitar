@@ -79,6 +79,7 @@
       var compact = coarse ? width <= 1200 || height <= 850 : width <= 980 || height <= 620;
       root.dataset.density = compact ? "compact" : "full";
       if (compact) {
+        root.dataset.controlStrip = "";
         var rail = width > height;
         root.dataset.compactLayout = rail ? "rail" : "stack";
         if (rail ? height >= 520 : width >= 600 && height >= 800) {
@@ -101,6 +102,7 @@
   </style>
   <link rel="stylesheet" href="css/variables.css" />
   <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/notifications.css" />
   <link rel="stylesheet" href="css/footer.css" />
   <link rel="stylesheet" href="css/components.css" />
   <link rel="stylesheet" href="css/controls.css" />
@@ -169,7 +171,6 @@
   <!-- Preset toolbar and library. Order matters: these are the parts of the
        original stylesheet, in source order. Reordering changes the cascade. -->
   <link rel="stylesheet" href="css/preset-library/toolbar.css" />
-  <link rel="stylesheet" href="css/preset-library/save-buttons.css" />
   <link rel="stylesheet" href="css/preset-library/library.css" />
   <link rel="stylesheet" href="css/preset-library/tags.css" />
   <link rel="stylesheet" href="css/preset-library/multi-rig.css" />
@@ -177,6 +178,7 @@
   <link rel="stylesheet" href="css/tone-builder.css" />
   <link rel="stylesheet" href="css/advanced-panel.css" />
   <link rel="stylesheet" href="css/settings.css" />
+  <link rel="stylesheet" href="css/riffs.css" />
   <link rel="stylesheet" href="css/settings-tone3000.css" />
   <link rel="stylesheet" href="css/settings-header.css" />
   <link rel="stylesheet" href="css/audio-device-settings.css" />
@@ -192,6 +194,7 @@
   <link rel="stylesheet" href="css/tone3000-discover-sections.css" />
   <link rel="stylesheet" href="css/tone3000-tone-page.css" />
   <link rel="stylesheet" href="css/tone3000-audio-search.css" />
+  <link rel="stylesheet" href="css/jam-player.css" />
   <link rel="stylesheet" href="css/jam.css" />
   <!-- Practice Tool is a Jam-panel section; its rules were split out of
        jam.css and must stay immediately after it to keep the cascade. -->
@@ -212,6 +215,7 @@
   <!-- The player's own effect-panel background replaces any theme's backdrop, so it
        comes after them all (ts/visualizerBackground.ts). -->
   <link rel="stylesheet" href="css/custom-background.css" />
+  <link rel="stylesheet" href="css/control-strip.css" />
   <!-- Compact density. Last in the cascade because every rule here is a layout
        override of a sheet above it, keyed off html[data-density="compact"];
        anything they tint uses theme tokens, so the themes are untouched. Order
@@ -227,6 +231,7 @@
   <!-- Touch hit areas and the text floor: after the compact sheets, whose controls
        they grow. -->
   <link rel="stylesheet" href="css/touch.css" />
+  <link rel="stylesheet" href="css/text-floor.css" />
   <!-- Every module dist/main.js imports, so they are all requested at once rather
        than one level of imports at a time (scripts/assemble-html.js fills it in). -->
   <!--#modulepreloads-->

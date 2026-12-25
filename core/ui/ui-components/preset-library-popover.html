@@ -1,4 +1,4 @@
-        <div class="preset-library-popover" id="preset-library-popover" aria-hidden="true">
+        <div class="preset-library-popover preset-list-view" id="preset-library-popover" aria-hidden="true">
           <section class="preset-library" id="preset-library">
             <div class="preset-library-header">
               <div class="preset-library-tabs" role="tablist" hidden>
@@ -26,26 +26,16 @@
                 <span class="preset-folder-picker-count"></span>
                 <ssg-icon name="ui-caret" width="14" height="14"></ssg-icon>
               </button>
-              <!-- presets/library.ts renders the chips (initializePresetTagFilterBar). -->
+              <!-- presets/listView.ts renders the chips. -->
               <div class="preset-tag-filter-bar" id="preset-tag-filter-bar"></div>
+              <select id="preset-sort" class="themed-select preset-sort" aria-label="{{common.sortPresets}}">
+                <option value="name">{{common.nameAZ2}}</option>
+                <option value="rating">{{common.topRated}}</option>
+              </select>
             </div>
             <div class="preset-library-body" id="preset-library-presets-panel" role="tabpanel" aria-labelledby="preset-lib-tab-presets">
               <div class="preset-folder-tree" id="preset-folder-tree"></div>
-              <div class="preset-list-column">
-                <div class="preset-folder-toolbar" id="preset-folder-toolbar">
-                  <input type="text" id="preset-folder-name" placeholder="{{common.newFolderName}}" />
-                  <button id="preset-folder-add" type="button" class="preset-folder-toolbar-btn" title="{{library.createFolderInCurrentFolder}}" aria-label="{{library.createFolderInCurrentFolder}}">
-                    <ssg-icon name="ui-folder-add"></ssg-icon>
-                  </button>
-                  <button id="preset-folder-rename" type="button" class="preset-folder-toolbar-btn" title="{{library.renameCurrentFolder}}" aria-label="{{library.renameCurrentFolder}}">
-                    <ssg-icon name="ui-folder-rename"></ssg-icon>
-                  </button>
-                  <button id="preset-folder-delete" type="button" class="preset-folder-toolbar-btn preset-folder-toolbar-btn-danger" title="{{library.deleteCurrentFolder}}" aria-label="{{library.deleteCurrentFolder}}">
-                    <ssg-icon name="ui-trash"></ssg-icon>
-                  </button>
-                </div>
-                <div class="preset-list" id="preset-list"></div>
-              </div>
+              <div class="preset-list" id="preset-list"></div>
             </div>
 
             <div class="preset-library-body preset-library-multi-rig-panel" id="preset-library-multi-rig-panel" role="tabpanel" aria-labelledby="preset-lib-tab-multi-rig" hidden>

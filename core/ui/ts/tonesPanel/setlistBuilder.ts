@@ -51,6 +51,7 @@ export const SETLIST_BUILDER_HINT =
   tr("setlist.dragPresetsFromTheList");
 
 let root: HTMLElement | null = null;
+let drawnMarkup = "";
 let editingSetlistId: string | null = null;
 
 function byId<T extends HTMLElement>(id: string): T | null {
@@ -118,12 +119,7 @@ function renderSetlistBuilder(): void {
   if (editingSetlistId && editingSetlistId !== setlist?.id) {
     editingSetlistId = null;
   }
-  // A redraw while the name is being typed (a setlist reply, a preset loading) keeps it.
-  const typing = root.querySelector<HTMLInputElement>(`#${NAME_INPUT_ID}`);
-  const typed = typing && document.activeElement === typing ? { value: typing.value, start: typing.selectionStart, end: typing.selectionEnd } : null;
-  const scrollTop = root.scrollTop;
-
-  root.innerHTML = `
+  const markup = `
     ${renderHeader()}
     <div class="tones-setlist-body">
       ${renderSetlistBankView(setlist, {
@@ -134,6 +130,18 @@ function renderSetlistBuilder(): void {
       })}
     </div>
   `;
+  // It is asked to redraw with the preset list, on every letter of a search.
+  if (markup === drawnMarkup) {
+    return;
+  }
+  drawnMarkup = markup;
+
+  // A redraw while the name is being typed (a setlist reply, a preset loading) keeps it.
+  const typing = root.querySelector<HTMLInputElement>(`#${NAME_INPUT_ID}`);
+  const typed = typing && document.activeElement === typing ? { value: typing.value, start: typing.selectionStart, end: typing.selectionEnd } : null;
+  const scrollTop = root.scrollTop;
+
+  root.innerHTML = markup;
   root.scrollTop = scrollTop;
 
   const input = root.querySelector<HTMLInputElement>(`#${NAME_INPUT_ID}`);
@@ -294,6 +302,7 @@ let bound = false;
 export function initSetlistBuilder(): void {
   if (!bound) {
     root = byId("tones-local-setlist");
+    drawnMarkup = "";
     if (!root) {
       return;
     }

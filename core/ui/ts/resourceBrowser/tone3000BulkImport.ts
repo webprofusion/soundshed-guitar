@@ -10,7 +10,6 @@
  */
 
 import { BLEND_EDITOR_OPEN_EVENT, findBlendForToneGroup, type BlendEditorOpenDetail } from "../blendUtils.js";
-import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { showNotification } from "../notifications.js";
 import { uiState } from "../state.js";
 import { isTone3000AuthReady } from "../tone3000.js";
@@ -103,7 +102,7 @@ export class Tone3000BulkImporter {
            ${imported ? trHtml("common.importRemaining") : trHtml("common.importAll")}
          </button>`
       : "";
-    const blendButton = resourceType === "nam" && isFeatureEnabled(Features.BlendTools) && !forBlend
+    const blendButton = resourceType === "nam" && !forBlend
       ? `<button class="resource-browser-tone-create-blend" type="button" data-tone-id="${toneId}"
                  title="${trHtml("tone3000.aBlendOfThemIn", { remaining: remaining ? trHtml("tone3000.importEveryModelThenOpen") : trHtml("common.open") })}" ${busy ? "disabled" : ""}>
            ${trHtml("common.createBlend")}

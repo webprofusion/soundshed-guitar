@@ -17,6 +17,7 @@ import {
 import { openFiltersPopover, openTagsPopover } from "../tonesPanel/models/popovers.js";
 import { ADD_FILE_MENU_ID, ADD_FOLDER_MENU_ID, railMenuItems } from "../tonesPanel/models/view.js";
 import { readSavedLibraryFilters, writeSavedLibraryFilters } from "../tonesPanel/savedFilters.js";
+import type { ResourceType } from "./types.js";
 import { getFolderRoots, removeFolderRoot } from "./folderRoots.js";
 import { FOLDER_LOOKUP_BATCH, isFolderLookupRunning, lookUpFolderFiles, needsFolderLookup } from "./folderTone3000.js";
 import { isPackGroupingEnabled } from "./libraryPacks.js";
@@ -45,7 +46,7 @@ export interface PickerMenusHost {
 }
 
 export async function deletePickerSavedFilter(name: string, host: PickerMenusHost): Promise<void> {
-  if (!(await showConfirm(tr("library.deleteTheSavedFilter", { name }), tr("library.deleteSavedFilter"), { ok: tr("common.delete") }))) return;
+  if (!(await showConfirm(tr("library.deleteTheSavedFilter", { name }), tr("library.deleteSavedFilter"), { ok: tr("common.delete"), danger: true }))) return;
   writeSavedLibraryFilters(readSavedLibraryFilters().filter((saved) => saved.name !== name));
   const source = host.getSource();
   if (source.group === "library" && source.id === "saved" && source.name === name) {
@@ -165,7 +166,7 @@ export async function openPickerToolsMenu(anchor: HTMLElement, host: PickerMenus
   } else {
     items.push({ id: "rescan", label: status.running ? tr("common.scanning") : tr("library.rescanFolders"), disabled: Boolean(status.running) });
   }
-  const pendingIdentify = (host.getSource().group === "folders" || host.getSource().group === "all") && isFeatureEnabled(Features.Tone3000)
+  const pendingIdentify = (host.getSource().group === "folders" || host.getSource().group === "all") && isFeatureEnabled(Features.OnlineTones)
     ? host.getListedFolderFiles().filter((file) => needsFolderLookup(file))
     : [];
   if (pendingIdentify.length > 0) {
@@ -196,4 +197,8 @@ export function openPickerTagManager(host: PickerMenusHost): void {
     activeTags: active,
     onFiltersChanged: () => host.setFilter({ tags: Array.from(active) }),
   });
+}
+/** What the button that takes the selection says. */
+export function useResourceLabel(type: ResourceType | undefined): string {
+  return type === "ir" ? tr("common.useThisIr") : tr("common.useThisModel");
 }

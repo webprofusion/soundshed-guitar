@@ -150,7 +150,7 @@ export function renderPickerLibraryList(ctx: PickerRenderContext): void {
       ? { packKey: pack.key, title: pack.title, modelIds: items.map((item) => item.id) }
       : undefined,
   };
-  const tone3000 = isFeatureEnabled(Features.Tone3000);
+  const tone3000 = isFeatureEnabled(Features.OnlineTones);
   list.innerHTML = ctx.packGrouping.render(list, filtered, packOptions, (res, titleInPack) => renderPickerLibraryItemRow(res, {
     resourceType,
     rowContext,
@@ -179,7 +179,7 @@ export function buildPickerFolderRowState(
   isResourceFavorite: (id: string) => boolean,
 ): FolderRowState {
   const currentNorm = normalizeFolderPath(folders.folderListing?.path ?? folders.folderCurrentPath);
-  const tone3000On = isFeatureEnabled(Features.Tone3000);
+  const tone3000On = isFeatureEnabled(Features.OnlineTones);
   return {
     wantedResourceType: options?.resourceType ?? "nam",
     canOpenTone: tone3000On,

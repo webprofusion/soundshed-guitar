@@ -132,7 +132,7 @@ export async function deleteActiveSetlistBankWithConfirm(): Promise<boolean> {
     showNotification(tr("setlist.noSetlistSelected"), tr("setlist.createASetlistBeforeDeleting"));
     return false;
   }
-  if (!(await showConfirm(tr("common.delete4", { name: setlist.name }), tr("setlist.deleteSetlist")))) {
+  if (!(await showConfirm(tr("common.delete4", { name: setlist.name }), tr("setlist.deleteSetlist"), { ok: tr("common.delete"), danger: true }))) {
     return false;
   }
   if (!deleteActiveSetlist()) {
@@ -142,7 +142,46 @@ export async function deleteActiveSetlistBankWithConfirm(): Promise<boolean> {
   return true;
 }
 
-/** Plays a pad's preset, as a footswitch would, but asks before it drops unsaved changes. */
+/**
+ * The preset a press puts on an empty pad: the one playing, when it is one a pad can load again.
+ * A preset never saved, a preview and a pack's preset are not in the library.
+ */
+export function presetForEmptyPad(): { id: string; name: string } | null {
+  const id = uiState.activePresetId?.trim() ?? "";
+  if (!id || uiState.activePresetIsNew || !uiState.presets.some((preset) => preset.id === id)) {
+    return null;
+  }
+  return { id, name: findPresetName(id) };
+}
+
+/** Puts the preset playing on an empty pad. The message offers to take it off again. */
+function fillEmptyPad(setlist: Setlist, index: number): void {
+  const preset = presetForEmptyPad();
+  if (!preset) {
+    showNotification(tr("setlist.saveAPresetThenPress"));
+    return;
+  }
+  if (!assignPresetToActiveSetlistSlot(index, preset.id)) {
+    showNotification(tr("setlist.assignFailed"), tr("setlist.couldNotUpdateTheActive"));
+    return;
+  }
+  showNotification(tr("setlist.pad", { draftPadIndex: index + 1, label: preset.name }), "", {
+    label: tr("common.undo"),
+    run: () => {
+      // Another bank is on show, or the pad has been given something else: there is nothing of ours to undo.
+      const current = getActiveSetlist();
+      if (current?.id === setlist.id && slotPresetId(current, index) === preset.id) {
+        void clearSetlistPad(index, { confirm: false });
+      }
+    },
+  });
+  renderSetlistPadsViews();
+}
+
+/**
+ * Plays a pad's preset, as a footswitch would, but asks before it drops unsaved changes. A press on
+ * an empty pad puts the preset playing on it.
+ */
 export async function selectSetlistPad(index: number): Promise<void> {
   const setlist = getActiveSetlist();
   const presetId = slotPresetId(setlist, index);
@@ -151,7 +190,7 @@ export async function selectSetlistPad(index: number): Promise<void> {
     return;
   }
   if (!presetId) {
-    showNotification(tr("setlist.emptyPath"), tr("setlist.assignAPresetToThis"));
+    fillEmptyPad(setlist, index);
     return;
   }
   // A pad for the preset already playing loads nothing, so it drops nothing either.
@@ -192,6 +231,7 @@ export async function assignSetlistSlot(index: number, presetId: string): Promis
     const confirmed = await showConfirm(
       tr("setlist.replacePadFromTo", { index: index + 1, existingPresetId: findPresetName(existingPresetId), presetId: findPresetName(presetId) }),
       tr("setlist.replaceSetlistPath"),
+      { ok: tr("common.replace2") },
     );
     if (!confirmed) {
       return;
@@ -238,6 +278,7 @@ export async function clearSetlistPad(index: number, options: { confirm?: boolea
     const confirmed = await showConfirm(
       tr("setlist.clearPadAssignmentFor", { index: index + 1, presetId: findPresetName(presetId) }),
       tr("setlist.clearPadAssignment"),
+      { ok: tr("setlist.clearPad3") },
     );
     if (!confirmed) {
       return;

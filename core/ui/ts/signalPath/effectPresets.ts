@@ -316,7 +316,7 @@ export function openEffectPresetsFlyout(initialAnchor: HTMLElement, nodeId: stri
         return;
       }
       if (getUserEffectPresets(target.node).some((c) => c.name === name)) {
-        const confirmed = await showConfirm(tr("presets.replaceTheSavedSettingsNamed", { name }), tr("presets.overwritePreset"));
+        const confirmed = await showConfirm(tr("presets.replaceTheSavedSettingsNamed", { name }), tr("presets.overwritePreset"), { ok: tr("common.replace2"), danger: true });
         if (!confirmed) return;
       }
       // The backend owns the store and re-broadcasts, which re-renders this flyout. It
@@ -349,7 +349,7 @@ export function openEffectPresetsFlyout(initialAnchor: HTMLElement, nodeId: stri
       const entry = getUserEffectPresets(target.node).find((c) => c.id === selection.id);
       if (!entry) return;
       void (async () => {
-        const confirmed = await showConfirm(tr("presets.deleteTheSavedSettingsNamed", { name: entry.name }), tr("common.deletePreset"));
+        const confirmed = await showConfirm(tr("presets.deleteTheSavedSettingsNamed", { name: entry.name }), tr("common.deletePreset"), { ok: tr("common.delete"), danger: true });
         if (!confirmed) return;
         postMessage({
           type: "deleteEffectPreset",

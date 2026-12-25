@@ -1,9 +1,9 @@
 import { getNavigationViewState, mergeNavigationViewState } from "./navigationState.js";
 import { postMessage } from "./bridge.js";
-import { isCompact } from "./compactMode.js";
+import { isControlStrip, syncControlStrip } from "./controlStrip.js";
 import { flushShownViews } from "./deferredView.js";
 import { applyCompactStage, isCompactStage, setCompactStage, setCompactStageDetailLabel } from "./compactStage.js";
-import { initSettingsPanel, refreshTone3000AccountStatus, activateEquipmentTab, activateLibraryTab, activateAdvancedSubTab, setSettingsViewStateSuppressed } from "./settings.js";
+import { initSettingsPanel, refreshTone3000AccountStatus, activateEquipmentTab, setSettingsViewStateSuppressed } from "./settings.js";
 import { ensureTone3000Session } from "./tone3000.js";
 import { handleJamPanelActivated, initializeJamPanel } from "./jam.js";
 import { openTonesPanel, requestTonesTab, setTonesTabChangeListener } from "./tonesPanelLink.js";
@@ -114,6 +114,14 @@ export function onOpenSettings(): void {
   switchMainPanel("settings");
 }
 
+/** Settings > Audio & MIDI, from the line under the input meter that says why nothing is heard. */
+export function initAudioDeviceNotice(): void {
+  document.getElementById("audio-device-notice")?.addEventListener("click", () => {
+    switchMainPanel("settings");
+    activateEquipmentTab("audio-midi");
+  });
+}
+
 /** The panel Settings was opened from, which closing it returns to. Play when it was the first thing shown. */
 let panelBeforeSettings = "visualizer";
 
@@ -142,10 +150,6 @@ function isTextEntry(target: EventTarget | null): boolean {
  */
 export function initSettingsClose(): void {
   document.getElementById("settings-close-btn")?.addEventListener("click", closeSettings);
-  // Settings → Library's "Open Library →" goes to Tones → Models & IRs.
-  document.getElementById("settings-open-tones-resources-btn")?.addEventListener("click", () => {
-    switchMainPanel("tones-models");
-  });
   // On window in bubble phase so document-level flyout/popover/dialog Escape handlers run first.
   window.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || !isSettingsOpen()) {
@@ -181,16 +185,13 @@ window.addEventListener("open-composite-chain-view", () => {
  * Tones on the tab it was left on.
  */
 export function switchMainPanel(panelId: string): void {
-  const requestedSettingsTab = panelId === "library" ? "library" : null;
-  const requestedTonesTab = panelId.startsWith(TONES_TAB_PANEL_PREFIX) ? panelId.slice(TONES_TAB_PANEL_PREFIX.length) : null;
+  const requestedTonesTab = panelId === "library" ? "models" : panelId.startsWith(TONES_TAB_PANEL_PREFIX) ? panelId.slice(TONES_TAB_PANEL_PREFIX.length) : null;
   const openPadsView = panelId === "performance";
   const normalizedPanelId = panelId === "performance"
     ? "visualizer"
     : panelId === "scalex" || requestedTonesTab
     ? "sharing"
-    : requestedSettingsTab
-      ? "settings"
-      : panelId;
+    : panelId;
   // Tones is always there: Your Presets needs no feature, and the tabs that do hide themselves.
   const effectivePanelId = (() => {
     if (normalizedPanelId === "jam" && (!isJamEnabled() || !isJamExperienceEnabled())) {
@@ -207,6 +208,7 @@ export function switchMainPanel(panelId: string): void {
   // The compact stage tabs belong to Play alone, and CSS cannot see which panel
   // is active from outside .main-content.
   document.documentElement.dataset.mainPanel = effectivePanelId;
+  syncControlStrip();
 
   const panelSwitchButtons = getPanelSwitchButtons();
   const mainTabPanels = getMainTabPanels();
@@ -238,10 +240,7 @@ export function switchMainPanel(panelId: string): void {
 
   if (effectivePanelId === "settings") {
     initSettingsPanel();
-    if (requestedSettingsTab) {
-      activateEquipmentTab(requestedSettingsTab);
-    }
-    if (isFeatureEnabled(Features.Tone3000)) {
+    if (isFeatureEnabled(Features.OnlineTones)) {
       void ensureTone3000Session().then(() => refreshTone3000AccountStatus());
     }
   }
@@ -378,15 +377,15 @@ export function initializeControlBarTabs(): void {
     Three layouts share these two panels.
 
     Desktop lays both out side by side and the tab strip is hidden. Narrow (the
-    980px query) turns them into a real tab pair — one visible at a time. Compact
-    keeps the preset row on screen permanently, because stepping presets is a
+    980px query) turns them into a real tab pair — one visible at a time. The
+    one-line bar (controlStrip.ts) keeps the preset row on screen permanently, because stepping presets is a
     performance action and must never be a menu away, and shows the input/output
     trims as a sheet over the content instead. The Controls tab is that sheet's
-    toggle at this density, so it is the one case where picking a "tab" does not
+    toggle there, so it is the one case where picking a "tab" does not
     hide its sibling.
   */
   const applyPanelVisibility = () => {
-    if (isCompact()) {
+    if (isControlStrip()) {
       bar.dataset.compactControls = compactControlsOpen ? "open" : "closed";
       panels.forEach((panel) => {
         const isControls = panel.id === "control-bar-controls-panel";
@@ -405,9 +404,9 @@ export function initializeControlBarTabs(): void {
   };
 
   const applyTabVisuals = () => {
-    const compact = isCompact();
+    const strip = isControlStrip();
     tabs.forEach((tab) => {
-      const isControlsToggle = compact && tab.dataset.controlBarTab === "controls";
+      const isControlsToggle = strip && tab.dataset.controlBarTab === "controls";
       const isActive = tab.dataset.controlBarTab === activeTabId;
       tab.classList.toggle("is-active", isActive);
       tab.setAttribute("aria-selected", isActive ? "true" : "false");
@@ -425,7 +424,7 @@ export function initializeControlBarTabs(): void {
   };
 
   const activateControlBarTab = (tabId: string) => {
-    if (isCompact()) {
+    if (isControlStrip()) {
       setCompactControlsOpen(tabId === "controls" ? !compactControlsOpen : false);
       // The Controls button is the sheet's toggle here, not a tab selection, so
       // the preset row stays the selected panel underneath it.
@@ -440,7 +439,7 @@ export function initializeControlBarTabs(): void {
   };
 
   const syncControlBarTabMode = () => {
-    if (!isCompact()) {
+    if (!isControlStrip()) {
       compactControlsOpen = false;
     }
     applyTabVisuals();
@@ -448,7 +447,7 @@ export function initializeControlBarTabs(): void {
   };
 
   document.addEventListener("click", (event) => {
-    if (!compactControlsOpen || !isCompact()) {
+    if (!compactControlsOpen || !isControlStrip()) {
       return;
     }
     const target = event.target as Node | null;
@@ -462,10 +461,13 @@ export function initializeControlBarTabs(): void {
     setCompactControlsOpen(false);
   });
 
-  document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || event.defaultPrevented || topOpenModal() || !compactControlsOpen || !isCompact()) {
+  // On window, so that a flyout open in the sheet (they listen on document) closes first.
+  window.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || topOpenModal() || !compactControlsOpen || !isControlStrip()) {
       return;
     }
+    // The key is spent: Settings, open under the sheet, waits for the next one.
+    event.preventDefault();
     setCompactControlsOpen(false);
   });
 
@@ -484,7 +486,7 @@ export function initializeControlBarTabs(): void {
 
       event.preventDefault();
       const direction = event.key === "ArrowRight" ? 1 : -1;
-      // Compact hides the Preset tab — arrowing onto it would move focus to
+      // The one-line bar hides the Preset tab — arrowing onto it would move focus to
       // something the user cannot see.
       const visible = tabs.filter((candidate) => candidate.offsetParent !== null);
       const from = visible.indexOf(tab);
@@ -501,7 +503,9 @@ export function initializeControlBarTabs(): void {
   });
 
   compactQuery.addEventListener("change", syncControlBarTabMode);
-  window.addEventListener("densityChanged", syncControlBarTabMode);
+  window.addEventListener("densityChanged", syncControlStrip);
+  window.addEventListener("controlStripChanged", syncControlBarTabMode);
+  syncControlStrip();
   activateControlBarTab("preset");
 }
 
@@ -534,12 +538,6 @@ export function applyUiViewState(state?: UiViewState): void {
     setSettingsViewStateSuppressed(true);
     if (next.settings.equipmentTab) {
       activateEquipmentTab(next.settings.equipmentTab);
-    }
-    if (next.settings.libraryTab) {
-      activateLibraryTab(next.settings.libraryTab);
-    }
-    if (next.settings.advancedTab) {
-      activateAdvancedSubTab(next.settings.advancedTab);
     }
     setSettingsViewStateSuppressed(false);
   }

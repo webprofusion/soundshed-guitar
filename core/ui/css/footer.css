@@ -44,6 +44,7 @@
   flex-shrink: 0;
   position: relative;
   z-index: 20;
+  container: footer-bar / inline-size;
 }
 
 /* The light theme paints the footer white, so it reads the light text and border
@@ -108,8 +109,11 @@
   border-left: 1px solid var(--footer-divider);
 }
 
+/* The clip gets what is left: its name is the only thing here that can be long. */
 .footer-tools-group,
-.footer-tempo-group {
+.footer-tempo-group,
+.footer-view-group {
+  flex: 0 0 auto;
   justify-content: center;
 }
 
@@ -125,7 +129,6 @@
 }
 
 .footer-view-group {
-  flex-shrink: 1;
   justify-content: flex-end;
 }
 
@@ -267,25 +270,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Footer tool labels: icons alone until the tools group has room to spell them
-   out, which on the desktop shell means a large display. The query is on the
-   group rather than the viewport because UI zoom is `zoom` on body, which a
-   media query cannot see (see ts/compactMode.ts). */
-.footer-tools-group {
-  container: footer-tools / inline-size;
-}
-
+/* Footer tool labels: spelled out at the default window's width (1200px) and up, icons alone below it. The
+   query is on the bar rather than the viewport because UI zoom is `zoom` on body, which a media
+   query cannot see (see ts/compactMode.ts). */
 .footer-tool-label {
   display: none;
 }
 
-@container footer-tools (min-width: 330px) {
+@container footer-bar (min-width: 1150px) {
   html:not([data-density="compact"]) .footer-tools-group .footer-icon-btn {
     width: auto;
     padding: 0 10px 0 8px;
   }
 
-  html:not([data-density="compact"]) .footer-tool-label {
+  html:not([data-density="compact"]) .footer-tools-group .footer-tool-label {
     display: inline;
   }
 }

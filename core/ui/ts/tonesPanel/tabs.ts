@@ -35,9 +35,8 @@ export function isTonesTabId(value: unknown): value is TonesTabId {
 export function isTonesTabEnabled(tabId: TonesTabId): boolean {
   switch (tabId) {
     case "community":
-      return isFeatureEnabled(Features.ToneSharing);
     case "tone3000":
-      return isFeatureEnabled(Features.Tone3000);
+      return isFeatureEnabled(Features.OnlineTones);
     default:
       return true;
   }
@@ -73,6 +72,8 @@ function startShownTab(): void {
   if (!isTonesPanelShown()) {
     return;
   }
+  // A narrow window shows the tabs as a row that scrolls.
+  tabButtons().find((button) => button.dataset.tonesTab === selectedTab)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   if (selectedTab === "community") {
     initializeToneSharingPanel();
   } else if (selectedTab === "tone3000") {

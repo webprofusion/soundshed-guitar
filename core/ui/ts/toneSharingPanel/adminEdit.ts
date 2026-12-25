@@ -64,6 +64,7 @@ export async function confirmAndDelete(target: AdminTarget, title: string): Prom
   const confirmed = await showConfirm(
     tr("toneSharing.deleteTheFromToneSharing", { noun, title, consequence }),
     tr("common.delete2", { name: target.kind === "item" ? tr("common.preset") : tr("common.pack") }),
+    { ok: tr("common.delete"), danger: true },
   );
   if (!confirmed) {
     return false;
@@ -248,7 +249,7 @@ async function applyModeration(action: ModerationAction): Promise<void> {
     const confirmed = await showConfirm(
       tr("toneSharing.the", { action: action === "unpublish" ? tr("common.unpublish") : tr("common.reject"), noun, title, consequence, telling }),
       `${action === "unpublish" ? tr("common.unpublish") : tr("common.reject")} ${current.kind === "item" ? tr("common.preset") : tr("common.pack")}`,
-      { ok: action === "unpublish" ? tr("common.unpublish") : tr("common.reject") },
+      { ok: action === "unpublish" ? tr("common.unpublish") : tr("common.reject"), danger: true },
     );
     if (!confirmed || session !== current) {
       return;

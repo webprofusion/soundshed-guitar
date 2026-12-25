@@ -11,7 +11,6 @@ import { getAppSetting, updateAppSetting } from "../../appSettingsStore.js";
 import { postMessage } from "../../bridge.js";
 import { createDeferredView } from "../../deferredView.js";
 import { showConfirm, showPrompt } from "../../dialogs.js";
-import { Features, isFeatureEnabled } from "../../featureFlags.js";
 import { showNotification } from "../../notifications.js";
 import { closePopupMenu, openPopupMenu } from "../../popupMenu.js";
 import {
@@ -36,11 +35,13 @@ import {
   favouriteIds, fileRows, folderView, indexListing, libraryRows, localIndexStatus, readRowWorld,
   requestFolderListing, requestIndexListing, requestLocalIndexStatus, requestNextIndexPage, type ModelsDataChange,
 } from "./data.js";
+import { availableCollections, collectionFromKey, initCollections, showCollection, shownCollection } from "./collections.js";
+import { findElements, type Elements } from "./elements.js";
 import { estimateEntryHeight, listedRows, packEntries, renderEntry, rowEntries, type ListEntry } from "./list.js";
 import {
   buildKindOptionsFromCounts, countLabel, EMPTY_FILTER, filterChips, filterFolderFiles, filterForGroup, filterLibraryRows,
   fromSavedFilter, isFilterActive, kindLabelFor, kindMenuItems, parseSourceKey, popoverFilterCount, pruneSelection,
-  resolveSource, sameSource, SORT_LABELS, sortRows, sortsFor, sourceKey, toggleTag, toSavedFilter, usesIndex, withoutChip,
+  resolveSource, sameSource, SORT_LABELS, sortRows, sortsFor, sourceKey, collectionKey, toggleTag, toSavedFilter, usesIndex, withoutChip,
   type ModelsFilter, type ModelsSort, type ModelsSource,
 } from "./model.js";
 import type { PageState } from "./pageState.js";
@@ -57,33 +58,6 @@ import { tr } from "../../i18n.js";
 /** The folder the page was left in, kept with the slot dialog's folder locations. */
 const FOLDER_CONTEXT = "models-page";
 const SEARCH_DELAY_MS = 160;
-
-interface Elements {
-  panel: HTMLElement;
-  rail: HTMLElement;
-  sourceBtn: HTMLButtonElement;
-  sourceLabel: HTMLElement;
-  search: HTMLInputElement;
-  kindBtn: HTMLButtonElement;
-  kindLabel: HTMLElement;
-  favBtn: HTMLButtonElement;
-  tagsBtn: HTMLButtonElement;
-  tagsCount: HTMLElement;
-  sortBtn: HTMLButtonElement;
-  sortLabel: HTMLElement;
-  filtersBtn: HTMLButtonElement;
-  filtersCount: HTMLElement;
-  toolsBtn: HTMLButtonElement;
-  count: HTMLElement;
-  chips: HTMLElement;
-  path: HTMLElement;
-  upBtn: HTMLButtonElement;
-  crumbs: HTMLElement;
-  problems: HTMLElement;
-  list: HTMLElement;
-  bulk: HTMLElement;
-  importInput: HTMLInputElement;
-}
 
 const state: PageState = {
   source: { group: "library", id: "all" },
@@ -132,10 +106,6 @@ function isShown(): boolean {
 }
 
 const view = createDeferredView(isShown, () => draw());
-
-function libraryOn(): boolean {
-  return isFeatureEnabled(Features.ResourceLibrary);
-}
 
 function activeFolder(): FolderRoot | null {
   const source = state.source;
@@ -254,35 +224,38 @@ function railModel(): RailModel {
   const favourites = favouriteIds();
   let libraryCount = 0;
   let favouriteCount = 0;
-  if (libraryOn()) {
-    for (const type of ["nam", "ir"]) {
-      for (const resource of uiState.resourceLibrary[type] ?? []) {
-        libraryCount += 1;
-        const contentHash = (resource.metadata?.contentHash ?? "").trim();
-        if (favourites.has(resource.id) || (contentHash && favourites.has(`idx:${contentHash}`))) favouriteCount += 1;
-      }
+  for (const type of ["nam", "ir"]) {
+    for (const resource of uiState.resourceLibrary[type] ?? []) {
+      libraryCount += 1;
+      const contentHash = (resource.metadata?.contentHash ?? "").trim();
+      if (favourites.has(resource.id) || (contentHash && favourites.has(`idx:${contentHash}`))) favouriteCount += 1;
     }
   }
   const total = localIndexStatus().stats?.totalEntries;
   return {
-    library: libraryOn(),
-    allCount: libraryOn() ? aggregatedTotalCount() : null,
+    allCount: aggregatedTotalCount(),
     libraryCount,
     favouriteCount,
     savedFilters: readSavedLibraryFilters().map((saved) => saved.name),
     indexCount: typeof total === "number" ? total : null,
     folders: getFolderRoots().map((root) => ({ id: root.id, label: root.label, path: root.path, offline: offlineFolders.has(root.id) })),
-    active: state.source,
+    collections: availableCollections(),
+    active: shownCollection() ?? state.source,
   };
+}
+
+function drawRail(): void {
+  if (!els) return;
+  const rail = railModel();
+  els.rail.innerHTML = renderRail(rail);
+  els.sourceLabel.textContent = sourceLabel(rail);
 }
 
 function drawToolbar(listing: Listing): void {
   if (!els) return;
   const filter = state.filter;
   const group = state.source.group;
-  const rail = railModel();
-  els.rail.innerHTML = renderRail(rail);
-  els.sourceLabel.textContent = sourceLabel(rail);
+  drawRail();
   if (document.activeElement !== els.search && els.search.value !== filter.query) els.search.value = filter.query;
   els.kindLabel.textContent = kindLabelFor(filter);
   els.kindBtn.classList.toggle("is-set", filter.type !== "all" || filter.category !== "all");
@@ -382,15 +355,27 @@ function load(resetScroll = true): void {
   draw(resetScroll ? 0 : undefined);
 }
 
-function rememberSource(): void {
-  const key = sourceKey(state.source);
+function rememberSource(collection: string | null = null): void {
+  showCollection(collection);
+  const key = collection ? collectionKey(collection) : sourceKey(state.source);
   if (getAppSetting(AppSetting.resourcesModelsIrsSource) !== key) updateAppSetting(AppSetting.resourcesModelsIrsSource, key);
+}
+
+/** Goes where a row of the rail, or an item of the menu it folds into, says. */
+function goTo(key: string | null | undefined): void {
+  const collection = collectionFromKey(key);
+  const source = parseSourceKey(key);
+  if (collection) {
+    rememberSource(collection);
+    drawRail();
+  } else if (source) {
+    setSource(source);
+  }
 }
 
 function setSource(next: ModelsSource): void {
   const previous = state.source;
   const resolved = resolveSource(next, {
-    library: libraryOn(),
     savedFilterNames: readSavedLibraryFilters().map((saved) => saved.name),
     rootIds: getFolderRoots().map((root) => root.id),
   });
@@ -496,7 +481,7 @@ function addFolder(): void {
 // ── Rail ───────────────────────────────────────────────────────────────────────
 
 async function deleteSavedFilter(name: string): Promise<void> {
-  if (!(await showConfirm(tr("library.deleteTheSavedFilter", { name }), tr("library.deleteSavedFilter"), { ok: tr("common.delete") }))) return;
+  if (!(await showConfirm(tr("library.deleteTheSavedFilter", { name }), tr("library.deleteSavedFilter"), { ok: tr("common.delete"), danger: true }))) return;
   writeSavedLibraryFilters(readSavedLibraryFilters().filter((saved) => saved.name !== name));
   if (state.source.group === "library" && state.source.id === "saved" && state.source.name === name) {
     setSource({ group: "library", id: "all" });
@@ -553,8 +538,7 @@ function onRailClick(event: Event): void {
     addFolder();
     return;
   }
-  const source = parseSourceKey(target?.closest<HTMLElement>("[data-source]")?.dataset.source);
-  if (source) setSource(source);
+  goTo(target?.closest<HTMLElement>("[data-source]")?.dataset.source);
 }
 
 // ── Toolbar ────────────────────────────────────────────────────────────────────
@@ -566,8 +550,7 @@ async function openSourceMenu(): Promise<void> {
     addFolder();
     return;
   }
-  const source = parseSourceKey(choice);
-  if (source) setSource(source);
+  goTo(choice);
 }
 
 async function openKindMenu(): Promise<void> {
@@ -601,7 +584,7 @@ function manageTags(): void {
 }
 
 async function saveFilters(): Promise<void> {
-  const name = (await showPrompt(tr("library.nameTheseFiltersTheyAppear"), "", { title: tr("library.saveTheseFilters") }))?.trim();
+  const name = (await showPrompt(tr("library.nameTheseFiltersTheyAppear"), "", { title: tr("library.saveTheseFilters"), okLabel: tr("common.save") }))?.trim();
   if (!name) return;
   const saved = withSavedLibraryFilter(readSavedLibraryFilters(), name, toSavedFilter(effectiveFilter()));
   writeSavedLibraryFilters(saved);
@@ -701,44 +684,13 @@ function bindToolbar(elements: Elements): void {
 
 // ── Start ──────────────────────────────────────────────────────────────────────
 
-function findElements(): Elements | null {
-  const panel = document.getElementById("tones-tab-models");
-  const byId = <T extends HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
-  const found = {
-    panel,
-    rail: byId("models-rail"),
-    sourceBtn: byId<HTMLButtonElement>("models-source"),
-    sourceLabel: byId("models-source-label"),
-    search: byId<HTMLInputElement>("models-search"),
-    kindBtn: byId<HTMLButtonElement>("models-kind"),
-    kindLabel: byId("models-kind-label"),
-    favBtn: byId<HTMLButtonElement>("models-fav"),
-    tagsBtn: byId<HTMLButtonElement>("models-tags"),
-    tagsCount: byId("models-tags-count"),
-    sortBtn: byId<HTMLButtonElement>("models-sort"),
-    sortLabel: byId("models-sort-label"),
-    filtersBtn: byId<HTMLButtonElement>("models-filters"),
-    filtersCount: byId("models-filters-count"),
-    toolsBtn: byId<HTMLButtonElement>("models-tools"),
-    count: byId("models-count"),
-    chips: byId("models-chips"),
-    path: byId("models-path"),
-    upBtn: byId<HTMLButtonElement>("models-up"),
-    crumbs: byId("models-crumbs"),
-    problems: byId("models-problems"),
-    list: byId("models-list"),
-    bulk: byId("models-bulk"),
-    importInput: byId<HTMLInputElement>("models-import-input"),
-  };
-  return Object.values(found).every(Boolean) ? found as Elements : null;
-}
-
 function start(): boolean {
   if (started) return true;
   els = findElements();
   if (!els) return false;
   started = true;
   const elements = els;
+  initCollections();
   bindToolbar(elements);
   elements.rail.addEventListener("click", onRailClick);
   elements.rail.addEventListener("contextmenu", (event) => {
@@ -784,10 +736,17 @@ export function showModelsPage(legacySource: "library" | "folders" | null = null
       : folder ? { group: "folders", id: "root", rootId: folder.id } : { group: "folders", id: "all" });
     return;
   }
-  if (first) { setSource(parseSourceKey(getAppSetting(AppSetting.resourcesModelsIrsSource)) ?? { group: "library", id: "all" }); return; }
+  if (first) {
+    const last = getAppSetting(AppSetting.resourcesModelsIrsSource);
+    setSource(parseSourceKey(last) ?? { group: "library", id: "all" });
+    if (collectionFromKey(last)) goTo(last as string);
+    return;
+  }
   // The feature flags, the saved folders or the saved filters may have changed while it was away.
+  const collection = shownCollection();
+  if (collection && !collectionFromKey(collectionKey(collection))) rememberSource();
+  drawRail();
   const resolved = resolveSource(state.source, {
-    library: libraryOn(),
     savedFilterNames: readSavedLibraryFilters().map((saved) => saved.name),
     rootIds: getFolderRoots().map((root) => root.id),
   });

@@ -458,11 +458,11 @@ void TestInTheApp(const fs::path& root)
     Check(!state.value("enabled", true) && state.value("seconds", 0) == 30 && state.value("effectiveSeconds", 9) == 0,
           "off keeps the length chosen and holds nothing");
     session.Send({{"type", "setAutoRecord"}, {"enabled", true}});
-    session.Send({{"type", "setSetting"}, {"key", "features.riffLibrary.enabled"}, {"value", false}});
+    session.Send({{"type", "setSetting"}, {"key", "features.recording.enabled"}, {"value", false}});
     session.Send({{"type", "getAutoRecordState"}});
     state = host.Last("autoRecordState");
     Check(!state.value("available", true) && state.value("effectiveSeconds", 9) == 0,
-          "without the Riff Library there is no Auto Record");
+          "with Recording switched off there is no Auto Record");
 }
 
 void TestInAPlugin(const fs::path& root)

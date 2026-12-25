@@ -8,7 +8,7 @@ import { mergeNavigationViewState } from "../navigationState.js";
 
 let suppressViewStateUpdates = false;
 
-export function updateSettingsViewState(update: { equipmentTab?: string; libraryTab?: string; advancedTab?: string }): void {
+export function updateSettingsViewState(update: { equipmentTab?: string }): void {
   if (!mergeNavigationViewState({ settings: update })) {
     return;
   }

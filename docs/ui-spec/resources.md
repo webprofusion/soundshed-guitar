@@ -45,7 +45,7 @@ A heart keeps a resource in the Favourites list, and is shared by the picker and
 ### Pictures
 Every row has a fixed place for a picture, taken from the Tone3000 tone the resource came from.
 
-- **Available**: pictures need the Tone3000 feature switch.
+- **Available**: pictures need the **Online Tones** feature switch.
 - **States**:
   - **No picture**: an empty box marked **NAM** or **IR**.
   - **Found later**: the picture appears in place without moving the row.
@@ -62,8 +62,8 @@ Resources from one Tone3000 tone, or from one factory archive, are listed togeth
   - **Models**, **IRs** or **Models & IRs**: a tab that lists the members. In the picker it always reads **Models**.
   - **Details**: a tab with what is known about the tone.
   - **Create blend**, at the far end of the tabs while the models are listed: opens the blend editor with the group's
-    models, closing the picker first. Needs two models and the Blend Tools feature switch. Not offered in the blend
-    editor's own picker.
+    models, closing the picker first. Needs two models. Not offered in the blend editor's own
+    picker.
 - **Rules**:
   - A group needs at least two listed members. The user's own files are never grouped by folder.
   - A group with no title is named from what its members' names have in common.
@@ -141,7 +141,7 @@ Saved folders are scanned so that their files can be searched and matched withou
 ### Identify on Tone3000
 Looks files up by their content on Tone3000, whatever they are called, and takes the matching tone's details.
 
-- **Available**: with the Tone3000 feature switch, for models and WAV IRs with no known tone.
+- **Available**: with the **Online Tones** feature switch, for models and WAV IRs with no known tone.
 - **Opens from**: the tools menu, the bulk bar, or a resource's details.
 - **States**:
   - **Working**: the button reads "Identifying…".
@@ -270,11 +270,11 @@ Selecting an item plays it in the slot at once; nothing is settled until the use
 |---|---|---|
 | Row, or **▶** on it | Loads the item into the slot as a preview | |
 | Double press on a row | Chooses the item and closes | |
-| **OK** | Chooses the selected item and closes | Library tab only; needs a selection |
+| **Use this model**, or **Use this IR** | Chooses the selected item and closes | Library tab only; needs a selection |
 | **Cancel**, **×**, a press outside | Closes and puts back what the slot held, also a file outside the library or a missing model | |
 
 - **States**:
-  - **Previewing**: a notice names the item and says to click OK to confirm.
+  - **Previewing**: a notice names the item and says which button keeps it.
   - **Importing**: a chosen folder file that is not in the library is added to it first, then chosen.
 - **Rules**:
   - The Library tab shows a hint about previewing and double pressing beside the buttons. An opener can replace it.
@@ -313,9 +313,9 @@ A rail titled "Where to look" chooses which resources are listed.
 
 | Item | What it lists or does | Shown when |
 |---|---|---|
-| **All** | The library and indexed folders together, without duplicates | Resource Library is on |
-| **All library** | Every library entry | Resource Library is on |
-| **Favourites** | Favourite resources | Resource Library is on |
+| **All** | The library and indexed folders together, without duplicates | Always |
+| **All library** | Every library entry | Always |
+| **Favourites** | Favourite resources | Always |
 | Saved filters | The library with those filters; **✕** deletes it after a confirmation | They suit this kind |
 | **＋ Add file…** | Asks for one file on disk and loads it into the slot | The slot is in the chain |
 | **All folders** | Every file in the saved folders | Always |
@@ -397,7 +397,7 @@ Rows of resources, and of subfolders in a folder, one of which can be selected.
 ## Picker Tone3000 tab
 Finds, previews and imports Tone3000 models or IRs without leaving the slot.
 
-- **Available**: with the Tone3000 feature switch.
+- **Available**: with the **Online Tones** feature switch.
 - **Shows**: the view buttons **Browse**, **By Audio** and **Favourites**; the view's controls; a list of tones; and a
   "Powered by TONE3000" link to the Tone3000 site.
 - **See also**: [tone3000.md](tone3000.md) for the full Tone3000 page, accounts and sign-in.
@@ -504,7 +504,7 @@ Adds every model of an open tone to the library, and can make a blend of them.
 - **Actions**:
   - **Import All**, or **Import Remaining** when some are there: imports the models not in the library.
   - **Create Blend**: imports what is missing, closes the picker and opens the blend editor. An existing blend of the
-    tone is opened instead of a new one. Models only, with the Blend Tools feature switch.
+    tone is opened instead of a new one. Models only.
   - **Add All to Blend**: replaces **Create Blend** when the blend editor opened the picker; adds every model to it.
 - **States**:
   - **Importing**: "Importing x of y...".
@@ -517,23 +517,22 @@ Adds every model of an open tone to the library, and can make a blend of them.
 ## Models & IRs page
 A tab of the Tones area that manages the whole library and the user's folders in one place.
 
-- **Opens from**: the **Library** tab of Tones. See [tones.md](tones.md).
+- **Opens from**: the **Models & IRs** tab of Tones. See [tones.md](tones.md).
 - **Shows**: a rail of sources, a toolbar, filter chips, a folder path row when in a folder, the list, and a bulk bar
   while rows are ticked.
-- **Rules**: it reopens on the source and folder it was left on. The first time it opens on **All library**.
+- **Rules**: it reopens on the source, folder or list it was left on. The first time it opens on **All library**.
 
 ### Page sources
 The rail on the page, which chooses what the list holds.
 
 - **Shows**: **All**; **All library**, **Favourites** and saved filters under Library; **All folders**, each saved folder
-  and **＋ Add folder…** under Folders. Counts are shown where they are known.
+  and **＋ Add folder…** under Folders; and the lists under [Collections](#collections). Counts are shown where they are known.
 - **Actions**:
   - **＋ Add folder…**: adds a folder, shows it, and says that its files are listed where they are. Choosing a folder
     that is already there just selects it.
   - **⋯ on a folder**, or a secondary press: **Rescan**, **Show in file manager**, **Remove from list…**.
   - **✕ on a saved filter**: deletes it after a confirmation.
 - **Rules**:
-  - **All** and the Library group need the Resource Library feature switch.
   - Removing a folder keeps its files on disk, and keeps anything from it that is in the library.
   - Changing between library and folders drops the filters the new source cannot apply.
   - Opening a folder clears the search, tags, status and favourites filters.
@@ -678,6 +677,71 @@ What the page's list says when it has nothing to show.
   - **Folders not scanned**: "Nothing has been found in your folders yet. Rescan folders from the ⋯ menu."
   - **Folder cannot be read**: "This folder could not be read."
 
+### Collections
+What the player has made in the app, listed beside the models and IRs: blends, effect layouts and composite effects.
+
+- **Available**: **Blends** always. **Effect Layouts** and **Composite Effects** while the **Effect Layout Editor** and
+  **Composite Effects** feature switches are on.
+- **Opens from**: **Blends**, **Effect Layouts** and **Composite Effects**, under Collections at the end of the page's rail.
+- **Rules**:
+  - The list takes the place of the files and their toolbar. It has its own search, which narrows it as the player types.
+  - Each list is sorted by name.
+- **See also**: [designers.md](designers.md)
+
+### Composite effects list
+The list of composite effects, with buttons to make, edit, copy and delete them.
+
+- **Available**: while **Composite Effects** is on.
+- **Shows**: each row has the name, **In use** when it is, the category, the number of effects, controls and resources, and
+  the description.
+- **Actions**:
+  - **Search composites…**: searches the name, category, description and tags.
+  - **+ New Composite**: starts an empty composite effect on the chain.
+  - **Edit**: opens the composite effect on the chain in place of the active preset.
+  - **Clone**: opens a copy as a new composite effect.
+  - **Delete**: asks "Delete composite "{name}"? This cannot be undone."
+- **States**:
+  - **Empty**: "No composite effects defined yet. Click **+ New Composite** or save any preset as a composite."
+  - **No match**: "No composites match your search."
+  - **In use**: **Delete** is disabled, with "In use — remove from presets or chains before deleting".
+- **Rules**: **+ New Composite**, **Edit** and **Clone** first ask about changes to the active preset that are not saved.
+
+### Blends list
+The list of blends, with buttons to make, edit, import, export and delete them.
+
+- **Shows**: each row has the name, **Factory** or **In use** where it applies, the category, the number of models and
+  controls, how it blends, and the tone group it came from.
+- **Actions**:
+  - **Search blends…**: searches the name, category, tone group and controls.
+  - **+ New Blend**: opens the blend editor. The blend is added when it is saved.
+  - **Import .namz**: adds a blend with its models from a file, and says "Blend imported" or "Import failed".
+  - **Edit**: opens the blend editor.
+  - **Export**: saves the blend with its models as a .namz file.
+  - **Delete**: asks "Delete blend "{name}"? This cannot be undone."
+- **States**:
+  - **Empty**: "No blends defined yet."
+  - **No match**: "No blends match your search."
+  - **In use**: **Delete** is disabled, and its tooltip says where the blend is used.
+- **Rules**: a factory blend has no **Delete**.
+
+### Effect layouts list
+The list of custom effect layouts, with buttons to edit, copy and delete them.
+
+- **Available**: while **Effect Layout Editor** is on.
+- **Shows**: each row has a picture of the layout, its name, its effect or blend, the number of controls, its size, its
+  author, and **In use**, **Default** or **Factory** where they apply.
+- **Actions**:
+  - **Search layouts…**: searches the name, effect and author.
+  - **Edit**: opens the layout designer.
+  - **Duplicate**: opens a copy in the layout designer.
+  - **Delete**: asks "Delete layout "{name}"?", then says that it is deleted.
+- **States**:
+  - **Empty**: "No effect layouts defined yet. Use the layout designer on an effect to create one."
+  - **No match**: "No layouts match your search."
+  - **Not loaded**: "Layout library not loaded."
+  - **In use**: **Delete** is disabled, with the reason.
+- **Rules**: a factory layout has no **Delete**. A new layout is made from an effect, and not from this list.
+
 ## Resource rows
 How one resource looks in a list, and what can be done with it or with several at once.
 
@@ -762,7 +826,7 @@ Ticking rows opens a bar with actions for all of them.
 | **♥ Favourite** | Adds them all to favourites; it never takes one off | Always |
 | **Add to library (N)** | Adds the folder files that are not there | There are some |
 | **Identify on Tone3000 (N)** | Looks them up | There are some to look up |
-| **Create blend** | Opens the blend editor with the models | Two or more library models, and Blend Tools is on |
+| **Create blend** | Opens the blend editor with the models | Two or more library models |
 | **Delete…** | See [Deleting from the library](#deleting-from-the-library) | Library entries |
 | **Clear** | Unticks everything | Always |
 
@@ -811,7 +875,7 @@ Shows library entries that are the same file, so that extra copies can be remove
 ### Removing unused resources
 Deletes the files the app stores that nothing uses, to free space.
 
-- **Available**: with the Resource Cleanup Tools and Resource Library feature switches.
+- **Available**: with the **Resource Cleanup Tools** feature switch.
 - **Opens from**: **Remove unused (N, size)…** in the [Tools menu](#tools-menu).
 - **Rules**:
   - It asks to confirm, with the number and size.

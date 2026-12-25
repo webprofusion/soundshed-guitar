@@ -14,8 +14,7 @@
 
 import { TOUCH_DRAG_HOLD_MS, beginPointerDrag, type PointerDragTarget } from "../pointerDrag.js";
 import { uiState } from "../state.js";
-import { presetChooserLabel, presetFolderTreeElement, presetLibraryPopover, presetListElement } from "./dom.js";
-import { movePresetToFolder } from "./folderControls.js";
+import { presetChooserLabel, presetLibraryPopover } from "./dom.js";
 
 /**
  * The `data-*` attributes of the element a preset was dropped on, copied when the
@@ -98,27 +97,11 @@ export function beginPresetDrag(event: PointerEvent, source: HTMLElement, source
   });
 }
 
+/** The loaded preset's name on the control bar. The library's rows start their own (presetRows.ts). */
 export function initializePresetDrag(): void {
-  // Bound to locals so the null checks narrow inside the listeners below; a
-  // narrowing on an imported binding does not survive into a closure.
-  const list = presetListElement;
+  // Bound to a local so the null check narrows inside the listener; a narrowing
+  // on an imported binding does not survive into a closure.
   const label = presetChooserLabel;
-
-  if (list) {
-    // Delegated, because the rows are re-rendered every time the list is filtered.
-    list.addEventListener("pointerdown", (event) => {
-      const pressed = event.target instanceof Element ? event.target : null;
-      // The rating stars and the mixer toggle are buttons of their own.
-      if (!pressed || pressed.closest("button, input, select, textarea")) {
-        return;
-      }
-      const row = pressed.closest<HTMLElement>("article.preset-item");
-      const presetId = row?.dataset.id ?? "";
-      if (row && presetId) {
-        beginPresetDrag(event, row, "article.preset-item", presetId);
-      }
-    });
-  }
 
   if (label) {
     label.addEventListener("pointerdown", (event) => {
@@ -128,12 +111,6 @@ export function initializePresetDrag(): void {
       }
     });
   }
-
-  registerPresetDropZone(presetFolderTreeElement, ".preset-folder-item[data-folder-id]", (presetId, folder) => {
-    if (folder.folderId) {
-      movePresetToFolder(presetId, folder.folderId);
-    }
-  });
 }
 
 /** Test hook: forget every registered zone. */

@@ -22,7 +22,7 @@ import { getNodeEffectInfo } from "../presetV2.js";
 import { getLibraryResource } from "../resourceLibrary.js";
 import { renderSignalGraphHtml, type SignalGraphRenderOptions } from "../signalPath/graphRender.js";
 import { getNodeResourceDisplayName } from "../signalPath/nodeLabels.js";
-import { getNodeResourceAtIndex } from "../signalPath/nodeResources.js";
+import { getNodeResourceAtIndex, isPreviewResource } from "../signalPath/nodeResources.js";
 import { uiState } from "../state.js";
 import type { GraphNode, Preset, PresetScene, SignalGraph } from "../types.js";
 import { escapeHtml, idAccentColor } from "../utils.js";
@@ -37,6 +37,8 @@ export type PresetDetailsBadge = {
 export type PresetDetailsMetaItem = {
   label: string;
   value: string;
+  /** Drawn as five stars to press, in place of the value: the rating, and what to do with a new one. */
+  stars?: { rating: number | null; onRate: (rating: number | null) => void };
 };
 
 export type PresetDetailsCreator = {
@@ -227,15 +229,38 @@ function renderMetaGrid(items: PresetDetailsMetaItem[]): void {
   if (!grid) {
     return;
   }
-  const valid = items.filter((item) => item.label.trim() && item.value.trim());
+  const valid = items.filter((item) => item.label.trim() && (item.value.trim() || item.stars));
   grid.innerHTML = valid
     .map((item) => [
       `<div class="preset-details-meta-item">`,
       `<span class="preset-details-meta-label">${escapeHtml(item.label)}</span>`,
-      `<span class="preset-details-meta-value" title="${escapeHtml(item.value)}">${escapeHtml(item.value)}</span>`,
+      item.stars
+        ? `<span class="preset-rating-stars" role="group" aria-label="${escapeHtml(item.label)}">${renderStars(item.stars.rating)}</span>`
+        : `<span class="preset-details-meta-value" title="${escapeHtml(item.value)}">${escapeHtml(item.value)}</span>`,
       `</div>`,
     ].join(""))
     .join("");
+
+  const rated = valid.find((item) => item.stars)?.stars;
+  const stars = Array.from(grid.querySelectorAll<HTMLButtonElement>(".preset-rating-star"));
+  stars.forEach((star, index) => star.addEventListener("click", () => {
+    if (!rated) return;
+    // Pressing the present rating clears it.
+    rated.rating = rated.rating === index + 1 ? null : index + 1;
+    rated.onRate(rated.rating);
+    stars.forEach((other, at) => {
+      const lit = rated.rating !== null && at < rated.rating;
+      other.classList.toggle("active", lit);
+      other.setAttribute("aria-pressed", String(lit));
+    });
+  }));
+}
+
+function renderStars(rating: number | null): string {
+  return Array.from({ length: 5 }, (_, index) => {
+    const lit = rating !== null && index < rating;
+    return `<button class="preset-rating-star${lit ? " active" : ""}" type="button" aria-label="${trHtml("presets.rateOf5", { value: index + 1 })}" aria-pressed="${lit}">★</button>`;
+  }).join("");
 }
 
 function renderActiveSceneChain(): void {
@@ -361,7 +386,7 @@ function collectResourceSummary(
       let status: string | undefined;
       let missing = false;
       if (options.showMissingBadges) {
-        if (ref.id && (!libraryEntry || libraryEntry.fileMissing)) {
+        if (ref.id && !isPreviewResource(ref) && (!libraryEntry || libraryEntry.fileMissing)) {
           status = tr("common.missing");
           missing = true;
         }
@@ -665,11 +690,6 @@ export function openPresetDetailsView(view: PresetDetailsView): void {
       resolveBlendName: loaded.resolveBlendName ?? view.resolveBlendName,
     };
 
-    // Merge preset category badge if the view didn't already include one.
-    const hasCategoryBadge = (view.badges ?? []).some((b) => b.variant === "category");
-    if (!hasCategoryBadge && loaded.preset.category?.trim()) {
-      renderBadges([...(view.badges ?? []), { label: loaded.preset.category.trim(), variant: "category" }]);
-    }
     if (descEl && !descEl.textContent?.trim() && loaded.preset.description?.trim()) {
       descEl.textContent = loaded.preset.description.trim();
     }

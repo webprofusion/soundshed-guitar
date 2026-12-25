@@ -9,7 +9,6 @@
  * closing an import cycle.
  */
 
-import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "../featureFlags.js";
 import { topOpenModal } from "../modalEscape.js";
 import { uiState } from "../state.js";
 import { isPracticeToolEqShaping } from "./eq.js";
@@ -42,15 +41,13 @@ export function getActivePracticeToolSubTab(): PracticeToolSubTab {
 }
 
 export function setActivePracticeToolSubTab(tab: PracticeToolSubTab): void {
-  const stemsEnabled = isFeatureEnabled(Features.PracticeStems);
-  const resolved: PracticeToolSubTab = tab === "stems" && !stemsEnabled ? "loops" : tab;
-  const changed = resolved !== activeSubTab;
-  activeSubTab = resolved;
+  const changed = tab !== activeSubTab;
+  activeSubTab = tab;
 
   for (const id of SUBTAB_IDS) {
     const btn = byId<HTMLButtonElement>(`practice-tool-subtab-${id}`);
     const panel = byId<HTMLElement>(`practice-tool-tabpanel-${id}`);
-    const isActive = id === resolved;
+    const isActive = id === tab;
     if (btn) {
       btn.classList.toggle("is-active", isActive);
       btn.setAttribute("aria-selected", isActive ? "true" : "false");
@@ -62,7 +59,7 @@ export function setActivePracticeToolSubTab(tab: PracticeToolSubTab): void {
   }
 
   if (changed) {
-    callbacks.onTabActivated?.(resolved);
+    callbacks.onTabActivated?.(tab);
   }
 }
 
@@ -73,17 +70,6 @@ export function renderPracticeToolSpeedPresets(speed: number): void {
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-pressed", active ? "true" : "false");
   });
-}
-
-export function syncPracticeToolStemsTabVisibility(): void {
-  const enabled = isFeatureEnabled(Features.PracticeStems);
-  const stemsBtn = byId<HTMLButtonElement>("practice-tool-subtab-stems");
-  if (stemsBtn) {
-    stemsBtn.hidden = !enabled;
-  }
-  if (!enabled && activeSubTab === "stems") {
-    setActivePracticeToolSubTab("loops");
-  }
 }
 
 export function renderPracticeToolMixIndicator(): void {
@@ -115,7 +101,6 @@ export function renderPracticeToolLinksBadge(count: number): void {
 }
 
 export function renderPracticeToolWorkspace(): void {
-  syncPracticeToolStemsTabVisibility();
   setActivePracticeToolSubTab(activeSubTab);
   renderPracticeToolMixIndicator();
 
@@ -307,10 +292,6 @@ export function bindPracticeToolWorkspace(options: PracticeToolWorkspaceCallback
         event.preventDefault();
         callbacks.onStepSpeed?.(0.05);
       }
-    });
-
-    document.addEventListener(FEATURE_FLAGS_CHANGED_EVENT, () => {
-      syncPracticeToolStemsTabVisibility();
     });
   }
 }

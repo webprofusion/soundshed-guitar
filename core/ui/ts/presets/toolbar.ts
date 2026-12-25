@@ -53,7 +53,6 @@ export function updatePresetActionButtons(): void {
   const saveBtn = document.getElementById("preset-save-btn") as HTMLButtonElement | null;
   const saveAsBtn = document.getElementById("preset-save-as-btn") as HTMLButtonElement | null;
   const createCompositeBtn = document.getElementById("preset-create-composite-btn") as HTMLButtonElement | null;
-  const saveAsToolbarBtn = document.getElementById("preset-save-as-toolbar-btn") as HTMLButtonElement | null;
   const deleteBtn = document.getElementById("preset-delete-btn") as HTMLButtonElement | null;
   const exportBtn = document.getElementById("preset-export-btn") as HTMLButtonElement | null;
   const importBtn = document.getElementById("preset-import-btn") as HTMLButtonElement | null;
@@ -74,19 +73,23 @@ export function updatePresetActionButtons(): void {
       : tr("presets.saveAsToEditFactory");
   }
   if (saveBtn) {
-    saveBtn.disabled = !canModify;
-    saveBtn.title = canModify
-      ? (isNewPresetDraft ? tr("presets.savePresetDetailsFirst") : tr("presets.saveChangesToThisPreset"))
-      : tr("presets.factoryPresetsCannotBeOverwritten");
+    // Save always has a way to keep what changed, so only an unchanged preset turns it off.
+    const canSave = hasActivePreset && (Boolean(uiState.presetDirty) || isNewPresetDraft || isActivePresetComposite());
+    saveBtn.disabled = !canSave;
+    saveBtn.title = !canSave
+      ? tr("presets.noChangesToSave")
+      : isNewPresetDraft
+        ? tr("presets.savePresetDetailsFirst")
+        : canModify
+          ? tr("presets.saveChangesToThisPreset")
+          : tr("presets.saveThisPresetAsA");
     saveBtn.classList.toggle("preset-action-btn-unsaved", Boolean(uiState.presetDirty));
   }
-  for (const button of [saveAsBtn, saveAsToolbarBtn]) {
-    if (button) {
-      const showSaveAs = hasActivePreset && !isNewPresetDraft;
-      button.hidden = !showSaveAs;
-      button.disabled = !showSaveAs;
-      button.title = tr("presets.saveThisPresetAsA");
-    }
+  if (saveAsBtn) {
+    const showSaveAs = hasActivePreset && !isNewPresetDraft;
+    saveAsBtn.hidden = !showSaveAs;
+    saveAsBtn.disabled = !showSaveAs;
+    saveAsBtn.title = tr("presets.saveThisPresetAsA");
   }
   if (createCompositeBtn) {
     const showCreateComposite = isFeatureEnabled(Features.CompositeEffects)
@@ -174,7 +177,6 @@ export function updatePresetActionButtons(): void {
 
 export function updatePresetFolderExportButtons(): void {
   const activeFolderId = uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID;
-  const folderPresets = getPresetsForFolderId(activeFolderId);
   const folderName = activeFolderId === PRESET_FOLDER_ALL_ID
     ? tr("common.allPresets")
     : activeFolderId === PRESET_FOLDER_FAVORITES_ID
@@ -185,7 +187,7 @@ export function updatePresetFolderExportButtons(): void {
 
   if (presetExportFolderButton) {
     const isAll = activeFolderId === PRESET_FOLDER_ALL_ID;
-    const count = isAll ? uiState.presets.length : folderPresets.length;
+    const count = isAll ? uiState.presets.length : getPresetsForFolderId(activeFolderId).length;
     const archiveSession = getPresetArchiveSessionState();
     const title = count
       ? (archiveSession && isAll

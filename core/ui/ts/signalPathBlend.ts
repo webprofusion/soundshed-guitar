@@ -390,7 +390,7 @@ const blendEditorModal = new BlendEditorModal({
   getBlendLibrary: () => uiState.blendLibrary ?? ([] as BlendLibrary),
   getResourceLibrary: () => uiState.resourceLibrary,
   // Models from any pack: a Tone3000 pick or Import All comes back into the blend.
-  canPickFromTone3000: () => isFeatureEnabled(Features.Tone3000),
+  canPickFromTone3000: () => isFeatureEnabled(Features.OnlineTones),
   pickModelsFromTone3000: ({ onSelect, onImportMany }) => {
     resourceBrowserModal.open({
       resourceType: "nam",
@@ -464,7 +464,7 @@ export function renderBlendInfoHtml(node: GraphNode, blendState: BlendState): st
   const name = blendState.missing ? summary.name : (blendState.blend?.name || tr("common.blend"));
   const matchLine = blendState.missing ? summary.details : formatBlendMatchLine(summary);
   const nameTitle = blendState.missing ? name : tr("blends.models", { name, count: modelCount });
-  const editBlendButton = isFeatureEnabled(Features.BlendTools) && !blendState.missing
+  const editBlendButton = !blendState.missing
     ? `<button class="blend-info-edit-btn" data-node-id="${nodeId}" type="button" title="${trHtml("blends.editBlend")}" aria-label="${trHtml("blends.editBlend")}">${renderIcon("ui-pencil", "blend-info-edit-icon")}</button>`
     : "";
   const option = (value: BlendMode | "", label: string): string =>

@@ -9,6 +9,7 @@
 import { getCompositePresetList } from "../bridge.js";
 import { flushShownViews } from "../deferredView.js";
 import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "../featureFlags.js";
+import { growListTo } from "../growingList.js";
 import { presetSearchElement } from "../presets/dom.js";
 import { setFavoriteToggleState } from "../presets/favorites.js";
 import { findFolderForPreset } from "../presets/folders.js";
@@ -20,6 +21,7 @@ import { setPresetFolderPickerOpen } from "./folderPicker.js";
 import { filterPresets, updatePresetDropdownSelection } from "./filter.js";
 import { syncPresetLibraryTabsVisibility } from "./libraryTabs.js";
 import { requestPresetUIRender } from "./refresh.js";
+import { getUiZoom } from "../pointerDrag.js";
 import { PRESET_FOLDER_ALL_ID } from "./sorting.js";
 import { updatePresetActionButtons } from "./toolbar.js";
 import { tr } from "../i18n.js";
@@ -54,6 +56,9 @@ function revealActivePresetInChooser(): void {
   }
 
   requestAnimationFrame(() => {
+    if (presetListElement) {
+      growListTo(presetListElement, uiState.filteredPresets.findIndex((preset) => preset.id === activePresetId));
+    }
     presetListElement
       ?.querySelector(`[data-id="${CSS.escape(activePresetId)}"]`)
       ?.scrollIntoView({ block: "nearest" });
@@ -146,6 +151,9 @@ export function openPresetExtraActionsMenu(): void {
     return;
   }
   closePresetLibraryPopover();
+  const zoom = getUiZoom();
+  const room = (window.innerHeight - presetExtraActionsBtn.getBoundingClientRect().bottom) / zoom - 14;
+  presetExtraActionsMenu.style.maxHeight = `${Math.max(120, Math.round(room))}px`;
   presetExtraActionsMenu.classList.add("open");
   presetExtraActionsMenu.setAttribute("aria-hidden", "false");
   presetExtraActionsBtn.setAttribute("aria-expanded", "true");
@@ -155,6 +163,10 @@ export function openPresetExtraActionsMenu(): void {
 export function closePresetExtraActionsMenu(): void {
   if (!presetExtraActionsBtn || !presetExtraActionsMenu) {
     return;
+  }
+  // A choice made from the keyboard leaves the focus where the menu hung, not on a hidden item.
+  if (presetExtraActionsMenu.contains(document.activeElement)) {
+    presetExtraActionsBtn.focus({ preventScroll: true });
   }
   presetExtraActionsMenu.classList.remove("open");
   presetExtraActionsMenu.setAttribute("aria-hidden", "true");
@@ -196,7 +208,7 @@ export function syncPresetLibraryFeatureVisibility(): void {
 
 document.addEventListener(FEATURE_FLAGS_CHANGED_EVENT, () => {
   syncPresetLibraryFeatureVisibility();
-  filterPresets(presetSearchElement?.value ?? ""); // the "+ Mixer" buttons follow the Multi-Rig flag
+  filterPresets(presetSearchElement?.value ?? ""); // the factory packs' switch decides what is listed
 });
 
 document.addEventListener("mixerPresetTabSelected", (event) => {

@@ -11,6 +11,8 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -18,6 +20,8 @@
 
 #include "IPluginHost.h"
 #include "PluginController.h"
+#include "config/OldFeatureSwitches.h"
+#include "controller/internal/PresetArchiveSupport.h"
 #include "dsp/EffectGuids.h"
 #include "dsp/LevelTargets.h"
 #include "dsp/effects/NAMSampleRate.h"
@@ -3016,6 +3020,157 @@ bool TestLoadAppSettingsPrunesUnusedLegacyKeys()
     return true;
 }
 
+/// What each set of old feature switches becomes: a new switch is off only when every switch it
+/// covers had been switched off.
+bool TestOldFeatureSwitchesBecomeTheNewOnes()
+{
+    using nlohmann::json;
+    const json none = json::object();
+
+    const auto settings = [](std::initializer_list<std::pair<const char*, bool>> switches) {
+        json result = json::object();
+
+        for (const auto& [id, on] : switches)
+        {
+            result[std::string("features.") + id + ".enabled"] = on;
+        }
+
+        return result;
+    };
+
+    struct Case
+    {
+        const char* name;
+        json before;
+        json after;
+    };
+
+    const std::vector<Case> cases = {
+        {"nothing chosen", none, none},
+        {"other switches are left", settings({{"multiRig", false}, {"pickupMatch", true}}),
+         settings({{"multiRig", false}, {"pickupMatch", true}})},
+        {"both online off", settings({{"tone3000", false}, {"toneSharing", false}}),
+         settings({{"onlineTones", false}})},
+        {"TONE3000 only", settings({{"tone3000", true}, {"toneSharing", false}}), settings({{"onlineTones", true}})},
+        {"community only", settings({{"tone3000", false}, {"toneSharing", true}}), settings({{"onlineTones", true}})},
+        {"one off, the other never touched", settings({{"tone3000", false}}), settings({{"onlineTones", true}})},
+        {"all of Jam off", settings({{"jam", false}, {"practiceTool", false}, {"practiceStems", false}}),
+         settings({{"jamPage", false}})},
+        {"only the practice tool on", settings({{"jam", false}, {"practiceTool", true}, {"practiceStems", false}}),
+         settings({{"jamPage", true}})},
+        {"only stems off", settings({{"practiceStems", false}}), settings({{"jamPage", true}})},
+        {"recording and looper off", settings({{"riffLibrary", false}, {"looper", false}}),
+         settings({{"recording", false}})},
+        {"looper off, riffs on", settings({{"riffLibrary", true}, {"looper", false}}), settings({{"recording", true}})},
+        {"riffs off, looper on", settings({{"riffLibrary", false}, {"looper", true}}), settings({{"recording", true}})},
+        {"switches that are gone hide nothing",
+         settings({{"factoryPresetPacks", false}, {"resourceLibrary", false}, {"blendTools", false}}), none},
+        {"everything off",
+         settings({{"factoryPresetPacks", false},
+                   {"tone3000", false},
+                   {"resourceLibrary", false},
+                   {"blendTools", false},
+                   {"riffLibrary", false},
+                   {"toneSharing", false},
+                   {"jam", false},
+                   {"practiceTool", false},
+                   {"practiceStems", false},
+                   {"multiRig", false},
+                   {"looper", false}}),
+         settings({{"onlineTones", false}, {"jamPage", false}, {"recording", false}, {"multiRig", false}})},
+        {"a newer choice wins", settings({{"onlineTones", false}, {"tone3000", true}}),
+         settings({{"onlineTones", false}})},
+        {"a value that is not a switch counts as on",
+         json{{"features.tone3000.enabled", "no"}, {"features.toneSharing.enabled", false}},
+         settings({{"onlineTones", true}})},
+    };
+
+    for (const auto& test : cases)
+    {
+        json result = test.before;
+        const bool changed = guitarfx::features::ReplaceOldSwitches(result);
+
+        if (result != test.after || changed != (test.before != test.after))
+        {
+            std::cerr << "Old feature switches, " << test.name << ": got " << result.dump() << "\n";
+            return false;
+        }
+
+        if (guitarfx::features::ReplaceOldSwitches(result))
+        {
+            std::cerr << "Old feature switches, " << test.name << ": a second pass changed something\n";
+            return false;
+        }
+    }
+
+    json notSettings = json::array();
+    return !guitarfx::features::ReplaceOldSwitches(notSettings);
+}
+
+/// The same through a profile on disk, and through a DAW project saved by an older version.
+bool TestOldFeatureSwitchesInProfileAndProject()
+{
+    const fs::path sandbox = fs::temp_directory_path() / "guitarfx-preset-management-tests" / "old-feature-switches";
+    std::error_code ec;
+    fs::remove_all(sandbox, ec);
+    fs::create_directories(sandbox, ec);
+    SetSettingsEnvRoot(sandbox);
+
+    const fs::path settingsPath = sandbox / "Soundshed Guitar" / "data" / "v1" / "settings" / "app.json";
+    fs::create_directories(settingsPath.parent_path(), ec);
+    std::ofstream(settingsPath) << nlohmann::json{
+        {"features.riffLibrary.enabled", false},
+        {"features.looper.enabled", false},
+        {"features.tone3000.enabled", false},
+        {"features.blendTools.enabled",
+         false}}.dump();
+
+    TestHost host(sandbox, {}, true);
+    guitarfx::PluginController controller(host);
+    controller.Initialize();
+
+    StoreReader reader(sandbox);
+
+    if (!reader.Ok())
+    {
+        return false;
+    }
+
+    for (const auto& settings : {controller.GetAppSettings(), reader.AppSettings()})
+    {
+        if (settings.value("features.recording.enabled", true) ||
+            !settings.value("features.onlineTones.enabled", false) ||
+            settings.contains("features.riffLibrary.enabled") || settings.contains("features.looper.enabled") ||
+            settings.contains("features.tone3000.enabled") || settings.contains("features.blendTools.enabled"))
+        {
+            std::cerr << "The profile's old feature switches were not replaced: " << settings.dump() << "\n";
+            return false;
+        }
+    }
+
+    // The project's choice is the project's, whatever this PC's profile has.
+    TestHost pluginHost(sandbox);
+    guitarfx::PluginController plugin(pluginHost);
+    plugin.Initialize();
+    plugin.DeserializeState(nlohmann::json{{"appSettings",
+                                            {{"features.riffLibrary.enabled", true},
+                                             {"features.looper.enabled", false},
+                                             {"features.jam.enabled", false},
+                                             {"features.practiceTool.enabled", false},
+                                             {"features.practiceStems.enabled", false}}}}
+                                .dump());
+    const auto& restored = plugin.GetAppSettings();
+
+    if (!restored.value("features.recording.enabled", false) || restored.value("features.jamPage.enabled", true) ||
+        restored.contains("features.jam.enabled"))
+    {
+        std::cerr << "The project's old feature switches were not replaced: " << restored.dump() << "\n";
+        return false;
+    }
+
+    return true;
+}
+
 bool TestUserInputCalibrationTrainingBypassesActiveProfileWithoutPersistingSelection()
 {
     const fs::path sandbox =
@@ -3806,6 +3961,89 @@ bool TestFactoryPresetArchiveStartupImport()
     if (readExtractedModel() != "nam2")
     {
         std::cerr << "Changed factory archive did not re-extract its model\n";
+        return false;
+    }
+
+    return true;
+}
+
+/// A new version of a pack adds what is new and leaves the rest as the player arranged it: their
+/// own presets and folders inside the pack's folders, and the factory presets they moved.
+bool TestFactoryPackUpdateKeepsTheFolders()
+{
+    using nlohmann::json;
+    const auto update = [](guitarfx::storage::JsonStore& store, const json& packFolders,
+                           const std::unordered_map<std::string, std::string>& ids,
+                           const std::unordered_set<std::string>& known) {
+        guitarfx::controller_detail::UpdateFactoryPresetFolders(store, "Pack", packFolders, ids, known);
+        return store.Get(guitarfx::storage::ItemType::kDocument, "preset-folders").value_or(json::object());
+    };
+    const auto folder = [](const char* name, json ids, json children = json::array()) {
+        return json{{"name", name}, {"presetIds", std::move(ids)}, {"children", std::move(children)}};
+    };
+
+    const fs::path sandbox = fs::temp_directory_path() / "guitarfx-preset-management-tests" / "factory-folders";
+    std::error_code ec;
+    fs::remove_all(sandbox, ec);
+    fs::create_directories(sandbox, ec);
+    guitarfx::storage::JsonStore store;
+    std::string error;
+
+    if (!store.Open(sandbox / "soundshed.db", error))
+    {
+        std::cerr << "The store did not open: " << error << "\n";
+        return false;
+    }
+
+    const json first = json::array({folder("Pack", json::array(), json::array({folder("Leads", {"a", "b", "c"})}))});
+    auto document = update(store, first, {{"a", "A"}, {"b", "B"}, {"c", "C"}}, {});
+
+    if (document["folders"].size() != 1 ||
+        document["folders"][0]["children"][0]["presetIds"] != json::array({"A", "B", "C"}))
+    {
+        std::cerr << "A new pack's folders were not added: " << document.dump() << "\n";
+        return false;
+    }
+
+    // The player renames the pack's folder, files a copy and a folder in it, moves B out to a
+    // folder of their own and takes C out of every folder.
+    auto& leads = document["folders"][0]["children"][0];
+    document["folders"][0]["name"] = "Bought with the app";
+    leads["presetIds"] = {"A", "my-copy"};
+    leads["children"].push_back(
+        {{"id", "mine"}, {"name", "Mine"}, {"presetIds", {"my-other"}}, {"children", json::array()}});
+    document["folders"].push_back(
+        {{"id", "live"}, {"name", "Live"}, {"presetIds", {"B"}}, {"children", json::array()}});
+    store.Put(guitarfx::storage::ItemType::kDocument, "preset-folders", document);
+
+    const json second = json::array(
+        {folder("Pack", json::array(), json::array({folder("Leads", {"a", "b", "c", "d"}), folder("Bass", {"e"})}))});
+    const auto updated =
+        update(store, second, {{"a", "A"}, {"b", "B"}, {"c", "C"}, {"d", "D"}, {"e", "E"}}, {"A", "B", "C"});
+
+    auto expected = document;
+    expected["folders"][0]["children"][0]["presetIds"].push_back("D");
+    expected["folders"][0]["children"].push_back({{"id", "factory-archive-folder::Pack::Pack_Bass"},
+                                                  {"name", "Bass"},
+                                                  {"presetIds", {"E"}},
+                                                  {"children", json::array()}});
+
+    if (updated != expected)
+    {
+        std::cerr << "A pack update changed the player's folders:\n" << updated.dump() << "\n";
+        return false;
+    }
+
+    // The whole folder deleted: an update brings back the presets that are in no folder, as before.
+    store.Put(guitarfx::storage::ItemType::kDocument, "preset-folders",
+              {{"folders", json::array({document["folders"][1]})}, {"activeFolderId", "live"}});
+    const auto restored =
+        update(store, second, {{"a", "A"}, {"b", "B"}, {"c", "C"}, {"d", "D"}, {"e", "E"}}, {"A", "B", "C"});
+
+    if (restored["activeFolderId"] != "live" || restored["folders"].size() != 2 ||
+        restored["folders"][1]["children"][0]["presetIds"] != json::array({"A", "C", "D"}))
+    {
+        std::cerr << "A deleted pack folder was not restored: " << restored.dump() << "\n";
         return false;
     }
 
@@ -5075,12 +5313,15 @@ int main()
     run("Load preset preserves disabled NAM calibration toggle", TestLoadPresetPreservesDisabledNamCalibrationToggle());
     run("Load app settings applies user input calibration", TestLoadAppSettingsAppliesUserInputCalibrationProfile());
     run("Load app settings prunes unused legacy keys", TestLoadAppSettingsPrunesUnusedLegacyKeys());
+    run("Old feature switches become the new ones", TestOldFeatureSwitchesBecomeTheNewOnes());
+    run("Old feature switches in a profile and a project", TestOldFeatureSwitchesInProfileAndProject());
     run("User input calibration training bypasses active profile",
         TestUserInputCalibrationTrainingBypassesActiveProfileWithoutPersistingSelection());
     run("Save preset does not persist global FX settings", TestSavePresetDoesNotPersistGlobalFxSettings());
     run("Save/Get/Delete preset workflow", TestSaveGetDeletePresetWorkflow());
     run("Save As creates new preset id", TestSaveAsCreatesNewPresetId());
     run("Factory preset archive startup import", TestFactoryPresetArchiveStartupImport());
+    run("Factory pack update keeps the folders", TestFactoryPackUpdateKeepsTheFolders());
     run("Preset archive session mode", TestPresetArchiveSessionMode());
     run("Standalone ignores embedded host snapshot", TestStandaloneDeserializeStateIgnoresEmbeddedPresetSnapshot());
     run("Standalone startup keeps selected input channel", TestStandaloneStartupInputModeOverridesRestoredPreset());

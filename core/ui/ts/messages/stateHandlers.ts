@@ -13,7 +13,7 @@ import { renderCompositeList } from "../compositeEditor.js";
 import { handleCompositeLibrary } from "../compositeEffects.js";
 import type { CompositeEffectDefinition } from "../compositeTypes.js";
 import { applyOutputMuted, handleAmpCabStateChanged, syncControlsFromState } from "../controls.js";
-import { applyStoredInputChannel, handleInputModeChanged, handleOtherInputSignalDetected } from "../inputMode.js";
+import { applyStoredInputChannel, handleInputModeChanged, handleOtherInputSignalDetected, handleOtherInputSignalEnded } from "../inputMode.js";
 import type { InputModeChangedPayload, OtherInputSignalDetectedPayload } from "../inputMode.js";
 import { handleCustomEffectLibrary } from "../customEffects.js";
 import { applyDemoClips, applyStoredDemoAudioSelection, refreshDemoAudioSelectors } from "../demoAudio.js";
@@ -26,7 +26,7 @@ import { applyUiViewState } from "../navigation.js";
 import { replaceNavigationViewState } from "../navigationState.js";
 import { showNotification } from "../notifications.js";
 import { applyPerformancePadAppSettings, refreshPerformancePads } from "../performancePads.js";
-import { PRESET_SOURCE_FILTER_SETTING, applyPresetArchiveSessionState, applyPresetRecentsFromAppSettings, populatePresetDropdown, rejectPendingPresetRequest, renderActivePreset, updatePresetActionButtons, updatePresetDropdownSelection } from "../presets.js";
+import { PRESET_SOURCE_FILTER_SETTING, applyPresetArchiveSessionState, applyPresetRecentsFromAppSettings, populatePresetDropdown, refilterPresets, rejectPendingPresetRequest, renderActivePreset, updatePresetActionButtons, updatePresetDropdownSelection } from "../presets.js";
 import { normalizePresetScenes } from "../presetScenes.js";
 import { migratePresetNodeTypes } from "../presetV2.js";
 import { applyRiffLibraryState } from "../riffLibrary.js";
@@ -37,7 +37,7 @@ import { refreshTagManagerModal } from "../resourceBrowser/tagManagerModal.js";
 import { applyMonoOutputUnityInstance } from "../settings/monoOutputUnity.js";
 import { applyEnginePresetDirty, clonePreset, setActivePresetDraft, setActivePresetIsNew, setActivePresetSnapshot, uiState } from "../state.js";
 import { normalizePresetInputSource, replaceMixerState } from "../mixerStore.js";
-import { cachePreset, putLibraryPresetFirst, setActivePresetId, setActivePresetSceneId, setPresetLoadingId, showAllLibraryPresets } from "../presetLibraryStore.js";
+import { cachePreset, putLibraryPresetFirst, setActivePresetId, setActivePresetSceneId, setPresetLoadingId } from "../presetLibraryStore.js";
 import { normalizeThemeName, themeSwitcher } from "../theme-switcher.js";
 import { applyToneSharingAppSettings } from "../toneSharingPanel.js";
 import type { AppSettings, AppSettingValue, AutomationSlot, BlendLibrary, CustomEffectLibrary, EnvironmentState, GlobalSignalChainConfig, MixerPresetState, MixerState, Preset, PresetArchiveSessionState, ResourceLibrary, RiffLibrary, UiSettings, UiViewState } from "../types.js";
@@ -48,6 +48,7 @@ import { shouldIgnoreStatePreset } from "./echoGuard.js";
 import { normalizeGlobalSignalChain, normalizePresetResources } from "./normalize.js";
 import type { IncomingPayload } from "./types.js";
 import { tr, useLanguage } from "../i18n.js";
+import { ENGINE_PRESET_EVENT, notePresetSaveAnswer } from "../presets/saveOutcome.js";
 
 let themeAppliedFromState = false;
 let firstStateAppliedCallback: (() => void) | null = null;
@@ -252,11 +253,12 @@ export function onState(payload: IncomingPayload): void {
         cachePreset(clonePreset(preset));
         if (!uiState.presets.some((p) => p.id === preset.id)) {
           putLibraryPresetFirst(clonePreset(preset));
-          showAllLibraryPresets();
+          refilterPresets();
           populatePresetDropdown();
         }
       }
       setActivePresetDraft(preset);
+      document.dispatchEvent(new CustomEvent(ENGINE_PRESET_EVENT, { detail: { presetId: preset.id } }));
     } else {
       appendLog(`state preset ignored ← ${preset.name ?? preset.id ?? "unknown"} (stale post-save state)`);
     }
@@ -315,6 +317,8 @@ export function onError(payload: IncomingPayload): void {
     rejectPendingPresetRequest(requestId, (payload as { message?: string }).message ?? tr("app.anErrorOccurred"), (payload as { detail?: string }).detail);
   }
   showNotification((payload as { message?: string }).message ?? tr("app.anErrorOccurred"), (payload as { detail?: string }).detail ?? "");
+  // An error while a save is awaited is taken as that save's: at worst the user is asked again.
+  notePresetSaveAnswer(null);
   if (uiState.presetLoadingId) {
     // A backend-driven load (e.g. a setlist step onto a missing preset) failed, so the
     // "presetLoaded" that would clear the loading state is never coming.
@@ -367,6 +371,10 @@ export function onInputModeChanged(payload: IncomingPayload): void {
   const modePayload = payload as InputModeChangedPayload;
   handleInputModeChanged(modePayload);
   appendLog(`Input mode changed: ${modePayload.mode ?? "?"} (in force: ${modePayload.effectiveMode ?? "?"})`);
+}
+
+export function onOtherInputSignalEnded(): void {
+  handleOtherInputSignalEnded();
 }
 
 export function onOtherInputSignalDetected(payload: IncomingPayload): void {

@@ -14,54 +14,55 @@
 
       <!-- Mappings Tab -->
       <div class="midi-tab-panel active" id="midi-tab-mappings">
-        <label
-          class="midi-option-toggle"
-          title="{{midi.sentAsSysexWheneverThe}}"
-        >
-          <input type="checkbox" id="midi-controller-display-preset-name" />
-          <span>{{midi.showThePresetNameOn}}</span>
-        </label>
-        <label
-          class="midi-option-toggle"
-          title="{{midi.aSetlistSendsItsBank}}"
-        >
-          <input type="checkbox" id="midi-setlist-out-enabled" />
-          <span>{{midi.sendAProgramChangeTo}}</span>
-        </label>
-        <div class="midi-option-fields">
-          <label class="midi-option-field">
-            <span>{{midi.channel}}</span>
-            <select id="midi-setlist-out-channel"></select>
-          </label>
-          <label
-            class="midi-option-field"
-            title="{{midi.howTheSetlistsBankNumber}}"
-          >
-            <span>{{midi.bankSelect}}</span>
-            <select id="midi-setlist-out-bank-select">
-              <option value="msbLsb">{{midi.cc0Cc32}}</option>
-              <option value="msb">{{midi.cc0Only}}</option>
-              <option value="lsb">{{midi.cc32Only}}</option>
-              <option value="none">{{midi.dontSend}}</option>
-            </select>
-          </label>
-        </div>
-        <p class="midi-help">
-          {{midi.mapAutomationSlotsToMidi}}
-        </p>
+        <p class="midi-help">{{midi.rightClickAControlAnd}}</p>
         <div id="automation-slots-list" class="automation-slots-list">
           <p>{{midi.loadingAutomation}}</p>
         </div>
+        <div id="automation-add-mapping"></div>
+        <details class="midi-output">
+          <summary>{{midi.whatIsSentToYour}}</summary>
+          <label
+            class="midi-option-toggle"
+            title="{{midi.sentAsSysexWheneverThe}}"
+          >
+            <input type="checkbox" id="midi-controller-display-preset-name" />
+            <span>{{midi.showThePresetNameOn}}</span>
+          </label>
+          <label
+            class="midi-option-toggle"
+            title="{{midi.aSetlistSendsItsBank}}"
+          >
+            <input type="checkbox" id="midi-setlist-out-enabled" />
+            <span>{{midi.sendAProgramChangeTo}}</span>
+          </label>
+          <div class="midi-option-fields">
+            <label class="midi-option-field">
+              <span>{{midi.channel}}</span>
+              <select id="midi-setlist-out-channel"></select>
+            </label>
+            <label
+              class="midi-option-field"
+              title="{{midi.howTheSetlistsBankNumber}}"
+            >
+              <span>{{midi.bankSelect}}</span>
+              <select id="midi-setlist-out-bank-select">
+                <option value="msbLsb">{{midi.cc0Cc32}}</option>
+                <option value="msb">{{midi.cc0Only}}</option>
+                <option value="lsb">{{midi.cc32Only}}</option>
+                <option value="none">{{midi.dontSend}}</option>
+              </select>
+            </label>
+          </div>
+        </details>
       </div>
 
       <!-- Keyboard Tab -->
       <div class="midi-tab-panel" id="midi-tab-keyboard">
-        <p class="midi-help">
-          {{midi.mapComputerKeyboardKeysTo}}
-        </p>
+        <p class="midi-help">{{midi.mappedKeysWorkAnywhereIn}}</p>
         <div id="keyboard-slots-list" class="automation-slots-list">
           <p>{{midi.loadingAutomation}}</p>
         </div>
+        <div id="keyboard-add-mapping"></div>
       </div>
 
       <!-- MIDI Log Tab -->

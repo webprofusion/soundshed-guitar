@@ -6,7 +6,7 @@ import { buildArchiveFileNameWithHash, generateResourceId, requestResourceData, 
 import type { BlendDefinition, Preset, ResourceRef, SignalGraph, ToneSharingOriginMetadata } from "../types.js";
 import { migratePresetNodeTypes } from "../presetV2.js";
 import { postMessage } from "../bridge.js";
-import { showAlert, showConfirm } from "../dialogs.js";
+import { showAlert, showChoice, showConfirm } from "../dialogs.js";
 import { registerInstalledToneSharingPack } from "../toneSharingPanel.js";
 import type { InstalledPackMetadata } from "../toneSharingPanel.js";
 import { isTone3000ProxyModeEnabled } from "../tone3000.js";
@@ -164,7 +164,7 @@ export async function importPackWithConfirmationOptions(
   try {
     const summary = await inspectImportPack(file, context);
     if (!options.skipConfirmation) {
-      const confirmed = await showConfirm(buildImportSummaryMessage(summary), tr("common.importPack"));
+      const confirmed = await showConfirm(buildImportSummaryMessage(summary), tr("common.importPack"), { ok: tr("common.import2") });
       if (!confirmed) {
         return;
       }
@@ -259,30 +259,20 @@ export async function handleDroppedPresetPack(files: File[]): Promise<boolean> {
 
   const canUseArchiveSession = summary.format === "presetArchive" && await isPresetArchiveDropCandidate(file);
   if (!canUseArchiveSession) {
-    const confirmed = await showConfirm(
-      tr("presets.importPackIntoYourLocal", { title: summary.title }),
-      tr("presets.presetPackDrop"),
-    );
+    const confirmed = await showConfirm(tr("presets.importPackIntoYourLocal", { title: summary.title }), tr("presets.presetPackDrop"), { ok: tr("common.import2") });
     if (confirmed) {
       await importPackWithConfirmationOptions(file, { source: "zipImport" }, { skipConfirmation: true });
     }
     return true;
   }
 
-  const shouldImport = await showConfirm(
-    tr("presets.importPackIntoYourLocalLibrary", { title: summary.title }),
-    tr("presets.presetPackDrop"),
-  );
-  if (shouldImport) {
+  const choice = await showChoice(tr("presets.importPackIntoYourLibrary", { title: summary.title }), tr("presets.presetPackDrop"), {
+    ok: tr("common.import2"),
+    other: tr("presets.openWithoutImporting"),
+  });
+  if (choice === "ok") {
     await importPackWithConfirmationOptions(file, { source: "zipImport" }, { skipConfirmation: true });
-    return true;
-  }
-
-  const useTemporarySession = await showConfirm(
-    tr("presets.switchToTemporarySessionMode", { title: summary.title }),
-    tr("presets.useTemporarySession"),
-  );
-  if (useTemporarySession) {
+  } else if (choice === "other") {
     await startPresetArchiveSessionFromFile(file);
   }
   return true;

@@ -1,16 +1,15 @@
 # Tones
 The Tones view is where the user finds, tries, installs, organises and shares presets, models and IRs.
 
-- **Shows**: four tabs: **Community Presets**, **Your Presets**, **TONE3000** and **Library**.
+- **Shows**: four tabs: **Community Presets**, **Your Presets**, **TONE3000** and **Models & IRs**.
 - **See also**: [presets.md](presets.md) for the preset bar, the preset library and preset details.
 
 ## Tones tabs
 A strip of tabs across the top switches between the four sections of the Tones view.
 
 - **Available**:
-  - **Community Presets** needs the Tone Sharing feature switch.
-  - **TONE3000** needs the Tone3000 Integration feature switch.
-  - **Your Presets** and **Library** are always there.
+  - **Community Presets** and **TONE3000** need the **Online Tones** feature switch.
+  - **Your Presets** and **Models & IRs** are always there.
 - **Actions**:
   - **Select a tab**: shows that section.
 - **Rules**:
@@ -30,7 +29,8 @@ Each tab opens one section, and two of them are specified in their own documents
   - **Community Presets**: presets and packs shared by other players, described below.
   - **Your Presets**: the presets on this machine, described below.
   - **TONE3000**: captures and IRs from Tone3000. See [tone3000.md](tone3000.md).
-  - **Library**: the models and IRs on this machine. See [resources.md](resources.md).
+  - **Models & IRs**: the models and IRs on this machine, and the blends, layouts and composite effects made here.
+    See [resources.md](resources.md).
 
 ## Community browsing
 Community Presets lists what players have shared, with a side bar of sections and a main list.
@@ -212,7 +212,7 @@ Preview plays a shared preset temporarily, so it can be heard before it is insta
 - **Rules**:
   - Nothing is saved: no preset, blend, model or IR is added to the library.
   - Models from Tone3000 that are not in the library are fetched for the preview only.
-  - When the current preset has unsaved changes, starting a preview asks whether to discard them.
+  - When the current preset has unsaved changes, starting a preview asks whether to save them.
   - Loading any preset, from the library, a pad, a setlist or MIDI, ends the preview.
 - **Small windows**: the "Previewing preset" banner is not shown; the preview is ended from preset details or by loading
   a preset.
@@ -335,7 +335,7 @@ A modal collects the title, description and tags of a preset and uploads it.
   - A preset must be loaded.
   - The preset must not come from another creator; the user is told to save a copy first.
   - The user must be signed in; otherwise the app goes to Community Presets and opens the account modal.
-- **Opens from**: **Publish** in the preset bar. See [presets.md](presets.md).
+- **Opens from**: **Publish to Tone Sharing** in the preset options menu. See [presets.md](presets.md).
 - **Controls**:
 
 | Control | What it does | Range / default |
@@ -502,69 +502,39 @@ A modal lets a moderator correct a preset or pack, change its status and write t
   or rejected.
 
 ## Your Presets
-Your Presets shows the presets on this machine as large cards, with folders on one side and a setlist on the other.
+Your Presets shows the preset library full size, with a setlist beside it.
 
-- **Shows**: a folder tree, a tool row, the cards and the setlist panel.
-- **Rules**:
-  - It is a second view of the preset library. Presets, favourites and ratings are the same in both.
-  - The folder, search, tag and sort are its own and last for the session.
-- **Small windows**:
-  - The folders, cards and setlist get narrower first; then the setlist moves below the cards.
-  - On a phone held upright, the folders move above the cards.
-- **See also**: [presets.md](presets.md) for creating, moving and deleting folders and for editing presets.
-
-### Your Presets folders
-A tree of folders chooses which presets the cards show.
-
-- **Shows**: **Recents**, **Favourites**, **All Presets**, then the user's folders in alphabetical order with their
-  subfolders. Each has a count.
+- **Shows**: a folder tree, a tool row, a row of tags with the sort, the list of presets and the setlist panel.
 - **Actions**:
-  - **Select a folder**: shows the presets in it and in its subfolders.
+  - Everything that the preset library's own list and folders do. See [presets.md](presets.md#preset-library).
+  - Press a preset: loads it.
+  - **Drag a preset** onto a setlist pad or a folder: puts it there.
 - **Rules**:
-  - All Presets is selected at first.
-  - Folders cannot be created, renamed or deleted here.
+  - It is the same list as the library under the preset name. The folder, search, source, tags and sort chosen in one are
+    chosen in the other.
+- **Keys**: on touch, a line is held for a moment before it can be dragged, so that a swipe scrolls the list.
+- **Small windows**:
+  - The folders, list and setlist get narrower first; then the setlist moves below the list.
+  - On a short screen the setlist stays beside the list.
+  - On a phone held upright, the folders move above the list.
+- **See also**: [presets.md](presets.md)
 
-### Your Presets filters
-A row of controls searches, filters and sorts the cards.
+### Your Presets tool row
+A row of controls over the list searches and filters it.
 
 - **Shows**: the number of presets, such as "12 presets", or "3 of 12 presets" when filtered.
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Search | Finds presets by name, category or description | Empty |
+| Search | Finds presets by name, description, tag, folder, effect or model | Empty |
 | Source | Keeps the user's presets or the factory ones | **All**, **User**, **Factory**; All |
-| Tag list | Keeps presets with one tag | **All tags**; only tags used in the folder |
-| Sort | Orders the cards | **Name A-Z** or **Top rated**; Name |
 | **Setlist** | Shows or hides the setlist panel | On, remembered |
 
-- **Rules**:
-  - The source choice is remembered and shared with the preset library.
-  - The tag list is hidden when no preset in the folder has a tag.
-  - Top rated puts unrated presets last.
-  - Recents keeps its most-recent-first order when sorted by name.
-
-### Your Presets cards
-Each card stands for one preset on this machine.
-
-- **Shows**: name, description, folder, tags, favourite heart and rating stars. The loaded preset is highlighted.
-- **Actions**:
-  - **Select the card** or **Load**: loads the preset.
-  - **Details**: opens the preset's details. See [presets.md](presets.md).
-  - **Heart**: adds the preset to or removes it from the favourites.
-  - **Stars**: rate it from 1 to 5. Selecting the current rating clears it.
-  - **Drag the card**: puts the preset on a setlist pad.
-- **States**:
-  - Load reads **Loading…** and then **Loaded**.
-  - No search result: "No presets match this search."
-  - No favourites: "No favourites yet. Use the heart on a preset to keep it here."
-  - No recent presets: "Presets you load will show up here."
-  - Empty folder: "This folder is empty."
-  - No presets at all: "No presets on this machine yet." with **Browse Community Presets**, when Tone Sharing is on.
-- **Keys**: on touch, a card is held for a moment before it can be dragged, so that a swipe scrolls the list.
+- **Small windows**: on a short screen with the setlist shown, the number of presets is left out.
 
 ### Setlist panel
-A panel beside the cards builds setlist banks by dragging presets onto numbered pads.
+A panel beside the list builds setlist banks by dragging presets onto numbered pads.
 
 - **Shows**: the current bank's label, name and pads, its number of presets, and a line of help.
 - **Controls**:

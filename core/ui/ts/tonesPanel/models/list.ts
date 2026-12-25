@@ -76,7 +76,7 @@ export function unusedPackRows(rows: ResourceRow[]): ResourceRow[] {
 }
 
 function packToneInfo(rows: ResourceRow[]): { title?: string; representativeId?: string } {
-  if (!isFeatureEnabled(Features.Tone3000)) return {};
+  if (!isFeatureEnabled(Features.OnlineTones)) return {};
   for (const row of rows) {
     const tone = tone3000ToneFromResource(row.resource);
     if (tone) return { title: tone.title, representativeId: row.libraryId };

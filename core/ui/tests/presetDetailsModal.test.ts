@@ -62,7 +62,7 @@ describe("Preset Details modal", () => {
     });
   });
 
-  it("renders local preset metadata, tags, category, and read-only signal chain with scene tabs", async () => {
+  it("renders local preset metadata and tags, not the category, and read-only signal chain with scene tabs", async () => {
     const { closePresetDetailsModal } = await import("../ts/presets/detailsModal.js");
     const { openLocalPresetDetails } = await import("../ts/presets/localDetails.js");
 
@@ -94,11 +94,21 @@ describe("Preset Details modal", () => {
     expect(modal.style.display).toBe("flex");
     expect(document.getElementById("preset-details-title")?.textContent).toBe("British Crunch");
     expect(document.getElementById("preset-details-description")?.textContent).toContain("Classic 80s Marshall crunch");
-    expect(document.getElementById("preset-details-badges")?.textContent).toContain("Rock");
+    expect(document.getElementById("preset-details-badges")?.textContent).not.toContain("Rock");
     expect(document.getElementById("preset-details-tags")?.textContent).toContain("marshall");
     expect(document.getElementById("preset-details-creator")?.textContent).toContain("@ampbuilder");
     expect(document.getElementById("preset-details-meta-grid")?.textContent).toContain("Live Set");
     expect(document.getElementById("preset-details-meta-grid")?.textContent).toContain("-12.5 dBFS");
+
+    // The stars are here, not on the preset's row. Pressing the present rating clears it.
+    const stars = Array.from(modal.querySelectorAll<HTMLButtonElement>(".preset-rating-star"));
+    expect(stars.filter((star) => star.classList.contains("active"))).toHaveLength(0);
+    stars[3].click();
+    expect(uiState.presetRatings?.[preset.id]).toBe(4);
+    expect(stars.map((star) => star.getAttribute("aria-pressed"))).toEqual(["true", "true", "true", "true", "false"]);
+    stars[3].click();
+    expect(uiState.presetRatings?.[preset.id]).toBeUndefined();
+    expect(stars.some((star) => star.classList.contains("active"))).toBe(false);
 
     // Reuses normal signal chain tiles without interactive edit controls
     const chain = document.getElementById("preset-details-chain-nodes") as HTMLElement;

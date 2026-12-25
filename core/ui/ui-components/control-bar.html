@@ -35,5 +35,11 @@
       </div>
     </div>
   </div>
+  <!-- Standalone: why nothing is heard, in the words Settings > Audio uses (ts/settings/audioDevice.ts). -->
+  <button id="audio-device-notice" class="audio-device-notice" type="button" hidden>
+    <ssg-icon name="ui-info"></ssg-icon>
+    <span id="audio-device-notice-text"></span>
+    <span class="audio-device-notice-link">{{audio.audioSettings}} <ssg-icon name="ui-chevron-right"></ssg-icon></span>
+  </button>
   <!--#include:ui-components/preset-library-popover.html-->
 </section>

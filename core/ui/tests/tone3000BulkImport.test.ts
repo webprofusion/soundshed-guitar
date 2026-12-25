@@ -14,7 +14,6 @@ vi.mock("../ts/state.js", async (importOriginal) => ({
 
 import { BLEND_EDITOR_OPEN_EVENT, type BlendEditorOpenDetail } from "../ts/blendUtils.js";
 import { EffectGuids } from "../ts/effectGuids.js";
-import { Features, getFeatureSettingKey } from "../ts/featureFlags.js";
 import { Tone3000BulkImporter } from "../ts/resourceBrowser/tone3000BulkImport.js";
 import type { Tone3000Navigator } from "../ts/resourceBrowser/tone3000Navigation.js";
 import type { ResourceBrowserOptions } from "../ts/resourceBrowser/types.js";
@@ -136,13 +135,11 @@ describe("Tone3000 Import All and Create Blend", () => {
     expect(opened).toEqual([existing]);
   });
 
-  it("offers Create Blend only with Blend Tools on, and Import All only while models are missing", () => {
-    uiState.appSettings = { ...uiState.appSettings, [getFeatureSettingKey(Features.BlendTools)]: false };
+  it("offers Create Blend for models, and Import All only while some are missing", () => {
     const partial = makeImporter({ imported: ["1"] }).importer;
     expect(partial.renderToolbar(tone, models, "nam")).toContain("Import Remaining");
-    expect(partial.renderToolbar(tone, models, "nam")).not.toContain("Create Blend");
+    expect(partial.renderToolbar(tone, models, "nam")).toContain("Create Blend");
 
-    uiState.appSettings = { ...uiState.appSettings, [getFeatureSettingKey(Features.BlendTools)]: true };
     const complete = makeImporter({ imported: ["1", "2", "3"] }).importer;
     const toolbar = complete.renderToolbar(tone, models, "nam");
     expect(toolbar).toContain("All 3 models imported");
@@ -152,7 +149,6 @@ describe("Tone3000 Import All and Create Blend", () => {
   });
 
   it("opened by the blend editor, adds the whole tone to the blend instead of making one", async () => {
-    uiState.appSettings = { ...uiState.appSettings, [getFeatureSettingKey(Features.BlendTools)]: true };
     const added: string[][] = [];
     const { importer, downloads, closeModal } = makeImporter({ imported: ["1", "2", "3"], onImportMany: (ids) => added.push(ids) });
     const toolbar = importer.renderToolbar(tone, models, "nam");

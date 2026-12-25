@@ -183,7 +183,7 @@ async function confirmDeleteLibraryResource(item: LibraryItem): Promise<void> {
   const message = used
     ? tr("library.deleteFromTheLibraryIt", { item: item.name || item.id })
     : tr("library.deleteFromTheLibrary", { item: item.name || item.id });
-  const confirmed = await showConfirm(message, tr("library.deleteResource"));
+  const confirmed = await showConfirm(message, tr("library.deleteResource"), { ok: tr("common.delete"), danger: true });
   if (!confirmed) {
     return;
   }

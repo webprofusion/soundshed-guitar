@@ -1,8 +1,8 @@
 # Signal chain
 The bar on the Play view that shows the active preset's effects in order and lets the player build and edit them.
 
-- **Shows**: the scenes strip, the chain with its Input and Output, the wrap button and the floating add button, above
-  the selected effect's controls.
+- **Shows**: the scenes strip, the chain with its Input and Output, the wrap button and, on touch, the floating add
+  button, above the selected effect's controls.
 - **Rules**:
   - Every edit is heard at once and changes the active preset's playing copy only. It is kept by saving the preset.
   - Edits belong to the scene that is playing. Other scenes do not change, except for an effect's own name and its
@@ -26,7 +26,7 @@ Input, the effects and Output are drawn left to right in signal order, joined by
   - A connector between each pair, with a **+** for adding an effect at that point.
   - Parallel branches stacked one above the other between a splitter and its mixer.
 - **States**:
-  - **No preset yet**: the chain is empty and the floating add button is disabled.
+  - **No preset yet**: the chain is empty and nothing can be added to it.
   - **Preset loading**: the bar is dimmed and takes no input until the preset is ready.
 
 ### Effect tile
@@ -79,7 +79,9 @@ Small marks for the state of an effect and of what it has loaded.
   - **OFF**: the effect is bypassed. The tile is also faded and dashed.
   - **A1**, **A2** or **Custom**: the architecture of the loaded neural model, when known.
   - **Warning mark** with a red outline: a model or IR the effect uses is missing. The tooltip lists what is missing.
-- **Rules**: a resource counts as missing when it is not in the library or its file cannot be found.
+- **Rules**:
+  - A model or IR counts as missing when it is not in the library or its file cannot be found.
+  - One that a community preview brought with it is not missing, though the library does not have it.
 - **See also**: replacing a missing resource, [resources.md](resources.md)
 
 #### Clip light
@@ -179,7 +181,7 @@ Bypassing an effect lets the signal pass it unchanged and keeps its settings.
   - Flick the tile up or down.
 - **Rules**:
   - A flick is a drag that is mostly vertical and does not end on somewhere the effect could be dropped.
-  - Splitters and mixers cannot be bypassed.
+  - Input, Output, splitters and mixers cannot be bypassed.
 - **Keys**: Space switches the selected effect while focus is in the chain or the effect panel. It does nothing with a
   modifier key held, while typing, or on a control that uses Space itself.
 - **Small windows**: on touch, hold the tile briefly before flicking it.
@@ -204,7 +206,8 @@ The **+** on a connector opens a chooser that adds an effect at exactly that poi
 ### Floating add button
 A round **+** in the chain's corner with a small menu for adding effects and scenes.
 
-- **Available**: disabled with no preset. Hidden on the **Mix** tab.
+- **Available**: when touch is the main pointer. With a mouse the **+** on a connector and the **+** after the scenes do the
+  same. Disabled with no preset. Hidden on the **Mix** tab.
 - **Actions**:
   - **Add FX…**: opens the [FX library](#fx-library) with its search box focused.
   - **Add Scene…**: adds a scene, as in [Add a scene](#add-a-scene). Not offered while editing a composite effect.
@@ -227,7 +230,7 @@ Puts a different effect in the same place in the chain.
 - **Rules**:
   - The new effect is on and has its default settings.
   - If the effect being replaced goes away, the library stays open for adding.
-  - Double-clicking a splitter or mixer opens the library for adding.
+  - Double-clicking Input, Output, a splitter or a mixer opens the library for adding.
 
 ### Use a new blend
 After saving a blend that was started from an effect's model picker, the app offers to put it in the chain.
@@ -368,7 +371,7 @@ The **×** on a badge removes that scene after a question.
 ## FX library
 A panel under the chain with every effect that can be added.
 
-- **Opens from**: **Add FX…** in the floating add menu, or double-clicking an effect to replace it.
+- **Opens from**: double-clicking an effect to replace it, or **Add FX…** in the floating add menu on touch.
 - **Shows**: the title **FX Library**, a hint, a search box, the categories and the effects of the chosen one.
 - **Actions**: **Close (Esc)** closes it.
 - **Rules**:
@@ -524,7 +527,7 @@ Two versions of the chain to switch between and compare.
 ## Multi-Rig on the chain
 With two or more presets in the mixer, tabs over the chain choose which one to edit and open the mix.
 
-- **Opens from**: **+ Mixer** on presets in the preset library.
+- **Opens from**: **Add to Multi-Rig** in a preset's menu in the preset library.
 - **Rules**:
   - Tabs show whenever the mixer holds two or more presets, and go when it falls below two.
   - Tabs do not show while editing a composite effect.
@@ -536,8 +539,8 @@ One tab per preset in the mixer, in the order they were added.
 - **Shows**: the preset's name, with marks for **In 1** or **In 2** (its input), **M** (muted) and **S** (solo).
 - **Actions**:
   - Select a tab to edit that preset. The chain, scenes and preset name follow it.
-  - **×** (**Remove from mixer**) takes the preset out of the mix. It asks "Discard unsaved changes?" first when that
-    preset has any, whichever tab is chosen.
+  - **×** (**Remove from mixer**) takes the preset out of the mix. It [asks about unsaved
+    changes](presets.md#unsaved-changes-question) first when that preset has any, whichever tab is chosen.
 - **Rules**:
   - All presets keep playing whichever tab is chosen, and each keeps its unsaved edits.
   - When the chosen preset is removed, the first one left is chosen.
@@ -563,7 +566,7 @@ Replaces the chain with one strip per preset and a master strip.
 ### Master strip
 The level of the whole mix, and saving it.
 
-- **Available**: Save and Delete need the **Multi-Rig Mixer** feature switch. **Out** is always there.
+- **Available**: Save and Delete need the **Multi-Rig** feature switch. **Out** is always there.
 - **Controls**:
 
 | Control | What it does | Range / default |

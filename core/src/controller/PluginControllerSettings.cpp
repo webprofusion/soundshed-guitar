@@ -11,6 +11,7 @@
 
 #include "BundledApiKeys.h" // generated at configure time
 #include "config/AppConfig.generated.h"
+#include "config/OldFeatureSwitches.h"
 #include "controller/AutoRecordService.h"
 #include "controller/LooperService.h"
 #include "controller/MetronomeService.h"
@@ -946,7 +947,7 @@ bool PluginController::CleanupLegacyAppSettingsOnLoad()
         return false;
     }
 
-    bool settingsChanged = false;
+    bool settingsChanged = features::ReplaceOldSwitches(mAppSettings);
     const auto eraseKeyIfPresent = [&](const char* key) {
         if (mAppSettings.erase(key) > 0)
         {

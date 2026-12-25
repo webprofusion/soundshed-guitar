@@ -329,6 +329,7 @@ export async function deleteUserInputCalibrationProfile(profileId: string): Prom
   const confirmed = await showConfirm(
     tr("settings.deleteInputLevellingProfile", { name: profile.name }),
     tr("settings.deleteInputLevellingProfile2"),
+    { ok: tr("common.delete"), danger: true },
   );
   if (!confirmed) {
     return;

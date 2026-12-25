@@ -424,22 +424,6 @@
   color: var(--color-warning, #e0a030);
 }
 
-/* Settings -> Library redirect banner */
-.settings-library-redirect-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
-  margin-bottom: 12px;
-  border: 1px solid var(--border-medium);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--bg-control) 55%, transparent);
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
 /* Suggested tags: one click moves a chip into the tag box above it. */
 .tag-suggest-row {
   display: flex;

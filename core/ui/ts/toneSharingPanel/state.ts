@@ -20,6 +20,9 @@ export const storageKeys = {
   publishConsent: AppSetting.toneSharingPublishConsent
 };
 
+/** What a previewed community preset's id starts with, while it plays from its download. */
+export const PREVIEW_PRESET_PREFIX = "preview-";
+
 export const TONE_SHARING_PUBLISH_CONSENT_VERSION = 1;
 
 export const SHOW_TONE_SHARING_STATS = false;

@@ -23,13 +23,13 @@ Settings takes the place of the main view, and closing it goes back to the view 
 - **Keys**: **Escape** closes Settings, unless a dialog is open or a field has the focus.
 
 ### Settings tabs
-Six tabs split the settings by subject.
+Five tabs split the settings by subject.
 
-- **Shows**: **General**, **Audio & MIDI**, **DSP Performance**, **User Interface**, **Collections** and **Help**.
+- **Shows**: **Audio & MIDI**, **General**, **DSP Performance**, **User Interface** and **Help**.
 - **Rules**:
-  - The last tab used is remembered, and so is the last list used in **Collections**.
-  - **Collections** is hidden while **Composite Effects**, **Blend Tools** and **Effect Layout Editor** are all off.
-  - When the tab in use becomes hidden, the first available tab is shown.
+  - In a plugin **General** comes first, since the host has the devices.
+  - Settings opens on the first tab until the player has used another.
+  - The last tab used is remembered.
   - The tabs inside **DSP Performance** and **User Interface** open on their first tab each session.
 - **Small windows**: the tabs become one row that scrolls sideways, and each label moves above its control.
 
@@ -42,12 +42,11 @@ A banner above the tabs says that a newer version is available.
 - **See also**: [shell.md](shell.md) for the update notice and its dialog
 
 ## General settings
-The **General** tab has the version, the Tone3000 account, and where the libraries are kept.
+The **General** tab has the check for updates, the Tone3000 account, and where the libraries are kept.
 
 ### Software updates
-This section shows the version in use and controls the check for a new one.
+This section controls the check for a new version.
 
-- **Shows**: **Current Version**, or **Unknown**.
 - **Controls**:
 
 | Control | What it does | Range / default |
@@ -61,7 +60,7 @@ This section shows the version in use and controls the check for a new one.
 ### Tone3000 account
 The player signs in to Tone3000 to see their favourites there.
 
-- **Available**: while the **Tone3000 Integration** feature switch is on.
+- **Available**: while the **Online Tones** feature switch is on.
 - **Shows**: a status line under the buttons.
 - **Actions**:
   - **Sign in with Tone3000**: opens the sign-in page in the browser.
@@ -80,18 +79,9 @@ The player signs in to Tone3000 to see their favourites there.
   - The account is checked again each time Settings opens.
 - **See also**: [tone3000.md](tone3000.md)
 
-### Soundshed API health
-A button tests the online service that Tone3000 searches go through.
-
-- **Available**: while the **Tone3000 Integration** feature switch is on.
-- **Actions**: **Check API Health** runs the test. It is disabled while the test runs.
-- **States**: the line under the button is one of "API health: not checked.", "API health: checking...", "API health: OK"
-  or "API health: failed ({reason})".
-
 ### Library export
 The whole library can be saved as one archive, as a backup or to move to another computer.
 
-- **Available**: while the **Resource Library** feature switch is on.
 - **Controls**:
 
 | Control | What it does | Range / default |
@@ -124,7 +114,7 @@ Active indexing keeps the library in step with the model and IR folders.
 ### Riff library storage
 The player chooses the folder where riff takes and their details are stored.
 
-- **Available**: while the **Riff Library** feature switch is on.
+- **Available**: while the **Recording and Looper** feature switch is on.
 - **Controls**:
   - **Library Path**: the folder, as text.
   - **Set Path**: uses the folder typed.
@@ -135,7 +125,7 @@ The player chooses the folder where riff takes and their details are stored.
 ## Audio and MIDI settings
 The **Audio & MIDI** tab has the standalone app's devices, and one choice about effect channels.
 
-- **Rules**: in a plugin the host owns the audio and MIDI devices, so only the signal path settings are shown.
+- **Rules**: in a plugin the host owns the audio and MIDI devices, so a line says so in place of the device controls.
 
 ### Audio device
 The standalone app chooses its audio driver, devices, channels, sample rate and buffer here.
@@ -204,6 +194,7 @@ One message at the top of the section names the most important problem, with a b
   - "No output is selected, so nothing will be heard."
   - "No input is selected, so the amp hears nothing."
 - **Rules**: the states are listed with the most important first, and only the first that applies is shown.
+- **See also**: the same message [on the other views](control-bar.md#no-input-message).
 
 ### Signal path test
 A test sends a tone through the current chain and reports whether it came out.
@@ -242,7 +233,8 @@ The **DSP Performance** tab shows the processing load and has the settings that 
 - **Shows**: three figures above its own tabs, whichever tab is open.
   - **DSP Load**: the share of the time available that processing takes, as a percentage.
   - **Peak Load**: the highest load over the length of the load plot.
-  - **I/O Latency**: in samples and in ms.
+  - **Chain latency**: the delay the effects add, in samples and in ms. The audio device's own delay is under
+    **Audio & MIDI**.
 
 ### Signal diagnostics
 Live figures show the level going in and coming out of the chain.
@@ -373,7 +365,7 @@ These settings choose how dense the layout is and whether changes are animated.
 | **Layout Density** | Fits the interface to the window, or forces one layout | **Auto layout** (default), **Compact**, **Full** |
 | **Transition animations** | Fades views, effect panels and dialogs in and out | Off |
 
-- **Rules**: with **Transition animations** off, changes appear at once.
+- **Rules**: with **Transition animations** off, changes appear at once. It is offered only where changes of view can fade.
 - **See also**: [shell.md](shell.md) for what compact density changes
 
 ### Mouse wheel
@@ -424,7 +416,8 @@ Each switch has a name and a description, and takes effect at once.
   - Core features are on by default and power features are off.
   - Turning a feature off hides it. It deletes nothing, and the feature's data is there when it is turned on again.
   - When the view in use belongs to a feature that is turned off, the app goes to Play.
-  - The **Resource Library** switch is hidden while **Blend Tools** is off.
+  - Earlier versions had more switches. A profile keeps its choice: a switch that took the place of several is off only
+    when all of them had been turned off, and what no longer has a switch is on.
 
 ### Core features
 These features are part of the normal app and can be switched off.
@@ -433,19 +426,12 @@ These features are part of the normal app and can be switched off.
 
 | Switch | What it shows or hides | Default and dependencies |
 |---|---|---|
-| **Factory Preset Packs** | Factory presets in the preset library. Hiding them does not delete packs or change the preset playing | On |
-| **Tone3000 Integration** | The Tone3000 tab, Tone3000 in the model picker, matching of library files, and the account settings | On |
-| **Resource Library** | The tools for managing local models and IRs, and the library export | On |
-| **Blend Tools** | Making and editing blends, and the **Blends** list in **Collections** | On |
-| **Riff Library** | The Riff Library, the record button in the footer, and riff storage in Settings | On |
-| **Tone Sharing** | The community presets tab and publishing | On |
-| **Jam Panel** | Backing tracks and their floating player | On |
-| **Practice Tool** | The player for local backing tracks, with tempo, pitch and loops | On |
-| **Practice Stems & Smart Metronome** | Splitting a track into six stems, and following its tempo | On. Needs **Practice Tool**, and a download of about 55 MB the first time |
-| **Multi-Rig Mixer** | Playing several presets at once, the **Mix** tab and the **Multi-Rig** tab in the preset library | On |
-| **Looper** | The looper and its footer button | On. Standalone only |
+| **Online Tones** | Community presets and publishing, TONE3000 in Tones and in the model picker, matching of library files, and the TONE3000 account | On |
+| **Jam** | Backing tracks and their floating player, scales, and the Practice Tool with its stems | On |
+| **Recording and Looper** | The Riff Library and its storage, and **Rec** and **Loop** in the footer | On. The footer buttons are in the standalone app only |
+| **Multi-Rig** | Playing several presets at once, the **Mix** tab and the **Multi-Rig** tab in the preset library | On |
 
-- **Rules**: the Jam view is shown while any of **Jam Panel**, **Riff Library** and **Practice Tool** is on.
+- **Rules**: the Jam view is shown while **Jam** or **Recording and Looper** is on.
 
 ### Power features
 These features are for advanced use, or are still being developed.
@@ -454,13 +440,13 @@ These features are for advanced use, or are still being developed.
 
 | Switch | What it shows or hides | Default and dependencies |
 |---|---|---|
-| **AI Tone Builder** | The Tone Builder button in the community presets | Off. Needs **Tone Sharing**, and an account that may use it |
+| **AI Tone Builder** | The Tone Builder button in the community presets | Off. Needs **Online Tones**, and an account that may use it |
 | **Experimental Effects** | Effects still in development, in the effect library | Off |
 | **Pickup Match** | The Pickup Match tab in the input meter's flyout | Off. Turning it off also turns Pickup Match itself off |
 | **Custom Effects** | The custom effect generator, saved custom effects, and the designer on an effect | Off |
-| **Composite Effects** | Making and editing composite effects, and their list in **Collections** | Off |
-| **Effect Layout Editor** | Designing effect layouts, and the **Effect Layouts** list in **Collections** | Off |
-| **Resource Cleanup Tools** | Removing unused imported models and IRs in bulk | Off. Needs **Resource Library** |
+| **Composite Effects** | Making and editing composite effects, and their list in [Collections](resources.md#collections) | Off |
+| **Effect Layout Editor** | Designing effect layouts, and the **Effect Layouts** list in [Collections](resources.md#collections) | Off |
+| **Resource Cleanup Tools** | Removing unused imported models and IRs in bulk | Off |
 | **Factory Preset Archive Tools** | Editing factory presets, archive sessions, and the archive settings below | Off |
 | **Capture Debug State** | The debug button in the footer, and the switch that compares interfaces | Off |
 | **Effects Performance Pads** | Pads that switch single effects on and off | Off |
@@ -488,81 +474,26 @@ A footer button saves a picture of the app's state, for finding faults.
 - **States**: a notification says "Capturing debug state" and "Snapshot will be written to the app logs folder."
 - **Rules**: passwords, keys and sign-in details are left out.
 
-## Collections
-The **Collections** tab lists the player's composite effects, blends and effect layouts.
-
-- **Available**: while at least one of **Composite Effects**, **Blend Tools** and **Effect Layout Editor** is on.
-- **Shows**:
-  - "Models, IRs, their tags and what the app stores are under **Tones → Library**.", with **Open Library →**.
-  - A tab for each list whose feature switch is on: **Composite Effects**, **Blends** and **Effect Layouts**.
-- **Rules**: each list is sorted by name. The search narrows it as the player types.
-- **See also**: [resources.md](resources.md), [designers.md](designers.md)
-
-### Composite effects list
-The list of composite effects, with buttons to make, edit, copy and delete them.
-
-- **Available**: while **Composite Effects** is on.
-- **Shows**: each row has the name, **In use** when it is, the category, the number of effects, controls and resources, and
-  the description.
-- **Actions**:
-  - **Search composites…**: searches the name, category, description and tags.
-  - **+ New Composite**: starts an empty composite effect on the chain.
-  - **Edit**: opens the composite effect on the chain in place of the active preset.
-  - **Clone**: opens a copy as a new composite effect.
-  - **Delete**: asks "Delete composite "{name}"? This cannot be undone."
-- **States**:
-  - **Empty**: "No composite effects defined yet. Click **+ New Composite** or save any preset as a composite."
-  - **No match**: "No composites match your search."
-  - **In use**: **Delete** is disabled, with "In use — remove from presets or chains before deleting".
-- **Rules**: **+ New Composite**, **Edit** and **Clone** first ask about changes to the active preset that are not saved.
-
-### Blends list
-The list of blends, with buttons to make, edit, import, export and delete them.
-
-- **Available**: while **Blend Tools** is on.
-- **Shows**: each row has the name, **Factory** or **In use** where it applies, the category, the number of models and
-  controls, how it blends, and the tone group it came from.
-- **Actions**:
-  - **Search blends…**: searches the name, category, tone group and controls.
-  - **+ New Blend**: opens the blend editor. The blend is added when it is saved.
-  - **Import .namz**: adds a blend with its models from a file, and says "Blend imported" or "Import failed".
-  - **Edit**: opens the blend editor.
-  - **Export**: saves the blend with its models as a .namz file.
-  - **Delete**: asks "Delete blend "{name}"? This cannot be undone."
-- **States**:
-  - **Empty**: "No blends defined yet."
-  - **No match**: "No blends match your search."
-  - **In use**: **Delete** is disabled, and its tooltip says where the blend is used.
-- **Rules**: a factory blend has no **Delete**.
-
-### Effect layouts list
-The list of custom effect layouts, with buttons to edit, copy and delete them.
-
-- **Available**: while **Effect Layout Editor** is on.
-- **Shows**: each row has a picture of the layout, its name, its effect or blend, the number of controls, its size, its
-  author, and **In use**, **Default** or **Factory** where they apply.
-- **Actions**:
-  - **Search layouts…**: searches the name, effect and author.
-  - **Edit**: opens the layout designer.
-  - **Duplicate**: opens a copy in the layout designer.
-  - **Delete**: asks "Delete layout "{name}"?", then says that it is deleted.
-- **States**:
-  - **Empty**: "No effect layouts defined yet. Use the layout designer on an effect to create one."
-  - **No match**: "No layouts match your search."
-  - **Not loaded**: "Layout library not loaded."
-  - **In use**: **Delete** is disabled, with the reason.
-- **Rules**: a factory layout has no **Delete**. A new layout is made from an effect, and not from this list.
-
 ## Help
-The **Help** tab has short explanations of the main parts of the app, and a link to the full guides.
+The **Help** tab answers the first things a new player asks, and links to the full guides.
 
 ### Help topics
-Each topic has a title and a short paragraph.
+Each topic is a task, with a short paragraph on how to do it.
 
 - **Shows**:
-  - **Signal Path**: how to edit, reorder, bypass and delete effects, and the two views of the chain.
-  - **Presets and Scenes**: what scenes are, and how to play and save several presets at once.
-  - **Jam**: backing tracks, and how riffs are stored.
-  - **Library and Sharing**: how Tone3000 is reached, and the licence and approval of published presets.
-  - **Performance and Diagnostics**: what the load figure means, and why a figure can be blank.
+  - **I hear nothing**: choosing the devices, the input meter, the mute button, and what to do about crackles.
+  - **Find a tone**: the preset library and its search, and the three places in Tones with more.
+  - **Save my own**: Save and Save As, what happens to a factory preset, and scenes.
+  - **Play live**: filling and playing pads, and mapping a pedal.
+  - **Record an idea**: recording a riff, Auto Record, where riffs are kept, and the looper.
   - **More Guides**: a link to guitar.soundshed.com, which opens in the browser.
+
+### About this version
+The end of the tab has what support asks for: the version, and a test of the online service.
+
+- **Shows**: **Current Version**, or **Unknown**.
+- **Actions**: **Check API Health** tests the online service that Tone3000 searches go through. It is disabled while the
+  test runs.
+- **States**: the line under the button is one of "API health: not checked.", "API health: checking...", "API health: OK"
+  or "API health: failed ({reason})".
+- **Rules**: the test is hidden while the **Online Tones** feature switch is off.

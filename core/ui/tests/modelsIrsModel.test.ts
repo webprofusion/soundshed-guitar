@@ -74,7 +74,6 @@ describe("sources", () => {
 
   it("renders a top-level All option above Library and Folders in the rail and menu", () => {
     const rail = {
-      library: true,
       canAddFile: true,
       allCount: 520,
       libraryCount: 120,
@@ -105,21 +104,13 @@ describe("sources", () => {
   });
 
   it("falls back to what still exists", () => {
-    const available = { library: true, savedFilterNames: ["Clean"], rootIds: ["a", "b"] };
+    const available = { savedFilterNames: ["Clean"], rootIds: ["a", "b"] };
     expect(resolveSource(ALL_SOURCES, available)).toEqual(ALL_SOURCES);
     expect(resolveSource(null, available)).toEqual({ group: "library", id: "all" });
     expect(resolveSource({ group: "library", id: "saved", name: "clean" }, available)).toEqual({ group: "library", id: "saved", name: "Clean" });
     expect(resolveSource({ group: "library", id: "saved", name: "Gone" }, available)).toEqual({ group: "library", id: "all" });
     expect(resolveSource({ group: "folders", id: "root", rootId: "gone" }, available)).toEqual({ group: "folders", id: "root", rootId: "a" });
     expect(resolveSource({ group: "folders", id: "root", rootId: "b" }, available)).toEqual({ group: "folders", id: "root", rootId: "b" });
-  });
-
-  it("has no library sources with the library feature off", () => {
-    expect(resolveSource(ALL_SOURCES, { library: false, savedFilterNames: [], rootIds: ["a"] }))
-      .toEqual({ group: "folders", id: "root", rootId: "a" });
-    expect(resolveSource({ group: "library", id: "favourites" }, { library: false, savedFilterNames: [], rootIds: ["a"] }))
-      .toEqual({ group: "folders", id: "root", rootId: "a" });
-    expect(resolveSource(null, { library: false, savedFilterNames: [], rootIds: [] })).toEqual({ group: "folders", id: "all" });
   });
 });
 

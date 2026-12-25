@@ -118,7 +118,7 @@ bool MessageDispatcher::DispatchSettings(PluginController& c, const nlohmann::js
             c.ApplyMultiCoreSettingFromAppSettings();
         }
 
-        if (key == settings::kFeaturesRiffLibraryEnabled || key == settings::kRiffLibraryAutoRecordEnabled ||
+        if (key == settings::kFeaturesRecordingEnabled || key == settings::kRiffLibraryAutoRecordEnabled ||
             key == settings::kRiffLibraryAutoRecordSeconds)
         {
             c.mAutoRecord->ApplySettingsFromAppSettings();

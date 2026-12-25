@@ -659,8 +659,14 @@ impl ExtendedState {
     }
 
     /// Whether a feature (core/ui/data/features.json) is on: its setting, else the older Advanced
-    /// Options switch for the features that followed it, else its default.
+    /// Options switch for the features that followed it, else its default. An id from before the
+    /// switches were merged is read as the one that covers it now.
     pub fn feature_enabled(&self, id: &str) -> bool {
+        let id = app_config::REPLACED_FEATURES
+            .iter()
+            .find(|(old, _)| *old == id)
+            .map_or(id, |(_, now)| *now);
+
         let Some(feature) = app_config::FEATURES.iter().find(|f| f.id == id) else {
             return true;
         };

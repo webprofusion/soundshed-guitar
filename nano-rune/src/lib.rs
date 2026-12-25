@@ -924,7 +924,7 @@ mod key_tests {
             s.client
                 .ext
                 .app_settings
-                .insert("features.riffLibrary.enabled".to_string(), serde_json::json!(riffs));
+                .insert("features.recording.enabled".to_string(), serde_json::json!(riffs));
             s.options_sheet_open = sheet;
             let mut rt = Runtime::new(s, ui::shell::view, (size[0], size[1]), Env::new(true, 1.0));
             rt.frame(0.0);

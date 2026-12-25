@@ -9,9 +9,14 @@ import { formatFlyoutParamValue } from "../ts/flyoutParamControls.js";
 import { formatParamValue, knobValueFormatter } from "../ts/paramValueFormat.js";
 import type { ParamTaper } from "../ts/paramTaper.js";
 import { FADER_SPECS } from "../ts/practiceTool/faders.js";
+import { saveFolderChoices } from "../ts/presets/saveFolders.js";
+import { presetMatchesSearch, presetSearchWords } from "../ts/presets/search.js";
+import { normalizePresetSort, sortPresets } from "../ts/presets/sorting.js";
+import { offeredPresetTags } from "../ts/presets/tagFilter.js";
 import type { ParameterDef } from "../ts/presetV2.js";
 import { normaliseLicenceId } from "../ts/remoteResources.js";
 import { compareNames } from "../ts/resourceBrowser/nameOrder.js";
+import { inputHeardBy } from "../ts/inputMode.js";
 import { suggestTags } from "../ts/resourceBrowser/tagSuggestions.js";
 import { formatTone3000CompactCount } from "../ts/tone3000DiscoverModel.js";
 import { describeLibraryFilter, parseSavedLibraryFilters } from "../ts/tonesPanel/savedFilters.js";
@@ -39,6 +44,10 @@ describe("shared logic cases", () => {
     expect(shown).toBe(param.text);
     const def = { key: "p", name: "P", default: 0, ...param } as ParameterDef;
     expect(formatFlyoutParamValue(param.value, def)).toBe(param.flyout);
+  });
+
+  it.each(cases.recorderInput)("a recording in $mode, running $effectiveMode, hears $hears", (input) => {
+    expect(inputHeardBy(input.mode, input.effectiveMode, input.hostControlled)).toBe(input.hears);
   });
 
   it.each(cases.licences as Array<[string, string, string]>)("reads the licence %j", (raw, id, text) => {
@@ -97,5 +106,27 @@ describe("shared logic cases", () => {
     const filters = parseSavedLibraryFilters(setting as unknown as AppSettingValue);
     expect(filters).toEqual(reads);
     expect(filters.map(describeLibraryFilter)).toEqual(says);
+  });
+
+  it.each(cases.presetTagFilter)("offers the preset tags worth pressing: $name", ({ tags, chosen, offers }) => {
+    expect(offeredPresetTags(tags.map((entry) => ({ tags: entry })), new Set(chosen))).toEqual(offers);
+  });
+
+  it.each(cases.presetSort)("orders presets: $name", ({ sort, recents, presets, order }) => {
+    const ratings = new Map(presets.map(([id, , rating]) => [id as string, rating as number]));
+    const input = presets.map(([id, name]) => ({ id: id as string, name: name as string }));
+    const sorted = sortPresets(input, normalizePresetSort(sort), (id) => ratings.get(id) || null, recents);
+    expect(sorted.map((preset) => preset.id)).toEqual(order);
+    expect(input.map((preset) => preset.id)).toEqual(presets.map(([id]) => id));
+  });
+
+  it.each(cases.saveFolders.cases)("offers folders to save in: $name", ({ presetId, last, offers, selected }) => {
+    const choices = saveFolderChoices(cases.saveFolders.tree, presetId, last);
+    expect(choices.folders.map((folder) => [folder.id, folder.depth])).toEqual(offers);
+    expect(choices.selected).toBe(selected);
+  });
+
+  it.each(cases.presetSearch.cases)("searches a preset for \"$query\"", ({ query, finds }) => {
+    expect(presetMatchesSearch(cases.presetSearch.preset, presetSearchWords(query))).toBe(finds);
   });
 });

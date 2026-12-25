@@ -1,4 +1,5 @@
 import { isCompact, isCompactSplit } from "../compactMode.js";
+import { getEffectiveZoom } from "../pointerDrag.js";
 import { getCurrentUiSettings } from "../windowSettings.js";
 import { updateUiSettings } from "../windowSettings.js";
 import {
@@ -105,7 +106,7 @@ function wrappedChainMaxHeight(bar: HTMLElement, scroll: HTMLElement): number {
       return Math.floor((stage.offsetHeight + main.offsetHeight) * SIGNAL_PATH_SPLIT_MAX_SHARE) - chrome;
     }
   }
-  return Math.floor(window.innerHeight * SIGNAL_PATH_WRAP_MAX_SHARE);
+  return Math.floor((window.innerHeight / getEffectiveZoom(bar)) * SIGNAL_PATH_WRAP_MAX_SHARE);
 }
 
 /**

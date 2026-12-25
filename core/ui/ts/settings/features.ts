@@ -4,16 +4,15 @@
  */
 
 import { updateAppSetting } from "../appSettingsStore.js";
-import { FEATURE_DEFINITIONS, FEATURE_FLAGS_CHANGED_EVENT, FEATURE_GROUPS, Features, areAdvancedLibraryFeaturesEnabled, getFeatureSettingKey, isFeatureEnabled, isJamExperienceEnabled } from "../featureFlags.js";
+import { FEATURE_DEFINITIONS, FEATURE_FLAGS_CHANGED_EVENT, FEATURE_GROUPS, Features, getFeatureSettingKey, isFeatureEnabled, isJamExperienceEnabled } from "../featureFlags.js";
 import type { FeatureId } from "../featureFlags.js";
 import { syncPickupMatchFromState } from "../pickupMatchGlobal.js";
 import { updateSelectedNodePeakMeter } from "../signalPath.js";
 import { escapeHtml } from "../utils.js";
-import { advancedTabButton, blendsTabButton, blendsTabPanel, compositeTabButton, compositeTabPanel, equipmentLibraryTabButton, equipmentTabButtons, factoryArchiveExportEffectPresetsToggle, factoryArchiveLoadingRow, factoryArchiveLoadingToggle, factoryArchiveSettingsSection, featureGroupsContainer, footerRiffRecordButton, jamFloatingPlayerRoot, jamPanel, jamPanelButton, jamPlayerDock, layoutsTabButton, layoutsTabPanel, libraryTabButtons, libraryToolsHeading, libraryToolsSection, resourceLibraryTabButton, riffStorageSettingsSection, tone3000SettingsHeading, tone3000SettingsSection } from "./dom.js";
+import { factoryArchiveExportEffectPresetsToggle, factoryArchiveLoadingRow, factoryArchiveLoadingToggle, factoryArchiveSettingsSection, featureGroupsContainer, footerRiffRecordButton, jamFloatingPlayerRoot, jamPanel, jamPanelButton, jamPlayerDock, riffStorageSettingsSection, tone3000ProxyHealthRow, tone3000SettingsHeading, tone3000SettingsSection } from "./dom.js";
 import { syncUserInputCalibrationToolbarTabs } from "./inputCalibration.js";
 import { refreshLibraryView } from "./libraryView.js";
 import { refreshNativeEditorToggle } from "./nativeEditor.js";
-import { activateAdvancedSubTab, activateEquipmentTab, activateLibraryTab, resolveAdvancedSubTabId, resolveEquipmentTabId, resolveLibraryTabId } from "./tabs.js";
 import { trText } from "../i18n.js";
 
 export function initFeatureToggles(): void {
@@ -90,21 +89,6 @@ export function refreshFeatureToggleStates(): void {
 
     input.checked = feature ? Boolean(getFeatureSettingValue(featureId)) : false;
   });
-
-  updateResourceLibraryFeatureVisibility();
-}
-
-export function updateResourceLibraryFeatureVisibility(): void {
-  if (!featureGroupsContainer) {
-    return;
-  }
-
-  const resourceLibraryRow = featureGroupsContainer.querySelector<HTMLElement>(`[data-feature-row="${Features.ResourceLibrary}"]`);
-  const resourceLibraryHint = featureGroupsContainer.querySelector<HTMLElement>(`[data-feature-hint="${Features.ResourceLibrary}"]`);
-  const shouldHide = !isFeatureEnabled(Features.BlendTools);
-
-  resourceLibraryRow?.toggleAttribute("hidden", shouldHide);
-  resourceLibraryHint?.toggleAttribute("hidden", shouldHide);
 }
 
 export function getFeatureSettingValue(featureId: FeatureId): boolean {
@@ -143,33 +127,18 @@ export function ensureVisibleMainPanel(): void {
 export function syncFeatureVisibility(): void {
   refreshFeatureToggleStates();
 
-  const tone3000Enabled = isFeatureEnabled(Features.Tone3000);
-  const resourceLibraryEnabled = isFeatureEnabled(Features.ResourceLibrary);
-  const riffLibraryEnabled = isFeatureEnabled(Features.RiffLibrary);
-  const jamEnabled = isFeatureEnabled(Features.Jam);
+  const tone3000Enabled = isFeatureEnabled(Features.OnlineTones);
+  const riffLibraryEnabled = isFeatureEnabled(Features.Recording);
+  const jamEnabled = isFeatureEnabled(Features.JamPage);
   const jamExperienceEnabled = isJamExperienceEnabled();
   const factoryPresetArchivesEnabled = isFeatureEnabled(Features.FactoryPresetArchives);
   const debugStateCaptureEnabled = isFeatureEnabled(Features.DebugStateCapture);
-  const advancedLibraryEnabled = areAdvancedLibraryFeaturesEnabled();
   const footerDebugCaptureButton = document.getElementById("footer-capture-debug-state-btn") as HTMLElement | null;
 
   setSectionVisibility(tone3000SettingsHeading, tone3000SettingsSection, tone3000Enabled);
-  // Library Indexing is under this heading whatever is switched off.
-  setElementVisibility(libraryToolsHeading, true);
-  setElementVisibility(libraryToolsSection, resourceLibraryEnabled);
+  setElementVisibility(tone3000ProxyHealthRow, tone3000Enabled);
   setElementVisibility(riffStorageSettingsSection, riffLibraryEnabled);
 
-  setElementVisibility(resourceLibraryTabButton, resourceLibraryEnabled);
-  setElementVisibility(advancedTabButton, advancedLibraryEnabled);
-
-  setElementVisibility(compositeTabButton, isFeatureEnabled(Features.CompositeEffects));
-  setElementVisibility(compositeTabPanel, isFeatureEnabled(Features.CompositeEffects));
-  setElementVisibility(blendsTabButton, isFeatureEnabled(Features.BlendTools));
-  setElementVisibility(blendsTabPanel, isFeatureEnabled(Features.BlendTools));
-  setElementVisibility(layoutsTabButton, isFeatureEnabled(Features.EffectLayouts));
-  setElementVisibility(layoutsTabPanel, isFeatureEnabled(Features.EffectLayouts));
-
-  setElementVisibility(equipmentLibraryTabButton, advancedLibraryEnabled);
   // Tones stays whatever is switched off: its Community Presets and Tone 3000 tabs follow
   // their features (tonesPanel/tabs.ts), and Your Presets needs none.
   setElementVisibility(jamPanelButton, jamExperienceEnabled);
@@ -197,24 +166,6 @@ export function syncFeatureVisibility(): void {
   // Pickup Match: the input flyout's tab and the indicator beside IN, and off while hidden.
   syncUserInputCalibrationToolbarTabs();
   syncPickupMatchFromState();
-
-  const activeLibraryTab = libraryTabButtons.find((button) => button.classList.contains("active"))?.getAttribute("data-library-tab") ?? "resources";
-  const resolvedLibraryTab = resolveLibraryTabId(activeLibraryTab);
-  if (resolvedLibraryTab && resolvedLibraryTab !== activeLibraryTab) {
-    activateLibraryTab(resolvedLibraryTab);
-  }
-
-  const activeEquipmentTab = equipmentTabButtons.find((button) => button.classList.contains("active"))?.getAttribute("data-equipment-tab") ?? "settings";
-  const resolvedEquipmentTab = resolveEquipmentTabId(activeEquipmentTab);
-  if (resolvedEquipmentTab !== activeEquipmentTab) {
-    activateEquipmentTab(resolvedEquipmentTab);
-  }
-
-  const activeAdvancedSubTab = Array.from(document.querySelectorAll<HTMLElement>(".advanced-sub-tab-btn")).find((button) => button.classList.contains("active"))?.dataset.advancedTab ?? "composites";
-  const resolvedAdvancedSubTab = resolveAdvancedSubTabId(activeAdvancedSubTab);
-  if (advancedLibraryEnabled && resolvedAdvancedSubTab && resolvedAdvancedSubTab !== activeAdvancedSubTab) {
-    activateAdvancedSubTab(resolvedAdvancedSubTab);
-  }
 
   ensureVisibleMainPanel();
   window.dispatchEvent(new Event("resize"));

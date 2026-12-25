@@ -274,7 +274,7 @@ async function saveGuitar(input: HTMLInputElement): Promise<void> {
     return;
   }
   if (savedGuitars().some((entry) => entry.name === name)
-      && !(await showConfirm(tr("pickup.replaceTheSavedSettingsFor", { name }), tr("pickup.overwriteGuitar")))) {
+      && !(await showConfirm(tr("pickup.replaceTheSavedSettingsFor", { name }), tr("pickup.overwriteGuitar"), { ok: tr("common.replace2"), danger: true }))) {
     return;
   }
   const parameters = Object.fromEntries(pickupParamDefs().map((def) => [def.key, paramValue(def)]));
@@ -289,7 +289,7 @@ async function deleteGuitar(id: string): Promise<void> {
   if (!node || !entry) {
     return;
   }
-  if (!(await showConfirm(tr("pickup.deleteTheSavedSettingsFor", { name: entry.name }), tr("pickup.deleteGuitar")))) {
+  if (!(await showConfirm(tr("pickup.deleteTheSavedSettingsFor", { name: entry.name }), tr("pickup.deleteGuitar"), { ok: tr("common.delete"), danger: true }))) {
     return;
   }
   postMessage({ type: "deleteEffectPreset", effectType: effectPresetStorageKey(node), presetId: entry.id });
