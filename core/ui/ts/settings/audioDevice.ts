@@ -329,12 +329,17 @@ function renderAlert(state: AudioDeviceState | null): void {
  * when nobody is playing. Without the last request's error, which belongs to the Settings page it was made on.
  */
 function renderNotice(): void {
-  const alert = available && current ? audioDeviceAlert(current, "") : null;
-  el("audio-device-notice")?.toggleAttribute("hidden", !alert);
+  const problem = audioDeviceProblem();
+  el("audio-device-notice")?.toggleAttribute("hidden", !problem);
   const text = el("audio-device-notice-text");
   if (text) {
-    text.textContent = alert?.text ?? "";
+    text.textContent = problem;
   }
+}
+
+/** What stops the app being heard or hearing the guitar, or "". Always "" in a plugin. */
+export function audioDeviceProblem(): string {
+  return available && current ? audioDeviceAlert(current, "")?.text ?? "" : "";
 }
 
 function renderMidi(state: AudioDeviceState): void {

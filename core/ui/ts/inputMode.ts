@@ -39,6 +39,7 @@ interface InputModeOption {
 
 let currentInputMode: InputModeName = "mono1";
 let hostControlledInput = false;
+let effectiveMode = "";
 let modeOptions: InputModeOption[] = [];
 /** The listed mode that is ticked: in a DAW anything but dual mono is "as the track is". */
 let shownMode: InputModeName = "mono1";
@@ -517,12 +518,28 @@ export function handleInputModeChanged(payload: InputModeChangedPayload): void {
   modeOptions = payload.options ?? modeOptions;
   shownMode = isInputModeName(payload.shownMode) ? payload.shownMode : currentInputMode;
   fallbackName = payload.fallback ?? "";
+  effectiveMode = payload.effectiveMode ?? "";
   sharedPluginCount = payload.effectiveMode === "dualMono" ? payload.dualMonoShared ?? 0 : 0;
   statusNote = payload.note ?? "";
   triggerTooltip = payload.tooltip ?? "";
 
   renderInputModeControl();
   offerOtherInput();
+}
+
+/**
+ * What a recording hears, by name. The shared cases are `recorderInput` in core/ui/data/logic-cases.json.
+ * Stereo and dual mono on a device with one input run as mono, from that input.
+ */
+export function inputHeardBy(mode: string, running: string, hostControlled: boolean): string {
+  if (hostControlled) return tr("audio.theTrack");
+  if (mode === "mono2") return tr("common.input2");
+  if (mode === "monoSum") return tr("audio.inputs1And2");
+  return mode === "mono1" || running === "mono" ? tr("common.input1") : tr("audio.inputs1And2");
+}
+
+export function recorderInputName(): string {
+  return inputHeardBy(currentInputMode, effectiveMode, hostControlledInput);
 }
 
 export type { OtherInputSignalDetectedPayload };

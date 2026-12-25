@@ -12,6 +12,7 @@ import { FADER_SPECS } from "../ts/practiceTool/faders.js";
 import type { ParameterDef } from "../ts/presetV2.js";
 import { normaliseLicenceId } from "../ts/remoteResources.js";
 import { compareNames } from "../ts/resourceBrowser/nameOrder.js";
+import { inputHeardBy } from "../ts/inputMode.js";
 import { suggestTags } from "../ts/resourceBrowser/tagSuggestions.js";
 import { formatTone3000CompactCount } from "../ts/tone3000DiscoverModel.js";
 import { describeLibraryFilter, parseSavedLibraryFilters } from "../ts/tonesPanel/savedFilters.js";
@@ -39,6 +40,10 @@ describe("shared logic cases", () => {
     expect(shown).toBe(param.text);
     const def = { key: "p", name: "P", default: 0, ...param } as ParameterDef;
     expect(formatFlyoutParamValue(param.value, def)).toBe(param.flyout);
+  });
+
+  it.each(cases.recorderInput)("a recording in $mode, running $effectiveMode, hears $hears", (input) => {
+    expect(inputHeardBy(input.mode, input.effectiveMode, input.hostControlled)).toBe(input.hears);
   });
 
   it.each(cases.licences as Array<[string, string, string]>)("reads the licence %j", (raw, id, text) => {

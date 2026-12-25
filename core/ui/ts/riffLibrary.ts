@@ -3,6 +3,7 @@ import { showConfirm } from "./dialogs.js";
 import { cancelNewRiff, noteTakeAtOpening } from "./riffUnsavedTake.js";
 import { Features, isFeatureEnabled } from "./featureFlags.js";
 import { bindRecordButton } from "./autoRecord.js";
+import { computeBarsFromSamples, renderRiffRecorder } from "./riffRecorder.js";
 import { requestLooperRender } from "./looper/refresh.js";
 import { appendLog } from "./logging.js";
 import { getLooperStatus } from "./looper/state.js";
@@ -13,7 +14,7 @@ import { uiState } from "./state.js";
 import type { RiffCaptureState, RiffLibrary } from "./types.js";
 import { arrayBufferToBase64, parseWavMetadata } from "./utils.js";
 import { getPlaySvg, getStopSvg } from "./iconAssets.js";
-import { bindRiffLibraryToolbar, formatRiffDuration, renderRiffLibraryListDom, toggleRiffTag } from "./riffLibraryList.js";
+import { bindRiffLibraryToolbar, renderRiffLibraryListDom, toggleRiffTag } from "./riffLibraryList.js";
 import type { RiffFilterMode } from "./riffLibraryList.js";
 import { clampRatioRange } from "./waveform/range.js";
 import type { RangeHandle, RatioRange } from "./waveform/range.js";
@@ -196,7 +197,6 @@ function isRiffCaptureModalOpen(): boolean {
 
 export function applyRiffCaptureState(capture: Partial<RiffCaptureState>): void {
   const previousTakeId = uiState.riffCapture?.takeId ?? "";
-  const wasArmed = isArmed;
   // Update module-level armed state
   if (typeof capture.armed === "boolean") {
     isArmed = capture.armed;
@@ -240,10 +240,6 @@ export function applyRiffCaptureState(capture: Partial<RiffCaptureState>): void 
     && uiState.riffCapture.hasAudio
     && !uiState.riffCapture.active) {
     promptImportedRiffSave();
-  }
-
-  if (!isArmed && wasArmed) {
-    // renderRiffCaptureStatus called below handles the button state update
   }
 
   const shouldResetTrim = !uiState.riffCapture.hasAudio
@@ -550,7 +546,6 @@ function renderCapturedWaveform(): void {
   const trimRange = clampTrimRange(trimStartRatio, trimEndRatio);
   drawWaveform(canvas, {
     lanes: hasAudio ? [peaks] : [],
-    empty: { text: isArmed ? tr("riffs.waitingForSignal") : tr("riffs.noCaptureYet") },
     range: hasAudio
       ? {
           startRatio: trimRange.start,
@@ -600,7 +595,7 @@ function renderCapturedPlayButton(): void {
   playCaptureBtn.disabled = !hasAudio;
   playCaptureBtn.innerHTML = capturedPreviewActive ? getStopSvg() : getPlaySvg();
   playCaptureBtn.classList.add("riff-icon-btn");
-  playCaptureBtn.classList.toggle("hidden", hideWhileRecording);
+  playCaptureBtn.classList.toggle("hidden", hideWhileRecording || !hasAudio);
 
   const trimBtn = document.getElementById("riff-capture-trim") as HTMLButtonElement | null;
   if (trimBtn) {
@@ -708,21 +703,11 @@ export async function handleDroppedRiffAudioFiles(files: File[]): Promise<boolea
 }
 
 function renderRiffCaptureStatus(): void {
-  const status = document.getElementById("riff-capture-status");
-  if (!status) {
-    return;
-  }
   const capture = uiState.riffCapture;
-  const recordBtn = document.getElementById("riff-capture-record-toggle") as HTMLButtonElement | null;
+  renderRiffRecorder(capture, isArmed);
 
-  // Toggle recording/armed class on modal content for visual indicator
-  const modalContent = document.querySelector<HTMLElement>(".riff-capture-modal-content");
-  modalContent?.classList.toggle("recording", Boolean(capture?.active));
-  modalContent?.classList.toggle("armed", isArmed && !capture?.active);
-
-  // Show inline save fields when a take has been captured; disable Save Take until then
+  // Show inline save fields when a take has been captured
   const saveSectionEl = document.getElementById("riff-capture-save-section") as HTMLElement | null;
-  const saveTakeBtn = document.getElementById("riff-capture-modal-save-take") as HTMLButtonElement | null;
   const hasAudio = Boolean(capture?.hasAudio);
   if (saveSectionEl) {
     const wasShown = saveSectionEl.style.display === "block";
@@ -738,71 +723,6 @@ function renderRiffCaptureStatus(): void {
       }
     }
   }
-  if (saveTakeBtn) saveTakeBtn.disabled = !hasAudio;
-
-  if (!capture) {
-    status.textContent = tr("riffs.idle");
-    if (recordBtn) {
-      recordBtn.textContent = tr("riffs.record");
-      recordBtn.classList.add("riff-record-btn");
-      recordBtn.classList.remove("recording", "armed");
-    }
-    return;
-  }
-
-  if (isArmed && !capture.active) {
-    const countIn = capture.tempoBpm > 0
-      ? tr("riffs.bpmCountInActive", { tempoBpm: String(Math.round(capture.tempoBpm)) })
-      : "armed";
-    status.textContent = tr("riffs.armedWaitingForSignal", { countIn });
-    if (recordBtn) {
-      recordBtn.innerHTML = tr("riffs.stop", { stopSvg: getStopSvg() });
-      recordBtn.classList.add("riff-record-btn", "armed");
-      recordBtn.classList.remove("recording");
-    }
-    return;
-  }
-
-  if (capture.active) {
-    const capturedSec = capture.sampleRate > 0 ? capture.capturedSamples / capture.sampleRate : 0;
-    const barText = capturedSec > 0 && capture.tempoBpm > 0
-      ? tr("riffs.barS", { timeSigDen: computeBarsFromSamples(capture.capturedSamples, capture.sampleRate, capture.tempoBpm, capture.timeSigNum, capture.timeSigDen) })
-      : tr("riffs.barS2", { bars: capture.bars });
-    status.textContent = tr("riffs.recordingBpm", { barText, tempoBpm: String(Math.round(capture.tempoBpm)) });
-    if (recordBtn) {
-      recordBtn.innerHTML = tr("riffs.stop", { stopSvg: getStopSvg() });
-      recordBtn.classList.add("riff-record-btn", "recording");
-      recordBtn.classList.remove("armed");
-    }
-    return;
-  }
-
-  if (capture.complete && capture.takeId) {
-    const seconds = capture.sampleRate > 0 ? capture.capturedSamples / capture.sampleRate : 0;
-    status.textContent = tr("riffs.capturedBarS", { takeId: capture.takeId, seconds: formatRiffDuration(seconds), bars: capture.bars });
-    if (recordBtn) {
-      recordBtn.textContent = tr("riffs.record");
-      recordBtn.classList.add("riff-record-btn");
-      recordBtn.classList.remove("recording", "armed");
-    }
-    return;
-  }
-
-  status.textContent = tr("riffs.idle");
-  if (recordBtn) {
-    recordBtn.textContent = tr("riffs.record");
-    recordBtn.classList.add("riff-record-btn");
-    recordBtn.classList.remove("recording", "armed");
-  }
-}
-
-function computeBarsFromSamples(capturedSamples: number, sampleRate: number, tempoBpm: number, timeSigNum: number, timeSigDen: number): number {
-  if (sampleRate <= 0 || tempoBpm <= 0 || timeSigNum <= 0 || timeSigDen <= 0) {
-    return 1;
-  }
-  const samplesPerBeat = sampleRate * (60 / tempoBpm) * (4 / timeSigDen);
-  const samplesPerBar = samplesPerBeat * timeSigNum;
-  return Math.max(1, Math.round(capturedSamples / samplesPerBar));
 }
 
 /** Compute bar count from the current trim window + tempo inputs. Used for saving. */

@@ -17,10 +17,6 @@
               <span class="settings-unit">BPM</span>
               <button id="riff-sync-metronome-btn" type="button" class="secondary riff-sync-metro-btn" title="{{riffs.copyCurrentMetronomeTempo}}">{{riffs.metro}}</button>
             </div>
-            <div class="settings-row riff-capture-row">
-              <label>{{common.status}}</label>
-              <span id="riff-capture-status" class="settings-unit">{{riffs.idle}}</span>
-            </div>
           </div>
           <div class="riff-capture-tab-panel" data-riff-capture-tab-panel="advanced">
             <div class="settings-row riff-capture-row">
@@ -64,16 +60,14 @@
               <span class="settings-unit">{{riffs.hHighLLowS}}</span>
             </div>
           </div>
-          <div class="settings-row">
-            <label>{{common.actions}}</label>
-            <div class="riff-capture-actions">
-              <button id="riff-capture-record-toggle" type="button">{{riffs.record}}</button>
-              <button id="riff-capture-play" type="button" class="secondary">
-                <ssg-icon name="ui-play" width="18" height="18"></ssg-icon>
-              </button>
-            </div>
+          <div class="settings-row riff-capture-actions">
+            <button id="riff-capture-record-toggle" type="button">{{riffs.record}}</button>
+            <button id="riff-capture-play" type="button" class="secondary">
+              <ssg-icon name="ui-play" width="18" height="18"></ssg-icon>
+            </button>
+            <span id="riff-capture-status" class="riff-capture-status" role="status">{{riffs.pressRecordAndPlay}}</span>
           </div>
-          <div class="settings-row">
+          <div class="settings-row" id="riff-capture-trim-row" hidden>
             <label>{{riffs.trimLoop}}</label>
             <div class="riff-trim-controls">
               <span class="settings-unit">{{common.start}}</span>
@@ -88,10 +82,10 @@
               <button id="riff-capture-trim" type="button" class="secondary">{{riffs.cropToMarkers}}</button>
             </div>
           </div>
-          <div class="riff-waveform-wrap">
+          <div class="riff-waveform-wrap" id="riff-capture-waveform-wrap" hidden>
             <canvas id="riff-capture-waveform" class="riff-capture-waveform waveform-range" width="640" height="120" tabindex="0" aria-label="{{riffs.riffTrimWaveform}}"></canvas>
           </div>
-          <div class="settings-hint">{{riffs.dragTheVerticalTrimMarkers}}</div>
+          <div class="settings-hint" id="riff-capture-trim-hint" hidden>{{riffs.dragTheVerticalTrimMarkers}}</div>
           <div id="riff-capture-save-section" class="riff-capture-save-section" style="display: none;">
             <div class="riff-capture-save-divider">{{riffs.saveTake}}</div>
             <div class="settings-row riff-capture-row">
