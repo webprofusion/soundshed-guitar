@@ -951,7 +951,6 @@ void PluginController::LoadFactoryPresetArchives()
         }
 
         std::unordered_map<std::string, std::string> presetIdMapping;
-        std::vector<std::string> importedPresetIds;
 
         for (auto preset : parsed.presets)
         {
@@ -982,7 +981,6 @@ void PluginController::LoadFactoryPresetArchives()
 
             archiveState["presetMappings"][sourcePresetId] = uniquePresetId;
             presetIdMapping[sourcePresetId] = uniquePresetId;
-            importedPresetIds.push_back(uniquePresetId);
             mFactoryArchivePresetAliases[sourcePresetId] = uniquePresetId;
             mFactoryArchivePresetIds.insert(uniquePresetId);
             mTrackedFactoryArchivePresetIds.insert(uniquePresetId);
@@ -1000,7 +998,7 @@ void PluginController::LoadFactoryPresetArchives()
             mFactoryArchivePresets[preset.id] = std::move(preset);
         }
 
-        UpdateFactoryPresetFolders(Store(), archiveKey, parsed.presetFolders, presetIdMapping, importedPresetIds);
+        UpdateFactoryPresetFolders(Store(), archiveKey, parsed.presetFolders, presetIdMapping, trackedPresetIds);
 
         archiveState["hash"] = archiveHash;
         archiveState["fileStamp"] = fileStamp;

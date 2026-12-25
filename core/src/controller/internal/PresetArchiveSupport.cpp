@@ -208,22 +208,104 @@ nlohmann::json BuildFactoryArchiveFolders(const std::string& archiveKey, const n
     return buildFolders(archivePresetFolders, std::string{});
 }
 
-bool IsFactoryArchiveTopLevelFolder(const std::string& archiveKey, const nlohmann::json& folder)
+namespace
 {
-    if (!folder.is_object())
+void CollectFolderPresetIds(const nlohmann::json& folders, std::unordered_set<std::string>& ids)
+{
+    for (const auto& folder : folders)
     {
-        return false;
+        if (!folder.is_object())
+        {
+            continue;
+        }
+
+        for (const auto& id : folder.value("presetIds", nlohmann::json::array()))
+        {
+            if (id.is_string())
+            {
+                ids.insert(id.get<std::string>());
+            }
+        }
+
+        CollectFolderPresetIds(folder.value("children", nlohmann::json::array()), ids);
+    }
+}
+
+/// The folder with this id, at any depth: the player may have moved it.
+nlohmann::json* FindFolderById(nlohmann::json& folders, const std::string& id)
+{
+    for (auto& folder : folders)
+    {
+        if (!folder.is_object())
+        {
+            continue;
+        }
+
+        if (folder.value("id", "") == id)
+        {
+            return &folder;
+        }
+
+        if (folder.contains("children") && folder["children"].is_array())
+        {
+            if (auto* found = FindFolderById(folder["children"], id))
+            {
+                return found;
+            }
+        }
     }
 
-    const std::string folderId = folder.value("id", "");
-    const std::string expectedPrefix = "factory-archive-folder::" + archiveKey + "::";
-    return folderId.rfind(expectedPrefix, 0) == 0;
+    return nullptr;
 }
+
+nlohmann::json& FolderArray(nlohmann::json& folder, const char* key)
+{
+    if (!folder.contains(key) || !folder[key].is_array())
+    {
+        folder[key] = nlohmann::json::array();
+    }
+
+    return folder[key];
+}
+
+/// Adds one of the archive's folders under `siblings`, or what is new in it to the folder the
+/// player already has.
+void MergeFactoryFolder(nlohmann::json& allFolders, nlohmann::json& siblings, const nlohmann::json& incoming,
+                        const std::unordered_set<std::string>& filedPresetIds,
+                        const std::unordered_set<std::string>& knownPresetIds)
+{
+    auto* existing = FindFolderById(allFolders, incoming.value("id", ""));
+    nlohmann::json added = MakePresetFolderEntry(incoming.value("id", ""), incoming.value("name", ""));
+    auto& target = existing ? *existing : added;
+
+    for (const auto& idValue : incoming.value("presetIds", nlohmann::json::array()))
+    {
+        const auto id = idValue.get<std::string>();
+
+        // Filed already, or taken out of a folder that is still there: the player's choice.
+        if (!filedPresetIds.contains(id) && !(existing && knownPresetIds.contains(id)))
+        {
+            FolderArray(target, "presetIds").push_back(id);
+        }
+    }
+
+    for (const auto& child : incoming.value("children", nlohmann::json::array()))
+    {
+        MergeFactoryFolder(allFolders, FolderArray(target, "children"), child, filedPresetIds, knownPresetIds);
+    }
+
+    // A folder the player does not have is worth adding only for what it brings.
+    if (!existing && !(added["presetIds"].empty() && added["children"].empty()))
+    {
+        siblings.push_back(std::move(added));
+    }
+}
+} // namespace
 
 void UpdateFactoryPresetFolders(guitarfx::storage::JsonStore& store, const std::string& archiveKey,
                                 const nlohmann::json& archivePresetFolders,
                                 const std::unordered_map<std::string, std::string>& presetIdMapping,
-                                const std::vector<std::string>&)
+                                const std::unordered_set<std::string>& knownPresetIds)
 {
     auto payload =
         store.Get(guitarfx::storage::ItemType::kDocument, "preset-folders").value_or(nlohmann::json::object());
@@ -233,34 +315,19 @@ void UpdateFactoryPresetFolders(guitarfx::storage::JsonStore& store, const std::
         payload = nlohmann::json::object();
     }
 
-    if (!payload.contains("folders") || !payload["folders"].is_array())
-    {
-        payload["folders"] = nlohmann::json::array();
-    }
-
     if (!payload.contains("activeFolderId") || !payload["activeFolderId"].is_string())
     {
         payload["activeFolderId"] = "__all__";
     }
 
-    nlohmann::json filteredFolders = nlohmann::json::array();
+    auto& folders = FolderArray(payload, "folders");
+    std::unordered_set<std::string> filedPresetIds;
+    CollectFolderPresetIds(folders, filedPresetIds);
 
-    for (const auto& folder : payload["folders"])
+    for (const auto& folder : BuildFactoryArchiveFolders(archiveKey, archivePresetFolders, presetIdMapping))
     {
-        if (!IsFactoryArchiveTopLevelFolder(archiveKey, folder))
-        {
-            filteredFolders.push_back(folder);
-        }
+        MergeFactoryFolder(folders, folders, folder, filedPresetIds, knownPresetIds);
     }
-
-    auto archiveFolders = BuildFactoryArchiveFolders(archiveKey, archivePresetFolders, presetIdMapping);
-
-    for (const auto& folder : archiveFolders)
-    {
-        filteredFolders.push_back(folder);
-    }
-
-    payload["folders"] = std::move(filteredFolders);
 
     store.Put(guitarfx::storage::ItemType::kDocument, "preset-folders", payload);
 }
