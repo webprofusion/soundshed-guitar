@@ -429,7 +429,7 @@ pub(crate) fn build_node_card(
     if !subtitle.is_empty() {
         card = card.child(
             text(subtitle)
-                .font(theme.ui_font(8.5, 500.0))
+                .font(theme.ui_font(10.0, 500.0))
                 .color(detail_col)
                 .truncate()
                 .max_w(card_w - 16.0),

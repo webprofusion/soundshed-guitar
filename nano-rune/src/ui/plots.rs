@@ -562,7 +562,7 @@ fn build_eq_response_card(
                                     let sx = s.eq_drag_state.as_ref().map(|d| d.start_x).unwrap_or(wx);
                                     let pw = s.eq_plot_width.max(160.0);
                                     let iw = (pw - EQ_PAD * 2.0).max(40.0);
-                                    let nx = (sx + drag.dx).clamp(EQ_PAD, pw - EQ_PAD);
+                                    let nx = (sx + drag.dx / s.stage_zoom.drawn()).clamp(EQ_PAD, pw - EQ_PAD);
                                     let df = x_to_freq_pad(nx, EQ_PAD, iw);
                                     let nq = q_from_wing_freq(fc, df, is_right, q_bounds.0, q_bounds.1);
                                     s.proto.set_node_param(&mut s.client, &nid_q, &qk_s, nq);
@@ -651,12 +651,12 @@ fn build_eq_response_card(
                             let mut nf = fc;
 
                             if has_freq {
-                                let nx = (sx + drag.dx).clamp(EQ_PAD, pw - EQ_PAD);
+                                let nx = (sx + drag.dx / s.stage_zoom.drawn()).clamp(EQ_PAD, pw - EQ_PAD);
                                 nf = x_to_freq_pad(nx, EQ_PAD, iw).clamp(f_bounds.0, f_bounds.1).round();
                                 s.proto.set_node_param(&mut s.client, &nid, &fk, nf);
                             }
 
-                            let ny = (sy + drag.dy).clamp(EQ_PAD, plot_h - EQ_PAD);
+                            let ny = (sy + drag.dy / s.stage_zoom.drawn()).clamp(EQ_PAD, plot_h - EQ_PAD);
                             let mut ng = y_to_db_pad(ny, range_db, EQ_PAD, inner_h).clamp(g_bounds.0, g_bounds.1);
 
                             if ng.abs() < 0.3 {

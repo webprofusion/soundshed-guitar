@@ -280,7 +280,7 @@ pub fn param_cell(
 
                                         let fine = tx.mods().shift || d.press_mods().shift;
                                         let denom = if fine { track_w * 4.0 } else { track_w };
-                                        let t = (d.data + d.dx / denom).clamp(0.0, 1.0);
+                                        let t = (d.data + d.dx / s.stage_zoom.drawn() / denom).clamp(0.0, 1.0);
                                         let v = value_from_norm(&p_d, t as f64);
                                         s.proto.set_node_param(&mut s.client, &nid_d, &p_d.key, v);
                                         s.request_response_if_needed();

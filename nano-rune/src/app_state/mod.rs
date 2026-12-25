@@ -456,6 +456,7 @@ pub struct AppState {
     pub sharing: Box<sharing::SharingUi>,
     pub dynamic_widths: std::collections::HashMap<String, f32>,
     pub layout_fit: crate::ui::layout_view::LayoutFit,
+    pub stage_zoom: Box<crate::ui::stage_zoom::StageZoom>,
     pub knob_edit_dummy: TextEdit,
     pub gate_learn_preset_id: String,
     pub last_spectrum_watch_key: String,

@@ -487,7 +487,7 @@ fn waves(s: &AppState, node: &GraphNode, offset: f64, inverted: [bool; 2], w: f3
             Phase::Move if !d.data.is_nan() => {
                 // Shift for a tenth of the pointer's travel.
                 let fine = if tx.mods().shift { 0.1 } else { 1.0 };
-                let ms = f64::from(d.dx) * span / f64::from(w) * fine;
+                let ms = f64::from(d.dx / s.stage_zoom.drawn()) * span / f64::from(w) * fine;
                 set_offset(s, &nid, f64::from(d.data) + ms);
             }
             Phase::Move => {}

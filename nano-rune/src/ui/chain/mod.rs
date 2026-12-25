@@ -179,7 +179,8 @@ const SHORT_STAGE: f32 = 480.0;
 
 /// The tallest the chain's stage may grow to show its lines, so the editor under it keeps its room.
 fn stage_height_cap(s: &AppState) -> f32 {
-    let height = s.viewport[1];
+    // The bars round it keep their size when it is drawn larger.
+    let height = s.viewport[1] / s.stage_zoom();
     let cap = if s.is_wide() {
         (height * 0.36).min(height - 440.0)
     } else {

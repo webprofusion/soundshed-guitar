@@ -98,8 +98,12 @@ pub fn build_custom_layout_view(
 ) -> El {
     let fits_height = layout.scaling.mode == "fit";
     let top_for = format!(
-        "{}/{}/{:.0}x{:.0}",
-        node.id, layout.layout_id, s.viewport[0], s.viewport[1]
+        "{}/{}/{:.0}x{:.0}/{}",
+        node.id,
+        layout.layout_id,
+        s.viewport[0],
+        s.viewport[1],
+        s.panel_zoom()
     );
     let avail_h = if fits_height && s.layout_fit.top.0 == top_for {
         (s.layout_fit.stage_bottom - s.layout_fit.top.1 - 8.0).max(1.0)
@@ -143,7 +147,11 @@ pub fn scaled_canvas(
     bypass_on_click: bool,
 ) -> El {
     let theme = &layout_theme(layout, theme);
-    let cv = Canvas { layout, scale };
+    let cv = Canvas {
+        layout,
+        scale,
+        drawn: scale * s.panel_zoom(),
+    };
     let (clicked, seen): (Vec<_>, Vec<_>) = layout
         .overlays
         .iter()
@@ -168,7 +176,7 @@ pub fn scaled_canvas(
 
     let labels = layout.text_labels.iter().enumerate();
     inner = inner
-        .children(labels.map(|(i, tl)| text_label(tl, theme).key(format!("cl-lbl/{i}"))))
+        .children(labels.map(|(i, tl)| text_label(tl, theme, cv.drawn).key(format!("cl-lbl/{i}"))))
         // Above everything, so a footswitch is never covered by a label or a knob's box.
         .children(clicked.into_iter().filter_map(overlay));
     el().key(format!("custom-layout/{}/{}", node.id, layout.layout_id))
@@ -248,9 +256,17 @@ pub fn overlay_look(s: &AppState, out: El, ov: &LayoutOverlay, k: f32) -> El {
     }
 }
 
+/// `size`, or what is 11 on screen for text drawn at `drawn` times its size, but no more than 1.6
+/// times `size`, past which it would run into its neighbours (`layoutTextFloor.ts`).
+pub fn readable_size(size: f32, drawn: f32) -> f32 {
+    size.max((11.0 / drawn.max(0.01)).min(1.6 * size))
+}
+
 /// A line of text. `align` has nothing to align in, as the text starts at its position in both UIs.
-pub fn text_label(tl: &LayoutTextLabel, theme: &Theme) -> El {
-    let font = theme.ui_font(tl.font_size.max(1.0), if tl.bold { 700.0 } else { 400.0 });
+/// Drawn at `drawn` times its size, it is held to one that can be read.
+pub fn text_label(tl: &LayoutTextLabel, theme: &Theme, drawn: f32) -> El {
+    let size = readable_size(tl.font_size.max(1.0), drawn);
+    let font = theme.exact_font(size, if tl.bold { 700.0 } else { 400.0 });
     text(tl.text.as_str())
         .font(with_font_family(font, &tl.font_family))
         .color(css_color(&tl.color).unwrap_or(theme.text_on_dark()))

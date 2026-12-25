@@ -194,7 +194,7 @@ fn edit_canvas(s: &AppState, layout: &EffectLayout, theme: &Theme) -> El {
             continue;
         }
 
-        let look = layout_view::text_label(tl, &own)
+        let look = layout_view::text_label(tl, &own, f32::INFINITY)
             .key(format!("ld/words/{i}"))
             .inert()
             .on_layout_tx(measured(pick));
@@ -270,6 +270,8 @@ fn control(s: &AppState, layout: &EffectLayout, i: usize, k: f32, theme: &Theme)
         let cv = Canvas {
             layout: &single,
             scale: k,
+            // The author sees the sizes as they are given.
+            drawn: f32::INFINITY,
         };
         placed_controls(s, &node, info, cv, theme).pop()
     });

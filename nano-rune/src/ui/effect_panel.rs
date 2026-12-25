@@ -11,6 +11,7 @@ use crate::ui::node_resources::build_resource_slots;
 use crate::ui::param_groups::{build_parameter_groups, has_tabs};
 use crate::ui::plots;
 use crate::ui::splitter_controls::build_splitter_controls;
+use crate::ui::stage_zoom::measure_content;
 use crate::ui::widgets::dressed;
 use rune::{Color, Cursor, El, GridTrack, Pixels, ScrollSpec, SurfaceFit, Tx, col, el, row, text};
 use std::borrow::Cow;
@@ -41,7 +42,7 @@ pub fn build_effect_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
                 s.layout_fit.stage_bottom = bottom;
             }
         })
-        .child(stage_inner);
+        .child(measure_content(s, stage_inner, 16.0));
 
     // Custom Effect Panel Background image + theme-aware veil (`ui.visualizerBackground.image` & `.fade`)
     if !s.client.ext.visualizer_bg_image.is_empty() {
@@ -228,7 +229,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
 /// The width there is for the panel: the stage's, less its padding.
 fn stage_width(s: &AppState, wide: bool) -> f32 {
     if wide || s.is_portrait_stack() {
-        s.viewport[0] - 24.0
+        s.viewport[0] / s.panel_zoom() - 24.0
     } else {
         // The tabs stand beside the stage.
         s.viewport[0] - 84.0
@@ -386,7 +387,7 @@ fn shell_max_width(s: &AppState, layout: Option<&EffectLayout>) -> f32 {
             (l.width + 64.0).max(1240.0)
         }
     });
-    (s.viewport[0] - 24.0).clamp(280.0, widest)
+    (s.viewport[0] / s.panel_zoom() - 24.0).clamp(280.0, widest)
 }
 
 pub(crate) fn build_main_advanced_tabs(s: &AppState, theme: &Theme) -> El {

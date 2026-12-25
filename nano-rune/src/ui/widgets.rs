@@ -1678,7 +1678,7 @@ fn attach_dropdown_trigger(
     let k_layout = key.to_string();
     let k_press = key.to_string();
     let disabled = items.iter().all(|it| !it.is_pickable());
-    let trig = trig.on_layout_tx(move |s: &mut AppState, r, tx: &mut Tx| {
+    let trig = trig.on_drawn_layout_tx(move |s: &mut AppState, r, tx: &mut Tx| {
         s.anchor_rects.insert(k_layout.clone(), r);
         tx.live_only();
     });
@@ -1981,7 +1981,7 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
 /// Records an element's screen bounds under `anchor_key` in `s.anchor_rects` without forcing a redraw.
 pub fn record_anchor(el_in: El, anchor_key: &str) -> El {
     let k = anchor_key.to_string();
-    el_in.on_layout_tx(move |s: &mut AppState, r, tx: &mut Tx| {
+    el_in.on_drawn_layout_tx(move |s: &mut AppState, r, tx: &mut Tx| {
         s.anchor_rects.insert(k.clone(), r);
         tx.live_only();
     })

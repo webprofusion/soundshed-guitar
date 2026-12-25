@@ -419,6 +419,7 @@ impl AppState {
             sharing: Box::default(),
             dynamic_widths: std::collections::HashMap::new(),
             layout_fit: Default::default(),
+            stage_zoom: Box::default(),
             knob_edit_dummy: TextEdit::new(""),
             gate_learn_preset_id: String::new(),
             last_spectrum_watch_key: String::new(),

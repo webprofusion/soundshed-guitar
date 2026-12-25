@@ -290,7 +290,7 @@ fn presets_button(s: &AppState, theme: &Theme, icon_only: bool) -> El {
     )
     .help(tr("effects.factoryAndSavedPresetsFor"))
     // The popover opens under this button, as the WebView's.
-    .on_layout_tx(|s: &mut AppState, r, tx: &mut Tx| {
+    .on_drawn_layout_tx(|s: &mut AppState, r, tx: &mut Tx| {
         s.anchor_rects.insert("eff/presets".to_string(), r);
         tx.live_only();
     })

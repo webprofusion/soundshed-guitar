@@ -3,6 +3,7 @@ use crate::app_state::AppState;
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model::Page;
 use crate::theme::{THEMES, Theme, argb, set_alpha};
+use crate::ui::stage_zoom::{zoomed_chain, zoomed_panel};
 use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
 use crate::ui::{
     chain, control_bar, designers, effect_panel, footer, jam, preset_details, setlist, settings, tones, tools_modals,
@@ -1192,7 +1193,7 @@ fn build_page_content(s: &AppState, theme: &Theme, wide: bool, split: bool) -> E
             .w_full()
             .h_full()
             .min_h(0.0)
-            .child(chain::build_chain_stage(s, theme, false))
+            .child(zoomed_chain(s, chain::build_chain_stage(s, theme, false)))
             .child(play_split_handle(theme))
             .child(
                 col()
@@ -1246,14 +1247,14 @@ fn play_split_handle(theme: &Theme) -> El {
 }
 
 fn build_play_split_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
-    let chain_part = chain::build_chain_stage(s, theme, false);
+    let chain_part = zoomed_chain(s, chain::build_chain_stage(s, theme, false));
 
     let split_handle = play_split_handle(theme);
 
     let bottom_part = if s.fx_picker_docked() {
         chain::build_effect_picker_docked(s, theme)
     } else {
-        effect_panel::build_effect_stage(s, theme, wide)
+        zoomed_panel(s, effect_panel::build_effect_stage(s, theme, wide))
     };
 
     col()
