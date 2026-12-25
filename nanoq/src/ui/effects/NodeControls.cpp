@@ -416,20 +416,11 @@ Ptr Shell::BuildResourceSlot(const guitarfx::GraphNode& node, const std::string&
     if (stacked)
     {
         heading->Colour(mTheme.DarkOr(el::rgba(220, 227, 243, 200), mTheme.TextSecondary()));
-        Ptr headingRow = heading;
-
-        // A file loaded from outside the library shows where it is (.resource-path-info), on the
-        // label's line, cut short when long.
-        if (ref != nullptr && !ref->filePath.empty() && !metrics::Touch())
-        {
-            heading->Fixed(true);
-            auto path = std::make_shared<Text>(mTheme, guitarfx::util::PathToUtf8(ref->filePath), 9.0f);
-            path->Colour(mTheme.TextMuted()).Alignment(Text::Align::Right);
-            headingRow = Row({heading, HGap(12), path});
-        }
 
         // Touch sizes: the row's buttons and field are hit over 36 px (EffectPage.cpp StackedSlot).
-        return Col({FixedHeight(16, headingRow), VGap(6), FixedHeight(metrics::Touch() ? 36 : 26, controls)});
+        // The field names the model or IR; never its path, which for a tone being previewed is a
+        // temporary folder's.
+        return Col({FixedHeight(16, heading), VGap(6), FixedHeight(metrics::Touch() ? 36 : 26, controls)});
     }
 
     return Row(
