@@ -71,13 +71,12 @@ describe("the selected node's panel after a state update", () => {
     receiveState(previewing);
     setSelectedNodeId("amp");
     showNodeParamsPanel(previewing.graph!.nodes[1], previewing);
-    expect(panel().querySelector(".resource-path-info")?.textContent).toBe(TEMP);
+    expect(panel().querySelector<HTMLElement>(".resource-picker-label")?.title).toBe(TEMP);
   });
 
   it("is redrawn when the update swaps the node's model", () => {
     receiveState(presetWithAmp([{ resourceType: "nam", resourceId: "tone3000:102" }]));
 
-    expect(panel().querySelector(".resource-path-info")).toBeNull();
     expect(panel().querySelector(".resource-picker-label-text")?.textContent).toBe("Crunch");
   });
 

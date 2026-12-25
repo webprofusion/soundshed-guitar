@@ -136,16 +136,6 @@
   padding: 8px 0;
 }
 
-.resource-path-info {
-  font-size: 9px;
-  color: var(--text-dark-dimmed);
-  word-break: break-all;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .resource-browse-btn {
   padding: 6px 10px;
   background: #4a4a5a;

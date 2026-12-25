@@ -11,7 +11,7 @@ import { EffectTypeRegistry, getNodeEffectInfo } from "../presetV2.js";
 import { buildLayoutMatchText } from "../layoutPreferences.js";
 import { getCustomEffectEntry } from "../customEffects.js";
 import { getLibraryResource } from "../resourceLibrary.js";
-import { getNodeResourceAtIndex, getResourceBaseName } from "./nodeResources.js";
+import { getNodeResourceAtIndex, getResourceBaseName, isPreviewResource } from "./nodeResources.js";
 import { getLibraryResourceName, isNeuralModelNode } from "./nodeTypes.js";
 import { requestSignalPathRender } from "./render.js";
 import { tr, trHtml } from "../i18n.js";
@@ -26,13 +26,17 @@ export function getNodeResourceDisplayName(node: GraphNode, index = 0, overrideR
   const resourceType = overrideResourceType || typeInfo?.resourceType;
   const resource = getNodeResourceAtIndex(node, index);
 
+  const savedName = typeof resource.source?.name === "string" ? resource.source.name.trim() : "";
+  if (isPreviewResource(resource)) {
+    // The staged file has the model's own name, with an extension the player did not give it.
+    return savedName || getResourceBaseName(resource.filePath).replace(/\.(nam|wav)$/i, "");
+  }
   if (resource.filePath) {
     return getResourceBaseName(resource.filePath);
   }
 
   // A model the library no longer has is named as it was when the preset was saved.
   const libraryName = getLibraryResourceName(resourceType, resource.id);
-  const savedName = typeof resource.source?.name === "string" ? resource.source.name.trim() : "";
   return libraryName || savedName || resource.id;
 }
 
@@ -283,6 +287,10 @@ export function getMissingResourceEntries(node: GraphNode): Array<{ resourceType
   };
 
   return refs.filter((entry) => {
+    if (isPreviewResource(entry)) {
+      return isBackendMissing(entry);
+    }
+
     if (entry.resourceType && entry.resourceId) {
       const resource = getLibraryResource(entry.resourceType, entry.resourceId);
       if (!resource) {
@@ -308,7 +316,7 @@ export function buildMissingResourceTooltip(entries: Array<{ resourceType?: stri
   }
   const details = entries.map((entry) => {
     if (entry.filePath) {
-      return entry.filePath;
+      return getResourceBaseName(entry.filePath);
     }
     if (entry.resourceType && entry.resourceId) {
       return `${entry.resourceType}:${entry.resourceId}`;
