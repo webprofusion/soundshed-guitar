@@ -255,7 +255,7 @@ describe("resolveMidiLearnTarget", () => {
       <div class="setlist-slot" data-slot-index="7" id="library-slot"></div>
       <button data-performance-action="bank-up" id="bank-up"><svg></svg></button>
       <button data-performance-action="bank-down" id="bank-down"></button>
-      <div class="performance-bank-current"><strong id="bank-name">Bank 1</strong></div>
+      <div class="performance-bank-current"><strong id="bank-name">Setlist 1</strong></div>
       <div class="performance-bank-current performance-bank-editor"><span id="bank-editor">Name</span></div>
     `;
     expect(resolveAt("#pad-name")).toEqual({ address: "setlist.preset1", label: "Setlist Preset 1" });
@@ -335,7 +335,7 @@ describe("buildMidiLearnMenuItems", () => {
   });
 
   it("disables learn on an undriven control when every custom slot is taken", () => {
-    expect(menu({ slot: undefined, armedSlotId: null, customSlotCount: 16, maxCustomSlots: 16 })).toEqual(["learn (disabled): All 16 custom slots in use"]);
+    expect(menu({ slot: undefined, armedSlotId: null, customSlotCount: 16, maxCustomSlots: 16 })).toEqual(["learn (disabled): All 16 mappings in use"]);
   });
 
   it("offers a per-preset learn only while a preset is active", () => {
@@ -387,14 +387,14 @@ describe("buildMidiLearnMenuItems", () => {
     expect(menu({ presetId: null, address: "node.gain.enabled" })).toEqual(["learn"]);
     expect(menu({ presetId: "presetA", address: "node.gain.enabled", presetSlotCount: 16, maxPresetSlots: 16 })).toEqual([
       "learn",
-      "learnPreset (disabled): All 16 preset slots in use",
-      "learnPresetToggle (disabled): All 16 preset slots in use",
+      "learnPreset (disabled): All 16 mappings for this preset in use",
+      "learnPresetToggle (disabled): All 16 mappings for this preset in use",
     ]);
   });
 
   it("disables the per-preset learn when the preset's slots are all taken", () => {
     expect(menu({ presetId: "presetA", presetSlotCount: 16, maxPresetSlots: 16 }))
-      .toEqual(["learn", "learnPreset (disabled): All 16 preset slots in use"]);
+      .toEqual(["learn", "learnPreset (disabled): All 16 mappings for this preset in use"]);
   });
 });
 

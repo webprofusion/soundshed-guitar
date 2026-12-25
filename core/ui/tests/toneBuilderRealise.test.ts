@@ -122,7 +122,7 @@ describe("realising a proposal", () => {
   });
 
   it("refuses to build on a capture the library does not have", () => {
-    expect(() => buildAndSaveProposal("job-1", proposal(), "F")).toThrow(/not found or file missing/);
+    expect(() => buildAndSaveProposal("job-1", proposal(), "F")).toThrow(/not found, or its file is missing/);
     expect(posted).toEqual([]);
   });
 });

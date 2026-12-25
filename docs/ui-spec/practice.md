@@ -126,7 +126,7 @@ The settings on the two tabs of the New Riff dialog.
 | **Time signature** (Advanced) | The bar length. Beside it, the length of the marked part in bars | 1 to 16 / 1 to 16; default 4/4 |
 | **Count-in** (Advanced) | Bars of click before recording | 0 to 8; default 1 |
 | **Click volume** (Advanced) | The metronome's volume, changed at once | -60 to +6 dB in steps of 1; the metronome's |
-| **Metronome Click** (Advanced) | "Play click during count-in, capture, and riff preview" | Off at first, then as last recorded |
+| **Metronome Click** (Advanced) | "Play click during count-in, recording and riff preview" | Off at first, then as last recorded |
 | **Beat Pattern** (Advanced) | The accent of each beat: H high, L low, S silent | Up to 16 letters; the metronome's |
 
 #### Recording a take
@@ -143,13 +143,13 @@ Arms the recorder, which starts by itself when the guitar is played.
     line says that instead, such as "No input is selected, so the amp hears nothing."
   - **Recording**: the waveform appears and grows as the user plays, and the line reads "Recording · ~{n} bars @
     {tempo} BPM".
-  - **Finished**: "Captured · {seconds} s, {n} bars", or "Nothing was recorded".
+  - **Finished**: "Recorded · {seconds} s, {n} bars", or "Nothing was recorded".
 - **Rules**:
   - The recording starts at the first note, not at the end of the count-in.
   - A take is at most 64 bars long and then ends by itself.
   - Recording again replaces an unsaved take.
   - After recording, the start mark is moved to line up with the bar.
-  - Notifications report "Riff capture started", "Riff capture complete" and "Riff capture cancelled".
+  - Notifications report "Recording started", "Recording finished" and "Recording cancelled".
 
 #### Take trimming
 Marks the part of the take to keep, listens to it, and can cut the rest away.
@@ -180,7 +180,7 @@ The fields that name and describe the take before it is saved.
 | Control | What it does | Range / default |
 |---|---|---|
 | **Title** | The riff's name | "riff-{n}", selected for typing over |
-| **Fav** | Adds it to favourites | Off |
+| **Favourite** | Adds it to favourites | Off |
 | **Categories** | Words separated by commas | Empty |
 | **Tags** | Words separated by commas | Empty |
 | **Notes** | Free text | Empty |
@@ -246,7 +246,7 @@ The fields that name and describe a riff.
 | Control | What it does | Range / default |
 |---|---|---|
 | **Title** | The riff's name | Required |
-| **Favorite** | Adds it to favourites and to the demo audio selector | |
+| **Favourite** | Adds it to favourites and to the demo audio selector | |
 | **Categories** | Labels added one by one, with suggestions | Suggestions: those in use, and Rhythm, Lead, Clean, Metal, Rock, Blues, Acoustic |
 | **Tags** | Labels added one by one, with suggestions | Suggestions: those in use, and intro, verse, chorus, bridge, solo, breakdown, drop d, drop c, palm-muted, arpeggio |
 | **Notes** | Free text | |
@@ -654,7 +654,7 @@ Finds the track's tempo and beat, and sets the metronome and the tempo-synced ef
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Sync Metronome & FX** | Makes the app follow the track. Reads **Synced to Track** while on | Off |
+| **Sync Metronome & Effects** | Makes the app follow the track. Reads **Synced to Track** while on | Off |
 | **½×** / **2×** | Halve or double the found tempo | |
 | Time signature | Corrects the found time signature | 4/4, 3/4, 6/8, 5/4, 7/8 |
 | **−1 Beat** / **+1 Beat** | Move the first beat of the bar | |

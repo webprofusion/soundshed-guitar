@@ -116,7 +116,7 @@
     {
       "id": "play-live",
       "title": "Play live",
-      "body": "Open Setlists in the footer. Press an empty pad to add the preset you are playing, and press a full one to play it. Add a bank when you need more pads. To use a foot pedal or controller, right-click a control (or hold it, on a touch screen), choose MIDI Learn and move the pedal. MIDI, in the footer, lists your mappings."
+      "body": "Open Setlists in the footer. Press an empty pad to add the preset you are playing, and press a full one to play it. Add a setlist when you need more pads. To use a foot pedal or controller, right-click a control (or hold it, on a touch screen), choose MIDI Learn and move the pedal. MIDI, in the footer, lists your mappings."
     },
     {
       "id": "record-an-idea",

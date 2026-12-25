@@ -98,7 +98,7 @@ describe("Input levelling on the engine", () => {
     expect(text("user-input-calibration-captured-peak")).toBe("-20.0 dBFS");
     expect(text("user-input-calibration-recommended-trim")).toBe("+8.0 dB");
     expect(text("user-input-calibration-status")).toBe(
-      "Captured -20.0 dBFS. Saving this profile will apply +8.0 dB toward a -12.0 dBFS target.");
+      "Measured -20.0 dBFS. Saving this profile will apply +8.0 dB toward a -12.0 dBFS target.");
     const save = document.getElementById("user-input-calibration-save") as HTMLButtonElement;
     expect(save.disabled).toBe(true); // no name yet
 
@@ -121,7 +121,7 @@ describe("Input levelling on the engine", () => {
     name.value = "Hot";
     calibration.onInputLevellingTraining({ type: "inputLevellingTraining", active: true, livePeakDbfs: 1,
       capturedPeakDbfs: 3.5, recommendedTrimDb: -15.5, clipped: true });
-    expect(text("user-input-calibration-status")).toContain("Input clipped during training");
+    expect(text("user-input-calibration-status")).toContain("The input clipped");
     expect((document.getElementById("user-input-calibration-save") as HTMLButtonElement).disabled).toBe(true);
 
     (document.getElementById("user-input-calibration-reset") as HTMLButtonElement).click();

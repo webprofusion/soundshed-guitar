@@ -51,9 +51,9 @@ void TestValidate()
     const auto issues = uic::ValidatePresetJson(bad);
     Expect(Contains(issues, "Unknown fields: alpha, zebra"), "unknown fields, sorted");
     Expect(Contains(issues, "Missing or invalid preset name."), "a blank name");
-    Expect(Contains(issues, "Graph node #2 is missing a valid id."), "a node without an id");
-    Expect(Contains(issues, "Graph node #2 is missing a valid type."), "a node without a type");
-    Expect(Contains(issues, "Graph edge #1 is missing valid endpoints."), "an edge without an end");
+    Expect(Contains(issues, "Effect #2 is missing a valid id."), "a node without an id");
+    Expect(Contains(issues, "Effect #2 is missing a valid type."), "a node without a type");
+    Expect(Contains(issues, "Connection #1 does not say what it joins."), "an edge without an end");
     Expect(Contains(issues, "Preset scenes must be an array when present."), "scenes that are not a list");
 }
 
@@ -106,8 +106,8 @@ void TestCleanup()
            "and the input is linked straight to the output");
 
     const auto report = uic::CleanupReport(result);
-    Expect(report.size() == 3 && report[1] == "Normalized resource ref aliases: 2" &&
-               report[2] == "Removed default global EQ node.",
+    Expect(report.size() == 3 && report[1] == "Updated older references to models and IRs: 2" &&
+               report[2] == "Removed the default global EQ.",
            "the report's lines");
     Expect(report[0].rfind("Removed fields: audioFxModelId, customIrPath, customModelPath, description, global,", 0) ==
                0,
@@ -177,7 +177,7 @@ void TestSetlists()
     uic::ClientState state;
     Expect(uic::ActiveSetlist(state) == nullptr, "no setlist without setlists");
     Expect(uic::NextSetlistBank(state.setlists) == 1, "the first bank is 1");
-    Expect(uic::SetlistBankLabel(nullptr) == "No bank", "no bank without a setlist");
+    Expect(uic::SetlistBankLabel(nullptr) == "No setlist", "no setlist picked");
 
     state.setlists.resize(3);
     state.setlists[0].id = "a";
@@ -189,8 +189,8 @@ void TestSetlists()
     state.activeSetlistId = "c";
     Expect(uic::ActiveSetlist(state)->id == "c", "the active one");
     Expect(uic::NextSetlistBank(state.setlists) == 6, "one past the highest bank");
-    Expect(uic::SetlistBankLabel(&state.setlists[0]) == "Bank 2", "a bank's number");
-    Expect(uic::SetlistBankLabel(&state.setlists[1]) == "Unassigned bank", "a setlist without a number");
+    Expect(uic::SetlistBankLabel(&state.setlists[0]) == "Setlist 2", "a setlist's number");
+    Expect(uic::SetlistBankLabel(&state.setlists[1]) == "Setlist without a number", "a setlist without a number");
 
     Expect(uic::PerformancePadCount(state) == 8, "eight pads by default");
     state.appSettings[uic::kPerformancePadCountSetting] = 6;

@@ -388,7 +388,7 @@ mod tests {
         }]);
         let question = uninstall_question(Some(&records), "p", "Pack");
         assert!(question.contains("Presets in pack: 2"), "{question}");
-        assert!(question.contains("Resources in pack: 3"), "{question}");
+        assert!(question.contains("Models and IRs in pack: 3"), "{question}");
         assert!(question.contains("Archive: pack.zip"), "{question}");
         assert!(!uninstall_question(None, "p", "Pack").contains("Archive"));
     }

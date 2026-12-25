@@ -762,7 +762,7 @@ bool WasmEffect::AcquireInstanceSlot()
         if (current >= kMaxLiveInstances)
         {
             SetError("Only " + std::to_string(kMaxLiveInstances) +
-                     " Custom Effects can run at once (a dual-mono node counts twice), so this one passes its "
+                     " Custom Effects can run at once (one that runs dual mono counts twice), so this one passes its "
                      "input through. Remove another to make room.");
             return false;
         }
@@ -1452,7 +1452,7 @@ bool WasmEffect::LoadResources(const std::vector<ResourceRef>& refs, const std::
 
     if (resourceCount == 0)
     {
-        SetError("WASM effect requires a module resource in slot 0.");
+        SetError("The Custom Effect has no module.");
         return false;
     }
 
@@ -1472,7 +1472,7 @@ bool WasmEffect::LoadResources(const std::vector<ResourceRef>& refs, const std::
     {
         if (IsNetworkPath(paths[i]))
         {
-            SetError("WASM effect resources are not loaded from network shares: " + util::PathToUtf8(paths[i]));
+            SetError("Custom Effect files are not loaded from network shares: " + util::PathToUtf8(paths[i]));
             return false;
         }
     }
@@ -1504,8 +1504,8 @@ bool WasmEffect::LoadResources(const std::vector<ResourceRef>& refs, const std::
             resourceBytes + static_cast<std::int64_t>(std::min<std::uintmax_t>(fileSize, kMaxGuestResourceBytes + 1)) >
                 kMaxGuestResourceBytes)
         {
-            SetError("WASM effect resources come to more than the " + Megabytes(kMaxGuestResourceBytes) +
-                     " a Custom Effect may load: " + util::PathToUtf8(paths[i]));
+            SetError("The Custom Effect's models and IRs come to more than the " + Megabytes(kMaxGuestResourceBytes) +
+                     " it may load: " + util::PathToUtf8(paths[i]));
             return false;
         }
 
@@ -1531,14 +1531,14 @@ bool WasmEffect::LoadResources(const std::vector<ResourceRef>& refs, const std::
 
     if (mModuleBytes.empty())
     {
-        SetError("WASM effect could not load a module from resource slot 0.");
+        SetError("The Custom Effect's module could not be loaded.");
         return false;
     }
 
     // Checked again on what was read: a file can grow between its size check and its read.
     if (mModuleBytes.size() > kMaxModuleBytes || resourceBytes > kMaxGuestResourceBytes)
     {
-        SetError("WASM module or its resources grew past their limit while loading.");
+        SetError("The module, or its models and IRs, grew past the limit while loading.");
         mModuleBytes.clear();
         mResourceBytesBySlot.clear();
         return false;
@@ -2460,7 +2460,7 @@ void RegisterWasmEffect()
     EffectTypeInfo info;
     info.type = EffectGuids::kWasmHost;
     info.displayName = "Custom Effect";
-    info.description = "Runs a stereo WASM effect that describes its own parameters and optional resources.";
+    info.description = "Runs a stereo WASM effect that describes its own parameters, and the models and IRs it needs.";
     info.category = "utility";
     info.requiresResource = true;
     info.requiresTempo = true;

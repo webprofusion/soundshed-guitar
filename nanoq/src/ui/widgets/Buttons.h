@@ -1098,7 +1098,7 @@ class PeakRail final : public Pressable
         else
         {
             char text[96];
-            std::snprintf(text, sizeof text, "Node peak: %.1f dBFS, Headroom: %.1f dB", mReading.peakTenths / 10.0,
+            std::snprintf(text, sizeof text, "Effect peak: %.1f dBFS, Headroom: %.1f dB", mReading.peakTenths / 10.0,
                           mReading.headroomTenths / 10.0);
             info.value = text;
         }

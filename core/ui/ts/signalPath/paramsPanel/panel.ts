@@ -443,8 +443,9 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
     ? `<button class="default-effect-shell-title-edit" type="button" title="${trHtml("common.rename")}" aria-label="${trHtml("effects.renameEffect")}">${renderIcon("ui-pencil", "default-effect-shell-title-edit-icon")}</button>`
     : "";
   const isNeuralModel = isNeuralModelNode(node);
+  const shellCategory = getNodeCategory(node);
   const shellCategoryLabel = escapeHtml(
-    getNodeCategory(node)
+    (shellCategory === "fx" ? tr("common.effect") : shellCategory)
       .replace(/[-_]/g, " ")
       .replace(/\b\w/g, (char) => char.toUpperCase())
   );

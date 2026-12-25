@@ -14,7 +14,7 @@
   align-items: stretch;
   gap: 0;
   /* Clear of the floated collapse chevron (navigation.css). */
-  padding: 4px 12px 0 28px;
+  padding: 4px 0 0 28px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -45,8 +45,19 @@
   font-weight: 600;
 }
 .mixer-tab-mix {
+  /* Stays in reach when the presets' tabs scroll, and clear of the wrap button. */
+  position: sticky;
+  right: 0;
+  z-index: 1;
   margin-left: auto;
+  padding-right: 26px;
+  border-radius: 0;
+  background: var(--bg-secondary);
   font-style: normal;
+}
+/* Opaque, as tabs pass under it. */
+.mixer-tab-mix:hover {
+  background: var(--bg-secondary);
 }
 
 .tab-indicator {

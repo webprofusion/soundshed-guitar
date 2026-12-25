@@ -570,7 +570,7 @@ bool TestDeleteInUseResourceIsRefused()
         return false;
     }
 
-    if (failedMessage->value("message", "") != "Resource is in use")
+    if (failedMessage->value("message", "") != "This model or IR is in use")
     {
         std::cerr << "Unexpected delete failure message for in-use resource\n";
         return false;
@@ -853,7 +853,8 @@ bool ExpectDeleteRefused(guitarfx::PluginController& controller, TestHost& host,
 
     const auto failed = FindLastMessageOfType(host.messages, "resourceDeleteFailed");
 
-    if (!failed || failed->value("message", "") != "Resource is in use" || failed->value("detail", "") != detail)
+    if (!failed || failed->value("message", "") != "This model or IR is in use" ||
+        failed->value("detail", "") != detail)
     {
         std::cerr << "Delete should be refused with \"" << detail << "\", got "
                   << (failed ? failed->dump() : std::string{"no refusal"}) << "\n";

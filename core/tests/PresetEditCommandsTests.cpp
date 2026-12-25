@@ -705,7 +705,7 @@ void TestSetlistCommands()
 
     // A profile with no setlists starts with Bank 1, active.
     Send(controller, "getSetlists", nlohmann::json::object());
-    Expect(lists().size() == 1 && lists().at(0).at("name") == "Bank 1" && lists().at(0).at("bank") == 1 &&
+    Expect(lists().size() == 1 && lists().at(0).at("name") == "Setlist 1" && lists().at(0).at("bank") == 1 &&
                activeId() == lists().at(0).at("id").get<std::string>(),
            "a new profile starts with Bank 1");
     Send(controller, "deleteSetlist", {{"setlistId", activeId()}});

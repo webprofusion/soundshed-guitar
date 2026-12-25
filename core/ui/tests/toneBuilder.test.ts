@@ -110,8 +110,8 @@ describe("buildPreset", () => {
     [{ fx: "Delay", set: { mode: "Shimmer" } }, /not one of/],
     [{ fx: "Delay", set: { bogus: 1 } }, /no parameter "bogus"/],
     [{ fx: "Delay", preset: "Nope" }, /has no preset/],
-    [{ fx: "Neural Amp (NAM)" }, /needs a resource/],
-    [{ fx: "Neural Amp (NAM)", resource: { id: "gone" } }, /not found or file missing/],
+    [{ fx: "Neural Amp (NAM)" }, /needs a model or IR/],
+    [{ fx: "Neural Amp (NAM)", resource: { id: "gone" } }, /not found, or its file is missing/],
     [{ fx: "Neural Amp (NAM)", resource: { id: "local:a" } }, /is ir, the effect needs nam/],
   ])("rejects %j", (item, message) => {
     expect(() => buildPreset(collection, { key: "x", name: "X", description: "", chain: [item as never] }, new BuildRegistry(inventory())))

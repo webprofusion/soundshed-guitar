@@ -2616,7 +2616,7 @@ void TestInputLevelling()
     Expect(closeTo(levelling.training.recommendedTrimDb, 8.0, 0.1), "the trim is target - captured");
     Expect(!levelling.training.clipped && CanSaveInputLevellingTraining(levelling), "an unclipped peak can be saved");
     Expect(InputLevellingTrainingStatus(levelling) ==
-               "Captured -20.0 dBFS. Saving this profile will apply +8.0 dB toward a -12.0 dBFS target.",
+               "Measured -20.0 dBFS. Saving this profile will apply +8.0 dB toward a -12.0 dBFS target.",
            "the status says what saving applies");
 
     play(0.02f, 10); // quieter playing does not lower the captured peak
@@ -2824,8 +2824,8 @@ void TestLibraryManager()
            "entries of one tone are grouped, and ones with none left out");
     Expect(lm::RowMeta(all[2]) == "Model \xC2\xB7 Uncategorized \xC2\xB7 Built-in \xC2\xB7 by Someone",
            "a row's meta line");
-    Expect(lm::Summary(3, 5, false) == "Showing 3 of 5 resources" &&
-               lm::Summary(1, 5, true) == "Showing 1 of 5 resources (grouped)",
+    Expect(lm::Summary(3, 5, false) == "Showing 3 of 5 models and IRs" &&
+               lm::Summary(1, 5, true) == "Showing 1 of 5 models and IRs (grouped)",
            "the summary");
     Expect(lm::PathActionLabel(all[3]) == "Set Path" && lm::PathActionLabel(all[0]).empty() && !lm::CanEdit(all[2]) &&
                lm::CanEdit(all[0]),
@@ -3021,7 +3021,7 @@ void TestFailedImportIsToldOnce()
     const auto& imports = client.State().resourceImports;
     Expect(imports.count(requestId) == 1 &&
                imports.at(requestId).status == guitarfx::uiclient::ResourceImport::Status::Failed &&
-               imports.at(requestId).detail == "This effect has no fixed response to capture as an IR",
+               imports.at(requestId).detail == "This effect has no fixed response to save as an IR",
            "a refused export is marked failed, with the engine's reason");
     Expect(resourceCalls > 0, "and whoever waits on it is told");
     Expect(client.TakeNotifications().empty(), "who shows it, so no notification does as well");
@@ -3030,7 +3030,7 @@ void TestFailedImportIsToldOnce()
     Pump(controller, client);
     const auto saved = client.TakeNotifications();
     Expect(saved.size() == 1 && saved[0].kind == Notification::Kind::Error &&
-               saved[0].title == "Local resource save failed" && !saved[0].detail.empty(),
+               saved[0].title == "Could not save to the library" && !saved[0].detail.empty(),
            "a failure nobody waits on is one notification, with the reason");
 
     client.Enqueue(R"({"type":"resourceImportFailed","message":"Import failed","detail":"Disk full"})");
@@ -3198,7 +3198,7 @@ void TestRiffMessages()
     // A refused capture never starts: the dialog must not wait on it.
     deliver(
         {{"type", "riffCaptureArmed"}, {"takeId", "k2"}, {"tempoBpm", 100.0}, {"timeSigNum", 3}, {"timeSigDen", 4}});
-    deliver({{"type", "error"}, {"message", "Riff Capture"}, {"detail", "No audio device"}});
+    deliver({{"type", "error"}, {"message", "Riff Recording"}, {"detail", "No audio device"}});
     Expect(riffs.capture.phase == RiffCapture::Phase::Idle, "a refused capture is dropped");
 
     deliver({{"type", "previewStarted"}, {"id", "t2"}, {"title", "Chug"}});

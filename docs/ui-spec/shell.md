@@ -278,12 +278,12 @@ Saves the chosen recording, played through the current chain, as an audio file.
 - **Small windows**: the options sheet shows **Repeat**, **Rate** and **Render WAV** as a line of their own, without the
   more button.
 
-#### Debug capture button
+#### Debug state button
 
 Writes the app's current state to a file for investigating a problem.
 
-- **Available**: with the **Capture Debug State** feature on.
-- **Actions**: **Capture debug state** shows **Capturing debug state: Snapshot will be written to the app logs
+- **Available**: with the **Save Debug State** feature on.
+- **Actions**: **Save debug state** shows **Saving debug state: Snapshot will be written to the app logs
   folder.**
 
 ## Window layouts

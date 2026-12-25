@@ -6,7 +6,7 @@ Presets are chosen, saved, organised, shared as files and played live from the v
   - A preset holds its chain, scenes and details. The global effects are never saved in a preset.
   - **Factory** presets come with the app. **User** presets are the user's own.
   - The presets and their folders, ratings, favourites and setlists are remembered.
-- **See also**: [signal-chain.md](signal-chain.md) for scenes and the live Multi-Rig mix, [tones.md](tones.md) for the
+- **See also**: [signal-chain.md](signal-chain.md) for scenes and Multi-Rig, [tones.md](tones.md) for the
   Tones page and shared presets.
 
 ## Preset bar
@@ -324,7 +324,7 @@ A menu on each line holds what is needed less often.
 - **Actions**:
   - **Details**: opens the [Preset details](#preset-details) and closes the library.
   - **Move to folder...**: see [Move a preset to a folder](#move-a-preset-to-a-folder).
-  - **Add to Multi-Rig**: adds the preset to the live mix. While it is in the mix this reads **Remove from Multi-Rig**,
+  - **Add to Multi-Rig**: adds the preset to the Multi-Rig. While it is there this reads **Remove from Multi-Rig**,
     which asks first when the preset has unsaved changes. A preset playing alone has neither. Only with the Multi-Rig
     feature switch on. See [signal-chain.md](signal-chain.md).
 
@@ -421,23 +421,23 @@ Dragging a folder changes where it is in the tree.
 
 ## Saved Multi-Rig presets
 
-A Multi-Rig preset stores a live mix of several presets, and is loaded from its own tab in the library.
+A Multi-Rig preset stores several presets playing at once, and is loaded from its own tab in the library.
 
 - **Available**: when the Multi-Rig feature switch is on.
 - **Rules**:
-  - It refers to its presets and does not copy them, so later changes to a preset are heard in the mix.
-  - It stores each preset's level, pan, mute and solo, and the level of the mix.
+  - It refers to its presets and does not copy them, so later changes to a preset are heard in the Multi-Rig.
+  - It stores each preset's level, pan, mute and solo, and the level of them together.
   - It is not part of preset export, packs or setlists.
-- **See also**: [signal-chain.md](signal-chain.md) for making and saving a mix
+- **See also**: [signal-chain.md](signal-chain.md) for making and saving a Multi-Rig
 
 ### Multi-Rig list
 
-The **Multi-Rig** tab shows a card for each saved mix.
+The **Multi-Rig** tab shows a card for each one saved.
 
 - **Shows**: on each card, name, number of presets, their names, description and tags. The loaded one is marked.
 - **Actions**:
-  - Press a card: loads the mix in place of everything in the mixer.
-  - **×**: deletes the saved mix, after a question. This cannot be undone.
+  - Press a card: loads it in place of everything playing.
+  - **×**: deletes it, after a question. This cannot be undone.
 - **States**:
   - **None saved**: explains how to make one from the **Presets** tab.
   - **Nothing matches**: says so, with the search text.
@@ -546,7 +546,7 @@ A picture of the preset's chain shows its effects and how they connect.
   - **Not available**: says that there is no chain data, or why it could not load.
 - **Rules**: for the loaded preset it opens on the current scene.
 
-### Details resources
+### Models and IRs in the details
 
 A list names each model, IR, blend and plugin the preset uses.
 
@@ -644,8 +644,8 @@ A whole folder or library is saved to one archive file.
 A preset file, an archive or a generated pack is added to the library.
 
 - **Opens from**: **Import preset** in the preset options menu.
-- **Shows**: a question with the pack's title, kind and number of presets, resources and blends, and whether models will
-  come from Tone3000.
+- **Shows**: a question with the pack's title, kind and number of presets, models, IRs and blends, and whether models
+  will come from Tone3000.
 - **Actions**: **Import**. **Cancel** changes nothing.
 - **States**: a message gives the number imported, or the reason it failed.
 - **Rules**:
@@ -699,30 +699,31 @@ An archive can be opened in place of the library for a while, without importing 
 A setlist is an ordered list of presets for playing live, chosen by number.
 
 - **Rules**:
-  - Each setlist is a **bank** with a name, a bank number and numbered slots, also called paths.
-  - No two setlists have the same bank number.
-  - A slot holds one preset or none. A preset can be in several slots.
-  - One setlist is current, and one of its slots is current. Both are remembered.
+  - A setlist has a name, a number and numbered pads.
+  - No two setlists have the same number.
+  - A pad holds one preset or none. A preset can be on several pads.
+  - One setlist is current, and one of its pads is current. Both are remembered.
 - **See also**: [Performance pads](#performance-pads), [Setlist builder](#setlist-builder)
 
-### Current bank and slot
+### Current setlist and pad
 
-The app keeps its place in the setlist as slots and banks are chosen.
+The app keeps its place as setlists and pads are chosen.
 
 - **Rules**:
-  - Choosing a bank goes to its first slot and loads nothing.
-  - Choosing a slot loads its preset alone, in place of any live mix.
-  - Choosing a slot whose preset already plays alone keeps its unsaved changes.
+  - Choosing a setlist goes to its first pad and loads nothing.
+  - Choosing a pad loads its preset alone, in place of any Multi-Rig.
+  - Choosing a pad whose preset already plays alone keeps its unsaved changes.
   - Unsaved changes are not asked about.
   - When the current setlist is deleted, the next one becomes current, or the one before.
 
 ### Setlist remote control
 
-Pedals, MIDI and the host can step through slots and banks.
+Pedals, MIDI and the host can step through pads and setlists.
 
 - **Rules**:
-  - The views follow a slot or bank chosen from outside.
-  - The app can also send the bank and slot to a MIDI device when they are chosen in the app. This is off by default.
+  - The views follow a pad or setlist chosen from outside.
+  - The app can also send the setlist's number and the pad to a MIDI device when they are chosen in the app. This is off
+    by default.
 - **See also**: [tools.md](tools.md) for mappings and MIDI output
 
 ## Performance pads
@@ -730,7 +731,7 @@ Pedals, MIDI and the host can step through slots and banks.
 Large pads for playing live take the place of the effect panel on the Play view.
 
 - **Opens from**: **Setlists** in the footer.
-- **Shows**: a header with the pad count, a strip for the bank, and the pads.
+- **Shows**: a header with the pad count, a strip for the setlist, and the pads.
 - **Rules**: whether the pads show, how many, and their mode are all remembered.
 - **See also**: [shell.md](shell.md)
 
@@ -742,41 +743,42 @@ The header chooses what the pads do and how many there are.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Add bank** | Adds an empty setlist with the next bank number and opens its name for editing | |
+| **Add setlist** | Adds an empty setlist with the next number and opens its name for editing | |
 | **Setlist** / **Effects** | Whether pads load presets or switch effects | **Setlist** |
 | **Pads** | How many pads are shown | 4, 6 or 8 / 8 |
 
 - **Rules**:
-  - **Add bank** shows only at the last bank, or when there is none.
+  - **Add setlist** shows only at the last setlist, or when there is none.
   - **Effects** shows only with its feature switch on.
-  - The number of pads is shared with the setlist builder. Slots beyond it stay in the setlist.
+  - The number of pads is shared with the setlist builder. Pads beyond it stay in the setlist.
 
-### Bank strip
+### Setlist strip
 
-The strip names the current bank and moves to the banks on each side.
+The strip names the current setlist and moves to the ones on each side.
 
-- **Shows**: the bank's number and name, how many of its slots are visible, and the names of the banks before and after.
+- **Shows**: the setlist's number and name, how many of its pads are visible, and the names of the setlists before and
+  after.
 - **Actions**:
-  - Previous and next: go to that bank. They read **First** and **Last**, and are disabled, at the ends.
-  - **Edit**: opens the bank's name for editing.
-- **States**: **No bank**: "Create a bank to start assigning paths."
-- **Rules**: the app starts with one empty bank, **Bank 1**.
+  - Previous and next: go to that setlist. They read **First** and **Last**, and are disabled, at the ends.
+  - **Edit**: opens the setlist's name for editing.
+- **States**: **No setlist selected**: "Add a setlist to start filling pads."
+- **Rules**: the app starts with one empty setlist, **Setlist 1**.
 
-### Edit a bank
+### Edit a setlist
 
-The bank's name can be changed, and the bank deleted, in the strip.
+The setlist's name can be changed, and the setlist deleted, in the strip.
 
-- **Opens from**: **Edit** in the bank strip, or **Add bank**.
+- **Opens from**: **Edit** in the setlist strip, or **Add setlist**.
 - **Actions**:
   - **Save**: keeps the new name.
   - **Cancel**: puts the old name back.
   - **Delete**: deletes the setlist, after a question. Its presets are not deleted.
-- **Rules**: a name is required. The bank number is given automatically and cannot be changed.
+- **Rules**: a name is required. The number is given automatically and cannot be changed.
 - **Keys**: Enter saves. Escape cancels.
 
 ### Setlist pads
 
-Each pad loads the preset in its slot.
+Each pad loads its preset.
 
 - **Shows**: the pad's number, the preset's name or **Empty**, and what a press will do. An empty pad says "Press to add"
   and the name of the preset playing.
@@ -814,9 +816,9 @@ A panel on the Your Presets tab of the Tones page builds a setlist by dragging.
 - **Opens from**: **Setlist** on the **Your Presets** tab of the Tones page. It is shown by default and the choice is
   remembered.
 - **Shows**:
-  - A list of banks when there is more than one, the bank strip, **Add bank** and the number of pads.
+  - A list of setlists when there is more than one, the setlist strip, **Add setlist** and the number of pads.
   - A hint on how to use it, and the pads with a count of the presets on them.
-- **See also**: [tones.md](tones.md), [Bank strip](#bank-strip)
+- **See also**: [tones.md](tones.md), [Setlist strip](#setlist-strip)
 
 ### Fill the setlist
 
@@ -828,7 +830,7 @@ Presets are dragged from the list to the pads.
   - Press a pad: loads its preset, asking first when there are unsaved changes. On an empty pad, puts the preset
     playing there.
 - **States**: when every visible pad is full, the preset is added after them and a message says how to reach it.
-- **Rules**: with no bank yet, a drop makes the first one.
+- **Rules**: with no setlist yet, a drop makes the first one.
 
 ### Reorder the setlist
 
@@ -872,6 +874,6 @@ A panel by the pads links each pad to an effect in the chain.
 |---|---|---|
 | **Pad** | The pad to change | The selected pad |
 | **Effect type** | Narrows the list of effects | |
-| **Node** | The effect in the chain | |
+| **Effect** | The effect in the chain | |
 | **Assign** | Links the pad to the effect | |
 | **Clear Pad** | Removes the link, without asking | |

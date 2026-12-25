@@ -130,7 +130,7 @@ describe("the FX library opened to replace a node", () => {
     expect(inPreset).toBe(onPreset);
     expect(payload).toMatchObject({ effectType: "test-drive-b" });
     expect(isOpen()).toBe(false);
-    expect(title()).toBe("FX Library");
+    expect(title()).toBe("Effect Library");
   });
 
   it("closes without a change when the effect already in the node is clicked", () => {
@@ -174,11 +174,11 @@ describe("the FX library opened to replace a node", () => {
   it("opens as a plain library from a splitter, and from Add FX", () => {
     const splitter = node("s1", "test-splitter", "Split");
     openToReplace(splitter, preset([splitter]));
-    expect(title()).toBe("FX Library");
+    expect(title()).toBe("Effect Library");
 
     openToReplace(driveA, preset([driveA]));
     fxSelector.expandFxSelector();
-    expect(title()).toBe("FX Library");
+    expect(title()).toBe("Effect Library");
     item("test-drive-b").click();
     expect(replaceNode).not.toHaveBeenCalled();
     expect(isOpen()).toBe(true);
@@ -193,7 +193,7 @@ describe("the FX library opened to replace a node", () => {
     expect(item("test-drive-b").classList.contains("is-current")).toBe(true);
 
     syncReplaceChooser(preset([swapped], "preset-2"));
-    expect(title()).toBe("FX Library");
+    expect(title()).toBe("Effect Library");
     expect(isOpen()).toBe(true);
     item("test-drive-c").click();
     expect(replaceNode).not.toHaveBeenCalled();

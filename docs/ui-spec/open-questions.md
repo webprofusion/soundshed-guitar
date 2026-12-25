@@ -16,7 +16,7 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **A refused custom module gives no reason.** `core/src/controller/PluginControllerSignalPath.cpp`.
 - **A blend import can fail silently.** `blendManager.ts`, `blendArchive.ts`.
 - **A saved Multi-Rig whose presets no longer exist still says it loaded.** An error names each missing preset, but the
-  mix is left empty and the header still names the earlier preset. Checked. `HandleLoadCompositePresetRequest` in
+  Multi-Rig is left empty and the header still names the earlier preset. Checked. `HandleLoadCompositePresetRequest` in
   `core/src/controller/PluginControllerCustomEffects.cpp`.
 
 ## Publishing and licences
@@ -41,19 +41,18 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **Knobs have no fine-drag key.** Shift is a finer drag in IR alignment but a larger step in waveform ranges.
   `knob.ts`, `signalPath/paramsPanel/irAlignmentPanel.ts`, `waveform/rangeSelect.ts`.
 - **Demo audio Repeat is not remembered**, though the clip and render rate are. `demoAudio.ts`.
-- **Few places show that a dragged file can be dropped.** Only resource slots and the Riff Library are highlighted.
-- **The text for favourites mixes** Favorite, Fav and Favourites.
-- **Escape closes a menu and the window under it at once.** Seen with a toolbar menu in the resource picker.
+- **Few places show that a dragged file can be dropped.** Only model and IR slots and the Riff Library are highlighted.
+- **Escape closes a menu and the window under it at once.** Seen with a toolbar menu in the model picker.
   `popupMenu.ts`, `modalEscape.ts`.
 - **Several modals leave the keyboard focus behind them** when they open: Global EQ, Preset details, Account, New Riff,
-  Backing Track EQ, Metronome, Tuner and the resource picker. Seen. The save dialog, questions and MIDI & Automation do
+  Backing Track EQ, Metronome, Tuner and the model picker. Seen. The save dialog, questions and MIDI & Automation do
   take it.
 - **Typing a knob's value loses the focus.** Seen. After Enter or Escape it goes to the page, not back to the knob.
 
 ## Presets, setlists and pads
 
 - **Previous from a new draft skips the preset that was playing.** Seen.
-- **Add bank opens the name for editing but does not put the cursor in it.** Seen.
+- **Add setlist opens the name for editing but does not put the cursor in it.** Seen.
 - **Previous and Next follow the library's filter while the library is closed.** `presets/controls.ts`.
 - **Dropping a favourite on Favourites removes it.** `presets/folderControls.ts`.
 - **A .presetz file can be picked but not dropped.** `presets/archive.ts`.
@@ -67,9 +66,9 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **Undo can name a setting by its internal key**, such as "Undo IR Cabinet slotBOffset". Seen. `labelFor` in
   `signalPath/historyModel.ts`.
 - **Changing an effect's channel mode cannot be undone.** `signalPath/historyModel.ts`.
-- **Selecting a card in the docked FX Library does nothing**; it can only be dragged, so there is no keyboard way to add
-  from it. `choose` in `fxLibrary/fxBrowser.ts`.
-- **Multi-Rig tabs are in slot order but the Mix strips are alphabetical.** `signalPath/mixer.ts`.
+- **Selecting a card in the docked Effect Library does nothing**; it can only be dragged, so there is no keyboard way to
+  add from it. `choose` in `fxLibrary/fxBrowser.ts`.
+- **Multi-Rig tabs are in slot order but the strips in the Multi-Rig tab are alphabetical.** `signalPath/mixer.ts`.
 - **Only another UI has** a right-click menu on tiles, adding a split from **+**, and MIDI Learn from a scene badge.
 
 ## Effect panel
@@ -79,7 +78,7 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **The Harmonizer shows both Interval and Semitones** when only one applies. Seen.
 - **Division is hidden while Sync is Free in only two effects**: Reverse and Gated Reverb.
 - **A custom layout on the IR Cabinet drops the A and B cards.** `signalPath/paramsPanel/panel.ts`.
-- **The FX Library ignores layout rules** when it picks a layout to draw. `fxLibrary/fxBrowser.ts`.
+- **The Effect Library ignores layout rules** when it picks a layout to draw. `fxLibrary/fxBrowser.ts`.
 - **Guitar to MIDI does not say that it needs a plugin after it** to make a sound.
 
 ## Models and IRs

@@ -2665,7 +2665,7 @@ void RegisterJuceHostedPluginEffect()
     info.aliases = {"plugin_host", "juce_plugin_host"};
     info.displayName = "Plugin Host";
     info.category = "utility";
-    info.description = "Host an external JUCE-supported audio plugin inside the signal path";
+    info.description = "Host an external JUCE-supported audio plugin inside the signal chain";
     info.requiresResource = true;
     info.resourceType = "plugin";
     info.parameters = {{"mix", "Mix", 1.0, 0.0, 1.0, "", "", false, 0.01},

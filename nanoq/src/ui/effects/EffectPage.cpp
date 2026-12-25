@@ -1997,9 +1997,15 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
     std::string kind =
         boundary ? std::string(node->type == guitarfx::kNodeTypeInput ? Tr("common.input") : Tr("common.output"))
                  : (type != nullptr ? type->name : node->type);
-    // The web UI's subtitle reads "DYNAMICS · NOISE GATE": the category as the engine names it.
+    // The web UI's subtitle reads "DYNAMICS · NOISE GATE": the category as the engine names it, "fx" as Effect.
     std::string shownCategory =
         boundary ? std::string("utility") : (node->category.empty() ? mPresentation.AliasCategory(category) : category);
+
+    if (shownCategory == "fx")
+    {
+        shownCategory = Tr("common.effect");
+    }
+
     std::replace_if(shownCategory.begin(), shownCategory.end(), [](char c) { return c == '-' || c == '_'; }, ' ');
     const auto subtitleText = Upper(shownCategory + " \xC2\xB7 " + kind);
     const auto badgeText = boundary ? std::string() : NodeArchitectureBadge(mState, *node);
