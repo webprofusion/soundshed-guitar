@@ -2334,7 +2334,7 @@ void TestListedMappings(ClientState state)
     state.presetList.push_back({"p-1", "Lead", "", "user", "", {}});
     Expect(DescribeMappingScope(state, slots[0]) == "Only in Lead", "a preset's mapping names its preset");
     slots[0].nodeSelector = NodeSelectorFor("gone");
-    Expect(DescribeMappingScope(state, slots[0]) == "Only in Lead \xC2\xB7 node gone",
+    Expect(DescribeMappingScope(state, slots[0]) == "Only in Lead \xC2\xB7 effect gone",
            "and its effect, by id when the preset is not the one playing");
     slots[0].presetId = "deleted";
     slots[0].nodeSelector.clear();
@@ -2652,7 +2652,7 @@ void TestInputLevelling()
     play(1.5f, 4);
     Pump(controller, client);
     Expect(levelling.training.clipped && !CanSaveInputLevellingTraining(levelling) &&
-               InputLevellingTrainingStatus(levelling).find("Input clipped") == 0,
+               InputLevellingTrainingStatus(levelling).find("The input clipped") == 0,
            "a clipped input is reported");
     commands.SaveInputLevellingProfile("Hot", "");
     Pump(controller, client);
@@ -3159,7 +3159,7 @@ void TestRiffMessages()
     Expect(riffs.capture.phase == RiffCapture::Phase::Complete && riffs.capture.serial == 1 &&
                riffs.capture.barAlignOffsetSamples == 4800,
            "a captured take keeps where its first bar starts");
-    Expect(RiffCaptureStatus(riffs.capture, 0.0, "") == "Captured \xC2\xB7 8.0 s, 4 bars", "and says how long it is");
+    Expect(RiffCaptureStatus(riffs.capture, 0.0, "") == "Recorded \xC2\xB7 8.0 s, 4 bars", "and says how long it is");
 
     // Auto Record: its state, a take it kept, and a footswitch save that leaves the waiting take be.
     deliver({{"type", "autoRecordState"},
