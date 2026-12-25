@@ -156,6 +156,9 @@ pub const PRACTICE_TOOL_TABS: &str = "practiceTool.tabs";
 /// The folder last chosen in the save dialog; empty for none.
 pub const PRESETS_LAST_SAVE_FOLDER_ID: &str = "presets.lastSaveFolderId";
 pub const PRESETS_RECENTS: &str = "presets.recents";
+/// The order of the preset lists: name or rating.
+pub const PRESETS_SORT: &str = "presets.sort";
+pub const PRESETS_SORT_DEFAULT: &str = "name";
 pub const PRESETS_SOURCE_FILTER: &str = "presets.sourceFilter";
 pub const PRESETS_SOURCE_FILTER_DEFAULT: &str = "all";
 pub const RESOURCES_FAVORITES: &str = "resources.favorites";

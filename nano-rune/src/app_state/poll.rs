@@ -14,10 +14,6 @@ impl AppState {
                 .start_deferred(self.client.ext.environment.audio_device_settings);
         }
 
-        if self.update_preset_rows_ahead(Instant::now()) {
-            should_repaint = true;
-        }
-
         let ext = &mut self.client.ext;
 
         if ext.folder_checks.apply(&mut ext.folder_roots) {

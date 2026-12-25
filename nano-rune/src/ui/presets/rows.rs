@@ -6,7 +6,7 @@ const TAGS_FROM: f32 = 420.0;
 
 /// The list, `width` wide: name, folder, tags, heart and "⋯" on one line each. Only the rows in
 /// view are built.
-pub(crate) fn preset_rows(s: &AppState, theme: &Theme, on: Place, presets: &[&PresetSummary], width: f32) -> El {
+pub(super) fn preset_rows(s: &AppState, theme: &Theme, on: Place, presets: &[&PresetSummary], width: f32) -> El {
     let theme = *theme;
     let height = row_height(s);
     let folders = s.preset_folder_paths();
@@ -41,7 +41,7 @@ pub(crate) fn preset_rows(s: &AppState, theme: &Theme, on: Place, presets: &[&Pr
 }
 
 /// How far down the list the row at `at` starts, less a few rows to see what is round it.
-pub(crate) fn reveal(s: &AppState, at: usize) -> f32 {
+pub(super) fn reveal(s: &AppState, at: usize) -> f32 {
     at.saturating_sub(3) as f32 * row_height(s)
 }
 

@@ -23,7 +23,6 @@ impl AppState {
             || self.input_levelling_modal_open
             || self.setlist_bank_editor_open()
             || self.looper_layer_rename_id.is_some()
-            || self.tones_local_renaming_folder.is_some()
             || crate::ui::library::view::typing(self)
             || self.pt_editing_loop_idx.is_some()
             || self.ir_drawer_search.focused
@@ -40,8 +39,7 @@ impl AppState {
             || self.confirm_modal.as_ref().is_some_and(|c| c.prompt.is_some())
             || self.looper_title_edit.focused
             || self.tones_community_search.focused
-            || self.tones_local_search.focused
-            || self.tones_local_new_folder.focused
+            || self.preset_search.focused
             || self.tones_t3k_search.focused
             || self.tones_lib_search.focused
             || self.jam_backing_search.focused
@@ -236,13 +234,8 @@ impl AppState {
         true
     }
 
-    /// A view's preset filter with the shared source filter applied: Favourites is the view's own,
-    /// All/User/Factory come from presets.sourceFilter.
-    pub fn effective_preset_filter(&self, view_filter: PresetFilter) -> PresetFilter {
-        if view_filter == PresetFilter::Favorites {
-            return PresetFilter::Favorites;
-        }
-
+    /// Whose presets the lists show, a setting all three UIs keep.
+    pub fn preset_source(&self) -> PresetFilter {
         match self.client.preset_source_filter() {
             "user" => PresetFilter::User,
             "factory" => PresetFilter::Factory,
@@ -250,24 +243,18 @@ impl AppState {
         }
     }
 
-    /// Picks a filter chip: Favourites stays with the view, a source choice is saved for every view.
-    pub fn choose_preset_filter(&mut self, f: PresetFilter) -> PresetFilter {
-        if f == PresetFilter::Favorites {
-            return f;
-        }
-
-        let v = match f {
+    pub fn choose_preset_source(&mut self, source: PresetFilter) {
+        let source = match source {
             PresetFilter::User => "user",
             PresetFilter::Factory => "factory",
-            _ => "all",
+            PresetFilter::All => "all",
         };
 
         self.proto.set_app_setting(
             &mut self.client,
             app_config::PRESETS_SOURCE_FILTER,
-            serde_json::json!(v),
+            serde_json::json!(source),
         );
-        PresetFilter::All
     }
 
     pub fn ask_confirm(
@@ -445,10 +432,6 @@ impl AppState {
                 // The engine goes back to All itself.
                 if self.preset_chooser_folder == id {
                     self.preset_chooser_folder.clear();
-                }
-
-                if self.tones_local_folder == id {
-                    self.tones_local_folder.clear();
                 }
             }
             ConfirmAction::Library(a) => a.run(self, ""),

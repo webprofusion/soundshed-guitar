@@ -124,7 +124,6 @@ impl AppState {
         self.ts_pack_modal_open = false;
         self.sharing.terms_open = false;
         self.sharing.admin = None;
-        self.sharing.folder_menu = None;
         self.practice_eq_modal_open = false;
         self.pt_mix_open = false;
         self.blend_editor.open = false;
@@ -232,7 +231,6 @@ impl AppState {
             self.client.ext.community_pack_detail = None
         );
         close!(self.sharing.admin.is_some(), self.close_sharing_admin());
-        close!(self.sharing.folder_menu.is_some(), self.sharing.folder_menu = None);
         close!(self.sharing.terms_open, self.sharing.terms_open = false);
         close!(self.ts_pack_modal_open, self.close_pack_editor());
         close!(self.ts_publish_modal_open, self.ts_publish_modal_open = false);

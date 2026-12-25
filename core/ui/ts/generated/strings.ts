@@ -5631,7 +5631,6 @@ export const STRINGS = {
   "tones.presetsShown": { one: "{shown} of {count} preset", other: "{shown} of {count} presets" },
   "tones.provideAnAudioSnippetOr": "Provide an audio snippet or A2 model to search.",
   "tones.putBack": "Put back",
-  "tones.rateStars": { one: "Rate {count} star", other: "Rate {count} stars" },
   "tones.refreshCommunityFeed": "Refresh community feed",
   "tones.removeFromYourResourceLibrary": "Remove '{rnameDel}' from your Resource Library?",
   "tones.searchCommunityPresets": "Search community presets",

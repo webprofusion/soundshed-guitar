@@ -63,10 +63,6 @@ pub struct AppState {
     pub tuner_puck_snapped: std::cell::Cell<bool>,
     /// Lays out the pages not opened yet while the app is still.
     pub rehearsal: crate::rehearsal::Rehearsal,
-    /// When the preset list was opened, while it shows.
-    preset_list_opened: Option<Instant>,
-    /// Whether the preset list builds rows past the ones in view; see `update_preset_rows_ahead`.
-    pub preset_rows_ahead: bool,
     /// The last automation key passed on and when, to tell an OS auto-repeat from a new press.
     pub last_automation_key: Option<(String, std::time::Instant)>,
     /// A Rune text field that takes typing had focus when the app last polled (`Tx::text_focused`).
@@ -97,7 +93,6 @@ pub struct AppState {
     pub preset_chooser_tab: PresetChooserTab,
     pub preset_chooser_folder: String, // ""=All, "__recents__", "__favorites__", or folder id
     pub preset_search: TextEdit,
-    pub preset_filter: PresetFilter,
     pub preset_new_folder_name: TextEdit,
     pub new_preset_menu_open: bool,
     pub preset_extra_menu_open: bool,
@@ -226,10 +221,6 @@ pub struct AppState {
     pub tones_community_list_view: bool,
     pub dsp_ceiling_edit: TextEdit,
     pub dsp_cal_edit: TextEdit,
-    pub tones_local_folder: String,
-    pub tones_local_search: TextEdit,
-    pub tones_local_filter: PresetFilter,
-    pub tones_local_sort_rating: bool,
     pub tones_local_setlist_open: bool,
     pub tones_t3k_mode: T3kMode,
     pub tones_t3k_search: TextEdit,
@@ -242,7 +233,6 @@ pub struct AppState {
     pub lib_ui: crate::ui::library::LibraryUi,
     pub tones_lib_search: TextEdit,
     pub tones_lib_selected: std::collections::HashSet<String>,
-    pub tones_presets_page: usize,
     /// The chooser has just opened and has yet to scroll to the active preset.
     pub preset_chooser_reveal: bool,
     pub preset_chooser_menu: Option<(ChooserMenuFor, f32, f32)>,
@@ -392,12 +382,6 @@ pub struct AppState {
     pub audio_dropdown_open: Option<String>,
     pub looper_layer_rename_id: Option<String>,
     pub looper_layer_rename_edit: TextEdit,
-    pub tones_local_tag_filter: String,
-    pub tones_local_new_folder: TextEdit,
-    pub tones_local_renaming_folder: Option<String>,
-    /// The preset folder under the pointer, which shows its rename and delete buttons.
-    pub tones_local_hover_folder: Option<String>,
-    pub tones_local_rename_edit: TextEdit,
     pub ts_pack_modal_open: bool,
     pub ts_pack_edit_id: String,
     pub ts_pack_title: TextEdit,
@@ -467,7 +451,6 @@ pub struct AppState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PresetFilter {
     All,
-    Favorites,
     Factory,
     User,
 }

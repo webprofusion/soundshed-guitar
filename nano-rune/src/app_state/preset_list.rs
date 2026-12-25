@@ -84,7 +84,36 @@ pub fn preset_matches(preset: &PresetSummary, folder: &str, words: &[String]) ->
     words.iter().all(|word| all.contains(word))
 }
 
+/// Puts presets by name, or the highest rated first and the unrated last. Recents come newest first,
+/// and keep that order by name (`presetSort` in logic-cases.json).
+pub fn sort_presets(list: &mut [&PresetSummary], by_rating: bool, recents: bool, ratings: &HashMap<String, i32>) {
+    if recents && !by_rating {
+        return;
+    }
+
+    let rating = |p: &PresetSummary| match by_rating {
+        true => ratings.get(&p.id).copied().unwrap_or(0),
+        false => 0,
+    };
+    list.sort_by(|a, b| {
+        let names = crate::name_order::compare_names(&a.name, &b.name);
+        rating(b).cmp(&rating(a)).then(names).then_with(|| a.id.cmp(&b.id))
+    });
+}
+
 impl AppState {
+    /// Whether the lists have the highest rated first, not by name: a setting all three UIs keep.
+    pub fn presets_by_rating(&self) -> bool {
+        let ext = &self.client.ext;
+        ext.setting_str(app_config::PRESETS_SORT, app_config::PRESETS_SORT_DEFAULT) == "rating"
+    }
+
+    pub fn sort_presets_by_rating(&mut self, by_rating: bool) {
+        let sort = if by_rating { "rating" } else { "name" };
+        self.proto
+            .set_app_setting(&mut self.client, app_config::PRESETS_SORT, serde_json::json!(sort));
+    }
+
     /// The presets the chooser's open folder holds, or none for "All Presets".
     pub fn chooser_folder_ids(&self) -> Option<HashSet<String>> {
         match self.preset_chooser_folder.as_str() {
@@ -100,7 +129,7 @@ impl AppState {
     }
 
     /// The presets the chooser's folder, source, tags and search leave, in the order it shows them
-    /// (`getFilteredPresets`): Recents newest first, everything else by name.
+    /// (`getFilteredPresets`).
     pub fn chooser_presets(&self) -> Vec<&PresetSummary> {
         let words = search_words(&self.preset_search.text);
         let mut list = self.chooser_folder_presets();
@@ -111,33 +140,29 @@ impl AppState {
             list.retain(|p| preset_matches(p, paths.get(p.id.as_str()).map_or("", String::as_str), &words));
         }
 
-        if self.preset_chooser_folder == "__recents__" {
-            let recents = &self.client.ext.preset_recents;
+        let ratings = &self.client.ext.preset_ratings;
+        let recents = &self.client.ext.preset_recents;
+        let on_recents = self.preset_chooser_folder == "__recents__";
+
+        if on_recents {
             list.sort_by_key(|p| recents.iter().position(|r| *r == p.id).unwrap_or(usize::MAX));
-        } else {
-            list.sort_by(|a, b| crate::name_order::compare_names(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
         }
 
+        sort_presets(&mut list, self.presets_by_rating(), on_recents, ratings);
         list
     }
 
     /// The presets of the chooser's folder and source, before its tags and search narrow them.
     pub fn chooser_folder_presets(&self) -> Vec<&PresetSummary> {
         let in_folder = self.chooser_folder_ids();
-        // The source filter is the shared presets.sourceFilter setting; Favourites is the chooser's
-        // own. Factory presets are hidden when the packs feature is off.
-        let factory_on = self.client.ext.feature_enabled("factoryPresetPacks");
-        let shown = self.effective_preset_filter(self.preset_filter);
+        let source = self.preset_source();
         self.client
             .preset_list
             .iter()
-            .filter(|p| match shown {
-                PresetFilter::Favorites => {
-                    self.client.favorite_preset_ids.contains(&p.id) && (factory_on || p.source != "factory")
-                }
-                PresetFilter::All => self.client.preset_passes_source(p),
-                PresetFilter::Factory => self.client.preset_passes_source(p) && p.source == "factory",
-                PresetFilter::User => self.client.preset_passes_source(p) && p.source != "factory",
+            .filter(|p| match source {
+                PresetFilter::All => true,
+                PresetFilter::Factory => p.source == "factory",
+                PresetFilter::User => p.source != "factory",
             })
             .filter(|p| in_folder.as_ref().is_none_or(|ids| ids.contains(&p.id)))
             .collect()

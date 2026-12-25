@@ -7,7 +7,7 @@ use std::cmp::Ordering;
 
 use serde_json::Value;
 
-use crate::app_state::preset_list::{preset_matches, search_words};
+use crate::app_state::preset_list::{preset_matches, search_words, sort_presets};
 use crate::app_state::{offered_preset_tags, save_folder_choices};
 use crate::blend_mix::{select_blend_mix, sweep_position};
 use crate::model::{EffectParamInfo, PresetSummary, format_param_value};
@@ -108,6 +108,30 @@ fn a_preset_is_found_by_what_is_in_it() {
         let words = search_words(text(&case["query"]));
         let found = preset_matches(&preset, text(&given["folder"]), &words);
         assert_eq!(Value::from(found), case["finds"], "{}", case["query"]);
+    }
+}
+
+#[test]
+fn a_preset_list_is_in_the_order_chosen() {
+    for case in cases("presetSort") {
+        let given = case["presets"].as_array().unwrap();
+        let presets: Vec<PresetSummary> = given
+            .iter()
+            .map(|p| PresetSummary {
+                id: text(&p[0]).to_string(),
+                name: text(&p[1]).to_string(),
+                ..Default::default()
+            })
+            .collect();
+        let ratings = given
+            .iter()
+            .map(|p| (text(&p[0]).to_string(), number(&p[2]) as i32))
+            .collect();
+        let mut list: Vec<&PresetSummary> = presets.iter().collect();
+        let by_rating = text(&case["sort"]) == "rating";
+        sort_presets(&mut list, by_rating, case["recents"] == true, &ratings);
+        let ids: Vec<&str> = list.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(Value::from(ids), case["order"], "{}", case["name"]);
     }
 }
 

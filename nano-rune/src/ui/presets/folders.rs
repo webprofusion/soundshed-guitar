@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 /// The folders beside the list: Recents, Favourites, All Presets and the player's own, each with a
 /// count and, on a real one, a "⋯" for what can be done to it. New folder is at the foot.
 /// `shown` holds the presets the source filter leaves. Also says how tall it all is.
-pub(crate) fn folder_tree(s: &AppState, theme: &Theme, on: Place, shown: &HashSet<&str>) -> (El, f32) {
+pub(super) fn folder_tree(s: &AppState, theme: &Theme, on: Place, shown: &HashSet<&str>) -> (El, f32) {
     let height = row_height(s) - 4.0;
     let count = |ids: &mut dyn Iterator<Item = &String>| ids.filter(|id| shown.contains(id.as_str())).count();
     let recents = count(&mut s.client.ext.preset_recents.iter());

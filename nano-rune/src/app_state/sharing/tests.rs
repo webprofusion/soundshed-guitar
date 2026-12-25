@@ -599,20 +599,6 @@ fn a_folder_pack_needs_a_sign_in() {
 }
 
 #[test]
-fn a_folder_menu_is_for_real_folders_only() {
-    let mut s = AppState::for_tests();
-    s.client.ext.preset_folders = vec![crate::model_ext::PresetFolder {
-        id: "f".into(),
-        name: "Live".into(),
-        ..Default::default()
-    }];
-    s.open_folder_menu("", 1.0, 2.0);
-    assert!(s.sharing.folder_menu.is_none(), "All Presets has none");
-    s.open_folder_menu("f", 1.0, 2.0);
-    assert_eq!(s.sharing.folder_menu, Some(("f".to_string(), 1.0, 2.0)));
-}
-
-#[test]
 fn an_audition_asks_before_it_replaces_an_edited_preset() {
     let mut s = AppState::for_ui_tests();
     s.client.active_preset_dirty = true;

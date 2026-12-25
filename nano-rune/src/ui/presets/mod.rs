@@ -1,21 +1,28 @@
-//! The list of the library's presets: a line for each, its folders, and their "⋯" menus.
+//! The list of the library's presets: a line for each, its folders, and their "⋯" menus. The
+//! library under the preset name and Tones > Your Presets both show it, with one folder, search,
+//! source, set of tags and order between them.
 
+mod filters;
 mod folders;
+mod lists;
 mod menu;
 mod rows;
 
-pub(crate) use folders::folder_tree;
+pub(crate) use filters::{search_box, source_chips, tags_and_sort};
+pub(crate) use lists::folders_and_presets;
 pub(crate) use menu::{build_menu_overlay, menu_row};
-pub(crate) use rows::{preset_rows, reveal};
+
+use folders::folder_tree;
+use rows::{preset_rows, reveal};
 
 use crate::app_state::{AppState, ChooserMenuFor, PendingPresetAction, PresetDrag, PresetFolderDrag, is_real_folder};
 use crate::i18n::{tr, tr_args};
-use crate::model::PresetSummary;
+use crate::model::{Page, PresetSummary};
 use crate::model_ext::PresetFolder;
 use crate::name_order::compare_names;
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::widgets::{icon_el, record_anchor};
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row, text};
+use rune::{Color, Cursor, El, ScrollSpec, col, el, row, text, text_input};
 
 /// Where a list is drawn: the start of its keys, and the colours of what is behind it.
 #[derive(Clone, Copy)]
@@ -24,6 +31,7 @@ pub(crate) struct Place {
     ink: Color,
     soft: Color,
     muted: Color,
+    line: Color,
 }
 
 impl Place {
@@ -34,6 +42,18 @@ impl Place {
             ink: theme.modal_text(),
             soft: theme.modal_text_secondary(),
             muted: theme.modal_text_muted(),
+            line: theme.modal_border(),
+        }
+    }
+
+    /// Tones > Your Presets.
+    pub fn page(theme: &Theme) -> Self {
+        Self {
+            key: "tl",
+            ink: theme.text(),
+            soft: theme.text_secondary(),
+            muted: theme.text_muted(),
+            line: theme.border(),
         }
     }
 }

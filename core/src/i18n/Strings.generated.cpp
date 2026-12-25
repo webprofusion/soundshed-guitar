@@ -5636,7 +5636,6 @@ extern const StringEntry kEnglishStrings[] = {
     {"tones.presetsShown", "{shown} of {count} preset", "{shown} of {count} presets"},
     {"tones.provideAnAudioSnippetOr", nullptr, "Provide an audio snippet or A2 model to search."},
     {"tones.putBack", nullptr, "Put back"},
-    {"tones.rateStars", "Rate {count} star", "Rate {count} stars"},
     {"tones.refreshCommunityFeed", nullptr, "Refresh community feed"},
     {"tones.removeFromYourResourceLibrary", nullptr, "Remove '{rnameDel}' from your Resource Library?"},
     {"tones.searchCommunityPresets", nullptr, "Search community presets"},

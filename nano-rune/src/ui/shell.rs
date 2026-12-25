@@ -303,10 +303,6 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 
     root = root.children(crate::ui::presets::build_menu_overlay(s, &theme));
 
-    if s.sharing.folder_menu.is_some() {
-        root = root.child(tones::build_folder_menu_overlay(s, &theme));
-    }
-
     if s.context_menu.is_some() {
         root = root.child(chain::build_node_context_menu_overlay(s, &theme));
     }

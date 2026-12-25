@@ -15,7 +15,7 @@ pub use record_menu::build_record_menu_overlay;
 use buttons::{FT_BTN, clip_width, ft_icon_btn, ft_text_btn, ft_tool_btn};
 
 use crate::app_config;
-use crate::app_state::{AppState, DropdownItem, PendingPresetAction, PresetFilter, is_real_folder};
+use crate::app_state::{AppState, DropdownItem, PendingPresetAction, is_real_folder};
 use crate::i18n::{tr, tr_args, tr_text, tr_upper};
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, apply_control_box, argb, backdrop_layers, set_alpha};

@@ -117,8 +117,6 @@ pub struct SharingUi {
     pub admin: Option<Box<AdminUi>>,
     pub terms_open: bool,
     pub terms_ticked: bool,
-    /// The preset folder whose menu is open, and where.
-    pub folder_menu: Option<(String, f32, f32)>,
     /// The featured pack the arrows have moved the strip to.
     pub strip_at: usize,
 }

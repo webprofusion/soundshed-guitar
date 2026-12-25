@@ -110,8 +110,6 @@ impl AppState {
             tuner_puck_offset: rune::Live::new([0.0, 0.0]),
             tuner_puck_snapped: std::cell::Cell::new(false),
             rehearsal: Default::default(),
-            preset_list_opened: None,
-            preset_rows_ahead: false,
             last_automation_key: None,
             text_focused: false,
             knob_nudge: false,
@@ -128,7 +126,6 @@ impl AppState {
             preset_chooser_tab: PresetChooserTab::Presets,
             preset_chooser_folder: String::new(),
             preset_search: TextEdit::new(""),
-            preset_filter: PresetFilter::All,
             preset_new_folder_name: TextEdit::new(""),
             new_preset_menu_open: false,
             preset_extra_menu_open: false,
@@ -241,10 +238,6 @@ impl AppState {
             tones_community_list_view: false,
             dsp_ceiling_edit: TextEdit::new(""),
             dsp_cal_edit: TextEdit::new(""),
-            tones_local_folder: String::new(),
-            tones_local_search: TextEdit::new(""),
-            tones_local_filter: PresetFilter::All,
-            tones_local_sort_rating: false,
             tones_local_setlist_open: false,
             tones_t3k_mode: T3kMode::Discover,
             tones_t3k_search: TextEdit::new(""),
@@ -255,7 +248,6 @@ impl AppState {
             lib_ui: crate::ui::library::LibraryUi::default(),
             tones_lib_search: TextEdit::new(""),
             tones_lib_selected: std::collections::HashSet::new(),
-            tones_presets_page: 0,
             preset_chooser_reveal: false,
             preset_chooser_menu: None,
             chooser_folder_seen: String::new(),
@@ -362,11 +354,6 @@ impl AppState {
             audio_dropdown_open: None,
             looper_layer_rename_id: None,
             looper_layer_rename_edit: TextEdit::new(""),
-            tones_local_tag_filter: String::new(),
-            tones_local_new_folder: TextEdit::new(""),
-            tones_local_renaming_folder: None,
-            tones_local_hover_folder: None,
-            tones_local_rename_edit: TextEdit::new(""),
             ts_pack_modal_open: false,
             ts_pack_edit_id: String::new(),
             ts_pack_title: TextEdit::new(""),
@@ -443,26 +430,6 @@ impl AppState {
     pub fn dsp_perf(&self) -> &crate::model_ext::DspPerfState {
         self.live_levels.note_view_read();
         &self.client.ext.dsp_perf
-    }
-
-    /// Opening the preset list builds only the rows in view, so it shows sooner. A moment later
-    /// the rows just past them are built too, so a fling doesn't outrun them. Returns whether
-    /// that moment is now.
-    pub(super) fn update_preset_rows_ahead(&mut self, now: Instant) -> bool {
-        if self.page != Page::Tones || self.tones_tab != TonesTab::YourPresets {
-            self.preset_list_opened = None;
-            self.preset_rows_ahead = false;
-            return false;
-        }
-
-        let opened = *self.preset_list_opened.get_or_insert(now);
-
-        if self.preset_rows_ahead || now.duration_since(opened) < Duration::from_millis(150) {
-            return false;
-        }
-
-        self.preset_rows_ahead = true;
-        true
     }
 
     /// Whether to rehearse the next page now, `changed` being what the last poll reported.

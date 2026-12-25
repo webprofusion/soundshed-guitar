@@ -161,6 +161,9 @@ inline constexpr const char* kPracticeToolTabs = "practiceTool.tabs";
 /// The folder last chosen in the save dialog; empty for none.
 inline constexpr const char* kPresetsLastSaveFolderId = "presets.lastSaveFolderId";
 inline constexpr const char* kPresetsRecents = "presets.recents";
+/// The order of the preset lists: name or rating.
+inline constexpr const char* kPresetsSort = "presets.sort";
+inline constexpr const char* kPresetsSortDefault = "name";
 inline constexpr const char* kPresetsSourceFilter = "presets.sourceFilter";
 inline constexpr const char* kPresetsSourceFilterDefault = "all";
 inline constexpr const char* kResourcesFavorites = "resources.favorites";

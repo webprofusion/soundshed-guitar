@@ -5634,7 +5634,6 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "tones.presetsShown", one: "{shown} of {count} preset", other: "{shown} of {count} presets" },
     StringEntry { key: "tones.provideAnAudioSnippetOr", one: "", other: "Provide an audio snippet or A2 model to search." },
     StringEntry { key: "tones.putBack", one: "", other: "Put back" },
-    StringEntry { key: "tones.rateStars", one: "Rate {count} star", other: "Rate {count} stars" },
     StringEntry { key: "tones.refreshCommunityFeed", one: "", other: "Refresh community feed" },
     StringEntry { key: "tones.removeFromYourResourceLibrary", one: "", other: "Remove '{rnameDel}' from your Resource Library?" },
     StringEntry { key: "tones.searchCommunityPresets", one: "", other: "Search community presets" },
