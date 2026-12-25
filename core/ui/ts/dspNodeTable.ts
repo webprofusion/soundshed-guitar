@@ -181,10 +181,10 @@ function renderRow(row: TableRow, odd: boolean): string {
 
 const HEADER = "<thead><tr>"
   + "<th class=\"name\">" + trHtml("common.node") + "</th>"
-  + "<th title=\"Channels the node ran with in the last block\">" + trHtml("common.ch") + "</th>"
+  + "<th title=\"Channels the effect ran with in the last block\">" + trHtml("common.ch") + "</th>"
   + "<th title=\"Processing time in the last block, in microseconds\" class=\"unit\">µs</th>"
   + "<th title=\"Share of the chain's processing time\">%</th>"
-  + "<th title=\"Latency the node adds\">" + trHtml("common.latency") + "</th>"
+  + "<th title=\"Latency the effect adds\">" + trHtml("common.latency") + "</th>"
   + "<th title=\"Peak level, held for 10 seconds, in dBFS\">" + trHtml("common.peak") + "</th>"
   + "<th title=\"Clipping\">" + trHtml("common.clip") + "</th>"
   + "</tr></thead>";

@@ -871,6 +871,6 @@ A panel by the pads links each pad to an effect in the chain.
 |---|---|---|
 | **Pad** | The pad to change | The selected pad |
 | **Effect type** | Narrows the list of effects | |
-| **Node** | The effect in the chain | |
+| **Effect** | The effect in the chain | |
 | **Assign** | Links the pad to the effect | |
 | **Clear Pad** | Removes the link, without asking | |

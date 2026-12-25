@@ -17,9 +17,9 @@
       "description": "These features are optional and may be under development or designed for advanced users.",
       "features": [
         { "id": "toneBuilder", "label": "AI Tone Builder", "description": "Adds a Tone Builder button to Tone Sharing: it checks the community presets first, then researches a tone, picks NAM captures and IRs, and builds ready-to-play presets, which are published on Tone Sharing as Soundshed for everyone." },
-        { "id": "experimentalEffects", "label": "Experimental Effects", "description": "Shows experimental work-in-progress effects in the FX library. These effects may change or be removed over time.", "legacyAdvanced": true },
+        { "id": "experimentalEffects", "label": "Experimental Effects", "description": "Shows experimental work-in-progress effects in the effect library. These effects may change or be removed over time.", "legacyAdvanced": true },
         { "id": "pickupMatch", "label": "Pickup Match", "description": "Experimental: makes your guitar's pickup sound like another, a single coil like a humbucker or the other way round, ahead of every preset. Adds a Pickup Match tab to the input meter's flyout (the chevron under the meter). While this is off, Pickup Match is off too." },
-        { "id": "customEffects", "label": "Custom Effects", "description": "Enables the Custom Effect generator, saved custom-effect entries, and node-level designer actions.", "legacyAdvanced": true },
+        { "id": "customEffects", "label": "Custom Effects", "description": "Enables the Custom Effect generator, saved custom-effect entries, and the designer in each Custom Effect.", "legacyAdvanced": true },
         { "id": "compositeEffects", "label": "Composite Effects", "description": "Shows composite effect authoring in Tones → Models & IRs.", "legacyAdvanced": true },
         { "id": "effectLayouts", "label": "Effect Layout Editor", "description": "Shows custom effect layout editing controls and the layout manager.", "legacyAdvanced": true },
         { "id": "resourceCleanup", "label": "Resource Cleanup Tools", "description": "Enables bulk cleanup of unused imported NAM and IR resources.", "legacyAdvanced": true },

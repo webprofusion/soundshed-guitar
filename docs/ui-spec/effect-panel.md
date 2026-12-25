@@ -2,9 +2,9 @@
 
 The view of the effect selected in the chain: who it is, whether it is on, its controls and its displays.
 
-- **Opens from**: selecting a node in the chain. See [signal-chain.md](signal-chain.md).
+- **Opens from**: selecting an effect in the chain. See [signal-chain.md](signal-chain.md).
 - **Rules**:
-  - One node is shown at a time.
+  - One effect is shown at a time.
   - Ordinary effects are not listed in this document. Their parameters, groups, ranges and defaults come from the
     effect catalogue, and [Standard controls](#standard-controls) says how a panel is made from it.
   - An effect has its own entry here only when it has a display, a control or a rule of its own.
@@ -24,10 +24,10 @@ The parts every effect's panel has, whatever the effect.
 
 ### No effect selected
 
-What the panel shows while no node is selected.
+What the panel shows while no effect is selected.
 
-- **Shows**: the title **No Effect Selected** and the text **Pick a node in the signal chain above to see its
-  visualization and controls.**
+- **Shows**: the title **No Effect Selected** and the text **Pick an effect in the signal chain above to see its
+  display and controls.**
 
 ### Header
 
@@ -35,7 +35,7 @@ The line at the top that names the effect and holds the actions that apply to al
 
 - **Shows**:
   - Status light: lit while the effect is on.
-  - Name of the node.
+  - The effect's name.
   - Category and effect type, such as "Amp · Neural Amp (NAM)".
   - Architecture of the loaded model (such as A1 or A2), for effects that play one model.
   - Level meter, and the DSP status figures when open.
@@ -43,7 +43,7 @@ The line at the top that names the effect and holds the actions that apply to al
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Rename** (pencil) | Renames the node | Not on Input or Output |
+| **Rename** (pencil) | Renames the effect | Not on Input or Output |
 | Level meter | Shows the output peak; pressing it opens or closes DSP status | -48 to 0 dBFS |
 | DSP status button | Opens or closes DSP status | Closed |
 | **Edit Composite** | Opens the composite's inner chain for editing | Composites, with Composite Effects switched on |
@@ -62,9 +62,9 @@ The line at the top that names the effect and holds the actions that apply to al
   - The level meter is left out, and the DSP status button remains.
 - **See also**: [signal-chain.md](signal-chain.md), [designers.md](designers.md).
 
-### Node name
+### Effect name
 
-How a node gets its name, and how the user changes it.
+How an effect gets its name, and how the user changes it.
 
 - **Opens from**: **Rename** beside the name.
 - **Shows**: a text field in place of the name, holding the current name, selected.
@@ -75,7 +75,7 @@ How a node gets its name, and how the user changes it.
   - A name typed by the user takes the place of the automatic name.
   - Clearing the field, or typing the automatic name, returns to the automatic name.
   - At most 64 characters.
-  - A renamed node's automatic name is in the name's tooltip.
+  - A renamed effect's automatic name is in the name's tooltip.
   - A missing resource keeps its saved name.
 - **Keys**: Enter keeps the name; Escape abandons the change.
 
@@ -109,7 +109,7 @@ A strip in the header showing the effect's output peak while sound plays.
 - **Actions**: press to open or close [DSP status](#dsp-status).
 - **States**:
   - Clipping: marked when the effect clips, or its peak reaches -0.3 dBFS.
-  - No figures: empty, with the tooltip **No diagnostics data for this node**.
+  - No figures: empty, with the tooltip **No diagnostics data for this effect**.
 
 ### DSP status
 
@@ -332,7 +332,7 @@ Saved settings for one effect type, apart from the preset of the whole chain.
 - **Rules**:
   - Each effect type has its own list.
   - **Factory** is in natural alphabetical order, ignoring case. **My presets** is in the order saved.
-  - The flyout stays open while one of its confirmations is showing, and closes when another node is selected.
+  - The flyout stays open while one of its confirmations is showing, and closes when another effect is selected.
   - An effect preset cannot be exported on its own.
 - **See also**: [settings.md](settings.md) for including effect presets in preset exports.
 
@@ -391,7 +391,7 @@ A flyout that chooses a layout and says how widely the choice applies.
 
 - **Opens from**: the right part of the layout toggle.
 - **Shows**:
-  - Title **Effect layout**, the node's name, and a close button.
+  - Title **Effect layout**, the effect's name, and a close button.
   - Tabs **Layout** (default) and **Rules**, the second with its count.
   - Under **Layout**: what set the current layout, the layout choice, and how widely to remember it.
 - **Actions**:
@@ -424,11 +424,11 @@ The part of the picker headed **Remember this for**, which says where the choice
 
 | Scope | Applies to |
 |---|---|
-| **Every use of this effect** (default) | Every node of this effect type |
+| **Every use of this effect** (default) | Every effect of this type |
 | **Only the preset** and its name | This effect in the loaded preset |
-| **Amps/FX matching a keyword** | Nodes of this type whose names contain the keyword |
+| **Amps and effects matching a keyword** | Effects of this type whose names contain the keyword |
 
-- **Actions**: type a keyword, or press one of up to six suggestions taken from the node's names. Either selects the
+- **Actions**: type a keyword, or press one of up to six suggestions taken from the effect's names. Either selects the
   keyword scope.
 - **States**:
   - The preset scope is disabled as **Only this preset (save the preset first)** until the preset is saved.
@@ -454,8 +454,8 @@ The order in which layout choices are tried.
   - The first that fits wins: the rule for this preset, a keyword rule, the rule for the effect type, the layout
     library's default, the standard controls.
   - Among keyword rules that fit, the longest keyword wins.
-  - A keyword fits when it is contained, ignoring case, in the node's name, its automatic name, its resources' names or
-    the effect's name.
+  - A keyword fits when it is contained, ignoring case, in the effect's name, its automatic name, its resources' names
+    or the effect's name.
   - For a blend, rules made for that blend come before rules for blends in general.
 
 ### Custom layout on the panel
@@ -551,7 +551,7 @@ Plays several captures of one amp or pedal, chosen or mixed by its knobs.
 | **Blend mode** | **Default** (the blend's own), **Interpolate** or **Snap** | **Default** |
 | **Edit blend** (pencil) | Opens the blend editor | Always |
 
-- **States**: **Blend not found**, "This node plays its input dry until it is given a blend.", when the blend is no
+- **States**: **Blend not found**, "This effect plays its input dry until it is given a blend.", when the blend is no
   longer in the library.
 - **Rules**:
   - Each knob marks the captured values. Marks that can be reached with the other knobs as they are stand out.
@@ -934,9 +934,9 @@ Places the sound around the listener by moving a point on two displays.
   - Alt with Up and Down: distance by 0.25 m, with Shift by 0.05 m.
   - Home: back to straight ahead at ear level.
 
-## Routing nodes
+## Input, output and routing
 
-The nodes that carry the signal rather than change its sound.
+The parts of the chain that carry the signal rather than change its sound.
 
 - **See also**: [signal-chain.md](signal-chain.md) for adding, moving and removing splits.
 
@@ -1068,8 +1068,8 @@ Runs an effect from a module file.
 
 Makes one guitar pickup sound like another, by a chosen or a designed pickup on each side.
 
-- **Available**: as a node, only in a preset that already holds one. It is not offered in the FX library. The global
-  pickup match has the same controls.
+- **Available**: in the chain, only in a preset that already holds one. It is not offered in the effect library. The
+  global pickup match has the same controls.
 - **Shows**: **Pickup Conversion**, a plot of ±24 dB of what the change does at each frequency, over the live spectrum.
 - **Controls**:
 

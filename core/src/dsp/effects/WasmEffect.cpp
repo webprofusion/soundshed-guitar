@@ -762,7 +762,7 @@ bool WasmEffect::AcquireInstanceSlot()
         if (current >= kMaxLiveInstances)
         {
             SetError("Only " + std::to_string(kMaxLiveInstances) +
-                     " Custom Effects can run at once (a dual-mono node counts twice), so this one passes its "
+                     " Custom Effects can run at once (one that runs dual mono counts twice), so this one passes its "
                      "input through. Remove another to make room.");
             return false;
         }

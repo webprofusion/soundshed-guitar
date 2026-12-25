@@ -196,11 +196,11 @@ One message at the top of the section names the most important problem, with a b
 - **Rules**: the states are listed with the most important first, and only the first that applies is shown.
 - **See also**: the same message [on the other views](control-bar.md#no-input-message).
 
-### Signal path test
+### Signal chain test
 A test sends a tone through the current chain and reports whether it came out.
 
-- **Actions**: **Run Signal Path Test** starts it.
-- **States**: a notification says "Signal path test passed" or "Signal path test failed", with the time it took.
+- **Actions**: **Run Signal Chain Test** starts it.
+- **States**: a notification says "Signal chain test passed" or "Signal chain test failed", with the time it took.
 
 ### MIDI devices
 The standalone app chooses which MIDI devices it listens to and sends to.
@@ -251,7 +251,7 @@ A plot shows the processing load over the last 20 seconds.
 - **Shows**: the load as a line, with guides at 25, 50 and 75%.
 - **Rules**: the scale goes to 100%, and further when the load does.
 
-### Per-node diagnostics
+### Per-effect diagnostics
 A table shows the load, latency and level of every effect that is running.
 
 - **Shows**:
@@ -262,7 +262,7 @@ A table shows the load, latency and level of every effect that is running.
 
 | Column | What it shows | Range / default |
 |---|---|---|
-| **Node** | The effect's name, with its splitter branch when it is on one | |
+| **Effect** | The effect's name, with its splitter branch when it is on one | |
 | **Ch** | The number of channels it runs | |
 | **µs** | The time it takes for each block of audio | |
 | **%** | Its share of the load | |

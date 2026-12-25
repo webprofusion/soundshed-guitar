@@ -168,13 +168,18 @@ fn is_calibrated(s: &AppState, node: &GraphNode) -> bool {
         })
 }
 
-/// "FX · Neural FX (NAM)": what the preset files the node under, then the effect's own name.
+/// "Effect · Neural FX (NAM)": what the preset files the node under, then the effect's own name.
 fn subtitle(s: &AppState, node: &GraphNode, info: &EffectTypeInfo) -> String {
-    let category = if node.category.trim().is_empty() {
+    let mut category = if node.category.trim().is_empty() {
         s.assets.presentation.alias_category(&info.category)
     } else {
         node.category.trim().to_string()
     };
+
+    if category == "fx" {
+        category = tr("common.effect").to_string();
+    }
+
     format!("{} · {}", category.replace(['-', '_'], " "), info.name).to_uppercase()
 }
 

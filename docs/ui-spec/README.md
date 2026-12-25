@@ -14,7 +14,7 @@ code structure, storage, processing or sound; those belong to the backend docume
 | [common-controls.md](common-controls.md) | Controls used in several places: knobs, sliders, pickers, meters, plots, waveform selection, menus, drag and drop |
 | [control-bar.md](control-bar.md) | Input and output level, input mode, levelling, noise gate, transpose, global effects, pickup match, output status |
 | [presets.md](presets.md) | Preset bar, preset library, folders, saving, details, import and export, setlists and pads |
-| [signal-chain.md](signal-chain.md) | Chain display and editing, scenes, FX library, splits, undo and A/B, Multi-Rig mixing |
+| [signal-chain.md](signal-chain.md) | Chain display and editing, scenes, effect library, splits, undo and A/B, Multi-Rig mixing |
 | [effect-panel.md](effect-panel.md) | Selected-effect view, parameter controls, effect presets, layout choice, effects with their own displays |
 | [resources.md](resources.md) | Model and IR picker, Models & IRs page, tags, filters, folders, details, import |
 | [designers.md](designers.md) | Blend editor, composite effects, custom effects, layout designer |
@@ -66,7 +66,7 @@ translatable.
 | Preset | A saved sound: one or more scenes with name, category, tags and description |
 | Scene | One version of a preset's chain. A preset has at least one |
 | Chain | The effects between input and output, in order, possibly with parallel branches |
-| Node | One item in the chain: an effect, a splitter, a mixer, the input or the output |
+| Effect | One item in the chain. Splitters and mixers count as effects |
 | Global effects | Effects applied to every preset, set in the control bar and not in the chain |
 | Model | A neural capture of an amp or pedal |
 | IR | An impulse response of a speaker cabinet or a room |

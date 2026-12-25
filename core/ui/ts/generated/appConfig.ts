@@ -309,7 +309,7 @@ export const FEATURE_GROUPS: readonly FeatureGroupDefinition[] = [
         "id": "experimentalEffects",
         "key": "features.experimentalEffects.enabled",
         "label": "Experimental Effects",
-        "description": "Shows experimental work-in-progress effects in the FX library. These effects may change or be removed over time.",
+        "description": "Shows experimental work-in-progress effects in the effect library. These effects may change or be removed over time.",
         "defaultEnabled": false,
         "legacyAdvanced": true
       },
@@ -325,7 +325,7 @@ export const FEATURE_GROUPS: readonly FeatureGroupDefinition[] = [
         "id": "customEffects",
         "key": "features.customEffects.enabled",
         "label": "Custom Effects",
-        "description": "Enables the Custom Effect generator, saved custom-effect entries, and node-level designer actions.",
+        "description": "Enables the Custom Effect generator, saved custom-effect entries, and the designer in each Custom Effect.",
         "defaultEnabled": false,
         "legacyAdvanced": true
       },

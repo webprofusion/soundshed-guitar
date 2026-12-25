@@ -654,7 +654,7 @@ Finds the track's tempo and beat, and sets the metronome and the tempo-synced ef
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Sync Metronome & FX** | Makes the app follow the track. Reads **Synced to Track** while on | Off |
+| **Sync Metronome & Effects** | Makes the app follow the track. Reads **Synced to Track** while on | Off |
 | **½×** / **2×** | Halve or double the found tempo | |
 | Time signature | Corrects the found time signature | 4/4, 3/4, 6/8, 5/4, 7/8 |
 | **−1 Beat** / **+1 Beat** | Move the first beat of the bar | |

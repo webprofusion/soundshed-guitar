@@ -410,7 +410,7 @@ Searches Tone3000 by text, category, popularity and architecture.
 | Control | What it does | Range / default |
 |---|---|---|
 | Search box and **Search** | Searches for the text | Empty |
-| Category, models | Limits the gear | **Amps**, **Pedals (FX)**, **Preamps**, **Full Rigs** |
+| Category, models | Limits the gear | **Amps**, **Pedals**, **Preamps**, **Full Rigs** |
 | Category, IRs | Limits the kind of IR | **Cab IRs**, **Room & Reverb IRs**, **All IRs** |
 | Sort | Orders the results | **Popular** (default), **Recent**, **Trending** |
 | **Architecture** | Limits the model architecture | **A2** (default), **A1**, **Custom**, **Any**; IRs: Any only |
@@ -426,7 +426,7 @@ Searches Tone3000 by text, category, popularity and architecture.
   - The first opening searches at once. If the slot's model can be recognised by content, its tone is opened instead.
   - Changing a list box searches at once; the text waits for **Search** or Enter.
   - The default category follows the slot. An amp slot with a cab IR after it starts on **Amps**, and without one on
-    **Full Rigs**. A pedal slot starts on **Pedals (FX)**.
+    **Full Rigs**. A pedal slot starts on **Pedals**.
   - Results are kept, so reopening the picker shows the same page without asking Tone3000 again.
 
 ### Tone3000 favourites in the picker
@@ -908,8 +908,8 @@ Puts files listed from a folder into the library, one at a time or together.
 Loads a resource into an effect by dropping it there.
 
 - **Available**: on the page, and for folder files in the picker.
-- **Shows**: while dragging, the chain appears over the page, with the effects that can take the item highlighted and the
-  text "Drop on a highlighted node to load this model" or "…this IR".
+- **Shows**: while dragging, the chain appears over the page, with the effects that can take the item highlighted and
+  the text "Drop on a highlighted effect to load this model" or "…this IR".
 - **States**:
   - **Nothing fits**: names the effects to add first, such as an IR Cabinet or IR Reverb for an IR.
 - **Rules**:
@@ -925,7 +925,7 @@ Playing resources from the Models & IRs page through the current preset, before 
 - **Rules**:
   - It uses the effect already being auditioned, else the selected effect if it takes that kind, else the first in the
     chain that does.
-  - If none does, a notice says "No compatible node".
+  - If none does, a notice says "No effect to load it into".
 
 ### Audition bar
 A bar that names what is playing and offers to step, keep or go back.

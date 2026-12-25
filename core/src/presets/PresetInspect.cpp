@@ -201,12 +201,12 @@ std::vector<std::string> ValidatePresetJson(const nlohmann::json& preset)
 
                 if (!node.is_object() || IsBlankString(node.value("id", nlohmann::json())))
                 {
-                    issues.push_back("Graph node #" + number + " is missing a valid id.");
+                    issues.push_back("Effect #" + number + " is missing a valid id.");
                 }
 
                 if (!node.is_object() || IsBlankString(node.value("type", nlohmann::json())))
                 {
-                    issues.push_back("Graph node #" + number + " is missing a valid type.");
+                    issues.push_back("Effect #" + number + " is missing a valid type.");
                 }
             }
         }
@@ -224,7 +224,7 @@ std::vector<std::string> ValidatePresetJson(const nlohmann::json& preset)
                 if (!edge.is_object() || !edge.value("from", nlohmann::json()).is_string() ||
                     !edge.value("to", nlohmann::json()).is_string())
                 {
-                    issues.push_back("Graph edge #" + std::to_string(i + 1) + " is missing valid endpoints.");
+                    issues.push_back("Connection #" + std::to_string(i + 1) + " does not say what it joins.");
                 }
             }
         }
@@ -441,7 +441,7 @@ std::vector<std::string> CleanupReport(const PresetCleanup& cleanup)
 
     if (cleanup.removedGlobalEq)
     {
-        lines.push_back("Removed default global EQ node.");
+        lines.push_back("Removed the default global EQ.");
     }
 
     if (lines.empty())

@@ -200,7 +200,7 @@ The **+** on a connector opens a chooser that adds an effect at exactly that poi
   - A new effect is on, with its default settings.
   - The flyout stays with its **+** when the chain changes, and closes if that point is gone.
 - **Keys**: Escape closes it and returns focus to the **+**. Moving through the list is as in
-  [FX library search](#fx-library-search).
+  [effect library search](#effect-library-search).
 - **Small windows**: on touch the search box is not focused on opening, so the on-screen keyboard stays away.
 
 ### Floating add button
@@ -209,18 +209,18 @@ A round **+** in the chain's corner with a small menu for adding effects and sce
 - **Available**: when touch is the main pointer. With a mouse the **+** on a connector and the **+** after the scenes do the
   same. Disabled with no preset. Hidden on the **Mix** tab.
 - **Actions**:
-  - **Add FX…**: opens the [FX library](#fx-library) with its search box focused.
+  - **Add Effect…**: opens the [effect library](#effect-library) with its search box focused.
   - **Add Scene…**: adds a scene, as in [Add a scene](#add-a-scene). Not offered while editing a composite effect.
 - **Keys**: Escape closes the menu.
-- **Small windows**: where the chain has the screen to itself, **Add FX…** opens the add chooser at the end of the chain
-  instead.
+- **Small windows**: where the chain has the screen to itself, **Add Effect…** opens the add chooser at the end of the
+  chain instead.
 
 ### Replace an effect
 Puts a different effect in the same place in the chain.
 
 - **Opens from**: double-clicking a tile.
 - **Shows**:
-  - The FX library, on the effect's own category (**Blends** for a blend).
+  - The effect library, on the effect's own category (**Blends** for a blend).
   - The title "Replace {name}" and the hint "Click an effect to use it instead, or drag one anywhere in the chain."
   - A **Current** badge on the effect in use.
 - **Actions**:
@@ -279,7 +279,7 @@ A splitter sends the signal down parallel branches, and a mixer joins them again
 ### Add a split
 Adding the **Splitter** effect makes a split with two empty branches.
 
-- **Opens from**: **Splitter** in the FX library's **Utility** category, added like any effect.
+- **Opens from**: **Splitter** in the effect library's **Utility** category, added like any effect.
 - **Rules**: the mixer is added with it. It is not offered in the library by itself.
 
 ### Branches
@@ -310,7 +310,7 @@ The **×** on the mixer takes the splitter and mixer away.
 
 - **States**:
   - **No effects in any branch**: "Remove split". The split goes.
-  - **Effects in one branch**: "Remove split: its effects move back into the main signal path".
+  - **Effects in one branch**: "Remove split: its effects move back into the main chain".
   - **Effects in more than one branch**: refused. "Remove split: first take the effects off all but one branch".
 - **Rules**: there is no confirmation. Undo puts it back.
 
@@ -368,11 +368,11 @@ The **×** on a badge removes that scene after a question.
   - The last scene cannot be removed.
   - Removing the playing scene plays the one now in its place, else the last.
 
-## FX library
+## Effect library
 A panel under the chain with every effect that can be added.
 
-- **Opens from**: double-clicking an effect to replace it, or **Add FX…** in the floating add menu on touch.
-- **Shows**: the title **FX Library**, a hint, a search box, the categories and the effects of the chosen one.
+- **Opens from**: double-clicking an effect to replace it, or **Add Effect…** in the floating add menu on touch.
+- **Shows**: the title **Effect Library**, a hint, a search box, the categories and the effects of the chosen one.
 - **Actions**: **Close (Esc)** closes it.
 - **Rules**:
   - It covers the effect panel and leaves the chain in view, so effects can be dragged up into it.
@@ -381,7 +381,7 @@ A panel under the chain with every effect that can be added.
 - **Small windows**: opens over the effect, or over the chain when that has the screen to itself. On upright phones the
   categories are a row that scrolls sideways.
 
-### FX library categories
+### Effect library categories
 Effects are filed by kind, with two lists of the player's own at the top.
 
 - **Shows**: **Favourites**, **Recent**, then the categories, each with an icon and a count.
@@ -394,7 +394,7 @@ Effects are filed by kind, with two lists of the player's own at the top.
   - All blends are under **Blends** and all composite effects under **Composite Effects**.
 
 ### Effect card
-One effect in the FX library or the add chooser.
+One effect in the effect library or the add chooser.
 
 - **Shows**:
   - A picture or icon, the name and the category.
@@ -421,7 +421,7 @@ The last 12 effects added or used as a replacement, most recent first.
 - **States**: when empty, "Effects you add to the chain show up here."
 - **Rules**: remembered.
 
-### FX library search
+### Effect library search
 Finds effects in every category at once.
 
 - **States**: "No effects match your search".
@@ -464,7 +464,7 @@ Dropping a model or IR on an effect that can use it loads it there.
 ### Chain strip on other pages
 While a model or IR is dragged on a page that does not show the chain, the chain floats in as a strip to drop on.
 
-- **Shows**: "Drop on a highlighted node to load this model", or the same for an IR.
+- **Shows**: "Drop on a highlighted effect to load this model", or the same for an IR.
 - **States**:
   - **Nothing can take a model**: "Nothing here takes a model: add a NAM Amp or NAM Pedal first".
   - **Nothing can take an IR**: "Nothing here takes an IR: add an IR Cabinet or IR Reverb first".
@@ -642,7 +642,7 @@ All the keys that act on the chain, in one place.
 | Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y | Anywhere but text boxes and modals | Redoes a chain edit |
 | F2 | Focused scene badge | Renames the scene |
 | Alt+Left, Alt+Right | Focused scene badge | Moves the scene |
-| Escape | FX library, add chooser, add menu, scene name | Closes or cancels |
+| Escape | Effect library, add chooser, add menu, scene name | Closes or cancels |
 | Arrows, Home, End, Enter, Space | Handle under the chain | Changes the tile size |
 
 - **See also**: keys that work across the app, [shell.md](shell.md)

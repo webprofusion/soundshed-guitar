@@ -14,7 +14,7 @@ The tools for building blends, composite effects, custom effects and custom effe
 A modal that builds one effect from several captures of the same amp or pedal.
 
 - **Opens from**:
-  - **Edit blend** on a blend node in the effect panel.
+  - **Edit blend** on a blend in the effect panel.
   - **+ New Blend** and **Edit** in the blend list in Settings.
   - The ways to start a blend from models, under [Starting a blend](#starting-a-blend).
 - **Shows**: from top to bottom, the name and mode, the way models are placed, the model table, the table tools,
@@ -33,7 +33,7 @@ The blend's name and how the captures are combined.
 | **Interpolate** | Crossfades between the two nearest models | Default for a new blend |
 | **Snap** | Plays only the nearest model | |
 
-- **Rules**: a node can override the mode for itself in the effect panel.
+- **Rules**: an effect can override the mode for itself in the effect panel.
 
 ### Placing models
 
@@ -43,8 +43,8 @@ The blend's name and how the captures are combined.
 
 | Control | What it does |
 |---|---|
-| **Parameters** | Each model is placed at the settings it was captured at. The node gets one knob for each parameter |
-| **Sweep** | The models are placed in list order. The node gets one **Blend** knob that sweeps through them |
+| **Parameters** | Each model is placed at the settings it was captured at. The effect gets one knob for each parameter |
+| **Sweep** | The models are placed in list order. The effect gets one **Blend** knob that sweeps through them |
 
 - **Rules**:
   - Switching to **Sweep** and back keeps the values already entered.
@@ -178,19 +178,19 @@ Knobs for moving through the blend and seeing, or hearing, which models play.
   - A note saying whether the changes can be heard.
 - **Rules**:
   - Parameter knobs run from 0 to 10 in steps of 0.1. The **Blend** knob runs from 0 to 1 in steps of 0.01.
-  - Knobs start at the node's own values. Without a node, parameters start in the middle of the captured values and
+  - Knobs start at the effect's own values. Without an effect, parameters start in the middle of the captured values and
     **Blend** starts at 0.
-  - When the editor was opened from a node, the **Try** knobs move that node's knobs. **Save** keeps them there. Leaving
-    without saving moves them back, without asking.
+  - When the editor was opened from an effect, the **Try** knobs move that effect's knobs. **Save** keeps them there.
+    Leaving without saving moves them back, without asking.
 
 ### Hearing blend edits
 
-A blend opened from a node plays on that node while it is edited.
+A blend opened from an effect plays on that effect while it is edited.
 
 - **States**:
-  - From a node, own blend: "Changes play on the node as you make them. Cancel puts the saved blend back."
-  - From a node, factory blend: "Save to hear changes on the node."
-  - Not from a node: "The Try knobs show which models play. Open the blend from a node to hear it."
+  - From an effect, own blend: "Changes play in the chain as you make them. Cancel puts the saved blend back."
+  - From an effect, factory blend: "Save to hear the changes in the chain."
+  - Not from an effect: "The Try knobs show which models play. To hear the blend, open it from its effect in the chain."
 - **Rules**: each edit is heard about half a second after it is made.
 
 ### Saving a blend
@@ -248,8 +248,8 @@ Makes a blend from a library pack or from selected models.
 Imports a tone's models and makes a blend of them.
 
 - **Opens from**: **Create Blend** on a tone with two or more models.
-- **Actions**: when it was started from a model node, saving the blend asks 'Replace "{node}" with the blend "{name}"?
-  The blend takes its place in the chain.' with **Replace** and **Keep**.
+- **Actions**: when it was started from a model's effect, saving the blend asks 'Replace "{effect}" with the blend
+  "{name}"? The blend takes its place in the chain.' with **Replace** and **Keep**.
 - **States**:
   - Needs a Tone3000 sign-in when models have to be imported.
   - Fewer than two models imported: "Blend creation failed. A blend needs at least two imported models."
@@ -264,7 +264,7 @@ Imports a tone's models and makes a blend of them.
 Dragging a pack onto the chain adds it as a blend, without opening the editor.
 
 - **Actions**:
-  - Drop on a node: replaces the node with the blend.
+  - Drop on an effect: replaces the effect with the blend.
   - Drop on a connection: adds the blend there.
 - **Rules**: a blend already made from the same pack and models is used again. Otherwise a new one is saved.
 - **Keys**: on touch, hold the pack before dragging.
@@ -315,7 +315,7 @@ Opens an existing composite for editing in place of the current preset.
 
 - **Opens from**:
   - **Edit** in the composite list in Settings.
-  - **Edit Composite** in the effect panel of a composite node.
+  - **Edit Composite** in the effect panel of a composite effect.
   - A composite named in a resource's list of uses.
 - **Rules**:
   - Unsaved preset changes are [asked about](presets.md#unsaved-changes-question) first.
@@ -353,7 +353,7 @@ The composite's name and description, on the **Properties** tab.
 |---|---|---|
 | **Design** | Opens the [layout designer](#layout-designer) for the composite | |
 | **Name** | Names the effect | Empty becomes "Untitled" |
-| **FX Category** | The kind of effect | **Channel Strip** (default), Amplifier, Cabinet, Dynamics, Equalizer, Modulation, Delay, Reverb, Utility |
+| **Effect Category** | The kind of effect | **Channel Strip** (default), Amplifier, Cabinet, Dynamics, Equalizer, Modulation, Delay, Reverb, Utility |
 | **Description** | Free text | |
 | **Author** | Free text | |
 | **Tags** | Words for searching, separated by commas | |
@@ -372,8 +372,8 @@ Chooses which inner controls appear on the composite.
 |---|---|---|
 | **Param ID** | A fixed identifier | param1, param2 and so on. Must be unique |
 | **Display name** | The control's label | The inner parameter's name |
-| **Target node** | The inner effect it controls | |
-| **Node parameter** | The parameter it controls | |
+| **Target effect** | The inner effect it controls | |
+| **Effect parameter** | The parameter it controls | |
 | **Min**, **Max**, **Default** | The range offered and the starting value | The inner parameter's own |
 | **Unit** | The unit shown | The inner parameter's own |
 | **Taper curve** | How the control's travel maps to the value | **Linear**, **Log**, **Exp** |
@@ -384,8 +384,8 @@ Chooses which inner controls appear on the composite.
   - **×**: removes the row.
 - **States**:
   - Empty: "No exposed parameters. Click + Expose Parameter to surface an inner knob or switch."
-  - The inner effect was removed: a **Missing node** badge.
-- **Rules**: choosing another node or parameter fills in the name, range, default and unit again.
+  - The inner effect was removed: a **Missing effect** badge.
+- **Rules**: choosing another effect or parameter fills in the name, range, default and unit again.
 
 ### Exposed resources
 
@@ -397,8 +397,8 @@ Chooses which inner model or IR selectors appear on the composite.
 |---|---|---|
 | **Resource ID** | A fixed identifier | resource1, resource2 and so on. Must be unique |
 | **Display name** | The selector's label | **Amp Model**, **Cabinet IR** or **Resource**, by type |
-| **Target node** | The inner effect | Only effects with a model, IR or module slot |
-| Type | The kind of resource | Follows the target node |
+| **Target effect** | The inner effect | Only effects with a model, IR or module slot |
+| Type | The kind of resource | Follows the target effect |
 | **Inner slot index** | Which slot of the inner effect | 0 or more |
 | **Allow browsing local files** | Lets the user pick a file as well as a library item | On |
 
@@ -470,13 +470,13 @@ Keeps a module as a named effect in the effect picker.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Custom effect name** | Names the effect | The node's name |
+| **Custom effect name** | Names the effect | The effect's name |
 | Category | Where the effect is listed | utility (default), drive, eq, modulation, delay, reverb, dynamics, amp |
 | **Description** | Free text | |
 | Tags | Words separated by commas | |
 | **Export Bundle…** | Saves the module and these details as a file | Disabled without a name or a module file |
 | **Cancel** | Closes without saving | |
-| **Save to Library** | Saves the effect and links it to the node | Disabled without a name |
+| **Save to Library** | Saves it and links it to the effect in the chain | Disabled without a name |
 
 ### Saved custom effects
 

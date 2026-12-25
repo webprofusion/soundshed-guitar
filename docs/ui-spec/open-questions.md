@@ -67,8 +67,8 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **Undo can name a setting by its internal key**, such as "Undo IR Cabinet slotBOffset". Seen. `labelFor` in
   `signalPath/historyModel.ts`.
 - **Changing an effect's channel mode cannot be undone.** `signalPath/historyModel.ts`.
-- **Selecting a card in the docked FX Library does nothing**; it can only be dragged, so there is no keyboard way to add
-  from it. `choose` in `fxLibrary/fxBrowser.ts`.
+- **Selecting a card in the docked Effect Library does nothing**; it can only be dragged, so there is no keyboard way to
+  add from it. `choose` in `fxLibrary/fxBrowser.ts`.
 - **Multi-Rig tabs are in slot order but the Mix strips are alphabetical.** `signalPath/mixer.ts`.
 - **Only another UI has** a right-click menu on tiles, adding a split from **+**, and MIDI Learn from a scene badge.
 
@@ -79,7 +79,7 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **The Harmonizer shows both Interval and Semitones** when only one applies. Seen.
 - **Division is hidden while Sync is Free in only two effects**: Reverse and Gated Reverb.
 - **A custom layout on the IR Cabinet drops the A and B cards.** `signalPath/paramsPanel/panel.ts`.
-- **The FX Library ignores layout rules** when it picks a layout to draw. `fxLibrary/fxBrowser.ts`.
+- **The Effect Library ignores layout rules** when it picks a layout to draw. `fxLibrary/fxBrowser.ts`.
 - **Guitar to MIDI does not say that it needs a plugin after it** to make a sound.
 
 ## Models and IRs

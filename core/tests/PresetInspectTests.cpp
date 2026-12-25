@@ -51,9 +51,9 @@ void TestValidate()
     const auto issues = uic::ValidatePresetJson(bad);
     Expect(Contains(issues, "Unknown fields: alpha, zebra"), "unknown fields, sorted");
     Expect(Contains(issues, "Missing or invalid preset name."), "a blank name");
-    Expect(Contains(issues, "Graph node #2 is missing a valid id."), "a node without an id");
-    Expect(Contains(issues, "Graph node #2 is missing a valid type."), "a node without a type");
-    Expect(Contains(issues, "Graph edge #1 is missing valid endpoints."), "an edge without an end");
+    Expect(Contains(issues, "Effect #2 is missing a valid id."), "a node without an id");
+    Expect(Contains(issues, "Effect #2 is missing a valid type."), "a node without a type");
+    Expect(Contains(issues, "Connection #1 does not say what it joins."), "an edge without an end");
     Expect(Contains(issues, "Preset scenes must be an array when present."), "scenes that are not a list");
 }
 
@@ -107,7 +107,7 @@ void TestCleanup()
 
     const auto report = uic::CleanupReport(result);
     Expect(report.size() == 3 && report[1] == "Normalized resource ref aliases: 2" &&
-               report[2] == "Removed default global EQ node.",
+               report[2] == "Removed the default global EQ.",
            "the report's lines");
     Expect(report[0].rfind("Removed fields: audioFxModelId, customIrPath, customModelPath, description, global,", 0) ==
                0,

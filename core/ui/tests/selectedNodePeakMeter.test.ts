@@ -72,7 +72,7 @@ describe("updateSelectedNodePeakMeter", () => {
     frame();
 
     expect(rail().classList.contains("is-inactive")).toBe(true);
-    expect(rail().title).toBe("No diagnostics data for this node");
+    expect(rail().title).toBe("No diagnostics data for this effect");
     expect(frame()).toBe(0);
   });
 
