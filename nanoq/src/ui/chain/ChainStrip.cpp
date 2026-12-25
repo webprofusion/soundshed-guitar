@@ -827,10 +827,10 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
     const float padY = padTop + padBottom;
     // Unwrapped horizontal scroll: when the chain overflows, leave room past the Output card so it
     // can scroll clear of the floated + at the bottom right.
-    const float hScrollExtra =
-        (!dropStrip && !AddInSceneRow() && 2.0f * kSidePad + 2.0f * kWireEndWidth + widest > viewWidth)
-            ? (metrics::Touch() ? 48.0f : 36.0f)
-            : 0.0f;
+    const float hScrollExtra = (!dropStrip && metrics::Touch() && !AddInSceneRow() &&
+                                2.0f * kSidePad + 2.0f * kWireEndWidth + widest > viewWidth)
+                                   ? 48.0f
+                                   : 0.0f;
 
     if (dropStrip)
     {
@@ -854,22 +854,19 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
         return FixedHeight(area, Pad(0, padTop, 0, padBottom, Col(rows)));
     }
 
-    // The round + floats over the bottom right of the chain (.signal-path-add-menu) without taking
-    // a vertical row of its own; compact split with touch sizes puts it in the scene row instead.
+    // A touch screen's round + floats over the bottom right of the chain (.signal-path-add-menu)
+    // without taking a vertical row of its own; the compact split puts it in the scene row instead.
+    // With a mouse the + on every connector and the one after the scenes do both of its things.
     const auto withFloatingAdd = [this, &compositeBanner](Ptr content) -> Ptr {
         Ptr wrapped = content;
 
-        if (!AddInSceneRow())
+        if (metrics::Touch() && !AddInSceneRow())
         {
             auto add = std::make_shared<RoundAdd>(mTheme, 24.0f);
             add->onClick = [this, a = add.get()] { OpenAddMenu(a->Bounds()); };
-            const bool touch = metrics::Touch();
             const float hit = metrics::Hit(24.0f, metrics::kTouchFloor);
-            const float right = touch ? 4.0f : 12.0f;
-            const float bottom = touch ? 4.0f : 10.0f;
-            auto overlay =
-                Col({std::make_shared<NoHit>(),
-                     FixedHeight(hit, Row({Stretch(std::make_shared<NoHit>()), add, HGap(right)})), VGap(bottom)});
+            auto overlay = Col({std::make_shared<NoHit>(),
+                                FixedHeight(hit, Row({Stretch(std::make_shared<NoHit>()), add, HGap(4)})), VGap(4)});
             wrapped = Over(std::move(overlay), std::move(content));
         }
 

@@ -2063,20 +2063,21 @@ Ptr Shell::BuildEffectPage()
         channelsWidth += metrics::Hit(28.0f) + 8.0f;
     }
 
-    // Whenever the type has params, the splitter and mixer too, as the web UI's panel has it.
+    // Whenever the type has params, the splitter and mixer too, as the web UI's panel has it. The
+    // chain's Input and Output cannot be turned off and have no presets to keep.
+    if (!boundary)
     {
-        if ((type != nullptr && !type->parameters.empty()) || boundary)
+        if (type != nullptr && !type->parameters.empty())
         {
             auto presets = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
             presets->Size(77, 26).Label(Tr("common.presets"), 11.0f).Caret(true);
-            presets->Disabled(boundary);
             presets->onClick = [this] { OpenEffectPresets(); };
             rightSide.push_back(presets);
             rightSide.push_back(HGap(8));
         }
 
         // A neural model whose every model carries its input and output calibration.
-        if (!boundary && guitarfx::uiclient::NodeNamFullyCalibrated(mState, *node))
+        if (guitarfx::uiclient::NodeNamFullyCalibrated(mState, *node))
         {
             const std::string text = TrUpper("effects.calibrated");
             rightSide.push_back(std::make_shared<ArchBadge>(text, 9.0f, 22.0f));
@@ -2090,23 +2091,25 @@ Ptr Shell::BuildEffectPage()
             rightSide.push_back(HGap(8));
         }
 
+        // A splitter or mixer has no switch either, except one a preset holds off: it needs a way
+        // back on.
+        const bool switched = !(IsSplitterType(node->type) || IsMixerType(node->type)) || !node->enabled;
         auto bypass = std::make_shared<PowerSwitch>(mTheme, node->enabled);
-        bypass->Enabled(!boundary);
         // Read the node at the time of the tap: the switch outlives the value it was built with.
-        bypass->onClick = [this, nodeId, boundary] {
+        bypass->onClick = [this, nodeId] {
             const auto* n = SelectedNode();
 
-            if (boundary || n == nullptr || n->id != nodeId)
+            if (n == nullptr || n->id != nodeId)
             {
                 return;
             }
 
             mSession.Commands().SetNodeBypassed(nodeId, n->enabled);
         };
-        bypass->onMenu = [this, nodeId, boundary](el::point at) {
+        bypass->onMenu = [this, nodeId](el::point at) {
             const auto* n = SelectedNode();
 
-            if (!boundary && n != nullptr && n->id == nodeId)
+            if (n != nullptr && n->id == nodeId)
             {
                 OpenNodeBypassMidiMenu(*n, at);
             }
@@ -2118,7 +2121,11 @@ Ptr Shell::BuildEffectPage()
                 return n != nullptr && n->enabled;
             },
             &PowerSwitch::Set);
-        rightSide.push_back(bypass);
+
+        if (switched)
+        {
+            rightSide.push_back(bypass);
+        }
 
         if (layoutControl)
         {
@@ -2132,7 +2139,7 @@ Ptr Shell::BuildEffectPage()
     if (!rightSide.empty())
     {
         const float power = metrics::Hit(40.0f);
-        rightWidth = channelsWidth + ((type != nullptr || boundary) ? 77.0f + 8.0f + power : power);
+        rightWidth = channelsWidth + (type != nullptr ? 77.0f + 8.0f + power : power);
     }
 
     // With touch sizes the pencil is hit over 36 px, more than the title's row has: it goes to

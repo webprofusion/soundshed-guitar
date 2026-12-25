@@ -625,7 +625,7 @@ class Shell
     /// `subject` wrapped so it can be dragged as `item`.
     [[nodiscard]] Ptr LibraryDragSource(LibraryDrag item, Ptr subject);
 
-    /// The round + over the chain: Add FX... (the FX Library) or Add Scene.
+    /// The round + over the chain, on a touch screen: Add FX... (the FX Library) or Add Scene.
     void OpenAddMenu(el::rect anchor);
 
     [[nodiscard]] std::string SceneSignature() const;

@@ -309,20 +309,15 @@ void Shell::OpenTuner(bool sendStart)
         commands.SetTunerReference(std::clamp(std::round(hz * 10.0) / 10.0, 400.0, 480.0));
     };
 
-    // The header's mute: the output is silent while tuning unless the tuner is live.
+    // The header's Mute: the output is silent while tuning unless the tuner is live.
     auto mute = std::make_shared<IconButton>(mTheme, mIcons, "ui-speaker", IconButton::Look::Ghost);
-    mute->Size(28, 28).IconSize(18);
+    mute->Size(28, 28).IconSize(18).Label(Tr("common.mute"), 13.0f).LabelPadding(16.0f);
     mute->onClick = [this, &commands] { commands.SetTunerLiveMode(!mState.tuner.liveMode); };
 
-    // ── The controls: the reading's unit, the live switch and the reference pitch ──
+    // ── The controls: the reading's unit and the reference pitch ──
     auto units = std::make_shared<Segmented>(mTheme, std::vector<std::string>{Tr("common.cents"), "Hz"});
     units->Select(gTunerShowsHz ? 1 : 0);
     units->AccessName(Tr("app.reading2"));
-    auto live = std::make_shared<ToggleSwitch>(mTheme);
-    live->AccessName(Tr("common.liveTuner"));
-    live->onClick = [this, &commands] { commands.SetTunerLiveMode(!mState.tuner.liveMode); };
-    auto liveLabel = std::make_shared<Text>(mTheme, Tr("common.liveTuner"), 13.0f);
-    liveLabel->Colour(mTheme.ModalTextSecondary()).Fixed(true);
     auto reference = std::make_shared<Stepper>(mTheme, 92.0f);
     reference->onStep = [this, setReference](int direction, bool) {
         setReference(mState.tuner.referenceFrequency + 0.1 * direction);
@@ -368,17 +363,15 @@ void Shell::OpenTuner(bool sendStart)
     auto lastReading = std::make_shared<std::uint64_t>(mState.tuner.readings);
 
     auto sync = [this, weakFace = std::weak_ptr(face), model, weakMute = std::weak_ptr(mute),
-                 weakLive = std::weak_ptr(live), weakRef = std::weak_ptr(reference), weakUnits = std::weak_ptr(units),
-                 weakPanel = std::weak_ptr(panel), weakStrings = std::weak_ptr(strings),
-                 weakSetOpen = std::weak_ptr(setOpen), weakNewString = std::weak_ptr(newString),
-                 weakClear = std::weak_ptr(clear), lastReading] {
+                 weakRef = std::weak_ptr(reference), weakUnits = std::weak_ptr(units), weakPanel = std::weak_ptr(panel),
+                 weakStrings = std::weak_ptr(strings), weakSetOpen = std::weak_ptr(setOpen),
+                 weakNewString = std::weak_ptr(newString), weakClear = std::weak_ptr(clear), lastReading] {
         const auto face = weakFace.lock();
         const auto mute = weakMute.lock();
-        const auto live = weakLive.lock();
         const auto reference = weakRef.lock();
         const auto units = weakUnits.lock();
 
-        if (!face || !mute || !live || !reference || !units)
+        if (!face || !mute || !reference || !units)
         {
             return;
         }
@@ -425,12 +418,10 @@ void Shell::OpenTuner(bool sendStart)
         mute->Ink(t.liveMode ? mTheme.ModalTextMuted() : mTheme.Accent());
         mute->Tooltip(t.liveMode ? Tr("tuner.muteOutputWhileTuning") : Tr("common.unmuteOutput"));
         mute->AccessName(t.liveMode ? Tr("tuner.muteOutputWhileTuning") : Tr("common.unmuteOutput"));
-        live->Set(t.liveMode);
         reference->Set(Fixed(t.referenceFrequency, 1));
         units->Select(gTunerShowsHz ? 1 : 0);
 
-        for (el::element* e :
-             std::initializer_list<el::element*>{face.get(), mute.get(), live.get(), reference.get(), units.get()})
+        for (el::element* e : std::initializer_list<el::element*>{face.get(), mute.get(), reference.get(), units.get()})
         {
             mSession.Repaint(*e);
         }
@@ -467,8 +458,7 @@ void Shell::OpenTuner(bool sendStart)
 
     ShowDialog({.title = Tr("common.tuner"),
                 .body = body,
-                .footerLeft = Row(
-                    {Middle(units), Stretch(), Middle(live), HGap(8), Middle(liveLabel), Stretch(), Middle(reference)}),
+                .footerLeft = Row({Middle(units), Stretch(), Middle(reference)}),
                 .headerExtras = {intonationBtn, mute},
                 .width = 560.0f,
                 .height = kDialogHeaderHeight + face->Height() + kDialogFooterHeight + 14.0f +
