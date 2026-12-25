@@ -139,12 +139,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
     };
     let preset_pill = build_preset_pill(s, theme, 30.0, pill_w >= COMPACT_BADGE_ROOM);
     let is_previewing = !s.client.ext.previewing_community_title.is_empty();
-    let can_modify = s.client.active_preset.is_some() && !is_previewing;
-    let is_factory = s
-        .client
-        .find_preset_summary(&s.client.active_preset_id)
-        .is_some_and(|p| p.source == "factory")
-        && !s.client.ext.feature_enabled("factoryPresetArchives");
+    let can_publish = s.client.active_preset.is_some() && !is_previewing;
 
     let line = || row().w_full().gap(5.0).center_y();
     let selector = line()
@@ -215,7 +210,8 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
                 Some(28.0),
                 28.0,
                 13.0,
-                !can_modify || (is_factory && !s.client.ext.composite_edit.active),
+                s.client.active_preset.is_none()
+                    || (s.preset_read_only() && !s.client.ext.composite_edit.active),
                 |s| {
                     if s.client.ext.composite_edit.active {
                         let cid = s.client.ext.composite_edit.composite_id.clone();
@@ -232,7 +228,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
                 "top/save",
                 theme,
                 &s.assets,
-                if s.client.active_preset_dirty {
+                if s.save_wanted() {
                     ButtonLook::Unsaved
                 } else {
                     ButtonLook::Tool
@@ -242,27 +238,10 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
                 Some(28.0),
                 28.0,
                 13.0,
-                !can_modify,
-                |s| {
-                    if s.client.ext.composite_edit.active {
-                        let cid = s.client.ext.composite_edit.composite_id.clone();
-                        crate::ui::designers::open_composite_editor_for_active(s, &cid);
-                        return;
-                    }
-
-                    let is_factory = s
-                        .client
-                        .find_preset_summary(&s.client.active_preset_id)
-                        .is_some_and(|p| p.source == "factory");
-
-                    if is_factory || s.client.active_preset_created {
-                        open_save_modal(s, is_factory);
-                    } else {
-                        s.proto.save_preset(&s.client);
-                    }
-                },
+                !s.can_save_preset(),
+                |s| s.save_active_preset(),
             )
-            .help(tr("common.save")),
+            .help(s.save_hint()),
         )
         .child(
             skinned_button(
@@ -292,7 +271,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
                 false,
                 true,
                 TbLook::Share,
-                !can_modify,
+                !can_publish,
                 |s| {
                     open_publish(s);
                 },

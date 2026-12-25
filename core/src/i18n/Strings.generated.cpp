@@ -4273,6 +4273,7 @@ extern const StringEntry kEnglishStrings[] = {
     {"presets.newFolderInside", nullptr, "New folder inside..."},
     {"presets.newPresetDraftSaveTo", nullptr, "New preset draft. Save to set the title and store it."},
     {"presets.noArchiveSession", nullptr, "No archive session"},
+    {"presets.noChangesToSave", nullptr, "No changes to save"},
     {"presets.noIssuesFound", nullptr, "No issues found."},
     {"presets.noOutgoingEdgeFromNode", nullptr, "No outgoing edge from node: {afterNodeId}"},
     {"presets.noPeakDataAvailableYet", nullptr, "No peak data available yet"},

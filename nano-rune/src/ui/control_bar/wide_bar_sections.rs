@@ -34,14 +34,8 @@ pub(super) fn build_wide_centre(
             .then(|| el().w(1.0).h(24.0).fill(set_alpha(theme.text(), 0.14)))
     };
 
-    let is_factory = s
-        .client
-        .find_preset_summary(&s.client.active_preset_id)
-        .is_some_and(|p| p.source == "factory")
-        && !s.client.ext.feature_enabled("factoryPresetArchives");
-
-    let is_previewing = !s.client.ext.previewing_community_title.is_empty();
-    let save_disabled = s.client.active_preset.is_none() || is_factory || is_previewing;
+    let edit_disabled =
+        s.client.active_preset.is_none() || (s.preset_read_only() && !s.client.ext.composite_edit.active);
     let group1 = row()
         .center_y()
         .gap(keys.key_gap)
@@ -75,7 +69,7 @@ pub(super) fn build_wide_centre(
                 false,
                 tight,
                 TbLook::Tool(false),
-                save_disabled && !s.client.ext.composite_edit.active,
+                edit_disabled,
                 |s| {
                     if s.client.ext.composite_edit.active {
                         let cid = s.client.ext.composite_edit.composite_id.clone();
@@ -85,8 +79,8 @@ pub(super) fn build_wide_centre(
                     }
                 },
             )
-            .help(if is_factory && !s.client.ext.composite_edit.active {
-                tr("presets.cannotEditFactoryPresetsUse")
+            .help(if edit_disabled {
+                tr("presets.saveAsToEditFactory")
             } else {
                 tr("presets.editPresetDetails")
             }),
@@ -100,47 +94,16 @@ pub(super) fn build_wide_centre(
                 save_lbl(tr_upper("common.save")),
                 false,
                 tight,
-                if (s.client.active_preset_dirty && !save_disabled)
-                    || (s.client.ext.composite_edit.active && s.client.ext.composite_edit.dirty)
-                {
+                if s.save_wanted() {
                     TbLook::Unsaved
                 } else {
                     TbLook::Tool(false)
                 },
-                save_disabled && !s.client.ext.composite_edit.active,
-                |s| {
-                    if s.client.ext.composite_edit.active {
-                        let cid = s.client.ext.composite_edit.composite_id.clone();
-                        let name = s.client.ext.composite_edit.name.trim().to_string();
-
-                        if !cid.is_empty() && !name.is_empty() {
-                            let cat = s.composite_editor.category.clone();
-                            let desc = s.composite_editor.desc.text.trim().to_string();
-                            s.proto.save_active_as_composite(
-                                false,
-                                &cid,
-                                &name,
-                                &cat,
-                                &desc,
-                                &[],
-                                &s.composite_editor.params,
-                                &s.composite_editor.resources,
-                            );
-                        } else {
-                            crate::ui::designers::open_composite_editor_for_active(s, &cid);
-                        }
-                    } else if s.client.active_preset_created {
-                        open_save_modal(s, false);
-                    } else {
-                        s.proto.save_preset(&s.client);
-                    }
-                },
+                !s.can_save_preset(),
+                |s| s.save_active_preset(),
             )
-            .help(if is_factory && !s.client.ext.composite_edit.active {
-                tr("presets.factoryPresetsCannotBeOverwritten")
-            } else {
-                tr("common.savePreset2")
-            }),
+            .help(s.save_hint())
+            .help_keys(["Ctrl", "S"]),
         )
         .child(
             tb_btn(
@@ -151,11 +114,7 @@ pub(super) fn build_wide_centre(
                 save_lbl(tr_upper("common.saveAs")),
                 false,
                 tight,
-                if s.client.active_preset_dirty && save_disabled {
-                    TbLook::Unsaved
-                } else {
-                    TbLook::Tool(false)
-                },
+                TbLook::Tool(false),
                 s.client.active_preset.is_none(),
                 |s| open_save_modal(s, true),
             )

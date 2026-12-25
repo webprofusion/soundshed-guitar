@@ -112,11 +112,7 @@ pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
 
 /// `⋯` Extra Preset Actions dropdown (`Save As`, `Export preset`, `Import preset`, `Delete preset`).
 pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
-    let is_factory = s
-        .client
-        .find_preset_summary(&s.client.active_preset_id)
-        .is_some_and(|p| p.source == "factory")
-        && !s.client.ext.feature_enabled("factoryPresetArchives");
+    let read_only = s.preset_read_only();
 
     let item = |key: &str, label: &str, danger: bool, disabled: bool, on_click: Box<dyn Fn(&mut AppState)>| {
         let ink = if disabled {
@@ -247,7 +243,7 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
             "px/delete",
             tr("common.deletePreset"),
             true,
-            is_factory || s.client.active_preset_id.is_empty(),
+            read_only || s.client.active_preset_id.is_empty(),
             Box::new(|s| {
                 let pid = s.client.active_preset_id.clone();
                 let pname = s.client.preset_title();

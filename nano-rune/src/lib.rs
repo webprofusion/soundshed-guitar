@@ -394,16 +394,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             if ev.mods.shift {
                 ui::control_bar::open_save_modal(s, true);
             } else {
-                let is_factory = s
-                    .client
-                    .find_preset_summary(&s.client.active_preset_id)
-                    .is_some_and(|p| p.source == "factory");
-
-                if is_factory || s.client.active_preset_created {
-                    ui::control_bar::open_save_modal(s, is_factory);
-                } else {
-                    s.proto.save_preset(&s.client);
-                }
+                s.save_active_preset();
             }
 
             true

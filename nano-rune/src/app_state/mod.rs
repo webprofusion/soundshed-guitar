@@ -15,6 +15,7 @@ mod popovers_and_presets;
 mod practice_ui;
 mod preset_list;
 mod resource_drop;
+mod saving;
 mod setlist_pads;
 pub mod sharing;
 #[cfg(test)]

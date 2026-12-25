@@ -4271,6 +4271,7 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "presets.newFolderInside", one: "", other: "New folder inside..." },
     StringEntry { key: "presets.newPresetDraftSaveTo", one: "", other: "New preset draft. Save to set the title and store it." },
     StringEntry { key: "presets.noArchiveSession", one: "", other: "No archive session" },
+    StringEntry { key: "presets.noChangesToSave", one: "", other: "No changes to save" },
     StringEntry { key: "presets.noIssuesFound", one: "", other: "No issues found." },
     StringEntry { key: "presets.noOutgoingEdgeFromNode", one: "", other: "No outgoing edge from node: {afterNodeId}" },
     StringEntry { key: "presets.noPeakDataAvailableYet", one: "", other: "No peak data available yet" },
