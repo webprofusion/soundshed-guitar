@@ -8,10 +8,9 @@
 
 import {
   initDensitySelect,
-  initTransitionAnimationsToggle,
   initWheelAdjustToggle,
   initZoomControls,
-  refreshLanguageSelect, refreshTransitionAnimationsToggle, refreshWheelAdjustToggle,
+  refreshLanguageSelect, refreshWheelAdjustToggle,
 } from "./settings/appearance.js";
 import { initActiveIndexingToggle, refreshActiveIndexingToggle } from "./settings/activeIndexing.js";
 import { initAudioDeviceSettings, syncAudioDeviceSettingsAvailability } from "./settings/audioDevice.js";
@@ -66,7 +65,6 @@ export function initSettingsPanel(): void {
   initZoomControls();
   initDensitySelect();
   initWheelAdjustToggle();
-  initTransitionAnimationsToggle();
   initVisualizerBackgroundControls();
   initMultiCoreToggle();
   initNamEngineToggle();
@@ -86,7 +84,6 @@ export function refreshSettingsView(): void {
   refreshUserInputCalibrationView();
   refreshFeatureToggleStates();
   refreshWheelAdjustToggle();
-  refreshTransitionAnimationsToggle();
   refreshLanguageSelect();
   refreshVisualizerBackgroundControls();
   refreshMultiCoreToggle();

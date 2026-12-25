@@ -851,11 +851,6 @@ export function updateSignalDiagnosticsView(): void {
  * the same difference the DOM does.
  */
 function renderSignalDiagnosticsPanel(diagnostics: SignalLevelDiagnostics | null | undefined): void {
-  const statusEl = document.getElementById("signal-diagnostics-status");
-  if (statusEl) {
-    statusEl.textContent = tr("common.enabled");
-  }
-
   const inputPeak = document.getElementById("signal-input-peak");
   const inputRms = document.getElementById("signal-input-rms");
   const inputHeadroom = document.getElementById("signal-input-headroom");

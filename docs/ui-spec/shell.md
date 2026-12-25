@@ -542,7 +542,7 @@ Lights and meters move with the sound; changes of view are immediate.
 
 - **Rules**:
   - The chain's cables light up as signal passes. See [signal-chain.md](signal-chain.md).
-  - Transitions between views are off unless **Transition animations** is on in [settings.md](settings.md).
+  - Transitions between views are off unless **Transition animations** is offered and on in [settings.md](settings.md).
   - The system's request for reduced motion is honoured for decorative movement.
   - Meters and moving displays stop while the window is hidden.
 

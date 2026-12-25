@@ -43,7 +43,6 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **Demo audio Repeat is not remembered**, though the clip and render rate are. `demoAudio.ts`.
 - **Few places show that a dragged file can be dropped.** Only resource slots and the Riff Library are highlighted.
 - **The text for favourites mixes** Favorite, Fav and Favourites.
-- **Transition animations has no effect here**, and its hint names another UI. The hint is seen. `settings/appearance.ts`.
 - **Escape closes a menu and the window under it at once.** Seen with a toolbar menu in the resource picker and with
   **Move to** on a preset card. `popupMenu.ts`, `modalEscape.ts`.
 - **Several modals leave the keyboard focus behind them** when they open: Global EQ, Preset details, Account, New Riff,

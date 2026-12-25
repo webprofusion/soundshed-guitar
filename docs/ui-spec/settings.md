@@ -367,7 +367,7 @@ These settings choose how dense the layout is and whether changes are animated.
 | **Layout Density** | Fits the interface to the window, or forces one layout | **Auto layout** (default), **Compact**, **Full** |
 | **Transition animations** | Fades views, effect panels and dialogs in and out | Off |
 
-- **Rules**: with **Transition animations** off, changes appear at once.
+- **Rules**: with **Transition animations** off, changes appear at once. It is offered only where changes of view can fade.
 - **See also**: [shell.md](shell.md) for what compact density changes
 
 ### Mouse wheel
