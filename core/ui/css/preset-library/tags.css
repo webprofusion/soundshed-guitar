@@ -54,18 +54,23 @@ html[data-density="compact"] .preset-list-view .preset-tag-filter-chip {
   }
 }
 
-/* On a preset's row: one line, and what does not fit is cut off. */
+/* On a preset's row: one line of whole tags. One that does not fit wraps onto the next line, out of sight. */
 .preset-item-tags {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   min-width: 0;
+  height: 16px;
   overflow: hidden;
-  mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);
 }
 
 .preset-item-tag {
   flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 10px;
+  line-height: 14px;
   padding: 1px 6px;
   border-radius: var(--radius-lg);
   background: var(--overlay-medium, rgba(255,255,255,0.08));
