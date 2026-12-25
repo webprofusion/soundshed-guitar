@@ -4907,6 +4907,7 @@
   "settings.capturedSavingThisProfileWill": "Captured {capturedPeakDbfs}. Saving this profile will apply {recommendedTrimDb} toward a {targetPeakDbfs} target.",
   "settings.carryDelayReverbTails": "Carry Delay & Reverb Tails",
   "settings.catchesPeaksAtTheVery": "Catches peaks at the very end of the chain, at the ceiling above. Applies to the whole output, not to any one preset.",
+  "settings.chainLatency": "Chain latency",
   "settings.checkApiHealth": "Check API Health",
   "settings.checkForUpdates": "Check for Updates",
   "settings.checkForUpdatesOnStartup": "Check for updates on startup",

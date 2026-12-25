@@ -1,6 +1,6 @@
 // DspPerformance.cpp - Settings → DSP Performance's live figures, as the web UI shows them
 // (settings-performance.html; views.ts updateDSPPerformancePlot and renderSignalDiagnosticsPanel;
-// dspNodeTable.ts): DSP Load, Peak Load and I/O Latency over the section's tabs, and on its
+// dspNodeTable.ts): DSP Load, Peak Load and Chain Latency over the section's tabs, and on its
 // Diagnostics tab the chain's input and output levels, the load over the last ~20 seconds, and a
 // compact table of every node running, by chain and in signal order. The figures come from
 // uiclient's DspDiagnostics and are redrawn a few times a second (bound with mLive, so a figure
@@ -179,7 +179,7 @@ Ptr Shell::BuildDspFigures()
 
     auto figures = Row({tile(Tr("settings.dspLoadCaps"), &DspSnapshot::load, 120.0f), HGap(8),
                         tile(Tr("settings.peakLoadCaps"), &DspSnapshot::peakLoad, 120.0f), HGap(8),
-                        tile(Tr("settings.iOLatencyCaps"), &DspSnapshot::latency, 190.0f), Stretch()});
+                        tile(TrUpper("settings.chainLatency"), &DspSnapshot::latency, 190.0f), Stretch()});
     mDspFiguresShown = figures;
     return FixedHeight(46, figures);
 }
