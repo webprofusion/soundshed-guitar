@@ -6,7 +6,7 @@
 import { createDeferredView } from "../deferredView.js";
 import { bindDemoAudioControls } from "../demoAudio.js";
 import { switchMainPanel } from "../navigation.js";
-import { STANDARD_TAGS, renderTagChips } from "../presetTags.js";
+import { renderTagChips } from "../presetTags.js";
 import { getPresetRating, setPresetRating } from "../presets/favorites.js";
 import { getPresetFolderPath, sortPresetFoldersAlphabetically } from "../presets/folders.js";
 import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID, sortPresetsAlphabetically } from "../presets/sorting.js";
@@ -22,6 +22,7 @@ import { applyPresetFromLibrary, bindLoadButtons, requestSignalPathTest } from "
 import { openLocalPresetDetails } from "./localDetails.js";
 import { closePresetLibraryPopover, takePresetChooserOverride } from "./popover.js";
 import { notifyPresetUIRendered, setPresetUIRenderer } from "./refresh.js";
+import { offeredPresetTags } from "./tagFilter.js";
 import { updatePresetFolderExportButtons } from "./toolbar.js";
 
 /**
@@ -71,6 +72,7 @@ function syncPresetSourceFilterButtons(): void {
 
 function renderPresetRows(): void {
   syncPresetSourceFilterButtons();
+  renderPresetTagFilterBar();
   const visiblePresets = uiState.activePresetFolderId === PRESET_FOLDER_RECENTS_ID
     ? uiState.filteredPresets
     : sortPresetsAlphabetically(uiState.filteredPresets);
@@ -113,24 +115,32 @@ function renderPresetRows(): void {
   syncPresetFolderPickerLabel();
 }
 
-export function initializePresetTagFilterBar(): void {
+/** Draws a button for each tag that finds something in the folder, the chosen ones marked. */
+function renderPresetTagFilterBar(): void {
   const bar = document.getElementById("preset-tag-filter-bar");
   if (!bar) return;
-  renderTagChips(bar, STANDARD_TAGS, "preset-tag-filter-chip");
-  bar.querySelectorAll<HTMLButtonElement>(".preset-tag-filter-chip").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const tag = btn.dataset.tag ?? "";
-      if (!tag) return;
-      if (activeTagFilters.has(tag)) {
-        activeTagFilters.delete(tag);
-        btn.classList.remove("active");
-      } else {
-        activeTagFilters.add(tag);
-        btn.classList.add("active");
-      }
-      const searchInput = document.getElementById("preset-search") as HTMLInputElement | null;
-      filterPresets(searchInput?.value ?? "");
-    });
+  const focused = bar.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.tag : undefined;
+  renderTagChips(bar, offeredPresetTags(getFilteredPresets("", { tags: NO_TAGS }), activeTagFilters), "preset-tag-filter-chip");
+  bar.querySelectorAll<HTMLButtonElement>(".preset-tag-filter-chip").forEach((chip) => {
+    const active = activeTagFilters.has(chip.dataset.tag ?? "");
+    chip.classList.toggle("active", active);
+    chip.setAttribute("aria-pressed", String(active));
+    if (focused !== undefined && chip.dataset.tag === focused) {
+      chip.focus({ preventScroll: true });
+    }
+  });
+}
+
+export function initializePresetTagFilterBar(): void {
+  // Delegated, as the chips are redrawn with every list.
+  document.getElementById("preset-tag-filter-bar")?.addEventListener("click", (event) => {
+    const tag = (event.target as HTMLElement | null)?.closest<HTMLElement>(".preset-tag-filter-chip")?.dataset.tag;
+    if (!tag) return;
+    if (!activeTagFilters.delete(tag)) {
+      activeTagFilters.add(tag);
+    }
+    const searchInput = document.getElementById("preset-search") as HTMLInputElement | null;
+    filterPresets(searchInput?.value ?? "");
   });
 }
 

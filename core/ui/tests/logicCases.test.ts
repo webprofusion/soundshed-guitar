@@ -9,6 +9,7 @@ import { formatFlyoutParamValue } from "../ts/flyoutParamControls.js";
 import { formatParamValue, knobValueFormatter } from "../ts/paramValueFormat.js";
 import type { ParamTaper } from "../ts/paramTaper.js";
 import { FADER_SPECS } from "../ts/practiceTool/faders.js";
+import { offeredPresetTags } from "../ts/presets/tagFilter.js";
 import type { ParameterDef } from "../ts/presetV2.js";
 import { normaliseLicenceId } from "../ts/remoteResources.js";
 import { compareNames } from "../ts/resourceBrowser/nameOrder.js";
@@ -97,5 +98,9 @@ describe("shared logic cases", () => {
     const filters = parseSavedLibraryFilters(setting as unknown as AppSettingValue);
     expect(filters).toEqual(reads);
     expect(filters.map(describeLibraryFilter)).toEqual(says);
+  });
+
+  it.each(cases.presetTagFilter)("offers the preset tags worth pressing: $name", ({ tags, chosen, offers }) => {
+    expect(offeredPresetTags(tags.map((entry) => ({ tags: entry })), new Set(chosen))).toEqual(offers);
   });
 });

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  collectPresetTags,
   describePresetCount,
   flattenPresetFolders,
   isLocalPresetSort,
@@ -33,13 +32,6 @@ describe("sortLocalPresets", () => {
   it("sorts Recents by rating too when asked", () => {
     const sorted = sortLocalPresets(presets, "rating", (id) => (id === "a" ? 3 : null), true);
     expect(sorted[0].id).toBe("a");
-  });
-});
-
-describe("collectPresetTags", () => {
-  it("lists each tag once, in name order, skipping blanks", () => {
-    const presets = [preset("a", "A", ["Metal", " lead "]), preset("b", "B", ["clean", "Metal", ""]), { id: "c", name: "C" }];
-    expect(collectPresetTags(presets)).toEqual(["clean", "lead", "Metal"]);
   });
 });
 

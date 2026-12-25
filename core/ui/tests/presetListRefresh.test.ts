@@ -4,17 +4,21 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Preset } from "../ts/types";
+import { readPagePart } from "./pageParts";
 
 vi.mock("../ts/notifications.js", () => ({ clearNotification: vi.fn(), showNotification: vi.fn() }));
 
 window.IPlugSendMsg = () => undefined;
+// The library is drawn only while it is open, and dom.ts looks its elements up once.
+document.body.innerHTML = readPagePart("preset-library-popover.html");
+document.getElementById("preset-library-popover")!.classList.add("open");
 
 const { uiState } = await import("../ts/state.js");
 const { onPresetList } = await import("../ts/messages/presetHandlers.js");
 const { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID } = await import("../ts/presets/sorting.js");
 const { isStoredPreset, showAllLibraryPresets } = await import("../ts/presetLibraryStore.js");
 const { activeTagFilters, getFilteredPresets } = await import("../ts/presets/filter.js");
-const { renderPresetUI } = await import("../ts/presets/library.js");
+const { initializePresetTagFilterBar, renderPresetUI } = await import("../ts/presets/library.js");
 
 const summary = (id: string) => ({ id, name: id, category: "User" });
 
@@ -30,6 +34,41 @@ beforeEach(() => {
   uiState.appSettings = {};
   uiState.uiSettings = { zoom: 1, presetRecents: [] };
   activeTagFilters.clear();
+});
+
+describe("the tag filter", () => {
+  const chips = () => Array.from(document.querySelectorAll<HTMLButtonElement>("#preset-tag-filter-bar button"));
+  const press = (tag: string) => chips().find((chip) => chip.dataset.tag === tag)!.click();
+
+  beforeEach(() => {
+    onPresetList({ type: "presetList", presets: [
+      { ...summary("one"), tags: ["lead", "ambient"], description: "Long echoes" },
+      { ...summary("two"), tags: ["lead", "high-gain"] },
+      { ...summary("three"), tags: ["clean"] },
+      { ...summary("four"), tags: [] },
+    ] });
+  });
+
+  it("finds presets by the tags and description the engine lists, before any body is read", () => {
+    activeTagFilters.add("lead");
+    expect(getFilteredPresets("").map((preset) => preset.id)).toEqual(["one", "two"]);
+    activeTagFilters.clear();
+    expect(getFilteredPresets("echoes").map((preset) => preset.id)).toEqual(["one"]);
+  });
+
+  it("offers no tag that would show an empty list", () => {
+    initializePresetTagFilterBar();
+    renderPresetUI(null);
+    expect(chips().map((chip) => chip.dataset.tag)).toEqual(["ambient", "clean", "high-gain", "lead"]);
+
+    press("ambient");
+    expect(uiState.filteredPresets.map((preset) => preset.id)).toEqual(["one"]);
+    expect(chips().map((chip) => [chip.dataset.tag, chip.getAttribute("aria-pressed")])).toEqual([["ambient", "true"], ["lead", "false"]]);
+
+    press("ambient");
+    expect(chips()).toHaveLength(4);
+    expect(uiState.filteredPresets).toHaveLength(4);
+  });
 });
 
 describe("hiding factory preset packs", () => {

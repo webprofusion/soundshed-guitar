@@ -255,12 +255,15 @@ Three buttons choose between all presets, the user's own and the factory ones.
 
 ### Tag filter
 
-A row of standard tags narrows the list to presets that have them.
+A row of tags narrows the list to presets that have them.
 
-- **Shows**: ambient, atmospheric, bass, clean, crunch, dual-amp, high-gain, lead, live, rhythm, stereo, studio.
+- **Shows**: the tags of the presets in the folder, in alphabetical order. The standard ones are ambient, atmospheric,
+  bass, clean, crunch, dual-amp, high-gain, lead, live, rhythm, stereo and studio.
 - **Actions**: a press on a tag turns it on or off.
 - **Rules**:
   - With several tags on, a preset must have all of them.
+  - Only tags that find something are shown, so a press never leads to an empty list. With tags on, the others shown are
+    those some preset has together with them. The row is empty when no preset here has a tag.
   - The choice lasts for the session.
 - **Small windows**: the row scrolls sideways.
 

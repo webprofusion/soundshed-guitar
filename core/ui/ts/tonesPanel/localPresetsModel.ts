@@ -4,7 +4,7 @@
  * directly.
  */
 
-import { presetNameCollator, sortPresetsAlphabetically } from "../presets/sorting.js";
+import { sortPresetsAlphabetically } from "../presets/sorting.js";
 import type { Preset, PresetFolder } from "../types.js";
 import { tr } from "../i18n.js";
 
@@ -31,20 +31,6 @@ export function sortLocalPresets(
     return byName.sort((left, right) => (ratings.get(right.id) ?? 0) - (ratings.get(left.id) ?? 0));
   }
   return keepOrder ? presets.slice() : sortPresetsAlphabetically(presets);
-}
-
-/** Every tag the presets carry, once each, in name order. */
-export function collectPresetTags(presets: Preset[]): string[] {
-  const tags = new Set<string>();
-  presets.forEach((preset) => {
-    (preset.tags ?? []).forEach((tag) => {
-      const trimmed = typeof tag === "string" ? tag.trim() : "";
-      if (trimmed) {
-        tags.add(trimmed);
-      }
-    });
-  });
-  return Array.from(tags).sort((left, right) => presetNameCollator.compare(left, right));
 }
 
 /**

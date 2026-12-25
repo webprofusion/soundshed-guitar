@@ -21,10 +21,11 @@ import { openLocalPresetDetails } from "../presets/localDetails.js";
 import { beginPresetDrag } from "../presets/drag.js";
 import { onPresetUIRendered } from "../presets/refresh.js";
 import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID } from "../presets/sorting.js";
+import { offeredPresetTags } from "../presets/tagFilter.js";
 import { uiState } from "../state.js";
 import type { Preset } from "../types.js";
 import { escapeHtml } from "../utils.js";
-import { collectPresetTags, describePresetCount, flattenPresetFolders, isLocalPresetSort, sortLocalPresets } from "./localPresetsModel.js";
+import { describePresetCount, flattenPresetFolders, isLocalPresetSort, sortLocalPresets } from "./localPresetsModel.js";
 import type { LocalPresetSort } from "./localPresetsModel.js";
 import { initSetlistBuilder, refreshSetlistBuilder } from "./setlistBuilder.js";
 import { favouriteIcon } from "../uiIcon.js";
@@ -199,7 +200,7 @@ function renderLocalPresets(): void {
   renderFolders(activeFolderId);
 
   const inFolder = presetsInFolder(activeFolderId);
-  renderTagOptions(collectPresetTags(inFolder));
+  renderTagOptions(offeredPresetTags(inFolder));
 
   const filtered = getFilteredPresets(query, { folderId: activeFolderId, tags: tag ? new Set([tag]) : NO_TAGS });
   const presets = sortLocalPresets(filtered, sort, getPresetRating, activeFolderId === PRESET_FOLDER_RECENTS_ID);
