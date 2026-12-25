@@ -6,12 +6,27 @@
 
 namespace guitarfx
 {
-void MixerTelemetry::Accumulate(Span& span, const float* left, const float* right, int numSamples) noexcept
+int MixerTelemetry::CountClips(const float* channel, int numSamples) noexcept
+{
+    int clips = 0;
+
+    for (int i = 0; channel && i < numSamples; ++i)
+    {
+        clips += std::abs(channel[i]) > 1.0f ? 1 : 0;
+    }
+
+    return clips;
+}
+
+void MixerTelemetry::Accumulate(Span& span, const float* left, const float* right, int numSamples,
+                                int clipFloor) noexcept
 {
     if (numSamples <= 0)
     {
         return;
     }
+
+    int clips = 0;
 
     for (const float* channel : {left, right})
     {
@@ -32,7 +47,7 @@ void MixerTelemetry::Accumulate(Span& span, const float* left, const float* righ
 
             if (absValue > 1.0f)
             {
-                ++span.clipCount;
+                ++clips;
             }
         }
 
@@ -42,6 +57,7 @@ void MixerTelemetry::Accumulate(Span& span, const float* left, const float* righ
     }
 
     span.frames += static_cast<std::uint64_t>(numSamples);
+    span.clipCount += std::max(clips, clipFloor);
 }
 
 MixerTelemetry::LevelStats MixerTelemetry::ReadLevels(const AtomicLevelStats& source) noexcept
@@ -53,7 +69,7 @@ MixerTelemetry::LevelStats MixerTelemetry::ReadLevels(const AtomicLevelStats& so
     return stats;
 }
 
-void MixerTelemetry::Record(Stage stage, const float* left, const float* right, int numSamples) noexcept
+void MixerTelemetry::Record(Stage stage, const float* left, const float* right, int numSamples, int clipFloor) noexcept
 {
     AtomicLevelStats* destination = nullptr;
 
@@ -84,7 +100,7 @@ void MixerTelemetry::Record(Stage stage, const float* left, const float* right, 
         span.taken = taken;
     }
 
-    Accumulate(span, left, right, numSamples);
+    Accumulate(span, left, right, numSamples, clipFloor);
     destination->peak.store(span.peak, std::memory_order_relaxed);
     destination->rms.store(span.samples > 0 ? std::sqrt(span.sumSquares / static_cast<double>(span.samples)) : 0.0,
                            std::memory_order_relaxed);

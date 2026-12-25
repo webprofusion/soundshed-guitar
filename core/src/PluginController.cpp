@@ -1081,6 +1081,7 @@ void PluginController::DrainControlSurfaceRequests()
 void PluginController::OnWebContentLoaded()
 {
     mUIReady = true;
+    mReportedOtherInput = -1;
     // A page that just loaded has no resource library, whatever an earlier page was sent.
     mResourceLibraryRevisionSent.reset();
 

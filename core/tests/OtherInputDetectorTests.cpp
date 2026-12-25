@@ -65,7 +65,7 @@ void TestDetectorBasicAndBlockSizeInvariance()
         {
             FillSine(right, 220.0, 0.12f, static_cast<std::size_t>(samplesFed));
             det.Feed(left.data(), right.data(), blockSize, 0);
-            detected = det.TakeDetectedChannel();
+            detected = det.ActiveChannel();
             samplesFed += blockSize;
         }
 
@@ -86,7 +86,7 @@ void TestDetectorBasicAndBlockSizeInvariance()
     {
         FillSine(left, 196.0, 0.15f, static_cast<std::size_t>(pos));
         det.Feed(left.data(), right.data(), 128, 1);
-        detected = det.TakeDetectedChannel();
+        detected = det.ActiveChannel();
     }
 
     Check(detected == 0, "detects Input 1 when Input 2 is selected");
@@ -116,7 +116,7 @@ void TestDetectorRejections()
             }
 
             det.Feed(left.data(), right.data(), 64, 0);
-            detected = std::max(detected, det.TakeDetectedChannel());
+            detected = std::max(detected, det.ActiveChannel());
         }
 
         Check(detected < 0, "ignores 20ms full-scale transient");
@@ -133,7 +133,7 @@ void TestDetectorRejections()
         for (int pos = 0; pos < static_cast<int>(kSampleRate * 1.0); pos += 128)
         {
             det.Feed(left.data(), right.data(), 128, 0);
-            detected = std::max(detected, det.TakeDetectedChannel());
+            detected = std::max(detected, det.ActiveChannel());
         }
 
         Check(detected < 0, "ignores constant DC offset");
@@ -151,7 +151,7 @@ void TestDetectorRejections()
         {
             FillSine(right, 60.0, 0.003f, static_cast<std::size_t>(pos));
             det.Feed(left.data(), right.data(), 128, 0);
-            detected = std::max(detected, det.TakeDetectedChannel());
+            detected = std::max(detected, det.ActiveChannel());
         }
 
         Check(detected < 0, "ignores low noise floor below threshold");
@@ -170,7 +170,7 @@ void TestDetectorRejections()
         {
             FillSine(left, 110.0, 0.15f, static_cast<std::size_t>(pos));
             det.Feed(left.data(), right.data(), 256, 0);
-            detected = std::max(detected, det.TakeDetectedChannel());
+            detected = std::max(detected, det.ActiveChannel());
         }
 
         // Now Input 1 is silent and Input 2 plays for 2 seconds (well inside 10s grace window).
@@ -180,19 +180,20 @@ void TestDetectorRejections()
         {
             FillSine(right, 220.0, 0.20f, static_cast<std::size_t>(pos));
             det.Feed(left.data(), right.data(), 256, 0);
-            detected = std::max(detected, det.TakeDetectedChannel());
+            detected = std::max(detected, det.ActiveChannel());
         }
 
         Check(detected < 0, "does not trigger during 10s grace window after selected input activity");
     }
 
-    // 5. Cooldown prevents immediate re-triggering, and NaN/Inf inputs are safely ignored.
+    // 5. A long signal is one report, and NaN/Inf inputs are safely ignored.
     {
         OtherInputDetector det;
         det.Prepare(kSampleRate);
         std::vector<float> left(256, 0.0f);
         std::vector<float> right(256, 0.0f);
         int fireCount = 0;
+        int last = -1;
 
         for (int pos = 0; pos < static_cast<int>(kSampleRate * 2.0); pos += 256)
         {
@@ -210,14 +211,43 @@ void TestDetectorRejections()
 
             det.Feed(left.data(), right.data(), 256, 0);
 
-            if (det.TakeDetectedChannel() == 1)
-            {
-                ++fireCount;
-            }
+            const int active = det.ActiveChannel();
+            fireCount += active == 1 && last != 1 ? 1 : 0;
+            last = active;
         }
 
-        Check(fireCount == 1, "fires once during 2s of continuous signal (cooldown active) and survives NaN/Inf");
+        Check(fireCount == 1 && last == 1, "reports 2s of continuous signal once, for as long as it lasts");
     }
+}
+
+void TestDetectorEnds()
+{
+    std::cout << "\n[Test] OtherInputDetector takes its report back when the signal stops or is answered\n";
+
+    OtherInputDetector det;
+    det.Prepare(kSampleRate);
+    std::vector<float> left(256, 0.0f);
+    std::vector<float> right(256, 0.0f);
+    std::size_t pos = 0;
+
+    const auto feed = [&](double seconds, float leftAmp, float rightAmp) {
+        for (std::size_t end = pos + static_cast<std::size_t>(kSampleRate * seconds); pos < end; pos += 256)
+        {
+            FillSine(left, 110.0, leftAmp, pos);
+            FillSine(right, 220.0, rightAmp, pos);
+            det.Feed(left.data(), right.data(), 256, 0);
+        }
+
+        return det.ActiveChannel();
+    };
+
+    Check(feed(1.0, 0.0f, 0.2f) == 1, "reports Input 2");
+    Check(feed(8.0, 0.0f, 0.0f) == 1, "a pause between phrases keeps the report");
+    Check(feed(1.0, 0.0f, 0.2f) == 1, "playing on keeps it");
+    Check(feed(9.0, 0.0f, 0.0f) == 1, "and starts the pause again");
+    Check(feed(2.0, 0.0f, 0.0f) == -1, "ten quiet seconds end it");
+    Check(feed(1.0, 0.0f, 0.2f) == 1, "playing the wrong input again reports it again");
+    Check(feed(0.1, 0.2f, 0.2f) == -1, "playing the selected input ends it at once");
 }
 
 class TestHost final : public IPluginHost
@@ -373,6 +403,37 @@ void TestControllerAndUiClientIntegration()
               "standalone Mono In 1 emits otherInputSignalDetected for Input 2 and UiClient records it");
         Check(globalChainNotifies >= 1, "UiClient notifies Topic::GlobalChain when otherInputSignalDetected arrives");
 
+        // One report however long it lasts, and an end once it stops.
+        const auto countOf = [&host](const std::string& type) {
+            int count = 0;
+
+            for (const auto& message : host.messages)
+            {
+                count += message.find("\"type\":\"" + type + "\"") != std::string::npos ? 1 : 0;
+            }
+
+            return count;
+        };
+
+        FeedAudioBlocks(controller, 1.0, 0.0f, 0.15f);
+        controller.OnIdle();
+        Check(countOf("otherInputSignalDetected") == 1 && countOf("otherInputSignalEnded") == 0,
+              "a signal that goes on is reported once");
+        FeedAudioBlocks(controller, 11.0, 0.0f, 0.0f);
+        controller.OnIdle();
+        controller.OnIdle();
+        Check(countOf("otherInputSignalEnded") == 1, "its end is reported once");
+        FeedAudioBlocks(controller, 0.55, 0.0f, 0.15f);
+        controller.OnIdle();
+        client.DrainPending();
+        Check(countOf("otherInputSignalDetected") == 2, "and the next one is reported again");
+
+        // A page that loads while it lasts is told as well.
+        controller.OnWebContentLoaded();
+        controller.OnIdle();
+        client.DrainPending();
+        Check(countOf("otherInputSignalDetected") == 3, "a page that loads later hears about it");
+
         // Switching to Mono In 2 clears the hint.
         commands.SetInputMode(true, 1, false);
         controller.OnIdle();
@@ -429,6 +490,7 @@ int main()
 {
     TestDetectorBasicAndBlockSizeInvariance();
     TestDetectorRejections();
+    TestDetectorEnds();
     TestControllerAndUiClientIntegration();
 
     if (gFailures > 0)
