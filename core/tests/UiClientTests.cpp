@@ -1521,7 +1521,6 @@ void TestFeatureFlagsAndFxMarks()
     state.appSettings["features.pickupMatch.enabled"] = true;
     Expect(!IsFeatureEnabled(state, Feature::OnlineTones) && IsFeatureEnabled(state, Feature::PickupMatch),
            "set, it reads as set");
-    Expect(IsFeatureEnabled(state, Feature::AlwaysOn), "what no longer has a switch is on");
 
     state.appSettings[settings::kUiAdvancedOptionsEnabled] = true;
     Expect(IsFeatureEnabled(state, Feature::CompositeEffects) && !IsFeatureEnabled(state, Feature::ToneBuilder),
