@@ -109,9 +109,7 @@ pub struct OtherInputHintState {
     pub source_mode: String,
     pub active_channel: i32,
     pub selected_channel: i32,
-    pub shown_at: Option<Instant>,
     pub dismissed_pair: Option<String>,
-    pub hovered: bool,
 }
 
 #[derive(Clone, Debug, Default)]

@@ -14,6 +14,34 @@ mod phase1_wire_tests {
     }
 
     #[test]
+    fn the_other_input_hint_stays_until_it_is_answered_or_the_signal_ends() {
+        let mut st = ClientState::default();
+        st.ext.environment.standalone = true;
+        st.ext.input_mode.mode = "mono1".to_string();
+        st.ext.input_mode.input_channels = 2;
+        let heard = json!({ "activeChannel": 1, "selectedChannel": 0, "suggestedMode": "mono2" });
+
+        apply_extended_message("otherInputSignalDetected", &heard, &mut st);
+        assert_eq!(st.ext.other_input_hint.suggested_mode.as_deref(), Some("mono2"));
+        apply_extended_message("otherInputSignalEnded", &json!({}), &mut st);
+        assert!(st.ext.other_input_hint.suggested_mode.is_none());
+
+        apply_extended_message("otherInputSignalDetected", &heard, &mut st);
+        assert!(
+            st.ext.other_input_hint.suggested_mode.is_some(),
+            "the next signal asks again"
+        );
+
+        st.ext.other_input_hint.suggested_mode = None;
+        st.ext.other_input_hint.dismissed_pair = Some("mono1->mono2".to_string());
+        apply_extended_message("otherInputSignalDetected", &heard, &mut st);
+        assert!(
+            st.ext.other_input_hint.suggested_mode.is_none(),
+            "dismissed stays dismissed"
+        );
+    }
+
+    #[test]
     fn looper_wire_keys_parse_engine_schema() {
         let mut st = ClientState::default();
         apply_extended_message(

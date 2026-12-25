@@ -302,9 +302,9 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             }
 
             state.ext.other_input_hint.suggested_mode = None;
-            state.ext.other_input_hint.shown_at = None;
             true
         }
+        "otherInputSignalEnded" => state.ext.other_input_hint.suggested_mode.take().is_some(),
         "otherInputSignalDetected" => {
             if !state.ext.environment.standalone {
                 return Some(false);
@@ -368,7 +368,6 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             } else {
                 0
             };
-            h.shown_at = Some(std::time::Instant::now());
             true
         }
         // ── Looper ───────────────────────────────────────────────────────

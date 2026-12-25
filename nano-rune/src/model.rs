@@ -502,8 +502,6 @@ impl LevelReading {
 
 #[derive(Clone, Debug, Default)]
 pub struct TelemetryState {
-    pub raw_input: LevelReading,
-    pub has_raw_input: bool,
     pub input: LevelReading,
     pub output: LevelReading,
     pub nodes: HashMap<String, LevelReading>,

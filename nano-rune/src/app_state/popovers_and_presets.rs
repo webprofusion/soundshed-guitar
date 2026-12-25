@@ -543,16 +543,10 @@ impl AppState {
         {
             h.dismissed_pair = Some(format!("{}->{sugg}", h.source_mode));
         }
-
-        h.shown_at = None;
-        h.hovered = false;
     }
 
     pub fn hide_other_input_hint(&mut self) {
-        let h = &mut self.client.ext.other_input_hint;
-        h.suggested_mode = None;
-        h.shown_at = None;
-        h.hovered = false;
+        self.client.ext.other_input_hint.suggested_mode = None;
     }
 
     /// Gatekeeper for everything that replaces what is playing: asks first when any rig has

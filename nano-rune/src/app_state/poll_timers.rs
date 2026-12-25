@@ -91,16 +91,6 @@ impl AppState {
             repaint = true;
         }
 
-        // Auto-dismiss detected other-input signal hint after 8 seconds (unless hovered)
-        if self.client.ext.other_input_hint.suggested_mode.is_some()
-            && !self.client.ext.other_input_hint.hovered
-            && let Some(shown_at) = self.client.ext.other_input_hint.shown_at
-            && shown_at.elapsed() >= std::time::Duration::from_millis(8000)
-        {
-            self.hide_other_input_hint();
-            repaint = true;
-        }
-
         // Throttle high-frequency telemetry-only repaints (~24 Hz) and skip them behind heavy modals
         if drain.levels_changed {
             self.live_levels.update(&self.client.telemetry);

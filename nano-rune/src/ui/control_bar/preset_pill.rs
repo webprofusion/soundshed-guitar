@@ -426,8 +426,7 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 ),
         )
         .child({
-            let pick_raw_in: fn(&TelemetryState) -> LevelReading =
-                |t| if t.has_raw_input { t.raw_input } else { t.input };
+            let pick_in: fn(&TelemetryState) -> LevelReading = |t| t.input;
             row()
                 .w_full()
                 .justify_around()
@@ -438,8 +437,8 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     col()
                         .items_center()
                         .gap(3.0)
-                        .child(meter_readout("sheet/in-readout", theme, s, pick_raw_in, 50.0))
-                        .child(level_meter("sheet/in-meter", theme, s, pick_raw_in, 54.0)),
+                        .child(meter_readout("sheet/in-readout", theme, s, pick_in, 50.0))
+                        .child(level_meter("sheet/in-meter", theme, s, pick_in, 54.0)),
                 )
                 .child(with_midi_learn(
                     rotary_knob_editable(
