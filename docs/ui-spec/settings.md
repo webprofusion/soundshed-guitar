@@ -548,17 +548,17 @@ The list of custom effect layouts, with buttons to edit, copy and delete them.
 - **Rules**: a factory layout has no **Delete**. A new layout is made from an effect, and not from this list.
 
 ## Help
-The **Help** tab has short explanations of the main parts of the app, and a link to the full guides.
+The **Help** tab answers the first things a new player asks, and links to the full guides.
 
 ### Help topics
-Each topic has a title and a short paragraph.
+Each topic is a task, with a short paragraph on how to do it.
 
 - **Shows**:
-  - **Signal Path**: how to edit, reorder, bypass and delete effects, and the two views of the chain.
-  - **Presets and Scenes**: what scenes are, and how to play and save several presets at once.
-  - **Jam**: backing tracks, and how riffs are stored.
-  - **Library and Sharing**: how Tone3000 is reached, and the licence and approval of published presets.
-  - **Performance and Diagnostics**: what the load figure means, and why a figure can be blank.
+  - **I hear nothing**: choosing the devices, the input meter, the mute button, and what to do about crackles.
+  - **Find a tone**: the preset library and its search, and the three places in Tones with more.
+  - **Save my own**: Save and Save As, what happens to a factory preset, and scenes.
+  - **Play live**: filling and playing pads, and mapping a pedal.
+  - **Record an idea**: recording a riff, Auto Record, where riffs are kept, and the looper.
   - **More Guides**: a link to guitar.soundshed.com, which opens in the browser.
 
 ### About this version
