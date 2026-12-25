@@ -143,13 +143,14 @@ The footer's groups run left to right in a fixed order.
 
 - **Shows**:
   - Chain history: undo, redo, A and B, copy.
-  - Demo audio: clip, play, repeat, more.
+  - Demo audio: clip, play, more.
   - Tools: **Setlists**, **Tuner**, **MIDI**, **Rec**, **Loop**.
   - Tempo: BPM, tap, **Metronome**, **Click**.
   - View: **Theme**.
 - **Rules**:
   - The looper strip, when open, sits directly above the footer over every view. See [tools.md](tools.md).
-  - Tool buttons show an icon alone, and gain their names when the bar has room. Tooltips always give the name.
+  - Tool buttons show an icon and a name in windows about 1190 wide and up, the default size included. Narrower windows
+    show the icon alone. Tooltips always give the name.
 - **Small windows**: see [Compact footer](#compact-footer).
 
 ### Chain history buttons
@@ -250,7 +251,7 @@ Plays the chosen recording through the chain until it ends or is stopped.
 
 - **Controls**:
   - **Play** / **Stop**: one button that changes with the state.
-  - **Repeat**: plays the clip over and over. Off by default.
+  - **Repeat**: plays the clip over and over. It is in the more menu, with a tick while it is on. Off by default.
 - **States**:
   - Starting shows **Starting demo preview** or **Starting riff preview** with the title.
   - With nothing to play, **No demo audio available** is shown.
@@ -274,6 +275,8 @@ Saves the chosen recording, played through the current chain, as an audio file.
   - **Demo audio render failed** is shown with the reason. Cancelling shows nothing.
 - **Rules**: the suggested file name is made from the preset's name and the clip's name.
 - **Keys**: Escape closes the menu and returns to its button.
+- **Small windows**: the options sheet shows **Repeat**, **Rate** and **Render WAV** as a line of their own, without the
+  more button.
 
 #### Debug capture button
 
@@ -399,7 +402,7 @@ The footer controls that do not fit, as labelled rows above the footer.
 - **Opens from**: **OPTIONS** at the right of the footer.
 - **Shows**:
   - **Chain**: undo, redo, A and B, copy.
-  - **Demo audio**: repeat and the more menu.
+  - **Demo audio**: **Repeat**, **Rate** and **Render WAV**.
   - **MIDI**, and **Rec** and **Loop** (standalone only) when they are not on the bar.
   - **Tap tempo** (standalone only), and the other tempo controls that are not on the bar.
   - **Theme**.
