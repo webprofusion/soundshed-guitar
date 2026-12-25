@@ -64,6 +64,26 @@ pub fn offered_preset_tags<'a>(
     offered
 }
 
+/// The words of a search. Each must be found, in any order.
+pub fn search_words(query: &str) -> Vec<String> {
+    query.to_lowercase().split_whitespace().map(str::to_string).collect()
+}
+
+/// Whether every word is somewhere in the preset or in `folder`, its folder's path, not all of them in
+/// one place (`presetMatchesSearch`).
+pub fn preset_matches(preset: &PresetSummary, folder: &str, words: &[String]) -> bool {
+    // Joined by a line break, which no word holds, so a word cannot match across two of them.
+    let mut all = [preset.name.as_str(), &preset.description, folder].join("\n");
+
+    for name in preset.tags.iter().chain(&preset.contents) {
+        all.push('\n');
+        all.push_str(name);
+    }
+
+    let all = all.to_lowercase();
+    words.iter().all(|word| all.contains(word))
+}
+
 impl AppState {
     /// The presets the chooser's open folder holds, or none for "All Presets".
     pub fn chooser_folder_ids(&self) -> Option<HashSet<String>> {
@@ -82,17 +102,14 @@ impl AppState {
     /// The presets the chooser's folder, source, tags and search leave, in the order it shows them
     /// (`getFilteredPresets`): Recents newest first, everything else by name.
     pub fn chooser_presets(&self) -> Vec<&PresetSummary> {
-        let query = self.preset_search.text.trim().to_lowercase();
-        let has = |text: &str| text.to_lowercase().contains(&query);
+        let words = search_words(&self.preset_search.text);
         let mut list = self.chooser_folder_presets();
-        list.retain(|p| {
-            self.preset_chooser_tags.iter().all(|tag| p.tags.contains(tag))
-                && (query.is_empty()
-                    || has(&p.name)
-                    || has(&p.category)
-                    || has(&p.description)
-                    || p.tags.iter().any(|t| has(t)))
-        });
+        list.retain(|p| self.preset_chooser_tags.iter().all(|tag| p.tags.contains(tag)));
+
+        if !words.is_empty() {
+            let paths = self.preset_folder_paths();
+            list.retain(|p| preset_matches(p, paths.get(p.id.as_str()).map_or("", String::as_str), &words));
+        }
 
         if self.preset_chooser_folder == "__recents__" {
             let recents = &self.client.ext.preset_recents;

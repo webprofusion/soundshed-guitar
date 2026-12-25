@@ -7,6 +7,7 @@ use std::cmp::Ordering;
 
 use serde_json::Value;
 
+use crate::app_state::preset_list::{preset_matches, search_words};
 use crate::app_state::{offered_preset_tags, save_folder_choices};
 use crate::blend_mix::{select_blend_mix, sweep_position};
 use crate::model::{EffectParamInfo, PresetSummary, format_param_value};
@@ -18,14 +19,17 @@ use crate::name_order::compare_names;
 use crate::saved_filters;
 use crate::ui::tones_t3k::format_compact_count;
 
-fn cases(section: &str) -> Vec<Value> {
+fn shared(section: &str) -> Value {
     let all: Value =
         serde_json::from_str(include_str!("../../core/ui/data/logic-cases.json")).expect("logic-cases.json");
-    let found = section.split('/').fold(&all, |at, key| &at[key]);
-    found
-        .as_array()
-        .unwrap_or_else(|| panic!("no cases for {section}"))
-        .clone()
+    section.split('/').fold(&all, |at, key| &at[key]).clone()
+}
+
+fn cases(section: &str) -> Vec<Value> {
+    match shared(section) {
+        Value::Array(found) => found,
+        _ => panic!("no cases for {section}"),
+    }
 }
 
 fn text(v: &Value) -> &str {
@@ -72,6 +76,25 @@ fn a_preset_list_offers_the_tags_that_find_something() {
             "{}",
             case["name"]
         );
+    }
+}
+
+#[test]
+fn a_preset_is_found_by_what_is_in_it() {
+    let given = shared("presetSearch/preset");
+    let names = |v: &Value| -> Vec<String> { v.as_array().unwrap().iter().map(|x| text(x).to_string()).collect() };
+    let preset = PresetSummary {
+        name: text(&given["name"]).to_string(),
+        description: text(&given["description"]).to_string(),
+        tags: names(&given["tags"]),
+        contents: names(&given["contents"]),
+        ..Default::default()
+    };
+
+    for case in cases("presetSearch/cases") {
+        let words = search_words(text(&case["query"]));
+        let found = preset_matches(&preset, text(&given["folder"]), &words);
+        assert_eq!(Value::from(found), case["finds"], "{}", case["query"]);
     }
 }
 

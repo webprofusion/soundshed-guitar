@@ -213,6 +213,8 @@ pub struct PresetSummary {
     pub source: String,
     pub description: String,
     pub tags: Vec<String>,
+    /// The names of its effects and of the models and IRs they play, for the search.
+    pub contents: Vec<String>,
     /// The Tone Sharing item this preset was installed from (`toneSharingOrigin.itemId`), if any.
     pub tone_sharing_item_id: String,
     /// The Tone Sharing pack it came in (`toneSharingOrigin.importedFromPackId`), if any.

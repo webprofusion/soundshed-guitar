@@ -14,7 +14,7 @@ mod poll;
 mod poll_timers;
 mod popovers_and_presets;
 mod practice_ui;
-mod preset_list;
+pub(crate) mod preset_list;
 mod resource_drop;
 mod save_folders;
 mod saving;
