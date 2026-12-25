@@ -179,6 +179,11 @@ impl AppState {
         before != self.shown_view()
     }
 
+    /// Whether the player has been to a Settings tab before, in any of the UIs.
+    pub(super) fn settings_tab_chosen(&self) -> bool {
+        self.ui_view.record.contains_key(EQUIPMENT_TAB)
+    }
+
     fn save_ui_view(&mut self) {
         let patch = self.take_ui_view_patch();
 
@@ -263,6 +268,20 @@ mod tests {
             Page::Setlist
         );
         assert_eq!(opened(json!({ "mainPanel": "settings" })).page, Page::Settings);
+    }
+
+    #[test]
+    fn settings_opens_on_audio_in_the_standalone_app_until_a_tab_is_chosen() {
+        let open = |standalone: bool, view: Value| {
+            let mut s = opened(view);
+            s.client.ext.environment.audio_device_settings = standalone;
+            s.toggle_settings();
+            s.settings_tab
+        };
+        assert_eq!(open(true, json!({})), SettingsTab::AudioMidi);
+        assert_eq!(open(false, json!({})), SettingsTab::General);
+        let chosen = json!({ "settings": { "equipmentTab": "ui" } });
+        assert_eq!(open(true, chosen), SettingsTab::Ui);
     }
 
     #[test]

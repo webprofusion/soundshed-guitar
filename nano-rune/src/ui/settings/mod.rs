@@ -97,9 +97,19 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
         SettingsTab::Help => build_help_tab(s, theme),
     };
 
+    // What people open Settings for in the app of its own; a DAW has the audio settings.
+    let (first, second) = if s.client.ext.environment.audio_device_settings {
+        (SettingsTab::AudioMidi, SettingsTab::General)
+    } else {
+        (SettingsTab::General, SettingsTab::AudioMidi)
+    };
+    let tab_name = |t| match t {
+        SettingsTab::AudioMidi => tr("settings.audioMidi"),
+        _ => tr("common.general"),
+    };
     let mut tabs = vec![
-        tab(SettingsTab::General, tr("common.general")),
-        tab(SettingsTab::AudioMidi, tr("settings.audioMidi")),
+        tab(first, tab_name(first)),
+        tab(second, tab_name(second)),
         tab(SettingsTab::DspPerf, tr("settings.dspPerformance")),
         tab(SettingsTab::Ui, tr("settings.userInterface")),
     ];

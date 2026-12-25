@@ -24,7 +24,20 @@ impl AppState {
         } else {
             self.page_before_settings = self.page;
             self.page = Page::Settings;
+            self.open_first_settings_tab();
         }
+    }
+
+    /// Settings opens on Audio & MIDI in the standalone app, until another tab has been chosen.
+    fn open_first_settings_tab(&mut self) {
+        if self.settings_tab_chosen() || !self.client.ext.environment.audio_device_settings {
+            return;
+        }
+
+        self.settings_tab = SettingsTab::AudioMidi;
+        self.proto.audio_device_action("getState", serde_json::json!({}));
+        self.proto
+            .audio_device_action("watchLevels", serde_json::json!({ "enabled": true }));
     }
 
     pub fn close_all_popovers(&mut self) {

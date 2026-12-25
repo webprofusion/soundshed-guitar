@@ -6,7 +6,6 @@ pub(super) fn build_general_tab(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .gap(12.0)
         .child(tab_heading(tr("settings.softwareUpdates"), theme))
-        .child(version_card(s, theme))
         .child(updates_card(s, theme))
         .children(
             features
@@ -47,7 +46,7 @@ pub(super) fn build_general_tab(s: &AppState, theme: &Theme) -> El {
         ]))
 }
 
-fn button(
+pub(super) fn button(
     s: &AppState,
     theme: &Theme,
     key: &str,
@@ -67,58 +66,6 @@ fn button(
         11.0,
         false,
         on,
-    )
-}
-
-fn version_card(s: &AppState, theme: &Theme) -> El {
-    let info = &s.client.ext.app_info;
-    let mut version = info.version.clone();
-
-    if !info.os.is_empty() {
-        version.push_str(&format!(" ({} · {})", info.os, info.cpu));
-    }
-
-    section_card(
-        tr_upper("settings.currentVersion"),
-        theme,
-        setting_row(
-            tr("common.soundshedGuitar"),
-            theme,
-            row()
-                .w_full()
-                .gap(12.0)
-                .center_y()
-                .child(
-                    text(version)
-                        .font(theme.ui_font(12.0, 600.0))
-                        .color(theme.text())
-                        .w(0.0)
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .wrap(),
-                )
-                .child(skinned_button(
-                    "set/check-upd",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(if info.update_checking {
-                        tr("settings.checking")
-                    } else {
-                        tr("settings.checkForUpdates")
-                    }),
-                    None,
-                    28.0,
-                    11.0,
-                    info.update_checking,
-                    |s| {
-                        s.client.ext.app_info.update_checking = true;
-                        s.proto.check_for_updates(true);
-                        s.client.set_toast(tr("settings.checkingForUpdates").to_string());
-                    },
-                )),
-        ),
     )
 }
 
@@ -219,7 +166,6 @@ fn tone3000_card(s: &AppState, theme: &Theme) -> El {
             },
         )
     };
-    let health = s.client.ext.t3k_health_status.as_str();
     section_card(
         tr_upper("settings.tone3000Account"),
         theme,
@@ -238,30 +184,7 @@ fn tone3000_card(s: &AppState, theme: &Theme) -> El {
                     .w_full()
                     .wrap()
                     .pb(6.0),
-            )
-            .child(setting_row(
-                tr("settings.soundshedApiHealth"),
-                theme,
-                button(
-                    s,
-                    theme,
-                    "set/t3k-health",
-                    ButtonLook::Edged,
-                    tr("settings.checkApiHealth"),
-                    |s| {
-                        s.client.ext.t3k_health_status = tr("tone3000.apiHealthChecking").to_string();
-                        s.proto.check_tone3000_health(&s.client);
-                    },
-                ),
-            ))
-            .children(setting_hint(
-                if health.is_empty() {
-                    tr("settings.apiHealthNotChecked")
-                } else {
-                    health
-                },
-                theme,
-            )),
+            ),
     )
 }
 
