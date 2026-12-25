@@ -37,6 +37,7 @@ struct PresetSummary
     std::string source; // "factory", "user" or "session"
     std::string description;
     std::vector<std::string> tags;
+    std::string contents; // the names of its effects and of the models and IRs they play, one a line
 };
 
 struct PresetFolder

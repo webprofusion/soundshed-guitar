@@ -16,6 +16,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -49,6 +50,14 @@ struct PresetQuery
     std::vector<std::string> tags;
     PresetSourceFilter source = PresetSourceFilter::All;
 };
+
+/// The words of a search. Each must be found, in any order.
+[[nodiscard]] std::vector<std::string> PresetSearchWords(const std::string& text);
+/// Whether every word is somewhere in the preset (its name, description, tags, folder path, or the
+/// names of its effects, models and IRs), not all of them in one place. The rule all three UIs
+/// follow (logic-cases.json, presetSearch).
+[[nodiscard]] bool PresetMatchesSearch(const PresetSummary& preset, const std::string& folder,
+                                       const std::vector<std::string>& words);
 
 [[nodiscard]] std::vector<PresetSummary> FilterPresets(const ClientState& state, const PresetQuery& query);
 
@@ -89,6 +98,8 @@ struct SaveFolderChoices
 /// The folders a preset is filed in, outermost first, as the web UI's preset card shows them
 /// ("Preset Pack Vol. 1 > High Gain Rhythm"); empty when it is in none.
 [[nodiscard]] std::string PresetFolderPath(const std::vector<PresetFolder>& folders, const std::string& presetId);
+/// The same for every filed preset, by its id, for a list of them.
+[[nodiscard]] std::unordered_map<std::string, std::string> PresetFolderPaths(const std::vector<PresetFolder>& folders);
 
 /// The setting that holds how many performance pads show (performancePads.ts).
 inline constexpr const char* kPerformancePadCountSetting = settings::kPerformancePadsPadCount;

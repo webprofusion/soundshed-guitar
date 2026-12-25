@@ -1154,7 +1154,15 @@ void TestPresetBrowse()
     Expect(ids(FilterPresets(state, {"live", ""})) == std::vector<std::string>{"t2", "t10"},
            "a folder includes its subfolders");
     Expect(ids(FilterPresets(state, {kPresetFolderAll, "CRUNCH"})) == std::vector<std::string>{"f1"},
-           "search matches name or category, ignoring case");
+           "search matches the name, ignoring case");
+    Expect(ids(FilterPresets(state, {kPresetFolderAll, "sub live"})) == std::vector<std::string>{"t2"} &&
+               ids(FilterPresets(state, {kPresetFolderAll, "misc"})).empty(),
+           "search finds a preset by its folders, and no longer by its category");
+    state.presetList[3].contents = "Overdrive\nMarshall JCM 800";
+    state.presetList[3].tags = {"rhythm"};
+    Expect(ids(FilterPresets(state, {kPresetFolderAll, "marshall rhythm"})) == std::vector<std::string>{"x"} &&
+               ids(FilterPresets(state, {"live", "marshall"})).empty(),
+           "search finds a preset by the models and effects in it, within the folder on show");
 
     state.presetList[0].source = "user";
     state.presetList[1].source = "user";

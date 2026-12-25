@@ -286,6 +286,27 @@ std::vector<ui::PresetFolder> FoldersFrom(const nlohmann::json& tree)
     return folders;
 }
 
+void TestPresetSearch(const nlohmann::json& cases)
+{
+    const auto& from = cases["preset"];
+    ui::PresetSummary preset;
+    preset.name = from["name"];
+    preset.description = from["description"];
+    preset.tags = from["tags"].get<std::vector<std::string>>();
+
+    for (const auto& name : from["contents"])
+    {
+        preset.contents += (preset.contents.empty() ? "" : "\n") + name.get<std::string>();
+    }
+
+    for (const auto& item : cases["cases"])
+    {
+        const std::string query = item["query"];
+        Expect(ui::PresetMatchesSearch(preset, from["folder"], ui::PresetSearchWords(query)), item["finds"],
+               "presetSearch: \"" + query + "\"");
+    }
+}
+
 void TestSaveFolders(const nlohmann::json& cases)
 {
     const auto tree = FoldersFrom(cases["tree"]);
@@ -355,6 +376,7 @@ int main()
     TestSavedFilters(cases["savedFilters"]);
     TestPresetTagFilter(cases["presetTagFilter"]);
     TestSaveFolders(cases["saveFolders"]);
+    TestPresetSearch(cases["presetSearch"]);
     TestRecorderInput(cases["recorderInput"]);
 
     if (gFailures == 0)

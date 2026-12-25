@@ -9,7 +9,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 #include <set>
+#include <sstream>
 
 namespace guitarfx::uiclient
 {
@@ -233,6 +235,32 @@ std::vector<std::pair<const PresetFolder*, int>> FlattenPresetFolders(const std:
 std::string PresetFolderPath(const std::vector<PresetFolder>& folders, const std::string& presetId)
 {
     return FolderPath(folders, presetId, {});
+}
+
+namespace
+{
+void AddFolderPaths(const std::vector<PresetFolder>& folders, const std::string& prefix,
+                    std::unordered_map<std::string, std::string>& paths)
+{
+    for (const auto& folder : folders)
+    {
+        const auto path = prefix + folder.name;
+
+        for (const auto& id : folder.presetIds)
+        {
+            paths.try_emplace(id, path);
+        }
+
+        AddFolderPaths(folder.children, path + " > ", paths);
+    }
+}
+} // namespace
+
+std::unordered_map<std::string, std::string> PresetFolderPaths(const std::vector<PresetFolder>& folders)
+{
+    std::unordered_map<std::string, std::string> paths;
+    AddFolderPaths(folders, {}, paths);
+    return paths;
 }
 
 const Setlist* ActiveSetlist(const ClientState& state)
@@ -469,6 +497,27 @@ PresetSourceFilter ActivePresetSourceFilter(const ClientState& state)
     return PresetSourceFilter::All;
 }
 
+std::vector<std::string> PresetSearchWords(const std::string& text)
+{
+    std::istringstream in(Lower(text));
+    return {std::istream_iterator<std::string>(in), std::istream_iterator<std::string>()};
+}
+
+bool PresetMatchesSearch(const PresetSummary& preset, const std::string& folder, const std::vector<std::string>& words)
+{
+    // Joined by a line break, which no word holds, so a word cannot match across two of them.
+    std::string all = preset.name + "\n" + preset.description + "\n" + folder + "\n" + preset.contents;
+
+    for (const auto& tag : preset.tags)
+    {
+        all += "\n" + tag;
+    }
+
+    all = Lower(std::move(all));
+    return std::all_of(words.begin(), words.end(),
+                       [&all](const std::string& word) { return all.find(word) != std::string::npos; });
+}
+
 std::vector<PresetSummary> FilterPresets(const ClientState& state, const PresetQuery& query)
 {
     const bool recents = query.folderId == kPresetFolderRecents;
@@ -527,13 +576,12 @@ std::vector<PresetSummary> FilterPresets(const ClientState& state, const PresetQ
         });
     }
 
-    const auto text = Lower(Trim(query.text));
-
-    if (!text.empty())
+    if (const auto words = PresetSearchWords(query.text); !words.empty())
     {
-        std::erase_if(base, [&text](const PresetSummary& p) {
-            return Lower(p.name).find(text) == std::string::npos &&
-                   Lower(p.description).find(text) == std::string::npos;
+        const auto folders = PresetFolderPaths(state.presetFolders);
+        std::erase_if(base, [&](const PresetSummary& p) {
+            const auto folder = folders.find(p.id);
+            return !PresetMatchesSearch(p, folder != folders.end() ? folder->second : std::string(), words);
         });
     }
 

@@ -566,5 +566,28 @@
       { "name": "a preset in no folder", "presetId": "loose", "last": "f-ambient", "offers": [["f-ambient", 0], ["f-live", 0], ["f-sunday", 1], ["f-inside", 0]], "selected": "f-ambient" },
       { "name": "a preset already in a factory folder", "presetId": "stray", "last": "f-ambient", "offers": [["f-ambient", 0], ["f-live", 0], ["f-sunday", 1], ["f-inside", 0], ["factory-archive-folder::pack::Leads", 0]], "selected": "factory-archive-folder::pack::Leads" }
     ]
+  },
+  "presetSearch": {
+    "preset": {
+      "name": "Tight Crunch", "description": "A cranked British stack with a boost in front.", "tags": ["high-gain", "rhythm"],
+      "folder": "Live > Sunday Set", "contents": ["Overdrive", "Neural Amp (NAM)", "Marshall JCM 800 2203 - Gain 05", "Cabinet IR", "Mesa OS 4x12"]
+    },
+    "cases": [
+      { "query": "", "finds": true },
+      { "query": "  ", "finds": true },
+      { "query": "crunch", "finds": true },
+      { "query": "british", "finds": true },
+      { "query": "high-gain", "finds": true },
+      { "query": "sunday", "finds": true },
+      { "query": "MARSHALL", "finds": true },
+      { "query": "overdrive", "finds": true },
+      { "query": "800 marshall", "finds": true },
+      { "query": "marshall rhythm live", "finds": true },
+      { "query": "marsh jcm", "finds": true },
+      { "query": "marshall clean", "finds": false },
+      { "query": "vox", "finds": false },
+      { "query": "crunch a cranked", "finds": true },
+      { "query": "crunchacranked", "finds": false }
+    ]
   }
 }

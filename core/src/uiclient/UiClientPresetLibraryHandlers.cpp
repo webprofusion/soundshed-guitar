@@ -356,6 +356,11 @@ void UiClient::RegisterPresetLibraryHandlers()
                 summary.description = entry.value("description", "");
                 summary.tags = parse::StringArray(entry, "tags");
 
+                for (const auto& name : parse::StringArray(entry, "contents"))
+                {
+                    summary.contents += (summary.contents.empty() ? "" : "\n") + name;
+                }
+
                 if (!summary.id.empty())
                 {
                     list.push_back(std::move(summary));
