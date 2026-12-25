@@ -432,15 +432,22 @@ void PluginController::SendInputModeToUI()
 
 void PluginController::PollOtherInputSignalHint()
 {
-    const int activeChannel = mPresetMixer.TakeDetectedOtherInputChannel();
-
-    if (activeChannel != MultiPresetMixer::kInputChannelLeft && activeChannel != MultiPresetMixer::kInputChannelRight)
+    if (!mUIReady || !mTelemetry->IsUiVisible())
     {
         return;
     }
 
-    if (!mUIReady || !mTelemetry->IsUiVisible())
+    const int activeChannel = mPresetMixer.GetOtherInputWithSignal();
+
+    if (activeChannel == mReportedOtherInput)
     {
+        return;
+    }
+
+    if (activeChannel != MultiPresetMixer::kInputChannelLeft && activeChannel != MultiPresetMixer::kInputChannelRight)
+    {
+        mReportedOtherInput = -1;
+        SendMessageToUI(R"({"type":"otherInputSignalEnded"})");
         return;
     }
 
@@ -465,6 +472,7 @@ void PluginController::PollOtherInputSignalHint()
         }
     }
 
+    mReportedOtherInput = activeChannel;
     nlohmann::json message;
     message["type"] = "otherInputSignalDetected";
     message["activeChannel"] = activeChannel;

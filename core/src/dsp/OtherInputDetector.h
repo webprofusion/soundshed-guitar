@@ -13,9 +13,10 @@ namespace guitarfx
  * Watches both raw hardware inputs when the standalone app is in single-channel Mono mode
  * (Mono In 1 or Mono In 2) on a device with at least two inputs. If sustained audio arrives
  * on the unselected channel while the selected channel is quiet, publishes that channel index
- * (0 or 1) for the message thread so the UI can show a temporary switch popover.
+ * (0 or 1) for the message thread so the UI can offer to switch, and takes it back once the
+ * signal has stopped for a while or the selected channel is played.
  *
- * Audio thread only for Feed(); message thread polls TakeDetectedChannel(). Prepare() and
+ * Audio thread only for Feed(); message thread polls ActiveChannel(). Prepare() and
  * Reset() run under the DSP lock. Allocation- and lock-free, block-size invariant.
  */
 class OtherInputDetector
@@ -24,7 +25,7 @@ class OtherInputDetector
     static constexpr double kDcCutoffHz = 20.0;
     static constexpr double kEnvelopeReleaseSeconds = 0.025; // bridges 82 Hz half-cycles, decays pops fast
     static constexpr double kTriggerSeconds = 0.40;
-    static constexpr double kCooldownSeconds = 30.0;
+    static constexpr double kEndedSeconds = 10.0; // quiet for this long: the player stopped
     static constexpr double kSelectedGraceSeconds = 10.0;
 
     static constexpr float kOtherActiveLevel = 0.018f;    // ~ -34.9 dBFS
@@ -38,7 +39,7 @@ class OtherInputDetector
         mDcAlpha = static_cast<float>(std::exp(-kTwoPi * kDcCutoffHz / sr));
         mReleaseCoeff = static_cast<float>(std::exp(-1.0 / (kEnvelopeReleaseSeconds * sr)));
         mTriggerSamples = std::max<std::int64_t>(1, static_cast<std::int64_t>(std::llround(sr * kTriggerSeconds)));
-        mCooldownSamples = std::max<std::int64_t>(1, static_cast<std::int64_t>(std::llround(sr * kCooldownSeconds)));
+        mEndedSamples = std::max<std::int64_t>(1, static_cast<std::int64_t>(std::llround(sr * kEndedSeconds)));
         mSelectedGraceSamples =
             std::max<std::int64_t>(0, static_cast<std::int64_t>(std::llround(sr * kSelectedGraceSeconds)));
         Reset();
@@ -53,10 +54,10 @@ class OtherInputDetector
         mEnvelope[0] = 0.0f;
         mEnvelope[1] = 0.0f;
         mActiveSamples = 0;
-        mCooldownRemaining = 0;
+        mQuietSamples = 0;
         mSelectedGraceRemaining = 0;
         mLastSelectedChannel = -1;
-        mPendingChannel.store(-1, std::memory_order_release);
+        mActiveChannel.store(-1, std::memory_order_release);
     }
 
     /// Audio thread: inspects raw hardware left/right inputs before any synthetic audio mix-in.
@@ -85,7 +86,8 @@ class OtherInputDetector
         float env0 = mEnvelope[0];
         float env1 = mEnvelope[1];
         std::int64_t active = mActiveSamples;
-        std::int64_t cooldown = mCooldownRemaining;
+        std::int64_t quiet = mQuietSamples;
+        bool reported = mActiveChannel.load(std::memory_order_relaxed) >= 0;
         std::int64_t grace = mSelectedGraceRemaining;
 
         for (int i = 0; i < numSamples; ++i)
@@ -115,9 +117,10 @@ class OtherInputDetector
                 active = 0;
                 grace = mSelectedGraceSamples;
 
-                if (mPendingChannel.load(std::memory_order_relaxed) >= 0)
+                if (reported)
                 {
-                    mPendingChannel.store(-1, std::memory_order_release);
+                    reported = false;
+                    mActiveChannel.store(-1, std::memory_order_release);
                 }
 
                 continue;
@@ -129,21 +132,31 @@ class OtherInputDetector
                 continue;
             }
 
-            if (cooldown > 0)
+            const bool otherPlaying = otherEnv >= kOtherActiveLevel && otherEnv >= selectedEnv * kDominanceRatio;
+
+            if (reported)
             {
-                --cooldown;
+                quiet = otherPlaying ? 0 : quiet + 1;
+
+                if (quiet >= mEndedSamples)
+                {
+                    reported = false;
+                    mActiveChannel.store(-1, std::memory_order_release);
+                }
+
                 continue;
             }
 
-            if (otherEnv >= kOtherActiveLevel && otherEnv >= selectedEnv * kDominanceRatio)
+            if (otherPlaying)
             {
                 ++active;
 
                 if (active >= mTriggerSamples)
                 {
-                    mPendingChannel.store(otherChannel, std::memory_order_release);
+                    reported = true;
+                    mActiveChannel.store(otherChannel, std::memory_order_release);
                     active = 0;
-                    cooldown = mCooldownSamples;
+                    quiet = 0;
                 }
             }
             else if (active > 0)
@@ -159,32 +172,31 @@ class OtherInputDetector
         mEnvelope[0] = env0;
         mEnvelope[1] = env1;
         mActiveSamples = active;
-        mCooldownRemaining = cooldown;
+        mQuietSamples = quiet;
         mSelectedGraceRemaining = grace;
     }
 
-    /// Message thread: returns 0 or 1 when sustained audio was detected on the other input,
-    /// or -1 if nothing is pending.
-    [[nodiscard]] int TakeDetectedChannel() noexcept
+    /// Message thread: 0 or 1 while sustained audio arrives on the other input, else -1.
+    [[nodiscard]] int ActiveChannel() const noexcept
     {
-        return mPendingChannel.exchange(-1, std::memory_order_acq_rel);
+        return mActiveChannel.load(std::memory_order_acquire);
     }
 
   private:
     float mDcAlpha = 0.997385f;
     float mReleaseCoeff = 0.999167f;
     std::int64_t mTriggerSamples = 19200;
-    std::int64_t mCooldownSamples = 1440000;
+    std::int64_t mEndedSamples = 480000;
     std::int64_t mSelectedGraceSamples = 480000;
 
     float mPrevIn[2]{0.0f, 0.0f};
     float mPrevOut[2]{0.0f, 0.0f};
     float mEnvelope[2]{0.0f, 0.0f};
     std::int64_t mActiveSamples = 0;
-    std::int64_t mCooldownRemaining = 0;
+    std::int64_t mQuietSamples = 0;
     std::int64_t mSelectedGraceRemaining = 0;
     int mLastSelectedChannel = -1;
 
-    std::atomic<int> mPendingChannel{-1};
+    std::atomic<int> mActiveChannel{-1};
 };
 } // namespace guitarfx

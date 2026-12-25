@@ -104,6 +104,7 @@ set(TEST_SOURCES
     MetronomeServiceTests.cpp
     MidiBankSelectTests.cpp
     MixerInstanceLockTests.cpp
+    InputMeterTests.cpp
     MixerTelemetryTests.cpp
     ModulationStereoTests.cpp
     MonoOutputLevelTests.cpp

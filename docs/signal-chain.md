@@ -117,11 +117,11 @@ graph invalid, and an invalid graph outputs silence.
 - No allocations during audio processing
 
 ### Processing Loop
-1. Measure raw input diagnostics.
-2. Apply the input mode (Mono takes input 1, input 2 or both summed onto both channels). The
+1. Count clipped samples on the inputs that are heard, then apply the input mode (Mono takes input 1, input 2 or both summed onto both channels). The
    looper's DI tap is here, ahead of calibration (`LooperEngine::NoteInput`): one channel in Mono,
-   two otherwise, with the calibration gain stored per layer. Then the active input levelling gain.
-3. Measure processed input diagnostics.
+   two otherwise, with the calibration gain stored per layer. Untrimmed input levels are measured here (`r`).
+2. Apply the active input levelling gain.
+3. Measure what the amp hears (`i`), which the input meter shows.
 4. Process global pre-chain (Pickup Match, noise gate and transpose).
 5. For each preset: process the preset graph, then mix outputs with pan and mix gain. The pan is
    equal-power, so a preset at the default centre pan is 3.01 dB down on each side.

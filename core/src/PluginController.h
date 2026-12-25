@@ -465,8 +465,8 @@ class PluginController
     /// Pushes inputModeChanged: the chosen mode, what is in force, and what the input and
     /// output can carry. After a setInputMode, and whenever the channel counts change.
     void SendInputModeToUI();
-    /// Polls OtherInputDetector and sends otherInputSignalDetected when sustained audio arrives
-    /// on the unselected mono input channel in standalone mode.
+    /// Follows OtherInputDetector: otherInputSignalDetected when sustained audio arrives on the
+    /// unselected mono input channel in standalone mode, otherInputSignalEnded once it stops.
     void PollOtherInputSignalHint();
     void HandleSetAmpCabStateRequest(const nlohmann::json& payload);
     void HandleDeleteLayoutRequest(const nlohmann::json& payload);
@@ -1574,6 +1574,8 @@ class PluginController
 
     // UI state
     bool mUIReady = false;
+    /// The input the page was last told has a signal while another one is selected, or -1.
+    int mReportedOtherInput = -1;
     /// The ResourceLibrary revision the page last received, or none since it loaded.
     std::optional<std::uint64_t> mResourceLibraryRevisionSent;
     mutable std::uint64_t mSharedSyncVersionSeen = 0;
