@@ -637,11 +637,9 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   (`css/base.css`). At compact density, and on touch at any density, text read to operate a
   control is 11px or more; badges and units may be 10 (the effect's ON/OFF switch is 48px
   wide for it), and a narrow effect header drops its type words before the title is cut.
-- **The preset name keeps its room** (`ts/presets/toolbarFit.ts`). At compact density the
-  name's pill keeps at least 200px or 40% of the strip; when the toolbar's buttons do not
-  fit beside that, Random, then Publish, Edit and Save leave the bar for entries in the
-  "..." menu (New and "..." stay), measured on every resize. The entries click the buttons
-  and carry their disabled state.
+- **The preset name keeps its room.** The preset bar is previous, heart, name, next, Save and "..." at every
+  size; all other commands are in the "..." menu (`ts/presets/actionsMenu.ts`), so nothing has to be fitted
+  by measuring. The bar is a size container: where the trims leave it narrow, Save drops its word.
 - **Escape closes the top dialog** (`ts/modalEscape.ts`) by clicking its own × (or Cancel),
   for the dialogs without Escape handling of their own; the riff capture and the dialogs
   that handle Escape themselves are left alone, and a field in the dialog that uses Escape

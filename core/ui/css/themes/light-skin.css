@@ -267,10 +267,6 @@
   color: var(--text-muted);
 }
 
-.theme-light .preset-toolbar-separator {
-  background: var(--border-light);
-}
-
 .theme-light .signal-node:not(.has-thumb) .node-icon {
   background: color-mix(in srgb, var(--node-accent-strong) 12%, transparent);
 }

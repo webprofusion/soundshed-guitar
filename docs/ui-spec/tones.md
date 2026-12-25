@@ -335,7 +335,7 @@ A modal collects the title, description and tags of a preset and uploads it.
   - A preset must be loaded.
   - The preset must not come from another creator; the user is told to save a copy first.
   - The user must be signed in; otherwise the app goes to Community Presets and opens the account modal.
-- **Opens from**: **Publish** in the preset bar. See [presets.md](presets.md).
+- **Opens from**: **Publish to Tone Sharing** in the preset options menu. See [presets.md](presets.md).
 - **Controls**:
 
 | Control | What it does | Range / default |

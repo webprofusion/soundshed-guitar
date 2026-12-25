@@ -184,10 +184,6 @@ body.theme-classic {
   border-color: rgba(107, 95, 79, 0.3);
 }
 
-.theme-classic .preset-toolbar-separator {
-  background: rgba(188, 138, 91, 0.28);
-}
-
 .theme-classic .preset-extra-actions-menu {
   background: rgba(61, 47, 37, 0.95);
   border-color: rgba(107, 95, 79, 0.4);

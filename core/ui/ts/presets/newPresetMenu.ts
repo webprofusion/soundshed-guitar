@@ -3,6 +3,17 @@ import { createDefaultPreset } from "./saveModal.js";
 import { tr, trHtml } from "../i18n.js";
 
 const TRIGGERS = "#preset-new-btn, #create-default-preset";
+
+/** Where the menu hangs: New is an entry of the preset "..." menu, which closes, so that menu's button. */
+function anchorFor(trigger: HTMLButtonElement): HTMLButtonElement {
+  const inActionsMenu = trigger.closest("#preset-extra-actions-menu") !== null;
+  return (inActionsMenu ? document.getElementById("preset-extra-actions-btn") as HTMLButtonElement | null : null) ?? trigger;
+}
+
+/** The menu's own button, whose next press closes it. The "..." button opens its own menu instead. */
+function isOwnTrigger(target: Node): boolean {
+  return Boolean(anchor?.matches(TRIGGERS) && anchor.contains(target));
+}
 let initialized = false;
 let menu: HTMLDivElement | null = null;
 let anchor: HTMLButtonElement | null = null;
@@ -93,11 +104,11 @@ export function initializeNewPresetMenu(): void {
     if (anchor === button) {
       closeMenu(true);
     } else {
-      openMenu(button);
+      openMenu(anchorFor(button));
     }
   });
   document.addEventListener("pointerdown", (event) => {
-    if (event.target instanceof Node && !menu?.contains(event.target) && !anchor?.contains(event.target)) {
+    if (event.target instanceof Node && !menu?.contains(event.target) && !isOwnTrigger(event.target)) {
       closeMenu();
     }
   }, true);
@@ -110,7 +121,7 @@ export function initializeNewPresetMenu(): void {
     }
     const button = event.target instanceof Element
       ? event.target.closest<HTMLButtonElement>(TRIGGERS) : null;
-    if (button && !button.disabled && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+    if (button && !button.disabled && anchorFor(button) === button && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
       event.preventDefault();
       openMenu(button, event.key === "ArrowUp");
     }
@@ -124,7 +135,7 @@ export function initializeNewPresetMenu(): void {
     if (target === document.documentElement || target === document.body) {
       return;
     }
-    if (target instanceof Node && !menu?.contains(target) && !anchor?.contains(target)) {
+    if (target instanceof Node && !menu?.contains(target) && !isOwnTrigger(target)) {
       closeMenu();
     }
   });

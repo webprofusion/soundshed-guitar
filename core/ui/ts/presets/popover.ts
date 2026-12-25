@@ -20,6 +20,7 @@ import { setPresetFolderPickerOpen } from "./folderPicker.js";
 import { filterPresets, updatePresetDropdownSelection } from "./filter.js";
 import { syncPresetLibraryTabsVisibility } from "./libraryTabs.js";
 import { requestPresetUIRender } from "./refresh.js";
+import { getUiZoom } from "../pointerDrag.js";
 import { PRESET_FOLDER_ALL_ID } from "./sorting.js";
 import { updatePresetActionButtons } from "./toolbar.js";
 import { tr } from "../i18n.js";
@@ -146,6 +147,9 @@ export function openPresetExtraActionsMenu(): void {
     return;
   }
   closePresetLibraryPopover();
+  const zoom = getUiZoom();
+  const room = (window.innerHeight - presetExtraActionsBtn.getBoundingClientRect().bottom) / zoom - 14;
+  presetExtraActionsMenu.style.maxHeight = `${Math.max(120, Math.round(room))}px`;
   presetExtraActionsMenu.classList.add("open");
   presetExtraActionsMenu.setAttribute("aria-hidden", "false");
   presetExtraActionsBtn.setAttribute("aria-expanded", "true");
@@ -155,6 +159,10 @@ export function openPresetExtraActionsMenu(): void {
 export function closePresetExtraActionsMenu(): void {
   if (!presetExtraActionsBtn || !presetExtraActionsMenu) {
     return;
+  }
+  // A choice made from the keyboard leaves the focus where the menu hung, not on a hidden item.
+  if (presetExtraActionsMenu.contains(document.activeElement)) {
+    presetExtraActionsBtn.focus({ preventScroll: true });
   }
   presetExtraActionsMenu.classList.remove("open");
   presetExtraActionsMenu.setAttribute("aria-hidden", "true");

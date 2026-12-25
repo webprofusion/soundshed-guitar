@@ -231,26 +231,8 @@ html[data-density="compact"] .preset-chooser-label {
   white-space: nowrap;
 }
 
-/* The load history's back/forward buttons give way to two entries at the top of
-   the preset "..." menu, which do the same and follow the same disabled state
-   (presets/history.ts). */
-html[data-density="compact"] .preset-history {
-  display: none;
-}
-
-html[data-density="compact"] .preset-extra-history-item {
-  display: block;
-}
-
-html[data-density="compact"] #preset-history-forward-item {
-  margin-bottom: 4px;
-  border-bottom-color: var(--border-dark-light);
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
-}
-
 /*
-  The Factory/User badge says why Save and Edit are greyed out on a factory
-  preset. It shows only where the name's pill has room for it and about 260px
+  The Factory/User badge says what kind of preset is loaded. It shows only where the name's pill has room for it and about 260px
   of name besides; on a phone the name keeps the space. The pill is the query
   container: its own width, not the window's, is what the badge costs.
 */
@@ -283,8 +265,7 @@ html[data-density="compact"] .preset-nav-btn svg {
   height: 16px;
 }
 
-/* Preset actions keep only what is used mid-session; the rest is already behind
-   the row's own overflow button. */
+/* Save and "...", at the end of the strip. */
 html[data-density="compact"] .preset-toolbar-row {
   flex: 0 0 auto;
   order: 3;
@@ -337,11 +318,9 @@ html[data-density="compact"] .preset-toolbar {
   gap: 2px;
 }
 
-html[data-density="compact"] .preset-toolbar-separator {
-  display: none;
-}
-
+/* No room for the word: Save keeps its icon and tooltip. */
 html[data-density="compact"] .preset-action-btn {
+  min-width: 30px;
   min-height: 28px;
   padding-inline: 6px;
 }

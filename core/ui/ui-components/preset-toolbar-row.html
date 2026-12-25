@@ -1,87 +1,31 @@
+          <!-- Beside the preset's name: Save, and "..." with everything else that can be done to a preset. -->
           <div class="preset-row preset-toolbar-row">
-            <div class="preset-toolbar" aria-label="{{presets.presetActions}}">
-              <div class="preset-toolbar-group">
-                <div class="preset-actions">
-                  <button class="preset-action-btn preset-action-btn-menu" id="preset-new-btn" type="button" title="{{presets.chooseANewPresetConfiguration}}" aria-label="{{common.newPreset}}" aria-haspopup="menu" aria-expanded="false" aria-controls="new-preset-menu">
-                    <ssg-icon name="ui-new"></ssg-icon>
-                    <span class="preset-action-btn-label preset-action-btn-label-essential">{{common.new}}</span>
-                    <ssg-icon name="ui-caret" class="preset-extra-actions-caret"></ssg-icon>
-                  </button>
-                  <button class="preset-action-btn" id="preset-edit-btn" type="button" title="{{presets.editPresetDetails}}" aria-label="{{presets.editPresetDetails}}">
-                    <ssg-icon name="ui-edit"></ssg-icon>
-                  </button>
-                  <button class="preset-action-btn preset-action-btn-saves" id="preset-save-btn" type="button" title="{{presets.saveChangesToThisPreset}}" aria-label="{{common.savePreset2}}">
-                    <ssg-icon name="ui-save"></ssg-icon>
-                    <span class="preset-action-btn-label">{{common.save}}</span>
-                  </button>
-                  <!-- Beside Save so that a copy is as easy to find as an overwrite. Hidden at compact density
-                       (css/preset-library/save-buttons.css), where the "..." menu's Save As is the way. -->
-                  <button class="preset-action-btn preset-action-btn-saves" id="preset-save-as-toolbar-btn" type="button" title="{{presets.saveThisPresetAsA}}" aria-label="{{presets.savePresetAsANew}}">
-                    <ssg-icon name="ui-save-as"></ssg-icon>
-                    <span class="preset-action-btn-label">{{common.saveAs}}</span>
-                  </button>
-                </div>
-              </div>
-
-              <span class="preset-toolbar-separator" aria-hidden="true"></span>
-
-              <div class="preset-toolbar-group">
-                <div class="preset-actions">
-                  <button class="preset-action-btn" id="preset-random-btn" type="button" title="{{presets.loadARandomPreset}}" aria-label="{{presets.loadRandomPreset}}">
-                    <ssg-icon name="ui-random"></ssg-icon>
-                  </button>
-                </div>
-              </div>
-
-              <span class="preset-toolbar-separator" aria-hidden="true"></span>
-
-              <div class="preset-toolbar-group preset-history">
-                <div class="preset-actions">
-                  <button class="preset-action-btn preset-history-btn" id="preset-undo" type="button" title="{{presets.backToPreviouslyLoadedPreset}}" aria-label="{{presets.backToPreviouslyLoadedPreset}}" disabled>
-                    <ssg-icon name="ui-undo" width="20" height="20"></ssg-icon>
-                  </button>
-                  <button class="preset-action-btn preset-history-btn" id="preset-redo" type="button" title="{{presets.forwardToNextLoadedPreset}}" aria-label="{{presets.forwardToNextLoadedPreset}}" disabled>
-                    <ssg-icon name="ui-redo" width="20" height="20"></ssg-icon>
-                  </button>
-                </div>
-              </div>
-
-              <span class="preset-toolbar-separator" aria-hidden="true"></span>
-
-              <div class="preset-toolbar-group">
-                <div class="preset-actions">
-                  <button class="preset-action-btn preset-action-btn-primary" id="preset-publish-btn" type="button" title="{{presets.publishThisPresetToTone}}" aria-label="{{presets.publishPresetToToneSharing}}">
-                    <ssg-icon name="ui-share"></ssg-icon>
-                    <span class="preset-action-btn-label preset-action-btn-label-essential">{{common.publish}}</span>
-                  </button>
-                </div>
-              </div>
-
-              <span class="preset-toolbar-separator" aria-hidden="true"></span>
-
-              <div class="preset-toolbar-group preset-extra-actions">
-                
-                <div class="preset-actions">
-                  <button class="preset-action-btn preset-action-btn-menu preset-extra-actions-btn" id="preset-extra-actions-btn" type="button" title="{{presets.extraPresetFunctions}}" aria-label="{{presets.presetOptions}}" aria-haspopup="menu" aria-expanded="false" aria-controls="preset-extra-actions-menu">
-                    <ssg-icon name="ui-more"></ssg-icon>
-                    <ssg-icon name="ui-caret" class="preset-extra-actions-caret" width="16" height="16"></ssg-icon>
-                  </button>
-                </div>
-                <div class="preset-extra-actions-menu" id="preset-extra-actions-menu" role="menu" aria-hidden="true">
-                  <!-- Compact density only (css/compact/shell.css): the load history buttons are hidden there. -->
-                  <button class="preset-extra-action-item preset-extra-history-item" id="preset-history-back-item" type="button" role="menuitem" title="{{presets.backToPreviouslyLoadedPreset}}" disabled>{{app.backToPreviousPreset}}</button>
-                  <button class="preset-extra-action-item preset-extra-history-item" id="preset-history-forward-item" type="button" role="menuitem" title="{{presets.forwardToNextLoadedPreset}}" disabled>{{app.forwardToNextPreset}}</button>
-                  <!-- Compact density, when the bar is short of room (ts/presets/toolbarFit.ts): the buttons that left it. -->
-                  <button class="preset-extra-action-item" data-overflow-for="preset-save-btn" type="button" role="menuitem" title="{{presets.saveChangesToThisPreset}}" hidden>{{common.savePreset2}}</button>
-                  <button class="preset-extra-action-item" data-overflow-for="preset-edit-btn" type="button" role="menuitem" title="{{presets.editPresetDetails}}" hidden>{{presets.editPresetDetails}}</button>
-                  <button class="preset-extra-action-item" data-overflow-for="preset-publish-btn" type="button" role="menuitem" title="{{presets.publishThisPresetToTone}}" hidden>{{presets.publishToToneSharing}}</button>
-                  <button class="preset-extra-action-item" data-overflow-for="preset-random-btn" type="button" role="menuitem" title="{{presets.loadARandomPreset}}" hidden>{{presets.loadRandomPreset}}</button>
+            <div class="preset-toolbar" role="group" aria-label="{{presets.presetActions}}">
+              <button class="preset-action-btn preset-action-btn-saves" id="preset-save-btn" type="button" title="{{presets.saveChangesToThisPreset}}" aria-label="{{common.savePreset2}}">
+                <ssg-icon name="ui-save"></ssg-icon>
+                <span class="preset-action-btn-label">{{common.save}}</span>
+              </button>
+              <div class="preset-extra-actions">
+                <button class="preset-action-btn preset-extra-actions-btn" id="preset-extra-actions-btn" type="button" title="{{presets.presetOptions}}" aria-label="{{presets.presetOptions}}" aria-haspopup="menu" aria-expanded="false" aria-controls="preset-extra-actions-menu">
+                  <ssg-icon name="ui-more"></ssg-icon>
+                </button>
+                <div class="preset-extra-actions-menu" id="preset-extra-actions-menu" role="menu" aria-label="{{presets.presetOptions}}" aria-hidden="true">
+                  <!-- Opens a small menu of its own from the "..." button: an empty preset, or a basic chain. -->
+                  <button class="preset-extra-action-item preset-extra-action-item-more" id="preset-new-btn" type="button" role="menuitem" aria-haspopup="menu" title="{{presets.chooseANewPresetConfiguration}}">{{common.newPreset}}<ssg-icon name="ui-caret" class="preset-extra-action-caret"></ssg-icon></button>
                   <button class="preset-extra-action-item" id="preset-save-as-btn" type="button" role="menuitem" title="{{presets.saveThisPresetAsA}}">{{common.saveAs}}</button>
+                  <button class="preset-extra-action-item" id="preset-edit-btn" type="button" role="menuitem" title="{{presets.editPresetDetails}}">{{presets.editPresetDetails}}</button>
+                  <div class="preset-extra-actions-rule" role="separator"></div>
+                  <button class="preset-extra-action-item" id="preset-random-btn" type="button" role="menuitem" title="{{presets.loadARandomPreset}}">{{presets.loadRandomPreset}}</button>
+                  <button class="preset-extra-action-item" id="preset-history-back-item" type="button" role="menuitem" title="{{presets.backToPreviouslyLoadedPreset}}" disabled>{{app.backToPreviousPreset}}</button>
+                  <button class="preset-extra-action-item" id="preset-history-forward-item" type="button" role="menuitem" title="{{presets.forwardToNextLoadedPreset}}" disabled>{{app.forwardToNextPreset}}</button>
+                  <div class="preset-extra-actions-rule" role="separator"></div>
+                  <button class="preset-extra-action-item" id="preset-publish-btn" type="button" role="menuitem" title="{{presets.publishThisPresetToTone}}">{{presets.publishToToneSharing}}</button>
                   <button class="preset-extra-action-item" id="preset-create-composite-btn" type="button" role="menuitem" title="{{presets.saveThisSignalChainAs}}" hidden>{{presets.createCompositeEffect}}</button>
                   <button class="preset-extra-action-item" id="preset-export-btn" type="button" role="menuitem" title="{{presets.exportThisPresetAsA}}">{{presets.exportPreset}}</button>
                   <button class="preset-extra-action-item" id="preset-export-session-btn" type="button" role="menuitem" title="{{presets.exportTheActiveArchiveSession}}" hidden>{{presets.exportArchiveSession}}</button>
                   <button class="preset-extra-action-item" id="preset-import-btn" type="button" role="menuitem" title="{{presets.importAPresetFile}}">{{presets.importPreset}}</button>
                   <button class="preset-extra-action-item" id="preset-exit-session-btn" type="button" role="menuitem" title="{{presets.exitTheActiveArchiveSession}}" hidden>{{presets.exitArchiveSession}}</button>
+                  <div class="preset-extra-actions-rule" role="separator"></div>
                   <button class="preset-extra-action-item preset-extra-action-item-danger" id="preset-delete-btn" type="button" role="menuitem" title="{{presets.deleteThisPreset}}">{{common.deletePreset}}</button>
                 </div>
               </div>

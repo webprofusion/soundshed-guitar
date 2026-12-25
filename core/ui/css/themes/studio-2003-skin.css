@@ -432,8 +432,7 @@ body.theme-studio-2003 .modal-content {
     0 1px 0 rgba(255, 252, 244, 0.7);
 }
 
-.theme-studio-2003 .btn-primary,
-.theme-studio-2003 .preset-action-btn-primary {
+.theme-studio-2003 .btn-primary {
   border-color: #6b2710 !important;
   background: linear-gradient(180deg, #d9693a 0%, #b8461c 52%, #9c3713 100%) !important;
   color: #fff8ee !important;
@@ -443,8 +442,7 @@ body.theme-studio-2003 .modal-content {
     1px 2px 3px rgba(44, 36, 20, 0.24);
 }
 
-.theme-studio-2003 .btn-primary:hover,
-.theme-studio-2003 .preset-action-btn-primary:hover {
+.theme-studio-2003 .btn-primary:hover {
   border-color: #56200d !important;
   background: linear-gradient(180deg, #e3764a 0%, #c24c20 52%, #a43b15 100%) !important;
   color: #ffffff !important;

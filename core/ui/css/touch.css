@@ -86,7 +86,6 @@
   html[data-density="compact"] .preset-selector-row,
   html[data-density="compact"] .preset-toolbar,
   html[data-density="compact"][data-compact-layout] .preset-toolbar,
-  html[data-density="compact"] .preset-actions,
   html[data-density="compact"] .control-bar-body-inner,
   html[data-density="compact"] .preset-group {
     gap: 10px;
@@ -95,10 +94,6 @@
   html[data-density="compact"] .control-bar-tab[data-control-bar-tab="controls"] {
     min-height: 32px;
     --hit: -6px -5px;
-  }
-
-  html[data-density="compact"] .preset-extra-actions-btn {
-    min-width: 30px;
   }
 
   /* Narrow: the strip is two lines 10px apart, so each line's controls reach 5px
