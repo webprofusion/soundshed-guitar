@@ -241,6 +241,8 @@ pub enum ConfirmAction {
     CleanupUnusedResources(Vec<(String, String)>),
     DeleteSetlistBank(String),
     ClearSetlistPad(String, usize),
+    /// Take a preset just put on an empty pad off again: (bank_id, index, preset_id).
+    UndoFillPad(String, usize, String),
     OverwriteSetlistPad(String, usize, String, String), // (bank_id, index, preset_id, preset_name)
     ClearLooper,
     LoadLooperProject(String),

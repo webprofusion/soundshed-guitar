@@ -43,11 +43,14 @@ impl AppState {
             self.proto.ts_auth_me(&mut self.client);
         }
 
-        // Auto-dismiss notification toast after 4 seconds
+        // Auto-dismiss a notification after 4 seconds; one with Undo stays long enough to reach it.
+        let shown_for = if self.toast_undo().is_some() { 8000 } else { 4000 };
+
         if self.client.toast.is_some()
             && let Some(ts) = self.client.toast_at
-            && ts.elapsed() >= std::time::Duration::from_millis(4000)
+            && ts.elapsed() >= std::time::Duration::from_millis(shown_for)
         {
+            self.undo_toast = None;
             self.client.toast = None;
             self.client.toast_at = None;
             repaint = true;

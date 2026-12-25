@@ -366,26 +366,29 @@ fn a_file_dropped_on_a_block_loads_there() {
 }
 
 #[test]
-fn a_pads_save_button_assigns_when_held_only() {
+fn a_full_pad_is_replaced_by_holding_its_save_button_only() {
     let mut s = AppState::for_ui_tests();
     s.viewport = [1280.0, 820.0];
     s.page = Page::Setlist;
     s.client.ext.setlists.banks = vec![crate::model_ext::SetlistBank {
         id: "b1".into(),
         name: "bank".into(),
-        slots: vec![String::new(); 4],
+        slots: vec![String::new(), "other".into(), String::new(), String::new()],
         ..Default::default()
     }];
     s.client.ext.setlists.active_setlist_id = "b1".into();
-    let active = s.client.active_preset_id.clone();
-    assert!(!active.is_empty());
+    assert!(!s.client.active_preset_id.is_empty());
     let mut rt = Runtime::new(s, crate::ui::shell::view, (1280.0, 820.0), Env::new(true, 1.0));
     rt.frame(0.0);
     rt.frame(1.0 / 60.0);
 
+    assert!(
+        rt.find("sl/assign/false/0").is_none(),
+        "an empty pad is filled by a press"
+    );
     rt.click("sl/assign/false/1");
     rt.frame(2.0 / 60.0);
-    assert_eq!(rt.state.client.ext.setlists.banks[0].slots[1], "");
+    assert!(rt.state.confirm_modal.is_none());
 
     let (x, y) = rt.find("sl/assign/false/1").expect("save button drawn");
     rt.pointer_down(x, y);
@@ -395,7 +398,9 @@ fn a_pads_save_button_assigns_when_held_only() {
     }
 
     rt.pointer_up(x, y);
-    assert_eq!(rt.state.client.ext.setlists.banks[0].slots[1], active);
+    let asked = rt.state.confirm_modal.as_ref().map(|c| &c.action);
+    assert!(matches!(asked, Some(ConfirmAction::OverwriteSetlistPad(_, 1, ..))));
+    assert_eq!(rt.state.client.ext.setlists.banks[0].slots[1], "other");
 }
 
 #[test]

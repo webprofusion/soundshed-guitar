@@ -492,7 +492,26 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                     .wrap()
                     .grow(1.0)
                     .min_w(0.0),
-            );
+            )
+            .children(s.toast_undo().cloned().map(|undo| {
+                skinned_button(
+                    "toast/undo",
+                    &theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("common.undo")),
+                    None,
+                    28.0,
+                    12.0,
+                    false,
+                    move |s| {
+                        s.client.toast = None;
+                        s.undo_toast = None;
+                        s.execute_confirm_action(undo.clone());
+                    },
+                )
+            }));
         root = root.child(
             row()
                 .pin(Some(safe_left), None, Some(safe_right), Some(bottom_offset.max(48.0)))

@@ -495,6 +495,9 @@ impl AppState {
             ConfirmAction::ClearSetlistPad(sl_id, slot_idx) => {
                 self.clear_pad(&sl_id, slot_idx);
             }
+            ConfirmAction::UndoFillPad(sl_id, slot_idx, preset_id) => {
+                self.undo_fill_pad(&sl_id, slot_idx, &preset_id);
+            }
             ConfirmAction::OverwriteSetlistPad(sl_id, slot_idx, preset_id, preset_name) => {
                 self.put_preset_on_pad(&sl_id, slot_idx, &preset_id, &preset_name);
             }

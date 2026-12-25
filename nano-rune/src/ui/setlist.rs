@@ -1005,7 +1005,7 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                         .map(|p| p.name.clone())
                         .unwrap_or_else(|| assigned_id.clone())
                 } else {
-                    tr("common.emptyPath").to_string()
+                    tr("common.empty").to_string()
                 };
                 let cursor = if sl.cursor_index >= 0 {
                     sl.cursor_index as usize
@@ -1014,17 +1014,14 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                 };
                 let is_active = idx == cursor && !(builder && !has_assigned);
                 let sub = if is_active && has_assigned {
-                    tr_upper("common.current")
+                    tr_upper("common.current").to_string()
                 } else if !has_assigned {
-                    if builder {
-                        tr_upper("setlist.dropAPreset")
-                    } else {
-                        tr_upper("setlist.assignInSetlist")
-                    }
+                    s.preset_for_empty_pad()
+                        .map_or_else(String::new, |p| tr_args("setlist.pressToAdd", &[("preset", &p.name)]))
                 } else if builder {
-                    tr_upper("setlist.dragToMove")
+                    tr_upper("setlist.dragToMove").to_string()
                 } else {
-                    tr_upper("setlist.tapToLoad")
+                    tr_upper("setlist.tapToLoad").to_string()
                 };
                 let bid_set = active_bank.map(|b| b.id.clone()).unwrap_or_default();
                 let bid_clr = bid_set.clone();
@@ -1071,7 +1068,7 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                     .on_press(move |s: &mut AppState| {
                         if has_assigned {
                             s.request_preset_action(PendingPresetAction::SelectSetlistCursor(idx));
-                        } else if !builder {
+                        } else {
                             s.play_setlist_pad(idx);
                         }
                     })
@@ -1146,26 +1143,24 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                     tile = tile.border_dash(5.0, 4.0);
                 }
 
-                let side = if builder {
-                    if has_assigned {
-                        el().key(format!("sl/clr/{builder}/{idx}"))
-                            .role("button")
-                            .label(tr_args("setlist.clearPad2", &[("padIndex", &(idx + 1))]))
-                            .focusable(true)
-                            .size(24.0, 24.0)
-                            .center()
-                            .radius(12.0)
-                            .fill(set_alpha(theme.bg(), 0.8))
-                            .border(1.0, theme.border_medium())
-                            .hover_fill(theme.accent())
-                            .cursor(Cursor::Pointer)
-                            .group_opacity(0.0, 1.0)
-                            .help(tr("setlist.clearPad3"))
-                            .on_press(move |s: &mut AppState| s.clear_pad(&bid_clr, idx))
-                            .child(crate::ui::widgets::icon_el(&s.assets, "ui-close", 12.0, theme.text()))
-                    } else {
-                        el()
-                    }
+                let side = if !has_assigned {
+                    el()
+                } else if builder {
+                    el().key(format!("sl/clr/{builder}/{idx}"))
+                        .role("button")
+                        .label(tr_args("setlist.clearPad2", &[("padIndex", &(idx + 1))]))
+                        .focusable(true)
+                        .size(24.0, 24.0)
+                        .center()
+                        .radius(12.0)
+                        .fill(set_alpha(theme.bg(), 0.8))
+                        .border(1.0, theme.border_medium())
+                        .hover_fill(theme.accent())
+                        .cursor(Cursor::Pointer)
+                        .group_opacity(0.0, 1.0)
+                        .help(tr("setlist.clearPad3"))
+                        .on_press(move |s: &mut AppState| s.clear_pad(&bid_clr, idx))
+                        .child(crate::ui::widgets::icon_el(&s.assets, "ui-close", 12.0, theme.text()))
                 } else {
                     // Held, it takes the current preset; a short press plays the pad (`performancePads.ts`).
                     el().key(format!("sl/assign/{builder}/{idx}"))
@@ -1184,6 +1179,24 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                         .on_long_press(move |s: &mut AppState, _p, _tx| s.assign_active_preset_to_pad(idx))
                         .child(crate::ui::widgets::icon_el(&s.assets, "ui-save", 17.0, theme.text()))
                 };
+                let sub_font = if has_assigned {
+                    theme.ui_font(11.0, 800.0).tracking(0.6)
+                } else {
+                    theme.ui_font(11.5, 500.0)
+                };
+                let sub = if has_assigned {
+                    text(sub).truncate()
+                } else {
+                    text(sub).wrap().max_lines(2)
+                };
+
+                // Four across a phone are small.
+                let name_size = match (builder, s.is_narrow()) {
+                    (true, _) => 14.5,
+                    (false, true) => 14.0,
+                    (false, false) => 19.0,
+                };
+
                 let number = el()
                     .w(if builder { 28.0 } else { 34.0 })
                     .h(20.0)
@@ -1223,17 +1236,15 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                                     .gap(if builder { 4.0 } else { 2.0 })
                                     .child(
                                         text(assigned_name)
-                                            .font(theme.ui_font(if builder { 14.5 } else { 19.0 }, 500.0))
+                                            .font(theme.ui_font(name_size, 500.0))
                                             .color(theme.text())
                                             .truncate(),
                                     )
-                                    .child(text(sub).font(theme.ui_font(10.0, 800.0).tracking(0.6)).color(
-                                        if is_active {
-                                            mix(theme.success(), Color::WHITE, 0.16)
-                                        } else {
-                                            theme.text_secondary()
-                                        },
-                                    )),
+                                    .child(sub.font(sub_font).color(if is_active {
+                                        mix(theme.success(), Color::WHITE, 0.16)
+                                    } else {
+                                        theme.text_secondary()
+                                    })),
                             )
                             .children(by_name),
                     );
