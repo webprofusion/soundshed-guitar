@@ -1001,7 +1001,9 @@ class Shell
     void OpenPresetChooser(el::rect anchor);
     [[nodiscard]] Ptr BuildPresetChooser();
     void RebuildPresetChooser();
-    [[nodiscard]] Ptr BuildPresetCard(const guitarfx::uiclient::PresetSummary& preset);
+    /// One line of the preset list; `folder` is the path of the folders it is in.
+    [[nodiscard]] Ptr BuildPresetRow(const guitarfx::uiclient::PresetSummary& preset, const std::string& folder,
+                                     bool striped);
     bool mMixTab = false;        // the Mix tab: the inline mixer in place of the chain
     bool mShowMultiRigs = false; // the preset chooser lists saved Multi-Rigs
 
@@ -1126,8 +1128,9 @@ class Shell
     /// changes when that loads another preset.
     void SelectSetlistSlot(int index);
     void DeleteWithConfirm(const std::string& presetId);
-    void OpenPresetRowMenu(const guitarfx::uiclient::PresetSummary& preset);
-    void OpenFolderMenu(const std::string& folderId);
+    void OpenPresetRowMenu(const guitarfx::uiclient::PresetSummary& preset, el::rect anchor);
+    void OpenFolderMenu(const std::string& folderId, el::rect anchor);
+    void OpenNewFolderPrompt(const std::string& parentId);
     void SelectPresetBrowserFolder(const std::string& folderId);
     [[nodiscard]] Ptr BuildFolderColumn();
 
@@ -1924,11 +1927,9 @@ class Shell
     SlotPtr mChooserSlot; // the preset chooser's content, rebuilt as the library changes
     bool mChooserOpen = false;
     bool mChooserReveal = false; // it is opening: the playing preset's card and its folder's row are scrolled into view
-    std::string mLoadingPresetId;                        // the card clicked, dimmed until it is the one playing
-    std::weak_ptr<ScrollAnchor> mChooserFolderScroll;    // kept across rebuilds
-    std::weak_ptr<ScrollAnchor> mChooserListScroll;      // kept across rebuilds
-    std::shared_ptr<el::basic_input_box> mFolderNameBox; // its New Folder Name, kept across rebuilds
-    Ptr mFolderNameElement;
+    std::string mLoadingPresetId;                      // the card clicked, dimmed until it is the one playing
+    std::weak_ptr<ScrollAnchor> mChooserFolderScroll;  // kept across rebuilds
+    std::weak_ptr<ScrollAnchor> mChooserListScroll;    // kept across rebuilds
     std::string mPadsEditingId;                        // the setlist the pads' bank editor is open on
     std::optional<std::string> mPadsEditAfterCreate;   // Add bank: the new one's id, edited once made
     std::shared_ptr<el::basic_input_box> mPadsNameBox; // the bank editor's name, kept across rebuilds

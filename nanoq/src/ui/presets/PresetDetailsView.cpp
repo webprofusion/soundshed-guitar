@@ -9,6 +9,7 @@
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/input/AccessBridge.h"
 #include "ui/library/ToneCard.h"
+#include "ui/presets/PresetRow.h"
 #include "ui/shell/FrameParts.h"
 #include "ui/shell/Shell.h"
 
@@ -1127,25 +1128,6 @@ void Shell::ShowPresetDetailModal()
                 meta.emplace_back(Tr("common.folder"), folder);
             }
 
-            if (mState.presetRatings.is_object() && mState.presetRatings.contains(st->id) &&
-                mState.presetRatings[st->id].is_number())
-            {
-                const int r = std::clamp(mState.presetRatings[st->id].get<int>(), 0, 5);
-
-                if (r > 0)
-                {
-                    std::string stars;
-
-                    for (int i = 0; i < 5; ++i)
-                    {
-                        stars += (i < r) ? "\xE2\x98\x85" : "\xE2\x98\x86";
-                    }
-
-                    stars += " (" + std::to_string(r) + "/5)";
-                    meta.emplace_back(Tr("common.rating"), std::move(stars));
-                }
-            }
-
             if (localFav)
             {
                 meta.emplace_back(Tr("common.favourite"), Tr("presets.yes"));
@@ -1188,6 +1170,17 @@ void Shell::ShowPresetDetailModal()
         if (!meta.empty())
         {
             bodyRows.push_back(BuildMetaGrid(mTheme, meta, innerW));
+            bodyRows.push_back(VGap(14.0f));
+        }
+
+        // The player's own rating: the one place it is set.
+        if (!st->isCommunity)
+        {
+            auto label = std::make_shared<Text>(mTheme, Tr("common.rating"), 11.0f, Weight::SemiBold);
+            label->Colour(mTheme.ModalTextMuted());
+            auto stars = std::make_shared<StarRating>(mTheme, guitarfx::uiclient::PresetRating(mState, st->id));
+            stars->onRate = [this, id = st->id](int rating) { mSession.Commands().SetPresetRating(id, rating); };
+            bodyRows.push_back(Row({Middle(label), HGap(10), stars, Stretch()}));
             bodyRows.push_back(VGap(14.0f));
         }
     }

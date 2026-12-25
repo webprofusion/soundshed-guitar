@@ -1,11 +1,11 @@
 ﻿// The preset chooser's parts (PresetChooser.cpp puts them together): the folder column, with
-// Recents, Favourites, All and the user's folders as a tree with their counts (a right click edits
-// a folder); the presets, filtered and ordered as the web UI's library (uiclient::FilterPresets),
-// as cards; and the Setlists section, which chooses, steps and edits setlists as a list (the pads
-// are PadsView.cpp). A tap loads a preset, asking first when there are unsaved changes; a right
-// click rates, files, adds to the setlist or deletes it. Every edit is an engine command
-// (folders, setlists, ratings), answered with the new state.
+// Recents, Favourites, All and the user's folders as a tree with their counts; and the presets,
+// filtered and ordered as the web UI's library (uiclient::FilterPresets), a line each. A tap loads
+// a preset, asking first when there are unsaved changes; its "..." shows its details, files it,
+// adds it to the setlist or the Multi-Rig, or deletes it. Every edit is an engine command, answered
+// with the new state.
 
+#include "ui/presets/PresetRow.h"
 #include "ui/shell/Shell.h"
 #include "ui/widgets/ControlSkin.h"
 #include "uiclient/FeatureFlags.h"
@@ -136,33 +136,20 @@ void Shell::PostPrompt(const std::string& title, const std::string& initial, con
     });
 }
 
-void Shell::OpenPresetRowMenu(const PresetSummary& preset)
+void Shell::OpenPresetRowMenu(const PresetSummary& preset, el::rect anchor)
 {
-    const bool favourite = IsPresetFavorite(mState, preset.id);
     const std::string id = preset.id;
     const std::string name = preset.name;
     auto& commands = mSession.Commands();
     std::vector<MenuItem> items;
-    items.push_back({Tr("common.load"), false, false, [this, id] { LoadWithConfirm(id); }});
-    items.push_back({favourite ? Tr("common.removeFromFavourites") : Tr("common.addToFavourites"), false, false,
-                     [&commands, id, favourite] { commands.SetPresetFavorite(id, !favourite); }});
-
-    const int rating = PresetRating(mState, id);
-    items.push_back({Tr("presets.rate"), false, false, [this, id, name, rating] {
-                         std::vector<MenuItem> rates;
-
-                         for (int stars = 5; stars >= 1; --stars)
-                         {
-                             rates.push_back({std::to_string(stars) + (stars == 1 ? " star" : " stars"),
-                                              rating == stars, false,
-                                              [this, id, stars] { mSession.Commands().SetPresetRating(id, stars); }});
-                         }
-
-                         rates.push_back({Tr("presets.noRating"), rating == 0, false,
-                                          [this, id] { mSession.Commands().SetPresetRating(id, 0); }});
-                         PostMenu(Tr("presets.rate2", {{"name", name}}), std::move(rates));
+    items.push_back({Tr("common.details"), false, false, [this, id] {
+                         mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), id] {
+                             if (alive.lock())
+                             {
+                                 OpenLocalPresetDetail(id);
+                             }
+                         });
                      }});
-
     items.push_back({Tr("presets.moveToFolder"), false, false, [this, id, name] {
                          const auto flat = FlattenPresetFolders(mState.presetFolders);
                          std::vector<MenuItem> rows;
@@ -191,13 +178,20 @@ void Shell::OpenPresetRowMenu(const PresetSummary& preset)
         }
     }
 
-    // Multi-Rig: play it alongside the presets already in the mix (the web UI's + Mixer).
-    const auto& inMix = mState.mixer.activePresetIds;
-
-    if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::MultiRig) &&
-        std::find(inMix.begin(), inMix.end(), id) == inMix.end())
+    // Multi-Rig: played alongside the presets already in the mix, or taken out of it.
+    if (IsFeatureEnabled(mState, Feature::MultiRig))
     {
-        items.push_back({Tr("presets.addToTheMix"), false, false, [&commands, id] { commands.AddActivePreset(id); }});
+        const auto& inMix = mState.mixer.activePresetIds;
+
+        if (std::find(inMix.begin(), inMix.end(), id) == inMix.end())
+        {
+            items.push_back(
+                {Tr("presets.addToMultiRig"), false, false, [&commands, id] { commands.AddActivePreset(id); }});
+        }
+        else if (inMix.size() > 1) // the only one playing is no mix to leave
+        {
+            items.push_back({Tr("presets.removeFromMultiRig"), false, false, [this, id] { RemoveRig(id); }});
+        }
     }
 
     if (preset.source == "user")
@@ -205,27 +199,31 @@ void Shell::OpenPresetRowMenu(const PresetSummary& preset)
         items.push_back({Tr("common.delete3"), false, false, [this, id] { DeleteWithConfirm(id); }});
     }
 
-    OpenMenu(preset.name, std::move(items));
+    OpenDropdown(anchor, std::move(items), 200.0f);
 }
 
-void Shell::OpenFolderMenu(const std::string& folderId)
+void Shell::OpenNewFolderPrompt(const std::string& parentId)
+{
+    PostPrompt(Tr("presets.newFolder"), "", Tr("presets.create"), [this, parentId](const std::string& entered) {
+        mSession.Commands().CreatePresetFolder(entered, parentId);
+    });
+}
+
+void Shell::OpenFolderMenu(const std::string& folderId, el::rect anchor)
 {
     const auto* folder = FindPresetFolder(mState.presetFolders, folderId);
 
     if (folder == nullptr)
     {
+        // Recents, Favourites and All Presets are lists, not folders: only a new one can be made.
+        OpenDropdown(anchor, {{Tr("common.newFolder"), false, false, [this] { OpenNewFolderPrompt({}); }}}, 180.0f);
         return;
     }
 
     const std::string name = folder->name;
     std::vector<MenuItem> items;
-    items.push_back({Tr("presets.newFolderInside"), false, false, [this, folderId] {
-                         PostPrompt(Tr("presets.newFolder"), "", Tr("presets.create"),
-                                    [this, folderId](const std::string& entered) {
-                                        mSession.Commands().CreatePresetFolder(entered, folderId);
-                                    });
-                     }});
-    items.push_back({Tr("common.rename2"), false, false, [this, folderId, name] {
+    items.push_back({Tr("presets.newFolderInside"), false, false, [this, folderId] { OpenNewFolderPrompt(folderId); }});
+    items.push_back({Tr("common.renameFolder"), false, false, [this, folderId, name] {
                          PostPrompt(Tr("common.renameFolder"), name, Tr("common.rename"),
                                     [this, folderId](const std::string& entered) {
                                         mSession.Commands().RenamePresetFolder(folderId, entered);
@@ -260,7 +258,7 @@ void Shell::OpenFolderMenu(const std::string& folderId)
         items.push_back({Tr("common.createPack3"), false, false, [this, folderId] { OpenFolderPackFlow(folderId); }});
     }
 
-    items.push_back({Tr("common.delete3"), false, false, [this, folderId, name] {
+    items.push_back({Tr("common.deleteFolder"), false, false, [this, folderId, name] {
                          mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), folderId, name] {
                              if (alive.lock())
                              {
@@ -273,7 +271,7 @@ void Shell::OpenFolderMenu(const std::string& folderId)
                              }
                          });
                      }});
-    OpenMenu(name, std::move(items));
+    OpenDropdown(anchor, std::move(items), 200.0f);
 }
 
 void Shell::SelectPresetBrowserFolder(const std::string& folderId)
@@ -288,22 +286,24 @@ void Shell::SelectPresetBrowserFolder(const std::string& folderId)
 Ptr Shell::BuildFolderColumn()
 {
     // The virtual folders first, then the user's as a plain tree indented 12 px a level, as the
-    // web's (.preset-folder-item): no icons, no heading. The virtual ones count what they list; a
-    // folder counts its own presets, not those in folders inside it. Multi-Rigs are the chooser's
-    // other tab, and new folders come from its folder tools.
+    // web's (.preset-folder-item), each with how many presets it lists, and New folder at the foot.
+    // What can be done to a folder is in its "...", also on a right click or a hold.
     // Each takes a preset or another folder dragged onto it, and a folder of the user's can be
     // dragged onto another (presets/drag.ts, folderDrag.ts).
     std::vector<Ptr> rows;
     std::vector<std::string> parents; // the folder at each depth above the one being added
     const auto add = [&](const std::string& id, const std::string& label, std::size_t count, int depth, bool editable) {
         const bool chosen = mQuery.folderId == id && !mShowMultiRigs;
-        auto row = std::make_shared<ListRow>(mTheme, label, std::to_string(count), chosen, false,
-                                             [this, id] { SelectPresetBrowserFolder(id); });
+        auto row = std::make_shared<PresetFolderRow>(mTheme, label, std::to_string(count), chosen);
+        row->onClick = [this, id] { SelectPresetBrowserFolder(id); };
         Ptr content = row;
 
         if (editable)
         {
-            row->onMenu = [this, id] { OpenFolderMenu(id); };
+            row->onMore = [this, id](el::rect anchor) { OpenFolderMenu(id, anchor); };
+            row->onMenu = [this, id](el::point at) {
+                OpenFolderMenu(id, el::rect{at.x, at.y, at.x + 1.0f, at.y + 1.0f});
+            };
             LibraryDrag drag;
             drag.what = LibraryDrag::What::Folder;
             drag.id = id;
@@ -320,8 +320,8 @@ Ptr Shell::BuildFolderColumn()
         spot.parentId = depth > 0 ? parents.back() : std::string();
         spot.inChooser = true;
         parents.push_back(id);
-        auto line =
-            FixedHeight(36, DropTarget(std::move(spot), Pad(static_cast<float>(depth) * 12.0f, 0, 0, 0, content)));
+        auto line = FixedHeight(PresetFolderRow::Height(),
+                                DropTarget(std::move(spot), Pad(static_cast<float>(depth) * 12.0f, 0, 0, 0, content)));
         rows.push_back(chosen && mChooserReveal ? std::make_shared<RevealedRow>(std::move(line)) : std::move(line));
     };
     const auto listed = [this](const std::string& folderId) {
@@ -339,7 +339,11 @@ Ptr Shell::BuildFolderColumn()
         add(f->id, f->name, listed(f->id), depth, true);
     }
 
-    return AnchoredVScroll(Col(rows), mChooserFolderScroll);
+    auto create = std::make_shared<PresetFolderRow>(mTheme, std::string("+ ") + Tr("presets.newFolder"), "", false);
+    create->onClick = [this] { OpenNewFolderPrompt({}); };
+    rows.push_back(VGap(4));
+    rows.push_back(FixedHeight(PresetFolderRow::Height(), create));
+    return AnchoredVScroll(Pad(0, 0, 8, 0, Col(rows)), mChooserFolderScroll);
 }
 
 Ptr Shell::BuildPresetListContent()
@@ -352,13 +356,15 @@ Ptr Shell::BuildPresetListContent()
     mQuery.tags = mPresetTags;
     mQuery.source = ActivePresetSourceFilter(mState);
     const auto presets = FilterPresets(mState, mQuery);
+    const auto folders = PresetFolderPaths(mState.presetFolders);
     std::vector<Ptr> rows;
 
     for (const auto& p : presets)
     {
-        auto card = BuildPresetCard(p);
+        const auto folder = folders.find(p.id);
+        auto row = BuildPresetRow(p, folder != folders.end() ? folder->second : std::string(), rows.size() % 2 == 1);
         const bool reveal = mChooserReveal && p.id == mState.activePresetId;
-        rows.push_back(reveal ? std::make_shared<RevealedRow>(std::move(card)) : std::move(card));
+        rows.push_back(reveal ? std::make_shared<RevealedRow>(std::move(row)) : std::move(row));
     }
 
     if (rows.empty())
@@ -383,7 +389,7 @@ Ptr Shell::BuildPresetListContent()
         }
     }
 
-    return AnchoredVScroll(Col(rows), mChooserListScroll);
+    return AnchoredVScroll(Pad(0, 0, 10, 0, Col(rows)), mChooserListScroll);
 }
 
 void Shell::RebuildPresetList()
