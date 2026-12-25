@@ -115,10 +115,23 @@ struct MidiModeOption
 /// "CC 7 ch1 Abs"; without the mode when `withMode` is false (a learn capture has none).
 [[nodiscard]] std::string DescribeMidiMap(int eventType, int channel, int controller, std::optional<int> mode);
 [[nodiscard]] std::string DescribeMidiMap(const AutomationMidiMap& map);
-/// A slot's keys: "z(trig), Space(=0.50)"; "—" when it has none.
+/// A slot's keys: "z, Space = 0.50", the value for a key that sets one; "" when it has none.
 [[nodiscard]] std::string DescribeKeyMaps(const AutomationSlotInfo& slot);
-/// "(0..1 dB)": the registry entry's range, or "" for an address it does not hold.
-[[nodiscard]] std::string DescribeRange(const AutomationRegistryEntry* entry);
+/// What a mapping is for besides its label: its target's name when it was given another, or the
+/// preset it is for (and the effect there); "" when the label says it all.
+[[nodiscard]] std::string DescribeMappingScope(const ClientState& state, const AutomationSlotInfo& slot);
+
+/// The slots the Mappings list shows: a default one only with a MIDI control (or while it learns),
+/// every custom one, then the presets'.
+[[nodiscard]] std::vector<const AutomationSlotInfo*> ListedMidiMappings(const std::vector<AutomationSlotInfo>& slots,
+                                                                        const std::string& learningSlotId);
+/// The slots the Keyboard list shows: those with a key, or learning one. Keys are global, so a
+/// preset's mappings take none.
+[[nodiscard]] std::vector<const AutomationSlotInfo*> ListedKeyMappings(const std::vector<AutomationSlotInfo>& slots,
+                                                                       const std::string& learningSlotId);
+/// Whether removing a slot's MIDI mapping leaves the slot: a default one, or a custom one that a
+/// key drives too. Any other was only there for the mapping, and goes with it.
+[[nodiscard]] bool KeepsSlotWithoutMidi(const AutomationSlotInfo& slot);
 
 /// Whether the engine maps this key (DOM KeyboardEvent.key) to any slot, compared as it compares
 /// them: one character without regard to case. A UI holds such a key back from its own shortcuts.

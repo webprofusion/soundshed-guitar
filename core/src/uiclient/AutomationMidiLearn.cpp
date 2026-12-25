@@ -7,6 +7,7 @@
 
 #include "automation/AutomationSlotTable.h"
 #include "i18n/Strings.h"
+#include "uiclient/NodeLabels.h"
 #include "uiclient/UiCommands.h"
 
 #include <algorithm>
@@ -52,37 +53,82 @@ std::string DescribeMidiMap(const AutomationMidiMap& map)
 
 std::string DescribeKeyMaps(const AutomationSlotInfo& slot)
 {
-    if (slot.keyMap.empty())
-    {
-        return "\xE2\x80\x94";
-    }
-
     std::string text;
 
     for (const auto& key : slot.keyMap)
     {
         char value[32];
-        std::snprintf(value, sizeof(value), "=%.2f", key.value);
-        text += (text.empty() ? "" : ", ") + (key.key == " " ? std::string("Space") : key.key) + "(" +
-                (key.mode == 0 ? std::string("trig") : std::string(value)) + ")";
+        std::snprintf(value, sizeof(value), " = %.2f", key.value);
+        text += (text.empty() ? "" : ", ") + (key.key == " " ? std::string("Space") : key.key) +
+                (key.mode == 0 ? std::string() : std::string(value));
     }
 
     return text;
 }
 
-std::string DescribeRange(const AutomationRegistryEntry* entry)
+std::string DescribeMappingScope(const ClientState& state, const AutomationSlotInfo& slot)
 {
-    if (entry == nullptr)
+    if (slot.presetId.empty())
     {
-        return {};
+        const auto target =
+            slot.isDefault || slot.address.empty() ? std::string() : DeriveSlotLabel(state, slot.address);
+        return target == slot.label ? std::string() : target;
     }
 
-    const auto number = [](double v) {
-        char text[32];
-        std::snprintf(text, sizeof(text), "%g", v);
-        return std::string(text);
-    };
-    return "(" + number(entry->min) + ".." + number(entry->max) + (entry->unit.empty() ? "" : " " + entry->unit) + ")";
+    const auto* preset = state.FindPresetSummary(slot.presetId);
+    auto scope = Tr("midi.onlyIn", {{"preset", preset != nullptr ? preset->name : slot.presetId}});
+    const auto nodeId = NodeIdFromSelector(slot.nodeSelector);
+
+    if (nodeId.empty())
+    {
+        return scope;
+    }
+
+    // Named as the chain names it, while its preset is the one loaded.
+    const auto* node = state.activePreset && state.activePresetId == slot.presetId
+                           ? state.activePreset->graph.FindNode(nodeId)
+                           : nullptr;
+    const auto name = node != nullptr ? NodeDisplayName(state, *node) : Tr("midi.node", {{"nodeId", nodeId}});
+    return slot.label.find(name) == std::string::npos ? scope + " \xC2\xB7 " + name : scope;
+}
+
+std::vector<const AutomationSlotInfo*> ListedMidiMappings(const std::vector<AutomationSlotInfo>& slots,
+                                                          const std::string& learningSlotId)
+{
+    std::vector<const AutomationSlotInfo*> listed;
+
+    for (const auto& slot : slots)
+    {
+        if (slot.midiMap || !slot.isDefault || slot.slotId == learningSlotId)
+        {
+            listed.push_back(&slot);
+        }
+    }
+
+    const auto rank = [](const AutomationSlotInfo* s) { return s->isDefault ? 0 : s->presetId.empty() ? 1 : 2; };
+    std::stable_sort(listed.begin(), listed.end(), [&](const auto* a, const auto* b) { return rank(a) < rank(b); });
+    return listed;
+}
+
+std::vector<const AutomationSlotInfo*> ListedKeyMappings(const std::vector<AutomationSlotInfo>& slots,
+                                                         const std::string& learningSlotId)
+{
+    std::vector<const AutomationSlotInfo*> listed;
+
+    for (const auto& slot : slots)
+    {
+        if (slot.presetId.empty() && (!slot.keyMap.empty() || slot.slotId == learningSlotId))
+        {
+            listed.push_back(&slot);
+        }
+    }
+
+    return listed;
+}
+
+bool KeepsSlotWithoutMidi(const AutomationSlotInfo& slot)
+{
+    return slot.isDefault || (slot.midiMap && slot.presetId.empty() && !slot.keyMap.empty());
 }
 
 bool KeyIsMapped(const AutomationState& automation, const std::string& key)

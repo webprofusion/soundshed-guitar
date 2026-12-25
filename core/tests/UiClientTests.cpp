@@ -2259,6 +2259,70 @@ void TestSignalFlow()
 // MIDI and automation against a real engine: the slots and registry, a control's MIDI Learn menu
 // (learn, capture, clear, per preset), keyboard mappings run by the engine (key learn, firing,
 // chords left alone), and the MIDI Log; then midiMapping.ts's pure helpers.
+/// The MIDI & Automation lists show the player's own mappings, and say what each is for in words.
+void TestListedMappings(ClientState state)
+{
+    const auto slot = [](const char* id, const char* label, const char* address, bool isDefault = false) {
+        AutomationSlotInfo s;
+        s.slotId = id;
+        s.label = label;
+        s.address = address;
+        s.isDefault = isDefault;
+        return s;
+    };
+    Expect(ListedMidiMappings({}, "").empty() && ListedKeyMappings({}, "").empty(), "no slots, no mappings");
+
+    std::vector<AutomationSlotInfo> slots{
+        slot("preset.1", "Drive", "node.x.gain"), slot("custom.1", "Wah", "node.y.mix"),
+        slot("default.a", "Input Level", "global.inputTrim", true), slot("default.b", "Next", "setlist.next", true)};
+    slots[0].presetId = "p-1";
+    slots[0].midiMap = AutomationMidiMap{0, 0, 7};
+    slots[0].keyMap = {{"q", 0, 0.0}}; // never the engine's doing: keys are global
+    slots[3].midiMap = AutomationMidiMap{0, 0, 20};
+    slots[3].keyMap = {{"n", 0, 0.0}, {" ", 1, 0.5}};
+
+    const auto ids = [](const std::vector<const AutomationSlotInfo*>& listed) {
+        std::string text;
+
+        for (const auto* s : listed)
+        {
+            text += s->slotId + " ";
+        }
+
+        return text;
+    };
+    Expect(ids(ListedMidiMappings(slots, "")) == "default.b custom.1 preset.1 ",
+           "a default slot with no control is left to Add mapping; a custom one stays");
+    Expect(ids(ListedMidiMappings(slots, "default.a")) == "default.a default.b custom.1 preset.1 ",
+           "the slot learning shows while it does");
+    Expect(ids(ListedKeyMappings(slots, "")) == "default.b " &&
+               ids(ListedKeyMappings(slots, "custom.1")) == "custom.1 default.b ",
+           "the keys' list shows slots with a key, or learning one");
+    Expect(DescribeKeyMaps(slots[3]) == "n, Space = 0.50" && DescribeKeyMaps(slots[2]).empty(), "keys read plainly");
+
+    Expect(KeepsSlotWithoutMidi(slots[2]) && !KeepsSlotWithoutMidi(slots[1]) && !KeepsSlotWithoutMidi(slots[0]),
+           "removing a mapping leaves a default slot and takes a custom or preset one");
+    slots[1].midiMap = AutomationMidiMap{0, 0, 9};
+    slots[1].keyMap = {{"w", 0, 0.0}};
+    Expect(KeepsSlotWithoutMidi(slots[1]), "a custom slot a key drives too keeps the key");
+
+    state.presetList.push_back({"p-1", "Lead", "", "user", "", {}});
+    Expect(DescribeMappingScope(state, slots[0]) == "Only in Lead", "a preset's mapping names its preset");
+    slots[0].nodeSelector = NodeSelectorFor("gone");
+    Expect(DescribeMappingScope(state, slots[0]) == "Only in Lead \xC2\xB7 node gone",
+           "and its effect, by id when the preset is not the one playing");
+    slots[0].presetId = "deleted";
+    slots[0].nodeSelector.clear();
+    Expect(DescribeMappingScope(state, slots[0]) == "Only in deleted", "a preset that has gone reads as its id");
+    Expect(DescribeMappingScope(state, slots[2]).empty(), "a default slot's label says it all");
+    Expect(DescribeMappingScope(state, slot("custom.2", "Pedal", "")).empty(),
+           "a slot with no target has none to name");
+    const auto target = DeriveSlotLabel(state, "global.outputTrim");
+    Expect(DescribeMappingScope(state, slot("custom.3", "Pedal", "global.outputTrim")) == target &&
+               DescribeMappingScope(state, slot("custom.4", target.c_str(), "global.outputTrim")).empty(),
+           "a renamed slot names its target; one named after it does not repeat it");
+}
+
 void TestAutomation()
 {
     LoopbackHost host(Sandbox("automation"));
@@ -2462,6 +2526,7 @@ void TestAutomation()
     Expect(IsBypassAddress("node.x.bypassed") && !IsBypassAddress("node.x.mix") &&
                !AllowsPresetMapping("setlist.bankUp") && AllowsPresetMapping("global.outputTrim"),
            "bypass addresses, and which controls take per-preset mappings");
+    TestListedMappings(state);
     const auto options = BuildTargetOptions(state);
     Expect(
         std::any_of(options.begin(), options.end(), [](const auto& o) { return o.address == "node.input.gainDb"; }) &&

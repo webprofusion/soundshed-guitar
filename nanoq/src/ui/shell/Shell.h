@@ -897,15 +897,23 @@ class Shell
     void OpenGlobalKnobMidiMenu(const std::string& knob, el::point at);
     /// The MIDI & Automation dialog: Mappings, Keyboard and MIDI Log.
     void OpenMidiAutomation();
-    [[nodiscard]] Ptr BuildMidiAutomationBody();
+    [[nodiscard]] Ptr BuildMidiAutomationBody(); // AutomationMappings.cpp, with the rest of its tabs
+    [[nodiscard]] Ptr BuildMappingRow(const guitarfx::uiclient::AutomationSlotInfo& slot);
+    [[nodiscard]] Ptr RemoveMappingButton(const std::string& label, std::function<void()> onClick);
+    [[nodiscard]] Ptr BuildMidiOutOptions();
+    void OpenTargetGroups(const std::vector<guitarfx::uiclient::AutomationTargetOption>& options,
+                          const std::string& current,
+                          std::function<void(const guitarfx::uiclient::AutomationTargetOption&)> onChoose);
     void OpenAutomationTargetPicker(const std::string& slotId);
+    void OpenAddMapping(bool byKey); // a target, then the control or key to give it
     /// After every automation change: announces a finished learn, redraws the dialog.
     void SyncAutomation();
     /// Passes a key on to the engine's keyboard mappings when it is mapped, or a key learn waits.
     bool RouteAutomationKey(const el::key_info& k);
     bool mMidiDialogOpen = false;
     bool mMidiRebuildPosted = false;
-    int mMidiDialogTab = 0; // Mappings, Keyboard, MIDI Log
+    int mMidiDialogTab = 0;     // Mappings, Keyboard, MIDI Log
+    bool mMidiOutShown = false; // what is sent to the MIDI device, unfolded on Mappings
     SlotPtr mMidiDialogBody;
     std::string mMenuLearnSlotId, mMenuLearnLabel; // the learn the right-click menu armed
     // IrAlignment.cpp: the IR Cabinet's Alignment section, in its editor (the web UI's irAlignmentPanel.ts).
