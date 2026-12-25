@@ -69,6 +69,7 @@ set(TEST_SOURCES
     UiViewStateTests.cpp
     UiBackendServiceTests.cpp
     RemoteBackendServicesTests.cpp
+    CommunityToneModelsTests.cpp
     IdenticalInputFoldTests.cpp
     OtherInputDetectorTests.cpp
     IRBuildOnPrepareTests.cpp

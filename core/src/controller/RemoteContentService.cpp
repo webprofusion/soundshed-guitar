@@ -385,6 +385,51 @@ void RemoteContentService::HandleCheckForUpdates(const nlohmann::json& msg)
     });
 }
 
+RemoteContentService::Tone3000Access RemoteContentService::ReadTone3000Access() const
+{
+    return {ReadStringSetting(kTone3000ProxyBaseKey),
+            ReadStringSetting(controller_detail::kTone3000OAuthAccessTokenSettingKey)};
+}
+
+net::HttpResponse RemoteContentService::GetFromTone3000(const std::string& pathOrUrl, const Tone3000Access& access)
+{
+    const std::string url = pathOrUrl.starts_with('/') ? kTone3000OfficialPrefix + pathOrUrl : pathOrUrl;
+    const std::string proxiedUrl = NormalizeTone3000Url(url, access.proxyBase);
+
+    if (proxiedUrl == url)
+    {
+        return {};
+    }
+
+    return PerformTone3000Get(url, proxiedUrl, access.oauthToken, {});
+}
+
+net::HttpResponse RemoteContentService::PerformTone3000Get(const std::string& url, const std::string& proxiedUrl,
+                                                           const std::string& oauthToken,
+                                                           const std::shared_ptr<net::CancelToken>& cancel)
+{
+    net::HttpRequest req;
+    req.method = "GET";
+    req.url = proxiedUrl;
+    req.timeoutMs = 15000;
+
+    auto res = mWorkers->Perform(req, cancel);
+
+    // Private Tone3000 fallback: retry direct official API with OAuth Bearer on 403/404.
+    if (!res.cancelled && !(cancel && cancel->IsCancelled()) && (res.status == 403 || res.status == 404) &&
+        !oauthToken.empty() && proxiedUrl != url)
+    {
+        net::HttpRequest directReq;
+        directReq.method = "GET";
+        directReq.url = url;
+        directReq.timeoutMs = 15000;
+        directReq.headers.emplace_back("Authorization", "Bearer " + oauthToken);
+        res = mWorkers->Perform(directReq, cancel);
+    }
+
+    return res;
+}
+
 void RemoteContentService::FetchTone3000Url(const std::string& url, std::function<void(FetchResult)> done,
                                             std::shared_ptr<net::CancelToken> cancel)
 {
@@ -401,24 +446,7 @@ void RemoteContentService::FetchTone3000Url(const std::string& url, std::functio
                 return;
             }
 
-            net::HttpRequest req;
-            req.method = "GET";
-            req.url = proxiedUrl;
-            req.timeoutMs = 15000;
-
-            auto res = mWorkers->Perform(req, cancel);
-
-            // Private Tone3000 fallback: retry direct official API with OAuth Bearer on 403/404.
-            if (!res.cancelled && !(cancel && cancel->IsCancelled()) && (res.status == 403 || res.status == 404) &&
-                !oauthToken.empty() && proxiedUrl != url)
-            {
-                net::HttpRequest directReq;
-                directReq.method = "GET";
-                directReq.url = url;
-                directReq.timeoutMs = 15000;
-                directReq.headers.emplace_back("Authorization", "Bearer " + oauthToken);
-                res = mWorkers->Perform(directReq, cancel);
-            }
+            const auto res = PerformTone3000Get(url, proxiedUrl, oauthToken, cancel);
 
             if (!alive->load(std::memory_order_acquire) || res.cancelled || (cancel && cancel->IsCancelled()))
             {

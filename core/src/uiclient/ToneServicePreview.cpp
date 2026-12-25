@@ -28,7 +28,7 @@ namespace
 {
 std::string PreviewPresetId(const std::string& itemId)
 {
-    return "preview-" + itemId;
+    return tones::kPreviewPresetPrefix + itemId;
 }
 
 std::string TextOf(const nlohmann::json& entry, const char* key)

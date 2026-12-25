@@ -1706,6 +1706,13 @@ void ToneService::CheckMissingModels()
         return;
     }
 
+    // A community preview plays from its download, and Preview() says what it could not fetch: the
+    // models it lacks were never in the library to go missing from it.
+    if (state.activePresetId.starts_with(tones::kPreviewPresetPrefix))
+    {
+        return;
+    }
+
     auto signature = MissingSignature(state);
 
     if (signature == mMissingSignature)

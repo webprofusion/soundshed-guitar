@@ -165,6 +165,13 @@ impl AppState {
             return changed;
         };
         self.missing_check_due = false;
+
+        // A community preview plays from its download, and `presetArchivePreviewed` says what could
+        // not be fetched: the models it lacks were never in the library to go missing from it.
+        if self.client.is_playing_preview() {
+            return changed;
+        }
+
         let missing: Vec<_> = crate::model_ext::find_missing_resources(raw, &self.client.resources)
             .into_iter()
             .filter(|m| {
@@ -601,5 +608,32 @@ impl AppState {
             ConfirmAction::Library(a) => a.run(self, input),
             other => self.execute_confirm_action(other),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::LibraryResource;
+
+    #[test]
+    fn a_community_preview_has_lost_no_models() {
+        let mut s = AppState::for_ui_tests();
+        s.client
+            .resources
+            .insert("nam".into(), vec![LibraryResource::default()]);
+        s.client.active_preset.as_mut().unwrap().raw =
+            Some(serde_json::json!({ "resources": [{ "resourceType": "nam", "resourceId": "never-had" }] }));
+        s.client.toast = None;
+
+        s.client.active_preset_id = "preview-itm_1".into();
+        s.missing_check_due = true;
+        s.check_missing_resources();
+        assert_eq!(s.client.toast, None);
+
+        s.client.active_preset_id = "p1".into();
+        s.missing_check_due = true;
+        s.check_missing_resources();
+        assert!(s.client.toast.as_deref().unwrap().contains("never-had"), "a preset has");
     }
 }

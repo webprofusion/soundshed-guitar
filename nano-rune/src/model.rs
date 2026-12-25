@@ -946,10 +946,15 @@ impl Default for ClientState {
 }
 
 impl ClientState {
+    /// Whether what plays is a community tone's preview, from its download.
+    pub fn is_playing_preview(&self) -> bool {
+        self.active_preset_id.starts_with("preview-")
+    }
+
     /// Whether a model or IR is a file the engine staged for the shared tone being previewed. The
     /// library does not have it, nothing is missing, and where it is means nothing to the player.
     pub fn is_preview_file(&self, file_path: &str) -> bool {
-        !file_path.is_empty() && self.active_preset_id.starts_with("preview-")
+        !file_path.is_empty() && self.is_playing_preview()
     }
 
     pub fn set_toast(&mut self, msg: impl Into<String>) {

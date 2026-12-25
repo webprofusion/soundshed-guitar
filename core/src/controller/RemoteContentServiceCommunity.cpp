@@ -107,10 +107,17 @@ void RemoteContentService::HandlePreviewCommunityItem(const nlohmann::json& msg)
         return;
     }
 
+    // One still loading would otherwise play over this one when its models arrive.
+    if (mPreviewCancel)
+    {
+        mPreviewCancel->Cancel();
+    }
+
+    mPreviewCancel = std::make_shared<net::CancelToken>();
     const std::string sessionId = ReadStringSetting(kToneSharingSessionKey);
     EnsureWorkers();
     auto alive = mAlive;
-    mWorkers->Run([this, alive, itemId, title, reqId, sessionId]() {
+    mWorkers->Run([this, alive, cancel = mPreviewCancel, itemId, title, reqId, sessionId]() {
         if (!alive->load(std::memory_order_acquire))
         {
             return;
@@ -187,13 +194,59 @@ void RemoteContentService::HandlePreviewCommunityItem(const nlohmann::json& msg)
 
         if (mCallbacks.runOnMainThread && mCallbacks.previewPresetArchive)
         {
-            mCallbacks.runOnMainThread([this, alive, archivePayload = std::move(archivePayload)]() {
-                if (alive->load(std::memory_order_acquire))
+            mCallbacks.runOnMainThread([this, alive, cancel,
+                                        payload = std::make_shared<nlohmann::json>(std::move(archivePayload)),
+                                        references = ReadRemoteReferences(zipBytes)]() {
+                if (!alive->load(std::memory_order_acquire) || cancel->IsCancelled())
                 {
-                    mCallbacks.previewPresetArchive(archivePayload);
+                    return;
                 }
+
+                FetchMissingModels(references, cancel, [this, payload](std::vector<FetchedModel> models) {
+                    for (auto& model : models)
+                    {
+                        (*payload)["fetchedResources"].push_back({{"resourceType", model.reference.value("type", "")},
+                                                                  {"resourceId", model.reference.value("id", "")},
+                                                                  {"name", model.reference.value("name", "")},
+                                                                  {"data", std::move(model.base64)}});
+                    }
+
+                    mCallbacks.previewPresetArchive(*payload);
+                });
             });
         }
+    });
+}
+
+void RemoteContentService::InstallWithModels(nlohmann::json installPayload, nlohmann::json references)
+{
+    if (!mCallbacks.runOnMainThread || !mCallbacks.installPresetArchives)
+    {
+        return;
+    }
+
+    mCallbacks.runOnMainThread([this, alive = mAlive,
+                                payload = std::make_shared<nlohmann::json>(std::move(installPayload)),
+                                references = std::move(references)]() {
+        if (!alive->load(std::memory_order_acquire))
+        {
+            return;
+        }
+
+        FetchMissingModels(references, {}, [this, payload](std::vector<FetchedModel> models) {
+            for (const auto& model : models)
+            {
+                if (mCallbacks.importRemoteResource)
+                {
+                    mCallbacks.importRemoteResource(ModelImportPayload(model));
+                    // So that uninstalling the tone takes them out again.
+                    (*payload)["fetchedResources"].push_back(
+                        {{"type", model.reference.value("type", "")}, {"id", model.reference.value("id", "")}});
+                }
+            }
+
+            mCallbacks.installPresetArchives(*payload);
+        });
     });
 }
 
@@ -277,6 +330,7 @@ void RemoteContentService::HandleInstallCommunityItem(const nlohmann::json& msg)
             return;
         }
 
+        auto references = ReadRemoteReferences(zipBytes);
         nlohmann::json installPayload = {
             {"type", "installPresetArchives"},
             {"requestId", reqId},
@@ -293,15 +347,7 @@ void RemoteContentService::HandleInstallCommunityItem(const nlohmann::json& msg)
             {"fetchedResources", nlohmann::json::array()},
         };
 
-        if (mCallbacks.runOnMainThread && mCallbacks.installPresetArchives)
-        {
-            mCallbacks.runOnMainThread([this, alive, installPayload = std::move(installPayload)]() {
-                if (alive->load(std::memory_order_acquire))
-                {
-                    mCallbacks.installPresetArchives(installPayload);
-                }
-            });
-        }
+        InstallWithModels(std::move(installPayload), std::move(references));
     });
 }
 
@@ -370,6 +416,13 @@ void RemoteContentService::HandleInstallCommunityPack(const nlohmann::json& msg)
         };
 
         nlohmann::json archives = nlohmann::json::array();
+        nlohmann::json references = nlohmann::json::array();
+        const auto addReferences = [&references](const std::vector<std::uint8_t>& archive) {
+            for (auto& reference : ReadRemoteReferences(archive))
+            {
+                references.push_back(std::move(reference));
+            }
+        };
         const auto packRes = doGet(std::string(kDefaultApiBaseUrl) + "/packs/" + packId + "/download");
 
         if (!alive->load(std::memory_order_acquire) || packRes.cancelled)
@@ -384,6 +437,7 @@ void RemoteContentService::HandleInstallCommunityPack(const nlohmann::json& msg)
             if (!zipBytes.empty())
             {
                 archives.push_back({{"title", title}, {"data", util::EncodeBase64(zipBytes)}});
+                addReferences(zipBytes);
             }
         }
         else if (packRes.status == 409)
@@ -447,6 +501,7 @@ void RemoteContentService::HandleInstallCommunityPack(const nlohmann::json& msg)
                         {
                             archives.push_back(
                                 {{"title", it.title}, {"data", util::EncodeBase64(zb)}, {"itemId", it.id}});
+                            addReferences(zb);
                         }
                     }
                 }
@@ -486,15 +541,7 @@ void RemoteContentService::HandleInstallCommunityPack(const nlohmann::json& msg)
             {"fetchedResources", nlohmann::json::array()},
         };
 
-        if (mCallbacks.runOnMainThread && mCallbacks.installPresetArchives)
-        {
-            mCallbacks.runOnMainThread([this, alive, installPayload = std::move(installPayload)]() {
-                if (alive->load(std::memory_order_acquire))
-                {
-                    mCallbacks.installPresetArchives(installPayload);
-                }
-            });
-        }
+        InstallWithModels(std::move(installPayload), std::move(references));
     });
 }
 } // namespace guitarfx

@@ -18,6 +18,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -464,8 +465,17 @@ void TestNotNowFetchesNothing()
     session.client.Start();
     Expect(session.PumpUntil([&] { return session.client.State().resourcesKnown; }), "an empty library arrives too");
 
-    LoadPreset(controller,
-               PresetWith({Ref("nam", "tone3000:55", {{"provider", "tone3000"}, {"toneId", "7"}, {"modelId", "55"}})}));
+    // A community tone's preview plays from its download: the library has lost nothing.
+    auto lost = PresetWith({Ref("nam", "tone3000:55", {{"provider", "tone3000"}, {"toneId", "7"}, {"modelId", "55"}}),
+                            Ref("ir", "gone-ir")});
+    const auto id = std::exchange(lost.id, "preview-itm_1");
+    LoadPreset(controller, lost);
+    session.PumpUntil([] { return false; }, std::chrono::milliseconds(400));
+    Expect(session.client.State().activePresetId == "preview-itm_1" && session.offers.empty() && session.toasts.empty(),
+           "a preview is not said to have lost its models");
+
+    lost.id = id;
+    LoadPreset(controller, lost);
     Expect(session.PumpUntil([&] { return !session.offers.empty(); }), "the question is asked");
     session.PumpUntil([] { return false; }, std::chrono::milliseconds(400));
     Expect(network->Count() == 0 && !session.Sent("reloadPresetResources") &&

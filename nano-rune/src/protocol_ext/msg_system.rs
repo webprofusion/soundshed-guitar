@@ -1,5 +1,13 @@
 use super::*;
 
+/// The names in a message's list of text, such as the models a preview plays without.
+fn names_in(m: &Value, key: &str) -> Vec<String> {
+    m.get(key)
+        .and_then(|v| v.as_array())
+        .map(|names| names.iter().filter_map(|n| n.as_str().map(str::to_string)).collect())
+        .unwrap_or_default()
+}
+
 pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Option<bool> {
     Some(match msg_type {
         "appInfo" => {
@@ -522,7 +530,18 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                 state.ext.preview_play_demo_now = Some(scene_id);
             }
 
-            state.set_toast(tr_args("common.previewing3", &[("title", &title)]));
+            let unavailable = names_in(m, "unavailable");
+
+            if unavailable.is_empty() {
+                state.set_toast(tr_args("common.previewing3", &[("title", &title)]));
+            } else {
+                state.set_toast(format!(
+                    "{}: {}",
+                    tr("tones.thePreviewPlaysWithoutSome"),
+                    unavailable.join(", ")
+                ));
+            }
+
             true
         }
         "presetArchivesInstalled" => {
@@ -531,7 +550,26 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                 .and_then(|v| v.as_array())
                 .map(|a| a.len())
                 .unwrap_or(1);
-            state.set_toast(tr_args("app.installedPresetS", &[("value", &n)]));
+            let missing = names_in(m, "missingRemote");
+
+            if missing.is_empty() {
+                state.set_toast(tr_args("app.installedPresetS", &[("value", &n)]));
+            } else {
+                let summary = if n == 1 {
+                    tr("toneSharing.thePresetWasImported").to_string()
+                } else {
+                    tr_args("common.presetsImported", &[("count", &n)])
+                };
+                state.set_toast(tr_args(
+                    "presets.butTheseModelsCouldNot",
+                    &[
+                        ("importedSummary", &summary),
+                        ("count", &missing.len()),
+                        ("names", &missing.join(", ")),
+                    ],
+                ));
+            }
+
             true
         }
         "resourceImported" => {

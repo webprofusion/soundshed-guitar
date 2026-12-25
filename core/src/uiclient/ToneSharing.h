@@ -256,6 +256,9 @@ inline constexpr const char* kProfilePath = "/auth/profile";
 /// The tags a shared preset can carry (shared::kStandardPresetTags), for the tag filter.
 [[nodiscard]] const std::vector<std::string>& StandardTags();
 
+/// What the id of a community tone's preview starts with, while it plays from its download.
+inline constexpr const char* kPreviewPresetPrefix = "preview-";
+
 /// What an install says when models it uses could not be downloaded, as the web's install.ts:
 /// "2 presets imported, but these models could not be downloaded and their slots are left empty:
 /// A, B. ..."

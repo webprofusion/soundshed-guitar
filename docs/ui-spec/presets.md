@@ -223,6 +223,7 @@ When a loaded preset or host project uses models or IRs that are not in the libr
   - **Not now**: leaves the slots empty.
 - **States**: a message says whether all, some or none could be downloaded.
 - **Rules**:
+  - A community tone's preview does not show it: the preview fetches its own models and names any it could not get.
   - The question lists up to 6 names and counts the rest.
   - Each model is asked about once in a session.
   - An identical copy already in the library is used without asking.

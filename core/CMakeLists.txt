@@ -652,6 +652,7 @@ set(GUITARFX_CORE_SOURCES
     src/controller/RemoteContentService.h
     src/controller/RemoteContentService.cpp
     src/controller/RemoteContentServiceCommunity.cpp
+    src/controller/RemoteContentServiceModels.cpp
     src/controller/UiBackendService.h
     src/controller/UiBackendService.cpp
     src/controller/UiBackendAutomationPractice.cpp

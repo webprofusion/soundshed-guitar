@@ -1,7 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { findMissingPresetResources, remoteRefForMissingResource } from "../ts/presets/missingResources.js";
-import { uiState } from "../ts/state.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { findMissingPresetResources, offerMissingPresetResources, remoteRefForMissingResource } from "../ts/presets/missingResources.js";
+import { showNotification } from "../ts/notifications.js";
+import { setActivePresetDraft, uiState } from "../ts/state.js";
 import type { LibraryResource, Preset, ResourceRef } from "../ts/types.js";
+
+vi.mock("../ts/notifications.js", () => ({ showNotification: vi.fn() }));
 
 function presetWith(...refs: ResourceRef[]): Preset {
   return {
@@ -74,5 +77,16 @@ describe("models a preset needs and the library lacks", () => {
     const [missing] = findMissingPresetResources([presetWith({ resourceType: "nam", resourceId: "local", source: { name: "Local" } })]);
     expect(missing.name).toBe("Local");
     expect(remoteRefForMissingResource(missing)).toBeNull();
+  });
+
+  it("says nothing of a community preview, and still reports the same model in a preset", async () => {
+    const preset = presetWith({ resourceType: "nam", resourceId: "never-had" });
+    setActivePresetDraft({ ...preset, id: "preview-itm_1" });
+    await offerMissingPresetResources();
+    expect(showNotification).not.toHaveBeenCalled();
+
+    setActivePresetDraft(preset);
+    await offerMissingPresetResources();
+    expect(showNotification).toHaveBeenCalledWith("A model is missing", "never-had");
   });
 });

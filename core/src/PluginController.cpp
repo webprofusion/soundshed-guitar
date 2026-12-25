@@ -43,6 +43,7 @@
 #include "controller/UiBackendBlendLayout.h"
 #include "controller/UiBackendService.h"
 #include "controller/internal/ControllerUtils.h"
+#include "controller/internal/RemoteResourceRefs.h"
 #include "controller/internal/SettingsKeys.h"
 #include "dsp/EffectRegistry.h"
 #include "dsp/NamModelCache.h"
@@ -299,6 +300,10 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
 #endif
             },
             [this]() -> bool { return mHost.IsStandalone(); },
+            [this](const nlohmann::json& reference) {
+                return !FindRemoteResource(mResourceLibrary, reference).empty();
+            },
+            [this](const nlohmann::json& payload) { HandleImportRemoteResourceRequest(payload); },
         },
         mHost.MakeHttpTransport());
     mRemoteContent->RegisterMessageHandlers(mMessageHandlers);

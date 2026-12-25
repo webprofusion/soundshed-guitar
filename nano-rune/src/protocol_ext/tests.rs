@@ -42,6 +42,28 @@ mod phase1_wire_tests {
     }
 
     #[test]
+    fn a_community_tone_without_some_models_names_them() {
+        let mut st = ClientState::default();
+        let gone = json!(["Old Amp", "Old Cab"]);
+
+        apply_extended_message("presetArchivePreviewed", &json!({ "title": "Lead" }), &mut st);
+        assert_eq!(st.toast, Some(tr_args("common.previewing3", &[("title", &"Lead")])));
+        apply_extended_message(
+            "presetArchivePreviewed",
+            &json!({ "title": "Lead", "unavailable": gone }),
+            &mut st,
+        );
+        assert!(st.toast.as_deref().unwrap().ends_with(": Old Amp, Old Cab"));
+
+        apply_extended_message(
+            "presetArchivesInstalled",
+            &json!({ "presetIds": ["a"], "missingRemote": gone }),
+            &mut st,
+        );
+        assert!(st.toast.as_deref().unwrap().contains("Old Amp, Old Cab"));
+    }
+
+    #[test]
     fn looper_wire_keys_parse_engine_schema() {
         let mut st = ClientState::default();
         apply_extended_message(

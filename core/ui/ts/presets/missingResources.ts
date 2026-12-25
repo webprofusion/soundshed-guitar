@@ -17,6 +17,7 @@ import { getPresetSceneGraphs } from "../presetScenes.js";
 import type { RemoteResourceRef } from "../remoteResources.js";
 import { getLibraryResource } from "../resourceLibrary.js";
 import { getActivePresetForRender, uiState } from "../state.js";
+import { PREVIEW_PRESET_PREFIX } from "../toneSharingPanel/state.js";
 import type { LibraryResource, Preset } from "../types.js";
 import { importArchiveRemoteResources } from "./remoteArchiveResources.js";
 import { tr } from "../i18n.js";
@@ -121,13 +122,17 @@ export function remoteRefForMissingResource(missing: MissingPresetResource): Rem
   };
 }
 
-/** The presets running now: the one shown, and every mixer slot. */
+/**
+ * The presets running now: the one shown, and every mixer slot. Not a community tone's preview: it
+ * plays from its download, what could not be fetched was said when it started, and the models it
+ * lacks were never in the library to go missing from it.
+ */
 function runningPresets(): Array<Preset | null | undefined> {
   const presets: Array<Preset | null | undefined> = [getActivePresetForRender()];
   for (const id of uiState.mixer?.activePresetIds ?? []) {
     presets.push(uiState.presetCache.get(id));
   }
-  return presets;
+  return presets.filter((preset) => !preset?.id?.startsWith(PREVIEW_PRESET_PREFIX));
 }
 
 /** Missing resources already reported this session, by type and id, so each is raised once. */
