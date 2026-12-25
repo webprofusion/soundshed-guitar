@@ -3,12 +3,10 @@ import type {
   Preset,
 } from "../types.js";
 import { uiState } from "../state.js";
+import { PREVIEW_PRESET_PREFIX } from "../toneSharingPanel/state.js";
 import {
   getSelectedNodeId,
 } from "./state.js";
-
-/** The id the engine plays a shared tone's preview under: "preview-<item id>" (`PluginControllerTonePreview.cpp`). */
-export const PREVIEW_PRESET_PREFIX = "preview-";
 
 /**
  * Whether a model or IR is one the engine staged for the preview that is playing: a temporary file under the

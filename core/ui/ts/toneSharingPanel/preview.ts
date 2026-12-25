@@ -7,7 +7,6 @@ import { postMessage } from "../bridge.js";
 import type { IncomingPayload } from "../messages/types.js";
 import { showNotification } from "../notifications.js";
 import type { ArchivePreview } from "../presets/archiveTypes.js";
-import { PREVIEW_PRESET_PREFIX } from "../signalPath/nodeResources.js";
 import { uiState } from "../state.js";
 import { confirmDiscardPresetEdits } from "../unsavedChanges.js";
 import { syncFeedPreviewButton } from "./actionButtons.js";
@@ -15,7 +14,7 @@ import { toneSharingFetch } from "./api.js";
 import { element } from "./dom.js";
 import { getToneSharingHostActions } from "./hostActions.js";
 import { readDownload } from "./install.js";
-import { previewState } from "./state.js";
+import { PREVIEW_PRESET_PREFIX, previewState } from "./state.js";
 import { tr } from "../i18n.js";
 
 export function showPreviewIndicator(title: string): void {
