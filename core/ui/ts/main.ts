@@ -36,7 +36,7 @@ import { renderFooterDemoAudio } from "./demoAudio.js";
 import { initDensitySelect, initZoomControls, initUserInputCalibrationControls, requestInputLevelling } from "./settings.js";
 import { initThemeFlyout } from "./themeFlyout.js";
 import { initNativeEditorToggle } from "./settings/nativeEditor.js";
-import { postMessage, requestLooperState } from "./bridge.js";
+import { getAutoRecordState, postMessage, requestLooperState } from "./bridge.js";
 import { initWindowChrome } from "./windowChrome.js";
 import { initializeMetronome } from "./metronome.js";
 import { initializeAutomationPanel, requestAutomationState } from "./automationPanel.js";
@@ -348,6 +348,7 @@ async function bootstrap(): Promise<void> {
     const dispatchDeferred = () => {
       requestPresetLibraryStartupData();
       requestLooperState();
+      getAutoRecordState();
       requestAutomationState();
       requestInputLevelling();
     };
