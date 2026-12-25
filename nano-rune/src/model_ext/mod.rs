@@ -698,6 +698,16 @@ impl ExtendedState {
     }
 }
 
+impl ExtendedState {
+    /// What stops the app being heard or hearing the guitar. Never anything in a plugin.
+    pub fn audio_device_problem(&self) -> Option<String> {
+        (self.environment.audio_device_settings && self.audio_device.known)
+            .then(|| audio_device_alert(&self.audio_device, ""))
+            .flatten()
+            .map(|(message, _)| message)
+    }
+}
+
 /// The one thing most worth saying about the audio setup, and the request that fixes it
 /// (button label, audioDevice action), as the WebView's audioDeviceAlert decides it.
 pub fn audio_device_alert(

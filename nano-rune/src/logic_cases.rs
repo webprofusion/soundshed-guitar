@@ -12,8 +12,8 @@ use crate::app_state::{offered_preset_tags, save_folder_choices};
 use crate::blend_mix::{select_blend_mix, sweep_position};
 use crate::model::{EffectParamInfo, PresetSummary, format_param_value};
 use crate::model_ext::{
-    BlendModelMapping, IntonationFret, IntonationQuality, PresetFolder, format_intonation_cents, fret_reading,
-    intonation_advice, normalise_licence_id, string_advice,
+    BlendModelMapping, InputModeState, IntonationFret, IntonationQuality, PresetFolder, format_intonation_cents,
+    fret_reading, intonation_advice, normalise_licence_id, string_advice,
 };
 use crate::name_order::compare_names;
 use crate::saved_filters;
@@ -38,6 +38,19 @@ fn text(v: &Value) -> &str {
 
 fn number(v: &Value) -> f64 {
     v.as_f64().unwrap_or(0.0)
+}
+
+#[test]
+fn the_recorder_names_its_input_as_the_other_uis_do() {
+    for case in cases("recorderInput") {
+        let mode = InputModeState {
+            mode: text(&case["mode"]).to_string(),
+            effective_mode: text(&case["effectiveMode"]).to_string(),
+            host_controlled: case["hostControlled"] == true,
+            ..Default::default()
+        };
+        assert_eq!(mode.heard(), text(&case["hears"]), "{case}");
+    }
 }
 
 #[test]

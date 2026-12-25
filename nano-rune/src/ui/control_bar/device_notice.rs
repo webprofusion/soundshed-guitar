@@ -3,17 +3,12 @@
 use super::*;
 use crate::app_state::SettingsTab;
 use crate::model::Page;
-use crate::model_ext::audio_device_alert;
 
 /// What is wrong with the setup. The last request's own error belongs to the Settings page it was made on.
 fn problem(s: &AppState) -> Option<String> {
-    let ext = &s.client.ext;
-
-    if !ext.environment.audio_device_settings || !ext.audio_device.known || s.page == Page::Settings {
-        return None;
-    }
-
-    audio_device_alert(&ext.audio_device, "").map(|(message, _)| message)
+    (s.page != Page::Settings)
+        .then(|| s.client.ext.audio_device_problem())
+        .flatten()
 }
 
 fn open_audio_settings(s: &mut AppState) {
