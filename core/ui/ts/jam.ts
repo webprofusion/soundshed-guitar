@@ -1,5 +1,5 @@
 /**
- * Jam panel entry point: search orchestration, section/tab switching, DOM
+ * Jam panel entry point: search orchestration, section switching, DOM
  * wiring and lifecycle.
  *
  * The feature is split across ./jam/, layered so the imports only ever run one
@@ -35,9 +35,7 @@ import {
   normalizePlayerState,
   normalizeSearchQuery,
   persistSearchCache,
-  resolveBackingTracksTab,
   resolveJamSection,
-  type BackingTracksTabId,
   type JamSectionId,
 } from "./jam/state.js";
 import { tr } from "./i18n.js";
@@ -47,13 +45,10 @@ export { renderFloatingPlayer } from "./jam/player.js";
 
 let initialized = false;
 let searchRequestId = 0;
-/** Whether Jam has been shown since the app started. */
-let opened = false;
 
 function setActiveSection(section: JamSectionId): void {
   const jam = ensureJamState();
   jam.activeSection = resolveJamSection(section);
-  jam.activeTab = resolveBackingTracksTab(jam.activeTab);
   renderJamPanel();
 
   if (jam.activeSection === "riffs") {
@@ -67,20 +62,13 @@ function setActiveSection(section: JamSectionId): void {
   }
 }
 
-function setBackingTracksTab(tab: BackingTracksTabId): void {
-  const jam = ensureJamState();
-  jam.activeSection = resolveJamSection("backingTracks");
-  jam.activeTab = resolveBackingTracksTab(tab);
-  renderJamPanel();
-}
-
 async function runSearch(): Promise<void> {
   const jam = ensureJamState();
   // The query as asked for: the input keeps writing jam.query while a reply is in flight.
   const rawQuery = jam.query;
   const query = normalizeSearchQuery(rawQuery);
   if (!query) {
-    // Back to the ready-made searches; nothing is asked of the service.
+    // Back to the favourites, or the ready-made searches; nothing is asked of the service.
     searchRequestId += 1;
     jam.loading = false;
     jam.error = "";
@@ -141,16 +129,18 @@ async function runSearch(): Promise<void> {
 function bindPanelActions(): void {
   const searchInput = document.getElementById("jam-search-input") as HTMLInputElement | null;
   const searchButton = document.getElementById("jam-search-button");
-  const resultsHosts = [document.getElementById("jam-results"), document.getElementById("jam-favorites-results")];
 
+  document.getElementById("jam-section-backing-tracks")?.addEventListener("click", () => setActiveSection("backingTracks"));
   document.getElementById("jam-section-scales")?.addEventListener("click", () => setActiveSection("scales"));
   document.getElementById("jam-section-riffs")?.addEventListener("click", () => setActiveSection("riffs"));
   document.getElementById("jam-section-practice-tool")?.addEventListener("click", () => setActiveSection("practiceTool"));
-  document.getElementById("jam-backing-tab-search")?.addEventListener("click", () => setBackingTracksTab("search"));
-  document.getElementById("jam-backing-tab-favorites")?.addEventListener("click", () => setBackingTracksTab("favorites"));
 
   searchInput?.addEventListener("input", () => {
     ensureJamState().query = searchInput.value;
+    if (!searchInput.value) {
+      // Emptied with the field's ×, Escape or by hand: runSearch puts the favourites back.
+      void runSearch();
+    }
   });
   searchInput?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
@@ -159,34 +149,32 @@ function bindPanelActions(): void {
   });
   searchButton?.addEventListener("click", () => void runSearch());
 
-  resultsHosts.forEach((resultsHost) => {
-    resultsHost?.addEventListener("click", (event) => {
-      const target = event.target as HTMLElement | null;
-      if (!target) {
-        return;
-      }
-      const readyMade = target.closest<HTMLElement>("[data-jam-query]")?.dataset.jamQuery;
-      if (readyMade) {
-        ensureJamState().query = readyMade;
-        void runSearch();
-        return;
-      }
-      const actionElement = target.closest<HTMLElement>("[data-jam-action]");
-      const videoId = actionElement?.dataset.videoId ?? target.closest<HTMLElement>("[data-video-id]")?.dataset.videoId ?? "";
-      const video = findVideoById(videoId);
-      if (!video) {
-        return;
-      }
+  document.getElementById("jam-results")?.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement | null;
+    if (!target) {
+      return;
+    }
+    const readyMade = target.closest<HTMLElement>("[data-jam-query]")?.dataset.jamQuery;
+    if (readyMade) {
+      ensureJamState().query = readyMade;
+      void runSearch();
+      return;
+    }
+    const actionElement = target.closest<HTMLElement>("[data-jam-action]");
+    const videoId = actionElement?.dataset.videoId ?? target.closest<HTMLElement>("[data-video-id]")?.dataset.videoId ?? "";
+    const video = findVideoById(videoId);
+    if (!video) {
+      return;
+    }
 
-      if (actionElement?.dataset.jamAction === "favorite") {
-        toggleFavorite(video);
-        return;
-      }
+    if (actionElement?.dataset.jamAction === "favorite") {
+      toggleFavorite(video);
+      return;
+    }
 
-      if (actionElement?.dataset.jamAction === "play") {
-        openPlayer(video);
-      }
-    });
+    if (actionElement?.dataset.jamAction === "play") {
+      openPlayer(video);
+    }
   });
 }
 
@@ -201,7 +189,6 @@ export function applyJamAppSettings(): void {
 
   const jam = ensureJamState();
   jam.activeSection = resolveJamSection(jam.activeSection);
-  jam.activeTab = resolveBackingTracksTab(jam.activeTab);
   jam.apiKeyAvailable = getApiKey().length > 0;
   jam.favorites = normalizeFavorites(uiState.appSettings?.[FAVORITES_SETTING]);
   jam.player = normalizePlayerState(uiState.appSettings?.[PLAYER_UI_SETTING], jam.player);
@@ -218,7 +205,6 @@ function handleFeatureFlagsChanged(): void {
 
   const jam = ensureJamState();
   jam.activeSection = resolveJamSection(jam.activeSection);
-  jam.activeTab = resolveBackingTracksTab(jam.activeTab);
   if (!isBackingTracksFeatureEnabled()) {
     jam.loading = false;
   }
@@ -232,10 +218,7 @@ export function handleJamPanelActivated(): void {
 
   const jam = ensureJamState();
   jam.activeSection = resolveJamSection(jam.activeSection);
-  // The first visit opens on the player's own tracks. It never searches: every player shares one daily allowance.
-  if (!opened && jam.favorites.length > 0 && jam.results.length === 0 && !jam.loading) jam.activeTab = "favorites";
-  opened = true;
-  jam.activeTab = resolveBackingTracksTab(jam.activeTab);
+  // It never searches by itself: every player shares one daily allowance.
   renderJamPanel();
 }
 

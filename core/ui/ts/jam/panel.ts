@@ -1,5 +1,5 @@
 /**
- * Jam panel rendering: the section/tab chrome and the backing-track result grid.
+ * Jam panel rendering: the section chrome and the backing-track page.
  *
  * Rendering only — it reads jam state and writes the DOM, but never mutates
  * state or kicks off a search. Section switching and search live in ../jam.ts.
@@ -17,7 +17,6 @@ import {
   isPracticeToolFeatureEnabled,
   isRiffLibraryFeatureEnabled,
   isScalesFeatureEnabled,
-  resolveBackingTracksTab,
   resolveJamSection,
 } from "./state.js";
 import { favouriteIcon, uiIcon } from "../uiIcon.js";
@@ -37,20 +36,27 @@ function renderStart(): string {
     </div>`;
 }
 
-function renderSearchStatus(jam: JamState): string {
+/**
+ * What is under the search field: the answer to a search while there is one, and otherwise the player's
+ * favourites, or ready-made searches until there are any. A search that failed leaves the favourites there.
+ */
+function renderBackingTracks(jam: JamState): string {
   if (!isBackingTracksFeatureEnabled()) {
     return '<div class="jam-empty-state">' + trHtml("jam.backingTracksAreDisabledIn") + '</div>';
-  }
-  if (jam.activeTab === "favorites") {
-    return jam.favorites.length > 0 ? "" : '<div class="jam-empty-state">' + trHtml("jam.noFavouritesYetStarA") + '</div>';
   }
   if (jam.loading) {
     return '<div class="jam-empty-state">' + trHtml("jam.searchingYoutubeForBackingTracks") + '</div>';
   }
-  if (jam.error) {
-    return `<div class="jam-empty-state jam-empty-state-error" role="alert">${escapeHtml(jam.error)}</div>`;
+  if (jam.results.length > 0) {
+    return jam.results.map(renderResultCard).join("");
   }
-  return jam.results.length > 0 ? "" : renderStart();
+  const error = jam.error
+    ? `<div class="jam-empty-state jam-empty-state-error" role="alert">${escapeHtml(jam.error)}</div>`
+    : "";
+  if (jam.favorites.length > 0) {
+    return `${error}<h3 class="tone-sharing-row-title jam-results-heading">${trHtml("common.favourites")}</h3>${jam.favorites.map(renderResultCard).join("")}`;
+  }
+  return error || renderStart();
 }
 
 function renderResultCard(video: JamVideoSummary): string {
@@ -85,28 +91,22 @@ function renderResultCard(video: JamVideoSummary): string {
 export function renderJamPanel(): void {
   const jam = ensureJamState();
   const resolvedSection = resolveJamSection(jam.activeSection);
-  const resolvedTab = resolveBackingTracksTab(jam.activeTab);
-  const searchResultsHost = document.getElementById("jam-results");
-  const favoritesResultsHost = document.getElementById("jam-favorites-results");
+  const resultsHost = document.getElementById("jam-results");
   const searchInput = document.getElementById("jam-search-input") as HTMLInputElement | null;
   const scalesSectionButton = document.getElementById("jam-section-scales");
   const riffsSectionButton = document.getElementById("jam-section-riffs");
   const practiceToolSectionButton = document.getElementById("jam-section-practice-tool");
-  const searchTab = document.getElementById("jam-backing-tab-search");
-  const favoritesTab = document.getElementById("jam-backing-tab-favorites");
+  const backingTracksSectionButton = document.getElementById("jam-section-backing-tracks");
   const backingTracksPanel = document.getElementById("jam-section-panel-backing-tracks");
   const scalesPanel = document.getElementById("jam-section-panel-scales");
   const riffsPanel = document.getElementById("jam-section-panel-riffs");
   const practiceToolPanel = document.getElementById("jam-section-panel-practice-tool");
-  const searchPanel = document.getElementById("jam-backing-tab-panel-search");
-  const favoritesPanel = document.getElementById("jam-backing-tab-panel-favorites");
 
-  if (!searchResultsHost || !favoritesResultsHost) {
+  if (!resultsHost) {
     return;
   }
 
   jam.activeSection = resolvedSection;
-  jam.activeTab = resolvedTab;
 
   const backingTracksEnabled = isBackingTracksFeatureEnabled();
   const scalesEnabled = isScalesFeatureEnabled();
@@ -120,14 +120,13 @@ export function renderJamPanel(): void {
   scalesSectionButton?.toggleAttribute("hidden", !scalesEnabled);
   riffsSectionButton?.toggleAttribute("hidden", !riffLibraryEnabled);
   practiceToolSectionButton?.toggleAttribute("hidden", !practiceToolEnabled);
-  searchTab?.toggleAttribute("hidden", !backingTracksEnabled);
-  favoritesTab?.toggleAttribute("hidden", !backingTracksEnabled);
+  backingTracksSectionButton?.toggleAttribute("hidden", !backingTracksEnabled);
+  document.getElementById("jam-backing-tracks-hint")?.toggleAttribute("hidden", resolvedSection !== "backingTracks" || !backingTracksEnabled);
 
   scalesSectionButton?.classList.toggle("active", resolvedSection === "scales");
   riffsSectionButton?.classList.toggle("active", resolvedSection === "riffs");
   practiceToolSectionButton?.classList.toggle("active", resolvedSection === "practiceTool");
-  searchTab?.classList.toggle("active", resolvedSection === "backingTracks" && resolvedTab === "search");
-  favoritesTab?.classList.toggle("active", resolvedSection === "backingTracks" && resolvedTab === "favorites");
+  backingTracksSectionButton?.classList.toggle("active", resolvedSection === "backingTracks");
 
   backingTracksPanel?.classList.toggle("active", resolvedSection === "backingTracks" && backingTracksEnabled);
   backingTracksPanel?.toggleAttribute("hidden", resolvedSection !== "backingTracks" || !backingTracksEnabled);
@@ -137,10 +136,6 @@ export function renderJamPanel(): void {
   riffsPanel?.toggleAttribute("hidden", resolvedSection !== "riffs" || !riffLibraryEnabled);
   practiceToolPanel?.classList.toggle("active", resolvedSection === "practiceTool" && practiceToolEnabled);
   practiceToolPanel?.toggleAttribute("hidden", resolvedSection !== "practiceTool" || !practiceToolEnabled);
-  searchPanel?.classList.toggle("active", resolvedTab === "search" && backingTracksEnabled);
-  searchPanel?.toggleAttribute("hidden", resolvedTab !== "search" || !backingTracksEnabled);
-  favoritesPanel?.classList.toggle("active", resolvedTab === "favorites" && backingTracksEnabled);
-  favoritesPanel?.toggleAttribute("hidden", resolvedTab !== "favorites" || !backingTracksEnabled);
 
   if (resolvedSection === "riffs") {
     renderRiffLibraryPanel();
@@ -157,8 +152,5 @@ export function renderJamPanel(): void {
     return;
   }
 
-  const source = resolvedTab === "favorites" ? jam.favorites : jam.results;
-  const status = renderSearchStatus(jam);
-  const targetHost = resolvedTab === "favorites" ? favoritesResultsHost : searchResultsHost;
-  targetHost.innerHTML = status || source.map(renderResultCard).join("");
+  resultsHost.innerHTML = renderBackingTracks(jam);
 }

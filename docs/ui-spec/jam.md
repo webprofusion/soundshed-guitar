@@ -18,12 +18,12 @@ The full-height view that holds all jam sections, with a rail to move between th
 A vertical list of buttons at the side that selects which section is shown.
 
 - **Shows**:
-  - The buttons, in order: **Search**, **Favourites**, **Scales**, **Riff Library**, **Practice Tool**.
+  - The buttons, in order: **Backing Tracks**, **Scales**, **Riff Library**, **Practice Tool**.
   - The selected button is highlighted.
-  - A hint below them: "Find a backing track, pin favourites, and keep a floating YouTube player open while using the
+  - While **Backing Tracks** is open, a hint below them: "Find a backing track, pin favourites, and keep a floating YouTube player open while using the
     rest of the app."
 - **Rules**:
-  - **Search** is the first section shown, or **Favourites** when the player has any.
+  - **Backing Tracks** is the first section shown.
   - The section last used is remembered for the session.
   - Sounds keep playing when the user changes section or leaves Jam, except where a section says otherwise.
 - **Small windows**: the rail is a strip of chips above the section that scrolls sideways. The hint is not shown.
@@ -35,7 +35,7 @@ Each section follows its own feature switch, and all switches are on by default.
 
 | Section | Feature switch |
 |---|---|
-| **Search** and **Favourites** | **Jam Panel** |
+| **Backing Tracks** | **Jam Panel** |
 | **Scales** | None: always there while Jam is |
 | **Riff Library** | **Riff Library** |
 | **Practice Tool** | **Practice Tool** |
@@ -51,20 +51,21 @@ Finds YouTube videos to play along with and keeps the ones the user marks as fav
 - **Available**: when the feature switch **Jam Panel** is on.
 
 ### Backing track search
-A search field over a grid of results from YouTube.
+A search field over one list: the results of a search, and otherwise the player's favourites.
 
-- **Opens from**: **Search** in the section rail.
-- **Shows**: the search field, the **Search** button, and the results as a grid of cards.
+- **Opens from**: **Backing Tracks** in the section rail.
+- **Shows**: the search field, the **Search** button, and a grid of cards.
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Search field | The words to look for. Placeholder "Search by artist, song, key, or style…" | Empty |
+| Search field | The words to look for. Placeholder "Search by artist, song, key, or style…". A × empties it | Empty |
 | **Search** | Runs the search | |
 
 - **States**:
   - **Loading**: "Searching YouTube for backing tracks…"
-  - **Before a search**, or after searching with an empty field: "What do you want to play along with?", "Type an
+  - **Before a search**, or once the field is empty again: the favourites, under the heading **Favourites**.
+  - **No favourites yet**: "What do you want to play along with?", "Type an
     artist, song, key or style, or start with one of these:", and a few ready-made searches as buttons, such as
     "Slow blues in A". Pressing one puts it in the field and searches.
   - **Nothing found**: "No matching backing tracks found."
@@ -72,6 +73,7 @@ A search field over a grid of results from YouTube.
   - **Too many searches today**, for all players together: "Backing track search is busy. Try again tomorrow, or open a
     file in the Practice Tool."
   - **Any other failure**: "The search did not work. Check your connection and try again."
+  - The favourites stay below a message that a search found nothing or failed.
 - **Rules**:
   - "backing track" is added to the words unless they already contain it.
   - A search returns up to 12 videos that may be played outside YouTube, in the service's order. There is no paging.
@@ -80,11 +82,11 @@ A search field over a grid of results from YouTube.
     session.
   - A failure is shown in the page only, once, without the service's own message.
   - The answer to an older search never replaces a newer one.
-- **Keys**: Enter in the field searches.
+- **Keys**: Enter in the field searches. Escape empties it.
 - **Small windows**: the field and the button stay on one line and the cards are smaller.
 
 ### Result card
-One video, shown the same way in Search and in Favourites.
+One video, shown the same way as a search result and as a favourite.
 
 - **Shows**: the thumbnail with a play mark over it, the title, and the channel ("Unknown channel" when not known).
 - **Actions**:
@@ -94,10 +96,7 @@ One video, shown the same way in Search and in Favourites.
 ### Backing track favourites
 The videos the user has marked as favourites.
 
-- **Opens from**: **Favourites** in the section rail.
-- **Shows**: a grid of result cards, the newest favourite first.
-- **States**:
-  - **Empty**: "No favourites yet. Press the heart on a backing track to keep it here."
+- **Shows**: a grid of result cards, the newest favourite first. They are what **Backing Tracks** opens on.
 - **Rules**: favourites are remembered.
 
 ## Backing track player

@@ -300,7 +300,6 @@ export interface JamPlayerState {
 
 export interface JamState {
   activeSection: "backingTracks" | "scales" | "riffs" | "practiceTool";
-  activeTab: "search" | "favorites";
   query: string;
   results: JamVideoSummary[];
   favorites: JamVideoSummary[];

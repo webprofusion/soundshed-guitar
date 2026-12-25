@@ -211,8 +211,7 @@ html[data-density="compact"] .jam-results {
   gap: 8px;
 }
 
-html[data-density="compact"] .jam-section-panel,
-html[data-density="compact"] .jam-tab-panel {
+html[data-density="compact"] .jam-section-panel {
   gap: 10px;
 }
 

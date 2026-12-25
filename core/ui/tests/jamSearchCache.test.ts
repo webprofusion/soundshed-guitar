@@ -34,7 +34,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 async function loadJam(appSettings: Record<string, unknown>) {
   vi.resetModules();
   document.body.innerHTML = `<input id="jam-search-input"><button id="jam-search-button"></button>
-    <div id="jam-results"></div><div id="jam-favorites-results"></div>`;
+    <div id="jam-results"></div>`;
   const { uiState } = await import("../ts/state.js");
   uiState.appSettings = { "jam.youtubeApiKey": "key", ...appSettings } as never;
   const { initializeJamPanel, handleJamPanelActivated } = await import("../ts/jam.js");
@@ -49,6 +49,11 @@ function search(query: string): void {
   input.value = query;
   input.dispatchEvent(new Event("input"));
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+}
+
+/** The videos on the page, in order. */
+function shown(): (string | undefined)[] {
+  return [...document.querySelectorAll<HTMLElement>("#jam-results .jam-result-card")].map((card) => card.dataset.videoId);
 }
 
 beforeEach(() => {
@@ -109,8 +114,31 @@ describe("jam search", () => {
     const { uiState } = await loadJam({ "jam.favorites": [video("f1")] });
     await flush();
     expect(fetchBackingTracks).not.toHaveBeenCalled();
-    expect(uiState.jam?.activeTab).toBe("favorites");
-    expect(document.querySelectorAll("#jam-favorites-results .jam-result-card")).toHaveLength(1);
+    expect(uiState.jam?.results).toEqual([]);
+    expect(shown()).toEqual(["f1"]);
+    expect(document.querySelector("#jam-results h3")?.textContent).toBe("Favourites");
+  });
+
+  it("shows one list: a search takes the favourites' place, and emptying the field brings them back", async () => {
+    await loadJam({ "jam.favorites": [video("f1")] });
+    fetchBackingTracks.mockResolvedValueOnce([video("b1"), video("b2")]);
+    search("blues");
+    await flush();
+    expect(shown()).toEqual(["b1", "b2"]);
+
+    const input = document.getElementById("jam-search-input") as HTMLInputElement;
+    input.value = "";
+    input.dispatchEvent(new Event("input"));
+    expect(shown()).toEqual(["f1"]);
+  });
+
+  it("keeps the favourites under a search that failed", async () => {
+    await loadJam({ "jam.favorites": [video("f1")] });
+    fetchBackingTracks.mockResolvedValueOnce([]);
+    search("zzz");
+    await flush();
+    expect(document.querySelector("#jam-results [role='alert']")?.textContent).toBe("No matching backing tracks found.");
+    expect(shown()).toEqual(["f1"]);
   });
 
   it("goes back to the ready-made searches when the box is emptied, and drops a late answer", async () => {

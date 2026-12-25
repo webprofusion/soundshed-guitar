@@ -3,26 +3,20 @@
           <div class="tone-sharing-shell">
             <aside class="tone-sharing-sidebar">
               <div class="tone-sharing-browse-nav" role="navigation" aria-label="{{jam.jamSections}}">
-                <button id="jam-backing-tab-search" class="tone-sharing-nav-btn tab-btn tab-btn-vertical active" type="button">{{common.search}}</button>
-                <button id="jam-backing-tab-favorites" class="tone-sharing-nav-btn tab-btn tab-btn-vertical" type="button">{{common.favourites}}</button>
+                <button id="jam-section-backing-tracks" class="tone-sharing-nav-btn tab-btn tab-btn-vertical active" type="button">{{jam.backingTracks}}</button>
                 <button id="jam-section-scales" class="tone-sharing-nav-btn tab-btn tab-btn-vertical" type="button">{{common.scales}}</button>
                 <button id="jam-section-riffs" class="tone-sharing-nav-btn tab-btn tab-btn-vertical" type="button">{{jam.riffLibrary}}</button>
                 <button id="jam-section-practice-tool" class="tone-sharing-nav-btn tab-btn tab-btn-vertical" type="button">{{common.practiceTool}}</button>
               </div>
-              <p class="tone-sharing-share-hint">{{jam.findABackingTrackPin}}</p>
+              <p class="tone-sharing-share-hint" id="jam-backing-tracks-hint">{{jam.findABackingTrackPin}}</p>
             </aside>
             <div class="tone-sharing-main">
               <div class="jam-section-panel active" id="jam-section-panel-backing-tracks">
-                <div class="jam-tab-panel active" id="jam-backing-tab-panel-search">
-                  <div class="jam-search-row">
-                    <input type="text" id="jam-search-input" placeholder="{{jam.searchByArtistSongKey}}" />
-                    <button id="jam-search-button" type="button">{{common.search}}</button>
-                  </div>
-                  <div class="jam-results" id="jam-results"></div>
+                <div class="jam-search-row">
+                  <input type="search" id="jam-search-input" aria-label="{{jam.searchByArtistSongKey}}" placeholder="{{jam.searchByArtistSongKey}}" />
+                  <button id="jam-search-button" type="button">{{common.search}}</button>
                 </div>
-                <div class="jam-tab-panel" id="jam-backing-tab-panel-favorites" hidden>
-                  <div class="jam-results" id="jam-favorites-results"></div>
-                </div>
+                <div class="jam-results" id="jam-results"></div>
               </div>
               <div class="jam-section-panel jam-scales-panel" id="jam-section-panel-scales" hidden>
                 <!-- The Scale Guide (ts/scaleGuide/panel.ts): drawn from the engine's

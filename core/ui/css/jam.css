@@ -30,22 +30,6 @@
   display: flex;
 }
 
-.jam-tab-panel {
-  display: none;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.jam-tab-panel.active {
-  display: flex;
-}
-
-.jam-section-panel > .jam-tab-panel.active {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-}
-
 .jam-riff-panel {
   display: flex;
   flex-direction: column;
@@ -497,6 +481,19 @@
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 12px;
   align-content: start;
+}
+
+.jam-section-panel > .jam-results {
+  flex: 1 1 auto;
+  /* Cards clip their own overflow, so plain auto rows would squash them to fit a short panel. */
+  grid-auto-rows: max-content;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.jam-results-heading {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
 .jam-result-card {
