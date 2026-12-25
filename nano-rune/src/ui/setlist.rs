@@ -4,8 +4,9 @@ use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model::{GUID_MIXER, INPUT_NODE_ID, OUTPUT_NODE_ID, is_splitter_type};
 use crate::model_ext::{EffectPadAssignment, SetlistBank};
 use crate::theme::{Theme, mix, set_alpha};
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::{ButtonLook, dropdown, skinned_button};
-use rune::{Color, Cursor, El, Key, ScrollSpec, Shape, canvas, col, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, Key, Shape, canvas, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
 fn persist_effect_assignments(s: &mut AppState) {
@@ -128,6 +129,8 @@ pub fn build_setlist_bank_view_with_close(s: &AppState, theme: &Theme, close_btn
 }
 
 fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, close_btn: Option<El>) -> El {
+    // Under the list, in a small window, the panel scrolls as a whole: its pads alone would have no room.
+    let whole = close_btn.is_some();
     let sl = &s.client.ext.setlists;
     let pad_count = sl.pad_count.clamp(4, 8);
 
@@ -393,7 +396,8 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
             .grow(1.0)
             .min_h(0.0)
             .gap(10.0)
-            .scroll(ScrollSpec::default());
+            .pr(SCROLL_BAR_W)
+            .scroll_with_bar(theme);
 
         for row_i in 0..pad_count.div_ceil(cols) {
             let mut r = row().w_full().grow(1.0).min_h(116.0).gap(10.0);
@@ -985,7 +989,8 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
     } else {
         (s.viewport[0].min(s.viewport[1]) * 0.18).clamp(96.0, 126.0)
     };
-    let mut grid = col().w_full().grow(1.0).min_h(0.0).gap(10.0);
+    // As tall as its pads: free to shrink, it would leave nothing to scroll.
+    let mut grid = col().w_full().grow(1.0).gap(10.0);
 
     if active_bank.is_some() {
         for row_i in 0..pad_count.div_ceil(cols) {
@@ -1292,21 +1297,21 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
         );
     }
 
-    let mut panel = col()
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .gap(10.0)
-        .child(header)
-        .child(bank_strip)
-        .child(
+    let mut panel = col().w_full().gap(10.0).child(header).child(bank_strip);
+    panel = if whole {
+        panel.child(grid)
+    } else {
+        panel.grow(1.0).min_h(0.0).child(
             col()
+                .key("sl/pads-scroll")
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .scroll(ScrollSpec::default())
+                .pr(SCROLL_BAR_W)
+                .scroll_with_bar(theme)
                 .child(grid),
-        );
+        )
+    };
 
     // A preset dropped beside the pads goes on the first empty one.
     if builder {
