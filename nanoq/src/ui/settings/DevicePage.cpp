@@ -11,6 +11,7 @@
 #include "ui/UiText.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
+#include "uiclient/AudioDevices.h"
 
 #include <algorithm>
 #include <cmath>
@@ -30,6 +31,7 @@ struct Shell::DevicePage
     std::string error;     // the last request's failure, kept until the next request
     bool dirty = false;    // a new snapshot arrived
     bool watching = false; // the page is showing: the level lease is held
+    bool asked = false;    // the devices were asked for at the start
     bool dropouts = false; // the section was built with the dropout line (there have been some)
 };
 
@@ -150,18 +152,6 @@ bool Flag(const Json& state, const char* key, bool fallback = false)
     return it != state.end() && it->is_boolean() ? it->get<bool>() : fallback;
 }
 
-bool AnyActive(const Json& state, const char* key)
-{
-    const auto it = state.find(key);
-
-    if (it == state.end() || !it->is_array())
-    {
-        return false;
-    }
-
-    return std::any_of(it->begin(), it->end(), [](const Json& g) { return g.is_object() && g.value("active", false); });
-}
-
 std::string Integer(double v)
 {
     return std::to_string(static_cast<long long>(std::llround(v)));
@@ -204,48 +194,6 @@ std::vector<double> WithCurrent(std::vector<double> values, double current)
     }
 
     return values;
-}
-
-struct Alert
-{
-    std::string text;
-    std::string actionLabel, action; // a button that fixes it, if any
-};
-
-/// The one thing most worth saying about the setup, if anything (audioDeviceAlert).
-std::optional<Alert> DeviceAlert(const Json& s, const std::string& error)
-{
-    if (Str(s, "inputPermission") == "denied")
-    {
-        return Alert{Tr("settings.microphoneAccessIsOffSo"), Tr("common.allowAccess"), "requestInputPermission"};
-    }
-
-    if (!error.empty())
-    {
-        return Alert{error, Tr("common.resetDevice"), "resetDevice"};
-    }
-
-    if (Str(s, "inputDevice").empty() && Str(s, "outputDevice").empty())
-    {
-        return Alert{Tr("settings.noAudioDeviceIsSelected"), {}, {}};
-    }
-
-    if (!Flag(s, "deviceOpen"))
-    {
-        return Alert{Tr("settings.theAudioDeviceCouldntBe"), Tr("common.retry"), "resetDevice"};
-    }
-
-    if (Str(s, "outputDevice").empty() || !AnyActive(s, "outputChannels"))
-    {
-        return Alert{Tr("settings.noOutputIsSelectedSo"), {}, {}};
-    }
-
-    if (Str(s, "inputDevice").empty() || !AnyActive(s, "inputChannels"))
-    {
-        return Alert{Tr("settings.noInputIsSelectedSo"), {}, {}};
-    }
-
-    return std::nullopt;
 }
 
 std::string MuteHint(bool muted, bool risk)
@@ -483,7 +431,7 @@ Ptr Shell::BuildDeviceContent(bool midi)
     }
 
     // ── The alert: what is wrong, and the button that fixes it ──
-    if (const auto alert = DeviceAlert(s, page.error))
+    if (const auto alert = guitarfx::uiclient::DescribeAudioDeviceAlert(s, page.error))
     {
         auto text = std::make_shared<Text>(mTheme, alert->text, metrics::kSmallText, Weight::Medium);
         text->Colour(mTheme.Warning());
@@ -739,6 +687,13 @@ void Shell::SyncDevicePage()
     if (page.subs.empty())
     {
         page.subs.push_back(mSession.Client().Subscribe(Topic::Device, [this] { mDevicePage->dirty = true; }));
+    }
+
+    // What is chosen, for the line that says when nothing is (DeviceNotice): asked for once, as
+    // each change after that is told.
+    if (mState.environment.audioDeviceSettings && !std::exchange(page.asked, true))
+    {
+        mSession.Commands().AudioDevice("getState");
     }
 
     // The level lease is held while the devices show (Settings > Audio & MIDI); uiclient renews it.

@@ -2446,9 +2446,9 @@ void Shell::SyncPracticeTabWebView(bool covered, float scale, float dpi)
         return;
     }
 
-    const float stageTop = mWide ? WideHeaderHeight() : metrics::TopBarHeight();
     const float stageBottom = ViewSize().y - (mWide ? metrics::kWideFooterHeight : metrics::FooterHeight()) -
                               (mLooperOpen ? LooperStripHeight() : 0.0f);
+    const float stageTop = stageBottom - StageHeight();
     const float visTop = std::max(bounds->top, stageTop);
     const float visBottom = std::min(bounds->bottom, stageBottom);
 

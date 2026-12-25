@@ -300,8 +300,21 @@ class Shell
         const float bars =
             mWide ? metrics::kTabBarHeight + 1.0f + WideHeaderHeight() + metrics::kWideFooterHeight
                   : metrics::TopBarHeight() + metrics::FooterHeight() + (mStack ? metrics::kStackTabBarHeight : 0.0f);
-        return ViewSize().y - bars - (mLooperOpen ? LooperStripHeight() : 0.0f);
+        return ViewSize().y - bars - (mLooperOpen ? LooperStripHeight() : 0.0f) -
+               (mBuiltDeviceNotice.empty() ? 0.0f : DeviceNoticeHeight());
     }
+
+    /// Why the player is not heard (no input chosen), as a line under the top bar; "" when nothing
+    /// is wrong.
+    [[nodiscard]] std::string DeviceNotice() const;
+    [[nodiscard]] Ptr BuildDeviceNotice();
+
+    [[nodiscard]] static float DeviceNoticeHeight()
+    {
+        return metrics::Touch() ? 36.0f : 30.0f;
+    }
+
+    std::string mBuiltDeviceNotice;
 
     /// The scene chips over the chain, and the Multi-Rig tabs over them when there are two rigs
     /// or more (BuildScenes). Touch sizes give the chips a 40 px row.
@@ -1753,7 +1766,8 @@ class Shell
     /// a card has focus in the web UI. Any other click clears it.
     bool mChainFocused = false;
     SlotPtr mFrameSlot, mEffectSlot;
-    SlotPtr mBgSlot, mRailSlot, mTopSlot, mSceneSlot, mChainSlot, mPageSlot, mDropStripSlot, mTransportSlot;
+    SlotPtr mBgSlot, mRailSlot, mTopSlot, mDeviceNoticeSlot, mSceneSlot, mChainSlot, mPageSlot, mDropStripSlot,
+        mTransportSlot;
     /// The bars over the bottom of the page (the tone preview's, the Jam player's). They sit
     /// inside the page's KeyRouter, so Tab reaches their buttons after the page's and a screen
     /// reader finds them with the page.

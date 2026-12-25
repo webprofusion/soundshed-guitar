@@ -13,6 +13,7 @@
 
 #include "ui/UiText.h"
 #include "uiclient/Automation.h"
+#include "uiclient/AudioDevices.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/PresetBrowse.h"
 
@@ -132,9 +133,37 @@ void Shell::SetChainCollapsed(bool collapsed)
     Mark(kPage);
 }
 
+std::string Shell::DeviceNotice() const
+{
+    // Settings > Audio says it itself, with the button that fixes it.
+    return mPage == Page::Settings ? std::string() : guitarfx::uiclient::AudioDeviceNotice(mState);
+}
+
+Ptr Shell::BuildDeviceNotice()
+{
+    if (mBuiltDeviceNotice.empty())
+    {
+        return std::make_shared<el::element>();
+    }
+    // Why nothing is heard, across the foot of the control bar: the meter and the chain look the
+    // same with no input as when nobody is playing. A press opens the audio settings.
+    auto open = std::make_shared<IconButton>(mTheme, mIcons, "ui-info", IconButton::Look::Ghost);
+    open->Size(200.0f, DeviceNoticeHeight())
+        .IconSize(13)
+        .Label(mBuiltDeviceNotice + "   " + Tr("audio.audioSettings") + " \xE2\x80\xBA", metrics::kSmallText)
+        .Ink(mTheme.Text());
+    open->onClick = [this] {
+        mSettingsSection = SettingsSection::Audio;
+        ShowPage(Page::Settings);
+    };
+    return Fill(mTheme.Background(), Fill(mTheme.Error().opacity(0.16f), Row({Stretch(), open, Stretch()})));
+}
+
 Ptr Shell::BuildFrame()
 {
-    auto page = Over(Yielding(mDropStripSlot), Yielding(mPageSlot));
+    auto notice = LiveHeight([this] { return mBuiltDeviceNotice.empty() ? 0.0f : DeviceNoticeHeight(); },
+                             Yielding(mDeviceNoticeSlot));
+    auto page = Col({notice, Over(Yielding(mDropStripSlot), Yielding(mPageSlot))});
 
     if (mWide)
     {
@@ -174,7 +203,7 @@ std::string Shell::TopBarSignature() const
         (mState.activePresetDirty ? "d" : "") + (mState.activePreset ? "p" : "") +
         (guitarfx::uiclient::IsPresetFavorite(mState, mState.activePresetId) ? "f" : "") + "|" +
         (summary != nullptr ? summary->source : std::string()) + "|" + (mPresetTrail.CanGoBack() ? "<" : "") +
-        (mPresetTrail.CanGoForward() ? ">" : "") + (mUpdate ? "|u" : "") +
+        (mPresetTrail.CanGoForward() ? ">" : "") + (mUpdate ? "|u" : "") + "|" + mBuiltDeviceNotice +
         (mWide && ToolbarLabelsWanted(ViewSize().x) ? "|l" : "") +
         (mWide ? "|w" + std::to_string(static_cast<int>(ViewSize().x / 40.0f)) : "") +
         (!mWide && ViewSize().x >= 720.0f ? "|r" : "") +

@@ -138,6 +138,43 @@ template <el::concepts::Element Subject> class WidthRangeElement : public el::pr
     return el::share(WidthRangeElement(el::hold_any(std::move(content)), lo, hi));
 }
 
+/// As tall as `height` says each time it is laid out: a bar that is taller on some pages than on
+/// others, or is only there at times, without building again what holds it.
+class LiveHeightElement final : public el::proxy_base
+{
+  public:
+    LiveHeightElement(std::function<float()> height, Ptr content)
+        : mHeight(std::move(height)), mContent(std::move(content))
+    {
+    }
+
+    el::view_limits limits(const el::basic_context& ctx) const override
+    {
+        auto l = mContent->limits(ctx);
+        l.min.y = l.max.y = mHeight();
+        return l;
+    }
+
+    [[nodiscard]] el::element const& subject() const override
+    {
+        return *mContent;
+    }
+
+    [[nodiscard]] el::element& subject() override
+    {
+        return *mContent;
+    }
+
+  private:
+    std::function<float()> mHeight;
+    Ptr mContent;
+};
+
+[[nodiscard]] inline Ptr LiveHeight(std::function<float()> height, Ptr content)
+{
+    return std::make_shared<LiveHeightElement>(std::move(height), std::move(content));
+}
+
 /// No minimum size: a region built for the window's last size, rebuilt for the new one at the
 /// next tick, does not hold the window at the old size meanwhile.
 template <el::concepts::Element Subject> class YieldingElement : public el::proxy<Subject>

@@ -620,6 +620,7 @@ extern const StringEntry kEnglishStrings[] = {
     {"audio.aSeparateRigPerInput", nullptr, "A separate rig per input"},
     {"audio.abc", nullptr, "ABC"},
     {"audio.appliedGloballyBeforeTheChain", nullptr, "Applied globally before the chain"},
+    {"audio.audioSettings", nullptr, "Audio settings"},
     {"audio.captureDebugState", nullptr, "Capture debug state"},
     {"audio.captureTheCurrentUiAnd", nullptr, "Capture the current UI and backend debug state"},
     {"audio.capturingDebugState", nullptr, "Capturing debug state"},

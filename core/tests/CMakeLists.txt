@@ -209,6 +209,7 @@ set(TEST_SOURCES
     ResourceThumbnailClientTests.cpp
     MissingModelsClientTests.cpp
     PerformancePadsClientTests.cpp
+    NativePageRulesTests.cpp
     PickupMatchClientTests.cpp
     UiBackgroundTests.cpp
     TonePreviewTests.cpp
@@ -380,6 +381,8 @@ target_link_libraries(ResourceThumbnailClientTests PRIVATE SoundshedUiClient)
 target_link_libraries(MissingModelsClientTests PRIVATE SoundshedUiClient)
 # The performance pads' Effects mode and the preset archive session (uiclient PresetBrowse.h).
 target_link_libraries(PerformancePadsClientTests PRIVATE SoundshedUiClient)
+# Small rules the native UIs' pages share, such as when a line says why nothing is heard.
+target_link_libraries(NativePageRulesTests PRIVATE SoundshedUiClient)
 # The global Pickup Match's tab and indicator as the native UIs read them (uiclient/PickupMatch.h).
 target_link_libraries(PickupMatchClientTests PRIVATE SoundshedUiClient)
 # Custom effect layouts as the native UIs read them, checked against the web UI's own fixtures.

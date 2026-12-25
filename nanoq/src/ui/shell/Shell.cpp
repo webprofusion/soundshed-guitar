@@ -363,6 +363,7 @@ void Shell::BuildRoot()
 {
     mRailSlot = MakeSlot();
     mTopSlot = MakeSlot();
+    mDeviceNoticeSlot = MakeSlot();
     mSceneSlot = MakeSlot();
     mChainSlot = MakeSlot();
     mPageSlot = MakeSlot();
@@ -674,6 +675,7 @@ void Shell::Rebuild()
     if (mDirty & kTopBar)
     {
         Fill(*mTopSlot, BuildTopBar());
+        Fill(*mDeviceNoticeSlot, BuildDeviceNotice());
     }
 
     if (mDirty & kScenes)
@@ -851,6 +853,18 @@ void Shell::OnTick()
     if (mHistoryCommitAt > 0.0 && UiSession::Now() >= mHistoryCommitAt)
     {
         CommitChainHistory();
+    }
+
+    // The line saying why nothing is heard comes and goes with the page under it, which is laid out
+    // again for the room it takes or leaves; a dialog over them stays.
+    if (auto notice = DeviceNotice(); notice != mBuiltDeviceNotice)
+    {
+        mBuiltDeviceNotice = std::move(notice);
+        mChainSignature.clear();
+        mEffectSignature.clear();
+        mTonesSignature.clear();
+        mJamSignature.clear();
+        mDirty |= kTopBar | kChain | kPage;
     }
 
     if (mDirty != 0)
