@@ -77,11 +77,13 @@ fn tb_btn(
         TbLook::Tool(_) if theme.skin.keys.tool.drawn => Some((&theme.skin.keys.tool, &theme.skin.backdrops.key_tool)),
         _ => None,
     };
+
     let ink = match (look, skin_key) {
         (TbLook::Unsaved, _) => theme.preset_unsaved_ink(),
         (_, Some((ks, _))) if visible(ks.ink) => argb(ks.ink),
         _ => theme.text(),
     };
+
     let mut b = row().key(key).role("button").h(h).gap(6.0).center();
 
     b = if label.is_some() {

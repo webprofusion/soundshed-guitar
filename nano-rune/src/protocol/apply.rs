@@ -180,6 +180,7 @@ impl ProtocolClient {
 
                 if let Some(arr) = m.get("r").and_then(|v| v.as_array()) {
                     let raw_in = parse_level_tuple(arr, 0, false);
+
                     let next = match state.ext.raw_input_peak_hold {
                         Some((prev, started)) if now.duration_since(started).as_secs_f64() < 10.0 => {
                             if raw_in.peak_db > prev {

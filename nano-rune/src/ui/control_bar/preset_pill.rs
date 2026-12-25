@@ -182,11 +182,11 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, kind: KindAt) -> E
             )
         };
         pill = pill.child(
-            el().px(7.0).py(2.0).radius(badge_r).fill(badge_fill).child(
-                text(&badge_text)
-                    .font(theme.ui_font(11.0, 600.0))
-                    .color(badge_fg),
-            ),
+            el().px(7.0)
+                .py(2.0)
+                .radius(badge_r)
+                .fill(badge_fill)
+                .child(text(&badge_text).font(theme.ui_font(11.0, 600.0)).color(badge_fg)),
         );
     }
 
