@@ -46,8 +46,8 @@ class MixerTelemetry
 
     enum class Stage
     {
-        RawInput,
-        Input,
+        RawInput, // the input the rigs listen to, before any levelling trim
+        Input,    // the same after the trim: what the amp hears, and what the input meter shows
         Output
     };
 
@@ -62,7 +62,11 @@ class MixerTelemetry
     }
 
     /// Adds one block to the stage's reading. Audio thread only.
-    void Record(Stage stage, const float* left, const float* right, int numSamples) noexcept;
+    /// `clipFloor` is a clip count already taken earlier in the path (the converter's, say): the
+    /// block's count is whichever is higher, so a fold or a trim cannot hide clipping.
+    void Record(Stage stage, const float* left, const float* right, int numSamples, int clipFloor = 0) noexcept;
+    /// Samples over full scale in one channel. A missing channel has none.
+    [[nodiscard]] static int CountClips(const float* channel, int numSamples) noexcept;
     /// The levels since the last snapshot: the highest peak, the RMS and the clips over every
     /// block in between, so a transient between two 20 Hz frames still reaches the meters. A
     /// snapshot taken before any new block repeats the last one. Meant for one reader (the
@@ -106,7 +110,7 @@ class MixerTelemetry
     /// is closed) starts again, so the next snapshot is not a peak from minutes ago.
     static constexpr std::uint64_t kMaxSpanFrames = 65536;
 
-    static void Accumulate(Span& span, const float* left, const float* right, int numSamples) noexcept;
+    static void Accumulate(Span& span, const float* left, const float* right, int numSamples, int clipFloor) noexcept;
     [[nodiscard]] static LevelStats ReadLevels(const AtomicLevelStats& source) noexcept;
 
     std::atomic<bool> mEnabled{true};

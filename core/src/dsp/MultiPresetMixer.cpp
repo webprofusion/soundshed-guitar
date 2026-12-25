@@ -215,6 +215,35 @@ void MultiPresetMixer::ApplyInputLayout()
     }
 }
 
+std::array<bool, 2> MultiPresetMixer::MeteredInputs(bool hasLeft, bool hasRight) const noexcept
+{
+    std::array<bool, 2> heard{false, false};
+
+    if (mEffectiveInputMode == InputMode::Mono)
+    {
+        const bool sum = mFoldChannel == kInputChannelSum;
+        const bool right = mFoldChannel == kInputChannelRight;
+        heard = {sum || !right || !hasRight, sum || right || !hasLeft};
+    }
+    else
+    {
+        // Muted rigs count: muting one is no reason for its meter to go dead.
+        for (const auto& inst : mVoices.Instances())
+        {
+            if (!inst->IsRetiring())
+            {
+                heard[0] = heard[0] || inst->cfg.inputSource != PresetInputSource::Input2;
+                heard[1] = heard[1] || inst->cfg.inputSource != PresetInputSource::Input1;
+            }
+        }
+    }
+
+    heard = {heard[0] && hasLeft, heard[1] && hasRight};
+
+    // Only rigs on their way out: show whatever arrives.
+    return heard[0] || heard[1] ? heard : std::array<bool, 2>{hasLeft, hasRight};
+}
+
 void MultiPresetMixer::UpdateIdenticalInputFold(const float* left, const float* right, int numSamples)
 {
     if (mEffectiveInputMode != InputMode::Stereo)
@@ -1368,10 +1397,12 @@ void MultiPresetMixer::ProcessStereoBlock(float** inputs, float** outputs, int n
     float* processInL = inputs ? inputs[0] : nullptr;
     float* processInR = inputs ? inputs[1] : nullptr;
 
-    if (diagnosticsEnabled)
-    {
-        mTelemetry.Record(MixerTelemetry::Stage::RawInput, processInL, processInR, numSamples);
-    }
+    // Counted before the mono fold and the trim, which would hide a converter that clipped.
+    const auto metered = MeteredInputs(processInL != nullptr, processInR != nullptr);
+    const int inputClips = diagnosticsEnabled
+                               ? MixerTelemetry::CountClips(metered[0] ? processInL : nullptr, numSamples) +
+                                     MixerTelemetry::CountClips(metered[1] ? processInR : nullptr, numSamples)
+                               : 0;
 
     if (mEffectiveInputMode == InputMode::Mono && (processInL || processInR))
     {
@@ -1396,6 +1427,19 @@ void MultiPresetMixer::ProcessStereoBlock(float** inputs, float** outputs, int n
         processInL = mTempInL.data();
         processInR = mTempInR.data();
     }
+
+    // The meters show what the rigs hear: after the fold in Mono (both sides are then the same),
+    // and only the inputs a rig listens to otherwise. A guitar in the wrong socket reads silence.
+    const bool foldedToMono = mEffectiveInputMode == InputMode::Mono;
+    const auto recordInput = [&](MixerTelemetry::Stage stage) {
+        if (diagnosticsEnabled)
+        {
+            mTelemetry.Record(stage, foldedToMono || metered[0] ? processInL : nullptr,
+                              foldedToMono || metered[1] ? processInR : nullptr, numSamples, inputClips);
+        }
+    };
+
+    recordInput(MixerTelemetry::Stage::RawInput);
 
     // The looper's DI: the selected input in Mono, both in Stereo, before calibration — a layer
     // stores its calibration instead, so a DI exported as a riff is not calibrated twice on replay.
@@ -1425,10 +1469,7 @@ void MultiPresetMixer::ProcessStereoBlock(float** inputs, float** outputs, int n
         }
     }
 
-    if (diagnosticsEnabled)
-    {
-        mTelemetry.Record(MixerTelemetry::Stage::Input, processInL, processInR, numSamples);
-    }
+    recordInput(MixerTelemetry::Stage::Input);
 
     UpdateIdenticalInputFold(processInL, processInR, numSamples);
 

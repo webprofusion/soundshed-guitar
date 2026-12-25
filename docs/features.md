@@ -20,7 +20,7 @@ The core DSP engine routes audio through a directed acyclic graph (DAG) of effec
 - **Implicit I/O**: If edges reference `__input__` or `__output__` but nodes are absent, the executor inserts them.
 - **Parallel paths**: Created by inserting a `splitter` node; a `mixer` node is auto-inserted to rejoin branches. Example use: dual-cab routing or wet/dry parallel delay.
 - **Global processing loop**:
-  1. Raw input metering, mono routing, and input levelling
+  1. Mono routing, input metering and input levelling
   2. Global pre-chain (shared across all presets)
   3. Per-preset signal graphs (mixed in parallel)
   4. Global post-chain (shared EQ, doubler)
@@ -180,7 +180,7 @@ Runs multiple presets simultaneously with independent mix controls — used for 
 - **Global input stage**: mono/stereo input routing plus one fixed input levelling gain before pre-chain and preset processing.
 - **Legacy mixer auto-level**: Simple peak-based input/output auto-level paths still exist in code but are forced off in current product flow.
 - **Mono/stereo input mode** selection.
-- **Signal diagnostics**: Streams raw input, processed input, output, and per-node levels plus DSP timing via `sld`/`sldRoster` and `dspPerformance` messages.
+- **Signal diagnostics**: Streams the input before and after levelling, the output, and per-node levels plus DSP timing via `sld`/`sldRoster` and `dspPerformance` messages.
 - **Tuner callback**: DSP thread notifies tuner of pitch data.
 - **Metronome audio**: Mixed into output stream.
 

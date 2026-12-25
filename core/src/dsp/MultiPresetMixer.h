@@ -406,11 +406,11 @@ class MultiPresetMixer
     /// notice sustained audio arriving on the unselected side in standalone Mono In 1 / Mono In 2.
     void ObserveRawHardwareInput(float* const* inputs, int numSamples) noexcept;
 
-    /// Message thread: returns 0 (Input 1) or 1 (Input 2) when sustained signal was detected on
-    /// the unselected mono input channel, or -1 if none is pending.
-    [[nodiscard]] int TakeDetectedOtherInputChannel() noexcept
+    /// Message thread: 0 (Input 1) or 1 (Input 2) while sustained signal arrives on the unselected
+    /// mono input channel, -1 while it does not.
+    [[nodiscard]] int GetOtherInputWithSignal() const noexcept
     {
-        return mOtherInput.TakeDetectedChannel();
+        return mOtherInput.ActiveChannel();
     }
 
     /// What every rig's graph is fed: mono or stereo.
@@ -817,6 +817,9 @@ class MultiPresetMixer
     /// Audio thread: folds a matching Stereo input, or unfolds it, and keeps every graph's input
     /// layout in step with that, a rig built off the lock meanwhile included.
     void UpdateIdenticalInputFold(const float* left, const float* right, int numSamples);
+    /// Which inputs {left, right} the input meters read: the one the mode picks in Mono (both when
+    /// summed), else those a rig listens to (its Input 1 / Input 2 routing). Audio thread.
+    [[nodiscard]] std::array<bool, 2> MeteredInputs(bool hasLeft, bool hasRight) const noexcept;
     /// One block of at most mMaxBlockSize into a stereo pair (either output may be null).
     /// `outputGain` scales the final output stage with the master gain, ahead of the meters and
     /// the limiter: the mono fold's makeup (SetMonoOutputUnity), 1 otherwise.
