@@ -74,10 +74,16 @@ export function updatePresetActionButtons(): void {
       : tr("presets.saveAsToEditFactory");
   }
   if (saveBtn) {
-    saveBtn.disabled = !canModify;
-    saveBtn.title = canModify
-      ? (isNewPresetDraft ? tr("presets.savePresetDetailsFirst") : tr("presets.saveChangesToThisPreset"))
-      : tr("presets.factoryPresetsCannotBeOverwritten");
+    // Save always has a way to keep what changed, so only an unchanged preset turns it off.
+    const canSave = hasActivePreset && (Boolean(uiState.presetDirty) || isNewPresetDraft || isActivePresetComposite());
+    saveBtn.disabled = !canSave;
+    saveBtn.title = !canSave
+      ? tr("presets.noChangesToSave")
+      : isNewPresetDraft
+        ? tr("presets.savePresetDetailsFirst")
+        : canModify
+          ? tr("presets.saveChangesToThisPreset")
+          : tr("presets.saveThisPresetAsA");
     saveBtn.classList.toggle("preset-action-btn-unsaved", Boolean(uiState.presetDirty));
   }
   for (const button of [saveAsBtn, saveAsToolbarBtn]) {

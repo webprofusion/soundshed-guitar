@@ -19,6 +19,7 @@ const TOOLBAR = readPagePart("preset-toolbar-row.html");
 
 const { uiState } = await import("../ts/state.js");
 const { updatePresetActionButtons } = await import("../ts/presets/toolbar.js");
+const { saveOverwriteCurrentPreset } = await import("../ts/presets/actions.js");
 const { initializeSaveAsButton } = await import("../ts/presets/saveModal.js");
 
 const button = (id: string) => document.getElementById(id) as HTMLButtonElement;
@@ -28,7 +29,8 @@ function preset(id: string): Preset {
   return { id, name: id, category: "User", version: 2, graph: { nodes: [], edges: [] } } as unknown as Preset;
 }
 
-function activate(id: string, isNew = false): void {
+function activate(id: string, isNew = false, changed = false): void {
+  uiState.presetDirty = changed;
   uiState.activePresetId = id;
   uiState.activePresetIsNew = isNew;
   uiState.presetCache = new Map([[id, preset(id)]]);
@@ -46,22 +48,42 @@ describe("the preset toolbar's Save and Save As", () => {
     expect(label("preset-save-as-toolbar-btn")).toBe("Save As");
   });
 
-  it("are both available for one of your own presets", () => {
-    activate("user-my-preset");
+  it("are both available for one of your own presets once it is changed", () => {
+    activate("user-my-preset", false, true);
     expect(button("preset-save-btn").disabled).toBe(false);
     expect(button("preset-save-as-toolbar-btn").hidden).toBe(false);
     expect(button("preset-save-as-toolbar-btn").disabled).toBe(false);
   });
 
-  it("leave Save As as the way to keep a copy of a factory preset, and say so", () => {
-    activate("factory-clean");
+  it("turn Save off only while there is nothing to save", () => {
+    for (const id of ["user-my-preset", "factory-clean"]) {
+      activate(id);
+      expect(button("preset-save-btn").disabled).toBe(true);
+      expect(button("preset-save-btn").title).toBe("No changes to save");
+      expect(button("preset-save-as-toolbar-btn").disabled).toBe(false);
+    }
+    uiState.activePresetId = null;
+    updatePresetActionButtons();
     expect(button("preset-save-btn").disabled).toBe(true);
-    expect(button("preset-save-btn").title).toContain("Save As");
-    expect(button("preset-save-as-toolbar-btn").disabled).toBe(false);
   });
 
-  it("offer no Save As for a new preset that has not been given its details", () => {
+  it("keep the changes to a factory preset in a copy: Save opens the save dialog", () => {
+    document.body.innerHTML += '<div id="save-preset-modal" style="display:none"><h3 id="save-preset-modal-title"></h3><input id="preset-name-input" /></div>';
+    activate("factory-clean", false, true);
+    expect(button("preset-save-btn").disabled).toBe(false);
+    expect(button("preset-save-btn").title).toBe("Save this preset as a new copy");
+
+    saveOverwriteCurrentPreset();
+    const modal = document.getElementById("save-preset-modal") as HTMLElement;
+    expect(modal.style.display).toBe("flex");
+    expect(modal.dataset.saveMode).toBe("save-as");
+    expect(modal.dataset.sourcePresetId).toBe("factory-clean");
+    expect(modal.dataset.editingPresetId).toBeUndefined();
+  });
+
+  it("offer Save but no Save As for a new preset that has not been given its details", () => {
     activate("user-new-draft", true);
+    expect(button("preset-save-btn").disabled).toBe(false);
     expect(button("preset-save-as-toolbar-btn").hidden).toBe(true);
     expect(button("preset-save-as-toolbar-btn").disabled).toBe(true);
     expect(button("preset-save-as-btn").hidden).toBe(true);

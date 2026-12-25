@@ -26,7 +26,7 @@ import { initPresetModalAdvancedActions, initPresetModalTabs, setPresetModalActi
 import { getFilteredPresets, populatePresetDropdown, renderActivePreset, updatePresetDropdownSelection } from "./filter.js";
 import { applyPresetFromLibrary } from "./load.js";
 import { closePresetExtraActionsMenu, togglePresetExtraActionsMenu } from "./popover.js";
-import { configureSavePresetModalLabels, populateSavePresetModalFields, resolvePresetModalFolderId, updateSavePresetModalPeakInfo } from "./saveModal.js";
+import { configureSavePresetModalLabels, openSavePresetModal, populateSavePresetModalFields, resolvePresetModalFolderId, updateSavePresetModalPeakInfo } from "./saveModal.js";
 import { initializeNewPresetMenu } from "./newPresetMenu.js";
 import { canModifyPreset, isActivePresetNewDraft, updatePresetActionButtons } from "./toolbar.js";
 import { stripGlobalSignalChainForSave } from "./validate.js";
@@ -112,7 +112,10 @@ export async function deleteCurrentPreset(): Promise<void> {
   }
 }
 
-// Save (overwrite) current preset
+/**
+ * Save. The user's own preset is overwritten at once; a new draft is asked for its details, and
+ * a preset that cannot be overwritten (a factory one) opens the save dialog to keep a copy.
+ */
 export function saveOverwriteCurrentPreset(): void {
   const activePreset = getActivePresetForRender();
   if (activePreset?.composite) {
@@ -145,7 +148,7 @@ export function saveOverwriteCurrentPreset(): void {
   }
 
   if (!canModifyPreset(activePresetId)) {
-    showNotification(tr("common.error"), tr("presets.cannotOverwriteFactoryPresetsUse"));
+    openSavePresetModal();
     return;
   }
 

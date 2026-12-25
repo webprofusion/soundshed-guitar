@@ -86,8 +86,9 @@ A small menu starts a new preset from nothing or from a basic chain.
 
 - **Actions**: overwrites the user's preset at once, without asking.
 - **States**:
+  - **Nothing changed**: disabled. The tooltip says that there are no changes to save.
   - **New draft**: opens the save dialog to ask for the details first.
-  - **Factory preset**: disabled. The tooltip points to **Save As**.
+  - **Factory preset**: opens the save dialog to keep the changes in a new copy, as **Save As** does.
   - **Composite effect open for editing**: saves the composite effect. See [designers.md](designers.md).
 - **See also**: [Save dialog](#save-dialog)
 
@@ -556,7 +557,7 @@ The loaded preset can be deleted from the extra functions menu.
 Factory presets can be used in every way except changed.
 
 - **Rules**:
-  - They cannot be edited, overwritten, renamed or deleted. Edits can be heard and then kept with **Save As**.
+  - They cannot be edited, overwritten, renamed or deleted. Edits can be heard, and **Save** keeps them in a new copy.
   - They can be rated, made favourites, filed in folders, put on pads and exported.
   - The Factory Preset Archive Tools feature switch, meant for development, lets them be changed.
   - During an archive session every preset can be changed.
