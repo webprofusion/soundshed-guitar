@@ -109,13 +109,10 @@ fn item(s: &AppState, theme: &Theme, key: &str, label: &str, act: impl Fn(&mut A
 
 fn preset_items(s: &AppState, theme: &Theme, preset_id: &str, x: f32, y: f32) -> Vec<El> {
     let id = || preset_id.to_string();
-    let playing = s
-        .client
-        .ext
-        .mixer
-        .active_preset_ids
-        .iter()
-        .any(|active| active == preset_id);
+    let rigs = &s.client.ext.mixer.active_preset_ids;
+    let playing = rigs.iter().any(|active| active == preset_id);
+    // The only one playing has no other to be mixed with, nor anything to be taken out of.
+    let alone = playing && rigs.len() == 1;
     let mut items = vec![
         item(s, theme, "details", tr("common.details"), {
             let id = id();
@@ -130,7 +127,7 @@ fn preset_items(s: &AppState, theme: &Theme, preset_id: &str, x: f32, y: f32) ->
         }),
     ];
 
-    if s.client.ext.feature_enabled("multiRig") {
+    if s.client.ext.feature_enabled("multiRig") && !alone {
         let label = if playing {
             tr("presets.removeFromMultiRig")
         } else {

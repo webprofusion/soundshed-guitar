@@ -164,11 +164,14 @@ pub(super) fn multi_rig_list(s: &AppState, theme: &Theme) -> El {
 
     if s.client.ext.mixer.composite_presets.is_empty() {
         mr_list = mr_list.child(
-            el().w_full().py(32.0).center().child(
-                text(tr("app.noSavedMultiRigMixes"))
-                    .font(theme.ui_font(11.5, 500.0))
-                    .color(theme.modal_text_muted()),
-            ),
+            text(tr("mixer.noMultiRigPresetsSavedYet"))
+                .font(theme.ui_font(12.0, 500.0))
+                .color(theme.modal_text_muted())
+                .align(rune::Align::Center)
+                .wrap()
+                .w_full()
+                .px(24.0)
+                .py(32.0),
         );
     }
 

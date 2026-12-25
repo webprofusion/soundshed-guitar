@@ -3,6 +3,8 @@ use std::rc::Rc;
 
 /// Under this the row has no room for tags beside the name and folder.
 const TAGS_FROM: f32 = 420.0;
+/// What a row has beside its name, folder and tags: the two buttons, the padding and the gaps.
+const ENDS: f32 = 110.0;
 
 /// The list, `width` wide: name, folder, tags, heart and "⋯" on one line each. Only the rows in
 /// view are built.
@@ -34,7 +36,7 @@ pub(super) fn preset_rows(s: &AppState, theme: &Theme, on: Place, presets: &[&Pr
                 .get(i)
                 .and_then(|(at, folder)| Some((s.client.preset_list.get(*at)?, folder)))
             {
-                Some((preset, folder)) => preset_row(s, &theme, on, preset, folder, height, width >= TAGS_FROM),
+                Some((preset, folder)) => preset_row(s, &theme, on, preset, folder, height, width),
                 None => el(),
             },
         )
@@ -45,7 +47,7 @@ pub(super) fn reveal(s: &AppState, at: usize) -> f32 {
     at.saturating_sub(3) as f32 * row_height(s)
 }
 
-fn preset_row(s: &AppState, theme: &Theme, on: Place, p: &PresetSummary, folder: &str, height: f32, tags: bool) -> El {
+fn preset_row(s: &AppState, theme: &Theme, on: Place, p: &PresetSummary, folder: &str, height: f32, width: f32) -> El {
     let active = p.id == s.client.active_preset_id;
     let loading = !active && p.id == s.client.loading_preset_id;
     let marked = active || loading;
@@ -101,7 +103,7 @@ fn preset_row(s: &AppState, theme: &Theme, on: Place, p: &PresetSummary, folder:
                 .grow(2.0)
                 .min_w(0.0),
         )
-        .children(tags.then(|| tag_line(theme, on, p)))
+        .children((width >= TAGS_FROM).then(|| tag_line(theme, on, p, (width - ENDS) * 2.0 / 7.0)))
         .child(
             row()
                 .center_y()
@@ -123,12 +125,23 @@ fn preset_row(s: &AppState, theme: &Theme, on: Place, p: &PresetSummary, folder:
     with_moves(line, p)
 }
 
-fn tag_line(theme: &Theme, on: Place, p: &PresetSummary) -> El {
-    let chips = p.tags.iter().filter(|t| !t.trim().is_empty()).take(3).map(|tag| {
-        text(tag.as_str())
+/// The first tags, whole, in a space `room` wide: one that is cut short says little.
+fn tags_that_fit(tags: &[String], room: f32) -> impl Iterator<Item = &str> {
+    let mut used = 0.0;
+    tags.iter()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+        .take_while(move |t| {
+            used += t.chars().count() as f32 * 6.3 + 16.0;
+            used <= room
+        })
+}
+
+fn tag_line(theme: &Theme, on: Place, p: &PresetSummary, room: f32) -> El {
+    let chips = tags_that_fit(&p.tags, room).map(|tag| {
+        text(tag)
             .font(theme.ui_font(11.0, 500.0))
             .color(on.soft)
-            .truncate()
             .px(6.0)
             .py(1.5)
             .radius(4.0)
@@ -187,4 +200,19 @@ fn with_moves(line: El, preset: &PresetSummary) -> El {
         .on_secondary_press(move |s: &mut AppState, p, _tx| {
             s.preset_chooser_menu = Some((menu.clone(), p.x, p.y));
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_whole_tags_are_shown() {
+        let tags = ["high-gain", " ", "lead", "rhythm"].map(String::from);
+        let shown = |room: f32| tags_that_fit(&tags, room).collect::<Vec<_>>();
+        assert_eq!(shown(400.0), ["high-gain", "lead", "rhythm"]);
+        assert_eq!(shown(120.0), ["high-gain", "lead"]);
+        assert_eq!(shown(80.0), ["high-gain"]);
+        assert!(shown(20.0).is_empty());
+    }
 }
