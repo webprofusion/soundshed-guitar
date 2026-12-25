@@ -107,7 +107,8 @@ A modal with the recording settings, the recorder, the trim marks and the save f
   there is a take, the save fields.
 - **Actions**:
   - **Save Take**: saves the part between the marks as a new riff and closes the dialog. Disabled until there is a take.
-  - **Cancel** or ×: closes the dialog, asking "Discard this take?" first while recording or with an unsaved take.
+  - **Cancel** or ×: closes the dialog. With an unsaved take it [asks whether to save](shell.md#save-question) first; **Save**
+    does what **Save Take** does. While recording it asks "Discard this take?", with **Discard** to go ahead.
 - **Rules**:
   - Closing it while waiting or recording cancels the recording and turns the metronome off.
   - A take that was already there when it opened is not asked about.

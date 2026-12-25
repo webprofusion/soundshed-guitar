@@ -200,8 +200,8 @@ Checks the blend, then stores it for every preset that uses it.
 
 - **Actions**:
   - **Save**: stores the blend and closes the editor.
-  - **Cancel**, **×**, Escape or a press outside: closes the editor. If anything changed, it asks "Discard unsaved
-    changes?" first.
+  - **Cancel**, **×**, Escape or a press outside: closes the editor. If anything changed, it
+    [asks whether to save](shell.md#save-question) first. A blend that cannot be saved keeps the editor open.
 - **States**: saving is refused with a message when:
   - the name is empty: "A blend needs a name to be saved."
   - another blend has the name, ignoring case: 'A blend named "{name}" already exists. Choose a different name.'
@@ -307,7 +307,7 @@ Begins a composite from nothing, from another composite or from the current chai
   - there is no preset: "No active preset. Load or build a signal chain first."
   - the chain is empty: "Signal chain is empty. Add at least one effect before saving as a composite."
 - **Rules**:
-  - Unsaved preset changes ask "Discard unsaved changes?" before a composite opens for editing.
+  - Unsaved preset changes are [asked about](presets.md#unsaved-changes-question) before a composite opens for editing.
   - **Create Composite Effect…** is hidden while a composite is being edited.
 
 ### Opening a composite
@@ -319,7 +319,7 @@ Opens an existing composite for editing in place of the current preset.
   - **Edit Composite** in the effect panel of a composite node.
   - A composite named in a resource's list of uses.
 - **Rules**:
-  - Unsaved preset changes ask "Discard unsaved changes?" first.
+  - Unsaved preset changes are [asked about](presets.md#unsaved-changes-question) first.
   - It opens on the **Signal Chain** tab of the Play view.
 
 ### Composite editing banner
@@ -335,7 +335,7 @@ A bar in the chain area that shows a composite is being edited.
 | **Properties** | Shows the composite's details and exposed controls |
 | **Save** | Saves the composite |
 | **Save As** | Saves it as a new composite |
-| **Cancel** | Discards unsaved changes and leaves composite editing |
+| **Cancel** | Leaves composite editing, asking first about unsaved changes |
 
 - **Rules**: while a composite is being edited:
   - there are no scenes and no Multi-Rig.
@@ -1020,5 +1020,6 @@ Layouts can be saved to a file with their images and opened again.
 Leaves the designer, asking first if there are changes to lose.
 
 - **Actions**: **Cancel**, **×**, Escape with nothing selected, or a press outside closes the designer.
-- **States**: with unsaved changes it asks first, offering **Discard changes** and **Keep editing**.
+- **States**: with unsaved changes it [asks whether to save](shell.md#save-question) first. A save that fails keeps the
+  designer open.
 - **Rules**: a name still being typed counts as a change.

@@ -452,7 +452,8 @@ The menu exports the current loop, lists the saved ones and adds riffs.
 - **Rules**:
   - Loops are listed with the last changed first. Each row has the name, length, layers, and bars if it has them.
   - The loop that is open is highlighted.
-  - Opening over an unsaved loop asks "Open this loop? The one playing has not been saved.", with **Open** to go ahead.
+  - Opening over an unsaved loop [asks whether to save it](shell.md#save-question) first. If saving fails, the loop
+    playing stays.
   - Opening a loop or adding a riff closes the menu.
   - **Options** and **Loops** are never open together. Escape or a press outside closes either.
 

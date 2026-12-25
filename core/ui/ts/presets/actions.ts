@@ -26,7 +26,8 @@ import { initPresetModalAdvancedActions, initPresetModalTabs, setPresetModalActi
 import { getFilteredPresets, populatePresetDropdown, renderActivePreset, updatePresetDropdownSelection } from "./filter.js";
 import { applyPresetFromLibrary } from "./load.js";
 import { closePresetExtraActionsMenu, togglePresetExtraActionsMenu } from "./popover.js";
-import { configureSavePresetModalLabels, openSavePresetModal, populateSavePresetModalFields, resolvePresetModalFolderId, updateSavePresetModalPeakInfo } from "./saveModal.js";
+import { configureSavePresetModalLabels, openSavePresetModal, populateSavePresetModalFields, resolvePresetModalFolderId, updateSavePresetModalPeakInfo, waitForSaveDialog } from "./saveModal.js";
+import { waitForPresetSave } from "./saveOutcome.js";
 import { initializeNewPresetMenu } from "./newPresetMenu.js";
 import { canModifyPreset, isActivePresetNewDraft, updatePresetActionButtons } from "./toolbar.js";
 import { stripGlobalSignalChainForSave } from "./validate.js";
@@ -115,8 +116,9 @@ export async function deleteCurrentPreset(): Promise<void> {
 /**
  * Save. The user's own preset is overwritten at once; a new draft is asked for its details, and
  * a preset that cannot be overwritten (a factory one) opens the save dialog to keep a copy.
+ * Resolves to the id it is stored under once the engine has it, or null when it was not saved.
  */
-export function saveOverwriteCurrentPreset(): void {
+export function saveOverwriteCurrentPreset(): Promise<string | null> {
   const activePreset = getActivePresetForRender();
   if (activePreset?.composite) {
     postMessage({
@@ -133,29 +135,29 @@ export function saveOverwriteCurrentPreset(): void {
     });
     setPresetDirty(false);
     showNotification(tr("common.compositeSaved"), activePreset.name);
-    return;
+    return waitForPresetSave();
   }
 
   const activePresetId = uiState.activePresetId;
   if (!activePresetId) {
     showNotification(tr("common.error"), tr("presets.noPresetSelected"));
-    return;
+    return Promise.resolve(null);
   }
 
   if (isActivePresetNewDraft()) {
     openEditPresetModal();
-    return;
+    return waitForSaveDialog();
   }
 
   if (!canModifyPreset(activePresetId)) {
     openSavePresetModal();
-    return;
+    return waitForSaveDialog();
   }
 
   const existingPreset = getActivePresetForRender();
   if (!existingPreset) {
     showNotification(tr("common.error"), tr("presets.presetNotFound"));
-    return;
+    return Promise.resolve(null);
   }
 
   // Build updated preset with current parameters from graph nodes
@@ -191,6 +193,7 @@ export function saveOverwriteCurrentPreset(): void {
   setActivePresetDraft(updatedPreset);
   setPresetDirty(false);
   showNotification(tr("common.presetSaved"), existingPreset.name);
+  return waitForPresetSave();
 }
 
 // Open edit preset modal (reuses save modal with pre-filled data)
@@ -286,7 +289,7 @@ export function initializePresetActionButtons(): void {
   initializeNewPresetMenu();
 
   if (saveBtn) {
-    saveBtn.addEventListener("click", saveOverwriteCurrentPreset);
+    saveBtn.addEventListener("click", () => void saveOverwriteCurrentPreset());
   }
 
   if (saveAsBtn) {

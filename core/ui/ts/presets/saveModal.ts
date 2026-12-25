@@ -14,13 +14,15 @@ import { stripLegacyGlobals } from "../presets/sanitize.js";
 import { normalizePresetScenes } from "../presetScenes.js";
 import { getTagPickerValue, initializeTagPicker, setTagPickerValue } from "../presetTags.js";
 import { generateUserPresetId } from "../presetV2.js";
-import { clonePreset, getActivePresetForRender, setActivePresetDraft, setActivePresetIsNew, setActivePresetSnapshot, setPresetDirty, uiState } from "../state.js";
+import { clonePreset, getActivePresetForRender, setActivePresetDraft, setActivePresetIsNew, setActivePresetSnapshot, setFocusedMixerPresetId, setPresetDirty, uiState } from "../state.js";
+import { renameMixerSlot } from "../mixerStore.js";
 import { cachePreset, putLibraryPresetFirst, replaceLibraryPreset, setActivePresetId, setActivePresetSceneId, showAllLibraryPresets } from "../presetLibraryStore.js";
 import type { Preset } from "../types.js";
 import { movePresetToFolder, populatePresetFolderSelect } from "./folderControls.js";
 import { initPresetModalAdvancedActions, initPresetModalTabs, setPresetModalActiveTab, updatePresetModalJson, updatePresetModalReport } from "./inspectModal.js";
 import { populatePresetDropdown } from "./filter.js";
 import { requestPresetUIRender } from "./refresh.js";
+import { waitForPresetSave } from "./saveOutcome.js";
 import type { SavePresetMode } from "./savePresetMessage.js";
 import { updatePresetActionButtons } from "./toolbar.js";
 import { stripGlobalSignalChainForSave, summarizePresetForSaveLog } from "./validate.js";
@@ -118,7 +120,20 @@ export function openSavePresetModal(): void {
   openCreatePresetModal("save-as", getActivePresetForRender());
 }
 
-export function closeSavePresetModal(): void {
+let answerSaveDialog: ((saved: Promise<string | null> | null) => void) | null = null;
+
+/** The save dialog now open: the id it saved the preset under, or null when it was closed without saving. */
+export function waitForSaveDialog(): Promise<string | null> {
+  answerSaveDialog?.(null);
+  return new Promise((resolve) => {
+    answerSaveDialog = resolve;
+  });
+}
+
+/** Closes the dialog. `saved` is the save it asked for; without one it was cancelled. */
+export function closeSavePresetModal(saved: Promise<string | null> | null = null): void {
+  answerSaveDialog?.(saved);
+  answerSaveDialog = null;
   const modal = document.getElementById("save-preset-modal");
   if (modal) {
     modal.style.display = "none";
@@ -253,7 +268,7 @@ export function saveCurrentPreset(): void {
       populatePresetDropdown();
       requestPresetUIRender(clonePreset(updatedPreset));
       movePresetToFolder(editingPresetId, selectedFolderId);
-      closeSavePresetModal();
+      closeSavePresetModal(waitForPresetSave());
       showNotification(tr("presets.presetUpdated"), name);
       setActivePresetIsNew(false);
       setActivePresetSnapshot(updatedPreset);
@@ -305,10 +320,16 @@ export function saveCurrentPreset(): void {
   if (selectedFolderId) {
     movePresetToFolder(newPreset.id, selectedFolderId);
   }
+  // The engine keeps the slot playing and gives it the new id; the mix here follows at once.
+  const previousId = uiState.activePresetId;
+  if (previousId) {
+    renameMixerSlot(previousId, newPreset.id, newPreset.name);
+    if (uiState.focusedMixerPresetId === previousId) setFocusedMixerPresetId(newPreset.id);
+  }
   setActivePresetId(newPreset.id);
   populatePresetDropdown();
   requestPresetUIRender(clonePreset(newPreset));
-  closeSavePresetModal();
+  closeSavePresetModal(waitForPresetSave());
   showNotification(tr("common.presetSaved"), newPreset.name);
   setActivePresetIsNew(false);
   setActivePresetSnapshot(newPreset);
@@ -375,11 +396,11 @@ export function initializeSavePresetModal(): void {
   }
 
   if (closeBtn) {
-    closeBtn.addEventListener("click", closeSavePresetModal);
+    closeBtn.addEventListener("click", () => closeSavePresetModal());
   }
 
   if (cancelBtn) {
-    cancelBtn.addEventListener("click", closeSavePresetModal);
+    cancelBtn.addEventListener("click", () => closeSavePresetModal());
   }
 
   if (confirmBtn) {

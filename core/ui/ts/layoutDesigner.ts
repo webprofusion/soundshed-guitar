@@ -12,7 +12,7 @@ import { LayoutStore } from "./layoutDesigner/layoutStore.js";
 import { ElementProperties } from "./layoutDesigner/elementProperties.js";
 import { getLayoutImageUrl, imageOptionsHtml, reusableLayoutImages } from "./layoutDesigner/images.js";
 import { watchSidebar } from "./layoutDesigner/sidebarEnhancements.js";
-import { isDialogOpen, showConfirm } from "./dialogs.js";
+import { askToSave, isDialogOpen, showConfirm } from "./dialogs.js";
 import type { CopiedTextLabelPayload, DragState, LayoutResourceCandidate, SelectedElement } from "./layoutDesigner/types.js";
 import { ensureLayoutImagesLoaded } from "./layoutImages.js";
 import { bindLayersList, renderLayersList, type LayersListHost } from "./layoutDesigner/layersList.js";
@@ -475,11 +475,12 @@ export class LayoutDesignerModal {
     }
     this.confirmingClose = true;
     try {
-      const discard = await showConfirm(tr("layouts.closeTheLayoutDesignerAnd"), tr("common.unsavedChanges"), {
-        ok: tr("layouts.discardChanges"),
-        cancel: tr("layouts.keepEditing"),
-      });
-      if (discard && this.layout) this.close();
+      const name = this.nameInput?.value.trim() || this.layout?.name?.trim() || tr("layouts.thisLayout");
+      const answer = await askToSave(tr("presets.saveTheChangesTo", { name }));
+      if (!this.layout) return;
+      // Saving closes the designer once the engine has the layout, and leaves it open if it fails.
+      if (answer === "save") await this.store.save();
+      if (answer === "discard") this.close();
     } finally {
       this.confirmingClose = false;
     }

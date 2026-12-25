@@ -25,6 +25,7 @@ import { takePendingSharedPresetHydration } from "./sharedSync.js";
 import { onPresetLoadedDuringPreview } from "../toneSharingPanel/preview.js";
 import type { IncomingPayload } from "./types.js";
 import { tr } from "../i18n.js";
+import { notePresetSaveAnswer } from "../presets/saveOutcome.js";
 
 /**
  * The engine has a (possibly) different active preset: a load, a scene switch or a scene edit
@@ -138,6 +139,7 @@ export function onPresetSaved(payload: IncomingPayload): void {
     markIgnoreNextStatePreset(savedPreset.id);
   }
   showNotification(tr("common.presetSaved"), (payload as { path?: string }).path ?? savedPreset?.name ?? "");
+  notePresetSaveAnswer(savedPreset?.id ?? uiState.activePresetId);
 }
 
 /**

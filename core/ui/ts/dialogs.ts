@@ -1,6 +1,12 @@
 import { tr } from "./i18n.js";
 
-type DialogMode = "alert" | "confirm" | "prompt";
+type DialogMode = "alert" | "confirm" | "prompt" | "save";
+
+/** True for the main button, false for Cancel and every other way out, "other" for the button between them. */
+type DialogAnswer = boolean | "other";
+
+/** What the player wants done with work that is not saved. */
+export type SaveAnswer = "save" | "discard" | "cancel";
 
 interface DialogOptions {
   title?: string;
@@ -19,15 +25,16 @@ let dialogTitle: HTMLElement | null = null;
 let dialogMessage: HTMLElement | null = null;
 let dialogOkButton: HTMLButtonElement | null = null;
 let dialogCancelButton: HTMLButtonElement | null = null;
+let dialogOtherButton: HTMLButtonElement | null = null;
 let dialogCloseButton: HTMLButtonElement | null = null;
 let dialogInput: HTMLInputElement | null = null;
 let dialogTextarea: HTMLTextAreaElement | null = null;
 /** The field the open prompt is using; null for an alert or confirm. */
 let activeField: HTMLInputElement | HTMLTextAreaElement | null = null;
-let activeResolve: ((value: boolean) => void) | null = null;
+let activeResolve: ((value: DialogAnswer) => void) | null = null;
 let activeMode: DialogMode = "alert";
 /** Alerts that arrived while a confirm/prompt was open wait until it finishes. */
-const pendingAlerts: Array<{ options: DialogOptions; resolve: (value: boolean) => void }> = [];
+const pendingAlerts: Array<{ options: DialogOptions; resolve: (value: DialogAnswer) => void }> = [];
 /** What had the keyboard before the dialog opened, given it back when the dialog closes. */
 let focusBeforeDialog: HTMLElement | null = null;
 
@@ -40,7 +47,7 @@ function resetDialogState(): void {
   }
 }
 
-function closeDialog(result: boolean): void {
+function closeDialog(result: DialogAnswer): void {
   if (!dialogModal) {
     return;
   }
@@ -70,9 +77,9 @@ function closeDialog(result: boolean): void {
   }
 }
 
-function showDialogNow(options: DialogOptions, resolve: (value: boolean) => void): void {
+function showDialogNow(options: DialogOptions, resolve: (value: DialogAnswer) => void): void {
   if (!dialogModal || !dialogTitle || !dialogMessage || !dialogOkButton || !dialogCancelButton) {
-    resolve(options.mode === "confirm" ? false : true);
+    resolve(options.mode === "alert" || options.mode === "prompt");
     return;
   }
 
@@ -84,6 +91,7 @@ function showDialogNow(options: DialogOptions, resolve: (value: boolean) => void
   dialogOkButton.textContent = options.okLabel ?? tr("common.ok");
   dialogCancelButton.textContent = options.cancelLabel ?? tr("common.cancel");
   dialogCancelButton.style.display = options.mode === "alert" ? "none" : "inline-flex";
+  if (dialogOtherButton) dialogOtherButton.style.display = options.mode === "save" ? "inline-flex" : "none";
 
   activeField = options.mode === "prompt" ? (options.multiline ? dialogTextarea : dialogInput) : null;
   for (const field of [dialogInput, dialogTextarea]) {
@@ -105,15 +113,15 @@ function showDialogNow(options: DialogOptions, resolve: (value: boolean) => void
   }
 }
 
-function openDialog(options: DialogOptions): Promise<boolean> {
+function openDialog(options: DialogOptions): Promise<DialogAnswer> {
   if (!dialogModal || !dialogTitle || !dialogMessage || !dialogOkButton || !dialogCancelButton) {
     console.warn("Dialog modal elements not found; falling back to console output.");
-    return Promise.resolve(options.mode === "confirm" ? false : true);
+    return Promise.resolve(options.mode === "alert" || options.mode === "prompt");
   }
 
   // An incoming alert must not cancel an open confirm or prompt.
   if (activeResolve && options.mode === "alert") {
-    return new Promise<boolean>((resolve) => {
+    return new Promise<DialogAnswer>((resolve) => {
       pendingAlerts.push({ options, resolve });
     });
   }
@@ -127,7 +135,7 @@ function openDialog(options: DialogOptions): Promise<boolean> {
     focusBeforeDialog = focused instanceof HTMLElement && focused !== document.body ? focused : null;
   }
 
-  return new Promise<boolean>((resolve) => {
+  return new Promise<DialogAnswer>((resolve) => {
     showDialogNow(options, resolve);
   });
 }
@@ -152,7 +160,21 @@ export function showConfirm(
     message,
     okLabel: labels.ok ?? tr("common.ok"),
     cancelLabel: labels.cancel ?? tr("common.cancel"),
+  }).then((answer) => answer === true);
+}
+
+/**
+ * Asked wherever going on would lose work that is not saved: Save, Don't save or Cancel. Escape, the
+ * close button and a click outside are Cancel. Save has the keyboard, as the answer that loses nothing.
+ */
+export async function askToSave(message: string): Promise<SaveAnswer> {
+  const answer = await openDialog({
+    mode: "save",
+    title: tr("common.unsavedChanges"),
+    message,
+    okLabel: tr("common.save"),
   });
+  return answer === "other" ? "discard" : answer ? "save" : "cancel";
 }
 
 /**
@@ -193,6 +215,7 @@ export function initializeDialogModals(): void {
   dialogMessage = document.getElementById("dialog-message");
   dialogOkButton = document.getElementById("dialog-ok") as HTMLButtonElement | null;
   dialogCancelButton = document.getElementById("dialog-cancel") as HTMLButtonElement | null;
+  dialogOtherButton = document.getElementById("dialog-other") as HTMLButtonElement | null;
   dialogCloseButton = document.getElementById("dialog-close") as HTMLButtonElement | null;
   dialogInput = document.getElementById("dialog-input") as HTMLInputElement | null;
   dialogTextarea = document.getElementById("dialog-textarea") as HTMLTextAreaElement | null;
@@ -204,6 +227,7 @@ export function initializeDialogModals(): void {
 
   dialogOkButton.addEventListener("click", () => closeDialog(true));
   dialogCancelButton.addEventListener("click", () => closeDialog(false));
+  dialogOtherButton?.addEventListener("click", () => closeDialog("other"));
   dialogCloseButton?.addEventListener("click", () => closeDialog(activeMode === "alert"));
 
   // Enter accepts a single-line prompt; in the textarea it starts a new line.

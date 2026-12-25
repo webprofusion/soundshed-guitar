@@ -3,7 +3,7 @@
  * answers with null on iOS and macOS.
  */
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { initializeDialogModals, isDialogOpen, showAlert, showConfirm, showPrompt } from "../ts/dialogs";
+import { askToSave, initializeDialogModals, isDialogOpen, showAlert, showConfirm, showPrompt } from "../ts/dialogs";
 import { readPagePart } from "./pageParts";
 
 const markup = readPagePart("modals/dialog-modal.html");
@@ -128,5 +128,41 @@ describe("keyboard focus", () => {
     byId("dialog-modal").dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
     // From the last control Tab wraps to the first, the ×.
     expect(document.activeElement).toBe(byId("dialog-close"));
+  });
+});
+
+describe("askToSave", () => {
+  it("offers Save, Don't save and Cancel, with the keyboard on Save", async () => {
+    const saving = askToSave("Save the changes to Plexi first?");
+    expect(Array.from(document.querySelectorAll<HTMLElement>(".dialog-footer button"), (button) => button.textContent)).toEqual(["Cancel", "Don't save", "Save"]);
+    expect(byId("dialog-other").style.display).not.toBe("none");
+    expect(byId("dialog-title").textContent).toBe("Unsaved changes");
+    expect(document.activeElement).toBe(byId("dialog-ok"));
+    byId<HTMLButtonElement>("dialog-ok").click();
+    await expect(saving).resolves.toBe("save");
+
+    const discarding = askToSave("Save?");
+    byId<HTMLButtonElement>("dialog-other").click();
+    await expect(discarding).resolves.toBe("discard");
+  });
+
+  it("takes every other way out as Cancel", async () => {
+    for (const leave of [
+      () => byId<HTMLButtonElement>("dialog-cancel").click(),
+      () => byId<HTMLButtonElement>("dialog-close").click(),
+      () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+      () => byId("dialog-modal").dispatchEvent(new MouseEvent("mousedown", { bubbles: true })),
+    ]) {
+      const asked = askToSave("Save?");
+      leave();
+      await expect(asked).resolves.toBe("cancel");
+    }
+  });
+
+  it("leaves no third button on the next confirm", async () => {
+    const asked = showConfirm("Delete it?");
+    expect(byId("dialog-other").style.display).toBe("none");
+    byId<HTMLButtonElement>("dialog-ok").click();
+    await expect(asked).resolves.toBe(true);
   });
 });

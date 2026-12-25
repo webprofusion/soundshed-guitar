@@ -48,6 +48,7 @@ import { shouldIgnoreStatePreset } from "./echoGuard.js";
 import { normalizeGlobalSignalChain, normalizePresetResources } from "./normalize.js";
 import type { IncomingPayload } from "./types.js";
 import { tr, useLanguage } from "../i18n.js";
+import { ENGINE_PRESET_EVENT, notePresetSaveAnswer } from "../presets/saveOutcome.js";
 
 let themeAppliedFromState = false;
 let firstStateAppliedCallback: (() => void) | null = null;
@@ -257,6 +258,7 @@ export function onState(payload: IncomingPayload): void {
         }
       }
       setActivePresetDraft(preset);
+      document.dispatchEvent(new CustomEvent(ENGINE_PRESET_EVENT, { detail: { presetId: preset.id } }));
     } else {
       appendLog(`state preset ignored ← ${preset.name ?? preset.id ?? "unknown"} (stale post-save state)`);
     }
@@ -315,6 +317,8 @@ export function onError(payload: IncomingPayload): void {
     rejectPendingPresetRequest(requestId, (payload as { message?: string }).message ?? tr("app.anErrorOccurred"), (payload as { detail?: string }).detail);
   }
   showNotification((payload as { message?: string }).message ?? tr("app.anErrorOccurred"), (payload as { detail?: string }).detail ?? "");
+  // An error while a save is awaited is taken as that save's: at worst the user is asked again.
+  notePresetSaveAnswer(null);
   if (uiState.presetLoadingId) {
     // A backend-driven load (e.g. a setlist step onto a missing preset) failed, so the
     // "presetLoaded" that would clear the loading state is never coming.

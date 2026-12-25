@@ -14,6 +14,7 @@ import { ensurePresetFolders } from "./presets/folders.js";
 import { getFilteredPresets, populatePresetDropdown, updatePresetDropdownSelection } from "./presets/filter.js";
 import { renderPresetUI } from "./presets/library.js";
 import { loadPresetIndex } from "./presets/load.js";
+import "./presets/saveEdits.js";
 import { ensureSetlists } from "./presets/setlists.js";
 import { uiState } from "./state.js";
 import { resetLibrary, setFilteredPresets } from "./presetLibraryStore.js";

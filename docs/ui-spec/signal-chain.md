@@ -536,8 +536,8 @@ One tab per preset in the mixer, in the order they were added.
 - **Shows**: the preset's name, with marks for **In 1** or **In 2** (its input), **M** (muted) and **S** (solo).
 - **Actions**:
   - Select a tab to edit that preset. The chain, scenes and preset name follow it.
-  - **×** (**Remove from mixer**) takes the preset out of the mix. It asks "Discard unsaved changes?" first when that
-    preset has any, whichever tab is chosen.
+  - **×** (**Remove from mixer**) takes the preset out of the mix. It [asks about unsaved
+    changes](presets.md#unsaved-changes-question) first when that preset has any, whichever tab is chosen.
 - **Rules**:
   - All presets keep playing whichever tab is chosen, and each keeps its unsaved edits.
   - When the chosen preset is removed, the first one left is chosen.

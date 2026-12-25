@@ -186,13 +186,18 @@ Loading replaces the chain with another preset, after a check for unsaved change
 
 ### Unsaved changes question
 
-Before a load would lose changes, the app asks whether to discard them.
+Before a load would lose changes, the app asks whether to save them.
 
-- **Shows**: **Unsaved changes**, "Discard unsaved changes?".
+- **Shows**: **Unsaved changes**, "Save the changes to {name} first?". In a Multi-Rig every preset with changes is named.
 - **Actions**:
-  - **OK** goes ahead and drops the changes.
+  - **Save** saves the changes, then goes ahead. A factory preset or a new draft opens the
+    [save dialog](#save-dialog) first.
+  - **Don't save** goes ahead and drops the changes.
   - **Cancel** keeps the loaded preset and its changes.
 - **Rules**:
+  - After **Save** nothing else happens until the changes are stored. Closing the save dialog, or a save that fails,
+    keeps the loaded preset and its changes.
+  - With several changed presets in a Multi-Rig, **Save** saves them one after another.
   - It is asked by the library, previous and next, random, history, loading a saved Multi-Rig and the first community
     preview. Loading the same preset again also asks.
   - It is also asked by a new preset, a setlist pad, an import that is about to load a preset, a temporary session,

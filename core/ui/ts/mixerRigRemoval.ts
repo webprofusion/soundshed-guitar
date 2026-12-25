@@ -6,11 +6,14 @@
 import { focusMixerPreset, removeActivePreset } from "./bridge.js";
 import { removeMixerSlot } from "./mixerStore.js";
 import { setFocusedMixerPresetId, uiState } from "./state.js";
-import { confirmDiscardPresetEdits } from "./unsavedChanges.js";
+import { settlePresetEdits } from "./unsavedChanges.js";
 
 /** Removes a rig, asking first when it has unsaved changes. False when the user keeps it. */
-export async function removeRigFromMix(presetId: string): Promise<boolean> {
-  if (!(await confirmDiscardPresetEdits(presetId))) return false;
+export async function removeRigFromMix(rigId: string): Promise<boolean> {
+  const settled = await settlePresetEdits(rigId);
+  if (!settled) return false;
+  // A factory rig's edits were saved as a copy, which took its place in the mix.
+  const presetId = settled.rigId ?? rigId;
 
   // The focus moves on before the rig goes: the engine would otherwise keep the removed rig as
   // the preset being edited, unsaved changes and all.

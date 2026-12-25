@@ -546,7 +546,7 @@ A dialog that states something and waits for **OK**.
 
 ### Confirmation
 
-A dialog that asks before an action that cannot be undone or that discards work.
+A dialog that asks before an action that cannot be undone.
 
 - **Shows**: the title **Confirm** unless the question has its own, the question, **Cancel** and **OK**. The buttons
   may carry wording that names the action.
@@ -554,6 +554,21 @@ A dialog that asks before an action that cannot be undone or that discards work.
   - **Cancel** has the focus, so a stray Enter never deletes anything.
   - The close button and a press outside the dialog count as **Cancel**.
   - A second question replaces the first, which counts as cancelled.
+- **Keys**: Escape cancels.
+
+### Save question
+
+Asked wherever going on would lose work that has not been saved: a preset, a composite, a blend, a layout, a take or a
+loop.
+
+- **Shows**: **Unsaved changes**, what would be lost, **Cancel**, **Don't save** and **Save**.
+- **Actions**:
+  - **Save** saves the work, then goes on. When it cannot be saved, nothing is lost and the work stays open.
+  - **Don't save** goes on without it.
+  - **Cancel** stays.
+- **Rules**:
+  - **Save** has the focus, as the answer that loses nothing.
+  - The close button and a press outside the dialog count as **Cancel**.
 - **Keys**: Escape cancels.
 
 ### Text prompt

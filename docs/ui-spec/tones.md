@@ -212,7 +212,7 @@ Preview plays a shared preset temporarily, so it can be heard before it is insta
 - **Rules**:
   - Nothing is saved: no preset, blend, model or IR is added to the library.
   - Models from Tone3000 that are not in the library are fetched for the preview only.
-  - When the current preset has unsaved changes, starting a preview asks whether to discard them.
+  - When the current preset has unsaved changes, starting a preview asks whether to save them.
   - Loading any preset, from the library, a pad, a setlist or MIDI, ends the preview.
 - **Small windows**: the "Previewing preset" banner is not shown; the preview is ended from preset details or by loading
   a preset.

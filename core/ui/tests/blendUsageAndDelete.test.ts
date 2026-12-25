@@ -4,10 +4,11 @@ import type { BlendDefinition, GraphNode, Preset } from "../ts/types";
 const postMessageMock = vi.fn();
 const showNotificationMock = vi.fn();
 const showConfirmMock = vi.fn();
+const askToSaveMock = vi.fn();
 
 vi.mock("../ts/bridge.js", () => ({ postMessage: postMessageMock }));
 vi.mock("../ts/notifications.js", () => ({ clearNotification: vi.fn(), showNotification: showNotificationMock }));
-vi.mock("../ts/dialogs.js", () => ({ showConfirm: showConfirmMock }));
+vi.mock("../ts/dialogs.js", () => ({ showConfirm: showConfirmMock, askToSave: askToSaveMock }));
 vi.mock("../ts/logging.js", () => ({ appendLog: vi.fn() }));
 
 document.body.innerHTML = [
@@ -58,6 +59,8 @@ function makePreset(id: string, name: string, nodes: GraphNode[], sceneNodes?: G
   } as Preset;
 }
 
+const sent = (type: string) => postMessageMock.mock.calls.map(([message]) => message as { type: string }).filter((message) => message.type === type);
+
 function makeBlend(id: string, name: string, category = "amp", factory = false): BlendDefinition {
   return {
     id,
@@ -74,6 +77,7 @@ beforeEach(() => {
   postMessageMock.mockReset();
   showNotificationMock.mockReset();
   showConfirmMock.mockReset();
+  askToSaveMock.mockReset();
   uiState.presets = [];
   uiState.presetCache = new Map();
   uiState.activePresetId = "";
@@ -198,19 +202,44 @@ describe("BlendEditorModal delete button", () => {
     editor.openWithDefinition(userBlend);
     cancel.click();
     await vi.waitFor(() => expect(modal.style.display).toBe("none"));
-    expect(showConfirmMock).not.toHaveBeenCalled();
+    expect(askToSaveMock).not.toHaveBeenCalled();
 
     editor.openWithDefinition(userBlend);
     name.value = "Renamed";
     name.dispatchEvent(new Event("input"));
-    showConfirmMock.mockResolvedValueOnce(false);
+    askToSaveMock.mockResolvedValueOnce("cancel");
     cancel.click();
-    await vi.waitFor(() => expect(showConfirmMock).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(askToSaveMock).toHaveBeenCalledTimes(1));
     await Promise.resolve();
     expect(modal.style.display).toBe("flex");
 
-    showConfirmMock.mockResolvedValueOnce(true);
+    askToSaveMock.mockResolvedValueOnce("discard");
     document.getElementById("blend-editor-modal-close")!.click();
     await vi.waitFor(() => expect(modal.style.display).toBe("none"));
+    expect(sent("saveBlendDefinition")).toEqual([]);
+  });
+
+  it("saves before it closes when asked to, and stays open for a blend with no name", async () => {
+    const userBlend = makeBlend("b-edit", "Edit Me");
+    uiState.blendLibrary = [userBlend];
+    const modal = document.getElementById("blend-editor-modal")!;
+    const name = document.getElementById("blend-editor-name-input") as HTMLInputElement;
+    const rename = (value: string) => {
+      name.value = value;
+      name.dispatchEvent(new Event("input"));
+    };
+    askToSaveMock.mockResolvedValue("save");
+
+    editor.openWithDefinition(userBlend);
+    rename(" ");
+    document.getElementById("blend-editor-cancel")!.click();
+    await vi.waitFor(() => expect(askToSaveMock).toHaveBeenCalledWith("Save the changes to this blend first?"));
+    await Promise.resolve();
+    expect(modal.style.display).toBe("flex");
+
+    rename("Renamed");
+    document.getElementById("blend-editor-cancel")!.click();
+    await vi.waitFor(() => expect(modal.style.display).toBe("none"));
+    expect(sent("saveBlendDefinition")).toEqual([expect.objectContaining({ blend: expect.objectContaining({ name: "Renamed" }) })]);
   });
 });

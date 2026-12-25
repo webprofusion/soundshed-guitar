@@ -28,7 +28,7 @@ import {
   setMetronome,
 } from "./bridge.js";
 import { isCompact } from "./compactMode.js";
-import { showConfirm } from "./dialogs.js";
+import { askToSave, showConfirm } from "./dialogs.js";
 import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "./featureFlags.js";
 import { formatLayerBalance, formatLayerLevel } from "./looper/layers.js";
 import { registerLooperRenderer } from "./looper/refresh.js";
@@ -53,6 +53,8 @@ let buttons: HTMLButtonElement[] = [];
 let lastShape = "";
 let lastNotice = "";
 let enabledSent: boolean | null = null;
+/** The saved loop to open once the one playing has been saved. */
+let openOnceSaved = "";
 let initialized = false;
 
 function isLooperOn(): boolean {
@@ -98,6 +100,15 @@ function render(full: boolean): void {
   }
 
   lastNotice = status?.notice ?? "";
+
+  if (openOnceSaved && status && (status.notice || !status.dirty)) {
+    // A notice here is the save failing: the loop playing stays.
+    if (!status.notice) {
+      sendLoadLooperProject(openOnceSaved);
+    }
+
+    openOnceSaved = "";
+  }
 
   if (!strip) {
     return;
@@ -291,8 +302,11 @@ function handleClick(event: MouseEvent): void {
       return;
     }
 
-    void showConfirm(tr("looper.openThisLoopTheOne"), tr("looper.openLoop"), { ok: tr("common.open") }).then((ok) => {
-      if (ok) {
+    void askToSave(tr("looper.saveTheLoopPlayingFirst")).then((answer) => {
+      if (answer === "save") {
+        openOnceSaved = projectId;
+        sendSaveLooperProject("");
+      } else if (answer === "discard") {
         sendLoadLooperProject(projectId);
       }
     });
