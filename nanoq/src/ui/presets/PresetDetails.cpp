@@ -74,6 +74,7 @@ void Shell::OpenPresetDetails(bool asNew)
     };
     // Save As keeps the name, as the web's: the copy is told apart by its folder or a rename.
     auto [nameElement, nameBox] = field(Tr("presets.myCustomPreset"), preset.name);
+    nameBox->select_all(); // typing replaces it
     // The description is three rows (a textarea, rows=3), and Enter starts a new line in it.
     auto descriptionBox = std::make_shared<TextArea>(
         preset.description, Font(Weight::Regular).size(metrics::kSmallText), Tr("common.optionalDescription"));
