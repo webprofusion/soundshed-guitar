@@ -48,8 +48,14 @@ export function toggleSignalPathNodeBypass(node: GraphNode, preset: Preset): voi
   applySignalPathNodeBypassState(node, preset, !isNodeBypassed(node));
 }
 
+/** The two ends of the chain. The engine always runs them, whatever their bypass says. */
+export function isBoundarySignalPathNode(node: GraphNode): boolean {
+  return node.id === "__input__" || node.id === "__output__" || node.type === "input" || node.type === "output";
+}
+
+/** Nodes that carry the signal: they cannot be bypassed, replaced or dropped on. */
 export function isProtectedSignalPathNode(node: GraphNode): boolean {
-  return node.type === EffectGuids.kSplitter || node.type === EffectGuids.kMixer;
+  return node.type === EffectGuids.kSplitter || node.type === EffectGuids.kMixer || isBoundarySignalPathNode(node);
 }
 
 export function isToggleableSignalPathNode(node: GraphNode | null | undefined): node is GraphNode {

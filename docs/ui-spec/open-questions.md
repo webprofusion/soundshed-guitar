@@ -66,9 +66,6 @@ Remove a point when it is settled, and update the area document if the behaviour
 
 ## Signal chain
 
-- **A double-press on Input or Output opens the FX library to replace it.** Seen. Choosing an effect then changes
-  nothing. Space, Delete and a flick had no effect either. Dropping a card on them was not tried. The specification says
-  they cannot be moved, replaced, removed or switched off. `isProtectedSignalPathNode` in `signalPath/bypass.ts`, `signalPath.ts`.
 - **After an effect is removed, another tile looks selected while its controls are hidden.** Seen. `signalPath.ts`.
 - **The chain loses the keyboard focus after Space or an undo.** Seen. The next key does nothing until a tile is
   focused again.
@@ -82,7 +79,6 @@ Remove a point when it is settled, and update the area document if the behaviour
 
 ## Effect panel
 
-- **The Splitter, Input and Output panels show an On/Off switch**, and a presets button. Seen. `signalPath/paramsPanel/panel.ts`.
 - **Toggle and latch MIDI mappings exist only per preset.** `midiMapping.ts`.
 - **The empty plugin list says to use the folder button**, but the button is a plus. Seen. `signalPath/hostedPlugins.ts`.
 - **The Harmonizer shows both Interval and Semitones** when only one applies. Seen.

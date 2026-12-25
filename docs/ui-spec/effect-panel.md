@@ -47,13 +47,14 @@ The line at the top that names the effect and holds the actions that apply to al
 | Level meter | Shows the output peak; pressing it opens or closes DSP status | -48 to 0 dBFS |
 | DSP status button | Opens or closes DSP status | Closed |
 | **Edit Composite** | Opens the composite's inner chain for editing | Composites, with Composite Effects switched on |
-| **Presets** | Opens the effect's presets | Every effect with at least one parameter |
+| **Presets** | Opens the effect's presets | Every effect with at least one parameter. Not on Input or Output |
 | **Calibrated** | Marks a calibrated model; not a button | Shown when it applies |
 | Channels | How the effect takes a stereo input | **Follow** |
-| **On** / **Off** switch | Turns the effect on or bypasses it | On |
+| **On** / **Off** switch | Turns the effect on or bypasses it | On. Not on Input, Output, Splitter or Mixer |
 | Layout toggle | Standard controls or a custom layout | See [Layout toggle](#layout-toggle) |
 
 - **Rules**:
+  - A splitter or mixer that a preset holds switched off does show the switch, so that it can be turned on again.
   - **Calibrated** shows only when every loaded model states both its input and its output level.
   - There is no description of the effect and no actions menu in the panel. Replace, split and delete are chain actions.
 - **Small windows**:
@@ -944,7 +945,7 @@ The two ends of the chain, each with one level control.
 
 - **Controls**: **Gain**, -24 to +24 dB, default 0.
 - **Rules**:
-  - They cannot be renamed or removed.
+  - They cannot be renamed, removed, replaced or switched off, and have no effect presets.
   - They belong to the preset. The control bar's input and output levels are separate.
 - **See also**: [control-bar.md](control-bar.md).
 

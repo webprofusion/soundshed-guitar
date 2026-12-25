@@ -179,7 +179,7 @@ Bypassing an effect lets the signal pass it unchanged and keeps its settings.
   - Flick the tile up or down.
 - **Rules**:
   - A flick is a drag that is mostly vertical and does not end on somewhere the effect could be dropped.
-  - Splitters and mixers cannot be bypassed.
+  - Input, Output, splitters and mixers cannot be bypassed.
 - **Keys**: Space switches the selected effect while focus is in the chain or the effect panel. It does nothing with a
   modifier key held, while typing, or on a control that uses Space itself.
 - **Small windows**: on touch, hold the tile briefly before flicking it.
@@ -228,7 +228,7 @@ Puts a different effect in the same place in the chain.
 - **Rules**:
   - The new effect is on and has its default settings.
   - If the effect being replaced goes away, the library stays open for adding.
-  - Double-clicking a splitter or mixer opens the library for adding.
+  - Double-clicking Input, Output, a splitter or a mixer opens the library for adding.
 
 ### Use a new blend
 After saving a blend that was started from an effect's model picker, the app offers to put it in the chain.
