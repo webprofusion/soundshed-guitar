@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 
 pub(super) fn refetch_community(s: &mut AppState) {
     s.client.ext.community_page = 1;
@@ -537,7 +538,9 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .scroll(ScrollSpec::default())
+                .pr(SCROLL_BAR_W)
+                .key("com/scroll")
+                .scroll_with_bar(theme)
                 .child(feed),
         )
         .children(load_more_bar);

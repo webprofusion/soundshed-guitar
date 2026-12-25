@@ -2,6 +2,7 @@
 //! by their A and B buttons or by a drag onto its card (`paramsPanel/irSlotList.ts`).
 
 use super::*;
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 
 /// Rows drawn at once; a filter narrows a longer list.
 const MAX_ROWS: usize = 300;
@@ -176,7 +177,8 @@ pub(super) fn slot_list(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
                 .w_full()
                 .max_h(220.0)
                 .gap(2.0)
-                .scroll(rune::ScrollSpec::default())
+                .pr(SCROLL_BAR_W)
+                .scroll_with_bar(theme)
                 .label(tr_args("effects.sList", &[("sourceSlot", &slot_name(source))]))
                 .children(rows),
         );

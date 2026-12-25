@@ -38,7 +38,7 @@ use crate::ui::tones_library::build_models_library_tab;
 use crate::ui::tones_t3k::{build_tone3000_tab, format_compact_count};
 use crate::ui::widgets::{ButtonLook, dropdown, icon_el, pill_tab, pill_tab_with, skinned_button};
 use crate::ui_shared;
-use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, SurfaceFit, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
 /// Deterministic HSL(hue, 62%, 55%) accent colour matching `core/ui/ts/utils.ts::idAccentColor`.

@@ -9,6 +9,7 @@ mod general;
 mod help;
 mod user_interface;
 
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use audio_midi::*;
 use dsp_perf::*;
 use general::*;
@@ -24,9 +25,7 @@ use crate::ui::fit_row::{fit_row, narrow_icon};
 use crate::ui::side_menu::tab_strip;
 use crate::ui::widgets::{ButtonLook, dropdown, h_slider, pill_tab, skinned_button, toggle_switch};
 use crate::ui_shared;
-use rune::{
-    Color, Cursor, El, LineCap, Path, ScrollSpec, Shape, SurfaceFit, canvas, col, el, row, spacer, text, text_input,
-};
+use rune::{Color, Cursor, El, LineCap, Path, Shape, SurfaceFit, canvas, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
 /// The Settings page (`settings-panel.html`): its tabs and the open one.
@@ -211,7 +210,8 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                         .min_w(0.0)
                         .h_full()
                         .min_h(0.0)
-                        .scroll(ScrollSpec::default())
+                        .pr(SCROLL_BAR_W)
+                        .scroll_with_bar(theme)
                         .child(body),
                 ),
         )

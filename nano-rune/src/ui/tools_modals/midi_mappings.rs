@@ -4,6 +4,7 @@ use super::midi_slots::*;
 use super::*;
 use crate::model_ext::{AutomationSlot, AutomationState};
 use crate::text_field::TextEdit;
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 
 pub(super) fn build_midi_mappings_tab(s: &AppState, theme: &Theme, auto: &AutomationState) -> El {
     if s.midi_add_target_open {
@@ -22,7 +23,8 @@ pub(super) fn build_midi_mappings_tab(s: &AppState, theme: &Theme, auto: &Automa
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .scroll(ScrollSpec::default())
+        .pr(SCROLL_BAR_W)
+        .scroll_with_bar(theme)
         .child(list)
 }
 

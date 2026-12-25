@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
     if !s.wasm_designer.open {
@@ -40,7 +41,7 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .key("wasm-ed/card")
         .w(s.fit_w(540.0))
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)

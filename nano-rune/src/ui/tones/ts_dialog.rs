@@ -2,6 +2,7 @@
 //! content, and a footer of buttons.
 
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 /// What a dialog's close button, backdrop and Cancel do.
 pub(super) type OnClose = fn(&mut AppState);
@@ -81,7 +82,7 @@ pub(super) fn dialog(
                 .px(16.0)
                 .py(14.0)
                 .gap(12.0)
-                .scroll(ScrollSpec::default()),
+                .scroll_with_bar(theme),
         )
         .child(rule())
         .child(buttons);

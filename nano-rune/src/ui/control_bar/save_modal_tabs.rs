@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 /// A field with its name over it.
 pub(super) fn field(theme: &Theme, label: &str, input: El) -> El {
@@ -261,7 +262,8 @@ fn build_checks(s: &AppState, theme: &Theme) -> El {
             .radius(6.0)
             .fill(theme.input())
             .border(1.0, theme.modal_border())
-            .scroll(ScrollSpec::default())
+            .key("save-preset/json")
+            .scroll_with_bar(theme)
             .child(
                 text(json_preview)
                     .font(theme.ui_font(10.5, 400.0))

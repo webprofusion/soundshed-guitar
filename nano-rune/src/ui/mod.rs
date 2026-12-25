@@ -30,6 +30,7 @@ pub(crate) mod presets;
 pub(crate) mod resource_picker;
 pub(crate) mod resource_rows;
 pub(crate) mod scale_guide;
+pub(crate) mod scroll_bar;
 pub(crate) mod setlist;
 pub(crate) mod settings;
 pub mod shell;

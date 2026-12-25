@@ -617,6 +617,15 @@ Lists with many entries show a part at a time.
   - The place in a list is kept when an item in it changes.
 - **See also**: [tones.md](tones.md), [resources.md](resources.md), [tone3000.md](tone3000.md)
 
+### Scroll bar
+
+Shows where a list or page is, and moves it.
+
+- **Shows**: a bar at the right edge, as long as the part of the content that is in view.
+- **Actions**: **Drag the bar** moves the content with it.
+- **States**: it is there only while the content is longer than its space.
+- **Rules**: it covers nothing that can be pressed.
+
 ### Selecting several
 
 Some lists let several items be chosen for one action.

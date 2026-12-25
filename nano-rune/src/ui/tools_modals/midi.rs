@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
     use crate::app_state::MidiModalTab;
@@ -142,7 +143,8 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .radius(8.0)
                         .fill(argb(0x4D000000))
                         .border(1.0, theme.modal_border())
-                        .scroll(ScrollSpec::default())
+                        .key("midi/log-scroll")
+                        .scroll_with_bar(theme)
                         .child(rows),
                 )
         }

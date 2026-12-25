@@ -1,6 +1,7 @@
 //! Searching TONE3000 by the sound of a guitar recording, or by a model that has it already
 //! (`tone3000AudioSearchPanel.ts`).
 
+use crate::ui::scroll_bar::ScrollBar;
 use std::path::Path;
 
 use rune::{Drag, Phase, Shape, canvas_with};
@@ -542,7 +543,8 @@ pub(super) fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .scroll(ScrollSpec::default())
+        .key("t3k/audio-scroll")
+        .scroll_with_bar(theme)
         .padding(16.0)
         .gap(12.0)
         .child(build_audio_panel(s, theme))

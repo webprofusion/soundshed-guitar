@@ -5,6 +5,7 @@ use super::blend_editor_run::*;
 use super::*;
 use crate::app_state::DropdownItem;
 use crate::model::LibraryResource;
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::dropdown;
 use std::collections::HashSet;
 
@@ -324,7 +325,9 @@ pub(super) fn build_add_models(s: &AppState, theme: &Theme, e: &BlendEdit) -> Op
                 .min_h(0.0)
                 .radius(6.0)
                 .border(1.0, theme.modal_border())
-                .scroll(ScrollSpec::default())
+                .pr(SCROLL_BAR_W)
+                .key("be/am/scroll")
+                .scroll_with_bar(theme)
                 .child(rows),
         )
         .child(

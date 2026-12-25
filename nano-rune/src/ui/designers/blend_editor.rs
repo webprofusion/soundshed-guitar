@@ -6,6 +6,7 @@ use super::blend_edit_state::{param_label, param_spec, short_number, shown_value
 use super::blend_editor_run::*;
 use super::blend_editor_table::build_table;
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::widgets::{rotary_knob_editable, segmented};
 
 pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
@@ -24,7 +25,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .key("blend-ed/card")
         .w(width)
         .max_h(s.fit_h((s.viewport[1] - 40.0).max(440.0)))
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(18.0)
         .gap(10.0)
         .radius(12.0)

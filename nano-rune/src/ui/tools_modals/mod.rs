@@ -29,9 +29,7 @@ use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::fit_row::{fit_row, keep_label, narrow_icon};
 use crate::ui::widgets::{ButtonLook, dropdown, h_slider, icon_el, rotary_knob, skinned_button, toggle_switch};
 use crate::ui_shared;
-use rune::{
-    Color, Cursor, El, Key, LineCap, ScrollSpec, Shape, Spring, canvas, col, el, row, spacer, text, text_input,
-};
+use rune::{Color, Cursor, El, Key, LineCap, Shape, Spring, canvas, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
 #[cfg(test)]

@@ -10,10 +10,11 @@ use crate::ui::layout_view;
 use crate::ui::node_resources::build_resource_slots;
 use crate::ui::param_groups::{build_parameter_groups, has_tabs};
 use crate::ui::plots;
+use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::splitter_controls::build_splitter_controls;
 use crate::ui::stage_zoom::measure_content;
 use crate::ui::widgets::dressed;
-use rune::{Color, Cursor, El, GridTrack, Pixels, ScrollSpec, SurfaceFit, Tx, col, el, row, text};
+use rune::{Color, Cursor, El, GridTrack, Pixels, SurfaceFit, Tx, col, el, row, text};
 use std::borrow::Cow;
 
 pub use crate::ui::effect_presets::build_effect_presets_overlay;
@@ -29,7 +30,7 @@ pub fn build_effect_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
         .w_full()
         .h_full()
         .min_h(0.0)
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .items_center()
         .px(12.0)
         .py(8.0)

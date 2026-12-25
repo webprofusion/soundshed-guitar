@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 
 use crate::app_state::RiffFilter;
 
@@ -374,7 +375,9 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .scroll(ScrollSpec::default())
+                .pr(SCROLL_BAR_W)
+                .key("riffs/scroll")
+                .scroll_with_bar(theme)
                 .child(list),
         );
     col()

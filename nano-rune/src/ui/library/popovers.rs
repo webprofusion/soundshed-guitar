@@ -1,7 +1,8 @@
 //! The toolbar's two panels: Tags, a list of every tag of which several can be on, and Filters,
 //! what is rarely needed (`models/popovers.ts`). Both stay open while they are worked.
 
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
+use rune::{Color, Cursor, El, col, el, row, spacer, text, text_input};
 
 use super::actions::ask_save_filter;
 use super::chrome::{Ink, link};
@@ -166,7 +167,8 @@ fn tags(s: &AppState, theme: &Theme, on: Surface) -> El {
                 .key("lib-pop/list")
                 .w_full()
                 .max_h(230.0)
-                .scroll(ScrollSpec::default())
+                .pr(SCROLL_BAR_W)
+                .scroll_with_bar(theme)
                 .child(rows),
         )
         .child(link(

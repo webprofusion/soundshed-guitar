@@ -1,9 +1,10 @@
 //! The page and the dialog's Library tab: the rail beside the toolbar, the list and what is
 //! under it, and what pressing a row does in each (`models/page.ts`, `resourceBrowser/pickerLibraryView.ts`).
 
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use std::rc::Rc;
 
-use rune::{El, GrowthSpec, ScrollSpec, Tx, col, el, text};
+use rune::{El, GrowthSpec, Tx, col, el, text};
 use serde_json::json;
 
 use super::chrome::Ink;
@@ -168,7 +169,8 @@ fn build_list(s: &AppState, theme: &Theme, on: Surface, all: Rc<Listing>) -> El 
                 .grow(1.0)
                 .h(0.0)
                 .min_h(0.0)
-                .scroll(ScrollSpec::default())
+                .pr(SCROLL_BAR_W)
+                .scroll_with_bar(theme)
                 .child(body),
         )
         .children(reveal)

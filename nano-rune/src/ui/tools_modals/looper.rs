@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 pub(super) fn looper_scrolled(key: &str, panel_room: f32, theme: &Theme, panel: El) -> El {
     col()
@@ -6,7 +7,7 @@ pub(super) fn looper_scrolled(key: &str, panel_room: f32, theme: &Theme, panel: 
         .w_full()
         .max_h(panel_room)
         .fill(theme.surface())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .child(panel)
 }
 

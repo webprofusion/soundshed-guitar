@@ -10,10 +10,11 @@ use crate::theme::{
     Backdrop, KeySkin, Theme, apply_control_box, argb, backdrop_layers, contrast_ink, mix, set_alpha, visible,
 };
 use crate::ui::fit_row::icons_only;
+use crate::ui::scroll_bar::ScrollBar;
 use rune::tok::motion;
 use rune::{
-    Align, Color, Cursor, Drag, El, Key, LineCap, Path, Phase, ScrollSpec, Shape, SurfaceFit, Tx, canvas, canvas_live,
-    col, el, row, text, text_input,
+    Align, Color, Cursor, Drag, El, Key, LineCap, Path, Phase, Shape, SurfaceFit, Tx, canvas, canvas_live, col, el,
+    row, text, text_input,
 };
 use std::f32::consts::PI;
 use std::rc::Rc;
@@ -1966,7 +1967,7 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
                 .key(format!("dd/scroll/{}", dd.key))
                 .w_full()
                 .max_h((max_h - 8.0).max(40.0))
-                .scroll(ScrollSpec::default())
+                .scroll_with_bar(theme)
                 .child(list),
         );
 

@@ -46,8 +46,8 @@ use crate::ui::widgets::{
 };
 use crate::ui_shared;
 use rune::{
-    Align, Color, Cursor, El, LineCap, Link, Path, ScrollSpec, Shape, Side, Span, canvas, col, el, rich, row, spacer,
-    text, text_input,
+    Align, Color, Cursor, El, LineCap, Link, Path, Shape, Side, Span, canvas, col, el, rich, row, spacer, text,
+    text_input,
 };
 use serde_json::json;
 

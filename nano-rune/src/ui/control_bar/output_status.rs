@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 pub(super) fn output_status_available() -> [(&'static str, &'static str, &'static str); 10] {
     [
@@ -336,7 +337,7 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .key("out-stat/card")
         .w(card_w)
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(14.0)
         .gap(10.0)
         .radius(10.0)

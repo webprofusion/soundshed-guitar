@@ -2,6 +2,7 @@
 use super::midi_slots::*;
 use super::*;
 use crate::model_ext::{AutomationSlot, AutomationState};
+use crate::ui::scroll_bar::ScrollBar;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum LearnAction {
@@ -228,7 +229,7 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .key("midi-learn-menu/card")
         .w(s.fit_w(248.0))
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(6.0)
         .gap(2.0)
         .radius(8.0)

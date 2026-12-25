@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 const HERO_H: f32 = 556.0;
 
@@ -382,7 +383,8 @@ pub(super) fn build_discover_view(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .scroll(ScrollSpec::default())
+        .key("t3k/discover-scroll")
+        .scroll_with_bar(theme)
         .padding(16.0)
         .gap(18.0)
         .children(stale_error_banner)

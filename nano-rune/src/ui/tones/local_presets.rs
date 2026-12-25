@@ -1,5 +1,6 @@
 use super::*;
 use crate::ui::presets::{Place, folders_and_presets, search_box, source_chips, tags_and_sort};
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 
 /// Your Presets: the library under the preset name at the size of the page, with the setlist beside it.
 pub(super) fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
@@ -96,8 +97,9 @@ pub(super) fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                     .min_h(0.0)
                     .clip_rounded(0.0)
                     .padding(8.0)
+                    .pr(SCROLL_BAR_W)
                     .fill(theme.surface())
-                    .scroll(ScrollSpec::default())
+                    .scroll_with_bar(theme)
                     .child(setlist::build_setlist_bank_view_with_close(s, theme, close_btn)),
             );
     }

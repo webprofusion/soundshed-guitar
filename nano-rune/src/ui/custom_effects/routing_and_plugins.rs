@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 
 pub(super) fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
     let incoming: Vec<(usize, String)> = s
@@ -254,7 +255,13 @@ pub(super) fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &
         })
         .collect();
 
-    let mut list = col().w_full().max_h(220.0).scroll(rune::ScrollSpec::default()).gap(3.0);
+    let mut list = col()
+        .w_full()
+        .max_h(220.0)
+        .pr(SCROLL_BAR_W)
+        .key(format!("plugins/list/{}", node.id))
+        .scroll_with_bar(theme)
+        .gap(3.0);
 
     if plugins.is_empty() {
         list = list.child(

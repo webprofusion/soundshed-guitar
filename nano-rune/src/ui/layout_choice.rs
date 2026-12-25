@@ -11,8 +11,9 @@ use crate::text_field::TextEdit;
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::designers::{open_layout_copy, open_layout_designer_for};
 use crate::ui::layout_switch::{shown_name, store_rules, stored_rules};
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::{ButtonLook, icon_el, skinned_button};
-use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, SurfaceFit, col, el, row, spacer, text, text_input};
 
 /// The picker's Apply: remembers the chosen layout for the chosen scope.
 fn apply_choice(s: &mut AppState, lookup_key: &str, layout_id: &str, layout_name: &str) {
@@ -534,7 +535,8 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
             .w_full()
             .grow(1.0)
             .min_h(0.0)
-            .scroll(ScrollSpec::default())
+            .pr(SCROLL_BAR_W)
+            .scroll_with_bar(theme)
             .child(content)
     };
     let mut card = col()

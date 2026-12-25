@@ -1,6 +1,7 @@
 //! What a tone's page says of the tone, and its models to tick (`aboutMarkup` and `modelsMarkup`
 //! of `tone3000TonePage.ts`).
 
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use std::ops::Range;
 
 use rune::{Link, Span};
@@ -378,7 +379,8 @@ fn models(s: &AppState, theme: &Theme, tone: &Tone3000Tone, owned: &T3kOwnedInde
             .w_full()
             .max_h(420.0)
             .gap(2.0)
-            .scroll(ScrollSpec::default())
+            .pr(SCROLL_BAR_W)
+            .scroll_with_bar(theme)
             .children(
                 tone.models
                     .iter()

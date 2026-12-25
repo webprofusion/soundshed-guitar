@@ -1,5 +1,6 @@
 use super::*;
 use crate::ui::presets::menu_row;
+use crate::ui::scroll_bar::ScrollBar;
 
 /// Compact 36 px footer.
 pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
@@ -226,7 +227,7 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
         .key("bpm-pop/card")
         .w(s.fit_w(240.0))
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(12.0)
         .gap(8.0)
         .radius(10.0)
@@ -581,7 +582,7 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .key("theme-flyout/card")
         .w(card_w)
         .h(card_h)
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(10.0)
         .gap(10.0)
         .radius(12.0)
@@ -711,7 +712,7 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .key("demo-menu/card")
         .w(s.fit_w(280.0))
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(10.0)
         .gap(8.0)
         .radius(10.0)

@@ -2,6 +2,7 @@ use super::fields::*;
 use super::riff_take::*;
 use super::*;
 use crate::model_ext::RiffCaptureState;
+use crate::ui::scroll_bar::ScrollBar;
 
 /// New Riff (`riff-capture-modal.html`) while no riff is being edited, else Edit Riff.
 pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
@@ -265,7 +266,7 @@ pub(super) fn window_card(s: &AppState, theme: &Theme, w: f32) -> El {
         .key("riff-cap/card")
         .w(w)
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(18.0)
         .gap(10.0)
         .radius(12.0)

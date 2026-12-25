@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_scale_guide_page(
@@ -341,7 +342,8 @@ pub(super) fn build_scale_guide_page(
         .min_h(0.0)
         .padding(14.0)
         .gap(10.0)
-        .scroll(ScrollSpec::default())
+        .key("sg/scroll")
+        .scroll_with_bar(theme)
         .child(header)
         .child(bar);
 

@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 pub(super) fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
     let pt = &s.client.ext.practice;
@@ -61,7 +62,7 @@ pub(super) fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
         .min_h(0.0)
         .padding(16.0)
         .gap(12.0)
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .on_layout_tx(|s: &mut AppState, r, tx: &mut Tx| {
             s.practice_tab_sync.scroll_viewport = Some(r);
             s.sync_practice_tab_bounds();

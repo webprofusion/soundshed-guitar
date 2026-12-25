@@ -5,6 +5,7 @@ use super::ts_publish::tag_chip;
 use super::*;
 use crate::app_state::sharing::{AdminUi, verdicts_for};
 use crate::text_field::TextEdit;
+use crate::ui::scroll_bar::ScrollBar;
 
 fn admin(s: &mut AppState, change: impl FnOnce(&mut AdminUi)) {
     if let Some(ui) = &mut s.sharing.admin {
@@ -174,7 +175,7 @@ fn pack_items(s: &AppState, theme: &Theme, ui: &AdminUi) -> El {
         .radius(8.0)
         .fill(theme.input())
         .border(1.0, theme.modal_border())
-        .scroll(ScrollSpec::default());
+        .scroll_with_bar(theme);
 
     if ui.loaded && ui.items.is_empty() {
         list = list.child(

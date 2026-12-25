@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 /// The save dialog (`save-preset-modal.html`): a name, a folder and tags, with the rest under More.
 pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
@@ -196,7 +197,8 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .radius(6.0)
                 .fill(theme.modal_bg_raised())
                 .border(1.0, theme.modal_border())
-                .scroll(ScrollSpec::default())
+                .key("save-preset/folders")
+                .scroll_with_bar(theme)
                 .child(flist)
                 .child(new_fld_row),
         );
@@ -485,7 +487,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .key("save-preset/card")
         .w(s.fit_w(540.0))
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(18.0)
         .gap(12.0)
         .radius(theme.corner(12.0))

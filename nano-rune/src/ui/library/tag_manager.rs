@@ -1,7 +1,8 @@
 //! "Manage tags…": every tag of the library and the folders, with filtering, renaming, merging
 //! and deleting (`resourceBrowser/tagManagerModal.ts`).
 
-use rune::{El, ScrollSpec, col, el, row, spacer, text, text_input};
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
+use rune::{El, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
 use super::actions::{LibraryAction, confirm};
@@ -379,7 +380,8 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
                 .key("lib-tagman/list")
                 .w_full()
                 .h((s.viewport[1] - 330.0).clamp(140.0, 380.0))
-                .scroll(ScrollSpec::default())
+                .pr(SCROLL_BAR_W)
+                .scroll_with_bar(theme)
                 .child(rows),
         );
     let mut said = tr_args("library.tagsShown", &[("shown", &tags.len()), ("count", &all.len())]);

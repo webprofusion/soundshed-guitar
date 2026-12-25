@@ -1,7 +1,8 @@
 //! The dialog's TONE3000 tab (`resourceBrowser/tone3000Tab.ts`): its modes, the search, and the
 //! pages. The tones themselves are drawn by `picker_t3k_rows`.
 
-use rune::{El, ScrollSpec, col, el, row, spacer, text, text_input};
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
+use rune::{El, col, el, row, spacer, text, text_input};
 
 use super::picker_t3k_rows;
 use crate::app_state::{AppState, DropdownItem, ResourcePickerTab, RpT3kMode};
@@ -434,7 +435,8 @@ pub fn build(s: &AppState, theme: &Theme, rp: &ResourcePickerState) -> El {
                 .grow(1.0)
                 .min_h(0.0)
                 .gap(10.0)
-                .scroll(ScrollSpec::default())
+                .pr(SCROLL_BAR_W)
+                .scroll_with_bar(theme)
                 .children(audio.then(|| audio_search::build_audio_panel(s, theme)))
                 .child(list),
         )

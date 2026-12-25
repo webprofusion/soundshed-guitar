@@ -5,6 +5,7 @@ use super::hero::{Face, byline, favourite_pill, pill_button, stats};
 use super::*;
 use crate::app_state::T3kMode;
 use crate::model_ext::{PendingBlendImport, Tone3000Model, tone3000_import_request};
+use crate::ui::scroll_bar::ScrollBar;
 
 const INK: u32 = 0xFFFFFFFF;
 
@@ -357,7 +358,7 @@ pub(super) fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone300
         .grow(1.0)
         .min_h(0.0)
         .key(format!("t3k/tone/{}", tone.id))
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(16.0)
         .gap(18.0)
         .child(row().w_full().child(back))

@@ -21,7 +21,7 @@ use crate::i18n::{tr, tr_args};
 use crate::model_ext::{Tone3000Creator, Tone3000Tone};
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::widgets::{ButtonLook, dropdown, icon_el, skinned_button};
-use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, SurfaceFit, col, el, row, spacer, text, text_input};
 
 pub fn format_compact_count(n: i64) -> String {
     let whole = n.max(0);

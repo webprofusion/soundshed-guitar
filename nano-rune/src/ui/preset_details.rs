@@ -10,10 +10,11 @@ use crate::model_ext::{CommunityItem, InstalledToneSharing};
 use crate::theme::{Theme, argb, mix, set_alpha};
 use crate::ui::chain::ReadOnlyChainOpts;
 use crate::ui::chain_strip::build_readonly_strip;
+use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::tones::{folder_path_for, id_accent_color};
 use crate::ui::tones_t3k::format_compact_count;
 use crate::ui::widgets::{ButtonLook, dropdown, skinned_button};
-use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, SurfaceFit, col, el, row, spacer, text};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 
@@ -908,7 +909,7 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
         .px(20.0)
         .py(16.0)
         .gap(16.0)
-        .scroll(ScrollSpec::default());
+        .scroll_with_bar(theme);
 
     if has_overview {
         body = body.child(overview);

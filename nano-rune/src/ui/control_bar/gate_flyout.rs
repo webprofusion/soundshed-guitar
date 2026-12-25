@@ -1,6 +1,7 @@
 use super::*;
 use crate::model_ext::GateLearnState;
 use crate::ui::custom_effects::gate_learn_status;
+use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::widgets::inline_knob_row;
 
 /// Global Gate Settings + Noise Floor Learn flyout (`gateSettings.ts`):
@@ -113,7 +114,7 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .key("gate-fly/card")
         .w(card_w)
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(12.0)
         .gap(6.0)
         .radius(10.0)

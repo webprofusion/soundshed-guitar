@@ -4,6 +4,7 @@
 use super::*;
 use crate::model_ext::{AutoRecordState, clock};
 use crate::ui::presets::menu_row;
+use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::widgets::toggle_switch;
 use crate::ui_shared::AUTO_RECORD_SECONDS_OPTIONS;
 
@@ -130,7 +131,7 @@ pub fn build_record_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .role("menu")
         .w(w)
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(6.0)
         .gap(1.0)
         .radius(8.0)

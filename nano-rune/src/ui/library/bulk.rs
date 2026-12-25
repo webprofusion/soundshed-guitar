@@ -1,7 +1,8 @@
 //! The bar over the ticked rows, and its two dialogs: Tags… and Set category…
 //! (`models/bulk.ts`, `resourceBrowser/bulkTagModal.ts`).
 
-use rune::{Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
+use crate::ui::scroll_bar::ScrollBar;
+use rune::{Cursor, El, col, el, row, spacer, text, text_input};
 use serde_json::{Value, json};
 
 use super::chrome::{Ink, Menu, anchor_of, anchored, dialog, dialog_buttons, icon_button, link};
@@ -324,7 +325,8 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
                 col()
                     .w_full()
                     .max_h((s.viewport[1] - 160.0).max(120.0))
-                    .scroll(ScrollSpec::default())
+                    .key("lib-tags/scroll")
+                    .scroll_with_bar(theme)
                     .child(body),
                 foot,
                 shut,

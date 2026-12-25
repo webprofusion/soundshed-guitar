@@ -4,7 +4,8 @@
 mod custom_effects;
 mod layouts;
 
-use rune::{Color, El, ScrollSpec, col, el, row, spacer, text, text_input};
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
+use rune::{Color, El, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
 use super::model::Source;
@@ -130,8 +131,8 @@ pub fn build(s: &AppState, theme: &Theme, collection: Collection, places: Option
                 .grow(1.0)
                 .h(0.0)
                 .min_h(0.0)
-                .scroll(ScrollSpec::default())
-                .child(items.pb(6.0).pr(6.0)),
+                .scroll_with_bar(theme)
+                .child(items.pb(6.0).pr(SCROLL_BAR_W)),
         )
 }
 

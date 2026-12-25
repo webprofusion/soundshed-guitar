@@ -1,6 +1,7 @@
 use super::cards::build_result_card;
 use super::*;
 use crate::name_order::compare_names;
+use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::side_menu::{tab_strip, with_menu};
 
 /// The categories, as `tone3000ResultCards.ts` orders them.
@@ -214,7 +215,7 @@ pub(super) fn build_search_view(s: &AppState, theme: &Theme, favourites: bool) -
         .h_full()
         .min_h(0.0)
         .key(format!("t3k/list/{}", ext.t3k_request))
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(14.0)
         .child(content);
 

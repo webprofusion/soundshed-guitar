@@ -1,5 +1,6 @@
 use super::ts_dialog::{check_row, dialog, field, footer_button, input_box, picture_row, status_line};
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 /// The user's items to choose from, those of the pack first as it lists them.
 fn item_rows(s: &AppState, theme: &Theme) -> Vec<El> {
@@ -97,7 +98,7 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .radius(8.0)
         .fill(theme.input())
         .border(1.0, theme.modal_border())
-        .scroll(ScrollSpec::default());
+        .scroll_with_bar(theme);
 
     if rows.is_empty() {
         list = list.child(

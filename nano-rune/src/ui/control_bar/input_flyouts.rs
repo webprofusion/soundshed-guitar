@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 /// Input Mode dropdown flyout: the modes with their routing icons, what stands in the way of each,
 /// the fallback badge and the note, all as the engine words them.
@@ -108,7 +109,7 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .key("imode/card")
         .w(s.fit_w(316.0))
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(10.0)
         .gap(6.0)
         .radius(10.0)
@@ -192,7 +193,7 @@ pub fn build_other_input_hint_overlay(s: &AppState, theme: &Theme) -> El {
         .key("imode-hint/card")
         .w(s.fit_w(258.0))
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(10.0)
         .gap(8.0)
         .radius(10.0)
@@ -339,7 +340,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .key("il-mod/card")
         .w(s.fit_w(680.0))
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)

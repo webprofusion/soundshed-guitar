@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 pub(super) fn is_safe_http_url(url: &str) -> bool {
     let u = url.trim().to_ascii_lowercase();
@@ -220,7 +221,8 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .radius(8.0)
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
-                .scroll(ScrollSpec::default())
+                .key("update/notes")
+                .scroll_with_bar(theme)
                 .child(notes_col)
         })
         .child(

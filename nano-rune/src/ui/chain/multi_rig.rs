@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::widgets::toggle_switch;
 
 /// Multi-Rig Mixer tab strip shown when >=2 presets are active (`signalPath/mixer.ts`):
@@ -432,7 +433,7 @@ pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .key("mr-save/card")
         .w(s.fit_w(440.0))
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(16.0)
         .gap(10.0)
         .radius(12.0)

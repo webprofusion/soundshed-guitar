@@ -1,5 +1,6 @@
 use super::compact_and_popovers::render_rate;
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 /// Compact Options sheet.
 pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
@@ -8,7 +9,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
         .key("options/card")
         .w(card_w)
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(16.0)
         .gap(12.0)
         .radius(12.0)

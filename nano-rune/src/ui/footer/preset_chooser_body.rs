@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 
 /// The library's other tab: the Multi-Rig presets the user saved.
 pub(super) fn multi_rig_list(s: &AppState, theme: &Theme) -> El {
@@ -180,6 +181,7 @@ pub(super) fn multi_rig_list(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .scroll(ScrollSpec::default())
+        .pr(SCROLL_BAR_W)
+        .scroll_with_bar(theme)
         .child(mr_list)
 }

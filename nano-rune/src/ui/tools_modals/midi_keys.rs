@@ -3,6 +3,7 @@ use super::midi_add_mapping::*;
 use super::midi_mappings::{help_line, no_mappings};
 use super::*;
 use crate::model_ext::{AutomationSlot, AutomationState};
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 
 /// Keys work everywhere, so a preset's own mappings take none.
 fn listed(auto: &AutomationState) -> Vec<&AutomationSlot> {
@@ -39,7 +40,8 @@ pub(super) fn build_keyboard_tab(s: &AppState, theme: &Theme, auto: &AutomationS
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .scroll(ScrollSpec::default())
+        .pr(SCROLL_BAR_W)
+        .scroll_with_bar(theme)
         .child(list.child(add_mapping_button(s, theme)))
 }
 

@@ -6,8 +6,9 @@ use crate::app_state::{AppState, DropdownItem};
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::theme::{Theme, argb};
 use crate::ui::plots;
+use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::widgets::{ButtonLook, dropdown, rotary_knob_editable, skinned_button, toggle_switch};
-use rune::{El, ScrollSpec, col, el, row, spacer, text};
+use rune::{El, col, el, row, spacer, text};
 use serde_json::json;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -404,7 +405,7 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
         .key(format!("{px}/card"))
         .w(card_w)
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)

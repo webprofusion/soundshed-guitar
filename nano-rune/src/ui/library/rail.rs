@@ -1,6 +1,7 @@
 //! The rail of places the list can show, or the menu it folds into (`models/view.ts`).
 
-use rune::{Color, Cursor, El, ScrollSpec, Tx, col, el, row, text};
+use crate::ui::scroll_bar::ScrollBar;
+use rune::{Color, Cursor, El, Tx, col, el, row, text};
 
 use super::chrome::{Ink, Menu, anchor_of, anchored, icon_button};
 use super::model::{Source, grouped};
@@ -325,6 +326,6 @@ pub fn build_rail(s: &AppState, theme: &Theme, on: Surface) -> El {
         .pl(if on == Surface::Page { 16.0 } else { 10.0 })
         .pr(10.0)
         .pt(8.0)
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .child(rail)
 }

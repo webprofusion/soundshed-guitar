@@ -3,6 +3,7 @@ use crate::app_state::AppState;
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model::Page;
 use crate::theme::{THEMES, Theme, argb, set_alpha};
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::stage_zoom::{zoomed_chain, zoomed_panel};
 use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
 use crate::ui::{
@@ -1318,7 +1319,8 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .key("confirm/body-scroll")
             .w_full()
             .max_h((s.dialog_room() - 160.0).max(80.0))
-            .scroll(ScrollSpec::default())
+            .pr(SCROLL_BAR_W)
+            .scroll_with_bar(theme)
             .child(
                 text(cm.message.as_str())
                     .font(theme.ui_font(12.0, 400.0))
@@ -1846,7 +1848,9 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
             col()
                 .w_full()
                 .max_h((s.viewport[1] - 76.0 - 74.0 - 16.0).clamp(120.0, 360.0))
-                .scroll(ScrollSpec::default())
+                .pr(SCROLL_BAR_W)
+                .key("cmd/list")
+                .scroll_with_bar(theme)
                 .child(if count == 0 {
                     el().w_full().py(24.0).center().child(
                         text(tr("app.noMatchingCommandsPresetsOr"))

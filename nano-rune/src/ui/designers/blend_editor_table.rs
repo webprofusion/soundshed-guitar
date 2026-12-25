@@ -6,6 +6,7 @@ use super::blend_editor::shown_trim;
 use super::blend_editor_run::*;
 use super::*;
 use crate::app_state::DropdownItem;
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::dropdown;
 use std::collections::HashMap;
 
@@ -48,7 +49,7 @@ pub(super) fn build_table(
         .filter(|id| !e.data.sweep && !e.data.params.iter().any(|p| p == id))
         .collect();
     let actions_w = if e.data.sweep { 78.0 } else { 26.0 };
-    let line = || row().w_full().px(8.0).gap(GAP).center_y();
+    let line = || row().w_full().pl(8.0).pr(SCROLL_BAR_W).gap(GAP).center_y();
     let head_words = |words: &str| {
         text(words.to_uppercase())
             .font(theme.ui_font(9.0, 700.0).tracking(0.7))
@@ -240,7 +241,14 @@ pub(super) fn build_table(
     }
 
     let add_w = if unused.is_empty() { 0.0 } else { ADD_W + GAP };
-    let needed = MODEL_MIN_W + 16.0 + params.len() as f32 * (PARAM_W + GAP) + add_w + LEVEL_W + actions_w + 2.0 * GAP;
+    let needed = MODEL_MIN_W
+        + 8.0
+        + SCROLL_BAR_W
+        + params.len() as f32 * (PARAM_W + GAP)
+        + add_w
+        + LEVEL_W
+        + actions_w
+        + 2.0 * GAP;
     let table = col()
         .child(header)
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
@@ -249,7 +257,7 @@ pub(super) fn build_table(
                 .key("be/rows")
                 .w_full()
                 .max_h((s.viewport[1] * 0.46).min(420.0))
-                .scroll(ScrollSpec::default())
+                .scroll_with_bar(theme)
                 .child(body),
         );
 

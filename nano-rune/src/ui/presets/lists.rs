@@ -1,5 +1,6 @@
 use super::*;
 use crate::app_state::{PresetFilter, TonesTab};
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::{ButtonLook, skinned_button};
 
 /// The folders and the presets of the open one, `width` wide in all: side by side, or with the
@@ -17,10 +18,7 @@ pub(crate) fn folders_and_presets(s: &AppState, theme: &Theme, on: Place, width:
     let (tree, tree_h) = folder_tree(s, theme, on, &shown);
     let folders_w = if width < 520.0 { 150.0 } else { 196.0 };
     let list_w = if narrow { width } else { width - folders_w - 10.0 };
-    let mut list = col()
-        .w_full()
-        .pr(6.0)
-        .child(preset_rows(s, theme, on, &presets, list_w));
+    let mut list = col().w_full().child(preset_rows(s, theme, on, &presets, list_w));
 
     if presets.is_empty() {
         list = list.child(nothing_here(s, theme, on));
@@ -32,7 +30,8 @@ pub(crate) fn folders_and_presets(s: &AppState, theme: &Theme, on: Place, width:
             .w_full()
             .grow(1.0)
             .min_h(0.0)
-            .scroll(ScrollSpec::default())
+            .pr(SCROLL_BAR_W)
+            .scroll_with_bar(theme)
             .child(inner)
     };
     // Another folder starts at its top.

@@ -1,5 +1,6 @@
 use super::tuner::quality_color;
 use super::*;
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 
 pub(super) fn append_intonation_panel(
     s: &AppState,
@@ -196,7 +197,13 @@ pub(super) fn append_intonation_panel(
 
     // 4. Per-string checked frets summary (tuner.css:586-645)
     if !it.strings.is_empty() {
-        let mut str_list = col().w_full().max_h(180.0).gap(6.0).scroll(ScrollSpec::default());
+        let mut str_list = col()
+            .w_full()
+            .max_h(180.0)
+            .gap(6.0)
+            .pr(SCROLL_BAR_W)
+            .key("tuner/strings")
+            .scroll_with_bar(theme);
 
         for (s_idx, st) in it.strings.iter().enumerate() {
             let is_cur = it.current_index == Some(s_idx);

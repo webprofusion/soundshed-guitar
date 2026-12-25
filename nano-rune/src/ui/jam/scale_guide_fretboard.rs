@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 pub(super) fn build_scale_fretboard(
     s: &AppState,
@@ -441,7 +442,7 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
         .key("sg-setup/card")
         .w(s.fit_w(card_w))
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(14.0)
         .gap(8.0)
         .radius(10.0)

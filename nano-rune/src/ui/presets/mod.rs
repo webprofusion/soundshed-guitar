@@ -22,7 +22,7 @@ use crate::model_ext::PresetFolder;
 use crate::name_order::compare_names;
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::widgets::{icon_el, record_anchor};
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row, text, text_input};
+use rune::{Color, Cursor, El, col, el, row, text, text_input};
 
 /// Where a list is drawn: the start of its keys, and the colours of what is behind it.
 #[derive(Clone, Copy)]

@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 
 #[derive(Clone)]
 pub struct FxLibraryDrag {
@@ -378,7 +379,9 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
             (s.viewport[1] - 110.0).clamp(360.0, 560.0),
         )
     };
-    let list_w = if docked { s.viewport[0] } else { s.fit_w(panel_w) } - if narrow { 32.0 } else { RAIL_W + 57.0 };
+    let list_w = if docked { s.viewport[0] } else { s.fit_w(panel_w) }
+        - if narrow { 32.0 } else { RAIL_W + 63.0 }
+        - SCROLL_BAR_W;
     let cols = if flyout { 1 } else { card_columns(list_w) };
     let mut iter = cards.into_iter();
 
@@ -519,7 +522,9 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
                         .w_full()
                         .grow(1.0)
                         .min_h(0.0)
-                        .scroll(ScrollSpec::default())
+                        .pr(SCROLL_BAR_W)
+                        .key("fxp/cards")
+                        .scroll_with_bar(theme)
                         .child(grid),
                 )
         } else {
@@ -530,20 +535,24 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
                 .gap(12.0)
                 .child(
                     col()
-                        .w(RAIL_W)
+                        .w(RAIL_W - 6.0 + SCROLL_BAR_W)
                         .h_full()
                         .min_h(0.0)
-                        .scroll(ScrollSpec::default())
+                        .key("fxp/rail")
+                        .scroll_with_bar(theme)
                         .child(col().w(RAIL_W - 6.0).gap(3.0).children(cats)),
                 )
                 .child(el().w(1.0).h_full().fill(theme.modal_border()))
                 .child(
                     col()
+                        .w(0.0)
                         .grow(1.0)
                         .min_w(0.0)
                         .h_full()
                         .min_h(0.0)
-                        .scroll(ScrollSpec::default())
+                        .pr(SCROLL_BAR_W)
+                        .key("fxp/cards")
+                        .scroll_with_bar(theme)
                         .child(grid),
                 )
         })

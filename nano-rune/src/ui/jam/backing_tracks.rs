@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::model_ext::BackingTrackVideo;
+use crate::ui::scroll_bar::ScrollBar;
 
 /// The player's width (`PLAYER_WIDTH` in `jam/state.ts`).
 pub(super) const PLAYER_W: f32 = 420.0;
@@ -344,7 +345,8 @@ pub(super) fn build_backing_tracks_section(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .min_h(0.0)
         .padding(16.0)
-        .scroll(ScrollSpec::default())
+        .key("bt/scroll")
+        .scroll_with_bar(theme)
         .child(content)
 }
 

@@ -5,6 +5,7 @@ use super::layout_picker::build_layout_add;
 use super::layout_save::{build_thumbnail, duplicate_layout, export_layout, save_layout};
 use super::*;
 use crate::app_state::LayoutPick;
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use std::rc::Rc;
 
 const RAIL_W: f32 = 184.0;
@@ -312,7 +313,8 @@ fn body(s: &AppState, theme: &Theme, three_pane: bool) -> El {
             .grow(1.0)
             .min_h(0.0)
             .gap(8.0)
-            .scroll(ScrollSpec::default())
+            .key("ld/scroll")
+            .scroll_with_bar(theme)
             .child(canvas)
             .children((!ld.preview).then(|| {
                 col()
@@ -344,14 +346,7 @@ fn body(s: &AppState, theme: &Theme, three_pane: bool) -> El {
         return out.child(canvas);
     }
 
-    let scrolled = |key: &str, child: El| {
-        col()
-            .key(key)
-            .w_full()
-            .min_h(0.0)
-            .scroll(ScrollSpec::default())
-            .child(child)
-    };
+    let scrolled = |key: &str, child: El| col().key(key).w_full().min_h(0.0).pr(SCROLL_BAR_W).scroll_with_bar(theme).child(child);
     out.child(panel(RAIL_W).child(scrolled("ld/rail", build_layout_add(s, theme)).grow(1.0)))
         .child(canvas)
         .child(

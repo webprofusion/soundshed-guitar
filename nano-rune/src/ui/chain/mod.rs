@@ -40,7 +40,7 @@ use crate::theme::{
 use crate::ui::chain_strip::{Piece, build_strip, edge_key};
 use crate::ui::side_menu::tab_strip;
 use crate::ui::widgets::{ButtonLook, dressed, dropdown, icon_el, record_anchor, rotary_knob_editable, skinned_button};
-use rune::{Align, Color, Cursor, El, ScrollSpec, Side, SurfaceFit, col, el, row, spacer, text, text_input};
+use rune::{Align, Color, Cursor, El, Side, SurfaceFit, col, el, row, spacer, text, text_input};
 use serde_json::json;
 use std::collections::{BTreeMap, HashSet};
 

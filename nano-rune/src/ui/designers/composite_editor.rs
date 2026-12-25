@@ -5,6 +5,7 @@ use super::composite_rows::{param_row, quick_list, resource_row};
 use super::composite_run::*;
 use super::*;
 use crate::app_state::DropdownItem;
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::dropdown;
 
 const CATEGORIES: [(&str, &str); 9] = [
@@ -119,7 +120,8 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .grow(1.0)
         .min_h(0.0)
         .gap(10.0)
-        .scroll(ScrollSpec::default())
+        .pr(SCROLL_BAR_W)
+        .scroll_with_bar(theme)
         .child(meta(s, theme))
         .child(section(
             theme,

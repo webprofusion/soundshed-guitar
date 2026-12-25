@@ -6,8 +6,9 @@ use crate::i18n::{tr, tr_args};
 use crate::model::*;
 use crate::text_field::TextEdit;
 use crate::theme::{Theme, argb, set_alpha};
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::{icon_el, icon_rect_el};
-use rune::{Color, Cursor, El, GridTrack, Key, ScrollSpec, Tx, col, el, row, text, text_input};
+use rune::{Color, Cursor, El, GridTrack, Key, Tx, col, el, row, text, text_input};
 
 const FLYOUT_WIDTH: f32 = 420.0;
 /// With less room than this under the trigger, the flyout opens over it when there is more there.
@@ -483,7 +484,8 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 .grow(1.0)
                 .shrink()
                 .min_h(0.0)
-                .scroll(ScrollSpec::default())
+                .pr(SCROLL_BAR_W)
+                .scroll_with_bar(theme)
                 .on_layout_tx(|s: &mut AppState, r, tx: &mut Tx| {
                     s.anchor_rects.insert(SCROLL_KEY.to_string(), r);
                     tx.live_only();

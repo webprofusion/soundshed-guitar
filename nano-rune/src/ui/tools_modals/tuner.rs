@@ -1,5 +1,6 @@
 use super::number_field::{NumberField, number_text};
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 static REFERENCE: NumberField = NumberField {
     min: 400.0,
@@ -532,7 +533,8 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .shrink()
                 .min_h(0.0)
-                .scroll(ScrollSpec::default())
+                .key("tuner/scroll")
+                .scroll_with_bar(theme)
                 .child(scroll_body),
         )
         .child(el().w_full().h(1.0).fill(theme.modal_border()))

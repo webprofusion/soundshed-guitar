@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 pub(crate) fn find_folder_for_preset(folders: &[crate::model_ext::PresetFolder], pid: &str) -> String {
     for f in folders {
@@ -84,7 +85,7 @@ pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .key("new-preset-menu/card")
         .w(s.fit_w(230.0))
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(6.0)
         .gap(2.0)
         .radius(8.0)
@@ -265,7 +266,7 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .key("preset-extra/card")
         .w(s.fit_w(MENU_W))
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(6.0)
         .gap(1.0)
         .radius(8.0)

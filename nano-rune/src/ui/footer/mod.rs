@@ -24,7 +24,7 @@ use crate::ui::widgets::{
     ButtonLook, anchored_popover_pos, dressed, dropdown, icon_el, record_anchor, segmented, skinned_button,
 };
 use crate::ui_shared;
-use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, SurfaceFit, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
 /// Full WebView footer bar (`index.html` `#footer-bar`, `footer.css`): chain history and the A/B

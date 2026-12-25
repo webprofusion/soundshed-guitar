@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 pub(super) const WIDTH: f32 = 240.0;
 
@@ -31,7 +32,7 @@ pub(crate) fn build_menu_overlay(s: &AppState, theme: &Theme) -> Option<El> {
         .label(title.clone())
         .w(w)
         .max_h(h)
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(6.0)
         .gap(1.0)
         .radius(8.0)

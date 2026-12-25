@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 /// Where the pill says what kind of preset it is, and that it has unsaved changes.
 #[derive(Clone, Copy, PartialEq)]
@@ -259,7 +260,8 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
             .w_full()
             // Under the bar, on whichever one or two lines it is.
             .max_h((s.viewport[1] - 90.0).max(120.0))
-            .scroll(ScrollSpec::default())
+            .key("controls-sheet/scroll")
+            .scroll_with_bar(theme)
             .child(groups.w_full().px(if s.is_wide() { 18.0 } else { 10.0 }).py(12.0)),
     )
     .key("controls-sheet/card")

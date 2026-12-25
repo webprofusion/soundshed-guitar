@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 /// Right-click context menu on a chain card (Bypass, Replace Effect, Move Left/Right, Remove).
 pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
@@ -65,7 +66,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .key("ctx-menu/card")
         .w(s.fit_w(200.0))
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(6.0)
         .gap(2.0)
         .radius(8.0)

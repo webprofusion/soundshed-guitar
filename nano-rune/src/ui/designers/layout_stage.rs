@@ -8,6 +8,7 @@ use crate::layouts::{EffectLayout, compute_layout_scale};
 use crate::model::{EffectTypeInfo, GraphNode};
 use crate::ui::layout_controls::{Canvas, placed_controls};
 use crate::ui::layout_view;
+use crate::ui::scroll_bar::ScrollBar;
 use serde_json::Value;
 
 const ZOOM_STEP: f32 = 0.25;
@@ -646,16 +647,23 @@ pub(super) fn build_size_preview(s: &AppState, theme: &Theme) -> Option<El> {
                 )),
             )
             .child(
-                col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(
-                    row().w_full().min_w(0.0).scroll_x().child(
-                        col()
-                            .size(w, h)
-                            .fill(theme.surface())
-                            .border(1.0, theme.modal_border())
-                            .scroll(ScrollSpec::default())
-                            .child(line.child(drawn)),
+                col()
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .key("ld/size-scroll")
+                    .scroll_with_bar(theme)
+                    .child(
+                        row().w_full().min_w(0.0).scroll_x().child(
+                            col()
+                                .size(w, h)
+                                .fill(theme.surface())
+                                .border(1.0, theme.modal_border())
+                                .key("ld/size-stage")
+                                .scroll_with_bar(theme)
+                                .child(line.child(drawn)),
+                        ),
                     ),
-                ),
             ),
     )
 }

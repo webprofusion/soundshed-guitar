@@ -3,6 +3,7 @@ use super::community_actions::{
 };
 use super::*;
 use crate::model_ext::{CommunityPackDetail, CommunityPackItem};
+use crate::ui::scroll_bar::ScrollBar;
 
 const HERO_H: f32 = 210.0;
 
@@ -233,7 +234,7 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .pt(12.0)
         .pb(16.0)
         .gap(8.0)
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .child(heading)
         .child(el().w_full().h(1.0).fill(theme.modal_border()));
 

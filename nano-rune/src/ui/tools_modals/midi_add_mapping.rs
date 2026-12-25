@@ -5,6 +5,7 @@ use super::*;
 use crate::app_state::MidiModalTab;
 use crate::model_ext::{AutomationSlot, AutomationState};
 use crate::text_field::TextEdit;
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use rune::tok::TextStyle;
 
 const ROW_H: f32 = 32.0;
@@ -188,7 +189,8 @@ pub(super) fn add_mapping_choice(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .scroll(ScrollSpec::default())
+                .pr(SCROLL_BAR_W)
+                .scroll_with_bar(theme)
                 .child(list),
         )
 }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::scroll_bar::ScrollBar;
 
 /// Input Levelling & Global Pickup Match flyout (`inputCalibration.ts`).
 pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
@@ -189,7 +190,7 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .key("il/card")
         .w(s.fit_w(340.0))
         .max_h(s.dialog_room())
-        .scroll(ScrollSpec::default())
+        .scroll_with_bar(theme)
         .padding(12.0)
         .gap(10.0)
         .radius(10.0)
