@@ -427,8 +427,7 @@ body.theme-studio .modal-content {
 }
 
 /* The primary key is graphite, not orange: the colour stays for what is on. */
-.theme-studio .btn-primary,
-.theme-studio .preset-action-btn-primary {
+.theme-studio .btn-primary {
   --studio-key-wall: #18191b;
   border-color: #1b1c1f !important;
   background:
@@ -443,8 +442,7 @@ body.theme-studio .modal-content {
     0 8px 14px -4px rgba(28, 28, 24, 0.2);
 }
 
-.theme-studio .btn-primary:hover,
-.theme-studio .preset-action-btn-primary:hover {
+.theme-studio .btn-primary:hover {
   border-color: #111214 !important;
   background:
     radial-gradient(140% 90% at 50% 0%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 70%),
@@ -452,8 +450,7 @@ body.theme-studio .modal-content {
   color: #ffffff !important;
 }
 
-.theme-studio .btn-primary:active,
-.theme-studio .preset-action-btn-primary:active {
+.theme-studio .btn-primary:active {
   background: linear-gradient(180deg, #2a2c30 0%, #34363b 100%) !important;
   box-shadow:
     inset 0 1px 3px rgba(0, 0, 0, 0.4),

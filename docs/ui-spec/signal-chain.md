@@ -1,8 +1,8 @@
 # Signal chain
 The bar on the Play view that shows the active preset's effects in order and lets the player build and edit them.
 
-- **Shows**: the scenes strip, the chain with its Input and Output, the wrap button and the floating add button, above
-  the selected effect's controls.
+- **Shows**: the scenes strip, the chain with its Input and Output, the wrap button and, on touch, the floating add
+  button, above the selected effect's controls.
 - **Rules**:
   - Every edit is heard at once and changes the active preset's playing copy only. It is kept by saving the preset.
   - Edits belong to the scene that is playing. Other scenes do not change, except for an effect's own name and its
@@ -26,7 +26,7 @@ Input, the effects and Output are drawn left to right in signal order, joined by
   - A connector between each pair, with a **+** for adding an effect at that point.
   - Parallel branches stacked one above the other between a splitter and its mixer.
 - **States**:
-  - **No preset yet**: the chain is empty and the floating add button is disabled.
+  - **No preset yet**: the chain is empty and nothing can be added to it.
   - **Preset loading**: the bar is dimmed and takes no input until the preset is ready.
 
 ### Effect tile
@@ -181,7 +181,7 @@ Bypassing an effect lets the signal pass it unchanged and keeps its settings.
   - Flick the tile up or down.
 - **Rules**:
   - A flick is a drag that is mostly vertical and does not end on somewhere the effect could be dropped.
-  - Splitters and mixers cannot be bypassed.
+  - Input, Output, splitters and mixers cannot be bypassed.
 - **Keys**: Space switches the selected effect while focus is in the chain or the effect panel. It does nothing with a
   modifier key held, while typing, or on a control that uses Space itself.
 - **Small windows**: on touch, hold the tile briefly before flicking it.
@@ -206,7 +206,8 @@ The **+** on a connector opens a chooser that adds an effect at exactly that poi
 ### Floating add button
 A round **+** in the chain's corner with a small menu for adding effects and scenes.
 
-- **Available**: disabled with no preset. Hidden on the **Mix** tab.
+- **Available**: when touch is the main pointer. With a mouse the **+** on a connector and the **+** after the scenes do the
+  same. Disabled with no preset. Hidden on the **Mix** tab.
 - **Actions**:
   - **Add FX…**: opens the [FX library](#fx-library) with its search box focused.
   - **Add Scene…**: adds a scene, as in [Add a scene](#add-a-scene). Not offered while editing a composite effect.
@@ -229,7 +230,7 @@ Puts a different effect in the same place in the chain.
 - **Rules**:
   - The new effect is on and has its default settings.
   - If the effect being replaced goes away, the library stays open for adding.
-  - Double-clicking a splitter or mixer opens the library for adding.
+  - Double-clicking Input, Output, a splitter or a mixer opens the library for adding.
 
 ### Use a new blend
 After saving a blend that was started from an effect's model picker, the app offers to put it in the chain.
@@ -370,7 +371,7 @@ The **×** on a badge removes that scene after a question.
 ## FX library
 A panel under the chain with every effect that can be added.
 
-- **Opens from**: **Add FX…** in the floating add menu, or double-clicking an effect to replace it.
+- **Opens from**: double-clicking an effect to replace it, or **Add FX…** in the floating add menu on touch.
 - **Shows**: the title **FX Library**, a hint, a search box, the categories and the effects of the chosen one.
 - **Actions**: **Close (Esc)** closes it.
 - **Rules**:

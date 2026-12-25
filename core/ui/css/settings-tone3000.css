@@ -304,15 +304,3 @@
     grid-template-columns: 1fr;
   }
 }
-
-/* ===== Version Display ===== */
-
-.version-display {
-  font-family: 'Monaco', 'Menlo', 'Lucida Console', monospace;
-  font-size: 12px;
-  color: var(--text-secondary);
-  padding: 6px 10px;
-  background: var(--bg-secondary);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-}

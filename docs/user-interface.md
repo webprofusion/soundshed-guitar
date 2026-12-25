@@ -610,7 +610,8 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   the resize handle while split is kept until the density changes. Nano Q does the same with
   its icon tiles (`IconChain`, `kSplitCardsMinStage`).
 - **The chain wraps** onto more lines by default here (below).
-- **Adding an effect.** With the chain on its own stage, the floating + menu's Add FX… opens
+- **Adding an effect.** The floating + is for touch screens; with a mouse the +s on the connectors and after the
+  scenes are enough. With the chain on its own stage, the floating + menu's Add FX… opens
   the effect chooser at the end of the chain, the list a + between two nodes opens, instead of
   the FX library, whose effects are added by dragging (`signalPath/addMenu.ts`). The library
   would have to open over the chain it drops onto. In split Add FX… opens the library, which
@@ -635,14 +636,21 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   Jam tab rows 12px). In split the floating + moves to the scene tray's row (40px, the row's height), so
   the chain needs no clearance beside it; elsewhere the chain keeps 48px clear of it.
   Icons inside buttons take no pointer events, so a tap on an icon is a tap on its button
-  (`css/base.css`). At compact density, and on touch at any density, text read to operate a
-  control is 11px or more; badges and units may be 10 (the effect's ON/OFF switch is 48px
+  (`css/base.css`). Text read to operate a control is 11px or more at every density
+  (`css/text-floor.css`); badges and units may be 10 (the effect's ON/OFF switch is 48px
   wide for it), and a narrow effect header drops its type words before the title is cut.
-- **The preset name keeps its room** (`ts/presets/toolbarFit.ts`). At compact density the
-  name's pill keeps at least 200px or 40% of the strip; when the toolbar's buttons do not
-  fit beside that, Random, then Publish, Edit and Save leave the bar for entries in the
-  "..." menu (New and "..." stay), measured on every resize. The entries click the buttons
-  and carry their disabled state.
+  Custom layouts scale their text with the rest, so `layoutTextFloor.ts` gives the CSS
+  their scale to hold the floor against.
+- **The stage grows with the window** (`ts/stageZoom.ts`): at full density the chain and the
+  effect panel take a CSS zoom of their own, on top of the UI zoom on the body. Inside them,
+  divide client rects by `getEffectiveZoom(element)`, not `getUiZoom()`; flyouts hung from
+  the body still use `getUiZoom()`.
+- **The one-line control bar** (`html[data-control-strip]`, `ts/controlStrip.ts`, `css/control-strip.css`) is the
+  preset bar and a Controls button that opens the input and output groups as a sheet. Compact density has it on
+  every view, full density on every view but Play.
+- **The preset name keeps its room.** The preset bar is previous, heart, name, next, Save and "..." at every
+  size; all other commands are in the "..." menu (`ts/presets/actionsMenu.ts`), so nothing has to be fitted
+  by measuring. The bar is a size container: where the trims leave it narrow, Save drops its word.
 - **Escape closes the top dialog** (`ts/modalEscape.ts`) by clicking its own × (or Cancel),
   for the dialogs without Escape handling of their own; the riff capture and the dialogs
   that handle Escape themselves are left alone, and a field in the dialog that uses Escape
@@ -806,10 +814,12 @@ own `uiVisibility` is dropped while it is a tab, since it reports itself hidden 
 ## Settings → Audio & MIDI
 
 The Settings panel's own tab strip (`core/ui/ts/settings/tabs.ts`, markup in
-`ui-components/panels/settings-panel.html`): General, **Audio & MIDI**, DSP Performance,
-UI, Library, Help. General is Software Updates, then Tone3000, then the library export. Audio &
-MIDI holds the two device sections below and nothing else. DSP Performance shows DSP Load, Peak
-Load and I/O Latency over three sub-tabs: **Diagnostics** (the input/output levels, the load plot
+`ui-components/panels/settings-panel.html`): **Audio & MIDI**, General, DSP Performance,
+UI, Help. Where the app has no devices of its own (a plugin) General comes first, and Settings opens
+on the first tab until the player has used one (`arrangeEquipmentTabs`). General is Software Updates,
+then Tone3000, then the library export; the version and the API check are at the end of Help. Audio &
+MIDI holds the two device sections below. DSP Performance shows DSP Load, Peak
+Load and Chain latency over three sub-tabs: **Diagnostics** (the input/output levels, the load plot
 and the per-node table, `ts/dspNodeTable.ts`: one dense row per node, grouped by chain and in
 signal order), **Processing** (cores, Fast NAM Engine, NAM quality) and **Levels & Switching**
 (Preset Switching and Advanced DSP Level Targets). A section's sub-tabs are a
@@ -1352,6 +1362,9 @@ folders on one page (`tonesPanel/models/`, panel `ui-components/panels/tones-mod
   One toolbar serves every source (search, Kind, favourites, Tags, Sort, a Filters popover and a
   ⋯ tools menu); at compact density, or when the page is 660 px wide or less, the rail becomes a
   drop-down at the start of the toolbar.
+- **Collections**, at the end of the rail, are the blends, effect layouts and composite effects, which
+  used to be a tab in Settings. `models/collections.ts` shows one in place of the files; the lists
+  still belong to `blendManager.ts`, `layoutManager.ts` and `compositeEditor.ts`.
   Every row, library entry or file, is drawn by `resourceBrowser/resourceRow.ts`, which the slot
   dialog uses too, with the same actions (listen, favourite, details, ⋯ menu; a file also has
   "Add to library"). The library list is filtered and sorted in the page (`models/model.ts`); a

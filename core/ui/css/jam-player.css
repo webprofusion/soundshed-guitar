@@ -6,14 +6,14 @@
   border-radius: 16px;
   overflow: hidden;
   background: rgba(10, 12, 20, 0.96);
-  border: 1px solid rgba(104, 142, 255, 0.24);
+  border: 1px solid var(--border-medium);
   box-shadow: 0 28px 48px rgba(0, 0, 0, 0.34);
 }
 
 .jam-floating-player.is-docked {
   border-radius: var(--radius-md);
   box-shadow: none;
-  border-color: rgba(104, 142, 255, 0.28);
+  border-color: var(--border-medium);
 }
 
 .jam-floating-player-header {

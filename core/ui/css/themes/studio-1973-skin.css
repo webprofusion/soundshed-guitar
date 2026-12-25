@@ -622,8 +622,7 @@ body.theme-studio-1973 .footer-bar {
 }
 
 /* The primary key: burnt orange enamel, cream legend. */
-.theme-studio-1973 .btn-primary,
-.theme-studio-1973 .preset-action-btn-primary {
+.theme-studio-1973 .btn-primary {
   --s73-key-wall: #94380f;
   border-color: #a8461a !important;
   background:
@@ -640,8 +639,7 @@ body.theme-studio-1973 .footer-bar {
     0 6px 10px rgba(0, 0, 0, 0.3);
 }
 
-.theme-studio-1973 .btn-primary:hover,
-.theme-studio-1973 .preset-action-btn-primary:hover {
+.theme-studio-1973 .btn-primary:hover {
   border-color: #a8461a !important;
   background:
     linear-gradient(180deg, rgba(255, 226, 190, 0.55) 0%, rgba(255, 226, 190, 0.12) 30%, rgba(255, 226, 190, 0) 55%),
@@ -649,8 +647,7 @@ body.theme-studio-1973 .footer-bar {
   color: #ffffff !important;
 }
 
-.theme-studio-1973 .btn-primary svg,
-.theme-studio-1973 .preset-action-btn-primary svg {
+.theme-studio-1973 .btn-primary svg {
   color: #fff4e0;
 }
 

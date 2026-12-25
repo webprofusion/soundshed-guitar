@@ -1,5 +1,5 @@
 /**
- * Undo/redo across preset loads.
+ * Back and Forward across preset loads.
  *
  * Stepping through the history re-applies a preset, which would itself record a
  * new entry — hence the replay flag that suppresses it.
@@ -9,7 +9,7 @@
  */
 
 import { uiState } from "../state.js";
-import { presetHistoryBackItem, presetHistoryForwardItem, presetRedoBtn, presetUndoBtn } from "./dom.js";
+import { presetHistoryBackItem, presetHistoryForwardItem } from "./dom.js";
 import { updatePresetDropdownSelection } from "./filter.js";
 
 // ── Preset navigation history ────────────────────────────────────────────────
@@ -48,20 +48,16 @@ export function recordPresetInHistory(presetId: string): void {
   updatePresetHistoryButtons();
 }
 
-/** The toolbar buttons and their menu entries (compact density) together, so an open menu stays current. */
+/** The two menu entries' enabled state, so an open menu stays current. */
 export function updatePresetHistoryButtons(): void {
   const cannotGoBack = presetHistoryIndex <= 0;
   const cannotGoForward = presetHistoryIndex >= presetHistory.length - 1;
 
-  for (const control of [presetUndoBtn, presetHistoryBackItem]) {
-    if (control) {
-      control.disabled = cannotGoBack;
-    }
+  if (presetHistoryBackItem) {
+    presetHistoryBackItem.disabled = cannotGoBack;
   }
-  for (const control of [presetRedoBtn, presetHistoryForwardItem]) {
-    if (control) {
-      control.disabled = cannotGoForward;
-    }
+  if (presetHistoryForwardItem) {
+    presetHistoryForwardItem.disabled = cannotGoForward;
   }
 }
 

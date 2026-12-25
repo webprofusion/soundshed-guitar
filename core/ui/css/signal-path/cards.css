@@ -250,6 +250,28 @@
   cursor: pointer;
 }
 
+/* On or off, with a tick. */
+.demo-audio-repeat-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.demo-audio-repeat-tick {
+  width: 13px;
+  height: 13px;
+  visibility: hidden;
+}
+
+.demo-audio-repeat-item[aria-checked="true"] {
+  color: var(--color-accent);
+}
+
+.demo-audio-repeat-item[aria-checked="true"] .demo-audio-repeat-tick {
+  visibility: visible;
+}
+
 .demo-audio-action-item:hover {
   background: var(--bg-tertiary);
   border-color: var(--border-light);

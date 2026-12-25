@@ -6,7 +6,8 @@
             <button class="tuner-intonation-btn" id="tuner-intonation-btn" aria-pressed="false"
               title="{{tuner.checkIntonationSetAnOpen}}">{{common.intonation}}</button>
             <button class="tuner-mute-btn" id="tuner-mute-btn" title="{{tuner.muteOutputWhileTuning}}" aria-pressed="false">
-              <ssg-icon name="ui-speaker" width="20" height="20"></ssg-icon>
+              <ssg-icon name="ui-speaker" width="18" height="18"></ssg-icon>
+              <span>{{common.mute}}</span>
             </button>
             <button class="tuner-close-btn" id="tuner-close-btn" title="{{tuner.closeTuner}}">×</button>
           </div>
@@ -56,14 +57,6 @@
           <div class="tuner-control-group">
             <button class="tuner-unit-btn active" id="tuner-cents-btn">{{common.cents}}</button>
             <button class="tuner-unit-btn" id="tuner-hz-btn">Hz</button>
-          </div>
-
-          <div class="tuner-control-group">
-            <label class="toggle-switch tuner-toggle">
-              <input type="checkbox" id="tuner-live-toggle" checked />
-              <span class="toggle-slider"></span>
-            </label>
-            <span class="tuner-toggle-label">{{common.liveTuner}}</span>
           </div>
 
           <div class="tuner-control-group tuner-ref-group">

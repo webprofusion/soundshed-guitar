@@ -9,11 +9,10 @@ import type { FeatureId } from "../featureFlags.js";
 import { syncPickupMatchFromState } from "../pickupMatchGlobal.js";
 import { updateSelectedNodePeakMeter } from "../signalPath.js";
 import { escapeHtml } from "../utils.js";
-import { compositeTabButton, compositeTabPanel, equipmentTabButtons, factoryArchiveExportEffectPresetsToggle, factoryArchiveLoadingRow, factoryArchiveLoadingToggle, factoryArchiveSettingsSection, featureGroupsContainer, footerRiffRecordButton, jamFloatingPlayerRoot, jamPanel, jamPanelButton, jamPlayerDock, layoutsTabButton, layoutsTabPanel, libraryTabButtons, riffStorageSettingsSection, tone3000SettingsHeading, tone3000SettingsSection } from "./dom.js";
+import { factoryArchiveExportEffectPresetsToggle, factoryArchiveLoadingRow, factoryArchiveLoadingToggle, factoryArchiveSettingsSection, featureGroupsContainer, footerRiffRecordButton, jamFloatingPlayerRoot, jamPanel, jamPanelButton, jamPlayerDock, riffStorageSettingsSection, tone3000ProxyHealthRow, tone3000SettingsHeading, tone3000SettingsSection } from "./dom.js";
 import { syncUserInputCalibrationToolbarTabs } from "./inputCalibration.js";
 import { refreshLibraryView } from "./libraryView.js";
 import { refreshNativeEditorToggle } from "./nativeEditor.js";
-import { activateAdvancedSubTab, activateEquipmentTab, activateLibraryTab, resolveAdvancedSubTabId, resolveEquipmentTabId, resolveLibraryTabId } from "./tabs.js";
 import { trText } from "../i18n.js";
 
 export function initFeatureToggles(): void {
@@ -137,12 +136,8 @@ export function syncFeatureVisibility(): void {
   const footerDebugCaptureButton = document.getElementById("footer-capture-debug-state-btn") as HTMLElement | null;
 
   setSectionVisibility(tone3000SettingsHeading, tone3000SettingsSection, tone3000Enabled);
+  setElementVisibility(tone3000ProxyHealthRow, tone3000Enabled);
   setElementVisibility(riffStorageSettingsSection, riffLibraryEnabled);
-
-  setElementVisibility(compositeTabButton, isFeatureEnabled(Features.CompositeEffects));
-  setElementVisibility(compositeTabPanel, isFeatureEnabled(Features.CompositeEffects));
-  setElementVisibility(layoutsTabButton, isFeatureEnabled(Features.EffectLayouts));
-  setElementVisibility(layoutsTabPanel, isFeatureEnabled(Features.EffectLayouts));
 
   // Tones stays whatever is switched off: its Community Presets and Tone 3000 tabs follow
   // their features (tonesPanel/tabs.ts), and Your Presets needs none.
@@ -171,24 +166,6 @@ export function syncFeatureVisibility(): void {
   // Pickup Match: the input flyout's tab and the indicator beside IN, and off while hidden.
   syncUserInputCalibrationToolbarTabs();
   syncPickupMatchFromState();
-
-  const activeLibraryTab = libraryTabButtons.find((button) => button.classList.contains("active"))?.getAttribute("data-library-tab") ?? "resources";
-  const resolvedLibraryTab = resolveLibraryTabId(activeLibraryTab);
-  if (resolvedLibraryTab && resolvedLibraryTab !== activeLibraryTab) {
-    activateLibraryTab(resolvedLibraryTab);
-  }
-
-  const activeEquipmentTab = equipmentTabButtons.find((button) => button.classList.contains("active"))?.getAttribute("data-equipment-tab") ?? "settings";
-  const resolvedEquipmentTab = resolveEquipmentTabId(activeEquipmentTab);
-  if (resolvedEquipmentTab !== activeEquipmentTab) {
-    activateEquipmentTab(resolvedEquipmentTab);
-  }
-
-  const activeAdvancedSubTab = Array.from(document.querySelectorAll<HTMLElement>(".advanced-sub-tab-btn")).find((button) => button.classList.contains("active"))?.dataset.advancedTab ?? "composites";
-  const resolvedAdvancedSubTab = resolveAdvancedSubTabId(activeAdvancedSubTab);
-  if (resolvedAdvancedSubTab && resolvedAdvancedSubTab !== activeAdvancedSubTab) {
-    activateAdvancedSubTab(resolvedAdvancedSubTab);
-  }
 
   ensureVisibleMainPanel();
   window.dispatchEvent(new Event("resize"));

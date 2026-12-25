@@ -408,6 +408,7 @@ function render(): void {
     return;
   }
   container.hidden = !available;
+  el("audio-device-host-hint")?.toggleAttribute("hidden", available);
   el("midi-device-settings")?.toggleAttribute("hidden", !available || !current);
   container.dataset.state = current ? "ready" : "loading";
   renderAlert(current);

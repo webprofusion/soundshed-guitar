@@ -1,7 +1,8 @@
-          <div class="equipment-tab-panel" id="equipment-tab-audio-midi" hidden>
+          <div class="equipment-tab-panel active" id="equipment-tab-audio-midi">
 
             <div class="settings-section">
               <h3>{{common.audioDevice}}</h3>
+              <div class="settings-hint" id="audio-device-host-hint" hidden>{{settings.theHostChoosesTheAudio}}</div>
               <!-- Standalone only: filled in by ts/settings/audioDevice.ts from the engine's
                    audioDeviceState snapshots. In a DAW the host owns the devices. -->
               <div class="audio-device-settings" id="audio-device-settings" hidden>

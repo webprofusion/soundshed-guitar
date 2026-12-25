@@ -144,28 +144,6 @@
 }
 
 /* ===== From jam.css ===== */
-.theme-light .jam-search-row input {
-  border-color: var(--border-medium);
-  background: var(--bg-input);
-  color: var(--text-primary);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-.theme-light .jam-search-row input::placeholder {
-  color: var(--text-muted);
-}
-
-.theme-light .jam-search-row input:focus {
-  border-color: var(--color-accent);
-  box-shadow: var(--focus-ring);
-}
-
-.theme-light #jam-search-button {
-  border-color: var(--border-medium);
-  background: var(--color-accent);
-  color: #ffffff;
-}
-
 .theme-light .jam-result-card {
   background: var(--bg-card);
   border-color: var(--border-light);
@@ -265,10 +243,6 @@
 .theme-light .preset-selector-status {
   border: none;
   color: var(--text-muted);
-}
-
-.theme-light .preset-toolbar-separator {
-  background: var(--border-light);
 }
 
 .theme-light .signal-node:not(.has-thumb) .node-icon {

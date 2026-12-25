@@ -42,8 +42,7 @@ function getAdjacentNotes(noteName: string): { left: string; right: string } {
 interface TunerState {
   isOpen: boolean;
   // Whether the rig's output keeps playing while the tuner runs. The engine's live mode
-  // is the only muting there is: the Live toggle shows it and the mute button is its
-  // inverse, so the two controls cannot disagree.
+  // is the only muting there is: the mute button shows its inverse.
   isLive: boolean;
   displayMode: "cents" | "hz";
   referenceFrequency: number;
@@ -119,7 +118,6 @@ function getAveragedSample(): TunerSample | null {
 let tunerModal: HTMLElement | null = null;
 let tunerCloseBtn: HTMLElement | null = null;
 let tunerMuteBtn: HTMLElement | null = null;
-let tunerLiveToggle: HTMLInputElement | null = null;
 let tunerCentsBtn: HTMLElement | null = null;
 let tunerHzBtn: HTMLElement | null = null;
 let tunerRefInput: HTMLInputElement | null = null;
@@ -138,7 +136,6 @@ export function initializeTuner(): void {
   tunerModal = document.getElementById("tuner-modal");
   tunerCloseBtn = document.getElementById("tuner-close-btn");
   tunerMuteBtn = document.getElementById("tuner-mute-btn");
-  tunerLiveToggle = document.getElementById("tuner-live-toggle") as HTMLInputElement;
   tunerCentsBtn = document.getElementById("tuner-cents-btn");
   tunerHzBtn = document.getElementById("tuner-hz-btn");
   tunerRefInput = document.getElementById("tuner-ref-freq") as HTMLInputElement;
@@ -172,10 +169,7 @@ export function initializeTuner(): void {
     tunerMuteBtn.addEventListener("click", toggleMute);
   }
 
-  if (tunerLiveToggle) {
-    tunerLiveToggle.addEventListener("change", toggleLive);
-  }
-  syncLiveModeControls();
+  syncMuteButton();
 
   if (tunerCentsBtn) {
     tunerCentsBtn.addEventListener("click", () => setDisplayMode("cents"));
@@ -291,13 +285,8 @@ function stopTuner(): void {
   postMessage(message);
 }
 
-// Show the live mode on both controls: the toggle checked while output plays through,
-// the mute button pressed while it is silenced.
-function syncLiveModeControls(): void {
-  if (tunerLiveToggle) {
-    tunerLiveToggle.checked = tunerState.isLive;
-  }
-
+// The mute button is pressed while the output is silenced.
+function syncMuteButton(): void {
   if (tunerMuteBtn) {
     const muted = !tunerState.isLive;
     tunerMuteBtn.classList.toggle("muted", muted);
@@ -310,7 +299,7 @@ function syncLiveModeControls(): void {
 // When live mode is OFF: output is silent while tuning (just tuner display).
 function setLiveMode(liveMode: boolean): void {
   tunerState.isLive = liveMode;
-  syncLiveModeControls();
+  syncMuteButton();
 
   postMessage({
     type: "tuner",
@@ -323,12 +312,6 @@ function setLiveMode(liveMode: boolean): void {
 
 function toggleMute(): void {
   setLiveMode(!tunerState.isLive);
-}
-
-function toggleLive(): void {
-  if (!tunerLiveToggle) return;
-
-  setLiveMode(tunerLiveToggle.checked);
 }
 
 function setDisplayMode(mode: "cents" | "hz"): void {
@@ -529,6 +512,6 @@ export function handleTunerReferenceChanged(referenceFrequency: number): void {
 
 export function handleTunerLiveModeChanged(liveMode: boolean): void {
   tunerState.isLive = liveMode;
-  syncLiveModeControls();
+  syncMuteButton();
   appendLog(`Tuner live mode: ${liveMode ? tr("tuner.onAudioThrough") : tr("tuner.offSilent")}`);
 }

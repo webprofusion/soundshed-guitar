@@ -10,7 +10,7 @@
                 <span class="metric-value" id="dsp-peak-value">0.0%</span>
               </div>
               <div class="performance-metric">
-                <span class="metric-label">{{settings.iOLatency}}</span>
+                <span class="metric-label" title="{{effects.delayTheWholeChainAdds}}">{{settings.chainLatency}}</span>
                 <span class="metric-value" id="dsp-latency-value">—</span>
               </div>
             </div>
@@ -24,7 +24,7 @@
             <div class="settings-sub-panel active" data-sub-panel="diagnostics" id="performance-diagnostics-panel">
               <div class="settings-hint">{{settings.signalLevelsHeadroomAndClipping}}</div>
               <div class="performance-details">
-                <h3>{{settings.signalDiagnostics}} <span class="metric-value" id="signal-diagnostics-status">{{common.enabled}}</span></h3>
+                <h3>{{settings.signalDiagnostics}}</h3>
                 <div class="signal-diagnostics-summary">
                   <div class="performance-metric">
                     <span class="metric-label">{{settings.inputPeak}}</span>

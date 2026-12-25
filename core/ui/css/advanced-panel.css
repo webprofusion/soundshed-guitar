@@ -1,26 +1,28 @@
 /* ===== Advanced Panel (Composite Effects & Layout Management) ===== */
 
-.advanced-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-/* ── Sub-Tab Navigation ── */
-
-.advanced-sub-tabs,
 .settings-sub-tabs {
   margin-bottom: 4px;
 }
 
-.advanced-sub-panel {
-  display: none;
+/* One of the lists in place of the files on Tones > Models & IRs. The button that stands for the
+   rail in a narrow window stays, as the way back. */
+.models-collection {
+  display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 10px;
+  min-height: 0;
 }
 
-.advanced-sub-panel.active {
-  display: flex;
+.models-collection[hidden],
+.models-main.shows-collection > :not(.models-toolbar, .models-collection),
+.models-main.shows-collection > .models-toolbar > :not(.models-source-btn) {
+  display: none !important;
+}
+
+.models-collection > :last-child {
+  min-height: 0;
+  overflow-y: auto;
 }
 
 /* ── Toolbar (search + action buttons) ── */

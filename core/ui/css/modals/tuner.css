@@ -177,6 +177,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
+  font-size: 13px;
   transition: color 0.2s;
 }
 
@@ -363,15 +365,6 @@
 
 .tuner-unit-btn:hover:not(.active) {
   background: var(--modal-close-hover);
-}
-
-.tuner-toggle {
-  margin-right: 4px;
-}
-
-.tuner-toggle-label {
-  color: var(--modal-text-secondary);
-  font-size: 13px;
 }
 
 .tuner-ref-group {

@@ -5,13 +5,13 @@
    below and Track Mix (Volume/Balance/EQ) tucked into a transport popover. */
 
 /* ── Palette ──────────────────────────────────────────────────────────────
-   Dark defaults kept for dark/classic; .theme-light overrides below. */
-:root {
+   Dark defaults kept for dark/classic; .theme-light overrides below. On the body, which has the theme, so that the accent is the theme's. */
+body {
   --practice-field-bg: rgba(8, 12, 22, 0.9);
   --practice-field-text: rgba(240, 246, 255, 0.94);
-  --practice-field-border: rgba(112, 151, 255, 0.34);
-  --practice-field-border-strong: rgba(112, 151, 255, 0.4);
-  --practice-field-focus: rgba(112, 151, 255, 0.7);
+  --practice-field-border: rgba(255, 255, 255, 0.16);
+  --practice-field-border-strong: rgba(255, 255, 255, 0.24);
+  --practice-field-focus: var(--color-accent);
   --practice-text: rgba(240, 246, 255, 0.85);
   --practice-text-dim: rgba(210, 225, 255, 0.6);
   --practice-overlay-text: rgba(210, 225, 255, 0.78);
@@ -20,7 +20,7 @@
   --practice-overlay-btn-hover: rgba(38, 45, 64, 0.9);
   --practice-overlay-btn-text: rgba(240, 246, 255, 0.94);
   --practice-row-bg: rgba(18, 25, 42, 0.4);
-  --practice-row-border: rgba(104, 142, 255, 0.14);
+  --practice-row-border: rgba(255, 255, 255, 0.08);
   --practice-chip-bg: rgba(255, 255, 255, 0.05);
   --practice-chip-border: rgba(255, 255, 255, 0.18);
   --practice-chip-text: rgba(255, 255, 255, 0.8);
@@ -28,8 +28,8 @@
   --practice-amber-soft-text: rgba(255, 224, 168, 0.98);
   --practice-amber-border: rgba(255, 204, 102, 0.55);
   --practice-amber-tint: rgba(255, 204, 102, 0.08);
-  --practice-eq-active-bg: rgba(112, 151, 255, 0.22);
-  --practice-eq-active-text: rgba(226, 236, 255, 0.98);
+  --practice-eq-active-bg: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  --practice-eq-active-text: rgba(255, 255, 255, 0.96);
   --practice-icon-disabled-bg: rgba(255, 255, 255, 0.08);
 }
 
@@ -38,7 +38,7 @@
   --practice-field-text: var(--text-primary);
   --practice-field-border: var(--border-medium);
   --practice-field-border-strong: var(--border-strong);
-  --practice-field-focus: rgba(72, 118, 168, 0.85);
+  --practice-field-focus: var(--color-accent);
   --practice-text: var(--text-primary);
   --practice-text-dim: var(--text-secondary);
   --practice-overlay-text: var(--text-primary);
@@ -55,7 +55,7 @@
   --practice-amber-soft-text: #8a5a00;
   --practice-amber-border: rgba(176, 116, 8, 0.6);
   --practice-amber-tint: rgba(224, 160, 32, 0.12);
-  --practice-eq-active-bg: rgba(72, 118, 168, 0.16);
+  --practice-eq-active-bg: color-mix(in srgb, var(--color-accent) 16%, transparent);
   --practice-eq-active-text: var(--text-primary);
   --practice-icon-disabled-bg: var(--text-muted);
 }

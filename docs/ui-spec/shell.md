@@ -86,7 +86,7 @@ The lower half of Play shows either the selected effect or the setlist pads.
 
 ### Folding the bars
 
-The control bar and the signal chain can each be folded to a thin labelled strip to give the effect panel more room.
+On Play, the control bar and the signal chain can each be folded to a thin labelled strip to give the effect panel more room.
 
 - **Controls**:
   - **Expand controls** / **Collapse controls**: a chevron at the control bar's left.
@@ -143,13 +143,14 @@ The footer's groups run left to right in a fixed order.
 
 - **Shows**:
   - Chain history: undo, redo, A and B, copy.
-  - Demo audio: clip, play, repeat, more.
+  - Demo audio: clip, play, more.
   - Tools: **Setlists**, **Tuner**, **MIDI**, **Rec**, **Loop**.
   - Tempo: BPM, tap, **Metronome**, **Click**.
   - View: **Theme**.
 - **Rules**:
   - The looper strip, when open, sits directly above the footer over every view. See [tools.md](tools.md).
-  - Tool buttons show an icon alone, and gain their names when the bar has room. Tooltips always give the name.
+  - Tool buttons show an icon and a name in windows about 1190 wide and up, the default size included. Narrower windows
+    show the icon alone. Tooltips always give the name.
 - **Small windows**: see [Compact footer](#compact-footer).
 
 ### Chain history buttons
@@ -250,7 +251,7 @@ Plays the chosen recording through the chain until it ends or is stopped.
 
 - **Controls**:
   - **Play** / **Stop**: one button that changes with the state.
-  - **Repeat**: plays the clip over and over. Off by default.
+  - **Repeat**: plays the clip over and over. It is in the more menu, with a tick while it is on. Off by default.
 - **States**:
   - Starting shows **Starting demo preview** or **Starting riff preview** with the title.
   - With nothing to play, **No demo audio available** is shown.
@@ -274,6 +275,8 @@ Saves the chosen recording, played through the current chain, as an audio file.
   - **Demo audio render failed** is shown with the reason. Cancelling shows nothing.
 - **Rules**: the suggested file name is made from the preset's name and the clip's name.
 - **Keys**: Escape closes the menu and returns to its button.
+- **Small windows**: the options sheet shows **Repeat**, **Rate** and **Render WAV** as a line of their own, without the
+  more button.
 
 #### Debug capture button
 
@@ -320,8 +323,8 @@ Compact density has two arrangements and two refinements, chosen by the window's
 What compact density does to the shell, whichever arrangement applies.
 
 - **Rules**:
-  - The control bar becomes one strip holding the preset's name and actions. Its other controls open in the
-    [Controls sheet](#controls-sheet).
+  - The control bar is one line on every view, where a larger window has it so on all views but Play. Its other controls
+    open in the [Controls sheet](#controls-sheet).
   - The preset's back and forward buttons move into its more menu.
   - Preset actions that do not fit move into the same menu.
   - Button names give way to icons, with tooltips.
@@ -331,7 +334,7 @@ What compact density does to the shell, whichever arrangement applies.
 
 ### Controls sheet
 
-At compact density the input, output and global effect controls open over the content.
+Where the control bar is one line, the input, output and global effect controls open over the content.
 
 - **Opens from**: **Controls** in the preset strip.
 - **Shows**: the control bar's groups. See [control-bar.md](control-bar.md).
@@ -399,7 +402,7 @@ The footer controls that do not fit, as labelled rows above the footer.
 - **Opens from**: **OPTIONS** at the right of the footer.
 - **Shows**:
   - **Chain**: undo, redo, A and B, copy.
-  - **Demo audio**: repeat and the more menu.
+  - **Demo audio**: **Repeat**, **Rate** and **Render WAV**.
   - **MIDI**, and **Rec** and **Loop** (standalone only) when they are not on the bar.
   - **Tap tempo** (standalone only), and the other tempo controls that are not on the bar.
   - **Theme**.
@@ -416,10 +419,32 @@ Controls are easier to hit when touch is the main pointer, at either density.
 
 - **Rules**:
   - Every control's touch area is 44 by 44 where there is room and never under 40. Areas do not overlap.
-  - Text needed to operate a control is at least 11 in size, badges and units at least 10.
   - Buttons that appear on hover with a mouse show on the selected item instead.
   - The layout keeps clear of screen cut-outs, rounded corners and system bars.
   - The app cannot be pinched or double-tapped to zoom. Zoom is set in the theme flyout.
+
+### Growing with the window
+
+In a large window the signal chain and the effect panel are drawn larger, so the space is used and the text can be read
+from further away.
+
+- **Available**: full density, in windows larger than 1200 by 850.
+- **Rules**:
+  - The size follows whichever of the width and the height has less room: about 1.35 times at 1920 by 1080, 1.9 times at
+    2560 by 1440, and never more than twice.
+  - The bars, the footer and the other views keep their size.
+  - An effect panel that would then need scrolling is drawn at the largest size that fits, and never smaller than its own.
+  - It comes on top of the zoom chosen in the theme flyout, and nothing is saved.
+
+### Smallest text
+
+Text needed to operate something is never drawn too small to read.
+
+- **Rules**:
+  - The name and value of a control are at least 11 in size, badges and units at least 10. This holds for every theme and
+    density, with a mouse or touch.
+  - In a custom layout drawn small, text is held to the same size, but to no more than 1.6 times the size the layout
+    gives it. The saved layout does not change.
 
 ### Window size
 
@@ -517,7 +542,7 @@ Lights and meters move with the sound; changes of view are immediate.
 
 - **Rules**:
   - The chain's cables light up as signal passes. See [signal-chain.md](signal-chain.md).
-  - Transitions between views are off unless **Transition animations** is on in [settings.md](settings.md).
+  - Transitions between views are off unless **Transition animations** is offered and on in [settings.md](settings.md).
   - The system's request for reduced motion is honoured for decorative movement.
   - Meters and moving displays stop while the window is hidden.
 

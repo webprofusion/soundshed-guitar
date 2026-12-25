@@ -26,6 +26,9 @@
 html[data-density="compact"] .footer-compact-demo:not(:empty) {
   display: inline-flex;
   flex: 0 1 auto;
+  /* The chooser at its narrowest, and play. Left to itself the floor was the chooser's preferred
+     150px, and OPTIONS ran off the end. */
+  min-width: calc(80px + var(--footer-btn-size));
   align-items: center;
   gap: 4px;
 }
@@ -107,7 +110,8 @@ html[data-density="compact"] .footer-actions-panel :is(.footer-demo-group, .foot
 }
 
 /* The chain's history and A/B, first in the sheet. The demo row keeps the clip's
-   repeat and Render (the chooser and play are on the bar), and goes with no clips. */
+   repeat and Render (the chooser and play are on the bar) laid out as a line of their own rather
+   than behind "...", and goes with no clips. */
 html[data-density="compact"] .footer-actions-panel .footer-history-sheet-group:has(> :not(.footer-sheet-label)) {
   display: flex;
   align-items: center;
@@ -126,6 +130,39 @@ html[data-density="compact"] .footer-actions-panel .footer-demo-group:not(:has(.
 
 html[data-density="compact"] .footer-actions-panel .footer-demo-audio-container {
   width: 100%;
+}
+
+html[data-density="compact"] .footer-actions-panel .footer-demo-actions-button {
+  display: none;
+}
+
+html[data-density="compact"] .footer-actions-panel .footer-demo-audio-actions-menu {
+  position: static;
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+
+html[data-density="compact"] .footer-actions-panel .demo-audio-action-item {
+  width: auto;
+  border-color: var(--footer-field-border);
+}
+
+html[data-density="compact"] .footer-actions-panel .demo-render-rate-control {
+  flex-direction: row;
+  align-items: center;
+  padding: 0;
+  font-size: 11px;
+}
+
+html[data-density="compact"] .footer-actions-panel .demo-render-rate-select {
+  width: auto;
+  min-width: 0;
 }
 
 html[data-density="compact"] .footer-actions-panel .footer-layout-control {
@@ -149,9 +186,7 @@ html[data-density="compact"] .footer-actions-panel .footer-layout-control .foote
    only button) and the tempo row's TAP and Metronome share one line when they
    fit: on a phone held sideways the sheet has ~280px of height. Neither group may
    shrink below its buttons, so when the two do not fit the second wraps to its
-   own line. The tools group's size container (css/footer.css) is dropped here:
-   inline-size containment gave it no content width, so it squeezed to its
-   padding and MIDI's label ran under Tap tempo. */
+   own line. */
 html[data-density="compact"] .footer-actions-panel {
   flex-flow: row wrap;
   align-content: flex-start;
@@ -167,7 +202,6 @@ html[data-density="compact"] .footer-actions-panel > :is(.footer-tools-group, .f
   width: auto;
   max-width: 100%;
   padding-right: 16px;
-  container-type: normal;
 }
 
 html[data-density="compact"] .footer-actions-panel > :is(.footer-tools-group, .footer-tempo-group) > * {

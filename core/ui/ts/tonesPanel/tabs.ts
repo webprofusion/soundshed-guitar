@@ -72,6 +72,8 @@ function startShownTab(): void {
   if (!isTonesPanelShown()) {
     return;
   }
+  // A narrow window shows the tabs as a row that scrolls.
+  tabButtons().find((button) => button.dataset.tonesTab === selectedTab)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   if (selectedTab === "community") {
     initializeToneSharingPanel();
   } else if (selectedTab === "tone3000") {

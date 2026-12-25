@@ -22,11 +22,7 @@ export const prevPresetBtn = document.getElementById("prev-preset");
 
 export const nextPresetBtn = document.getElementById("next-preset");
 
-export const presetUndoBtn = document.getElementById("preset-undo") as HTMLButtonElement | null;
-
-export const presetRedoBtn = document.getElementById("preset-redo") as HTMLButtonElement | null;
-
-/** The same two steps as entries in the preset actions menu, for compact density where the buttons are hidden. */
+/** Back and Forward through the presets loaded this session, in the preset actions menu. */
 export const presetHistoryBackItem = document.getElementById("preset-history-back-item") as HTMLButtonElement | null;
 
 export const presetHistoryForwardItem = document.getElementById("preset-history-forward-item") as HTMLButtonElement | null;
