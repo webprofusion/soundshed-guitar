@@ -18,7 +18,7 @@ import { setActivePresetId } from "../presetLibraryStore.js";
 import { presetChooserLabel, presetControlBar, presetExtraActionsBtn, presetExtraActionsMenu, presetFolderTreeElement, presetLibraryMultiRigTab, presetLibraryPopover, presetListElement } from "./dom.js";
 import { setActivePresetFolder } from "./folderControls.js";
 import { setPresetFolderPickerOpen } from "./folderPicker.js";
-import { filterPresets, updatePresetDropdownSelection } from "./filter.js";
+import { filterPresets, getFilteredPresets, getPresetSearch, updatePresetDropdownSelection } from "./filter.js";
 import { syncPresetLibraryTabsVisibility } from "./libraryTabs.js";
 import { requestPresetUIRender } from "./refresh.js";
 import { getUiZoom } from "../pointerDrag.js";
@@ -51,8 +51,13 @@ function revealActivePresetInChooser(): void {
 
   const alreadyVisible = uiState.filteredPresets.some((preset) => preset.id === activePresetId);
   if (!alreadyVisible) {
-    const folder = findFolderForPreset(uiState.presetFolders ?? [], activePresetId);
-    setActivePresetFolder(folder ? folder.id : PRESET_FOLDER_ALL_ID);
+    const folderId = findFolderForPreset(uiState.presetFolders ?? [], activePresetId)?.id ?? PRESET_FOLDER_ALL_ID;
+    // A filter may hide it there too: then its folder says nothing, and may be empty.
+    if (getFilteredPresets(getPresetSearch(), folderId).some((preset) => preset.id === activePresetId)) {
+      setActivePresetFolder(folderId);
+    } else if (uiState.filteredPresets.length === 0) {
+      setActivePresetFolder(PRESET_FOLDER_ALL_ID);
+    }
   }
 
   requestAnimationFrame(() => {

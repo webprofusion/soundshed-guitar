@@ -63,7 +63,7 @@ Two buttons step through the presets the library is listing.
 - **Rules**:
   - They follow the library's folder, source filter, tags, search and sort, even while the library is closed.
   - With Recents open they go through the whole library, since each load changes the order of Recents.
-  - They wrap round at both ends, and do nothing when the list is empty.
+  - They wrap round at both ends. When the list is empty they go through every preset.
   - When the loaded preset is not in the list, **Next** starts at the first and **Previous** at the last.
   - Unsaved changes are asked about first.
 

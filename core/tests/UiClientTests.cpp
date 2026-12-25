@@ -269,7 +269,9 @@ void TestClientMirrorsTheEngine()
 
     commands.StepPreset(+1, PresetQuery{.text = "no preset has this name"});
     Pump(controller, client);
-    Expect(state.activePresetId == expectedNext, "a list with nothing in it steps nowhere");
+    Expect(state.activePresetId ==
+               list[static_cast<std::size_t>((index(expectedNext) + 1) % static_cast<int>(list.size()))].id,
+           "with nothing in the list, it goes through every preset");
 
     commands.StepPreset(-1, PresetQuery{.text = "alpha"});
     Pump(controller, client);

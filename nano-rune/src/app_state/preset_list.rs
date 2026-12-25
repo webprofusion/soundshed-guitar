@@ -183,14 +183,26 @@ impl AppState {
     /// The preset `delta` places from the active one in the chooser's list, round its ends. From a
     /// preset the list does not hold, forwards goes to the first and back to the last. Recents is
     /// stepped through as the whole library: each load reorders it, so Next would go to and fro
-    /// between two presets.
+    /// between two presets. With an empty list it steps through every preset, so the buttons always
+    /// do something.
     pub fn stepped_preset(&self, delta: isize) -> Option<String> {
         let folder = match self.preset_chooser_folder.as_str() {
             "__recents__" => "",
             folder => folder,
         };
 
-        let list = self.filtered_presets(folder);
+        let mut list = self.filtered_presets(folder);
+
+        if list.is_empty() {
+            list = self.client.preset_list.iter().collect();
+            sort_presets(
+                &mut list,
+                self.presets_by_rating(),
+                false,
+                &self.client.ext.preset_ratings,
+            );
+        }
+
         let last = list.len().checked_sub(1)?;
         let at = list.iter().position(|p| p.id == self.client.active_preset_id);
 
@@ -204,7 +216,8 @@ impl AppState {
     }
 
     /// Opens or closes the chooser, on the page that shows the active preset. When the open folder
-    /// does not list it, the folder it is filed in opens, else All (`revealActivePresetInChooser`).
+    /// does not list it, the folder it is filed in opens, else All. A filter may hide it there too:
+    /// then the folder stays, unless it lists nothing (`revealActivePresetInChooser`).
     pub fn toggle_preset_chooser(&mut self) {
         let open = !self.preset_chooser_open;
         self.close_all_popovers();
@@ -219,7 +232,13 @@ impl AppState {
                 let folder = folder_of_preset(&self.client.ext.preset_folders, &active)
                     .map_or_else(String::new, |folder| folder.id.clone());
                 self.preset_chooser_tab = PresetChooserTab::Presets;
-                self.open_chooser_folder(&folder);
+
+                if self.filtered_presets(&folder).iter().any(|p| p.id == active) {
+                    self.open_chooser_folder(&folder);
+                } else if self.chooser_presets().is_empty() {
+                    self.open_chooser_folder("");
+                }
+
                 at = place(self);
             }
 
@@ -433,7 +452,12 @@ mod tests {
         assert_eq!(s.stepped_preset(1).as_deref(), Some("u1"));
 
         s.preset_search = TextEdit::new("nothing like it");
-        assert_eq!(s.stepped_preset(1), None);
+        assert_eq!(ids(&s), [""; 0]);
+        assert_eq!(
+            s.stepped_preset(1).as_deref(),
+            Some("u1"),
+            "with nothing listed, through every preset"
+        );
     }
 
     #[test]
@@ -560,5 +584,13 @@ mod tests {
         s.toggle_preset_chooser();
         assert_eq!(s.preset_chooser_folder, "");
         assert!(s.preset_chooser_reveal);
+        s.toggle_preset_chooser();
+
+        // One a filter hides does not open its folder, where it would not be listed either.
+        s.client.active_preset_id = "f2".into();
+        s.preset_search = TextEdit::new("zebra");
+        s.toggle_preset_chooser();
+        assert_eq!(s.preset_chooser_folder, "");
+        assert_eq!(ids(&s), ["u1"]);
     }
 }

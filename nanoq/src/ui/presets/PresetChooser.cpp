@@ -45,13 +45,18 @@ void Shell::OpenPresetChooser(el::rect anchor)
 
     // It opens on the folder the engine keeps, chosen here, last time or in another editor, as the
     // web UI's does, and on the preset playing (revealActivePresetInChooser): when that folder does
-    // not list it, the first folder it is in, else All Presets.
+    // not list it, the first folder it is in, else All Presets. A filter may hide it there too: then
+    // the folder stays, unless it lists nothing.
     if (!mState.activePresetId.empty())
     {
-        const auto shown = FilterPresets(mState, ShownPresets());
         const auto& active = mState.activePresetId;
+        auto query = ShownPresets();
+        const auto shown = FilterPresets(mState, query);
+        const auto holdsActive = [&active](const std::vector<PresetSummary>& list) {
+            return std::any_of(list.begin(), list.end(), [&active](const PresetSummary& p) { return p.id == active; });
+        };
 
-        if (std::none_of(shown.begin(), shown.end(), [&active](const PresetSummary& p) { return p.id == active; }))
+        if (!holdsActive(shown))
         {
             std::string folderId = kPresetFolderAll;
 
@@ -65,7 +70,16 @@ void Shell::OpenPresetChooser(el::rect anchor)
             }
 
             mShowMultiRigs = false;
-            mSession.Commands().SelectPresetFolder(folderId);
+            query.folderId = folderId;
+
+            if (holdsActive(FilterPresets(mState, query)))
+            {
+                mSession.Commands().SelectPresetFolder(folderId);
+            }
+            else if (shown.empty())
+            {
+                mSession.Commands().SelectPresetFolder(kPresetFolderAll);
+            }
         }
     }
 

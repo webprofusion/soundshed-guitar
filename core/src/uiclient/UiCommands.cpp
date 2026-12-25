@@ -81,7 +81,13 @@ void UiCommands::StepPreset(int delta, const PresetQuery& shown)
         query.folderId = kPresetFolderAll;
     }
 
-    const auto list = FilterPresets(state, query);
+    auto list = FilterPresets(state, query);
+
+    if (list.empty())
+    {
+        // Through every preset, so the buttons always do something.
+        list = FilterPresets(state, PresetQuery{.sort = shown.sort});
+    }
 
     if (list.empty())
     {

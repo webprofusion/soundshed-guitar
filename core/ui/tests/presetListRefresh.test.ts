@@ -37,6 +37,31 @@ beforeEach(() => {
   activeTagFilters.clear();
 });
 
+describe("opening the library", () => {
+  const open = async () => {
+    // Scrolling to the row comes a frame later, with what jsdom does not have.
+    vi.spyOn(window, "requestAnimationFrame").mockReturnValue(0);
+    const { openPresetLibraryPopover } = await import("../ts/presets/popover.js");
+    openPresetLibraryPopover();
+    vi.restoreAllMocks();
+    return [uiState.activePresetFolderId, uiState.filteredPresets.map((preset) => preset.id)];
+  };
+
+  it("goes to the folder of the preset playing, unless a filter hides it there", async () => {
+    uiState.presets = [{ id: "a", name: "a", tags: ["clean"] }, { id: "b", name: "b", tags: ["lead"] }];
+    uiState.presetFolders = [{ id: "f", name: "F", presetIds: ["a"], children: [] }, { id: "g", name: "G", presetIds: ["b"], children: [] }];
+    uiState.activePresetId = "a";
+    uiState.activePresetFolderId = "g";
+    setFilteredPresets(getFilteredPresets(""));
+    expect(await open()).toEqual(["f", ["a"]]);
+
+    activeTagFilters.add("lead");
+    uiState.activePresetFolderId = PRESET_FOLDER_ALL_ID;
+    setFilteredPresets(getFilteredPresets(""));
+    expect(await open()).toEqual([PRESET_FOLDER_ALL_ID, ["b"]]);
+  });
+});
+
 describe("the search", () => {
   const find = (query: string) => getFilteredPresets(query).map((preset) => preset.id);
 

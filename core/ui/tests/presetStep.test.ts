@@ -48,7 +48,7 @@ it("steps through the library with Recents open, which each load reorders", asyn
   expect(await steps()).toEqual(["c", "a"]);
 });
 
-it("does nothing when the list is empty", async () => {
+it("steps through every preset when the list is empty", async () => {
   setPresetSearch("nothing like it");
-  expect(await steps()).toEqual([]);
+  expect(await steps()).toEqual(["c", "a"]);
 });

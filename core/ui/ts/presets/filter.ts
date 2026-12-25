@@ -152,10 +152,12 @@ export function getFilteredPresets(query: string, folderId?: string): Preset[] {
 
 /**
  * What Previous and Next step through: the list as it is shown. Recents is stepped through as the
- * whole library: each load reorders it, so Next would go to and fro between two presets.
+ * whole library: each load reorders it, so Next would go to and fro between two presets. With an
+ * empty list they step through every preset, so the buttons always do something.
  */
 export function getSteppedPresets(): Preset[] {
-  return uiState.activePresetFolderId === PRESET_FOLDER_RECENTS_ID ? getFilteredPresets(getPresetSearch(), PRESET_FOLDER_ALL_ID) : uiState.filteredPresets;
+  const shown = uiState.activePresetFolderId === PRESET_FOLDER_RECENTS_ID ? getFilteredPresets(getPresetSearch(), PRESET_FOLDER_ALL_ID) : uiState.filteredPresets;
+  return shown.length > 0 ? shown : sortPresets(uiState.presets, getPresetSort(), getPresetRating, false);
 }
 
 /** Re-applies the folder, tag and search filter to the list, without redrawing. */
