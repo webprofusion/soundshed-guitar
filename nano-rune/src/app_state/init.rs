@@ -493,6 +493,12 @@ impl AppState {
         }
     }
 
+    /// Whether the control bar is one line: in a small window, and in a large one on every view but
+    /// Play, where a page of presets or settings needs the height more than the knobs do.
+    pub fn control_strip(&self) -> bool {
+        !self.is_wide() || matches!(self.page, Page::Tones | Page::Jam | Page::Settings)
+    }
+
     /// Portrait `stack` compact layout (`compactMode.ts`): compact AND `width <= height`.
     pub fn is_portrait_stack(&self) -> bool {
         !self.is_wide() && self.viewport[0] <= self.viewport[1]

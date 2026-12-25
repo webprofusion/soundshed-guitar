@@ -44,7 +44,11 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .h_full()
             .child(build_wide_tab_bar(s, &theme))
             .child(hairline())
-            .child(control_bar::build_wide_control_bar(s, &theme))
+            .child(if s.control_strip() {
+                control_bar::build_compact_top_bar(s, &theme).key("ctrl/strip")
+            } else {
+                control_bar::build_wide_control_bar(s, &theme).key("ctrl/full")
+            })
             .children(control_bar::build_device_notice(s, &theme))
             .child(hairline())
             .child(stage_content);
@@ -234,7 +238,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(footer::build_theme_flyout_overlay(s, &theme));
     }
 
-    if s.controls_sheet_open {
+    if s.controls_sheet_open && s.control_strip() {
         root = root.child(control_bar::build_controls_sheet_overlay(s, &theme));
     }
 

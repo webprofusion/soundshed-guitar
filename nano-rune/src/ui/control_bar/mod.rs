@@ -123,7 +123,7 @@ fn build_community_preview_banner(s: &AppState, theme: &Theme, key_suffix: &str)
         ))
 }
 
-/// The compact top bar: the preset, Save, "..." and CONTROLS.
+/// The control bar as one line: the preset, Save, "..." and CONTROLS.
 pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
     let strip = s.compact_strip_width();
     // Beside the name: previous, next, Save, "..." and CONTROLS, with the gaps between them.
@@ -252,5 +252,29 @@ mod tests {
         assert!(stage.corner(8.0) <= 3.0);
         assert_eq!(dark.corner(16.0), 16.0);
         assert_eq!(dark.corner(8.0), 8.0);
+    }
+
+    #[test]
+    fn only_play_has_the_whole_bar_and_its_controls_are_a_press_away_elsewhere() {
+        use crate::model::Page;
+
+        for (page, strip) in [
+            (Page::Chain, false),
+            (Page::Setlist, false),
+            (Page::Tones, true),
+            (Page::Jam, true),
+            (Page::Settings, true),
+        ] {
+            let mut s = AppState::for_ui_tests();
+            s.viewport = [1280.0, 820.0];
+            s.page = page;
+            // Play has the knobs in the bar, so a sheet left open is not drawn over it.
+            s.controls_sheet_open = true;
+            let mut rt = rune::Runtime::new(s, crate::ui::shell::view, (1280.0, 820.0), rune::Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(0.1);
+            assert_eq!(rt.find("top/controls").is_some(), strip, "{page:?}");
+            assert_eq!(rt.find("controls-sheet/card").is_some(), strip, "{page:?}");
+        }
     }
 }
