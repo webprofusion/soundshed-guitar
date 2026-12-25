@@ -468,8 +468,8 @@ void Shell::OpenControls()
     // the window: at 640 wide it needed 28 px more than the popover has. The EQ cell is 72, a meter
     // column about 30 (36 with touch sizes), and the popover's sides 6 and its padding 8 each.
     const auto view = ViewSize();
-    // Under the stacked frame's tab bar; the rail's preset bar is at the top.
-    const float top = mStack ? metrics::kStackTabBarHeight : 0.0f;
+    // Under the tab bar where there is one; the rail's preset bar is at the top.
+    const float top = mWide ? metrics::kTabBarHeight + 1.0f : mStack ? metrics::kStackTabBarHeight : 0.0f;
     const float room = view.x - StageLeft() - 12.0f - 16.0f;
     const float fixed = 72.0f + 2.0f * meterGap +
                         2.0f * std::max(metrics::Touch() ? 36.0f : 0.0f, MeterBar::ColumnWidth(mTheme)) + 2.0f;

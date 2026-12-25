@@ -162,8 +162,8 @@ Ptr Shell::BuildFrame()
             return FixedHeight(1, Fill(mTheme.Text().opacity(0.06f), std::make_shared<el::element>()));
         };
         return Col({FixedHeight(metrics::kTabBarHeight, Yielding(mRailSlot)), rule(),
-                    FixedHeight(WideHeaderHeight() - 1.0f, Yielding(mTopSlot)), rule(), page, mLooperSlot,
-                    FixedHeight(metrics::kWideFooterHeight, Yielding(mTransportSlot))});
+                    LiveHeight([this] { return WideHeaderHeight() - 1.0f; }, Yielding(mTopSlot)), rule(), page,
+                    mLooperSlot, FixedHeight(metrics::kWideFooterHeight, Yielding(mTransportSlot))});
     }
 
     // Stacked: the tab bar over the preset bar, the stage and the footer (BuildStackTabs).

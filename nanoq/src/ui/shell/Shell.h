@@ -506,7 +506,9 @@ class Shell
     /// The full layout's control bar's height: folded, only its chevron's row.
     [[nodiscard]] float WideHeaderHeight() const
     {
-        return ControlsCollapsed() ? metrics::kCollapsedBarHeight : metrics::HeaderHeight();
+        return !PlayStageShown()     ? metrics::TopBarHeight()
+               : ControlsCollapsed() ? metrics::kCollapsedBarHeight
+                                     : metrics::HeaderHeight();
     }
 
     [[nodiscard]] std::string ChainSignature() const;

@@ -129,7 +129,9 @@ Ptr Shell::BuildRail()
 
 Ptr Shell::BuildTopBar()
 {
-    if (mWide)
+    // The full control bar is for playing. Tones, Jam and Settings have the room instead, under the
+    // one line the small layouts use everywhere, with the knobs a press away in CONTROLS.
+    if (mWide && PlayStageShown())
     {
         return BuildHeader();
     }
@@ -141,6 +143,20 @@ Ptr Shell::BuildTopBar()
     controls->onClick = [this] { OpenControls(); };
     mLive.Bind(controls, [this] { return mControlsOpen; }, [](IconButton& b, bool open) { b.Lit(open); });
     mControlsButton = controls;
+
+    if (mWide)
+    {
+        // The preset in the middle, no wider than a name needs, under where the full bar has it. The
+        // update button is in the tab bar here.
+        const float gap = metrics::Touch() ? 2.0f : 6.0f;
+        auto line = WidthRange(300.0f, 720.0f,
+                               Row({preset.previous, HGap(gap), preset.name, HGap(gap), preset.next, HGap(10),
+                                    preset.save, HGap(gap), preset.more}));
+        return Dressed(mTheme, mTheme.Tertiary(), &Backdrops::controlBar,
+                       PadXY(0, metrics::Touch() ? 2.0f : 5.5f,
+                             Row({HGap(92), Stretch(nullptr, 0.001), line, Stretch(nullptr, 0.001), HGap(10), controls,
+                                  HGap(6)})));
+    }
 
     auto update = BuildUpdateButton();
 
