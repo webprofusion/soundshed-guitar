@@ -579,16 +579,15 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
                                  (item.kind == "composite" && !item.id.empty()) ||
                                  (item.kind == "blend" && !item.id.empty()) || item.kind == "globalChain";
 
-            auto playAction = [this, id = item.id, name = item.name] {
+            auto playAction = [this, id = item.id] {
                 if (id == mState.activePresetId)
                 {
                     return;
                 }
 
-                ConfirmDiscardThen(Tr("common.load2", {{"name", name}}),
-                                   [this, id] { mSession.Commands().LoadPreset(id); });
+                KeepChangesThen([this, id] { mSession.Commands().LoadPreset(id); });
             };
-            auto editAction = [this, kind = item.kind, id = item.id, name = item.name] {
+            auto editAction = [this, kind = item.kind, id = item.id] {
                 if (kind == "preset" && !id.empty())
                 {
                     if (id == mState.activePresetId)
@@ -597,7 +596,7 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
                         return;
                     }
 
-                    ConfirmDiscardThen(Tr("library.edit", {{"name", name}}), [this, id] {
+                    KeepChangesThen([this, id] {
                         mSession.Commands().LoadPreset(id);
                         ShowPage(Split() ? Page::Effect : Page::Chain);
                     });

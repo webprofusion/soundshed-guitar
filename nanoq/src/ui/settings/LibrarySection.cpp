@@ -621,7 +621,7 @@ std::vector<std::string> SplitTags(const std::string& raw)
 
 void Shell::StartNewComposite()
 {
-    ConfirmDiscardThen(Tr("settings.newComposite"), [this] {
+    KeepChangesThen([this] {
         mCompositeEditorTab = 0;
         mSession.Commands().NewComposite();
         ShowPage(Page::Chain);
@@ -631,7 +631,7 @@ void Shell::StartNewComposite()
 
 void Shell::OpenCompositeForEdit(const std::string& id)
 {
-    ConfirmDiscardThen(Tr("common.edit"), [this, id] {
+    KeepChangesThen([this, id] {
         mCompositeEditorTab = 0;
         mSession.Commands().OpenCompositeForEdit(id);
         ShowPage(Page::Chain);
@@ -641,7 +641,7 @@ void Shell::OpenCompositeForEdit(const std::string& id)
 
 void Shell::CloneComposite(const std::string& id)
 {
-    ConfirmDiscardThen(Tr("common.clone"), [this, id] {
+    KeepChangesThen([this, id] {
         mCompositeEditorTab = 0;
         mSession.Commands().CloneComposite(id);
         ShowPage(Page::Chain);

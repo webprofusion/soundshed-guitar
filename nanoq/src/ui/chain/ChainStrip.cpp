@@ -244,10 +244,12 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
         cancelBtn->Size(62, 24).Label(Tr("common.cancel"), 11.0f);
         cancelBtn->Tooltip(Tr("app.discardUnsavedChangesAndExit"));
         cancelBtn->onClick = [this] {
-            mCompositeEditorTab = 0;
-            mSession.Commands().CancelCompositeEdit();
-            ShowPage(Page::Chain);
-            Mark(kChain | kPage);
+            KeepChangesThen([this] {
+                mCompositeEditorTab = 0;
+                mSession.Commands().CancelCompositeEdit();
+                ShowPage(Page::Chain);
+                Mark(kChain | kPage);
+            });
         };
 
         compositeBanner = FixedHeight(

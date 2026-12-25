@@ -1049,9 +1049,41 @@ class Shell
     /// Starts a community tone preview, asking first if the active non-preview preset has unsaved edits.
     void PreviewToneWithConfirm(const guitarfx::uiclient::tones::Tone& item, std::string sceneId = {},
                                 std::function<void(bool ok)> onReady = {});
-    /// Runs `proceed` (a switch to another preset), asking first when the one playing has unsaved
-    /// changes, as the web UI does for every switch it makes: `what` names it ("Load Clean Amp").
-    void ConfirmDiscardThen(const std::string& what, std::function<void()> proceed);
+    // UnsavedChanges.cpp
+    /// Runs `proceed` (a switch to another preset) once no change would be lost by it: at once when
+    /// there is none, else when the player has saved them or said not to. With `rigId`, only that
+    /// rig is going.
+    void KeepChangesThen(std::function<void()> proceed, const std::string& rigId = {});
+    /// Takes a rig out of the mix, asking first about its changes.
+    void RemoveRig(const std::string& presetId);
+    /// The next step of a save KeepChangesThen started: the next rig to save, or going on.
+    void SyncKeptChanges();
+
+    /// Going on waits for changes that are being saved, one rig after another.
+    struct KeptChanges
+    {
+        std::function<void()> proceed;
+        std::string rigId;   // the rig that is going, or "" for every one playing
+        std::string focused; // the rig asked to be the one edited, as only that one can be saved
+        std::string saving;  // the one whose save is on its way, or in the save dialog
+        double since = 0.0;  // when the wait for the engine began
+    };
+
+    std::optional<KeptChanges> mKeptChanges;
+
+    /// Asks Save, Don't save or Cancel about work that is about to be lost. The question is gone,
+    /// with the dialog it interrupted back, when the answer is heard; Cancel does nothing more.
+    void AskToSave(const std::string& question, std::function<void()> save, std::function<void()> drop);
+
+    /// Going on waits for something else that is being saved.
+    struct OnceSaved
+    {
+        std::function<bool()> saved;
+        std::function<void()> proceed;
+        double since = 0.0;
+    };
+
+    std::optional<OnceSaved> mOnceSaved;
     /// The preset selector's previous and next, asking first about unsaved changes.
     void StepPresetWithConfirm(int direction);
     /// Plays a slot of the active setlist (a pad, a setlist row), asking first about unsaved

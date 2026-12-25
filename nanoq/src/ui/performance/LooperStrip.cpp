@@ -1087,8 +1087,14 @@ void Shell::OpenLooperLoops()
                         return;
                     }
 
-                    OpenConfirm(Tr("looper.openLoop"), Tr("looper.theLoopPlayingNowHas"), Tr("common.open"),
-                                [this, id] { mSession.Commands().LoadLooperProject(id); });
+                    const auto load = [this, id] { mSession.Commands().LoadLooperProject(id); };
+                    AskToSave(
+                        Tr("looper.saveTheLoopPlayingFirst"),
+                        [this, load] {
+                            mSession.Commands().SaveLooperProject("");
+                            mOnceSaved = OnceSaved{[this] { return !mState.looper.dirty; }, load, UiSession::Now()};
+                        },
+                        load);
                 },
                 Button::Style::Plain);
             open->Flexible(true).MinWidth(80).TextSize(11.0f).Alignment(HAlign::Left);

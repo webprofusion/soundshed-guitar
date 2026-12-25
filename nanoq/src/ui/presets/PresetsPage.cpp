@@ -30,48 +30,32 @@ void Shell::LoadWithConfirm(const std::string& presetId)
         return;
     }
 
-    const auto* summary = mState.FindPresetSummary(presetId);
-    ConfirmDiscardThen(
-        Tr("common.load2", {{"name", (summary != nullptr ? summary->name : std::string(Tr("presets.thisPreset")))}}),
-        [this, presetId] {
-            mLoadingPresetId = presetId;
-            mSession.Commands().LoadPreset(presetId);
-            ShowPage(Page::Chain);
-            RebuildPresetChooser();
-        });
+    KeepChangesThen([this, presetId] {
+        mLoadingPresetId = presetId;
+        mSession.Commands().LoadPreset(presetId);
+        ShowPage(Page::Chain);
+        RebuildPresetChooser();
+    });
 }
 
 void Shell::PreviewToneWithConfirm(const guitarfx::uiclient::tones::Tone& item, std::string sceneId,
                                    std::function<void(bool ok)> onReady)
 {
-    if (!mSession.Tones().PreviewItemId().empty() || !mState.activePresetDirty)
+    // One preview taking the place of another loses nothing: the preset playing was kept for it.
+    if (!mSession.Tones().PreviewItemId().empty())
     {
         mSession.Tones().Preview(item, std::move(sceneId), std::move(onReady));
         return;
     }
 
-    ConfirmDiscardThen(Tr("common.previewPreset"),
-                       [this, item, sceneId = std::move(sceneId), onReady = std::move(onReady)]() mutable {
-                           mSession.Tones().Preview(item, std::move(sceneId), std::move(onReady));
-                       });
-}
-
-void Shell::ConfirmDiscardThen(const std::string& what, std::function<void()> proceed)
-{
-    if (!mState.activePresetDirty)
-    {
-        proceed();
-        return;
-    }
-
-    OpenConfirm(Tr("common.unsavedChanges"), Tr("presets.andLoseTheChangesTo", {{"what", what}}), Tr("common.load"),
-                std::move(proceed));
+    KeepChangesThen([this, item, sceneId = std::move(sceneId), onReady = std::move(onReady)]() mutable {
+        mSession.Tones().Preview(item, std::move(sceneId), std::move(onReady));
+    });
 }
 
 void Shell::StepPresetWithConfirm(int direction)
 {
-    ConfirmDiscardThen(direction < 0 ? Tr("presets.loadThePreviousPreset") : Tr("presets.loadTheNextPreset"),
-                       [this, direction] { mSession.Commands().StepPreset(direction); });
+    KeepChangesThen([this, direction] { mSession.Commands().StepPreset(direction); });
 }
 
 void Shell::SelectSetlistSlot(int index)
@@ -93,8 +77,7 @@ void Shell::SelectSetlistSlot(int index)
         return;
     }
 
-    const auto* summary = mState.FindPresetSummary(presetId);
-    ConfirmDiscardThen(Tr("common.load2", {{"name", (summary != nullptr ? summary->name : presetId)}}), select);
+    KeepChangesThen(select);
 }
 
 void Shell::DeleteWithConfirm(const std::string& presetId)

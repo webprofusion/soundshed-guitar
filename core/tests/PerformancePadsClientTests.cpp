@@ -255,6 +255,40 @@ void TestSaveRules()
     Expect(uic::CanSaveActivePreset(state) && uic::SavesActivePresetAsCopy(state), "a new preset");
 }
 
+/// What would be lost when another preset takes the place of those playing, or a rig leaves the mix.
+void TestUnsavedRules()
+{
+    std::vector<json> sent;
+    uic::UiClient client([&sent](const std::string& text) { sent.push_back(json::parse(text)); });
+    client.Enqueue(json{{"type", "state"},
+                        {"mixer",
+                         {{"activePresetIds", {"a", "b", "c"}},
+                          {"presets",
+                           {{"a", {{"name", "A"}, {"unsaved", false}}},
+                            {"b", {{"name", "B"}, {"unsaved", true}}},
+                            {"c", {{"name", "C"}}}}}}}}
+                       .dump());
+    client.DrainPending();
+    auto& state = client.MutableState();
+    state.activePresetId = "a";
+
+    Expect(uic::NextUnsavedPreset(state) == "b", "a rig edited and then left still counts");
+    Expect(uic::NextUnsavedPreset(state, "b") == "b", "taking that rig out would lose it");
+    Expect(uic::NextUnsavedPreset(state, "a").empty() && uic::NextUnsavedPreset(state, "c").empty(),
+           "taking an unchanged one out loses nothing");
+    Expect(uic::NextUnsavedPreset(state, "gone").empty(), "a rig that has left the mix");
+
+    state.activePresetDirty = true;
+    Expect(uic::NextUnsavedPreset(state) == "a", "the one being edited comes first");
+    // Its own flag is the newest: the mix's may be a state behind.
+    state.activePresetId = "b";
+    state.activePresetDirty = false;
+    Expect(uic::NextUnsavedPreset(state).empty(), "saved, whatever the mix last said");
+
+    uic::ClientState empty;
+    Expect(uic::NextUnsavedPreset(empty).empty(), "nothing playing");
+}
+
 void TestMode()
 {
     uic::ClientState state;
@@ -382,6 +416,7 @@ int main()
     TestDraft();
     TestPads();
     TestSaveRules();
+    TestUnsavedRules();
     TestMode();
     TestArchiveSession();
 

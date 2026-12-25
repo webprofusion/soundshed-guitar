@@ -162,14 +162,28 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     auto save = std::make_shared<Button>(mTheme, editing != nullptr ? Tr("riffs.saveTake") : Tr("common.saveRiff"),
                                          std::function<void()>{}, Button::Style::Primary);
     save->MinWidth(110);
-    // What Auto Record held goes with its take, so closing asks first.
-    const auto leave = [this] {
+    // A take recorded here, or kept by Auto Record, goes with the dialog, so closing asks first. One
+    // that was there when it opened is not this dialog's to ask about. Save is the dialog's own, which
+    // closes it once the riff has a title; one still being recorded can only be discarded.
+    const auto keepTake = std::make_shared<std::function<void()>>();
+    const auto leave = [this, keepTake, atOpening = mState.riffs.capture.takeId] {
         const auto& c = mState.riffs.capture;
 
-        if (c.phase == RiffCapture::Phase::Complete && c.hasAudio && c.takeId == mAutoRecordTakeId)
+        if (c.phase == RiffCapture::Phase::Recording)
         {
-            OpenConfirm(Tr("riffs.unsavedTake"), Tr("riffs.discardThisTake"), Tr("common.discard"),
-                        [this, takeId = c.takeId] { mSession.Commands().DiscardRiffTake(takeId); });
+            OpenConfirm(Tr("riffs.unsavedTake"), Tr("riffs.discardThisTake"), Tr("common.discard"), [] {});
+            return;
+        }
+
+        if (c.phase == RiffCapture::Phase::Complete && c.hasAudio &&
+            (c.takeId != atOpening || c.takeId == mAutoRecordTakeId))
+        {
+            AskToSave(
+                Tr("riffs.thisTakeHasNotBeen"), [keepTake] { (*keepTake)(); },
+                [this, takeId = c.takeId] {
+                    CloseOverlay();
+                    mSession.Commands().DiscardRiffTake(takeId);
+                });
             return;
         }
 
@@ -380,7 +394,7 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         }
     };
 
-    save->OnClick([this, title, tags, favouriteOn, storePresetOn, marks, appendRiffId, sampleRate] {
+    *keepTake = [this, title, tags, favouriteOn, storePresetOn, marks, appendRiffId, sampleRate] {
         const auto& c = mState.riffs.capture;
         const auto name = TrimText(title->get_utf8());
 
@@ -413,7 +427,8 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         }
 
         mSession.Commands().SaveRiffTake(riff);
-    });
+    };
+    save->OnClick([keepTake] { (*keepTake)(); });
     title->on_text = [sync](std::string_view) { sync(); };
     title->on_escape = leave;
     tags->on_escape = leave;

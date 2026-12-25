@@ -322,6 +322,40 @@ bool SavesActivePresetAsCopy(const ClientState& state)
     return summary == nullptr || summary->source != "user";
 }
 
+std::string NextUnsavedPreset(const ClientState& state, const std::string& rigId)
+{
+    const auto unsaved = [&state](const std::string& id) {
+        // The one being edited has its own flag, which follows each change as it is made.
+        if (id == state.activePresetId)
+        {
+            return state.activePresetDirty;
+        }
+
+        const auto slot = state.mixer.slots.find(id);
+        return slot != state.mixer.slots.end() && slot->second.unsaved;
+    };
+
+    if (!rigId.empty())
+    {
+        return unsaved(rigId) ? rigId : std::string();
+    }
+
+    if (!state.activePresetId.empty() && unsaved(state.activePresetId))
+    {
+        return state.activePresetId;
+    }
+
+    for (const auto& id : state.mixer.activePresetIds)
+    {
+        if (unsaved(id))
+        {
+            return id;
+        }
+    }
+
+    return {};
+}
+
 bool IsPresetFavorite(const ClientState& state, const std::string& presetId)
 {
     return std::find(state.presetFavorites.begin(), state.presetFavorites.end(), presetId) !=

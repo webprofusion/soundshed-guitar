@@ -1437,9 +1437,14 @@ void Shell::ShowPresetDetailModal()
             {
                 if (mState.activePresetId != st->id)
                 {
-                    mSession.Commands().LoadPreset(st->id, selectedSceneId);
+                    KeepChangesThen([this, id = st->id, selectedSceneId, startDemoClip] {
+                        mSession.Commands().LoadPreset(id, selectedSceneId);
+                        startDemoClip();
+                    });
+                    return;
                 }
-                else if (!selectedSceneId.empty() && selectedSceneId != mState.activeSceneId)
+
+                if (!selectedSceneId.empty() && selectedSceneId != mState.activeSceneId)
                 {
                     mSession.Commands().SelectScene(selectedSceneId);
                 }
@@ -1579,8 +1584,10 @@ void Shell::ShowPresetDetailModal()
             .Ink(mTheme.OnAccent())
             .Disabled(localActive);
         loadBtn->onClick = [this, id = st->id, selectedSceneId] {
-            mSession.Commands().LoadPreset(id, selectedSceneId);
-            DismissOverlay();
+            KeepChangesThen([this, id, selectedSceneId] {
+                mSession.Commands().LoadPreset(id, selectedSceneId);
+                DismissOverlay();
+            });
         };
         actions.push_back(loadBtn);
     }

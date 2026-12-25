@@ -250,9 +250,16 @@ void Shell::CloseLayoutEditor(bool ask)
 
     if (ask && st->Unsaved())
     {
-        OpenConfirm(
-            Tr("layouts.closeTheLayoutDesigner"), Tr("layouts.yourChangesToThisLayout"), Tr("layouts.discardChanges"),
-            [this] { CloseLayoutEditor(false); }, Tr("layouts.keepEditing"));
+        const auto name = st->draft.value("name", std::string());
+        const bool named = name.find_first_not_of(" \t") != std::string::npos;
+        AskToSave(
+            Tr("presets.saveTheChangesTo", {{"name", named ? name : std::string(Tr("layouts.thisLayout"))}}),
+            [this, st] {
+                // Closes once the engine has it, and stays open if it cannot be saved.
+                st->closeOnceSaved = true;
+                SaveLayoutDraft();
+            },
+            [this] { CloseLayoutEditor(false); });
         return;
     }
 
@@ -466,6 +473,7 @@ void Shell::SyncLayoutEditor()
             else
             {
                 st->savingDump.clear();
+                st->closeOnceSaved = false;
                 ShowToast(Tr("layouts.layoutNotSaved2"),
                           reply.message.empty() ? Tr("layouts.theEngineCouldNotWrite") : reply.message, true);
             }
@@ -474,6 +482,7 @@ void Shell::SyncLayoutEditor()
         {
             st->saveSerial = -1;
             st->savingDump.clear();
+            st->closeOnceSaved = false;
             st->chromeDirty = true;
             ShowToast(Tr("layouts.layoutNotSaved2"), Tr("common.theEngineDidNotAnswer"), true);
         }
@@ -493,6 +502,12 @@ void Shell::SyncLayoutEditor()
         }
 
         st->savedLayoutId.clear();
+    }
+
+    if (st->closeOnceSaved && st->saveSerial < 0 && (st->savedLayoutId.empty() || node == nullptr))
+    {
+        CloseLayoutEditor(false);
+        return;
     }
 
     bool changed = false;

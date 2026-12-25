@@ -535,6 +535,13 @@ void Shell::ShowToast(const std::string& title, const std::string& detail, bool 
 {
     auto& view = mSession.View();
 
+    // A save that failed leaves the player where they are, with their changes.
+    if (isError)
+    {
+        mKeptChanges.reset();
+        mOnceSaved.reset();
+    }
+
     if (mToast)
     {
         RemoveLayer(std::exchange(mToast, nullptr));

@@ -282,15 +282,7 @@ int Shell::TouchBarExtras(float width, bool update)
 MenuItem Shell::NewPresetItem(const std::string& label, const std::string& configuration)
 {
     return {label, false, false, [this, configuration] {
-                if (mState.activePresetDirty)
-                {
-                    OpenConfirm(Tr("common.unsavedChanges"), Tr("app.startANewPresetAnd"), Tr("common.newPreset"),
-                                [this, configuration] { mSession.Commands().NewPreset(configuration); });
-                }
-                else
-                {
-                    mSession.Commands().NewPreset(configuration);
-                }
+                KeepChangesThen([this, configuration] { mSession.Commands().NewPreset(configuration); });
             }};
 }
 

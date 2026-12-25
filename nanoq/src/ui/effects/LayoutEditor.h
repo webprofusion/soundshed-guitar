@@ -115,12 +115,13 @@ struct LayoutEditorState
     std::vector<LayoutEditorItem> items; // drawing order: bottom first
 
     // Saving, importing, exporting & browsing.
-    int saveSerial = -1;       // the lastSave serial before the save sent; -1: none waiting
-    double saveDeadline = 0.0; // give up waiting for the engine's answer then
-    std::string savedLayoutId; // the save answered: once it is in the library, show it on the node
-    int imageSerial = 0;       // the lastImagePick serial last taken
-    int exportSerial = 0;      // the lastExport serial last taken
-    int importSerial = 0;      // the lastImport serial last taken
+    int saveSerial = -1;         // the lastSave serial before the save sent; -1: none waiting
+    bool closeOnceSaved = false; // Save was the answer to closing with changes
+    double saveDeadline = 0.0;   // give up waiting for the engine's answer then
+    std::string savedLayoutId;   // the save answered: once it is in the library, show it on the node
+    int imageSerial = 0;         // the lastImagePick serial last taken
+    int exportSerial = 0;        // the lastExport serial last taken
+    int importSerial = 0;        // the lastImport serial last taken
     std::string pendingPickerId;
     std::function<void(const std::string& imageId)> onImagePicked;
     bool lastNodeEnabled = true;

@@ -330,7 +330,7 @@ Ptr Shell::BuildMixerTabs()
             mSceneSignature.clear();
             Mark(kScenes | kChain | kPage);
         };
-        tab->onRemove = [this, id] { mSession.Commands().RemoveActivePreset(id); };
+        tab->onRemove = [this, id] { RemoveRig(id); };
         tray->push_back(tab);
         tray->push_back(HGap(4));
     }
@@ -699,16 +699,8 @@ Ptr Shell::BuildMultiRigList()
         auto card = std::make_shared<MultiRigCard>(mTheme, *rig, guitarfx::uiclient::CompositeSlotNames(mState, *rig),
                                                    loaded != nullptr && loaded->id == id);
         card->onClick = [this, id] {
-            // Loading replaces every preset in the mix, so unsaved edits to the one shown would go.
-            if (mState.activePresetDirty)
-            {
-                OpenConfirm(Tr("common.unsavedChanges"), Tr("common.discardUnsavedChanges"), Tr("common.discard"),
-                            [this, id] { mSession.Commands().LoadCompositePreset(id); });
-            }
-            else
-            {
-                mSession.Commands().LoadCompositePreset(id);
-            }
+            // Loading replaces every preset in the mix.
+            KeepChangesThen([this, id] { mSession.Commands().LoadCompositePreset(id); });
         };
         card->onDelete = [this, id, name] {
             mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), id, name] {

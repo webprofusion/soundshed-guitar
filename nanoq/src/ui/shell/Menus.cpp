@@ -384,7 +384,7 @@ void Shell::OpenPresetMenu(std::optional<el::rect> anchor)
     if (session)
     {
         MenuItem item{Tr("presets.exitArchiveSession"), false, false,
-                      [&commands] { commands.EndPresetArchiveSession(); }};
+                      [this, &commands] { KeepChangesThen([&commands] { commands.EndPresetArchiveSession(); }); }};
         item.tooltip = Tr("presets.exitArchiveSessionAndRestore");
         items.push_back(std::move(item));
     }
@@ -485,15 +485,17 @@ void Shell::OfferPresetArchiveDrop(const std::string& path)
     const auto session = [this, path, title] {
         OpenConfirm(Tr("presets.useTemporarySession"), Tr("presets.switchToTemporarySessionMode", {{"title", title}}),
                     Tr("common.ok"), [this, path, title] {
-                        if (mSession.Commands().StartPresetArchiveSession(path))
-                        {
-                            ShowToast(Tr("presets.loadingPresetArchiveSession"), title, false);
-                        }
-                        else
-                        {
-                            ShowToast(Tr("presets.presetArchiveSessionFailed"),
-                                      Tr("app.couldNotRead", {{"title", title}}), true);
-                        }
+                        KeepChangesThen([this, path, title] {
+                            if (mSession.Commands().StartPresetArchiveSession(path))
+                            {
+                                ShowToast(Tr("presets.loadingPresetArchiveSession"), title, false);
+                            }
+                            else
+                            {
+                                ShowToast(Tr("presets.presetArchiveSessionFailed"),
+                                          Tr("app.couldNotRead", {{"title", title}}), true);
+                            }
+                        });
                     });
     };
     OpenConfirm(

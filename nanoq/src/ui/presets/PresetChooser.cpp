@@ -889,7 +889,7 @@ Ptr Shell::BuildPresetCard(const PresetSummary& p)
         }
         else
         {
-            mSession.Commands().RemoveActivePreset(id);
+            RemoveRig(id);
         }
     };
 

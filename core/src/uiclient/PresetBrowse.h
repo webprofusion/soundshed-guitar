@@ -206,6 +206,11 @@ enum class EffectPadTap
 /// one, an archive session's, or new. Otherwise it saves over the preset.
 [[nodiscard]] bool SavesActivePresetAsCopy(const ClientState& state);
 
+/// The next preset playing whose changes would be lost, or "" when nothing would. With `rigId` only
+/// that rig is going; without it every preset playing is, as when another takes their place. The
+/// one being edited comes first.
+[[nodiscard]] std::string NextUnsavedPreset(const ClientState& state, const std::string& rigId = {});
+
 /// A real folder by id, searched through the whole tree; null for the virtual ones.
 [[nodiscard]] const PresetFolder* FindPresetFolder(const std::vector<PresetFolder>& folders, const std::string& id);
 

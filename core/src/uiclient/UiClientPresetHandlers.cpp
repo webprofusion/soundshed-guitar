@@ -84,6 +84,7 @@ void ApplyMixer(ClientState& state, const nlohmann::json& mixer)
                 slot.mute = config.value("mute", false);
                 slot.solo = config.value("solo", false);
                 slot.inputSource = config.value("inputSource", std::string("all"));
+                slot.unsaved = config.value("unsaved", false);
             }
 
             state.mixer.slots[id] = slot;

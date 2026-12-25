@@ -367,6 +367,7 @@ void Shell::OpenPresetDetails(bool asNew)
         details.folderId = st->folderId;
         details.designedPeakInputDbfs = st->stagedPeak;
         details.preset = st->cleaned;
+        mOnOverlayClosed = nullptr; // saved, so whatever waits for it goes on
         CloseOverlay();
         mSession.Commands().SavePresetWithDetails(details, asNew);
 
@@ -394,6 +395,9 @@ void Shell::OpenPresetDetails(bool asNew)
                      DialogButton(asNew ? Tr("presets.saveNewPreset") : Tr("common.overwritePreset"), save, true)},
          .width = 560.0f,
          .height = kDialogHeaderHeight + kDialogFooterHeight + 36.0f + 44.0f + 536.0f});
+
+    // Closed without saving, the player stays where they are (KeepChangesThen).
+    mOnOverlayClosed = [this] { mKeptChanges.reset(); };
 
     // The raw input's peak follows the meters while the dialog is open.
     mInstrumentSubs.push_back(mSession.Client().Subscribe(guitarfx::uiclient::Topic::Telemetry, [this, st, rawPeak] {

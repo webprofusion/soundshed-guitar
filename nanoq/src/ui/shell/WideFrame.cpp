@@ -202,20 +202,17 @@ void Shell::StepPresetTrail(int direction)
         return;
     }
 
-    const auto* summary = mState.FindPresetSummary(*id);
-    ConfirmDiscardThen(
-        Tr("common.load2", {{"name", (summary != nullptr ? summary->name : std::string(Tr("presets.thisPreset")))}}),
-        [this, direction, exists] {
-            if (const auto target = mPresetTrail.Step(direction, exists))
-            {
-                mLoadingPresetId = *target;
-                mSession.Commands().LoadPreset(*target);
-                ShowPage(Page::Chain);
-                RebuildPresetChooser();
-            }
+    KeepChangesThen([this, direction, exists] {
+        if (const auto target = mPresetTrail.Step(direction, exists))
+        {
+            mLoadingPresetId = *target;
+            mSession.Commands().LoadPreset(*target);
+            ShowPage(Page::Chain);
+            RebuildPresetChooser();
+        }
 
-            Mark(kTopBar);
-        });
+        Mark(kTopBar);
+    });
 }
 
 // ── The tab row ─────────────────────────────────────────────────────────────────

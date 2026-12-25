@@ -522,6 +522,7 @@ struct MixerSlot
     bool mute = false;
     bool solo = false;
     std::string inputSource = "all"; // "all", "input1", "input2"
+    bool unsaved = false;            // the rig has changes its preset does not
 };
 
 /// A saved Multi-Rig (compositePresetList).

@@ -861,6 +861,8 @@ void Shell::OnTick()
 
     SyncWindowChrome();
 
+    SyncKeptChanges();
+
     // An alert or question that waited for a stacked confirm's answer (one at a time, FIFO).
     if (!mSuspendedOverlay && !mWaitingAsides.empty())
     {
