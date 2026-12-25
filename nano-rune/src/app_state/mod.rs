@@ -16,6 +16,7 @@ mod popovers_and_presets;
 mod practice_ui;
 mod preset_list;
 mod resource_drop;
+mod save_folders;
 mod saving;
 mod setlist_pads;
 pub mod sharing;
@@ -30,6 +31,7 @@ pub use leaving::SaveFirst;
 pub use practice_ui::{PracticeFader, numbered_loop_name};
 pub use preset_list::{CHOOSER_PAGE_SIZE, ChooserMenuFor, PresetFolderDrag, is_real_folder, offered_preset_tags};
 pub use resource_drop::dropped_resource_type;
+pub use save_folders::{SaveFolderChoices, save_folder_choices};
 pub use types::*;
 
 use crate::app_config;
@@ -102,13 +104,15 @@ pub struct AppState {
     pub save_preset_modal_open: bool,
     pub save_preset_as_mode: bool,
     pub save_preset_name: TextEdit,
-    pub save_preset_category: TextEdit,
+    pub save_preset_category: String,
     pub save_preset_desc: TextEdit,
     pub save_preset_tags: TextEdit,
     pub save_preset_selected_tags: HashSet<String>,
     pub save_preset_folder_id: String,
     pub save_preset_folder_open: bool,
-    pub save_preset_tab: SavePresetTab,
+    pub save_preset_more_open: bool,
+    /// The folders the save dialog offers: (id, name, depth).
+    pub save_preset_folders: Vec<(String, String, usize)>,
     pub save_preset_designed_peak: Option<f64>,
     /// Playing presets being saved, and what was asked for before that.
     pub leaving: Option<Box<leaving::Leaving>>,

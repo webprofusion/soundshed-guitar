@@ -19,7 +19,7 @@ pub(crate) fn find_folder_for_preset(folders: &[crate::model_ext::PresetFolder],
 pub fn open_save_modal(s: &mut AppState, save_as: bool) {
     s.close_all_popovers();
     s.save_preset_as_mode = save_as;
-    s.save_preset_tab = crate::app_state::SavePresetTab::Details;
+    s.save_preset_more_open = false;
     s.save_preset_folder_open = false;
     s.save_preset_designed_peak = s.client.active_preset.as_ref().and_then(|p| p.designed_peak_input_dbfs);
 
@@ -39,7 +39,8 @@ pub fn open_save_modal(s: &mut AppState, save_as: bool) {
         } else {
             p.category.as_str()
         };
-        s.save_preset_category = crate::text_field::TextEdit::new(cat);
+        // Not shown any more, but stored with the preset as it was.
+        s.save_preset_category = cat.to_string();
         s.save_preset_desc = crate::text_field::TextEdit::new(&p.description);
         s.save_preset_tags = crate::text_field::TextEdit::new("");
         s.save_preset_selected_tags = tag_list
@@ -47,16 +48,12 @@ pub fn open_save_modal(s: &mut AppState, save_as: bool) {
             .map(|t| t.trim().to_lowercase())
             .filter(|t| !t.is_empty())
             .collect();
-        let mut fid = find_folder_for_preset(&s.client.ext.preset_folders, &p.id);
-
-        if fid.is_empty() {
-            // The folder open in the chooser.
-            if crate::app_state::is_real_folder(&s.preset_chooser_folder) {
-                fid = s.preset_chooser_folder.clone();
-            }
-        }
-
-        s.save_preset_folder_id = fid;
+        let ext = &s.client.ext;
+        let last = ext.setting_str(crate::app_config::PRESETS_LAST_SAVE_FOLDER_ID, "");
+        let changing = (!save_as).then_some(p.id.as_str());
+        let choices = crate::app_state::save_folder_choices(&ext.preset_folders, changing, &last);
+        s.save_preset_folder_id = choices.selected;
+        s.save_preset_folders = choices.folders;
     }
 
     s.save_preset_modal_open = true;
@@ -301,20 +298,6 @@ fn duplicate_preset(s: &mut AppState) {
     s.proto.duplicate_preset(&id, Some(&name), folder);
 }
 
-pub(super) fn flatten_folders(
-    folders: &[crate::model_ext::PresetFolder],
-    depth: usize,
-    out: &mut Vec<(String, String, usize)>,
-) {
-    let mut sorted: Vec<&crate::model_ext::PresetFolder> = folders.iter().collect();
-    sorted.sort_by(|a, b| compare_names(&a.name, &b.name));
-
-    for f in sorted {
-        out.push((f.id.clone(), f.name.clone(), depth));
-        flatten_folders(&f.children, depth + 1, out);
-    }
-}
-
 pub(super) fn commit_save_preset_modal(s: &mut AppState) {
     let name = s.save_preset_name.text.trim().to_string();
 
@@ -327,7 +310,7 @@ pub(super) fn commit_save_preset_modal(s: &mut AppState) {
         return;
     }
 
-    let cat = s.save_preset_category.text.trim().to_string();
+    let cat = s.save_preset_category.trim().to_string();
     let desc = s.save_preset_desc.text.trim().to_string();
     let mut tag_set = s.save_preset_selected_tags.clone();
 
@@ -354,6 +337,11 @@ pub(super) fn commit_save_preset_modal(s: &mut AppState) {
     let cleaned = s.client.ext.preset_cleanup_cleaned.take();
     s.proto
         .save_preset_detailed(&pid, &name, &cat, &desc, &tags, &fid, mode, peak, cleaned.as_ref());
+    s.proto.set_app_setting(
+        &mut s.client,
+        crate::app_config::PRESETS_LAST_SAVE_FOLDER_ID,
+        json!(fid),
+    );
     s.client.active_preset_dirty = false;
     s.save_preset_modal_open = false;
     s.save_preset_folder_open = false;

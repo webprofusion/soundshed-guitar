@@ -27,11 +27,6 @@ define_tab_enum!(PresetChooserTab {
     MultiRig = 1,
 });
 
-define_tab_enum!(SavePresetTab {
-    Details = 0,
-    Advanced = 1,
-});
-
 define_tab_enum!(InputLevellingTab {
     Levelling = 0,
     PickupMatch = 1,

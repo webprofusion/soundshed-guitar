@@ -986,11 +986,6 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         .or_else(|| summary.map(|p| p.name.trim()).filter(|n| !n.is_empty()))
         .unwrap_or(tr("common.untitledPreset"))
         .to_string();
-    let category = hydrated
-        .map(|p| p.category.trim())
-        .filter(|c| !c.is_empty())
-        .or_else(|| summary.map(|p| p.category.trim()).filter(|c| !c.is_empty()))
-        .unwrap_or("");
     let description = hydrated
         .map(|p| p.description.trim())
         .filter(|d| !d.is_empty())
@@ -1020,13 +1015,6 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         .to_string(),
         kind: BadgeKind::Accent,
     }];
-
-    if !category.is_empty() {
-        badges.push(Badge {
-            label: category.to_string(),
-            kind: BadgeKind::Category,
-        });
-    }
 
     if is_composite {
         badges.push(Badge {
@@ -1287,19 +1275,10 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
     }
 
     let type_lbl = item.item_type.trim();
-    let mut has_cat = false;
 
     if !type_lbl.is_empty() && !type_lbl.eq_ignore_ascii_case("preset") {
         badges.push(Badge {
             label: type_lbl.to_string(),
-            kind: BadgeKind::Category,
-        });
-        has_cat = true;
-    }
-
-    if !has_cat && let Some(cat) = hydrated.map(|p| p.category.trim()).filter(|c| !c.is_empty()) {
-        badges.push(Badge {
-            label: cat.to_string(),
             kind: BadgeKind::Category,
         });
     }

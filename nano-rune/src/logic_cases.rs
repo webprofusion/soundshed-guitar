@@ -7,12 +7,12 @@ use std::cmp::Ordering;
 
 use serde_json::Value;
 
+use crate::app_state::{offered_preset_tags, save_folder_choices};
 use crate::blend_mix::{select_blend_mix, sweep_position};
-use crate::app_state::offered_preset_tags;
 use crate::model::{EffectParamInfo, PresetSummary, format_param_value};
 use crate::model_ext::{
-    BlendModelMapping, IntonationFret, IntonationQuality, format_intonation_cents, fret_reading, intonation_advice,
-    normalise_licence_id, string_advice,
+    BlendModelMapping, IntonationFret, IntonationQuality, PresetFolder, format_intonation_cents, fret_reading,
+    intonation_advice, normalise_licence_id, string_advice,
 };
 use crate::name_order::compare_names;
 use crate::saved_filters;
@@ -72,6 +72,40 @@ fn a_preset_list_offers_the_tags_that_find_something() {
             "{}",
             case["name"]
         );
+    }
+}
+
+#[test]
+fn the_save_dialog_offers_the_players_folders() {
+    fn folders(of: &Value) -> Vec<PresetFolder> {
+        let list = of.as_array().map(Vec::as_slice).unwrap_or_default();
+        list.iter()
+            .map(|f| PresetFolder {
+                id: text(&f["id"]).to_string(),
+                name: text(&f["name"]).to_string(),
+                preset_ids: f["presetIds"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|p| text(p).to_string())
+                    .collect(),
+                children: folders(&f["children"]),
+                ..Default::default()
+            })
+            .collect()
+    }
+
+    let tree = folders(&Value::Array(cases("saveFolders/tree")));
+
+    for case in cases("saveFolders/cases") {
+        let found = save_folder_choices(&tree, case["presetId"].as_str(), text(&case["last"]));
+        let offers: Vec<Value> = found
+            .folders
+            .iter()
+            .map(|(id, _, depth)| serde_json::json!([id, depth]))
+            .collect();
+        assert_eq!(Value::Array(offers), case["offers"], "{}", case["name"]);
+        assert_eq!(found.selected, text(&case["selected"]), "{}", case["name"]);
     }
 }
 

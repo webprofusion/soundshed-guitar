@@ -534,5 +534,27 @@
     { "name": "two chosen", "tags": [["lead", "high-gain"], ["lead", "ambient"], ["high-gain", "rhythm"]], "chosen": ["lead", "high-gain"], "offers": ["high-gain", "lead"] },
     { "name": "a chosen tag nothing here has", "tags": [["lead"]], "chosen": ["bass"], "offers": ["bass"] },
     { "name": "blank tags and the user's own", "tags": [["Zed 2", " ", ""], ["zed 10"]], "chosen": [], "offers": ["Zed 2", "zed 10"] }
-  ]
+  ],
+  "saveFolders": {
+    "tree": [
+      { "id": "f-live", "name": "Live", "presetIds": ["mine"], "children": [{ "id": "f-sunday", "name": "Sunday", "children": [], "presetIds": [] }] },
+      {
+        "id": "factory-archive::pack", "name": "Preset Pack", "presetIds": ["pack-lead"],
+        "children": [
+          { "id": "factory-archive-folder::pack::Leads", "name": "Leads", "children": [], "presetIds": ["stray"] },
+          { "id": "f-inside", "name": "Inside", "children": [], "presetIds": [] }
+        ]
+      },
+      { "id": "f-ambient", "name": "Ambient", "children": [], "presetIds": [] }
+    ],
+    "cases": [
+      { "name": "a copy, nothing saved before", "presetId": null, "last": "", "offers": [["f-ambient", 0], ["f-live", 0], ["f-sunday", 1], ["f-inside", 0]], "selected": "" },
+      { "name": "a copy, saved to a folder before", "presetId": null, "last": "f-sunday", "offers": [["f-ambient", 0], ["f-live", 0], ["f-sunday", 1], ["f-inside", 0]], "selected": "f-sunday" },
+      { "name": "the last folder has gone", "presetId": null, "last": "f-gone", "offers": [["f-ambient", 0], ["f-live", 0], ["f-sunday", 1], ["f-inside", 0]], "selected": "" },
+      { "name": "the last folder is a factory one", "presetId": null, "last": "factory-archive::pack", "offers": [["f-ambient", 0], ["f-live", 0], ["f-sunday", 1], ["f-inside", 0]], "selected": "" },
+      { "name": "a preset keeps its folder", "presetId": "mine", "last": "f-ambient", "offers": [["f-ambient", 0], ["f-live", 0], ["f-sunday", 1], ["f-inside", 0]], "selected": "f-live" },
+      { "name": "a preset in no folder", "presetId": "loose", "last": "f-ambient", "offers": [["f-ambient", 0], ["f-live", 0], ["f-sunday", 1], ["f-inside", 0]], "selected": "f-ambient" },
+      { "name": "a preset already in a factory folder", "presetId": "stray", "last": "f-ambient", "offers": [["f-ambient", 0], ["f-live", 0], ["f-sunday", 1], ["f-inside", 0], ["factory-archive-folder::pack::Leads", 0]], "selected": "factory-archive-folder::pack::Leads" }
+    ]
+  }
 }
