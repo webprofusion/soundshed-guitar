@@ -459,7 +459,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             let skipped = m.get("skippedInUseCount").and_then(|v| v.as_i64()).unwrap_or(0);
 
             if skipped > 0 {
-                state.set_toast(format!("Deleted {del} unused resource(s); {skipped} in use kept"));
+                state.set_toast(format!("Deleted {del} unused models and IRs; {skipped} in use kept"));
             } else {
                 state.set_toast(tr_args("app.deletedUnusedResourceS", &[("del", &del)]));
             }

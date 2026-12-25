@@ -47,12 +47,13 @@ The name is chosen from what the effect is, what it has loaded and what the play
 
 - **Rules**:
   - First choice: the player's own name for the effect.
-  - Next, for an effect that needs a model or IR: the first loaded resource's name (the file name when it is loaded
+  - Next, for an effect that needs a model or IR: the name of the first one loaded (the file name when it is loaded
     straight from a file).
   - Next: the blend, composite effect or custom effect's name.
   - Otherwise: the effect type's name.
   - The second line gives the effect type when the name is something else.
-  - When the player has named an effect that has a resource loaded, the second line gives the resource's name instead.
+  - When the player has named an effect that has a model or IR loaded, the second line gives the name of that model or
+    IR instead.
 
 #### Tile picture
 The tile shows the most specific picture there is, else an icon.
@@ -82,7 +83,7 @@ Small marks for the state of an effect and of what it has loaded.
 - **Rules**:
   - A model or IR counts as missing when it is not in the library or its file cannot be found.
   - One that a community preview brought with it is not missing, though the library does not have it.
-- **See also**: replacing a missing resource, [resources.md](resources.md)
+- **See also**: replacing a missing model or IR, [resources.md](resources.md)
 
 #### Clip light
 A small light on every tile, and on Input and Output, that warns of clipping at that point.
@@ -451,7 +452,7 @@ Models, IRs, tone groups and files can be dragged onto the chain as well as effe
 ### Drop a model or IR
 Dropping a model or IR on an effect that can use it loads it there.
 
-- **Opens from**: dragging one from the resource picker, the Models & IRs page or Tone3000.
+- **Opens from**: dragging one from the model or IR picker, the Models & IRs page or Tone3000.
 - **Shows**: its type and name while dragging, and an outline on every effect that can take it.
 - **Rules**:
   - A model goes to neural amps and pedals. An IR goes to IR cabinets and IR reverbs.
@@ -493,7 +494,7 @@ Model and IR files can be dropped from the system's file manager.
 Footer controls that step back through chain edits and compare two versions of the chain.
 
 - **Rules**:
-  - They cover the chain: effects, order, settings, on or off, resources, names and branches.
+  - They cover the chain: effects, order, settings, on or off, models and IRs, names and branches.
   - Loading a preset or changing scene starts afresh, with **A** live.
 - **Small windows**: the controls move from the footer into its sheet. See [shell.md](shell.md).
 

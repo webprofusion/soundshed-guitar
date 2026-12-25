@@ -70,7 +70,6 @@ translatable.
 | Global effects | Effects applied to every preset, set in the control bar and not in the chain |
 | Model | A neural capture of an amp or pedal |
 | IR | An impulse response of a speaker cabinet or a room |
-| Resource | A model or an IR |
 | Blend | Several captures of one amp or pedal, played as one effect |
 | Composite effect | Several effects saved as one, with chosen controls |
 | Custom layout | A designed face for an effect, used in place of its standard controls |

@@ -1,18 +1,18 @@
 # Models and IRs
 How the user finds, previews, organises and looks after the models and IRs the effects play.
 
-## Resource basics
-Ideas and pieces shared by the resource picker and the Models & IRs page.
+## Model and IR basics
+Ideas and pieces shared by the model or IR picker and the Models & IRs page.
 
 - **Rules**:
-  - A resource is a **model** or an **IR**. Every list, filter and slot treats the two as separate kinds.
-  - The **library** holds the resources presets and blends refer to. **Folders** are places on disk whose files are
+  - There are **models** and **IRs**. Every list, filter and slot treats the two as separate kinds.
+  - The **library** holds the models and IRs presets and blends refer to. **Folders** are places on disk whose files are
     listed where they are; nothing is copied until a file is added to the library.
   - A file and its library entry are recognised as the same thing by content, whatever the file is called.
   - Names sort without regard to case, and numbers sort by value: "Amp 2" comes before "Amp 10".
 
 ### Categories
-Every resource has one category, used to filter lists and to match resources to slots.
+Every model or IR has one category, used to filter lists and to match models and IRs to slots.
 
 - **Shows**:
   - **Models**: **Amps**, **Pedals**, **Preamps**, **Full rigs**.
@@ -21,9 +21,9 @@ Every resource has one category, used to filter lists and to match resources to 
 - **Rules**:
   - Category lists use the order above, then the user's own categories A–Z.
   - An IR is only ever a cab or a reverb. A model can have any category.
-  - A resource with no category stays without one until the user sets it.
+  - A model or IR with no category stays without one until the user sets it.
 
-### Built-in resources
+### Built-in models and IRs
 Models and IRs that come with the app can be used and marked as favourites but not changed.
 
 - **Rules**:
@@ -31,10 +31,10 @@ Models and IRs that come with the app can be used and marked as favourites but n
   - Trying to edit one says "Built-in models and IRs cannot be edited."
 
 ### Favourites
-A heart keeps a resource in the Favourites list, and is shared by the picker and the page.
+A heart keeps a model or IR in the Favourites list, and is shared by the picker and the page.
 
 - **Controls**:
-  - **♥ on a row**: adds the resource to favourites, or takes it off.
+  - **♥ on a row**: adds the model or IR to favourites, or takes it off.
   - **♥ in the toolbar** (**Favourites only**): lists only favourites; hidden while the source is Favourites.
 - **Rules**:
   - Favouriting an indexed file in a folder does not add it to the library.
@@ -43,7 +43,7 @@ A heart keeps a resource in the Favourites list, and is shared by the picker and
   - Remembered.
 
 ### Pictures
-Every row has a fixed place for a picture, taken from the Tone3000 tone the resource came from.
+Every row has a fixed place for a picture, taken from the Tone3000 tone the model or IR came from.
 
 - **Available**: pictures need the **Online Tones** feature switch.
 - **States**:
@@ -54,7 +54,7 @@ Every row has a fixed place for a picture, taken from the Tone3000 tone the reso
   - A few missing pictures are looked up in each session, not all at once.
 
 ### Tone groups
-Resources from one Tone3000 tone, or from one factory archive, are listed together under one header, called a pack.
+Models and IRs from one Tone3000 tone, or from one factory archive, are listed together under one header, called a pack.
 
 - **Shows**: picture, title, number of models or IRs, and the creator.
 - **Actions**:
@@ -72,8 +72,8 @@ Resources from one Tone3000 tone, or from one factory archive, are listed togeth
   - This "pack" is not a pack of presets.
 - **See also**: [Filters flyout](#filters-flyout)
 
-### Resource details
-An expanding section under a row that shows everything known about the resource.
+### Model and IR details
+An expanding section under a row that shows everything known about the model or IR.
 
 - **Opens from**: **ℹ** on the row.
 - **Shows**:
@@ -86,7 +86,7 @@ An expanding section under a row that shows everything known about the resource.
 | Item | What it does | Shown when |
 |---|---|---|
 | **Kind** | Model or IR, and its category | Always |
-| **Path** | Shows the path, with copy and show in folder | The resource has a file |
+| **Path** | Shows the path, with copy and show in folder | The model or IR has a file |
 | **Change path…** / **Locate file…** | Points the entry at another file on disk | Library entry whose file the app does not store |
 | **Size** | File size, marked when the app stores the file | Known |
 | **Used by** | **View N items →** opens the Used by tab | In use |
@@ -102,12 +102,12 @@ An expanding section under a row that shows everything known about the resource.
   - In the picker, **Open on Tone3000** goes to the picker's own Tone3000 tab.
 
 ### Used by list
-A tab in the details that lists everything that uses the resource.
+A tab in the details that lists everything that uses the model or IR.
 
 - **Available**: when at least one thing uses it.
 - **Opens from**: the **Used by** tab, or the **In use** badge on a row of the Models & IRs page.
-- **Shows**: for each user of the resource, its kind (preset, blend, composite, effect preset, custom effect or global
-  chain), its name, and an **Active** badge on the loaded preset.
+- **Shows**: for each user of the model or IR, its kind (preset, blend, composite, effect preset, custom effect or
+  global chain), its name, and an **Active** badge on the loaded preset.
 - **Actions**:
   - **▶** or the name: loads the preset; asks first when there are unsaved changes.
   - **Edit**: loads the preset and shows its chain, opens the editor for a blend or a composite, or shows the chain for
@@ -142,7 +142,7 @@ Saved folders are scanned so that their files can be searched and matched withou
 Looks files up by their content on Tone3000, whatever they are called, and takes the matching tone's details.
 
 - **Available**: with the **Online Tones** feature switch, for models and WAV IRs with no known tone.
-- **Opens from**: the tools menu, the bulk bar, or a resource's details.
+- **Opens from**: the tools menu, the bulk bar, or the details of a model or IR.
 - **States**:
   - **Working**: the button reads "Identifying…".
   - **Found**: "Found on Tone3000" for one file, or the number matched out of the number looked up.
@@ -154,14 +154,14 @@ Looks files up by their content on Tone3000, whatever they are called, and takes
   - A match is kept with the file. It adds the picture, creator, gear and tone group.
 
 ## Editing and tags
-Ways to change what a resource is called, how it is filed and how it is tagged.
+Ways to change what a model or IR is called, how it is filed and how it is tagged.
 
 - **Rules**:
   - Tags differ only by letters: case is ignored, and the spelling already in use is kept.
   - A change to a file and to its library entry is one change.
 
-### Edit Resource
-A flyout for the name, category and tags of one resource.
+### Edit Model or IR
+A flyout for the name, category and tags of one model or IR.
 
 - **Opens from**: **Edit…** in a row's menu.
 - **Controls**:
@@ -170,7 +170,7 @@ A flyout for the name, category and tags of one resource.
 |---|---|---|
 | **Name** | The name shown in lists | Its current name |
 | **Category** | The category, typed or picked from suggestions | IRs: cab or reverb |
-| **Tags** | The resource's tags. See [Tag box](#tag-box) | Its current tags |
+| **Tags** | Its tags. See [Tag box](#tag-box) | Its current tags |
 | Suggested tags | Adds a tag. See [Tag suggestions](#tag-suggestions) | Up to 6 |
 | **Cancel** / **Save** | Closes, or applies the changes | |
 
@@ -198,7 +198,7 @@ The entry box used wherever tags are typed, showing each tag as a removable pill
 | Backspace in an empty box | Removes the last tag |
 
 ### Tag suggestions
-A row of up to six tags that may suit the resource, each added by pressing it.
+A row of up to six tags that may suit the model or IR, each added by pressing it.
 
 - **Shows**: chips such as `+ clean`.
 - **Rules**:
@@ -206,14 +206,14 @@ A row of up to six tags that may suit the resource, each added by pressing it.
   - Suggestions come, in order, from: tags of other members of the tone group; the user's own tags that appear in the
     name, gear or folder; the tone type; the gear; a speaker layout in the name such as 4x12; and words such as clean,
     crunch, high gain, lead, rhythm, boost, fuzz, acoustic or stereo.
-  - Tags the resource already has are left out.
+  - Tags the model or IR already has are left out.
 
 ### Tag manager
 A modal that lists every tag across the library and folders, to filter by, rename, merge or delete.
 
 - **Opens from**: **Manage tags…** in a tools menu or a tags flyout.
-- **Shows**: each tag with how many resources carry it, a **Built-in** badge where it applies, and the number of tags
-  and active filters.
+- **Shows**: each tag with how many models and IRs carry it, a **Built-in** badge where it applies, and the number of
+  tags and active filters.
 - **Controls**:
 
 | Control | What it does | Range / default |
@@ -233,11 +233,11 @@ A modal that lists every tag across the library and folders, to filter by, renam
 - **Rules**: a change applies to library entries and folder files alike.
 - **Keys**: Escape closes.
 
-## Resource picker
+## Model and IR picker
 The modal that chooses a model or IR for one slot, with previews through the live chain.
 
 - **Opens from**:
-  - **Browse** or the name in an effect's resource slot. See [effect-panel.md](effect-panel.md).
+  - **Browse** or the name in an effect's model or IR slot. See [effect-panel.md](effect-panel.md).
   - The blend editor, to add models. See [designers.md](designers.md).
   - **Match an IR…** in the Simple Cabinet effect, to pick an IR to copy the response of.
 - **Shows**:
@@ -251,13 +251,13 @@ The modal that chooses a model or IR for one slot, with previews through the liv
 The picker opens on the item in the slot, or where the user left it for that kind of slot.
 
 - **Rules**:
-  - If the slot's resource came from a Tone3000 tone, it opens on the Tone3000 tab with that tone expanded.
+  - If the slot's model or IR came from a Tone3000 tone, it opens on the Tone3000 tab with that tone expanded.
   - If that tone cannot be loaded, it opens on the Library tab with the notice "Tone3000 pack unavailable" and the
     reason.
   - Otherwise it opens on the last tab used for that kind of slot.
   - The blend editor always opens it on the Tone3000 tab.
   - The category starts as the slot's own: amps for an amp, pedals for a pedal, cabs or reverbs for an IR. It follows
-    the current resource when that has another category, and is **All Categories** when nothing fits or a folder is
+    the current model or IR when that has another category, and is **All Categories** when nothing fits or a folder is
     shown.
   - The current item is selected and scrolled into view.
 
@@ -307,7 +307,7 @@ After the picker closes, the slot's previous and next buttons walk the list it w
 The picker's list of library entries and folder files, with the same sources, filters and rows as the page.
 
 ### Picker sources
-A rail titled "Where to look" chooses which resources are listed.
+A rail titled "Where to look" chooses which models and IRs are listed.
 
 - **Controls**:
 
@@ -315,7 +315,7 @@ A rail titled "Where to look" chooses which resources are listed.
 |---|---|---|
 | **All** | The library and indexed folders together, without duplicates | Always |
 | **All library** | Every library entry | Always |
-| **Favourites** | Favourite resources | Always |
+| **Favourites** | Favourite models and IRs | Always |
 | Saved filters | The library with those filters; **✕** deletes it after a confirmation | They suit this kind |
 | **＋ Add file…** | Asks for one file on disk and loads it into the slot | The slot is in the chain |
 | **All folders** | Every file in the saved folders | Always |
@@ -371,10 +371,10 @@ A row above the list that shows where the user is in a saved folder and moves ar
   - Default folders are remembered separately for amps, pedals, cabs, reverbs and blend models.
 
 ### Picker list
-Rows of resources, and of subfolders in a folder, one of which can be selected.
+Rows of models and IRs, and of subfolders in a folder, one of which can be selected.
 
-- **Shows**: the same row as the [Models & IRs page](#resource-row), without a tick box. The category is left out when
-  the list is of one category.
+- **Shows**: the same row as the [Models & IRs page](#model-and-ir-row), without a tick box. The category is left out
+  when the list is of one category.
 - **Actions**:
   - **Press a tag**: filters by it, or stops.
   - **Press "by" and a name**: filters by that creator in the library; searches for the name in folders.
@@ -539,7 +539,7 @@ The rail on the page, which chooses what the list holds.
 - **Small windows**: the rail becomes one button that shows the current source and opens the same items as a menu.
 
 ### What each source lists
-The list is a flat list of resources, or one level of a folder, depending on the source and filters.
+The list is a flat list of models and IRs, or one level of a folder, depending on the source and filters.
 
 - **Rules**:
   - **All**: library entries and folder files together; a file that is also in the library is one row.
@@ -594,7 +594,7 @@ Filters the list by one or more tags.
   - **Press a tag**: turns it on or off. The flyout stays open.
 - **States**: "No tag matches." or "No tags yet."
 - **Rules**:
-  - A resource must have every chosen tag.
+  - A model or IR must have every chosen tag.
   - A chosen tag stays in the list when nothing has it any more, so that it can be turned off.
 - **Keys**: Up and Down move through the tags.
 
@@ -621,18 +621,18 @@ A named set of filters that appears as a source under Library.
 
 - **Actions**:
   - **Save these filters…**: asks for a name, offering one that describes the filters, and switches to the new source.
-  - **✕ beside its name**: deletes it after a confirmation. No resource is touched.
+  - **✕ beside its name**: deletes it after a confirmation. No model or IR is touched.
 - **Rules**:
   - It keeps the search, kind, favourites, tags, status, architecture, source, creator and sort.
   - Saving under an existing name replaces it.
   - Up to 24 filters, with names of up to 40 characters.
   - Leaving a saved filter clears its filters but keeps its sort.
-  - Shared by the page and the picker, and remembered. The picker leaves out those for the other kind of resource.
+  - Shared by the page and the picker, and remembered. The picker leaves out those for the other kind.
 
 ### Filter chips
 A row under the toolbar that shows which filters are on and removes them.
 
-- **Shows**: a chip for each tag, creator, status, architecture and source, and for **Copies of** a resource.
+- **Shows**: a chip for each tag, creator, status, architecture and source, and for **Copies of** a model or IR.
 - **Actions**:
   - **✕ on a chip**: removes that filter.
   - **Clear all**: removes them all.
@@ -658,7 +658,7 @@ Actions on the whole library or on all folders.
 | **Rescan folders** | Scans the saved folders now | Standalone |
 | **Remove not-found entries (N)…** | Forgets files that are gone. See below | There are some |
 | **Identify on Tone3000 (N)** | See [Identify on Tone3000](#identify-on-tone3000) | There are files to look up |
-| **Remove unused (N, size)…** | See [Removing unused resources](#removing-unused-resources) | There are some |
+| **Remove unused (N, size)…** | See [Removing unused models and IRs](#removing-unused-models-and-irs) | There are some |
 | **Manage tags…** | See [Tag manager](#tag-manager) | Always |
 | **Stored by the app: X** | A note of the space the app's own copies take | Known |
 
@@ -692,8 +692,8 @@ What the player has made in the app, listed beside the models and IRs: blends, e
 The list of composite effects, with buttons to make, edit, copy and delete them.
 
 - **Available**: while **Composite Effects** is on.
-- **Shows**: each row has the name, **In use** when it is, the category, the number of effects, controls and resources, and
-  the description.
+- **Shows**: each row has the name, **In use** when it is, the category, the number of effects, controls, models and
+  IRs, and the description.
 - **Actions**:
   - **Search composites…**: searches the name, category, description and tags.
   - **+ New Composite**: starts an empty composite effect on the chain.
@@ -742,10 +742,10 @@ The list of custom effect layouts, with buttons to edit, copy and delete them.
   - **In use**: **Delete** is disabled, with the reason.
 - **Rules**: a factory layout has no **Delete**. A new layout is made from an effect, and not from this list.
 
-## Resource rows
-How one resource looks in a list, and what can be done with it or with several at once.
+## Model and IR rows
+How one model or IR looks in a list, and what can be done with it or with several at once.
 
-### Resource row
+### Model and IR row
 One line for one model or IR, with its state, main details and actions.
 
 - **Shows**:
@@ -760,7 +760,7 @@ One line for one model or IR, with its state, main details and actions.
 | **＋** | Adds the file to the library; becomes **✓ In library** | Folder file that is available |
 | **▶** | Page: starts an [audition](#auditioning). Picker: previews in the slot | The file is available |
 | **♥** | See [Favourites](#favourites) | Always, unless the folder file is missing |
-| **ℹ** | Shows or hides the [details](#resource-details) | Always |
+| **ℹ** | Shows or hides the [details](#model-and-ir-details) | Always |
 | **⋯** | Opens the [row menu](#row-menu) | Always |
 | **N copies** badge | Lists only the copies | Page |
 | **In use** badge | Opens the [Used by list](#used-by-list) | Page |
@@ -773,14 +773,14 @@ One line for one model or IR, with its state, main details and actions.
   - Long tags are cut short.
 
 ### Row menu
-Every action for one resource, including the less common ones.
+Every action for one model or IR, including the less common ones.
 
 - **Opens from**: **⋯** on the row, or a secondary press.
 - **Controls**:
 
 | Item | What it does | Shown when |
 |---|---|---|
-| **Edit…** | See [Edit Resource](#edit-resource) | Not built-in |
+| **Edit…** | See [Edit Model or IR](#edit-model-or-ir) | Not built-in |
 | **Add to library** | Adds the folder file to the library | Not in the library |
 | **Show in folder** | Opens the file's folder in the system's file manager | It has a file; disabled if it is missing |
 | **Copy path** | Copies the file's path | It has a file |
@@ -835,7 +835,7 @@ Ticking rows opens a bar with actions for all of them.
   - A folder file that is not available cannot be ticked. A library entry always can.
 
 ### Bulk tags
-A modal that adds and removes tags across the ticked resources.
+A modal that adds and removes tags across the ticked models and IRs.
 
 - **Shows**: the tags on the selection. A tag that only some have says how many.
 - **Actions**:
@@ -872,17 +872,17 @@ Shows library entries that are the same file, so that extra copies can be remove
 - **Shows**: only the entries with the same content, with a **Copies of** chip.
 - **Rules**: tone grouping is off in this view, and deletion follows the usual rules.
 
-### Removing unused resources
+### Removing unused models and IRs
 Deletes the files the app stores that nothing uses, to free space.
 
-- **Available**: with the **Resource Cleanup Tools** feature switch.
+- **Available**: with the **Model and IR Cleanup Tools** feature switch.
 - **Opens from**: **Remove unused (N, size)…** in the [Tools menu](#tools-menu).
 - **Rules**:
   - It asks to confirm, with the number and size.
   - Anything a preset or a blend uses, the built-in ones, and files in the user's own folders are never removed.
   - With nothing to remove it says "Nothing to remove."
 
-## Adding resources
+## Adding models and IRs
 The ways a model or IR gets from disk into the library or the chain.
 
 ### Importing files
@@ -905,7 +905,7 @@ Puts files listed from a folder into the library, one at a time or together.
 - **Rules**: the file's name, category, tags, favourite and Tone3000 match go with it.
 
 ### Dragging a row to the chain
-Loads a resource into an effect by dropping it there.
+Loads a model or IR into an effect by dropping it there.
 
 - **Available**: on the page, and for folder files in the picker.
 - **Shows**: while dragging, the chain appears over the page, with the effects that can take the item highlighted and
@@ -919,7 +919,7 @@ Loads a resource into an effect by dropping it there.
 - **See also**: [signal-chain.md](signal-chain.md)
 
 ## Auditioning
-Playing resources from the Models & IRs page through the current preset, before keeping one.
+Playing models and IRs from the Models & IRs page through the current preset, before keeping one.
 
 - **Opens from**: **▶** or Enter on a row, or dropping a file that is not in the library on an effect.
 - **Rules**:
@@ -952,15 +952,15 @@ A bar that names what is playing and offers to step, keep or go back.
 | Enter | Keep |
 | Escape | Revert |
 
-## Missing resources
+## Missing models and IRs
 What the user sees when a preset or project needs a model or IR that is no longer in the library.
 
-- **Rules**: each missing resource is reported once a session.
+- **Rules**: each missing model or IR is reported once a session.
 
 ### Download again prompt
 Offers to fetch missing models from Tone3000.
 
-- **Available**: when the missing resources came from Tone3000 and Tone3000 is on.
+- **Available**: when the missing models and IRs came from Tone3000 and Tone3000 is on.
 - **Opens from**: loading a preset, or a DAW project, that needs them.
 - **Shows**: a modal titled **Missing Tone3000 models** with how many the tone uses and up to six names.
 - **Actions**:
@@ -971,7 +971,7 @@ Offers to fetch missing models from Tone3000.
   - **Partly done**: "Some models could not be downloaded", with their names.
 
 ### Missing model notice
-Names missing resources that cannot be fetched.
+Names missing models and IRs that cannot be fetched.
 
 - **Shows**: a notice, "A model is missing" or "N models are missing", with their names.
 - **See also**: [presets.md](presets.md) and [tones.md](tones.md) for the list shown after installing a preset or tone.

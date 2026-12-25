@@ -223,8 +223,8 @@ Installing adds a shared preset or pack, with its models, IRs and blends, to thi
 - **Opens from**: the download buttons on cards, in preset details and in an open pack.
 - **Actions**:
   - **Download preset**: installs without asking, then loads the preset.
-  - **Download pack**: first shows how many presets, resources, blends and Tone3000 resources it holds, and asks to
-    confirm; then installs them and loads the last one.
+  - **Download pack**: first shows how many presets, models, IRs, blends and Tone3000 models and IRs it holds, and asks
+    to confirm; then installs them and loads the last one.
 - **States**:
   - Done: "Preset imported", or "Presets imported" with the number.
   - Some models not available: a dialog, "Some models are missing", names them. The presets are installed with those
@@ -314,7 +314,7 @@ A preset folder can be published as a pack in one go, uploading its presets as n
 The Installed section lists every preset and pack installed on this machine and can remove them.
 
 - **Shows**: under **Installed Packs**, each entry's title, where it came from, when it was installed, its number of
-  presets and resources, and its file name when it came from a file.
+  presets, models and IRs, and its file name when it came from a file.
 - **Actions**:
   - **Delete installed pack**: asks to confirm, with the counts, then removes its presets.
 - **States**: empty: "No installed packs yet. Import a zip or Tone Sharing pack first."

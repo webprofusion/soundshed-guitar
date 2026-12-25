@@ -436,7 +436,7 @@ std::vector<std::string> CleanupReport(const PresetCleanup& cleanup)
 
     if (cleanup.normalizedAliases > 0)
     {
-        lines.push_back("Normalized resource ref aliases: " + std::to_string(cleanup.normalizedAliases));
+        lines.push_back("Updated older references to models and IRs: " + std::to_string(cleanup.normalizedAliases));
     }
 
     if (cleanup.removedGlobalEq)

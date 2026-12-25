@@ -348,8 +348,8 @@ export const FEATURE_GROUPS: readonly FeatureGroupDefinition[] = [
       {
         "id": "resourceCleanup",
         "key": "features.resourceCleanup.enabled",
-        "label": "Resource Cleanup Tools",
-        "description": "Enables bulk cleanup of unused imported NAM and IR resources.",
+        "label": "Model and IR Cleanup Tools",
+        "description": "Enables bulk cleanup of unused imported models and IRs.",
         "defaultEnabled": false,
         "legacyAdvanced": true
       },

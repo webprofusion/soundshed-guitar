@@ -303,7 +303,7 @@ inline constexpr std::array<Definition, 14> kAll{{
     {Id::CustomEffects, "features.customEffects.enabled", "Custom Effects", "Enables the Custom Effect generator, saved custom-effect entries, and the designer in each Custom Effect.", false, true},
     {Id::CompositeEffects, "features.compositeEffects.enabled", "Composite Effects", "Shows composite effect authoring in Tones \342\206\222 Models & IRs.", false, true},
     {Id::EffectLayouts, "features.effectLayouts.enabled", "Effect Layout Editor", "Shows custom effect layout editing controls and the layout manager.", false, true},
-    {Id::ResourceCleanup, "features.resourceCleanup.enabled", "Resource Cleanup Tools", "Enables bulk cleanup of unused imported NAM and IR resources.", false, true},
+    {Id::ResourceCleanup, "features.resourceCleanup.enabled", "Model and IR Cleanup Tools", "Enables bulk cleanup of unused imported models and IRs.", false, true},
     {Id::FactoryPresetArchives, "features.factoryPresetArchives.enabled", "Factory Preset Archive Tools", "Enables factory preset archive authoring controls used during development.", false, true},
     {Id::DebugStateCapture, "features.debugStateCapture.enabled", "Capture Debug State", "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection, and the switch that opens every UI in tabs in Settings > User Interface.", false, true},
     {Id::EffectsPerformancePads, "features.effectsPerformancePads.enabled", "Effects Performance Pads", "Enables experimental Performance Pad assignments for toggling individual effects. These controls may change or be removed over time.", false, true},

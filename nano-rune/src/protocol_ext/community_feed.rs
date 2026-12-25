@@ -365,7 +365,7 @@ mod tests {
         assert_eq!(items[0].preset_count, 1);
         assert_eq!(
             items[0].description,
-            "Imported Zip · 2026-12-23\n1 preset · 1 resource\nArchive: a.zip"
+            "Imported Zip · 2026-12-23\n1 preset · 1 model or IR\nArchive: a.zip"
         );
     }
 

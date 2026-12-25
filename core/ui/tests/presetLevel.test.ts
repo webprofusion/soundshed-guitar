@@ -87,7 +87,7 @@ describe("requestPresetLevel", () => {
       type: "presetLevelMeasureFailed",
       requestId: sent[0].requestId,
       presetId: "p1",
-      message: "1 resource is missing, so the preset would not sound as it should",
+      message: "1 model or IR is missing, so the preset would not sound as it should",
       missingResources: [{ nodeId: "amp", nodeType: "amp_nam", resourceType: "nam", resourceId: "x", name: "Plexi", filePath: "" }],
     });
     const error = await promise.catch((e: unknown) => e);

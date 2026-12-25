@@ -41,12 +41,12 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **Knobs have no fine-drag key.** Shift is a finer drag in IR alignment but a larger step in waveform ranges.
   `knob.ts`, `signalPath/paramsPanel/irAlignmentPanel.ts`, `waveform/rangeSelect.ts`.
 - **Demo audio Repeat is not remembered**, though the clip and render rate are. `demoAudio.ts`.
-- **Few places show that a dragged file can be dropped.** Only resource slots and the Riff Library are highlighted.
+- **Few places show that a dragged file can be dropped.** Only model and IR slots and the Riff Library are highlighted.
 - **The text for favourites mixes** Favorite, Fav and Favourites.
-- **Escape closes a menu and the window under it at once.** Seen with a toolbar menu in the resource picker.
+- **Escape closes a menu and the window under it at once.** Seen with a toolbar menu in the model picker.
   `popupMenu.ts`, `modalEscape.ts`.
 - **Several modals leave the keyboard focus behind them** when they open: Global EQ, Preset details, Account, New Riff,
-  Backing Track EQ, Metronome, Tuner and the resource picker. Seen. The save dialog, questions and MIDI & Automation do
+  Backing Track EQ, Metronome, Tuner and the model picker. Seen. The save dialog, questions and MIDI & Automation do
   take it.
 - **Typing a knob's value loses the focus.** Seen. After Enter or Escape it goes to the page, not back to the knob.
 

@@ -2824,8 +2824,8 @@ void TestLibraryManager()
            "entries of one tone are grouped, and ones with none left out");
     Expect(lm::RowMeta(all[2]) == "Model \xC2\xB7 Uncategorized \xC2\xB7 Built-in \xC2\xB7 by Someone",
            "a row's meta line");
-    Expect(lm::Summary(3, 5, false) == "Showing 3 of 5 resources" &&
-               lm::Summary(1, 5, true) == "Showing 1 of 5 resources (grouped)",
+    Expect(lm::Summary(3, 5, false) == "Showing 3 of 5 models and IRs" &&
+               lm::Summary(1, 5, true) == "Showing 1 of 5 models and IRs (grouped)",
            "the summary");
     Expect(lm::PathActionLabel(all[3]) == "Set Path" && lm::PathActionLabel(all[0]).empty() && !lm::CanEdit(all[2]) &&
                lm::CanEdit(all[0]),
@@ -3030,7 +3030,7 @@ void TestFailedImportIsToldOnce()
     Pump(controller, client);
     const auto saved = client.TakeNotifications();
     Expect(saved.size() == 1 && saved[0].kind == Notification::Kind::Error &&
-               saved[0].title == "Local resource save failed" && !saved[0].detail.empty(),
+               saved[0].title == "Could not save to the library" && !saved[0].detail.empty(),
            "a failure nobody waits on is one notification, with the reason");
 
     client.Enqueue(R"({"type":"resourceImportFailed","message":"Import failed","detail":"Disk full"})");

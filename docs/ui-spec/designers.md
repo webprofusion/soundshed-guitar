@@ -101,7 +101,7 @@ Picks library models to add to the blend, several at a time.
 |---|---|---|
 | **Search models** | Filters by name, pack or category | Has focus when the dialog opens |
 | Pack list | Limits the list to one pack | **All packs**, packs already in the blend (marked "(in blend)"), other packs by name, then **Not from a pack** |
-| **Tone3000…** | Opens the resource picker on Tone3000 to import more models | Hidden when Tone3000 is off |
+| **Tone3000…** | Opens the model or IR picker on Tone3000 to import more models | Hidden when Tone3000 is off |
 | **Select all shown** | Ticks every model shown that can be added | Disabled when there is none |
 | **Cancel** | Closes without adding | |
 | **Add {n}** | Adds the ticked models | Disabled at none |
@@ -316,7 +316,7 @@ Opens an existing composite for editing in place of the current preset.
 - **Opens from**:
   - **Edit** in the composite list in Settings.
   - **Edit Composite** in the effect panel of a composite effect.
-  - A composite named in a resource's list of uses.
+  - A composite named in the list of uses of a model or IR.
 - **Rules**:
   - Unsaved preset changes are [asked about](presets.md#unsaved-changes-question) first.
   - It opens on the **Signal Chain** tab of the Play view.
@@ -387,7 +387,7 @@ Chooses which inner controls appear on the composite.
   - The inner effect was removed: a **Missing effect** badge.
 - **Rules**: choosing another effect or parameter fills in the name, range, default and unit again.
 
-### Exposed resources
+### Exposed models and IRs
 
 Chooses which inner model or IR selectors appear on the composite.
 
@@ -395,17 +395,17 @@ Chooses which inner model or IR selectors appear on the composite.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Resource ID** | A fixed identifier | resource1, resource2 and so on. Must be unique |
-| **Display name** | The selector's label | **Amp Model**, **Cabinet IR** or **Resource**, by type |
+| **Model or IR ID** | A fixed identifier | resource1, resource2 and so on. Must be unique |
+| **Display name** | The selector's label | **Amp Model**, **Cabinet IR** or **File**, by type |
 | **Target effect** | The inner effect | Only effects with a model, IR or module slot |
-| Type | The kind of resource | Follows the target effect |
+| Type | Model or IR | Follows the target effect |
 | **Inner slot index** | Which slot of the inner effect | 0 or more |
 | **Allow browsing local files** | Lets the user pick a file as well as a library item | On |
 
 - **Actions**:
-  - **+ Expose Resource**: adds a row.
+  - **+ Expose Model or IR**: adds a row.
   - **×**: removes the row.
-- **States**: empty: "No exposed resources. Click + Expose Resource to surface an inner model or IR slot."
+- **States**: empty: "No exposed models or IRs. Click + Expose Model or IR to surface an inner model or IR slot."
 - **Rules**:
   - Hosted plugins cannot be exposed.
   - Rows cannot be reordered.
@@ -416,7 +416,7 @@ Stores the composite and updates every preset that uses it.
 
 - **States**:
   - Saved: 'Composite "{name}" saved'.
-  - "Cannot save composite" when an exposed parameter or resource has no identifier, or shares one with another row.
+  - "Cannot save composite" when an exposed parameter, model or IR has no identifier, or shares one with another row.
 - **Rules**: a saved composite is listed in the effect picker under its own Composite category.
 
 ### Deleting a composite
@@ -548,7 +548,7 @@ The add tools put new things on the layout and select them.
 | Control | What it does |
 |---|---|
 | **Add Text Label** | Adds "New Label" near the top centre, in white |
-| **Add Parameter Control** | Lists the parameters and resource selectors not yet on the layout. Selecting one adds it in the centre |
+| **Add Parameter Control** | Lists the parameters, and the model and IR selectors, not yet on the layout. Selecting one adds it in the centre |
 | **Add Rectangle Overlay** | Adds a see-through black rectangle with a white border in the centre |
 | **Add Background Image** | Lists the images to use as the next background, with a browse button |
 | **Add Color/Gradient Background** | Adds a dark solid colour as the next background |
@@ -557,7 +557,7 @@ The add tools put new things on the layout and select them.
   - Every control is placed: "All controls are already in the layout".
   - Two backgrounds already used: "Maximum 2 background layers".
   - With **Default Controls** on, **Add Parameter Control** is dimmed.
-- **Rules**: each parameter and resource selector can be placed once.
+- **Rules**: each parameter, model selector and IR selector can be placed once.
 
 ### Drawing surface
 
@@ -571,7 +571,7 @@ The layout itself, where elements are selected, moved and sized.
   - Press an element to select it. Press an empty area to select nothing.
   - Drag an element to move it.
   - Drag a corner of the selected rectangle to size it.
-  - Drag the right edge of the selected resource selector to set its width.
+  - Drag the right edge of a selected model or IR selector to set its width.
   - Double-press a text label to edit it in place. Enter or leaving it accepts, Escape cancels, and empty text is
     ignored.
 - **Rules**:
@@ -610,7 +610,7 @@ Shows the settings of whatever is selected, in groups that fold.
 
 ### Control properties
 
-The settings of one placed knob, toggle, slider or resource selector.
+The settings of one placed knob, toggle, slider, model selector or IR selector.
 
 - **Actions**: **Remove from Layout** takes the control off the layout. It can be added again.
 
@@ -622,10 +622,10 @@ What the control is and where it sits.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Binding** | The parameter or resource it controls | Read only |
-| **Type** | How it is drawn | **Knob**, **Toggle**, **Slider**. A resource is always a dropdown |
+| **Binding** | The parameter, model or IR it controls | Read only |
+| **Type** | How it is drawn | **Knob**, **Toggle**, **Slider**. A model or IR is always a dropdown |
 | Position X, Y | Where it sits | Snaps to the grid step |
-| **Width** | The room for a resource's name. A longer name ends in "…" | Resource only, 120 or more. Empty fits the name |
+| **Width** | The room for the name of the model or IR. A longer name ends in "…" | Model or IR only, 120 or more. Empty fits the name |
 
 #### Control labels
 

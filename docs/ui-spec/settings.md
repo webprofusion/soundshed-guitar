@@ -86,7 +86,7 @@ The whole library can be saved as one archive, as a backup or to move to another
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Resources** | Chooses which model and IR files go in | **Only resources used by presets** (default), **All resources in library** |
+| **Models & IRs** | Chooses which model and IR files go in | **Only those used by presets** (default), **All in the library** |
 | **Export Library** | Asks where to save, then writes the archive | A file ending in .soundshed-library.zip |
 
 - **States**:
@@ -446,7 +446,7 @@ These features are for advanced use, or are still being developed.
 | **Custom Effects** | The custom effect generator, saved custom effects, and the designer on an effect | Off |
 | **Composite Effects** | Making and editing composite effects, and their list in [Collections](resources.md#collections) | Off |
 | **Effect Layout Editor** | Designing effect layouts, and the **Effect Layouts** list in [Collections](resources.md#collections) | Off |
-| **Resource Cleanup Tools** | Removing unused imported models and IRs in bulk | Off |
+| **Model and IR Cleanup Tools** | Removing unused imported models and IRs in bulk | Off |
 | **Factory Preset Archive Tools** | Editing factory presets, archive sessions, and the archive settings below | Off |
 | **Capture Debug State** | The debug button in the footer, and the switch that compares interfaces | Off |
 | **Effects Performance Pads** | Pads that switch single effects on and off | Off |

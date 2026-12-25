@@ -15,7 +15,7 @@ The view of the effect selected in the chain: who it is, whether it is on, its c
 The parts every effect's panel has, whatever the effect.
 
 - **Rules**:
-  - From top to bottom: header, any warning note, the resource slot, the effect's own display, its controls.
+  - From top to bottom: header, any warning note, the model or IR slot, the effect's own display, its controls.
   - The panel's background tint follows the effect's category. The user's own background picture, when one is set,
     shows behind it.
   - A change made elsewhere (engine, MIDI, host automation, a scene or preset change) shows on the panel at once.
@@ -71,12 +71,12 @@ How an effect gets its name, and how the user changes it.
 - **Actions**: Enter, or leaving the field, keeps the name.
 - **Rules**:
   - The automatic name is the first of these that exists: Input or Output; the blend's name; the saved custom effect's
-    name; the loaded resources' names joined with " + "; the effect type's name.
+    name; the names of the loaded models and IRs joined with " + "; the effect type's name.
   - A name typed by the user takes the place of the automatic name.
   - Clearing the field, or typing the automatic name, returns to the automatic name.
   - At most 64 characters.
   - A renamed effect's automatic name is in the name's tooltip.
-  - A missing resource keeps its saved name.
+  - A missing model or IR keeps its saved name.
 - **Keys**: Enter keeps the name; Escape abandons the change.
 
 ### Effect picture
@@ -222,8 +222,8 @@ Splits an effect's controls into everyday ones and the rest.
 - **Controls**: tabs **Main** (default) and **Advanced**.
 - **Rules**:
   - The panel returns to **Main** when another effect is selected.
-  - The resource slot, displays and alignment section stay in view under both tabs.
-- **Small windows**: the tabs share a line with the resource slot when it fits.
+  - The model or IR slot, displays and alignment section stay in view under both tabs.
+- **Small windows**: the tabs share a line with the model or IR slot when it fits.
 
 ### Controls that depend on another setting
 
@@ -454,8 +454,8 @@ The order in which layout choices are tried.
   - The first that fits wins: the rule for this preset, a keyword rule, the rule for the effect type, the layout
     library's default, the standard controls.
   - Among keyword rules that fit, the longest keyword wins.
-  - A keyword fits when it is contained, ignoring case, in the effect's name, its automatic name, its resources' names
-    or the effect's name.
+  - A keyword fits when it is contained, ignoring case, in the effect's name, its automatic name, the names of its
+    models and IRs or the effect's name.
   - For a blend, rules made for that blend come before rules for blends in general.
 
 ### Custom layout on the panel
@@ -468,7 +468,8 @@ How a designed face is shown and behaves.
   - A control for a parameter the effect no longer has is left out.
   - A picture can be set to show always, only while the effect is on, or only while it is bypassed. It can also act as
     the on and off switch.
-  - A resource slot on the layout replaces the standard one. If the layout has none, the standard slot is shown above.
+  - A model or IR slot on the layout replaces the standard one. If the layout has none, the standard slot is shown
+    above.
   - The effect's own displays (curves, meters, spectrum, alignment, mixer inputs, branches) stay on the panel, outside
     the layout.
   - The effect's picture and the IR Cabinet's two cards are left out.
@@ -491,7 +492,7 @@ How a layout fits the panel's size.
   - A layout can choose to fit the width, fit width and height, or stay fixed, with a smallest and largest scale.
   - When it cannot shrink further, the panel scrolls sideways.
 
-## Resource slot
+## Model and IR slot
 
 The row that shows the model or IR an effect plays, and changes it.
 
@@ -501,9 +502,9 @@ The row that shows the model or IR an effect plays, and changes it.
 | Control | What it does | Range / default |
 |---|---|---|
 | Name | Shows what is loaded; opens the picker | |
-| **Previous resource** / **Next resource** | Loads the neighbour in the list last browsed | Disabled at the list's ends |
+| **Previous in the list** / **Next in the list** | Loads the neighbour in the list last browsed | Disabled at the list's ends |
 | Browse | Opens the picker | Left out where the name alone opens it |
-| **Clear selected resource** (×) | Empties the slot | Disabled when empty |
+| **Empty the slot** (×) | Empties the slot | Disabled when empty |
 
 - **Actions**: drop a model or IR from a list, or a file, on the slot to load it.
 - **States**:
@@ -531,7 +532,7 @@ Effects that play a neural capture, or model an amp.
 Play one captured amp, full rig or pedal.
 
 - **Shows**: the model slot above the controls, and the model's architecture in the header.
-- **Actions**: load, step through, clear or drop a model, as in [Resource slot](#resource-slot).
+- **Actions**: load, step through, clear or drop a model, as in [Model and IR slot](#model-and-ir-slot).
 - **Rules**: the picture is the model's artwork when its author supplied one.
 - **See also**: [resources.md](resources.md).
 
@@ -584,7 +585,7 @@ One card for IR A and one for IR B, each with that IR's own controls.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Resource slot | Loads the IR. The second reads **Add a second IR** while empty | |
+| Model or IR slot | Loads the IR. The second reads **Add a second IR** while empty | |
 | Ø | Inverts this IR's polarity | Off |
 | **Level** | This IR's level | ±24 dB; 0 |
 | **Pan** | This IR's position | Centre |
@@ -715,7 +716,7 @@ Plays a recorded room from an IR.
 
 - **Shows**: one IR slot above the standard controls.
 - **Rules**: the picker opens on reverb IRs, and its arrows keep a list of their own, apart from cabinet IRs.
-- **See also**: [Resource slot](#resource-slot).
+- **See also**: [Model and IR slot](#model-and-ir-slot).
 
 ### Reverbs with modes
 
@@ -1050,7 +1051,8 @@ Effects made by the user from other effects or from a module.
 
 Several effects shown as one, with the controls its author exposed.
 
-- **Shows**: a resource slot for each one exposed, and the exposed parameters as standard controls or a custom layout.
+- **Shows**: a model or IR slot for each one exposed, and the exposed parameters as standard controls or a custom
+  layout.
 - **Actions**: **Edit Composite** opens its inner chain, with Composite Effects switched on.
 - **Rules**:
   - An exposed control has the name, range, default and unit its author gave it.

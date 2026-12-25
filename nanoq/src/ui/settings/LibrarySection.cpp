@@ -1277,7 +1277,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
     auto erHeader = text(Tr("library.exposedResources", {{"count", spec.exposedResources.size()}}), 12.5f,
                          mTheme.Text(), Weight::SemiBold);
     auto addErBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    addErBtn->Size(132, 24).Label(Tr("common.exposeResource"), 11.0f);
+    addErBtn->Size(144, 24).Label(Tr("common.exposeResource"), 11.0f);
     addErBtn->onClick = [this] {
         if (!mState.activePreset || !mState.activePreset->composite)
         {

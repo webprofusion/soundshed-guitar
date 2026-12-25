@@ -479,7 +479,7 @@ The handles are dragged, swept anew or nudged from the keyboard.
 
 ## Tags
 
-Short words on presets, resources and riffs, used to describe and to filter.
+Short words on presets, models, IRs and riffs, used to describe and to filter.
 
 ### Tag chips
 
@@ -540,7 +540,7 @@ Five stars for grading an item.
 
 One button that marks an item to find it quickly again.
 
-- **Shows**: the same heart everywhere: presets, Tone3000 tones, resources, effects, plugins, riffs and backing
+- **Shows**: the same heart everywhere: presets, Tone3000 tones, models, IRs, effects, plugins, riffs and backing
   tracks. It is filled when on and an outline when off. Stars are for [ratings](#star-rating).
 - **Actions**: a press adds or removes the favourite at once, with no question.
 - **Rules**:

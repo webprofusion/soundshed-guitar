@@ -106,7 +106,7 @@ void TestCleanup()
            "and the input is linked straight to the output");
 
     const auto report = uic::CleanupReport(result);
-    Expect(report.size() == 3 && report[1] == "Normalized resource ref aliases: 2" &&
+    Expect(report.size() == 3 && report[1] == "Updated older references to models and IRs: 2" &&
                report[2] == "Removed the default global EQ.",
            "the report's lines");
     Expect(report[0].rfind("Removed fields: audioFxModelId, customIrPath, customModelPath, description, global,", 0) ==

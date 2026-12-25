@@ -545,7 +545,7 @@ A picture of the preset's chain shows its effects and how they connect.
   - **Not available**: says that there is no chain data, or why it could not load.
 - **Rules**: for the loaded preset it opens on the current scene.
 
-### Details resources
+### Models and IRs in the details
 
 A list names each model, IR, blend and plugin the preset uses.
 
@@ -643,8 +643,8 @@ A whole folder or library is saved to one archive file.
 A preset file, an archive or a generated pack is added to the library.
 
 - **Opens from**: **Import preset** in the preset options menu.
-- **Shows**: a question with the pack's title, kind and number of presets, resources and blends, and whether models will
-  come from Tone3000.
+- **Shows**: a question with the pack's title, kind and number of presets, models, IRs and blends, and whether models
+  will come from Tone3000.
 - **Actions**: **Import**. **Cancel** changes nothing.
 - **States**: a message gives the number imported, or the reason it failed.
 - **Rules**:

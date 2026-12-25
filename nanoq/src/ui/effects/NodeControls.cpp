@@ -294,7 +294,7 @@ Ptr Shell::BuildResourceSlot(const guitarfx::GraphNode& node, const std::string&
     };
 
     const bool library = resourceType == "nam" || resourceType == "ir";
-    const std::string what = resourceType == "nam" ? "model" : resourceType == "ir" ? "impulse response" : "resource";
+    const std::string what = resourceType == "nam" ? "model" : resourceType == "ir" ? "impulse response" : "file";
     auto slate = [this](const char* icon, std::function<void()> onClick, bool enabled) {
         auto b = std::make_shared<IconButton>(mTheme, mIcons, icon, IconButton::Look::Slate);
         b->Size(26, 26).IconSize(13).Disabled(!enabled);
