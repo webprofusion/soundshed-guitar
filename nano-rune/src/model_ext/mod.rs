@@ -643,6 +643,18 @@ impl ExtendedState {
             .to_string()
     }
 
+    /// Whether the controls are sized for fingers: on a phone or tablet, unless the setting says.
+    pub fn touch_controls(&self) -> bool {
+        match self
+            .setting_str(app_config::UI_TOUCH_CONTROLS, app_config::UI_TOUCH_CONTROLS_DEFAULT)
+            .as_str()
+        {
+            "on" => true,
+            "off" => false,
+            _ => cfg!(any(target_os = "ios", target_os = "android")),
+        }
+    }
+
     /// Whether a feature (core/ui/data/features.json) is on: its setting, else the older Advanced
     /// Options switch for the features that followed it, else its default.
     pub fn feature_enabled(&self, id: &str) -> bool {

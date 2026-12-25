@@ -265,7 +265,7 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
         (strip.el, strip.h)
     };
 
-    // Floating circular '+' button at bottom-right of chain stage: opens Add FX / Add Scene menu
+    // A round + at the bottom right, for touch screens: the + on each connector is small there.
     let in_comp_fab = in_composite_edit;
     let mut fab_el = el()
         .key("chain/fab-add")
@@ -358,7 +358,7 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
 
     let mut body_slot = el().w_full().grow(1.0).min_h(0.0).child(chain_body);
 
-    if !mixer_view {
+    if !mixer_view && s.client.ext.touch_controls() {
         body_slot = body_slot.child(
             row()
                 .absolute(0.0, 0.0)

@@ -162,6 +162,12 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         )
     };
 
+    let mute_ink = if t.live_mode {
+        theme.modal_text_muted()
+    } else {
+        theme.accent()
+    };
+
     // Raised header band matching tuner.css (.tuner-header) & Instruments.cpp
     let header =
         row()
@@ -220,9 +226,14 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 el().key("tuner/mute")
                     .role("button")
                     .focusable(true)
-                    .size(28.0, 28.0)
-                    .center()
+                    .h(28.0)
+                    .px(8.0)
                     .radius(6.0)
+                    .fill(if t.live_mode {
+                        Color::TRANSPARENT
+                    } else {
+                        set_alpha(theme.accent(), 0.16)
+                    })
                     .hover_fill(set_alpha(theme.modal_text(), 0.08))
                     .cursor(Cursor::Pointer)
                     .help(if !t.live_mode {
@@ -240,16 +251,19 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         s.client.ext.tuner.live_mode = next_live;
                         s.proto.tuner_action("setLiveMode", json!({ "liveMode": next_live }));
                     })
-                    .child(icon_el(
-                        &s.assets,
-                        if !t.live_mode { "ui-out-muted" } else { "ui-speaker" },
-                        19.0,
-                        if !t.live_mode {
-                            theme.accent()
-                        } else {
-                            theme.modal_text_muted()
-                        },
-                    )),
+                    .child(
+                        row()
+                            .h(28.0)
+                            .center_y()
+                            .gap(6.0)
+                            .child(icon_el(
+                                &s.assets,
+                                if !t.live_mode { "ui-out-muted" } else { "ui-speaker" },
+                                18.0,
+                                mute_ink,
+                            ))
+                            .child(text(tr("common.mute")).font(theme.ui_font(12.0, 600.0)).color(mute_ink)),
+                    ),
             )
             .child(
                 el().key("tuner/close")
@@ -488,7 +502,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 ),
         );
 
-    // Raised footer controls bar (tuner.css:323-336): [Cents|Hz]   [Toggle] Live Tuner   [440.0][▲▼]
+    // Raised footer controls bar (tuner.css:323-336): [Cents|Hz]   [440.0][▲▼]
     let controls = row()
         .w_full()
         .px(20.0)
@@ -499,21 +513,6 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .flex_wrap()
         .fill(theme.modal_bg_raised())
         .child(unit_group)
-        .child(
-            row()
-                .center_y()
-                .gap(8.0)
-                .child(toggle_switch("tuner/live", theme, t.live_mode, false, |s| {
-                    let lm = !s.client.ext.tuner.live_mode;
-                    s.client.ext.tuner.live_mode = lm;
-                    s.proto.tuner_action("setLiveMode", json!({ "liveMode": lm }));
-                }))
-                .child(
-                    text(tr("common.liveTuner"))
-                        .font(theme.ui_font(13.0, 400.0))
-                        .color(theme.modal_text_secondary()),
-                ),
-        )
         .child(ref_spinner);
 
     let body = col()
