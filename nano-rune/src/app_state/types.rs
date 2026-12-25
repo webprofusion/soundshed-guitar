@@ -113,8 +113,7 @@ define_tab_enum!(SettingsTab {
     AudioMidi = 1,
     DspPerf = 2,
     Ui = 3,
-    Collections = 4,
-    Help = 5,
+    Help = 4,
 });
 
 define_tab_enum!(PerfSubTab {
@@ -126,13 +125,6 @@ define_tab_enum!(PerfSubTab {
 define_tab_enum!(UiSubTab {
     Interface = 0,
     Features = 1,
-});
-
-define_tab_enum!(CollectionsSubTab {
-    Composites = 0,
-    Blends = 1,
-    Layouts = 2,
-    CustomEffects = 3,
 });
 
 #[derive(Clone, Debug)]
@@ -231,8 +223,6 @@ pub enum ConfirmAction {
     /// A saved library filter, by name.
     DeleteSavedFilter(String),
     DeleteLibraryResource(String, String), // (resource_type, resource_id)
-    /// "Remove unused": the app-stored models and IRs; the engine keeps any that are in use.
-    CleanupUnusedResources(Vec<(String, String)>),
     DeleteSetlistBank(String),
     ClearSetlistPad(String, usize),
     /// Take a preset just put on an empty pad off again: (bank_id, index, preset_id).

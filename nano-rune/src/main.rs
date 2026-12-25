@@ -365,11 +365,23 @@ fn main() {
                 s.client.density = DensityMode::Auto;
                 s.midi_modal_open = true;
             }),
-            ("settings-collections", |s| {
+            ("tones-collections", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
-                s.page = model::Page::Settings;
-                s.settings_tab = SettingsTab::Collections;
+                s.page = model::Page::Tones;
+                s.tones_tab = TonesTab::Library;
+                s.client.ext.app_settings.insert(
+                    app_config::RESOURCES_MODELS_IRS_SOURCE.to_string(),
+                    serde_json::json!("collections:layouts"),
+                );
+
+                for feature in [
+                    app_config::FEATURES_EFFECT_LAYOUTS_ENABLED,
+                    app_config::FEATURES_COMPOSITE_EFFECTS_ENABLED,
+                ] {
+                    let settings = &mut s.client.ext.app_settings;
+                    settings.insert(feature.to_string(), serde_json::json!(true));
+                }
             }),
             ("setlist-effects", |s| {
                 s.client.theme = "dark".to_string();

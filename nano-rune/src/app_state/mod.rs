@@ -273,7 +273,6 @@ pub struct AppState {
     pub settings_tab: SettingsTab,
     pub settings_perf_subtab: PerfSubTab,
     pub settings_ui_subtab: UiSubTab,
-    pub settings_col_subtab: CollectionsSubTab,
     pub page_before_settings: Page,
     /// The startup update check has been sent (or skipped because Settings turns it off).
     pub update_check_done: bool,
@@ -430,11 +429,11 @@ pub struct AppState {
     pub metronome_bpm_field: TextEdit,
     pub metronome_bpm_edit: TextEdit,
     pub riff_library_path_edit: TextEdit,
-    pub settings_col_search: TextEdit,
-    pub settings_col_namz_open: bool,
+    pub collection_search: TextEdit,
+    pub namz_import_open: bool,
     /// Whether a library export takes every resource, not only those the presets use.
     pub library_export_all: bool,
-    pub settings_col_namz_path: TextEdit,
+    pub namz_import_path: TextEdit,
     pub last_seen_preset_saved_seq: u64,
     pub ts_auth_checked_sid: String,
     pub sharing: Box<sharing::SharingUi>,

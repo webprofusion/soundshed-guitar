@@ -118,12 +118,29 @@ fn open_sorts(s: &mut AppState, on: Surface, key: &str) {
     m.open(s, key, at);
 }
 
+/// The menu the rail folds into where there is no room for it.
+pub fn places_button(s: &AppState, theme: &Theme, on: Surface) -> Option<El> {
+    (!s.is_wide()).then(|| {
+        tool(
+            s,
+            theme,
+            Ink::on(theme, on),
+            &format!("{}/places", on.prefix()),
+            &source_label(s, on),
+            0,
+            false,
+            true,
+            tr("library.whereToLook"),
+            move |s| open_places(s, on),
+        )
+    })
+}
+
 pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing) -> El {
     let ink = Ink::on(theme, on);
     let prefix = on.prefix();
     let l = list(s, on);
     let k = |name: &str| format!("{prefix}/{name}");
-    let folded = !s.is_wide();
 
     let placeholder = match only_type(s, on) {
         None => tr("library.searchModelsAndIrs"),
@@ -274,21 +291,7 @@ pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing
     .key(k("count"))
     .font(theme.ui_font(11.0, 500.0))
     .color(ink.muted);
-    let places_key = k("places");
-    let places = folded.then(|| {
-        tool(
-            s,
-            theme,
-            ink,
-            &places_key,
-            &source_label(s, on),
-            0,
-            false,
-            true,
-            tr("library.whereToLook"),
-            move |s| open_places(s, on),
-        )
-    });
+    let places = places_button(s, theme, on);
     let picker = on == Surface::Picker;
     let steps = picker.then(|| {
         let step = |key: &str, icon: &str, help: &str, by: isize| {

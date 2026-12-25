@@ -52,8 +52,8 @@ impl AppState {
             || self.sg_custom_prog_chords.focused
             || self.pt_project_name.focused
             || self.riff_library_path_edit.focused
-            || self.settings_col_search.focused
-            || self.settings_col_namz_path.focused
+            || self.collection_search.focused
+            || self.namz_import_path.focused
             || self.composite_editor.author.focused
             || self.composite_editor.tags.focused
             || self.wasm_designer.tags.focused
@@ -344,43 +344,6 @@ impl AppState {
         self.pending_focus_key = Some("confirm/prompt-input".to_string());
     }
 
-    /// "Remove unused…": confirms, then asks the engine to remove the models and IRs the app
-    /// stores. Like the WebView, only entries the engine marks `inAppData` are offered; the engine
-    /// itself keeps anything a preset or blend uses and answers `resourceCleanupResult`.
-    pub fn ask_cleanup_unused_resources(&mut self) {
-        let mut items: Vec<(String, String)> = Vec::new();
-        let mut bytes: u64 = 0;
-
-        for rtype in ["nam", "ir"] {
-            if let Some(list) = self.client.resources.get(rtype) {
-                for r in list.iter().filter(|r| r.in_app_data == Some(true)) {
-                    items.push((rtype.to_string(), r.id.clone()));
-                    bytes += r.size_bytes;
-                }
-            }
-        }
-
-        if items.is_empty() {
-            self.client.set_toast(tr("app.nothingToRemoveTheApp"));
-            return;
-        }
-
-        let size = if bytes > 0 {
-            tr_args(
-                "app.upToMb",
-                &[("bytes", &format!("{:.1}", bytes as f64 / (1024.0 * 1024.0)))],
-            )
-        } else {
-            String::new()
-        };
-        self.ask_confirm(
-            tr("app.removeUnusedModelsAndIrs"),
-            tr_args("app.removeTheModelsAndIrs", &[("size", &size)]),
-            tr("common.remove"),
-            ConfirmAction::CleanupUnusedResources(items),
-        );
-    }
-
     pub fn saved_library_filters(&self) -> Vec<SavedFilter> {
         saved_filters::parse(self.client.ext.app_settings.get(app_config::RESOURCES_SAVED_FILTERS))
     }
@@ -468,10 +431,6 @@ impl AppState {
             }
             ConfirmAction::DeleteLibraryResource(rtype, id) => {
                 self.proto.delete_library_resource(&rtype, &id);
-            }
-            ConfirmAction::CleanupUnusedResources(items) => {
-                self.proto.cleanup_resource_library(&items);
-                self.client.set_toast(tr("app.removingUnusedModelsAndIrs"));
             }
             ConfirmAction::DeleteSetlistBank(id) => {
                 self.proto.delete_setlist(&id);

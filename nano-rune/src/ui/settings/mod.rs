@@ -1,7 +1,5 @@
 mod audio_device;
 mod audio_midi;
-mod collections;
-mod collections_layouts;
 mod dsp_node_table;
 mod dsp_perf;
 mod dsp_perf_diagnostics;
@@ -12,7 +10,6 @@ mod help;
 mod user_interface;
 
 use audio_midi::*;
-use collections::*;
 use dsp_perf::*;
 use general::*;
 use help::*;
@@ -21,7 +18,7 @@ use user_interface::*;
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem};
 use crate::i18n::{tr, tr_args, tr_text, tr_upper};
-use crate::model::{DensityMode, Page};
+use crate::model::DensityMode;
 use crate::theme::{Theme, set_alpha};
 use crate::ui::fit_row::{fit_row, narrow_icon};
 use crate::ui::side_menu::tab_strip;
@@ -32,8 +29,7 @@ use rune::{
 };
 use serde_json::json;
 
-/// Complete 6-tab WebView Settings Panel (`settings-panel.html`):
-/// 0 = General, 1 = Audio & MIDI, 2 = DSP Performance, 3 = User Interface, 4 = Collections, 5 = Help.
+/// The Settings page (`settings-panel.html`): its tabs and the open one.
 pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
     use crate::app_state::SettingsTab;
     // The WebView's left rail (`.equipment-tab-btn`): full-width rows, the open one ringed.
@@ -70,12 +66,6 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                 {
                     s.proto.audio_device_action("watchLevels", json!({ "enabled": false }));
                 }
-
-                if t == SettingsTab::Collections {
-                    // What is in use shows on the rows; only Check Usage says it in a toast too.
-                    s.client.ext.collection_usage_quiet = true;
-                    s.proto.get_collection_usage();
-                }
             });
 
         if above { tab } else { tab.w_full() }
@@ -86,7 +76,6 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
         SettingsTab::AudioMidi => build_audio_midi_tab(s, theme),
         SettingsTab::DspPerf => build_dsp_performance_tab(s, theme),
         SettingsTab::Ui => build_ui_tab(s, theme),
-        SettingsTab::Collections => build_collections_tab(s, theme),
         SettingsTab::Help => build_help_tab(s, theme),
     };
 
@@ -105,7 +94,6 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
         tab(second, tab_name(second)),
         tab(SettingsTab::DspPerf, tr("settings.dspPerformance")),
         tab(SettingsTab::Ui, tr("settings.userInterface")),
-        tab(SettingsTab::Collections, tr("settings.collections")),
         tab(SettingsTab::Help, tr("settings.help")),
     ];
 

@@ -404,8 +404,7 @@ impl AppState {
         // the user opens a panel that shows them.
         let in_library_or_picker =
             (self.page == Page::Tones && self.tones_tab == TonesTab::Library) || self.resource_picker.is_some();
-        let in_settings_resources =
-            self.page == Page::Settings && matches!(self.settings_tab, SettingsTab::General | SettingsTab::Collections);
+        let in_settings_resources = self.page == Page::Settings && self.settings_tab == SettingsTab::General;
 
         if self.client.have_state && (in_library_or_picker || in_settings_resources) {
             if !self.resource_library_usage_requested {

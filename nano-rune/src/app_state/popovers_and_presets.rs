@@ -66,7 +66,7 @@ impl AppState {
         self.lib_ui.popover = None;
         self.sg_setup_open = false;
         self.sg_custom_prog_open = false;
-        self.settings_col_namz_open = false;
+        self.namz_import_open = false;
         self.layout_designer.image_pick = None;
         self.tuner_ref_edit = TextEdit::new("");
         self.metronome_bpm_field = TextEdit::new("");
@@ -186,7 +186,7 @@ impl AppState {
         close!(self.dropdown.is_some(), self.dropdown = None);
         close!(self.sg_setup_open, self.sg_setup_open = false);
         close!(self.sg_custom_prog_open, self.sg_custom_prog_open = false);
-        close!(self.settings_col_namz_open, self.settings_col_namz_open = false);
+        close!(self.namz_import_open, self.namz_import_open = false);
         close!(self.confirm_modal.is_some(), self.cancel_confirm());
 
         if crate::ui::library::view::close_top(self) {

@@ -9,17 +9,9 @@ const PLAY_VIEW: &str = "/playView";
 const COMPACT_STAGE: &str = "/compactStage";
 const TONES_TAB: &str = "/tonesTab";
 const EQUIPMENT_TAB: &str = "/settings/equipmentTab";
-const ADVANCED_TAB: &str = "/settings/advancedTab";
-const KEYS: [&str; 6] = [
-    MAIN_PANEL,
-    PLAY_VIEW,
-    COMPACT_STAGE,
-    TONES_TAB,
-    EQUIPMENT_TAB,
-    ADVANCED_TAB,
-];
+const KEYS: [&str; 5] = [MAIN_PANEL, PLAY_VIEW, COMPACT_STAGE, TONES_TAB, EQUIPMENT_TAB];
 
-type Shown = (Page, TonesTab, SettingsTab, CollectionsSubTab);
+type Shown = (Page, TonesTab, SettingsTab);
 
 #[derive(Default)]
 pub(super) struct UiViewSync {
@@ -45,24 +37,13 @@ fn equipment_id(tab: SettingsTab) -> &'static str {
         SettingsTab::AudioMidi => "audio-midi",
         SettingsTab::DspPerf => "performance",
         SettingsTab::Ui => "ui",
-        SettingsTab::Collections => "library",
         SettingsTab::Help => "help",
-    }
-}
-
-/// None for the tab the web UI has not got.
-fn advanced_id(tab: CollectionsSubTab) -> Option<&'static str> {
-    match tab {
-        CollectionsSubTab::Composites => Some("composites"),
-        CollectionsSubTab::Blends => Some("blends"),
-        CollectionsSubTab::Layouts => Some("layouts"),
-        CollectionsSubTab::CustomEffects => None,
     }
 }
 
 impl AppState {
     fn shown_view(&self) -> Shown {
-        (self.page, self.tones_tab, self.settings_tab, self.settings_col_subtab)
+        (self.page, self.tones_tab, self.settings_tab)
     }
 
     /// What the record says of the page now shown. Play's own two keys keep their values on the
@@ -159,20 +140,11 @@ impl AppState {
 
         if let Some(id) = named(EQUIPMENT_TAB) {
             use SettingsTab::*;
-            let known = [General, AudioMidi, DspPerf, Ui, Collections, Help];
+            let known = [General, AudioMidi, DspPerf, Ui, Help];
             self.settings_tab = known
                 .into_iter()
                 .find(|t| equipment_id(*t) == id)
                 .unwrap_or(self.settings_tab);
-        }
-
-        if let Some(id) = named(ADVANCED_TAB) {
-            use CollectionsSubTab::*;
-            let known = [Composites, Blends, Layouts];
-            self.settings_col_subtab = known
-                .into_iter()
-                .find(|t| advanced_id(*t) == Some(id))
-                .unwrap_or(self.settings_col_subtab);
         }
 
         self.ui_view.shown = Some(self.shown_view());
@@ -213,10 +185,6 @@ impl AppState {
 
         if was.2 != now.2 {
             moved.push((EQUIPMENT_TAB, equipment_id(now.2)));
-        }
-
-        if was.3 != now.3 {
-            moved.extend(advanced_id(now.3).map(|id| (ADVANCED_TAB, id)));
         }
 
         for (key, value) in moved {
@@ -260,7 +228,6 @@ mod tests {
         }));
         assert_eq!((s.page, s.tones_tab), (Page::Tones, TonesTab::Library));
         assert_eq!(s.settings_tab, SettingsTab::AudioMidi);
-        assert_eq!(s.settings_col_subtab, CollectionsSubTab::Blends);
         assert_eq!(s.take_ui_view_patch(), json!({}));
 
         assert_eq!(
@@ -309,9 +276,8 @@ mod tests {
             json!({ "mainPanel": "sharing", "tonesTab": "local" })
         );
 
-        // The Jam section and Custom Effects have no place in the record.
+        // The Jam section has no place in the record.
         s.jam_section = JamSection::ScaleGuide;
-        s.settings_col_subtab = CollectionsSubTab::CustomEffects;
         assert_eq!(s.take_ui_view_patch(), json!({}));
     }
 

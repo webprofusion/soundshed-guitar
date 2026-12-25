@@ -5,7 +5,7 @@ use rune::{Color, Cursor, El, ScrollSpec, Tx, col, el, row, text};
 use super::chrome::{Ink, Menu, anchor_of, anchored, icon_button};
 use super::model::{Source, grouped};
 use super::row::norm_path;
-use super::{Surface, active_root, folders, kind_counts, list, only_type, root_label, roots, set_source};
+use super::{Surface, active_root, collections, folders, kind_counts, list, only_type, root_label, roots, set_source};
 use crate::app_state::{AppState, ConfirmAction};
 use crate::i18n::{tr, tr_args};
 use crate::theme::{Theme, set_alpha};
@@ -114,6 +114,13 @@ fn entries(s: &AppState, on: Surface) -> Vec<Entry> {
     }
 
     out.push(Entry::AddFolder);
+
+    if on == Surface::Page {
+        out.push(Entry::Heading(tr("settings.collections")));
+        let made = collections::offered(s).into_iter();
+        out.extend(made.map(|c| place(Source::Collection(c), c.label(), None, "")));
+    }
+
     out
 }
 
@@ -141,6 +148,7 @@ pub fn source_label(s: &AppState, on: Surface) -> String {
         Source::Favourites => tr("common.favourites").to_string(),
         Source::Saved(name) => name.clone(),
         Source::Folders => tr("common.allFolders").to_string(),
+        Source::Collection(c) => c.label().to_string(),
         Source::Root(_) => active_root(s, on).map_or_else(|| tr("common.folder").to_string(), |r| root_label(&r)),
     }
 }

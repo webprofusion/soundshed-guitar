@@ -289,9 +289,6 @@ pub struct ExtendedState {
     pub resource_tag_facets: Vec<(String, i64)>,
     pub resource_tag_merges: Vec<(String, Vec<(String, i64)>)>,
     pub collection_usage: HashMap<String, (bool, i64, Vec<String>)>,
-    pub collection_usage_checked: bool,
-    /// The next usage reply was asked for by the page, not the user: no toast.
-    pub collection_usage_quiet: bool,
     /// The blends as they are stored, for an editor to keep what it does not show.
     pub blend_docs: Vec<serde_json::Value>,
     /// Models chosen for the open blend editor, until it takes them; `None` while it is closed.
@@ -506,8 +503,6 @@ impl Default for ExtendedState {
             resource_tag_facets: Vec::new(),
             resource_tag_merges: Vec::new(),
             collection_usage: HashMap::new(),
-            collection_usage_checked: false,
-            collection_usage_quiet: false,
             blend_docs: Vec::new(),
             blend_picks: None,
             mixer: MultiRigMixerState::default(),

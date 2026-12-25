@@ -1,272 +1,233 @@
-use super::*;
-use crate::app_state::{ConfirmAction, PendingPresetAction};
+//! What the player has made here: blends, effect layouts, composite effects and custom effects,
+//! each a list in place of the models and IRs (`tonesPanel/models/collections.ts`).
+
+mod custom_effects;
+mod layouts;
+
+use rune::{Color, El, ScrollSpec, col, el, row, spacer, text, text_input};
+use serde_json::json;
+
+use super::model::Source;
+use super::{Surface, list};
+use crate::app_state::{AppState, ConfirmAction, PendingPresetAction};
+use crate::i18n::{tr, tr_args};
 use crate::model_ext::BlendDefinition;
+use crate::theme::Theme;
+use crate::ui::widgets::{ButtonLook, icon_el, skinned_button};
 
-pub(super) fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
-    use crate::app_state::{CollectionsSubTab, TonesTab};
-    let show_comp = s.client.ext.feature_enabled("compositeEffects");
-    let show_layouts = s.client.ext.feature_enabled("effectLayouts");
-    let show_wasm = s.client.ext.feature_enabled("customEffects");
+/// A list of what the player has made here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Collection {
+    Blends,
+    Layouts,
+    Composites,
+    CustomEffects,
+}
 
-    let eff_sub = match s.settings_col_subtab {
-        CollectionsSubTab::Composites if show_comp => CollectionsSubTab::Composites,
-        CollectionsSubTab::Blends => CollectionsSubTab::Blends,
-        CollectionsSubTab::Layouts if show_layouts => CollectionsSubTab::Layouts,
-        CollectionsSubTab::CustomEffects if show_wasm => CollectionsSubTab::CustomEffects,
-        _ => {
-            if show_comp {
-                CollectionsSubTab::Composites
-            } else {
-                CollectionsSubTab::Blends
-            }
+impl Collection {
+    pub const ALL: [Self; 4] = [Self::Blends, Self::Layouts, Self::Composites, Self::CustomEffects];
+
+    /// Its name in the app setting.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Blends => "blends",
+            Self::Layouts => "layouts",
+            Self::Composites => "composites",
+            Self::CustomEffects => "customEffects",
         }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Blends => tr("library.blends"),
+            Self::Layouts => tr("common.effectLayouts"),
+            Self::Composites => tr("common.compositeEffects"),
+            Self::CustomEffects => tr("settings.customWasmEffects"),
+        }
+    }
+
+    /// The feature it needs. Blends are always there.
+    pub fn feature(self) -> Option<&'static str> {
+        match self {
+            Self::Blends => None,
+            Self::Layouts => Some("effectLayouts"),
+            Self::Composites => Some("compositeEffects"),
+            Self::CustomEffects => Some("customEffects"),
+        }
+    }
+}
+
+/// The collections there are: blends always, each of the others with its feature.
+pub fn offered(s: &AppState) -> Vec<Collection> {
+    Collection::ALL
+        .into_iter()
+        .filter(|c| c.feature().is_none_or(|f| s.client.ext.feature_enabled(f)))
+        .collect()
+}
+
+/// The collection in place of the files, while the page is on one that there is.
+pub fn shown(s: &AppState, on: Surface) -> Option<Collection> {
+    match list(s, on).source {
+        Source::Collection(c) if on == Surface::Page && offered(s).contains(&c) => Some(c),
+        _ => None,
+    }
+}
+
+/// Asks the engine for what a collection shows.
+pub fn opened(s: &mut AppState, collection: Collection) {
+    s.collection_search = crate::text_field::TextEdit::new("");
+    s.namz_import_open = false;
+
+    match collection {
+        Collection::Composites => s.proto.send("requestCompositeLibrary", json!({})),
+        Collection::Layouts => s.proto.request_layout_images(),
+        Collection::CustomEffects => s.proto.send("requestCustomEffectLibrary", json!({})),
+        Collection::Blends => {}
+    }
+
+    s.proto.get_collection_usage();
+}
+
+/// A collection's search, its buttons and its list. `places` opens the menu that the rail folds into.
+pub fn build(s: &AppState, theme: &Theme, collection: Collection, places: Option<El>) -> El {
+    let query = s.collection_search.text.trim().to_lowercase();
+
+    let (tools, items) = match collection {
+        Collection::Blends => blends(s, theme, &query),
+        Collection::Layouts => layouts::layouts(s, theme, &query),
+        Collection::Composites => composites(s, theme, &query),
+        Collection::CustomEffects => (el(), custom_effects::custom_effects(s, theme, &query)),
     };
 
-    let sub_btn = |sub: CollectionsSubTab, lbl: &'static str| {
-        skinned_button(
-            &format!("set/col-sub/{}", sub.as_usize()),
-            theme,
-            &s.assets,
-            if eff_sub == sub {
-                ButtonLook::Active
-            } else {
-                ButtonLook::Edged
-            },
-            None,
-            Some(lbl),
-            None,
-            26.0,
-            10.5,
-            false,
-            move |s| {
-                s.settings_col_subtab = sub;
-
-                match sub {
-                    CollectionsSubTab::Composites => s.proto.send("requestCompositeLibrary", json!({})),
-                    CollectionsSubTab::Layouts => s.proto.request_layout_images(),
-                    CollectionsSubTab::CustomEffects => s.proto.send("requestCustomEffectLibrary", json!({})),
-                    CollectionsSubTab::Blends => {}
-                }
-            },
-        )
+    let search = search_box(s, theme, collection);
+    let bar = if s.is_narrow() {
+        col()
+            .w_full()
+            .gap(8.0)
+            .child(row().w_full().gap(8.0).center_y().children(places).child(search))
+            .child(tools)
+    } else {
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .children(places)
+            .child(search.max_w(320.0))
+            .child(spacer())
+            .child(tools)
     };
-
-    let library_banner = row()
+    col()
         .w_full()
-        .max_w(1080.0)
-        .px(12.0)
-        .py(9.0)
+        .h_full()
+        .min_h(0.0)
         .gap(10.0)
+        .child(bar)
+        .children((collection == Collection::Blends && s.namz_import_open).then(|| namz_bar(s, theme)))
+        .child(
+            col()
+                .key(format!("col/scroll/{}", collection.id()))
+                .w_full()
+                .grow(1.0)
+                .h(0.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(items.pb(6.0).pr(6.0)),
+        )
+}
+
+fn search_box(s: &AppState, theme: &Theme, collection: Collection) -> El {
+    let hint = match collection {
+        Collection::Composites => tr("library.searchComposites"),
+        Collection::Blends => tr("library.searchBlends"),
+        Collection::Layouts => tr("library.searchLayouts"),
+        Collection::CustomEffects => tr("settings.filterCollections2"),
+    };
+
+    row()
+        .w(0.0)
+        .grow(1.0)
+        .min_w(120.0)
+        .h(30.0)
+        .px(9.0)
+        .gap(7.0)
+        .center_y()
+        .radius(6.0)
+        .fill(theme.input())
+        .border(1.0, theme.border())
+        .child(icon_el(&s.assets, "ui-search", 13.0, theme.text_muted()))
+        .child(
+            text_input(&s.collection_search, theme.ui_font(12.0, 400.0))
+                .key("col/search")
+                .single_line()
+                .label(hint)
+                .placeholder(hint, theme.text_muted())
+                .color(theme.text())
+                .grow(1.0)
+                .min_w(0.0)
+                .on_edit(|s: &mut AppState| &mut s.collection_search),
+        )
+}
+
+fn namz_bar(s: &AppState, theme: &Theme) -> El {
+    row()
+        .w_full()
+        .px(10.0)
+        .py(8.0)
+        .gap(8.0)
         .center_y()
         .radius(8.0)
         .fill(theme.card())
-        .border(1.0, theme.border())
+        .border(1.0, theme.accent())
+        .child(text(".NAMZ FILE").font(theme.ui_font(9.5, 700.0)).color(theme.accent()))
         .child(
-            text(format!(
-                "{} {}.",
-                tr("library.modelsIrsTheirTagsAnd"),
-                tr("library.tonesLibrary")
-            ))
-            .font(theme.ui_font(11.0, 500.0))
-            .color(theme.text_secondary())
-            .w(0.0)
-            .grow(1.0)
-            .min_w(0.0)
-            .wrap(),
+            row()
+                .grow(1.0)
+                .min_w(0.0)
+                .h(26.0)
+                .px(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(theme.input())
+                .border(1.0, theme.border())
+                .child(
+                    text_input(&s.namz_import_path, theme.ui_font(11.0, 500.0))
+                        .single_line()
+                        .label(tr("settings.pathToNamzBlendArchive"))
+                        .placeholder(tr("settings.pastePathToNamzFile"), theme.text_muted())
+                        .color(theme.text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .on_edit(|s: &mut AppState| &mut s.namz_import_path)
+                        .on_submit(|s: &mut AppState, _tx| {
+                            let p = s.namz_import_path.text.trim().trim_matches('"').to_string();
+
+                            if !p.is_empty() {
+                                s.import_blend_archive_path(&p);
+                                s.namz_import_open = false;
+                            }
+                        }),
+                ),
         )
         .child(skinned_button(
-            "set/col-lib",
+            "col/namz-go",
             theme,
             &s.assets,
-            ButtonLook::Edged,
+            ButtonLook::Primary,
             None,
-            Some(tr("common.openLibrary")),
+            Some(tr("common.import2")),
             None,
             26.0,
             10.5,
-            false,
+            s.namz_import_path.text.trim().is_empty(),
             |s| {
-                s.page = Page::Tones;
-                s.tones_tab = TonesTab::Library;
+                let p = s.namz_import_path.text.trim().trim_matches('"').to_string();
+
+                if !p.is_empty() {
+                    s.import_blend_archive_path(&p);
+                    s.namz_import_open = false;
+                }
             },
-        ));
-
-    let mut sub_tabs = row().w_full().gap(6.0).center_y().flex_wrap();
-
-    if show_comp {
-        sub_tabs = sub_tabs.child(sub_btn(CollectionsSubTab::Composites, tr("common.compositeEffects")));
-    }
-
-    sub_tabs = sub_tabs.child(sub_btn(CollectionsSubTab::Blends, tr("library.blends")));
-
-    if show_layouts {
-        sub_tabs = sub_tabs.child(sub_btn(CollectionsSubTab::Layouts, tr("common.effectLayouts")));
-    }
-
-    if show_wasm {
-        sub_tabs = sub_tabs.child(sub_btn(
-            CollectionsSubTab::CustomEffects,
-            tr("settings.customWasmEffects"),
-        ));
-    }
-
-    let search_hint = match eff_sub {
-        CollectionsSubTab::Composites => tr("library.searchComposites"),
-        CollectionsSubTab::Blends => tr("library.searchBlends"),
-        CollectionsSubTab::Layouts => tr("library.searchLayouts"),
-        CollectionsSubTab::CustomEffects => tr("settings.filterCollections2"),
-    };
-
-    let col_q = s.settings_col_search.text.trim().to_lowercase();
-    let tools_bar = fit_row(s, "set/col-tools", || {
-        row()
-            .max_w(1080.0)
-            .gap(8.0)
-            .center_y()
-            .child(
-                row()
-                    .w(0.0)
-                    .grow(1.0)
-                    .min_w(120.0)
-                    .h(28.0)
-                    .px(8.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(theme.input())
-                    .border(1.0, theme.border())
-                    .child(
-                        text_input(&s.settings_col_search, theme.ui_font(11.0, 500.0))
-                            .single_line()
-                            .label(search_hint)
-                            .placeholder(search_hint, theme.text_muted())
-                            .color(theme.text())
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .on_edit(|s: &mut AppState| &mut s.settings_col_search),
-                    ),
-            )
-            .child(skinned_button(
-                "set/col-usage",
-                theme,
-                &s.assets,
-                ButtonLook::Edged,
-                Some("ui-refresh"),
-                Some(tr("settings.checkUsage")),
-                None,
-                26.0,
-                10.5,
-                false,
-                |s| {
-                    s.client.ext.collection_usage_quiet = false;
-                    s.proto.get_collection_usage();
-                },
-            ))
-            .child(if s.client.ext.feature_enabled("resourceCleanup") {
-                skinned_button(
-                    "set/col-cleanup",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    Some("ui-trash"),
-                    Some(tr("settings.removeUnusedResources")),
-                    None,
-                    26.0,
-                    10.5,
-                    false,
-                    |s| {
-                        s.ask_cleanup_unused_resources();
-                    },
-                )
-            } else {
-                el()
-            })
-    });
-
-    let body = match eff_sub {
-        CollectionsSubTab::Composites => composites_list(s, theme, &col_q),
-        CollectionsSubTab::Blends => blends_list(s, theme, &col_q),
-        CollectionsSubTab::Layouts => collections_layouts::build_layouts_subtab(s, theme, &col_q),
-        CollectionsSubTab::CustomEffects => collections_layouts::build_custom_effects_subtab(s, theme, &col_q),
-    };
-
-    let namz_bar = if eff_sub == CollectionsSubTab::Blends && s.settings_col_namz_open {
-        row()
-            .w_full()
-            .max_w(1080.0)
-            .px(10.0)
-            .py(8.0)
-            .gap(8.0)
-            .center_y()
-            .radius(8.0)
-            .fill(theme.card())
-            .border(1.0, theme.accent())
-            .child(text(".NAMZ FILE").font(theme.ui_font(9.5, 700.0)).color(theme.accent()))
-            .child(
-                row()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h(26.0)
-                    .px(8.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(theme.input())
-                    .border(1.0, theme.border())
-                    .child(
-                        text_input(&s.settings_col_namz_path, theme.ui_font(11.0, 500.0))
-                            .single_line()
-                            .label(tr("settings.pathToNamzBlendArchive"))
-                            .placeholder(tr("settings.pastePathToNamzFile"), theme.text_muted())
-                            .color(theme.text())
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .on_edit(|s: &mut AppState| &mut s.settings_col_namz_path)
-                            .on_submit(|s: &mut AppState, _tx| {
-                                let p = s.settings_col_namz_path.text.trim().trim_matches('"').to_string();
-
-                                if !p.is_empty() {
-                                    s.import_blend_archive_path(&p);
-                                    s.settings_col_namz_open = false;
-                                }
-                            }),
-                    ),
-            )
-            .child(skinned_button(
-                "set/col-namz-go",
-                theme,
-                &s.assets,
-                ButtonLook::Primary,
-                None,
-                Some(tr("common.import2")),
-                None,
-                26.0,
-                10.5,
-                s.settings_col_namz_path.text.trim().is_empty(),
-                |s| {
-                    let p = s.settings_col_namz_path.text.trim().trim_matches('"').to_string();
-
-                    if !p.is_empty() {
-                        s.import_blend_archive_path(&p);
-                        s.settings_col_namz_open = false;
-                    }
-                },
-            ))
-    } else {
-        el()
-    };
-
-    col()
-        .w_full()
-        .gap(12.0)
-        .child(
-            text(tr("settings.collections"))
-                .font(theme.title_font(16.0))
-                .color(theme.text()),
-        )
-        .child(library_banner)
-        .child(sub_tabs)
-        .child(tools_bar)
-        .child(namz_bar)
-        .child(body)
+        ))
 }
 
 /// One thing in a collection: its name over what it is, and what can be done with it.
@@ -384,7 +345,7 @@ fn found_in<'a>(query: &str, mut texts: impl Iterator<Item = &'a str>) -> bool {
     query.is_empty() || texts.any(|t| t.to_lowercase().contains(query))
 }
 
-fn composites_list(s: &AppState, theme: &Theme, query: &str) -> El {
+fn composites(s: &AppState, theme: &Theme, query: &str) -> (El, El) {
     let all = &s.client.ext.composites;
     let shown = by_name(
         all.iter().filter(|c| {
@@ -495,11 +456,7 @@ fn composites_list(s: &AppState, theme: &Theme, query: &str) -> El {
             false,
             |s| crate::ui::designers::open_composite_editor_for_active(s, ""),
         ));
-    section_card(
-        tr_upper("common.compositeEffects"),
-        theme,
-        col().w_full().gap(10.0).child(tools).child(list),
-    )
+    (tools, list)
 }
 
 /// How many models a blend plays, each counted once.
@@ -514,7 +471,7 @@ fn blend_model_count(b: &BlendDefinition) -> usize {
     ids.len()
 }
 
-fn blends_list(s: &AppState, theme: &Theme, query: &str) -> El {
+fn blends(s: &AppState, theme: &Theme, query: &str) -> (El, El) {
     let all = &s.client.ext.blends;
     let shown = by_name(
         all.iter().filter(|b| {
@@ -633,10 +590,10 @@ fn blends_list(s: &AppState, theme: &Theme, query: &str) -> El {
         ))
         .child(
             skinned_button(
-                "set/col-namz",
+                "col/namz",
                 theme,
                 &s.assets,
-                if s.settings_col_namz_open {
+                if s.namz_import_open {
                     ButtonLook::Active
                 } else {
                     ButtonLook::Edged
@@ -647,15 +604,11 @@ fn blends_list(s: &AppState, theme: &Theme, query: &str) -> El {
                 28.0,
                 10.5,
                 false,
-                |s| s.settings_col_namz_open = !s.settings_col_namz_open,
+                |s| s.namz_import_open = !s.namz_import_open,
             )
             .help(tr("library.importANamzBlendWith")),
         );
-    section_card(
-        tr_upper("library.blends"),
-        theme,
-        col().w_full().gap(10.0).child(tools).child(list),
-    )
+    (tools, list)
 }
 
 #[cfg(test)]
@@ -698,5 +651,26 @@ mod tests {
         assert!(found_in("gain", ["Amp", "Input Gain"].into_iter()));
         assert!(!found_in("bass", ["Amp", "Input Gain"].into_iter()));
         assert!(found_in("", std::iter::empty()));
+    }
+
+    #[test]
+    fn blends_are_always_offered_and_the_others_with_their_feature() {
+        let mut s = AppState::for_tests();
+        assert_eq!(offered(&s), [Collection::Blends]);
+        let settings = &mut s.client.ext.app_settings;
+        settings.insert("features.effectLayouts.enabled".into(), json!(true));
+        settings.insert("features.compositeEffects.enabled".into(), json!(true));
+        assert_eq!(
+            offered(&s),
+            [Collection::Blends, Collection::Layouts, Collection::Composites]
+        );
+
+        super::super::set_source(&mut s, Surface::Page, Source::Collection(Collection::Layouts));
+        assert_eq!(shown(&s, Surface::Page), Some(Collection::Layouts));
+
+        // Switched off while it is open, the page has the library again.
+        let settings = &mut s.client.ext.app_settings;
+        settings.insert("features.effectLayouts.enabled".into(), json!(false));
+        assert_eq!(shown(&s, Surface::Page), None);
     }
 }
