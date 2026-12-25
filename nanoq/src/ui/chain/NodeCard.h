@@ -152,17 +152,15 @@ inline float CardBadgeSize()
 }
 
 /// A card's width for its text, estimated from its length so the wrap can be worked out before
-/// anything is measured: the 10 px capitals, spaced .06em, run about 7.2 px a letter and the 8 px
-/// detail about 4.6 (in proportion at the touch sizes), inside 12 px of padding each side
-/// (min-width 72, the text at most 160).
+/// anything is measured: the 11 px capitals, spaced .06em, run about 8 px a letter and the 10 px
+/// detail about 5.8, inside 12 px of padding each side (min-width 72, the text at most 160).
 inline float CardWidthFor(const std::string& name, const std::string& detail)
 {
     const auto chars = [](const std::string& s) {
         return static_cast<float>(
             std::count_if(s.begin(), s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }));
     };
-    const float nameLetter = metrics::Touch() ? 8.0f : 7.2f, detailLetter = metrics::Touch() ? 5.8f : 4.6f;
-    const float wanted = std::min(160.0f, std::max(chars(name) * nameLetter, chars(detail) * detailLetter)) + 24.0f;
+    const float wanted = std::min(160.0f, std::max(chars(name) * 8.0f, chars(detail) * 5.8f)) + 24.0f;
     return std::clamp(wanted, 72.0f, 185.0f);
 }
 
