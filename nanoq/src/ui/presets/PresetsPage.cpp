@@ -1,11 +1,8 @@
-﻿// The preset chooser's parts (PresetChooser.cpp puts them together): the folder column, with
-// Recents, Favourites, All and the user's folders as a tree with their counts; and the presets,
-// filtered and ordered as the web UI's library (uiclient::FilterPresets), a line each. A tap loads
-// a preset, asking first when there are unsaved changes; its "..." shows its details, files it,
-// adds it to the setlist or the Multi-Rig, or deletes it. Every edit is an engine command, answered
-// with the new state.
+﻿// What can be done to a preset or a folder of the library, from its "..." in the chooser and in
+// Tones > Your Presets: load it (asking first when there are unsaved changes), show its details,
+// file it, add it to the setlist or the Multi-Rig, delete it. Every edit is an engine command,
+// answered with the new state.
 
-#include "ui/presets/PresetRow.h"
 #include "ui/shell/Shell.h"
 #include "ui/widgets/ControlSkin.h"
 #include "uiclient/FeatureFlags.h"
@@ -22,18 +19,29 @@ namespace nanoq::ui
 {
 using namespace guitarfx::uiclient;
 
-void Shell::LoadWithConfirm(const std::string& presetId)
+void Shell::LoadWithConfirm(const std::string& presetId, bool showChain)
 {
     if (presetId == mState.activePresetId)
     {
-        ShowPage(Page::Chain);
+        if (showChain)
+        {
+            ShowPage(Page::Chain);
+        }
+
         return;
     }
 
-    KeepChangesThen([this, presetId] {
+    // Shown as loading only once the load is on its way: Cancel leaves the row as it was.
+    KeepChangesThen([this, presetId, showChain] {
         mLoadingPresetId = presetId;
         mSession.Commands().LoadPreset(presetId);
-        ShowPage(Page::Chain);
+
+        if (showChain)
+        {
+            ShowPage(Page::Chain);
+        }
+
+        Mark(kPage);
         RebuildPresetChooser();
     });
 }
@@ -264,144 +272,10 @@ void Shell::OpenFolderMenu(const std::string& folderId, el::rect anchor)
                              {
                                  OpenConfirm(Tr("common.deleteFolder"),
                                              Tr("presets.deleteAndTheFoldersIn", {{"name", name}}), Tr("common.delete"),
-                                             [this, folderId] {
-                                                 mQuery.folderId = kPresetFolderAll;
-                                                 mSession.Commands().DeletePresetFolder(folderId);
-                                             });
+                                             [this, folderId] { mSession.Commands().DeletePresetFolder(folderId); });
                              }
                          });
                      }});
     OpenDropdown(anchor, std::move(items), 200.0f);
-}
-
-void Shell::SelectPresetBrowserFolder(const std::string& folderId)
-{
-    mQuery.folderId = folderId;
-    mShowMultiRigs = false;
-    mSession.Commands().SelectPresetFolder(folderId);
-    Mark(kPage);
-    RebuildPresetChooser();
-}
-
-Ptr Shell::BuildFolderColumn()
-{
-    // The virtual folders first, then the user's as a plain tree indented 12 px a level, as the
-    // web's (.preset-folder-item), each with how many presets it lists, and New folder at the foot.
-    // What can be done to a folder is in its "...", also on a right click or a hold.
-    // Each takes a preset or another folder dragged onto it, and a folder of the user's can be
-    // dragged onto another (presets/drag.ts, folderDrag.ts).
-    std::vector<Ptr> rows;
-    std::vector<std::string> parents; // the folder at each depth above the one being added
-    const auto add = [&](const std::string& id, const std::string& label, std::size_t count, int depth, bool editable) {
-        const bool chosen = mQuery.folderId == id && !mShowMultiRigs;
-        auto row = std::make_shared<PresetFolderRow>(mTheme, label, std::to_string(count), chosen);
-        row->onClick = [this, id] { SelectPresetBrowserFolder(id); };
-        Ptr content = row;
-
-        if (editable)
-        {
-            row->onMore = [this, id](el::rect anchor) { OpenFolderMenu(id, anchor); };
-            row->onMenu = [this, id](el::point at) {
-                OpenFolderMenu(id, el::rect{at.x, at.y, at.x + 1.0f, at.y + 1.0f});
-            };
-            LibraryDrag drag;
-            drag.what = LibraryDrag::What::Folder;
-            drag.id = id;
-            drag.name = label;
-            drag.fromChooser = true;
-            content = LibraryDragSource(std::move(drag), content);
-        }
-
-        parents.resize(static_cast<std::size_t>(depth));
-        DropSpot spot;
-        spot.kind = DropSpot::Kind::Folder;
-        spot.id = id;
-        spot.depth = depth;
-        spot.parentId = depth > 0 ? parents.back() : std::string();
-        spot.inChooser = true;
-        parents.push_back(id);
-        auto line = FixedHeight(PresetFolderRow::Height(),
-                                DropTarget(std::move(spot), Pad(static_cast<float>(depth) * 12.0f, 0, 0, 0, content)));
-        rows.push_back(chosen && mChooserReveal ? std::make_shared<RevealedRow>(std::move(line)) : std::move(line));
-    };
-    const auto listed = [this](const std::string& folderId) {
-        PresetQuery q;
-        q.folderId = folderId;
-        q.source = ActivePresetSourceFilter(mState);
-        return FilterPresets(mState, q).size();
-    };
-    add(kPresetFolderRecents, Tr("common.recents"), listed(kPresetFolderRecents), 0, false);
-    add(kPresetFolderFavorites, Tr("common.favourites"), listed(kPresetFolderFavorites), 0, false);
-    add(kPresetFolderAll, Tr("common.allPresets"), listed(kPresetFolderAll), 0, false);
-
-    for (const auto& [f, depth] : FlattenPresetFolders(mState.presetFolders))
-    {
-        add(f->id, f->name, listed(f->id), depth, true);
-    }
-
-    auto create = std::make_shared<PresetFolderRow>(mTheme, std::string("+ ") + Tr("presets.newFolder"), "", false);
-    create->onClick = [this] { OpenNewFolderPrompt({}); };
-    rows.push_back(VGap(4));
-    rows.push_back(FixedHeight(PresetFolderRow::Height(), create));
-    return AnchoredVScroll(Pad(0, 0, 8, 0, Col(rows)), mChooserFolderScroll);
-}
-
-Ptr Shell::BuildPresetListContent()
-{
-    if (mShowMultiRigs)
-    {
-        return BuildMultiRigList();
-    }
-
-    mQuery.tags = mPresetTags;
-    mQuery.source = ActivePresetSourceFilter(mState);
-    const auto presets = FilterPresets(mState, mQuery);
-    const auto folders = PresetFolderPaths(mState.presetFolders);
-    std::vector<Ptr> rows;
-
-    for (const auto& p : presets)
-    {
-        const auto folder = folders.find(p.id);
-        auto row = BuildPresetRow(p, folder != folders.end() ? folder->second : std::string(), rows.size() % 2 == 1);
-        const bool reveal = mChooserReveal && p.id == mState.activePresetId;
-        rows.push_back(reveal ? std::make_shared<RevealedRow>(std::move(row)) : std::move(row));
-    }
-
-    if (rows.empty())
-    {
-        // As the web's (.preset-list-empty): an empty library offers Tone Sharing's presets.
-        const bool libraryEmpty = mState.presetList.empty();
-        auto none = std::make_shared<Text>(
-            mTheme, libraryEmpty ? Tr("app.noPresetsAvailableYet") : Tr("app.noPresetsMatchYourCurrent"), 14.0f);
-        none->Colour(mTheme.TextMuted());
-        rows.push_back(FixedHeight(32, PadXY(12, 0, none)));
-
-        if (libraryEmpty && IsFeatureEnabled(mState, Feature::ToneSharing))
-        {
-            auto browse = std::make_shared<Button>(
-                mTheme, Tr("app.browseToneSharing"),
-                [this] {
-                    CloseOverlay();
-                    OpenTonesCommunity(TonesTab::Presets);
-                },
-                Button::Style::Primary);
-            rows.push_back(FixedHeight(36, PadXY(12, 0, Row({browse, Stretch()}))));
-        }
-    }
-
-    return AnchoredVScroll(Pad(0, 0, 10, 0, Col(rows)), mChooserListScroll);
-}
-
-void Shell::RebuildPresetList()
-{
-    // Typing in the search box: only the list changes, so the box keeps its focus.
-    if (!mPresetListSlot)
-    {
-        return;
-    }
-
-    Fill(*mPresetListSlot, BuildPresetListContent());
-    mSession.View().layout();
-    mSession.View().refresh();
 }
 } // namespace nanoq::ui

@@ -34,38 +34,12 @@ uic::PresetSummary Preset(const std::string& id, const std::string& name, std::v
     return p;
 }
 
-void TestLocalPresets()
+void TestPresetTags()
 {
-    uic::ClientState state;
-    state.presetRatings = {{"b", 5}, {"c", 3}};
-    const std::vector<uic::PresetSummary> presets{Preset("a", "Tone 10"), Preset("b", "Zed"), Preset("c", "Tone 2"),
-                                                  Preset("d", "alpha")};
-
-    const auto byName = uic::SortLocalPresets(state, presets, uic::LocalPresetSort::Name, false);
-    Expect(byName[0].id == "d" && byName[1].id == "c" && byName[2].id == "a" && byName[3].id == "b",
-           "by name, ignoring case, numbers as numbers");
-
-    const auto kept = uic::SortLocalPresets(state, presets, uic::LocalPresetSort::Name, true);
-    Expect(kept[0].id == "a" && kept[3].id == "d", "Recents keep their order");
-
-    const auto byRating = uic::SortLocalPresets(state, presets, uic::LocalPresetSort::Rating, false);
-    Expect(byRating[0].id == "b" && byRating[1].id == "c" && byRating[2].id == "d" && byRating[3].id == "a",
-           "top rated first, the unrated by name after");
-
     const auto tags = uic::OfferedPresetTags(
         {Preset("a", "A", {"metal", "Clean"}), Preset("b", "B", {"clean", " ", ""}), Preset("c", "C", {"metal"})});
     Expect(tags == std::vector<std::string>{"Clean", "clean", "metal"}, "tags once each, in name order, no blank ones");
     Expect(uic::OfferedPresetTags({}).empty(), "an empty folder offers none");
-
-    Expect(uic::PresetInitials("01 David Gilmour - PULSE") == "DG", "a leading number is not a word");
-    Expect(uic::PresetInitials("clean") == "CL", "one word: its first two letters");
-    Expect(uic::PresetInitials("  ") == "?", "nothing to go on");
-    Expect(uic::PresetInitials("Big (Muff)") == "BM", "punctuation is not part of a word");
-    Expect(uic::PresetInitials("2024") == "20", "a name that is only a number");
-
-    Expect(uic::DescribePresetCount(12, 12) == "12 presets", "all of them");
-    Expect(uic::DescribePresetCount(1, 1) == "1 preset", "one");
-    Expect(uic::DescribePresetCount(3, 12) == "3 of 12 presets", "narrowed");
 }
 
 void TestTone3000Helpers()
@@ -413,7 +387,7 @@ void TestParsing()
 
 int main()
 {
-    TestLocalPresets();
+    TestPresetTags();
     TestTone3000Helpers();
     TestImportStatus();
     TestCache();

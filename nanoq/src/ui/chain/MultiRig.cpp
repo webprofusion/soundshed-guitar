@@ -691,7 +691,7 @@ Ptr Shell::BuildMultiRigList()
         return VScroll(Col(rows));
     }
 
-    const auto visible = guitarfx::uiclient::FilterCompositePresets(mState, mQuery.text);
+    const auto visible = guitarfx::uiclient::FilterCompositePresets(mState, mPresetSearch);
 
     for (const auto* rig : visible)
     {
@@ -731,7 +731,7 @@ Ptr Shell::BuildMultiRigList()
 
     if (visible.empty())
     {
-        auto query = mQuery.text;
+        auto query = mPresetSearch;
         const auto first = query.find_first_not_of(" \t");
         query =
             first == std::string::npos ? std::string() : query.substr(first, query.find_last_not_of(" \t") - first + 1);

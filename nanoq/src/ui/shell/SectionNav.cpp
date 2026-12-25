@@ -26,9 +26,8 @@ class SectionTab final : public Pressable
         Account
     };
 
-    SectionTab(const Theme& theme, std::string label, bool active, Style style, std::string count = {}, int depth = 0)
-        : mTheme(theme), mLabel(std::move(label)), mActive(active), mStyle(style), mCount(std::move(count)),
-          mDepth(depth)
+    SectionTab(const Theme& theme, std::string label, bool active, Style style)
+        : mTheme(theme), mLabel(std::move(label)), mActive(active), mStyle(style)
     {
     }
 
@@ -37,7 +36,6 @@ class SectionTab final : public Pressable
         AccessInfo info = Pressable::Describe();
         info.role = mStyle == Style::Account ? AccessRole::Button : AccessRole::Tab;
         info.name = NameOr(mLabel);
-        info.value = mCount;
         info.selected = mActive;
         return info;
     }
@@ -96,21 +94,9 @@ class SectionTab final : public Pressable
 
         if (mStyle == Style::Side)
         {
-            // A count at the right (.tones-local-folder-count), the name cut short before it.
-            float right = b.right - 8.0f;
-
-            if (!mCount.empty())
-            {
-                const auto countFont = Font(Weight::Regular).size(10.0f);
-                const float w = MeasureTextWidth(mCount, countFont);
-                FillText(cnv, mCount, countFont, mTheme.TextMuted(), el::rect{right - w - 2.0f, b.top, right, b.bottom},
-                         HAlign::Right);
-                right -= w + 10.0f;
-            }
-
-            const float left = b.left + 12.0f + 14.0f * static_cast<float>(mDepth);
-            FillText(cnv, Ellipsize(cnv, mLabel, LabelFont(), std::max(0.0f, right - left)), LabelFont(), ink,
-                     el::rect{left, b.top, right, b.bottom}, HAlign::Left);
+            const float left = b.left + 12.0f;
+            FillText(cnv, Ellipsize(cnv, mLabel, LabelFont(), std::max(0.0f, b.right - 8.0f - left)), LabelFont(), ink,
+                     el::rect{left, b.top, b.right - 8.0f, b.bottom}, HAlign::Left);
         }
         else
         {
@@ -133,8 +119,6 @@ class SectionTab final : public Pressable
     std::string mLabel;
     bool mActive;
     Style mStyle;
-    std::string mCount;
-    int mDepth;
 };
 } // namespace
 
@@ -158,17 +142,9 @@ Ptr Shell::WithSectionNav(SectionNav nav, Ptr content)
         };
     }
 
-    const bool sideLayout = mWide || (nav.alwaysTree && StageWidth() >= 480.0f);
-
-    if (sideLayout)
+    if (mWide)
     {
-        const bool compactSide = !mWide;
-        const float padLeft = compactSide ? 12.0f : 24.0f;
-        const float padRight = compactSide ? 10.0f : 12.0f;
-        const float totalWidth =
-            compactSide ? (nav.sideWidth > 0.0f ? nav.sideWidth : (StageWidth() >= 760.0f ? 180.0f : 160.0f))
-                        : (208.0f + 36.0f);
-        const float kWidth = totalWidth - padLeft - padRight;
+        constexpr float kPadLeft = 24.0f, kPadRight = 12.0f, kWidth = 208.0f;
         std::vector<Ptr> column{VGap(nav.top)};
 
         if (account)
@@ -177,26 +153,12 @@ Ptr Shell::WithSectionNav(SectionNav nav, Ptr content)
             column.push_back(VGap(9));
         }
 
-        std::vector<Ptr> rows;
-
         for (auto& item : nav.items)
         {
-            auto tab = std::make_shared<SectionTab>(mTheme, item.label, item.active, SectionTab::Style::Side,
-                                                    item.count, item.depth);
+            auto tab = std::make_shared<SectionTab>(mTheme, item.label, item.active, SectionTab::Style::Side);
             tab->onClick = std::move(item.onClick);
-            rows.push_back(FixedHeight(33, tab));
-            rows.push_back(VGap(6));
-        }
-
-        // A long list (a library's folders) scrolls in the column's height, its bar beside the
-        // rows' counts rather than over them.
-        if (nav.scrollItems)
-        {
-            column.push_back(VScroll(Pad(0, 0, 10, 0, Col(rows))));
-        }
-        else
-        {
-            column.insert(column.end(), rows.begin(), rows.end());
+            column.push_back(FixedHeight(33, tab));
+            column.push_back(VGap(6));
         }
 
         for (auto& tool : nav.tools)
@@ -213,63 +175,9 @@ Ptr Shell::WithSectionNav(SectionNav nav, Ptr content)
             column.push_back(Over(Pad(10, 10, 10, 10, text), el::share(Surface(mTheme.Card(), mTheme.Border(), 8.0f))));
         }
 
-        // The room left goes under the list, or to the scrolling list itself, so it scrolls only
-        // when its rows run past the column's foot.
-        if (!nav.scrollItems)
-        {
-            column.push_back(std::make_shared<el::element>());
-        }
-        else
-        {
-            column.push_back(VGap(12));
-        }
-
-        return Row({FixedWidth(totalWidth, Pad(padLeft, 0, padRight, 0, Col(column))), rule(true), content});
-    }
-
-    // Very narrow (portrait phone) with alwaysTree: stack a vertical scrolling treeview above the
-    // content rather than collapsing folders into a horizontal chip strip, keeping account/tools.
-    if (nav.alwaysTree)
-    {
-        std::vector<Ptr> top;
-
-        if (account)
-        {
-            top.push_back(account);
-            top.push_back(HGap(8));
-        }
-
-        top.push_back(Stretch());
-
-        for (auto& tool : nav.compactTools)
-        {
-            top.push_back(std::move(tool));
-            top.push_back(HGap(6));
-        }
-
-        std::vector<Ptr> rows;
-
-        for (auto& item : nav.items)
-        {
-            auto tab = std::make_shared<SectionTab>(mTheme, item.label, item.active, SectionTab::Style::Side,
-                                                    item.count, item.depth);
-            tab->onClick = std::move(item.onClick);
-            rows.push_back(FixedHeight(33, tab));
-            rows.push_back(VGap(4));
-        }
-
-        std::vector<Ptr> stacked;
-
-        if (account || !nav.compactTools.empty())
-        {
-            stacked.push_back(FixedHeight(metrics::Touch() ? 46.0f : 38.0f, Pad(10, 4, 6, 4, Row(std::move(top)))));
-            stacked.push_back(rule(false));
-        }
-
-        stacked.push_back(FixedHeight(150.0f, VScroll(Pad(10, 6, 10, 6, Col(rows)))));
-        stacked.push_back(rule(false));
-        stacked.push_back(content);
-        return Col(std::move(stacked));
+        column.push_back(std::make_shared<el::element>()); // the room left goes under it
+        return Row({FixedWidth(kPadLeft + kWidth + kPadRight, Pad(kPadLeft, 0, kPadRight, 0, Col(column))), rule(true),
+                    content});
     }
 
     // At the compact size: the chips across the top, the tools at their right.

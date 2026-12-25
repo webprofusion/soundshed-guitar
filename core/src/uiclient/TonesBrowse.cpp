@@ -66,24 +66,6 @@ std::size_t SequenceLength(unsigned char lead)
     return lead < 0x80 ? 1 : (lead >> 5) == 0x6 ? 2 : (lead >> 4) == 0xE ? 3 : (lead >> 3) == 0x1E ? 4 : 1;
 }
 
-/// A word's letters and digits: ASCII punctuation dropped, anything beyond ASCII kept as a letter.
-std::string WordCharacters(const std::string& word)
-{
-    std::string kept;
-
-    for (const char c : word)
-    {
-        const auto u = static_cast<unsigned char>(c);
-
-        if (u >= 0x80 || std::isalnum(u))
-        {
-            kept += c;
-        }
-    }
-
-    return kept;
-}
-
 std::vector<std::string> Words(const std::string& text)
 {
     std::vector<std::string> words;
@@ -130,34 +112,7 @@ std::string FirstCharacter(const std::string& text)
 
     return first;
 }
-
-bool AllDigits(const std::string& word)
-{
-    return !word.empty() &&
-           std::all_of(word.begin(), word.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)); });
-}
 } // namespace
-
-std::vector<PresetSummary> SortLocalPresets(const ClientState& state, std::vector<PresetSummary> presets,
-                                            LocalPresetSort sort, bool keepOrder)
-{
-    if (sort == LocalPresetSort::Rating)
-    {
-        std::stable_sort(presets.begin(), presets.end(), [&state](const PresetSummary& l, const PresetSummary& r) {
-            const int lr = PresetRating(state, l.id), rr = PresetRating(state, r.id);
-            return lr != rr ? lr > rr : ComparePresetNames(l, r) < 0;
-        });
-        return presets;
-    }
-
-    if (!keepOrder)
-    {
-        std::stable_sort(presets.begin(), presets.end(),
-                         [](const PresetSummary& l, const PresetSummary& r) { return ComparePresetNames(l, r) < 0; });
-    }
-
-    return presets;
-}
 
 std::vector<std::string> OfferedPresetTags(const std::vector<PresetSummary>& presets,
                                            const std::vector<std::string>& chosen)
@@ -183,46 +138,6 @@ std::vector<std::string> OfferedPresetTags(const std::vector<PresetSummary>& pre
     std::stable_sort(tags.begin(), tags.end(),
                      [](const std::string& l, const std::string& r) { return CompareNamesNaturally(l, r) < 0; });
     return tags;
-}
-
-std::string PresetInitials(const std::string& name)
-{
-    std::vector<std::string> words;
-
-    for (const auto& word : Words(name))
-    {
-        if (auto kept = WordCharacters(word); !kept.empty())
-        {
-            words.push_back(std::move(kept));
-        }
-    }
-
-    // A number the name starts with is not a word ("01 David Gilmour" is DG).
-    while (words.size() > 1 && AllDigits(words.front()))
-    {
-        words.erase(words.begin());
-    }
-
-    if (words.size() >= 2)
-    {
-        return FirstCharacter(words[0]) + FirstCharacter(words[1]);
-    }
-
-    if (words.empty())
-    {
-        return "?";
-    }
-
-    const auto& only = words.front();
-    const auto first = FirstCharacter(only);
-    const auto rest = only.substr(first.size());
-    return first + FirstCharacter(rest);
-}
-
-std::string DescribePresetCount(std::size_t shown, std::size_t inFolder)
-{
-    return shown == inFolder ? Tr("mixer.presets", {{"count", inFolder}})
-                             : Tr("tones.presetsShown", {{"shown", shown}, {"count", inFolder}});
 }
 
 const std::vector<Tone3000Category>& Tone3000Categories()

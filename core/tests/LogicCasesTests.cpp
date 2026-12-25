@@ -307,6 +307,36 @@ void TestPresetSearch(const nlohmann::json& cases)
     }
 }
 
+void TestPresetSort(const nlohmann::json& cases)
+{
+    for (const auto& item : cases)
+    {
+        ui::ClientState state;
+
+        for (const auto& preset : item["presets"])
+        {
+            ui::PresetSummary summary;
+            summary.id = preset[0];
+            summary.name = preset[1];
+            state.presetList.push_back(summary);
+            state.presetRecents.push_back(summary.id);
+            state.presetRatings[summary.id] = preset[2];
+        }
+
+        ui::PresetQuery query;
+        query.sort = ui::ParsePresetSort(item["sort"]);
+        query.folderId = item["recents"].get<bool>() ? ui::kPresetFolderRecents : ui::kPresetFolderAll;
+        auto order = nlohmann::json::array();
+
+        for (const auto& preset : ui::FilterPresets(state, query))
+        {
+            order.push_back(preset.id);
+        }
+
+        Expect(order, item["order"], "presetSort: " + item["name"].get<std::string>());
+    }
+}
+
 void TestSaveFolders(const nlohmann::json& cases)
 {
     const auto tree = FoldersFrom(cases["tree"]);
@@ -377,6 +407,7 @@ int main()
     TestPresetTagFilter(cases["presetTagFilter"]);
     TestSaveFolders(cases["saveFolders"]);
     TestPresetSearch(cases["presetSearch"]);
+    TestPresetSort(cases["presetSort"]);
     TestRecorderInput(cases["recorderInput"]);
 
     if (gFailures == 0)

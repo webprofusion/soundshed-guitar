@@ -58,6 +58,7 @@
     { "key": "practiceTool.tabs", "type": "object" },
     { "key": "presets.lastSaveFolderId", "type": "string", "note": "The folder last chosen in the save dialog; empty for none." },
     { "key": "presets.recents", "type": "array" },
+    { "key": "presets.sort", "type": "string", "default": "name", "note": "The order of the preset lists: name or rating." },
     { "key": "presets.sourceFilter", "type": "string", "default": "all" },
     { "key": "resources.favorites", "type": "array" },
     { "key": "resources.folderBrowser.activeIndexing", "type": "bool", "default": false },

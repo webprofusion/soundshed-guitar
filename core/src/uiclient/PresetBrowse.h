@@ -5,9 +5,8 @@
  *
  * The rules of core/ui/ts/presets/filter.ts: a folder (the virtual All, Favourites and
  * Recents, or a real folder with its subfolders), then the tags a preset must all carry, then
- * a text match on name and description, then alphabetical by name
- * (case-insensitive, numbers compared as numbers), except Recents, which keep
- * most-recent-first.
+ * a text match, then by name (case-insensitive, numbers compared as numbers) or by rating. By
+ * name, Recents keep most-recent-first.
  */
 
 #include "config/AppConfig.generated.h"
@@ -42,6 +41,17 @@ inline constexpr const char* kPresetSourceFilterSetting = settings::kPresetsSour
 [[nodiscard]] const char* PresetSourceFilterValue(PresetSourceFilter filter);
 [[nodiscard]] PresetSourceFilter ActivePresetSourceFilter(const ClientState& state);
 
+/// The order of the preset lists, in the setting presets.sort.
+enum class PresetSort
+{
+    Name,
+    Rating // the highest first, the unrated last, by name within a rating
+};
+
+[[nodiscard]] PresetSort ParsePresetSort(const std::string& value);
+[[nodiscard]] const char* PresetSortValue(PresetSort sort);
+[[nodiscard]] PresetSort ActivePresetSort(const ClientState& state);
+
 struct PresetQuery
 {
     std::string folderId = kPresetFolderAll;
@@ -49,6 +59,7 @@ struct PresetQuery
     /// Tags a preset must all carry (the browser's tag chips).
     std::vector<std::string> tags;
     PresetSourceFilter source = PresetSourceFilter::All;
+    PresetSort sort = PresetSort::Name;
 };
 
 /// The words of a search. Each must be found, in any order.

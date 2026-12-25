@@ -497,6 +497,23 @@ PresetSourceFilter ActivePresetSourceFilter(const ClientState& state)
     return PresetSourceFilter::All;
 }
 
+PresetSort ParsePresetSort(const std::string& value)
+{
+    return value == "rating" ? PresetSort::Rating : PresetSort::Name;
+}
+
+const char* PresetSortValue(PresetSort sort)
+{
+    return sort == PresetSort::Rating ? "rating" : "name";
+}
+
+PresetSort ActivePresetSort(const ClientState& state)
+{
+    const auto it = state.appSettings.find(settings::kPresetsSort);
+    return it != state.appSettings.end() && it->is_string() ? ParsePresetSort(it->get<std::string>())
+                                                            : PresetSort::Name;
+}
+
 std::vector<std::string> PresetSearchWords(const std::string& text)
 {
     std::istringstream in(Lower(text));
@@ -585,7 +602,14 @@ std::vector<PresetSummary> FilterPresets(const ClientState& state, const PresetQ
         });
     }
 
-    if (!recents)
+    if (query.sort == PresetSort::Rating)
+    {
+        std::stable_sort(base.begin(), base.end(), [&state](const PresetSummary& a, const PresetSummary& b) {
+            const int left = PresetRating(state, a.id), right = PresetRating(state, b.id);
+            return left != right ? left > right : ComparePresetNames(a, b) < 0;
+        });
+    }
+    else if (!recents)
     {
         std::stable_sort(base.begin(), base.end(),
                          [](const PresetSummary& a, const PresetSummary& b) { return ComparePresetNames(a, b) < 0; });

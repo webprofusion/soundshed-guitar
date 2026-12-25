@@ -27,28 +27,11 @@ namespace guitarfx::uiclient
 {
 // ── Your Presets ─────────────────────────────────────────────────────────────
 
-enum class LocalPresetSort
-{
-    Name,  // Name A-Z
-    Rating // Top rated: the highest first, the unrated last, by name within a rating
-};
-
-/// The cards in order. `keepOrder` is for Recents, whose order is the point of the folder.
-[[nodiscard]] std::vector<PresetSummary> SortLocalPresets(const ClientState& state, std::vector<PresetSummary> presets,
-                                                          LocalPresetSort sort, bool keepOrder);
-
 /// The tags worth a button over a preset list (offeredPresetTags): those that still find something
 /// together with the ones already `chosen`, and the chosen ones, which must be there to be turned
 /// off. In name order. `presets` are the folder's, before a tag or a search has narrowed them.
 [[nodiscard]] std::vector<std::string> OfferedPresetTags(const std::vector<PresetSummary>& presets,
                                                          const std::vector<std::string>& chosen = {});
-
-/// Two letters for a card with no artwork (presetInitials): the first two words' initials, else
-/// the first two characters, a leading number skipped ("01 Big Muff" is BM); "?" for none.
-[[nodiscard]] std::string PresetInitials(const std::string& name);
-
-/// "12 presets", or "3 of 12 presets" when a search or a tag has narrowed them.
-[[nodiscard]] std::string DescribePresetCount(std::size_t shown, std::size_t inFolder);
 
 // ── Tone 3000 ────────────────────────────────────────────────────────────────
 

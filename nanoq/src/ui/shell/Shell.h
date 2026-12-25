@@ -134,8 +134,6 @@ struct SectionNav
         std::string label;
         bool active = false;
         std::function<void()> onClick;
-        std::string count; // drawn small at the row's right (Your Presets' folder sizes)
-        int depth = 0;     // a nested folder, stepped in
     };
 
     std::string account; // the account pill's label; empty for none
@@ -146,9 +144,6 @@ struct SectionNav
     float compactToolsWidth = 0.0f; // their widths together, to tell whether the chips still fit
     std::string help;               // a help card under the side list
     float top = 24.0f;              // the side list's space above its first row
-    bool scrollItems = false;       // the rows scroll in the column (a long list)
-    bool alwaysTree = false;        // never collapse into horizontal chips (Your Presets folder tree)
-    float sideWidth = 0.0f;         // explicit side-column width when alwaysTree is set in compact mode
 };
 
 /// What a library details panel is given besides what it shows (Shell::DetailsHooks).
@@ -1001,9 +996,6 @@ class Shell
     void OpenPresetChooser(el::rect anchor);
     [[nodiscard]] Ptr BuildPresetChooser();
     void RebuildPresetChooser();
-    /// One line of the preset list; `folder` is the path of the folders it is in.
-    [[nodiscard]] Ptr BuildPresetRow(const guitarfx::uiclient::PresetSummary& preset, const std::string& folder,
-                                     bool striped);
     bool mMixTab = false;        // the Mix tab: the inline mixer in place of the chain
     bool mShowMultiRigs = false; // the preset chooser lists saved Multi-Rigs
 
@@ -1080,10 +1072,47 @@ class Shell
     /// reads for turning off (the mode goes back to Setlist then, as the web UI's does).
     [[nodiscard]] Ptr BuildPadModeSwitch();
 
+    // PresetBrowser.cpp: the parts of a list of the library's presets, in the chooser and in Tones >
+    // Your Presets.
+    /// What one of them keeps when it is rebuilt.
+    struct PresetBrowser
+    {
+        std::shared_ptr<el::basic_input_box> searchBox; // with what was typed
+        Ptr searchElement;
+        SlotPtr list;
+        std::weak_ptr<ScrollAnchor> folderScroll, listScroll;
+    };
+
+    static constexpr float kPresetSourcesWidth = 134.0f;
+    static constexpr float kPresetOrderWidth = 118.0f;
+    PresetBrowser mChooser, mLocal;
+    // What both show: these, the engine's folder, and the settings' source and order.
+    std::string mPresetSearch;
+    std::vector<std::string> mPresetTags;
+    [[nodiscard]] std::string PresetFolderShown() const;
+    [[nodiscard]] guitarfx::uiclient::PresetQuery ShownPresets() const;
+    [[nodiscard]] std::size_t CountPresetsIn(const std::string& folderId) const;
+    [[nodiscard]] Ptr BuildPresetSearch(PresetBrowser& browser);
+    /// All / User / Factory.
+    [[nodiscard]] Ptr BuildPresetSources();
+    /// By name or the top rated first.
+    [[nodiscard]] Ptr BuildPresetOrder();
+    /// The tag chips, in as many lines as they need in `width`.
+    [[nodiscard]] std::vector<Ptr> BuildPresetTagLines(float width);
+    /// The tag chips with the order at their right.
+    [[nodiscard]] Ptr BuildPresetFilterLines(float width);
+    [[nodiscard]] Ptr BuildFolderColumn(PresetBrowser& browser);
+    void ShowPresetFolder(const std::string& folderId);
+    [[nodiscard]] Ptr BuildPresetListContent(PresetBrowser& browser);
+    [[nodiscard]] Ptr BuildNoPresets();
+    /// One line of the preset list; `folder` is the path of the folders it is in.
+    [[nodiscard]] Ptr BuildPresetRow(const PresetBrowser& browser, const guitarfx::uiclient::PresetSummary& preset,
+                                     const std::string& folder, bool striped);
+    void RebuildPresetList(PresetBrowser& browser);
+    void RebuildPresetBrowsers();
     // PresetsPage.cpp
-    Ptr BuildPresetListContent();
-    void RebuildPresetList();
-    void LoadWithConfirm(const std::string& presetId);
+    /// Loads it, asking first when there are unsaved changes, and goes to the chain if `showChain`.
+    void LoadWithConfirm(const std::string& presetId, bool showChain = true);
     /// Starts a community tone preview, asking first if the active non-preview preset has unsaved edits.
     void PreviewToneWithConfirm(const guitarfx::uiclient::tones::Tone& item, std::string sceneId = {},
                                 std::function<void(bool ok)> onReady = {});
@@ -1131,8 +1160,6 @@ class Shell
     void OpenPresetRowMenu(const guitarfx::uiclient::PresetSummary& preset, el::rect anchor);
     void OpenFolderMenu(const std::string& folderId, el::rect anchor);
     void OpenNewFolderPrompt(const std::string& parentId);
-    void SelectPresetBrowserFolder(const std::string& folderId);
-    [[nodiscard]] Ptr BuildFolderColumn();
 
     /// How a prompt asks, as the web UI's showPrompt.
     struct PromptOptions
@@ -1217,8 +1244,8 @@ class Shell
     /// Opens the Tones page on Community Presets' `tab` (a link to tone sharing).
     void OpenTonesCommunity(TonesTab tab);
     Ptr BuildTonesCommunity();
-    // TonesLocal.cpp: Your Presets, the presets on this machine as a grid of cards with the folders
-    // down the side (tonesPanel/localPresets.ts).
+    // TonesLocal.cpp: Your Presets, the presets on this machine with the folders down the side
+    // (tonesPanel/localPresets.ts).
     Ptr BuildTonesLocal();
     [[nodiscard]] std::string TonesLocalSignature() const;
     // TonesSetlist.cpp: the setlist builder down the right of Your Presets.
@@ -1228,7 +1255,6 @@ class Shell
     [[nodiscard]] std::string TonesSetlistSignature() const;
     /// A card dropped on the builder but not on a pad: onto the first empty pad.
     void AddPresetToSetlistBank(const std::string& presetId);
-    void RefillTonesLocalGrid();
     // TonesTone3000.cpp: the Tone 3000 browser (tone3000Browser.ts, tones-tone3000.html).
     Ptr BuildTonesTone3000();
     [[nodiscard]] std::string TonesTone3000Signature() const;
@@ -1879,15 +1905,7 @@ class Shell
     std::weak_ptr<ScrollAnchor> mTonesScroll;
     TonesSection mTonesSection = TonesSection::Community;
 
-    // Your Presets: where it is looking, its own, so browsing here does not move the chooser.
-    std::string mLocalFolder = "__all__", mLocalQuery, mLocalTag;
-    bool mLocalByRating = false;
-    std::shared_ptr<el::basic_input_box> mLocalSearchBox;
-    Ptr mLocalSearchElement;
-    SlotPtr mLocalGridSlot, mLocalSummarySlot;
-    std::weak_ptr<ScrollAnchor> mLocalScroll; // Your Presets' grid, kept while it shows the same list
-    std::string mLocalScrollKey;
-    float mLocalGridWidth = 0.0f;
+    std::string mLocalScrollKey; // Your Presets: the list it is scrolled in; another starts at the top
 
     // Tone 3000: what the browser shows, and the hour's results (TonesTone3000.cpp).
     struct Tone3000Browse;
@@ -1916,20 +1934,12 @@ class Shell
     bool mResourceDropStripOpen = false;
     bool mDropStripAnimating = false;
     double mDropStripShownAt = 0.0;
-    guitarfx::uiclient::PresetQuery mQuery;
-    std::vector<std::string> mPresetTags;                // the tag chips that are on
-    std::string mSeenPresetFolder;                       // the engine's folder choice last followed
     el::rect mFolderAnchor;                              // the details dialog's folder button, for its drop-down
     std::shared_ptr<std::function<void()>> mDetailsTags; // the details dialog's tag chips, refilled in place
-    std::shared_ptr<el::basic_input_box> mSearchBox;     // kept across rebuilds, with what was typed
-    Ptr mSearchElement;
-    SlotPtr mPresetListSlot;
-    SlotPtr mChooserSlot; // the preset chooser's content, rebuilt as the library changes
+    SlotPtr mChooserSlot;                                // the preset chooser's content, rebuilt as the library changes
     bool mChooserOpen = false;
     bool mChooserReveal = false; // it is opening: the playing preset's card and its folder's row are scrolled into view
     std::string mLoadingPresetId;                      // the card clicked, dimmed until it is the one playing
-    std::weak_ptr<ScrollAnchor> mChooserFolderScroll;  // kept across rebuilds
-    std::weak_ptr<ScrollAnchor> mChooserListScroll;    // kept across rebuilds
     std::string mPadsEditingId;                        // the setlist the pads' bank editor is open on
     std::optional<std::string> mPadsEditAfterCreate;   // Add bank: the new one's id, edited once made
     std::shared_ptr<el::basic_input_box> mPadsNameBox; // the bank editor's name, kept across rebuilds
