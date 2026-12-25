@@ -532,7 +532,7 @@ A row of controls searches, filters and sorts the cards.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Search | Finds presets by name, category or description | Empty |
+| Search | Finds presets by name, description, tag, folder, effect or model | Empty |
 | Source | Keeps the user's presets or the factory ones | **All**, **User**, **Factory**; All |
 | Tag list | Keeps presets with one tag | **All tags**; only tags used in the folder |
 | Sort | Orders the cards | **Name A-Z** or **Top rated**; Name |

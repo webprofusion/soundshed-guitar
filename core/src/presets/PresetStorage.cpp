@@ -5,6 +5,7 @@
 #include "util/FileIO.h"
 #include "util/PathEncoding.h"
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -914,20 +915,137 @@ std::vector<Preset> PresetStorage::LoadAllFromStore(const storage::JsonStore& st
     return presets;
 }
 
+namespace
+{
+void AddOnce(std::vector<std::string>& list, const std::string& value)
+{
+    if (!value.empty() && std::find(list.begin(), list.end(), value) == list.end())
+    {
+        list.push_back(value);
+    }
+}
+
+void AddEffect(PresetContents& contents, const std::string& type, const std::string& title, const std::string& blendId)
+{
+    if (type != kNodeTypeInput && type != kNodeTypeOutput)
+    {
+        AddOnce(contents.effectTypes, type);
+    }
+
+    AddOnce(contents.titles, title);
+
+    if (type == EffectGuids::kAmpNamBlend)
+    {
+        AddOnce(contents.blendIds, blendId);
+    }
+}
+
+void AddResource(PresetContents& contents, PresetContents::Resource resource)
+{
+    const auto same = [&](const PresetContents::Resource& known) {
+        return known.type == resource.type && known.id == resource.id &&
+               (!known.id.empty() || known.name == resource.name);
+    };
+
+    if ((!resource.id.empty() || !resource.name.empty()) &&
+        std::none_of(contents.resources.begin(), contents.resources.end(), same))
+    {
+        contents.resources.push_back(std::move(resource));
+    }
+}
+
+void AddGraph(PresetContents& contents, const SignalGraph& graph)
+{
+    for (const auto& node : graph.nodes)
+    {
+        const auto blend = node.config.find("blendId");
+        AddEffect(contents, node.type, node.title, blend == node.config.end() ? std::string{} : blend->second);
+
+        for (const auto& ref : node.resources)
+        {
+            const auto name = ref.source.find("name");
+            AddResource(contents,
+                        {ref.resourceType, ref.resourceId, name == ref.source.end() ? std::string{} : name->second});
+        }
+    }
+}
+
+/// The text at `key`, or empty: one odd value must not cost a preset its place in the list.
+std::string TextAt(const nlohmann::json& object, const char* key)
+{
+    const auto it = object.is_object() ? object.find(key) : object.end();
+    return it != object.end() && it->is_string() ? it->get<std::string>() : std::string{};
+}
+
+/// AddGraph from a stored graph, as DeserializeGraphNode would read it.
+void AddStoredGraph(PresetContents& contents, const nlohmann::json& owner)
+{
+    static const nlohmann::json kNothing = nlohmann::json::object();
+    const auto& graph = owner.is_object() && owner.contains("graph") ? owner["graph"] : kNothing;
+
+    if (!graph.is_object() || !graph.contains("nodes") || !graph["nodes"].is_array())
+    {
+        return;
+    }
+
+    for (const auto& node : graph["nodes"])
+    {
+        if (!node.is_object())
+        {
+            continue;
+        }
+
+        AddEffect(contents, EffectRegistry::Instance().Resolve(TextAt(node, "type")), TextAt(node, "title"),
+                  TextAt(node.contains("config") ? node["config"] : kNothing, "blendId"));
+
+        if (!node.contains("resources") || !node["resources"].is_array())
+        {
+            continue;
+        }
+
+        for (const auto& ref : node["resources"])
+        {
+            if (ref.is_object())
+            {
+                AddResource(contents, {TextAt(ref, ref.contains("resourceType") ? "resourceType" : "type"),
+                                       TextAt(ref, ref.contains("resourceId") ? "resourceId" : "id"),
+                                       TextAt(ref.contains("source") ? ref["source"] : kNothing, "name")});
+            }
+        }
+    }
+}
+} // namespace
+
+PresetContents PresetStorage::ContentsOf(const Preset& preset)
+{
+    PresetContents contents;
+    AddGraph(contents, preset.graph);
+
+    for (const auto& scene : preset.scenes)
+    {
+        AddGraph(contents, scene.graph);
+    }
+
+    return contents;
+}
+
 std::optional<PresetListEntry> PresetStorage::SummarizeJson(const std::string& jsonStr)
 {
-    // Only these top-level keys are kept while parsing: the graph and scenes, nearly all of a
-    // preset's size, are skipped rather than built.
+    // Only these keys are kept while parsing. The effects' parameters and the connections, nearly
+    // all of a preset's size, are skipped rather than built.
     static const std::unordered_set<std::string> kKeep = {"id",         "name",     "version",     "formatVersion",
                                                           "author",     "category", "description", "createdAt",
-                                                          "modifiedAt", "tags"};
+                                                          "modifiedAt", "tags",     "graph",       "scenes"};
+    static const std::unordered_set<std::string> kKeepInside = {"graph",        "nodes",      "type",   "title",
+                                                                "resources",    "resourceId", "source", "name",
+                                                                "resourceType", "id",         "config", "blendId"};
 
     try
     {
         const auto json =
             nlohmann::json::parse(jsonStr, [](int depth, nlohmann::json::parse_event_t event, nlohmann::json& parsed) {
-                return depth != 1 || event != nlohmann::json::parse_event_t::key ||
-                       kKeep.contains(parsed.get<std::string>());
+                return event != nlohmann::json::parse_event_t::key ||
+                       (depth == 1 ? kKeep : kKeepInside).contains(parsed.get_ref<const std::string&>());
             });
 
         if (!json.is_object())
@@ -957,6 +1075,16 @@ std::optional<PresetListEntry> PresetStorage::SummarizeJson(const std::string& j
             for (const auto& tag : json["tags"])
             {
                 summary.tags.push_back(tag.get<std::string>());
+            }
+        }
+
+        AddStoredGraph(summary.contents, json);
+
+        if (json.contains("scenes") && json["scenes"].is_array())
+        {
+            for (const auto& scene : json["scenes"])
+            {
+                AddStoredGraph(summary.contents, scene);
             }
         }
 

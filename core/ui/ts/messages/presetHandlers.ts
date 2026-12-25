@@ -26,6 +26,7 @@ import { onPresetLoadedDuringPreview } from "../toneSharingPanel/preview.js";
 import type { IncomingPayload } from "./types.js";
 import { tr } from "../i18n.js";
 import { notePresetSaveAnswer } from "../presets/saveOutcome.js";
+import { notePresetContents } from "../presets/search.js";
 
 /**
  * The engine has a (possibly) different active preset: a load, a scene switch or a scene edit
@@ -119,6 +120,7 @@ export function onPresetSaved(payload: IncomingPayload): void {
     + `(graphNodes=${savedPreset?.graph?.nodes?.length ?? 0}, scenes=${savedPreset?.scenes?.length ?? 0})`,
   );
   if (savedPreset) {
+    notePresetContents(savedPreset.id, (payload as { contents?: string[] }).contents);
     normalizePresetResources(savedPreset);
     markPresetStored(savedPreset.id);
     setActivePresetSceneId(normalizePresetScenes(savedPreset, (payload as { sceneId?: string }).sceneId ?? uiState.activePresetSceneId ?? undefined));
@@ -156,6 +158,7 @@ export function onPresetImported(payload: IncomingPayload): void {
     return;
   }
   appendLog(`preset imported ← ${preset.name} (graphNodes=${preset.graph?.nodes?.length ?? 0}, scenes=${preset.scenes?.length ?? 0})`);
+  notePresetContents(preset.id, (payload as { contents?: string[] }).contents);
   normalizePresetResources(preset);
   markPresetStored(preset.id);
   cachePresetInMemory(preset);
@@ -187,7 +190,7 @@ export function onPresetArchiveSessionFailed(payload: IncomingPayload): void {
 }
 
 export function onPresetList(payload: IncomingPayload): void {
-  const presetListPayload = payload as { presets?: Array<{ id: string; name: string; category?: string; source?: string; tags?: string[]; description?: string }> };
+  const presetListPayload = payload as { presets?: Array<{ id: string; name: string; category?: string; source?: string; tags?: string[]; description?: string; contents?: string[] }> };
   if (Array.isArray(presetListPayload.presets)) {
     appendLog(`preset list received ← ${presetListPayload.presets.length} presets`);
     const cachedBeforeUpdate = new Set(uiState.presetCache.keys());
@@ -206,6 +209,7 @@ export function onPresetList(payload: IncomingPayload): void {
       };
       const nextPreset: Preset = existingCached ? { ...existingCached, ...listed } : { id: p.id, ...listed } as Preset;
       cachePreset(nextPreset, p.id);
+      notePresetContents(p.id, p.contents);
       nextPresets.push(nextPreset);
     }
     setLibraryPresets(nextPresets);

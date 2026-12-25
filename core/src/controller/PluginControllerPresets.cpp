@@ -13,6 +13,7 @@
 
 #include "GuitarFXConfig.h"
 
+#include "controller/internal/PresetContentNames.h"
 #include "controller/internal/ControllerUtils.h"
 #include "controller/internal/HostedPluginSupport.h"
 #include "controller/internal/InputModeSettings.h"
@@ -396,6 +397,8 @@ void PluginController::HandleSavePresetRequest(const nlohmann::json& payload)
             nlohmann::json reply;
             reply["type"] = "presetImported";
             reply["preset"] = SerializePresetForUi(newPreset);
+            reply["contents"] =
+                PresetContentNames(mResourceLibrary, mBlendLibrary).Of(PresetStorage::ContentsOf(newPreset));
             SendMessageToUI(reply.dump());
             return;
         }
@@ -486,6 +489,8 @@ void PluginController::HandleSavePresetRequest(const nlohmann::json& payload)
         nlohmann::json reply;
         reply["type"] = "presetSaved";
         reply["preset"] = SerializePresetForUi(newPreset);
+        reply["contents"] =
+            PresetContentNames(mResourceLibrary, mBlendLibrary).Of(PresetStorage::ContentsOf(newPreset));
         reply["sceneId"] = GetResolvedActiveSceneId();
         SendMessageToUI(reply.dump());
     }

@@ -244,7 +244,11 @@ A large flyout under the preset name lists every preset, by folder, for finding 
 The search box narrows the list as the user types.
 
 - **Rules**:
-  - It looks in the name and description, and ignores upper and lower case. Tags have their own filter.
+  - It looks in the name, description, tags and folder path, and in the names of the preset's effects and of the models
+    and IRs they play.
+  - Each word must be found, in any order, and not all in one place: "marshall lead" finds a preset tagged lead that
+    plays a Marshall model.
+  - Upper and lower case are the same.
   - It works together with the folder, source and tags.
   - On the **Multi-Rig** tab it searches the saved Multi-Rigs instead.
 

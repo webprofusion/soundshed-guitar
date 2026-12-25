@@ -3,9 +3,9 @@
  * @brief The preset list's summaries match a full load, and only changed presets are read again.
  *
  * The preset list is sent on every editor open, preset delete and shared-sync catch-up. It used to
- * deserialise every preset in full for five fields. PresetSummaryCache reads just those fields,
- * and on later calls only the presets written since, as each row's updated_at tells it. Checked
- * here against PresetStorage::LoadAllFromStore, the old way:
+ * deserialise every preset in full for a few fields. PresetSummaryCache reads just those fields,
+ * and the names of what the preset plays, and on later calls only the presets written since, as each row's updated_at
+ * tells it. Checked here against PresetStorage::LoadAllFromStore, the old way:
  *  - the same presets, in the same order, with the same fields;
  *  - a preset added, renamed (twice in one millisecond), deleted, or broken by another
  *    connection to the same store is seen at once;
@@ -19,7 +19,12 @@
 #include <string>
 #include <vector>
 
+#include "controller/internal/PresetContentNames.h"
+#include "dsp/EffectGuids.h"
+#include "dsp/EffectProcessor.h"
+#include "dsp/EffectRegistry.h"
 #include "presets/PresetStorage.h"
+#include "resources/ResourceLibrary.h"
 #include "storage/JsonStore.h"
 
 namespace fs = std::filesystem;
@@ -87,7 +92,8 @@ std::vector<PresetListEntry> FullLoad(const JsonStore& store)
 
     for (const auto& preset : PresetStorage::LoadAllFromStore(store))
     {
-        summaries.push_back({preset.id, preset.name, preset.category, preset.description, preset.tags});
+        summaries.push_back({preset.id, preset.name, preset.category, preset.description, preset.tags,
+                             PresetStorage::ContentsOf(preset)});
     }
 
     return summaries;
@@ -103,7 +109,7 @@ bool Same(const std::vector<PresetListEntry>& a, const std::vector<PresetListEnt
     for (size_t i = 0; i < a.size(); ++i)
     {
         if (a[i].id != b[i].id || a[i].name != b[i].name || a[i].category != b[i].category ||
-            a[i].description != b[i].description || a[i].tags != b[i].tags)
+            a[i].description != b[i].description || a[i].tags != b[i].tags || !(a[i].contents == b[i].contents))
         {
             return false;
         }
@@ -157,6 +163,95 @@ void TestMatchesFullLoad(const fs::path& db)
 
     other.PutRaw(ItemType::kPreset, "bad-name", R"({"id":"bad-name","name":"Fixed","graph":{}})");
     Check(Same(cache.Load(store), FullLoad(store)), "and one put right is listed");
+}
+
+/// The effects, models, IRs and blends a search finds a preset by, from its graph and every scene.
+void TestContents(const fs::path& db)
+{
+    JsonStore store;
+    std::string error;
+
+    if (!store.Open(db, error))
+    {
+        Check(false, "the test can open the store: " + error);
+        return;
+    }
+
+    auto preset = MakePreset("rig", 2);
+    auto& amp = preset.graph.nodes[1];
+    amp.title = "My amp";
+    amp.resources = {{"nam", "jcm"}};
+    amp.resources[0].source = {{"name", "Marshall JCM 800"}};
+    PresetScene solo;
+    solo.id = "solo";
+    solo.title = "Solo";
+    solo.graph = preset.graph;
+    solo.graph.nodes[2].type = EffectGuids::kAmpNamBlend;
+    solo.graph.nodes[2].config["blendId"] = "blend-1";
+    preset.scenes = {solo};
+    (void)PresetStorage::SaveToStore(store, preset);
+    store.PutRaw(ItemType::kPreset, "short",
+                 R"({"id":"short","name":"Short","graph":{"nodes":[{"id":"a","type":"passthrough",
+                 "resources":[{"type":"ir","id":"cab"},7,{"type":"ir","id":"cab"}]},"odd"]}})");
+    store.PutRaw(ItemType::kPreset, "stray", R"({"id":"stray","name":"Stray","graph":[1,2],"scenes":{"a":1}})");
+    store.PutRaw(
+        ItemType::kPreset, "very-odd",
+        R"({"id":"very-odd","name":"Odd","graph":{"nodes":[{"type":3,"title":[],"config":"x","resources":[{"source":4}]}]},"scenes":[5]})");
+
+    PresetSummaryCache cache;
+    const auto summaries = cache.Load(store);
+    Check(summaries.size() == 4, "a preset with an odd graph is still listed");
+
+    if (summaries.size() == 4)
+    {
+        const auto& rig = summaries[0].contents;
+        Check(rig.effectTypes == std::vector<std::string>{"passthrough", EffectGuids::kAmpNamBlend},
+              "every scene's effects are listed once, without the input and output");
+        Check(rig.titles == std::vector<std::string>{"My amp"}, "with the names the player gave them");
+        Check(rig.resources == std::vector<PresetContents::Resource>{{"nam", "jcm", "Marshall JCM 800"}},
+              "the models with their saved names");
+        Check(rig.blendIds == std::vector<std::string>{"blend-1"}, "and the blends");
+        Check(rig == PresetStorage::ContentsOf(preset), "as from the preset itself");
+        Check(summaries[1].contents.resources == std::vector<PresetContents::Resource>{{"ir", "cab", ""}},
+              "a resource in the short form is read");
+        Check(summaries[2].contents == PresetContents{} && summaries[3].contents == PresetContents{},
+              "and nothing is made of values of the wrong kind");
+    }
+}
+
+/// The names a search looks through: the library's, else the one the preset was saved with.
+void TestNames()
+{
+    EffectTypeInfo gate;
+    gate.type = "names-test-gate";
+    gate.displayName = "Noise Gate";
+    EffectRegistry::Instance().Register(gate.type, gate, [] { return std::unique_ptr<EffectProcessor>(); });
+
+    ResourceLibrary library;
+
+    for (const auto& [id, name] : {std::pair{"jcm", "Marshall JCM 800"}, std::pair{"vox", "Vox AC30"}})
+    {
+        LibraryResource resource;
+        resource.type = "nam";
+        resource.id = id;
+        resource.name = name;
+        library.AddResource(resource);
+    }
+
+    const auto blends = nlohmann::json::parse(
+        R"([{"id":"b1","name":"British pair","models":["vox","jcm"]},{"id":"b2","name":"Not used"}])");
+    PresetContents contents;
+    contents.effectTypes = {"names-test-gate", "no-such-effect"};
+    contents.titles = {"My amp"};
+    contents.resources = {{"nam", "jcm", "Its old name"}, {"nam", "gone", "Lost capture"}, {"ir", "gone too", ""}};
+    contents.blendIds = {"b1", "b9"};
+
+    controller_detail::PresetContentNames names(library, blends);
+    const std::vector<std::string> expected = {"Noise Gate",   "My amp",       "Marshall JCM 800",
+                                               "Lost capture", "British pair", "Vox AC30"};
+    Check(names.Of(contents) == expected, "a preset's contents are named as the player knows them");
+    Check(names.Of(contents) == expected, "and again, from the names already looked up");
+    Check(names.Of({}).empty(), "a preset with nothing in it has none");
 }
 
 void TestCost(const fs::path& db)
@@ -217,6 +312,8 @@ int main()
     fs::create_directories(root, ec);
 
     TestMatchesFullLoad(root / "match.db");
+    TestContents(root / "contents.db");
+    TestNames();
     TestCost(root / "cost.db");
 
     fs::remove_all(root, ec);

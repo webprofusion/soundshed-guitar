@@ -17,6 +17,7 @@
 #include "controller/internal/ControllerUtils.h"
 #include "controller/internal/HostedPluginSupport.h"
 #include "controller/internal/PresetArchiveSupport.h"
+#include "controller/internal/PresetContentNames.h"
 #include "dsp/EffectGuids.h"
 #include "dsp/EffectRegistry.h"
 #include "i18n/Strings.h"
@@ -657,6 +658,17 @@ void PluginController::SendPresetListToUI()
     nlohmann::json msg;
     msg["type"] = "presetList";
     nlohmann::json presets = nlohmann::json::array();
+    controller_detail::PresetContentNames contentNames(mResourceLibrary, mBlendLibrary);
+    // What a preset browser shows, filters on and searches.
+    const auto addPreset = [&](const auto& preset, const std::string& source, const PresetContents& contents) {
+        presets.push_back({{"id", preset.id},
+                           {"name", preset.name},
+                           {"category", preset.category},
+                           {"source", source},
+                           {"tags", preset.tags},
+                           {"description", preset.description},
+                           {"contents", contentNames.Of(contents)}});
+    };
     const bool factoryArchiveLoadingEnabled = IsFactoryPresetArchiveLoadingEnabled();
     const bool archiveSessionActive = IsPresetArchiveSessionActive();
 
@@ -691,15 +703,8 @@ void PluginController::SendPresetListToUI()
                         continue;
                     }
 
-                    nlohmann::json p;
-                    p["id"] = preset.id;
-                    p["name"] = preset.name;
-                    p["category"] = preset.category;
-                    p["source"] = mFactoryArchivePresetIds.contains(preset.id) ? "factory" : source;
-                    // What a preset browser filters and searches on, besides the name.
-                    p["tags"] = preset.tags;
-                    p["description"] = preset.description;
-                    presets.push_back(p);
+                    addPreset(preset, mFactoryArchivePresetIds.contains(preset.id) ? "factory" : source,
+                              PresetStorage::ContentsOf(preset));
                 }
                 catch (...)
                 {
@@ -723,7 +728,8 @@ void PluginController::SendPresetListToUI()
     {
         for (const auto& preset : LoadAllUserPresets())
         {
-            userPresets.push_back({preset.id, preset.name, preset.category, preset.description, preset.tags});
+            userPresets.push_back({preset.id, preset.name, preset.category, preset.description, preset.tags,
+                                   PresetStorage::ContentsOf(preset)});
         }
     }
     else
@@ -738,14 +744,7 @@ void PluginController::SendPresetListToUI()
             continue;
         }
 
-        nlohmann::json p;
-        p["id"] = preset.id;
-        p["name"] = preset.name;
-        p["category"] = preset.category;
-        p["source"] = mFactoryArchivePresetIds.contains(preset.id) ? "factory" : "user";
-        p["tags"] = preset.tags;
-        p["description"] = preset.description;
-        presets.push_back(p);
+        addPreset(preset, mFactoryArchivePresetIds.contains(preset.id) ? "factory" : "user", preset.contents);
     }
 
     std::unordered_set<std::string> seenPresetIds;
@@ -770,12 +769,7 @@ void PluginController::SendPresetListToUI()
             continue;
         }
 
-        nlohmann::json p;
-        p["id"] = preset.id;
-        p["name"] = preset.name;
-        p["category"] = preset.category;
-        p["source"] = "factory";
-        presets.push_back(p);
+        addPreset(preset, "factory", PresetStorage::ContentsOf(preset));
     }
 
     if (archiveSessionActive)

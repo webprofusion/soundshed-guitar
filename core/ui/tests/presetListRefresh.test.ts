@@ -14,9 +14,10 @@ document.body.innerHTML = readPagePart("preset-library-popover.html");
 document.getElementById("preset-library-popover")!.classList.add("open");
 
 const { uiState } = await import("../ts/state.js");
-const { onPresetList } = await import("../ts/messages/presetHandlers.js");
+const { onPresetList, onPresetSaved } = await import("../ts/messages/presetHandlers.js");
 const { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID } = await import("../ts/presets/sorting.js");
 const { isStoredPreset, showAllLibraryPresets } = await import("../ts/presetLibraryStore.js");
+const { notePresetContents } = await import("../ts/presets/search.js");
 const { activeTagFilters, getFilteredPresets } = await import("../ts/presets/filter.js");
 const { initializePresetTagFilterBar, renderPresetUI } = await import("../ts/presets/library.js");
 
@@ -34,6 +35,40 @@ beforeEach(() => {
   uiState.appSettings = {};
   uiState.uiSettings = { zoom: 1, presetRecents: [] };
   activeTagFilters.clear();
+});
+
+describe("the search", () => {
+  const find = (query: string) => getFilteredPresets(query).map((preset) => preset.id);
+
+  it("finds presets by their tags, their folder and the gear in them", () => {
+    onPresetList({ type: "presetList", presets: [
+      { ...summary("one"), tags: ["lead"], contents: ["Delay", "Marshall JCM 800"] },
+      { ...summary("two"), contents: ["Fender Deluxe"] },
+    ] });
+    uiState.presetFolders = [{ id: "f", name: "Church", presetIds: [], children: [{ id: "g", name: "Sunday", presetIds: ["two"], children: [] }] }];
+    expect(find("marshall")).toEqual(["one"]);
+    expect(find("lead delay")).toEqual(["one"]);
+    expect(find("church")).toEqual(["two"]);
+    expect(find("sunday deluxe")).toEqual(["two"]);
+    expect(find("deluxe marshall")).toEqual([]);
+  });
+
+  it("knows what a saved preset plays before the next list, and never sends it back as part of the preset", () => {
+    onPresetSaved({ type: "presetSaved", preset: { ...summary("new"), graph: { nodes: [], edges: [] } }, contents: ["Vox AC30"] });
+    expect(find("vox")).toEqual(["new"]);
+    expect(uiState.presetCache.get("new")).not.toHaveProperty("contents");
+  });
+
+  it("is quick in a library of thousands", () => {
+    const contents = ["Noise Gate", "Neural Amp (NAM)", "Marshall JCM 800 2203 - Gain 05", "Cabinet IR", "Delay"];
+    uiState.presets = Array.from({ length: 4000 }, (_, index) => ({ ...summary(`p${index}`), tags: ["lead"] }) as Preset);
+    uiState.presets.forEach((preset) => notePresetContents(preset.id, contents));
+    uiState.presetFolders = Array.from({ length: 50 }, (_, index) => ({ id: `f${index}`, name: `Set ${index} end`, children: [], presetIds: uiState.presets.slice(index * 80, index * 80 + 80).map((preset) => preset.id) }));
+    const start = performance.now();
+    expect(find("jcm set 49 end").length).toBeGreaterThanOrEqual(80);
+    // A few milliseconds here. Generous, as the suite runs many files at once.
+    expect(performance.now() - start).toBeLessThan(300);
+  });
 });
 
 describe("the tag filter", () => {

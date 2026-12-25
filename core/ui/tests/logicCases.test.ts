@@ -10,6 +10,7 @@ import { formatParamValue, knobValueFormatter } from "../ts/paramValueFormat.js"
 import type { ParamTaper } from "../ts/paramTaper.js";
 import { FADER_SPECS } from "../ts/practiceTool/faders.js";
 import { saveFolderChoices } from "../ts/presets/saveFolders.js";
+import { presetMatchesSearch, presetSearchWords } from "../ts/presets/search.js";
 import { offeredPresetTags } from "../ts/presets/tagFilter.js";
 import type { ParameterDef } from "../ts/presetV2.js";
 import { normaliseLicenceId } from "../ts/remoteResources.js";
@@ -109,5 +110,9 @@ describe("shared logic cases", () => {
     const choices = saveFolderChoices(cases.saveFolders.tree, presetId, last);
     expect(choices.folders.map((folder) => [folder.id, folder.depth])).toEqual(offers);
     expect(choices.selected).toBe(selected);
+  });
+
+  it.each(cases.presetSearch.cases)("searches a preset for \"$query\"", ({ query, finds }) => {
+    expect(presetMatchesSearch(cases.presetSearch.preset, presetSearchWords(query))).toBe(finds);
   });
 });

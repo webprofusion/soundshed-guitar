@@ -12,7 +12,7 @@
 import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
 import { getRecentPresets, loadFavoritePresetIds } from "../presets/favorites.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
-import { collectPresetIds, findFolderById, isVirtualPresetFolderId } from "../presets/folders.js";
+import { collectPresetIds, findFolderById, getPresetFolderPaths, isVirtualPresetFolderId } from "../presets/folders.js";
 import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID, sortPresetsAlphabetically } from "../presets/sorting.js";
 import { getActivePresetForRender, uiState } from "../state.js";
 import { setFilteredPresets } from "../presetLibraryStore.js";
@@ -20,6 +20,7 @@ import type { Preset } from "../types.js";
 import { renderMixerPanel } from "../views.js";
 import { presetChooserLabel, presetSearchElement } from "./dom.js";
 import { requestPresetUIRender } from "./refresh.js";
+import { getPresetContents, presetMatchesSearch, presetSearchWords } from "./search.js";
 import { AppSetting } from "../generated/appConfig.js";
 import { tr } from "../i18n.js";
 
@@ -65,7 +66,6 @@ export interface PresetFilterScope {
  * the preset popover's own folder and tag chips, plus the persisted source filter.
  */
 export function getFilteredPresets(query: string, scope: PresetFilterScope = {}): Preset[] {
-  const normalized = query.trim().toLowerCase();
   const activeFolderId = (scope.folderId !== undefined ? scope.folderId : uiState.activePresetFolderId) ?? PRESET_FOLDER_ALL_ID;
   const tagFilters = scope.tags ?? activeTagFilters;
   const sourceFilter = scope.source ?? getPresetSourceFilter();
@@ -110,16 +110,19 @@ export function getFilteredPresets(query: string, scope: PresetFilterScope = {})
     });
   }
 
-  if (!normalized) {
-    return preserveOrder ? basePresets : sortPresetsAlphabetically(basePresets);
+  const words = presetSearchWords(query);
+  if (words.length > 0) {
+    const folders = getPresetFolderPaths();
+    basePresets = basePresets.filter((preset) => presetMatchesSearch({
+      name: preset.name,
+      description: preset.description,
+      tags: preset.tags,
+      folder: folders.get(preset.id),
+      contents: getPresetContents(preset.id),
+    }, words));
   }
 
-  const filteredPresets = basePresets.filter((preset) => {
-    const tokens = [preset.name, preset.description];
-    return tokens.some((token) => token && token.toLowerCase().includes(normalized));
-  });
-
-  return preserveOrder ? filteredPresets : sortPresetsAlphabetically(filteredPresets);
+  return preserveOrder ? basePresets : sortPresetsAlphabetically(basePresets);
 }
 
 /** Re-applies the folder, tag and search filter to the list, without redrawing. */
