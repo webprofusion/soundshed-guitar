@@ -12,7 +12,7 @@ impl AppState {
             .or_else(|| sl.banks.first())
     }
 
-    fn preset_name_of(&self, id: &str) -> String {
+    pub(super) fn preset_name_of(&self, id: &str) -> String {
         self.client
             .find_preset_summary(id)
             .map(|p| p.name.clone())

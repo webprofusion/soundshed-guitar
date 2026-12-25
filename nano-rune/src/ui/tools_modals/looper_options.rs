@@ -465,10 +465,9 @@ pub(super) fn build_looper_projects_panel(s: &AppState, theme: &Theme, l: &Loope
                         false,
                         move |s| {
                             if need_load_confirm {
-                                s.ask_confirm(
-                                    tr("looper.openLoop"),
-                                    tr("looper.openThisLoopTheOne"),
-                                    tr("common.open"),
+                                s.ask_to_save(
+                                    tr("looper.saveTheLoopPlayingFirst"),
+                                    SaveFirst::Loop,
                                     ConfirmAction::LoadLooperProject(pid1.clone()),
                                 );
                             } else {

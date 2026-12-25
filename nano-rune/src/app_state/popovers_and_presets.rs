@@ -40,7 +40,7 @@ impl AppState {
         self.preset_extra_menu_open = false;
         self.save_preset_modal_open = false;
         self.multi_rig_save_modal_open = false;
-        self.after_save_action = None;
+        self.stay_put();
         self.save_preset_folder_open = false;
         self.looper_projects_open = false;
         self.looper_options_open = false;
@@ -190,7 +190,6 @@ impl AppState {
         close!(self.looper_projects_open, self.looper_projects_open = false);
         close!(self.looper_options_open, self.looper_options_open = false);
         close!(self.command_palette_open, self.command_palette_open = false);
-        close!(self.pending_preset_action.is_some(), self.pending_preset_action = None);
         close!(
             self.client.ext.other_input_hint.suggested_mode.is_some(),
             self.dismiss_other_input_hint()
@@ -284,7 +283,7 @@ impl AppState {
         close!(self.multi_rig_save_modal_open, self.multi_rig_save_modal_open = false);
         close!(self.save_preset_modal_open, {
             self.save_preset_modal_open = false;
-            self.after_save_action = None;
+            self.stay_put();
             self.save_preset_folder_open = false;
         });
         close!(self.preset_extra_menu_open, self.preset_extra_menu_open = false);
@@ -513,7 +512,7 @@ impl AppState {
             || self.midi_modal_open
             || self.metronome_modal_open
             || self.layout_picker_open
-            || self.pending_preset_action.is_some()
+            || self.confirm_modal.as_ref().is_some_and(|c| c.save.is_some())
             || self.update_modal_open
             || self.ts_auth_modal_open
             || self.ts_publish_modal_open
@@ -552,15 +551,10 @@ impl AppState {
     /// Gatekeeper for everything that replaces what is playing: asks first when any rig has
     /// unsaved edits, on screen or not.
     pub fn request_preset_action(&mut self, action: PendingPresetAction) {
-        if self.client.any_rig_unsaved() {
-            self.pending_preset_action = Some(action);
-        } else {
-            self.execute_preset_action(action);
-        }
+        self.settle_edits_then(None, ConfirmAction::Preset(action));
     }
 
     pub fn execute_preset_action(&mut self, action: PendingPresetAction) {
-        self.pending_preset_action = None;
         self.client.let_edits_go();
 
         match action {

@@ -5,6 +5,7 @@ mod fallback;
 mod file_drop;
 mod init;
 mod jam_ui;
+mod leaving;
 mod overlays_and_sync;
 mod play_page;
 #[cfg(test)]
@@ -25,6 +26,7 @@ mod ui_view;
 
 use fallback::*;
 pub use jam_ui::JamUi;
+pub use leaving::SaveFirst;
 pub use practice_ui::{PracticeFader, numbered_loop_name};
 pub use preset_list::{CHOOSER_PAGE_SIZE, ChooserMenuFor, PresetFolderDrag, is_real_folder, offered_preset_tags};
 pub use resource_drop::dropped_resource_type;
@@ -108,8 +110,12 @@ pub struct AppState {
     pub save_preset_folder_open: bool,
     pub save_preset_tab: SavePresetTab,
     pub save_preset_designed_peak: Option<f64>,
-    pub pending_preset_action: Option<PendingPresetAction>,
-    pub after_save_action: Option<PendingPresetAction>,
+    /// Playing presets being saved, and what was asked for before that.
+    pub leaving: Option<Box<leaving::Leaving>>,
+    /// The message that offers Undo, and what that does. It holds while the message is up.
+    pub undo_toast: Option<(String, ConfirmAction)>,
+    /// The saved loop to open once the one playing is saved.
+    pub open_loop_once_saved: String,
     pub editing_knob: Option<KnobValueEdit>,
     pub layout_picker_open: bool,
     pub layout_picker_tab: usize, // 0 = Layout, 1 = Rules

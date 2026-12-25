@@ -1170,14 +1170,10 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             move |s| {
                 s.preset_details_id = None;
 
-                if s.client.any_rig_unsaved() {
-                    s.request_preset_action(PendingPresetAction::LoadPresetWithScene(
-                        pid_load.clone(),
-                        sc_load.clone(),
-                    ));
-                } else {
-                    s.proto.load_preset_with_scene(&pid_load, &sc_load);
-                }
+                s.request_preset_action(PendingPresetAction::LoadPresetWithScene(
+                    pid_load.clone(),
+                    sc_load.clone(),
+                ));
             },
         ),
         skinned_button(

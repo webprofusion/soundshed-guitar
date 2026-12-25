@@ -17,9 +17,7 @@ pub(crate) fn find_folder_for_preset(folders: &[crate::model_ext::PresetFolder],
 }
 
 pub fn open_save_modal(s: &mut AppState, save_as: bool) {
-    let pending_after = s.after_save_action.take();
     s.close_all_popovers();
-    s.after_save_action = pending_after;
     s.save_preset_as_mode = save_as;
     s.save_preset_tab = crate::app_state::SavePresetTab::Details;
     s.save_preset_folder_open = false;
@@ -359,6 +357,4 @@ pub(super) fn commit_save_preset_modal(s: &mut AppState) {
     s.client.active_preset_dirty = false;
     s.save_preset_modal_open = false;
     s.save_preset_folder_open = false;
-    // Wait for engine `presetSaved` confirmation (handled in AppState::poll_engine) before
-    // executing `after_save_action` so navigation never races ahead of saving.
 }

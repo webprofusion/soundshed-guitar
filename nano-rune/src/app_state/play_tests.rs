@@ -149,14 +149,14 @@ fn taking_out_a_rig_asks_only_when_that_rig_was_edited() {
     assert_eq!(rigs(&s), [on_screen.as_str(), "b"]);
     assert!(s.client.ext.mixer.active_composite_preset_id.is_empty());
 
-    // Edited, though it is not the one on screen: Cancel keeps it, OK takes it out.
+    // Edited, though it is not the one on screen: Cancel keeps it, Don't save takes it out.
     s.request_rig_removal("b");
     s.cancel_confirm();
     assert_eq!(rigs(&s), [on_screen.as_str(), "b"]);
     s.request_rig_removal("b");
-    let asked = s.confirm_modal.take().expect("asks");
-    assert!(!asked.danger);
-    s.execute_confirm_action(asked.action);
+    assert!(s.confirm_modal.as_ref().is_some_and(|asked| !asked.danger));
+    s.go_on_without_saving();
+    assert!(s.leaving.is_none());
     assert_eq!(rigs(&s), [on_screen.as_str()]);
 
     // The one on screen goes by the preset's own flag.
@@ -180,13 +180,7 @@ fn with_an_edited_rig_off_screen() -> AppState {
 }
 
 #[test]
-fn a_load_asks_about_every_rig_and_offers_save_for_the_one_on_screen_only() {
-    let shown = |s: AppState, key: &str| {
-        let mut rt = Runtime::new(s, crate::ui::shell::view, (1280.0, 820.0), Env::new(true, 1.0));
-        rt.frame(0.0);
-        rt.frame(1.0 / 60.0);
-        rt.find(key).is_some()
-    };
+fn a_load_asks_about_every_rig_with_three_answers() {
     let asked = |edit: fn(&mut AppState)| {
         let mut s = with_an_edited_rig_off_screen();
         s.viewport = [1280.0, 820.0];
@@ -194,17 +188,21 @@ fn a_load_asks_about_every_rig_and_offers_save_for_the_one_on_screen_only() {
         s.request_preset_action(PendingPresetAction::NewPreset(String::new()));
         s
     };
-    assert!(asked(|_| {}).pending_preset_action.is_some());
-    assert!(!shown(asked(|_| {}), "unsaved/save"));
+    let mut rt = Runtime::new(
+        asked(|_| {}),
+        crate::ui::shell::view,
+        (1280.0, 820.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
 
-    let mine: fn(&mut AppState) = |s| {
-        s.client.ext.mixer.slots.get_mut("b").unwrap().unsaved = false;
-        s.client.active_preset_dirty = true;
-    };
-    assert!(shown(asked(mine), "unsaved/save"));
+    for key in ["confirm/cancel", "confirm/dont-save", "confirm/save"] {
+        assert!(rt.find(key).is_some(), "{key}");
+    }
 
     let none = asked(|s| s.client.ext.mixer.slots.get_mut("b").unwrap().unsaved = false);
-    assert!(none.pending_preset_action.is_none());
+    assert!(none.confirm_modal.is_none() && none.leaving.is_none());
 }
 
 #[test]

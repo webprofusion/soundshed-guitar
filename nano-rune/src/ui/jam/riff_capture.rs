@@ -398,7 +398,7 @@ pub(super) fn footer(s: &AppState, theme: &Theme, save: &str, disabled: bool, on
         ))
 }
 
-fn save_new_riff(s: &mut AppState) {
+pub fn save_new_riff(s: &mut AppState) {
     let form = riff_form(s);
 
     if form.title.is_empty() {

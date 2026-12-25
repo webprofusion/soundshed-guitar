@@ -31,7 +31,7 @@ fn finished(s: &mut AppState) -> Value {
 }
 
 /// Saves the draft once its thumbnail is drawn; `poll_layout_designer` does the rest.
-pub(super) fn save_layout(s: &mut AppState) {
+pub fn save_layout(s: &mut AppState) {
     if s.layout_designer.saving {
         return;
     }

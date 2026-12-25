@@ -284,6 +284,7 @@ impl AppState {
             confirm_label: confirm_label.into(),
             action,
             danger,
+            save: None,
             other: None,
             prompt: None,
         });
@@ -347,6 +348,7 @@ impl AppState {
             confirm_label: confirm_label.into(),
             action,
             danger: false,
+            save: None,
             other: None,
             prompt: Some((placeholder.into(), TextEdit::new(initial))),
         });
@@ -499,6 +501,7 @@ impl AppState {
             ConfirmAction::ClearLooper => {
                 self.proto.looper_cmd("clear");
             }
+            ConfirmAction::Preset(action) => self.execute_preset_action(action),
             ConfirmAction::LoadLooperProject(id) => {
                 self.proto.load_looper_project(&id);
                 self.looper_projects_open = false;
@@ -615,6 +618,7 @@ impl AppState {
             }
             ConfirmAction::SplitBlendVoicings => crate::ui::designers::split_blend_voicings(self),
             ConfirmAction::DiscardCompositeEditor => {
+                self.stay_put();
                 self.composite_editor.open = false;
             }
             ConfirmAction::DiscardLayoutDesigner => {

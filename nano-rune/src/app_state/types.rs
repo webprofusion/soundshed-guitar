@@ -215,6 +215,8 @@ pub struct AuditionState {
 
 #[derive(Clone, Debug)]
 pub enum ConfirmAction {
+    /// Load, or start on, another preset; the changes of those playing are saved or let go.
+    Preset(PendingPresetAction),
     /// Open the bug reports page (the beta notice).
     ReportBug,
     /// Download these missing TONE3000 models again, under their library ids.
@@ -289,6 +291,7 @@ impl ConfirmAction {
         !matches!(
             self,
             Self::ReportBug
+                | Self::Preset(_)
                 | Self::DownloadMissingModels(..)
                 | Self::OverwriteSetlistPad(..)
                 | Self::OverwriteEffectPreset(..)
@@ -316,6 +319,8 @@ pub struct ConfirmModalState {
     pub confirm_label: String,
     pub action: ConfirmAction,
     pub danger: bool,
+    /// What Save keeps, when it is asked about work not saved: `action` is Don't save then.
+    pub save: Option<super::SaveFirst>,
     /// The other button, and what it does. None is Cancel, which does nothing.
     pub other: Option<(String, ConfirmAction)>,
     pub prompt: Option<(String, TextEdit)>,

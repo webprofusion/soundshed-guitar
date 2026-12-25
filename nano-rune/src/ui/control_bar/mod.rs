@@ -25,10 +25,10 @@ pub(crate) use preset_menus::find_folder_for_preset;
 use preset_menus::*;
 pub use preset_menus::{build_new_preset_menu_overlay, build_preset_extra_menu_overlay, open_save_modal};
 use preset_pill::*;
-use preset_row::{more_key, save_key, step_key};
 pub use preset_pill::{KindAt, build_controls_sheet_overlay, build_preset_pill};
+use preset_row::{more_key, save_key, step_key};
 pub use save_modal::build_save_preset_modal_overlay;
-pub use unsaved_and_update::{build_unsaved_changes_modal_overlay, build_update_modal_overlay};
+pub use unsaved_and_update::build_update_modal_overlay;
 pub use wide_bar::build_wide_control_bar;
 
 use crate::app_config;

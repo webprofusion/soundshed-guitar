@@ -270,7 +270,13 @@ impl AppState {
     /// Closes the question that is open. Turning down a preset archive's import offers it for
     /// this session only, as its question says.
     pub fn cancel_confirm(&mut self) {
-        let asked = self.confirm_modal.take().map(|m| m.action);
+        let question = self.confirm_modal.take();
+
+        if question.as_ref().is_some_and(|q| q.save.is_some()) {
+            self.stay_put();
+        }
+
+        let asked = question.map(|m| m.action);
 
         if let Some(ConfirmAction::ImportPresetPack(path, Some(title))) = asked {
             self.ask_confirm(

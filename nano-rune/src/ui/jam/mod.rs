@@ -26,7 +26,7 @@ use backing_tracks::*;
 use practice_project_bar::practice_project_bar;
 use practice_tool::*;
 pub use practice_transport::build_practice_mix_overlay;
-pub use riff_capture::build_riff_capture_modal_overlay;
+pub use riff_capture::{build_riff_capture_modal_overlay, save_new_riff};
 use riff_library::*;
 use scale_guide::*;
 pub use scale_guide_fretboard::build_scale_setup_overlay;

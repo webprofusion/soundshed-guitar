@@ -617,10 +617,10 @@ fn an_audition_asks_before_it_replaces_an_edited_preset() {
     let mut s = AppState::for_ui_tests();
     s.client.active_preset_dirty = true;
     s.request_preset_action(PendingPresetAction::AuditionPreset("other".into(), String::new()));
-    assert!(s.pending_preset_action.is_some());
+    assert!(s.confirm_modal.is_some());
     assert!(!s.client.demo_playing);
     s.client.active_preset_dirty = false;
-    s.pending_preset_action = None;
+    s.cancel_confirm();
     s.request_preset_action(PendingPresetAction::AuditionPreset("other".into(), String::new()));
     assert!(s.client.demo_playing);
 }

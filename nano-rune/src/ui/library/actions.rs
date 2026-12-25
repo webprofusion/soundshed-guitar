@@ -444,17 +444,13 @@ pub fn create_blend(s: &mut AppState, title: &str, pack_key: &str, models: Vec<S
 /// Goes to what uses an entry: loads the preset, or opens the blend, combo effect or chain.
 pub fn open_use(s: &mut AppState, used: &ResourceUse, edit: bool) {
     match used.kind.as_str() {
-        "preset" if s.client.any_rig_unsaved() => confirm(
-            s,
-            tr("common.unsavedChanges"),
-            tr("common.discardUnsavedChanges").to_string(),
-            tr("common.ok"),
-            LibraryAction::LoadPreset {
+        "preset" => s.settle_edits_then(
+            None,
+            ConfirmAction::Library(LibraryAction::LoadPreset {
                 id: used.id.clone(),
                 edit,
-            },
+            }),
         ),
-        "preset" => load_preset(s, &used.id, edit),
         "composite" => s.request_preset_action(PendingPresetAction::EditComposite(used.id.clone(), false)),
         "blend" => {
             if let Some(b) = s.client.ext.blends.iter().find(|b| b.id == used.id).cloned() {

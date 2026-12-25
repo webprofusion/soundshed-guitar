@@ -848,6 +848,8 @@ pub struct ClientState {
     pub active_preset_dirty: bool,
     /// The rigs whose unsaved edits the user let go for a load that has not answered yet.
     pub let_go_edits: Vec<String>,
+    /// How many times the engine said it could not do something.
+    pub engine_errors: u32,
     pub active_preset_created: bool,
     pub active_preset: Option<Preset>,
     pub preset_list: Vec<PresetSummary>,
@@ -899,6 +901,7 @@ impl Default for ClientState {
             active_scene_id: String::new(),
             active_preset_dirty: false,
             let_go_edits: Vec::new(),
+            engine_errors: 0,
             active_preset_created: false,
             active_preset: None,
             preset_list: Vec::new(),

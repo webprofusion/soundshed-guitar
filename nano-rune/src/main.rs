@@ -674,7 +674,8 @@ fn main() {
             }),
             ("dialog-unsaved-changes", |s| {
                 dialog_scene(s);
-                s.pending_preset_action = Some(PendingPresetAction::StepPreset(1));
+                s.client.active_preset_dirty = true;
+                s.request_preset_action(PendingPresetAction::StepPreset(1));
             }),
             ("dialog-preset-details", |s| {
                 dialog_scene(s);

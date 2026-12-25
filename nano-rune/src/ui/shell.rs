@@ -312,10 +312,6 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(crate::ui::layout_choice::build_layout_picker_overlay(s, &theme));
     }
 
-    if s.pending_preset_action.is_some() {
-        root = root.child(control_bar::build_unsaved_changes_modal_overlay(s, &theme));
-    }
-
     if s.update_modal_open {
         root = root.child(control_bar::build_update_modal_overlay(s, &theme));
     }
@@ -1255,7 +1251,7 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
     } else {
         ButtonLook::Primary
     };
-    let mut card = col()
+    let card = col()
         .w(520.0)
         .max_w((s.viewport[0] - 32.0).max(280.0))
         .radius(12.0)
@@ -1361,6 +1357,61 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let mut actions = row().w_full().justify_end().gap(8.0);
 
+    if cm.save.is_some() {
+        actions = actions
+            .flex_wrap()
+            .child(skinned_button(
+                "confirm/cancel",
+                theme,
+                &s.assets,
+                ButtonLook::Plain,
+                None,
+                Some(tr("common.cancel")),
+                None,
+                30.0,
+                12.0,
+                false,
+                AppState::cancel_confirm,
+            ))
+            .child(skinned_button(
+                "confirm/dont-save",
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                None,
+                Some(tr("common.dontSave")),
+                None,
+                30.0,
+                12.0,
+                false,
+                AppState::go_on_without_saving,
+            ))
+            .child(
+                skinned_button(
+                    "confirm/save",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    Some("ui-save"),
+                    Some(cm.confirm_label.as_str()),
+                    None,
+                    30.0,
+                    12.0,
+                    false,
+                    AppState::save_first,
+                )
+                .on_layout_tx(|s: &mut AppState, _r, tx: &mut rune::Tx| {
+                    if s.pending_focus_key.as_deref() == Some("confirm/save") {
+                        s.pending_focus_key = None;
+                        tx.focus("confirm/save", true);
+                    } else {
+                        tx.live_only();
+                    }
+                }),
+            );
+        return confirm_backdrop(s, card.child(body.child(actions)));
+    }
+
     let (other_label, other_action) = match &cm.other {
         Some((label, act)) => (label.as_str(), Some(act.clone())),
         None => (tr("common.cancel"), None),
@@ -1408,8 +1459,10 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
             s.execute_confirm_action_with_text(action.clone(), &val);
         },
     ));
-    card = card.child(body.child(actions));
+    confirm_backdrop(s, card.child(body.child(actions)))
+}
 
+fn confirm_backdrop(s: &AppState, card: El) -> El {
     el().key("confirm-modal-backdrop")
         .absolute(0.0, 0.0)
         .size(s.viewport[0], s.viewport[1])

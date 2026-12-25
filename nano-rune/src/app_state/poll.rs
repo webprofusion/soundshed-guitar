@@ -433,15 +433,14 @@ impl AppState {
             should_repaint = true;
         }
 
-        // Fire queued post-save navigation ONLY after engine confirms `presetSaved`
+        // What waited for a save goes on only once the engine confirms it with `presetSaved`.
         if self.client.preset_saved_seq != self.last_seen_preset_saved_seq {
             self.last_seen_preset_saved_seq = self.client.preset_saved_seq;
 
-            if let Some(act) = self.after_save_action.take() {
-                self.execute_preset_action(act);
-                should_repaint = true;
-            }
+            should_repaint |= self.preset_was_saved();
         }
+
+        should_repaint |= self.poll_leaving();
 
         self.poll_timers_and_leases(&drain, sg_visible, &mut should_repaint);
         should_repaint
