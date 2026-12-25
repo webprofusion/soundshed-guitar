@@ -77,6 +77,22 @@ impl InputModeState {
         self.effective_mode == "dualMono" && self.dual_mono_shared > 0
     }
 
+    /// What a recording hears, by name. The shared cases are `recorderInput` in logic-cases.json.
+    /// Stereo and dual mono on a device with one input run as mono, from that input.
+    pub fn heard(&self) -> &'static str {
+        if self.host_controlled {
+            return tr("audio.theTrack");
+        }
+
+        match self.mode.as_str() {
+            "mono1" => tr("common.input1"),
+            "mono2" => tr("common.input2"),
+            "monoSum" => tr("audio.inputs1And2"),
+            _ if self.effective_mode == "mono" => tr("common.input1"),
+            _ => tr("audio.inputs1And2"),
+        }
+    }
+
     /// Ticks a mode at once; the engine's answer brings the rest.
     pub fn choose(&mut self, mode: &str) {
         self.mode = mode.to_string();
@@ -109,9 +125,7 @@ pub struct OtherInputHintState {
     pub source_mode: String,
     pub active_channel: i32,
     pub selected_channel: i32,
-    pub shown_at: Option<Instant>,
     pub dismissed_pair: Option<String>,
-    pub hovered: bool,
 }
 
 #[derive(Clone, Debug, Default)]

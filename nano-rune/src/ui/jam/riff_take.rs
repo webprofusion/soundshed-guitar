@@ -207,39 +207,45 @@ pub(super) fn riff_suggestions(riffs: &[RiffItem], categories: bool) -> Vec<Stri
     out
 }
 
-/// The status line of New Riff.
-pub(super) fn capture_status(c: &RiffCaptureState, host_rate: f64) -> String {
+/// The line beside New Riff's record button: what the recorder is doing and what it hears.
+pub(super) fn capture_status(s: &AppState) -> String {
+    let c = &s.client.ext.riffs.capture;
     let bpm = format!("{:.0}", c.tempo_bpm);
 
     if c.active {
-        let rate = if c.sample_rate > 0.0 { c.sample_rate } else { host_rate };
-        let bar_text = if c.captured_samples > 0.0 && rate > 0.0 {
-            let bars =
-                crate::model_ext::riff_bars(c.captured_samples / rate, c.tempo_bpm, c.time_sig_num, c.time_sig_den);
-            tr_args("riffs.barS", &[("timeSigDen", &bars)])
+        let rate = if c.sample_rate > 0.0 {
+            c.sample_rate
         } else {
-            tr_args("riffs.barS2", &[("bars", &c.bars)])
+            s.client.telemetry.sample_rate
         };
-        return tr_args("riffs.recordingBpm", &[("barText", &bar_text), ("tempoBpm", &bpm)]);
+        let bars = if c.captured_samples > 0.0 && rate > 0.0 {
+            crate::model_ext::riff_bars(c.captured_samples / rate, c.tempo_bpm, c.time_sig_num, c.time_sig_den)
+        } else {
+            c.bars
+        };
+        return tr_args("riffs.recordingBars", &[("count", &bars), ("tempo", &bpm)]);
     }
 
     if c.armed {
-        let count_in = tr_args("riffs.bpmCountInActive", &[("tempoBpm", &bpm)]);
-        return tr_args("riffs.armedWaitingForSignal", &[("countIn", &count_in)]);
+        // With no input to hear, playing would never start it.
+        return s.client.ext.audio_device_problem().unwrap_or_else(|| {
+            tr_args(
+                "riffs.playToStartListeningTo",
+                &[("input", &s.client.ext.input_mode.heard())],
+            )
+        });
     }
 
-    if c.has_audio && !c.take_id.is_empty() {
-        return tr_args(
-            "riffs.capturedBarS",
-            &[
-                ("takeId", &c.take_id),
-                ("seconds", &riff_duration(c.full_duration_sec)),
-                ("bars", &c.bars),
-            ],
-        );
+    if c.take_id.is_empty() {
+        tr("riffs.pressRecordAndPlay").to_string()
+    } else if c.has_audio {
+        tr_args(
+            "riffs.capturedBars",
+            &[("seconds", &format!("{:.1}", c.full_duration_sec)), ("count", &c.bars)],
+        )
+    } else {
+        tr("riffs.nothingWasRecorded").to_string()
     }
-
-    tr("riffs.idle").to_string()
 }
 
 #[cfg(test)]
@@ -277,6 +283,27 @@ mod tests {
             preset_id: "gone".into(),
             preset_name: "Old Tone".into(),
         }
+    }
+
+    #[test]
+    fn the_recorder_names_what_it_hears_or_says_that_it_hears_nothing() {
+        let mut s = AppState::for_tests();
+        assert_eq!(capture_status(&s), "Press Record and play");
+
+        s.client.ext.riffs.capture.armed = true;
+        assert_eq!(capture_status(&s), "Play to start. Listening to Input 1.");
+
+        s.client.ext.environment.audio_device_settings = true;
+        s.client.ext.audio_device.known = true;
+        assert_eq!(capture_status(&s), tr("settings.noAudioDeviceIsSelected"));
+
+        s.client.ext.riffs.capture.armed = false;
+        s.client.ext.riffs.capture.take_id = "take-1766669000123".into();
+        assert_eq!(capture_status(&s), "Nothing was recorded");
+
+        let c = &mut s.client.ext.riffs.capture;
+        (c.has_audio, c.full_duration_sec, c.bars) = (true, 3.96, 2);
+        assert_eq!(capture_status(&s), "Captured · 4.0 s, 2 bars");
     }
 
     #[test]

@@ -2,7 +2,6 @@ mod community;
 mod community_actions;
 mod community_card;
 mod community_feed;
-mod folder_menu;
 mod library_bar;
 mod local_folders;
 mod local_presets;
@@ -14,7 +13,6 @@ mod ts_pack_editor;
 mod ts_publish;
 
 use community::*;
-pub use folder_menu::build_folder_menu_overlay;
 pub use library_bar::build_library_drop_strip;
 pub(crate) use library_bar::{audition_row, build_audition_bar};
 pub(crate) use local_folders::find_folder_recursive;
@@ -28,21 +26,19 @@ pub use ts_publish::{build_ts_publish_modal_overlay, build_ts_terms_modal_overla
 
 use crate::app_config;
 use crate::app_state::sharing::{FolderEntry, Picture, PictureFor};
-use crate::app_state::{
-    AppState, CommunitySection, ConfirmAction, DropdownItem, PendingPresetAction, PresetFilter, TonesTab,
-};
+use crate::app_state::{AppState, CommunitySection, ConfirmAction, DropdownItem, TonesTab};
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model_ext::InstalledToneSharing;
 use crate::name_order::compare_names;
 use crate::theme::{Theme, argb, set_alpha};
-use crate::ui::fit_row::{as_icons, fit_row, icons_only, narrow_icon};
+use crate::ui::fit_row::{as_icons, fit_row};
 use crate::ui::setlist;
 use crate::ui::side_menu::{tab_strip, with_menu};
 use crate::ui::tones_library::build_models_library_tab;
 use crate::ui::tones_t3k::{build_tone3000_tab, format_compact_count};
-use crate::ui::widgets::{ButtonLook, dropdown, icon_el, pill_tab, pill_tab_with, segmented, skinned_button};
+use crate::ui::widgets::{ButtonLook, dropdown, icon_el, pill_tab, pill_tab_with, skinned_button};
 use crate::ui_shared;
-use rune::{Align, Color, Cursor, El, GrowthSpec, Key, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
 /// Deterministic HSL(hue, 62%, 55%) accent colour matching `core/ui/ts/utils.ts::idAccentColor`.
@@ -107,23 +103,21 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
         )
     };
 
-    let show_community = s.client.ext.feature_enabled("toneSharing");
-    let show_t3k = s.client.ext.feature_enabled("tone3000");
+    let online = s.client.ext.feature_enabled("onlineTones");
 
     let mut tabs = Vec::new();
 
-    if show_community {
+    if online {
         tabs.push(tab_btn(TonesTab::Community, tr("common.communityPresets")));
     }
 
     tabs.push(tab_btn(TonesTab::YourPresets, tr("common.yourPresets")));
 
-    if show_t3k {
+    if online {
         tabs.push(t3k_tab());
     }
 
-    // Always keep Library (Models & IRs) accessible (matching WebView Tones panel)
-    tabs.push(tab_btn(TonesTab::Library, tr("common.library")));
+    tabs.push(tab_btn(TonesTab::Library, tr("library.modelsIrs")));
     // Community preset preview is already shown in the top control bar banner (A4-12);
     // only show the inline chip here for TONE3000 model/IR auditioning.
     let playing = if s.client.ext.t3k_preview_active {
@@ -173,8 +167,8 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
     };
 
     let effective_tab = match s.tones_tab {
-        TonesTab::Community if show_community => TonesTab::Community,
-        TonesTab::Tone3000 if show_t3k => TonesTab::Tone3000,
+        TonesTab::Community if online => TonesTab::Community,
+        TonesTab::Tone3000 if online => TonesTab::Tone3000,
         TonesTab::Library => TonesTab::Library,
         _ => TonesTab::YourPresets,
     };

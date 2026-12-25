@@ -107,7 +107,7 @@ fn ask_delete(s: &mut AppState, id: &str, title: &str) {
     s.ask_confirm(
         tr("common.deleteRiff"),
         tr_args("common.deleteThisCannotBeUndone", &[("riffTitle", &title)]),
-        tr("common.ok"),
+        tr("common.delete"),
         ConfirmAction::DeleteRiff(id.to_string()),
     );
 }

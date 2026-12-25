@@ -169,15 +169,22 @@ impl AppState {
     /// Cancel and × of New Riff and Edit Riff, and the shortcuts that would close them. New Riff
     /// asks first when a take would be lost.
     pub fn request_close_riff(&mut self) {
-        if self.riff_take_at_risk() {
+        if !self.riff_take_at_risk() {
+            self.close_all_popovers();
+        } else if self.client.ext.riffs.capture.active {
+            // One still being recorded cannot be saved yet.
             self.ask_confirm(
                 tr("riffs.unsavedTake"),
                 tr("riffs.discardThisTake"),
-                tr("common.ok"),
+                tr("common.discard"),
                 ConfirmAction::DiscardRiffTake,
             );
         } else {
-            self.close_all_popovers();
+            self.ask_to_save(
+                tr("riffs.thisTakeHasNotBeen"),
+                SaveFirst::RiffTake,
+                ConfirmAction::DiscardRiffTake,
+            );
         }
     }
 

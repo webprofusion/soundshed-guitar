@@ -5,7 +5,7 @@ use rune::{Color, Cursor, El, ScrollSpec, Tx, col, el, row, text};
 use super::chrome::{Ink, Menu, anchor_of, anchored, icon_button};
 use super::model::{Source, grouped};
 use super::row::norm_path;
-use super::{Surface, active_root, folders, kind_counts, list, only_type, root_label, roots, set_source};
+use super::{Surface, active_root, collections, folders, kind_counts, list, only_type, root_label, roots, set_source};
 use crate::app_state::{AppState, ConfirmAction};
 use crate::i18n::{tr, tr_args};
 use crate::theme::{Theme, set_alpha};
@@ -63,32 +63,27 @@ fn entries(s: &AppState, on: Surface) -> Vec<Entry> {
             offline: false,
         })
     };
-    let mut out = Vec::new();
+    let mut out = vec![
+        place(
+            Source::All,
+            tr("common.all"),
+            Some(everything.max(library)),
+            tr("library.everythingInYourLibraryAnd"),
+        ),
+        Entry::Heading(tr("common.library")),
+        place(Source::Library, tr("common.allLibrary"), Some(library), ""),
+        place(Source::Favourites, tr("common.favourites"), Some(starred), ""),
+    ];
 
-    // The library is only there with the Resource Library feature on.
-    if s.client.ext.feature_enabled("resourceLibrary") {
-        out.extend([
-            place(
-                Source::All,
-                tr("common.all"),
-                Some(everything.max(library)),
-                tr("library.everythingInYourLibraryAnd"),
-            ),
-            Entry::Heading(tr("common.library")),
-            place(Source::Library, tr("common.allLibrary"), Some(library), ""),
-            place(Source::Favourites, tr("common.favourites"), Some(starred), ""),
-        ]);
-
-        for f in s.saved_library_filters() {
-            // The dialog lists one type, so a filter for the other has nothing to show there.
-            if only.is_none_or(|o| f.filter.kind == "all" || f.filter.kind.is_empty() || f.filter.kind == o) {
-                out.push(place(
-                    Source::Saved(f.name.clone()),
-                    &f.name,
-                    None,
-                    tr("library.savedFilter"),
-                ));
-            }
+    for f in s.saved_library_filters() {
+        // The dialog lists one type, so a filter for the other has nothing to show there.
+        if only.is_none_or(|o| f.filter.kind == "all" || f.filter.kind.is_empty() || f.filter.kind == o) {
+            out.push(place(
+                Source::Saved(f.name.clone()),
+                &f.name,
+                None,
+                tr("library.savedFilter"),
+            ));
         }
     }
 
@@ -119,6 +114,13 @@ fn entries(s: &AppState, on: Surface) -> Vec<Entry> {
     }
 
     out.push(Entry::AddFolder);
+
+    if on == Surface::Page {
+        out.push(Entry::Heading(tr("settings.collections")));
+        let made = collections::offered(s).into_iter();
+        out.extend(made.map(|c| place(Source::Collection(c), c.label(), None, "")));
+    }
+
     out
 }
 
@@ -146,6 +148,7 @@ pub fn source_label(s: &AppState, on: Surface) -> String {
         Source::Favourites => tr("common.favourites").to_string(),
         Source::Saved(name) => name.clone(),
         Source::Folders => tr("common.allFolders").to_string(),
+        Source::Collection(c) => c.label().to_string(),
         Source::Root(_) => active_root(s, on).map_or_else(|| tr("common.folder").to_string(), |r| root_label(&r)),
     }
 }

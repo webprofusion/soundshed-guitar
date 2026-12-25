@@ -6,7 +6,7 @@ use super::blend_edit_state::{
     BlendEditData, Library, ModelFacts, blend_json, clamp_trim, library_model, stored_value,
 };
 use super::*;
-use crate::app_state::{ConfirmAction, ResourcePickerTab};
+use crate::app_state::{ConfirmAction, ResourcePickerTab, SaveFirst};
 use crate::model::{GraphNode, ResourcePickerState};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -342,10 +342,15 @@ pub fn request_close_blend_editor(s: &mut AppState) {
     let now = current(s);
 
     if now.is_some() && now.as_ref() != s.blend_editor.edit.as_ref().map(|e| &e.opened_as) {
-        s.ask_confirm(
-            tr("common.unsavedChanges"),
-            tr("common.discardUnsavedChanges"),
-            tr("common.discard"),
+        let typed = s.blend_editor.name.text.trim();
+        let name = if typed.is_empty() {
+            tr("blends.thisBlend")
+        } else {
+            typed
+        };
+        s.ask_to_save(
+            tr_args("presets.saveTheChangesTo", &[("name", &name)]),
+            SaveFirst::Blend,
             ConfirmAction::DiscardBlendEditor,
         );
     } else {
@@ -353,7 +358,7 @@ pub fn request_close_blend_editor(s: &mut AppState) {
     }
 }
 
-pub(super) fn save(s: &mut AppState) {
+pub fn save(s: &mut AppState) {
     let Some(blend) = current(s) else {
         return;
     };

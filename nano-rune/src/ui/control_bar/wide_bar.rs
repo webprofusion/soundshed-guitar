@@ -114,8 +114,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         wide_pill_btn_base(theme, key, w, h, active, active_col)
     };
 
-    // Left global group: Input meter (raw pre-trim signal) + Levelling chevron + IN + Input Mode + GATE (+ chevron) + TRANSPOSE
-    let pick_raw_in: fn(&TelemetryState) -> LevelReading = |t| if t.has_raw_input { t.raw_input } else { t.input };
+    // Left global group: Input meter (what the amp hears) + Levelling chevron + IN + Input Mode + GATE (+ chevron) + TRANSPOSE
+    let pick_in: fn(&TelemetryState) -> LevelReading = |t| t.input;
     let pickup_on = s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled;
     let cal_open = s.input_levelling_flyout_open;
     let mut in_cal_btn = row()
@@ -177,8 +177,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .mt(2.0)
         .items_center()
         .gap(4.0)
-        .child(meter_readout("ctrl/in-readout", theme, s, pick_raw_in, meter_col_w))
-        .child(level_meter("ctrl/in-meter", theme, s, pick_raw_in, 54.0))
+        .child(meter_readout("ctrl/in-readout", theme, s, pick_in, meter_col_w))
+        .child(level_meter("ctrl/in-meter", theme, s, pick_in, 54.0))
         .child(record_anchor(in_cal_btn, "anchor/in-levelling"));
 
     let im = &s.client.ext.input_mode;
@@ -395,9 +395,6 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
 
     let centre = wide_bar_sections::build_wide_centre(s, theme, meter_col_w, outer_pad, col_gap, cell_gap);
     let right_group = wide_bar_sections::build_wide_right_group(s, theme, gc, meter_col_w, cell_gap);
-    let has_centre_banner =
-        !s.client.ext.previewing_community_title.is_empty() || s.client.ext.preset_archive_session.active;
-    let bar_h = if has_centre_banner { 164.0 } else { 134.0 };
     let mut main_row = row()
         .w_full()
         .grow(1.0)
@@ -417,7 +414,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
 
     let bar_body = col()
         .w_full()
-        .h(bar_h)
+        .h(134.0)
         .child(row().w_full().h(13.0).child(fold_btn))
         .child(main_row);
 
@@ -430,5 +427,5 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         bar_body,
     )
     .w_full()
-    .h(bar_h)
+    .h(134.0)
 }

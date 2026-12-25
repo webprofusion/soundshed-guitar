@@ -101,7 +101,7 @@ pub(super) fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                     load_col(dp.peak_dsp_load_percent),
                 ))
                 .child(summary_tile(
-                    tr("settings.iOLatencyCaps"),
+                    tr_upper("settings.chainLatency"),
                     tr_args(
                         "common.samplesMs",
                         &[

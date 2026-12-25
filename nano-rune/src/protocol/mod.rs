@@ -231,11 +231,16 @@ impl ProtocolClient {
     /// the signal chain). Heavy on-demand views (`getLocalIndexStatus`, `requestLayoutImages`,
     /// `scaleGuide` catalog, full `requestResourceLibrary` usage/disk stats) stay lazy until
     /// those panels open.
-    pub fn start_deferred(&self) {
+    pub fn start_deferred(&self, own_audio_device: bool) {
         self.send("getPresetList", json!({}));
         self.send("getPresetFavorites", json!({}));
         self.send("getEffectPresets", json!({}));
         protocol_ext::start_extended(self);
+
+        // Play says when the setup means silence; the engine sends each later change by itself.
+        if own_audio_device {
+            self.audio_device_action("getState", json!({}));
+        }
     }
 
     /// Drains all queued JSON messages from the engine and applies them to `ClientState`.

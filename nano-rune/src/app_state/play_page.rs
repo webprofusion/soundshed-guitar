@@ -187,36 +187,15 @@ impl AppState {
     }
 
     /// Runs `action`, which drops the edits of the preset or composite in the chain. When there
-    /// are any it asks "Discard unsaved changes?" first (`confirmDiscardIfDirty`).
+    /// are any it asks whether to save them first.
     pub fn discard_edits_then(&mut self, action: ConfirmAction) {
-        let edit = &self.client.ext.composite_edit;
-
-        if self.client.active_preset_dirty || (edit.active && edit.dirty) {
-            self.ask_confirm(
-                tr("common.unsavedChanges"),
-                tr("common.discardUnsavedChanges"),
-                tr("common.ok"),
-                action,
-            );
-        } else {
-            self.execute_confirm_action(action);
-        }
+        let on_screen = self.client.active_preset_id.clone();
+        self.settle_edits_then(Some(&on_screen), action);
     }
 
-    /// Takes a rig out of the Multi-Rig mix, asking first when it has unsaved edits. Only OK and
-    /// Cancel: the "Unsaved changes" dialog's Save would save the rig on screen, which may be
-    /// another one.
+    /// Takes a rig out of the Multi-Rig mix, asking first when it has unsaved edits.
     pub fn request_rig_removal(&mut self, preset_id: &str) {
-        if self.client.rig_unsaved(preset_id) {
-            self.ask_confirm(
-                tr("common.unsavedChanges"),
-                tr("common.discardUnsavedChanges"),
-                tr("common.ok"),
-                ConfirmAction::RemoveRig(preset_id.to_string()),
-            );
-        } else {
-            self.remove_rig(preset_id);
-        }
+        self.settle_edits_then(Some(preset_id), ConfirmAction::RemoveRig(preset_id.to_string()));
     }
 
     pub(super) fn remove_rig(&mut self, preset_id: &str) {

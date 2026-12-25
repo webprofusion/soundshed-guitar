@@ -1,6 +1,7 @@
 use super::*;
+use crate::ui::presets::menu_row;
 
-/// Compact 36 px footer (shares demo clip dropdown & repeat with wide footer).
+/// Compact 36 px footer.
 pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
     let choices = demo_clip_choices(s);
     let cur_id = s.client.active_demo_clip_id.clone();
@@ -54,26 +55,6 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
             false,
             |s| s.proto.toggle_demo_play(&mut s.client),
         ))
-        .children(fit.has(CompactItem::Repeat).then(|| {
-            skinned_button(
-                "cft/repeat",
-                theme,
-                &s.assets,
-                if s.client.demo_repeat {
-                    ButtonLook::Active
-                } else {
-                    ButtonLook::Tool
-                },
-                Some("ui-repeat"),
-                None,
-                Some(24.0),
-                24.0,
-                11.0,
-                false,
-                |s| s.client.demo_repeat = !s.client.demo_repeat,
-            )
-            .help(tr("common.repeat"))
-        }))
         .children(fit.has(CompactItem::Undo).then(|| {
             skinned_button(
                 "cft/undo",
@@ -699,16 +680,17 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
 
 /// Demo audio actions popover (`demoAudio.ts` `footer-demo-audio-actions-menu`): the render
 /// sample rate and Render WAV. The clip itself is picked in the footer select.
-pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
+/// The sample rate the demo clip is rendered at.
+pub(super) fn render_rate(key: &str, s: &AppState, theme: &Theme, w: f32) -> El {
     let rates = ui_shared::RENDER_SAMPLE_RATES;
     let sr_cur = rates.iter().position(|r| s.client.demo_render_sample_rate == r.value);
     let cur_lbl = tr_text(rates[sr_cur.unwrap_or(0)].label);
-    let sr_row = dropdown(
-        "demo-menu/sr",
+    dropdown(
+        key,
         s,
         theme,
         cur_lbl,
-        Some(140.0),
+        Some(w),
         28.0,
         rates
             .iter()
@@ -721,8 +703,10 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
             s.proto
                 .set_app_setting(&mut s.client, app_config::DEMO_AUDIO_RENDER_SAMPLE_RATE, json!(sr));
         },
-    );
+    )
+}
 
+pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let card = col()
         .key("demo-menu/card")
         .w(s.fit_w(280.0))
@@ -736,11 +720,37 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .shadow(10.0, 28.0, argb(0x88000000))
         .on_press(|_: &mut AppState| {})
         .child(
-            text(tr_upper("common.rate"))
-                .font(theme.ui_font(9.0, 700.0).tracking(0.7))
-                .color(theme.modal_text_muted()),
+            menu_row(
+                theme,
+                "demo-menu/repeat".into(),
+                tr("common.repeatDemoAudio"),
+                String::new(),
+                0,
+                false,
+            )
+            .checked(s.client.demo_repeat)
+            .cursor(Cursor::Pointer)
+            .children(
+                s.client
+                    .demo_repeat
+                    .then(|| icon_el(&s.assets, "ui-check", 11.0, theme.accent())),
+            )
+            .on_press(|s: &mut AppState| s.client.demo_repeat = !s.client.demo_repeat),
         )
-        .child(sr_row)
+        .child(
+            row()
+                .w_full()
+                .px(8.0)
+                .gap(8.0)
+                .center_y()
+                .child(
+                    text(tr("common.rate"))
+                        .font(theme.ui_font(11.5, 500.0))
+                        .color(theme.modal_text())
+                        .grow(1.0),
+                )
+                .child(render_rate("demo-menu/sr", s, theme, 140.0)),
+        )
         .child(skinned_button(
             "demo-menu/render",
             theme,

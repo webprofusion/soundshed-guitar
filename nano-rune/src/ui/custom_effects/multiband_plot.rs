@@ -316,7 +316,7 @@ pub(super) fn build_multiband_plot(
                         s.active_crossover = Some(index);
                     }
                     Phase::Move => {
-                        let hz = dragged_crossover(index, to_hz(d.data + d.dx), &splits);
+                        let hz = dragged_crossover(index, to_hz(d.data + d.dx / s.stage_zoom.drawn()), &splits);
                         s.proto.set_node_param(&mut s.client, &nid, key, hz);
                     }
                     Phase::Up => s.active_crossover = None,

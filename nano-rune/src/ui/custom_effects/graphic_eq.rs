@@ -295,7 +295,7 @@ fn fader(s: &AppState, node: &GraphNode, band: &Band, theme: &Theme) -> El {
 
                 let fine = tx.mods().shift || d.press_mods().shift;
                 let denom = if fine { travel * 5.0 } else { travel };
-                let t = f64::from((d.data - d.dy / denom).clamp(0.0, 1.0));
+                let t = f64::from((d.data - d.dy / s.stage_zoom.drawn() / denom).clamp(0.0, 1.0));
                 let v = value_from_norm(&p_drag, t);
                 s.proto.set_node_param(&mut s.client, &nid_drag, &p_drag.key, v);
                 s.request_response_if_needed();

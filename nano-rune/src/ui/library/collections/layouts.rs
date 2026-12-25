@@ -1,8 +1,7 @@
 use super::*;
 use crate::layouts::{EffectLayout, LayoutLibraryEntry as LayoutEntry};
-use crate::ui::widgets::icon_el;
 
-pub(super) fn build_layouts_subtab(s: &AppState, theme: &Theme, col_q: &str) -> El {
+pub(super) fn layouts(s: &AppState, theme: &Theme, col_q: &str) -> (El, El) {
     let library = &s.client.ext.layout_library;
     let name_of = |e: &LayoutEntry| {
         if e.layout.name.is_empty() {
@@ -32,13 +31,13 @@ pub(super) fn build_layouts_subtab(s: &AppState, theme: &Theme, col_q: &str) -> 
         } else {
             tr("layouts.noLayoutsMatchYourSearch")
         };
-        list = list.child(collections::empty_line(theme, message));
+        list = list.child(empty_line(theme, message));
     }
 
     for (key, entry) in shown {
         let (layout, name) = (&entry.layout, name_of(entry));
         let id = entry.layout_id.as_str();
-        let in_use = collections::is_in_use(s, &format!("layout:{id}"));
+        let in_use = is_in_use(s, &format!("layout:{id}"));
         let effect_name = s
             .client
             .find_effect_type(&layout.effect_type)
@@ -84,7 +83,7 @@ pub(super) fn build_layouts_subtab(s: &AppState, theme: &Theme, col_q: &str) -> 
             }
         };
         let mut actions = vec![
-            collections::item_button(
+            item_button(
                 s,
                 theme,
                 format!("col/ledit/{key}/{id}"),
@@ -92,7 +91,7 @@ pub(super) fn build_layouts_subtab(s: &AppState, theme: &Theme, col_q: &str) -> 
                 tr("layouts.editInDesigner"),
                 open(false),
             ),
-            collections::item_button(
+            item_button(
                 s,
                 theme,
                 format!("col/ldup/{key}/{id}"),
@@ -109,7 +108,7 @@ pub(super) fn build_layouts_subtab(s: &AppState, theme: &Theme, col_q: &str) -> 
                 layout.blend_id.clone(),
             );
             let name = name.clone();
-            actions.push(collections::delete_button(
+            actions.push(delete_button(
                 s,
                 theme,
                 format!("col/ldel/{key}/{id}"),
@@ -123,7 +122,7 @@ pub(super) fn build_layouts_subtab(s: &AppState, theme: &Theme, col_q: &str) -> 
                     s.ask_confirm(
                         tr("common.deleteLayout"),
                         tr_args("common.deleteLayout2", &[("name", &name)]),
-                        tr("common.ok"),
+                        tr("common.delete"),
                         action.clone(),
                     );
                 },
@@ -135,12 +134,12 @@ pub(super) fn build_layouts_subtab(s: &AppState, theme: &Theme, col_q: &str) -> 
         } else {
             tr_args("common.by", &[("author", &layout.author)])
         };
-        let lines = collections::ItemLines {
+        let lines = ItemLines {
             name: &name,
             meta: &meta,
             note: &author,
         };
-        list = list.child(collections::item_row(
+        list = list.child(item_row(
             theme,
             format!("col/lay/{key}/{id}"),
             Some(thumbnail(s, theme, layout)),
@@ -149,60 +148,51 @@ pub(super) fn build_layouts_subtab(s: &AppState, theme: &Theme, col_q: &str) -> 
         ));
     }
 
-    section_card(
-        tr_upper("common.effectLayouts"),
-        theme,
-        col()
-            .w_full()
-            .gap(10.0)
-            .child(
-                row()
-                    .gap(8.0)
-                    .child(skinned_button(
-                        "col/l-new",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Primary,
-                        Some("ui-plus"),
-                        Some(tr("settings.designNewLayout")),
-                        None,
-                        26.0,
-                        10.5,
-                        false,
-                        |s| {
-                            let (et, bid) = s
-                                .client
-                                .active_preset
-                                .as_ref()
-                                .and_then(|p| p.graph.find_node(&s.selected_node_id))
-                                .map(|n| {
-                                    (
-                                        n.node_type.clone(),
-                                        n.config.get("blendId").cloned().unwrap_or_default(),
-                                    )
-                                })
-                                .unwrap_or_else(|| (crate::model::GUID_PARAMETRIC_EQ.to_string(), String::new()));
-                            crate::ui::designers::open_layout_designer_for(s, &et, &bid, "", "");
-                        },
-                    ))
-                    .child(skinned_button(
-                        "col/l-imp",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-folder"),
-                        Some(tr("settings.importLayout")),
-                        None,
-                        26.0,
-                        10.5,
-                        false,
-                        |s| {
-                            s.proto.import_effect_layout("import-col-layout");
-                        },
-                    )),
-            )
-            .child(list),
-    )
+    let tools = row()
+        .gap(8.0)
+        .child(skinned_button(
+            "col/l-new",
+            theme,
+            &s.assets,
+            ButtonLook::Primary,
+            Some("ui-plus"),
+            Some(tr("settings.designNewLayout")),
+            None,
+            26.0,
+            10.5,
+            false,
+            |s| {
+                let (et, bid) = s
+                    .client
+                    .active_preset
+                    .as_ref()
+                    .and_then(|p| p.graph.find_node(&s.selected_node_id))
+                    .map(|n| {
+                        (
+                            n.node_type.clone(),
+                            n.config.get("blendId").cloned().unwrap_or_default(),
+                        )
+                    })
+                    .unwrap_or_else(|| (crate::model::GUID_PARAMETRIC_EQ.to_string(), String::new()));
+                crate::ui::designers::open_layout_designer_for(s, &et, &bid, "", "");
+            },
+        ))
+        .child(skinned_button(
+            "col/l-imp",
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            Some("ui-folder"),
+            Some(tr("settings.importLayout")),
+            None,
+            26.0,
+            10.5,
+            false,
+            |s| {
+                s.proto.import_effect_layout("import-col-layout");
+            },
+        ));
+    (tools, list)
 }
 
 fn thumbnail(s: &AppState, theme: &Theme, layout: &EffectLayout) -> El {
@@ -225,85 +215,4 @@ fn thumbnail(s: &AppState, theme: &Theme, layout: &EffectLayout) -> El {
             .fill(theme.elevated())
             .child(icon_el(&s.assets, "ui-effect", 14.0, theme.text_muted())),
     }
-}
-
-pub(super) fn build_custom_effects_subtab(s: &AppState, theme: &Theme, col_q: &str) -> El {
-    let mut list = col().w_full().gap(6.0);
-    let mut shown_wasm = 0usize;
-
-    for ce in &s.client.ext.custom_effects {
-        if !col_q.is_empty() && !ce.name.to_lowercase().contains(col_q) && !ce.category.to_lowercase().contains(col_q) {
-            continue;
-        }
-
-        shown_wasm += 1;
-
-        let id_del = ce.id.clone();
-        list = list.child(
-            row()
-                .key(format!("col/wasm/{}", ce.id))
-                .w_full()
-                .px(10.0)
-                .py(8.0)
-                .gap(8.0)
-                .center_y()
-                .radius(8.0)
-                .fill(theme.surface())
-                .border(1.0, theme.border())
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .child(
-                            text(ce.name.as_str())
-                                .font(theme.ui_font(12.0, 600.0))
-                                .color(theme.text())
-                                .truncate(),
-                        )
-                        .child(
-                            text(format!("{} · {}", ce.category, ce.description))
-                                .font(theme.ui_font(10.0, 400.0))
-                                .color(theme.text_muted())
-                                .truncate(),
-                        ),
-                )
-                .child({
-                    let cname = ce.name.clone();
-                    skinned_button(
-                        &format!("col/wdel/{}", ce.id),
-                        theme,
-                        &s.assets,
-                        ButtonLook::Danger,
-                        Some("ui-trash"),
-                        None,
-                        Some(24.0),
-                        24.0,
-                        10.0,
-                        false,
-                        move |s| {
-                            s.ask_confirm(
-                                tr("settings.deleteCustomWasmEffect"),
-                                tr_args("settings.deleteCustomEffectThisCannot", &[("cname", &cname)]),
-                                tr("common.delete"),
-                                crate::app_state::ConfirmAction::DeleteCustomEffect(id_del.clone()),
-                            );
-                        },
-                    )
-                }),
-        );
-    }
-
-    if shown_wasm == 0 {
-        list = list.child(
-            text(if s.client.ext.custom_effects.is_empty() {
-                tr("settings.noCustomWasmEffectsSaved")
-            } else {
-                tr("app.noMatchWasFound")
-            })
-            .font(theme.ui_font(11.5, 400.0))
-            .color(theme.text_muted()),
-        );
-    }
-
-    section_card(tr_upper("settings.customWasmEffects"), theme, list)
 }

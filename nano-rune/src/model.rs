@@ -213,6 +213,8 @@ pub struct PresetSummary {
     pub source: String,
     pub description: String,
     pub tags: Vec<String>,
+    /// The names of its effects and of the models and IRs they play, for the search.
+    pub contents: Vec<String>,
     /// The Tone Sharing item this preset was installed from (`toneSharingOrigin.itemId`), if any.
     pub tone_sharing_item_id: String,
     /// The Tone Sharing pack it came in (`toneSharingOrigin.importedFromPackId`), if any.
@@ -502,8 +504,6 @@ impl LevelReading {
 
 #[derive(Clone, Debug, Default)]
 pub struct TelemetryState {
-    pub raw_input: LevelReading,
-    pub has_raw_input: bool,
     pub input: LevelReading,
     pub output: LevelReading,
     pub nodes: HashMap<String, LevelReading>,
@@ -850,6 +850,8 @@ pub struct ClientState {
     pub active_preset_dirty: bool,
     /// The rigs whose unsaved edits the user let go for a load that has not answered yet.
     pub let_go_edits: Vec<String>,
+    /// How many times the engine said it could not do something.
+    pub engine_errors: u32,
     pub active_preset_created: bool,
     pub active_preset: Option<Preset>,
     pub preset_list: Vec<PresetSummary>,
@@ -901,6 +903,7 @@ impl Default for ClientState {
             active_scene_id: String::new(),
             active_preset_dirty: false,
             let_go_edits: Vec::new(),
+            engine_errors: 0,
             active_preset_created: false,
             active_preset: None,
             preset_list: Vec::new(),
@@ -943,6 +946,12 @@ impl Default for ClientState {
 }
 
 impl ClientState {
+    /// Whether a model or IR is a file the engine staged for the shared tone being previewed. The
+    /// library does not have it, nothing is missing, and where it is means nothing to the player.
+    pub fn is_preview_file(&self, file_path: &str) -> bool {
+        !file_path.is_empty() && self.active_preset_id.starts_with("preview-")
+    }
+
     pub fn set_toast(&mut self, msg: impl Into<String>) {
         self.toast = Some(msg.into());
         self.toast_at = Some(std::time::Instant::now());
@@ -1064,18 +1073,14 @@ impl ClientState {
             .as_str()
         {
             "user" => "user",
-            "factory" if self.ext.feature_enabled("factoryPresetPacks") => "factory",
+            "factory" => "factory",
             _ => "all",
         }
     }
 
-    /// Whether a preset passes the source filter, and the factory packs feature.
+    /// Whether a preset passes the source filter.
     pub fn preset_passes_source(&self, p: &PresetSummary) -> bool {
         let factory = p.source == "factory";
-
-        if factory && !self.ext.feature_enabled("factoryPresetPacks") {
-            return false;
-        }
 
         match self.preset_source_filter() {
             "user" => !factory,

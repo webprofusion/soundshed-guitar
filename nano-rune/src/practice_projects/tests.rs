@@ -148,7 +148,7 @@ fn a_recall_opens_the_tab_and_leaves_the_active_preset_alone() {
     s.recall_practice_project("p1");
     assert_eq!(s.client.ext.practice.tab_wanted_track, Some(2));
     assert!(s.client.active_preset_dirty, "the preset was not loaded again");
-    assert!(s.pending_preset_action.is_none());
+    assert!(s.confirm_modal.is_none());
 
     // Saved before the score has arrived, the project keeps it.
     s.save_practice_project();
@@ -305,7 +305,7 @@ fn the_first_visit_leaves_the_preset_alone_and_saving_keeps_the_projects_own() {
     loaded(&mut s, "C:/Music/song.wav");
     s.client.active_preset_id = "mine".into();
     s.reopen_practice_project("p1");
-    assert!(s.pending_preset_action.is_none());
+    assert!(s.confirm_modal.is_none());
     assert_eq!(s.client.active_preset_id, "mine");
     assert_eq!(s.pt_project_sel, "p1");
     s.save_practice_project();

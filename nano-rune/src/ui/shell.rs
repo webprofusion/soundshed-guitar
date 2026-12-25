@@ -3,6 +3,7 @@ use crate::app_state::AppState;
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model::Page;
 use crate::theme::{THEMES, Theme, argb, set_alpha};
+use crate::ui::stage_zoom::{zoomed_chain, zoomed_panel};
 use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
 use crate::ui::{
     chain, control_bar, designers, effect_panel, footer, jam, preset_details, setlist, settings, tones, tools_modals,
@@ -44,7 +45,12 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .h_full()
             .child(build_wide_tab_bar(s, &theme))
             .child(hairline())
-            .child(control_bar::build_wide_control_bar(s, &theme))
+            .child(if s.control_strip() {
+                control_bar::build_compact_top_bar(s, &theme).key("ctrl/strip")
+            } else {
+                control_bar::build_wide_control_bar(s, &theme).key("ctrl/full")
+            })
+            .children(control_bar::build_device_notice(s, &theme))
             .child(hairline())
             .child(stage_content);
 
@@ -62,6 +68,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .child(build_portrait_nav_bar(s, &theme))
             .child(hairline())
             .child(control_bar::build_compact_top_bar(s, &theme))
+            .children(control_bar::build_device_notice(s, &theme))
             .child(hairline());
 
         if !split && matches!(s.page, Page::Chain | Page::Effect | Page::Setlist) {
@@ -93,6 +100,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .min_w(0.0)
             .h_full()
             .child(control_bar::build_compact_top_bar(s, &theme))
+            .children(control_bar::build_device_notice(s, &theme))
             .child(hairline())
             .child(stage_content);
 
@@ -231,7 +239,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(footer::build_theme_flyout_overlay(s, &theme));
     }
 
-    if s.controls_sheet_open {
+    if s.controls_sheet_open && s.control_strip() {
         root = root.child(control_bar::build_controls_sheet_overlay(s, &theme));
     }
 
@@ -293,9 +301,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(effect_panel::build_enum_menu_overlay(s, &theme));
     }
 
-    if s.sharing.folder_menu.is_some() {
-        root = root.child(tones::build_folder_menu_overlay(s, &theme));
-    }
+    root = root.children(crate::ui::presets::build_menu_overlay(s, &theme));
 
     if s.context_menu.is_some() {
         root = root.child(chain::build_node_context_menu_overlay(s, &theme));
@@ -307,10 +313,6 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 
     if s.layout_picker_open {
         root = root.child(crate::ui::layout_choice::build_layout_picker_overlay(s, &theme));
-    }
-
-    if s.pending_preset_action.is_some() {
-        root = root.child(control_bar::build_unsaved_changes_modal_overlay(s, &theme));
     }
 
     if s.update_modal_open {
@@ -493,7 +495,26 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                     .wrap()
                     .grow(1.0)
                     .min_w(0.0),
-            );
+            )
+            .children(s.toast_undo().cloned().map(|undo| {
+                skinned_button(
+                    "toast/undo",
+                    &theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("common.undo")),
+                    None,
+                    28.0,
+                    12.0,
+                    false,
+                    move |s| {
+                        s.client.toast = None;
+                        s.undo_toast = None;
+                        s.execute_confirm_action(undo.clone());
+                    },
+                )
+            }));
         root = root.child(
             row()
                 .pin(Some(safe_left), None, Some(safe_right), Some(bottom_offset.max(48.0)))
@@ -1168,7 +1189,7 @@ fn build_page_content(s: &AppState, theme: &Theme, wide: bool, split: bool) -> E
             .w_full()
             .h_full()
             .min_h(0.0)
-            .child(chain::build_chain_stage(s, theme, false))
+            .child(zoomed_chain(s, chain::build_chain_stage(s, theme, false)))
             .child(play_split_handle(theme))
             .child(
                 col()
@@ -1222,14 +1243,14 @@ fn play_split_handle(theme: &Theme) -> El {
 }
 
 fn build_play_split_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
-    let chain_part = chain::build_chain_stage(s, theme, false);
+    let chain_part = zoomed_chain(s, chain::build_chain_stage(s, theme, false));
 
     let split_handle = play_split_handle(theme);
 
     let bottom_part = if s.fx_picker_docked() {
         chain::build_effect_picker_docked(s, theme)
     } else {
-        effect_panel::build_effect_stage(s, theme, wide)
+        zoomed_panel(s, effect_panel::build_effect_stage(s, theme, wide))
     };
 
     col()
@@ -1252,7 +1273,7 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
     } else {
         ButtonLook::Primary
     };
-    let mut card = col()
+    let card = col()
         .w(520.0)
         .max_w((s.viewport[0] - 32.0).max(280.0))
         .radius(12.0)
@@ -1358,6 +1379,61 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let mut actions = row().w_full().justify_end().gap(8.0);
 
+    if cm.save.is_some() {
+        actions = actions
+            .flex_wrap()
+            .child(skinned_button(
+                "confirm/cancel",
+                theme,
+                &s.assets,
+                ButtonLook::Plain,
+                None,
+                Some(tr("common.cancel")),
+                None,
+                30.0,
+                12.0,
+                false,
+                AppState::cancel_confirm,
+            ))
+            .child(skinned_button(
+                "confirm/dont-save",
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                None,
+                Some(tr("common.dontSave")),
+                None,
+                30.0,
+                12.0,
+                false,
+                AppState::go_on_without_saving,
+            ))
+            .child(
+                skinned_button(
+                    "confirm/save",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    Some("ui-save"),
+                    Some(cm.confirm_label.as_str()),
+                    None,
+                    30.0,
+                    12.0,
+                    false,
+                    AppState::save_first,
+                )
+                .on_layout_tx(|s: &mut AppState, _r, tx: &mut rune::Tx| {
+                    if s.pending_focus_key.as_deref() == Some("confirm/save") {
+                        s.pending_focus_key = None;
+                        tx.focus("confirm/save", true);
+                    } else {
+                        tx.live_only();
+                    }
+                }),
+            );
+        return confirm_backdrop(s, card.child(body.child(actions)));
+    }
+
     let (other_label, other_action) = match &cm.other {
         Some((label, act)) => (label.as_str(), Some(act.clone())),
         None => (tr("common.cancel"), None),
@@ -1367,7 +1443,11 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
         "confirm/cancel",
         theme,
         &s.assets,
-        ButtonLook::Edged,
+        if cm.also.is_some() {
+            ButtonLook::Plain
+        } else {
+            ButtonLook::Edged
+        },
         None,
         Some(other_label),
         None,
@@ -1382,6 +1462,25 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
             }
         },
     ));
+
+    if let Some((label, act)) = cm.also.clone() {
+        actions = actions.flex_wrap().child(skinned_button(
+            "confirm/also",
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            None,
+            Some(label.as_str()),
+            None,
+            30.0,
+            12.0,
+            false,
+            move |s| {
+                s.confirm_modal = None;
+                s.execute_confirm_action(act.clone());
+            },
+        ));
+    }
 
     actions = actions.child(skinned_button(
         "confirm/ok",
@@ -1405,8 +1504,10 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
             s.execute_confirm_action_with_text(action.clone(), &val);
         },
     ));
-    card = card.child(body.child(actions));
+    confirm_backdrop(s, card.child(body.child(actions)))
+}
 
+fn confirm_backdrop(s: &AppState, card: El) -> El {
     el().key("confirm-modal-backdrop")
         .absolute(0.0, 0.0)
         .size(s.viewport[0], s.viewport[1])

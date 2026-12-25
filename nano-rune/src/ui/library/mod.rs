@@ -4,6 +4,7 @@
 pub(crate) mod actions;
 pub(crate) mod bulk;
 pub(crate) mod chrome;
+mod collections;
 pub(crate) mod details;
 pub(crate) mod details_pack;
 pub(crate) mod drop;
@@ -266,8 +267,7 @@ pub fn set_source(s: &mut AppState, on: Surface, source: Source) {
     let saved = s.saved_library_filters();
     let names: Vec<String> = saved.iter().map(|f| f.name.clone()).collect();
     let ids: Vec<String> = roots(s).into_iter().map(|r| r.id).collect();
-    let library = s.client.ext.feature_enabled("resourceLibrary");
-    let source = source.resolved(library, &names, &ids);
+    let source = source.resolved(&names, &ids, &collections::offered(s));
     let only = only_type(s, on).map(String::from);
     let l = list_mut(s, on);
     let was_saved = matches!(l.source, Source::Saved(_));
@@ -317,6 +317,10 @@ pub fn set_source(s: &mut AppState, on: Surface, source: Source) {
     if on == Surface::Page {
         s.tones_lib_selected.clear();
         remember_source(s);
+
+        if let Some(c) = collections::shown(s, on) {
+            collections::opened(s, c);
+        }
     }
 
     s.client.ext.local_index.listing.path.clear();

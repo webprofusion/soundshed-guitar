@@ -17,11 +17,9 @@ pub(crate) fn find_folder_for_preset(folders: &[crate::model_ext::PresetFolder],
 }
 
 pub fn open_save_modal(s: &mut AppState, save_as: bool) {
-    let pending_after = s.after_save_action.take();
     s.close_all_popovers();
-    s.after_save_action = pending_after;
     s.save_preset_as_mode = save_as;
-    s.save_preset_tab = crate::app_state::SavePresetTab::Details;
+    s.save_preset_more_open = false;
     s.save_preset_folder_open = false;
     s.save_preset_designed_peak = s.client.active_preset.as_ref().and_then(|p| p.designed_peak_input_dbfs);
 
@@ -41,7 +39,8 @@ pub fn open_save_modal(s: &mut AppState, save_as: bool) {
         } else {
             p.category.as_str()
         };
-        s.save_preset_category = crate::text_field::TextEdit::new(cat);
+        // Not shown any more, but stored with the preset as it was.
+        s.save_preset_category = cat.to_string();
         s.save_preset_desc = crate::text_field::TextEdit::new(&p.description);
         s.save_preset_tags = crate::text_field::TextEdit::new("");
         s.save_preset_selected_tags = tag_list
@@ -49,23 +48,19 @@ pub fn open_save_modal(s: &mut AppState, save_as: bool) {
             .map(|t| t.trim().to_lowercase())
             .filter(|t| !t.is_empty())
             .collect();
-        let mut fid = find_folder_for_preset(&s.client.ext.preset_folders, &p.id);
-
-        if fid.is_empty() {
-            // The folder open in the chooser.
-            if crate::app_state::is_real_folder(&s.preset_chooser_folder) {
-                fid = s.preset_chooser_folder.clone();
-            }
-        }
-
-        s.save_preset_folder_id = fid;
+        let ext = &s.client.ext;
+        let last = ext.setting_str(crate::app_config::PRESETS_LAST_SAVE_FOLDER_ID, "");
+        let changing = (!save_as).then_some(p.id.as_str());
+        let choices = crate::app_state::save_folder_choices(&ext.preset_folders, changing, &last);
+        s.save_preset_folder_id = choices.selected;
+        s.save_preset_folders = choices.folders;
     }
 
     s.save_preset_modal_open = true;
     s.pending_focus_key = Some("sp/name-input".to_string());
 }
 
-/// `New ▾` dropdown menu (`Empty Preset`, `Basic Signal Chain`).
+/// What New goes on to from the "..." menu: an empty preset, or a basic chain.
 pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let item = |key: &str, title: &str, cfg: &'static str| {
         col()
@@ -101,7 +96,7 @@ pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .child(item("np/basic", tr("app.basicSignalChain"), "basic"));
 
     let x = ((s.viewport[0] - 230.0) * 0.5 - 120.0).max(16.0);
-    let (ax, ay) = anchored_popover_pos(s, "anchor/tb-new", 230.0, 140.0, false, x, 86.0);
+    let (ax, ay) = anchored_popover_pos(s, "anchor/tb-more", 230.0, 140.0, false, x, 86.0);
     el().key("new-preset-menu/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
@@ -110,15 +105,19 @@ pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .child(card.absolute(ax, ay))
 }
 
-/// `⋯` Extra Preset Actions dropdown (`Save As`, `Export preset`, `Import preset`, `Delete preset`).
+/// The "..." menu beside Save: everything that can be done to a preset besides stepping, saving and
+/// hearting it. A choice closes it; New goes on to a small menu of its own.
 pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
-    let is_factory = s
-        .client
-        .find_preset_summary(&s.client.active_preset_id)
-        .is_some_and(|p| p.source == "factory")
-        && !s.client.ext.feature_enabled("factoryPresetArchives");
+    let client = &s.client;
+    let none = client.active_preset.is_none();
+    let unknown = client.active_preset_id.is_empty();
+    let composite = client.ext.composite_edit.active;
+    let sharing = client.ext.feature_enabled("onlineTones");
+    let trail = client.preset_trail_pos;
+    let locked = s.preset_read_only() && !composite;
 
-    let item = |key: &str, label: &str, danger: bool, disabled: bool, on_click: Box<dyn Fn(&mut AppState)>| {
+    let item = |key: &str, label: &str, disabled: bool, on_click: fn(&mut AppState)| {
+        let danger = key == "px/delete";
         let ink = if disabled {
             theme.modal_text_muted()
         } else if danger {
@@ -126,147 +125,161 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         } else {
             theme.modal_text()
         };
-        let mut r = row()
+        let r = row()
             .key(key)
+            .role("menuitem")
             .w_full()
-            .h(30.0)
+            .min_h(32.0)
             .px(10.0)
             .gap(8.0)
             .center_y()
             .radius(5.0)
-            .child(text(label).font(theme.ui_font(11.5, 500.0)).color(ink));
+            .child(
+                text(label)
+                    .font(theme.ui_font(12.0, 500.0))
+                    .color(ink)
+                    .w(0.0)
+                    .grow(1.0)
+                    .wrap(),
+            );
 
-        if !disabled {
-            r = r
-                .hover_fill(set_alpha(theme.modal_text(), 0.08))
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
-                    on_click(s);
-                    s.preset_extra_menu_open = false;
-                });
+        if disabled {
+            return r.disabled(true);
         }
 
-        r
+        r.focusable(true)
+            .hover_fill(set_alpha(theme.modal_text(), 0.08))
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| {
+                s.preset_extra_menu_open = false;
+                on_click(s);
+            })
     };
+    let rule = || el().w_full().h(1.0).my(3.0).fill(theme.modal_border());
+    let new = item("px/new", tr("common.newPreset"), false, |s| {
+        s.close_all_popovers();
+        s.new_preset_menu_open = true;
+    })
+    .child(icon_el(&s.assets, "ui-chevron-right", 9.0, theme.modal_text_muted()));
+    let mut groups = vec![
+        vec![
+            new,
+            item("px/save-as", tr("common.saveAs"), none, |s| open_save_modal(s, true)),
+            item("px/edit", tr("presets.editPresetDetails"), none || locked, |s| {
+                if s.client.ext.composite_edit.active {
+                    let id = s.client.ext.composite_edit.composite_id.clone();
+                    crate::ui::designers::open_composite_editor_for_active(s, &id);
+                } else {
+                    open_save_modal(s, false);
+                }
+            })
+            .help(if locked {
+                tr("presets.saveAsToEditFactory")
+            } else {
+                tr("presets.editPresetDetails")
+            }),
+            item("px/details", tr("app.presetDetails"), none, |s| {
+                let id = s.client.active_preset_id.clone();
+                s.preset_details_scene_idx = 0;
+                s.open_preset_details(&id);
+            }),
+            item("px/duplicate", tr("app.duplicatePreset"), unknown, duplicate_preset),
+        ],
+        vec![
+            item("px/random", tr("presets.loadRandomPreset"), false, |s| {
+                s.request_preset_action(PendingPresetAction::RandomPreset)
+            }),
+            item("px/back", tr("app.backToPreviousPreset"), trail == 0, |s| {
+                if let Some(to) = s.client.preset_trail_pos.checked_sub(1) {
+                    s.request_preset_action(PendingPresetAction::TrailNav(to));
+                }
+            }),
+            item(
+                "px/forward",
+                tr("app.forwardToNextPreset"),
+                trail + 1 >= client.preset_trail.len(),
+                |s| {
+                    let to = s.client.preset_trail_pos + 1;
+
+                    if to < s.client.preset_trail.len() {
+                        s.request_preset_action(PendingPresetAction::TrailNav(to));
+                    }
+                },
+            ),
+        ],
+    ];
+    let mut share = Vec::new();
+
+    if sharing {
+        let playing_theirs = !client.ext.previewing_community_title.is_empty();
+        share.push(
+            item(
+                "px/publish",
+                tr("presets.publishToToneSharing"),
+                none || playing_theirs,
+                open_publish,
+            )
+            .help(publish_hint(s)),
+        );
+    }
+
+    if client.ext.feature_enabled("multiRig") {
+        share.push(item("px/mixer", tr("app.addToMultiRigMixer"), unknown, |s| {
+            let id = s.client.active_preset_id.clone();
+            s.proto.add_active_preset_to_mixer(&id);
+        }));
+    }
+
+    if client.ext.feature_enabled("compositeEffects") {
+        share.push(item("px/composite", tr("app.saveAsCompositeEffect"), none, |s| {
+            crate::ui::designers::open_composite_editor_for_active(s, "")
+        }));
+    }
+
+    share.push(item("px/export", tr("presets.exportPreset"), unknown, |s| {
+        let id = s.client.active_preset_id.clone();
+        let title = s.client.preset_title();
+        s.proto.export_preset_archive(&[id], &title);
+    }));
+    share.push(item("px/import", tr("presets.importPreset"), false, |s| {
+        s.proto.import_preset_archive()
+    }));
+    groups.push(share);
+    groups.push(vec![item(
+        "px/delete",
+        tr("common.deletePreset"),
+        s.preset_read_only() || unknown,
+        |s| {
+            let id = s.client.active_preset_id.clone();
+            let name = s.client.preset_title();
+            s.ask_confirm(
+                tr("common.deletePreset"),
+                tr_args("presets.areYouSureYouWant", &[("presetName", &name)]),
+                tr("common.delete"),
+                crate::app_state::ConfirmAction::DeletePreset(id),
+            );
+        },
+    )]);
 
     let mut card = col()
         .key("preset-extra/card")
-        .w(s.fit_w(218.0))
+        .w(s.fit_w(MENU_W))
         .max_h(s.dialog_room())
         .scroll(ScrollSpec::default())
         .padding(6.0)
-        .gap(2.0)
+        .gap(1.0)
         .radius(8.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
         .shadow(10.0, 26.0, argb(0x88000000))
-        .on_press(|_: &mut AppState| {})
-        .child(item(
-            "px/save-as",
-            tr("common.saveAs"),
-            false,
-            s.client.active_preset.is_none(),
-            Box::new(|s| open_save_modal(s, true)),
-        ));
+        .on_press(|_: &mut AppState| {});
 
-    let mut more = col()
-        .w_full()
-        .gap(2.0)
-        .child(item(
-            "px/duplicate",
-            tr("app.duplicatePreset"),
-            false,
-            s.client.active_preset_id.is_empty(),
-            Box::new(|s| {
-                let pid = s.client.active_preset_id.clone();
-                let dup_name = tr_args("common.copy", &[("forkedFrom", &s.client.preset_title())]);
-                let fld = find_folder_for_preset(&s.client.ext.preset_folders, &pid);
-                let fld_opt = if fld.is_empty() { None } else { Some(fld.as_str()) };
-                s.proto.duplicate_preset(&pid, Some(&dup_name), fld_opt);
-            }),
-        ))
-        .child(item(
-            "px/details",
-            tr("app.presetDetails"),
-            false,
-            s.client.active_preset.is_none(),
-            Box::new(|s| {
-                let pid = s.client.active_preset_id.clone();
-                s.preset_details_scene_idx = 0;
-                s.open_preset_details(&pid);
-            }),
-        ));
-
-    if s.client.ext.feature_enabled("multiRig") {
-        more = more.child(item(
-            "px/mixer",
-            tr("app.addToMultiRigMixer"),
-            false,
-            s.client.active_preset_id.is_empty(),
-            Box::new(|s| {
-                let pid = s.client.active_preset_id.clone();
-                s.proto.add_active_preset_to_mixer(&pid);
-            }),
-        ));
+    for (i, group) in groups.into_iter().enumerate() {
+        card = card.children((i > 0).then(rule)).children(group);
     }
 
-    if s.client.ext.feature_enabled("compositeEffects") {
-        card = card.child(item(
-            "px/composite",
-            tr("app.saveAsCompositeEffect"),
-            false,
-            s.client.active_preset.is_none(),
-            Box::new(|s| {
-                crate::ui::designers::open_composite_editor_for_active(s, "");
-            }),
-        ));
-    }
-
-    card = card
-        .child(item(
-            "px/export",
-            tr("presets.exportPreset"),
-            false,
-            s.client.active_preset_id.is_empty(),
-            Box::new(|s| {
-                let pid = s.client.active_preset_id.clone();
-                let title = s.client.preset_title();
-                s.proto.export_preset_archive(&[pid], &title);
-            }),
-        ))
-        .child(item(
-            "px/import",
-            tr("presets.importPreset"),
-            false,
-            false,
-            Box::new(|s| {
-                s.proto.import_preset_archive();
-            }),
-        ))
-        .child(item(
-            "px/delete",
-            tr("common.deletePreset"),
-            true,
-            is_factory || s.client.active_preset_id.is_empty(),
-            Box::new(|s| {
-                let pid = s.client.active_preset_id.clone();
-                let pname = s.client.preset_title();
-                s.ask_confirm(
-                    tr("common.deletePreset"),
-                    tr_args("presets.areYouSureYouWant", &[("presetName", &pname)]),
-                    tr("common.ok"),
-                    crate::app_state::ConfirmAction::DeletePreset(pid),
-                );
-            }),
-        ))
-        // Not in the web UI's menu.
-        .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
-        .child(more);
-
-    let x = ((s.viewport[0] - 210.0) * 0.5 + 160.0)
-        .min(s.viewport[0] - 224.0)
-        .max(16.0);
-    let (ax, ay) = anchored_popover_pos(s, "anchor/tb-more", 218.0, 280.0, false, x, 86.0);
+    let x = (s.viewport[0] - MENU_W - 16.0).max(16.0);
+    let (ax, ay) = anchored_popover_pos(s, "anchor/tb-more", MENU_W, 500.0, false, x, 86.0);
     el().key("preset-extra/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
@@ -275,18 +288,14 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .child(card.absolute(ax, ay))
 }
 
-pub(super) fn flatten_folders(
-    folders: &[crate::model_ext::PresetFolder],
-    depth: usize,
-    out: &mut Vec<(String, String, usize)>,
-) {
-    let mut sorted: Vec<&crate::model_ext::PresetFolder> = folders.iter().collect();
-    sorted.sort_by(|a, b| compare_names(&a.name, &b.name));
+const MENU_W: f32 = 236.0;
 
-    for f in sorted {
-        out.push((f.id.clone(), f.name.clone(), depth));
-        flatten_folders(&f.children, depth + 1, out);
-    }
+fn duplicate_preset(s: &mut AppState) {
+    let id = s.client.active_preset_id.clone();
+    let name = tr_args("common.copy", &[("forkedFrom", &s.client.preset_title())]);
+    let folder = find_folder_for_preset(&s.client.ext.preset_folders, &id);
+    let folder = (!folder.is_empty()).then_some(folder.as_str());
+    s.proto.duplicate_preset(&id, Some(&name), folder);
 }
 
 pub(super) fn commit_save_preset_modal(s: &mut AppState) {
@@ -301,7 +310,7 @@ pub(super) fn commit_save_preset_modal(s: &mut AppState) {
         return;
     }
 
-    let cat = s.save_preset_category.text.trim().to_string();
+    let cat = s.save_preset_category.trim().to_string();
     let desc = s.save_preset_desc.text.trim().to_string();
     let mut tag_set = s.save_preset_selected_tags.clone();
 
@@ -328,9 +337,12 @@ pub(super) fn commit_save_preset_modal(s: &mut AppState) {
     let cleaned = s.client.ext.preset_cleanup_cleaned.take();
     s.proto
         .save_preset_detailed(&pid, &name, &cat, &desc, &tags, &fid, mode, peak, cleaned.as_ref());
+    s.proto.set_app_setting(
+        &mut s.client,
+        crate::app_config::PRESETS_LAST_SAVE_FOLDER_ID,
+        json!(fid),
+    );
     s.client.active_preset_dirty = false;
     s.save_preset_modal_open = false;
     s.save_preset_folder_open = false;
-    // Wait for engine `presetSaved` confirmation (handled in AppState::poll_engine) before
-    // executing `after_save_action` so navigation never races ahead of saving.
 }

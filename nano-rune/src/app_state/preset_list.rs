@@ -3,17 +3,17 @@
 
 use super::*;
 use crate::model_ext::PresetFolder;
+use std::collections::HashMap;
 
 /// The id the engine and the web UI give "All Presets"; the chooser itself holds it as "".
 const ALL_FOLDER_ID: &str = "__all__";
 
-/// How many presets the chooser shows at a time.
-pub const CHOOSER_PAGE_SIZE: usize = 40;
-
-/// What the chooser's right-click menu is for.
+/// What the open "⋯" menu of a preset list is for.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ChooserMenuFor {
     Preset(String),
+    /// The folders to move the preset to.
+    MovePreset(String),
     Folder(String),
 }
 
@@ -44,7 +44,76 @@ fn folder_of_preset<'a>(folders: &'a [PresetFolder], preset: &str) -> Option<&'a
     })
 }
 
+/// The tags worth a button: those that still find something together with the ones already chosen,
+/// and the chosen ones themselves, which must be there to be turned off. In name order.
+/// `presets` are the folder's, before any tag or search has narrowed them.
+pub fn offered_preset_tags<'a>(
+    presets: impl IntoIterator<Item = &'a PresetSummary>,
+    chosen: &HashSet<String>,
+) -> Vec<String> {
+    let mut offered: Vec<String> = chosen.iter().cloned().collect();
+
+    for preset in presets {
+        if chosen.iter().all(|tag| preset.tags.contains(tag)) {
+            offered.extend(preset.tags.iter().filter(|tag| !tag.trim().is_empty()).cloned());
+        }
+    }
+
+    offered.sort_by(|a, b| crate::name_order::compare_names(a, b).then_with(|| a.cmp(b)));
+    offered.dedup();
+    offered
+}
+
+/// The words of a search. Each must be found, in any order.
+pub fn search_words(query: &str) -> Vec<String> {
+    query.to_lowercase().split_whitespace().map(str::to_string).collect()
+}
+
+/// Whether every word is somewhere in the preset or in `folder`, its folder's path, not all of them in
+/// one place (`presetMatchesSearch`).
+pub fn preset_matches(preset: &PresetSummary, folder: &str, words: &[String]) -> bool {
+    // Joined by a line break, which no word holds, so a word cannot match across two of them.
+    let mut all = [preset.name.as_str(), &preset.description, folder].join("\n");
+
+    for name in preset.tags.iter().chain(&preset.contents) {
+        all.push('\n');
+        all.push_str(name);
+    }
+
+    let all = all.to_lowercase();
+    words.iter().all(|word| all.contains(word))
+}
+
+/// Puts presets by name, or the highest rated first and the unrated last. Recents come newest first,
+/// and keep that order by name (`presetSort` in logic-cases.json).
+pub fn sort_presets(list: &mut [&PresetSummary], by_rating: bool, recents: bool, ratings: &HashMap<String, i32>) {
+    if recents && !by_rating {
+        return;
+    }
+
+    let rating = |p: &PresetSummary| match by_rating {
+        true => ratings.get(&p.id).copied().unwrap_or(0),
+        false => 0,
+    };
+    list.sort_by(|a, b| {
+        let names = crate::name_order::compare_names(&a.name, &b.name);
+        rating(b).cmp(&rating(a)).then(names).then_with(|| a.id.cmp(&b.id))
+    });
+}
+
 impl AppState {
+    /// Whether the lists have the highest rated first, not by name: a setting all three UIs keep.
+    pub fn presets_by_rating(&self) -> bool {
+        let ext = &self.client.ext;
+        ext.setting_str(app_config::PRESETS_SORT, app_config::PRESETS_SORT_DEFAULT) == "rating"
+    }
+
+    pub fn sort_presets_by_rating(&mut self, by_rating: bool) {
+        let sort = if by_rating { "rating" } else { "name" };
+        self.proto
+            .set_app_setting(&mut self.client, app_config::PRESETS_SORT, serde_json::json!(sort));
+    }
+
     /// The presets the chooser's open folder holds, or none for "All Presets".
     pub fn chooser_folder_ids(&self) -> Option<HashSet<String>> {
         match self.preset_chooser_folder.as_str() {
@@ -60,46 +129,43 @@ impl AppState {
     }
 
     /// The presets the chooser's folder, source, tags and search leave, in the order it shows them
-    /// (`getFilteredPresets`): Recents newest first, everything else by name.
+    /// (`getFilteredPresets`).
     pub fn chooser_presets(&self) -> Vec<&PresetSummary> {
-        let query = self.preset_search.text.trim().to_lowercase();
-        let in_folder = self.chooser_folder_ids();
-        // The source filter is the shared presets.sourceFilter setting; Favourites is the chooser's
-        // own. Factory presets are hidden when the packs feature is off.
-        let factory_on = self.client.ext.feature_enabled("factoryPresetPacks");
-        let shown = self.effective_preset_filter(self.preset_filter);
-        let has = |text: &str| text.to_lowercase().contains(&query);
-        let mut list: Vec<&PresetSummary> = self
-            .client
-            .preset_list
-            .iter()
-            .filter(|p| match shown {
-                PresetFilter::Favorites => {
-                    self.client.favorite_preset_ids.contains(&p.id) && (factory_on || p.source != "factory")
-                }
-                PresetFilter::All => self.client.preset_passes_source(p),
-                PresetFilter::Factory => self.client.preset_passes_source(p) && p.source == "factory",
-                PresetFilter::User => self.client.preset_passes_source(p) && p.source != "factory",
-            })
-            .filter(|p| in_folder.as_ref().is_none_or(|ids| ids.contains(&p.id)))
-            .filter(|p| self.preset_chooser_tags.iter().all(|tag| p.tags.contains(tag)))
-            .filter(|p| {
-                query.is_empty()
-                    || has(&p.name)
-                    || has(&p.category)
-                    || has(&p.description)
-                    || p.tags.iter().any(|t| has(t))
-            })
-            .collect();
+        let words = search_words(&self.preset_search.text);
+        let mut list = self.chooser_folder_presets();
+        list.retain(|p| self.preset_chooser_tags.iter().all(|tag| p.tags.contains(tag)));
 
-        if self.preset_chooser_folder == "__recents__" {
-            let recents = &self.client.ext.preset_recents;
-            list.sort_by_key(|p| recents.iter().position(|r| *r == p.id).unwrap_or(usize::MAX));
-        } else {
-            list.sort_by(|a, b| crate::name_order::compare_names(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
+        if !words.is_empty() {
+            let paths = self.preset_folder_paths();
+            list.retain(|p| preset_matches(p, paths.get(p.id.as_str()).map_or("", String::as_str), &words));
         }
 
+        let ratings = &self.client.ext.preset_ratings;
+        let recents = &self.client.ext.preset_recents;
+        let on_recents = self.preset_chooser_folder == "__recents__";
+
+        if on_recents {
+            list.sort_by_key(|p| recents.iter().position(|r| *r == p.id).unwrap_or(usize::MAX));
+        }
+
+        sort_presets(&mut list, self.presets_by_rating(), on_recents, ratings);
         list
+    }
+
+    /// The presets of the chooser's folder and source, before its tags and search narrow them.
+    pub fn chooser_folder_presets(&self) -> Vec<&PresetSummary> {
+        let in_folder = self.chooser_folder_ids();
+        let source = self.preset_source();
+        self.client
+            .preset_list
+            .iter()
+            .filter(|p| match source {
+                PresetFilter::All => true,
+                PresetFilter::Factory => p.source == "factory",
+                PresetFilter::User => p.source != "factory",
+            })
+            .filter(|p| in_folder.as_ref().is_none_or(|ids| ids.contains(&p.id)))
+            .collect()
     }
 
     /// The preset `delta` places from the active one in the chooser's list, round its ends. From a
@@ -138,7 +204,6 @@ impl AppState {
                 at = place(self);
             }
 
-            self.preset_chooser_page = at.unwrap_or(0) / CHOOSER_PAGE_SIZE;
             self.preset_chooser_reveal = at.is_some();
         }
     }
@@ -147,7 +212,6 @@ impl AppState {
     /// preset in it.
     pub fn open_chooser_folder(&mut self, folder: &str) {
         self.preset_chooser_folder = folder.to_string();
-        self.preset_chooser_page = 0;
         let id = if folder.is_empty() { ALL_FOLDER_ID } else { folder };
         self.client.ext.active_folder_id = id.to_string();
         self.chooser_folder_seen = id.to_string();
@@ -167,13 +231,46 @@ impl AppState {
             } else {
                 stored.clone()
             };
-            self.preset_chooser_page = 0;
         }
     }
 
-    /// Makes the folder named in the chooser's field, in the open folder.
-    pub fn create_chooser_folder(&mut self) {
-        let name = self.preset_new_folder_name.text.trim().to_string();
+    /// Each filed preset's folder and those it is in, "Pack > Leads", by preset id.
+    pub fn preset_folder_paths(&self) -> HashMap<&str, String> {
+        fn walk<'a>(folders: &'a [PresetFolder], parent: &str, paths: &mut HashMap<&'a str, String>) {
+            for f in folders {
+                let path = if parent.is_empty() {
+                    f.name.clone()
+                } else {
+                    format!("{parent} > {}", f.name)
+                };
+
+                for id in &f.preset_ids {
+                    paths.entry(id).or_insert_with(|| path.clone());
+                }
+
+                walk(&f.children, &path, paths);
+            }
+        }
+
+        let mut paths = HashMap::new();
+        walk(&self.client.ext.preset_folders, "", &mut paths);
+        paths
+    }
+
+    /// Asks for the name of a new folder in `parent` ("" for the top).
+    pub fn ask_new_preset_folder(&mut self, parent: &str) {
+        self.ask_prompt(
+            tr("presets.newFolder"),
+            "",
+            tr("common.name"),
+            "",
+            tr("presets.create"),
+            ConfirmAction::NewPresetFolder(parent.to_string()),
+        );
+    }
+
+    pub(super) fn create_folder_in(&mut self, name: &str, parent: &str) {
+        let name = name.trim();
 
         if name.is_empty() {
             self.client.set_toast(format!(
@@ -184,10 +281,7 @@ impl AppState {
             return;
         }
 
-        let open = self.preset_chooser_folder.as_str();
-        self.proto
-            .create_preset_folder(&name, if is_real_folder(open) { open } else { "" });
-        self.preset_new_folder_name = TextEdit::new("");
+        self.proto.create_preset_folder(name, parent);
         self.client
             .set_toast(format!("{}: {name}", tr("library.folderCreated")));
     }
@@ -207,7 +301,7 @@ impl AppState {
         self.ask_confirm(
             tr("common.deleteFolder"),
             tr_args("presets.deleteFolderAndAllSubfolders", &[("name", &name)]),
-            tr("common.ok"),
+            tr("common.delete"),
             ConfirmAction::DeleteFolder(id.to_string()),
         );
     }
@@ -359,7 +453,7 @@ mod tests {
     }
 
     #[test]
-    fn the_chooser_opens_on_the_page_of_the_active_preset() {
+    fn the_chooser_opens_on_the_active_preset() {
         let mut s = library();
         s.client.preset_list = (0..100)
             .map(|i| PresetSummary {
@@ -372,7 +466,46 @@ mod tests {
         s.client.active_preset_id = "p85".into();
         s.toggle_preset_chooser();
         assert!(s.preset_chooser_open && s.preset_chooser_reveal);
-        assert_eq!(s.preset_chooser_page, 2);
+
+        s.viewport = [1200.0, 850.0];
+        let mut rt = rune::Runtime::new(s, crate::ui::shell::view, (1200.0, 850.0), rune::Env::new(true, 1.0));
+
+        for i in 0..60 {
+            rt.frame(i as f64 / 60.0);
+        }
+
+        assert!(rt.find("pc/row/p85").is_some(), "its row is in view");
+        assert!(rt.find("pc/row/p5").is_none(), "only what is in view is built");
+
+        // The "…" of a row, then its Move to folder.
+        rt.click("pc/more/p85");
+        rt.frame(1.1);
+        rt.click("preset-menu/move");
+        rt.frame(1.2);
+        assert!(matches!(
+            rt.state.preset_chooser_menu,
+            Some((ChooserMenuFor::MovePreset(_), ..))
+        ));
+    }
+
+    #[test]
+    fn a_new_folder_is_asked_for_by_name() {
+        let mut s = library();
+        s.ask_new_preset_folder("top");
+        let asked = s.confirm_modal.take().expect("asks").action;
+        assert!(matches!(&asked, ConfirmAction::NewPresetFolder(p) if p == "top"));
+        s.execute_confirm_action_with_text(asked, "  ");
+        assert!(
+            s.client
+                .toast
+                .take()
+                .unwrap()
+                .contains(tr("presets.folderNameRequired"))
+        );
+
+        let paths = s.preset_folder_paths();
+        assert_eq!(paths["f2"], "TOP > SUB");
+        assert!(!paths.contains_key("f1"));
     }
 
     #[test]

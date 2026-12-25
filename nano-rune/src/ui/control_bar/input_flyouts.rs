@@ -176,8 +176,8 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .child(card.absolute(ax, ay))
 }
 
-/// Non-modal popover anchored under the input mode trigger when sustained audio is detected
-/// on the unselected mono input channel (matching `core/ui/ts/inputModeHint.ts`).
+/// Non-modal popover anchored under the input mode trigger while a signal arrives on the
+/// unselected mono input: it stays until it is answered or the engine says the signal stopped.
 pub fn build_other_input_hint_overlay(s: &AppState, theme: &Theme) -> El {
     let h = &s.client.ext.other_input_hint;
     let Some(sugg) = h.suggested_mode.clone() else {
@@ -199,13 +199,6 @@ pub fn build_other_input_hint_overlay(s: &AppState, theme: &Theme) -> El {
         .fill(theme.modal_bg())
         .border(1.0, theme.accent())
         .shadow(8.0, 24.0, argb(0x77000000))
-        .on_hover_change(|s: &mut AppState, hovered, _tx| {
-            s.client.ext.other_input_hint.hovered = hovered;
-
-            if !hovered {
-                s.client.ext.other_input_hint.shown_at = Some(std::time::Instant::now());
-            }
-        })
         .child(
             row()
                 .w_full()

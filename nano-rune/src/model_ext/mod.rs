@@ -289,9 +289,6 @@ pub struct ExtendedState {
     pub resource_tag_facets: Vec<(String, i64)>,
     pub resource_tag_merges: Vec<(String, Vec<(String, i64)>)>,
     pub collection_usage: HashMap<String, (bool, i64, Vec<String>)>,
-    pub collection_usage_checked: bool,
-    /// The next usage reply was asked for by the page, not the user: no toast.
-    pub collection_usage_quiet: bool,
     /// The blends as they are stored, for an editor to keep what it does not show.
     pub blend_docs: Vec<serde_json::Value>,
     /// Models chosen for the open blend editor, until it takes them; `None` while it is closed.
@@ -431,6 +428,8 @@ pub struct ExtendedState {
     pub practice_load_failed: bool,
     pub backing_tracks: Vec<BackingTrackVideo>,
     pub backing_favorites: Vec<BackingTrackVideo>,
+    /// A search was made, or its stored answer used.
+    pub backing_asked: bool,
     pub backing_loading: bool,
     pub backing_error: String,
     pub active_backing_track: Option<BackingTrackVideo>,
@@ -504,8 +503,6 @@ impl Default for ExtendedState {
             resource_tag_facets: Vec::new(),
             resource_tag_merges: Vec::new(),
             collection_usage: HashMap::new(),
-            collection_usage_checked: false,
-            collection_usage_quiet: false,
             blend_docs: Vec::new(),
             blend_picks: None,
             mixer: MultiRigMixerState::default(),
@@ -612,6 +609,7 @@ impl Default for ExtendedState {
             practice_load_failed: false,
             backing_tracks: Vec::new(),
             backing_favorites: Vec::new(),
+            backing_asked: false,
             backing_loading: false,
             backing_error: String::new(),
             active_backing_track: None,
@@ -641,6 +639,18 @@ impl ExtendedState {
             .and_then(|v| v.as_str())
             .unwrap_or(default)
             .to_string()
+    }
+
+    /// Whether the controls are sized for fingers: on a phone or tablet, unless the setting says.
+    pub fn touch_controls(&self) -> bool {
+        match self
+            .setting_str(app_config::UI_TOUCH_CONTROLS, app_config::UI_TOUCH_CONTROLS_DEFAULT)
+            .as_str()
+        {
+            "on" => true,
+            "off" => false,
+            _ => cfg!(any(target_os = "ios", target_os = "android")),
+        }
     }
 
     /// Whether a feature (core/ui/data/features.json) is on: its setting, else the older Advanced
@@ -678,14 +688,19 @@ impl ExtendedState {
         feature.core
     }
 
-    pub fn are_advanced_library_features_enabled(&self) -> bool {
-        self.feature_enabled("compositeEffects")
-            || self.feature_enabled("blendTools")
-            || self.feature_enabled("effectLayouts")
-    }
-
+    /// Whether there is a Jam page: Riffs, its Riff Library, comes with Recording.
     pub fn is_jam_experience_enabled(&self) -> bool {
-        self.feature_enabled("jam") || self.feature_enabled("riffLibrary") || self.feature_enabled("practiceTool")
+        self.feature_enabled("jamPage") || self.feature_enabled("recording")
+    }
+}
+
+impl ExtendedState {
+    /// What stops the app being heard or hearing the guitar. Never anything in a plugin.
+    pub fn audio_device_problem(&self) -> Option<String> {
+        (self.environment.audio_device_settings && self.audio_device.known)
+            .then(|| audio_device_alert(&self.audio_device, ""))
+            .flatten()
+            .map(|(message, _)| message)
     }
 }
 

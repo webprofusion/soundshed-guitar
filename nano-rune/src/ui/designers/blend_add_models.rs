@@ -166,7 +166,7 @@ pub(super) fn build_add_models(s: &AppState, theme: &Theme, e: &BlendEdit) -> Op
                 }
             },
         ))
-        .children(s.client.ext.feature_enabled("tone3000").then(|| {
+        .children(s.client.ext.feature_enabled("onlineTones").then(|| {
             skinned_button(
                 "be/am/t3k",
                 theme,

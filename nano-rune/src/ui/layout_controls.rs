@@ -9,6 +9,7 @@ use crate::theme::{Theme, apply_control_box, argb, set_alpha};
 use crate::ui::custom_effects::{BlendKnob, blend_knobs};
 use crate::ui::layout_art::*;
 use crate::ui::layout_shadow::control_shadow;
+use crate::ui::layout_view::readable_size;
 use crate::ui::node_resources::{layout_slot, resource_slot_control, slot_name};
 use crate::ui::pitch_range::shown_param;
 use crate::ui::widgets::{
@@ -27,6 +28,8 @@ pub const KNOB_SIZE: f32 = 38.0;
 pub struct Canvas<'a> {
     pub layout: &'a EffectLayout,
     pub scale: f32,
+    /// How many times its own size it is on the screen, for keeping its text readable.
+    pub drawn: f32,
 }
 
 fn sized(v: Option<f32>, min: f32, max: f32) -> Option<f32> {
@@ -446,11 +449,14 @@ struct Texts {
     value_ink: Color,
 }
 
-fn texts(theme: &Theme, layout: &EffectLayout, st: &LayoutControlStyle) -> Texts {
-    let size = |own: Option<f32>, all: Option<f32>, plain: f32| own.or(all).unwrap_or(plain).clamp(6.0, 96.0);
+fn texts(theme: &Theme, cv: Canvas, st: &LayoutControlStyle) -> Texts {
+    let layout = cv.layout;
+    let size = |own: Option<f32>, all: Option<f32>, plain: f32| {
+        readable_size(own.or(all).unwrap_or(plain).clamp(6.0, 96.0), cv.drawn)
+    };
     let ink = |own: &str, all: &str| css_color(own).or_else(|| css_color(all));
     let font =
-        |size: f32, weight: i32| with_font_family(theme.ui_font(size, weight as f32), &layout.control_font_family);
+        |size: f32, weight: i32| with_font_family(theme.exact_font(size, weight as f32), &layout.control_font_family);
     Texts {
         label: font(
             size(st.label_font_size, layout.control_label_font_size, 10.0),
@@ -506,7 +512,7 @@ pub fn placed_controls(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, cv
         .enumerate()
         .filter_map(|(i, c)| {
             let control = if c.binding_type == "resource" || c.param_key.starts_with(RESOURCE_KEY) {
-                placed_resource(s, node, info, cv.layout, c, theme)?
+                placed_resource(s, node, info, cv, c, theme)?
             } else {
                 let b = bind(node, info, &blend, &c.param_key)?;
                 placed_control(s, node, info, cv, c, &b, i, theme)
@@ -524,10 +530,11 @@ fn placed_resource(
     s: &AppState,
     node: &GraphNode,
     info: &EffectTypeInfo,
-    layout: &EffectLayout,
+    cv: Canvas,
     c: &LayoutControl,
     theme: &Theme,
 ) -> Option<El> {
+    let layout = cv.layout;
     let (index, slot) = layout_slot(info, &c.param_key)?;
     let label = if c.label_override.is_empty() {
         slot_name(&slot)
@@ -547,7 +554,7 @@ fn placed_resource(
         picker = picker.w(w.round().min(if room > 0.0 { room } else { w }));
     }
 
-    Some(labelled(picker, &label, None, &c.style, &texts(theme, layout, &c.style)).min_w(80.0))
+    Some(labelled(picker, &label, None, &c.style, &texts(theme, cv, &c.style)).min_w(80.0))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -601,7 +608,7 @@ fn placed_control(
         format!("{}: {label}", info.name),
     );
     let value = st.show_value.then_some(b.shown.as_str());
-    let out = labelled(control, label, value, st, &texts(theme, cv.layout, st)).min_w(80.0);
+    let out = labelled(control, label, value, st, &texts(theme, cv, st)).min_w(80.0);
 
     match c.width {
         Some(w) => out.w(w.round()),

@@ -35,6 +35,19 @@ pub fn normalize_query(raw: &str) -> String {
     }
 }
 
+/// The text key for a refused or failed search. All players share one daily allowance, so a used-up
+/// one is the usual reason, and the service's own words for it mean nothing to a player.
+pub fn failure_text(status: i64, body: &str) -> &'static str {
+    let body = body.to_ascii_lowercase();
+    let used_up = status == 429 || (status == 403 && (body.contains("quota") || body.contains("limit")));
+
+    if used_up {
+        "jam.searchIsBusy"
+    } else {
+        "jam.searchDidNotWork"
+    }
+}
+
 pub fn to_json(query: &str, results: &[BackingTrackVideo]) -> Option<Value> {
     let normalized = normalize_query(query);
 
@@ -108,6 +121,19 @@ mod tests {
         assert_eq!(normalize_query("Backing  Track in A"), "Backing Track in A");
         assert_eq!(normalize_query("backing tracks"), "backing tracks backing track");
         assert_eq!(normalize_query("   "), "");
+    }
+
+    #[test]
+    fn a_failed_search_is_told_in_plain_words() {
+        let quota = r#"{"error":{"message":"Quota exceeded for quota metric 'Search Queries'"}}"#;
+        assert_eq!(failure_text(403, quota), "jam.searchIsBusy");
+        assert_eq!(failure_text(429, ""), "jam.searchIsBusy");
+        assert_eq!(
+            failure_text(403, r#"{"error":{"message":"API key not valid"}}"#),
+            "jam.searchDidNotWork"
+        );
+        assert_eq!(failure_text(0, ""), "jam.searchDidNotWork");
+        assert_eq!(failure_text(500, quota), "jam.searchDidNotWork");
     }
 
     #[test]

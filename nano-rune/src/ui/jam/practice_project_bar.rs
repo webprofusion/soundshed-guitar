@@ -81,7 +81,7 @@ pub(super) fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
                                 "practice.deleteTheSavedProjectThe",
                                 &[("name", &sel_name), ("linkNote", &link_note)],
                             ),
-                            tr("common.ok"),
+                            tr("common.delete"),
                             ConfirmAction::DeletePracticeProject(sel_id.clone()),
                         );
                     },

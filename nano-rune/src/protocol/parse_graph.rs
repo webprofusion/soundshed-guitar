@@ -221,6 +221,11 @@ pub(crate) fn parse_preset(v: &Value) -> Preset {
     }
 }
 
+fn names(list: Option<&Value>) -> Vec<String> {
+    let list = list.and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    list.iter().filter_map(Value::as_str).map(str::to_string).collect()
+}
+
 pub(super) fn parse_preset_summary(v: &Value) -> Option<PresetSummary> {
     let obj = v.as_object()?;
     let id = obj.get("id")?.as_str()?.to_string();
@@ -250,11 +255,8 @@ pub(super) fn parse_preset_summary(v: &Value) -> Option<PresetSummary> {
             .and_then(|x| x.as_str())
             .unwrap_or("")
             .to_string(),
-        tags: obj
-            .get("tags")
-            .and_then(|x| x.as_array())
-            .map(|a| a.iter().filter_map(|t| t.as_str().map(|s| s.to_string())).collect())
-            .unwrap_or_default(),
+        tags: names(obj.get("tags")),
+        contents: names(obj.get("contents")),
     })
 }
 
@@ -273,6 +275,7 @@ pub(super) fn apply_preset_saved_message(state: &mut ClientState, m: &Value) {
                 source: "user".to_string(),
                 description: preset.description.clone(),
                 tags: preset.tags.clone(),
+                contents: names(m.get("contents")),
                 ..Default::default()
             };
 

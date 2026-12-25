@@ -23,7 +23,6 @@ impl AppState {
             || self.input_levelling_modal_open
             || self.setlist_bank_editor_open()
             || self.looper_layer_rename_id.is_some()
-            || self.tones_local_renaming_folder.is_some()
             || crate::ui::library::view::typing(self)
             || self.pt_editing_loop_idx.is_some()
             || self.ir_drawer_search.focused
@@ -40,8 +39,7 @@ impl AppState {
             || self.confirm_modal.as_ref().is_some_and(|c| c.prompt.is_some())
             || self.looper_title_edit.focused
             || self.tones_community_search.focused
-            || self.tones_local_search.focused
-            || self.tones_local_new_folder.focused
+            || self.preset_search.focused
             || self.tones_t3k_search.focused
             || self.tones_lib_search.focused
             || self.jam_backing_search.focused
@@ -54,8 +52,8 @@ impl AppState {
             || self.sg_custom_prog_chords.focused
             || self.pt_project_name.focused
             || self.riff_library_path_edit.focused
-            || self.settings_col_search.focused
-            || self.settings_col_namz_path.focused
+            || self.collection_search.focused
+            || self.namz_import_path.focused
             || self.composite_editor.author.focused
             || self.composite_editor.tags.focused
             || self.wasm_designer.tags.focused
@@ -189,7 +187,7 @@ impl AppState {
                 .insert(format!("{}:{}", m.resource_type, m.id));
         }
 
-        let t3k_on = self.client.ext.feature_enabled("tone3000");
+        let t3k_on = self.client.ext.feature_enabled("onlineTones");
         let (fetchable, unfetchable): (Vec<_>, Vec<_>) = missing.into_iter().partition(|m| t3k_on && m.fetchable());
 
         if !unfetchable.is_empty() {
@@ -236,13 +234,8 @@ impl AppState {
         true
     }
 
-    /// A view's preset filter with the shared source filter applied: Favourites is the view's own,
-    /// All/User/Factory come from presets.sourceFilter.
-    pub fn effective_preset_filter(&self, view_filter: PresetFilter) -> PresetFilter {
-        if view_filter == PresetFilter::Favorites {
-            return PresetFilter::Favorites;
-        }
-
+    /// Whose presets the lists show, a setting all three UIs keep.
+    pub fn preset_source(&self) -> PresetFilter {
         match self.client.preset_source_filter() {
             "user" => PresetFilter::User,
             "factory" => PresetFilter::Factory,
@@ -250,24 +243,18 @@ impl AppState {
         }
     }
 
-    /// Picks a filter chip: Favourites stays with the view, a source choice is saved for every view.
-    pub fn choose_preset_filter(&mut self, f: PresetFilter) -> PresetFilter {
-        if f == PresetFilter::Favorites {
-            return f;
-        }
-
-        let v = match f {
+    pub fn choose_preset_source(&mut self, source: PresetFilter) {
+        let source = match source {
             PresetFilter::User => "user",
             PresetFilter::Factory => "factory",
-            _ => "all",
+            PresetFilter::All => "all",
         };
 
         self.proto.set_app_setting(
             &mut self.client,
             app_config::PRESETS_SOURCE_FILTER,
-            serde_json::json!(v),
+            serde_json::json!(source),
         );
-        PresetFilter::All
     }
 
     pub fn ask_confirm(
@@ -284,7 +271,9 @@ impl AppState {
             confirm_label: confirm_label.into(),
             action,
             danger,
+            save: None,
             other: None,
+            also: None,
             prompt: None,
         });
     }
@@ -347,47 +336,12 @@ impl AppState {
             confirm_label: confirm_label.into(),
             action,
             danger: false,
+            save: None,
             other: None,
+            also: None,
             prompt: Some((placeholder.into(), TextEdit::new(initial))),
         });
         self.pending_focus_key = Some("confirm/prompt-input".to_string());
-    }
-
-    /// "Remove unused…": confirms, then asks the engine to remove the models and IRs the app
-    /// stores. Like the WebView, only entries the engine marks `inAppData` are offered; the engine
-    /// itself keeps anything a preset or blend uses and answers `resourceCleanupResult`.
-    pub fn ask_cleanup_unused_resources(&mut self) {
-        let mut items: Vec<(String, String)> = Vec::new();
-        let mut bytes: u64 = 0;
-
-        for rtype in ["nam", "ir"] {
-            if let Some(list) = self.client.resources.get(rtype) {
-                for r in list.iter().filter(|r| r.in_app_data == Some(true)) {
-                    items.push((rtype.to_string(), r.id.clone()));
-                    bytes += r.size_bytes;
-                }
-            }
-        }
-
-        if items.is_empty() {
-            self.client.set_toast(tr("app.nothingToRemoveTheApp"));
-            return;
-        }
-
-        let size = if bytes > 0 {
-            tr_args(
-                "app.upToMb",
-                &[("bytes", &format!("{:.1}", bytes as f64 / (1024.0 * 1024.0)))],
-            )
-        } else {
-            String::new()
-        };
-        self.ask_confirm(
-            tr("app.removeUnusedModelsAndIrs"),
-            tr_args("app.removeTheModelsAndIrs", &[("size", &size)]),
-            tr("common.remove"),
-            ConfirmAction::CleanupUnusedResources(items),
-        );
     }
 
     pub fn saved_library_filters(&self) -> Vec<SavedFilter> {
@@ -443,11 +397,6 @@ impl AppState {
                 // The engine goes back to All itself.
                 if self.preset_chooser_folder == id {
                     self.preset_chooser_folder.clear();
-                    self.preset_chooser_page = 0;
-                }
-
-                if self.tones_local_folder == id {
-                    self.tones_local_folder.clear();
                 }
             }
             ConfirmAction::Library(a) => a.run(self, ""),
@@ -483,15 +432,14 @@ impl AppState {
             ConfirmAction::DeleteLibraryResource(rtype, id) => {
                 self.proto.delete_library_resource(&rtype, &id);
             }
-            ConfirmAction::CleanupUnusedResources(items) => {
-                self.proto.cleanup_resource_library(&items);
-                self.client.set_toast(tr("app.removingUnusedModelsAndIrs"));
-            }
             ConfirmAction::DeleteSetlistBank(id) => {
                 self.proto.delete_setlist(&id);
             }
             ConfirmAction::ClearSetlistPad(sl_id, slot_idx) => {
                 self.clear_pad(&sl_id, slot_idx);
+            }
+            ConfirmAction::UndoFillPad(sl_id, slot_idx, preset_id) => {
+                self.undo_fill_pad(&sl_id, slot_idx, &preset_id);
             }
             ConfirmAction::OverwriteSetlistPad(sl_id, slot_idx, preset_id, preset_name) => {
                 self.put_preset_on_pad(&sl_id, slot_idx, &preset_id, &preset_name);
@@ -499,6 +447,7 @@ impl AppState {
             ConfirmAction::ClearLooper => {
                 self.proto.looper_cmd("clear");
             }
+            ConfirmAction::Preset(action) => self.execute_preset_action(action),
             ConfirmAction::LoadLooperProject(id) => {
                 self.proto.load_looper_project(&id);
                 self.looper_projects_open = false;
@@ -615,6 +564,7 @@ impl AppState {
             }
             ConfirmAction::SplitBlendVoicings => crate::ui::designers::split_blend_voicings(self),
             ConfirmAction::DiscardCompositeEditor => {
+                self.stay_put();
                 self.composite_editor.open = false;
             }
             ConfirmAction::DiscardLayoutDesigner => {
@@ -627,11 +577,11 @@ impl AppState {
             ConfirmAction::ExitCompositeEdit => self.exit_composite_edit(),
             ConfirmAction::DiscardRiffTake => self.discard_riff_take(),
             ConfirmAction::RemoveRig(preset_id) => self.remove_rig(&preset_id),
-            ConfirmAction::ImportPresetPack(path, _) => self.import_preset_pack(&path),
+            ConfirmAction::ImportPresetPack(path) => self.import_preset_pack(&path),
             ConfirmAction::StartArchiveSession(path) => {
                 self.request_preset_action(PendingPresetAction::StartArchiveSession(path));
             }
-            ConfirmAction::Noop | ConfirmAction::RenamePresetFolder(_) => {}
+            ConfirmAction::Noop | ConfirmAction::RenamePresetFolder(_) | ConfirmAction::NewPresetFolder(_) => {}
         }
     }
 
@@ -646,6 +596,7 @@ impl AppState {
                         .set_toast(format!("{}: {name}", tr("library.folderRenamed")));
                 }
             }
+            ConfirmAction::NewPresetFolder(parent) => self.create_folder_in(input, &parent),
             ConfirmAction::RejectShared(is_pack, id) => self.moderate_shared(is_pack, &id, false, input.trim()),
             ConfirmAction::Library(a) => a.run(self, input),
             other => self.execute_confirm_action(other),

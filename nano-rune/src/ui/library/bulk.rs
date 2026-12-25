@@ -582,7 +582,7 @@ pub fn build_bar(s: &AppState, theme: &Theme) -> Option<El> {
             ));
         }
 
-        if models.len() >= 2 && s.client.ext.feature_enabled("blendTools") {
+        if models.len() >= 2 {
             let ids = models.clone();
             bar = bar.child(button(
                 "blend",

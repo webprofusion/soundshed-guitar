@@ -58,7 +58,7 @@ impl AppState {
                     if client.have_state && client.active_preset.is_some() && !client.catalog.is_empty() {
                         if !deferred_startup_sent {
                             deferred_startup_sent = true;
-                            proto.start_deferred();
+                            proto.start_deferred(client.ext.environment.audio_device_settings);
                         }
 
                         std::thread::sleep(std::time::Duration::from_millis(40));
@@ -110,8 +110,6 @@ impl AppState {
             tuner_puck_offset: rune::Live::new([0.0, 0.0]),
             tuner_puck_snapped: std::cell::Cell::new(false),
             rehearsal: Default::default(),
-            preset_list_opened: None,
-            preset_rows_ahead: false,
             last_automation_key: None,
             text_focused: false,
             knob_nudge: false,
@@ -128,23 +126,24 @@ impl AppState {
             preset_chooser_tab: PresetChooserTab::Presets,
             preset_chooser_folder: String::new(),
             preset_search: TextEdit::new(""),
-            preset_filter: PresetFilter::All,
             preset_new_folder_name: TextEdit::new(""),
             new_preset_menu_open: false,
             preset_extra_menu_open: false,
             save_preset_modal_open: false,
             save_preset_as_mode: false,
             save_preset_name: TextEdit::new(""),
-            save_preset_category: TextEdit::new(""),
+            save_preset_category: String::new(),
             save_preset_desc: TextEdit::new(""),
             save_preset_tags: TextEdit::new(""),
             save_preset_selected_tags: HashSet::new(),
             save_preset_folder_id: String::new(),
             save_preset_folder_open: false,
-            save_preset_tab: SavePresetTab::Details,
+            save_preset_more_open: false,
+            save_preset_folders: Vec::new(),
             save_preset_designed_peak: None,
-            pending_preset_action: None,
-            after_save_action: None,
+            leaving: None,
+            undo_toast: None,
+            open_loop_once_saved: String::new(),
             editing_knob: None,
             layout_picker_open: false,
             layout_picker_tab: 0,
@@ -239,10 +238,6 @@ impl AppState {
             tones_community_list_view: false,
             dsp_ceiling_edit: TextEdit::new(""),
             dsp_cal_edit: TextEdit::new(""),
-            tones_local_folder: String::new(),
-            tones_local_search: TextEdit::new(""),
-            tones_local_filter: PresetFilter::All,
-            tones_local_sort_rating: false,
             tones_local_setlist_open: false,
             tones_t3k_mode: T3kMode::Discover,
             tones_t3k_search: TextEdit::new(""),
@@ -253,8 +248,6 @@ impl AppState {
             lib_ui: crate::ui::library::LibraryUi::default(),
             tones_lib_search: TextEdit::new(""),
             tones_lib_selected: std::collections::HashSet::new(),
-            tones_presets_page: 0,
-            preset_chooser_page: 0,
             preset_chooser_reveal: false,
             preset_chooser_menu: None,
             chooser_folder_seen: String::new(),
@@ -268,8 +261,8 @@ impl AppState {
             rp_t3k_expanded_tone_id: None,
             rp_t3k_detail_tab: RpT3kDetailTab::Models,
             rp_t3k_sig: String::new(),
-            jam_section: JamSection::BackingSearch, // Default to Backing Search (falls back to Scale Guide if jam disabled)
-            jam_backing_search: TextEdit::new("backing track"),
+            jam_section: JamSection::BackingTracks, // Falls back to Scale Guide with the backing tracks switched off
+            jam_backing_search: TextEdit::new(""),
             jam_practice_tab: PracticeTab::Loops,
             pt_mix_open: false,
             jam_practice_link_title: TextEdit::new(""),
@@ -283,7 +276,6 @@ impl AppState {
             settings_tab: SettingsTab::General,
             settings_perf_subtab: PerfSubTab::Diagnostics,
             settings_ui_subtab: UiSubTab::Interface,
-            settings_col_subtab: CollectionsSubTab::Composites,
             page_before_settings: Page::Chain,
             update_check_done: false,
             beta_notice_checked: false,
@@ -344,7 +336,7 @@ impl AppState {
             layout_designer: Box::default(),
             wasm_designer: Box::default(),
             midi_add_target_open: false,
-            midi_add_target_scope: "global".to_string(),
+            midi_output_open: false,
             midi_add_target_search: TextEdit::new(""),
             setlist_assign_pad: 0,
             resource_picker_for_cab_match: false,
@@ -361,11 +353,6 @@ impl AppState {
             audio_dropdown_open: None,
             looper_layer_rename_id: None,
             looper_layer_rename_edit: TextEdit::new(""),
-            tones_local_tag_filter: String::new(),
-            tones_local_new_folder: TextEdit::new(""),
-            tones_local_renaming_folder: None,
-            tones_local_hover_folder: None,
-            tones_local_rename_edit: TextEdit::new(""),
             ts_pack_modal_open: false,
             ts_pack_edit_id: String::new(),
             ts_pack_title: TextEdit::new(""),
@@ -409,15 +396,16 @@ impl AppState {
             metronome_bpm_field: TextEdit::new(""),
             metronome_bpm_edit: TextEdit::new("120.0"),
             riff_library_path_edit: TextEdit::new(""),
-            settings_col_search: TextEdit::new(""),
-            settings_col_namz_open: false,
+            collection_search: TextEdit::new(""),
+            namz_import_open: false,
             library_export_all: false,
-            settings_col_namz_path: TextEdit::new(""),
+            namz_import_path: TextEdit::new(""),
             last_seen_preset_saved_seq: 0,
             ts_auth_checked_sid: String::new(),
             sharing: Box::default(),
             dynamic_widths: std::collections::HashMap::new(),
             layout_fit: Default::default(),
+            stage_zoom: Box::default(),
             knob_edit_dummy: TextEdit::new(""),
             gate_learn_preset_id: String::new(),
             last_spectrum_watch_key: String::new(),
@@ -441,26 +429,6 @@ impl AppState {
     pub fn dsp_perf(&self) -> &crate::model_ext::DspPerfState {
         self.live_levels.note_view_read();
         &self.client.ext.dsp_perf
-    }
-
-    /// Opening the preset list builds only the rows in view, so it shows sooner. A moment later
-    /// the rows just past them are built too, so a fling doesn't outrun them. Returns whether
-    /// that moment is now.
-    pub(super) fn update_preset_rows_ahead(&mut self, now: Instant) -> bool {
-        if self.page != Page::Tones || self.tones_tab != TonesTab::YourPresets {
-            self.preset_list_opened = None;
-            self.preset_rows_ahead = false;
-            return false;
-        }
-
-        let opened = *self.preset_list_opened.get_or_insert(now);
-
-        if self.preset_rows_ahead || now.duration_since(opened) < Duration::from_millis(150) {
-            return false;
-        }
-
-        self.preset_rows_ahead = true;
-        true
     }
 
     /// Whether to rehearse the next page now, `changed` being what the last poll reported.
@@ -490,6 +458,12 @@ impl AppState {
             DensityMode::Compact => false,
             DensityMode::Auto => self.viewport[0] > 980.0 && self.viewport[1] > 620.0,
         }
+    }
+
+    /// Whether the control bar is one line: in a small window, and in a large one on every view but
+    /// Play, where a page of presets or settings needs the height more than the knobs do.
+    pub fn control_strip(&self) -> bool {
+        !self.is_wide() || matches!(self.page, Page::Tones | Page::Jam | Page::Settings)
     }
 
     /// Portrait `stack` compact layout (`compactMode.ts`): compact AND `width <= height`.

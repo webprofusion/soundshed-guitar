@@ -228,16 +228,21 @@ impl AppState {
             name
         };
         let message = if session {
-            "presets.importPackIntoYourLocalLibrary"
+            "presets.importPackIntoYourLibrary"
         } else {
             "presets.importPackIntoYourLocal"
         };
         self.ask_confirm(
             tr("presets.presetPackDrop"),
             tr_args(message, &[("title", &title)]),
-            tr("common.ok"),
-            ConfirmAction::ImportPresetPack(path, session.then_some(title)),
+            tr("common.import2"),
+            ConfirmAction::ImportPresetPack(path.clone()),
         );
+
+        if let Some(question) = self.confirm_modal.as_mut().filter(|_| session) {
+            let open = tr("presets.openWithoutImporting").to_string();
+            question.also = Some((open, ConfirmAction::StartArchiveSession(path)));
+        }
     }
 
     pub(super) fn import_preset_pack(&mut self, path: &Path) {
@@ -267,18 +272,12 @@ impl AppState {
         }
     }
 
-    /// Closes the question that is open. Turning down a preset archive's import offers it for
-    /// this session only, as its question says.
+    /// Closes the question that is open, and nothing else.
     pub fn cancel_confirm(&mut self) {
-        let asked = self.confirm_modal.take().map(|m| m.action);
+        let question = self.confirm_modal.take();
 
-        if let Some(ConfirmAction::ImportPresetPack(path, Some(title))) = asked {
-            self.ask_confirm(
-                tr("presets.useTemporarySession"),
-                tr_args("presets.switchToTemporarySessionMode", &[("title", &title)]),
-                tr("common.ok"),
-                ConfirmAction::StartArchiveSession(path),
-            );
+        if question.is_some_and(|q| q.save.is_some()) {
+            self.stay_put();
         }
     }
 }

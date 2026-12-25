@@ -5,6 +5,7 @@ mod fallback;
 mod file_drop;
 mod init;
 mod jam_ui;
+mod leaving;
 mod overlays_and_sync;
 mod play_page;
 #[cfg(test)]
@@ -13,8 +14,10 @@ mod poll;
 mod poll_timers;
 mod popovers_and_presets;
 mod practice_ui;
-mod preset_list;
+pub(crate) mod preset_list;
 mod resource_drop;
+mod save_folders;
+mod saving;
 mod setlist_pads;
 pub mod sharing;
 #[cfg(test)]
@@ -24,9 +27,11 @@ mod ui_view;
 
 use fallback::*;
 pub use jam_ui::JamUi;
+pub use leaving::SaveFirst;
 pub use practice_ui::{PracticeFader, numbered_loop_name};
-pub use preset_list::{CHOOSER_PAGE_SIZE, ChooserMenuFor, PresetFolderDrag, is_real_folder};
+pub use preset_list::{ChooserMenuFor, PresetFolderDrag, is_real_folder, offered_preset_tags};
 pub use resource_drop::dropped_resource_type;
+pub use save_folders::{SaveFolderChoices, save_folder_choices};
 pub use types::*;
 
 use crate::app_config;
@@ -58,10 +63,6 @@ pub struct AppState {
     pub tuner_puck_snapped: std::cell::Cell<bool>,
     /// Lays out the pages not opened yet while the app is still.
     pub rehearsal: crate::rehearsal::Rehearsal,
-    /// When the preset list was opened, while it shows.
-    preset_list_opened: Option<Instant>,
-    /// Whether the preset list builds rows past the ones in view; see `update_preset_rows_ahead`.
-    pub preset_rows_ahead: bool,
     /// The last automation key passed on and when, to tell an OS auto-repeat from a new press.
     pub last_automation_key: Option<(String, std::time::Instant)>,
     /// A Rune text field that takes typing had focus when the app last polled (`Tx::text_focused`).
@@ -92,23 +93,28 @@ pub struct AppState {
     pub preset_chooser_tab: PresetChooserTab,
     pub preset_chooser_folder: String, // ""=All, "__recents__", "__favorites__", or folder id
     pub preset_search: TextEdit,
-    pub preset_filter: PresetFilter,
     pub preset_new_folder_name: TextEdit,
     pub new_preset_menu_open: bool,
     pub preset_extra_menu_open: bool,
     pub save_preset_modal_open: bool,
     pub save_preset_as_mode: bool,
     pub save_preset_name: TextEdit,
-    pub save_preset_category: TextEdit,
+    pub save_preset_category: String,
     pub save_preset_desc: TextEdit,
     pub save_preset_tags: TextEdit,
     pub save_preset_selected_tags: HashSet<String>,
     pub save_preset_folder_id: String,
     pub save_preset_folder_open: bool,
-    pub save_preset_tab: SavePresetTab,
+    pub save_preset_more_open: bool,
+    /// The folders the save dialog offers: (id, name, depth).
+    pub save_preset_folders: Vec<(String, String, usize)>,
     pub save_preset_designed_peak: Option<f64>,
-    pub pending_preset_action: Option<PendingPresetAction>,
-    pub after_save_action: Option<PendingPresetAction>,
+    /// Playing presets being saved, and what was asked for before that.
+    pub leaving: Option<Box<leaving::Leaving>>,
+    /// The message that offers Undo, and what that does. It holds while the message is up.
+    pub undo_toast: Option<(String, ConfirmAction)>,
+    /// The saved loop to open once the one playing is saved.
+    pub open_loop_once_saved: String,
     pub editing_knob: Option<KnobValueEdit>,
     pub layout_picker_open: bool,
     pub layout_picker_tab: usize, // 0 = Layout, 1 = Rules
@@ -215,10 +221,6 @@ pub struct AppState {
     pub tones_community_list_view: bool,
     pub dsp_ceiling_edit: TextEdit,
     pub dsp_cal_edit: TextEdit,
-    pub tones_local_folder: String,
-    pub tones_local_search: TextEdit,
-    pub tones_local_filter: PresetFilter,
-    pub tones_local_sort_rating: bool,
     pub tones_local_setlist_open: bool,
     pub tones_t3k_mode: T3kMode,
     pub tones_t3k_search: TextEdit,
@@ -231,8 +233,6 @@ pub struct AppState {
     pub lib_ui: crate::ui::library::LibraryUi,
     pub tones_lib_search: TextEdit,
     pub tones_lib_selected: std::collections::HashSet<String>,
-    pub tones_presets_page: usize,
-    pub preset_chooser_page: usize,
     /// The chooser has just opened and has yet to scroll to the active preset.
     pub preset_chooser_reveal: bool,
     pub preset_chooser_menu: Option<(ChooserMenuFor, f32, f32)>,
@@ -273,7 +273,6 @@ pub struct AppState {
     pub settings_tab: SettingsTab,
     pub settings_perf_subtab: PerfSubTab,
     pub settings_ui_subtab: UiSubTab,
-    pub settings_col_subtab: CollectionsSubTab,
     pub page_before_settings: Page,
     /// The startup update check has been sent (or skipped because Settings turns it off).
     pub update_check_done: bool,
@@ -358,7 +357,8 @@ pub struct AppState {
     pub layout_designer: Box<LayoutDesignerState>,
     pub wasm_designer: Box<WasmDesignerState>,
     pub midi_add_target_open: bool,
-    pub midi_add_target_scope: String, // "global" | "preset"
+    /// "What is sent to your MIDI device" is unfolded.
+    pub midi_output_open: bool,
     pub midi_add_target_search: TextEdit,
     pub setlist_assign_pad: usize,
     pub resource_picker_for_cab_match: bool,
@@ -381,12 +381,6 @@ pub struct AppState {
     pub audio_dropdown_open: Option<String>,
     pub looper_layer_rename_id: Option<String>,
     pub looper_layer_rename_edit: TextEdit,
-    pub tones_local_tag_filter: String,
-    pub tones_local_new_folder: TextEdit,
-    pub tones_local_renaming_folder: Option<String>,
-    /// The preset folder under the pointer, which shows its rename and delete buttons.
-    pub tones_local_hover_folder: Option<String>,
-    pub tones_local_rename_edit: TextEdit,
     pub ts_pack_modal_open: bool,
     pub ts_pack_edit_id: String,
     pub ts_pack_title: TextEdit,
@@ -435,16 +429,17 @@ pub struct AppState {
     pub metronome_bpm_field: TextEdit,
     pub metronome_bpm_edit: TextEdit,
     pub riff_library_path_edit: TextEdit,
-    pub settings_col_search: TextEdit,
-    pub settings_col_namz_open: bool,
+    pub collection_search: TextEdit,
+    pub namz_import_open: bool,
     /// Whether a library export takes every resource, not only those the presets use.
     pub library_export_all: bool,
-    pub settings_col_namz_path: TextEdit,
+    pub namz_import_path: TextEdit,
     pub last_seen_preset_saved_seq: u64,
     pub ts_auth_checked_sid: String,
     pub sharing: Box<sharing::SharingUi>,
     pub dynamic_widths: std::collections::HashMap<String, f32>,
     pub layout_fit: crate::ui::layout_view::LayoutFit,
+    pub stage_zoom: Box<crate::ui::stage_zoom::StageZoom>,
     pub knob_edit_dummy: TextEdit,
     pub gate_learn_preset_id: String,
     pub last_spectrum_watch_key: String,
@@ -455,7 +450,6 @@ pub struct AppState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PresetFilter {
     All,
-    Favorites,
     Factory,
     User,
 }

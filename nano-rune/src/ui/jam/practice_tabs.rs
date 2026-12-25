@@ -322,7 +322,7 @@ pub(super) fn build_practice_links_tab(s: &AppState, theme: &Theme) -> El {
                             s.ask_confirm(
                                 tr("practice.removeLink"),
                                 tr_args("practice.removeTheLinkFromThis", &[("link", &label)]),
-                                tr("common.ok"),
+                                tr("common.remove"),
                                 ConfirmAction::DeletePracticeLink(id.clone()),
                             );
                         },

@@ -290,7 +290,7 @@ fn presets_button(s: &AppState, theme: &Theme, icon_only: bool) -> El {
     )
     .help(tr("effects.factoryAndSavedPresetsFor"))
     // The popover opens under this button, as the WebView's.
-    .on_layout_tx(|s: &mut AppState, r, tx: &mut Tx| {
+    .on_drawn_layout_tx(|s: &mut AppState, r, tx: &mut Tx| {
         s.anchor_rects.insert("eff/presets".to_string(), r);
         tx.live_only();
     })
@@ -334,7 +334,8 @@ pub fn build_effect_header(
 ) -> El {
     let narrow = s.viewport[0] < 700.0;
     let phone = s.viewport[0] < 440.0;
-    let (led, glow) = if node.enabled {
+    // The engine always runs the two ends of the chain, whatever they say.
+    let (led, glow) = if node.enabled || is_boundary(node) {
         (theme.error(), set_alpha(theme.error(), 0.72))
     } else {
         (set_alpha(theme.text_muted(), 0.3), Color::TRANSPARENT)
@@ -410,7 +411,9 @@ pub fn build_effect_header(
 
     buttons = buttons.children(edit_composite_button(s, node, theme));
 
-    if !info.parameters.is_empty() {
+    let ends = is_boundary(node);
+
+    if !info.parameters.is_empty() && !ends {
         buttons = buttons.child(presets_button(s, theme, phone));
     }
 
@@ -423,24 +426,30 @@ pub fn build_effect_header(
         app_config::AUDIO_SIGNAL_PATH_CHANNEL_MODE_CONTROL_DEFAULT,
     );
 
-    if channels_shown && !is_boundary(node) {
+    if channels_shown && !ends {
         buttons = buttons.child(channel_mode_control(s, node, theme));
     }
 
     let id_on = node.id.clone();
     let enabled = node.enabled;
-    buttons = buttons.child(with_midi_learn(
-        toggle_switch(&format!("eff/on/{}", node.id), theme, enabled, true, move |s| {
-            s.proto.set_node_bypassed(&mut s.client, &id_on, enabled);
-        })
-        .help(tr(if enabled {
-            "effects.bypassEffect"
-        } else {
-            "effects.enableEffect"
-        })),
-        format!("node.{}.bypassed|id:{}", node.node_type, node.id),
-        tr_args("effects.bypass", &[("dispName", &s.client.node_display_name(node))]),
-    ));
+    // The ends have none. Nor have a splitter and a mixer, unless a preset holds one that is off:
+    // that needs a way back on.
+    let carries_signal = matches!(node.effect_kind(), EffectKind::Splitter | EffectKind::Mixer);
+    let switched = !ends && (!carries_signal || !enabled);
+    buttons = buttons.children(switched.then(|| {
+        with_midi_learn(
+            toggle_switch(&format!("eff/on/{}", node.id), theme, enabled, true, move |s| {
+                s.proto.set_node_bypassed(&mut s.client, &id_on, enabled);
+            })
+            .help(tr(if enabled {
+                "effects.bypassEffect"
+            } else {
+                "effects.enableEffect"
+            })),
+            format!("node.{}.bypassed|id:{}", node.node_type, node.id),
+            tr_args("effects.bypass", &[("dispName", &s.client.node_display_name(node))]),
+        )
+    }));
 
     let has_layouts = !available_layouts_for_node(&s.client.ext.layout_library, node).is_empty();
 

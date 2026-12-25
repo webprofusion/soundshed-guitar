@@ -313,10 +313,10 @@ impl AppState {
             .tuner_action("listen", serde_json::json!({ "enabled": enabled, "chroma": chroma }));
     }
 
-    /// Whether the footer offers to record a riff: the standalone app's, with the Riff Library on. In
+    /// Whether the footer offers to record a riff: the standalone app's, with Recording on. In
     /// a DAW the host records.
     pub fn footer_record_shown(&self) -> bool {
-        self.client.ext.environment.standalone && self.client.ext.feature_enabled("riffLibrary")
+        self.client.ext.environment.standalone && self.client.ext.feature_enabled("recording")
     }
 
     /// Whether the footer offers to tap the tempo: a DAW's project sets its own.
@@ -326,7 +326,7 @@ impl AppState {
 
     /// Whether the looper can be used: its feature is on and the app is the standalone one.
     pub fn looper_available(&self) -> bool {
-        self.client.ext.feature_enabled("looper") && self.client.ext.looper.available
+        self.client.ext.feature_enabled("recording") && self.client.ext.looper.available
     }
 
     /// Open, and still allowed to be: switching the feature off takes the strip away with it.
@@ -351,7 +351,7 @@ impl AppState {
             return;
         }
 
-        let on = self.client.ext.feature_enabled("looper");
+        let on = self.client.ext.feature_enabled("recording");
 
         if l.enabled == on {
             self.looper_enabled_sent = None;

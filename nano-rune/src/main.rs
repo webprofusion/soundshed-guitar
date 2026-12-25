@@ -364,13 +364,24 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.midi_modal_open = true;
-                s.midi_add_target_open = true;
             }),
-            ("settings-collections", |s| {
+            ("tones-collections", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
-                s.page = model::Page::Settings;
-                s.settings_tab = SettingsTab::Collections;
+                s.page = model::Page::Tones;
+                s.tones_tab = TonesTab::Library;
+                s.client.ext.app_settings.insert(
+                    app_config::RESOURCES_MODELS_IRS_SOURCE.to_string(),
+                    serde_json::json!("collections:layouts"),
+                );
+
+                for feature in [
+                    app_config::FEATURES_EFFECT_LAYOUTS_ENABLED,
+                    app_config::FEATURES_COMPOSITE_EFFECTS_ENABLED,
+                ] {
+                    let settings = &mut s.client.ext.app_settings;
+                    settings.insert(feature.to_string(), serde_json::json!(true));
+                }
             }),
             ("setlist-effects", |s| {
                 s.client.theme = "dark".to_string();
@@ -438,14 +449,16 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
-                s.jam_section = JamSection::BackingSearch;
+                s.jam_section = JamSection::BackingTracks;
             }),
             ("jam-backing-player", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.page = model::Page::Jam;
-                s.jam_section = JamSection::BackingSearch;
+                s.jam_section = JamSection::BackingTracks;
                 // Made up here: a search would cost the user's YouTube quota.
+                s.client.ext.backing_asked = true;
+                s.jam_backing_search = soundshed_nano_rune_ui::text_field::TextEdit::new("slow blues");
                 s.client.ext.backing_tracks = (1..=12)
                     .map(|n| soundshed_nano_rune_ui::model_ext::BackingTrackVideo {
                         video_id: format!("sample-{n}"),
@@ -674,7 +687,8 @@ fn main() {
             }),
             ("dialog-unsaved-changes", |s| {
                 dialog_scene(s);
-                s.pending_preset_action = Some(PendingPresetAction::StepPreset(1));
+                s.client.active_preset_dirty = true;
+                s.request_preset_action(PendingPresetAction::StepPreset(1));
             }),
             ("dialog-preset-details", |s| {
                 dialog_scene(s);

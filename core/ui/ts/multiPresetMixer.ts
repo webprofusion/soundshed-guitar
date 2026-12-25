@@ -173,7 +173,7 @@ export function renderCompositePresetList(): void {
   const presets = uiState.compositePresets ?? [];
 
   if (presets.length === 0) {
-    container.innerHTML = `<p class="composite-preset-empty">${trHtml("mixer.noMultiRigPresetsSaved")}<br>${trHtml("mixer.switchToThe")} <strong>${trHtml("common.presets")}</strong> ${trHtml("mixer.tabClick")} <strong>${trHtml("common.mixer")}</strong> ${trHtml("mixer.onTwoOrMorePresets")} <strong>${trHtml("common.save")}</strong> ${trHtml("mixer.inTheMixers")} <strong>${trHtml("common.mix")}</strong> ${trHtml("mixer.tab")}</p>`;
+    container.innerHTML = `<p class="composite-preset-empty">${trHtml("mixer.noMultiRigPresetsSavedYet")}</p>`;
     return;
   }
 

@@ -196,7 +196,6 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             for f in app_config::FEATURES
                 .iter()
                 .filter(|f| f.core == core && f.id != "toneBuilder")
-                .filter(|f| shows_feature(s, f.id))
             {
                 // What the app actually does with the flag, including the Advanced Options fallback.
                 let (k, on) = (f.key, s.client.ext.feature_enabled(f.id));
@@ -283,11 +282,6 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                 .child(sub_btn(UiSubTab::Features, tr("settings.features"))),
         )
         .child(body)
-}
-
-/// The Resource Library is only for Blend Tools' users: without them its flag has no row.
-fn shows_feature(s: &AppState, id: &str) -> bool {
-    id != "resourceLibrary" || s.client.ext.feature_enabled("blendTools")
 }
 
 /// The user's own picture behind the effect panel, and how far it is faded.

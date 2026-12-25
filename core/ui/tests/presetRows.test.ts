@@ -113,5 +113,10 @@ describe("a preset's menu", () => {
     uiState.mixer = { ...uiState.mixer!, activePresetIds: ["a", "b"] };
     row("b").querySelector<HTMLElement>(".preset-item-more")!.click();
     expect(menuLabels()).toContain("Remove from Multi-Rig");
+
+    // Playing alone, it is in no mix.
+    uiState.mixer = { ...uiState.mixer!, activePresetIds: ["b"] };
+    row("b").querySelector<HTMLElement>(".preset-item-more")!.click();
+    expect(menuLabels().some((label) => label?.includes("Multi-Rig"))).toBe(false);
   });
 });

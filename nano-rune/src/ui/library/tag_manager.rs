@@ -237,7 +237,7 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
                                 "library.mergeInto",
                                 &[("sources", &quoted.join(", ")), ("targetTag", &target)],
                             ),
-                            tr("common.ok"),
+                            tr("common.merge"),
                             LibraryAction::MergeTags(sources.clone(), target.clone()),
                         );
                     },
@@ -317,7 +317,7 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
                                     .replace("//", "\n\n"),
                                 "",
                                 &old,
-                                tr("common.ok"),
+                                tr("common.rename"),
                                 ConfirmAction::Library(LibraryAction::RenameTag(old.clone())),
                             )
                         },

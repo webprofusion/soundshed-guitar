@@ -1,7 +1,15 @@
 use super::*;
 
+/// Where the pill says what kind of preset it is, and that it has unsaved changes.
+#[derive(Clone, Copy, PartialEq)]
+pub enum KindAt {
+    Under,
+    Beside,
+    Nowhere,
+}
+
 /// Skinned preset selector pill (using `presetDisplay` DisplaySkin — e.g., LCD screen in Studio 2003, warm amber glow in Studio 1973, sleek dark pill in Dark).
-pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> El {
+pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, kind: KindAt) -> El {
     let title = s.client.preset_title();
     let pid = s.client.active_preset_id.clone();
     let fav = s.client.favorite_preset_ids.contains(&pid);
@@ -95,7 +103,7 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
         .focusable(true)
         .label(tr("presets.toggleFavorite"))
         .help(tr("presets.toggleFavorite"))
-        .size(32.0, (h - 4.0).max(20.0))
+        .size(if h > 40.0 { 40.0 } else { 32.0 }, (h - 4.0).max(20.0))
         .center()
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut AppState| {
@@ -104,7 +112,7 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
         .child(icon_el(
             &s.assets,
             if fav { "ui-heart-filled" } else { "ui-heart" },
-            15.0,
+            if h > 40.0 { 18.0 } else { 15.0 },
             if fav && is_green_lcd {
                 text_col
             } else if fav {
@@ -114,24 +122,39 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
             },
         ));
 
+    let under = kind == KindAt::Under && !badge_text.is_empty();
+    let name_size = if h > 40.0 { 15.0 } else { 12.0 };
     let name_font = if disp.face.drawn {
         let mut st = theme.control_text_style(&disp.text);
-        st.size = 11.0;
+        st.size = name_size;
         st
     } else {
-        theme.ui_font(11.0, 700.0).tracking(0.55)
+        theme.ui_font(name_size, 700.0).tracking(0.03 * name_size)
     };
-    let name_el = text(title)
-        .px(10.0)
-        .font(name_font)
-        .color(text_col)
-        .truncate()
+    let name_el = text(title).font(name_font).color(text_col).truncate();
+    let kind_ink = if s.client.active_preset_dirty && !is_green_lcd {
+        theme.accent()
+    } else {
+        set_alpha(text_col, 0.72)
+    };
+    let names = col()
+        .w(0.0)
         .grow(1.0)
-        .min_w(0.0);
+        .min_w(0.0)
+        .px(if h > 40.0 { 8.0 } else { 10.0 })
+        .gap(1.0)
+        .justify_center()
+        .child(name_el)
+        .children(under.then(|| {
+            text(&badge_text)
+                .font(theme.ui_font(11.0, 600.0))
+                .color(kind_ink)
+                .truncate()
+        }));
 
-    pill = pill.child(heart).child(name_el);
+    pill = pill.child(heart).child(names);
 
-    if badges && !badge_text.is_empty() {
+    if kind == KindAt::Beside && !badge_text.is_empty() {
         let badge_r = if disp.face.drawn {
             disp.face.box_.radius.min(3.0)
         } else {
@@ -159,184 +182,15 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badges: bool) -> E
             )
         };
         pill = pill.child(
-            el().px(7.0).py(2.0).radius(badge_r).fill(badge_fill).child(
-                text(&badge_text)
-                    .font(theme.ui_font(9.0, 700.0).tracking(0.54))
-                    .color(badge_fg),
-            ),
+            el().px(7.0)
+                .py(2.0)
+                .radius(badge_r)
+                .fill(badge_fill)
+                .child(text(&badge_text).font(theme.ui_font(11.0, 600.0)).color(badge_fg)),
         );
     }
 
     pill.help(tr("app.openPresetLibrary")).help_keys(["Ctrl", "O"])
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum TbLook {
-    /// `.preset-action-btn`: uses `theme.skin.keys.tool` when drawn, else flat until hover (tinted while menu open).
-    Tool(bool),
-    /// The unsaved Save (`.preset-action-btn-unsaved`).
-    Unsaved,
-    /// Publish (`.preset-action-btn-primary`): uses `theme.skin.keys.primary` when drawn, else accent-tinted.
-    Share,
-}
-
-/// A WebView preset-toolbar button (`preset-library/toolbar.css`): 28 px tall, 12 px icon,
-/// optional uppercase 10 px bold label and optional 9 px menu caret.
-#[inline]
-#[allow(clippy::too_many_arguments)]
-pub(super) fn tb_btn<F>(
-    key: &str,
-    s: &AppState,
-    theme: &Theme,
-    icon: Option<&str>,
-    label: Option<&str>,
-    chevron: bool,
-    tight: bool,
-    look: TbLook,
-    disabled: bool,
-    on_click: F,
-) -> El
-where
-    F: Fn(&mut AppState) + 'static,
-{
-    let face = tb_btn_face(key, s, theme, icon, label, chevron, tight, look, disabled);
-
-    if disabled { face } else { face.on_press(on_click) }
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn tb_btn_face(
-    key: &str,
-    s: &AppState,
-    theme: &Theme,
-    icon: Option<&str>,
-    label: Option<&str>,
-    chevron: bool,
-    tight: bool,
-    look: TbLook,
-    disabled: bool,
-) -> El {
-    let size = if tight { PresetKeys::KEY[1] } else { PresetKeys::KEY[0] };
-    let menu = if tight {
-        PresetKeys::MENU[1]
-    } else {
-        PresetKeys::MENU[0]
-    };
-
-    let skin_key = match look {
-        TbLook::Tool(true) if theme.skin.keys.on.drawn => Some((&theme.skin.keys.on, &theme.skin.backdrops.key_on)),
-        TbLook::Tool(_) if theme.skin.keys.tool.drawn => Some((&theme.skin.keys.tool, &theme.skin.backdrops.key_tool)),
-        TbLook::Share if theme.skin.keys.primary.drawn => {
-            Some((&theme.skin.keys.primary, &theme.skin.backdrops.key_primary))
-        }
-        _ => None,
-    };
-
-    let ink = match look {
-        TbLook::Unsaved => theme.preset_unsaved_ink(),
-        TbLook::Share => match skin_key {
-            Some((ks, _)) if visible(ks.ink) => argb(ks.ink),
-            _ => theme.text(),
-        },
-        TbLook::Tool(_) => match skin_key {
-            Some((ks, _)) if visible(ks.ink) => argb(ks.ink),
-            _ => theme.text(),
-        },
-    };
-
-    let mut b = row()
-        .key(key)
-        .role("button")
-        .h(28.0)
-        .gap(if chevron { 3.0 } else { 5.0 })
-        .center();
-
-    if label.is_some() {
-        b = b.px(8.0);
-    } else if chevron {
-        b = b.min_w(menu).pl(7.0).pr(5.0);
-    } else {
-        b = b.w(size);
-    }
-
-    if let Some((ks, bd)) = skin_key {
-        let r = ks.box_.radius.min(14.0);
-        b = apply_control_box(b, &ks.box_, Some(r));
-
-        if ks.wall > 0.0 && visible(ks.wall_bottom) {
-            b = b.child(
-                el().pin(Some(0.0), None, Some(0.0), Some(0.0))
-                    .h(ks.wall.min(4.0))
-                    .radius(r)
-                    .gradient(argb(ks.wall_top), argb(ks.wall_bottom)),
-            );
-
-            if ks.wall_edge > 0.0 && visible(ks.wall_edge_colour) {
-                b = b.child(
-                    el().pin(Some(0.0), None, Some(0.0), Some(ks.wall.min(4.0)))
-                        .h(ks.wall_edge.min(1.5))
-                        .fill(argb(ks.wall_edge_colour)),
-                );
-            }
-        }
-
-        for layer in backdrop_layers(bd, r, |rel| s.assets.image(rel)) {
-            b = b.child(layer);
-        }
-
-        if matches!(look, TbLook::Share) {
-            b = b.hover_brightness(1.08);
-        } else {
-            b = b.hover_fill(set_alpha(theme.text(), 0.12));
-        }
-    } else {
-        match look {
-            TbLook::Tool(true) => {
-                b = b
-                    .radius(8.0)
-                    .fill(set_alpha(theme.text(), 0.12))
-                    .hover_fill(set_alpha(theme.text(), 0.16));
-            }
-            TbLook::Tool(false) => {
-                b = b
-                    .radius(8.0)
-                    .fill(Color::TRANSPARENT)
-                    .hover_fill(set_alpha(theme.text(), 0.12));
-            }
-            TbLook::Unsaved => {
-                b = b
-                    .radius(8.0)
-                    .fill(set_alpha(theme.preset_unsaved_border(), 0.18))
-                    .border(1.0, set_alpha(theme.preset_unsaved_border(), 0.38))
-                    .hover_fill(set_alpha(theme.preset_unsaved_border(), 0.28));
-            }
-            TbLook::Share => {
-                b = b
-                    .radius(8.0)
-                    .fill(set_alpha(theme.accent(), 0.14))
-                    .border(1.0, set_alpha(theme.accent(), 0.64))
-                    .hover_fill(set_alpha(theme.accent(), 0.22));
-            }
-        }
-    }
-
-    if let Some(ic) = icon {
-        b = b.child(icon_el(&s.assets, ic, 12.0, ink));
-    }
-
-    if let Some(l) = label {
-        b = b.child(text(l).font(theme.ui_font(10.0, 700.0).tracking(0.6)).color(ink));
-    }
-
-    if chevron {
-        b = b.child(icon_el(&s.assets, "ui-caret", 9.0, set_alpha(ink, 0.7)));
-    }
-
-    if disabled {
-        b.opacity(0.35).disabled(true).focusable(false)
-    } else {
-        b.focusable(true).cursor(Cursor::Pointer)
-    }
 }
 
 /// The peak readout over a control-bar meter (`-∞ dB` in silence).
@@ -426,8 +280,7 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 ),
         )
         .child({
-            let pick_raw_in: fn(&TelemetryState) -> LevelReading =
-                |t| if t.has_raw_input { t.raw_input } else { t.input };
+            let pick_in: fn(&TelemetryState) -> LevelReading = |t| t.input;
             row()
                 .w_full()
                 .justify_around()
@@ -438,8 +291,8 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     col()
                         .items_center()
                         .gap(3.0)
-                        .child(meter_readout("sheet/in-readout", theme, s, pick_raw_in, 50.0))
-                        .child(level_meter("sheet/in-meter", theme, s, pick_raw_in, 54.0)),
+                        .child(meter_readout("sheet/in-readout", theme, s, pick_in, 50.0))
+                        .child(level_meter("sheet/in-meter", theme, s, pick_in, 54.0)),
                 )
                 .child(with_midi_learn(
                     rotary_knob_editable(

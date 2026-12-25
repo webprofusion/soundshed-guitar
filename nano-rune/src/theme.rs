@@ -361,7 +361,13 @@ impl Theme {
         mix(self.text_secondary(), self.success(), 0.22)
     }
 
+    /// The UI's own text is 11 or more, but for badges and units, given a size below 10, which are 10.
     pub fn ui_font(&self, size: f32, weight: f32) -> TextStyle {
+        self.exact_font(size.max(if size < 10.0 { 10.0 } else { 11.0 }), weight)
+    }
+
+    /// `ui_font` at a size somebody else chose, such as a layout's author.
+    pub fn exact_font(&self, size: f32, weight: f32) -> TextStyle {
         TextStyle::new(size, weight).family(font_family_for(self.skin.body.family))
     }
 

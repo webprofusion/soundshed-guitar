@@ -1,6 +1,7 @@
 //! The setlist pads: play one, put a preset on one, clear one (`setlistPads/actions.ts`).
 
 use super::*;
+use crate::model::PresetSummary;
 use crate::model_ext::SetlistBank;
 
 impl AppState {
@@ -12,7 +13,7 @@ impl AppState {
             .or_else(|| sl.banks.first())
     }
 
-    fn preset_name_of(&self, id: &str) -> String {
+    pub(super) fn preset_name_of(&self, id: &str) -> String {
         self.client
             .find_preset_summary(id)
             .map(|p| p.name.clone())
@@ -28,12 +29,55 @@ impl AppState {
         self.client.set_toast(format!("{title}: {message}"));
     }
 
-    /// Plays the pad's preset, or says that it has none.
+    /// What the notification on screen offers to undo.
+    pub fn toast_undo(&self) -> Option<&ConfirmAction> {
+        let (message, action) = self.undo_toast.as_ref()?;
+        (self.client.toast.as_ref() == Some(message)).then_some(action)
+    }
+
+    /// The preset a press puts on an empty pad: the one playing, when it is one a pad can load
+    /// again. A preset never saved and a preview are not in the library.
+    pub fn preset_for_empty_pad(&self) -> Option<&PresetSummary> {
+        if self.client.active_preset_created {
+            return None;
+        }
+
+        self.client.find_preset_summary(&self.client.active_preset_id)
+    }
+
+    /// Plays the pad's preset; an empty pad takes the preset playing.
     pub fn play_setlist_pad(&mut self, pad: usize) {
         if self.pad_preset(pad).is_some() {
             self.request_preset_action(PendingPresetAction::SelectSetlistCursor(pad));
         } else {
-            self.say(tr("setlist.emptyPath"), tr("setlist.assignAPresetToThis"));
+            self.fill_empty_pad(pad);
+        }
+    }
+
+    /// Puts the preset playing on an empty pad. The message offers to take it off again.
+    fn fill_empty_pad(&mut self, pad: usize) {
+        let Some(bank) = self.active_setlist().map(|b| b.id.clone()) else {
+            return;
+        };
+
+        let Some((id, name)) = self.preset_for_empty_pad().map(|p| (p.id.clone(), p.name.clone())) else {
+            self.client.set_toast(tr("setlist.saveAPresetThenPress"));
+            return;
+        };
+
+        self.put_preset_on_pad(&bank, pad, &id, &name);
+        let on = tr_args("setlist.pad", &[("draftPadIndex", &(pad + 1)), ("label", &name)]);
+        self.client.set_toast(on.as_str());
+        self.undo_toast = Some((on, ConfirmAction::UndoFillPad(bank, pad, id)));
+    }
+
+    /// Empties the pad again, unless it has been given something else since.
+    pub(super) fn undo_fill_pad(&mut self, bank_id: &str, pad: usize, preset_id: &str) {
+        let banks = &self.client.ext.setlists.banks;
+        let on_pad = banks.iter().find(|b| b.id == bank_id).and_then(|b| b.slots.get(pad));
+
+        if on_pad.is_some_and(|id| id == preset_id) {
+            self.clear_pad(bank_id, pad);
         }
     }
 
@@ -80,7 +124,7 @@ impl AppState {
                         "setlist.replacePadFromTo",
                         &[("index", &(pad + 1)), ("existingPresetId", &old), ("presetId", &name)],
                     ),
-                    tr("common.ok"),
+                    tr("common.replace2"),
                     ConfirmAction::OverwriteSetlistPad(bank_id, pad, preset_id, name),
                 );
             }
@@ -151,7 +195,7 @@ impl AppState {
                 "setlist.clearPadAssignmentFor",
                 &[("index", &(pad + 1)), ("presetId", &name)],
             ),
-            tr("common.ok"),
+            tr("common.clear"),
             ConfirmAction::ClearSetlistPad(bank, pad),
         );
         true
@@ -172,7 +216,45 @@ mod tests {
         s.client.ext.setlists.active_setlist_id = "b1".into();
         s.client.ext.setlists.cursor_index = 0;
         s.client.active_preset_id = "p2".into();
+        s.client.active_preset_created = false;
+        s.client.preset_list = vec![PresetSummary {
+            id: "p2".into(),
+            name: "Lead".into(),
+            ..Default::default()
+        }];
         s
+    }
+
+    #[test]
+    fn a_press_puts_the_preset_playing_on_an_empty_pad_and_undo_takes_it_off() {
+        let slot = |s: &AppState| s.client.ext.setlists.banks[0].slots[1].clone();
+        let mut s = with_bank();
+        s.play_setlist_pad(1);
+        assert_eq!(slot(&s), "p2");
+        let undo = s.toast_undo().cloned().expect("offers Undo");
+        s.execute_confirm_action(undo.clone());
+        assert_eq!(slot(&s), "");
+        assert!(s.toast_undo().is_none(), "another message is up now");
+
+        // Given another preset meanwhile, the pad keeps it.
+        s.client.ext.setlists.banks[0].slots[1] = "p3".into();
+        s.execute_confirm_action(undo);
+        assert_eq!(slot(&s), "p3");
+    }
+
+    #[test]
+    fn an_empty_pad_does_not_take_a_preset_it_could_not_load_again() {
+        let mut s = with_bank();
+        s.client.active_preset_created = true;
+        s.play_setlist_pad(1);
+        assert_eq!(s.client.ext.setlists.banks[0].slots[1], "");
+
+        s.client.active_preset_created = false;
+        s.client.active_preset_id = "preview-9".into();
+        s.play_setlist_pad(1);
+        assert_eq!(s.client.ext.setlists.banks[0].slots[1], "");
+        assert_eq!(s.client.toast.as_deref(), Some(tr("setlist.saveAPresetThenPress")));
+        assert!(s.toast_undo().is_none());
     }
 
     #[test]

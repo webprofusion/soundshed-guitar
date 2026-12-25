@@ -310,29 +310,26 @@ fn new_riff_overlay(s: &AppState, theme: &Theme) -> El {
     card = if s.jam_riff_cap_tab == 1 {
         advanced_rows(s, theme, c, card)
     } else {
-        main_rows(s, theme, c, card)
+        main_rows(s, theme, card)
     };
 
+    let trimmable = c.has_audio && !live;
     card = card
-        .child(form_row(theme, tr("common.actions"), actions(s, theme, c)))
-        .child(form_row(theme, tr("riffs.trimLoop"), trim_controls(s, theme, c)))
-        .child(riff_wave::riff_waveform(
-            s,
-            theme,
-            "rcap/wave",
-            w - 36.0,
-            120.0,
-            tr("riffs.noCaptureYet"),
-        ))
-        .child(
+        .child(actions(s, theme, c))
+        .children(trimmable.then(|| form_row(theme, tr("riffs.trimLoop"), trim_controls(s, theme, c))))
+        // The waveform has something to show once a take is recording.
+        .children(
+            (c.has_audio || c.active).then(|| riff_wave::riff_waveform(s, theme, "rcap/wave", w - 36.0, 120.0, "")),
+        )
+        .children(trimmable.then(|| {
             text(tr("riffs.dragTheVerticalTrimMarkers"))
                 .font(theme.ui_font(11.0, 400.0))
                 .color(theme.modal_text_muted())
                 .w_full()
-                .wrap(),
-        );
+                .wrap()
+        }));
 
-    if c.has_audio && !live {
+    if trimmable {
         card = card
             .child(el().w_full().h(1.0).fill(theme.modal_border()))
             .child(
@@ -398,7 +395,7 @@ pub(super) fn footer(s: &AppState, theme: &Theme, save: &str, disabled: bool, on
         ))
 }
 
-fn save_new_riff(s: &mut AppState) {
+pub fn save_new_riff(s: &mut AppState) {
     let form = riff_form(s);
 
     if form.title.is_empty() {
@@ -420,7 +417,7 @@ fn save_new_riff(s: &mut AppState) {
     close_riff_window(s);
 }
 
-fn main_rows(s: &AppState, theme: &Theme, c: &RiffCaptureState, card: El) -> El {
+fn main_rows(s: &AppState, theme: &Theme, card: El) -> El {
     card.child(form_row(
         theme,
         tr("common.tempo"),
@@ -454,11 +451,6 @@ fn main_rows(s: &AppState, theme: &Theme, c: &RiffCaptureState, card: El) -> El 
                 .help(tr("riffs.copyCurrentMetronomeTempo")),
             ),
     ))
-    .child(form_row(
-        theme,
-        tr("common.status"),
-        unit(theme, &capture_status(c, s.client.telemetry.sample_rate)).wrap(),
-    ))
 }
 
 fn actions(s: &AppState, theme: &Theme, c: &RiffCaptureState) -> El {
@@ -466,6 +458,7 @@ fn actions(s: &AppState, theme: &Theme, c: &RiffCaptureState) -> El {
     let stop = tr_args("riffs.stop", &[("stopSvg", &"■")]);
     let previewing = c.preview_at.is_some();
     row()
+        .w_full()
         .gap(8.0)
         .center_y()
         .child(skinned_button(
@@ -489,7 +482,7 @@ fn actions(s: &AppState, theme: &Theme, c: &RiffCaptureState) -> El {
                 }
             },
         ))
-        .children((!live).then(|| {
+        .children((c.has_audio && !live).then(|| {
             skinned_button(
                 "rcap/prev",
                 theme,
@@ -504,7 +497,7 @@ fn actions(s: &AppState, theme: &Theme, c: &RiffCaptureState) -> El {
                 Some(36.0),
                 30.0,
                 13.0,
-                !c.has_audio,
+                false,
                 |s| {
                     let c = &s.client.ext.riffs.capture;
 
@@ -530,6 +523,15 @@ fn actions(s: &AppState, theme: &Theme, c: &RiffCaptureState) -> El {
                 tr("common.preview")
             })
         }))
+        .child(
+            text(capture_status(s))
+                .font(theme.ui_font(12.0, 400.0))
+                .color(theme.modal_text_secondary())
+                .w(0.0)
+                .grow(1.0)
+                .min_w(0.0)
+                .wrap(),
+        )
 }
 
 /// Switches Repeat, also for the preview that is playing.

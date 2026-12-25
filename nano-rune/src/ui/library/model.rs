@@ -4,6 +4,7 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
+use super::collections::Collection;
 pub use super::kinds::*;
 use super::row::{LibRow, RowStatus, kind_name};
 use crate::i18n::{tr, tr_args};
@@ -21,6 +22,8 @@ pub enum Source {
     Folders,
     /// A folder the user added, by its id.
     Root(String),
+    /// Not files: one of the lists of what the player has made. The page only.
+    Collection(Collection),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +37,7 @@ impl Source {
     pub fn group(&self) -> Group {
         match self {
             Self::All => Group::All,
-            Self::Library | Self::Favourites | Self::Saved(_) => Group::Library,
+            Self::Library | Self::Favourites | Self::Saved(_) | Self::Collection(_) => Group::Library,
             Self::Folders | Self::Root(_) => Group::Folders,
         }
     }
@@ -48,6 +51,7 @@ impl Source {
             Self::Saved(name) => format!("library:saved:{name}"),
             Self::Folders => "folders:all".into(),
             Self::Root(id) => format!("folders:root:{id}"),
+            Self::Collection(c) => format!("collections:{}", c.id()),
         }
     }
 
@@ -60,23 +64,26 @@ impl Source {
             _ => {
                 let named = |prefix: &str| key.strip_prefix(prefix).filter(|n| !n.is_empty()).map(String::from);
 
-                match named("library:saved:") {
-                    Some(name) => Self::Saved(name),
-                    None => Self::Root(named("folders:root:")?),
+                if let Some(id) = named("collections:") {
+                    Self::Collection(Collection::ALL.into_iter().find(|c| c.id() == id)?)
+                } else if let Some(name) = named("library:saved:") {
+                    Self::Saved(name)
+                } else {
+                    Self::Root(named("folders:root:")?)
                 }
             }
         })
     }
 
-    /// The source, or the nearest one there still is (`resolveSource`). `library` is whether the
-    /// Resource Library feature is on.
-    pub fn resolved(self, library: bool, saved_names: &[String], root_ids: &[String]) -> Self {
+    /// The source, or the nearest one there still is (`resolveSource`). `offered` are the
+    /// collections there are.
+    pub fn resolved(self, saved_names: &[String], root_ids: &[String], offered: &[Collection]) -> Self {
         let folder = || root_ids.first().map_or(Self::Folders, |id| Self::Root(id.clone()));
 
         match self {
             Self::Root(id) if !root_ids.contains(&id) => folder(),
             Self::Root(_) | Self::Folders => self,
-            _ if !library => folder(),
+            Self::Collection(c) if !offered.contains(&c) => Self::Library,
             Self::Saved(n) => saved_names
                 .iter()
                 .find(|have| have.to_lowercase() == n.to_lowercase())
@@ -576,16 +583,14 @@ mod tests {
         assert_eq!(Source::parse("folders:root:"), None);
         let roots = vec!["r2".to_string()];
         let gone = Source::Root("r1".into());
-        assert_eq!(gone.clone().resolved(true, &[], &roots), Source::Root("r2".into()));
-        assert_eq!(gone.resolved(true, &[], &[]), Source::Folders);
+        assert_eq!(gone.clone().resolved(&[], &roots, &[]), Source::Root("r2".into()));
+        assert_eq!(gone.resolved(&[], &[], &[]), Source::Folders);
         let saved = Source::Saved("x".into());
-        assert_eq!(saved.clone().resolved(true, &[], &roots), Source::Library);
+        assert_eq!(saved.clone().resolved(&[], &roots, &[]), Source::Library);
         assert_eq!(
-            saved.clone().resolved(true, &["X".into()], &roots),
+            saved.clone().resolved(&["X".into()], &roots, &[]),
             Source::Saved("X".into())
         );
-        assert_eq!(saved.resolved(false, &["X".into()], &roots), Source::Root("r2".into()));
-        assert_eq!(Source::All.resolved(false, &[], &[]), Source::Folders);
     }
 
     #[test]
@@ -745,5 +750,19 @@ mod tests {
         assert_eq!(grouped(1234567), "1,234,567");
         assert_eq!(count_label(5, 1200), "5 of 1,200");
         assert_eq!(count_label(1200, 1200), "1,200");
+    }
+
+    #[test]
+    fn a_collection_is_remembered_by_the_web_uis_key() {
+        for c in Collection::ALL {
+            let source = Source::Collection(c);
+            assert_eq!(Source::parse(&source.key()), Some(source.clone()));
+            assert_eq!(source.clone().resolved(&[], &[], &[c]), source);
+            assert_eq!(source.resolved(&[], &[], &[]), Source::Library);
+        }
+
+        assert_eq!(Source::Collection(Collection::Blends).key(), "collections:blends");
+        assert_eq!(Source::parse("collections:other"), None);
+        assert_eq!(Source::parse("collections:"), None);
     }
 }

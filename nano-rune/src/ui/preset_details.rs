@@ -238,7 +238,10 @@ fn collect_resources(
             let mut missing = false;
 
             if show_missing_badges {
-                if !r.resource_id.is_empty() && lib.is_none_or(|lr| lr.file_missing) {
+                if !r.resource_id.is_empty()
+                    && !s.client.is_preview_file(&r.file_path)
+                    && lib.is_none_or(|lr| lr.file_missing)
+                {
                     status = tr("common.missing").to_string();
                     missing = true;
                 }
@@ -983,11 +986,6 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         .or_else(|| summary.map(|p| p.name.trim()).filter(|n| !n.is_empty()))
         .unwrap_or(tr("common.untitledPreset"))
         .to_string();
-    let category = hydrated
-        .map(|p| p.category.trim())
-        .filter(|c| !c.is_empty())
-        .or_else(|| summary.map(|p| p.category.trim()).filter(|c| !c.is_empty()))
-        .unwrap_or("");
     let description = hydrated
         .map(|p| p.description.trim())
         .filter(|d| !d.is_empty())
@@ -1017,13 +1015,6 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
         .to_string(),
         kind: BadgeKind::Accent,
     }];
-
-    if !category.is_empty() {
-        badges.push(Badge {
-            label: category.to_string(),
-            kind: BadgeKind::Category,
-        });
-    }
 
     if is_composite {
         badges.push(Badge {
@@ -1167,14 +1158,10 @@ pub fn build_local_preset_details_modal(s: &AppState, theme: &Theme) -> El {
             move |s| {
                 s.preset_details_id = None;
 
-                if s.client.any_rig_unsaved() {
-                    s.request_preset_action(PendingPresetAction::LoadPresetWithScene(
-                        pid_load.clone(),
-                        sc_load.clone(),
-                    ));
-                } else {
-                    s.proto.load_preset_with_scene(&pid_load, &sc_load);
-                }
+                s.request_preset_action(PendingPresetAction::LoadPresetWithScene(
+                    pid_load.clone(),
+                    sc_load.clone(),
+                ));
             },
         ),
         skinned_button(
@@ -1288,19 +1275,10 @@ pub fn build_community_preset_details_modal(s: &AppState, theme: &Theme) -> El {
     }
 
     let type_lbl = item.item_type.trim();
-    let mut has_cat = false;
 
     if !type_lbl.is_empty() && !type_lbl.eq_ignore_ascii_case("preset") {
         badges.push(Badge {
             label: type_lbl.to_string(),
-            kind: BadgeKind::Category,
-        });
-        has_cat = true;
-    }
-
-    if !has_cat && let Some(cat) = hydrated.map(|p| p.category.trim()).filter(|c| !c.is_empty()) {
-        badges.push(Badge {
-            label: cat.to_string(),
             kind: BadgeKind::Category,
         });
     }

@@ -161,7 +161,7 @@ pub fn enum_picker_trigger(s: &AppState, node: &GraphNode, p: &EffectParamInfo, 
         .child(names)
         .child(icon_el(&s.assets, "ui-chevron-down", 12.0, theme.text_secondary()))
         .on_press(move |s: &mut AppState| open_enum_picker(s, &nid, &param, value))
-        .on_layout_tx(move |s: &mut AppState, r, tx: &mut Tx| {
+        .on_drawn_layout_tx(move |s: &mut AppState, r, tx: &mut Tx| {
             s.anchor_rects.insert(anchor.clone(), r);
             tx.live_only();
         })

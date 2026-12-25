@@ -6,10 +6,15 @@ pub fn request_close_layout_designer(s: &mut AppState) {
     }
 
     if draft_changed(&s.layout_designer) {
-        s.ask_confirm(
-            tr("layouts.closeTheLayoutDesigner"),
-            tr("layouts.yourChangesToThisLayout"),
-            tr("layouts.discardChanges"),
+        let name = str_at(&s.layout_designer.doc, "/name").trim().to_string();
+        let name = if name.is_empty() {
+            s.layout_designer.fallback_name.clone()
+        } else {
+            name
+        };
+        s.ask_to_save(
+            tr_args("presets.saveTheChangesTo", &[("name", &name)]),
+            crate::app_state::SaveFirst::Layout,
             crate::app_state::ConfirmAction::DiscardLayoutDesigner,
         );
     } else {

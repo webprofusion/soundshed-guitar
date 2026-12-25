@@ -1,523 +1,185 @@
 use super::*;
 
-pub(super) fn build_preset_chooser_body(
-    s: &AppState,
-    theme: &Theme,
-    narrow: bool,
-    filtered: &[&crate::model::PresetSummary],
-    folder_tree: El,
-    new_folder_bar: El,
-) -> El {
-    if s.preset_chooser_tab == crate::app_state::PresetChooserTab::MultiRig {
-        // Multi-Rig Composite Presets tab
-        let mut mr_list = col().w_full().gap(6.0);
+/// The library's other tab: the Multi-Rig presets the user saved.
+pub(super) fn multi_rig_list(s: &AppState, theme: &Theme) -> El {
+    let mut mr_list = col().w_full().gap(6.0);
 
-        if s.client.ext.mixer.active_preset_ids.len() >= 2 {
-            mr_list = mr_list.child(row().w_full().justify_end().pb(6.0).child(skinned_button(
-                "pc/mr-save",
-                theme,
-                &s.assets,
-                ButtonLook::Primary,
-                Some("ui-save"),
-                Some(tr("app.saveCurrentMix")),
-                None,
-                28.0,
-                10.5,
-                false,
-                |s| s.open_multi_rig_save(),
-            )));
-        }
+    if s.client.ext.mixer.active_preset_ids.len() >= 2 {
+        mr_list = mr_list.child(row().w_full().justify_end().pb(6.0).child(skinned_button(
+            "pc/mr-save",
+            theme,
+            &s.assets,
+            ButtonLook::Primary,
+            Some("ui-save"),
+            Some(tr("app.saveCurrentMix")),
+            None,
+            28.0,
+            10.5,
+            false,
+            |s| s.open_multi_rig_save(),
+        )));
+    }
 
-        let mr_q = s.preset_search.text.trim().to_ascii_lowercase();
+    let mr_q = s.preset_search.text.trim().to_ascii_lowercase();
 
-        for cp in s.client.ext.mixer.composite_presets.iter().filter(|cp| {
-            mr_q.is_empty()
-                || cp.name.to_ascii_lowercase().contains(&mr_q)
-                || cp.description.to_ascii_lowercase().contains(&mr_q)
-                || cp.tags.iter().any(|t| t.to_ascii_lowercase().contains(&mr_q))
-        }) {
-            let cid = &cp.id;
-            let cid1 = cid.clone();
-            let cid2 = cid.clone();
-            let cname_del = cp.name.clone();
-            let is_active_mr = s.client.ext.mixer.active_composite_preset_id == *cid;
-            let slot_names: Vec<String> = if !cp.slot_names.is_empty() {
-                cp.slot_names.clone()
-            } else {
-                cp.slot_preset_ids
-                    .iter()
-                    .map(|pid| {
-                        s.client
-                            .find_preset_summary(pid)
-                            .map(|p| p.name.clone())
-                            .unwrap_or_else(|| pid.clone())
-                    })
-                    .collect()
-            };
-            let slot_count = cp.slot_preset_ids.len().max(slot_names.len());
-            let mut card = col()
-                .key(format!("pc/mr/{cid}"))
-                .role("button")
-                .focusable(true)
-                .w_full()
-                .px(12.0)
-                .py(8.0)
-                .gap(5.0)
-                .radius(8.0)
-                .fill(if is_active_mr {
-                    theme.accent_tint()
-                } else {
-                    theme.modal_bg_raised()
-                })
-                .border(
-                    if is_active_mr { 1.5 } else { 1.0 },
-                    if is_active_mr {
-                        theme.accent()
-                    } else {
-                        theme.modal_border()
-                    },
-                )
-                .hover_fill(set_alpha(theme.modal_text(), 0.07))
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
-                    s.request_preset_action(PendingPresetAction::LoadComposite(cid1.clone()));
-                })
-                .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .center_y()
-                        .child(
-                            text(cp.name.as_str())
-                                .font(theme.ui_font(12.5, 700.0))
-                                .color(theme.modal_text())
-                                .truncate()
-                                .grow(1.0)
-                                .min_w(0.0),
-                        )
-                        .children((slot_count > 0).then(|| {
-                            text(tr_args("mixer.presets", &[("count", &slot_count)]))
-                                .font(theme.ui_font(10.0, 600.0))
-                                .color(theme.modal_text_muted())
-                        }))
-                        .child(skinned_button(
-                            &format!("pc/mr-del/{cid}"),
-                            theme,
-                            &s.assets,
-                            ButtonLook::Tool,
-                            Some("ui-trash"),
-                            None,
-                            Some(22.0),
-                            22.0,
-                            11.0,
-                            false,
-                            move |s| {
-                                s.ask_confirm(
-                                    tr("effects.deleteMultiRigMix"),
-                                    tr_args("app.permanentlyDeleteMultiRigMix", &[("cnameDel", &cname_del)]),
-                                    tr("common.delete"),
-                                    crate::app_state::ConfirmAction::DeleteMultiRigPreset(cid2.clone()),
-                                );
-                            },
-                        )),
-                );
-
-            if !slot_names.is_empty() {
-                let mut slots_row = row().w_full().gap(4.0).flex_wrap();
-
-                for sn in &slot_names {
-                    slots_row = slots_row.child(
-                        el().px(6.0)
-                            .py(2.0)
-                            .radius(4.0)
-                            .fill(set_alpha(theme.modal_text(), 0.08))
-                            .child(
-                                text(sn.as_str())
-                                    .font(theme.ui_font(9.5, 500.0))
-                                    .color(theme.modal_text_secondary()),
-                            ),
-                    );
-                }
-
-                card = card.child(slots_row);
-            }
-
-            if !cp.description.is_empty() {
-                card = card.child(
-                    text(cp.description.as_str())
-                        .font(theme.ui_font(10.5, 400.0))
-                        .color(theme.modal_text_muted())
-                        .truncate(),
-                );
-            }
-
-            if !cp.tags.is_empty() {
-                let mut tags_row = row().w_full().gap(4.0).flex_wrap();
-
-                for t in &cp.tags {
-                    tags_row = tags_row.child(
-                        el().px(6.0)
-                            .py(1.5)
-                            .radius(10.0)
-                            .fill(set_alpha(theme.accent(), 0.12))
-                            .child(text(t.as_str()).font(theme.ui_font(9.0, 600.0)).color(theme.accent())),
-                    );
-                }
-
-                card = card.child(tags_row);
-            }
-
-            mr_list = mr_list.child(card);
-        }
-
-        if s.client.ext.mixer.composite_presets.is_empty() {
-            mr_list = mr_list.child(
-                el().w_full().py(32.0).center().child(
-                    text(tr("app.noSavedMultiRigMixes"))
-                        .font(theme.ui_font(11.5, 500.0))
-                        .color(theme.modal_text_muted()),
-                ),
-            );
-        }
-
-        col()
-            .key("pc/scroll-mr")
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .scroll(ScrollSpec::default())
-            .child(mr_list)
-    } else {
-        let total_pages = filtered.len().div_ceil(CHOOSER_PAGE_SIZE);
-        let page = if total_pages == 0 {
-            0
+    for cp in s.client.ext.mixer.composite_presets.iter().filter(|cp| {
+        mr_q.is_empty()
+            || cp.name.to_ascii_lowercase().contains(&mr_q)
+            || cp.description.to_ascii_lowercase().contains(&mr_q)
+            || cp.tags.iter().any(|t| t.to_ascii_lowercase().contains(&mr_q))
+    }) {
+        let cid = &cp.id;
+        let cid1 = cid.clone();
+        let cid2 = cid.clone();
+        let cname_del = cp.name.clone();
+        let is_active_mr = s.client.ext.mixer.active_composite_preset_id == *cid;
+        let slot_names: Vec<String> = if !cp.slot_names.is_empty() {
+            cp.slot_names.clone()
         } else {
-            s.preset_chooser_page.min(total_pages - 1)
+            cp.slot_preset_ids
+                .iter()
+                .map(|pid| {
+                    s.client
+                        .find_preset_summary(pid)
+                        .map(|p| p.name.clone())
+                        .unwrap_or_else(|| pid.clone())
+                })
+                .collect()
         };
-        let start_i = page * CHOOSER_PAGE_SIZE;
+        let slot_count = cp.slot_preset_ids.len().max(slot_names.len());
+        let mut card = col()
+            .key(format!("pc/mr/{cid}"))
+            .role("button")
+            .focusable(true)
+            .w_full()
+            .px(12.0)
+            .py(8.0)
+            .gap(5.0)
+            .radius(8.0)
+            .fill(if is_active_mr {
+                theme.accent_tint()
+            } else {
+                theme.modal_bg_raised()
+            })
+            .border(
+                if is_active_mr { 1.5 } else { 1.0 },
+                if is_active_mr {
+                    theme.accent()
+                } else {
+                    theme.modal_border()
+                },
+            )
+            .hover_fill(set_alpha(theme.modal_text(), 0.07))
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| {
+                s.request_preset_action(PendingPresetAction::LoadComposite(cid1.clone()));
+            })
+            .child(
+                row()
+                    .w_full()
+                    .gap(8.0)
+                    .center_y()
+                    .child(
+                        text(cp.name.as_str())
+                            .font(theme.ui_font(12.5, 700.0))
+                            .color(theme.modal_text())
+                            .truncate()
+                            .grow(1.0)
+                            .min_w(0.0),
+                    )
+                    .children((slot_count > 0).then(|| {
+                        text(tr_args("mixer.presets", &[("count", &slot_count)]))
+                            .font(theme.ui_font(10.0, 600.0))
+                            .color(theme.modal_text_muted())
+                    }))
+                    .child(skinned_button(
+                        &format!("pc/mr-del/{cid}"),
+                        theme,
+                        &s.assets,
+                        ButtonLook::Tool,
+                        Some("ui-trash"),
+                        None,
+                        Some(22.0),
+                        22.0,
+                        11.0,
+                        false,
+                        move |s| {
+                            s.ask_confirm(
+                                tr("effects.deleteMultiRigMix"),
+                                tr_args("app.permanentlyDeleteMultiRigMix", &[("cnameDel", &cname_del)]),
+                                tr("common.delete"),
+                                crate::app_state::ConfirmAction::DeleteMultiRigPreset(cid2.clone()),
+                            );
+                        },
+                    )),
+            );
 
-        let mut list = col().w_full().gap(8.0).pr(6.0);
+        if !slot_names.is_empty() {
+            let mut slots_row = row().w_full().gap(4.0).flex_wrap();
 
-        for p in filtered.iter().skip(start_i).take(CHOOSER_PAGE_SIZE) {
-            let active = p.id == s.client.active_preset_id;
-            let loading = !active && p.id == s.client.loading_preset_id;
-            let fav = s.client.favorite_preset_ids.contains(&p.id);
-            let rating = s.client.ext.preset_ratings.get(&p.id).copied().unwrap_or(0);
-            let pid_load = p.id.clone();
-            let pid_fav = p.id.clone();
-            let pid_mix = p.id.clone();
-            let pid_det = p.id.clone();
-
-            let mut stars = row().center_y().gap(1.0);
-
-            for st in 1..=5 {
-                let pid_r = p.id.clone();
-                let filled = st <= rating;
-                stars = stars.child(
-                    el().key(format!("pc/st/{}/{st}", p.id))
-                        .size(13.0, 16.0)
-                        .center()
-                        .cursor(Cursor::Pointer)
-                        .on_press(move |s: &mut AppState| {
-                            let new_r = if rating == st { 0 } else { st };
-                            s.proto.set_preset_rating(&mut s.client, &pid_r, new_r);
-                        })
+            for sn in &slot_names {
+                slots_row = slots_row.child(
+                    el().px(6.0)
+                        .py(2.0)
+                        .radius(4.0)
+                        .fill(set_alpha(theme.modal_text(), 0.08))
                         .child(
-                            text(if filled { "★" } else { "☆" })
-                                .font(theme.ui_font(10.5, 600.0))
-                                .color(if filled { theme.accent() } else { theme.text_tertiary() }),
+                            text(sn.as_str())
+                                .font(theme.ui_font(9.5, 500.0))
+                                .color(theme.modal_text_secondary()),
                         ),
                 );
             }
 
-            let path = crate::ui::tones::folder_path_for(&s.client.ext.preset_folders, &p.id).unwrap_or_default();
-            let in_mixer = s.client.ext.mixer.active_preset_ids.iter().any(|x| x == &p.id);
-            let mut row_el = col()
-                .key(format!("pc/row/{}", p.id))
-                .role("button")
-                .focusable(true)
-                .w_full()
-                .px(12.0)
-                .py(9.0)
-                .gap(5.0)
-                .radius(8.0)
-                .fill(if active || loading {
-                    theme.accent_tint()
-                } else {
-                    theme.modal_bg_raised()
-                })
-                .border(
-                    if active || loading { 1.5 } else { 1.0 },
-                    if active || loading {
-                        theme.accent()
-                    } else {
-                        theme.modal_border()
-                    },
-                )
-                .hover_fill(set_alpha(theme.modal_text(), 0.07))
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
-                    s.request_preset_action(PendingPresetAction::LoadPreset(pid_load.clone()));
-                })
-                .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .center_y()
-                        .child(
-                            text(p.name.as_str())
-                                .font(theme.ui_font(12.5, 700.0))
-                                .color(theme.modal_text())
-                                .truncate()
-                                .grow(1.0)
-                                .min_w(0.0),
-                        )
-                        .children(loading.then(|| {
-                            text(tr("common.loading"))
-                                .font(theme.ui_font(10.0, 600.0))
-                                .color(theme.accent())
-                        }))
-                        .child(
-                            el().size(18.0, 18.0)
-                                .center()
-                                .cursor(Cursor::Pointer)
-                                .help(if fav {
-                                    tr("common.removeFromFavourites")
-                                } else {
-                                    tr("common.addToFavourites")
-                                })
-                                .on_press(move |s: &mut AppState| {
-                                    s.proto.set_preset_favorite(&mut s.client, &pid_fav, !fav);
-                                })
-                                .child(icon_el(
-                                    &s.assets,
-                                    if fav { "ui-heart-filled" } else { "ui-heart" },
-                                    11.5,
-                                    if fav {
-                                        theme.preset_favorite()
-                                    } else {
-                                        theme.modal_text_muted()
-                                    },
-                                )),
-                        )
-                        .child(skinned_button(
-                            &format!("pc/det/{}", p.id),
-                            theme,
-                            &s.assets,
-                            ButtonLook::Plain,
-                            None,
-                            Some(tr("common.details")),
-                            None,
-                            22.0,
-                            10.5,
-                            false,
-                            move |s| {
-                                s.preset_chooser_open = false;
-                                s.open_preset_details(&pid_det);
-                            },
-                        ))
-                        .child(if s.client.ext.feature_enabled("multiRig") {
-                            skinned_button(
-                                &format!("pc/mix/{}", p.id),
-                                theme,
-                                &s.assets,
-                                if in_mixer {
-                                    ButtonLook::Active
-                                } else {
-                                    ButtonLook::Edged
-                                },
-                                if in_mixer { Some("ui-check") } else { None },
-                                Some(if in_mixer {
-                                    tr("app.inMixer2")
-                                } else {
-                                    tr("common.mixer")
-                                }),
-                                None,
-                                22.0,
-                                10.0,
-                                false,
-                                move |s| {
-                                    if in_mixer {
-                                        s.request_rig_removal(&pid_mix);
-                                        return;
-                                    }
+            card = card.child(slots_row);
+        }
 
-                                    s.proto.add_active_preset_to_mixer(&pid_mix);
-                                },
-                            )
-                        } else {
-                            el()
-                        }),
-                );
-
-            if !p.description.is_empty() {
-                row_el = row_el.child(
-                    text(p.description.as_str())
-                        .font(theme.ui_font(10.5, 400.0))
-                        .color(theme.modal_text_muted())
-                        .truncate(),
-                );
-            }
-
-            let mut meta_row = row().w_full().gap(6.0).center_y().child(
-                el().px(6.0)
-                    .py(2.0)
-                    .radius(4.0)
-                    .fill(set_alpha(theme.modal_text(), 0.09))
-                    .child(
-                        text(if !p.category.is_empty() {
-                            p.category.as_str()
-                        } else if p.source == "factory" {
-                            tr("common.factory")
-                        } else {
-                            tr("common.user")
-                        })
-                        .font(theme.ui_font(9.0, 600.0))
-                        .color(theme.modal_text_secondary()),
-                    ),
+        if !cp.description.is_empty() {
+            card = card.child(
+                text(cp.description.as_str())
+                    .font(theme.ui_font(10.5, 400.0))
+                    .color(theme.modal_text_muted())
+                    .truncate(),
             );
+        }
 
-            for tag in p.tags.iter().take(4) {
-                meta_row = meta_row.child(
-                    el().px(5.0)
+        if !cp.tags.is_empty() {
+            let mut tags_row = row().w_full().gap(4.0).flex_wrap();
+
+            for t in &cp.tags {
+                tags_row = tags_row.child(
+                    el().px(6.0)
                         .py(1.5)
-                        .radius(4.0)
+                        .radius(10.0)
                         .fill(set_alpha(theme.accent(), 0.12))
-                        .child(text(tag.as_str()).font(theme.ui_font(8.5, 600.0)).color(theme.accent())),
+                        .child(text(t.as_str()).font(theme.ui_font(9.0, 600.0)).color(theme.accent())),
                 );
             }
 
-            meta_row = meta_row
-                .child(
-                    text(path)
-                        .font(theme.ui_font(10.5, 400.0))
-                        .color(theme.modal_text_muted())
-                        .truncate()
-                        .grow(1.0)
-                        .min_w(0.0),
-                )
-                .child(
-                    text(if rating == 0 {
-                        tr("common.notRated").to_string()
-                    } else {
-                        format!("{rating}/5")
-                    })
-                    .font(theme.ui_font(10.0, 500.0))
-                    .color(theme.modal_text_muted()),
-                )
-                .child(stars);
-
-            row_el = row_el.child(meta_row);
-            list = list.child(preset_chooser_menu::with_preset_moves(row_el, p));
+            card = card.child(tags_row);
         }
 
-        if total_pages > 1 {
-            list = list.child(
-                row()
-                    .w_full()
-                    .pt(6.0)
-                    .justify_center()
-                    .center_y()
-                    .gap(8.0)
-                    .child(skinned_button(
-                        "pc/prev-p",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-prev"),
-                        Some(tr("common.prev")),
-                        None,
-                        22.0,
-                        10.0,
-                        page == 0,
-                        |s| {
-                            s.preset_chooser_page = s.preset_chooser_page.saturating_sub(1);
-                        },
-                    ))
-                    .child(
-                        text(tr_args(
-                            "common.page3",
-                            &[("page", &(page + 1)), ("total", &total_pages)],
-                        ))
-                        .font(theme.ui_font(10.5, 600.0))
-                        .color(theme.modal_text_secondary()),
-                    )
-                    .child(skinned_button(
-                        "pc/next-p",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-next"),
-                        Some(tr("common.next")),
-                        None,
-                        22.0,
-                        10.0,
-                        page + 1 >= total_pages,
-                        |s| {
-                            s.preset_chooser_page += 1;
-                        },
-                    )),
-            );
-        }
-
-        if filtered.is_empty() {
-            list = list.child(
-                el().w_full().py(24.0).center().child(
-                    text(tr("app.noPresetsMatchYourCurrent"))
-                        .font(theme.ui_font(12.0, 500.0))
-                        .color(theme.modal_text_muted()),
-                ),
-            );
-        }
-
-        let scroller = |k: &'static str, inner: El| {
-            col()
-                .key(k)
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec::default())
-                .child(inner)
-        };
-        let folders = col()
-            .min_h(0.0)
-            .gap(6.0)
-            .child(scroller("pc/scroll-folders", folder_tree));
-        let presets = col()
-            .grow(1.0)
-            .min_w(0.0)
-            .min_h(0.0)
-            .gap(8.0)
-            .child(new_folder_bar)
-            .child(
-                scroller("pc/scroll-presets", list).on_layout_tx(|s: &mut AppState, _r, tx| {
-                    if std::mem::take(&mut s.preset_chooser_reveal) {
-                        tx.scroll_into_view(format!("pc/fld/{}", s.preset_chooser_folder));
-                        tx.scroll_into_view(format!("pc/row/{}", s.client.active_preset_id));
-                    }
-
-                    tx.live_only();
-                }),
-            );
-
-        // A phone held upright has the folders over the list, a few of them in view.
-        if narrow {
-            let folders_h = (s.viewport[1] * 0.28).min(180.0);
-            col()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .gap(8.0)
-                .child(folders.w_full().h(folders_h))
-                .child(presets.w_full())
-        } else {
-            row()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .gap(10.0)
-                .child(folders.w(172.0).h_full())
-                .child(presets.h_full())
-        }
+        mr_list = mr_list.child(card);
     }
+
+    if s.client.ext.mixer.composite_presets.is_empty() {
+        mr_list = mr_list.child(
+            text(tr("mixer.noMultiRigPresetsSavedYet"))
+                .font(theme.ui_font(12.0, 500.0))
+                .color(theme.modal_text_muted())
+                .align(rune::Align::Center)
+                .wrap()
+                .w_full()
+                .px(24.0)
+                .py(32.0),
+        );
+    }
+
+    col()
+        .key("pc/scroll-mr")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .child(mr_list)
 }

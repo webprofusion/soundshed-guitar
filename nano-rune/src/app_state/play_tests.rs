@@ -72,17 +72,21 @@ fn a_model_goes_to_the_amp_and_an_ir_to_the_cab() {
 }
 
 #[test]
-fn a_dropped_preset_pack_asks_and_offers_a_session_when_turned_down() {
+fn a_dropped_preset_pack_asks_one_question() {
     let mut s = with_rig();
     s.handle_dropped_files(&["x/Set.soundshed.presets".into()]);
-    let asked = s.confirm_modal.as_ref().map(|c| c.action.clone());
-    assert!(matches!(asked, Some(ConfirmAction::ImportPresetPack(_, Some(_)))));
+    let asked = s.confirm_modal.clone().unwrap();
+    assert!(matches!(asked.action, ConfirmAction::ImportPresetPack(_)));
+    assert!(matches!(asked.also, Some((_, ConfirmAction::StartArchiveSession(_)))));
 
     s.cancel_confirm();
-    let next = s.confirm_modal.as_ref().map(|c| c.action.clone());
-    assert!(matches!(next, Some(ConfirmAction::StartArchiveSession(_))));
-    s.cancel_confirm();
     assert!(s.confirm_modal.is_none());
+
+    // Models and layouts alone are not presets to open.
+    s.handle_dropped_files(&["x/Models.zip".into()]);
+    let asked = s.confirm_modal.clone().unwrap();
+    assert!(matches!(asked.action, ConfirmAction::ImportPresetPack(_)));
+    assert!(asked.also.is_none());
 }
 
 #[test]
@@ -149,14 +153,14 @@ fn taking_out_a_rig_asks_only_when_that_rig_was_edited() {
     assert_eq!(rigs(&s), [on_screen.as_str(), "b"]);
     assert!(s.client.ext.mixer.active_composite_preset_id.is_empty());
 
-    // Edited, though it is not the one on screen: Cancel keeps it, OK takes it out.
+    // Edited, though it is not the one on screen: Cancel keeps it, Don't save takes it out.
     s.request_rig_removal("b");
     s.cancel_confirm();
     assert_eq!(rigs(&s), [on_screen.as_str(), "b"]);
     s.request_rig_removal("b");
-    let asked = s.confirm_modal.take().expect("asks");
-    assert!(!asked.danger);
-    s.execute_confirm_action(asked.action);
+    assert!(s.confirm_modal.as_ref().is_some_and(|asked| !asked.danger));
+    s.go_on_without_saving();
+    assert!(s.leaving.is_none());
     assert_eq!(rigs(&s), [on_screen.as_str()]);
 
     // The one on screen goes by the preset's own flag.
@@ -180,13 +184,7 @@ fn with_an_edited_rig_off_screen() -> AppState {
 }
 
 #[test]
-fn a_load_asks_about_every_rig_and_offers_save_for_the_one_on_screen_only() {
-    let shown = |s: AppState, key: &str| {
-        let mut rt = Runtime::new(s, crate::ui::shell::view, (1280.0, 820.0), Env::new(true, 1.0));
-        rt.frame(0.0);
-        rt.frame(1.0 / 60.0);
-        rt.find(key).is_some()
-    };
+fn a_load_asks_about_every_rig_with_three_answers() {
     let asked = |edit: fn(&mut AppState)| {
         let mut s = with_an_edited_rig_off_screen();
         s.viewport = [1280.0, 820.0];
@@ -194,17 +192,21 @@ fn a_load_asks_about_every_rig_and_offers_save_for_the_one_on_screen_only() {
         s.request_preset_action(PendingPresetAction::NewPreset(String::new()));
         s
     };
-    assert!(asked(|_| {}).pending_preset_action.is_some());
-    assert!(!shown(asked(|_| {}), "unsaved/save"));
+    let mut rt = Runtime::new(
+        asked(|_| {}),
+        crate::ui::shell::view,
+        (1280.0, 820.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
 
-    let mine: fn(&mut AppState) = |s| {
-        s.client.ext.mixer.slots.get_mut("b").unwrap().unsaved = false;
-        s.client.active_preset_dirty = true;
-    };
-    assert!(shown(asked(mine), "unsaved/save"));
+    for key in ["confirm/cancel", "confirm/dont-save", "confirm/save"] {
+        assert!(rt.find(key).is_some(), "{key}");
+    }
 
     let none = asked(|s| s.client.ext.mixer.slots.get_mut("b").unwrap().unsaved = false);
-    assert!(none.pending_preset_action.is_none());
+    assert!(none.confirm_modal.is_none() && none.leaving.is_none());
 }
 
 #[test]
@@ -368,26 +370,29 @@ fn a_file_dropped_on_a_block_loads_there() {
 }
 
 #[test]
-fn a_pads_save_button_assigns_when_held_only() {
+fn a_full_pad_is_replaced_by_holding_its_save_button_only() {
     let mut s = AppState::for_ui_tests();
     s.viewport = [1280.0, 820.0];
     s.page = Page::Setlist;
     s.client.ext.setlists.banks = vec![crate::model_ext::SetlistBank {
         id: "b1".into(),
         name: "bank".into(),
-        slots: vec![String::new(); 4],
+        slots: vec![String::new(), "other".into(), String::new(), String::new()],
         ..Default::default()
     }];
     s.client.ext.setlists.active_setlist_id = "b1".into();
-    let active = s.client.active_preset_id.clone();
-    assert!(!active.is_empty());
+    assert!(!s.client.active_preset_id.is_empty());
     let mut rt = Runtime::new(s, crate::ui::shell::view, (1280.0, 820.0), Env::new(true, 1.0));
     rt.frame(0.0);
     rt.frame(1.0 / 60.0);
 
+    assert!(
+        rt.find("sl/assign/false/0").is_none(),
+        "an empty pad is filled by a press"
+    );
     rt.click("sl/assign/false/1");
     rt.frame(2.0 / 60.0);
-    assert_eq!(rt.state.client.ext.setlists.banks[0].slots[1], "");
+    assert!(rt.state.confirm_modal.is_none());
 
     let (x, y) = rt.find("sl/assign/false/1").expect("save button drawn");
     rt.pointer_down(x, y);
@@ -397,7 +402,9 @@ fn a_pads_save_button_assigns_when_held_only() {
     }
 
     rt.pointer_up(x, y);
-    assert_eq!(rt.state.client.ext.setlists.banks[0].slots[1], active);
+    let asked = rt.state.confirm_modal.as_ref().map(|c| &c.action);
+    assert!(matches!(asked, Some(ConfirmAction::OverwriteSetlistPad(_, 1, ..))));
+    assert_eq!(rt.state.client.ext.setlists.banks[0].slots[1], "other");
 }
 
 #[test]

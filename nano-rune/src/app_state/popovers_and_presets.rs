@@ -24,7 +24,20 @@ impl AppState {
         } else {
             self.page_before_settings = self.page;
             self.page = Page::Settings;
+            self.open_first_settings_tab();
         }
+    }
+
+    /// Settings opens on Audio & MIDI in the standalone app, until another tab has been chosen.
+    fn open_first_settings_tab(&mut self) {
+        if self.settings_tab_chosen() || !self.client.ext.environment.audio_device_settings {
+            return;
+        }
+
+        self.settings_tab = SettingsTab::AudioMidi;
+        self.proto.audio_device_action("getState", serde_json::json!({}));
+        self.proto
+            .audio_device_action("watchLevels", serde_json::json!({ "enabled": true }));
     }
 
     pub fn close_all_popovers(&mut self) {
@@ -40,7 +53,7 @@ impl AppState {
         self.preset_extra_menu_open = false;
         self.save_preset_modal_open = false;
         self.multi_rig_save_modal_open = false;
-        self.after_save_action = None;
+        self.stay_put();
         self.save_preset_folder_open = false;
         self.looper_projects_open = false;
         self.looper_options_open = false;
@@ -53,7 +66,7 @@ impl AppState {
         self.lib_ui.popover = None;
         self.sg_setup_open = false;
         self.sg_custom_prog_open = false;
-        self.settings_col_namz_open = false;
+        self.namz_import_open = false;
         self.layout_designer.image_pick = None;
         self.tuner_ref_edit = TextEdit::new("");
         self.metronome_bpm_field = TextEdit::new("");
@@ -111,7 +124,6 @@ impl AppState {
         self.ts_pack_modal_open = false;
         self.sharing.terms_open = false;
         self.sharing.admin = None;
-        self.sharing.folder_menu = None;
         self.practice_eq_modal_open = false;
         self.pt_mix_open = false;
         self.blend_editor.open = false;
@@ -174,7 +186,7 @@ impl AppState {
         close!(self.dropdown.is_some(), self.dropdown = None);
         close!(self.sg_setup_open, self.sg_setup_open = false);
         close!(self.sg_custom_prog_open, self.sg_custom_prog_open = false);
-        close!(self.settings_col_namz_open, self.settings_col_namz_open = false);
+        close!(self.namz_import_open, self.namz_import_open = false);
         close!(self.confirm_modal.is_some(), self.cancel_confirm());
 
         if crate::ui::library::view::close_top(self) {
@@ -190,7 +202,6 @@ impl AppState {
         close!(self.looper_projects_open, self.looper_projects_open = false);
         close!(self.looper_options_open, self.looper_options_open = false);
         close!(self.command_palette_open, self.command_palette_open = false);
-        close!(self.pending_preset_action.is_some(), self.pending_preset_action = None);
         close!(
             self.client.ext.other_input_hint.suggested_mode.is_some(),
             self.dismiss_other_input_hint()
@@ -220,7 +231,6 @@ impl AppState {
             self.client.ext.community_pack_detail = None
         );
         close!(self.sharing.admin.is_some(), self.close_sharing_admin());
-        close!(self.sharing.folder_menu.is_some(), self.sharing.folder_menu = None);
         close!(self.sharing.terms_open, self.sharing.terms_open = false);
         close!(self.ts_pack_modal_open, self.close_pack_editor());
         close!(self.ts_publish_modal_open, self.ts_publish_modal_open = false);
@@ -284,7 +294,7 @@ impl AppState {
         close!(self.multi_rig_save_modal_open, self.multi_rig_save_modal_open = false);
         close!(self.save_preset_modal_open, {
             self.save_preset_modal_open = false;
-            self.after_save_action = None;
+            self.stay_put();
             self.save_preset_folder_open = false;
         });
         close!(self.preset_extra_menu_open, self.preset_extra_menu_open = false);
@@ -513,7 +523,7 @@ impl AppState {
             || self.midi_modal_open
             || self.metronome_modal_open
             || self.layout_picker_open
-            || self.pending_preset_action.is_some()
+            || self.confirm_modal.as_ref().is_some_and(|c| c.save.is_some())
             || self.update_modal_open
             || self.ts_auth_modal_open
             || self.ts_publish_modal_open
@@ -543,30 +553,19 @@ impl AppState {
         {
             h.dismissed_pair = Some(format!("{}->{sugg}", h.source_mode));
         }
-
-        h.shown_at = None;
-        h.hovered = false;
     }
 
     pub fn hide_other_input_hint(&mut self) {
-        let h = &mut self.client.ext.other_input_hint;
-        h.suggested_mode = None;
-        h.shown_at = None;
-        h.hovered = false;
+        self.client.ext.other_input_hint.suggested_mode = None;
     }
 
     /// Gatekeeper for everything that replaces what is playing: asks first when any rig has
     /// unsaved edits, on screen or not.
     pub fn request_preset_action(&mut self, action: PendingPresetAction) {
-        if self.client.any_rig_unsaved() {
-            self.pending_preset_action = Some(action);
-        } else {
-            self.execute_preset_action(action);
-        }
+        self.settle_edits_then(None, ConfirmAction::Preset(action));
     }
 
     pub fn execute_preset_action(&mut self, action: PendingPresetAction) {
-        self.pending_preset_action = None;
         self.client.let_edits_go();
 
         match action {

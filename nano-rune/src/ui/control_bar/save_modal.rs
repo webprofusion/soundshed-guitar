@@ -1,8 +1,6 @@
 use super::*;
 
-/// Save / Edit Preset Details modal (`save-preset-modal.html`):
-/// Details / Advanced tabs, Folder selector, Preset Name/Category/Description,
-/// selectable Tag Chips (`STANDARD_TAGS` + custom tags), and Input Peak Level.
+/// The save dialog (`save-preset-modal.html`): a name, a folder and tags, with the rest under More.
 pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let heading = if s.save_preset_as_mode {
         tr("presets.savePresetAs")
@@ -19,33 +17,24 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
         tr("common.overwritePreset")
     };
 
-    let mut flat_folders: Vec<(String, String, usize)> = Vec::new();
-    flatten_folders(&s.client.ext.preset_folders, 0, &mut flat_folders);
-    let current_folder_label = if s.save_preset_folder_id.is_empty() {
-        tr("app.allPresetsRoot").to_string()
-    } else {
-        flat_folders
-            .iter()
-            .find(|(id, _, _)| id == &s.save_preset_folder_id)
-            .map(|(_, name, _)| name.clone())
-            .unwrap_or_else(|| tr("app.allPresetsRoot").to_string())
-    };
+    let folder = s.save_preset_folder_id.as_str();
+    let folder_label = s
+        .save_preset_folders
+        .iter()
+        .find(|(id, ..)| id == folder)
+        .map_or(tr("common.noFolder"), |(_, name, _)| name.as_str());
 
     let mut folder_section = col()
         .w_full()
         .gap(4.0)
-        .child(
-            text(tr_upper("common.saveFolder"))
-                .font(theme.ui_font(10.0, 700.0).tracking(0.6))
-                .color(theme.modal_text_secondary()),
-        )
+        .child(save_modal_tabs::field_name(theme, tr("common.folder")))
         .child(
             row()
                 .key("sp/folder-trigger")
                 .role("combobox")
                 .focusable(true)
                 .w_full()
-                .h(32.0)
+                .h(34.0)
                 .px(10.0)
                 .gap(8.0)
                 .center_y()
@@ -64,7 +53,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .on_press(|s: &mut AppState| s.save_preset_folder_open = !s.save_preset_folder_open)
                 .child(icon_el(&s.assets, "ui-folder", 13.0, theme.accent()))
                 .child(
-                    text(current_folder_label)
+                    text(folder_label)
                         .font(theme.ui_font(12.0, 500.0))
                         .color(theme.modal_text())
                         .grow(1.0)
@@ -99,7 +88,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     s.save_preset_folder_open = false;
                 })
                 .child(
-                    text(tr("app.allPresetsRoot"))
+                    text(tr("common.noFolder"))
                         .font(theme.ui_font(11.5, if root_active { 600.0 } else { 400.0 }))
                         .color(if root_active {
                             theme.accent()
@@ -109,7 +98,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 ),
         );
 
-        for (fid, fname, depth) in &flat_folders {
+        for (fid, fname, depth) in &s.save_preset_folders {
             let active = s.save_preset_folder_id == *fid;
             let fid_c = fid.clone();
             let indent = "  ".repeat(*depth + 1);
@@ -333,11 +322,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .center_y()
-                .child(
-                    text(tr_upper("common.tags"))
-                        .font(theme.ui_font(10.0, 700.0).tracking(0.6))
-                        .color(theme.modal_text_secondary()),
-                )
+                .child(save_modal_tabs::field_name(theme, tr("common.tags")))
                 .child(spacer())
                 .child(
                     text(tr_args(
@@ -436,48 +421,66 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             },
         ));
 
-    let tabs = row()
-        .w_full()
+    let name = save_modal_tabs::field(
+        theme,
+        tr("common.name"),
+        text_input(&s.save_preset_name, theme.ui_font(13.0, 500.0))
+            .key("sp/name-input")
+            .single_line()
+            .label(tr("common.name"))
+            .placeholder(tr("app.enterPresetName"), theme.modal_text_muted())
+            .color(theme.modal_text())
+            .grow(1.0)
+            .min_w(0.0)
+            .autofocus()
+            .select_all_on_focus(true)
+            .on_layout_tx(|s: &mut AppState, _r, tx: &mut rune::Tx| {
+                if s.pending_focus_key.as_deref() == Some("sp/name-input") {
+                    s.pending_focus_key = None;
+                    tx.focus("sp/name-input", true);
+                } else {
+                    tx.live_only();
+                }
+            })
+            .on_edit(|s: &mut AppState| &mut s.save_preset_name)
+            .on_submit(|s: &mut AppState, _tx| commit_save_preset_modal(s)),
+    );
+    let more_open = s.save_preset_more_open;
+    let more_key = row()
+        .key("sp/more")
+        .role("button")
+        .label(tr("common.more3"))
+        .expanded(more_open)
+        .focusable(true)
+        .h(30.0)
+        .px(6.0)
         .gap(6.0)
-        .child(skinned_button(
-            "sp/tab-details",
-            theme,
-            &s.assets,
-            if s.save_preset_tab == crate::app_state::SavePresetTab::Details {
-                ButtonLook::Active
-            } else {
-                ButtonLook::Edged
-            },
-            None,
-            Some(tr("common.details")),
-            None,
-            24.0,
-            10.5,
-            false,
-            |s| s.save_preset_tab = crate::app_state::SavePresetTab::Details,
-        ))
-        .child(skinned_button(
-            "sp/tab-adv",
-            theme,
-            &s.assets,
-            if s.save_preset_tab == crate::app_state::SavePresetTab::Advanced {
-                ButtonLook::Active
-            } else {
-                ButtonLook::Edged
-            },
-            None,
-            Some(tr("common.advanced")),
-            None,
-            24.0,
-            10.5,
-            false,
-            |s| {
-                s.save_preset_tab = crate::app_state::SavePresetTab::Advanced;
-                s.proto.validate_preset(None);
-            },
-        ));
+        .center_y()
+        .radius(6.0)
+        .hover_fill(set_alpha(theme.modal_text(), 0.08))
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut AppState| {
+            s.save_preset_more_open = !s.save_preset_more_open;
 
-    let tab_body = save_modal_tabs::build_save_preset_tab_body(s, theme, folder_section, tags_section, peak_row);
+            if s.save_preset_more_open {
+                s.proto.validate_preset(None);
+            }
+        })
+        .child(icon_el(
+            &s.assets,
+            if more_open {
+                "ui-chevron-down"
+            } else {
+                "ui-chevron-right"
+            },
+            10.0,
+            theme.modal_text_secondary(),
+        ))
+        .child(
+            text(tr("common.more3"))
+                .font(theme.ui_font(12.0, 600.0))
+                .color(theme.modal_text_secondary()),
+        );
     let card = col()
         .key("save-preset/card")
         .w(s.fit_w(540.0))
@@ -510,14 +513,17 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         false,
                         |s| {
                             s.save_preset_modal_open = false;
-                            s.after_save_action = None;
+                            s.stay_put();
                         },
                     )
                     .help(tr("common.close")),
                 ),
         )
-        .child(tabs)
-        .child(tab_body)
+        .child(name)
+        .child(folder_section)
+        .child(tags_section)
+        .child(row().child(more_key))
+        .children(more_open.then(|| save_modal_tabs::build_save_more(s, theme, peak_row)))
         .child(
             row()
                 .w_full()
@@ -536,7 +542,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     false,
                     |s| {
                         s.save_preset_modal_open = false;
-                        s.after_save_action = None;
+                        s.stay_put();
                     },
                 ))
                 .child(skinned_button(
@@ -564,7 +570,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| {
             s.save_preset_modal_open = false;
-            s.after_save_action = None;
+            s.stay_put();
         })
         .child(card)
 }

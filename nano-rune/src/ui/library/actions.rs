@@ -409,10 +409,10 @@ pub fn blendable<'a>(rows: impl IntoIterator<Item = &'a LibRow>) -> Vec<String> 
         .collect()
 }
 
-/// Whether blends are offered: with Blend Tools on, but not in the blend editor's own model
-/// browser, which adds to the blend being edited.
+/// Whether blends are offered: not in the blend editor's own model browser, which adds to the blend
+/// being edited.
 pub fn blends_offered(s: &AppState) -> bool {
-    s.client.ext.feature_enabled("blendTools") && s.client.ext.blend_picks.is_none()
+    s.client.ext.blend_picks.is_none()
 }
 
 /// Opens the blend editor on the models: on the pack's own blend if it has one of them all.
@@ -444,17 +444,13 @@ pub fn create_blend(s: &mut AppState, title: &str, pack_key: &str, models: Vec<S
 /// Goes to what uses an entry: loads the preset, or opens the blend, combo effect or chain.
 pub fn open_use(s: &mut AppState, used: &ResourceUse, edit: bool) {
     match used.kind.as_str() {
-        "preset" if s.client.any_rig_unsaved() => confirm(
-            s,
-            tr("common.unsavedChanges"),
-            tr("common.discardUnsavedChanges").to_string(),
-            tr("common.ok"),
-            LibraryAction::LoadPreset {
+        "preset" => s.settle_edits_then(
+            None,
+            ConfirmAction::Library(LibraryAction::LoadPreset {
                 id: used.id.clone(),
                 edit,
-            },
+            }),
         ),
-        "preset" => load_preset(s, &used.id, edit),
         "composite" => s.request_preset_action(PendingPresetAction::EditComposite(used.id.clone(), false)),
         "blend" => {
             if let Some(b) = s.client.ext.blends.iter().find(|b| b.id == used.id).cloned() {

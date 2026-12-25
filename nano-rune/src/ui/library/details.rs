@@ -487,7 +487,7 @@ fn build_table(s: &AppState, st: &Style, on: Surface, r: &LibRow, uses: usize) -
 }
 
 fn build_actions(s: &AppState, theme: &Theme, on: Surface, r: &LibRow) -> Option<El> {
-    if !s.client.ext.feature_enabled("tone3000") {
+    if !s.client.ext.feature_enabled("onlineTones") {
         return None;
     }
 

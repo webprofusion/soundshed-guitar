@@ -255,7 +255,7 @@ fn models_bar(s: &AppState, theme: &Theme, rp: &ResourcePickerState, tone: &Tone
             move |s| import_missing(s, &held.0, &held.1),
         )
     });
-    let blend = (!is_ir(rp) && s.client.ext.feature_enabled("blendTools")).then(|| {
+    let blend = (!is_ir(rp)).then(|| {
         let held = (rp.clone(), tone.clone());
         let first = if rest > 0 {
             tr("tone3000.importEveryModelThenOpen")

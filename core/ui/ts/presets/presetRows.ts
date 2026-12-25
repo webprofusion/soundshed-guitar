@@ -82,12 +82,14 @@ async function openRowMenu(row: HTMLElement, actions: PresetRowActions, point?: 
   const presetId = row.dataset.id ?? "";
   const button = row.querySelector<HTMLElement>(".preset-item-more");
   const name = row.querySelector(".preset-item-name")?.textContent ?? "";
-  const playing = uiState.mixer?.activePresetIds.includes(presetId) ?? false;
+  const mix = uiState.mixer?.activePresetIds ?? [];
+  const playing = mix.includes(presetId);
   const items: PopupMenuItem[] = [
     { id: "details", label: tr("common.details") },
     { id: "move", label: tr("presets.moveToFolder") },
   ];
-  if (isFeatureEnabled(Features.MultiRig)) {
+  // The only preset playing is no mix to leave.
+  if (isFeatureEnabled(Features.MultiRig) && !(playing && mix.length === 1)) {
     items.push({ id: "rig", label: playing ? tr("presets.removeFromMultiRig") : tr("presets.addToMultiRig"), separator: true });
   }
   // Where the button was: the list can be redrawn while the menu is up.

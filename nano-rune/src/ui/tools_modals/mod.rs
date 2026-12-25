@@ -3,9 +3,11 @@ mod looper_layers;
 mod looper_options;
 mod metronome;
 mod midi;
+mod midi_add_mapping;
+mod midi_keys;
 mod midi_learn_menu;
 mod midi_mappings;
-mod midi_mappings_footer;
+mod midi_output;
 mod midi_slots;
 mod number_field;
 mod tuner;
@@ -17,7 +19,7 @@ pub use midi::build_midi_modal_overlay;
 pub use midi_learn_menu::build_midi_learn_menu_overlay;
 pub use tuner::build_tuner_modal_overlay;
 
-use crate::app_state::{AppState, ConfirmAction, DropdownItem};
+use crate::app_state::{AppState, ConfirmAction, DropdownItem, SaveFirst};
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model_ext::{
     INTONATION_MAX_FRET, IntonationQuality, LooperState, format_intonation_cents, fret_reading, intonation_advice,

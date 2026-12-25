@@ -87,24 +87,20 @@ pub(super) fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     } else {
                         tr_args("practice.links", &[("linkCount", &link_cnt)])
                     };
-                    let mut sub_row = row()
+                    row()
                         .gap(6.0)
                         .child(sub_tab(PracticeTab::Loops, "ui-loop-region", loops_lbl))
                         .child(sub_tab(
                             PracticeTab::Tablature,
                             "ui-tab-staff",
                             tr("common.tablature").to_string(),
-                        ));
-
-                    if s.client.ext.feature_enabled("practiceStems") {
-                        sub_row = sub_row.child(sub_tab(
+                        ))
+                        .child(sub_tab(
                             PracticeTab::StemsAndBeat,
                             "ui-stems",
                             tr("common.stemsBeat").to_string(),
-                        ));
-                    }
-
-                    sub_row.child(sub_tab(PracticeTab::Links, "ui-link", links_lbl))
+                        ))
+                        .child(sub_tab(PracticeTab::Links, "ui-link", links_lbl))
                 })
                 .child(el().w_full().h(1.0).fill(theme.border()))
                 .child(sub_body),

@@ -27,11 +27,6 @@ define_tab_enum!(PresetChooserTab {
     MultiRig = 1,
 });
 
-define_tab_enum!(SavePresetTab {
-    Details = 0,
-    Advanced = 1,
-});
-
 define_tab_enum!(InputLevellingTab {
     Levelling = 0,
     PickupMatch = 1,
@@ -94,8 +89,7 @@ define_tab_enum!(RpT3kDetailTab {
 });
 
 define_tab_enum!(JamSection {
-    BackingSearch = 0,
-    BackingFavs = 1,
+    BackingTracks = 0,
     ScaleGuide = 2,
     RiffLibrary = 3,
     PracticeTool = 4,
@@ -119,8 +113,7 @@ define_tab_enum!(SettingsTab {
     AudioMidi = 1,
     DspPerf = 2,
     Ui = 3,
-    Collections = 4,
-    Help = 5,
+    Help = 4,
 });
 
 define_tab_enum!(PerfSubTab {
@@ -132,13 +125,6 @@ define_tab_enum!(PerfSubTab {
 define_tab_enum!(UiSubTab {
     Interface = 0,
     Features = 1,
-});
-
-define_tab_enum!(CollectionsSubTab {
-    Composites = 0,
-    Blends = 1,
-    Layouts = 2,
-    CustomEffects = 3,
 });
 
 #[derive(Clone, Debug)]
@@ -215,6 +201,8 @@ pub struct AuditionState {
 
 #[derive(Clone, Debug)]
 pub enum ConfirmAction {
+    /// Load, or start on, another preset; the changes of those playing are saved or let go.
+    Preset(PendingPresetAction),
     /// Open the bug reports page (the beta notice).
     ReportBug,
     /// Download these missing TONE3000 models again, under their library ids.
@@ -235,10 +223,10 @@ pub enum ConfirmAction {
     /// A saved library filter, by name.
     DeleteSavedFilter(String),
     DeleteLibraryResource(String, String), // (resource_type, resource_id)
-    /// "Remove unused": the app-stored models and IRs; the engine keeps any that are in use.
-    CleanupUnusedResources(Vec<(String, String)>),
     DeleteSetlistBank(String),
     ClearSetlistPad(String, usize),
+    /// Take a preset just put on an empty pad off again: (bank_id, index, preset_id).
+    UndoFillPad(String, usize, String),
     OverwriteSetlistPad(String, usize, String, String), // (bank_id, index, preset_id, preset_name)
     ClearLooper,
     LoadLooperProject(String),
@@ -258,6 +246,8 @@ pub enum ConfirmAction {
     DeleteInputLevellingProfile(String),
     Noop,
     RenamePresetFolder(String),
+    /// Make a folder in this one ("" for the top); the name comes from the prompt.
+    NewPresetFolder(String),
     DeleteMultiRigPreset(String),
     DeleteScaleProgression(String),
     DeleteMidiSlot(String),
@@ -274,8 +264,8 @@ pub enum ConfirmAction {
     DiscardRiffTake,
     /// Take a rig with unsaved edits out of the Multi-Rig mix.
     RemoveRig(String),
-    /// A dropped preset pack, with its title when it can be opened for this session only instead.
-    ImportPresetPack(PathBuf, Option<String>),
+    /// A dropped preset pack.
+    ImportPresetPack(PathBuf),
     StartArchiveSession(PathBuf),
 }
 
@@ -289,6 +279,7 @@ impl ConfirmAction {
         !matches!(
             self,
             Self::ReportBug
+                | Self::Preset(_)
                 | Self::DownloadMissingModels(..)
                 | Self::OverwriteSetlistPad(..)
                 | Self::OverwriteEffectPreset(..)
@@ -297,6 +288,7 @@ impl ConfirmAction {
                 | Self::LoadPracticeFile(_)
                 | Self::LoadLooperProject(..)
                 | Self::RenamePresetFolder(..)
+                | Self::NewPresetFolder(..)
                 | Self::SharingYes
                 | Self::ExitCompositeEdit
                 | Self::DiscardRiffTake
@@ -316,8 +308,12 @@ pub struct ConfirmModalState {
     pub confirm_label: String,
     pub action: ConfirmAction,
     pub danger: bool,
+    /// What Save keeps, when it is asked about work not saved: `action` is Don't save then.
+    pub save: Option<super::SaveFirst>,
     /// The other button, and what it does. None is Cancel, which does nothing.
     pub other: Option<(String, ConfirmAction)>,
+    /// A second way on, between Cancel and the main button.
+    pub also: Option<(String, ConfirmAction)>,
     pub prompt: Option<(String, TextEdit)>,
 }
 

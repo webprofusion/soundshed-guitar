@@ -156,7 +156,7 @@ pub fn build_pack_details(s: &AppState, theme: &Theme, on: Surface, all: &Listin
         )
     };
     let open = actions::tone_of(lead)
-        .filter(|_| s.client.ext.feature_enabled("tone3000"))
+        .filter(|_| s.client.ext.feature_enabled("onlineTones"))
         .map(|tone| {
             let help = tr_args("library.openOnTheTone3000Tab", &[("title", &tone.title)]);
             row().child(

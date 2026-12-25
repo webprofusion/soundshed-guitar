@@ -24,17 +24,19 @@ mod wasm_designer;
 pub use blend_editor::build_blend_editor_modal_overlay;
 pub use blend_editor_run::{
     BlendEdit, blend_deleted, open_blend_editor, open_blend_editor_for_node, poll_blend_editor,
-    request_close_blend_editor, split_blend_voicings,
+    request_close_blend_editor, save as save_open_blend, split_blend_voicings,
 };
 pub use composite_editor::build_composite_editor_modal_overlay;
-pub use composite_run::{open_composite_editor_for_active, poll_composite_editor, request_close_composite_editor};
+pub use composite_run::{
+    open_composite_editor_for_active, poll_composite_editor, request_close_composite_editor, save_open_composite,
+};
 pub use layout_designer::build_layout_designer_modal_overlay;
 pub use layout_images::take_browsed_layout_image;
 use layout_images::{fit_frames, image_shape, strip_for};
 pub use layout_keys::layout_designer_key;
 use layout_props::*;
 use layout_requirements::stamped;
-pub use layout_save::poll_layout_designer;
+pub use layout_save::{poll_layout_designer, save_layout as save_open_layout};
 pub use layout_serialization::load_imported_layout_into_designer;
 use layout_serialization::*;
 use open_actions::*;

@@ -3,7 +3,7 @@
 //! composite is written only by Save.
 
 use super::*;
-use crate::app_state::{ConfirmAction, LayoutField, LayoutTextCommit};
+use crate::app_state::{ConfirmAction, LayoutField, LayoutTextCommit, SaveFirst};
 use crate::model::{EffectParamInfo, GraphNode, SignalGraph};
 use crate::model_ext::CompositeDefinition;
 use crate::protocol_ext::composite_of_preset;
@@ -144,15 +144,22 @@ pub fn request_close_composite_editor(s: &mut AppState) {
 
     if s.composite_editor.live || current(s) == s.composite_editor.synced {
         s.composite_editor.open = false;
+        // It was opened to save something first.
+        s.stay_put();
         return;
     }
 
-    s.ask_confirm(
-        tr("common.unsavedChanges"),
-        tr("common.discardUnsavedChanges"),
-        tr("common.discard"),
+    let name = current(s).name;
+    s.ask_to_save(
+        tr_args("presets.saveTheChangesTo", &[("name", &name)]),
+        SaveFirst::Composite,
         ConfirmAction::DiscardCompositeEditor,
     );
+}
+
+/// Save, in the question asked on closing.
+pub fn save_open_composite(s: &mut AppState) {
+    save(s, false);
 }
 
 pub(super) fn save(s: &mut AppState, as_new: bool) {
@@ -172,6 +179,8 @@ pub(super) fn save(s: &mut AppState, as_new: bool) {
         .set_toast(tr_args("composites.compositeSaved", &[("name", &comp.name)]));
     s.composite_editor.live = false;
     s.composite_editor.open = false;
+    // Whatever waited for it goes to the engine after it, in order.
+    s.preset_was_saved();
 }
 
 /// Why the composite cannot be saved (`validateSpec`).

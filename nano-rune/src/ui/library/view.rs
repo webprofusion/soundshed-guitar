@@ -11,8 +11,8 @@ use super::listing::{Empty, Line, Listing};
 use super::row::{LibRow, norm_path};
 use super::row_view::{build_dir, build_pack, build_row, highlight};
 use super::{
-    Surface, actions, bulk, clear_filters, details_pack, edit, folders, list, list_mut, listing, popovers, tag_manager,
-    toolbar,
+    Surface, actions, bulk, clear_filters, collections, details_pack, edit, folders, list, list_mut, listing, popovers,
+    tag_manager, toolbar,
 };
 use crate::app_state::AppState;
 use crate::i18n::tr;
@@ -31,9 +31,8 @@ pub fn build_page(s: &AppState, theme: &Theme) -> El {
 }
 
 pub fn build(s: &AppState, theme: &Theme, on: Surface) -> El {
-    let all = listing(s, on);
     let page = on == Surface::Page;
-    let mut main = col()
+    let frame = col()
         .grow(1.0)
         .w_full()
         .min_w(0.0)
@@ -42,7 +41,20 @@ pub fn build(s: &AppState, theme: &Theme, on: Surface) -> El {
         .px(if page { 14.0 } else { 12.0 })
         .pt(if page { 12.0 } else { 10.0 })
         .pb(8.0)
-        .gap(8.0)
+        .gap(8.0);
+
+    if let Some(collection) = collections::shown(s, on) {
+        let places = toolbar::places_button(s, theme, on);
+        let main = frame.child(collections::build(s, theme, collection, places));
+        return if s.is_wide() {
+            with_menu(theme, false, super::rail::build_rail(s, theme, on), main)
+        } else {
+            main
+        };
+    }
+
+    let all = listing(s, on);
+    let mut main = frame
         .child(toolbar::build_toolbar(s, theme, on, &all))
         .children(toolbar::build_chips(s, theme, on))
         .children(toolbar::build_path(s, theme, on, &all));

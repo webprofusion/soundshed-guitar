@@ -475,8 +475,6 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
         }
         "collectionUsage" => {
             state.ext.collection_usage.clear();
-            state.ext.collection_usage_checked = true;
-            let mut in_use_items: usize = 0;
 
             for (kind, key) in [("blend", "blends"), ("composite", "composites"), ("layout", "layouts")] {
                 if let Some(obj) = m.get(key).and_then(|v| v.as_object()) {
@@ -489,26 +487,12 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                             .map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect())
                             .unwrap_or_default();
 
-                        if in_use {
-                            in_use_items += 1;
-                        }
-
                         state
                             .ext
                             .collection_usage
                             .insert(format!("{kind}:{id}"), (in_use, count, used_by));
                     }
                 }
-            }
-
-            if std::mem::take(&mut state.ext.collection_usage_quiet) {
-                return Some(true);
-            }
-
-            if in_use_items > 0 {
-                state.set_toast(tr_args("settings.usageCheckedInUse", &[("count", &in_use_items)]));
-            } else {
-                state.set_toast(tr("settings.usageCheckedNone"));
             }
 
             true

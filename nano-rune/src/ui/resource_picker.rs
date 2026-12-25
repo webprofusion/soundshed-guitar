@@ -77,7 +77,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         return el();
     };
     let show_t3k_tab =
-        s.client.ext.feature_enabled("tone3000") && (rp.resource_type == "nam" || rp.resource_type == "ir");
+        s.client.ext.feature_enabled("onlineTones") && (rp.resource_type == "nam" || rp.resource_type == "ir");
     use crate::app_state::ResourcePickerTab;
     let active_tab = if s.resource_picker_tab == ResourcePickerTab::Tone3000 && show_t3k_tab {
         ResourcePickerTab::Tone3000
@@ -238,7 +238,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         library::view::build(s, theme, Surface::Picker)
     };
 
-    // 4. Always-visible Raised Modal Footer (`modal-footer`: hint + Cancel + OK)
+    // 4. Always-visible Raised Modal Footer (`modal-footer`: a hint, Cancel, and what takes the choice)
     let footer = row()
         .w_full()
         .px(18.0)
@@ -278,7 +278,11 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             ButtonLook::Primary,
             None,
-            Some(tr("common.ok")),
+            Some(tr(if rp.resource_type == "ir" {
+                "common.useThisIr"
+            } else {
+                "common.useThisModel"
+            })),
             None,
             28.0,
             11.5,

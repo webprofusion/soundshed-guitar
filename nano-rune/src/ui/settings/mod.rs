@@ -1,7 +1,5 @@
 mod audio_device;
 mod audio_midi;
-mod collections;
-mod collections_layouts;
 mod dsp_node_table;
 mod dsp_perf;
 mod dsp_perf_diagnostics;
@@ -12,7 +10,6 @@ mod help;
 mod user_interface;
 
 use audio_midi::*;
-use collections::*;
 use dsp_perf::*;
 use general::*;
 use help::*;
@@ -21,7 +18,7 @@ use user_interface::*;
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem};
 use crate::i18n::{tr, tr_args, tr_text, tr_upper};
-use crate::model::{DensityMode, Page};
+use crate::model::DensityMode;
 use crate::theme::{Theme, set_alpha};
 use crate::ui::fit_row::{fit_row, narrow_icon};
 use crate::ui::side_menu::tab_strip;
@@ -32,8 +29,7 @@ use rune::{
 };
 use serde_json::json;
 
-/// Complete 6-tab WebView Settings Panel (`settings-panel.html`):
-/// 0 = General, 1 = Audio & MIDI, 2 = DSP Performance, 3 = User Interface, 4 = Collections, 5 = Help.
+/// The Settings page (`settings-panel.html`): its tabs and the open one.
 pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
     use crate::app_state::SettingsTab;
     // The WebView's left rail (`.equipment-tab-btn`): full-width rows, the open one ringed.
@@ -70,45 +66,36 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                 {
                     s.proto.audio_device_action("watchLevels", json!({ "enabled": false }));
                 }
-
-                if t == SettingsTab::Collections {
-                    // What is in use shows on the rows; only Check Usage says it in a toast too.
-                    s.client.ext.collection_usage_quiet = true;
-                    s.proto.get_collection_usage();
-                }
             });
 
         if above { tab } else { tab.w_full() }
     };
 
-    let show_col_tab = s.client.ext.are_advanced_library_features_enabled();
-    let eff_tab = if s.settings_tab == SettingsTab::Collections && !show_col_tab {
-        SettingsTab::General
-    } else {
-        s.settings_tab
-    };
-
-    let body = match eff_tab {
+    let body = match s.settings_tab {
         SettingsTab::General => build_general_tab(s, theme),
         SettingsTab::AudioMidi => build_audio_midi_tab(s, theme),
         SettingsTab::DspPerf => build_dsp_performance_tab(s, theme),
         SettingsTab::Ui => build_ui_tab(s, theme),
-        SettingsTab::Collections => build_collections_tab(s, theme),
         SettingsTab::Help => build_help_tab(s, theme),
     };
 
+    // What people open Settings for in the app of its own; a DAW has the audio settings.
+    let (first, second) = if s.client.ext.environment.audio_device_settings {
+        (SettingsTab::AudioMidi, SettingsTab::General)
+    } else {
+        (SettingsTab::General, SettingsTab::AudioMidi)
+    };
+    let tab_name = |t| match t {
+        SettingsTab::AudioMidi => tr("settings.audioMidi"),
+        _ => tr("common.general"),
+    };
     let mut tabs = vec![
-        tab(SettingsTab::General, tr("common.general")),
-        tab(SettingsTab::AudioMidi, tr("settings.audioMidi")),
+        tab(first, tab_name(first)),
+        tab(second, tab_name(second)),
         tab(SettingsTab::DspPerf, tr("settings.dspPerformance")),
         tab(SettingsTab::Ui, tr("settings.userInterface")),
+        tab(SettingsTab::Help, tr("settings.help")),
     ];
-
-    if show_col_tab {
-        tabs.push(tab(SettingsTab::Collections, tr("settings.collections")));
-    }
-
-    tabs.push(tab(SettingsTab::Help, tr("settings.help")));
 
     let update_banner = if !s.client.ext.app_info.update_available_version.is_empty() {
         let ver = s.client.ext.app_info.update_available_version.clone();
@@ -206,7 +193,7 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
         .children(above.then(|| {
             tab_strip(
                 "set/tabs",
-                format!("set/tab/{}", eff_tab.as_usize()),
+                format!("set/tab/{}", s.settings_tab.as_usize()),
                 std::mem::take(&mut tabs),
             )
         }))
@@ -219,7 +206,7 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                 .children((!above).then(|| col().h_full().child(col().w(220.0).gap(4.0).children(tabs))))
                 .child(
                     col()
-                        .key(format!("set/scroll/{}", eff_tab.as_usize()))
+                        .key(format!("set/scroll/{}", s.settings_tab.as_usize()))
                         .grow(1.0)
                         .min_w(0.0)
                         .h_full()

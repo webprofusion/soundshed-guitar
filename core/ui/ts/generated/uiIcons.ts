@@ -57,7 +57,6 @@ export type SharedIconName =
   | "ui-file"
   | "ui-folder"
   | "ui-folder-add"
-  | "ui-folder-rename"
   | "ui-fretboard"
   | "ui-gauge"
   | "ui-gear"

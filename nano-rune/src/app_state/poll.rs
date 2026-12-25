@@ -10,11 +10,8 @@ impl AppState {
         // complete signal chain ahead of preset lists, folders, setlists, and looper metadata.
         if !self.deferred_startup_sent && self.client.have_state {
             self.deferred_startup_sent = true;
-            self.proto.start_deferred();
-        }
-
-        if self.update_preset_rows_ahead(Instant::now()) {
-            should_repaint = true;
+            self.proto
+                .start_deferred(self.client.ext.environment.audio_device_settings);
         }
 
         let ext = &mut self.client.ext;
@@ -203,16 +200,6 @@ impl AppState {
 
                 if let Some(m) = pui.get("minimized").and_then(|v| v.as_bool()) {
                     self.backing_player_minimized = m;
-                }
-            }
-
-            if let Some(cache) = crate::backing_search::read(&self.client.ext.app_settings) {
-                if self.jam_backing_search.text.is_empty() {
-                    self.jam_backing_search = TextEdit::new(&cache.query);
-                }
-
-                if self.client.ext.backing_tracks.is_empty() {
-                    self.client.ext.backing_tracks = cache.results;
                 }
             }
 
@@ -417,8 +404,7 @@ impl AppState {
         // the user opens a panel that shows them.
         let in_library_or_picker =
             (self.page == Page::Tones && self.tones_tab == TonesTab::Library) || self.resource_picker.is_some();
-        let in_settings_resources =
-            self.page == Page::Settings && matches!(self.settings_tab, SettingsTab::General | SettingsTab::Collections);
+        let in_settings_resources = self.page == Page::Settings && self.settings_tab == SettingsTab::General;
 
         if self.client.have_state && (in_library_or_picker || in_settings_resources) {
             if !self.resource_library_usage_requested {
@@ -441,15 +427,14 @@ impl AppState {
             should_repaint = true;
         }
 
-        // Fire queued post-save navigation ONLY after engine confirms `presetSaved`
+        // What waited for a save goes on only once the engine confirms it with `presetSaved`.
         if self.client.preset_saved_seq != self.last_seen_preset_saved_seq {
             self.last_seen_preset_saved_seq = self.client.preset_saved_seq;
 
-            if let Some(act) = self.after_save_action.take() {
-                self.execute_preset_action(act);
-                should_repaint = true;
-            }
+            should_repaint |= self.preset_was_saved();
         }
+
+        should_repaint |= self.poll_leaving();
 
         self.poll_timers_and_leases(&drain, sg_visible, &mut should_repaint);
         should_repaint

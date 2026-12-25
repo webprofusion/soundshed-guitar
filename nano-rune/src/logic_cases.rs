@@ -7,24 +7,29 @@ use std::cmp::Ordering;
 
 use serde_json::Value;
 
+use crate::app_state::preset_list::{preset_matches, search_words, sort_presets};
+use crate::app_state::{offered_preset_tags, save_folder_choices};
 use crate::blend_mix::{select_blend_mix, sweep_position};
-use crate::model::{EffectParamInfo, format_param_value};
+use crate::model::{EffectParamInfo, PresetSummary, format_param_value};
 use crate::model_ext::{
-    BlendModelMapping, IntonationFret, IntonationQuality, format_intonation_cents, fret_reading, intonation_advice,
-    normalise_licence_id, string_advice,
+    BlendModelMapping, InputModeState, IntonationFret, IntonationQuality, PresetFolder, format_intonation_cents,
+    fret_reading, intonation_advice, normalise_licence_id, string_advice,
 };
 use crate::name_order::compare_names;
 use crate::saved_filters;
 use crate::ui::tones_t3k::format_compact_count;
 
-fn cases(section: &str) -> Vec<Value> {
+fn shared(section: &str) -> Value {
     let all: Value =
         serde_json::from_str(include_str!("../../core/ui/data/logic-cases.json")).expect("logic-cases.json");
-    let found = section.split('/').fold(&all, |at, key| &at[key]);
-    found
-        .as_array()
-        .unwrap_or_else(|| panic!("no cases for {section}"))
-        .clone()
+    section.split('/').fold(&all, |at, key| &at[key]).clone()
+}
+
+fn cases(section: &str) -> Vec<Value> {
+    match shared(section) {
+        Value::Array(found) => found,
+        _ => panic!("no cases for {section}"),
+    }
 }
 
 fn text(v: &Value) -> &str {
@@ -33,6 +38,19 @@ fn text(v: &Value) -> &str {
 
 fn number(v: &Value) -> f64 {
     v.as_f64().unwrap_or(0.0)
+}
+
+#[test]
+fn the_recorder_names_its_input_as_the_other_uis_do() {
+    for case in cases("recorderInput") {
+        let mode = InputModeState {
+            mode: text(&case["mode"]).to_string(),
+            effective_mode: text(&case["effectiveMode"]).to_string(),
+            host_controlled: case["hostControlled"] == true,
+            ..Default::default()
+        };
+        assert_eq!(mode.heard(), text(&case["hears"]), "{case}");
+    }
 }
 
 #[test]
@@ -45,6 +63,110 @@ fn names_list_in_the_shared_order() {
     }
 
     assert_eq!(compare_names("a", "A"), Ordering::Equal);
+}
+
+#[test]
+fn a_preset_list_offers_the_tags_that_find_something() {
+    let strings = |v: &Value| -> Vec<String> {
+        let all = v.as_array().expect("a list");
+        all.iter().map(|x| text(x).to_string()).collect()
+    };
+
+    for case in cases("presetTagFilter") {
+        let presets: Vec<PresetSummary> = case["tags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tags| PresetSummary {
+                tags: strings(tags),
+                ..Default::default()
+            })
+            .collect();
+        let chosen = strings(&case["chosen"]).into_iter().collect();
+        assert_eq!(
+            offered_preset_tags(&presets, &chosen),
+            strings(&case["offers"]),
+            "{}",
+            case["name"]
+        );
+    }
+}
+
+#[test]
+fn a_preset_is_found_by_what_is_in_it() {
+    let given = shared("presetSearch/preset");
+    let names = |v: &Value| -> Vec<String> { v.as_array().unwrap().iter().map(|x| text(x).to_string()).collect() };
+    let preset = PresetSummary {
+        name: text(&given["name"]).to_string(),
+        description: text(&given["description"]).to_string(),
+        tags: names(&given["tags"]),
+        contents: names(&given["contents"]),
+        ..Default::default()
+    };
+
+    for case in cases("presetSearch/cases") {
+        let words = search_words(text(&case["query"]));
+        let found = preset_matches(&preset, text(&given["folder"]), &words);
+        assert_eq!(Value::from(found), case["finds"], "{}", case["query"]);
+    }
+}
+
+#[test]
+fn a_preset_list_is_in_the_order_chosen() {
+    for case in cases("presetSort") {
+        let given = case["presets"].as_array().unwrap();
+        let presets: Vec<PresetSummary> = given
+            .iter()
+            .map(|p| PresetSummary {
+                id: text(&p[0]).to_string(),
+                name: text(&p[1]).to_string(),
+                ..Default::default()
+            })
+            .collect();
+        let ratings = given
+            .iter()
+            .map(|p| (text(&p[0]).to_string(), number(&p[2]) as i32))
+            .collect();
+        let mut list: Vec<&PresetSummary> = presets.iter().collect();
+        let by_rating = text(&case["sort"]) == "rating";
+        sort_presets(&mut list, by_rating, case["recents"] == true, &ratings);
+        let ids: Vec<&str> = list.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(Value::from(ids), case["order"], "{}", case["name"]);
+    }
+}
+
+#[test]
+fn the_save_dialog_offers_the_players_folders() {
+    fn folders(of: &Value) -> Vec<PresetFolder> {
+        let list = of.as_array().map(Vec::as_slice).unwrap_or_default();
+        list.iter()
+            .map(|f| PresetFolder {
+                id: text(&f["id"]).to_string(),
+                name: text(&f["name"]).to_string(),
+                preset_ids: f["presetIds"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|p| text(p).to_string())
+                    .collect(),
+                children: folders(&f["children"]),
+                ..Default::default()
+            })
+            .collect()
+    }
+
+    let tree = folders(&Value::Array(cases("saveFolders/tree")));
+
+    for case in cases("saveFolders/cases") {
+        let found = save_folder_choices(&tree, case["presetId"].as_str(), text(&case["last"]));
+        let offers: Vec<Value> = found
+            .folders
+            .iter()
+            .map(|(id, _, depth)| serde_json::json!([id, depth]))
+            .collect();
+        assert_eq!(Value::Array(offers), case["offers"], "{}", case["name"]);
+        assert_eq!(found.selected, text(&case["selected"]), "{}", case["name"]);
+    }
 }
 
 #[test]
