@@ -63,32 +63,27 @@ fn entries(s: &AppState, on: Surface) -> Vec<Entry> {
             offline: false,
         })
     };
-    let mut out = Vec::new();
+    let mut out = vec![
+        place(
+            Source::All,
+            tr("common.all"),
+            Some(everything.max(library)),
+            tr("library.everythingInYourLibraryAnd"),
+        ),
+        Entry::Heading(tr("common.library")),
+        place(Source::Library, tr("common.allLibrary"), Some(library), ""),
+        place(Source::Favourites, tr("common.favourites"), Some(starred), ""),
+    ];
 
-    // The library is only there with the Resource Library feature on.
-    if s.client.ext.feature_enabled("resourceLibrary") {
-        out.extend([
-            place(
-                Source::All,
-                tr("common.all"),
-                Some(everything.max(library)),
-                tr("library.everythingInYourLibraryAnd"),
-            ),
-            Entry::Heading(tr("common.library")),
-            place(Source::Library, tr("common.allLibrary"), Some(library), ""),
-            place(Source::Favourites, tr("common.favourites"), Some(starred), ""),
-        ]);
-
-        for f in s.saved_library_filters() {
-            // The dialog lists one type, so a filter for the other has nothing to show there.
-            if only.is_none_or(|o| f.filter.kind == "all" || f.filter.kind.is_empty() || f.filter.kind == o) {
-                out.push(place(
-                    Source::Saved(f.name.clone()),
-                    &f.name,
-                    None,
-                    tr("library.savedFilter"),
-                ));
-            }
+    for f in s.saved_library_filters() {
+        // The dialog lists one type, so a filter for the other has nothing to show there.
+        if only.is_none_or(|o| f.filter.kind == "all" || f.filter.kind.is_empty() || f.filter.kind == o) {
+            out.push(place(
+                Source::Saved(f.name.clone()),
+                &f.name,
+                None,
+                tr("library.savedFilter"),
+            ));
         }
     }
 

@@ -693,14 +693,9 @@ impl ExtendedState {
         feature.core
     }
 
-    pub fn are_advanced_library_features_enabled(&self) -> bool {
-        self.feature_enabled("compositeEffects")
-            || self.feature_enabled("blendTools")
-            || self.feature_enabled("effectLayouts")
-    }
-
+    /// Whether there is a Jam page: Riffs, its Riff Library, comes with Recording.
     pub fn is_jam_experience_enabled(&self) -> bool {
-        self.feature_enabled("jam") || self.feature_enabled("riffLibrary") || self.feature_enabled("practiceTool")
+        self.feature_enabled("jamPage") || self.feature_enabled("recording")
     }
 }
 

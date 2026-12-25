@@ -112,7 +112,7 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let none = client.active_preset.is_none();
     let unknown = client.active_preset_id.is_empty();
     let composite = client.ext.composite_edit.active;
-    let sharing = client.ext.feature_enabled("toneSharing");
+    let sharing = client.ext.feature_enabled("onlineTones");
     let trail = client.preset_trail_pos;
     let locked = s.preset_read_only() && !composite;
 

@@ -187,7 +187,7 @@ impl AppState {
                 .insert(format!("{}:{}", m.resource_type, m.id));
         }
 
-        let t3k_on = self.client.ext.feature_enabled("tone3000");
+        let t3k_on = self.client.ext.feature_enabled("onlineTones");
         let (fetchable, unfetchable): (Vec<_>, Vec<_>) = missing.into_iter().partition(|m| t3k_on && m.fetchable());
 
         if !unfetchable.is_empty() {

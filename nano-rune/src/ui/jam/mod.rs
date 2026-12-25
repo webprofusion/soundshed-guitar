@@ -34,7 +34,7 @@ use scale_guide_fretboard::*;
 pub use youtube_overlay::build_youtube_player_overlay;
 
 use crate::app_config;
-use crate::app_state::{AppState, ConfirmAction, DropdownItem};
+use crate::app_state::{AppState, ConfirmAction, DropdownItem, JamSection};
 use crate::i18n::{tr, tr_args, tr_text, tr_upper};
 use crate::model_ext::{PracticeLoopItem, ScaleGuideDot};
 use crate::theme::{Theme, argb, set_alpha};
@@ -59,11 +59,13 @@ const CHROMATIC: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", 
 
 /// The Jam view (`jam-panel.html`): Backing Tracks, Scales, Riff Library, Practice Tool.
 pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
-    use crate::app_state::JamSection;
     // The WebView's Jam rail (`.jam-section-btn`): a flat list, the open entry ringed, then a hint.
     let above = !s.is_wide();
+    let jam = s.client.ext.feature_enabled("jamPage");
+    let riffs = s.client.ext.feature_enabled("recording");
+    let eff_sec = open_section(s.jam_section, jam, riffs);
     let nav = |sec: JamSection, label: &'static str| {
-        let active = s.jam_section == sec;
+        let active = eff_sec == sec;
         let tab = text(label)
             .font(theme.ui_font(12.5, 500.0))
             .color(theme.text())
@@ -102,32 +104,20 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
         if above { tab } else { tab.w_full() }
     };
 
-    let show_bt = s.client.ext.feature_enabled("jam");
-    let show_riffs = s.client.ext.feature_enabled("riffLibrary");
-    let show_pt = s.client.ext.feature_enabled("practiceTool");
-
     let mut tabs = Vec::new();
 
-    if show_bt {
+    if jam {
         tabs.push(nav(JamSection::BackingTracks, tr("jam.backingTracks")));
+        tabs.push(nav(JamSection::ScaleGuide, tr("common.scales")));
     }
 
-    tabs.push(nav(JamSection::ScaleGuide, tr("common.scales")));
-
-    if show_riffs {
+    if riffs {
         tabs.push(nav(JamSection::RiffLibrary, tr("jam.riffLibrary")));
     }
 
-    if show_pt {
+    if jam {
         tabs.push(nav(JamSection::PracticeTool, tr("common.practiceTool")));
     }
-
-    let eff_sec = match s.jam_section {
-        JamSection::BackingTracks if show_bt => JamSection::BackingTracks,
-        JamSection::RiffLibrary if show_riffs => JamSection::RiffLibrary,
-        JamSection::PracticeTool if show_pt => JamSection::PracticeTool,
-        _ => JamSection::ScaleGuide,
-    };
 
     let mut sidebar = if above {
         col().w_full().px(10.0).py(6.0).gap(6.0).child(tab_strip(
@@ -173,4 +163,46 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .min_h(0.0)
         .child(with_menu(theme, above, sidebar, main_view))
+}
+
+/// The section asked for, or the first there is with its feature off: `riffs` for the Riff Library,
+/// `jam` for the others. The page only shows with one of them on.
+fn open_section(asked: JamSection, jam: bool, riffs: bool) -> JamSection {
+    match asked {
+        JamSection::RiffLibrary if riffs || !jam => asked,
+        JamSection::RiffLibrary => JamSection::BackingTracks,
+        _ if jam || !riffs => asked,
+        _ => JamSection::RiffLibrary,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_section_switched_off_gives_way_to_one_there_is() {
+        use JamSection::*;
+
+        for asked in [BackingTracks, ScaleGuide, PracticeTool, RiffLibrary] {
+            assert_eq!(open_section(asked, true, true), asked);
+            assert_eq!(open_section(asked, false, true), RiffLibrary);
+        }
+
+        assert_eq!(open_section(PracticeTool, true, false), PracticeTool);
+        assert_eq!(open_section(RiffLibrary, true, false), BackingTracks);
+    }
+
+    #[test]
+    fn the_page_shows_while_jam_or_recording_is_on() {
+        let shown = |jam: bool, recording: bool| {
+            let mut s = AppState::for_tests();
+            let settings = &mut s.client.ext.app_settings;
+            settings.insert("features.jamPage.enabled".into(), serde_json::json!(jam));
+            settings.insert("features.recording.enabled".into(), serde_json::json!(recording));
+            s.client.ext.is_jam_experience_enabled()
+        };
+        assert!(shown(true, false) && shown(false, true) && shown(true, true));
+        assert!(!shown(false, false));
+    }
 }

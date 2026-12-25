@@ -192,7 +192,7 @@ fn about(s: &AppState, theme: &Theme) -> El {
         .gap(6.0)
         .child(setting_row(tr("settings.currentVersion"), theme, version));
 
-    if !s.client.ext.feature_enabled("tone3000") {
+    if !s.client.ext.feature_enabled("onlineTones") {
         return card;
     }
 

@@ -68,15 +68,13 @@ impl Source {
         })
     }
 
-    /// The source, or the nearest one there still is (`resolveSource`). `library` is whether the
-    /// Resource Library feature is on.
-    pub fn resolved(self, library: bool, saved_names: &[String], root_ids: &[String]) -> Self {
+    /// The source, or the nearest one there still is (`resolveSource`).
+    pub fn resolved(self, saved_names: &[String], root_ids: &[String]) -> Self {
         let folder = || root_ids.first().map_or(Self::Folders, |id| Self::Root(id.clone()));
 
         match self {
             Self::Root(id) if !root_ids.contains(&id) => folder(),
             Self::Root(_) | Self::Folders => self,
-            _ if !library => folder(),
             Self::Saved(n) => saved_names
                 .iter()
                 .find(|have| have.to_lowercase() == n.to_lowercase())
@@ -576,16 +574,11 @@ mod tests {
         assert_eq!(Source::parse("folders:root:"), None);
         let roots = vec!["r2".to_string()];
         let gone = Source::Root("r1".into());
-        assert_eq!(gone.clone().resolved(true, &[], &roots), Source::Root("r2".into()));
-        assert_eq!(gone.resolved(true, &[], &[]), Source::Folders);
+        assert_eq!(gone.clone().resolved(&[], &roots), Source::Root("r2".into()));
+        assert_eq!(gone.resolved(&[], &[]), Source::Folders);
         let saved = Source::Saved("x".into());
-        assert_eq!(saved.clone().resolved(true, &[], &roots), Source::Library);
-        assert_eq!(
-            saved.clone().resolved(true, &["X".into()], &roots),
-            Source::Saved("X".into())
-        );
-        assert_eq!(saved.resolved(false, &["X".into()], &roots), Source::Root("r2".into()));
-        assert_eq!(Source::All.resolved(false, &[], &[]), Source::Folders);
+        assert_eq!(saved.clone().resolved(&[], &roots), Source::Library);
+        assert_eq!(saved.clone().resolved(&["X".into()], &roots), Source::Saved("X".into()));
     }
 
     #[test]

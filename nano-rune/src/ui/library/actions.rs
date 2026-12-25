@@ -409,10 +409,10 @@ pub fn blendable<'a>(rows: impl IntoIterator<Item = &'a LibRow>) -> Vec<String> 
         .collect()
 }
 
-/// Whether blends are offered: with Blend Tools on, but not in the blend editor's own model
-/// browser, which adds to the blend being edited.
+/// Whether blends are offered: not in the blend editor's own model browser, which adds to the blend
+/// being edited.
 pub fn blends_offered(s: &AppState) -> bool {
-    s.client.ext.feature_enabled("blendTools") && s.client.ext.blend_picks.is_none()
+    s.client.ext.blend_picks.is_none()
 }
 
 /// Opens the blend editor on the models: on the pack's own blend if it has one of them all.

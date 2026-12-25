@@ -80,7 +80,7 @@ pub fn can_look_up(row: &LibRow) -> bool {
 
 /// Whether a batch would look a row up: a file that says nothing of its tone and was not tried yet.
 pub fn is_wanted(s: &AppState, row: &LibRow) -> bool {
-    s.client.ext.feature_enabled("tone3000")
+    s.client.ext.feature_enabled("onlineTones")
         && !row.origin_is_library
         && can_look_up(row)
         && row.meta("toneId").is_empty()

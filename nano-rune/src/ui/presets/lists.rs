@@ -84,7 +84,7 @@ fn nothing_here(s: &AppState, theme: &Theme, on: Place) -> El {
             _ => "common.thisFolderIsEmpty",
         }
     };
-    let browse = says == "common.noPresetsOnThisMachine" && s.client.ext.feature_enabled("toneSharing");
+    let browse = says == "common.noPresetsOnThisMachine" && s.client.ext.feature_enabled("onlineTones");
     col()
         .w_full()
         .py(24.0)

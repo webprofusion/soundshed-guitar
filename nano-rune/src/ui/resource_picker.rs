@@ -77,7 +77,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         return el();
     };
     let show_t3k_tab =
-        s.client.ext.feature_enabled("tone3000") && (rp.resource_type == "nam" || rp.resource_type == "ir");
+        s.client.ext.feature_enabled("onlineTones") && (rp.resource_type == "nam" || rp.resource_type == "ir");
     use crate::app_state::ResourcePickerTab;
     let active_tab = if s.resource_picker_tab == ResourcePickerTab::Tone3000 && show_t3k_tab {
         ResourcePickerTab::Tone3000

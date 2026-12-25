@@ -5,24 +5,19 @@ use crate::model_ext::BlendDefinition;
 pub(super) fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
     use crate::app_state::{CollectionsSubTab, TonesTab};
     let show_comp = s.client.ext.feature_enabled("compositeEffects");
-    let show_blends = s.client.ext.feature_enabled("blendTools");
     let show_layouts = s.client.ext.feature_enabled("effectLayouts");
     let show_wasm = s.client.ext.feature_enabled("customEffects");
 
     let eff_sub = match s.settings_col_subtab {
         CollectionsSubTab::Composites if show_comp => CollectionsSubTab::Composites,
-        CollectionsSubTab::Blends if show_blends => CollectionsSubTab::Blends,
+        CollectionsSubTab::Blends => CollectionsSubTab::Blends,
         CollectionsSubTab::Layouts if show_layouts => CollectionsSubTab::Layouts,
         CollectionsSubTab::CustomEffects if show_wasm => CollectionsSubTab::CustomEffects,
         _ => {
             if show_comp {
                 CollectionsSubTab::Composites
-            } else if show_blends {
-                CollectionsSubTab::Blends
-            } else if show_layouts {
-                CollectionsSubTab::Layouts
             } else {
-                CollectionsSubTab::CustomEffects
+                CollectionsSubTab::Blends
             }
         }
     };
@@ -102,9 +97,7 @@ pub(super) fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
         sub_tabs = sub_tabs.child(sub_btn(CollectionsSubTab::Composites, tr("common.compositeEffects")));
     }
 
-    if show_blends {
-        sub_tabs = sub_tabs.child(sub_btn(CollectionsSubTab::Blends, tr("library.blends")));
-    }
+    sub_tabs = sub_tabs.child(sub_btn(CollectionsSubTab::Blends, tr("library.blends")));
 
     if show_layouts {
         sub_tabs = sub_tabs.child(sub_btn(CollectionsSubTab::Layouts, tr("common.effectLayouts")));

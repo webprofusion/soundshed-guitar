@@ -213,7 +213,7 @@ fn folder_items(s: &AppState, theme: &Theme, folder: &PresetFolder) -> Vec<El> {
         }),
     ];
 
-    if s.client.ext.feature_enabled("toneSharing") {
+    if s.client.ext.feature_enabled("onlineTones") {
         items.push(pack_item(s, theme, folder));
     }
 

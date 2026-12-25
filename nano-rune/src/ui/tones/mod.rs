@@ -103,18 +103,17 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
         )
     };
 
-    let show_community = s.client.ext.feature_enabled("toneSharing");
-    let show_t3k = s.client.ext.feature_enabled("tone3000");
+    let online = s.client.ext.feature_enabled("onlineTones");
 
     let mut tabs = Vec::new();
 
-    if show_community {
+    if online {
         tabs.push(tab_btn(TonesTab::Community, tr("common.communityPresets")));
     }
 
     tabs.push(tab_btn(TonesTab::YourPresets, tr("common.yourPresets")));
 
-    if show_t3k {
+    if online {
         tabs.push(t3k_tab());
     }
 
@@ -169,8 +168,8 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
     };
 
     let effective_tab = match s.tones_tab {
-        TonesTab::Community if show_community => TonesTab::Community,
-        TonesTab::Tone3000 if show_t3k => TonesTab::Tone3000,
+        TonesTab::Community if online => TonesTab::Community,
+        TonesTab::Tone3000 if online => TonesTab::Tone3000,
         TonesTab::Library => TonesTab::Library,
         _ => TonesTab::YourPresets,
     };

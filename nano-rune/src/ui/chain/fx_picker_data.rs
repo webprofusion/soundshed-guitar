@@ -165,7 +165,6 @@ pub(super) fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
     let allow_custom_fx = s.client.ext.feature_enabled("customEffects");
     let allow_experimental = s.client.ext.feature_enabled("experimentalEffects");
     let allow_pickup_match = s.client.ext.feature_enabled("pickupMatch");
-    let allow_blends = s.client.ext.feature_enabled("blendTools");
     let editing_comp_id = if s.client.ext.composite_edit.active {
         s.client.ext.composite_edit.composite_id.as_str()
     } else {
@@ -260,7 +259,7 @@ pub(super) fn collect_fx_picker_entries(s: &AppState) -> Vec<FxPickerEntry> {
     }
 
     // Saved NAM Blends (categorized through blendCategories / defaultBlendCategory)
-    if allow_blends || !s.client.ext.blends.is_empty() {
+    if !s.client.ext.blends.is_empty() {
         for blend in &s.client.ext.blends {
             let cat = s.assets.presentation.blend_category(&blend.category);
             let accent = s.assets.presentation.category_colour(&cat);

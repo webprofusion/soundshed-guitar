@@ -305,7 +305,7 @@ pub(super) fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Them
     )
     .help(tr("blends.blendMode"));
 
-    let edit = (s.client.ext.feature_enabled("blendTools") && !missing).then(|| {
+    let edit = (!missing).then(|| {
         let (blend, node_edit) = (blend.cloned(), node.id.clone());
         skinned_button(
             "nb/edit",

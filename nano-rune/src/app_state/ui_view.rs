@@ -96,7 +96,7 @@ impl AppState {
 
         match get(MAIN_PANEL)? {
             "visualizer" => Some(play),
-            "jam" if !self.client.ext.feature_enabled("jam") => Some(play),
+            "jam" if !self.client.ext.is_jam_experience_enabled() => Some(play),
             "jam" => Some(Page::Jam),
             "sharing" => Some(Page::Tones),
             "settings" => Some(Page::Settings),

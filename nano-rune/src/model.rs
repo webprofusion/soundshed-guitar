@@ -1073,18 +1073,14 @@ impl ClientState {
             .as_str()
         {
             "user" => "user",
-            "factory" if self.ext.feature_enabled("factoryPresetPacks") => "factory",
+            "factory" => "factory",
             _ => "all",
         }
     }
 
-    /// Whether a preset passes the source filter, and the factory packs feature.
+    /// Whether a preset passes the source filter.
     pub fn preset_passes_source(&self, p: &PresetSummary) -> bool {
         let factory = p.source == "factory";
-
-        if factory && !self.ext.feature_enabled("factoryPresetPacks") {
-            return false;
-        }
 
         match self.preset_source_filter() {
             "user" => !factory,

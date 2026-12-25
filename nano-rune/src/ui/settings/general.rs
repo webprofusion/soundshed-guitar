@@ -9,21 +9,16 @@ pub(super) fn build_general_tab(s: &AppState, theme: &Theme) -> El {
         .child(updates_card(s, theme))
         .children(
             features
-                .feature_enabled("tone3000")
+                .feature_enabled("onlineTones")
                 .then(|| tab_heading(tr("common.tone30002"), theme)),
         )
-        .children(features.feature_enabled("tone3000").then(|| tone3000_card(s, theme)))
-        // Library Indexing is under this heading whatever is switched off.
+        .children(features.feature_enabled("onlineTones").then(|| tone3000_card(s, theme)))
         .child(tab_heading(tr("common.library"), theme))
-        .children(
-            features
-                .feature_enabled("resourceLibrary")
-                .then(|| export_card(s, theme)),
-        )
+        .child(export_card(s, theme))
         .child(indexing_card(s, theme))
         .children(
             features
-                .feature_enabled("riffLibrary")
+                .feature_enabled("recording")
                 .then(|| riff_storage_card(s, theme)),
         )
         .child(row().gap(8.0).flex_wrap().children([

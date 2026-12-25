@@ -81,14 +81,7 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
         if above { tab } else { tab.w_full() }
     };
 
-    let show_col_tab = s.client.ext.are_advanced_library_features_enabled();
-    let eff_tab = if s.settings_tab == SettingsTab::Collections && !show_col_tab {
-        SettingsTab::General
-    } else {
-        s.settings_tab
-    };
-
-    let body = match eff_tab {
+    let body = match s.settings_tab {
         SettingsTab::General => build_general_tab(s, theme),
         SettingsTab::AudioMidi => build_audio_midi_tab(s, theme),
         SettingsTab::DspPerf => build_dsp_performance_tab(s, theme),
@@ -112,13 +105,9 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
         tab(second, tab_name(second)),
         tab(SettingsTab::DspPerf, tr("settings.dspPerformance")),
         tab(SettingsTab::Ui, tr("settings.userInterface")),
+        tab(SettingsTab::Collections, tr("settings.collections")),
+        tab(SettingsTab::Help, tr("settings.help")),
     ];
-
-    if show_col_tab {
-        tabs.push(tab(SettingsTab::Collections, tr("settings.collections")));
-    }
-
-    tabs.push(tab(SettingsTab::Help, tr("settings.help")));
 
     let update_banner = if !s.client.ext.app_info.update_available_version.is_empty() {
         let ver = s.client.ext.app_info.update_available_version.clone();
@@ -216,7 +205,7 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
         .children(above.then(|| {
             tab_strip(
                 "set/tabs",
-                format!("set/tab/{}", eff_tab.as_usize()),
+                format!("set/tab/{}", s.settings_tab.as_usize()),
                 std::mem::take(&mut tabs),
             )
         }))
@@ -229,7 +218,7 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                 .children((!above).then(|| col().h_full().child(col().w(220.0).gap(4.0).children(tabs))))
                 .child(
                     col()
-                        .key(format!("set/scroll/{}", eff_tab.as_usize()))
+                        .key(format!("set/scroll/{}", s.settings_tab.as_usize()))
                         .grow(1.0)
                         .min_w(0.0)
                         .h_full()
