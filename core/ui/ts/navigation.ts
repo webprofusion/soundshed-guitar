@@ -1,6 +1,6 @@
 import { getNavigationViewState, mergeNavigationViewState } from "./navigationState.js";
 import { postMessage } from "./bridge.js";
-import { isCompact } from "./compactMode.js";
+import { isControlStrip, syncControlStrip } from "./controlStrip.js";
 import { flushShownViews } from "./deferredView.js";
 import { applyCompactStage, isCompactStage, setCompactStage, setCompactStageDetailLabel } from "./compactStage.js";
 import { initSettingsPanel, refreshTone3000AccountStatus, activateEquipmentTab, activateLibraryTab, activateAdvancedSubTab, setSettingsViewStateSuppressed } from "./settings.js";
@@ -207,6 +207,7 @@ export function switchMainPanel(panelId: string): void {
   // The compact stage tabs belong to Play alone, and CSS cannot see which panel
   // is active from outside .main-content.
   document.documentElement.dataset.mainPanel = effectivePanelId;
+  syncControlStrip();
 
   const panelSwitchButtons = getPanelSwitchButtons();
   const mainTabPanels = getMainTabPanels();
@@ -378,15 +379,15 @@ export function initializeControlBarTabs(): void {
     Three layouts share these two panels.
 
     Desktop lays both out side by side and the tab strip is hidden. Narrow (the
-    980px query) turns them into a real tab pair — one visible at a time. Compact
-    keeps the preset row on screen permanently, because stepping presets is a
+    980px query) turns them into a real tab pair — one visible at a time. The
+    one-line bar (controlStrip.ts) keeps the preset row on screen permanently, because stepping presets is a
     performance action and must never be a menu away, and shows the input/output
     trims as a sheet over the content instead. The Controls tab is that sheet's
-    toggle at this density, so it is the one case where picking a "tab" does not
+    toggle there, so it is the one case where picking a "tab" does not
     hide its sibling.
   */
   const applyPanelVisibility = () => {
-    if (isCompact()) {
+    if (isControlStrip()) {
       bar.dataset.compactControls = compactControlsOpen ? "open" : "closed";
       panels.forEach((panel) => {
         const isControls = panel.id === "control-bar-controls-panel";
@@ -405,9 +406,9 @@ export function initializeControlBarTabs(): void {
   };
 
   const applyTabVisuals = () => {
-    const compact = isCompact();
+    const strip = isControlStrip();
     tabs.forEach((tab) => {
-      const isControlsToggle = compact && tab.dataset.controlBarTab === "controls";
+      const isControlsToggle = strip && tab.dataset.controlBarTab === "controls";
       const isActive = tab.dataset.controlBarTab === activeTabId;
       tab.classList.toggle("is-active", isActive);
       tab.setAttribute("aria-selected", isActive ? "true" : "false");
@@ -425,7 +426,7 @@ export function initializeControlBarTabs(): void {
   };
 
   const activateControlBarTab = (tabId: string) => {
-    if (isCompact()) {
+    if (isControlStrip()) {
       setCompactControlsOpen(tabId === "controls" ? !compactControlsOpen : false);
       // The Controls button is the sheet's toggle here, not a tab selection, so
       // the preset row stays the selected panel underneath it.
@@ -440,7 +441,7 @@ export function initializeControlBarTabs(): void {
   };
 
   const syncControlBarTabMode = () => {
-    if (!isCompact()) {
+    if (!isControlStrip()) {
       compactControlsOpen = false;
     }
     applyTabVisuals();
@@ -448,7 +449,7 @@ export function initializeControlBarTabs(): void {
   };
 
   document.addEventListener("click", (event) => {
-    if (!compactControlsOpen || !isCompact()) {
+    if (!compactControlsOpen || !isControlStrip()) {
       return;
     }
     const target = event.target as Node | null;
@@ -462,10 +463,13 @@ export function initializeControlBarTabs(): void {
     setCompactControlsOpen(false);
   });
 
-  document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || event.defaultPrevented || topOpenModal() || !compactControlsOpen || !isCompact()) {
+  // On window, so that a flyout open in the sheet (they listen on document) closes first.
+  window.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || topOpenModal() || !compactControlsOpen || !isControlStrip()) {
       return;
     }
+    // The key is spent: Settings, open under the sheet, waits for the next one.
+    event.preventDefault();
     setCompactControlsOpen(false);
   });
 
@@ -484,7 +488,7 @@ export function initializeControlBarTabs(): void {
 
       event.preventDefault();
       const direction = event.key === "ArrowRight" ? 1 : -1;
-      // Compact hides the Preset tab — arrowing onto it would move focus to
+      // The one-line bar hides the Preset tab — arrowing onto it would move focus to
       // something the user cannot see.
       const visible = tabs.filter((candidate) => candidate.offsetParent !== null);
       const from = visible.indexOf(tab);
@@ -501,7 +505,9 @@ export function initializeControlBarTabs(): void {
   });
 
   compactQuery.addEventListener("change", syncControlBarTabMode);
-  window.addEventListener("densityChanged", syncControlBarTabMode);
+  window.addEventListener("densityChanged", syncControlStrip);
+  window.addEventListener("controlStripChanged", syncControlBarTabMode);
+  syncControlStrip();
   activateControlBarTab("preset");
 }
 

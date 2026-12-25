@@ -385,20 +385,20 @@
   --preset-nav-fg-hover: var(--text-primary);
 }
 
-/* The kind of preset sits under its name, so the name has the whole width of the display. Compact
-   density, a single 28px line, keeps the two side by side (css/compact/shell.css). */
-html:not([data-density="compact"]) .preset-selector {
+/* The kind of preset sits under its name, so the name has the whole width of the display. The
+   one-line control bar keeps the two side by side (css/control-strip.css). */
+html:not([data-control-strip]) .preset-selector {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-content: center;
   height: 46px;
 }
 
-html:not([data-density="compact"]) .preset-favorite {
+html:not([data-control-strip]) .preset-favorite {
   grid-row: 1 / span 2;
 }
 
-html:not([data-density="compact"]) .preset-selector-status {
+html:not([data-control-strip]) .preset-selector-status {
   grid-column: 2;
   justify-self: start;
   max-width: 100%;

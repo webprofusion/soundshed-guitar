@@ -79,6 +79,7 @@
       var compact = coarse ? width <= 1200 || height <= 850 : width <= 980 || height <= 620;
       root.dataset.density = compact ? "compact" : "full";
       if (compact) {
+        root.dataset.controlStrip = "";
         var rail = width > height;
         root.dataset.compactLayout = rail ? "rail" : "stack";
         if (rail ? height >= 520 : width >= 600 && height >= 800) {
@@ -211,6 +212,7 @@
   <!-- The player's own effect-panel background replaces any theme's backdrop, so it
        comes after them all (ts/visualizerBackground.ts). -->
   <link rel="stylesheet" href="css/custom-background.css" />
+  <link rel="stylesheet" href="css/control-strip.css" />
   <!-- Compact density. Last in the cascade because every rule here is a layout
        override of a sheet above it, keyed off html[data-density="compact"];
        anything they tint uses theme tokens, so the themes are untouched. Order

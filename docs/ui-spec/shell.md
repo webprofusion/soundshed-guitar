@@ -86,7 +86,7 @@ The lower half of Play shows either the selected effect or the setlist pads.
 
 ### Folding the bars
 
-The control bar and the signal chain can each be folded to a thin labelled strip to give the effect panel more room.
+On Play, the control bar and the signal chain can each be folded to a thin labelled strip to give the effect panel more room.
 
 - **Controls**:
   - **Expand controls** / **Collapse controls**: a chevron at the control bar's left.
@@ -323,8 +323,8 @@ Compact density has two arrangements and two refinements, chosen by the window's
 What compact density does to the shell, whichever arrangement applies.
 
 - **Rules**:
-  - The control bar becomes one strip holding the preset's name and actions. Its other controls open in the
-    [Controls sheet](#controls-sheet).
+  - The control bar is one line on every view, where a larger window has it so on all views but Play. Its other controls
+    open in the [Controls sheet](#controls-sheet).
   - The preset's back and forward buttons move into its more menu.
   - Preset actions that do not fit move into the same menu.
   - Button names give way to icons, with tooltips.
@@ -334,7 +334,7 @@ What compact density does to the shell, whichever arrangement applies.
 
 ### Controls sheet
 
-At compact density the input, output and global effect controls open over the content.
+Where the control bar is one line, the input, output and global effect controls open over the content.
 
 - **Opens from**: **Controls** in the preset strip.
 - **Shows**: the control bar's groups. See [control-bar.md](control-bar.md).

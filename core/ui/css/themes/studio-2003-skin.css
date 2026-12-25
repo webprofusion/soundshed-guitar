@@ -89,8 +89,8 @@ body.theme-studio-2003 .control-bar {
   z-index: 2;
 }
 
-/* The compact bar is one row of keys from edge to edge, with no corner left for a screw. */
-html[data-density="compact"] body.theme-studio-2003 .control-bar {
+/* The one-line bar is one row of keys from edge to edge, with no corner left for a screw. */
+html[data-control-strip] body.theme-studio-2003 .control-bar {
   --studio-control-screw-size: 0 0;
 }
 

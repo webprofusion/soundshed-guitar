@@ -52,7 +52,8 @@ A badge under the name says what kind of preset is loaded.
 - **Rules**:
   - "Unsaved" is added to the badge when there are unsaved changes.
   - A preset counts as unsaved only while it differs from its saved copy. Putting a change back clears the mark.
-- **Small windows**: the badge is beside the name, and is left out when there is no room for it.
+- **Small windows**: the badge is beside the name, as it is wherever the control bar is one line, and is left out when
+  there is no room for it.
 
 ### Previous and next preset
 

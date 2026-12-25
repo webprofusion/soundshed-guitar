@@ -61,14 +61,14 @@
   }
 
   /* ── Top strip ───────────────────────────────────────────────────────────────
-     The compact strip is 44px tall on a touch screen, so a 32px control reaches
+     The one-line bar is 44px tall on a touch screen, so a 32px control reaches
      its edges with 6px each way. Across, the gaps open to 10px (12px from 720px
      wide), which costs the preset name 30-40px and gives each control 40-44px. */
   html :is(.preset-nav-btn, .preset-action-btn) {
     --hit: -6px -5px;
   }
 
-  html[data-density="compact"] .preset-selector {
+  html[data-control-strip] .preset-selector {
     height: 32px;
   }
 
@@ -83,15 +83,15 @@
     z-index: -1;
   }
 
-  html[data-density="compact"] .preset-selector-row,
-  html[data-density="compact"] .preset-toolbar,
-  html[data-density="compact"][data-compact-layout] .preset-toolbar,
-  html[data-density="compact"] .control-bar-body-inner,
-  html[data-density="compact"] .preset-group {
+  html[data-control-strip] .preset-selector-row,
+  html[data-control-strip] .preset-toolbar,
+  html[data-control-strip][data-compact-layout] .preset-toolbar,
+  html[data-control-strip] .control-bar-body-inner,
+  html[data-control-strip] .preset-group {
     gap: 10px;
   }
 
-  html[data-density="compact"] .control-bar-tab[data-control-bar-tab="controls"] {
+  html[data-control-strip] .control-bar-tab[data-control-bar-tab="controls"] {
     min-height: 32px;
     --hit: -6px -5px;
   }
@@ -99,17 +99,17 @@
   /* Narrow: the strip is two lines 10px apart, so each line's controls reach 5px
      up and down (42px) and meet the other line's halfway. */
   @media (max-width: 540px) {
-    html[data-density="compact"] :is(.preset-nav-btn, .preset-action-btn,
+    html[data-control-strip] :is(.preset-nav-btn, .preset-action-btn,
       .control-bar-tab[data-control-bar-tab="controls"]) {
       --hit: -5px;
     }
 
-    html[data-density="compact"] .preset-selector {
+    html[data-control-strip] .preset-selector {
       --hit: -5px 0;
     }
 
     /* The strip's body clipped them at its edges: 5px each way (10px taller). */
-    html[data-density="compact"] .control-bar-body {
+    html[data-control-strip] .control-bar-body {
       padding-block: 5px;
     }
   }

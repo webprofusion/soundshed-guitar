@@ -638,6 +638,9 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   (`css/base.css`). At compact density, and on touch at any density, text read to operate a
   control is 11px or more; badges and units may be 10 (the effect's ON/OFF switch is 48px
   wide for it), and a narrow effect header drops its type words before the title is cut.
+- **The one-line control bar** (`html[data-control-strip]`, `ts/controlStrip.ts`, `css/control-strip.css`) is the
+  preset bar and a Controls button that opens the input and output groups as a sheet. Compact density has it on
+  every view, full density on every view but Play.
 - **The preset name keeps its room.** The preset bar is previous, heart, name, next, Save and "..." at every
   size; all other commands are in the "..." menu (`ts/presets/actionsMenu.ts`), so nothing has to be fitted
   by measuring. The bar is a size container: where the trims leave it narrow, Save drops its word.

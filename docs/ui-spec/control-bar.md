@@ -14,13 +14,22 @@ The control bar sets what goes into and out of every preset, and holds the prese
 
 ## Bar layout
 
-The bar can be collapsed, and rearranges itself when the window is small.
+The bar can be collapsed. It becomes one line away from Play, and rearranges itself when the window is small.
+
+### One-line bar
+
+One line holds the preset bar and a **Controls** button, so that the other views have the height.
+
+- **Available**: on **Tones**, **Jam** and **Settings** at any size, and on every view in the small-window layout.
+- **Shows**: the preset bar, then **Controls**. The kind of preset is beside its name.
+- **Actions**: **Controls** opens the [controls sheet](#controls-sheet).
+- **Rules**: the bar takes its full form again on **Play**, unless the window is small.
 
 ### Collapse control bar
 
 A small button at the bar's corner folds the bar away to leave more room for the content.
 
-- **Available**: at full size. The small-window layout has no collapse button.
+- **Available**: when the bar has its full form. The one-line bar has no collapse button.
 - **Shows**: only the label **CONTROLS** and the expand button while collapsed.
 - **Actions**:
   - **Collapse controls**: folds the bar away.
@@ -28,7 +37,8 @@ A small button at the bar's corner folds the bar away to leave more room for the
 - **Rules**:
   - The choice is remembered.
   - Opening the preset library expands a collapsed bar.
-  - A bar collapsed at full size shows normally in the small-window layout, and is collapsed again when the window grows.
+  - A collapsed bar still shows as the one-line bar on other views and in small windows, and is collapsed again on
+    returning to Play or when the window grows.
 
 ### Preset and Controls tabs
 
@@ -42,9 +52,9 @@ On a narrow window kept at full size, two tabs show one half of the bar at a tim
 
 ### Controls sheet
 
-In the small-window layout, the input and output groups open as a sheet over the content.
+With the one-line bar, the input and output groups open as a sheet over the content.
 
-- **Available**: in the small-window layout only.
+- **Available**: with the [one-line bar](#one-line-bar).
 - **Opens from**: the **Controls** button beside the preset name.
 - **Shows**:
   - The input group and the output group, side by side when there is room, else one above the other.
@@ -53,7 +63,7 @@ In the small-window layout, the input and output groups open as a sheet over the
 - **Rules**:
   - A press outside the sheet closes it.
   - A flyout, menu or dialog opened from the sheet does not close it.
-  - It closes when the window grows out of the small-window layout.
+  - It closes when the bar takes its full form.
   - The preset bar is always visible and is not part of the sheet.
 - **Keys**: Escape closes the sheet, unless a modal is open over it.
 

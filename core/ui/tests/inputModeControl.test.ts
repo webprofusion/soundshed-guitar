@@ -160,6 +160,11 @@ describe("in the standalone app", () => {
     expect(flyout().hidden).toBe(false);
     document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
     expect(flyout().hidden).toBe(true);
+
+    // Opened with the mouse the focus stays on the button, which takes Escape itself.
+    trigger().click();
+    key(trigger(), "Escape");
+    expect(flyout().hidden).toBe(true);
   });
 });
 
