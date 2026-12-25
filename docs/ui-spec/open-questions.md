@@ -139,7 +139,6 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **Practice Tool keys do nothing while a button has the focus.** `practiceTool/workspace.ts`.
 - **A riff's other takes cannot be chosen.** `riffLibrary.ts`, `riffLibraryList.ts`.
 - **The Drum (MIDI) pattern has no effect.** The control is seen in New Riff. `core/src/controller/PluginControllerMetronome.cpp`.
-- **Searching for backing tracks replaces the Favourites list** while loading or after a failure. `jam/panel.ts`.
 - **The Scale Guide has no feature switch of its own.** `jam/state.ts`.
 - **The backing track player always opens full size**, though its minimised state is saved. `jam/player.ts`.
 - **There is nowhere to enter a YouTube key**, though another UI has one.

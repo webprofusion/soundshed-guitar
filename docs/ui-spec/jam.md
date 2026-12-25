@@ -23,7 +23,7 @@ A vertical list of buttons at the side that selects which section is shown.
   - A hint below them: "Find a backing track, pin favourites, and keep a floating YouTube player open while using the
     rest of the app."
 - **Rules**:
-  - **Search** is the first section shown.
+  - **Search** is the first section shown, or **Favourites** when the player has any.
   - The section last used is remembered for the session.
   - Sounds keep playing when the user changes section or leaves Jam, except where a section says otherwise.
 - **Small windows**: the rail is a strip of chips above the section that scrolls sideways. The hint is not shown.
@@ -59,25 +59,27 @@ A search field over a grid of results from YouTube.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| Search field | The words to look for. Placeholder "Search by artist, song, key, or style…" | First time: "backing track" |
+| Search field | The words to look for. Placeholder "Search by artist, song, key, or style…" | Empty |
 | **Search** | Runs the search | |
 
 - **States**:
   - **Loading**: "Searching YouTube for backing tracks…"
-  - **Before a search**: `Search for an artist, song, style, or key. "Backing track" is added automatically.`
-  - **Empty field**: "Enter a search term to find backing tracks."
+  - **Before a search**, or after searching with an empty field: "What do you want to play along with?", "Type an
+    artist, song, key or style, or start with one of these:", and a few ready-made searches as buttons, such as
+    "Slow blues in A". Pressing one puts it in the field and searches.
   - **Nothing found**: "No matching backing tracks found."
   - **No service key in this build**: "Jam search is unavailable in this build."
-  - **Failure**, such as a used-up daily quota: the service's own message in place of the results, and the
-    notification "Jam search failed".
+  - **Too many searches today**, for all players together: "Backing track search is busy. Try again tomorrow, or open a
+    file in the Practice Tool."
+  - **Any other failure**: "The search did not work. Check your connection and try again."
 - **Rules**:
   - "backing track" is added to the words unless they already contain it.
   - A search returns up to 12 videos that may be played outside YouTube, in the service's order. There is no paging.
-  - The last successful search and its results are remembered and shown again at once.
-  - Repeating the same search shows the saved results without asking the service again.
+  - Nothing is searched for until the player asks: all players share one daily allowance of searches.
+  - Repeating the last successful search shows its saved results without asking the service again, also in a later
+    session.
+  - A failure is shown in the page only, once, without the service's own message.
   - The answer to an older search never replaces a newer one.
-  - Opening the section for the first time in a session runs the default search by itself, only when there is nothing
-    to show: no saved results and no favourites.
 - **Keys**: Enter in the field searches.
 - **Small windows**: the field and the button stay on one line and the cards are smaller.
 

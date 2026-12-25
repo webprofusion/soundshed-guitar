@@ -235,3 +235,13 @@ export const SHARED_LOOP_NAME_TEMPLATES: readonly string[] = [
   "Turnaround",
   "Breakdown"
 ];
+
+/** Ready-made backing track searches, offered before the first one. */
+export const SHARED_JAM_STARTER_SEARCHES: readonly string[] = [
+  "Slow blues in A",
+  "Classic rock in E minor",
+  "Funk in D minor",
+  "Jazz swing in B flat",
+  "Metal in E minor",
+  "Acoustic ballad in G"
+];

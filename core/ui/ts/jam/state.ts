@@ -24,7 +24,6 @@ export const PLAYER_WIDTH = 420;
 export const PLAYER_MINIMIZED_WIDTH = 280;
 export const PLAYER_PADDING = 24;
 export const DEFAULT_PLAYER_Y = 96;
-export const DEFAULT_JAM_QUERY = "backing track";
 export const SEARCH_MAX_RESULTS = 12;
 
 export type JamSectionId = "backingTracks" | "scales" | "riffs" | "practiceTool";
@@ -41,7 +40,7 @@ export function ensureJamState(): JamState {
     uiState.jam = {
       activeSection: "backingTracks",
       activeTab: "search",
-      query: DEFAULT_JAM_QUERY,
+      query: "",
       results: [],
       favorites: [],
       loading: false,
@@ -301,8 +300,4 @@ export function resolveJamSection(preferredSection: JamSectionId): JamSectionId 
 
 export function resolveBackingTracksTab(preferredTab: BackingTracksTabId): BackingTracksTabId {
   return preferredTab === "favorites" ? "favorites" : "search";
-}
-
-export function isJamPanelVisible(): boolean {
-  return document.getElementById("panel-jam")?.classList.contains("active") ?? false;
 }

@@ -22,24 +22,35 @@ import {
 } from "./state.js";
 import { favouriteIcon, uiIcon } from "../uiIcon.js";
 import { trHtml } from "../i18n.js";
+import { SHARED_JAM_STARTER_SEARCHES } from "../generated/uiShared.js";
+
+/** Before the first search: ready-made ones to press. Nothing is searched for until the player asks. */
+function renderStart(): string {
+  const words = SHARED_JAM_STARTER_SEARCHES
+    .map((words) => `<button class="jam-start-word" type="button" data-jam-query="${escapeHtml(words)}">${escapeHtml(words)}</button>`)
+    .join("");
+  return `
+    <div class="jam-empty-state jam-start">
+      <div class="jam-start-title">${trHtml("jam.whatDoYouWantToPlay")}</div>
+      <div>${trHtml("jam.typeAnArtistSongKeyOr")}</div>
+      <div class="jam-start-words">${words}</div>
+    </div>`;
+}
 
 function renderSearchStatus(jam: JamState): string {
   if (!isBackingTracksFeatureEnabled()) {
     return '<div class="jam-empty-state">' + trHtml("jam.backingTracksAreDisabledIn") + '</div>';
   }
+  if (jam.activeTab === "favorites") {
+    return jam.favorites.length > 0 ? "" : '<div class="jam-empty-state">' + trHtml("jam.noFavouritesYetStarA") + '</div>';
+  }
   if (jam.loading) {
     return '<div class="jam-empty-state">' + trHtml("jam.searchingYoutubeForBackingTracks") + '</div>';
   }
   if (jam.error) {
-    return `<div class="jam-empty-state jam-empty-state-error">${escapeHtml(jam.error)}</div>`;
+    return `<div class="jam-empty-state jam-empty-state-error" role="alert">${escapeHtml(jam.error)}</div>`;
   }
-  if (jam.activeTab === "favorites" && jam.favorites.length === 0) {
-    return '<div class="jam-empty-state">' + trHtml("jam.noFavouritesYetStarA") + '</div>';
-  }
-  if (jam.activeTab === "search" && jam.results.length === 0) {
-    return '<div class="jam-empty-state">' + trHtml("jam.searchForAnArtistSong") + '</div>';
-  }
-  return "";
+  return jam.results.length > 0 ? "" : renderStart();
 }
 
 function renderResultCard(video: JamVideoSummary): string {

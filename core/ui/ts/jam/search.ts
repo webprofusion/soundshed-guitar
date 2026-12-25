@@ -2,7 +2,7 @@
  * YouTube search client for backing tracks.
  *
  * Deliberately free of jam state and DOM: it takes a query and a key, and gives
- * back video summaries or throws. The orchestrator in ../jam.ts owns the cache
+ * back video summaries or throws a JamSearchError. The orchestrator in ../jam.ts owns the cache
  * lookup, the loading flag and the re-render — which is what lets this module
  * avoid importing the panel, and the panel avoid importing this.
  */
@@ -49,23 +49,28 @@ export function normalizeSearchResults(payload: unknown): JamVideoSummary[] {
     .filter((entry): entry is JamVideoSummary => Boolean(entry));
 }
 
-export function describeFetchError(payload: unknown): string {
-  if (!payload || typeof payload !== "object") {
-    return tr("common.requestFailed2");
+/** `message` is for the player; `detail`, the service's own words, is for the log. */
+export class JamSearchError extends Error {
+  constructor(message: string, readonly detail: string) {
+    super(message);
   }
+}
 
-  const error = (payload as { error?: { message?: string } }).error;
-  if (typeof error?.message === "string" && error.message.trim()) {
-    return error.message.trim();
-  }
-  return tr("common.requestFailed2");
+/**
+ * What to say about a refused search. Everyone shares one daily allowance of searches, so a used-up one is the
+ * usual reason, and the service's own text for it (quota metrics, project numbers) means nothing to a player.
+ */
+export function describeFetchError(status: number, payload: unknown): JamSearchError {
+  const error = (payload as { error?: { message?: string } } | null)?.error;
+  const detail = `${status} ${typeof error?.message === "string" ? error.message.trim() : ""}`.trim();
+  const busy = status === 429 || (status === 403 && /quota|limit/i.test(JSON.stringify(error ?? "")));
+  return new JamSearchError(busy ? tr("jam.searchIsBusy") : tr("jam.searchDidNotWork"), detail);
 }
 
 /**
  * Queries the YouTube data API for embeddable backing tracks.
  *
- * Throws with the API's own message when the response is not ok, so callers can
- * surface it verbatim.
+ * Throws a JamSearchError that is ready to show when there is no answer or a refusal.
  */
 export async function fetchBackingTracks(query: string, apiKey: string): Promise<JamVideoSummary[]> {
   const url = new URL(Links.youtubeSearchApi);
@@ -77,10 +82,12 @@ export async function fetchBackingTracks(query: string, apiKey: string): Promise
   url.searchParams.set("q", query);
   url.searchParams.set("key", apiKey);
 
-  const response = await fetch(url.toString());
+  const response = await fetch(url.toString()).catch((error: unknown) => {
+    throw new JamSearchError(tr("jam.searchDidNotWork"), String(error));
+  });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(describeFetchError(payload));
+    throw describeFetchError(response.status, payload);
   }
 
   return normalizeSearchResults(payload);

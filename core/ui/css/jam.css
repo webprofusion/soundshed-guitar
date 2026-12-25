@@ -640,14 +640,47 @@
   grid-column: 1 / -1;
   padding: 24px;
   border-radius: 16px;
-  border: 1px dashed rgba(104, 142, 255, 0.25);
-  background: rgba(18, 25, 42, 0.5);
-  color: rgba(255, 255, 255, 0.76);
+  border: 1px dashed var(--border-medium);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+}
+
+.jam-start {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.jam-start-title {
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.jam-start-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.jam-start-word {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-pill);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.jam-start-word:hover {
+  border-color: var(--color-primary);
 }
 
 .jam-empty-state-error {
-  border-color: rgba(218, 102, 102, 0.28);
-  color: #ffc0c0;
+  border-color: var(--status-error-border);
+  color: var(--text-primary);
 }
 
 #jam-floating-player-root {

@@ -12,32 +12,27 @@
  */
 
 import { appendLog } from "./logging.js";
-import { showNotification } from "./notifications.js";
 import { uiState } from "./state.js";
 import { isJamEnabled } from "./buildFlags.js";
 import { FEATURE_FLAGS_CHANGED_EVENT, isJamExperienceEnabled } from "./featureFlags.js";
 import { isUseRiffPresetOnPlaybackEnabled } from "./riffEditorSupport.js";
 import { renderRiffLibraryPanel } from "./riffLibrary.js";
 import { renderPracticeToolPanel } from "./practiceTool.js";
-import { fetchBackingTracks } from "./jam/search.js";
+import { fetchBackingTracks, JamSearchError } from "./jam/search.js";
 import { renderJamPanel } from "./jam/panel.js";
 import { openPlayer, renderFloatingPlayer, toggleFavorite } from "./jam/player.js";
 import {
-  DEFAULT_JAM_QUERY,
   FAVORITES_SETTING,
   PLAYER_UI_SETTING,
   PLAYER_WIDTH,
-  SEARCH_CACHE_SETTING,
   clampPlayerPosition,
   ensureJamState,
   findVideoById,
   getApiKey,
   getCachedSearch,
   isBackingTracksFeatureEnabled,
-  isJamPanelVisible,
   normalizeFavorites,
   normalizePlayerState,
-  normalizeSearchCache,
   normalizeSearchQuery,
   persistSearchCache,
   resolveBackingTracksTab,
@@ -52,22 +47,8 @@ export { renderFloatingPlayer } from "./jam/player.js";
 
 let initialized = false;
 let searchRequestId = 0;
-let initialSearchTriggered = false;
-
-function maybeRunInitialSearch(): void {
-  const jam = ensureJamState();
-  if (!isJamPanelVisible() || !isBackingTracksFeatureEnabled() || jam.activeSection !== "backingTracks" || jam.activeTab !== "search") {
-    return;
-  }
-
-  jam.apiKeyAvailable = getApiKey().length > 0;
-  if (!jam.apiKeyAvailable || getCachedSearch(jam.query) || jam.results.length > 0 || jam.favorites.length > 0 || jam.loading || initialSearchTriggered) {
-    return;
-  }
-
-  initialSearchTriggered = true;
-  void runSearch();
-}
+/** Whether Jam has been shown since the app started. */
+let opened = false;
 
 function setActiveSection(section: JamSectionId): void {
   const jam = ensureJamState();
@@ -84,14 +65,6 @@ function setActiveSection(section: JamSectionId): void {
     renderPracticeToolPanel();
     return;
   }
-
-  if (jam.activeSection === "scales") {
-    return;
-  }
-
-  if (jam.activeTab === "search") {
-    maybeRunInitialSearch();
-  }
 }
 
 function setBackingTracksTab(tab: BackingTracksTabId): void {
@@ -99,9 +72,6 @@ function setBackingTracksTab(tab: BackingTracksTabId): void {
   jam.activeSection = resolveJamSection("backingTracks");
   jam.activeTab = resolveBackingTracksTab(tab);
   renderJamPanel();
-  if (jam.activeTab === "search") {
-    maybeRunInitialSearch();
-  }
 }
 
 async function runSearch(): Promise<void> {
@@ -110,7 +80,10 @@ async function runSearch(): Promise<void> {
   const rawQuery = jam.query;
   const query = normalizeSearchQuery(rawQuery);
   if (!query) {
-    jam.error = tr("jam.enterASearchTermTo");
+    // Back to the ready-made searches; nothing is asked of the service.
+    searchRequestId += 1;
+    jam.loading = false;
+    jam.error = "";
     jam.results = [];
     renderJamPanel();
     return;
@@ -158,9 +131,8 @@ async function runSearch(): Promise<void> {
     }
     jam.loading = false;
     jam.results = [];
-    jam.error = error instanceof Error ? error.message : String(error);
-    appendLog(`jam search failed → ${jam.error}`);
-    showNotification(tr("jam.jamSearchFailed"), jam.error);
+    jam.error = error instanceof JamSearchError ? error.message : tr("jam.searchDidNotWork");
+    appendLog(`jam search failed → ${error instanceof JamSearchError ? error.detail : String(error)}`);
   }
 
   renderJamPanel();
@@ -191,6 +163,12 @@ function bindPanelActions(): void {
     resultsHost?.addEventListener("click", (event) => {
       const target = event.target as HTMLElement | null;
       if (!target) {
+        return;
+      }
+      const readyMade = target.closest<HTMLElement>("[data-jam-query]")?.dataset.jamQuery;
+      if (readyMade) {
+        ensureJamState().query = readyMade;
+        void runSearch();
         return;
       }
       const actionElement = target.closest<HTMLElement>("[data-jam-action]");
@@ -224,20 +202,8 @@ export function applyJamAppSettings(): void {
   const jam = ensureJamState();
   jam.activeSection = resolveJamSection(jam.activeSection);
   jam.activeTab = resolveBackingTracksTab(jam.activeTab);
-  if (!jam.query.trim()) {
-    jam.query = DEFAULT_JAM_QUERY;
-  }
   jam.apiKeyAvailable = getApiKey().length > 0;
   jam.favorites = normalizeFavorites(uiState.appSettings?.[FAVORITES_SETTING]);
-  const searchCache = normalizeSearchCache(uiState.appSettings?.[SEARCH_CACHE_SETTING]);
-  const currentNormalizedQuery = normalizeSearchQuery(jam.query);
-  if (searchCache && !jam.loading && (jam.results.length === 0 || searchCache.normalizedQuery === currentNormalizedQuery)) {
-    if (!jam.query.trim() || jam.query === DEFAULT_JAM_QUERY || searchCache.normalizedQuery === currentNormalizedQuery) {
-      jam.query = searchCache.query;
-    }
-    jam.results = searchCache.results;
-    jam.error = jam.results.length === 0 ? tr("jam.noMatchingBackingTracksFound") : "";
-  }
   jam.player = normalizePlayerState(uiState.appSettings?.[PLAYER_UI_SETTING], jam.player);
   jam.player.width = PLAYER_WIDTH;
   clampPlayerPosition(jam.player);
@@ -257,9 +223,6 @@ function handleFeatureFlagsChanged(): void {
     jam.loading = false;
   }
   renderJamPanel();
-  if (isJamPanelVisible()) {
-    maybeRunInitialSearch();
-  }
 }
 
 export function handleJamPanelActivated(): void {
@@ -269,9 +232,11 @@ export function handleJamPanelActivated(): void {
 
   const jam = ensureJamState();
   jam.activeSection = resolveJamSection(jam.activeSection);
+  // The first visit opens on the player's own tracks. It never searches: every player shares one daily allowance.
+  if (!opened && jam.favorites.length > 0 && jam.results.length === 0 && !jam.loading) jam.activeTab = "favorites";
+  opened = true;
   jam.activeTab = resolveBackingTracksTab(jam.activeTab);
   renderJamPanel();
-  maybeRunInitialSearch();
 }
 
 export function initializeJamPanel(): void {
