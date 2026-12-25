@@ -266,19 +266,6 @@ enum class Id
     FactoryPresetArchives,
     DebugStateCapture,
     EffectsPerformancePads,
-    AlwaysOn, // not a switch: what used to have one
-
-    // The names the switches had before they were merged. Use the new one in new code.
-    Tone3000 = OnlineTones,
-    ToneSharing = OnlineTones,
-    Jam = JamPage,
-    PracticeTool = JamPage,
-    PracticeStems = JamPage,
-    RiffLibrary = Recording,
-    Looper = Recording,
-    FactoryPresetPacks = AlwaysOn,
-    ResourceLibrary = AlwaysOn,
-    BlendTools = AlwaysOn,
 };
 
 struct Definition

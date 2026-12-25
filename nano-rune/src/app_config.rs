@@ -230,18 +230,6 @@ pub struct Feature {
     pub legacy_advanced: bool,
 }
 
-/// The ids the switches had before they were merged, and the one that covers each now. An id in
-/// neither list is always on.
-pub const REPLACED_FEATURES: &[(&str, &str)] = &[
-    ("tone3000", "onlineTones"),
-    ("toneSharing", "onlineTones"),
-    ("jam", "jamPage"),
-    ("practiceTool", "jamPage"),
-    ("practiceStems", "jamPage"),
-    ("riffLibrary", "recording"),
-    ("looper", "recording"),
-];
-
 /// In the order Settings lists them in.
 pub const FEATURES: &[Feature] = &[
     Feature { id: "onlineTones", key: "features.onlineTones.enabled", label: "Online Tones", description: "Community presets to browse and share, and models and IRs from TONE3000. These need an internet connection.", core: true, legacy_advanced: false },
