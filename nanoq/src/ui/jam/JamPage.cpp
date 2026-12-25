@@ -1,6 +1,6 @@
 // The Jam tab, as the web UI draws it (ui-components/panels/jam-panel.html, css/jam.css; at the
-// compact size css/compact/panels.css): its sections along the top - Search and Favourites for
-// backing tracks, Scales, the Riff Library and the Practice Tool - then the one open.
+// compact size css/compact/panels.css): its sections along the top - Backing Tracks, Scales, the
+// Riff Library and the Practice Tool - then the one open.
 //
 // Backing tracks are YouTube videos: the search is the shared ToneService's, with the engine's
 // bundled key, and the results, the one cached search and the favourites are kept in the web UI's
@@ -319,7 +319,7 @@ std::vector<Shell::JamSection> Shell::JamSections() const
 
     if (IsFeatureEnabled(mState, Feature::Jam))
     {
-        sections.insert(sections.end(), {JamSection::Search, JamSection::Favorites});
+        sections.push_back(JamSection::BackingTracks);
     }
 
     sections.push_back(JamSection::Scales);
@@ -347,13 +347,12 @@ std::string Shell::JamPageSignature() const
 
     switch (mJamSection)
     {
-    case JamSection::Search:
-    case JamSection::Favorites: {
+    case JamSection::BackingTracks: {
         s += "|" + mJamQuery + (mJamLoading ? "|l" : "|") + mJamError + "|v" +
              (mJamVideo ? mJamVideo->videoId : std::string());
         const auto favorites = jam::Favorites(mState.appSettings);
 
-        for (const auto& v : mJamSection == JamSection::Search ? mJamResults : favorites)
+        for (const auto& v : mJamResults.empty() ? favorites : mJamResults)
         {
             s += "|" + v.videoId + (jam::IsFavorite(favorites, v.videoId) ? "*" : "");
         }
@@ -381,7 +380,7 @@ void Shell::RunJamSearch()
 
     if (query.empty())
     {
-        // Back to the ready-made searches; nothing is asked of the service.
+        // Back to the favourites, or the ready-made searches; nothing is asked of the service.
         ++mJamGeneration;
         mJamLoading = false;
         mJamError.clear();
@@ -583,8 +582,7 @@ void Shell::SyncJamWebViews()
 
     if (mJamPlayerView)
     {
-        place(mJamPlayerView.get(), mJamPlayerSlot,
-              jam && mJamVideo && (mJamSection == JamSection::Search || mJamSection == JamSection::Favorites));
+        place(mJamPlayerView.get(), mJamPlayerSlot, jam && mJamVideo && mJamSection == JamSection::BackingTracks);
     }
 
     SyncPracticeTabWebView(covered, scale, dpi);
@@ -644,12 +642,7 @@ void Shell::SyncJamPlayerBar()
     auto show = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
     show->Size(64, 28).Label(Tr("jam.show"), 10.5f);
     show->onClick = [this] {
-        // The player shows beside Search and Favourites.
-        if (mJamSection != JamSection::Favorites)
-        {
-            mJamSection = JamSection::Search;
-        }
-
+        mJamSection = JamSection::BackingTracks; // where the player shows
         ShowPage(Page::Jam);
     };
     auto stop = std::make_shared<IconButton>(mTheme, mIcons, "ui-stop", IconButton::Look::Primary);
@@ -667,7 +660,7 @@ void Shell::SyncJamPlayerBar()
 
 Ptr Shell::BuildJamStart(float width)
 {
-    // Before the first search: ready-made ones to press. Nothing is searched for until the player
+    // With no search and no favourites: ready-made searches to press. Nothing is searched for until the player
     // asks, as every player shares one daily allowance of searches.
     auto title = std::make_shared<Text>(mTheme, Tr("jam.whatDoYouWantToPlay"), 15.0f, Weight::SemiBold);
     title->Colour(mTheme.Ink()).Alignment(Text::Align::Centre);
@@ -721,17 +714,31 @@ Ptr Shell::BuildJamStart(float width)
 
 Ptr Shell::BuildBackingTracks(float width)
 {
-    const bool search = mJamSection == JamSection::Search;
+    // A search field over one list: the answer to a search while there is one, and otherwise the
+    // player's favourites, or ready-made searches until there are any. A search that found nothing
+    // or failed leaves the favourites there (jam/panel.ts renderBackingTracks).
     std::vector<Ptr> body;
 
-    if (search)
+    if (IsFeatureEnabled(mState, Feature::Jam))
     {
         if (!mJamSearchBox)
         {
             auto [element, box] = el::input_box(Tr("jam.searchByArtistSongKey"), Font(Weight::Regular), 1.0f);
             mJamSearchBox = box;
             mJamSearchElement = el::share(std::move(element));
-            mJamSearchBox->on_text = [this](std::string_view text) { mJamQuery = std::string(text); };
+            mJamSearchBox->on_text = [this](std::string_view text) {
+                mJamQuery = std::string(text);
+
+                if (mJamQuery.empty())
+                {
+                    RunJamSearch(); // puts the favourites back
+                }
+            };
+            mJamSearchBox->on_escape = [this] {
+                mJamSearchBox->set_text("");
+                mJamQuery.clear();
+                RunJamSearch();
+            };
             mJamSearchBox->on_enter = [this](std::string_view text) {
                 mJamQuery = std::string(text);
                 RunJamSearch();
@@ -750,30 +757,35 @@ Ptr Shell::BuildBackingTracks(float width)
     }
 
     const auto favorites = jam::Favorites(mState.appSettings);
-    const auto& list = search ? mJamResults : favorites;
+    const auto& list = mJamResults.empty() ? favorites : mJamResults;
 
     if (!IsFeatureEnabled(mState, Feature::Jam))
     {
         body.push_back(Message(mTheme, Tr("jam.backingTracksAreTurnedOff")));
     }
-    else if (search && mJamLoading)
+    else if (mJamLoading)
     {
         body.push_back(Message(mTheme, Tr("jam.searchingYoutubeForBackingTracks")));
     }
-    else if (search && !mJamError.empty())
+    else if (list.empty())
     {
-        body.push_back(Message(mTheme, mJamError, true));
-    }
-    else if (!search && favorites.empty())
-    {
-        body.push_back(EmptyState(Tr("jam.noFavouritesYet"), Tr("jam.starABackingTrackTo"), PageRoom()));
-    }
-    else if (search && list.empty())
-    {
-        body.push_back(BuildJamStart(width));
+        body.push_back(mJamError.empty() ? BuildJamStart(width) : Message(mTheme, mJamError, true));
     }
     else
     {
+        if (mJamResults.empty())
+        {
+            if (!mJamError.empty())
+            {
+                body.push_back(Message(mTheme, mJamError, true));
+            }
+
+            auto heading = std::make_shared<Text>(mTheme, Tr("common.favourites"), 13.0f, Weight::SemiBold);
+            heading->Colour(mTheme.Ink());
+            body.push_back(FixedHeight(22, heading));
+            body.push_back(VGap(6));
+        }
+
         const int columns = std::max(1, static_cast<int>((width + kCardGap) / (kCardMin + kCardGap)));
         const float cardWidth = (width - static_cast<float>(columns - 1) * kCardGap) / static_cast<float>(columns);
         auto image = [this](const std::string& url) { return RemoteImage(url); };
@@ -1085,13 +1097,6 @@ Ptr Shell::BuildJamPage()
         mJamSection = sections.front();
     }
 
-    // The first visit opens on the player's own tracks when there are any.
-    if (!std::exchange(mJamOpened, true) && mJamSection == JamSection::Search &&
-        !jam::Favorites(mState.appSettings).empty())
-    {
-        mJamSection = JamSection::Favorites;
-    }
-
     // The side list takes 245 px in the full layout.
     const float stageWidth = StageWidth() - (mWide ? 245.0f : 0.0f);
     const float contentWidth = stageWidth - 2.0f * 12.0f - 14.0f; // margins, scroll bar
@@ -1101,10 +1106,8 @@ Ptr Shell::BuildJamPage()
     const auto label = [](JamSection section) {
         switch (section)
         {
-        case JamSection::Search:
-            return Tr("common.search");
-        case JamSection::Favorites:
-            return Tr("common.favourites");
+        case JamSection::BackingTracks:
+            return Tr("jam.backingTracks");
         case JamSection::Scales:
             return Tr("common.scales");
         case JamSection::Riffs:
@@ -1130,14 +1133,16 @@ Ptr Shell::BuildJamPage()
                              }});
     }
 
-    nav.help = Tr("jam.findABackingTrackPin");
+    if (mJamSection == JamSection::BackingTracks)
+    {
+        nav.help = Tr("jam.findABackingTrackPin");
+    }
 
     Ptr content;
 
     switch (mJamSection)
     {
-    case JamSection::Search:
-    case JamSection::Favorites:
+    case JamSection::BackingTracks:
 
         if (mJamVideo)
         {

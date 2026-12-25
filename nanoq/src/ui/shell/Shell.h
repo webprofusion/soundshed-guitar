@@ -1286,8 +1286,7 @@ class Shell
     // sections along the top, then the one open. PracticeToolPage.cpp: the Practice Tool section.
     enum class JamSection
     {
-        Search,
-        Favorites,
+        BackingTracks,
         Scales,
         Riffs,
         Practice
@@ -1402,12 +1401,11 @@ class Shell
     void RunJamSearch();
     void ToggleJamFavorite(const guitarfx::uiclient::jam::Video& video);
     void PlayJamVideo(const guitarfx::uiclient::jam::Video& video);
-    JamSection mJamSection = JamSection::Search;
+    JamSection mJamSection = JamSection::BackingTracks;
     std::string mJamQuery;
     std::vector<guitarfx::uiclient::jam::Video> mJamResults;
     bool mJamLoading = false;
-    bool mJamOpened = false; // Jam has been shown since the app started
-    int mJamGeneration = 0;  // answers to an older search are dropped
+    int mJamGeneration = 0; // answers to an older search are dropped
     std::string mJamError;
     std::shared_ptr<el::basic_input_box> mJamSearchBox;
     Ptr mJamSearchElement;
