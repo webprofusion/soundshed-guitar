@@ -1535,10 +1535,10 @@ class Shell
         Library, // while Blend Tools is on (LibrarySection.cpp)
         Help
     };
-    SettingsSection mSettingsSection = SettingsSection::General; // the section Settings shows
-    int mDspSettingsTab = 0;     // DSP Performance: Diagnostics, Processing, Levels & Switching
-    int mUiSettingsTab = 0;      // UI: Interface, Features
-    int mLibraryAdvancedTab = 0; // Settings > Library: Composite Effects, Blends, Effect Layouts
+    std::optional<SettingsSection> mSettingsSection; // the section Settings shows; none until it opens
+    int mDspSettingsTab = 0;                         // DSP Performance: Diagnostics, Processing, Levels & Switching
+    int mUiSettingsTab = 0;                          // UI: Interface, Features
+    int mLibraryAdvancedTab = 0;                     // Settings > Library: Composite Effects, Blends, Effect Layouts
     Ptr BuildSettingsPage();
     /// A row of tabs inside a section; `tab` is the one shown, and a click shows another.
     [[nodiscard]] Ptr BuildSettingsTabs(std::initializer_list<const char*> labels, int& tab);

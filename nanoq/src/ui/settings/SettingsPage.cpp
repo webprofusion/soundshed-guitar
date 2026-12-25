@@ -7,8 +7,9 @@
 // (DevicePage.cpp); DSP Performance the load over its tabs, then Diagnostics (DspPerformance.cpp),
 // Processing (the cores and the amp model (NAM) quality) and Levels & Switching (preset switching
 // and the level targets); UI the Interface (layout, controls, the native UI switch) and the
-// Features every UI follows; Help the guides and what this build is. The controls are bound to the
-// engine's settings (mLive), so they follow a change made anywhere, and dragging a slider is not
+// Features every UI follows; Help the guides, what this build is and the check of the online
+// services. The standalone app opens on Audio & MIDI, first in its list. The controls are
+// bound to the engine's settings (mLive), so they follow a change made anywhere, and dragging a slider is not
 // interrupted by the setting it just changed coming back. The theme is the footer's, as the web UI's.
 
 #include "config/AppConfig.generated.h"
@@ -51,8 +52,6 @@ using frame::kTouchControlsSetting;
 using frame::NumberSetting;
 using frame::StringSetting;
 
-/// A value shown in a read-only field (.version-display): fixed-pitch 12 px text in the secondary
-/// ink, on the second background with a 1 px border.
 /// The effect panel's picture, small (.visualizer-background-preview): covering a box with a
 /// faint edge, radius 4.
 class PicturePreview final : public el::element
@@ -82,36 +81,6 @@ class PicturePreview final : public el::element
   private:
     const Theme& mTheme;
     std::shared_ptr<artist::image> mPicture;
-};
-
-class ReadOnlyField final : public el::element
-{
-  public:
-    ReadOnlyField(const Theme& theme, std::string text) : mTheme(theme), mText(std::move(text))
-    {
-    }
-
-    el::view_limits limits(const el::basic_context& ctx) const override
-    {
-        const float w = el::measure_text(ctx.canvas, mText, MonoFont().size(12.0f)).x + 22.0f;
-        return {{w, 28.0f}, {w, 28.0f}};
-    }
-
-    void draw(const el::context& ctx) override
-    {
-        auto& cnv = ctx.canvas;
-        const auto b = ctx.bounds;
-        cnv.fill_style(mTheme.Bar());
-        cnv.fill_round_rect(b, 4.0f);
-        cnv.stroke_style(mTheme.Border());
-        cnv.line_width(1.0f);
-        cnv.stroke_round_rect(b.inset(0.5f, 0.5f), 4.0f);
-        FillText(cnv, mText, MonoFont().size(12.0f), mTheme.TextSecondary(), b.inset(10.0f, 0.0f), HAlign::Left);
-    }
-
-  private:
-    const Theme& mTheme;
-    std::string mText;
 };
 } // namespace
 
@@ -164,12 +133,24 @@ Ptr Shell::BuildSettingsPage()
                                                                   {Tr("settings.dspPerformance"), SettingsSection::Dsp},
                                                                   {Tr("settings.userInterface"), SettingsSection::Ui}};
 
+    // The standalone app's devices are what most people come for; in a plugin the host sets them.
+    if (standalone)
+    {
+        std::swap(sections[0], sections[1]);
+    }
+
     if (mSettingsLibraryShown)
     {
         sections.emplace_back(Tr("settings.collections"), SettingsSection::Library);
     }
 
     sections.emplace_back(Tr("settings.help"), SettingsSection::Help);
+
+    if (!mSettingsSection)
+    {
+        mSettingsSection = sections.front().second;
+    }
+
     SectionNav nav;
 
     for (const auto& [label, which] : sections)
@@ -343,16 +324,10 @@ Ptr Shell::BuildSettingsPage()
         return Row({Middle(FixedHeight(32, b)), Stretch()});
     };
 
-    switch (mSettingsSection)
+    switch (*mSettingsSection)
     {
     case SettingsSection::General: {
         heading(Tr("settings.softwareUpdates"));
-        beginCard(Tr("settings.currentVersion"));
-        row(productName.c_str(), Row({Middle(std::make_shared<ReadOnlyField>(
-                                          mTheme, mState.environment.version.empty() ? std::string(Tr("common.unknown"))
-                                                                                     : mState.environment.version)),
-                                      Stretch()}));
-        endCard();
         beginCard(Tr("settings.appUpdates"));
         toggle(
             Tr("settings.checkForUpdatesOnStartup"),
@@ -422,32 +397,6 @@ Ptr Shell::BuildSettingsPage()
                 describe(!tones.Tone3000OAuthError().empty() ? tones.Tone3000OAuthError()
                                                              : Tr("settings.notSignedInSignIn"));
             }
-
-            auto check = std::make_shared<Button>(
-                mTheme, Tr("settings.checkApiHealth"),
-                [this] {
-                    if (mTone3000HealthChecking)
-                    {
-                        return;
-                    }
-
-                    mTone3000HealthChecking = true;
-                    mTone3000Health = Tr("tone3000.apiHealthChecking");
-                    Mark(kPage);
-                    mSession.Tones().CheckTone3000Health(
-                        [this, alive = std::weak_ptr<bool>(mAlive)](const std::string& health) {
-                            if (alive.lock())
-                            {
-                                mTone3000HealthChecking = false;
-                                mTone3000Health = health;
-                                Mark(kPage);
-                            }
-                        });
-                },
-                Button::Style::Plain);
-            check->MinWidth(160).TextSize(metrics::kSmallText).Enabled(!mTone3000HealthChecking);
-            row(Tr("settings.soundshedApiHealth"), Row({Middle(FixedHeight(32, check)), Stretch()}));
-            describe(mTone3000Health);
 
             endCard();
         }
@@ -1051,9 +1000,8 @@ Ptr Shell::BuildSettingsPage()
             auto v = std::make_shared<Text>(mTheme, value, metrics::kTextSize, Weight::Medium);
             row(title, Middle(v), 30.0f);
         };
-        line(Tr("settings.product"), productName);
-        line(Tr("settings.engine"),
-             mState.environment.version.empty() ? Tr("settings.soundshedEngine") : mState.environment.version);
+        line(productName.c_str(),
+             mState.environment.version.empty() ? Tr("common.unknown") : mState.environment.version);
         line(Tr("settings.interface"),
              mState.environment.nativeEditor ? Tr("settings.nativeEditor") : Tr("settings.nativeNoJuce"));
         // As UTF-8, which the text expects: path::string() converts through the ANSI code page on
@@ -1062,6 +1010,35 @@ Ptr Shell::BuildSettingsPage()
         line(Tr("common.profile"), guitarfx::util::PathToUtf8(ProfileFolder()));
         card.push_back(VGap(6));
         card.push_back(FixedHeight(40, button("soundshed.com", [&commands] { commands.OpenUrl(kWebsite); })));
+
+        if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::Tone3000))
+        {
+            auto check = std::make_shared<Button>(
+                mTheme, Tr("settings.checkApiHealth"),
+                [this] {
+                    if (mTone3000HealthChecking)
+                    {
+                        return;
+                    }
+
+                    mTone3000HealthChecking = true;
+                    mTone3000Health = Tr("tone3000.apiHealthChecking");
+                    Mark(kPage);
+                    mSession.Tones().CheckTone3000Health(
+                        [this, alive = std::weak_ptr<bool>(mAlive)](const std::string& health) {
+                            if (alive.lock())
+                            {
+                                mTone3000HealthChecking = false;
+                                mTone3000Health = health;
+                                Mark(kPage);
+                            }
+                        });
+                },
+                Button::Style::Plain);
+            check->MinWidth(160).TextSize(metrics::kSmallText).Enabled(!mTone3000HealthChecking);
+            row(Tr("settings.soundshedApiHealth"), Row({Middle(FixedHeight(32, check)), Stretch()}));
+            describe(mTone3000Health);
+        }
 
         endCard();
         break;
