@@ -1247,7 +1247,7 @@ Ptr Shell::BuildTonesPage()
     for (const auto& [label, which] : {std::pair{Tr("common.communityPresets"), TonesSection::Community},
                                        std::pair{Tr("common.yourPresets"), TonesSection::Local},
                                        std::pair{Tr("common.tone3000"), TonesSection::Tone3000},
-                                       std::pair{Tr("common.library"), TonesSection::ModelsIrs}})
+                                       std::pair{Tr("library.modelsIrs"), TonesSection::ModelsIrs}})
     {
         if (!TonesSectionOn(which))
         {
