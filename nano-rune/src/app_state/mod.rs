@@ -26,7 +26,7 @@ mod ui_view;
 use fallback::*;
 pub use jam_ui::JamUi;
 pub use practice_ui::{PracticeFader, numbered_loop_name};
-pub use preset_list::{CHOOSER_PAGE_SIZE, ChooserMenuFor, PresetFolderDrag, is_real_folder};
+pub use preset_list::{CHOOSER_PAGE_SIZE, ChooserMenuFor, PresetFolderDrag, is_real_folder, offered_preset_tags};
 pub use resource_drop::dropped_resource_type;
 pub use types::*;
 

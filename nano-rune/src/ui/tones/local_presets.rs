@@ -1,3 +1,4 @@
+use crate::app_state::offered_preset_tags;
 use super::local_folders::*;
 use super::*;
 
@@ -113,20 +114,7 @@ pub(super) fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         .collect();
     let in_folder_count = in_folder.len();
 
-    // Collect tags present in the current folder (matching localPresets.ts::collectPresetTags)
-    let mut folder_tags: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-
-    for (_, p) in &in_folder {
-        for tg in &p.tags {
-            let trimmed = tg.trim();
-
-            if !trimmed.is_empty() {
-                folder_tags.insert(trimmed.to_string());
-            }
-        }
-    }
-
-    let folder_tags_vec: Vec<String> = folder_tags.into_iter().collect();
+    let folder_tags_vec = offered_preset_tags(in_folder.iter().map(|(_, p)| *p), &Default::default());
     let effective_tag = if !s.tones_local_tag_filter.is_empty()
         && folder_tags_vec
             .iter()

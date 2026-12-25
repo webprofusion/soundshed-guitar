@@ -44,6 +44,26 @@ fn folder_of_preset<'a>(folders: &'a [PresetFolder], preset: &str) -> Option<&'a
     })
 }
 
+/// The tags worth a button: those that still find something together with the ones already chosen,
+/// and the chosen ones themselves, which must be there to be turned off. In name order.
+/// `presets` are the folder's, before any tag or search has narrowed them.
+pub fn offered_preset_tags<'a>(
+    presets: impl IntoIterator<Item = &'a PresetSummary>,
+    chosen: &HashSet<String>,
+) -> Vec<String> {
+    let mut offered: Vec<String> = chosen.iter().cloned().collect();
+
+    for preset in presets {
+        if chosen.iter().all(|tag| preset.tags.contains(tag)) {
+            offered.extend(preset.tags.iter().filter(|tag| !tag.trim().is_empty()).cloned());
+        }
+    }
+
+    offered.sort_by(|a, b| crate::name_order::compare_names(a, b).then_with(|| a.cmp(b)));
+    offered.dedup();
+    offered
+}
+
 impl AppState {
     /// The presets the chooser's open folder holds, or none for "All Presets".
     pub fn chooser_folder_ids(&self) -> Option<HashSet<String>> {
@@ -63,14 +83,35 @@ impl AppState {
     /// (`getFilteredPresets`): Recents newest first, everything else by name.
     pub fn chooser_presets(&self) -> Vec<&PresetSummary> {
         let query = self.preset_search.text.trim().to_lowercase();
+        let has = |text: &str| text.to_lowercase().contains(&query);
+        let mut list = self.chooser_folder_presets();
+        list.retain(|p| {
+            self.preset_chooser_tags.iter().all(|tag| p.tags.contains(tag))
+                && (query.is_empty()
+                    || has(&p.name)
+                    || has(&p.category)
+                    || has(&p.description)
+                    || p.tags.iter().any(|t| has(t)))
+        });
+
+        if self.preset_chooser_folder == "__recents__" {
+            let recents = &self.client.ext.preset_recents;
+            list.sort_by_key(|p| recents.iter().position(|r| *r == p.id).unwrap_or(usize::MAX));
+        } else {
+            list.sort_by(|a, b| crate::name_order::compare_names(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
+        }
+
+        list
+    }
+
+    /// The presets of the chooser's folder and source, before its tags and search narrow them.
+    pub fn chooser_folder_presets(&self) -> Vec<&PresetSummary> {
         let in_folder = self.chooser_folder_ids();
         // The source filter is the shared presets.sourceFilter setting; Favourites is the chooser's
         // own. Factory presets are hidden when the packs feature is off.
         let factory_on = self.client.ext.feature_enabled("factoryPresetPacks");
         let shown = self.effective_preset_filter(self.preset_filter);
-        let has = |text: &str| text.to_lowercase().contains(&query);
-        let mut list: Vec<&PresetSummary> = self
-            .client
+        self.client
             .preset_list
             .iter()
             .filter(|p| match shown {
@@ -82,24 +123,7 @@ impl AppState {
                 PresetFilter::User => self.client.preset_passes_source(p) && p.source != "factory",
             })
             .filter(|p| in_folder.as_ref().is_none_or(|ids| ids.contains(&p.id)))
-            .filter(|p| self.preset_chooser_tags.iter().all(|tag| p.tags.contains(tag)))
-            .filter(|p| {
-                query.is_empty()
-                    || has(&p.name)
-                    || has(&p.category)
-                    || has(&p.description)
-                    || p.tags.iter().any(|t| has(t))
-            })
-            .collect();
-
-        if self.preset_chooser_folder == "__recents__" {
-            let recents = &self.client.ext.preset_recents;
-            list.sort_by_key(|p| recents.iter().position(|r| *r == p.id).unwrap_or(usize::MAX));
-        } else {
-            list.sort_by(|a, b| crate::name_order::compare_names(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
-        }
-
-        list
+            .collect()
     }
 
     /// The preset `delta` places from the active one in the chooser's list, round its ends. From a
@@ -207,7 +231,7 @@ impl AppState {
         self.ask_confirm(
             tr("common.deleteFolder"),
             tr_args("presets.deleteFolderAndAllSubfolders", &[("name", &name)]),
-            tr("common.ok"),
+            tr("common.delete"),
             ConfirmAction::DeleteFolder(id.to_string()),
         );
     }

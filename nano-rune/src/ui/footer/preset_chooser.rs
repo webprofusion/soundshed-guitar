@@ -1,3 +1,4 @@
+use crate::app_state::offered_preset_tags;
 use super::*;
 
 /// WebView Preset Library Popover (`preset-library-popover.html`):
@@ -482,9 +483,9 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         .child(if s.preset_chooser_tab == crate::app_state::PresetChooserTab::Presets {
             let mut tags = row().w_full().gap(4.0).center_y().flex_wrap();
 
-            for tg in ui_shared::STANDARD_PRESET_TAGS {
-                let on = s.preset_chooser_tags.contains(*tg);
-                let tg_owned = tg.to_string();
+            for tg in offered_preset_tags(s.chooser_folder_presets(), &s.preset_chooser_tags) {
+                let on = s.preset_chooser_tags.contains(&tg);
+                let tg_owned = tg.clone();
                 tags = tags.child(
                     row()
                         .key(format!("pc/tag/{tg}"))
@@ -505,7 +506,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
 
                             s.preset_chooser_page = 0;
                         })
-                        .child(text(*tg).font(theme.ui_font(10.5, 500.0)).color(if on {
+                        .child(text(tg).font(theme.ui_font(10.5, 500.0)).color(if on {
                             theme.accent()
                         } else {
                             theme.modal_text_secondary()

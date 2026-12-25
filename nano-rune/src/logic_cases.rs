@@ -8,7 +8,8 @@ use std::cmp::Ordering;
 use serde_json::Value;
 
 use crate::blend_mix::{select_blend_mix, sweep_position};
-use crate::model::{EffectParamInfo, format_param_value};
+use crate::app_state::offered_preset_tags;
+use crate::model::{EffectParamInfo, PresetSummary, format_param_value};
 use crate::model_ext::{
     BlendModelMapping, IntonationFret, IntonationQuality, format_intonation_cents, fret_reading, intonation_advice,
     normalise_licence_id, string_advice,
@@ -45,6 +46,33 @@ fn names_list_in_the_shared_order() {
     }
 
     assert_eq!(compare_names("a", "A"), Ordering::Equal);
+}
+
+#[test]
+fn a_preset_list_offers_the_tags_that_find_something() {
+    let strings = |v: &Value| -> Vec<String> {
+        let all = v.as_array().expect("a list");
+        all.iter().map(|x| text(x).to_string()).collect()
+    };
+
+    for case in cases("presetTagFilter") {
+        let presets: Vec<PresetSummary> = case["tags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tags| PresetSummary {
+                tags: strings(tags),
+                ..Default::default()
+            })
+            .collect();
+        let chosen = strings(&case["chosen"]).into_iter().collect();
+        assert_eq!(
+            offered_preset_tags(&presets, &chosen),
+            strings(&case["offers"]),
+            "{}",
+            case["name"]
+        );
+    }
 }
 
 #[test]

@@ -527,5 +527,12 @@
       ],
       "says": ["Models A2"]
     }
+  ],
+  "presetTagFilter": [
+    { "name": "nothing chosen", "tags": [["lead", "high-gain"], [], ["clean"]], "chosen": [], "offers": ["clean", "high-gain", "lead"] },
+    { "name": "one chosen", "tags": [["lead", "high-gain"], ["lead", "ambient"], ["clean"]], "chosen": ["lead"], "offers": ["ambient", "high-gain", "lead"] },
+    { "name": "two chosen", "tags": [["lead", "high-gain"], ["lead", "ambient"], ["high-gain", "rhythm"]], "chosen": ["lead", "high-gain"], "offers": ["high-gain", "lead"] },
+    { "name": "a chosen tag nothing here has", "tags": [["lead"]], "chosen": ["bass"], "offers": ["bass"] },
+    { "name": "blank tags and the user's own", "tags": [["Zed 2", " ", ""], ["zed 10"]], "chosen": [], "offers": ["Zed 2", "zed 10"] }
   ]
 }
