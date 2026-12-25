@@ -248,9 +248,7 @@ Ptr Shell::BuildDspDiagnostics(float width)
 
         auto t = std::make_shared<Text>(mTheme, TrUpper("settings.signalDiagnostics"), 13.0f, Weight::SemiBold);
         t->Fixed(true);
-        auto status = std::make_shared<Text>(mTheme, Tr("common.enabled"), 12.0f, Weight::Medium);
-        status->Colour(mTheme.Success());
-        parts.push_back(FixedHeight(24, Row({Middle(t), HGap(10), Middle(status), Stretch()})));
+        parts.push_back(FixedHeight(24, Row({Middle(t), Stretch()})));
         parts.push_back(
             FixedHeight(18, Row({Middle(heading("", false)), FixedWidth(96, Middle(heading(Tr("common.peak"), true))),
                                  FixedWidth(96, Middle(heading(Tr("common.rms"), true))),
