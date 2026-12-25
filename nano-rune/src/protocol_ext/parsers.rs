@@ -426,10 +426,10 @@ pub(super) fn apply_automation_obj(obj: &serde_json::Map<String, Value>, out: &m
 
                                 // KeyboardMap::Mode: 0 fires the slot, 1 sets a value.
                                 Some(if mode == 0 {
-                                    format!("{disp}(trig)")
+                                    disp.to_string()
                                 } else {
                                     let v = k.get("value").and_then(|x| x.as_f64()).unwrap_or(0.0);
-                                    format!("{disp}(={v:.2})")
+                                    format!("{disp} = {v:.2}")
                                 })
                             })
                             .collect::<Vec<_>>()

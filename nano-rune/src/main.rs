@@ -364,7 +364,6 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Auto;
                 s.midi_modal_open = true;
-                s.midi_add_target_open = true;
             }),
             ("settings-collections", |s| {
                 s.client.theme = "dark".to_string();

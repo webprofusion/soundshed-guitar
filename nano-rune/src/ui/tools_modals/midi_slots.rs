@@ -2,7 +2,7 @@
 //! (`midiMapping.ts`, `automationTargets.ts`).
 use crate::i18n::{tr, tr_args};
 use crate::model::{ClientState, EffectTypeInfo};
-use crate::model_ext::{AutomationRegistryItem, AutomationSlot, AutomationState};
+use crate::model_ext::{AutomationSlot, AutomationState};
 
 /// An address a custom slot can drive, under its heading in the picker.
 #[derive(Clone, Debug, PartialEq)]
@@ -128,17 +128,6 @@ pub fn midi_map_text(slot: &AutomationSlot) -> String {
         (slot.midi_channel + 1).to_string()
     };
     format!("{event} {} ch{channel}", slot.midi_controller)
-}
-
-/// "(-40..20 dB)", or nothing for an address outside the registry.
-pub fn range_text(entry: Option<&AutomationRegistryItem>) -> String {
-    let Some(e) = entry else { return String::new() };
-    let unit = if e.unit.is_empty() {
-        String::new()
-    } else {
-        format!(" {}", e.unit)
-    };
-    format!("({}..{}{unit})", e.min, e.max)
 }
 
 fn on_off_label(effect: &str, param: &str) -> String {
@@ -369,15 +358,7 @@ mod tests {
     }
 
     #[test]
-    fn ranges_and_mappings_read_as_they_do_in_the_web_view() {
-        let r = AutomationRegistryItem {
-            min: -40.0,
-            max: 20.0,
-            unit: "dB".into(),
-            ..Default::default()
-        };
-        assert_eq!(range_text(Some(&r)), "(-40..20 dB)");
-        assert_eq!(range_text(None), "");
+    fn mappings_read_as_they_do_in_the_web_view() {
         let mut s = slot("custom.1", "", "", "");
         s.midi_controller = 7;
         assert_eq!(midi_map_text(&s), "CC 7 ch1");

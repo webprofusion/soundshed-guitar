@@ -345,7 +345,7 @@ impl AppState {
             layout_designer: Box::default(),
             wasm_designer: Box::default(),
             midi_add_target_open: false,
-            midi_add_target_scope: "global".to_string(),
+            midi_output_open: false,
             midi_add_target_search: TextEdit::new(""),
             setlist_assign_pad: 0,
             resource_picker_for_cab_match: false,

@@ -368,7 +368,8 @@ pub struct AppState {
     pub layout_designer: Box<LayoutDesignerState>,
     pub wasm_designer: Box<WasmDesignerState>,
     pub midi_add_target_open: bool,
-    pub midi_add_target_scope: String, // "global" | "preset"
+    /// "What is sent to your MIDI device" is unfolded.
+    pub midi_output_open: bool,
     pub midi_add_target_search: TextEdit,
     pub setlist_assign_pad: usize,
     pub resource_picker_for_cab_match: bool,
