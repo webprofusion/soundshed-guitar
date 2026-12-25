@@ -1,7 +1,9 @@
 //! The footer's buttons (`footer.css`, `.footer-btn`).
 
 use crate::app_state::AppState;
+use crate::i18n::tr;
 use crate::theme::{Theme, set_alpha};
+use crate::ui::control_bar::label_width;
 use crate::ui::widgets::icon_el;
 use rune::{Color, Cursor, El, row, text};
 
@@ -94,9 +96,38 @@ where
         .on_press(on_click)
 }
 
-/// The tools' group is 330 px or wider, which the footer's equal shares give it at this width.
+/// Whether the footer has room for the tools' names.
 pub(super) fn tools_named(s: &AppState) -> bool {
-    s.viewport[0] >= 1540.0
+    s.viewport[0] >= FOOTER_REST + CLIP_MIN + named_tools_width(s)
+}
+
+/// The demo clip chooser's width: what the rest leaves it.
+pub(super) fn clip_width(s: &AppState) -> f32 {
+    let tools = if tools_named(s) { named_tools_width(s) } else { 170.0 };
+    (s.viewport[0] - FOOTER_REST - tools).clamp(84.0, 200.0)
+}
+
+/// Everything in the full footer but the tools and the clip chooser, spaces included.
+const FOOTER_REST: f32 = 655.0;
+/// Less than this cuts a clip's name short.
+const CLIP_MIN: f32 = 130.0;
+
+fn named_tools_width(s: &AppState) -> f32 {
+    let mut names = vec![tr("app.setlists"), tr("common.tuner"), tr("app.midi")];
+
+    if s.footer_record_shown() {
+        names.push(tr("common.rec"));
+    }
+
+    if s.looper_available() {
+        names.push(tr("common.loop"));
+    }
+
+    // Each has its icon, the gap to its name, and 8 px either side; 6 px to the next.
+    names
+        .iter()
+        .map(|name| label_width(name) + FT_ICON + 6.0 + 16.0 + 6.0)
+        .sum()
 }
 
 /// `.footer-btn` with a text label (BPM, TAP, Theme).

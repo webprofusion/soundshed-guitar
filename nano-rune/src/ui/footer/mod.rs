@@ -12,7 +12,7 @@ pub use options_sheet::build_options_sheet_overlay;
 pub use preset_chooser::build_preset_chooser_overlay;
 pub use record_menu::build_record_menu_overlay;
 
-use buttons::{FT_BTN, ft_icon_btn, ft_text_btn, ft_tool_btn, tools_named};
+use buttons::{FT_BTN, clip_width, ft_icon_btn, ft_text_btn, ft_tool_btn};
 
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction, PresetFilter, is_real_folder};
@@ -199,7 +199,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             }),
         );
 
-    // Demo audio: the clip select, play, repeat and the actions ⋯ (render).
+    // Demo audio: the clip select, play, and the "…" with repeat and render.
     let choices = demo_clip_choices(s);
     let cur_id = s.client.active_demo_clip_id.clone();
     let ids: Vec<String> = choices.iter().map(|(id, _)| id.clone()).collect();
@@ -208,15 +208,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         s,
         theme,
         &demo_clip_label(s),
-        Some(if squeezed {
-            84.0
-        } else if narrow {
-            120.0
-        } else if tools_named(s) {
-            180.0
-        } else {
-            146.0
-        }),
+        Some(clip_width(s)),
         FT_BTN,
         choices
             .iter()
@@ -249,21 +241,6 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 tr("audio.playDemoAudio")
             }),
         )
-        .child(
-            ft_icon_btn(
-                "ft/demo-loop",
-                s,
-                theme,
-                "ui-repeat",
-                s.client.demo_repeat,
-                false,
-                None,
-                |s| {
-                    s.client.demo_repeat = !s.client.demo_repeat;
-                },
-            )
-            .help(tr("common.repeatDemoAudio")),
-        )
         .child(record_anchor(
             ft_icon_btn(
                 "ft/demo-more",
@@ -294,7 +271,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    // Tools: buttons with their names on a wide window, icons alone below that.
+    // Tools: buttons with their names where there is room, icons alone below that.
     let mut tools_group = row()
         .center_y()
         .gap(6.0)
@@ -556,19 +533,8 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         "anchor/theme",
     );
 
-    // `.footer-group { flex: 1 1 0 }` with a hairline and 16 px before each group. No group is
-    // narrower than its buttons: where an equal share would be, the others give up the difference.
-    let group = |content: El, align: u8| {
-        let r = row().grow(1.0).h_full().center_y();
-
-        let r = match align {
-            1 => r.justify_center(),
-            2 => r.justify_end(),
-            _ => r,
-        };
-
-        r.child(content)
-    };
+    // The tools and the tempo share what the others leave, each in the middle of its part.
+    let group = |content: El| row().grow(1.0).h_full().center_y().justify_center().child(content);
 
     let bar = row()
         .w_full()
@@ -584,13 +550,13 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         .center_y()
         .child(history_group)
         .child(divider())
-        .child(group(demo_group, 0))
+        .child(demo_group)
         .child(divider())
-        .child(group(tools_group, 1))
+        .child(group(tools_group))
         .child(divider())
-        .child(group(tempo_group, 1))
+        .child(group(tempo_group))
         .child(divider())
-        .child(group(view_group, 2));
+        .child(view_group);
 
     dressed(theme, &s.assets, theme.footer(), &theme.skin.backdrops.footer, 0.0, bar)
         .w_full()
@@ -605,7 +571,6 @@ enum CompactItem {
     Record,
     Tempo,
     Metronome,
-    Repeat,
     Undo,
 }
 
@@ -624,7 +589,7 @@ impl CompactFit {
     const CLIP: std::ops::RangeInclusive<f32> = 76.0..=124.0;
 
     fn new(strip: f32, riffs: bool, tempo_w: f32, options_w: f32) -> Self {
-        let all = if riffs { 6 } else { 5 };
+        let all = if riffs { 5 } else { 4 };
         let labelled = Self::with_options(strip, riffs, tempo_w, options_w, true);
 
         if labelled.shown.len() == all {
@@ -641,14 +606,14 @@ impl CompactFit {
         let mut room = strip - fixed - Self::CLIP.start();
         let mut shown = Vec::new();
 
-        for item in [Setlists, Record, Tempo, Metronome, Repeat, Undo] {
+        for item in [Setlists, Record, Tempo, Metronome, Undo] {
             if item == Record && !riffs {
                 continue;
             }
 
             let w = Self::GAP + if item == Tempo { tempo_w } else { Self::KEY };
-            // Repeat and undo are a tap away in the sheet, so the clip's name comes before them.
-            let clip = if matches!(item, Repeat | Undo) {
+            // Undo is a tap away in the sheet, so the clip's name comes before it.
+            let clip = if item == Undo {
                 Self::CLIP.end() - Self::CLIP.start()
             } else {
                 0.0
@@ -695,14 +660,14 @@ mod tests {
             );
         }
 
-        assert_eq!(CompactFit::new(600.0, true, 80.0, 80.0).shown.len(), 6);
+        assert_eq!(CompactFit::new(600.0, true, 80.0, 80.0).shown.len(), 5);
     }
 
     #[test]
     fn undo_leaves_the_compact_footer_first_and_setlists_last() {
         use CompactItem::*;
         let shown = |strip| CompactFit::new(strip, true, 80.0, 80.0).shown;
-        assert_eq!(shown(420.0), [Setlists, Record, Tempo, Metronome, Repeat]);
+        assert_eq!(shown(420.0), [Setlists, Record, Tempo, Metronome, Undo]);
         assert_eq!(shown(350.0), [Setlists, Record, Tempo, Metronome]);
         assert_eq!(shown(320.0), [Setlists, Record, Tempo]);
     }
@@ -710,8 +675,8 @@ mod tests {
     #[test]
     fn options_is_an_icon_before_anything_leaves_the_bar() {
         let fit = |strip| CompactFit::new(strip, true, 80.0, 80.0);
-        assert!(fit(502.0).options_label);
-        assert!(!fit(501.0).options_label);
-        assert_eq!(fit(501.0).shown.len(), 6);
+        assert!(fit(472.0).options_label);
+        assert!(!fit(471.0).options_label);
+        assert_eq!(fit(471.0).shown.len(), 5);
     }
 }

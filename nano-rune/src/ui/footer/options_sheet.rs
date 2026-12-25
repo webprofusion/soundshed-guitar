@@ -1,3 +1,4 @@
+use super::compact_and_popovers::render_rate;
 use super::*;
 
 /// Compact Options sheet.
@@ -229,47 +230,6 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                         s.metronome_modal_open = true;
                     },
                 ))
-                .child(skinned_button(
-                    "opt/render",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("app.renderWav")),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    |s| {
-                        s.options_sheet_open = false;
-                        s.proto.render_demo_audio(&s.client);
-                    },
-                )),
-        )
-        // On the bar where there is room for them.
-        .child(
-            row()
-                .w_full()
-                .gap(6.0)
-                .child(skinned_button(
-                    "opt/repeat",
-                    theme,
-                    &s.assets,
-                    if s.client.demo_repeat {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    Some("ui-repeat"),
-                    Some(tr("common.repeatDemoAudio")),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    |s| {
-                        s.client.demo_repeat = !s.client.demo_repeat;
-                    },
-                ))
                 .children(s.footer_record_shown().then(|| {
                     skinned_button(
                         "opt/rec",
@@ -293,6 +253,48 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                         },
                     )
                 })),
+        )
+        // The demo clip: what its "…" has on the full footer.
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .child(skinned_button(
+                    "opt/repeat",
+                    theme,
+                    &s.assets,
+                    if s.client.demo_repeat {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    Some("ui-repeat"),
+                    Some(tr("common.repeat")),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    |s| {
+                        s.client.demo_repeat = !s.client.demo_repeat;
+                    },
+                ))
+                .child(render_rate("opt/rate", s, theme, 124.0))
+                .child(skinned_button(
+                    "opt/render",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("app.renderWav")),
+                    None,
+                    28.0,
+                    11.0,
+                    false,
+                    |s| {
+                        s.options_sheet_open = false;
+                        s.proto.render_demo_audio(&s.client);
+                    },
+                )),
         )
         .child(
             row()
