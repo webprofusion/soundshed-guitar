@@ -9,6 +9,7 @@ import { GRAPHIC_EQ_FREQUENCIES, graphicEqFrequencyBounds } from "../../eqCurve.
 import { Features, isFeatureEnabled } from "../../featureFlags.js";
 import { compositeDefinitionId, isCompositeEffectType } from "../../compositeTypes.js";
 import { isNodeBypassed } from "../../graphNodes.js";
+import { fitStagePanel } from "../../stageZoom.js";
 import { isBoundarySignalPathNode, isToggleableSignalPathNode } from "../bypass.js";
 import { renderIcon } from "../../iconAssets.js";
 import { resolveLayoutForNode } from "../../layoutPreferences.js";
@@ -676,6 +677,7 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
   bindLayoutSwitchButton(node, preset);
   bindParamTabs();
   applyCustomLayoutScaling(nodeParamsPanelElement);
+  fitStagePanel();
   updateSelectedNodePeakMeter();
   updateSelectedNodeDspStatus();
   updateSelectedNodeAnalyzerPanel();

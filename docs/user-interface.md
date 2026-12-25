@@ -635,9 +635,15 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   Jam tab rows 12px). In split the floating + moves to the scene tray's row (40px, the row's height), so
   the chain needs no clearance beside it; elsewhere the chain keeps 48px clear of it.
   Icons inside buttons take no pointer events, so a tap on an icon is a tap on its button
-  (`css/base.css`). At compact density, and on touch at any density, text read to operate a
-  control is 11px or more; badges and units may be 10 (the effect's ON/OFF switch is 48px
+  (`css/base.css`). Text read to operate a control is 11px or more at every density
+  (`css/text-floor.css`); badges and units may be 10 (the effect's ON/OFF switch is 48px
   wide for it), and a narrow effect header drops its type words before the title is cut.
+  Custom layouts scale their text with the rest, so `layoutTextFloor.ts` gives the CSS
+  their scale to hold the floor against.
+- **The stage grows with the window** (`ts/stageZoom.ts`): at full density the chain and the
+  effect panel take a CSS zoom of their own, on top of the UI zoom on the body. Inside them,
+  divide client rects by `getEffectiveZoom(element)`, not `getUiZoom()`; flyouts hung from
+  the body still use `getUiZoom()`.
 - **The one-line control bar** (`html[data-control-strip]`, `ts/controlStrip.ts`, `css/control-strip.css`) is the
   preset bar and a Controls button that opens the input and output groups as a sheet. Compact density has it on
   every view, full density on every view but Play.

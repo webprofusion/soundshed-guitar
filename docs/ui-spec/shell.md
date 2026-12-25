@@ -419,10 +419,32 @@ Controls are easier to hit when touch is the main pointer, at either density.
 
 - **Rules**:
   - Every control's touch area is 44 by 44 where there is room and never under 40. Areas do not overlap.
-  - Text needed to operate a control is at least 11 in size, badges and units at least 10.
   - Buttons that appear on hover with a mouse show on the selected item instead.
   - The layout keeps clear of screen cut-outs, rounded corners and system bars.
   - The app cannot be pinched or double-tapped to zoom. Zoom is set in the theme flyout.
+
+### Growing with the window
+
+In a large window the signal chain and the effect panel are drawn larger, so the space is used and the text can be read
+from further away.
+
+- **Available**: full density, in windows larger than 1200 by 850.
+- **Rules**:
+  - The size follows whichever of the width and the height has less room: about 1.35 times at 1920 by 1080, 1.9 times at
+    2560 by 1440, and never more than twice.
+  - The bars, the footer and the other views keep their size.
+  - An effect panel that would then need scrolling is drawn at the largest size that fits, and never smaller than its own.
+  - It comes on top of the zoom chosen in the theme flyout, and nothing is saved.
+
+### Smallest text
+
+Text needed to operate something is never drawn too small to read.
+
+- **Rules**:
+  - The name and value of a control are at least 11 in size, badges and units at least 10. This holds for every theme and
+    density, with a mouse or touch.
+  - In a custom layout drawn small, text is held to the same size, but to no more than 1.6 times the size the layout
+    gives it. The saved layout does not change.
 
 ### Window size
 

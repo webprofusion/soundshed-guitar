@@ -5,6 +5,8 @@
 
 import { fitDefaultControlsAreas } from "../../layoutControlsArea.js";
 import { computeLayoutScale, type LayoutScaling } from "../../layoutScaling.js";
+import { markLayoutText, setLayoutScale } from "../../layoutTextFloor.js";
+import { getEffectiveZoom } from "../../pointerDrag.js";
 import type { GraphNode, Preset } from "../../types.js";
 import { toggleSignalPathNodeBypass } from "../bypass.js";
 import { nodeParamsPanelElement } from "../state.js";
@@ -36,11 +38,13 @@ function scrollingAncestor(element: HTMLElement): HTMLElement | null {
   return null;
 }
 
-/** Height from the layout's top to the bottom of what can be seen without scrolling. */
+/** Height from the layout's top to the bottom of what can be seen without scrolling, in the layout's own pixels. */
 function availableHeightBelow(outer: HTMLElement, scroller: HTMLElement | null): number {
   const top = outer.getBoundingClientRect().top;
-  const bottom = scroller ? scroller.getBoundingClientRect().top + scroller.clientHeight : window.innerHeight;
-  return bottom - top - 8;
+  const bottom = scroller
+    ? scroller.getBoundingClientRect().top + scroller.clientHeight * getEffectiveZoom(scroller)
+    : window.innerHeight;
+  return (bottom - top) / getEffectiveZoom(outer) - 8;
 }
 
 /**
@@ -71,6 +75,7 @@ export function applyCustomLayoutScaling(container: HTMLElement | null): void {
     const designH = parseInt(inner.dataset.designH ?? "0", 10);
     if (!designW || !designH) return;
 
+    markLayoutText(inner);
     // Default controls with an area shrink into it; the outer scale below is applied on top.
     layoutScaleObserverCleanups.push(fitDefaultControlsAreas(inner));
 
@@ -93,6 +98,7 @@ export function applyCustomLayoutScaling(container: HTMLElement | null): void {
       // sits in the middle is moved there by the transform. Without a scaling block that never
       // happens: a layout at its own size is centred by its fit-content section, as it always was.
       const offset = centred && scale !== 1 ? (outerW - designW * scale) / 2 : 0;
+      setLayoutScale(inner, scale);
       inner.style.transform = scale === 1 ? "" : `${offset ? `translateX(${offset}px) ` : ""}scale(${scale})`;
       inner.style.marginLeft = centred ? "auto" : "0";
       inner.style.marginRight = centred ? "auto" : "0";
