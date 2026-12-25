@@ -1025,7 +1025,7 @@ void Shell::ShowPresetDetailModal()
     Ptr headerBand = FixedHeight(
         headerH, Pad(20.0f, 12.0f, 14.0f, 10.0f,
                      Row({Stretch(Col({std::move(badgeWrap), VGap(6.0f), FixedHeight(24.0f, Middle(headerTitle))})),
-                          HGap(10.0f), Row(headerRight)})));
+                          HGap(10.0f), Tight(headerRight)})));
 
     // ── Body sections ──
     std::vector<Ptr> bodyRows;
@@ -1178,6 +1178,7 @@ void Shell::ShowPresetDetailModal()
         {
             auto label = std::make_shared<Text>(mTheme, Tr("common.rating"), 11.0f, Weight::SemiBold);
             label->Colour(mTheme.ModalTextMuted());
+            label->Fixed(true);
             auto stars = std::make_shared<StarRating>(mTheme, guitarfx::uiclient::PresetRating(mState, st->id));
             stars->onRate = [this, id = st->id](int rating) { mSession.Commands().SetPresetRating(id, rating); };
             bodyRows.push_back(Row({Middle(label), HGap(10), stars, Stretch()}));
