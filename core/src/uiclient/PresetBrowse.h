@@ -5,7 +5,7 @@
  *
  * The rules of core/ui/ts/presets/filter.ts: a folder (the virtual All, Favourites and
  * Recents, or a real folder with its subfolders), then the tags a preset must all carry, then
- * a text match on name, category and description, then alphabetical by name
+ * a text match on name and description, then alphabetical by name
  * (case-insensitive, numbers compared as numbers), except Recents, which keep
  * most-recent-first.
  */
@@ -63,6 +63,23 @@ struct PresetQuery
 /// A user preset's id, as presets/toolbar.ts isUserPreset reads one: a number (a timestamp), one
 /// starting "user-", or a UUID. Factory and pack presets have other ids.
 [[nodiscard]] bool IsUserPresetId(const std::string& presetId);
+
+/// The folders the save dialog offers, and the one it starts on. Every UI gives the same answer
+/// (logic-cases.json's saveFolders; ts/presets/saveFolders.ts).
+struct SaveFolderChoices
+{
+    /// Top to bottom, with how far each steps in under another that is listed.
+    std::vector<std::pair<const PresetFolder*, int>> folders;
+    std::string selected; // "" for no folder
+};
+
+/// The player's folders, never a factory pack's, unless the preset being changed is already in one:
+/// an update rebuilds the pack. It starts on that preset's folder. A new copy (no `presetId`), or a
+/// preset in no folder, starts on the folder last saved to while that is still there, else on none.
+[[nodiscard]] SaveFolderChoices ChooseSaveFolder(const std::vector<PresetFolder>& folders, const std::string& presetId,
+                                                 const std::string& lastFolderId);
+/// A factory pack's own folder.
+[[nodiscard]] bool IsFactoryPresetFolder(const std::string& folderId);
 
 /// The folder tree in display order, each folder with its depth: by name at every level, ignoring
 /// case, as the web UI's sortPresetFoldersAlphabetically.

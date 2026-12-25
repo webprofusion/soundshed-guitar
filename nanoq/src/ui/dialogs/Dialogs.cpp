@@ -30,7 +30,7 @@ void Shell::ApplyElementsTheme()
     el::set_theme(t);
 }
 
-void Shell::ShowOverlay(Ptr panel, float width, float height)
+void Shell::ShowOverlay(Ptr panel, float width, float height, std::function<float()> liveHeight)
 {
     const bool interrupts = std::exchange(mNextOverlayInterrupts, false);
 
@@ -49,8 +49,11 @@ void Shell::ShowOverlay(Ptr panel, float width, float height)
     auto face = Over(std::move(panel), el::share(Surface(mTheme.Elevated(), mTheme.BorderStrong(), 12.0f)));
     // Expand: a column is only as wide as its narrowest row allows, and a row of fixed-size
     // buttons allows little; the dialog's width is the one given.
-    auto centred = el::share(
-        el::align_center(el::align_middle(el::hold_any(FixedWidth(width, FixedHeight(height, Expand(face)))))));
+    auto card =
+        liveHeight ? LiveHeight([height, liveHeight = std::move(liveHeight)] { return std::min(height, liveHeight()); },
+                                Expand(face))
+                   : FixedHeight(height, Expand(face));
+    auto centred = el::share(el::align_center(el::align_middle(el::hold_any(FixedWidth(width, card)))));
     mOverlay = KeyLayer(Over(centred, el::share(Backdrop([this] { CancelOverlay(); }))));
 
     mSession.View().add(mOverlay);
@@ -87,7 +90,15 @@ void Shell::ShowDialog(DialogParts parts)
 
     // A window too short for the dialog scrolls its body under the header; a body that fills
     // the dialog scrolls in itself.
-    const bool scrolls = height < parts.height && !parts.stretch;
+    const bool scrolls = (height < parts.height || parts.fitsBody) && !parts.stretch;
+    std::function<float()> liveHeight;
+
+    if (parts.fitsBody)
+    {
+        auto note = std::make_shared<float>(0.0f);
+        body = std::make_shared<NotedHeightElement>(note, std::move(body));
+        liveHeight = [note, footer] { return kDialogHeaderHeight + footer + *note; };
+    }
 
     if (scrolls)
     {
@@ -118,7 +129,7 @@ void Shell::ShowDialog(DialogParts parts)
         column.push_back(FixedHeight(footer, Pad(20, 0, 20, 0, Row(row))));
     }
 
-    ShowOverlay(Over(Col(column), std::make_shared<DialogFace>(mTheme, footer)), width, height);
+    ShowOverlay(Over(Col(column), std::make_shared<DialogFace>(mTheme, footer)), width, height, std::move(liveHeight));
     mOverlayCancel = std::move(cancel);
 
     // Told to a screen reader as a dialog with its title and message (role=dialog).

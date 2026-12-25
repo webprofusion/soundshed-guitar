@@ -913,9 +913,6 @@ void Shell::ShowPresetDetailModal()
             : (st->preset && !st->preset->description.empty()
                    ? st->preset->description
                    : (localSummary ? localSummary->description : std::string{}));
-    const std::string category = st->preset && !st->preset->category.empty()
-                                     ? st->preset->category
-                                     : (localSummary ? localSummary->category : std::string{});
     const std::vector<std::string> tags =
         st->isCommunity ? st->communityTone.tags
                         : (st->preset && !st->preset->tags.empty()
@@ -972,13 +969,6 @@ void Shell::ShowPresetDetailModal()
             headerBadges.push_back(std::make_shared<PillChip>(Upper(Tr("common.installed")), mTheme.ModalText(),
                                                               mTheme.Success().opacity(0.18f),
                                                               mTheme.Success().opacity(0.45f), 9.5f, Weight::SemiBold));
-        }
-
-        if (!category.empty())
-        {
-            headerBadges.push_back(std::make_shared<PillChip>(category, mTheme.ModalText(),
-                                                              mTheme.Accent().opacity(0.14f),
-                                                              mTheme.Accent().opacity(0.36f), 10.0f, Weight::SemiBold));
         }
 
         if (st->preset && st->preset->composite.has_value())

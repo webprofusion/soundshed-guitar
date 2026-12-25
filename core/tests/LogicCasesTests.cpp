@@ -11,6 +11,7 @@
 #include "uiclient/NameOrder.h"
 #include "uiclient/ParamFormat.h"
 #include "uiclient/PracticeTool.h"
+#include "uiclient/PresetBrowse.h"
 #include "uiclient/TonesBrowse.h"
 
 #include <nlohmann/json.hpp>
@@ -273,6 +274,38 @@ void TestPresetTagFilter(const nlohmann::json& cases)
     }
 }
 
+std::vector<ui::PresetFolder> FoldersFrom(const nlohmann::json& tree)
+{
+    std::vector<ui::PresetFolder> folders;
+
+    for (const auto& f : tree)
+    {
+        folders.push_back({f["id"], f["name"], FoldersFrom(f["children"]), f["presetIds"]});
+    }
+
+    return folders;
+}
+
+void TestSaveFolders(const nlohmann::json& cases)
+{
+    const auto tree = FoldersFrom(cases["tree"]);
+
+    for (const auto& item : cases["cases"])
+    {
+        const auto choices = ui::ChooseSaveFolder(
+            tree, item["presetId"].is_string() ? item["presetId"].get<std::string>() : std::string(), item["last"]);
+        auto offers = nlohmann::json::array();
+
+        for (const auto& [folder, depth] : choices.folders)
+        {
+            offers.push_back({folder->id, depth});
+        }
+
+        Expect(offers, item["offers"], "save folders: " + item["name"].get<std::string>());
+        Expect(choices.selected, item["selected"], "save folder: " + item["name"].get<std::string>());
+    }
+}
+
 void TestSavedFilters(const nlohmann::json& cases)
 {
     namespace lm = ui::library_manager;
@@ -308,6 +341,7 @@ int main()
     TestSuggestedTags(cases["suggestedTags"]);
     TestSavedFilters(cases["savedFilters"]);
     TestPresetTagFilter(cases["presetTagFilter"]);
+    TestSaveFolders(cases["saveFolders"]);
 
     if (gFailures == 0)
     {

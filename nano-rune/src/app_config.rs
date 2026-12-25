@@ -153,6 +153,8 @@ pub const PRACTICE_TOOL_LOOPS: &str = "practiceTool.loops";
 pub const PRACTICE_TOOL_PROJECTS: &str = "practiceTool.projects";
 pub const PRACTICE_TOOL_TAB_STAVES: &str = "practiceTool.tabStaves";
 pub const PRACTICE_TOOL_TABS: &str = "practiceTool.tabs";
+/// The folder last chosen in the save dialog; empty for none.
+pub const PRESETS_LAST_SAVE_FOLDER_ID: &str = "presets.lastSaveFolderId";
 pub const PRESETS_RECENTS: &str = "presets.recents";
 pub const PRESETS_SOURCE_FILTER: &str = "presets.sourceFilter";
 pub const PRESETS_SOURCE_FILTER_DEFAULT: &str = "all";

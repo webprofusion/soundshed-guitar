@@ -110,6 +110,9 @@ struct DialogParts
     std::vector<Ptr> headerExtras;
     float width = 460.0f;
     float height = 300.0f;
+    /// As tall as its body, for a dialog that has more to show at a press; `height` is then the
+    /// most it can be.
+    bool fitsBody = false;
     /// The body's padding inside the card; 0 for a body that lays out its own edges.
     float padX = 20.0f;
     float padY = 18.0f;
@@ -1589,7 +1592,7 @@ class Shell
 
     // Dialogs.cpp
     void ApplyElementsTheme();
-    void ShowOverlay(Ptr panel, float width, float height);
+    void ShowOverlay(Ptr panel, float width, float height, std::function<float()> liveHeight = {});
     /// A dialog in the shared frame (ui/dialogs/DialogChrome.h), shown as the overlay. The height is
     /// clamped to the window, and the body scrolls when it is cut short.
     void ShowDialog(DialogParts parts);

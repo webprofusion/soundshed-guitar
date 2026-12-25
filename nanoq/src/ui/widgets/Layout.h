@@ -175,6 +175,36 @@ class LiveHeightElement final : public el::proxy_base
     return std::make_shared<LiveHeightElement>(std::move(height), std::move(content));
 }
 
+/// Its content, noting how tall that is each time it is laid out (LiveHeight reads the note).
+class NotedHeightElement final : public el::proxy_base
+{
+  public:
+    NotedHeightElement(std::shared_ptr<float> note, Ptr content) : mNote(std::move(note)), mContent(std::move(content))
+    {
+    }
+
+    el::view_limits limits(const el::basic_context& ctx) const override
+    {
+        auto l = mContent->limits(ctx);
+        *mNote = l.min.y;
+        return l;
+    }
+
+    [[nodiscard]] el::element const& subject() const override
+    {
+        return *mContent;
+    }
+
+    [[nodiscard]] el::element& subject() override
+    {
+        return *mContent;
+    }
+
+  private:
+    std::shared_ptr<float> mNote;
+    Ptr mContent;
+};
+
 /// No minimum size: a region built for the window's last size, rebuilt for the new one at the
 /// next tick, does not hold the window at the old size meanwhile.
 template <el::concepts::Element Subject> class YieldingElement : public el::proxy<Subject>

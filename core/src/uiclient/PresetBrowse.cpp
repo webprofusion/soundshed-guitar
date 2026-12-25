@@ -177,6 +177,52 @@ std::string FolderPath(const std::vector<PresetFolder>& folders, const std::stri
 }
 } // namespace
 
+bool IsFactoryPresetFolder(const std::string& folderId)
+{
+    return folderId.starts_with("factory-archive::") || folderId.starts_with("factory-archive-folder::");
+}
+
+SaveFolderChoices ChooseSaveFolder(const std::vector<PresetFolder>& folders, const std::string& presetId,
+                                   const std::string& lastFolderId)
+{
+    SaveFolderChoices choices;
+    std::vector<int> unlisted; // the depths of the folders left out over the one being looked at
+
+    for (const auto& [folder, depth] : FlattenPresetFolders(folders))
+    {
+        while (!unlisted.empty() && unlisted.back() >= depth)
+        {
+            unlisted.pop_back();
+        }
+
+        const bool holdsPreset = !presetId.empty() && std::find(folder->presetIds.begin(), folder->presetIds.end(),
+                                                                presetId) != folder->presetIds.end();
+
+        if (holdsPreset)
+        {
+            choices.selected = folder->id;
+        }
+
+        if (holdsPreset || !IsFactoryPresetFolder(folder->id))
+        {
+            choices.folders.emplace_back(folder, depth - static_cast<int>(unlisted.size()));
+        }
+        else
+        {
+            unlisted.push_back(depth);
+        }
+    }
+
+    if (choices.selected.empty() && !IsFactoryPresetFolder(lastFolderId) &&
+        std::any_of(choices.folders.begin(), choices.folders.end(),
+                    [&lastFolderId](const auto& entry) { return entry.first->id == lastFolderId; }))
+    {
+        choices.selected = lastFolderId;
+    }
+
+    return choices;
+}
+
 std::vector<std::pair<const PresetFolder*, int>> FlattenPresetFolders(const std::vector<PresetFolder>& folders)
 {
     std::vector<std::pair<const PresetFolder*, int>> out;
@@ -486,7 +532,7 @@ std::vector<PresetSummary> FilterPresets(const ClientState& state, const PresetQ
     if (!text.empty())
     {
         std::erase_if(base, [&text](const PresetSummary& p) {
-            return Lower(p.name).find(text) == std::string::npos && Lower(p.category).find(text) == std::string::npos &&
+            return Lower(p.name).find(text) == std::string::npos &&
                    Lower(p.description).find(text) == std::string::npos;
         });
     }

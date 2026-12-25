@@ -1,6 +1,8 @@
 // The preset details dialog: naming, describing and tagging the active preset, or a new one.
 
+#include "config/AppConfig.generated.h"
 #include "ui/dialogs/DialogChrome.h"
+#include "ui/shell/FrameParts.h"
 #include "ui/shell/Shell.h"
 #include "ui/widgets/TextArea.h"
 
@@ -27,10 +29,10 @@ void Shell::EditActivePreset()
 
 void Shell::OpenPresetDetails(bool asNew)
 {
-    // The web UI's save dialog (save-preset-modal.html). Details: the folder it is filed in, its
-    // name, category, description and tags, and the input peak it was designed at. Advanced: the
-    // preset's JSON with Validate and Clean Up (presets/inspectModal.ts). Saving as new names the
-    // copy; otherwise it saves over the preset playing.
+    // The web UI's save dialog (save-preset-modal.html): a name, a folder and tags, which is all a
+    // preset needs. More holds its description, the input peak it was designed at and its JSON with
+    // Validate and Clean Up (presets/inspectModal.ts). Saving as new names the copy; otherwise it
+    // saves over the preset playing.
     if (!mState.activePreset)
     {
         return;
@@ -47,43 +49,20 @@ void Shell::OpenPresetDetails(bool asNew)
         std::optional<nlohmann::json> cleaned;
         nlohmann::json json;
         guitarfx::uiclient::PeakHold hold;
-        int tab = 0;
+        bool more = false;
     };
 
     auto st = std::make_shared<DetailsState>();
     st->tags = preset.tags;
     st->json = guitarfx::uiclient::InspectablePresetJson(preset);
 
-    // The preset's own folder first, then the folder being browsed (resolvePresetModalFolderId);
-    // none is All Presets.
-    const std::function<const PresetFolder*(const std::vector<PresetFolder>&)> holding =
-        [&](const std::vector<PresetFolder>& folders) -> const PresetFolder* {
-        for (const auto& f : folders)
-        {
-            if (std::find(f.presetIds.begin(), f.presetIds.end(), mState.activePresetId) != f.presetIds.end())
-            {
-                return &f;
-            }
-
-            if (const auto* inner = holding(f.children))
-            {
-                return inner;
-            }
-        }
-
-        return nullptr;
+    const auto choices = [this, asNew] {
+        return guitarfx::uiclient::ChooseSaveFolder(
+            mState.presetFolders, asNew ? std::string() : mState.activePresetId,
+            frame::StringSetting(mState.appSettings, guitarfx::settings::kPresetsLastSaveFolderId, ""));
     };
-    const auto* current = holding(mState.presetFolders);
-
-    if (current == nullptr && asNew)
-    {
-        current = guitarfx::uiclient::FindPresetFolder(mState.presetFolders, mQuery.folderId);
-    }
-
-    if (current != nullptr)
-    {
-        st->folderId = current->id;
-    }
+    st->folderId = choices().selected;
+    const auto* current = guitarfx::uiclient::FindPresetFolder(mState.presetFolders, st->folderId);
 
     // A text field as tall as the Save Folder drop-down (32) with the same 10 px inset: Elements'
     // own box is its text's height plus a third of it (about 22 px) whatever height it is given.
@@ -95,9 +74,6 @@ void Shell::OpenPresetDetails(bool asNew)
     };
     // Save As keeps the name, as the web's: the copy is told apart by its folder or a rename.
     auto [nameElement, nameBox] = field(Tr("presets.myCustomPreset"), preset.name);
-    auto [categoryElement, categoryBox] =
-        field(Tr("common.user"), preset.category.empty() ? std::string(Tr("common.user")) : preset.category);
-
     // The description is three rows (a textarea, rows=3), and Enter starts a new line in it.
     auto descriptionBox = std::make_shared<TextArea>(
         preset.description, Font(Weight::Regular).size(metrics::kSmallText), Tr("common.optionalDescription"));
@@ -112,11 +88,11 @@ void Shell::OpenPresetDetails(bool asNew)
         return FixedHeight(22, Middle(t));
     };
 
-    // ── Save Folder ──
+    // ── The folder ──
     auto folder = std::make_shared<PickerField>(mTheme, mIcons);
-    folder->AccessName(Tr("common.saveFolder"));
-    folder->Set(current != nullptr ? current->name : std::string(Tr("common.allPresets")));
-    folder->onClick = [this, st, weak = std::weak_ptr<PickerField>(folder)] {
+    folder->AccessName(Tr("common.folder"));
+    folder->Set(current != nullptr ? current->name : std::string(Tr("common.noFolder")));
+    folder->onClick = [this, st, choices, weak = std::weak_ptr<PickerField>(folder)] {
         const auto picker = weak.lock();
 
         if (!picker)
@@ -133,33 +109,15 @@ void Shell::OpenPresetDetails(bool asNew)
                 mSession.Repaint(*p);
             }
         };
-        std::vector<MenuItem> items;
-        // All Presets (no folder) first, then the folders sorted by name at every level
-        // (populatePresetFolderSelect).
-        items.push_back(
-            {Tr("common.allPresets"), st->folderId.empty(), false, [choose] { choose({}, Tr("common.allPresets")); }});
-        std::function<void(const std::vector<PresetFolder>&, int)> add = [&](const std::vector<PresetFolder>& unsorted,
-                                                                             int depth) {
-            std::vector<const PresetFolder*> folders;
+        std::vector<MenuItem> items{
+            {Tr("common.noFolder"), st->folderId.empty(), false, [choose] { choose({}, Tr("common.noFolder")); }}};
 
-            for (const auto& f : unsorted)
-            {
-                folders.push_back(&f);
-            }
+        for (const auto& [f, depth] : choices().folders)
+        {
+            items.push_back({std::string(static_cast<std::size_t>(depth) * 2, ' ') + f->name, f->id == st->folderId,
+                             false, [choose, id = f->id, name = f->name] { choose(id, name); }});
+        }
 
-            std::stable_sort(folders.begin(), folders.end(), [](const PresetFolder* a, const PresetFolder* b) {
-                return Lower(a->name) < Lower(b->name);
-            });
-
-            for (const auto* fp : folders)
-            {
-                const auto& f = *fp;
-                items.push_back({std::string(static_cast<std::size_t>(depth) * 2, ' ') + f.name, f.id == st->folderId,
-                                 false, [choose, id = f.id, name = f.name] { choose(id, name); }});
-                add(f.children, depth + 1);
-            }
-        };
-        add(mState.presetFolders, 0);
         OpenDropdown(picker->Bounds(), std::move(items), std::max(260.0f, picker->Bounds().width()));
     };
 
@@ -278,14 +236,7 @@ void Shell::OpenPresetDetails(bool asNew)
 
     // On the drop-down's fill, so the two read as one kind of field.
     const auto box = [this](Ptr element) { return FixedHeight(32, Rounded(mTheme.Tertiary(), 3.0f, element)); };
-    auto details =
-        Col({label(Tr("common.saveFolder")), FixedHeight(34, folder), VGap(12), label(Tr("common.presetName")),
-             box(nameElement), VGap(12), label(Tr("common.category")), box(categoryElement), VGap(12),
-             label(Tr("common.description")), FixedHeight(64, Rounded(mTheme.Tertiary(), 3.0f, descriptionElement)),
-             VGap(12), label(Tr("common.tags")), tagSlot, VGap(12), label(Tr("presets.inputPeakLevel")),
-             FixedHeight(74, peakBox)});
-
-    // ── Advanced: the JSON, read-only, with Validate and Clean Up ──
+    // ── The JSON, read-only, with Validate and Clean Up ──
     auto code = std::make_shared<CodeBlock>(mTheme);
     code->Set(st->json.dump(2));
     auto report = std::make_shared<CodeBlock>(mTheme);
@@ -322,30 +273,29 @@ void Shell::OpenPresetDetails(bool asNew)
         Button::Style::Plain);
     validate->MinWidth(88);
     cleanUp->MinWidth(88);
-    auto advanced =
-        Col({label(Tr("presets.presetJsonReadOnly")), FixedHeight(34, Row({validate, HGap(8), cleanUp, Stretch()})),
-             VGap(10), reportSlot, FixedHeight(380, VScroll(code))});
 
-    // ── The tabs (.preset-modal-tabs) ──
-    auto panel = MakeSlot();
-    auto detailsTab =
-        std::make_shared<Button>(mTheme, Tr("common.details"), std::function<void()>{}, Button::Style::Flat);
-    auto advancedTab =
-        std::make_shared<Button>(mTheme, Tr("common.advanced"), std::function<void()>{}, Button::Style::Flat);
-    const auto show = [this, st, panel, details, advanced, d = detailsTab.get(), a = advancedTab.get()](int tab) {
-        st->tab = tab;
-        d->Selected(tab == 0);
-        a->Selected(tab == 1);
-        Fill(*panel, tab == 0 ? details : advanced);
+    // ── More: what a preset does without ──
+    auto rest =
+        Col({VGap(12), label(Tr("common.description")),
+             FixedHeight(64, Rounded(mTheme.Tertiary(), 3.0f, descriptionElement)), VGap(12),
+             label(Tr("presets.inputPeakLevel")), FixedHeight(74, peakBox), VGap(12),
+             label(Tr("presets.presetJsonReadOnly")), FixedHeight(34, Row({validate, HGap(8), cleanUp, Stretch()})),
+             VGap(10), reportSlot, FixedHeight(180, VScroll(code))});
+    auto moreSlot = MakeSlot();
+    auto more = std::make_shared<IconButton>(mTheme, mIcons, "ui-caret", IconButton::Look::Ghost);
+    more->Size(72, 28).IconSize(10).Label(Tr("common.more3"), 12.0f).Lit(false);
+    more->onClick = [this, st, rest, moreSlot, m = more.get()] {
+        st->more = !st->more;
+        m->Lit(st->more);
+        Fill(*moreSlot, st->more ? rest : std::make_shared<el::element>());
         mSession.View().layout();
         mSession.View().refresh();
     };
-    detailsTab->OnClick([show] { show(0); });
-    advancedTab->OnClick([show] { show(1); });
-    detailsTab->Selected(true);
-    Fill(*panel, details);
+    auto form =
+        Col({label(Tr("common.name")), box(nameElement), VGap(12), label(Tr("common.folder")), FixedHeight(34, folder),
+             VGap(12), label(Tr("common.tags")), tagSlot, VGap(12), FixedHeight(28, Row({more, Stretch()})), moreSlot});
 
-    auto save = [this, st, asNew, nameBox = nameBox, categoryBox = categoryBox, descriptionBox = descriptionBox] {
+    auto save = [this, st, asNew, nameBox = nameBox, descriptionBox = descriptionBox] {
         const auto trim = [](std::string text) {
             const auto first = text.find_first_not_of(" \t");
             const auto last = text.find_last_not_of(" \t");
@@ -360,8 +310,8 @@ void Shell::OpenPresetDetails(bool asNew)
             return;
         }
 
-        details.category = trim(categoryBox->get_utf8());
-        details.category = details.category.empty() ? std::string("User") : details.category;
+        // Not shown any more (folders and tags say it better), and kept as it was.
+        details.category = mState.activePreset ? mState.activePreset->category : std::string();
         details.description = trim(descriptionBox->get_utf8());
         details.tags = st->tags;
         details.folderId = st->folderId;
@@ -371,30 +321,31 @@ void Shell::OpenPresetDetails(bool asNew)
         CloseOverlay();
         mSession.Commands().SavePresetWithDetails(details, asNew);
 
+        mSession.Commands().SetSetting(guitarfx::settings::kPresetsLastSaveFolderId,
+                                       guitarfx::uiclient::IsFactoryPresetFolder(st->folderId) ? std::string()
+                                                                                               : st->folderId);
+
         if (!asNew)
         {
             ShowToast(Tr("presets.presetUpdated"), details.name, false);
         }
     };
 
-    // Enter in any of the fields saves, as a web form's does: with the on-screen keyboard up the
-    // footer's Save is under it, and its Enter key is the way to commit.
-    for (const auto& box : {nameBox, categoryBox})
-    {
-        box->on_enter = [save](std::string_view) {
-            save();
-            return true;
-        };
-    }
+    // Enter in the name saves, as a web form's does: with the on-screen keyboard up the footer's
+    // Save is under it, and its Enter key is the way to commit.
+    nameBox->on_enter = [save](std::string_view) {
+        save();
+        return true;
+    };
 
-    ShowDialog(
-        {.title = asNew ? Tr("presets.savePresetAs") : Tr("common.overwritePreset"),
-         .body = Col({FixedHeight(32, Row({detailsTab, HGap(6), advancedTab, Stretch()})), VGap(12), panel}),
-         .actions = {DialogButton(
-                         Tr("common.cancel"), [this] { CloseOverlay(); }, false),
-                     DialogButton(asNew ? Tr("presets.saveNewPreset") : Tr("common.overwritePreset"), save, true)},
-         .width = 560.0f,
-         .height = kDialogHeaderHeight + kDialogFooterHeight + 36.0f + 44.0f + 536.0f});
+    ShowDialog({.title = asNew ? Tr("presets.savePresetAs") : Tr("presets.editPresetDetails"),
+                .body = form,
+                .actions = {DialogButton(
+                                Tr("common.cancel"), [this] { CloseOverlay(); }, false),
+                            DialogButton(Tr("common.save"), save, true)},
+                .width = 560.0f,
+                .height = 900.0f,
+                .fitsBody = true});
 
     // Closed without saving, the player stays where they are (KeepChangesThen).
     mOnOverlayClosed = [this] { mKeptChanges.reset(); };
