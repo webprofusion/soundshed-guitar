@@ -517,7 +517,7 @@ Adds every model of an open tone to the library, and can make a blend of them.
 ## Models & IRs page
 A tab of the Tones area that manages the whole library and the user's folders in one place.
 
-- **Opens from**: the **Library** tab of Tones. See [tones.md](tones.md).
+- **Opens from**: the **Models & IRs** tab of Tones. See [tones.md](tones.md).
 - **Shows**: a rail of sources, a toolbar, filter chips, a folder path row when in a folder, the list, and a bulk bar
   while rows are ticked.
 - **Rules**: it reopens on the source and folder it was left on. The first time it opens on **All library**.
