@@ -273,6 +273,7 @@ impl AppState {
             danger,
             save: None,
             other: None,
+            also: None,
             prompt: None,
         });
     }
@@ -337,6 +338,7 @@ impl AppState {
             danger: false,
             save: None,
             other: None,
+            also: None,
             prompt: Some((placeholder.into(), TextEdit::new(initial))),
         });
         self.pending_focus_key = Some("confirm/prompt-input".to_string());
@@ -616,7 +618,7 @@ impl AppState {
             ConfirmAction::ExitCompositeEdit => self.exit_composite_edit(),
             ConfirmAction::DiscardRiffTake => self.discard_riff_take(),
             ConfirmAction::RemoveRig(preset_id) => self.remove_rig(&preset_id),
-            ConfirmAction::ImportPresetPack(path, _) => self.import_preset_pack(&path),
+            ConfirmAction::ImportPresetPack(path) => self.import_preset_pack(&path),
             ConfirmAction::StartArchiveSession(path) => {
                 self.request_preset_action(PendingPresetAction::StartArchiveSession(path));
             }

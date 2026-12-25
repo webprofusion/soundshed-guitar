@@ -1443,7 +1443,11 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
         "confirm/cancel",
         theme,
         &s.assets,
-        ButtonLook::Edged,
+        if cm.also.is_some() {
+            ButtonLook::Plain
+        } else {
+            ButtonLook::Edged
+        },
         None,
         Some(other_label),
         None,
@@ -1458,6 +1462,25 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
             }
         },
     ));
+
+    if let Some((label, act)) = cm.also.clone() {
+        actions = actions.flex_wrap().child(skinned_button(
+            "confirm/also",
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            None,
+            Some(label.as_str()),
+            None,
+            30.0,
+            12.0,
+            false,
+            move |s| {
+                s.confirm_modal = None;
+                s.execute_confirm_action(act.clone());
+            },
+        ));
+    }
 
     actions = actions.child(skinned_button(
         "confirm/ok",

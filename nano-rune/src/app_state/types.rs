@@ -274,8 +274,8 @@ pub enum ConfirmAction {
     DiscardRiffTake,
     /// Take a rig with unsaved edits out of the Multi-Rig mix.
     RemoveRig(String),
-    /// A dropped preset pack, with its title when it can be opened for this session only instead.
-    ImportPresetPack(PathBuf, Option<String>),
+    /// A dropped preset pack.
+    ImportPresetPack(PathBuf),
     StartArchiveSession(PathBuf),
 }
 
@@ -322,6 +322,8 @@ pub struct ConfirmModalState {
     pub save: Option<super::SaveFirst>,
     /// The other button, and what it does. None is Cancel, which does nothing.
     pub other: Option<(String, ConfirmAction)>,
+    /// A second way on, between Cancel and the main button.
+    pub also: Option<(String, ConfirmAction)>,
     pub prompt: Option<(String, TextEdit)>,
 }
 

@@ -72,17 +72,21 @@ fn a_model_goes_to_the_amp_and_an_ir_to_the_cab() {
 }
 
 #[test]
-fn a_dropped_preset_pack_asks_and_offers_a_session_when_turned_down() {
+fn a_dropped_preset_pack_asks_one_question() {
     let mut s = with_rig();
     s.handle_dropped_files(&["x/Set.soundshed.presets".into()]);
-    let asked = s.confirm_modal.as_ref().map(|c| c.action.clone());
-    assert!(matches!(asked, Some(ConfirmAction::ImportPresetPack(_, Some(_)))));
+    let asked = s.confirm_modal.clone().unwrap();
+    assert!(matches!(asked.action, ConfirmAction::ImportPresetPack(_)));
+    assert!(matches!(asked.also, Some((_, ConfirmAction::StartArchiveSession(_)))));
 
     s.cancel_confirm();
-    let next = s.confirm_modal.as_ref().map(|c| c.action.clone());
-    assert!(matches!(next, Some(ConfirmAction::StartArchiveSession(_))));
-    s.cancel_confirm();
     assert!(s.confirm_modal.is_none());
+
+    // Models and layouts alone are not presets to open.
+    s.handle_dropped_files(&["x/Models.zip".into()]);
+    let asked = s.confirm_modal.clone().unwrap();
+    assert!(matches!(asked.action, ConfirmAction::ImportPresetPack(_)));
+    assert!(asked.also.is_none());
 }
 
 #[test]
