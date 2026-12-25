@@ -419,6 +419,12 @@ void UiClient::RegisterLibraryHandlers()
         Notify(Topic::GlobalChain);
     });
 
+    // The player stopped, or is heard now.
+    On("otherInputSignalEnded", [this](const nlohmann::json&) {
+        mState.otherInputHint.activeChannel = -1;
+        Notify(Topic::GlobalChain);
+    });
+
     On("outputMutedChanged", [this](const nlohmann::json& m) {
         mState.outputMuted = m.value("muted", false);
         Notify(Topic::GlobalChain);

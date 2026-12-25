@@ -216,7 +216,6 @@ void Shell::Subscribe()
     }));
     on(Topic::Tones, kPage);
     on(Topic::GlobalChain, kTransport);
-    mSubscriptions.push_back(client.Subscribe(Topic::GlobalChain, [this] { SyncOtherInputHint(); }));
 
     // The global Pickup Match's tab, and off while its feature is (PickupMatchTab.cpp).
     for (const auto topic : {Topic::Session, Topic::GlobalChain, Topic::Catalog})
@@ -862,6 +861,7 @@ void Shell::OnTick()
     SyncWindowChrome();
 
     SyncKeptChanges();
+    SyncOtherInputHint();
 
     // An alert or question that waited for a stacked confirm's answer (one at a time, FIFO).
     if (!mSuspendedOverlay && !mWaitingAsides.empty())

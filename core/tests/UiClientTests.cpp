@@ -2794,6 +2794,20 @@ void TestInputModeChoices()
     Expect(SharedPluginCount(caps) == 2, "the shared plugins mark the trigger");
     caps.effectiveMode = "stereo";
     Expect(SharedPluginCount(caps) == 0, "only dual mono shares plugins");
+
+    // A signal on the input that is not selected: known until it stops or the mode is changed.
+    UiClient client([](const std::string&) {});
+    const auto receive = [&client](const nlohmann::json& message) {
+        client.Enqueue(message.dump());
+        client.DrainPending();
+        return client.State().otherInputHint.activeChannel;
+    };
+    const nlohmann::json detected = {
+        {"type", "otherInputSignalDetected"}, {"activeChannel", 1}, {"selectedChannel", 0}, {"suggestedMode", "mono2"}};
+    Expect(receive(detected) == 1, "a signal on Input 2");
+    Expect(receive({{"type", "otherInputSignalEnded"}}) == -1, "the player stopped");
+    Expect(receive(detected) == 1, "and played again");
+    Expect(receive({{"type", "inputModeChanged"}, {"mode", "mono2"}}) == -1, "the input was changed");
 }
 
 // The effect panel's own picture: only a route the engine hands out is drawn, and Fade reads as

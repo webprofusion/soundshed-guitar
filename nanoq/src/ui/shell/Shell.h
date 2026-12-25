@@ -1912,10 +1912,10 @@ class Shell
     bool mBetaNoticeChecked = false; // ShowNativeUiBetaNoticeOnce has looked, this session
     float mZoomStored = 1.0f;
     Ptr mToast;
-    Ptr mOtherInputHint; // temporary popover near the input mode trigger
+    Ptr mOtherInputHint; // the popover near the input mode trigger, until it is answered
     std::weak_ptr<IconButton> mInputModeButton;
     std::weak_ptr<IconButton> mControlsButton;
-    std::uint64_t mOtherInputHintSerial = 0;
+    std::string mOtherInputHintLook; // the window size and theme it was placed for
     std::string mOtherInputHintActivePair;
     std::string mOtherInputHintDismissedPair;
     int mLastKnownInputModeKey = -1;

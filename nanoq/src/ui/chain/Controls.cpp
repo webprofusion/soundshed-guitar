@@ -557,15 +557,26 @@ void Shell::SyncOtherInputHint()
         DismissOtherInputHint(false);
     }
 
+    // It stays until it is answered, or the signal stops: a player with a guitar in their hands
+    // looks up some time after playing.
     const auto& hint = mState.otherInputHint;
 
-    if (hint.serial == mOtherInputHintSerial)
+    if (hint.activeChannel < 0)
+    {
+        DismissOtherInputHint(false);
+        return;
+    }
+
+    // Placed under the input's button, so a new window size or theme draws it again.
+    const auto look = std::to_string(static_cast<int>(ViewSize().x)) + "x" +
+                      std::to_string(static_cast<int>(ViewSize().y)) + std::string(mTheme.Name());
+
+    if (mOtherInputHint && look == mOtherInputHintLook)
     {
         return;
     }
 
-    mOtherInputHintSerial = hint.serial;
-
+    const bool again = std::exchange(mOtherInputHintLook, look) != look && mOtherInputHint;
     const auto& caps = mState.inputCapabilities;
 
     if (!mState.environment.standalone || caps.hostControlled || mDropdown)
@@ -608,6 +619,12 @@ void Shell::SyncOtherInputHint()
     }
 
     ShowOtherInputHint(activeChannel, selectedChannel);
+
+    if (!again)
+    {
+        AccessBridge::Announce(
+            Tr("effects.signalDetectedOnInputSwitch", {{"activeNum", activeChannel == 1 ? "2" : "1"}}), false);
+    }
 }
 
 void Shell::ShowOtherInputHint(int activeChannel, int selectedChannel)
@@ -635,6 +652,7 @@ void Shell::ShowOtherInputHint(int activeChannel, int selectedChannel)
     auto switchBtn = std::make_shared<Button>(
         mTheme, Tr("common.switchToInput", {{"activeInputNum", activeNum}}),
         [this, activeChannel] {
+            mState.otherInputHint.activeChannel = -1; // answered
             DismissOtherInputHint(false);
             mSession.Commands().SetInputMode(true, activeChannel, false);
         },
@@ -674,26 +692,10 @@ void Shell::ShowOtherInputHint(int activeChannel, int selectedChannel)
     float y = above ? anchor.top - height - 6.0f : anchor.bottom + 6.0f;
     y = std::clamp(y, 8.0f, std::max(8.0f, view.y - height - 8.0f));
 
-    AccessBridge::Announce(Tr("effects.signalDetectedOnInputSwitch", {{"activeNum", activeNum}}), false);
-
     mOtherInputHint = el::share(el::align_top(
         el::align_left(el::margin({x, y, 0.0f, 0.0f}, el::hold_any(FixedWidth(width, FixedHeight(height, card)))))));
     auto& viewRef = mSession.View();
     viewRef.add(mOtherInputHint, false);
     viewRef.refresh();
-
-    viewRef.post(std::chrono::seconds(8), [shown = mOtherInputHint, alive = mAlive, this] {
-        if (!*alive)
-        {
-            return;
-        }
-
-        if (mOtherInputHint == shown)
-        {
-            mOtherInputHint.reset();
-            mOtherInputHintActivePair.clear();
-            RemoveLayer(shown);
-        }
-    });
 }
 } // namespace nanoq::ui
