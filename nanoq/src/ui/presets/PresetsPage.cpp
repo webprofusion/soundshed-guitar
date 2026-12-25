@@ -63,7 +63,7 @@ void Shell::PreviewToneWithConfirm(const guitarfx::uiclient::tones::Tone& item, 
 
 void Shell::StepPresetWithConfirm(int direction)
 {
-    KeepChangesThen([this, direction] { mSession.Commands().StepPreset(direction); });
+    KeepChangesThen([this, direction] { mSession.Commands().StepPreset(direction, ShownPresets()); });
 }
 
 void Shell::SelectSetlistSlot(int index)

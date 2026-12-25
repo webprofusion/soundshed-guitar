@@ -71,10 +71,10 @@ void UiCommands::LoadPreset(const std::string& presetId, const std::string& scen
     mClient.Send("loadPreset", std::move(payload));
 }
 
-void UiCommands::StepPreset(int delta)
+void UiCommands::StepPreset(int delta, const PresetQuery& shown)
 {
     const auto& state = mClient.State();
-    const auto& list = state.presetList;
+    const auto list = FilterPresets(state, shown);
 
     if (list.empty())
     {

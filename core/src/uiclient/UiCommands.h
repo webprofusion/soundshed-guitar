@@ -20,6 +20,8 @@
 
 namespace guitarfx::uiclient
 {
+struct PresetQuery;
+
 /// What a node starts with besides its type, as the web UI's SignalPathNodeOptions: a blend's
 /// id, or a saved Custom Effect's id, name, category, settings and module.
 struct NodeOptions
@@ -46,9 +48,9 @@ class UiCommands
 
     // ── Presets and scenes ──────────────────────────────────────────────────
     void LoadPreset(const std::string& presetId, const std::string& sceneId = {});
-    /// Steps through the library in the engine's order, wrapping, as the web UI's
-    /// previous/next buttons do. `delta` is +1 or -1.
-    void StepPreset(int delta);
+    /// Steps through the presets `shown` finds, in its order, wrapping: what the preset list shows,
+    /// as the web UI's previous/next buttons do. `delta` is +1 or -1.
+    void StepPreset(int delta, const PresetQuery& shown);
     void SelectScene(const std::string& sceneId);
     void AddScene(const std::string& title = {});
     void RenameScene(const std::string& sceneId, const std::string& title);

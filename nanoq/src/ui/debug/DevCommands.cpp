@@ -2,6 +2,7 @@
 
 #include "Log.h"
 #include "uiclient/ClientState.h"
+#include "uiclient/PresetBrowse.h"
 #include "uiclient/UiCommands.h"
 
 #include <algorithm>
@@ -99,7 +100,7 @@ bool RunDevCommand(const uic::ClientState& state, uic::UiCommands& commands, con
     {
         int delta = 1;
         words >> delta;
-        commands.StepPreset(delta);
+        commands.StepPreset(delta, uic::PresetQuery{});
         return true;
     }
 

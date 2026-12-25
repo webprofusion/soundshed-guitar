@@ -246,17 +246,26 @@ void TestClientMirrorsTheEngine()
            "a param change is mirrored at once");
     Expect(controller.GetActivePreset()->graph.FindNode("gain_1")->params.at("gain") == 4.5, "and reaches the engine");
 
-    // Stepping follows the engine's list order and wraps, as the web UI's previous/next.
-    const auto& list = state.presetList;
+    // Stepping follows the list as it is shown and wraps, as the web UI's previous/next.
+    const PresetQuery all;
+    const auto list = FilterPresets(state, all);
     const auto index = [&list](const std::string& id) {
         return static_cast<int>(
             std::find_if(list.begin(), list.end(), [&id](const PresetSummary& p) { return p.id == id; }) -
             list.begin());
     };
-    commands.StepPreset(+1);
+    commands.StepPreset(+1, all);
     Pump(controller, client);
     const auto expectedNext = list[static_cast<std::size_t>((index("pa") + 1) % static_cast<int>(list.size()))].id;
-    Expect(state.activePresetId == expectedNext, "StepPreset(+1) loads the next preset in the engine's order");
+    Expect(state.activePresetId == expectedNext, "StepPreset(+1) loads the next preset in the list");
+
+    commands.StepPreset(+1, PresetQuery{.text = "no preset has this name"});
+    Pump(controller, client);
+    Expect(state.activePresetId == expectedNext, "a list with nothing in it steps nowhere");
+
+    commands.StepPreset(-1, PresetQuery{.text = "alpha"});
+    Pump(controller, client);
+    Expect(state.activePresetId == "pa", "a search is stepped through, and from outside it Previous goes to its last");
 
     subscription.Reset();
     client.Send("requestState");
