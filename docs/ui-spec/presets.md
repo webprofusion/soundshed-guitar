@@ -230,7 +230,7 @@ A large flyout under the preset name lists every preset, by folder, for finding 
 - **Opens from**: the preset name. Other features also open it to pick a preset, and then it closes after the choice.
 - **Shows**:
   - A header with the search box, source filter, export button and **×**.
-  - A row of tags, the folder tree with its tools, and the list of presets.
+  - A row of tags, the folder tree, and the list of presets.
   - The tabs **Presets** and **Multi-Rig** when the Multi-Rig Mixer feature switch is on.
 - **Rules**:
   - It opens with the loaded preset and its folder in view. If the current list does not hold that preset, the library
@@ -278,29 +278,39 @@ A row of tags narrows the list to presets that have them.
 
 ### Preset list
 
-The list shows a card for each preset that fits the folder and filters.
+The list shows one line for each preset that fits the folder and filters.
 
-- **Shows**: on each card, name, folder path, tags, description, rating and its buttons.
+- **Shows**: on each line, the name, folder, tags, a heart and **⋯**. Pointing at a line shows the preset's description, and
+  at its folder the whole path.
 - **Actions**:
-  - Press a card: loads the preset.
-  - **Details**: opens the [Preset details](#preset-details) and closes the library.
-  - **+ Mixer**: adds the preset to the live mix. It changes to **In Mixer**, and a second press takes the preset out,
-    asking first when it has unsaved changes.
-    Only with the Multi-Rig Mixer feature switch on. See [signal-chain.md](signal-chain.md).
-  - Secondary menu: moves the preset to a folder.
+  - Press a line: loads the preset.
+  - **Heart**: adds the preset to the favourites or takes it out.
+  - **⋯**, or the secondary menu, opens the [preset's menu](#presets-menu).
   - Drag: files the preset, or puts it on a setlist pad.
 - **States**:
   - **Loaded** and **loading** presets are marked.
   - **Nothing matches**: "No presets match your current search or folder."
   - **No presets at all**: "No presets available yet." with **Browse Tone Sharing**, which opens the community view.
 - **Rules**: the order is alphabetical, with numbers in order of value, so "Preset 2" is before "Preset 10".
-- **Small windows**: on a short screen the cards leave out tags, description and the rating's text.
+- **Keys**: Tab reaches each name, heart and **⋯**. Enter or Space presses it.
+- **Small windows**: in a narrow list the tags are left out.
+
+### Preset's menu
+
+A menu on each line holds what is needed less often.
+
+- **Opens from**: **⋯** on the line, or its secondary menu.
+- **Actions**:
+  - **Details**: opens the [Preset details](#preset-details) and closes the library.
+  - **Move to folder...**: see [Move a preset to a folder](#move-a-preset-to-a-folder).
+  - **Add to Multi-Rig**: adds the preset to the live mix. While it is in the mix this reads **Remove from Multi-Rig**,
+    which asks first when the preset has unsaved changes. Only with the Multi-Rig Mixer feature switch on. See
+    [signal-chain.md](signal-chain.md).
 
 ### Ratings
 
-Five stars on each card record how much the user likes a preset.
+Five stars in the [Preset details](#preset-details) record how much the user likes a preset.
 
-- **Shows**: "Not rated", or the rating out of 5.
 - **Actions**: press a star to give that rating. Press the same star again to clear it.
 - **Rules**: rating or favouriting a preset that came from Tone Sharing also tells the community. See
   [tones.md](tones.md).
@@ -311,7 +321,6 @@ On a small window the library fills the space it has and its parts scroll.
 
 - **Small windows**:
   - In a narrow window the folder tree is above the list.
-  - In landscape the folder tools are under the tree.
   - On a short screen the tree becomes a button showing the folder's name and count. It opens the tree over the list,
     and choosing a folder or pressing outside closes it.
 
@@ -338,28 +347,38 @@ The tree lists the built-in groups first and then the user's folders in alphabet
 - **Rules**:
   - A folder lists the presets in its subfolders too.
   - Counts follow the source filter, but not the tags or the search.
+- **Keys**: Tab reaches each folder and its **⋯**. Enter or Space presses it.
 
-### Folder tools
+### Folder menu
 
-A name field and three buttons under the tree create, rename and delete folders.
+A menu on each of the user's folders holds what can be done to it.
 
+- **Opens from**: **⋯** on the folder, or its secondary menu.
 - **Actions**:
-  - **Create folder in current folder**: makes a folder with the typed name inside the selected folder, or at the top
-    level, and selects it.
-  - **Rename current folder**: gives the selected folder the typed name, after a question.
-  - **Delete current folder**: removes the folder and its subfolders, after a question, and goes to **All Presets**.
-- **States**: rename and delete are disabled while a built-in group is selected.
+  - **New folder inside...**: asks for a name, makes the folder and selects it.
+  - **Rename folder**: asks for the new name.
+  - **Create Pack…**: closes the library and starts a pack with the folder's presets.
+  - **Delete folder**: removes the folder and its subfolders, after a question, and goes to **All Presets**.
+- **States**:
+  - **Empty folder**: **Create Pack…** is disabled.
+  - **Signed out**: **Create Pack…** explains that packs need an account and goes to sign in.
 - **Rules**:
   - A name is required.
   - Deleting a folder never deletes presets.
+  - **Recents**, **Favourites** and **All Presets** have no menu.
+- **See also**: [tones.md](tones.md)
+
+### New folder
+
+A button at the foot of the tree makes a folder at the top level, after asking for its name, and selects it.
 
 ### Move a preset to a folder
 
 A preset is filed by dragging it or from its secondary menu.
 
 - **Actions**:
-  - **Move to** in a card's secondary menu lists **No folder** and every folder. The present one is marked "Here now".
-  - Drag a card, or the preset name on the control bar, to a folder.
+  - **Move to folder...** in the preset's menu lists **No folder** and every folder. The present one is marked "Here now".
+  - Drag a line of the list, or the preset name on the control bar, to a folder.
 - **Rules**:
   - A drop on **Favourites** turns the favourite on or off.
   - A drop on **All Presets** takes the preset out of its folder.
@@ -378,16 +397,6 @@ Dragging a folder changes where it is in the tree.
 - **Rules**:
   - A folder cannot go inside itself or one of its subfolders.
   - The tree scrolls when the drag is near its top or bottom.
-
-### Folder menu
-
-The secondary menu of a user's folder offers to share it as a pack.
-
-- **Actions**: **Create Pack…**: closes the library and starts a pack with the folder's presets.
-- **States**:
-  - **Empty folder**: disabled.
-  - **Signed out**: explains that packs need an account and goes to sign in.
-- **See also**: [tones.md](tones.md)
 
 ## Saved Multi-Rig presets
 
@@ -500,7 +509,8 @@ The top of the dialog describes the preset.
   - Badges: **Factory Preset** or **Local Preset**, and **Composite** when it uses composite effects.
   - The title, description and tags.
   - The creator, when known.
-  - The folder path, rating, favourite and Tone Sharing source, where they apply.
+  - The rating, as five stars to press. See [Ratings](#ratings).
+  - The folder path, favourite and Tone Sharing source, where they apply.
   - The number of effects, and of scenes when there is more than one.
   - The designed input level, and the input and output trims when they are not zero.
 

@@ -37,6 +37,8 @@ export type PresetDetailsBadge = {
 export type PresetDetailsMetaItem = {
   label: string;
   value: string;
+  /** Drawn as five stars to press, in place of the value: the rating, and what to do with a new one. */
+  stars?: { rating: number | null; onRate: (rating: number | null) => void };
 };
 
 export type PresetDetailsCreator = {
@@ -227,15 +229,38 @@ function renderMetaGrid(items: PresetDetailsMetaItem[]): void {
   if (!grid) {
     return;
   }
-  const valid = items.filter((item) => item.label.trim() && item.value.trim());
+  const valid = items.filter((item) => item.label.trim() && (item.value.trim() || item.stars));
   grid.innerHTML = valid
     .map((item) => [
       `<div class="preset-details-meta-item">`,
       `<span class="preset-details-meta-label">${escapeHtml(item.label)}</span>`,
-      `<span class="preset-details-meta-value" title="${escapeHtml(item.value)}">${escapeHtml(item.value)}</span>`,
+      item.stars
+        ? `<span class="preset-rating-stars" role="group" aria-label="${escapeHtml(item.label)}">${renderStars(item.stars.rating)}</span>`
+        : `<span class="preset-details-meta-value" title="${escapeHtml(item.value)}">${escapeHtml(item.value)}</span>`,
       `</div>`,
     ].join(""))
     .join("");
+
+  const rated = valid.find((item) => item.stars)?.stars;
+  const stars = Array.from(grid.querySelectorAll<HTMLButtonElement>(".preset-rating-star"));
+  stars.forEach((star, index) => star.addEventListener("click", () => {
+    if (!rated) return;
+    // Pressing the present rating clears it.
+    rated.rating = rated.rating === index + 1 ? null : index + 1;
+    rated.onRate(rated.rating);
+    stars.forEach((other, at) => {
+      const lit = rated.rating !== null && at < rated.rating;
+      other.classList.toggle("active", lit);
+      other.setAttribute("aria-pressed", String(lit));
+    });
+  }));
+}
+
+function renderStars(rating: number | null): string {
+  return Array.from({ length: 5 }, (_, index) => {
+    const lit = rating !== null && index < rating;
+    return `<button class="preset-rating-star${lit ? " active" : ""}" type="button" aria-label="${trHtml("presets.rateOf5", { value: index + 1 })}" aria-pressed="${lit}">★</button>`;
+  }).join("");
 }
 
 function renderActiveSceneChain(): void {

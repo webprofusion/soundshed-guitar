@@ -66,14 +66,6 @@ export const presetListElement = document.getElementById("preset-list");
 /** The library's folder tree, rendered alongside the rows. */
 export const presetFolderTreeElement = document.getElementById("preset-folder-tree");
 
-export const presetFolderNameInput = document.getElementById("preset-folder-name") as HTMLInputElement | null;
-
-export const presetFolderAddButton = document.getElementById("preset-folder-add") as HTMLButtonElement | null;
-
-export const presetFolderRenameButton = document.getElementById("preset-folder-rename") as HTMLButtonElement | null;
-
-export const presetFolderDeleteButton = document.getElementById("preset-folder-delete") as HTMLButtonElement | null;
-
 export const presetExportFolderButton = document.getElementById("preset-export-folder-btn") as HTMLButtonElement | null;
 
 export const presetExportSessionButton = document.getElementById("preset-export-session-btn") as HTMLButtonElement | null;

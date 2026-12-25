@@ -242,74 +242,15 @@ html:not([data-density="compact"]) .preset-library-popover.open {
   transform: none;
 }
 
-.preset-folder-toolbar {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-#preset-folder-name {
-  flex: 1 1 220px;
-  min-width: 140px;
-  width: 100%;
-  padding: 8px 10px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border-medium);
-  background: var(--bg-input);
-  color: var(--text-primary);
-  font-size: 12px;
-}
-
-.preset-folder-toolbar-btn {
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-dark);
-  background: var(--overlay-light);
-  color: var(--text-primary);
-  cursor: pointer;
-  transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease;
-}
-
-.preset-folder-toolbar-btn svg {
-  width: 16px;
-  height: 16px;
-}
-
-.preset-folder-toolbar-btn:hover {
-  transform: translateY(-1px);
-  background: var(--overlay-medium);
-}
-
-.preset-folder-toolbar-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-  transform: none;
-}
-
-.preset-folder-toolbar-btn-danger {
-  color: var(--status-error, #d86a6a);
-}
-
 .preset-library-body {
   display: grid;
   grid-template-columns: 220px 1fr;
   gap: 12px;
 }
 
-.preset-list-column {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-}
-
 /* ── Dragging a preset (ts/presets/drag.ts) ── */
 
-.preset-list .preset-item.dragging {
+.preset-item.dragging {
   opacity: 0.5;
 }
 
@@ -338,16 +279,8 @@ body.preset-dragging > .preset-drag-preview {
   transform: translate(-50%, -50%);
 }
 
-body.preset-dragging > .preset-drag-preview > :not(header),
-body.preset-dragging > .preset-drag-preview .preset-add-to-mixer-btn {
+body.preset-dragging > .preset-drag-preview.preset-item > :not(.preset-item-name) {
   display: none;
-}
-
-body.preset-dragging > .preset-drag-preview h3 {
-  margin: 0;
-  font: inherit;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* Once a drag has left the popover it steps aside, so what it covers — the
@@ -358,9 +291,13 @@ body.preset-dragging .preset-library-popover.drag-released {
   transition: opacity 0.12s ease;
 }
 
+.preset-list {
+  container: preset-rows / inline-size;
+}
+
 .preset-folder-tree,
 .preset-list {
-  padding: 10px;
+  padding: 6px;
   overflow-y: auto;
   max-height: 420px;
 }
@@ -368,11 +305,111 @@ body.preset-dragging .preset-library-popover.drag-released {
 .preset-folder-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
+  min-height: 28px;
+  padding-left: calc(var(--folder-depth, 0) * 12px);
   border-radius: var(--radius-md);
   color: var(--text-secondary);
+}
+
+.preset-folder-open {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  align-self: stretch;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 8px;
+  border: none;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
   cursor: pointer;
+}
+
+/* The counts line up with those of the folders that have a "⋯". */
+.preset-folder-open:only-child {
+  padding-right: 34px;
+}
+
+.preset-folder-open .folder-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-folder-open .folder-count {
+  margin-left: auto;
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+/* "⋯" on a folder or a preset. */
+.preset-folder-more,
+.preset-item-more,
+.preset-item-heart {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.preset-folder-more {
+  opacity: 0;
+}
+
+:is(.preset-folder-item:hover, .preset-folder-item.active, .preset-folder-item:focus-within) > .preset-folder-more,
+.preset-folder-more[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.preset-folder-item:not(.active) .preset-folder-more:hover,
+.preset-item-more:hover,
+.preset-item-heart:hover {
+  background: var(--overlay-medium);
+  color: var(--text-primary);
+}
+
+.preset-folder-new {
+  width: 100%;
+  min-height: 28px;
+  margin-top: 4px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.preset-folder-new:hover {
+  background: var(--overlay-medium);
+  color: var(--text-primary);
+}
+
+:is(.preset-folder-open, .preset-folder-more, .preset-folder-new, .preset-item-name, .preset-item-more, .preset-item-heart):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.preset-folder-item.active :is(.preset-folder-open, .preset-folder-more):focus-visible {
+  outline-color: currentColor;
 }
 
 .preset-folder-item.active {
@@ -389,110 +426,105 @@ body.preset-dragging .preset-library-popover.drag-released {
   opacity: 0.5;
 }
 
-.preset-folder-item .folder-name {
-  font-size: 12px;
-}
-
-.preset-folder-item .folder-count {
-  margin-left: auto;
-  font-size: 10px;
-  opacity: 0.7;
-}
-
-.preset-folder-indent {
-  width: 12px;
-  flex-shrink: 0;
-}
-
-.preset-list .preset-item {
-  border: 1px solid var(--border-dark);
-  border-radius: var(--radius-lg);
-  padding: 10px;
-  margin-bottom: 8px;
-
+/* One line for each preset (ts/presets/presetRows.ts). */
+.preset-item {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 3fr) auto auto;
+  align-items: center;
+  column-gap: 10px;
+  height: 32px;
+  padding: 0 4px 0 0;
+  border-radius: var(--radius-md);
+  color: var(--text-tertiary);
   cursor: pointer;
   /* A row is a drag source (ts/presets/drag.ts): a press that moves drags it rather than selecting text. */
   user-select: none;
-  transition: transform 0.2s ease, border-color 0.2s ease;
+  /* A library of thousands draws only the rows in sight. */
+  content-visibility: auto;
+  contain-intrinsic-height: 32px;
 }
 
-.preset-list .preset-item:last-child {
-  margin-bottom: 0;
+/* Beside a folder tree on a small screen: the name matters most. */
+@container preset-rows (max-width: 420px) {
+  .preset-item {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) auto auto;
+  }
+
+  .preset-item > .preset-item-tags {
+    display: none;
+  }
 }
 
-.preset-list .preset-item.active {
-  border-color: var(--color-primary);
+.preset-item:nth-child(even) {
   background: var(--overlay-light);
 }
 
-.preset-list .preset-item.loading {
+.preset-item:hover {
+  background: var(--overlay-medium);
+}
+
+.preset-item.active {
+  background: var(--overlay-medium);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.preset-item.loading {
   opacity: 0.75;
 }
 
-.preset-list .preset-item.loading h3::after {
+.preset-item-name {
+  min-width: 0;
+  height: 100%;
+  padding: 0 0 0 10px;
+  overflow: hidden;
+  border: none;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: inherit;
+}
+
+.preset-item.active .preset-item-name {
+  color: var(--color-primary);
+}
+
+.preset-item.loading .preset-item-name::after {
   content: '';
   display: inline-block;
   width: 9px;
   height: 9px;
   margin-left: 7px;
-  border: 2px solid var(--color-primary, #4a9eff);
+  border: 2px solid var(--color-primary);
   border-top-color: transparent;
   border-radius: 50%;
   animation: preset-loading-spin 0.65s linear infinite;
   vertical-align: middle;
-  flex-shrink: 0;
 }
 
 @keyframes preset-loading-spin {
   to { transform: rotate(360deg); }
 }
 
-.preset-list .preset-item header {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.preset-list .preset-item h3 {
-  margin: 0;
-  font-size: 13px;
-  color: var(--text-primary);
-  flex: 1;
-}
-
-.preset-add-to-mixer-btn {
-  flex-shrink: 0;
-  font-size: 10px;
-  font-weight: 600;
-  padding: 2px 7px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-medium, #555);
-  background: var(--overlay-medium, rgba(255,255,255,0.08));
-  color: var(--text-secondary);
-  cursor: pointer;
+.preset-item-folder {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  line-height: 1.6;
-  transition: background 0.15s, border-color 0.15s;
 }
 
-.preset-add-to-mixer-btn:hover {
-  background: var(--overlay-light, rgba(255,255,255,0.14));
-  border-color: var(--color-primary, #f60);
-  color: var(--text-primary);
+.preset-item-heart,
+.preset-item-more {
+  margin-left: -8px;
 }
 
-.preset-add-to-mixer-btn.in-mixer {
-  background: var(--color-primary-dim, rgba(255,100,0,0.18));
-  border-color: var(--color-primary, #f60);
-  color: var(--color-primary, #f60);
-}
-
-.preset-item-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 4px;
+.preset-item-heart.active {
+  color: var(--color-primary);
 }
 
 .preset-category-badge {
@@ -504,30 +536,6 @@ body.preset-dragging .preset-library-popover.drag-released {
   font-weight: 600;
   background: var(--overlay-medium);
   color: var(--text-secondary);
-}
-
-.preset-folder-path {
-  font-size: 10px;
-  color: var(--text-tertiary);
-}
-
-.preset-list .preset-item p {
-  margin: 0;
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-
-.preset-rating {
-  margin-top: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.preset-rating-label {
-  font-size: 11px;
-  color: var(--text-tertiary);
 }
 
 .preset-rating-stars {

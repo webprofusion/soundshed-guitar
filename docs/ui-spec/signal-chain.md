@@ -524,7 +524,7 @@ Two versions of the chain to switch between and compare.
 ## Multi-Rig on the chain
 With two or more presets in the mixer, tabs over the chain choose which one to edit and open the mix.
 
-- **Opens from**: **+ Mixer** on presets in the preset library.
+- **Opens from**: **Add to Multi-Rig** in a preset's menu in the preset library.
 - **Rules**:
   - Tabs show whenever the mixer holds two or more presets, and go when it falls below two.
   - Tabs do not show while editing a composite effect.

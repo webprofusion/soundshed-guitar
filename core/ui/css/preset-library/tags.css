@@ -54,20 +54,24 @@ html[data-density="compact"] .preset-library-popover .preset-tag-filter-chip {
   }
 }
 
+/* On a preset's row: one line, and what does not fit is cut off. */
 .preset-item-tags {
   display: flex;
-  flex-wrap: wrap;
   gap: 4px;
-  margin-bottom: 2px;
+  min-width: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);
 }
 
 .preset-item-tag {
+  flex: none;
   font-size: 10px;
   padding: 1px 6px;
   border-radius: var(--radius-lg);
   background: var(--overlay-medium, rgba(255,255,255,0.08));
   color: var(--text-secondary);
   letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 /* ===== Preset Save Modal Tag Picker ===== */

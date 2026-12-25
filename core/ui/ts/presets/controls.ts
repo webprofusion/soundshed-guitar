@@ -3,22 +3,19 @@
  * setlist buttons in the library popover.
  */
 
-import { isDialogOpen, showConfirm } from "../dialogs.js";
+import { isDialogOpen } from "../dialogs.js";
 import { topOpenModal } from "../modalEscape.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { showNotification } from "../notifications.js";
 import { exportSelectedPresetCollectionArchive } from "../presets/archive.js";
 import { presetFavoriteToggle, presetSearchElement } from "../presets/dom.js";
 import { toggleFavoritePreset } from "../presets/favorites.js";
-import { PRESET_FOLDER_ALL_ID } from "./sorting.js";
-import { isVirtualPresetFolderId } from "../presets/folders.js";
 import { uiState } from "../state.js";
-import { nextPresetBtn, presetExportFolderButton, presetExtraActionsBtn, presetExtraActionsMenu, presetFolderAddButton, presetFolderDeleteButton, presetFolderNameInput, presetFolderRenameButton, presetHistoryBackItem, presetHistoryForwardItem, presetLibraryCloseButton, presetLibraryPopover, presetRedoBtn, presetSelector, presetSourceFilter, presetUndoBtn, prevPresetBtn, randomPresetBtn } from "./dom.js";
+import { nextPresetBtn, presetExportFolderButton, presetExtraActionsBtn, presetExtraActionsMenu, presetHistoryBackItem, presetHistoryForwardItem, presetLibraryCloseButton, presetLibraryPopover, presetRedoBtn, presetSelector, presetSourceFilter, presetUndoBtn, prevPresetBtn, randomPresetBtn } from "./dom.js";
 import { initializePresetDrag } from "./drag.js";
-import { initializePresetFolderMenu } from "./folderContextMenu.js";
-import { createFolder, deleteFolderById, getCurrentRealPresetFolder, renameFolder, syncPresetFolderToolbarState } from "./folderControls.js";
 import { stepPresetHistory } from "./history.js";
 import { filterPresets, normalizePresetSourceFilter, setPresetSourceFilter, updatePresetDropdownSelection } from "./filter.js";
+import { initializePresetLibraryList } from "./library.js";
 import { applyPresetFromLibrary } from "./load.js";
 import { closePresetExtraActionsMenu, closePresetLibraryPopover, syncPresetLibraryFeatureVisibility, togglePresetLibraryPopover } from "./popover.js";
 import { initializePresetToolbarFit } from "./toolbarFit.js";
@@ -198,73 +195,11 @@ export function initializePresetControls(): void {
     });
   }
 
-  // Presets dragged onto folders and setlist pads.
+  // The loaded preset dragged onto folders and setlist pads.
   initializePresetDrag();
-  // Right-click on a folder → Create Pack….
-  initializePresetFolderMenu();
-
-  if (presetFolderAddButton) {
-    presetFolderAddButton.addEventListener("click", () => {
-      const name = presetFolderNameInput?.value ?? "";
-      if (!name.trim()) {
-        showNotification(tr("presets.folderNameRequired"), tr("presets.enterAFolderNameTo"));
-        return;
-      }
-      const activeFolderId = uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID;
-      const parentId = isVirtualPresetFolderId(activeFolderId) ? PRESET_FOLDER_ALL_ID : activeFolderId;
-      const created = createFolder(name, parentId);
-      if (created && presetFolderNameInput) {
-        presetFolderNameInput.value = "";
-      }
-    });
-  }
-
-  if (presetFolderRenameButton) {
-    presetFolderRenameButton.addEventListener("click", async () => {
-      const activeFolder = getCurrentRealPresetFolder();
-      if (!activeFolder) {
-        showNotification(tr("presets.selectAFolder"), tr("presets.chooseARealFolderTo"));
-        return;
-      }
-
-      const trimmed = (presetFolderNameInput?.value ?? "").trim();
-      if (!trimmed) {
-        showNotification(tr("presets.folderNameRequired"), tr("presets.enterAFolderNameToRename"));
-        return;
-      }
-
-      const confirmed = await showConfirm(tr("presets.renameFolderTo", { name: activeFolder.name, trimmed }), tr("common.renameFolder"));
-      if (!confirmed) {
-        return;
-      }
-
-      const renamed = renameFolder(activeFolder.id, trimmed);
-      if (renamed && presetFolderNameInput) {
-        presetFolderNameInput.value = "";
-      }
-    });
-  }
-
-  if (presetFolderDeleteButton) {
-    presetFolderDeleteButton.addEventListener("click", async () => {
-      const activeFolder = getCurrentRealPresetFolder();
-      if (!activeFolder) {
-        showNotification(tr("presets.selectAFolder"), tr("presets.chooseARealFolderToDelete"));
-        return;
-      }
-
-      const confirmed = await showConfirm(tr("presets.deleteFolderAndAllSubfolders", { name: activeFolder.name }), tr("common.deleteFolder"));
-      if (!confirmed) {
-        return;
-      }
-
-      deleteFolderById(activeFolder.id);
-    });
-  }
+  initializePresetLibraryList();
 
   if (presetExportFolderButton) {
     presetExportFolderButton.addEventListener("click", () => exportSelectedPresetCollectionArchive());
   }
-
-  syncPresetFolderToolbarState();
 }

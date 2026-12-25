@@ -18,7 +18,6 @@ import { ensurePresetFolders, findFolderById, findFolderWithParent, isDescendant
 import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID } from "../presets/sorting.js";
 import { uiState } from "../state.js";
 import type { PresetFolder } from "../types.js";
-import { presetFolderDeleteButton, presetFolderRenameButton } from "./dom.js";
 import { filterPresets } from "./filter.js";
 import { isFactoryFolderId, saveFolderChoices } from "./saveFolders.js";
 import { escapeHtml } from "../utils.js";
@@ -55,7 +54,6 @@ export function setActivePresetFolder(folderId: string): void {
   uiState.activePresetFolderId = folderId;
   postMessage({ type: "selectPresetFolder", folderId });
   filterPresets(presetSearchElement?.value ?? "");
-  syncPresetFolderToolbarState();
 }
 
 export function addPresetToFolder(folderId: string, presetId: string): void {
@@ -186,7 +184,6 @@ export function deleteFolderById(folderId: string): boolean {
   postMessage({ type: "deletePresetFolder", folderId });
   uiState.activePresetFolderId = PRESET_FOLDER_ALL_ID;
   filterPresets(presetSearchElement?.value ?? "");
-  syncPresetFolderToolbarState();
   showNotification(tr("library.folderDeleted"), result.folder.name);
   return true;
 }
@@ -197,17 +194,4 @@ export function getCurrentRealPresetFolder(): PresetFolder | null {
     return null;
   }
   return findFolderById(uiState.presetFolders ?? [], activeFolderId) ?? null;
-}
-
-export function syncPresetFolderToolbarState(): void {
-  const activeFolder = getCurrentRealPresetFolder();
-  const disabled = !activeFolder;
-
-  if (presetFolderRenameButton) {
-    presetFolderRenameButton.disabled = disabled;
-  }
-
-  if (presetFolderDeleteButton) {
-    presetFolderDeleteButton.disabled = disabled;
-  }
 }

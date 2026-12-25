@@ -7,20 +7,19 @@ import { createDeferredView } from "../deferredView.js";
 import { bindDemoAudioControls } from "../demoAudio.js";
 import { switchMainPanel } from "../navigation.js";
 import { renderTagChips } from "../presetTags.js";
-import { getPresetRating, setPresetRating } from "../presets/favorites.js";
-import { getPresetFolderPath, sortPresetFoldersAlphabetically } from "../presets/folders.js";
-import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID, sortPresetsAlphabetically } from "../presets/sorting.js";
+import { PRESET_FOLDER_ALL_ID } from "../presets/sorting.js";
+import { trHtml } from "../i18n.js";
 import { renderSignalPathBar } from "../signalPath.js";
 import { uiState } from "../state.js";
 import type { Preset } from "../types.js";
-import { renderPresetDetails, renderPresetList } from "../views.js";
+import { renderPresetDetails } from "../views.js";
 import { activeTagFilters, filterPresets, getFilteredPresets, getPresetSourceFilter, refilterPresets } from "./filter.js";
-import { movePresetFolder, setActivePresetFolder, syncPresetFolderToolbarState } from "./folderControls.js";
-import { presetLibraryPopover, presetSourceFilter } from "./dom.js";
+import { presetFolderTreeElement, presetLibraryPopover, presetListElement, presetSourceFilter } from "./dom.js";
 import { syncPresetFolderPickerLabel } from "./folderPicker.js";
+import { bindPresetFolderTree, renderPresetFolderTree } from "./folderTree.js";
 import { applyPresetFromLibrary, bindLoadButtons, requestSignalPathTest } from "./load.js";
-import { openLocalPresetDetails } from "./localDetails.js";
 import { closePresetLibraryPopover, takePresetChooserOverride } from "./popover.js";
+import { bindPresetRows, renderPresetRows as renderPresetRowList } from "./presetRows.js";
 import { notifyPresetUIRendered, setPresetUIRenderer } from "./refresh.js";
 import { offeredPresetTags } from "./tagFilter.js";
 import { updatePresetFolderExportButtons } from "./toolbar.js";
@@ -37,7 +36,6 @@ const presetRowsView = createDeferredView(
 export function renderPresetUI(preset: Preset | null): void {
   // Settings can arrive after the preset list, and saves can reset the filtered view.
   refilterPresets();
-  syncPresetFolderToolbarState();
   presetRowsView.request();
 
   renderPresetDetails(preset, {
@@ -73,46 +71,53 @@ function syncPresetSourceFilterButtons(): void {
 function renderPresetRows(): void {
   syncPresetSourceFilterButtons();
   renderPresetTagFilterBar();
-  const visiblePresets = uiState.activePresetFolderId === PRESET_FOLDER_RECENTS_ID
-    ? uiState.filteredPresets
-    : sortPresetsAlphabetically(uiState.filteredPresets);
-  const countInFolder = (folderId: string): number => getFilteredPresets("", { folderId, tags: NO_TAGS }).length;
+  if (presetFolderTreeElement) {
+    renderPresetFolderTree(
+      presetFolderTreeElement,
+      uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID,
+      (folderId) => getFilteredPresets("", { folderId, tags: NO_TAGS }).length,
+    );
+  }
+  if (presetListElement) {
+    const { scrollTop } = presetListElement;
+    presetListElement.innerHTML = uiState.filteredPresets.length ? renderPresetRowList(uiState.filteredPresets) : renderNoPresets();
+    presetListElement.scrollTop = scrollTop;
+  }
+  syncPresetFolderPickerLabel();
+}
 
-  renderPresetList(visiblePresets, uiState.activePresetId, async (presetId) => {
-    const override = takePresetChooserOverride();
-    if (override) {
-      await override(presetId);
-      closePresetLibraryPopover();
-      return;
-    }
-    await applyPresetFromLibrary(presetId);
-  }, {
-    folders: sortPresetFoldersAlphabetically(uiState.presetFolders ?? []),
-    activeFolderId: uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID,
-    onSelectFolder: setActivePresetFolder,
-    onMoveFolder: movePresetFolder,
-    getRating: getPresetRating,
-    onRate: setPresetRating,
-    getFolderPath: getPresetFolderPath,
-    allCount: countInFolder(PRESET_FOLDER_ALL_ID),
-    getFolderCount: countInFolder,
-    recentsCount: countInFolder(PRESET_FOLDER_RECENTS_ID),
-    recentsActive: uiState.activePresetFolderId === PRESET_FOLDER_RECENTS_ID,
-    onSelectRecents: () => setActivePresetFolder(PRESET_FOLDER_RECENTS_ID),
-    favoritesCount: countInFolder(PRESET_FOLDER_FAVORITES_ID),
-    favoritesActive: uiState.activePresetFolderId === PRESET_FOLDER_FAVORITES_ID,
-    onSelectFavorites: () => setActivePresetFolder(PRESET_FOLDER_FAVORITES_ID),
-    hasAnyPresets: uiState.presets.length > 0,
-    onOpenToneSharing: () => {
+function renderNoPresets(): string {
+  if (uiState.presets.length > 0) {
+    return `<p class="preset-library-empty">${trHtml("app.noPresetsMatchYourCurrent")}</p>`;
+  }
+  return `
+    <div class="preset-library-empty">
+      <p>${trHtml("app.noPresetsAvailableYet")}</p>
+      <button type="button" class="btn btn-secondary" data-empty-preset-cta="tone-sharing">${trHtml("app.browseToneSharing")}</button>
+    </div>`;
+}
+
+/** The library's list and folders. Bound once; what they show is drawn by renderPresetRows. */
+export function initializePresetLibraryList(): void {
+  bindPresetFolderTree(presetFolderTreeElement);
+  bindPresetRows(presetListElement, {
+    load: async (presetId) => {
+      const override = takePresetChooserOverride();
+      if (override) {
+        await override(presetId);
+        closePresetLibraryPopover();
+        return;
+      }
+      await applyPresetFromLibrary(presetId);
+    },
+    leave: closePresetLibraryPopover,
+  });
+  presetListElement?.addEventListener("click", (event) => {
+    if (event.target instanceof Element && event.target.closest('[data-empty-preset-cta="tone-sharing"]')) {
       closePresetLibraryPopover();
       switchMainPanel("tones-community");
-    },
-    onOpenDetails: (presetId) => {
-      closePresetLibraryPopover();
-      openLocalPresetDetails(presetId);
-    },
+    }
   });
-  syncPresetFolderPickerLabel();
 }
 
 /** Draws a button for each tag that finds something in the folder, the chosen ones marked. */

@@ -1,9 +1,9 @@
 /**
- * Right-click on a folder in the preset chooser offers Create Pack…, which hands the
- * folder's presets (its subfolders' included) to the Tone Sharing pack modal.
+ * The folder tree and a folder's "⋯" menu: New folder inside, Rename, Create Pack… and Delete.
+ * Create Pack… hands the folder's presets (its subfolders' included) to the Tone Sharing pack modal.
  */
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const openFolderPackModal = vi.fn().mockResolvedValue(undefined);
 const ensureToneSharingSignedIn = vi.fn();
@@ -15,32 +15,35 @@ vi.mock("../ts/toneSharingPanel.js", () => ({ ensureToneSharingSignedIn, openFol
 vi.mock("../ts/navigation.js", () => ({ switchMainPanel }));
 vi.mock("../ts/presets/popover.js", () => ({ closePresetLibraryPopover }));
 vi.mock("../ts/notifications.js", () => ({ showNotification: vi.fn() }));
+const { showConfirm, showPrompt } = vi.hoisted(() => ({ showConfirm: vi.fn(), showPrompt: vi.fn() }));
+vi.mock("../ts/dialogs.js", async (original) => ({ ...await original<object>(), showConfirm, showPrompt }));
 
-// presets/dom.ts looks its elements up once, at import.
-document.body.innerHTML = `
-  <div id="preset-folder-tree">
-    <div class="preset-folder-item" data-folder-id="__all__"><span class="folder-name">All Presets</span></div>
-    <div class="preset-folder-item" data-folder-id="gig"><span class="folder-name">Gig</span></div>
-    <div class="preset-folder-item" data-folder-id="empty"><span class="folder-name">Empty</span></div>
-  </div>
-`;
-window.IPlugSendMsg = () => {};
+const sent: Array<Record<string, unknown>> = [];
+window.IPlugSendMsg = (message: string) => sent.push(JSON.parse(message) as Record<string, unknown>);
 
 const { uiState } = await import("../ts/state.js");
 const { PRESET_FOLDER_ALL_ID } = await import("../ts/presets/sorting.js");
-const { closePresetFolderMenu, initializePresetFolderMenu } = await import("../ts/presets/folderContextMenu.js");
+const { closePopupMenu } = await import("../ts/popupMenu.js");
+const { bindPresetFolderTree, renderPresetFolderTree } = await import("../ts/presets/folderTree.js");
 
-document.querySelector('[data-folder-id="__all__"]')?.setAttribute("data-folder-id", PRESET_FOLDER_ALL_ID);
+let tree: HTMLElement;
 uiState.presets = [
   { id: "a", name: "Crunch" },
   { id: "b", name: "Lead" },
   { id: "c", name: "Elsewhere" },
 ] as typeof uiState.presets;
-uiState.presetFolders = [
-  { id: "gig", name: "Gig", presetIds: ["a"], children: [{ id: "solos", name: "Solos", presetIds: ["b"], children: [] }] },
-  { id: "empty", name: "Empty", presetIds: [], children: [] },
-];
-initializePresetFolderMenu();
+
+beforeEach(() => {
+  sent.length = 0;
+  document.body.innerHTML = `<div id="tree"></div>`;
+  uiState.presetFolders = [
+    { id: "gig", name: "Gig", presetIds: ["a"], children: [{ id: "solos", name: "Solos", presetIds: ["b"], children: [] }] },
+    { id: "empty", name: "Empty", presetIds: [], children: [] },
+  ];
+  tree = document.getElementById("tree")!;
+  bindPresetFolderTree(tree);
+  renderPresetFolderTree(tree, "gig", () => 1);
+});
 
 function rightClick(folderId: string): MouseEvent {
   const row = document.querySelector(`[data-folder-id="${folderId}"] .folder-name`);
@@ -50,11 +53,11 @@ function rightClick(folderId: string): MouseEvent {
 }
 
 function createPackButton(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>('.preset-folder-menu [data-action="createPack"]');
+  return document.querySelector<HTMLButtonElement>('.popup-menu [data-menu-id="pack"]');
 }
 
 afterEach(() => {
-  closePresetFolderMenu();
+  closePopupMenu();
   vi.clearAllMocks();
 });
 
@@ -63,11 +66,11 @@ describe("the preset folder menu", () => {
     ensureToneSharingSignedIn.mockResolvedValue(true);
     expect(rightClick("gig").defaultPrevented).toBe(true);
     expect(createPackButton()?.disabled).toBe(false);
-    expect(document.querySelector(".preset-folder-menu")?.hasAttribute("data-control-bar-popover")).toBe(true);
+    expect(document.querySelector(".popup-menu")?.hasAttribute("data-control-bar-popover")).toBe(true);
 
     createPackButton()?.click();
     await vi.waitFor(() => expect(openFolderPackModal).toHaveBeenCalled());
-    expect(document.querySelector(".preset-folder-menu")).toBeNull();
+    expect(document.querySelector(".popup-menu")).toBeNull();
     expect(closePresetLibraryPopover).toHaveBeenCalled();
     const [name, presets] = openFolderPackModal.mock.calls[0];
     expect(name).toBe("Gig");
@@ -86,9 +89,69 @@ describe("the preset folder menu", () => {
   it("disables Create Pack on an empty folder and offers nothing on All Presets", () => {
     rightClick("empty");
     expect(createPackButton()?.disabled).toBe(true);
-    closePresetFolderMenu();
+    closePopupMenu();
 
     expect(rightClick(PRESET_FOLDER_ALL_ID).defaultPrevented).toBe(false);
-    expect(document.querySelector(".preset-folder-menu")).toBeNull();
+    expect(document.querySelector(".popup-menu")).toBeNull();
+  });
+
+  it("is on a button of the player's own folders, for the keyboard and for touch", () => {
+    expect(tree.querySelectorAll(".preset-folder-more")).toHaveLength(3);
+    tree.querySelector<HTMLElement>('[data-folder-id="gig"] .preset-folder-more')!.click();
+    expect(Array.from(document.querySelectorAll(".popup-menu-label"), (item) => item.textContent))
+      .toEqual(["New folder inside...", "Rename folder", expect.stringContaining("Create Pack"), "Delete folder"]);
+    expect(sent.some((message) => message.type === "selectPresetFolder")).toBe(false);
+  });
+
+  const choose = async (id: string) => {
+    tree.querySelector<HTMLElement>('[data-folder-id="gig"] .preset-folder-more')!.click();
+    document.querySelector<HTMLElement>(`.popup-menu [data-menu-id="${id}"]`)!.click();
+    await Promise.resolve();
+  };
+  const of = (type: string) => sent.filter((message) => message.type === type);
+
+  it("makes a folder inside it, and one at the top from the tree's own button", async () => {
+    showPrompt.mockResolvedValue(" Encores ");
+    await choose("new");
+    await vi.waitFor(() => expect(of("createPresetFolder")).toEqual([{ type: "createPresetFolder", name: "Encores", parentId: "gig" }]));
+    tree.querySelector<HTMLElement>(".preset-folder-new")!.click();
+    await vi.waitFor(() => expect(of("createPresetFolder").at(1)).toMatchObject({ parentId: "" }));
+  });
+
+  it("renames it, and does nothing on Cancel, no name or the same name", async () => {
+    for (const answer of [null, "  ", "Gig"]) {
+      showPrompt.mockResolvedValueOnce(answer);
+      await choose("rename");
+      await vi.waitFor(() => expect(showPrompt).toHaveBeenLastCalledWith("Name", "Gig", expect.anything()));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    expect(of("renamePresetFolder")).toEqual([]);
+    showPrompt.mockResolvedValueOnce("Church");
+    await choose("rename");
+    await vi.waitFor(() => expect(of("renamePresetFolder")).toEqual([{ type: "renamePresetFolder", folderId: "gig", name: "Church" }]));
+  });
+
+  it("deletes it only once confirmed", async () => {
+    showConfirm.mockResolvedValueOnce(false);
+    await choose("delete");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(of("deletePresetFolder")).toEqual([]);
+    showConfirm.mockResolvedValueOnce(true);
+    await choose("delete");
+    await vi.waitFor(() => expect(of("deletePresetFolder")).toEqual([{ type: "deletePresetFolder", folderId: "gig" }]));
+  });
+});
+
+describe("the folder tree", () => {
+  it("opens a folder with a press or the keyboard, and keeps the focus when it is redrawn", () => {
+    const open = tree.querySelector<HTMLElement>('[data-folder-id="solos"] .preset-folder-open')!;
+    open.focus();
+    open.click();
+    expect(sent).toContainEqual({ type: "selectPresetFolder", folderId: "solos" });
+    renderPresetFolderTree(tree, "solos", () => 2);
+    const redrawn = tree.querySelector('[data-folder-id="solos"] .preset-folder-open');
+    expect(document.activeElement).toBe(redrawn);
+    expect(redrawn?.getAttribute("aria-pressed")).toBe("true");
+    expect(redrawn?.querySelector(".folder-count")?.textContent).toBe("2");
   });
 });
