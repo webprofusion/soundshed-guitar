@@ -816,10 +816,12 @@ own `uiVisibility` is dropped while it is a tab, since it reports itself hidden 
 ## Settings → Audio & MIDI
 
 The Settings panel's own tab strip (`core/ui/ts/settings/tabs.ts`, markup in
-`ui-components/panels/settings-panel.html`): General, **Audio & MIDI**, DSP Performance,
-UI, Library, Help. General is Software Updates, then Tone3000, then the library export. Audio &
-MIDI holds the two device sections below and nothing else. DSP Performance shows DSP Load, Peak
-Load and I/O Latency over three sub-tabs: **Diagnostics** (the input/output levels, the load plot
+`ui-components/panels/settings-panel.html`): **Audio & MIDI**, General, DSP Performance,
+UI, Help. Where the app has no devices of its own (a plugin) General comes first, and Settings opens
+on the first tab until the player has used one (`arrangeEquipmentTabs`). General is Software Updates,
+then Tone3000, then the library export; the version and the API check are at the end of Help. Audio &
+MIDI holds the two device sections below. DSP Performance shows DSP Load, Peak
+Load and Chain latency over three sub-tabs: **Diagnostics** (the input/output levels, the load plot
 and the per-node table, `ts/dspNodeTable.ts`: one dense row per node, grouped by chain and in
 signal order), **Processing** (cores, Fast NAM Engine, NAM quality) and **Levels & Switching**
 (Preset Switching and Advanced DSP Level Targets). A section's sub-tabs are a
@@ -1362,6 +1364,9 @@ folders on one page (`tonesPanel/models/`, panel `ui-components/panels/tones-mod
   One toolbar serves every source (search, Kind, favourites, Tags, Sort, a Filters popover and a
   ⋯ tools menu); at compact density, or when the page is 660 px wide or less, the rail becomes a
   drop-down at the start of the toolbar.
+- **Collections**, at the end of the rail, are the blends, effect layouts and composite effects, which
+  used to be a tab in Settings. `models/collections.ts` shows one in place of the files; the lists
+  still belong to `blendManager.ts`, `layoutManager.ts` and `compositeEditor.ts`.
   Every row, library entry or file, is drawn by `resourceBrowser/resourceRow.ts`, which the slot
   dialog uses too, with the same actions (listen, favourite, details, ⋯ menu; a file also has
   "Add to library"). The library list is filtered and sorted in the page (`models/model.ts`); a

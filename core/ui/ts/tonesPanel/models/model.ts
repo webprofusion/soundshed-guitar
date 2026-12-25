@@ -34,6 +34,10 @@ export function sourceKey(source: ModelsSource): string {
   return source.id === "root" ? `folders:root:${source.rootId}` : "folders:all";
 }
 
+/** The same, for one of the player's own lists (collections.ts), which is not a source of files. */
+export const COLLECTION_KEY = "collections:";
+export const collectionKey = (id: string): string => COLLECTION_KEY + id;
+
 export function parseSourceKey(key: unknown): ModelsSource | null {
   if (typeof key !== "string") return null;
   if (key === "all") return ALL_SOURCES;

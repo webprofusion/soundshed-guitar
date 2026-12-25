@@ -5733,7 +5733,7 @@ extern const StringEntry kDataStrings[] = {
     {"data.features.customEffects.label", nullptr, "Custom Effects"},
     {"data.features.customEffects.description", nullptr, "Enables the Custom Effect generator, saved custom-effect entries, and node-level designer actions."},
     {"data.features.compositeEffects.label", nullptr, "Composite Effects"},
-    {"data.features.compositeEffects.description", nullptr, "Shows composite effect authoring in Settings \342\206\222 Collections."},
+    {"data.features.compositeEffects.description", nullptr, "Shows composite effect authoring in Tones \342\206\222 Models & IRs."},
     {"data.features.effectLayouts.label", nullptr, "Effect Layout Editor"},
     {"data.features.effectLayouts.description", nullptr, "Shows custom effect layout editing controls and the layout manager."},
     {"data.features.resourceCleanup.label", nullptr, "Resource Cleanup Tools"},

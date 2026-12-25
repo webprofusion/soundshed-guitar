@@ -52,8 +52,6 @@ export const equipmentTabButtons = Array.from(document.querySelectorAll(".equipm
 
 export const equipmentTabPanels = Array.from(document.querySelectorAll(".equipment-tab-panel"));
 
-export const equipmentLibraryTabButton = document.querySelector('.equipment-tab-btn[data-equipment-tab="library"]') as HTMLElement | null;
-
 
 export const zoomLevelSelect = document.getElementById("zoom-level-select") as HTMLSelectElement | null;
 
@@ -82,10 +80,6 @@ export const libraryTagFilterBar = document.getElementById("equipment-library-ta
 export const libraryResults = document.getElementById("equipment-library-results");
 
 export const librarySummary = document.getElementById("equipment-library-summary");
-
-export const libraryTabButtons = Array.from(document.querySelectorAll(".library-tab-btn"));
-
-export const libraryTabPanels = Array.from(document.querySelectorAll(".library-tab-panel"));
 
 export const libraryExportButton = document.getElementById("library-export-btn");
 
@@ -128,22 +122,6 @@ export const tone3000ProxyHealthRow = document.getElementById("tone3000-proxy-he
 export const tone3000ProxyHealthCheckButton = document.getElementById("tone3000-proxy-health-check") as HTMLButtonElement | null;
 
 export const tone3000ProxyHealthStatus = document.getElementById("tone3000-proxy-health-status") as HTMLElement | null;
-
-export const advancedTabButton = document.querySelector('.library-tab-btn[data-library-tab="advanced"]') as HTMLElement | null;
-
-export const resourceLibraryTabButton = document.querySelector('.library-tab-btn[data-library-tab="resources"]') as HTMLElement | null;
-
-export const compositeTabButton = document.querySelector('.advanced-sub-tab-btn[data-advanced-tab="composites"]') as HTMLElement | null;
-
-export const blendsTabButton = document.querySelector('.advanced-sub-tab-btn[data-advanced-tab="blends"]') as HTMLElement | null;
-
-export const layoutsTabButton = document.querySelector('.advanced-sub-tab-btn[data-advanced-tab="layouts"]') as HTMLElement | null;
-
-export const compositeTabPanel = document.getElementById("advanced-tab-composites") as HTMLElement | null;
-
-export const blendsTabPanel = document.getElementById("advanced-tab-blends") as HTMLElement | null;
-
-export const layoutsTabPanel = document.getElementById("advanced-tab-layouts") as HTMLElement | null;
 
 export const tone3000SettingsHeading = document.getElementById("settings-tone3000-heading") as HTMLElement | null;
 

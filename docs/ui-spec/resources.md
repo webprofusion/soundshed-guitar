@@ -520,13 +520,13 @@ A tab of the Tones area that manages the whole library and the user's folders in
 - **Opens from**: the **Models & IRs** tab of Tones. See [tones.md](tones.md).
 - **Shows**: a rail of sources, a toolbar, filter chips, a folder path row when in a folder, the list, and a bulk bar
   while rows are ticked.
-- **Rules**: it reopens on the source and folder it was left on. The first time it opens on **All library**.
+- **Rules**: it reopens on the source, folder or list it was left on. The first time it opens on **All library**.
 
 ### Page sources
 The rail on the page, which chooses what the list holds.
 
 - **Shows**: **All**; **All library**, **Favourites** and saved filters under Library; **All folders**, each saved folder
-  and **＋ Add folder…** under Folders. Counts are shown where they are known.
+  and **＋ Add folder…** under Folders; and the lists under [Collections](#collections). Counts are shown where they are known.
 - **Actions**:
   - **＋ Add folder…**: adds a folder, shows it, and says that its files are listed where they are. Choosing a folder
     that is already there just selects it.
@@ -677,6 +677,72 @@ What the page's list says when it has nothing to show.
   - **No folders**: says that a folder can be added without copying its files, with an **Add folder…** button.
   - **Folders not scanned**: "Nothing has been found in your folders yet. Rescan folders from the ⋯ menu."
   - **Folder cannot be read**: "This folder could not be read."
+
+### Collections
+What the player has made in the app, listed beside the models and IRs: blends, effect layouts and composite effects.
+
+- **Available**: each list while its feature switch is on: **Blend Tools**, **Effect Layout Editor** and **Composite
+  Effects**.
+- **Opens from**: **Blends**, **Effect Layouts** and **Composite Effects**, under Collections at the end of the page's rail.
+- **Rules**:
+  - The list takes the place of the files and their toolbar. It has its own search, which narrows it as the player types.
+  - Each list is sorted by name.
+- **See also**: [designers.md](designers.md)
+
+### Composite effects list
+The list of composite effects, with buttons to make, edit, copy and delete them.
+
+- **Available**: while **Composite Effects** is on.
+- **Shows**: each row has the name, **In use** when it is, the category, the number of effects, controls and resources, and
+  the description.
+- **Actions**:
+  - **Search composites…**: searches the name, category, description and tags.
+  - **+ New Composite**: starts an empty composite effect on the chain.
+  - **Edit**: opens the composite effect on the chain in place of the active preset.
+  - **Clone**: opens a copy as a new composite effect.
+  - **Delete**: asks "Delete composite "{name}"? This cannot be undone."
+- **States**:
+  - **Empty**: "No composite effects defined yet. Click **+ New Composite** or save any preset as a composite."
+  - **No match**: "No composites match your search."
+  - **In use**: **Delete** is disabled, with "In use — remove from presets or chains before deleting".
+- **Rules**: **+ New Composite**, **Edit** and **Clone** first ask about changes to the active preset that are not saved.
+
+### Blends list
+The list of blends, with buttons to make, edit, import, export and delete them.
+
+- **Available**: while **Blend Tools** is on.
+- **Shows**: each row has the name, **Factory** or **In use** where it applies, the category, the number of models and
+  controls, how it blends, and the tone group it came from.
+- **Actions**:
+  - **Search blends…**: searches the name, category, tone group and controls.
+  - **+ New Blend**: opens the blend editor. The blend is added when it is saved.
+  - **Import .namz**: adds a blend with its models from a file, and says "Blend imported" or "Import failed".
+  - **Edit**: opens the blend editor.
+  - **Export**: saves the blend with its models as a .namz file.
+  - **Delete**: asks "Delete blend "{name}"? This cannot be undone."
+- **States**:
+  - **Empty**: "No blends defined yet."
+  - **No match**: "No blends match your search."
+  - **In use**: **Delete** is disabled, and its tooltip says where the blend is used.
+- **Rules**: a factory blend has no **Delete**.
+
+### Effect layouts list
+The list of custom effect layouts, with buttons to edit, copy and delete them.
+
+- **Available**: while **Effect Layout Editor** is on.
+- **Shows**: each row has a picture of the layout, its name, its effect or blend, the number of controls, its size, its
+  author, and **In use**, **Default** or **Factory** where they apply.
+- **Actions**:
+  - **Search layouts…**: searches the name, effect and author.
+  - **Edit**: opens the layout designer.
+  - **Duplicate**: opens a copy in the layout designer.
+  - **Delete**: asks "Delete layout "{name}"?", then says that it is deleted.
+- **States**:
+  - **Empty**: "No effect layouts defined yet. Use the layout designer on an effect to create one."
+  - **No match**: "No layouts match your search."
+  - **Not loaded**: "Layout library not loaded."
+  - **In use**: **Delete** is disabled, with the reason.
+- **Rules**: a factory layout has no **Delete**. A new layout is made from an effect, and not from this list.
 
 ## Resource rows
 How one resource looks in a list, and what can be done with it or with several at once.

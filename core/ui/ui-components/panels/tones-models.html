@@ -41,6 +41,37 @@
                 </div>
                 <div class="results results--compact resource-browser-list resource-browser-folder-list models-list scrollbar-thin" id="models-list" tabindex="0" role="group" aria-label="{{common.library}}"></div>
                 <div class="models-bulk" id="models-bulk" role="toolbar" aria-label="{{library.selectedModelsAndIrs}}" hidden></div>
+                <!-- What the player has made here, one list at a time (tonesPanel/models/collections.ts). -->
+                <div class="models-collection" data-collection="composites" hidden>
+                  <div class="advanced-toolbar">
+                    <input type="text" id="composite-search-input" class="advanced-search-input" placeholder="{{library.searchComposites}}" />
+                    <button id="composite-new-btn" class="advanced-action-btn" title="{{library.createNewCompositeEffect}}">{{common.newComposite}}</button>
+                  </div>
+                  <div class="composite-list" id="composite-list">
+                    <!-- Composite list rendered by JS -->
+                  </div>
+                </div>
+
+                <div class="models-collection" data-collection="blends" hidden>
+                  <div class="advanced-toolbar">
+                    <input type="text" id="blend-search-input" class="advanced-search-input" placeholder="{{library.searchBlends}}" />
+                    <button id="blend-new-btn" class="advanced-action-btn" type="button">{{library.newBlend}}</button>
+                    <button id="blend-import-btn" class="advanced-action-btn" type="button" title="{{library.importANamzBlendWith}}">{{library.importNamz}}</button>
+                    <input type="file" id="blend-import-input" accept=".namz" hidden />
+                  </div>
+                  <div class="composite-list" id="blend-list">
+                    <!-- Blend list rendered by JS -->
+                  </div>
+                </div>
+
+                <div class="models-collection" data-collection="layouts" hidden>
+                  <div class="advanced-toolbar">
+                    <input type="text" id="layout-search-input" class="advanced-search-input" placeholder="{{library.searchLayouts}}" />
+                  </div>
+                  <div class="layout-list" id="layout-list">
+                    <!-- Layout list rendered by JS -->
+                  </div>
+                </div>
                 <input type="file" id="models-import-input" accept=".nam,.wav,.ir,.json" multiple hidden />
               </div>
             </div>

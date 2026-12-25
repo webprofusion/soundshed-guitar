@@ -5733,7 +5733,7 @@ pub static DATA: &[StringEntry] = &[
     StringEntry { key: "data.features.customEffects.label", one: "", other: "Custom Effects" },
     StringEntry { key: "data.features.customEffects.description", one: "", other: "Enables the Custom Effect generator, saved custom-effect entries, and node-level designer actions." },
     StringEntry { key: "data.features.compositeEffects.label", one: "", other: "Composite Effects" },
-    StringEntry { key: "data.features.compositeEffects.description", one: "", other: "Shows composite effect authoring in Settings → Collections." },
+    StringEntry { key: "data.features.compositeEffects.description", one: "", other: "Shows composite effect authoring in Tones → Models & IRs." },
     StringEntry { key: "data.features.effectLayouts.label", one: "", other: "Effect Layout Editor" },
     StringEntry { key: "data.features.effectLayouts.description", one: "", other: "Shows custom effect layout editing controls and the layout manager." },
     StringEntry { key: "data.features.resourceCleanup.label", one: "", other: "Resource Cleanup Tools" },

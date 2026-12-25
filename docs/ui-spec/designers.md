@@ -7,7 +7,7 @@ The tools for building blends, composite effects, custom effects and custom effe
 - **Rules**: turning a switch off hides the tool. It does not delete anything made with it.
 - **See also**:
   - [effect-panel.md](effect-panel.md) for how blends, composites and custom layouts look in use.
-  - [settings.md](settings.md) for the lists in **Collections**.
+  - [resources.md](resources.md#collections) for the lists of them.
 
 ## Blend editor
 

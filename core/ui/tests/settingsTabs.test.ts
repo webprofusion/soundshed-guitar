@@ -4,19 +4,11 @@ import { readPagePart } from "./pageParts";
 
 const sent: Array<{ type: string; patch?: { settings?: { equipmentTab?: string } } }> = [];
 vi.mock("../ts/bridge.js", () => ({ postMessage: (message: (typeof sent)[number]) => sent.push(message) }));
-vi.mock("../ts/blendManager.js", () => ({ initBlendManager: vi.fn(), renderBlendList: vi.fn() }));
-vi.mock("../ts/compositeEditor.js", () => ({ initCompositeEditor: vi.fn(), renderCompositeList: vi.fn() }));
-vi.mock("../ts/layoutManager.js", () => ({ initLayoutManager: vi.fn(), renderLayoutList: vi.fn() }));
 vi.mock("../ts/dspPerformancePlot.js", () => ({ scheduleDSPPerformancePlotUpdate: vi.fn() }));
 vi.mock("../ts/views.js", () => ({ updateSignalDiagnosticsView: vi.fn() }));
-const advanced = vi.hoisted(() => ({ on: true }));
-vi.mock("../ts/featureFlags.js", async (original) => ({
-  ...(await original<object>()),
-  areAdvancedLibraryFeaturesEnabled: () => advanced.on,
-}));
 
 const panel = readPagePart("panels/settings-panel.html").replace(/<!--#include:.*?-->/g, "");
-const PANELS = ["audio-midi", "settings", "performance", "ui", "library", "help"];
+const PANELS = ["audio-midi", "settings", "performance", "ui", "help"];
 document.body.innerHTML = panel + PANELS.map((id) => `<div class="equipment-tab-panel" id="equipment-tab-${id}"></div>`).join("");
 
 const { activateEquipmentTab, arrangeEquipmentTabs, initEquipmentTabs } = await import("../ts/settings/tabs.js");
@@ -29,7 +21,6 @@ const open = () => PANELS.filter((id) => !document.getElementById(`equipment-tab
 describe("the Settings tabs", () => {
   beforeEach(() => {
     replaceNavigationViewState({});
-    advanced.on = true;
     sent.length = 0;
   });
 
@@ -41,7 +32,7 @@ describe("the Settings tabs", () => {
 
   it("puts General first in a plugin, whose host has the devices", () => {
     arrangeEquipmentTabs(false);
-    expect(order()).toEqual(["settings", "audio-midi", "performance", "ui", "library", "help"]);
+    expect(order()).toEqual(["settings", "audio-midi", "performance", "ui", "help"]);
     expect(open()).toEqual(["settings"]);
     arrangeEquipmentTabs(true);
     expect(order()[0]).toBe("audio-midi");
@@ -56,9 +47,9 @@ describe("the Settings tabs", () => {
     expect(open()).toEqual(["ui"]);
   });
 
-  it("goes to the first tab when the one asked for is hidden or unknown", () => {
+  it("goes to the first tab when the one asked for is unknown", () => {
     arrangeEquipmentTabs(true);
-    advanced.on = false;
+    // Collections, as an older version may have saved it.
     activateEquipmentTab("library");
     expect(open()).toEqual(["audio-midi"]);
     arrangeEquipmentTabs(false);

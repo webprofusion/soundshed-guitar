@@ -5729,7 +5729,7 @@ export const DATA_STRINGS: Readonly<Record<string, string>> = {
   "data.features.customEffects.label": "Custom Effects",
   "data.features.customEffects.description": "Enables the Custom Effect generator, saved custom-effect entries, and node-level designer actions.",
   "data.features.compositeEffects.label": "Composite Effects",
-  "data.features.compositeEffects.description": "Shows composite effect authoring in Settings → Collections.",
+  "data.features.compositeEffects.description": "Shows composite effect authoring in Tones → Models & IRs.",
   "data.features.effectLayouts.label": "Effect Layout Editor",
   "data.features.effectLayouts.description": "Shows custom effect layout editing controls and the layout manager.",
   "data.features.resourceCleanup.label": "Resource Cleanup Tools",

@@ -25,7 +25,7 @@ import { initNamEngineToggle, refreshNamEngineToggle } from "./settings/namEngin
 import { initMonoOutputUnityToggle, refreshMonoOutputUnityToggle } from "./settings/monoOutputUnity.js";
 import { initLibraryExport } from "./settings/libraryExport.js";
 import { initLibraryFilters, refreshLibraryView } from "./settings/libraryView.js";
-import { arrangeEquipmentTabs, initEquipmentTabs, initLibraryTabs } from "./settings/tabs.js";
+import { arrangeEquipmentTabs, initEquipmentTabs } from "./settings/tabs.js";
 import { initTone3000AccountControls, initTone3000ProxyHealthCheck, refreshTone3000AccountStatus, updateTone3000ProxyHealthStatus } from "./settings/tone3000Settings.js";
 import { refreshSettingsUpdateBanner, updateCurrentVersionDisplay } from "./settings/updateBanner.js";
 import { getSettingValue, restoreIndexSelectSetting, sanitizeNumericSetting } from "./settings/values.js";
@@ -37,7 +37,7 @@ import { tr } from "./i18n.js";
 
 export { initDensitySelect, initZoomControls } from "./settings/appearance.js";
 export { initUserInputCalibrationControls, requestInputLevelling } from "./settings/inputCalibration.js";
-export { activateAdvancedSubTab, activateEquipmentTab, activateLibraryTab } from "./settings/tabs.js";
+export { activateEquipmentTab } from "./settings/tabs.js";
 export { refreshSettingsUpdateBanner } from "./settings/updateBanner.js";
 export { refreshTone3000AccountStatus } from "./settings/tone3000Settings.js";
 export { setSettingsViewStateSuppressed } from "./settings/viewState.js";
@@ -70,7 +70,6 @@ export function initSettingsPanel(): void {
   initNamEngineToggle();
   initMonoOutputUnityToggle();
   initActiveIndexingToggle();
-  initLibraryTabs();
   initLibraryExport();
 
   refreshSettingsView();

@@ -30,7 +30,8 @@ Each tab opens one section, and two of them are specified in their own documents
   - **Community Presets**: presets and packs shared by other players, described below.
   - **Your Presets**: the presets on this machine, described below.
   - **TONE3000**: captures and IRs from Tone3000. See [tone3000.md](tone3000.md).
-  - **Models & IRs**: the models and IRs on this machine. See [resources.md](resources.md).
+  - **Models & IRs**: the models and IRs on this machine, and the blends, layouts and composite effects made here.
+    See [resources.md](resources.md).
 
 ## Community browsing
 Community Presets lists what players have shared, with a side bar of sections and a main list.

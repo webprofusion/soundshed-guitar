@@ -3,7 +3,7 @@ import { postMessage } from "./bridge.js";
 import { isControlStrip, syncControlStrip } from "./controlStrip.js";
 import { flushShownViews } from "./deferredView.js";
 import { applyCompactStage, isCompactStage, setCompactStage, setCompactStageDetailLabel } from "./compactStage.js";
-import { initSettingsPanel, refreshTone3000AccountStatus, activateEquipmentTab, activateLibraryTab, activateAdvancedSubTab, setSettingsViewStateSuppressed } from "./settings.js";
+import { initSettingsPanel, refreshTone3000AccountStatus, activateEquipmentTab, setSettingsViewStateSuppressed } from "./settings.js";
 import { ensureTone3000Session } from "./tone3000.js";
 import { handleJamPanelActivated, initializeJamPanel } from "./jam.js";
 import { openTonesPanel, requestTonesTab, setTonesTabChangeListener } from "./tonesPanelLink.js";
@@ -142,10 +142,6 @@ function isTextEntry(target: EventTarget | null): boolean {
  */
 export function initSettingsClose(): void {
   document.getElementById("settings-close-btn")?.addEventListener("click", closeSettings);
-  // Settings → Library's "Open Library →" goes to Tones → Models & IRs.
-  document.getElementById("settings-open-tones-resources-btn")?.addEventListener("click", () => {
-    switchMainPanel("tones-models");
-  });
   // On window in bubble phase so document-level flyout/popover/dialog Escape handlers run first.
   window.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || !isSettingsOpen()) {
@@ -181,16 +177,13 @@ window.addEventListener("open-composite-chain-view", () => {
  * Tones on the tab it was left on.
  */
 export function switchMainPanel(panelId: string): void {
-  const requestedSettingsTab = panelId === "library" ? "library" : null;
-  const requestedTonesTab = panelId.startsWith(TONES_TAB_PANEL_PREFIX) ? panelId.slice(TONES_TAB_PANEL_PREFIX.length) : null;
+  const requestedTonesTab = panelId === "library" ? "models" : panelId.startsWith(TONES_TAB_PANEL_PREFIX) ? panelId.slice(TONES_TAB_PANEL_PREFIX.length) : null;
   const openPadsView = panelId === "performance";
   const normalizedPanelId = panelId === "performance"
     ? "visualizer"
     : panelId === "scalex" || requestedTonesTab
     ? "sharing"
-    : requestedSettingsTab
-      ? "settings"
-      : panelId;
+    : panelId;
   // Tones is always there: Your Presets needs no feature, and the tabs that do hide themselves.
   const effectivePanelId = (() => {
     if (normalizedPanelId === "jam" && (!isJamEnabled() || !isJamExperienceEnabled())) {
@@ -239,9 +232,6 @@ export function switchMainPanel(panelId: string): void {
 
   if (effectivePanelId === "settings") {
     initSettingsPanel();
-    if (requestedSettingsTab) {
-      activateEquipmentTab(requestedSettingsTab);
-    }
     if (isFeatureEnabled(Features.Tone3000)) {
       void ensureTone3000Session().then(() => refreshTone3000AccountStatus());
     }
@@ -540,12 +530,6 @@ export function applyUiViewState(state?: UiViewState): void {
     setSettingsViewStateSuppressed(true);
     if (next.settings.equipmentTab) {
       activateEquipmentTab(next.settings.equipmentTab);
-    }
-    if (next.settings.libraryTab) {
-      activateLibraryTab(next.settings.libraryTab);
-    }
-    if (next.settings.advancedTab) {
-      activateAdvancedSubTab(next.settings.advancedTab);
     }
     setSettingsViewStateSuppressed(false);
   }

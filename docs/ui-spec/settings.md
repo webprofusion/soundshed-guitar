@@ -23,15 +23,13 @@ Settings takes the place of the main view, and closing it goes back to the view 
 - **Keys**: **Escape** closes Settings, unless a dialog is open or a field has the focus.
 
 ### Settings tabs
-Six tabs split the settings by subject.
+Five tabs split the settings by subject.
 
-- **Shows**: **Audio & MIDI**, **General**, **DSP Performance**, **User Interface**, **Collections** and **Help**.
+- **Shows**: **Audio & MIDI**, **General**, **DSP Performance**, **User Interface** and **Help**.
 - **Rules**:
   - In a plugin **General** comes first, since the host has the devices.
   - Settings opens on the first tab until the player has used another.
-  - The last tab used is remembered, and so is the last list used in **Collections**.
-  - **Collections** is hidden while **Composite Effects**, **Blend Tools** and **Effect Layout Editor** are all off.
-  - When the tab in use becomes hidden, the first available tab is shown.
+  - The last tab used is remembered.
   - The tabs inside **DSP Performance** and **User Interface** open on their first tab each session.
 - **Small windows**: the tabs become one row that scrolls sideways, and each label moves above its control.
 
@@ -430,7 +428,7 @@ These features are part of the normal app and can be switched off.
 | **Factory Preset Packs** | Factory presets in the preset library. Hiding them does not delete packs or change the preset playing | On |
 | **Tone3000 Integration** | The Tone3000 tab, Tone3000 in the model picker, matching of library files, and the account settings | On |
 | **Resource Library** | The tools for managing local models and IRs, and the library export | On |
-| **Blend Tools** | Making and editing blends, and the **Blends** list in **Collections** | On |
+| **Blend Tools** | Making and editing blends, and the **Blends** list in [Collections](resources.md#collections) | On |
 | **Riff Library** | The Riff Library, the record button in the footer, and riff storage in Settings | On |
 | **Tone Sharing** | The community presets tab and publishing | On |
 | **Jam Panel** | Backing tracks and their floating player | On |
@@ -452,8 +450,8 @@ These features are for advanced use, or are still being developed.
 | **Experimental Effects** | Effects still in development, in the effect library | Off |
 | **Pickup Match** | The Pickup Match tab in the input meter's flyout | Off. Turning it off also turns Pickup Match itself off |
 | **Custom Effects** | The custom effect generator, saved custom effects, and the designer on an effect | Off |
-| **Composite Effects** | Making and editing composite effects, and their list in **Collections** | Off |
-| **Effect Layout Editor** | Designing effect layouts, and the **Effect Layouts** list in **Collections** | Off |
+| **Composite Effects** | Making and editing composite effects, and their list in [Collections](resources.md#collections) | Off |
+| **Effect Layout Editor** | Designing effect layouts, and the **Effect Layouts** list in [Collections](resources.md#collections) | Off |
 | **Resource Cleanup Tools** | Removing unused imported models and IRs in bulk | Off. Needs **Resource Library** |
 | **Factory Preset Archive Tools** | Editing factory presets, archive sessions, and the archive settings below | Off |
 | **Capture Debug State** | The debug button in the footer, and the switch that compares interfaces | Off |
@@ -481,71 +479,6 @@ A footer button saves a picture of the app's state, for finding faults.
 - **Actions**: the button writes the state to the app's logs folder.
 - **States**: a notification says "Capturing debug state" and "Snapshot will be written to the app logs folder."
 - **Rules**: passwords, keys and sign-in details are left out.
-
-## Collections
-The **Collections** tab lists the player's composite effects, blends and effect layouts.
-
-- **Available**: while at least one of **Composite Effects**, **Blend Tools** and **Effect Layout Editor** is on.
-- **Shows**:
-  - "Models, IRs, their tags and what the app stores are under **Tones → Library**.", with **Open Library →**.
-  - A tab for each list whose feature switch is on: **Composite Effects**, **Blends** and **Effect Layouts**.
-- **Rules**: each list is sorted by name. The search narrows it as the player types.
-- **See also**: [resources.md](resources.md), [designers.md](designers.md)
-
-### Composite effects list
-The list of composite effects, with buttons to make, edit, copy and delete them.
-
-- **Available**: while **Composite Effects** is on.
-- **Shows**: each row has the name, **In use** when it is, the category, the number of effects, controls and resources, and
-  the description.
-- **Actions**:
-  - **Search composites…**: searches the name, category, description and tags.
-  - **+ New Composite**: starts an empty composite effect on the chain.
-  - **Edit**: opens the composite effect on the chain in place of the active preset.
-  - **Clone**: opens a copy as a new composite effect.
-  - **Delete**: asks "Delete composite "{name}"? This cannot be undone."
-- **States**:
-  - **Empty**: "No composite effects defined yet. Click **+ New Composite** or save any preset as a composite."
-  - **No match**: "No composites match your search."
-  - **In use**: **Delete** is disabled, with "In use — remove from presets or chains before deleting".
-- **Rules**: **+ New Composite**, **Edit** and **Clone** first ask about changes to the active preset that are not saved.
-
-### Blends list
-The list of blends, with buttons to make, edit, import, export and delete them.
-
-- **Available**: while **Blend Tools** is on.
-- **Shows**: each row has the name, **Factory** or **In use** where it applies, the category, the number of models and
-  controls, how it blends, and the tone group it came from.
-- **Actions**:
-  - **Search blends…**: searches the name, category, tone group and controls.
-  - **+ New Blend**: opens the blend editor. The blend is added when it is saved.
-  - **Import .namz**: adds a blend with its models from a file, and says "Blend imported" or "Import failed".
-  - **Edit**: opens the blend editor.
-  - **Export**: saves the blend with its models as a .namz file.
-  - **Delete**: asks "Delete blend "{name}"? This cannot be undone."
-- **States**:
-  - **Empty**: "No blends defined yet."
-  - **No match**: "No blends match your search."
-  - **In use**: **Delete** is disabled, and its tooltip says where the blend is used.
-- **Rules**: a factory blend has no **Delete**.
-
-### Effect layouts list
-The list of custom effect layouts, with buttons to edit, copy and delete them.
-
-- **Available**: while **Effect Layout Editor** is on.
-- **Shows**: each row has a picture of the layout, its name, its effect or blend, the number of controls, its size, its
-  author, and **In use**, **Default** or **Factory** where they apply.
-- **Actions**:
-  - **Search layouts…**: searches the name, effect and author.
-  - **Edit**: opens the layout designer.
-  - **Duplicate**: opens a copy in the layout designer.
-  - **Delete**: asks "Delete layout "{name}"?", then says that it is deleted.
-- **States**:
-  - **Empty**: "No effect layouts defined yet. Use the layout designer on an effect to create one."
-  - **No match**: "No layouts match your search."
-  - **Not loaded**: "Layout library not loaded."
-  - **In use**: **Delete** is disabled, with the reason.
-- **Rules**: a factory layout has no **Delete**. A new layout is made from an effect, and not from this list.
 
 ## Help
 The **Help** tab answers the first things a new player asks, and links to the full guides.

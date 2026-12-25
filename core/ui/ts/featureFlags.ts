@@ -48,10 +48,6 @@ export function areAnyFeaturesEnabled(featureIds: readonly FeatureId[]): boolean
   return featureIds.some((featureId) => isFeatureEnabled(featureId));
 }
 
-export function areAdvancedLibraryFeaturesEnabled(): boolean {
-  return areAnyFeaturesEnabled(ADVANCED_LIBRARY_FEATURE_IDS);
-}
-
 export function isLibraryExperienceEnabled(): boolean {
   return areAnyFeaturesEnabled(LIBRARY_TAB_FEATURES);
 }
