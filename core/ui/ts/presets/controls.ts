@@ -14,7 +14,7 @@ import { uiState } from "../state.js";
 import { nextPresetBtn, presetExportFolderButton, presetExtraActionsBtn, presetExtraActionsMenu, presetHistoryBackItem, presetHistoryForwardItem, presetLibraryCloseButton, presetLibraryPopover, presetSelector, prevPresetBtn, randomPresetBtn } from "./dom.js";
 import { initializePresetDrag } from "./drag.js";
 import { stepPresetHistory } from "./history.js";
-import { updatePresetDropdownSelection } from "./filter.js";
+import { getSteppedPresets, updatePresetDropdownSelection } from "./filter.js";
 import { initializePresetLibraryList } from "./library.js";
 import { applyPresetFromLibrary } from "./load.js";
 import { closePresetExtraActionsMenu, closePresetLibraryPopover, syncPresetLibraryFeatureVisibility, togglePresetLibraryPopover } from "./popover.js";
@@ -22,44 +22,19 @@ import { initPresetFolderPicker } from "./folderPicker.js";
 import { initPresetLibraryTabs } from "./libraryTabs.js";
 import { tr } from "../i18n.js";
 
-export function getActivePresetIndex(): number {
-  if (!uiState.activePresetId) return -1;
-  return uiState.filteredPresets.findIndex((p) => p.id === uiState.activePresetId);
-}
-
-export async function selectPreviousPreset(): Promise<void> {
-  if (!uiState.filteredPresets.length) return;
-
-  let index = getActivePresetIndex();
-  if (index <= 0) {
-    index = uiState.filteredPresets.length - 1;
-  } else {
-    index--;
-  }
-
-  const preset = uiState.filteredPresets[index];
+/** Loads the neighbour of the loaded preset, round the ends of the list. From outside it, Next is the first and Previous the last. */
+async function stepPreset(delta: 1 | -1): Promise<void> {
+  const presets = getSteppedPresets();
+  const index = presets.findIndex((preset) => preset.id === uiState.activePresetId);
+  const preset = index < 0 ? presets[delta > 0 ? 0 : presets.length - 1] : presets[(index + delta + presets.length) % presets.length];
   if (preset) {
     await applyPresetFromLibrary(preset.id);
     updatePresetDropdownSelection();
   }
 }
 
-export async function selectNextPreset(): Promise<void> {
-  if (!uiState.filteredPresets.length) return;
-
-  let index = getActivePresetIndex();
-  if (index < 0 || index >= uiState.filteredPresets.length - 1) {
-    index = 0;
-  } else {
-    index++;
-  }
-
-  const preset = uiState.filteredPresets[index];
-  if (preset) {
-    await applyPresetFromLibrary(preset.id);
-    updatePresetDropdownSelection();
-  }
-}
+export const selectPreviousPreset = (): Promise<void> => stepPreset(-1);
+export const selectNextPreset = (): Promise<void> => stepPreset(1);
 
 export function initializePresetControls(): void {
   initPresetLibraryTabs(() => isFeatureEnabled(Features.MultiRig));

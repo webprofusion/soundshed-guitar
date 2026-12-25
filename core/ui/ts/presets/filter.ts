@@ -91,8 +91,7 @@ function sourceTest(): (preset: Preset) => boolean {
 }
 
 /** The presets the open folder and the source filter leave, before any tag or search, in no order. */
-export function getPresetsInFolder(): Preset[] {
-  const folderId = uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID;
+export function getPresetsInFolder(folderId = uiState.activePresetFolderId ?? PRESET_FOLDER_ALL_ID): Preset[] {
   let presets = folderId === PRESET_FOLDER_RECENTS_ID ? getRecentPresets() : uiState.presets;
 
   if (folderId === PRESET_FOLDER_FAVORITES_ID) {
@@ -128,8 +127,8 @@ export function createPresetFolderCounter(): (folderId: string) => number {
 }
 
 /** The presets the open folder, the source filter, the tags and a search leave, in the chosen order. */
-export function getFilteredPresets(query: string): Preset[] {
-  let presets = getPresetsInFolder();
+export function getFilteredPresets(query: string, folderId?: string): Preset[] {
+  let presets = getPresetsInFolder(folderId);
 
   if (activeTagFilters.size > 0) {
     const wanted = Array.from(activeTagFilters);
@@ -148,7 +147,15 @@ export function getFilteredPresets(query: string): Preset[] {
     }, words));
   }
 
-  return sortPresets(presets, getPresetSort(), getPresetRating, uiState.activePresetFolderId === PRESET_FOLDER_RECENTS_ID);
+  return sortPresets(presets, getPresetSort(), getPresetRating, (folderId ?? uiState.activePresetFolderId) === PRESET_FOLDER_RECENTS_ID);
+}
+
+/**
+ * What Previous and Next step through: the list as it is shown. Recents is stepped through as the
+ * whole library: each load reorders it, so Next would go to and fro between two presets.
+ */
+export function getSteppedPresets(): Preset[] {
+  return uiState.activePresetFolderId === PRESET_FOLDER_RECENTS_ID ? getFilteredPresets(getPresetSearch(), PRESET_FOLDER_ALL_ID) : uiState.filteredPresets;
 }
 
 /** Re-applies the folder, tag and search filter to the list, without redrawing. */

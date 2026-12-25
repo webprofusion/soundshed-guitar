@@ -116,7 +116,11 @@ impl AppState {
 
     /// The presets the chooser's open folder holds, or none for "All Presets".
     pub fn chooser_folder_ids(&self) -> Option<HashSet<String>> {
-        match self.preset_chooser_folder.as_str() {
+        self.preset_ids_in(&self.preset_chooser_folder)
+    }
+
+    fn preset_ids_in(&self, folder: &str) -> Option<HashSet<String>> {
+        match folder {
             "" => None,
             "__recents__" => Some(self.client.ext.preset_recents.iter().cloned().collect()),
             "__favorites__" => Some(self.client.favorite_preset_ids.iter().cloned().collect()),
@@ -131,8 +135,12 @@ impl AppState {
     /// The presets the chooser's folder, source, tags and search leave, in the order it shows them
     /// (`getFilteredPresets`).
     pub fn chooser_presets(&self) -> Vec<&PresetSummary> {
+        self.filtered_presets(&self.preset_chooser_folder)
+    }
+
+    fn filtered_presets(&self, folder: &str) -> Vec<&PresetSummary> {
         let words = search_words(&self.preset_search.text);
-        let mut list = self.chooser_folder_presets();
+        let mut list = self.presets_in(folder);
         list.retain(|p| self.preset_chooser_tags.iter().all(|tag| p.tags.contains(tag)));
 
         if !words.is_empty() {
@@ -142,7 +150,7 @@ impl AppState {
 
         let ratings = &self.client.ext.preset_ratings;
         let recents = &self.client.ext.preset_recents;
-        let on_recents = self.preset_chooser_folder == "__recents__";
+        let on_recents = folder == "__recents__";
 
         if on_recents {
             list.sort_by_key(|p| recents.iter().position(|r| *r == p.id).unwrap_or(usize::MAX));
@@ -154,7 +162,11 @@ impl AppState {
 
     /// The presets of the chooser's folder and source, before its tags and search narrow them.
     pub fn chooser_folder_presets(&self) -> Vec<&PresetSummary> {
-        let in_folder = self.chooser_folder_ids();
+        self.presets_in(&self.preset_chooser_folder)
+    }
+
+    fn presets_in(&self, folder: &str) -> Vec<&PresetSummary> {
+        let in_folder = self.preset_ids_in(folder);
         let source = self.preset_source();
         self.client
             .preset_list
@@ -169,9 +181,16 @@ impl AppState {
     }
 
     /// The preset `delta` places from the active one in the chooser's list, round its ends. From a
-    /// preset the list does not hold, forwards goes to the first and back to the last.
+    /// preset the list does not hold, forwards goes to the first and back to the last. Recents is
+    /// stepped through as the whole library: each load reorders it, so Next would go to and fro
+    /// between two presets.
     pub fn stepped_preset(&self, delta: isize) -> Option<String> {
-        let list = self.chooser_presets();
+        let folder = match self.preset_chooser_folder.as_str() {
+            "__recents__" => "",
+            folder => folder,
+        };
+
+        let list = self.filtered_presets(folder);
         let last = list.len().checked_sub(1)?;
         let at = list.iter().position(|p| p.id == self.client.active_preset_id);
 
@@ -405,6 +424,13 @@ mod tests {
         assert_eq!(s.stepped_preset(1).as_deref(), Some("f2"));
         s.client.active_preset_id = "f1".into();
         assert_eq!(s.stepped_preset(-1).as_deref(), Some("u1"));
+
+        // Each load reorders Recents.
+        s.preset_chooser_folder = "__recents__".into();
+        s.client.ext.preset_recents = vec!["f2".into(), "f1".into()];
+        s.client.active_preset_id = "f2".into();
+        assert_eq!(ids(&s), ["f2", "f1"]);
+        assert_eq!(s.stepped_preset(1).as_deref(), Some("u1"));
 
         s.preset_search = TextEdit::new("nothing like it");
         assert_eq!(s.stepped_preset(1), None);
