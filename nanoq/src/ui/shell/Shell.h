@@ -367,6 +367,15 @@ class Shell
     // Shell.cpp
     Ptr BuildRail();
     Ptr BuildTopBar();
+
+    // PresetBar.cpp: the preset's own controls, the same six in every layout (the heart is in the
+    // name). `large`: the full control bar's, with Save spelt out as well as an icon.
+    struct PresetBar
+    {
+        Ptr previous, name, next, save, saveLabelled, more;
+    };
+
+    [[nodiscard]] PresetBar BuildPresetBar(bool large);
     Ptr BuildScenes();
     Ptr BuildTransport();
     Ptr BuildStarting();
@@ -620,8 +629,6 @@ class Shell
     [[nodiscard]] std::string SceneSignature() const;
     /// What the preset bar (or the full control bar) shows that a rebuild would change.
     [[nodiscard]] std::string TopBarSignature() const;
-    /// With touch sizes, how many of Random and Share the compact bar has room for: 0, 1 or 2.
-    [[nodiscard]] static int TouchBarExtras(float width, bool update);
 
     // EffectPage.cpp
     [[nodiscard]] std::string EffectPageSignature() const;
@@ -1725,7 +1732,7 @@ class Shell
     void OfferPresetArchiveDrop(const std::string& path);
 
     // Menus.cpp
-    void OpenPresetMenu(std::optional<el::rect> anchor = std::nullopt);
+    void OpenPresetMenu(el::rect anchor);
     /// A node's menu: its card's right click, or the editor header's "..." (`fromEditor`: no Show
     /// controls, as they are showing).
     void OpenNodeMenu(const std::string& nodeId, bool fromEditor = false);

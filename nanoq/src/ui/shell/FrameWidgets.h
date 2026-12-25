@@ -91,10 +91,12 @@ class PresetPill final : public Pressable
         return info;
     }
 
-    /// The full layout's selector is taller, with the preset's source (User, Factory) at its right.
-    PresetPill& Height(float h)
+    /// The full layout's selector: taller, the name larger with the preset's source (User, Factory)
+    /// under it, so the name has the whole width.
+    PresetPill& TwoLines(float h)
     {
         mHeight = h;
+        mTwoLines = true;
         return *this;
     }
 
@@ -163,7 +165,8 @@ class PresetPill final : public Pressable
                     mFavourite || mHoverHeart ? (skinned ? ink : mTheme.PresetFavorite()) : soft.opacity(0.7f));
 
         float right = b.right - 12.0f;
-        const float nameLeft = heart.right + 14.0f;
+        const float nameLeft = heart.right + (mTwoLines ? 12.0f : 14.0f);
+        el::rect nameRow = b;
 
         // The status chip (.preset-selector-status): the source, and "Unsaved" in the accent
         // while there are changes to keep; 9 px bold, padded 2 x 7, radius 4.
@@ -171,7 +174,15 @@ class PresetPill final : public Pressable
             mDirty ? (mBadge.empty() ? std::string(Tr("app.unsaved")) : Tr("app.unsaved2", {{"badge", mBadge}}))
                    : mBadge;
 
-        if (!badge.empty())
+        if (!badge.empty() && mTwoLines)
+        {
+            const auto badgeFont = Font(Weight::SemiBold).size(11.0f);
+            nameRow = el::rect{b.left, b.top + 6.0f, b.right, b.top + 26.0f};
+            FillText(cnv, Ellipsize(cnv, badge, badgeFont, std::max(0.0f, right - nameLeft)), badgeFont,
+                     mDirty ? (skinned ? ink : mTheme.Accent()) : soft,
+                     el::rect{nameLeft, b.top + 26.0f, right, b.bottom - 6.0f}, HAlign::Left);
+        }
+        else if (!badge.empty())
         {
             const auto badgeFont = Font(Weight::SemiBold).size(9.0f);
             constexpr float kTracking = 0.06f;
@@ -189,12 +200,14 @@ class PresetPill final : public Pressable
             }
         }
 
-        // The name (.preset-chooser-label): 11 px bold, tracked .05em.
-        constexpr float kNameTracking = 0.05f;
-        const auto font = skinned ? ControlFont(display.text, 11.0f) : Font(Weight::SemiBold).size(11.0f);
-        const el::rect text{nameLeft, b.top, right, b.bottom};
-        // Room for the tracking too: it adds .05em after each character.
-        const float trackingRoom = kNameTracking * 11.0f * static_cast<float>(std::min<std::size_t>(mName.size(), 64));
+        // The name (.preset-chooser-label): 11 px bold, tracked .05em; 14 and .03em with two lines.
+        const float nameTracking = mTwoLines ? 0.03f : 0.05f;
+        const float nameSize = mTwoLines ? 14.0f : 11.0f;
+        const auto font = skinned ? ControlFont(display.text, nameSize) : Font(Weight::SemiBold).size(nameSize);
+        const el::rect text{nameLeft, nameRow.top, right, nameRow.bottom};
+        // Room for the tracking too, which is added after each character.
+        const float trackingRoom =
+            nameTracking * nameSize * static_cast<float>(std::min<std::size_t>(mName.size(), 64));
         const auto name = Ellipsize(cnv, mName, font, std::max(0.0f, text.width() - trackingRoom));
 
         if (skinned)
@@ -204,7 +217,7 @@ class PresetPill final : public Pressable
         else
         {
             FillTrackedText(cnv, name, font, mHover && !mHoverHeart ? mTheme.Text() : ink, text, HAlign::Left,
-                            kNameTracking);
+                            nameTracking);
         }
     }
 
@@ -259,10 +272,10 @@ class PresetPill final : public Pressable
         return heart.inset(-6.0f, -6.0f);
     }
 
-    static el::rect HeartRect(const el::rect& b)
+    [[nodiscard]] el::rect HeartRect(const el::rect& b) const
     {
-        const float cy = b.top + b.height() * 0.5f;
-        return el::rect{b.left + 13.0f, cy - 7.0f, b.left + 27.0f, cy + 7.0f};
+        const float cy = b.top + b.height() * 0.5f, half = mTwoLines ? 8.5f : 7.0f;
+        return el::rect{b.left + 13.0f, cy - half, b.left + 13.0f + 2.0f * half, cy + half};
     }
 
     const Theme& mTheme;
@@ -270,6 +283,7 @@ class PresetPill final : public Pressable
     std::string mName, mBadge;
     bool mFavourite, mDirty;
     bool mHoverHeart = false;
+    bool mTwoLines = false;
     float mHeight = 28.0f;
     float mBadgeNameRoom = 0.0f;
 };

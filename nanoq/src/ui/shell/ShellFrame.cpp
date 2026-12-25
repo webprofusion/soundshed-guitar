@@ -134,83 +134,7 @@ Ptr Shell::BuildTopBar()
         return BuildHeader();
     }
 
-    auto& commands = mSession.Commands();
-    const bool dirty = mState.activePresetDirty;
-    const bool havePreset = mState.activePreset.has_value();
-    const std::string presetId = mState.activePresetId;
-    const bool favourite = guitarfx::uiclient::IsPresetFavorite(mState, presetId);
-
-    auto prev = std::make_shared<IconButton>(mTheme, mIcons, "ui-prev", IconButton::Look::Soft);
-    prev->Size(28, 28).IconSize(16);
-    prev->onClick = [this] { StepPresetWithConfirm(-1); };
-    prev->onMenu = [this](el::point at) {
-        if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "preset.previous"))
-        {
-            OpenMidiLearnMenu(*target, at);
-        }
-    };
-    auto next = std::make_shared<IconButton>(mTheme, mIcons, "ui-next", IconButton::Look::Soft);
-    next->Size(28, 28).IconSize(16);
-    next->onClick = [this] { StepPresetWithConfirm(1); };
-    next->onMenu = [this](el::point at) {
-        if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "preset.next"))
-        {
-            OpenMidiLearnMenu(*target, at);
-        }
-    };
-
-    // The name opens the presets; the heart in it favourites the preset. The source badge
-    // (Factory, User) says why Save makes a copy; the pill shows it only where the name
-    // keeps 180 px, which it works out from its own width as it draws, so the window's width
-    // need not be in TopBarSignature (the source is).
-    const auto* summary = mState.FindPresetSummary(presetId);
-    auto pill = std::make_shared<PresetPill>(mTheme, mIcons, PresetTitle(mState), favourite, dirty);
-    pill->Badge(summary != nullptr ? SourceLabel(summary->source) : std::string(), 180.0f);
-    pill->onClick = [this, p = pill.get()] { OpenPresetChooser(p->Bounds()); };
-    pill->onFavourite = [&commands, presetId, favourite] {
-        if (!presetId.empty())
-        {
-            commands.SetPresetFavorite(presetId, !favourite);
-        }
-    };
-
-    // Dragged onto a folder of the chooser, the setlist or a pad (presets/drag.ts).
-    Ptr pillItem = pill;
-
-    if (!presetId.empty())
-    {
-        LibraryDrag drag;
-        drag.id = presetId;
-        drag.name = PresetTitle(mState);
-        pillItem = LibraryDragSource(std::move(drag), pill);
-    }
-
-    auto create = ToolButton(mTheme, mIcons, "ui-new", {});
-    create->Size(30, 28).Caret(true);
-    create->onClick = [this, b = create.get()] { OpenNewPresetMenu(b->Bounds()); };
-
-    // Edit is only for a preset that may be overwritten; Save keeps the changes to any, a factory
-    // preset's as a copy (SaveActivePreset), as the web UI's toolbar (presets/toolbar.ts).
-    const bool canModify = havePreset && guitarfx::uiclient::CanModifyActivePreset(mState);
-    const bool canSave = guitarfx::uiclient::CanSaveActivePreset(mState);
-    auto edit = ToolButton(mTheme, mIcons, "ui-edit", [this] { EditActivePreset(); });
-    edit->Disabled(!canModify);
-    auto save = ToolButton(mTheme, mIcons, "ui-save", [this] { SaveActivePreset(false); });
-    save->Disabled(!canSave);
-    save->Tooltip(SaveTooltip(mState));
-    // Lit in the theme's unsaved colours, as the wide header's and the web's.
-    save->Unsaved(dirty && canSave);
-
-    auto random = ToolButton(mTheme, mIcons, "ui-random", [this] { LoadRandomPreset(); });
-    // Share (#preset-publish at the compact size).
-    auto publish = std::make_shared<IconButton>(mTheme, mIcons, "ui-share", IconButton::Look::Accent);
-    publish->Size(28, 28).IconSize(14);
-    publish->onClick = [this] { OpenPublishPresetFlow(); };
-
-    auto more = std::make_shared<IconButton>(mTheme, mIcons, "ui-more");
-    more->Size(28, 28).IconSize(14).Caret(true);
-    more->onClick = [this, b = more.get()] { OpenPresetMenu(b->Bounds()); };
-
+    const auto preset = BuildPresetBar(false);
     auto controls = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
     controls->Size(76, 28).Label(Tr("app.controls"), 9.0f);
     controls->Ink(mTheme.TextSecondary());
@@ -222,23 +146,9 @@ Ptr Shell::BuildTopBar()
 
     if (metrics::Touch())
     {
-        // Touch sizes: each button is hit over 44 px, which spaces their faces as the gaps did,
-        // and what a narrow bar has no room for goes: Share first (only a pointer to Soundshed
-        // Guitar), then Random.
-        const int extras = TouchBarExtras(StageWidth(), update != nullptr);
-        std::vector<Ptr> items{HGap(7), prev, pillItem, next, HGap(2), create, edit, save};
-
-        if (extras >= 1)
-        {
-            items.push_back(random);
-        }
-
-        if (extras >= 2)
-        {
-            items.push_back(publish);
-        }
-
-        items.insert(items.end(), {more, HGap(4)});
+        // Touch sizes: each button is hit over 44 px, which spaces their faces as the gaps did.
+        std::vector<Ptr> items{HGap(7), preset.previous, preset.name, preset.next,
+                               HGap(2), preset.save,     preset.more, HGap(4)};
 
         if (update)
         {
@@ -255,8 +165,8 @@ Ptr Shell::BuildTopBar()
     // pixel of gap comes out of the preset's name.
     const bool roomy = ViewSize().x >= 720.0f;
     const float g = roomy ? 6.0f : 4.0f, group = roomy ? 10.0f : 4.0f;
-    std::vector<Ptr> items{HGap(15), prev, HGap(g), pillItem, HGap(g), next,    HGap(group), create, HGap(g),    edit,
-                           HGap(g),  save, HGap(g), random,   HGap(g), publish, HGap(g),     more,   HGap(group)};
+    std::vector<Ptr> items{HGap(15),    preset.previous, HGap(g), preset.name, HGap(g),    preset.next,
+                           HGap(group), preset.save,     HGap(g), preset.more, HGap(group)};
 
     if (update)
     {
@@ -267,16 +177,6 @@ Ptr Shell::BuildTopBar()
     auto bar = Row(items);
     return FixedHeight(metrics::TopBarHeight(),
                        Dressed(mTheme, mTheme.Tertiary(), &Backdrops::controlBar, PadXY(0, 6, bar)));
-}
-
-int Shell::TouchBarExtras(float width, bool update)
-{
-    // The touch bar's buttons, the pill's least width and CONTROLS (BuildTopBar), and the update
-    // button when there is one.
-    constexpr float kHit = metrics::kTouchTarget;
-    const float base =
-        7.0f + kHit + 160.0f + kHit + 2.0f + 4.0f * kHit + 4.0f + 82.0f + 6.0f + (update ? 110.0f : 0.0f);
-    return width >= base + 2.0f * kHit ? 2 : width >= base + kHit ? 1 : 0;
 }
 
 MenuItem Shell::NewPresetItem(const std::string& label, const std::string& configuration)

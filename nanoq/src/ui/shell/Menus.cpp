@@ -311,135 +311,82 @@ void Shell::OpenAddMenu(el::rect anchor)
     OpenDropdown(left, std::move(items), 200.0f, true);
 }
 
-void Shell::OpenPresetMenu(std::optional<el::rect> anchor)
+void Shell::OpenPresetMenu(el::rect anchor)
 {
     auto& commands = mSession.Commands();
-    const auto* summary = mState.FindPresetSummary(mState.activePresetId);
     const bool havePreset = mState.activePreset.has_value();
     // What the web UI's toolbar allows (presets/toolbar.ts canModifyPreset).
     const bool canModify = havePreset && guitarfx::uiclient::CanModifyActivePreset(mState);
     const std::string presetId = mState.activePresetId;
     const std::string presetName = havePreset ? mState.activePreset->name : std::string();
-    const bool favourite = std::find(mState.presetFavorites.begin(), mState.presetFavorites.end(), presetId) !=
-                           mState.presetFavorites.end();
 
+    // Every command for a preset that has no button of its own on the bar, in the web UI's order
+    // (preset-toolbar-row.html) and groups. What cannot be done now stays in its place, greyed.
     std::vector<MenuItem> items;
+    const auto add = [&items](const std::string& label, bool enabled, std::function<void()> onChoose,
+                              const std::string& tooltip = {}) {
+        MenuItem item{label, false, false, std::move(onChoose)};
+        item.disabled = !enabled;
+        item.tooltip = tooltip;
+        items.push_back(std::move(item));
+    };
+    const auto rule = [&items] { items.push_back({"", false, true, {}}); };
 
-    // Back and forward through the presets loaded: the full layout's header has buttons for them,
-    // the compact bar has no room. A menu item cannot be greyed, so one that cannot go is left out.
-    if (!mWide)
+    // Goes on to a small menu of its own, in this one's place: an empty preset, or a basic chain.
+    add(
+        Tr("common.newPreset"), true, [this, anchor] { OpenNewPresetMenu(anchor); },
+        Tr("presets.chooseANewPresetConfiguration"));
+    add(Tr("common.saveAs"), havePreset, [this] { SaveActivePreset(true); }, Tr("presets.saveThisPresetAsA"));
+    add(
+        Tr("presets.editPresetDetails"), canModify, [this] { EditActivePreset(); },
+        canModify ? "" : Tr("presets.saveAsToEditFactory"));
+    rule();
+    add(Tr("presets.loadRandomPreset"), true, [this] { LoadRandomPreset(); });
+    add(Tr("app.backToPreviousPreset"), mPresetTrail.CanGoBack(), [this] { StepPresetTrail(-1); });
+    add(Tr("app.forwardToNextPreset"), mPresetTrail.CanGoForward(), [this] { StepPresetTrail(1); });
+    rule();
+    add(Tr("presets.publishToToneSharing"), havePreset, [this] { OpenPublishPresetFlow(); });
+
+    if (havePreset && !mState.activePreset->composite.has_value() &&
+        guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::CompositeEffects))
     {
-        if (mPresetTrail.CanGoBack())
-        {
-            items.push_back({Tr("app.backToPreviousPreset"), false, false, [this] { StepPresetTrail(-1); }});
-        }
-
-        if (mPresetTrail.CanGoForward())
-        {
-            items.push_back({Tr("app.forwardToNextPreset"), false, false, [this] { StepPresetTrail(1); }});
-        }
+        add(Tr("presets.createCompositeEffect"), true, [this] { SaveCurrentPresetAsComposite(); });
     }
 
-    if (havePreset)
-    {
-        // Save where the toolbar's Save has something to keep; Save As copies any preset.
-        if (guitarfx::uiclient::CanSaveActivePreset(mState))
-        {
-            items.push_back({Tr("common.save"), false, false, [this] { SaveActivePreset(false); }});
-        }
-
-        items.push_back({Tr("app.saveAsNewPreset"), false, false, [this] { SaveActivePreset(true); }});
-
-        if (canModify)
-        {
-            items.push_back({Tr("app.editDetails"), false, false, [this] { OpenPresetDetails(false); }});
-        }
-
-        // The web UI's Export preset: a .soundshed.preset through a save dialog.
-        items.push_back({Tr("app.exportPreset"), false, false, [&commands, presetId, presetName] {
-                             commands.ExportPresetArchive({presetId}, presetName.empty() ? presetId : presetName);
-                         }});
-
-        items.push_back({favourite ? Tr("common.removeFromFavourites") : Tr("common.addToFavourites"), false, false,
-                         [&commands, presetId, favourite] { commands.SetPresetFavorite(presetId, !favourite); }});
-    }
+    // The web UI's Export preset: a .soundshed.preset through a save dialog.
+    add(Tr("presets.exportPreset"), havePreset, [&commands, presetId, presetName] {
+        commands.ExportPresetArchive({presetId}, presetName.empty() ? presetId : presetName);
+    });
 
     // A preset archive opened for this session only (presets/toolbar.ts): written out whole, or
-    // closed to bring the normal library back. With no presets the export is greyed, or left out
-    // of the menu that cannot grey it.
+    // closed to bring the normal library back.
     const bool session = mState.presetArchiveSession.has_value();
-    const auto sessionPresets = mState.presetList.size();
-
-    if (session && (anchor || sessionPresets > 0))
-    {
-        MenuItem item{Tr("app.exportArchiveSession"), false, false,
-                      [&commands] { commands.ExportPresetArchiveSession(); }};
-        item.disabled = sessionPresets == 0;
-        item.tooltip = Tr("presets.exportArchiveSessionPresets", {{"count", sessionPresets}});
-        items.push_back(std::move(item));
-    }
-
-    items.push_back({Tr("app.importPreset"), false, false, [this] { ImportPresetArchive({}); }});
 
     if (session)
     {
-        MenuItem item{Tr("presets.exitArchiveSession"), false, false,
-                      [this, &commands] { KeepChangesThen([&commands] { commands.EndPresetArchiveSession(); }); }};
-        item.tooltip = Tr("presets.exitArchiveSessionAndRestore");
-        items.push_back(std::move(item));
+        const auto count = mState.presetList.size();
+        add(
+            Tr("presets.exportArchiveSession"), count > 0, [&commands] { commands.ExportPresetArchiveSession(); },
+            Tr("presets.exportArchiveSessionPresets", {{"count", count}}));
     }
 
-    items.push_back({Tr("app.inputAndOutput"), false, false, [this] { OpenControls(); }});
-    items.push_back(NewPresetItem());
+    add(Tr("presets.importPreset"), true, [this] { ImportPresetArchive({}); }, Tr("presets.importAPresetFile"));
 
-    if (havePreset)
+    if (session)
     {
-        items.push_back({Tr("common.addScene"), false, false, [&commands] { commands.AddScene(); }});
-
-        if (mState.activePreset->scenes.size() > 1)
-        {
-            items.push_back({Tr("app.renameScene"), false, false, [this] {
-                                 const auto* scene = mState.ActiveScene();
-
-                                 if (scene == nullptr)
-                                 {
-                                     return;
-                                 }
-
-                                 const std::string id = scene->id;
-                                 OpenPrompt(Tr("common.renameScene"), scene->title, Tr("common.rename"),
-                                            [this, id](const std::string& entered) {
-                                                mSession.Commands().RenameScene(id, entered);
-                                            });
-                             }});
-            items.push_back({Tr("app.removeThisScene"), false, false, [this] {
-                                 const auto* scene = mState.ActiveScene();
-
-                                 if (scene == nullptr)
-                                 {
-                                     return;
-                                 }
-
-                                 const std::string id = scene->id;
-                                 OpenConfirm(Tr("common.removeScene"), Tr("app.removeThisSceneFromThe"),
-                                             Tr("common.remove"), [this, id] { mSession.Commands().RemoveScene(id); });
-                             }});
-        }
-
-        if (canModify)
-        {
-            items.push_back({Tr("app.deletePreset"), false, false, [this, presetId] { DeleteWithConfirm(presetId); }});
-        }
+        add(
+            Tr("presets.exitArchiveSession"), true,
+            [this, &commands] { KeepChangesThen([&commands] { commands.EndPresetArchiveSession(); }); },
+            Tr("presets.exitArchiveSessionAndRestore"));
     }
 
-    if (anchor)
-    {
-        OpenDropdown(*anchor, std::move(items), 200.0f);
-    }
-    else
-    {
-        OpenMenu(Tr("common.preset"), std::move(items));
-    }
+    rule();
+    add(
+        Tr("common.deletePreset"), canModify, [this, presetId] { DeleteWithConfirm(presetId); },
+        canModify ? "" : Tr("presets.cannotDeleteFactoryPresets"));
+    items.back().tint = canModify ? Theme::ArgbOf(mTheme.Error()) : 0;
+
+    OpenDropdown(anchor, std::move(items), 220.0f);
 }
 
 void Shell::ImportPresetArchive(const std::string& path)

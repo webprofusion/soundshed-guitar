@@ -25,17 +25,6 @@ namespace nanoq::ui
 {
 using namespace frame;
 
-namespace
-{
-/// Whether the web UI would spell out NEW and PUBLISH: only above a 1320 px viewport
-/// (toolbar.css). Whether they, and SAVE and SAVE AS, fit is then the control bar's to find as it
-/// lays out (BuildHeader).
-bool ToolbarLabelsWanted(float viewWidth)
-{
-    return viewWidth > 1320.0f;
-}
-} // namespace
-
 // ── Which layout ────────────────────────────────────────────────────────────────
 
 el::extent Shell::ViewSize() const
@@ -145,6 +134,7 @@ Ptr Shell::BuildDeviceNotice()
     {
         return std::make_shared<el::element>();
     }
+
     // Why nothing is heard, across the foot of the control bar: the meter and the chain look the
     // same with no input as when nobody is playing. A press opens the audio settings.
     auto open = std::make_shared<IconButton>(mTheme, mIcons, "ui-info", IconButton::Look::Ghost);
@@ -195,20 +185,17 @@ Ptr Shell::BuildFrame()
 std::string Shell::TopBarSignature() const
 {
     const auto* summary = mState.FindPresetSummary(mState.activePresetId);
-    std::string s =
-        std::string(mWide    ? "w"
-                    : mSplit ? "s"
-                             : "c") +
-        std::to_string(static_cast<int>(mPage)) + "|" + mState.activePresetId + "|" + PresetTitle(mState) + "|" +
-        (mState.activePresetDirty ? "d" : "") + (mState.activePreset ? "p" : "") +
-        (guitarfx::uiclient::IsPresetFavorite(mState, mState.activePresetId) ? "f" : "") + "|" +
-        (summary != nullptr ? summary->source : std::string()) + "|" + (mPresetTrail.CanGoBack() ? "<" : "") +
-        (mPresetTrail.CanGoForward() ? ">" : "") + (mUpdate ? "|u" : "") + "|" + mBuiltDeviceNotice +
-        (mWide && ToolbarLabelsWanted(ViewSize().x) ? "|l" : "") +
-        (mWide ? "|w" + std::to_string(static_cast<int>(ViewSize().x / 40.0f)) : "") +
-        (!mWide && ViewSize().x >= 720.0f ? "|r" : "") +
-        (metrics::Touch() ? "|t" + std::to_string(mWide ? 0 : TouchBarExtras(StageWidth(), static_cast<bool>(mUpdate)))
-                          : "");
+    std::string s = std::string(mWide    ? "w"
+                                : mSplit ? "s"
+                                         : "c") +
+                    std::to_string(static_cast<int>(mPage)) + "|" + mState.activePresetId + "|" + PresetTitle(mState) +
+                    "|" + (mState.activePresetDirty ? "d" : "") + (mState.activePreset ? "p" : "") +
+                    (guitarfx::uiclient::IsPresetFavorite(mState, mState.activePresetId) ? "f" : "") + "|" +
+                    (summary != nullptr ? summary->source : std::string()) + "|" +
+                    (mPresetTrail.CanGoBack() ? "<" : "") + (mPresetTrail.CanGoForward() ? ">" : "") +
+                    (mUpdate ? "|u" : "") + "|" + mBuiltDeviceNotice +
+                    (mWide ? "|w" + std::to_string(static_cast<int>(ViewSize().x / 40.0f)) : "") +
+                    (!mWide && ViewSize().x >= 720.0f ? "|r" : "") + (metrics::Touch() ? "|t" : "");
     return s;
 }
 
@@ -371,8 +358,6 @@ Ptr Shell::BuildTabBar()
 
 Ptr Shell::BuildHeader()
 {
-    auto& commands = mSession.Commands();
-
     // Folded, only its chevron and CONTROLS are left (.control-bar.is-collapsed).
     auto fold = std::make_shared<CollapseToggle>(mTheme, mIcons, Tr("app.controls"), ControlsCollapsed());
     fold->onClick = [this] { SetControlsCollapsed(!ControlsCollapsed()); };
@@ -386,172 +371,15 @@ Ptr Shell::BuildHeader()
     // The global chain at either end, the same cells as the compact Controls sheet.
     auto cells = BuildControlCells();
 
-    // ── The preset toolbar ──
-    const bool dirty = mState.activePresetDirty;
-    const bool havePreset = mState.activePreset.has_value();
-    const std::string presetId = mState.activePresetId;
-    const bool favourite = guitarfx::uiclient::IsPresetFavorite(mState, presetId);
-    const auto* summary = mState.FindPresetSummary(presetId);
-
-    // Edit only for a preset that may be overwritten; Save keeps the changes to any, a factory
-    // preset's as a copy, as the web UI's toolbar.
-    const bool canModify = havePreset && guitarfx::uiclient::CanModifyActivePreset(mState);
-    const bool canSave = guitarfx::uiclient::CanSaveActivePreset(mState);
-
-    // The toolbar with NEW and PUBLISH spelt out or not (`labelled`), and SAVE and SAVE AS spelt
-    // out side by side or Save an icon with Save As in the preset menu only (`saves`).
-    auto buildToolbar = [&](bool labelled, bool saves) -> Ptr {
-        // The keys are the web UI's .preset-action-btn: no face until hovered, a 12 px icon, 28 px
-        // squares where the labels are dropped and 30 wide where they show.
-        const float keyWidth = labelled ? 30.0f : 28.0f;
-        auto boxed = [this, keyWidth](const char* icon, std::function<void()> onClick) {
-            auto b = std::make_shared<IconButton>(mTheme, mIcons, icon, IconButton::Look::Tool);
-            b->Size(keyWidth, 28).IconSize(12);
-            b->onClick = std::move(onClick);
-            return b;
-        };
-        // .preset-toolbar-separator: 1 x 24 in --overlay-medium, the toolbar's gap either side.
-        const float groupGap = labelled ? 6.0f : 8.0f;
-        auto divider = [this, groupGap] {
-            return Pad(groupGap, 2, groupGap, 2,
-                       FixedWidth(1, Fill(mTheme.Text().opacity(0.15f), std::make_shared<el::element>())));
-        };
-
-        auto create = std::make_shared<IconButton>(mTheme, mIcons, "ui-new", IconButton::Look::Tool);
-        create->IconSize(12).Caret(true);
-
-        if (labelled)
-        {
-            create->Size(keyWidth, 28).Label(TrUpper("common.new"), 10.0f).LabelPadding(16.0f);
-        }
-        else
-        {
-            // An icon and a caret don't fit a 28 px square (.preset-action-btn-menu); FaceWidth adds 12 for the caret.
-            create->Size(28, 28);
-        }
-
-        create->onClick = [this, b = create.get()] { OpenNewPresetMenu(b->Bounds()); };
-
-        auto edit = boxed("ui-edit", [this] { EditActivePreset(); });
-        edit->Disabled(!canModify);
-        auto save = boxed("ui-save", [this] { SaveActivePreset(false); });
-        save->Disabled(!canSave);
-        save->Tooltip(SaveTooltip(mState));
-
-        // Save with changes to keep has the red tint (.preset-action-btn-unsaved).
-        save->Unsaved(dirty && canSave);
-
-        // SAVE and SAVE AS side by side (#preset-save-as-toolbar-btn): a copy as easy to find as an
-        // overwrite, and the way to keep a factory preset. Padded 8 a side as the web's.
-        std::shared_ptr<IconButton> saveAs;
-
-        if (saves)
-        {
-            save->Label(TrUpper("common.save"), 10.0f).LabelPadding(16.0f);
-            saveAs = boxed("ui-save-as", [this] { SaveActivePreset(true); });
-            saveAs->Label(TrUpper("common.saveAs"), 10.0f).LabelPadding(16.0f);
-            saveAs->Disabled(!havePreset);
-            saveAs->Tooltip(Tr("presets.saveThisPresetAsA"));
-        }
-
-        auto random = boxed("ui-random", [this] { LoadRandomPreset(); });
-
-        // Back and forward through the presets loaded (#preset-undo, #preset-redo).
-        auto back = boxed("ui-undo", [this] { StepPresetTrail(-1); });
-        back->Disabled(!mPresetTrail.CanGoBack());
-        auto forward = boxed("ui-redo", [this] { StepPresetTrail(1); });
-        forward->Disabled(!mPresetTrail.CanGoForward());
-
-        auto more = std::make_shared<IconButton>(mTheme, mIcons, "ui-more", IconButton::Look::Tool);
-        more->Size(28, 28).IconSize(12).Caret(true);
-        more->onClick = [this, b = more.get()] { OpenPresetMenu(b->Bounds()); };
-
-        // Publish (#preset-publish).
-        auto publish = std::make_shared<IconButton>(mTheme, mIcons, "ui-share", IconButton::Look::Accent);
-        publish->IconSize(12);
-
-        if (labelled)
-        {
-            publish->Size(keyWidth, 28).Label(TrUpper("common.publish"), 10.0f).LabelPadding(16.0f);
-        }
-        else
-        {
-            publish->Size(28, 28);
-        }
-
-        publish->onClick = [this] { OpenPublishPresetFlow(); };
-
-        // Keys in a group 4 apart (.preset-toolbar-group), 6 where the labels are dropped.
-        const float keyGap = labelled ? 4.0f : 6.0f;
-        std::vector<Ptr> keys{create, HGap(keyGap), edit, HGap(keyGap), save};
-
-        if (saveAs)
-        {
-            keys.insert(keys.end(), {HGap(keyGap), saveAs});
-        }
-
-        keys.insert(keys.end(),
-                    {divider(), random, divider(), back, HGap(keyGap), forward, divider(), publish, divider(), more});
-        return Row({Stretch(), Tight(keys), Stretch()});
+    // The preset, on one line: its arrows, its name, Save and "...". Save is spelt out where the name
+    // still has 240 px beside it, found from the room the bar lays it out in.
+    const auto preset = BuildPresetBar(true);
+    const auto presetRow = [&preset](Ptr name, Ptr save) {
+        return Row({Middle(preset.previous), HGap(4), std::move(name), HGap(4), Middle(preset.next), HGap(8),
+                    Middle(std::move(save)), HGap(4), Middle(preset.more)});
     };
-
-    // As the web UI: NEW and PUBLISH spelt out above a 1320 px window, SAVE and SAVE AS at any
-    // width. A toolbar wider than the middle of the bar would end under the EQ cell, where no press
-    // reaches it (the preset menu did, on a 1024 px iPad), so where they don't fit the labels go:
-    // NEW and PUBLISH first, then SAVE and SAVE AS (Save As then in the preset menu only, as on the
-    // web UI's compact bar). Which fits is found from the room the bar lays it out in.
-    std::vector<Ptr> toolbars;
-
-    if (ToolbarLabelsWanted(ViewSize().x))
-    {
-        toolbars.push_back(buildToolbar(true, true));
-    }
-
-    toolbars.push_back(buildToolbar(false, true));
-    toolbars.push_back(buildToolbar(false, false));
-    auto toolbar = FirstThatFits(std::move(toolbars));
-
-    // ── The preset selector ──
-    // .preset-nav-btn: 28 x 28 with a 20 px arrow.
-    auto prev = std::make_shared<IconButton>(mTheme, mIcons, "ui-prev", IconButton::Look::Soft);
-    prev->Size(28, 28).IconSize(20);
-    prev->onClick = [this] { StepPresetWithConfirm(-1); };
-    prev->onMenu = [this](el::point at) {
-        if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "preset.previous"))
-        {
-            OpenMidiLearnMenu(*target, at);
-        }
-    };
-    auto next = std::make_shared<IconButton>(mTheme, mIcons, "ui-next", IconButton::Look::Soft);
-    next->Size(28, 28).IconSize(20);
-    next->onClick = [this] { StepPresetWithConfirm(1); };
-    next->onMenu = [this](el::point at) {
-        if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "preset.next"))
-        {
-            OpenMidiLearnMenu(*target, at);
-        }
-    };
-
-    auto pill = std::make_shared<PresetPill>(mTheme, mIcons, PresetTitle(mState), favourite, dirty);
-    pill->Height(36).Badge(summary != nullptr ? SourceLabel(summary->source) : std::string());
-    pill->onClick = [this, p = pill.get()] { OpenPresetChooser(p->Bounds()); };
-    pill->onFavourite = [&commands, presetId, favourite] {
-        if (!presetId.empty())
-        {
-            commands.SetPresetFavorite(presetId, !favourite);
-        }
-    };
-
-    // Dragged onto a folder of the chooser, the setlist or a pad (presets/drag.ts).
-    Ptr pillItem = pill;
-
-    if (!presetId.empty())
-    {
-        LibraryDrag drag;
-        drag.id = presetId;
-        drag.name = PresetTitle(mState);
-        pillItem = LibraryDragSource(std::move(drag), pill);
-    }
+    auto presets = FirstThatFits({presetRow(WidthRange(240.0f, el::full_extent, preset.name), preset.saveLabelled),
+                                  presetRow(preset.name, preset.save)});
 
     // The web UI's .control-bar-body-inner: 10 px under the fold's 13 px row, outer padding
     // clamp(18px, 3vw, 44px), column-gap clamp(24px, 3vw, 56px), stacks in a group
@@ -601,15 +429,9 @@ Ptr Shell::BuildHeader()
     auto right = Tight({cellsAt({cells.eq, cells.doubler, cells.out}, stackGap), HGap(16),
                         meterColumn(cells.outMeter, cells.mute, touch ? 36.0f : 26.0f)});
 
-    // The middle takes what the groups leave, up to the web UI's 800 px (.preset-group, padded
-    // 6 x 8); the toolbar 6 px into it, 14 between the toolbar and the selector, whose row is 6
-    // apart.
-    auto centre = WidthRange(
-        330.0f, 800.0f,
-        Pad(8, 0, 8, 0,
-            Col({VGap(groupTop + 6.0f), FixedHeight(28, toolbar), VGap(14),
-                 FixedHeight(36, Row({Pad(0, 4, 0, 4, prev), HGap(6), pillItem, HGap(6), Pad(0, 4, 0, 4, next)})),
-                 std::make_shared<el::element>()})));
+    // The middle takes what the groups leave, up to the web UI's 800 px (.preset-group, padded 8),
+    // the preset's line half way down the bar.
+    auto centre = WidthRange(338.0f, 800.0f, PadXY(8, 0, Middle(FixedHeight(46, presets))));
 
     // Any room the centre can't take (past its 800) goes either side of it.
     auto bar = Row({HGap(outerPad), left, HGap(colGap), Stretch(nullptr, 0.001), centre, Stretch(nullptr, 0.001),
