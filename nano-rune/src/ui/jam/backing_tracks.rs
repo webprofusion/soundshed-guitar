@@ -138,25 +138,19 @@ fn search_row(s: &AppState, theme: &Theme) -> El {
                         .child(icon_el(&s.assets, "ui-close", 12.0, theme.text_secondary()))
                 })),
         )
-        .child(
-            el().key("jam/bt-go")
-                .role("button")
-                .focusable(true)
-                .h(40.0)
-                .px(16.0)
-                .center()
-                .radius(theme.corner(12.0))
-                .gradient(argb(0xFF1E75D9), argb(0xFF1AA3D8))
-                .border(1.0, argb(0x5C7FBAFF))
-                .hover_border(argb(0xB87FBAFF))
-                .cursor(Cursor::Pointer)
-                .on_press(search)
-                .child(
-                    text(tr_upper("common.search"))
-                        .font(theme.ui_font(12.0, 700.0).tracking(0.4))
-                        .color(argb(0xFFF5FBFF)),
-                ),
-        )
+        .child(skinned_button(
+            "jam/bt-go",
+            theme,
+            &s.assets,
+            ButtonLook::Primary,
+            None,
+            Some(tr("common.search")),
+            None,
+            40.0,
+            12.0,
+            false,
+            search,
+        ))
 }
 
 /// The key YouTube asks for, while there is none. The web UI has it only in Settings.

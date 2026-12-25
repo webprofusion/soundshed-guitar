@@ -68,17 +68,6 @@ pub(super) fn build_signal_diagnostics_card(
                         .font(theme.ui_font(11.0, 700.0))
                         .color(theme.text()),
                 )
-                .child(
-                    el().px(6.0)
-                        .py(2.0)
-                        .radius(4.0)
-                        .fill(set_alpha(theme.success(), 0.16))
-                        .child(
-                            text(tr("common.enabled"))
-                                .font(theme.ui_font(9.0, 700.0))
-                                .color(theme.success()),
-                        ),
-                )
                 .child(spacer())
                 .child(
                     text(tr_args("settings.totalClips", &[("totalClips", &total_clips)]))
