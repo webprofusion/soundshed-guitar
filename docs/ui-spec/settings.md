@@ -25,8 +25,10 @@ Settings takes the place of the main view, and closing it goes back to the view 
 ### Settings tabs
 Six tabs split the settings by subject.
 
-- **Shows**: **General**, **Audio & MIDI**, **DSP Performance**, **User Interface**, **Collections** and **Help**.
+- **Shows**: **Audio & MIDI**, **General**, **DSP Performance**, **User Interface**, **Collections** and **Help**.
 - **Rules**:
+  - In a plugin **General** comes first, since the host has the devices.
+  - Settings opens on the first tab until the player has used another.
   - The last tab used is remembered, and so is the last list used in **Collections**.
   - **Collections** is hidden while **Composite Effects**, **Blend Tools** and **Effect Layout Editor** are all off.
   - When the tab in use becomes hidden, the first available tab is shown.
@@ -42,12 +44,11 @@ A banner above the tabs says that a newer version is available.
 - **See also**: [shell.md](shell.md) for the update notice and its dialog
 
 ## General settings
-The **General** tab has the version, the Tone3000 account, and where the libraries are kept.
+The **General** tab has the check for updates, the Tone3000 account, and where the libraries are kept.
 
 ### Software updates
-This section shows the version in use and controls the check for a new one.
+This section controls the check for a new version.
 
-- **Shows**: **Current Version**, or **Unknown**.
 - **Controls**:
 
 | Control | What it does | Range / default |
@@ -79,14 +80,6 @@ The player signs in to Tone3000 to see their favourites there.
   - A notification confirms the sign-in.
   - The account is checked again each time Settings opens.
 - **See also**: [tone3000.md](tone3000.md)
-
-### Soundshed API health
-A button tests the online service that Tone3000 searches go through.
-
-- **Available**: while the **Tone3000 Integration** feature switch is on.
-- **Actions**: **Check API Health** runs the test. It is disabled while the test runs.
-- **States**: the line under the button is one of "API health: not checked.", "API health: checking...", "API health: OK"
-  or "API health: failed ({reason})".
 
 ### Library export
 The whole library can be saved as one archive, as a backup or to move to another computer.
@@ -135,7 +128,7 @@ The player chooses the folder where riff takes and their details are stored.
 ## Audio and MIDI settings
 The **Audio & MIDI** tab has the standalone app's devices, and one choice about effect channels.
 
-- **Rules**: in a plugin the host owns the audio and MIDI devices, so only the signal path settings are shown.
+- **Rules**: in a plugin the host owns the audio and MIDI devices, so a line says so in place of the device controls.
 
 ### Audio device
 The standalone app chooses its audio driver, devices, channels, sample rate and buffer here.
@@ -566,3 +559,13 @@ Each topic has a title and a short paragraph.
   - **Library and Sharing**: how Tone3000 is reached, and the licence and approval of published presets.
   - **Performance and Diagnostics**: what the load figure means, and why a figure can be blank.
   - **More Guides**: a link to guitar.soundshed.com, which opens in the browser.
+
+### About this version
+The end of the tab has what support asks for: the version, and a test of the online service.
+
+- **Shows**: **Current Version**, or **Unknown**.
+- **Actions**: **Check API Health** tests the online service that Tone3000 searches go through. It is disabled while the
+  test runs.
+- **States**: the line under the button is one of "API health: not checked.", "API health: checking...", "API health: OK"
+  or "API health: failed ({reason})".
+- **Rules**: the test is hidden while the **Tone3000 Integration** feature switch is off.

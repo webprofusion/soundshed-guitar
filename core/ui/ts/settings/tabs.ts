@@ -16,6 +16,7 @@ import { initLayoutManager, renderLayoutList } from "../layoutManager.js";
 import { scheduleDSPPerformancePlotUpdate } from "../dspPerformancePlot.js";
 import { updateSignalDiagnosticsView } from "../views.js";
 import { equipmentTabButtons, equipmentTabPanels, libraryTabButtons, libraryTabPanels } from "./dom.js";
+import { getNavigationViewState } from "../navigationState.js";
 import { isSettingsViewStateSuppressed, updateSettingsViewState } from "./viewState.js";
 
 let equipmentTabsInitialized = false;
@@ -59,14 +60,28 @@ const MOVED_EQUIPMENT_TABS: Record<string, { tab: string; subTabs: string; subTa
   features: { tab: "ui", subTabs: "ui", subTab: "features" },
 };
 
-export function resolveEquipmentTabId(preferredTabId: string): string {
-  const orderedTabs = ["settings", "audio-midi", "performance", "ui", "library", "help"];
-  const wantedTabId = MOVED_EQUIPMENT_TABS[preferredTabId]?.tab ?? preferredTabId;
-  if (orderedTabs.includes(wantedTabId) && isEquipmentTabEnabled(wantedTabId)) {
-    return wantedTabId;
-  }
+/** Where the app has devices to choose they come first; in a plugin the host has them, so General does. */
+let ownsAudioDevices = true;
 
-  return orderedTabs.find((tabId) => isEquipmentTabEnabled(tabId)) ?? "settings";
+const firstEquipmentTab = (): string => (ownsAudioDevices ? "audio-midi" : "settings");
+
+/** Puts the page people come for first, and opens Settings on it until the player has chosen a tab. */
+export function arrangeEquipmentTabs(hasAudioDevices: boolean): void {
+  ownsAudioDevices = hasAudioDevices;
+  const tab = (id: string) => equipmentTabButtons.find((button) => (button as HTMLElement).dataset.equipmentTab === id);
+  const [first, second] = hasAudioDevices ? [tab("audio-midi"), tab("settings")] : [tab("settings"), tab("audio-midi")];
+  if (first && second && first.nextElementSibling !== second) {
+    second.before(first);
+  }
+  if (!getNavigationViewState().settings?.equipmentTab) {
+    showEquipmentTab(firstEquipmentTab());
+  }
+}
+
+export function resolveEquipmentTabId(preferredTabId: string): string {
+  const tabs = ["settings", "audio-midi", "performance", "ui", "library", "help"];
+  const wantedTabId = MOVED_EQUIPMENT_TABS[preferredTabId]?.tab ?? preferredTabId;
+  return tabs.includes(wantedTabId) && isEquipmentTabEnabled(wantedTabId) ? wantedTabId : firstEquipmentTab();
 }
 
 export function isAdvancedSubTabEnabled(tabId: string): boolean {
@@ -103,7 +118,7 @@ export function initEquipmentTabs(): void {
     });
   });
   initSettingsSubTabs();
-  activateEquipmentTab("settings");
+  showEquipmentTab(firstEquipmentTab());
 }
 
 /**
@@ -161,7 +176,12 @@ export function activateEquipmentTab(tabId: string): void {
     activateSettingsSubTab(moved.subTabs, moved.subTab);
   }
   const resolvedTabId = resolveEquipmentTabId(tabId);
+  showEquipmentTab(resolvedTabId);
+  updateSettingsViewState({ equipmentTab: resolvedTabId });
+}
 
+/** Shows a tab without remembering it as the player's choice. */
+function showEquipmentTab(resolvedTabId: string): void {
   equipmentTabButtons.forEach((button) => {
     const isActive = (button as HTMLElement).dataset.equipmentTab === resolvedTabId;
     button.classList.toggle("active", isActive);
@@ -180,7 +200,6 @@ export function activateEquipmentTab(tabId: string): void {
   }
 
   flushShownViews();
-  updateSettingsViewState({ equipmentTab: resolvedTabId });
 }
 
 export function initLibraryTabs(): void {

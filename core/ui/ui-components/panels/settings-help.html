@@ -2,4 +2,18 @@
             <h2>{{settings.help}}</h2>
 
 <!--#help-topics-->
+            <div class="settings-section">
+              <h3>{{settings.about}}</h3>
+              <div class="settings-row settings-row-two">
+                <span class="settings-row-label">{{settings.currentVersion}}</span>
+                <span id="current-version-display">—</span>
+              </div>
+              <div id="tone3000-proxy-health-row">
+                <div class="settings-row">
+                  <label for="tone3000-proxy-health-check">{{settings.soundshedApiHealth}}</label>
+                  <button id="tone3000-proxy-health-check" type="button" class="secondary">{{settings.checkApiHealth}}</button>
+                </div>
+                <div class="settings-hint" id="tone3000-proxy-health-status">{{settings.apiHealthNotChecked}}</div>
+              </div>
+            </div>
           </div>

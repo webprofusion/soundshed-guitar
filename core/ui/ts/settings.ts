@@ -26,7 +26,7 @@ import { initNamEngineToggle, refreshNamEngineToggle } from "./settings/namEngin
 import { initMonoOutputUnityToggle, refreshMonoOutputUnityToggle } from "./settings/monoOutputUnity.js";
 import { initLibraryExport } from "./settings/libraryExport.js";
 import { initLibraryFilters, refreshLibraryView } from "./settings/libraryView.js";
-import { initEquipmentTabs, initLibraryTabs } from "./settings/tabs.js";
+import { arrangeEquipmentTabs, initEquipmentTabs, initLibraryTabs } from "./settings/tabs.js";
 import { initTone3000AccountControls, initTone3000ProxyHealthCheck, refreshTone3000AccountStatus, updateTone3000ProxyHealthStatus } from "./settings/tone3000Settings.js";
 import { refreshSettingsUpdateBanner, updateCurrentVersionDisplay } from "./settings/updateBanner.js";
 import { getSettingValue, restoreIndexSelectSetting, sanitizeNumericSetting } from "./settings/values.js";
@@ -177,6 +177,9 @@ export function refreshSettingsView(): void {
   }
   updateTone3000ProxyHealthStatus(tr("settings.apiHealthNotChecked"));
   syncAudioDeviceSettingsAvailability(Boolean(uiState.environment?.audioDeviceSettings));
+  if (uiState.environment) {
+    arrangeEquipmentTabs(uiState.environment.audioDeviceSettings === true);
+  }
   syncFeatureVisibility();
   updateSignalDiagnosticsView();
   updateCurrentVersionDisplay();

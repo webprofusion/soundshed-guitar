@@ -8,7 +8,6 @@ let viewState: UiViewState = {
   presetTab: "details",
   tonesTab: "community",
   settings: {
-    equipmentTab: "settings",
     libraryTab: "resources",
     advancedTab: "composites",
   },

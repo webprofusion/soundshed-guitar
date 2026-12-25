@@ -9,7 +9,7 @@ import type { FeatureId } from "../featureFlags.js";
 import { syncPickupMatchFromState } from "../pickupMatchGlobal.js";
 import { updateSelectedNodePeakMeter } from "../signalPath.js";
 import { escapeHtml } from "../utils.js";
-import { advancedTabButton, blendsTabButton, blendsTabPanel, compositeTabButton, compositeTabPanel, equipmentLibraryTabButton, equipmentTabButtons, factoryArchiveExportEffectPresetsToggle, factoryArchiveLoadingRow, factoryArchiveLoadingToggle, factoryArchiveSettingsSection, featureGroupsContainer, footerRiffRecordButton, jamFloatingPlayerRoot, jamPanel, jamPanelButton, jamPlayerDock, layoutsTabButton, layoutsTabPanel, libraryTabButtons, libraryToolsHeading, libraryToolsSection, resourceLibraryTabButton, riffStorageSettingsSection, tone3000SettingsHeading, tone3000SettingsSection } from "./dom.js";
+import { advancedTabButton, blendsTabButton, blendsTabPanel, compositeTabButton, compositeTabPanel, equipmentLibraryTabButton, equipmentTabButtons, factoryArchiveExportEffectPresetsToggle, factoryArchiveLoadingRow, factoryArchiveLoadingToggle, factoryArchiveSettingsSection, featureGroupsContainer, footerRiffRecordButton, jamFloatingPlayerRoot, jamPanel, jamPanelButton, jamPlayerDock, layoutsTabButton, layoutsTabPanel, libraryTabButtons, libraryToolsHeading, libraryToolsSection, resourceLibraryTabButton, riffStorageSettingsSection, tone3000ProxyHealthRow, tone3000SettingsHeading, tone3000SettingsSection } from "./dom.js";
 import { syncUserInputCalibrationToolbarTabs } from "./inputCalibration.js";
 import { refreshLibraryView } from "./libraryView.js";
 import { refreshNativeEditorToggle } from "./nativeEditor.js";
@@ -154,6 +154,7 @@ export function syncFeatureVisibility(): void {
   const footerDebugCaptureButton = document.getElementById("footer-capture-debug-state-btn") as HTMLElement | null;
 
   setSectionVisibility(tone3000SettingsHeading, tone3000SettingsSection, tone3000Enabled);
+  setElementVisibility(tone3000ProxyHealthRow, tone3000Enabled);
   // Library Indexing is under this heading whatever is switched off.
   setElementVisibility(libraryToolsHeading, true);
   setElementVisibility(libraryToolsSection, resourceLibraryEnabled);

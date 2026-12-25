@@ -293,7 +293,8 @@
   grid-template-columns: 120px 1fr;
 }
 
-.settings-row label {
+.settings-row label,
+.settings-row-label {
   font-size: 11px;
   text-transform: uppercase;
   color: var(--text-secondary);
