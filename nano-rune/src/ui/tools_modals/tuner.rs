@@ -65,28 +65,18 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
     } else {
         let primary_note = t.note_name.split('/').next().unwrap_or(t.note_name.as_str()).trim();
         let note_idx = NOTE_NAMES.iter().position(|&n| n.eq_ignore_ascii_case(primary_note));
-        let prev_note = if t.detected {
+        let beside = |step: usize| {
             note_idx
-                .map(|i| NOTE_ENHARMONIC[(i + 11) % 12])
-                .unwrap_or("-")
+                .filter(|_| t.detected)
+                .map_or("", |i| NOTE_ENHARMONIC[(i + step) % 12])
                 .to_string()
-        } else {
-            "-".to_string()
-        };
-        let next_note = if t.detected {
-            note_idx
-                .map(|i| NOTE_ENHARMONIC[(i + 1) % 12])
-                .unwrap_or("-")
-                .to_string()
-        } else {
-            "-".to_string()
         };
         let main = if t.detected {
             t.note_name.clone()
         } else {
-            "-".to_string()
+            tr("tuner.playAString").to_string()
         };
-        (prev_note, main, next_note)
+        (beside(11), main, beside(1))
     };
 
     let card_w = s.fit_w(560.0);
@@ -142,7 +132,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         );
 
     let readout = if !t.detected {
-        "-".to_string()
+        String::new()
     } else if t.show_hz {
         tr_args("common.hz", &[("value", &format!("{:.1}", t.frequency))])
     } else {
@@ -266,32 +256,16 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             .child(text(tr("common.mute")).font(theme.ui_font(12.0, 600.0)).color(mute_ink)),
                     ),
             )
-            .child(
-                el().key("tuner/close")
-                    .role("button")
-                    .focusable(true)
-                    .size(28.0, 28.0)
-                    .center()
-                    .radius(6.0)
-                    .hover_fill(set_alpha(theme.modal_text(), 0.08))
-                    .cursor(Cursor::Pointer)
-                    .help(tr("tuner.closeTuner"))
-                    .label(tr("tuner.closeTuner"))
-                    .on_press(|s: &mut AppState| {
-                        s.tuner_modal_open = false;
-                        s.client.ext.tuner.intonation.reset_readings();
-                        s.client.ext.tuner_cent_history.clear();
-                        s.proto.tuner_action("stop", json!({}));
-                    })
-                    .child(
-                        text("×")
-                            .font(theme.ui_font(22.0, 400.0))
-                            .color(theme.modal_text_muted()),
-                    ),
-            );
+            .child(close_button(s, theme, "tuner/close", |s| {
+                s.tuner_modal_open = false;
+                s.after_tuner_modal_closed();
+            }));
 
+    let note_size = if compact_face { 60.0 } else { 72.0 };
     let main_note_block = col()
         .items_center()
+        .justify_center()
+        .min_h(note_size * 1.4)
         .gap(0.0)
         .child(if fret_readout.is_some() {
             text(tr_upper("app.fret"))
@@ -302,7 +276,11 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         })
         .child(
             text(main_label)
-                .font(theme.ui_font(if compact_face { 60.0 } else { 72.0 }, 300.0))
+                .font(if t.detected {
+                    theme.ui_font(note_size, 300.0)
+                } else {
+                    theme.ui_font(22.0, 400.0)
+                })
                 .color(if t.detected {
                     theme.modal_text()
                 } else {
@@ -431,7 +409,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 })),
         );
 
-    // Joined reference frequency numeric input + vertical ▲/▼ spinner (tuner.css:377-428)
+    // The reference frequency, typed or stepped.
     let ref_value_box = row()
         .key("tuner/ref-val")
         .w(70.0)
@@ -450,6 +428,23 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .label(tr("app.a4ReferenceHz")),
         );
 
+    let ref_step = |key: &str, sign: &str, by: f64| {
+        el().key(key)
+            .role("button")
+            .focusable(true)
+            .size(28.0, 32.0)
+            .center()
+            .fill(theme.input())
+            .hover_fill(set_alpha(theme.modal_text(), 0.1))
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| REFERENCE.nudge(s, by))
+            .child(
+                text(sign)
+                    .font(theme.ui_font(14.0, 600.0))
+                    .color(theme.modal_text_secondary()),
+            )
+    };
+    let rule = || el().w(1.0).h(32.0).fill(theme.modal_border());
     let ref_spinner = row()
         .radius(6.0)
         .clip_rounded(6.0)
@@ -461,49 +456,27 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 theme.modal_border()
             },
         )
+        .child(ref_step("tuner/ref-dec", "−", -1.0))
+        .child(rule())
         .child(ref_value_box)
-        .child(el().w(1.0).h(32.0).fill(theme.modal_border()))
-        .child(
-            col()
-                .w(24.0)
-                .h(32.0)
-                .fill(theme.input())
-                .child(
-                    el().key("tuner/ref-inc")
-                        .role("button")
-                        .focusable(true)
-                        .w_full()
-                        .h(15.5)
-                        .center()
-                        .hover_fill(set_alpha(theme.modal_text(), 0.1))
-                        .cursor(Cursor::Pointer)
-                        .on_press(|s: &mut AppState| REFERENCE.nudge(s, 1.0))
-                        .child(
-                            text("▲")
-                                .font(theme.ui_font(8.0, 600.0))
-                                .color(theme.modal_text_secondary()),
-                        ),
-                )
-                .child(el().w_full().h(1.0).fill(theme.modal_border()))
-                .child(
-                    el().key("tuner/ref-dec")
-                        .role("button")
-                        .focusable(true)
-                        .w_full()
-                        .h(15.5)
-                        .center()
-                        .hover_fill(set_alpha(theme.modal_text(), 0.1))
-                        .cursor(Cursor::Pointer)
-                        .on_press(|s: &mut AppState| REFERENCE.nudge(s, -1.0))
-                        .child(
-                            text("▼")
-                                .font(theme.ui_font(8.0, 600.0))
-                                .color(theme.modal_text_secondary()),
-                        ),
-                ),
-        );
+        .child(rule())
+        .child(ref_step("tuner/ref-inc", "+", 1.0));
+    // "A4 = 440.0 Hz" with the number in its box.
+    let a4 = tr_args("tuner.a4", &[("hz", &'\n')]);
+    let (before, after) = a4.split_once('\n').unwrap_or((&a4, ""));
+    let word = |t: &str| {
+        text(t.trim())
+            .font(theme.ui_font(13.0, 500.0))
+            .color(theme.modal_text_secondary())
+    };
+    let reference = row()
+        .gap(8.0)
+        .center_y()
+        .child(word(before))
+        .child(ref_spinner)
+        .child(word(after));
 
-    // Raised footer controls bar (tuner.css:323-336): [Cents|Hz]   [440.0][▲▼]
+    // Raised footer controls bar (tuner.css:323-336): [Cents|Hz]   A4 = [−][440.0][+] Hz
     let controls = row()
         .w_full()
         .px(20.0)
@@ -514,7 +487,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .flex_wrap()
         .fill(theme.modal_bg_raised())
         .child(unit_group)
-        .child(ref_spinner);
+        .child(reference);
 
     let body = col()
         .key("tuner/card")
@@ -548,9 +521,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| {
             s.tuner_modal_open = false;
-            s.client.ext.tuner.intonation.reset_readings();
-            s.client.ext.tuner_cent_history.clear();
-            s.proto.tuner_action("stop", json!({}));
+            s.after_tuner_modal_closed();
         })
         .child(body)
 }

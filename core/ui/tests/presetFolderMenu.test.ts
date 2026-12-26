@@ -82,7 +82,7 @@ describe("the preset folder menu", () => {
     rightClick("gig");
     createPackButton()?.click();
     await vi.waitFor(() => expect(openToneSharingSignInModal).toHaveBeenCalled());
-    expect(switchMainPanel).toHaveBeenCalledWith("tones-community");
+    expect(openToneSharingSignInModal).toHaveBeenCalledWith(expect.objectContaining({ onSignedIn: expect.any(Function) }));
     expect(openFolderPackModal).not.toHaveBeenCalled();
   });
 
@@ -99,7 +99,7 @@ describe("the preset folder menu", () => {
     expect(tree.querySelectorAll(".preset-folder-more")).toHaveLength(3);
     tree.querySelector<HTMLElement>('[data-folder-id="gig"] .preset-folder-more')!.click();
     expect(Array.from(document.querySelectorAll(".popup-menu-label"), (item) => item.textContent))
-      .toEqual(["New folder inside...", "Rename folder", expect.stringContaining("Create Pack"), "Delete folder"]);
+      .toEqual(["New folder inside…", "Rename folder", expect.stringContaining("Create Pack"), "Delete folder"]);
     expect(sent.some((message) => message.type === "selectPresetFolder")).toBe(false);
   });
 

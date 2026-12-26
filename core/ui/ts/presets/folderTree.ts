@@ -61,7 +61,7 @@ export function renderPresetFolderTree(tree: HTMLElement, activeId: string, coun
 }
 
 async function askForFolderName(title: string, okLabel: string, name = ""): Promise<string | null> {
-  return showPrompt(tr("common.name"), name, { title, okLabel });
+  return showPrompt(tr("common.name"), name, { title, okLabel, required: true });
 }
 
 async function askForNewFolder(parentId?: string): Promise<void> {

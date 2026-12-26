@@ -13,6 +13,7 @@ use crate::i18n::{tr, tr_args};
 use crate::model::Page;
 use crate::model_ext::{BlendDefinition, ResourceUse, Tone3000Tone};
 use crate::saved_filters;
+use crate::text_field::TextEdit;
 use crate::ui::resource_rows::{copy_text_to_clipboard, format_size_bytes};
 
 /// What the confirm dialog's OK does here (`ConfirmAction::Library`).
@@ -31,13 +32,19 @@ pub enum LibraryAction {
         id: String,
         edit: bool,
     },
+    /// Opens Your Presets on what this name finds.
+    ShowPresets(String),
 }
 
 impl LibraryAction {
     pub fn is_destructive(&self) -> bool {
         !matches!(
             self,
-            Self::SaveFilter(_) | Self::RenameTag(_) | Self::MergeTags(..) | Self::LoadPreset { .. }
+            Self::SaveFilter(_)
+                | Self::RenameTag(_)
+                | Self::MergeTags(..)
+                | Self::LoadPreset { .. }
+                | Self::ShowPresets(_)
         )
     }
 
@@ -48,6 +55,7 @@ impl LibraryAction {
                 s.proto.send("removeLocalIndexEntry", json!({ "entryId": id }));
                 s.client.ext.local_index.revision += 1;
             }
+            Self::ShowPresets(name) => show_presets(s, &name),
             Self::RemoveNotFound => s.proto.remove_missing_local_index_entries(),
             Self::SaveFilter(filter) => save_filter(s, typed, *filter),
             Self::RenameTag(old) => {
@@ -137,6 +145,42 @@ pub fn copy_path(s: &mut AppState, path: &str) {
     s.client.set_toast(format!("{said}: {path}"));
 }
 
+/// Says which presets an entry cannot be deleted for, and offers to show them. False when no preset
+/// is known to use it.
+fn explain_in_use(s: &mut AppState, row: &LibRow) -> bool {
+    let presets: Vec<String> = s
+        .client
+        .find_library_resource(&row.resource_type, &row.library_id)
+        .into_iter()
+        .flat_map(|e| e.used_by.iter())
+        .filter(|u| u.kind == "preset")
+        .map(|u| u.name.clone())
+        .collect();
+    let Some(first) = presets.first() else {
+        return false;
+    };
+    let named = presets[..presets.len().min(3)].join(", ");
+    let message = tr_args(
+        "library.inUseCannotDelete",
+        &[("name", &row.name), ("count", &presets.len()), ("presets", &named)],
+    );
+    let action = LibraryAction::ShowPresets(first.clone());
+    confirm(s, tr("common.inUse2"), message, tr("library.showPresets"), action);
+    true
+}
+
+fn show_presets(s: &mut AppState, name: &str) {
+    if s.resource_picker.is_some() {
+        crate::ui::resource_picker::revert_picker(s);
+    }
+
+    s.preset_search = TextEdit::new(name);
+    s.preset_chooser_folder.clear();
+    s.preset_chooser_tags.clear();
+    s.page = Page::Tones;
+    s.tones_tab = TonesTab::YourPresets;
+}
+
 /// Asks, then deletes library entries; those in use are kept, as the question says.
 pub fn ask_delete(s: &mut AppState, rows: &[LibRow]) {
     let entries: Vec<&LibRow> = rows.iter().filter(|r| r.origin_is_library && !r.built_in).collect();
@@ -144,6 +188,12 @@ pub fn ask_delete(s: &mut AppState, rows: &[LibRow]) {
     let kept = entries.len() - gone.len();
 
     if gone.is_empty() {
+        if let [only] = entries[..]
+            && explain_in_use(s, only)
+        {
+            return;
+        }
+
         if let Some(first) = entries.first() {
             let why = if kept == 1 {
                 tr_args("library.isInUse", &[("name", &first.name)])
@@ -348,8 +398,18 @@ pub fn favourite_rows(s: &mut AppState, rows: &[LibRow]) {
 }
 
 /// The ⋯ menu of a row, which is also its right-click menu.
-pub fn row_menu(on: Surface, row: &LibRow) -> Menu {
+pub fn row_menu(s: &AppState, on: Surface, row: &LibRow) -> Menu {
     let mut m = Menu::default();
+    let open = list(s, on).expanded.as_deref() == Some(row.key.as_str());
+    let key = row.key.clone();
+    m.item(
+        if open {
+            tr("library.hideDetails")
+        } else {
+            tr("common.details")
+        },
+        move |s| toggle_details(s, on, &key, false),
+    );
     let here = row.is_available();
     let own = row.origin_is_library;
 
@@ -373,12 +433,7 @@ pub fn row_menu(on: Surface, row: &LibRow) -> Menu {
 
     if own && !row.built_in {
         let r = row.clone();
-        let label = if row.in_use {
-            format!("{} ({})", tr("common.delete3"), tr("common.inUse2"))
-        } else {
-            tr("common.delete3").to_string()
-        };
-        m.item_if(!row.in_use, label, move |s| ask_delete(s, std::slice::from_ref(&r)));
+        m.item(tr("common.delete3"), move |s| ask_delete(s, std::slice::from_ref(&r)));
     } else if !own && !row.index_entry_id.is_empty() && matches!(row.status, RowStatus::NotFound | RowStatus::Moved) {
         let r = row.clone();
         m.item(tr("library.removeFromIndex"), move |s| ask_remove_from_index(s, &r));

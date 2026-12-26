@@ -113,31 +113,31 @@ describe("the row model", () => {
 
 describe("the ⋯ menu, which is also the right-click menu", () => {
   it("offers a library entry Edit, Show in folder, Copy path and Delete", () => {
-    expect(labels(resourceRowMenu(rowFromLibraryResource(entry(), "nam", context())))).toEqual(["Edit…", "Show in folder", "Copy path", "Delete…"]);
+    expect(labels(resourceRowMenu(rowFromLibraryResource(entry(), "nam", context())))).toEqual(["Details", "Edit…", "Show in folder", "Copy path", "Delete…"]);
   });
 
   it("offers a built-in entry no Edit and no Delete", () => {
     const builtIn = rowFromLibraryResource(entry({ metadata: { provider: "built-in" } }), "nam", context());
-    expect(labels(resourceRowMenu(builtIn))).toEqual(["Show in folder", "Copy path"]);
+    expect(labels(resourceRowMenu(builtIn))).toEqual(["Details", "Show in folder", "Copy path"]);
   });
 
-  it("does not delete what is in use", () => {
+  it("marks Delete for what is in use, which says what uses it when it is chosen", () => {
     const used = rowFromLibraryResource(entry(), "nam", context({ usedKeys: new Set(["nam:amp-1"]) }));
-    expect(resourceRowMenu(used).find((item) => item.id === "delete")).toMatchObject({ disabled: true, hint: "In use" });
+    expect(resourceRowMenu(used).find((item) => item.id === "delete")).toMatchObject({ hint: "In use" });
   });
 
   it("offers a folder file Add to library until it is in it", () => {
-    expect(labels(resourceRowMenu(rowFromFolderFile(file(), context())))).toEqual(["Edit…", "Add to library", "Show in folder", "Copy path"]);
+    expect(labels(resourceRowMenu(rowFromFolderFile(file(), context())))).toEqual(["Details", "Edit…", "Add to library", "Show in folder", "Copy path"]);
     expect(labels(resourceRowMenu(rowFromFolderFile(file({ alreadyInLibrary: true, libraryId: "amp-1" }), context()))))
-      .toEqual(["Edit…", "Show in folder", "Copy path"]);
+      .toEqual(["Details", "Edit…", "Show in folder", "Copy path"]);
   });
 
   it("offers Remove from index only for a file that is not found, never for a drive that is not connected", () => {
     const notFound = rowFromFolderFile(file({ indexStatus: "missing", indexEntryId: "e1" }), context());
-    expect(labels(resourceRowMenu(notFound))).toEqual(["Show in folder", "Copy path", "Remove from index…"]);
+    expect(labels(resourceRowMenu(notFound))).toEqual(["Details", "Show in folder", "Copy path", "Remove from index…"]);
     expect(resourceRowMenu(notFound).find((item) => item.id === "reveal")?.disabled).toBe(true);
     const offline = rowFromFolderFile(file({ indexStatus: "offline", indexEntryId: "e1" }), context());
-    expect(labels(resourceRowMenu(offline))).toEqual(["Show in folder", "Copy path"]);
+    expect(labels(resourceRowMenu(offline))).toEqual(["Details", "Show in folder", "Copy path"]);
     const present = rowFromFolderFile(file({ indexEntryId: "e1" }), context());
     expect(labels(resourceRowMenu(present))).not.toContain("Remove from index…");
   });
@@ -147,10 +147,10 @@ describe("drawing a row", () => {
   const actions = (host: HTMLElement): string[] =>
     Array.from(host.querySelectorAll<HTMLElement>(".resource-browser-item-actions [data-row-action]")).map((el) => el.dataset.rowAction ?? "");
 
-  it("draws a library entry on the page with a tick box and the same four actions", () => {
+  it("draws a library entry on the page with a tick box and the same three actions", () => {
     const row = rowFromLibraryResource(entry(), "nam", context({ copiesByHash: new Map([["nam:h1", 2]]) }));
     const host = dom(renderResourceRow(row, { mode: "page", checked: true, highlighted: true }));
-    expect(actions(host)).toEqual(["listen", "favourite", "details", "menu"]);
+    expect(actions(host)).toEqual(["listen", "favourite", "menu"]);
     expect(host.querySelector<HTMLInputElement>("input.resource-row-check")?.checked).toBe(true);
     expect(host.querySelector(".resource-browser-item-row")?.classList.contains("is-kbd-focused")).toBe(true);
     expect(host.querySelector(".resource-row-name")?.textContent).toBe("Plexi <Bright>");
@@ -166,9 +166,9 @@ describe("drawing a row", () => {
 
   it("draws a folder file with ＋ until it is in the library, then a quiet mark", () => {
     const loose = dom(renderResourceRow(rowFromFolderFile(file(), context()), { mode: "page" }));
-    expect(actions(loose)).toEqual(["add", "listen", "favourite", "details", "menu"]);
+    expect(actions(loose)).toEqual(["add", "listen", "favourite", "menu"]);
     const filed = dom(renderResourceRow(rowFromFolderFile(file({ alreadyInLibrary: true, libraryId: "amp-1" }), context()), { mode: "page" }));
-    expect(actions(filed)).toEqual(["listen", "favourite", "details", "menu"]);
+    expect(actions(filed)).toEqual(["listen", "favourite", "menu"]);
     expect(filed.querySelector(".resource-row-in-library")?.textContent).toBe("✓ In library");
     expect(filed.querySelector(".resource-row-in-library")?.getAttribute("title")).not.toMatch(/click/i);
   });
@@ -176,7 +176,7 @@ describe("drawing a row", () => {
   it("marks what cannot be played, and offers it no ▶", () => {
     const notFound = dom(renderResourceRow(rowFromFolderFile(file({ indexStatus: "missing" }), context()), { mode: "page" }));
     expect(notFound.querySelector(".resource-browser-item-badges")?.textContent).toBe("Not found");
-    expect(actions(notFound)).toEqual(["details", "menu"]);
+    expect(actions(notFound)).toEqual(["menu"]);
     expect(notFound.querySelector<HTMLInputElement>("input.resource-row-check")?.disabled).toBe(true);
     const offline = dom(renderResourceRow(rowFromFolderFile(file({ indexStatus: "offline" }), context()), { mode: "page" }));
     expect(offline.querySelector(".resource-browser-item-badges")?.textContent).toBe("Drive not connected");
@@ -248,14 +248,14 @@ describe("drawing a row", () => {
     const row = rowFromLibraryResource(entry(), "nam", context());
     const pick = dom(renderResourceRow(row, { mode: "pick", selected: true, wantedType: "nam", hideKind: true }));
     expect(pick.querySelector("input.resource-row-check")).toBeNull();
-    expect(actions(pick)).toEqual(["listen", "favourite", "details", "menu"]);
+    expect(actions(pick)).toEqual(["listen", "favourite", "menu"]);
     expect(pick.querySelector(".resource-browser-item-select")?.getAttribute("aria-pressed")).toBe("true");
     expect(pick.querySelector(".resource-browser-item-row")?.classList.contains("is-selected")).toBe(true);
     expect(pick.querySelector(".resource-row-kind")?.textContent).toBe("Amps");
     expect(pick.querySelector("[data-resource-drag-item]")).toBeNull();
 
     const wrongType = dom(renderResourceRow(rowFromFolderFile(file(), context()), { mode: "pick", wantedType: "ir" }));
-    expect(actions(wrongType)).toEqual(["add", "favourite", "details", "menu"]);
+    expect(actions(wrongType)).toEqual(["add", "favourite", "menu"]);
   });
 
   it("draws the details panel only under an expanded row", () => {
@@ -263,7 +263,6 @@ describe("drawing a row", () => {
     expect(renderResourceRow(row, { mode: "page", detailsHtml: "<p id=\"d\"></p>" })).not.toContain("id=\"d\"");
     const open = dom(renderResourceRow(row, { mode: "page", expanded: true, detailsHtml: "<p id=\"d\"></p>" }));
     expect(open.querySelector("#d")).not.toBeNull();
-    expect(open.querySelector('[data-row-action="details"]')?.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("shows an in-library folder file's edited library name immediately", () => {
@@ -309,7 +308,7 @@ describe("drawing a row", () => {
       const entries = open(false);
       expect(entries.map((item) => item.kind)).toEqual(["pack", "pack-tabs", "row", "row"]);
       const button = dom(renderEntry(entries[1], state)).querySelector(".resource-browser-pack-blend-btn")!;
-      expect(button.textContent).toBe("Create blend");
+      expect(button.textContent).toBe("Blend these 2");
       expect(pressedPackBlend(button)).toMatchObject({ modelIds: ["p-1", "p-2"] });
       for (const entry of open(false, "details")) {
         expect(dom(renderEntry(entry, state)).querySelector(".resource-browser-pack-blend-btn")).toBeNull();

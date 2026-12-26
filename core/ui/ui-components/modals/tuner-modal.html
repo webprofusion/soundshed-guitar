@@ -1,15 +1,15 @@
 <div id="tuner-modal" class="modal tuner-modal" style="display: none;">
-      <div class="tuner-content" role="dialog" aria-modal="true" aria-labelledby="tuner-modal-title">
-        <div class="tuner-header">
-          <span id="tuner-modal-title" class="tuner-title">{{common.tuner}}</span>
-          <div class="tuner-header-controls">
+      <div class="modal-content tuner-content" role="dialog" aria-modal="true" aria-labelledby="tuner-modal-title">
+        <div class="modal-header">
+          <h3 id="tuner-modal-title">{{common.tuner}}</h3>
+          <div class="modal-header-controls">
             <button class="tuner-intonation-btn" id="tuner-intonation-btn" aria-pressed="false"
               title="{{tuner.checkIntonationSetAnOpen}}">{{common.intonation}}</button>
             <button class="tuner-mute-btn" id="tuner-mute-btn" title="{{tuner.muteOutputWhileTuning}}" aria-pressed="false">
               <ssg-icon name="ui-speaker" width="18" height="18"></ssg-icon>
               <span>{{common.mute}}</span>
             </button>
-            <button class="tuner-close-btn" id="tuner-close-btn" title="{{tuner.closeTuner}}">×</button>
+            <button class="modal-close" id="tuner-close-btn" type="button" aria-label="{{common.close}}">×</button>
           </div>
         </div>
 
@@ -34,6 +34,7 @@
             <span class="current-note" id="tuner-current-note">-</span>
             <span class="adjacent-note adjacent-note-right" id="tuner-note-right">-</span>
           </div>
+          <p class="tuner-prompt">{{tuner.playAString}}</p>
         </div>
 
         <!-- The intonation check (tunerIntonationView.ts): shown while Intonation is on -->
@@ -59,13 +60,13 @@
             <button class="tuner-unit-btn" id="tuner-hz-btn">Hz</button>
           </div>
 
-          <div class="tuner-control-group tuner-ref-group">
-            <input type="number" id="tuner-ref-freq" value="440.0" min="400" max="480" step="0.1"
-              class="tuner-ref-input" />
-            <div class="tuner-ref-buttons">
-              <button class="tuner-ref-btn" id="tuner-ref-up">▲</button>
-              <button class="tuner-ref-btn" id="tuner-ref-down">▼</button>
-            </div>
+          <div class="tuner-control-group tuner-ref-group" role="group" aria-label="{{tuner.referencePitch}}">
+            <span>A4 =</span>
+            <button class="tuner-ref-btn" id="tuner-ref-down" type="button" aria-label="{{tuner.lowerReference}}">−</button>
+            <input type="number" id="tuner-ref-freq" value="440.0" min="400" max="480" step="0.1" class="tuner-ref-input"
+              aria-label="{{tuner.referencePitch}}" />
+            <button class="tuner-ref-btn" id="tuner-ref-up" type="button" aria-label="{{tuner.raiseReference}}">+</button>
+            <span>Hz</span>
           </div>
         </div>
       </div>

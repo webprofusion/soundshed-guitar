@@ -234,7 +234,7 @@ describe("the filter", () => {
 
   it("shows a chip for each thing that is on, and takes one off", () => {
     const f = filter({ tags: ["Clean", "gold"], creator: "ann", status: "unused", architecture: "A2", source: "tone3000", copiesOf: { contentHash: "h", resourceType: "nam", name: "Plexi" } });
-    expect(filterChips(f).map((chip) => chip.label)).toEqual(["tag: Clean", "tag: gold", "by: ann", "Unused", "A2", "Tone3000", "Copies of Plexi"]);
+    expect(filterChips(f).map((chip) => chip.label)).toEqual(["tag: Clean", "tag: gold", "by: ann", "Unused", "A2", "TONE3000", "Copies of Plexi"]);
     expect(withoutChip(f, "tag:clean").tags).toEqual(["gold"]);
     expect(withoutChip(f, "creator").creator).toBe("");
     expect(withoutChip(f, "copies").copiesOf).toBeNull();

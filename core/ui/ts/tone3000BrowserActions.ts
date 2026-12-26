@@ -51,7 +51,7 @@ export async function importTone3000ToneFromButton(
     });
 
     appendLog(`tone3000 import complete (${tone.title})`);
-    showNotification(tr("tone3000.importComplete"), specificModels?.length === 1 ? `${tone.title} - ${specificModels[0].name}` : (tone.title ?? "Tone3000"));
+    showNotification(tr("tone3000.importComplete"), specificModels?.length === 1 ? `${tone.title} - ${specificModels[0].name}` : (tone.title ?? "TONE3000"));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     appendLog(`tone3000 import failed: ${message}`);

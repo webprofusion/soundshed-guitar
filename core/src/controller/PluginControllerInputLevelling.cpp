@@ -32,6 +32,9 @@ namespace
 /// The level a trained peak is brought to, and the most a profile may move it.
 constexpr double kInputLevellingTargetPeakDbfs = -12.0;
 constexpr double kInputLevellingMaxTrimDb = 24.0;
+/// A peak below this is hum and hiss, not a guitar: it is never measured as one, or the trim would
+/// lift the next real note by the most it can.
+constexpr double kInputLevellingMinPeakDbfs = -50.0;
 constexpr auto kTrainingStatusInterval = std::chrono::milliseconds(66);
 
 /// None for silence. No non-finite value stands for "none" here: under -ffast-math an infinity or
@@ -41,6 +44,13 @@ std::optional<double> PeakDbfs(float linear)
     return linear > 0.0f && guitarfx::IsFinite(linear)
                ? std::optional<double>(20.0 * std::log10(static_cast<double>(linear)))
                : std::nullopt;
+}
+
+/// The captured peak, or none until something louder than the noise floor has been played.
+std::optional<double> GuitarPeakDbfs(float linear)
+{
+    const auto peak = PeakDbfs(linear);
+    return peak && *peak >= kInputLevellingMinPeakDbfs ? peak : std::nullopt;
 }
 
 nlohmann::json DbOrNull(std::optional<double> value)
@@ -159,7 +169,7 @@ void PluginController::SendInputLevellingTraining()
     auto& hold = mPresetMixer.GetInputLevelHold();
     const bool active = mUserInputCalibrationTrainingActive && hold.IsArmed();
     const auto live = active ? PeakDbfs(hold.TakeLivePeak()) : std::nullopt;
-    const auto captured = active ? PeakDbfs(hold.CapturedPeak()) : std::nullopt;
+    const auto captured = active ? GuitarPeakDbfs(hold.CapturedPeak()) : std::nullopt;
     const bool clipped = active && hold.Clipped();
 
     mInputLevellingLastSent = std::chrono::steady_clock::now();
@@ -254,7 +264,7 @@ void PluginController::HandleSaveInputLevellingProfile(const nlohmann::json& pay
 
     auto& hold = mPresetMixer.GetInputLevelHold();
     const auto captured =
-        mUserInputCalibrationTrainingActive && hold.IsArmed() ? PeakDbfs(hold.CapturedPeak()) : std::nullopt;
+        mUserInputCalibrationTrainingActive && hold.IsArmed() ? GuitarPeakDbfs(hold.CapturedPeak()) : std::nullopt;
 
     if (!captured)
     {

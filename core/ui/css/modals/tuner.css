@@ -137,35 +137,8 @@
 }
 
 .tuner-modal .tuner-content {
-  background: var(--modal-bg);
-  border-radius: 16px;
   width: 560px;
   max-width: 95vw;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--modal-border);
-  box-shadow: var(--shadow-xl);
-}
-
-.tuner-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 20px;
-  background: var(--modal-bg-raised);
-  border-bottom: 1px solid var(--modal-border-medium);
-}
-
-.tuner-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--modal-text);
-}
-
-.tuner-header-controls {
-  display: flex;
-  gap: 12px;
-  align-items: center;
 }
 
 .tuner-mute-btn {
@@ -188,21 +161,6 @@
 
 .tuner-mute-btn.muted {
   color: var(--color-primary);
-}
-
-.tuner-close-btn {
-  background: transparent;
-  border: none;
-  color: var(--modal-text-muted);
-  font-size: 24px;
-  cursor: pointer;
-  padding: 0 4px;
-  line-height: 1;
-  transition: color 0.2s;
-}
-
-.tuner-close-btn:hover {
-  color: var(--modal-text);
 }
 
 .tuner-display {
@@ -368,15 +326,16 @@
 }
 
 .tuner-ref-group {
-  display: flex;
-  align-items: stretch;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--modal-text-secondary);
 }
 
 .tuner-ref-input {
   width: 70px;
   padding: 6px 8px;
   border: 1px solid var(--modal-border-medium);
-  border-radius: 6px 0 0 6px;
+  border-radius: 6px;
   background: var(--modal-input-bg);
   color: var(--modal-input-text);
   font-size: 14px;
@@ -384,35 +343,26 @@
   font-variant-numeric: tabular-nums;
 }
 
+.tuner-ref-input::-webkit-inner-spin-button {
+  display: none;
+}
+
 .tuner-ref-input:focus {
   outline: none;
   border-color: var(--color-primary);
 }
 
-.tuner-ref-buttons {
-  display: flex;
-  flex-direction: column;
-}
-
 .tuner-ref-btn {
-  padding: 2px 8px;
+  width: 28px;
+  height: 28px;
   border: 1px solid var(--modal-border-medium);
-  border-left: none;
+  border-radius: 6px;
   background: var(--modal-input-bg);
   color: var(--modal-text-secondary);
-  font-size: 8px;
+  font-size: 15px;
   cursor: pointer;
   transition: all 0.2s;
   line-height: 1;
-}
-
-.tuner-ref-btn:first-child {
-  border-radius: 0 6px 0 0;
-  border-bottom: none;
-}
-
-.tuner-ref-btn:last-child {
-  border-radius: 0 0 6px 0;
 }
 
 .tuner-ref-btn:hover {
@@ -425,13 +375,32 @@
   opacity: 0.5;
 }
 
-.tuner-display.no-signal .current-note {
+/* With nothing to read there is one line of help in place of the empty readings. */
+.tuner-prompt {
+  display: none;
+  margin: 30px 0 0;
+  min-height: 87px;
+  font-size: 20px;
+  text-align: center;
   color: var(--modal-text-muted);
+}
+
+.tuner-display.no-signal .tuner-prompt {
+  display: block;
+}
+
+.tuner-display.no-signal .tuner-note-display {
+  display: none;
+}
+
+.tuner-display.no-signal :is(.cents-indicator, .cents-value) {
+  visibility: hidden;
 }
 
 /* ── Intonation check (tunerIntonationView.ts) ─────────────────────────────── */
 
 .tuner-intonation-btn {
+  min-height: 24px;
   padding: 4px 10px;
   border: 1px solid var(--modal-border-medium);
   border-radius: 6px;

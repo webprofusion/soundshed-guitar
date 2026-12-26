@@ -33,7 +33,7 @@ pub use composite_run::{
 pub use layout_designer::build_layout_designer_modal_overlay;
 pub use layout_images::take_browsed_layout_image;
 use layout_images::{fit_frames, image_shape, strip_for};
-pub use layout_keys::layout_designer_key;
+pub use layout_keys::{layout_designer_escape, layout_designer_key};
 use layout_props::*;
 use layout_requirements::stamped;
 pub use layout_save::{poll_layout_designer, save_layout as save_open_layout};
@@ -44,9 +44,9 @@ pub use open_actions::{
     export_blend, open_layout_copy, open_layout_designer_for, request_close_layout_designer,
     reset_layout_designer_in_place,
 };
-pub use wasm_designer::build_wasm_designer_modal_overlay;
+pub use wasm_designer::{build_wasm_designer_modal_overlay, save_custom_effect};
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, OpenForm};
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::layout_rules::iso_now;
 use crate::layouts::LayoutTextLabel;

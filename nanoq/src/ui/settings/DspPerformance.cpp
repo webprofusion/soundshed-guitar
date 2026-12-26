@@ -1,4 +1,4 @@
-// DspPerformance.cpp - Settings → DSP Performance's live figures, as the web UI shows them
+// DspPerformance.cpp - Settings → Performance's live figures, as the web UI shows them
 // (settings-performance.html; views.ts updateDSPPerformancePlot and renderSignalDiagnosticsPanel;
 // dspNodeTable.ts): DSP Load, Peak Load and Chain Latency over the section's tabs, and on its
 // Diagnostics tab the chain's input and output levels, the load over the last ~20 seconds, and a
@@ -156,7 +156,7 @@ void Shell::SyncDspDiagnostics(bool refresh)
     mDspSnapshot.rawPeak = guitarfx::uiclient::FormatPeakDb(mDspRawPeak.Peak());
 
     // A node added or removed: the table is laid out again with the page.
-    if (!refresh && mSettingsSection == SettingsSection::Dsp && mDspSettingsTab == 0 &&
+    if (!refresh && mSettingsSection == SettingsSection::Dsp && mDspSettingsTab == 1 &&
         TableShape(mDspSnapshot.table) != mDspTableShape)
     {
         Mark(kPage);

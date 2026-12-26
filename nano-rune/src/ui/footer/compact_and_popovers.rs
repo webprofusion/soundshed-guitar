@@ -241,7 +241,7 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                 .center_y()
                 .child(
                     text(tr_upper("common.tempo"))
-                        .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                        .font(theme.ui_font(11.0, 700.0).tracking(0.8))
                         .color(theme.modal_text_muted()),
                 )
                 .child(spacer())
@@ -258,7 +258,7 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(6.0)
                 .child(
                     text("30")
-                        .font(theme.ui_font(9.0, 500.0))
+                        .font(theme.ui_font(11.0, 500.0))
                         .color(theme.modal_text_muted()),
                 )
                 .child(crate::ui::widgets::h_slider(
@@ -274,7 +274,7 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                 ))
                 .child(
                     text("300")
-                        .font(theme.ui_font(9.0, 500.0))
+                        .font(theme.ui_font(11.0, 500.0))
                         .color(theme.modal_text_muted()),
                 ),
         )
@@ -643,7 +643,7 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     .child(
                         el().px(6.0).py(2.0).radius(4.0).border(1.0, theme.accent()).child(
                             text(tr_upper("app.beta"))
-                                .font(theme.ui_font(8.5, 700.0).tracking(0.6))
+                                .font(theme.ui_font(11.0, 700.0).tracking(0.6))
                                 .color(theme.accent()),
                         ),
                     ),

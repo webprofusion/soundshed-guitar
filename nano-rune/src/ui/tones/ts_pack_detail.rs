@@ -31,7 +31,7 @@ fn hero(s: &AppState, theme: &Theme, pack: &CommunityPackDetail) -> El {
                     .border(1.0, set_alpha(accent, 0.45))
                     .child(
                         text(tr_upper("common.pack"))
-                            .font(theme.ui_font(9.0, 700.0).tracking(1.0))
+                            .font(theme.ui_font(11.0, 700.0).tracking(1.0))
                             .color(accent),
                     ),
             ),
@@ -117,7 +117,7 @@ fn preset_row(
         )
         .children((!item.kind.is_empty()).then(|| {
             text(item.kind.to_uppercase())
-                .font(theme.ui_font(9.0, 500.0).tracking(0.5))
+                .font(theme.ui_font(11.0, 500.0).tracking(0.5))
                 .color(theme.modal_text_muted())
         }))
         .children((!item.description.trim().is_empty()).then(|| {
@@ -139,7 +139,7 @@ fn preset_row(
                         .fill(set_alpha(theme.modal_text(), 0.08))
                         .child(
                             text(tag.as_str())
-                                .font(theme.ui_font(9.0, 500.0))
+                                .font(theme.ui_font(11.0, 500.0))
                                 .color(theme.modal_text_secondary()),
                         ),
                 );

@@ -6,6 +6,7 @@
 
 #include "dsp/FiniteCheck.h"
 #include "i18n/Strings.h"
+#include "uiclient/DspStatus.h"
 #include "uiclient/InputLevelling.h"
 #include "uiclient/UiClient.h"
 #include "uiclient/UiCommands.h"
@@ -62,9 +63,7 @@ std::string FormatInputLevelDbfs(std::optional<double> value)
         return "-";
     }
 
-    char text[32];
-    std::snprintf(text, sizeof(text), "%.1f dBFS", *value);
-    return text;
+    return FormatDspStatusDb(value);
 }
 
 std::string FormatInputTrimDb(std::optional<double> value)

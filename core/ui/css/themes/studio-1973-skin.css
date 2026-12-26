@@ -389,9 +389,6 @@ html[data-density="compact"] .theme-studio-1973 .effect-visualization .node-para
 
 /* The metronome, tuner and EQ cards have their own header bars; they take the same cap. */
 .theme-studio-1973 .modal-header,
-.theme-studio-1973 .metronome-card-header,
-.theme-studio-1973 .tuner-header,
-.theme-studio-1973 .eq-modal-header,
 .theme-studio-1973 .fx-flyout-header,
 .theme-studio-1973 .fx-selector-header {
   background:

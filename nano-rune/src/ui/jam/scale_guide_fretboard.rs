@@ -304,7 +304,7 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
     let y = (ay + ah + 6.0).min(s.viewport[1] - 220.0).max(8.0);
     let label = |t: &str| {
         text(t.to_uppercase())
-            .font(theme.ui_font(9.5, 700.0).tracking(0.9))
+            .font(theme.ui_font(11.0, 700.0).tracking(0.9))
             .color(theme.modal_text_muted())
     };
 
@@ -384,6 +384,7 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
         .role("checkbox")
         .focusable(true)
         .gap(8.0)
+        .min_h(24.0)
         .center_y()
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut AppState| {
@@ -414,6 +415,7 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
         .role("checkbox")
         .focusable(true)
         .gap(8.0)
+        .min_h(24.0)
         .center_y()
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut AppState| {

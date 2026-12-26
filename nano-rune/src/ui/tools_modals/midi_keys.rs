@@ -77,7 +77,7 @@ fn key_row(s: &AppState, theme: &Theme, auto: &AutomationState, slot: &Automatio
             theme,
             &s.assets,
             if learning {
-                ButtonLook::Primary
+                ButtonLook::Active
             } else {
                 ButtonLook::Edged
             },

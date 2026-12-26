@@ -2,6 +2,7 @@
 //! content, and a footer of buttons.
 
 use super::*;
+use crate::ui::dialog::title_bar;
 use crate::ui::scroll_bar::ScrollBar;
 
 /// What a dialog's close button, backdrop and Cancel do.
@@ -19,36 +20,9 @@ pub(super) fn dialog(
     footer: Vec<El>,
 ) -> El {
     let rule = || el().w_full().h(1.0).fill(theme.modal_border());
-    let header = row()
-        .w_full()
+    let header = title_bar(s, theme, &format!("{key}/x"), title, Vec::new(), on_close)
         .px(16.0)
-        .py(12.0)
-        .gap(12.0)
-        .center_y()
-        .child(
-            text(title)
-                .font(theme.title_font(14.5))
-                .color(theme.modal_text())
-                .truncate()
-                .grow(1.0)
-                .min_w(0.0),
-        )
-        .child(
-            skinned_button(
-                &format!("{key}/x"),
-                theme,
-                &s.assets,
-                ButtonLook::Tool,
-                Some("ui-close"),
-                None,
-                Some(24.0),
-                24.0,
-                12.0,
-                false,
-                on_close,
-            )
-            .help(tr("common.close")),
-        );
+        .py(12.0);
     let mut buttons = row()
         .w_full()
         .px(16.0)

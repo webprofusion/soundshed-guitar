@@ -236,7 +236,7 @@ class MetaCard final : public el::element
 
         const float x = b.left + 10.0f;
         const float w = std::max(20.0f, b.width() - 20.0f);
-        const auto labelFont = Font(Weight::SemiBold).size(10.0f);
+        const auto labelFont = Font(Weight::SemiBold).size(11.0f);
         const auto valueFont = Font(Weight::SemiBold).size(12.5f);
         FillText(cnv, Ellipsize(cnv, mLabel, labelFont, w), labelFont, mTheme.ModalTextMuted(),
                  el::rect{x, b.top + 6.0f, x + w, b.top + 20.0f}, HAlign::Left);
@@ -406,9 +406,9 @@ class ResourceChip final : public el::element
         : mTheme(theme), mKind(Upper(std::move(kind))), mName(std::move(name)), mStatus(std::move(status)),
           mMissing(missing)
     {
-        mKindW = std::ceil(MeasureTextWidth(mKind, Font(Weight::SemiBold).size(10.0f)));
+        mKindW = std::ceil(MeasureTextWidth(mKind, Font(Weight::SemiBold).size(11.0f)));
         mStatusW =
-            mStatus.empty() ? 0.0f : (std::ceil(MeasureTextWidth(mStatus, Font(Weight::SemiBold).size(10.0f))) + 12.0f);
+            mStatus.empty() ? 0.0f : (std::ceil(MeasureTextWidth(mStatus, Font(Weight::SemiBold).size(11.0f))) + 12.0f);
         const float nameW = std::ceil(MeasureTextWidth(mName, Font(Weight::Medium).size(11.5f)));
         const float raw = 20.0f + mKindW + 6.0f + nameW + (mStatusW > 0.0f ? (6.0f + mStatusW) : 0.0f);
         mWidth = std::min(maxWidth, std::max(64.0f, raw));
@@ -435,7 +435,7 @@ class ResourceChip final : public el::element
         cnv.stroke_round_rect(b, 6.0f);
 
         float x = b.left + 10.0f;
-        const auto kindFont = Font(Weight::SemiBold).size(10.0f);
+        const auto kindFont = Font(Weight::SemiBold).size(11.0f);
         FillText(cnv, mKind, kindFont, mTheme.ModalTextMuted(), el::rect{x, b.top, x + mKindW + 2.0f, b.bottom},
                  HAlign::Left);
         x += mKindW + 6.0f;
@@ -451,7 +451,7 @@ class ResourceChip final : public el::element
             const el::rect pill{statusRight - mStatusW, b.top + 4.0f, statusRight, b.bottom - 4.0f};
             cnv.fill_style(mMissing ? mTheme.Warning().opacity(0.22f) : mTheme.Accent().opacity(0.16f));
             cnv.fill_round_rect(pill, 9.0f);
-            FillText(cnv, mStatus, Font(Weight::SemiBold).size(10.0f),
+            FillText(cnv, mStatus, Font(Weight::SemiBold).size(11.0f),
                      mMissing ? mTheme.ModalText() : mTheme.ModalTextSecondary(), pill, HAlign::Centre);
         }
     }
@@ -956,20 +956,20 @@ void Shell::ShowPresetDetailModal()
                             : ((localSummary && localSummary->source == "factory") ? Tr("presets.factoryPreset")
                                                                                    : Tr("presets.localPreset"));
         headerBadges.push_back(std::make_shared<PillChip>(Upper(kindLabel), mTheme.ModalText(), accent.opacity(0.18f),
-                                                          accent.opacity(0.45f), 9.5f, Weight::SemiBold));
+                                                          accent.opacity(0.45f), 11.0f, Weight::SemiBold));
 
         if (st->isCommunity && st->communityTone.featured)
         {
-            headerBadges.push_back(std::make_shared<PillChip>(Upper(Tr("common.featured")), mTheme.ModalText(),
-                                                              mTheme.Warning().opacity(0.20f),
-                                                              mTheme.Warning().opacity(0.48f), 9.5f, Weight::SemiBold));
+            headerBadges.push_back(std::make_shared<PillChip>(
+                Upper(Tr("common.featured")), mTheme.ModalText(), mTheme.Warning().opacity(0.20f),
+                mTheme.Warning().opacity(0.48f), 11.0f, Weight::SemiBold));
         }
 
         if (installed)
         {
-            headerBadges.push_back(std::make_shared<PillChip>(Upper(Tr("common.installed")), mTheme.ModalText(),
-                                                              mTheme.Success().opacity(0.18f),
-                                                              mTheme.Success().opacity(0.45f), 9.5f, Weight::SemiBold));
+            headerBadges.push_back(std::make_shared<PillChip>(
+                Upper(Tr("common.installed")), mTheme.ModalText(), mTheme.Success().opacity(0.18f),
+                mTheme.Success().opacity(0.45f), 11.0f, Weight::SemiBold));
         }
 
         if (st->preset && st->preset->composite.has_value())
@@ -1047,7 +1047,7 @@ void Shell::ShowPresetDetailModal()
             if (!t.empty())
             {
                 tagChips.push_back(std::make_shared<PillChip>(t, mTheme.ModalTextSecondary(), mTheme.Elevated(),
-                                                              mTheme.ModalBorder(), 10.5f, Weight::Medium));
+                                                              mTheme.ModalBorder(), 11.0f, Weight::Medium));
             }
         }
 

@@ -56,7 +56,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.input())
                         .child(if !e.timestamp.is_empty() {
                             text(e.timestamp.as_str())
-                                .font(theme.ui_font(9.5, 500.0))
+                                .font(theme.ui_font(11.0, 500.0))
                                 .color(theme.modal_text_muted())
                         } else {
                             el()
@@ -163,37 +163,17 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .shadow(14.0, 36.0, argb(0x99000000))
         .on_press(|_: &mut AppState| {})
         .child(
-            row()
-                .w_full()
-                .px(20.0)
-                .py(14.0)
-                .center_y()
-                .gap(8.0)
-                .fill(theme.modal_bg_raised())
-                .child(
-                    text(tr("common.midiAutomation"))
-                        .font(theme.ui_font(16.0, 600.0))
-                        .color(theme.modal_text()),
-                )
-                .child(spacer())
-                .child(
-                    el().key("midi/close")
-                        .role("button")
-                        .focusable(true)
-                        .size(28.0, 28.0)
-                        .center()
-                        .radius(6.0)
-                        .hover_fill(set_alpha(theme.modal_text(), 0.08))
-                        .cursor(Cursor::Pointer)
-                        .on_press(|s: &mut AppState| {
-                            s.close_all_popovers();
-                        })
-                        .child(
-                            text("×")
-                                .font(theme.ui_font(22.0, 400.0))
-                                .color(theme.modal_text_muted()),
-                        ),
-                ),
+            title_bar(
+                s,
+                theme,
+                "midi/close",
+                tr("common.midiAutomation"),
+                Vec::new(),
+                AppState::close_all_popovers,
+            )
+            .px(20.0)
+            .py(12.0)
+            .fill(theme.modal_bg_raised()),
         )
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(

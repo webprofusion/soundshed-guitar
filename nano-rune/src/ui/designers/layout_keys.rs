@@ -7,15 +7,7 @@ use rune::{Key, KeyEvent};
 
 /// Runs a key's command and says whether the key was the designer's.
 pub fn layout_designer_key(s: &mut AppState, ev: &KeyEvent, chord: Option<char>, typing: bool) -> bool {
-    if s.confirm_modal.is_some() {
-        return false;
-    }
-
-    if ev.key == Key::Escape {
-        return escape(s, typing);
-    }
-
-    if typing || s.layout_designer.saving || s.layout_designer.image_pick.is_some() {
+    if s.confirm_modal.is_some() || typing || s.layout_designer.saving || s.layout_designer.image_pick.is_some() {
         return false;
     }
 
@@ -63,7 +55,7 @@ pub fn layout_designer_key(s: &mut AppState, ev: &KeyEvent, chord: Option<char>,
 
 /// Closes the topmost thing: a picker, the preview, what is typed on the canvas, the selection,
 /// then the designer.
-fn escape(s: &mut AppState, typing: bool) -> bool {
+pub fn layout_designer_escape(s: &mut AppState, typing: bool) -> bool {
     let ld = &mut s.layout_designer;
 
     if ld.image_pick.take().is_some() || ld.size_preview.take().is_some() || ld.label_edit.take().is_some() {

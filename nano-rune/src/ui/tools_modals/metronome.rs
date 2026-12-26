@@ -144,7 +144,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
     // Time signature, sound and rhythm as dropdowns, as the WebView's metronome selects.
     let label = |t: &str| {
         text(t)
-            .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+            .font(theme.ui_font(11.0, 700.0).tracking(0.8))
             .color(theme.modal_text_muted())
     };
     let ts_cur = time_sigs
@@ -509,108 +509,83 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         }
     };
     let field = |lbl: &str, ctl: El| col().gap(6.0).child(label(lbl)).child(ctl);
-    // metronome.ts: "Host tempo" when the host drives it, otherwise "Standalone" (shown upper-case).
-    let source_lbl = if mt.source == "host" || !editable {
-        tr_upper("metronome.hostTempo").to_string()
-    } else {
-        tr_upper("metronome.standalone").to_string()
-    };
+    let host_tempo = (mt.source == "host" || !editable).then(|| {
+        text(tr_upper("metronome.hostTempo"))
+            .font(theme.ui_font(11.0, 600.0).tracking(0.8))
+            .color(theme.modal_text_secondary())
+    });
 
     let narrow_metro = s.viewport[0] < 540.0;
     let body_pad_x = if narrow_metro { 12.0 } else { 22.0 };
     let body_gap = if narrow_metro { 10.0 } else { 16.0 };
 
-    let mut tempo_row = row()
+    let tempo_row = row()
         .w_full()
-        .center_y()
-        .gap(if narrow_metro { 12.0 } else { 20.0 })
-        .flex_wrap()
+        .center()
+        .gap(if narrow_metro { 12.0 } else { 24.0 })
         .child(
-            col().gap(6.0).child(label("BPM")).child(
-                row()
-                    .center_y()
-                    .gap(8.0)
-                    .child(
-                        col()
-                            .gap(4.0)
-                            .child(step(
-                                "metro/bpm+1",
-                                "ui-caret-up",
-                                1.0,
-                                tr("metronome.fasterHoldShiftFor0"),
-                                tr("metronome.increaseTempo"),
-                            ))
-                            .child(step(
-                                "metro/bpm-1",
-                                "ui-caret",
-                                -1.0,
-                                tr("metronome.slowerHoldShiftFor0"),
-                                tr("metronome.decreaseTempo"),
-                            )),
-                    )
-                    .child(bpm_display),
-            ),
+            row()
+                .center_y()
+                .gap(8.0)
+                .child(
+                    col()
+                        .gap(4.0)
+                        .child(step(
+                            "metro/bpm+1",
+                            "ui-caret-up",
+                            1.0,
+                            tr("metronome.fasterHoldShiftFor0"),
+                            tr("metronome.increaseTempo"),
+                        ))
+                        .child(step(
+                            "metro/bpm-1",
+                            "ui-caret",
+                            -1.0,
+                            tr("metronome.slowerHoldShiftFor0"),
+                            tr("metronome.decreaseTempo"),
+                        )),
+                )
+                .child(bpm_display),
         )
-        .child(tap_btn)
-        .child(field(tr_upper("common.rhythm"), sub_dd));
-
-    if !narrow_metro {
-        tempo_row = tempo_row.child(spacer());
-    }
-
-    tempo_row = tempo_row.child(play_btn);
-
-    let mut status_row = row().w_full().center_y().gap(8.0).flex_wrap().child(
-        text(if mt.enabled {
-            tr("metronome.running")
-        } else {
-            tr("common.stopped")
-        })
-        .font(theme.ui_font(12.0, 500.0))
-        .color(theme.modal_text()),
-    );
-
-    if !narrow_metro {
-        status_row = status_row.child(spacer());
-    }
-
-    status_row = status_row.child({
-        let hint = text(tr("metronome.clickABeatToCycle"))
-            .font(theme.ui_font(11.0, 400.0))
-            .color(theme.modal_text_secondary());
-
-        if narrow_metro { hint.w_full().wrap() } else { hint }
-    });
-
+        .child(play_btn)
+        .child(tap_btn);
+    let knob = |k: El| el().min_w(if narrow_metro { 76.0 } else { 100.0 }).center().child(k);
     let metro_body = col()
         .w_full()
         .px(body_pad_x)
         .py(if narrow_metro { 12.0 } else { 16.0 })
         .gap(body_gap)
+        .child(tempo_row)
+        .child(beat_dots)
+        .child(
+            row().w_full().center().child(
+                text(tr("metronome.clickABeatToCycle"))
+                    .font(theme.ui_font(11.0, 400.0))
+                    .color(theme.modal_text_secondary())
+                    .min_w(0.0)
+                    .wrap(),
+            ),
+        )
+        .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(
             row()
                 .w_full()
                 .center_y()
-                .justify_between()
+                .justify_center()
                 .gap(if narrow_metro { 10.0 } else { 16.0 })
                 .flex_wrap()
-                .child(
-                    el().min_w(if narrow_metro { 76.0 } else { 100.0 })
-                        .center()
-                        .child(vol_knob),
-                )
                 .child(field(tr_upper("common.timeSignature"), ts_dd))
-                .child(field(tr_upper("metronome.sound"), sound_dd))
-                .child(
-                    el().min_w(if narrow_metro { 76.0 } else { 100.0 })
-                        .center()
-                        .child(pan_knob),
-                ),
+                .child(field(tr_upper("common.rhythm"), sub_dd))
+                .child(field(tr_upper("metronome.sound"), sound_dd)),
         )
-        .child(el().w_full().h(1.0).fill(theme.modal_border()))
-        .child(tempo_row)
-        .child(beat_dots)
-        .child(status_row);
+        .child(
+            row()
+                .w_full()
+                .center()
+                .gap(24.0)
+                .child(knob(vol_knob))
+                .child(knob(pan_knob)),
+        );
 
     let card = col()
         .key("metro/card")
@@ -623,42 +598,17 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .shadow(14.0, 36.0, argb(0x99000000))
         .on_press(|_: &mut AppState| {})
         .child(
-            row()
-                .w_full()
-                .px(body_pad_x)
-                .py(14.0)
-                .center_y()
-                .gap(12.0)
-                .fill(theme.modal_bg_raised())
-                .child(
-                    text(tr("common.metronome"))
-                        .font(theme.ui_font(16.0, 600.0))
-                        .color(theme.modal_text()),
-                )
-                .child(spacer())
-                .child(
-                    text(source_lbl)
-                        .font(theme.ui_font(11.0, 600.0).tracking(0.8))
-                        .color(theme.modal_text_secondary()),
-                )
-                .child(
-                    el().key("metro/close")
-                        .role("button")
-                        .focusable(true)
-                        .size(28.0, 28.0)
-                        .center()
-                        .radius(6.0)
-                        .hover_fill(set_alpha(theme.modal_text(), 0.08))
-                        .cursor(Cursor::Pointer)
-                        .on_press(|s: &mut AppState| {
-                            s.metronome_modal_open = false;
-                        })
-                        .child(
-                            text("×")
-                                .font(theme.ui_font(22.0, 400.0))
-                                .color(theme.modal_text_muted()),
-                        ),
-                ),
+            title_bar(
+                s,
+                theme,
+                "metro/close",
+                tr("common.metronome"),
+                host_tempo.into_iter().collect(),
+                |s| s.metronome_modal_open = false,
+            )
+            .px(body_pad_x)
+            .py(12.0)
+            .fill(theme.modal_bg_raised()),
         )
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(

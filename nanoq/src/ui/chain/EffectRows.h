@@ -65,7 +65,7 @@ class CategoryRow final : public Pressable
         FillText(cnv, mLabel, font, mActive ? mTheme.Text() : mTheme.TextSecondary(),
                  el::rect{b.left + 34.0f, b.top, b.right - 34.0f, b.bottom}, HAlign::Left);
         const auto countText = std::to_string(mCount);
-        const auto countFont = Font(Weight::SemiBold).size(10.0f);
+        const auto countFont = Font(Weight::SemiBold).size(11.0f);
         const float w = std::max(18.0f, el::measure_text(cnv, countText, countFont).x + 10.0f);
         const el::rect pill{b.right - 8.0f - w, cy - 8.0f, b.right - 8.0f, cy + 8.0f};
         cnv.fill_style(mActive ? mTheme.Accent().opacity(0.35f)
@@ -165,9 +165,12 @@ class EffectRow final : public Pressable
                                                          : 38.0f) -
                                 (mCurrent ? 56.0f : 0.0f);
         const auto nameFont = Font(Weight::SemiBold).size(12.0f);
+        // No category given (it is the one listed): the name alone, in the middle.
+        const bool alone = mCategory.empty();
         FillText(cnv, Ellipsize(cnv, mName, nameFont, nameRight - b.left - 56.0f), nameFont, mTheme.Ink(),
-                 el::rect{b.left + 56.0f, b.top + 6.0f, nameRight, b.top + 22.0f}, HAlign::Left);
-        FillText(cnv, mCategory, Font(Weight::Regular).size(10.0f), mTheme.TextMuted(),
+                 el::rect{b.left + 56.0f, alone ? b.top : b.top + 6.0f, nameRight, alone ? b.bottom : b.top + 22.0f},
+                 HAlign::Left);
+        FillText(cnv, mCategory, Font(Weight::Regular).size(11.0f), mTheme.TextMuted(),
                  el::rect{b.left + 56.0f, b.top + 22.0f, b.right - 70.0f, b.bottom - 5.0f}, HAlign::Left);
         const float labelRight = onStar ? b.right - 34.0f : b.right - 12.0f;
 
@@ -195,7 +198,7 @@ class EffectRow final : public Pressable
             else if (mBadge == Badge::Custom)
             {
                 // A word in a pill, as the web's "Custom".
-                const auto font = Font(Weight::SemiBold).size(10.0f);
+                const auto font = Font(Weight::SemiBold).size(11.0f);
                 const float w = MeasureTextWidth(Tr("common.custom"), font) + 10.0f;
                 const el::rect pill{labelRight - w, cy - 8.0f, labelRight, cy + 8.0f};
                 cnv.fill_style(mTheme.DarkOr(el::rgba(255, 255, 255, 26), mTheme.Text().opacity(0.08f)));
@@ -218,7 +221,7 @@ class EffectRow final : public Pressable
         // A pill (.fx-item-current).
         if (mCurrent)
         {
-            const auto font = Font(Weight::SemiBold).size(10.0f);
+            const auto font = Font(Weight::SemiBold).size(11.0f);
             const float w = TrackedWidth(cnv, TrUpper("common.current"), font, 0.045f) + 12.0f;
             const float cy = b.top + b.height() * 0.5f;
             const el::rect pill{labelRight - w, cy - 8.0f, labelRight, cy + 8.0f};
@@ -417,7 +420,7 @@ class DragGhost final : public el::element
             return;
         }
 
-        const auto badgeFont = Font(Weight::SemiBold).size(10.0f);
+        const auto badgeFont = Font(Weight::SemiBold).size(11.0f);
         constexpr float kPadX = 12.0f;
         constexpr float kGap = 8.0f;
         constexpr float kMaxWidth = 280.0f;

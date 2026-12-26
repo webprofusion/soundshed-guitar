@@ -161,7 +161,7 @@ impl AppState {
         self.client.ext.automation.key_learn_slot_id.clear();
     }
 
-    pub(super) fn after_tuner_modal_closed(&mut self) {
+    pub(crate) fn after_tuner_modal_closed(&mut self) {
         self.client.ext.tuner.intonation.reset_readings();
         self.client.ext.tuner_cent_history.clear();
         self.proto.tuner_action("stop", serde_json::json!({}));
@@ -193,7 +193,7 @@ impl AppState {
         close!(self.audio_dropdown_open.is_some(), self.audio_dropdown_open = None);
         close!(self.dropdown.is_some(), self.dropdown = None);
         close!(self.sg_setup_open, self.sg_setup_open = false);
-        close!(self.sg_custom_prog_open, self.sg_custom_prog_open = false);
+        close!(self.sg_custom_prog_open, self.close_form(OpenForm::Progression));
         close!(self.namz_import_open, self.namz_import_open = false);
         close!(self.confirm_modal.is_some(), self.cancel_confirm());
 
@@ -215,7 +215,7 @@ impl AppState {
             self.client.ext.other_input_hint.suggested_mode.is_some(),
             self.dismiss_other_input_hint()
         );
-        close!(self.wasm_designer.open, self.wasm_designer.open = false);
+        close!(self.wasm_designer.open, self.close_form(OpenForm::CustomEffect));
         close!(
             self.layout_designer.open,
             crate::ui::designers::request_close_layout_designer(self)
@@ -239,31 +239,28 @@ impl AppState {
             self.client.ext.community_pack_detail.is_some(),
             self.client.ext.community_pack_detail = None
         );
-        close!(self.sharing.admin.is_some(), self.close_sharing_admin());
+        close!(self.sharing.admin.is_some(), self.close_form(OpenForm::SharingAdmin));
         close!(self.sharing.terms_open, self.sharing.terms_open = false);
-        close!(self.ts_pack_modal_open, self.close_pack_editor());
-        close!(self.ts_publish_modal_open, self.ts_publish_modal_open = false);
-        close!(self.ts_auth_modal_open, self.ts_auth_modal_open = false);
+        close!(self.ts_pack_modal_open, self.close_form(OpenForm::Pack));
+        close!(self.ts_publish_modal_open, self.close_form(OpenForm::Publish));
+        close!(self.ts_auth_modal_open, self.close_form(OpenForm::Account));
         close!(self.update_modal_open, self.update_modal_open = false);
         close!(self.layout_picker_open, self.layout_picker_open = false);
         close!(self.midi_learn_menu.is_some(), self.midi_learn_menu = None);
         close!(self.context_menu.is_some(), self.context_menu = None);
         close!(self.enum_menu.is_some(), self.enum_menu = None);
         close!(self.effect_presets_menu_open, self.effect_presets_menu_open = false);
-        close!(self.resource_picker.is_some(), {
-            self.resource_picker = None;
-            self.resource_picker_for_cab_match = false;
-        });
-        close!(self.effect_picker.is_some(), self.effect_picker = None);
-        // Escape leaves New Riff open: a take is only thrown away with Cancel or the close button.
         close!(
-            self.jam_riff_capture_open && self.client.ext.riffs.capture.editing_riff_id.is_empty(),
-            {}
+            self.resource_picker.is_some(),
+            crate::ui::resource_picker::revert_picker(self)
         );
-        close!(self.jam_riff_capture_open, {
-            self.jam_riff_capture_open = false;
-            self.after_riff_capture_closed();
-        });
+        close!(self.effect_picker.is_some(), self.effect_picker = None);
+        close!(
+            self.jam_riff_capture_open && self.jam_riff_tags_popover_open,
+            self.jam_riff_tags_popover_open = false
+        );
+        close!(self.jam_riff_capture_open, self.request_close_riff());
+        close!(self.midi_edit_slot_id.is_some(), self.midi_edit_slot_id = None);
         close!(self.midi_modal_open, {
             self.midi_modal_open = false;
             self.midi_add_target_open = false;
@@ -289,10 +286,7 @@ impl AppState {
             self.after_output_status_closed();
         });
         close!(self.gate_settings_flyout_open, self.gate_settings_flyout_open = false);
-        close!(self.input_levelling_modal_open, {
-            self.input_levelling_modal_open = false;
-            self.after_input_levelling_modal_closed();
-        });
+        close!(self.input_levelling_modal_open, self.close_form(OpenForm::InputProfile));
         close!(
             self.input_levelling_flyout_open,
             self.input_levelling_flyout_open = false
@@ -301,12 +295,8 @@ impl AppState {
         // After the flyouts it opens over itself.
         close!(self.controls_sheet_open, self.controls_sheet_open = false);
         close!(self.preset_details_id.is_some(), self.preset_details_id = None);
-        close!(self.multi_rig_save_modal_open, self.multi_rig_save_modal_open = false);
-        close!(self.save_preset_modal_open, {
-            self.save_preset_modal_open = false;
-            self.stay_put();
-            self.save_preset_folder_open = false;
-        });
+        close!(self.multi_rig_save_modal_open, self.close_form(OpenForm::MultiRig));
+        close!(self.save_preset_modal_open, self.close_form(OpenForm::SavePreset));
         close!(self.preset_extra_menu_open, self.preset_extra_menu_open = false);
         close!(self.new_preset_menu_open, self.new_preset_menu_open = false);
         close!(self.preset_chooser_menu.is_some(), self.preset_chooser_menu = None);

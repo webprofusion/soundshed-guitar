@@ -21,6 +21,7 @@ pub mod model;
 pub mod model_ext;
 pub(crate) mod name_order;
 pub(crate) mod practice_projects;
+pub(crate) mod preset_copy_name;
 pub(crate) mod protocol;
 pub(crate) mod protocol_ext;
 pub(crate) mod rehearsal;
@@ -157,14 +158,12 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         _ => String::new(),
     };
 
+    if ev.key == Key::Escape {
+        return s.escape(tx.text_focused());
+    }
+
     // Key Learn capture when armed in MIDI & Automation modal
     if !s.client.ext.automation.key_learn_slot_id.is_empty() {
-        if ev.key == Key::Escape {
-            s.proto.arm_key_learn("");
-            s.client.ext.automation.key_learn_slot_id.clear();
-            return true;
-        }
-
         if !key_name.is_empty() && key_name != " " && chord_char(ev).is_none() {
             s.proto.send_automation_key(
                 &key_name,
@@ -182,10 +181,6 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     // Keyboard navigation when a shared dropdown menu is open.
     if s.dropdown.is_some() {
         match &ev.key {
-            Key::Escape => {
-                s.dropdown = None;
-                return true;
-            }
             Key::Down => {
                 if let Some(dd) = &mut s.dropdown {
                     dd.move_highlight(1);
@@ -304,59 +299,6 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 
     match &ev.key {
-        Key::Escape => {
-            // Inline value / name editors cancel first, leaving any underlying modal open.
-            if s.editing_knob.is_some() {
-                s.editing_knob = None;
-                return true;
-            }
-
-            if s.effect_rename_node_id.is_some() {
-                s.effect_rename_node_id = None;
-                return true;
-            }
-
-            if s.scene_rename_id.is_some() {
-                s.scene_rename_id = None;
-                return true;
-            }
-
-            if s.setlist_bank_editor_open() {
-                s.setlist_editing_bank = None;
-                return true;
-            }
-
-            // One layer at a time: sub-popovers and menus close before their parent modal.
-            if s.close_top_layer() {
-                return true;
-            }
-
-            if s.page == model::Page::Jam && s.jam_section == app_state::JamSection::PracticeTool {
-                if s.pt_editing_loop_idx.take().is_some() {
-                    return true;
-                }
-
-                if s.client.ext.practice.active_loop_idx.is_some() {
-                    s.let_go_of_practice_loop();
-                    return true;
-                }
-            }
-
-            if s.page == model::Page::Tones
-                && s.tones_tab == app_state::TonesTab::Tone3000
-                && s.client.ext.t3k_selected_tone.is_some()
-            {
-                s.client.ext.t3k_selected_tone = None;
-                return true;
-            }
-
-            if s.page == model::Page::Settings {
-                s.page = s.page_before_settings;
-                return true;
-            }
-
-            false
-        }
         // These open something in New Riff's place, so they ask about its take as Cancel does.
         _ if matches!(chord_char(ev), Some('k' | 'o' | ',')) && s.riff_take_at_risk() => {
             s.request_close_riff();

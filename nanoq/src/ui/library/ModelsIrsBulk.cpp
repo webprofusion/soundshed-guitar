@@ -338,7 +338,6 @@ void ModelsIrsPage::AddSelectionToLibrary()
 void ModelsIrsPage::DeleteSelection()
 {
     std::vector<std::pair<std::string, std::string>> entries;
-    std::string name;
 
     for (const auto* row : SelectedRows())
     {
@@ -348,12 +347,11 @@ void ModelsIrsPage::DeleteSelection()
         if (entry != nullptr && lm::CanEdit({entry, row->type}))
         {
             entries.emplace_back(row->type, row->id);
-            name = entry->name.empty() ? entry->id : entry->name;
         }
     }
 
     // Asks first, with the count; what the engine removed and skipped is shown when it answers.
-    s.ConfirmDeleteLibraryEntries(std::move(entries), name, {});
+    s.ConfirmDeleteLibraryEntries(std::move(entries));
 }
 
 void ModelsIrsPage::RemoveUnused(el::rect)
@@ -753,7 +751,7 @@ void ModelsIrsPage::OpenTagsDialog(std::vector<std::string> keys)
             std::make_shared<Text>(s.mTheme,
                                    Tr("library.leftOutTheyCannotBe",
                                       {{"builtIn", Plural(builtIn, "built-in entry is", "built-in entries are")}}),
-                                   10.5f);
+                                   11.0f);
         left->Colour(s.mTheme.TextMuted());
         column.push_back(VGap(6));
         column.push_back(FixedHeight(16, left));

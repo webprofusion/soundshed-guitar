@@ -124,7 +124,7 @@ pub(super) fn build_layers(s: &AppState, theme: &Theme) -> El {
             )
             .child(
                 text(layer.kind)
-                    .font(theme.ui_font(9.0, 500.0))
+                    .font(theme.ui_font(11.0, 500.0))
                     .color(theme.modal_text_muted()),
             )
     };
@@ -143,7 +143,7 @@ pub(super) fn build_layers(s: &AppState, theme: &Theme) -> El {
         out = out
             .child(
                 text(*title)
-                    .font(theme.ui_font(9.5, 600.0))
+                    .font(theme.ui_font(11.0, 600.0))
                     .color(theme.modal_text_muted())
                     .mt(3.0),
             )

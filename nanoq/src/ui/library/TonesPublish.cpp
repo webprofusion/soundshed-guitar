@@ -363,8 +363,7 @@ void Shell::OpenPublishPresetFlow()
 
     if (!mSession.Tones().HasSession())
     {
-        OpenTonesCommunity(TonesTab::Presets);
-        OpenToneAccount({});
+        OpenToneSignIn({true, [this] { OpenPublishPresetFlow(); }, {}});
         return;
     }
 
@@ -402,9 +401,8 @@ void Shell::OpenPublishPresetModal()
         return FixedHeight(20, l);
     };
 
-    auto [titleElRaw, titleBox] = el::input_box(Tr("toneSharing.myHeavyRhythm"), Font(Weight::Regular), 1.0f);
+    auto [titleEl, titleBox] = TextField(Tr("toneSharing.myHeavyRhythm"), Font(Weight::Regular));
     titleBox->set_text(activePreset.name);
-    auto titleEl = el::share(std::move(titleElRaw));
 
     auto descBox = el::share(el::basic_text_box(activePreset.description, Font(Weight::Regular)));
     auto descEl =
@@ -936,8 +934,7 @@ void Shell::OpenPackFlow(const std::string& packId, const std::string& preCheckI
 {
     if (!mSession.Tones().HasSession())
     {
-        OpenTonesCommunity(TonesTab::Packs);
-        OpenToneAccount({});
+        OpenToneSignIn({true, [this, packId, preCheckItemId] { OpenPackModal(packId, preCheckItemId); }, {}});
         return;
     }
 
@@ -948,8 +945,7 @@ void Shell::OpenFolderPackFlow(const std::string& folderId)
 {
     if (!mSession.Tones().HasSession())
     {
-        OpenTonesCommunity(TonesTab::Packs);
-        OpenToneAccount({});
+        OpenToneSignIn({true, [this, folderId] { OpenFolderPackFlow(folderId); }, {}});
         return;
     }
 
@@ -1014,14 +1010,12 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
         return FixedHeight(20, l);
     };
 
-    auto [titleElRaw, titleBox] = el::input_box(Tr("app.modernMetalEssentials"), Font(Weight::Regular), 1.0f);
+    auto [titleEl, titleBox] = TextField(Tr("app.modernMetalEssentials"), Font(Weight::Regular));
 
     if (isFolderPack)
     {
         titleBox->set_text(folderName);
     }
-
-    auto titleEl = el::share(std::move(titleElRaw));
 
     auto descBox = el::share(el::basic_text_box("", Font(Weight::Regular)));
     auto descEl =
@@ -1104,7 +1098,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
     itemsHeading->Colour(mTheme.ModalText());
     auto itemsHint = std::make_shared<Text>(
         mTheme, isFolderPack ? Tr("toneSharing.presetsNotYetOnTone") : Tr("toneSharing.checkPresetsToIncludeIn"),
-        10.5f);
+        11.0f);
     itemsHint->Colour(mTheme.TextMuted());
 
     auto listSlot = std::make_shared<Slot>(std::make_shared<NoHit>());

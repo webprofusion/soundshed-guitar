@@ -338,6 +338,25 @@ void TestPresetSort(const nlohmann::json& cases)
     }
 }
 
+void TestSuggestedNames(const nlohmann::json& cases)
+{
+    for (const auto& item : cases)
+    {
+        const auto name = item[0].get<std::string>();
+        Expect(ui::SuggestPresetCopyName(name, item[1].get<std::vector<std::string>>()), item[2],
+               "a copy of \"" + name + "\"");
+    }
+}
+
+void TestFactoryProviders(const nlohmann::json& cases)
+{
+    for (const auto& item : cases)
+    {
+        const auto provider = item[0].get<std::string>();
+        Expect(ui::library_manager::IsFactoryProvider(provider), item[1], "provider \"" + provider + "\"");
+    }
+}
+
 void TestSaveFolders(const nlohmann::json& cases)
 {
     const auto tree = FoldersFrom(cases["tree"]);
@@ -440,6 +459,8 @@ int main()
     TestSaveFolders(cases["saveFolders"]);
     TestPresetSearch(cases["presetSearch"]);
     TestPresetSort(cases["presetSort"]);
+    TestSuggestedNames(cases["suggestedNames"]);
+    TestFactoryProviders(cases["factoryProviders"]);
     TestRecorderInput(cases["recorderInput"]);
     TestSetlistPadCount(cases["setlistPadCount"]);
     TestStomps(cases["stomps"]);

@@ -33,7 +33,7 @@ describe("the preset bar", () => {
 
   it("keeps every other command in the menu", () => {
     for (const id of ["preset-save-as-btn", "preset-edit-btn", "preset-random-btn",
-      "preset-history-back-item", "preset-history-forward-item", "preset-publish-btn", "preset-export-btn",
+      "preset-publish-btn", "preset-export-btn",
       "preset-import-btn", "preset-delete-btn"]) {
       expect(menu.contains(byId(id)), id).toBe(true);
       expect(byId(id).textContent?.trim(), id).not.toBe("");

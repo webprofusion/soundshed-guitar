@@ -3,6 +3,7 @@ mod chain_strip;
 pub(crate) mod control_bar;
 pub(crate) mod custom_effects;
 pub(crate) mod designers;
+pub(crate) mod dialog;
 pub(crate) mod effect_dsp;
 pub(crate) mod effect_header;
 pub(crate) mod effect_panel;

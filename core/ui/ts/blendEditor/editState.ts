@@ -326,7 +326,8 @@ export interface BlendWarning {
 
 export function blendWarnings(state: BlendEditState, library: ResourceLibrary): BlendWarning[] {
   const warnings: BlendWarning[] = [];
-  if (state.rows.length < 2) {
+  // With no models the empty table already says what to do.
+  if (state.rows.length === 1) {
     warnings.push({ text: tr("blends.aBlendNeedsAtLeast") });
   }
 

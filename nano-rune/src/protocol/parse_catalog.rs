@@ -215,8 +215,11 @@ pub(super) fn parse_library_resource(rtype: &str, v: &Value) -> Option<LibraryRe
         .map(|k| str_field(k).trim().to_string())
         .find(|c| !c.is_empty())
         .or_else(|| {
-            Some(meta_str("provider"))
-                .filter(|p| !matches!(p.to_lowercase().as_str(), "local" | "built-in" | "builtin" | "factory"))
+            Some(meta_str("provider")).filter(|p| {
+                !p.eq_ignore_ascii_case("local")
+                    && !p.eq_ignore_ascii_case("tone3000")
+                    && !crate::ui::library::row::is_factory_provider(p)
+            })
         })
         .unwrap_or_default();
     Some(LibraryResource {

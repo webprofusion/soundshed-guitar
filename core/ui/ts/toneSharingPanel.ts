@@ -17,7 +17,7 @@
 
 import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "./featureFlags.js";
 import { isToneBuilderOffered, refreshToneBuilderStatus, TONE_BUILDER_STATUS_EVENT } from "./toneBuilder/availability.js";
-import { loadAuthSession } from "./toneSharingPanel/account.js";
+import { loadAuthSession, openToneSharingSignInModal as showSignInModal } from "./toneSharingPanel/account.js";
 import { normalizeSettingString } from "./toneSharingPanel/api.js";
 import { bindAdminEditModal } from "./toneSharingPanel/adminEdit.js";
 import { bindBrowseActions, bindBrowseModeButtons } from "./toneSharingPanel/bindings.js";
@@ -31,7 +31,6 @@ import { storageKeys, toneSharingState } from "./toneSharingPanel/state.js";
 import { bindTopControls } from "./toneSharingPanel/topBindings.js";
 import type { InstalledPackMetadata } from "./toneSharingPanel/types.js";
 
-export { openToneSharingSignInModal } from "./toneSharingPanel/account.js";
 export { registerInstalledToneSharingPack } from "./toneSharingPanel/installedPacks.js";
 export { isToneSharingSignedIn, syncToneSharingFavoriteForPreset, syncToneSharingRatingForPreset } from "./toneSharingPanel/presetLinks.js";
 export { openFolderPackModal } from "./toneSharingPanel/packEditor.js";
@@ -94,13 +93,34 @@ export function applyToneSharingAppSettings(settings?: Record<string, unknown>):
  * session has not been checked, so it is checked here first.
  */
 export async function ensureToneSharingSignedIn(): Promise<boolean> {
+  bindToneSharingPanel();
   if (!toneSharingState.user && toneSharingState.sessionId) {
     await loadAuthSession();
   }
   return Boolean(toneSharingState.user);
 }
 
+/** Sign in, which publishing, packs and the Tone Builder ask for before the Tones tab has been opened. */
+export function openToneSharingSignInModal(...args: Parameters<typeof showSignInModal>): void {
+  bindToneSharingPanel();
+  showSignInModal(...args);
+}
+
 let toneSharingPanelInitialized = false;
+let toneSharingPanelBound = false;
+
+/** Wires the page and its dialogs, without a request to the service. */
+function bindToneSharingPanel(): void {
+  if (toneSharingPanelBound || !element("panel-sharing")) {
+    return;
+  }
+  toneSharingPanelBound = true;
+  restoreLocalState();
+  bindTopControls();
+  bindBrowseModeButtons();
+  bindBrowseActions();
+  bindAdminEditModal();
+}
 
 export function initializeToneSharingPanel(): void {
   if (!element("panel-sharing")) {
@@ -112,12 +132,8 @@ export function initializeToneSharingPanel(): void {
   }
   toneSharingPanelInitialized = true;
 
-  restoreLocalState();
+  bindToneSharingPanel();
   clearPackThumbnailObjectUrls();
-  bindTopControls();
-  bindBrowseModeButtons();
-  bindBrowseActions();
-  bindAdminEditModal();
   // The Tone Builder button follows its feature flag and the service's kill switch.
   const syncToneBuilderButton = () => {
     const toneBuilderButton = element<HTMLButtonElement>("tone-sharing-tone-builder");

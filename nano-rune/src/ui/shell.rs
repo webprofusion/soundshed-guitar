@@ -1,8 +1,9 @@
 use crate::app_config;
-use crate::app_state::AppState;
+use crate::app_state::{AppState, ConfirmAction};
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model::Page;
 use crate::theme::{THEMES, Theme, argb, set_alpha};
+use crate::ui::dialog::{APP, layer, title_bar};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::stage_zoom::{zoomed_chain, zoomed_panel};
 use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
@@ -174,223 +175,232 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 
             s.chain_drag_start = None;
             s.chain_drag_bypass_armed = false;
-        })
-        .child(frame);
+        });
+
+    // What is open keeps the keyboard and the pointer from the rest of this; the messages over it
+    // stay in reach.
+    let mut app = el().key(APP).absolute(0.0, 0.0).w_full().h_full().child(frame);
 
     // Popovers, flyouts, modals & context menus
     if s.preset_chooser_open {
-        root = root.child(footer::build_preset_chooser_overlay(s, &theme));
+        app = app.child(layer(footer::build_preset_chooser_overlay(s, &theme)));
     }
 
     if s.new_preset_menu_open {
-        root = root.child(control_bar::build_new_preset_menu_overlay(s, &theme));
+        app = app.child(layer(control_bar::build_new_preset_menu_overlay(s, &theme)));
     }
 
     if s.preset_extra_menu_open {
-        root = root.child(control_bar::build_preset_extra_menu_overlay(s, &theme));
+        app = app.child(layer(control_bar::build_preset_extra_menu_overlay(s, &theme)));
     }
 
     if s.save_preset_modal_open {
-        root = root.child(control_bar::build_save_preset_modal_overlay(s, &theme));
+        app = app.child(layer(control_bar::build_save_preset_modal_overlay(s, &theme)));
     }
 
     if s.multi_rig_save_modal_open {
-        root = root.child(chain::build_save_multi_rig_modal_overlay(s, &theme));
+        app = app.child(layer(chain::build_save_multi_rig_modal_overlay(s, &theme)));
     }
 
     if s.preset_details_id.is_some() {
-        root = root.child(preset_details::build_local_preset_details_modal(s, &theme));
+        app = app.child(layer(preset_details::build_local_preset_details_modal(s, &theme)));
     }
 
     // Under the flyouts its own controls open.
     if s.controls_sheet_open && s.control_strip() {
-        root = root.child(control_bar::build_controls_sheet_overlay(s, &theme));
+        app = app.child(layer(control_bar::build_controls_sheet_overlay(s, &theme)));
     }
 
     if s.input_mode_flyout_open {
-        root = root.child(control_bar::build_input_mode_flyout_overlay(s, &theme));
+        app = app.child(layer(control_bar::build_input_mode_flyout_overlay(s, &theme)));
     } else if s.client.ext.other_input_hint.suggested_mode.is_some() {
-        root = root.child(control_bar::build_other_input_hint_overlay(s, &theme));
+        app = app.child(control_bar::build_other_input_hint_overlay(s, &theme));
     }
 
     if s.input_levelling_flyout_open {
-        root = root.child(control_bar::build_input_levelling_flyout_overlay(s, &theme));
+        app = app.child(layer(control_bar::build_input_levelling_flyout_overlay(s, &theme)));
     }
 
     if s.input_levelling_modal_open {
-        root = root.child(control_bar::build_input_levelling_modal_overlay(s, &theme));
+        app = app.child(layer(control_bar::build_input_levelling_modal_overlay(s, &theme)));
     }
 
     if s.gate_settings_flyout_open {
-        root = root.child(control_bar::build_gate_settings_flyout_overlay(s, &theme));
+        app = app.child(layer(control_bar::build_gate_settings_flyout_overlay(s, &theme)));
     }
 
     if s.output_status_flyout_open {
-        root = root.child(control_bar::build_output_status_flyout_overlay(s, &theme));
+        app = app.child(layer(control_bar::build_output_status_flyout_overlay(s, &theme)));
     }
 
     if s.bpm_popover_open {
-        root = root.child(footer::build_bpm_popover_overlay(s, &theme));
+        app = app.child(layer(footer::build_bpm_popover_overlay(s, &theme)));
     }
 
     if s.record_menu_open {
-        root = root.child(footer::build_record_menu_overlay(s, &theme));
+        app = app.child(layer(footer::build_record_menu_overlay(s, &theme)));
     }
 
     if s.demo_clip_menu_open {
-        root = root.child(footer::build_demo_clip_menu_overlay(s, &theme));
+        app = app.child(layer(footer::build_demo_clip_menu_overlay(s, &theme)));
     }
 
     if s.theme_flyout_open {
-        root = root.child(footer::build_theme_flyout_overlay(s, &theme));
+        app = app.child(layer(footer::build_theme_flyout_overlay(s, &theme)));
     }
 
     if s.options_sheet_open {
-        root = root.child(footer::build_options_sheet_overlay(s, &theme));
+        app = app.child(layer(footer::build_options_sheet_overlay(s, &theme)));
     }
 
     if s.global_eq_open {
-        root = root.child(crate::ui::eq_panel::build_eq4_modal_overlay(
+        app = app.child(layer(crate::ui::eq_panel::build_eq4_modal_overlay(
             s,
             &theme,
             crate::ui::eq_panel::Eq4Target::Global,
-        ));
+        )));
     }
 
     if s.tuner_modal_open {
-        root = root.child(tools_modals::build_tuner_modal_overlay(s, &theme));
+        app = app.child(layer(tools_modals::build_tuner_modal_overlay(s, &theme)));
     } else {
         s.tuner_puck_snapped.set(false);
     }
 
     if s.metronome_modal_open {
-        root = root.child(tools_modals::build_metronome_modal_overlay(s, &theme));
+        app = app.child(layer(tools_modals::build_metronome_modal_overlay(s, &theme)));
     }
 
     if s.midi_modal_open {
-        root = root.child(tools_modals::build_midi_modal_overlay(s, &theme));
+        app = app.child(layer(tools_modals::build_midi_modal_overlay(s, &theme)));
     }
 
     if s.jam_riff_capture_open {
-        root = root.child(jam::build_riff_capture_modal_overlay(s, &theme));
+        app = app.child(layer(jam::build_riff_capture_modal_overlay(s, &theme)));
     }
 
     if s.effect_picker.is_some() && !s.fx_picker_docked() {
-        root = root.child(chain::build_effect_picker_overlay(s, &theme));
+        app = app.child(layer(chain::build_effect_picker_overlay(s, &theme)));
     }
 
     if s.backing_player_open {
-        root = root.child(jam::build_youtube_player_overlay(s, &theme));
+        app = app.child(jam::build_youtube_player_overlay(s, &theme));
     }
 
     if s.dragging_library.is_some() {
-        root = root.child(tones::build_library_drop_strip(s, &theme));
+        app = app.child(tones::build_library_drop_strip(s, &theme));
     }
 
     if s.blend_editor.open {
-        root = root.child(designers::build_blend_editor_modal_overlay(s, &theme));
+        app = app.child(layer(designers::build_blend_editor_modal_overlay(s, &theme)));
     }
 
     if s.resource_picker.is_some() {
-        root = root.child(effect_panel::build_resource_picker_overlay(s, &theme));
+        app = app.child(layer(effect_panel::build_resource_picker_overlay(s, &theme)));
     }
 
     if s.effect_presets_menu_open {
-        root = root.child(effect_panel::build_effect_presets_overlay(s, &theme));
+        app = app.child(layer(effect_panel::build_effect_presets_overlay(s, &theme)));
     }
 
     if s.enum_menu.is_some() {
-        root = root.child(effect_panel::build_enum_menu_overlay(s, &theme));
+        app = app.child(layer(effect_panel::build_enum_menu_overlay(s, &theme)));
     }
 
-    root = root.children(crate::ui::presets::build_menu_overlay(s, &theme));
+    app = app.children(crate::ui::presets::build_menu_overlay(s, &theme).map(layer));
 
     if s.context_menu.is_some() {
-        root = root.child(chain::build_node_context_menu_overlay(s, &theme));
+        app = app.child(layer(chain::build_node_context_menu_overlay(s, &theme)));
     }
 
     if s.midi_learn_menu.is_some() {
-        root = root.child(tools_modals::build_midi_learn_menu_overlay(s, &theme));
+        app = app.child(layer(tools_modals::build_midi_learn_menu_overlay(s, &theme)));
     }
 
     if s.layout_picker_open {
-        root = root.child(crate::ui::layout_choice::build_layout_picker_overlay(s, &theme));
+        app = app.child(layer(crate::ui::layout_choice::build_layout_picker_overlay(s, &theme)));
     }
 
     if s.update_modal_open {
-        root = root.child(control_bar::build_update_modal_overlay(s, &theme));
+        app = app.child(layer(control_bar::build_update_modal_overlay(s, &theme)));
     }
 
     if s.ts_auth_modal_open {
-        root = root.child(tones::build_ts_auth_modal_overlay(s, &theme));
+        app = app.child(layer(tones::build_ts_auth_modal_overlay(s, &theme)));
     }
 
     if s.ts_publish_modal_open {
-        root = root.child(tones::build_ts_publish_modal_overlay(s, &theme));
+        app = app.child(layer(tones::build_ts_publish_modal_overlay(s, &theme)));
     }
 
     if s.ts_pack_modal_open {
-        root = root.child(tones::build_ts_pack_modal_overlay(s, &theme));
+        app = app.child(layer(tones::build_ts_pack_modal_overlay(s, &theme)));
     }
 
     if s.sharing.terms_open {
-        root = root.child(tones::build_ts_terms_modal_overlay(s, &theme));
+        app = app.child(layer(tones::build_ts_terms_modal_overlay(s, &theme)));
     }
 
     if s.client.ext.community_pack_detail.is_some() {
-        root = root.child(tones::build_ts_pack_detail_modal_overlay(s, &theme));
+        app = app.child(layer(tones::build_ts_pack_detail_modal_overlay(s, &theme)));
     }
 
     if s.sharing.admin.is_some() {
-        root = root.child(tones::build_ts_admin_edit_modal_overlay(s, &theme));
+        app = app.child(layer(tones::build_ts_admin_edit_modal_overlay(s, &theme)));
     }
 
     if s.client.ext.community_item_detail.is_some() {
-        root = root.child(preset_details::build_community_preset_details_modal(s, &theme));
+        app = app.child(layer(preset_details::build_community_preset_details_modal(s, &theme)));
     }
 
     if s.practice_eq_modal_open {
-        root = root.child(crate::ui::eq_panel::build_eq4_modal_overlay(
+        app = app.child(layer(crate::ui::eq_panel::build_eq4_modal_overlay(
             s,
             &theme,
             crate::ui::eq_panel::Eq4Target::Practice,
-        ));
+        )));
     }
 
     if s.composite_editor.open {
-        root = root.child(designers::build_composite_editor_modal_overlay(s, &theme));
+        app = app.child(layer(designers::build_composite_editor_modal_overlay(s, &theme)));
     }
 
     if s.layout_designer.open {
-        root = root.child(designers::build_layout_designer_modal_overlay(s, &theme));
+        app = app.child(layer(designers::build_layout_designer_modal_overlay(s, &theme)));
     }
 
     if s.wasm_designer.open {
-        root = root.child(designers::build_wasm_designer_modal_overlay(s, &theme));
+        app = app.child(layer(designers::build_wasm_designer_modal_overlay(s, &theme)));
     }
 
-    root = root.children(crate::ui::library::view::build_overlays(s, &theme));
+    app = app.children(
+        crate::ui::library::view::build_overlays(s, &theme)
+            .into_iter()
+            .map(layer),
+    );
 
     if s.command_palette_open {
-        root = root.child(build_command_palette_overlay(s, &theme));
+        app = app.child(layer(build_command_palette_overlay(s, &theme)));
     }
 
     if s.confirm_modal.is_some() {
-        root = root.child(build_confirm_modal_overlay(s, &theme));
+        app = app.child(layer(build_confirm_modal_overlay(s, &theme)));
     }
 
     if s.pt_mix_open {
-        root = root.child(jam::build_practice_mix_overlay(s, &theme));
+        app = app.child(layer(jam::build_practice_mix_overlay(s, &theme)));
     }
 
     if s.sg_setup_open {
-        root = root.child(jam::build_scale_setup_overlay(s, &theme));
+        app = app.child(layer(jam::build_scale_setup_overlay(s, &theme)));
     }
 
     // Last: a dropdown list opens over whatever modal holds its trigger.
     if s.dropdown.is_some() {
-        root = root.child(widgets::build_dropdown_overlay(s, &theme));
+        app = app.child(layer(widgets::build_dropdown_overlay(s, &theme)));
     }
+
+    root = root.child(app);
 
     // Floating MIDI / Key Learn HUD pill whenever armed (matches WebView midiLearnMenu banner)
     if !s.client.ext.automation.midi_learn_slot_id.is_empty() || !s.client.ext.automation.key_learn_slot_id.is_empty() {
@@ -1285,33 +1295,16 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .shadow(10.0, 32.0, argb(0x88000000))
         .on_press(|_: &mut AppState| {})
         .child(
-            row()
-                .w_full()
-                .px(20.0)
-                .py(12.0)
-                .center_y()
-                .child(
-                    text(cm.title.as_str())
-                        .font(theme.title_font(15.0))
-                        .color(theme.modal_text()),
-                )
-                .child(spacer())
-                .child(
-                    skinned_button(
-                        "confirm/close",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        Some("ui-close"),
-                        None,
-                        Some(24.0),
-                        24.0,
-                        12.0,
-                        false,
-                        |s| s.cancel_confirm(),
-                    )
-                    .help(tr("common.close")),
-                ),
+            title_bar(
+                s,
+                theme,
+                "confirm/close",
+                &cm.title,
+                Vec::new(),
+                AppState::cancel_confirm,
+            )
+            .px(20.0)
+            .py(12.0),
         )
         .child(el().w_full().h(1.0).fill(theme.modal_border()));
     let mut body = col().w_full().padding(20.0).gap(14.0).child(
@@ -1367,14 +1360,7 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             &mut s.knob_edit_dummy
                         })
                         .on_submit(move |s: &mut AppState, _tx| {
-                            let val = s
-                                .confirm_modal
-                                .as_ref()
-                                .and_then(|m| m.prompt.as_ref())
-                                .map(|(_, ed)| ed.text.trim().to_string())
-                                .unwrap_or_default();
-                            s.confirm_modal = None;
-                            s.execute_confirm_action_with_text(act_sub.clone(), &val);
+                            confirm_typed(s, act_sub.clone());
                         }),
                 ),
         );
@@ -1495,19 +1481,16 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
         None,
         30.0,
         12.0,
-        false,
-        move |s| {
-            let val = s
-                .confirm_modal
-                .as_ref()
-                .and_then(|m| m.prompt.as_ref())
-                .map(|(_, ed)| ed.text.trim().to_string())
-                .unwrap_or_default();
-            s.confirm_modal = None;
-            s.execute_confirm_action_with_text(action.clone(), &val);
-        },
+        !cm.can_confirm(),
+        move |s| confirm_typed(s, action.clone()),
     ));
     confirm_backdrop(s, card.child(body.child(actions)))
+}
+
+fn confirm_typed(s: &mut AppState, action: ConfirmAction) {
+    if let Some(question) = s.confirm_modal.take_if(|m| m.can_confirm()) {
+        s.execute_confirm_action_with_text(action, &question.typed());
+    }
 }
 
 fn confirm_backdrop(s: &AppState, card: El) -> El {
@@ -1789,7 +1772,7 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
                         .py(2.0)
                         .radius(4.0)
                         .fill(set_alpha(theme.accent(), 0.18))
-                        .child(text(entry.badge).font(theme.ui_font(9.5, 700.0)).color(theme.accent())),
+                        .child(text(entry.badge).font(theme.ui_font(11.0, 700.0)).color(theme.accent())),
                 )
                 .child(
                     text(entry.label)

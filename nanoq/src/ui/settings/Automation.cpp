@@ -292,12 +292,20 @@ bool Shell::RouteAutomationKey(const el::key_info& k)
         return true;
     }
 
-    // Escape cancels a MIDI learn the menu started, once nothing is on top to close.
-    if (key == "Escape" && !automation.midiLearnSlotId.empty() && !mOverlay && !mDropdown)
+    // Escape stops a MIDI learn and nothing else: one the menu started, once nothing is on top to
+    // close, or one in the dialog, whose row shows it has stopped.
+    const bool inDialog = mMidiDialogOpen && !mSuspendedOverlay;
+
+    if (key == "Escape" && !automation.midiLearnSlotId.empty() && !mDropdown && (!mOverlay || inDialog))
     {
         commands.CancelMidiLearn();
         mMenuLearnSlotId.clear();
-        ShowToast(Tr("midi.midiLearnCancelled"), "", false);
+
+        if (!inDialog)
+        {
+            ShowToast(Tr("midi.midiLearnCancelled"), "", false);
+        }
+
         return true;
     }
 

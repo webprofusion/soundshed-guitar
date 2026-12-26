@@ -133,16 +133,13 @@ class TunerFace final : public el::element, public Drawn, public AccessStatic
             }
         }
 
-        std::string reading = "-";
-
         if (r.detected)
         {
-            reading = gTunerShowsHz ? Tr("common.hz", {{"value", Fixed(r.frequency, 1)}})
-                                    : (r.cents >= 0.0 ? "+" : "") + Fixed(r.cents, 1);
+            const std::string reading = gTunerShowsHz ? Tr("common.hz", {{"value", Fixed(r.frequency, 1)}})
+                                                      : (r.cents >= 0.0 ? "+" : "") + Fixed(r.cents, 1);
+            DrawText(cnv, reading, Font(Weight::Regular).size(18.0f), mTheme.ModalTextSecondary(),
+                     {at(2.0f / 3.0f), rowY}, canvas::center | canvas::middle);
         }
-
-        DrawText(cnv, reading, Font(Weight::Regular).size(18.0f), mTheme.ModalTextSecondary(), {at(2.0f / 3.0f), rowY},
-                 canvas::center | canvas::middle);
 
         // The track: a line, the in-tune ring at its middle, and the puck at the reading.
         const float trackY = mCompact ? rowY + 62.0f : b.top + 30.0f + 24.0f + 20.0f + 40.0f;
@@ -186,20 +183,27 @@ class TunerFace final : public el::element, public Drawn, public AccessStatic
         // The note, between the semitones below and above; with a string set for the intonation
         // check, the fret between its neighbours, under a FRET caption.
         const float noteY = trackY + (mCompact ? 92.0f : 40.0f + 30.0f + 40.0f);
-        const auto side = Font(Weight::Regular).size(24.0f);
-        DrawText(cnv, r.detected ? r.noteLeft : std::string("-"), side, mTheme.ModalTextMuted(),
-                 {b.left + 30.0f, noteY + 10.0f}, canvas::left | canvas::middle);
-        DrawText(cnv, r.detected ? r.noteRight : std::string("-"), side, mTheme.ModalTextMuted(),
-                 {b.right - 30.0f, noteY + 10.0f}, canvas::right | canvas::middle);
 
-        if (mFretMode && r.detected)
+        if (!r.detected)
+        {
+            DrawText(cnv, Tr("tuner.playAString"), Font(Weight::Regular).size(24.0f), mTheme.ModalTextMuted(),
+                     {(b.left + b.right) * 0.5f, noteY}, canvas::center | canvas::middle);
+            return;
+        }
+
+        const auto side = Font(Weight::Regular).size(24.0f);
+        DrawText(cnv, r.noteLeft, side, mTheme.ModalTextMuted(), {b.left + 30.0f, noteY + 10.0f},
+                 canvas::left | canvas::middle);
+        DrawText(cnv, r.noteRight, side, mTheme.ModalTextMuted(), {b.right - 30.0f, noteY + 10.0f},
+                 canvas::right | canvas::middle);
+
+        if (mFretMode)
         {
             DrawText(cnv, Tr("app.fret"), Font(Weight::SemiBold).size(11.0f), mTheme.ModalTextMuted(),
                      {(b.left + b.right) * 0.5f, noteY - 42.0f}, canvas::center | canvas::middle);
         }
 
-        DrawText(cnv, r.detected ? r.note : std::string("-"), Font(Weight::Regular).size(72.0f),
-                 r.detected ? mTheme.ModalText() : mTheme.ModalTextMuted(), {(b.left + b.right) * 0.5f, noteY},
+        DrawText(cnv, r.note, Font(Weight::Regular).size(72.0f), mTheme.ModalText(), {(b.left + b.right) * 0.5f, noteY},
                  canvas::center | canvas::middle);
     }
 
@@ -318,7 +322,7 @@ void Shell::OpenTuner(bool sendStart)
     auto units = std::make_shared<Segmented>(mTheme, std::vector<std::string>{Tr("common.cents"), "Hz"});
     units->Select(gTunerShowsHz ? 1 : 0);
     units->AccessName(Tr("app.reading2"));
-    auto reference = std::make_shared<Stepper>(mTheme, 92.0f);
+    auto reference = std::make_shared<Stepper>(mTheme, 148.0f);
     reference->onStep = [this, setReference](int direction, bool) {
         setReference(mState.tuner.referenceFrequency + 0.1 * direction);
     };
@@ -338,9 +342,8 @@ void Shell::OpenTuner(bool sendStart)
     // ── The intonation check: its switch in the header, and its panel and buttons under the face ──
     auto& intonation = Intonation();
     intonation.ResetReadings();
-    // On, it takes the accent, as the web UI's .tuner-intonation-btn.active.
-    auto intonationBtn = std::make_shared<Button>(mTheme, Tr("common.intonation"), nullptr,
-                                                  gTunerIntonation ? Button::Style::Primary : Button::Style::Plain);
+    auto intonationBtn = std::make_shared<Button>(mTheme, Tr("common.intonation"), nullptr, Button::Style::Plain);
+    intonationBtn->Selected(gTunerIntonation);
     intonationBtn->OnClick([this] {
         gTunerIntonation = !gTunerIntonation;
         // The dialog changes height: it opens again, after this click is done with its button.
@@ -418,7 +421,7 @@ void Shell::OpenTuner(bool sendStart)
         mute->Ink(t.liveMode ? mTheme.ModalTextMuted() : mTheme.Accent());
         mute->Tooltip(t.liveMode ? Tr("tuner.muteOutputWhileTuning") : Tr("common.unmuteOutput"));
         mute->AccessName(t.liveMode ? Tr("tuner.muteOutputWhileTuning") : Tr("common.unmuteOutput"));
-        reference->Set(Fixed(t.referenceFrequency, 1));
+        reference->Set(Tr("tuner.a4", {{"hz", Fixed(t.referenceFrequency, 1)}}));
         units->Select(gTunerShowsHz ? 1 : 0);
 
         for (el::element* e : std::initializer_list<el::element*>{face.get(), mute.get(), reference.get(), units.get()})

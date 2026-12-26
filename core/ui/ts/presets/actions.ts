@@ -9,31 +9,31 @@
 import { postMessage } from "../bridge.js";
 import { buildAttachmentsFromPreset } from "../dataLibraries.js";
 import { showConfirm } from "../dialogs.js";
-import { switchMainPanel } from "../navigation.js";
 import { showNotification } from "../notifications.js";
 import { exportCurrentPresetArchive, exportPresetArchiveSession, getToneSharingOriginMetadata, importPackWithConfirmation } from "../presets/archive.js";
 import { cachePresetInMemory } from "../presets/cache.js";
 import { presetSearchElement } from "../presets/dom.js";
 import { isPresetFavorite, setPresetFavorite } from "../presets/favorites.js";
 import { removePresetFromFolders } from "../presets/folders.js";
+import { getPresetArchiveSessionState } from "../presets/sanitize.js";
 import { requestPresetUIRender, setPresetLibraryRefresher } from "../presets/refresh.js";
 import { clonePreset, getActivePresetForRender, setActivePresetDraft, setActivePresetIsNew, setActivePresetSnapshot, setPresetDirty, uiState } from "../state.js";
 import { cachePreset, removeLibraryPresets, replaceLibraryPreset, setActivePresetId, setFilteredPresets } from "../presetLibraryStore.js";
-import { isToneSharingSignedIn, openToneSharingPublishPresetModal, openToneSharingSignInModal } from "../toneSharingPanel.js";
+import { ensureToneSharingSignedIn, openToneSharingPublishPresetModal, openToneSharingSignInModal } from "../toneSharingPanel.js";
 import type { Preset } from "../types.js";
 import { populatePresetFolderSelect } from "./folderControls.js";
 import { initPresetModalAdvancedActions, updatePresetModalJson, updatePresetModalReport } from "./inspectModal.js";
 import { getFilteredPresets, populatePresetDropdown, renderActivePreset, updatePresetDropdownSelection } from "./filter.js";
 import { applyPresetFromLibrary } from "./load.js";
 import { initializePresetActionsMenu } from "./actionsMenu.js";
-import { configureSavePresetModalLabels, openSavePresetModal, populateSavePresetModalFields, updateSavePresetModalPeakInfo, waitForSaveDialog } from "./saveModal.js";
+import { configureSavePresetModalLabels, openSavePresetModal, populateSavePresetModalFields, showSavePresetModal, syncSavePresetDebugTools, updateSavePresetModalPeakInfo, waitForSaveDialog } from "./saveModal.js";
 import { waitForPresetSave } from "./saveOutcome.js";
 import { initializeNewPresetMenu } from "./newPresetMenu.js";
-import { canModifyPreset, isActivePresetNewDraft, updatePresetActionButtons } from "./toolbar.js";
+import { canModifyPreset, isActivePresetNewDraft, isUserPreset, updatePresetActionButtons } from "./toolbar.js";
 import { stripGlobalSignalChainForSave } from "./validate.js";
 import { tr } from "../i18n.js";
 
-export function openPublishPresetFlow(): void {
+export async function openPublishPresetFlow(): Promise<void> {
   const activePreset = uiState.presetCache.get(uiState.activePresetId ?? "") ?? null;
   if (!activePreset) {
     showNotification(tr("common.noPreset"), tr("toneSharing.selectAPresetToPublish"));
@@ -46,9 +46,8 @@ export function openPublishPresetFlow(): void {
     return;
   }
 
-  if (!isToneSharingSignedIn()) {
-    switchMainPanel("tones-community");
-    openToneSharingSignInModal();
+  if (!await ensureToneSharingSignedIn()) {
+    openToneSharingSignInModal({ reason: tr("toneSharing.signInToPublish"), onSignedIn: () => void openPublishPresetFlow() });
     return;
   }
 
@@ -224,8 +223,11 @@ export function openEditPresetModal(): void {
   const modal = document.getElementById("save-preset-modal");
   if (!modal) return;
   const isNewPresetDraft = isActivePresetNewDraft();
-  configureSavePresetModalLabels(isNewPresetDraft ? "save-new" : "overwrite");
-  modal.dataset.saveMode = isNewPresetDraft ? "save-new" : "overwrite";
+  // A preset of an open archive, or a factory one being edited, has no file of the player's to change.
+  const mode = isNewPresetDraft ? "save-new" : isUserPreset(activePresetId) && !getPresetArchiveSessionState() ? "details" : "overwrite";
+  configureSavePresetModalLabels(mode);
+  syncSavePresetDebugTools(mode);
+  modal.dataset.saveMode = mode;
   delete modal.dataset.sourcePresetId;
 
   const folderSelect = document.getElementById("preset-folder-select") as HTMLSelectElement | null;
@@ -242,10 +244,7 @@ export function openEditPresetModal(): void {
   // Store that we're editing, not creating
   modal.dataset.editingPresetId = activePresetId;
 
-  modal.style.display = "flex";
-  const nameInput = document.getElementById("preset-name-input") as HTMLInputElement | null;
-  nameInput?.focus();
-  nameInput?.select();
+  showSavePresetModal(modal);
 }
 
 // Supply the real redraw to the modules that can only request one — see
@@ -301,7 +300,7 @@ export function initializePresetActionButtons(): void {
   }
 
   if (publishBtn) {
-    publishBtn.addEventListener("click", openPublishPresetFlow);
+    publishBtn.addEventListener("click", () => void openPublishPresetFlow());
   }
 
   if (exportBtn) {

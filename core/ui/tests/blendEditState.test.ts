@@ -103,8 +103,11 @@ describe("blend edit state", () => {
 
   it("warns about too few models, blank values, and models sharing a position", () => {
     const state = emptyState();
+    // The empty table says what to do; the warning starts with the first model.
+    expect(blendWarnings(state, jcm)).toEqual([]);
+    addModels(state, ["g2"], jcm);
     expect(blendWarnings(state, jcm).map((w) => w.text)).toContain("A blend needs at least two models.");
-    addModels(state, ["g2", "g8"], jcm);
+    addModels(state, ["g8"], jcm);
     expect(blendWarnings(state, jcm)).toEqual([]);
     delete state.rows[0].values.gain;
     expect(blendWarnings(state, jcm).map((w) => w.text)).toContain("1 model has no Gain value.");

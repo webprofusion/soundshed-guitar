@@ -3,7 +3,7 @@ use super::*;
 pub(super) fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
     use crate::app_state::PerfSubTab;
     // Only subscribe to live DSP telemetry ticks while on the Diagnostics subtab; the static
-    // Processing and Levels subtabs still display the latest snapshot in the summary tiles above
+    // Processing subtab still displays the latest snapshot in the summary tiles above
     // without rebuilding on every meter tick.
     let dp = if s.settings_perf_subtab == PerfSubTab::Diagnostics {
         s.dsp_perf()
@@ -52,7 +52,6 @@ pub(super) fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
     let sub_body = match s.settings_perf_subtab {
         PerfSubTab::Diagnostics => dsp_perf_diagnostics::build_diagnostics_subtab(s, theme, dp),
         PerfSubTab::Processing => dsp_perf_settings::build_processing_subtab(s, theme),
-        PerfSubTab::LevelsSwitching => dsp_perf_settings::build_levels_subtab(s, theme),
     };
 
     col()
@@ -117,9 +116,8 @@ pub(super) fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .gap(6.0)
                 .flex_wrap()
-                .child(sub_btn(PerfSubTab::Diagnostics, tr("common.diagnostics")))
                 .child(sub_btn(PerfSubTab::Processing, tr("settings.processing")))
-                .child(sub_btn(PerfSubTab::LevelsSwitching, tr("settings.levelsSwitching"))),
+                .child(sub_btn(PerfSubTab::Diagnostics, tr("common.diagnostics"))),
         )
         .child(sub_body)
 }

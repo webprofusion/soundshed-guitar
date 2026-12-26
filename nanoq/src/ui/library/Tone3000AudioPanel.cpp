@@ -797,7 +797,7 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
         const std::string title = tone.title.empty() ? Tr("common.tone") : tone.title;
         const std::string modelName = model.name.empty() ? model.id : model.name;
 
-        auto eyebrow = std::make_shared<Text>(theme, TrUpper("tone3000.similarToA2Model"), 10.0f, Weight::SemiBold);
+        auto eyebrow = std::make_shared<Text>(theme, TrUpper("tone3000.similarToA2Model"), 11.0f, Weight::SemiBold);
         eyebrow->Colour(theme.Accent()).Fixed(true);
         auto desc = std::make_shared<Text>(theme, title + " \xE2\x80\x94 " + modelName, 12.0f, Weight::SemiBold);
         desc->Colour(theme.Text());

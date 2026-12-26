@@ -151,7 +151,7 @@ pub(super) fn parse_tone3000_tone(it: &Value) -> Option<Tone3000Tone> {
         .and_then(|u| u.get("username"))
         .or_else(|| it.get("creator"))
         .and_then(|x| x.as_str())
-        .unwrap_or("Tone3000")
+        .unwrap_or("TONE3000")
         .trim()
         .trim_start_matches('@')
         .to_string();

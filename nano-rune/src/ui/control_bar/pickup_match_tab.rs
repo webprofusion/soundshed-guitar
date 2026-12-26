@@ -263,7 +263,7 @@ pub(super) fn append_pickup_match_tab(
                 .gap(2.0)
                 .child(
                     text(tr("app.conversionCurve80Hz12"))
-                        .font(theme.ui_font(8.0, 700.0).tracking(0.6))
+                        .font(theme.ui_font(11.0, 700.0).tracking(0.6))
                         .color(theme.modal_text_muted()),
                 )
                 .child(
@@ -417,7 +417,7 @@ pub(super) fn append_pickup_match_tab(
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(
             text(tr_upper("common.myGuitars"))
-                .font(theme.ui_font(9.0, 700.0).tracking(0.8))
+                .font(theme.ui_font(11.0, 700.0).tracking(0.8))
                 .color(theme.modal_text_muted()),
         );
 
@@ -469,7 +469,7 @@ pub(super) fn append_pickup_match_tab(
                     move |s| {
                         s.ask_confirm(
                             tr("app.deleteSavedGuitar"),
-                            tr_args("pickup.deleteTheSavedSettingsFor", &[("name", &g_name_del)]),
+                            tr_args("common.deleteLayoutThisCannotBe", &[("name", &g_name_del)]),
                             tr("common.delete"),
                             crate::app_state::ConfirmAction::DeleteEffectPreset(
                                 crate::model_ext::GUID_PICKUP_MATCH.to_string(),

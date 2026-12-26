@@ -139,6 +139,7 @@ impl AppState {
         self.multi_rig_save_tags = TextEdit::new("");
         self.multi_rig_save_selected_tags = editing.tags.into_iter().collect();
         self.multi_rig_save_modal_open = true;
+        self.form_filled(OpenForm::MultiRig);
     }
 
     /// The tags the dialog offers: the usual ones, then every other one a saved mix has.

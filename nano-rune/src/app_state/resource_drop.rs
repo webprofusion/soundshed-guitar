@@ -276,7 +276,11 @@ impl AppState {
     pub fn cancel_confirm(&mut self) {
         let question = self.confirm_modal.take();
 
-        if question.is_some_and(|q| q.save.is_some()) {
+        // A form that stays open still saves for what waits on it.
+        if question
+            .and_then(|q| q.save)
+            .is_some_and(|save| !matches!(save, SaveFirst::Form(_)))
+        {
             self.stay_put();
         }
     }

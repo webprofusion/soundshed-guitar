@@ -3,8 +3,6 @@
  * draft pack holding the folder's presets (its subfolders' included).
  */
 
-import { switchMainPanel } from "../navigation.js";
-import { showNotification } from "../notifications.js";
 import { openPopupMenu, type PopupMenuItem } from "../popupMenu.js";
 import { clonePreset, uiState } from "../state.js";
 import { ensureToneSharingSignedIn, openFolderPackModal, openToneSharingSignInModal } from "../toneSharingPanel.js";
@@ -74,9 +72,7 @@ export async function createPackFromFolder(folderId: string): Promise<void> {
     signedIn = false;
   }
   if (!signedIn) {
-    showNotification(tr("library.signInToCreateA"), tr("library.packsAreSharedThroughTone"));
-    switchMainPanel("tones-community");
-    openToneSharingSignInModal();
+    openToneSharingSignInModal({ reason: tr("library.packsAreSharedThroughTone"), onSignedIn: () => void createPackFromFolder(folderId) });
     return;
   }
 

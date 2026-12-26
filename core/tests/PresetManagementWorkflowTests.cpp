@@ -3171,6 +3171,77 @@ bool TestOldFeatureSwitchesInProfileAndProject()
     return true;
 }
 
+/// Hum and hiss under the strings is no guitar: a profile saved from it would lift the next real note
+/// by the most a profile may.
+bool TestInputLevellingIgnoresBackgroundNoise()
+{
+    const fs::path sandbox = fs::temp_directory_path() / "guitarfx-preset-management-tests" / "levelling-noise-floor";
+    std::error_code ec;
+    fs::remove_all(sandbox, ec);
+    fs::create_directories(sandbox, ec);
+    SetSettingsEnvRoot(sandbox);
+
+    TestHost host(sandbox);
+    guitarfx::PluginController controller(host);
+    controller.Initialize();
+    controller.Prepare(48000.0, 512);
+
+    const auto play = [&](float level) {
+        std::vector<float> in(512, level);
+        std::vector<float> left(512);
+        std::vector<float> right(512);
+        float* inputs[2] = {in.data(), in.data()};
+        float* outputs[2] = {left.data(), right.data()};
+
+        for (int block = 0; block < 20; ++block)
+        {
+            controller.ProcessAudio(inputs, outputs, 512);
+        }
+
+        controller.HandleUIMessage(nlohmann::json{{"type", "getInputLevelling"}}.dump());
+        return LastSentMessage(host, "inputLevellingTraining");
+    };
+    const auto save = [&] {
+        controller.HandleUIMessage(nlohmann::json{{"type", "saveInputLevellingProfile"}, {"name", "Strat"}}.dump());
+        return LastSentMessage(host, "inputLevellingSaved");
+    };
+
+    controller.HandleUIMessage(nlohmann::json{{"type", "startInputLevellingTraining"}}.dump());
+
+    // -60 dBFS shows on the live meter, and is not measured.
+    const auto noise = play(0.001f);
+
+    if (!noise.at("livePeakDbfs").is_number() || !noise.at("capturedPeakDbfs").is_null() ||
+        !noise.at("recommendedTrimDb").is_null())
+    {
+        std::cerr << "Background noise was measured as a guitar: " << noise.dump() << "\n";
+        return false;
+    }
+
+    if (const auto refused = save(); refused.value("ok", true) || refused.value("error", "") != "noPeak")
+    {
+        std::cerr << "A profile was saved from background noise: " << refused.dump() << "\n";
+        return false;
+    }
+
+    const auto guitar = play(0.1f);
+
+    if (!guitar.at("capturedPeakDbfs").is_number() ||
+        std::abs(guitar.at("capturedPeakDbfs").get<double>() + 20.0) > 0.1)
+    {
+        std::cerr << "A -20 dBFS peak was not measured: " << guitar.dump() << "\n";
+        return false;
+    }
+
+    if (const auto saved = save(); !saved.value("ok", false))
+    {
+        std::cerr << "The profile was not saved: " << saved.dump() << "\n";
+        return false;
+    }
+
+    return true;
+}
+
 bool TestUserInputCalibrationTrainingBypassesActiveProfileWithoutPersistingSelection()
 {
     const fs::path sandbox =
@@ -5317,6 +5388,7 @@ int main()
     run("Old feature switches in a profile and a project", TestOldFeatureSwitchesInProfileAndProject());
     run("User input calibration training bypasses active profile",
         TestUserInputCalibrationTrainingBypassesActiveProfileWithoutPersistingSelection());
+    run("Input levelling ignores background noise", TestInputLevellingIgnoresBackgroundNoise());
     run("Save preset does not persist global FX settings", TestSavePresetDoesNotPersistGlobalFxSettings());
     run("Save/Get/Delete preset workflow", TestSaveGetDeletePresetWorkflow());
     run("Save As creates new preset id", TestSaveAsCreatesNewPresetId());

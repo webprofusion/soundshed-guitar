@@ -324,7 +324,7 @@ Ptr Shell::BuildTonesCommunity()
     const auto& account = service.Account();
     SectionNav nav;
     nav.account = account ? account->Label() : std::string(service.HasSession() ? "Soundshed" : Tr("common.signIn"));
-    nav.onAccount = [this](el::rect anchor) { OpenToneAccount(anchor); };
+    nav.onAccount = [this](el::rect) { OpenToneAccount(); };
 
     for (const auto& [label, which] :
          {std::pair{Tr("common.presets"), TonesTab::Presets}, std::pair{Tr("common.packs"), TonesTab::Packs},
@@ -819,13 +819,18 @@ Ptr Shell::BuildTonesCommunity()
     return WithSectionNav(std::move(nav), content);
 }
 
-void Shell::OpenToneAccount(el::rect)
+void Shell::OpenToneAccount()
 {
-    // The web's Account dialog (tone-sharing-signin-modal.html, account.ts): signed out, an email
-    // and the code it is sent; signed in, the creator name and bio, saved to the profile.
+    // The web's Account dialog (tone-sharing-signin-modal.html, account.ts): the creator name and
+    // bio, saved to the profile.
     auto& service = mSession.Tones();
     const auto& account = service.Account();
-    const bool signedIn = account.has_value() || service.HasSession();
+
+    if (!account.has_value() && !service.HasSession())
+    {
+        OpenToneSignIn({});
+        return;
+    }
 
     const auto label = [this](const char* text) {
         auto l = std::make_shared<Text>(mTheme, text, 12.0f);
@@ -837,15 +842,12 @@ void Shell::OpenToneAccount(el::rect)
         box->set_text(text);
         return std::pair{el::share(std::move(element)), box};
     };
-    auto status =
-        std::make_shared<Text>(mTheme,
-                               account ? Tr("common.signedInAs", {{"email", account->email}})
-                                       : std::string(signedIn ? Tr("common.signedIn") : Tr("common.signedOut")),
-                               12.0f);
+    auto status = std::make_shared<Text>(
+        mTheme, account ? Tr("common.signedInAs", {{"email", account->email}}) : std::string(Tr("common.signedIn")),
+        12.0f);
     status->Colour(mTheme.TextSecondary());
     std::vector<Ptr> rows{FixedHeight(26, status), VGap(6)};
     std::vector<Ptr> actions;
-
     // The dialog's own fields and buttons are held weakly by its handlers, so closing it frees them.
     using Weak = std::weak_ptr<el::basic_input_box>;
     const auto read = [](const Weak& weak) {
@@ -853,224 +855,90 @@ void Shell::OpenToneAccount(el::rect)
         return box ? box->get_utf8() : std::string();
     };
 
-    auto closed = std::make_shared<bool>(false);
+    auto [nameElement, name] = field(Tr("app.howYourNameAppearsOn"), account ? account->displayName : "");
+    auto bio = el::share(el::basic_text_box(account ? account->bio : std::string(), Font(Weight::Regular)));
+    auto bioField = VScroll(el::share(el::margin(el::rect{10.0f, 8.0f, 10.0f, 8.0f}, el::hold(bio))));
+    auto note = std::make_shared<Text>(mTheme, Tr("library.yourAvatarIsSetIn"), 11.0f);
+    note->Colour(mTheme.TextMuted());
+    auto profileStatus = std::make_shared<Text>(mTheme, "", 11.5f);
+    profileStatus->Colour(mTheme.TextSecondary());
+    rows.insert(rows.end(), {label(Tr("common.creatorName")), FixedHeight(36, nameElement), VGap(8),
+                             label(Tr("common.bio")), FixedHeight(76, Rounded(mTheme.Tertiary(), 3.0f, bioField)),
+                             VGap(6), FixedHeight(20, note), FixedHeight(22, profileStatus)});
+    auto save = DialogButton(Tr("common.saveProfile"), {}, true);
+    NeedsName(name, save);
+    // What is in the fields, and what of it is saved: closing asks about the rest.
+    const auto typed = [read, name = Weak(name), bio = std::weak_ptr<el::basic_text_box>(bio)] {
+        const auto trimmed = [](std::string text) {
+            const auto first = text.find_first_not_of(" \t\r\n");
+            return first == std::string::npos ? std::string()
+                                              : text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
+        };
+        const auto bioBox = bio.lock();
+        return nlohmann::json{{"displayName", TruncateUtf8(trimmed(read(name)), 80)},
+                              {"bio", TruncateUtf8(trimmed(bioBox ? bioBox->get_utf8() : std::string()), 600)}};
+    };
+    const auto saved = std::make_shared<nlohmann::json>(typed());
+    const auto keep = [this, typed, saved, profileStatus, weakSave = std::weak_ptr<Button>(save)] {
+        const auto body = typed();
+        profileStatus->Set(Tr("common.savingProfile"));
 
-    if (!signedIn)
-    {
-        auto [emailElement, email] = field("you@example.com", "");
-        auto [codeElement, code] = field(Tr("app.enterCodeFromEmail"), "");
-        rows.insert(rows.end(), {label(Tr("common.email")), FixedHeight(36, emailElement), VGap(8),
-                                 label(Tr("app.oneTimeCode")), FixedHeight(36, codeElement)});
-        auto verify = DialogButton(Tr("common.signIn"), {}, true);
-        auto send = DialogButton(Tr("common.sendCode"), {}, false);
-        verify->Enabled(false);
-        const std::weak_ptr<Button> weakSend = send, weakVerify = verify;
-        auto sending = std::make_shared<bool>(false);
-        auto verifying = std::make_shared<bool>(false);
-        auto codeSent = std::make_shared<bool>(false);
-        send->OnClick([this, alive = std::weak_ptr<bool>(mAlive), closed, sending, verifying, codeSent, read,
-                       email = Weak(email), status, weakSend, weakVerify] {
-            if (*sending || *verifying)
-            {
-                return;
-            }
+        if (const auto button = weakSave.lock())
+        {
+            button->Enabled(false);
+        }
 
-            const auto address = read(email);
+        mSession.View().refresh();
+        mSession.Tones().Patch(
+            tones::kProfilePath, body, [this, body, saved, profileStatus, weakSave](const tones::Response& r) {
+                profileStatus->Set(r.ok ? Tr("common.profileSaved")
+                                        : Tr("toneSharing.profileSaveFailed", {{"message", r.error}}));
 
-            if (address.find('@') == std::string::npos)
-            {
-                status->Set(Tr("toneSharing.enterAnEmailAddress"));
-                mSession.View().refresh();
-                return;
-            }
-
-            *sending = true;
-
-            if (const auto sendButton = weakSend.lock())
-            {
-                sendButton->Enabled(false);
-            }
-
-            status->Set(Tr("common.sendingCode"));
-            mSession.View().refresh();
-            mSession.Tones().RequestCode(address, [this, alive, closed, sending, codeSent, status, weakSend,
-                                                   weakVerify](const tones::Response& r) {
-                *sending = false;
-
-                if (!alive.lock() || *closed)
+                if (const auto button = weakSave.lock())
                 {
-                    return;
-                }
-
-                status->Set(r.ok ? Tr("toneSharing.codeSentCheckYourEmail")
-                                 : Tr("toneSharing.sendCodeFailed", {{"message", r.error}}));
-                const auto sendButton = weakSend.lock();
-                const auto verifyButton = weakVerify.lock();
-
-                if (sendButton)
-                {
-                    sendButton->Enabled(true);
-
-                    if (r.ok)
-                    {
-                        sendButton->Set(Tr("common.reSendCode"));
-                    }
+                    button->Enabled(true);
                 }
 
                 if (r.ok)
                 {
-                    *codeSent = true;
-
-                    if (verifyButton)
-                    {
-                        verifyButton->Enabled(true);
-                    }
+                    *saved = body;
+                    mSession.Tones().RefreshAccount();
+                    LoadTones(false);
+                    Mark(kPage);
                 }
 
                 mSession.View().refresh();
             });
-        });
-        auto signIn = [this, alive = std::weak_ptr<bool>(mAlive), closed, verifying, codeSent, read,
-                       email = Weak(email), code = Weak(code), status, weakSend, weakVerify] {
-            if (*verifying)
-            {
-                return;
-            }
+    };
+    save->OnClick(keep);
+    const auto leave = [this, typed, saved, keep] {
+        if (typed() == *saved)
+        {
+            CloseOverlay();
+            return;
+        }
 
-            const auto address = read(email), entered = read(code);
-
-            if (address.empty() || entered.empty())
-            {
-                status->Set(Tr("toneSharing.enterEmailAndCode"));
-                mSession.View().refresh();
-                return;
-            }
-
-            *verifying = true;
-
-            if (const auto verifyButton = weakVerify.lock())
-            {
-                verifyButton->Enabled(false);
-            }
-
-            if (const auto sendButton = weakSend.lock())
-            {
-                sendButton->Enabled(false);
-            }
-
-            status->Set(Tr("common.signingIn"));
-            mSession.View().refresh();
-            mSession.Tones().VerifyCode(
-                address, entered,
-                [this, alive, closed, verifying, codeSent, status, weakSend, weakVerify](const tones::Response& r) {
-                    *verifying = false;
-
-                    if (!alive.lock() || *closed)
-                    {
-                        return;
-                    }
-
-                    if (!r.ok)
-                    {
-                        if (const auto verifyButton = weakVerify.lock())
-                        {
-                            verifyButton->Enabled(*codeSent);
-                        }
-
-                        if (const auto sendButton = weakSend.lock())
-                        {
-                            sendButton->Enabled(true);
-                        }
-
-                        status->Set(Tr("toneSharing.signInFailed", {{"message", r.error}}));
-                        mSession.View().refresh();
-                        return;
-                    }
-
-                    *closed = true;
-                    DismissOverlay();
-                    LoadTones(false); // My Content's lists, now there is someone to list them for
-                    Mark(kPage);
-                });
-        };
-        verify->OnClick(signIn);
-        code->on_enter = [signIn](std::string_view) {
-            signIn();
-            return true;
-        };
-        actions = {send, verify};
-    }
-    else
-    {
-        auto [nameElement, name] = field(Tr("app.howYourNameAppearsOn"), account ? account->displayName : "");
-        auto bio = el::share(el::basic_text_box(account ? account->bio : std::string(), Font(Weight::Regular)));
-        auto bioField = VScroll(el::share(el::margin(el::rect{10.0f, 8.0f, 10.0f, 8.0f}, el::hold(bio))));
-        auto note = std::make_shared<Text>(mTheme, Tr("library.yourAvatarIsSetIn"), 11.0f);
-        note->Colour(mTheme.TextMuted());
-        auto profileStatus = std::make_shared<Text>(mTheme, "", 11.5f);
-        profileStatus->Colour(mTheme.TextSecondary());
-        rows.insert(rows.end(), {label(Tr("common.creatorName")), FixedHeight(36, nameElement), VGap(8),
-                                 label(Tr("common.bio")), FixedHeight(76, Rounded(mTheme.Tertiary(), 3.0f, bioField)),
-                                 VGap(6), FixedHeight(20, note), FixedHeight(22, profileStatus)});
-        auto save = DialogButton(Tr("common.saveProfile"), {}, true);
-        save->OnClick([this, read, name = Weak(name), bio = std::weak_ptr<el::basic_text_box>(bio), profileStatus,
-                       weakSave = std::weak_ptr<Button>(save)] {
-            const auto trimmed = [](std::string text) {
-                const auto first = text.find_first_not_of(" \t\r\n");
-                return first == std::string::npos ? std::string()
-                                                  : text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
-            };
-            const auto bioBox = bio.lock();
-            nlohmann::json body{{"displayName", TruncateUtf8(trimmed(read(name)), 80)},
-                                {"bio", TruncateUtf8(trimmed(bioBox ? bioBox->get_utf8() : std::string()), 600)}};
-            profileStatus->Set(Tr("common.savingProfile"));
-
-            if (const auto button = weakSave.lock())
-            {
-                button->Enabled(false);
-            }
-
-            mSession.View().refresh();
-            mSession.Tones().Patch(
-                tones::kProfilePath, body, [this, profileStatus, weakSave](const tones::Response& r) {
-                    profileStatus->Set(r.ok ? Tr("common.profileSaved")
-                                            : Tr("toneSharing.profileSaveFailed", {{"message", r.error}}));
-
-                    if (const auto button = weakSave.lock())
-                    {
-                        button->Enabled(true);
-                    }
-
-                    if (r.ok)
-                    {
-                        mSession.Tones().RefreshAccount();
-                        LoadTones(false);
-                        Mark(kPage);
-                    }
-
-                    mSession.View().refresh();
-                });
-        });
-        auto signOut = DialogButton(
-            Tr("common.signOut"),
-            [this] {
-                OpenConfirm(Tr("library.signOutOfToneSharing"), Tr("library.thisSignsSoundshedGuitarOut"),
-                            Tr("common.signOut2"), [this] {
-                                mSession.Tones().SignOut();
-                                LoadTones(false); // My Content empties
-                                Mark(kPage);
-                            });
-            },
-            false);
-        actions = {signOut, save};
-    }
+        AskToSave(Tr("presets.saveTheChangesTo", {{"name", Tr("common.account")}}), keep, [this] { CloseOverlay(); });
+    };
+    auto signOut = DialogButton(
+        Tr("common.signOut"),
+        [this] {
+            OpenConfirm(Tr("library.signOutOfToneSharing"), Tr("library.thisSignsSoundshedGuitarOut"),
+                        Tr("common.signOut2"), [this] {
+                            mSession.Tones().SignOut();
+                            LoadTones(false); // My Content empties
+                            Mark(kPage);
+                        });
+        },
+        false);
+    actions = {signOut, save};
 
     ShowDialog({.title = Tr("common.account"),
                 .body = Col(rows),
                 .actions = actions,
                 .width = 460.0f,
-                .height = signedIn ? 420.0f : 330.0f});
-    mOnOverlayClosed = [closed] { *closed = true; };
+                .height = 420.0f,
+                .onClose = leave});
 }
 
 void Shell::TickToneSearch()
@@ -1095,11 +963,11 @@ void Shell::TickToneSearch()
 void Shell::DeleteMyTone(const tones::Tone& tone)
 {
     const bool pack = tone.IsPack();
-    OpenConfirm(
+    OpenDelete(
         pack ? Tr("library.deletePack") : Tr("common.deletePreset"),
         Tr("toneSharing.deleteThisCannotBeUndone",
            {{"kind", (pack ? Tr("toneSharing.packLower") : Tr("toneSharing.presetLower"))}, {"title", tone.title}}),
-        Tr("common.delete"), [this, pack, id = tone.id] {
+        [this, pack, id = tone.id] {
             mSession.Tones().Delete(
                 pack ? tones::PackPath(id) : tones::ItemPath(id), [this, pack](const tones::Response& r) {
                     if (!r.ok)
@@ -1231,6 +1099,15 @@ void Shell::OpenTonesCommunity(TonesTab tab)
     mTonesTab = tab;
     mTonesPage = 1;
     LoadTones(false);
+    ShowPage(Page::Tones);
+    Mark(kPage);
+}
+
+void Shell::ShowYourPresets(const std::string& name)
+{
+    mTonesSection = TonesSection::Local;
+    mPresetSearch = name;
+    mSession.Commands().SelectPresetFolder(guitarfx::uiclient::kPresetFolderAll);
     ShowPage(Page::Tones);
     Mark(kPage);
 }

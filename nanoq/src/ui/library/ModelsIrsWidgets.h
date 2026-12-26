@@ -79,7 +79,7 @@ class RailEntry final : public Pressable
         }
         else if (!mCount.empty() || warn)
         {
-            const auto font = Font(Weight::Regular).size(10.0f);
+            const auto font = Font(Weight::Regular).size(11.0f);
             const std::string text = warn ? std::string("\xE2\x9A\xA0") : mCount;
             const float w = MeasureTextWidth(text, font);
             FillText(cnv, text, font, warn ? mTheme.Warning() : mTheme.TextMuted(),
@@ -405,7 +405,7 @@ class TagPickRow final : public Pressable
 
         const float cy = b.top + b.height() * 0.5f;
         DrawTickBox(cnv, mTheme, mIcons, el::rect{b.left + 10.0f, cy - 7.5f, b.left + 25.0f, cy + 7.5f}, isOn, mHover);
-        const auto countFont = Font(Weight::Regular).size(10.0f);
+        const auto countFont = Font(Weight::Regular).size(11.0f);
         const auto count = std::to_string(mCount);
         const float cw = MeasureTextWidth(count, countFont);
         FillText(cnv, count, countFont, mTheme.TextMuted(),

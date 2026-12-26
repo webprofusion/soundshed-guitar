@@ -20,6 +20,8 @@ import { cachePreset, putLibraryPresetFirst, replaceLibraryPreset, setActivePres
 import type { Preset } from "../types.js";
 import { fileSavedPreset, movePresetToFolder, populatePresetFolderSelect } from "./folderControls.js";
 import { initPresetModalAdvancedActions, updatePresetModalJson, updatePresetModalReport } from "./inspectModal.js";
+import { Features, isFeatureEnabled } from "../featureFlags.js";
+import { suggestPresetCopyName } from "./copyName.js";
 import { populatePresetDropdown, refilterPresets } from "./filter.js";
 import { requestPresetUIRender } from "./refresh.js";
 import { isFactoryFolderId } from "./saveFolders.js";
@@ -31,39 +33,44 @@ import { tr } from "../i18n.js";
 import { confirmDiscardPresetEdits } from "../unsavedChanges.js";
 
 // Save preset modal helpers: the modal saves the working copy, never an import.
-export type SavePresetModalMode = Exclude<SavePresetMode, "import">;
+// "details" changes the stored preset's name, folder, tags and description, and leaves its sound alone.
+export type SavePresetModalMode = Exclude<SavePresetMode, "import"> | "details";
 
 export function configureSavePresetModalLabels(mode: SavePresetModalMode): void {
   const title = document.getElementById("save-preset-modal-title");
-  const confirmBtn = document.getElementById("save-preset-confirm");
-  const titleText = mode === "overwrite"
-    ? tr("common.overwritePreset")
-    : mode === "save-new"
-      ? tr("common.savePreset")
-      : tr("presets.savePresetAs");
-  const confirmText = mode === "overwrite"
-    ? tr("common.overwritePreset")
-    : mode === "save-new"
-      ? tr("common.savePreset")
-      : tr("presets.saveNewPreset");
-
   if (title) {
-    title.textContent = titleText;
+    title.textContent = mode === "save-as"
+      ? tr("presets.savePresetAs")
+      : mode === "save-new"
+        ? tr("common.savePreset")
+        : tr("presets.editDetails");
   }
+}
 
-  if (confirmBtn) {
-    confirmBtn.textContent = confirmText;
-  }
+/** The raw JSON, its repair tools and the peak levels are for debugging, and work on the sound. */
+export function syncSavePresetDebugTools(mode: SavePresetModalMode): void {
+  document.getElementById("save-preset-debug")?.toggleAttribute("hidden", mode === "details" || !isFeatureEnabled(Features.DebugStateCapture));
+}
+
+/** Shows the dialog with the name ready to be typed over. */
+export function showSavePresetModal(modal: HTMLElement): void {
+  modal.style.display = "flex";
+  syncSaveButton();
+  const nameInput = document.getElementById("preset-name-input") as HTMLInputElement | null;
+  nameInput?.focus();
+  nameInput?.select();
+}
+
+function syncSaveButton(): void {
+  const confirmBtn = document.getElementById("save-preset-confirm") as HTMLButtonElement | null;
+  const nameInput = document.getElementById("preset-name-input") as HTMLInputElement | null;
+  if (confirmBtn) confirmBtn.disabled = !nameInput?.value.trim();
 }
 
 export function populateSavePresetModalFields(preset: Preset | null): void {
   const nameInput = document.getElementById("preset-name-input") as HTMLInputElement | null;
   const descriptionInput = document.getElementById("preset-description-input") as HTMLTextAreaElement | null;
-  const more = document.getElementById("save-preset-more") as HTMLDetailsElement | null;
 
-  if (more) {
-    more.open = false;
-  }
   if (nameInput) {
     nameInput.value = preset?.name ?? "";
   }
@@ -88,7 +95,10 @@ export function openCreatePresetModal(mode: Extract<SavePresetModalMode, "save-a
 
   const folderSelect = document.getElementById("preset-folder-select") as HTMLSelectElement | null;
   populatePresetFolderSelect(folderSelect, null);
-  populateSavePresetModalFields(sourcePreset);
+  populateSavePresetModalFields(mode === "save-as" && sourcePreset
+    ? { ...sourcePreset, name: suggestPresetCopyName(sourcePreset.name ?? "", uiState.presets.map((preset) => preset.name ?? "")) }
+    : sourcePreset);
+  syncSavePresetDebugTools(mode);
 
   initPresetModalAdvancedActions(modal);
   updatePresetModalJson(sourcePreset);
@@ -97,10 +107,7 @@ export function openCreatePresetModal(mode: Extract<SavePresetModalMode, "save-a
   delete modal.dataset.stagedDesignedPeak;
   updateSavePresetModalPeakInfo(modal);
 
-  modal.style.display = "flex";
-  const nameInput = document.getElementById("preset-name-input") as HTMLInputElement | null;
-  nameInput?.focus();
-  nameInput?.select();
+  showSavePresetModal(modal);
 }
 
 export function openSavePresetModal(): void {
@@ -192,6 +199,13 @@ export function saveCurrentPreset(): void {
   const sourcePresetId = modal?.dataset.sourcePresetId?.trim() || "";
 
   const selectedFolderId = folderSelect?.value || PRESET_FOLDER_ALL_ID;
+  if (saveMode === "details" && editingPresetId) {
+    postMessage({ type: "updatePresetDetails", presetId: editingPresetId, name, description, tags });
+    fileSavedPreset(editingPresetId, selectedFolderId);
+    closeSavePresetModal();
+    return;
+  }
+
   const activePreset = getActivePresetForRender();
   const baseAttachments = buildAttachmentsFromPreset(activePreset ?? {} as Preset);
   const includeGlobalFx = false;
@@ -319,6 +333,24 @@ export function saveCurrentPreset(): void {
   updatePresetActionButtons();
 }
 
+/** The engine changed a preset's details: every copy here takes them, and unsaved sound changes stay as they are. */
+export function applyPresetDetails(presetId: string, details: Pick<Preset, "name" | "description" | "tags">): void {
+  const update = (preset: Preset): Preset => ({ ...preset, ...details });
+  const cached = uiState.presetCache.get(presetId);
+  if (cached) cachePreset(update(cached), presetId);
+  const listed = uiState.presets.find((preset) => preset.id === presetId);
+  if (listed) replaceLibraryPreset(update(listed), presetId);
+  if (uiState.activePresetId === presetId) {
+    if (uiState.activePresetDraft) setActivePresetDraft(update(uiState.activePresetDraft));
+    if (uiState.activePresetSnapshot) setActivePresetSnapshot(update(uiState.activePresetSnapshot));
+  }
+  renameMixerSlot(presetId, presetId, details.name);
+  refilterPresets();
+  populatePresetDropdown();
+  updatePresetActionButtons();
+  showNotification(tr("presets.presetUpdated"), details.name);
+}
+
 export function getPresetTagsPickerValue(): string[] {
   return getTagPickerValue(document.getElementById("preset-tags-picker"), "preset-tag-chip");
 }
@@ -389,6 +421,13 @@ export function initializeSavePresetModal(): void {
       saveCurrentPreset();
     });
   }
+
+  document.getElementById("preset-name-input")?.addEventListener("input", syncSaveButton);
+  document.getElementById("preset-name-input")?.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    confirmBtn?.click();
+  });
 
   if (modal) {
     modal.addEventListener("mousedown", (event) => {

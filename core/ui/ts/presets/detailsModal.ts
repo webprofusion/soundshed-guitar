@@ -391,7 +391,7 @@ function collectResourceSummary(
           missing = true;
         }
       } else if (options.remoteResourceNames?.has(id)) {
-        status = libraryEntry && !libraryEntry.fileMissing ? tr("presets.inLibrary") : "Tone3000";
+        status = libraryEntry && !libraryEntry.fileMissing ? tr("presets.inLibrary") : "TONE3000";
       } else if (options.bundledResourceIds?.has(id)) {
         status = tr("presets.bundled");
       }

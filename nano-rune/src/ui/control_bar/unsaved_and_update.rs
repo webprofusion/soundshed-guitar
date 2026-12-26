@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::dialog::close_button;
 use crate::ui::scroll_bar::ScrollBar;
 
 pub(super) fn is_safe_http_url(url: &str) -> bool {
@@ -113,28 +114,16 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     } else {
                         tr_args("app.soundshedGuitarVUpTo", &[("version", &ai.version)])
                     })
-                    .font(theme.title_font(15.0))
+                    .font(theme.title_font(14.5))
                     .color(theme.modal_text())
                     .w(0.0)
                     .grow(1.0)
                     .min_w(0.0)
                     .wrap(),
                 )
-                .child(skinned_button(
-                    "upd/x",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(24.0),
-                    24.0,
-                    12.0,
-                    false,
-                    |s| {
-                        s.update_modal_open = false;
-                    },
-                )),
+                .child(close_button(s, theme, "upd/x", |s| {
+                    s.update_modal_open = false;
+                })),
         )
         .child(
             text(if is_newer {

@@ -22,7 +22,7 @@ import { onCompositeDefinitionAdded, onCompositeDefinitionRemoved, onCompositeLi
 import { onLayoutExportFailed, onLayoutExportSaved, onLayoutImageRenditionSaved, onLayoutImageSelected, onLayoutImagesLoaded, onLayoutLibraryLoaded, onLayoutSaveFailed, onLayoutSaved } from "./messages/layoutHandlers.js";
 import { onNavigateToToneSharingDeepLink } from "./messages/mixerHandlers.js";
 import { onPresetLevelMeasureFailed, onPresetLevelMeasured } from "./messages/presetLevelHandlers.js";
-import { onEffectPresets, onPresetArchiveSessionEnded, onPresetArchiveSessionFailed, onPresetArchiveSessionStarted, onPresetData, onPresetDirtyChanged, onPresetExportFailed, onPresetExportSaved, onPresetFavorites, onPresetFolders, onPresetImported, onPresetList, onPresetLoaded, onPresetRatings, onPresetRecents, onPresetSaved, onSetlistCursorChanged, onSetlists } from "./messages/presetHandlers.js";
+import { onEffectPresets, onPresetArchiveSessionEnded, onPresetArchiveSessionFailed, onPresetArchiveSessionStarted, onPresetData, onPresetDirtyChanged, onPresetExportFailed, onPresetExportSaved, onPresetFavorites, onPresetFolders, onPresetImported, onPresetDetailsUpdated, onPresetList, onPresetLoaded, onPresetRatings, onPresetRecents, onPresetSaved, onSetlistCursorChanged, onSetlists } from "./messages/presetHandlers.js";
 import { onBlendExportFailed, onBlendExportSaved, onHostedPluginResourceLoadCompleted, onHostedPluginResourceLoadFailed, onIrLoaded, onLibraryExportFailed, onLibraryExportSaved, onLocalIndexResults, onModelLoaded, onNodeResourceBrowseCancelled, onResourceCleanupResult, onResourceData, onResourceDataFailed, onResourceDeleteFailed, onResourceFolderListing, onResourceFolderListingFailed, onResourceFolderMetadata, onResourceFolderPicked, onResourceImported, onResourceImportFailed, onResourceRemoved, onResourceUsageInfo, onToneSharingPackDeleteFailed } from "./messages/resourceHandlers.js";
 import { onResourceFileContentHash } from "./resourceBrowser/folderTone3000.js";
 import { onLocalIndexStatus } from "./tonesPanel/models/data.js";
@@ -123,6 +123,7 @@ const MESSAGE_HANDLERS: Record<string, MessageHandler> = {
   "presetArchiveSessionStarted": onPresetArchiveSessionStarted,
   "presetArchiveSessionEnded": onPresetArchiveSessionEnded,
   "presetArchiveSessionFailed": onPresetArchiveSessionFailed,
+  "presetDetailsUpdated": onPresetDetailsUpdated,
   "presetList": onPresetList,
   "appInfo": onAppInfo,
   "updateCheckResult": onUpdateCheckResult,

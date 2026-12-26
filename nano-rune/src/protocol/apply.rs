@@ -518,6 +518,25 @@ impl ProtocolClient {
                 self.send("getPresetFolders", json!({}));
                 true
             }
+            // The details alone: the sound keeps its unsaved changes. A presetList follows.
+            "presetDetailsUpdated" => {
+                let text = |key: &str| m.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let name = text("name");
+
+                if let Some(p) = state.active_preset.as_mut().filter(|p| p.id == text("presetId")) {
+                    p.name = name.clone();
+                    p.description = text("description");
+                    p.tags = m
+                        .get("tags")
+                        .and_then(|v| v.as_array())
+                        .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
+                        .unwrap_or_default();
+                }
+
+                state.set_toast(format!("{}: {name}", tr("presets.presetUpdated")));
+                self.send("getPresetFolders", json!({}));
+                true
+            }
             "presetImported" => {
                 state.active_preset_dirty = false;
                 state.active_preset_created = false;

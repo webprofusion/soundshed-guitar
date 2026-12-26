@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::dialog::close_button;
 use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::widgets::toggle_switch;
 
@@ -48,15 +49,15 @@ pub(super) fn build_multi_rig_tabs(s: &AppState, theme: &Theme) -> Option<El> {
             } else {
                 tr("common.in2")
             };
-            inner = inner.child(text(badge).font(theme.ui_font(8.5, 700.0)).color(theme.accent()));
+            inner = inner.child(text(badge).font(theme.ui_font(11.0, 700.0)).color(theme.accent()));
         }
 
         if muted {
-            inner = inner.child(text("M").font(theme.ui_font(8.5, 700.0)).color(theme.error()));
+            inner = inner.child(text("M").font(theme.ui_font(11.0, 700.0)).color(theme.error()));
         }
 
         if solo {
-            inner = inner.child(text("S").font(theme.ui_font(8.5, 700.0)).color(theme.warning()));
+            inner = inner.child(text("S").font(theme.ui_font(11.0, 700.0)).color(theme.warning()));
         }
 
         inner = inner.child(
@@ -251,7 +252,7 @@ pub(super) fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                                         .center_y()
                                         .child(
                                             text(tr_upper("common.mute"))
-                                                .font(theme.ui_font(8.5, 700.0))
+                                                .font(theme.ui_font(11.0, 700.0))
                                                 .color(if muted { theme.error() } else { theme.text_muted() })
                                                 .w(32.0),
                                         )
@@ -267,7 +268,7 @@ pub(super) fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                                         .center_y()
                                         .child(
                                             text(tr_upper("common.solo"))
-                                                .font(theme.ui_font(8.5, 700.0))
+                                                .font(theme.ui_font(11.0, 700.0))
                                                 .color(if solo { theme.warning() } else { theme.text_muted() })
                                                 .w(32.0),
                                         )
@@ -283,7 +284,7 @@ pub(super) fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                                 .gap(3.0)
                                 .child(
                                     text(tr_upper("common.input"))
-                                        .font(theme.ui_font(8.0, 700.0).tracking(0.6))
+                                        .font(theme.ui_font(11.0, 700.0).tracking(0.6))
                                         .color(theme.text_muted()),
                                 )
                                 .child(dropdown(
@@ -418,7 +419,7 @@ pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
             None,
             Some(&tag),
             None,
-            22.0,
+            24.0,
             10.0,
             false,
             move |s| {
@@ -451,26 +452,13 @@ pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     } else {
                         "mixer.saveMultiRigMix"
                     }))
-                    .font(theme.title_font(15.0))
+                    .font(theme.title_font(14.5))
                     .color(theme.modal_text()),
                 )
                 .child(spacer())
-                .child(
-                    skinned_button(
-                        "mr-save/close",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        Some("ui-close"),
-                        None,
-                        Some(24.0),
-                        24.0,
-                        12.0,
-                        false,
-                        |s| s.multi_rig_save_modal_open = false,
-                    )
-                    .help(tr("common.close")),
-                ),
+                .child(close_button(s, theme, "mr-save/close", |s| {
+                    s.close_form(OpenForm::MultiRig)
+                })),
         )
         .child(
             col()
@@ -478,7 +466,7 @@ pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(4.0)
                 .child(
                     text(tr_upper("common.title"))
-                        .font(theme.ui_font(9.0, 700.0).tracking(0.6))
+                        .font(theme.ui_font(11.0, 700.0).tracking(0.6))
                         .color(theme.modal_text_muted()),
                 )
                 .child(
@@ -510,7 +498,7 @@ pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(4.0)
                 .child(
                     text(tr_upper("common.description"))
-                        .font(theme.ui_font(9.0, 700.0).tracking(0.6))
+                        .font(theme.ui_font(11.0, 700.0).tracking(0.6))
                         .color(theme.modal_text_muted()),
                 )
                 .child(
@@ -540,7 +528,7 @@ pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(5.0)
                 .child(
                     text(tr_upper("common.tags"))
-                        .font(theme.ui_font(9.0, 700.0).tracking(0.6))
+                        .font(theme.ui_font(11.0, 700.0).tracking(0.6))
                         .color(theme.modal_text_muted()),
                 )
                 .child(chip_row)
@@ -582,7 +570,7 @@ pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     28.0,
                     11.0,
                     false,
-                    |s| s.multi_rig_save_modal_open = false,
+                    |s| s.close_form(OpenForm::MultiRig),
                 ))
                 .child(skinned_button(
                     "mr-save/ok",
@@ -605,6 +593,6 @@ pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .center()
         .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| s.multi_rig_save_modal_open = false)
+        .on_press(|s: &mut AppState| s.close_form(OpenForm::MultiRig))
         .child(card)
 }

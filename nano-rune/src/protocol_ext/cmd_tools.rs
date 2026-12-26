@@ -48,6 +48,27 @@ impl ProtocolClient {
         self.send("savePreset", payload);
     }
 
+    /// Stores the details of one of the player's presets and nothing of its sound.
+    pub fn update_preset_details(
+        &self,
+        preset_id: &str,
+        name: &str,
+        description: &str,
+        tags: &[String],
+        folder_id: &str,
+    ) {
+        self.send(
+            "updatePresetDetails",
+            json!({
+                "presetId": preset_id,
+                "name": name,
+                "description": description,
+                "tags": tags,
+                "folderId": folder_id,
+            }),
+        );
+    }
+
     pub fn delete_preset(&self, preset_id: &str) {
         self.send("deletePreset", json!({ "presetId": preset_id }));
     }

@@ -9,7 +9,6 @@ import {
   setIntonationReference,
 } from "./tunerIntonationView.js";
 import { tr } from "./i18n.js";
-import { topOpenModal } from "./modalEscape.js";
 
 // Note names for display
 const NOTE_NAMES = ["C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B"];
@@ -199,14 +198,6 @@ export function initializeTuner(): void {
       }
     });
   }
-
-  // Keyboard shortcut to close
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !e.defaultPrevented && tunerState.isOpen && topOpenModal()?.id === "tuner-modal") {
-      e.preventDefault();
-      closeTuner();
-    }
-  });
 
   initializeTunerIntonation(() => {
     if (tunerState.lastDetection) updateTunerDisplay(tunerState.lastDetection);

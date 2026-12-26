@@ -265,9 +265,34 @@ pub struct LoudnessReading {
 impl LoudnessReading {
     pub fn fmt_lufs(v: Option<f64>) -> String {
         match v {
-            Some(x) if x.is_finite() && x > -119.5 => tr_args("common.lufs", &[("value", &format!("{:.1}", x))]),
-            _ => "—".to_string(),
+            Some(x) => fmt_level(x, "LUFS"),
+            None => "—".to_string(),
         }
+    }
+}
+
+/// Levels at or under this are silence, written as minus infinity.
+const SILENCE_DB: f64 = -120.0;
+
+fn is_silence(db: f64) -> bool {
+    !(db.is_finite() && db > SILENCE_DB)
+}
+
+/// A level as the meters write it.
+pub fn fmt_level(db: f64, unit: &str) -> String {
+    if is_silence(db) {
+        format!("-∞ {unit}")
+    } else {
+        format!("{db:.1} {unit}")
+    }
+}
+
+/// The room left over a peak: none to tell of in silence.
+pub fn fmt_headroom(peak_db: f64) -> String {
+    if is_silence(peak_db) {
+        "—".to_string()
+    } else {
+        format!("{:.1} dB", -peak_db)
     }
 }
 

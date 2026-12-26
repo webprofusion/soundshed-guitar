@@ -84,7 +84,7 @@ A peak meter shows what the amp hears: the signal after the input mode and any t
 - **States**:
   - **Silent**: "-∞ dB" at -60 dBFS or below.
   - **Over**: a "+" in the readout when the signal goes above full scale.
-  - **Levelling on**: the options button is marked and its tooltip names the active profile.
+  - **Profile in use**: the options button is marked and its tooltip names the active profile.
 - **Rules**:
   - The peak is held for 2 seconds.
   - A guitar plugged into an input that is not selected does not move it.
@@ -117,7 +117,7 @@ The **IN** knob trims the signal before it reaches any effect.
 | **IN** | Adds or removes gain at the input | -12 to +12 dB in 0.1 steps / 0 dB |
 
 - **Actions**: the secondary menu offers MIDI Learn. See [tools.md](tools.md).
-- **Rules**: it is applied in addition to the active levelling profile's trim.
+- **Rules**: it is applied in addition to the active input level profile's trim.
 
 ### Pickup Match indicator
 
@@ -214,44 +214,44 @@ When sound arrives on the input that is not selected, a hint offers to switch to
 
 ## Input settings flyout
 
-The flyout under the input meter holds input levelling and, when switched on, Pickup Match.
+The flyout under the input meter holds the input level profiles and, when switched on, Pickup Match.
 
 - **Opens from**: the options button under the input meter, or the Pickup Match indicator.
-- **Shows**: the tabs **Levelling** and **Pickup Match**, or the levelling list alone when the Pickup Match feature
+- **Shows**: the tabs **Input level** and **Pickup Match**, or the list of profiles alone when the Pickup Match feature
   switch is off (the default).
 - **Rules**:
   - The last tab used is remembered for the session.
   - It closes on a press outside, but not on a press in a picker or dialog it opened.
 - **Keys**: Escape closes it, unless a modal is open over it.
 
-### Input levelling profiles
+### Input level profiles
 
 A profile stores a fixed trim that brings one guitar and interface setting to a known level for every preset.
 
 - **Shows**:
-  - The title **Input Levelling** and a line saying which profile is active, "No active levelling", or "Training bypass
-    active".
-  - **No levelling** first, then each saved profile with its name, note and trim.
-  - **Train Input Level** last.
+  - A line saying which profile is active, "Measure each guitar once, so they all reach the amp at the same level.", or
+    "Off while measuring."
+  - **Off** first, then each saved profile with its name, note and trim.
+  - **Measure input level…** last.
 - **Actions**:
-  - **No levelling**: uses the raw input.
+  - **Off**: uses the raw input.
   - Selecting a profile applies it and closes the flyout.
-  - **Delete** on a profile: asks to confirm, then removes it and tells the user.
-  - **Train Input Level**: opens the training dialog.
+  - **Delete** on a profile: asks `Delete "{name}"? This cannot be undone.`, then removes it and tells the user.
+  - **Measure input level…**: opens the measuring dialog.
 - **States**:
   - **Active profile**: marked **ACTIVE**, with a note giving its trim and target level.
   - **Other profiles**: show the trim, and their description or, without one, the measured peak.
-  - **Training**: no profile shows as active.
+  - **Measuring**: no profile shows as active.
 - **Rules**: one profile at most is active. The profiles and the choice are remembered.
-- **See also**: [Input level training](#input-level-training). The same list is in [settings.md](settings.md).
+- **See also**: [Measuring the input level](#measuring-the-input-level)
 
-### Input level training
+### Measuring the input level
 
 A dialog measures the loudest playing and saves the trim that brings it to -12 dBFS.
 
-- **Opens from**: **Train Input Level** in the input settings, or the training button in the settings.
+- **Opens from**: **Measure input level…** in the input settings.
 - **Shows**:
-  - Advice to play the loudest picking or strumming expected with this guitar and interface gain.
+  - The title **Measure input level**, and advice to play as hard as the user ever will with this guitar.
   - **Live Peak**: the raw input before any trim.
   - **Measured Peak**: the highest peak so far.
   - **Recommended Trim**: the trim this peak would give.
@@ -261,17 +261,17 @@ A dialog measures the loudest playing and saves the trim that brings it to -12 d
 | Control | What it does | Range / default |
 |---|---|---|
 | **Reset Peak Hold** | Clears the measured peak and any clipping | |
-| **Profile Name** | Names the profile; focused when the dialog opens | Required, up to 80 characters |
+| **Name** | Names the profile; focused when the dialog opens | Required, up to 80 characters |
 | **Description** | Optional notes, such as pickup and gain position | Up to 200 characters |
 | **Save Profile** | Saves the profile, makes it active and closes | |
 | **Cancel** | Closes without saving | |
 
 - **States**:
-  - **Nothing measured**: the figures show "-" and the status asks the user to play.
-  - **Measured**: the status gives the peak, the trim and the target.
+  - **Nothing measured**: the figures show "-" and the status is "No signal yet. Play your hardest chord."
+  - **Measured**: "Loudest peak {peak}. Saving changes the input by {trim}, to reach {target}."
   - **Clipped**: the status asks to turn the interface gain down and measure again.
 - **Rules**:
-  - **Save Profile** needs a name, a measured peak and no clipping.
+  - **Save Profile** needs a name, a measured peak of at least -50 dBFS and no clipping.
   - The active profile's trim is off while the dialog is open.
   - Closing without saving puts the previous profile back.
   - The user is told whether saving worked.
@@ -369,26 +369,27 @@ A switch and one knob cover everyday use of the gate.
 
 ### Gate settings flyout
 
-The flyout holds Learn and every other gate parameter.
+The flyout opens on Learn and the threshold, and keeps every other gate parameter under **More**.
 
 - **Opens from**: the small button by the threshold knob.
-- **Shows**: the title **Noise Gate** with its switch, the Learn meter, the main controls, an **Advanced** section and
-  **Reset to defaults**.
+- **Shows**: the title **Noise Gate** with its switch, the Learn meter and **Threshold**. **More** opens the other
+  controls and **Reset to defaults**.
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
 | **Threshold** | Same as the knob on the bar | -80 to 0 dB / -60 dB |
-| **Attack** | How fast the gate opens | 0.1 to 50 ms / 1 ms |
-| **Hold** | How long it stays open after the signal drops | 0 to 500 ms / 50 ms |
-| **Release** | How fast it closes | 1 to 500 ms / 50 ms |
-| **Mode** | Gates the noise, or fades each note in | **Gate** (default) or **Swell** |
-| **Swell** | Length of the fade in **Swell** mode | 50 to 4000 ms / 800 ms |
-| **Hysteresis** (advanced) | How far below the threshold the signal must fall before the gate closes | 0 to 24 dB / 4 dB |
-| **Range** (advanced) | How much the closed gate turns the signal down | -90 to 0 dB / -80 dB |
-| **Stereo Link** (advanced) | Whether both sides open and close together | **Linked** (default) or **Independent** |
+| **Attack** (More) | How fast the gate opens | 0.1 to 50 ms / 1 ms |
+| **Hold** (More) | How long it stays open after the signal drops | 0 to 500 ms / 50 ms |
+| **Release** (More) | How fast it closes | 1 to 500 ms / 50 ms |
+| **Mode** (More) | Gates the noise, or fades each note in | **Gate** (default) or **Swell** |
+| **Swell** (More) | Length of the fade. Shown in **Swell** mode only | 50 to 4000 ms / 800 ms |
+| **Hysteresis** (More) | How far below the threshold the signal must fall before the gate closes | 0 to 24 dB / 4 dB |
+| **Range** (More) | How much the closed gate turns the signal down | -90 to 0 dB / -80 dB |
+| **Stereo Link** (More) | Whether both sides open and close together | **Linked** (default) or **Independent** |
 
 - **Actions**: **Reset to defaults** puts every parameter back without asking.
+- **Rules**: **More** is closed at first, and stays as it was left while the app runs.
 - **Keys**: Escape or a press outside closes it.
 
 ### Gate Learn
@@ -461,13 +462,14 @@ A modal shows the EQ curve and the four bands.
 
 - **Opens from**: the EQ button on the control bar.
 - **Shows**:
-  - The title **Global EQ** and an **Enabled** switch, the same as the one on the bar.
-  - **EQ Curve**: the combined curve over -12 to +12 dB, with a handle for each band.
+  - The title **Global EQ** and a switch, the same as the one on the bar, that reads **On** or **Off**.
+  - **EQ Curve**: the combined curve over -18 to +18 dB, with a handle for each band.
   - A live spectrum of the sound going into the EQ, behind the curve.
   - **PARAMETRIC EQ**: the knobs of each band.
 - **Actions**:
   - Dragging a handle sets that band's frequency and gain.
-  - **Close EQ** closes the dialog.
+  - **Reset** returns every band to flat.
+  - **×** closes the dialog.
 - **Keys**: Escape or a press outside closes it.
 - **See also**: [Global EQ bands](#global-eq-bands), [common-controls.md](common-controls.md) for editing on the curve.
 
@@ -487,7 +489,7 @@ Each of the four bands has gain, frequency and width.
 | **Q** (each band) | How narrow the band is | 0.1 to 10 / 0.707 for LOW and HIGH, 1.0 for the mids |
 | Shape (**LOW** and **HIGH**) | A shelf or a bell | **Shelf** (default) or **Bell** |
 
-- **Rules**: there is no reset button; each knob resets on its own.
+- **Rules**: each knob also resets on its own.
 
 ## Output
 
@@ -526,9 +528,10 @@ The mute button silences the output without changing any level.
 A flyout under the output meter shows figures the user chooses, such as load, latency and loudness.
 
 - **Opens from**: the **Output DSP status** button under the output meter.
-- **Shows**: the title **Output** and a tile for each chosen figure. "—" stands for a figure with no value yet.
+- **Shows**: the title **Output** and a tile for each chosen figure. "—" stands for a figure with no value yet, and
+  "-∞" for a level at or under -120 dB. Headroom then shows "—".
 - **Actions**:
-  - **Remove** on a tile takes it away.
+  - **×** on a tile takes it away. It shows while the tile is pointed at or has the focus, and always on touch.
   - **Add a figure** lists the figures not shown, by group. The new tile goes last.
 - **Rules**:
   - It starts with **DSP load avg**, **Load peak**, **Latency**, **Peak avg** and **RMS avg**.

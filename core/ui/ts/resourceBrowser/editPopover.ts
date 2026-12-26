@@ -8,12 +8,13 @@
  */
 
 import { postMessage } from "../bridge.js";
+import { askToSave } from "../dialogs.js";
 import { showNotification } from "../notifications.js";
 import { uiState } from "../state.js";
 import { findResourceById } from "../utils.js";
 import { getResourceTags } from "./helpers.js";
 import { getAllLibraryTagSuggestions } from "./libraryTagActions.js";
-import { isBuiltInProvider } from "./resourceRow.js";
+import { isFactoryProvider } from "./factoryProvider.js";
 import { parseTagList } from "./tagList.js";
 import { createTagPillInput, type TagPillController } from "./tagPillInput.js";
 import { showTagSuggestions, suggestTagsForEdit } from "./tagSuggestions.js";
@@ -51,6 +52,8 @@ export class ResourceEditPopover {
   private tagsMount: HTMLElement | null = null;
   private tagsPill: TagPillController | null = null;
   private editing: EditPopoverOptions | null = null;
+  /** The values as they opened: what Cancel compares with. */
+  private openedAs = "";
   /** What had the keyboard when the popover opened; it gets it back. */
   private opener: HTMLElement | null = null;
 
@@ -67,15 +70,15 @@ export class ResourceEditPopover {
     }
     if (this.tagsMount) this.tagsPill = createTagPillInput({ container: this.tagsMount, placeholder: tr("library.typeOrPickTags") });
     document.getElementById("resource-browser-edit-save")?.addEventListener("click", () => this.save());
-    document.getElementById("resource-browser-edit-cancel")?.addEventListener("click", () => this.close());
+    document.getElementById("resource-browser-edit-cancel")?.addEventListener("click", () => void this.cancel());
     this.popover.addEventListener("mousedown", (event) => {
-      if (event.target === this.popover) this.close();
+      if (event.target === this.popover) void this.cancel();
     });
     this.popover.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        this.close();
+        void this.cancel();
       }
     });
     return true;
@@ -99,7 +102,7 @@ export class ResourceEditPopover {
   }
 
   openForValues(options: EditPopoverOptions): void {
-    if (isBuiltInProvider(options.provider)) {
+    if (isFactoryProvider(options.provider)) {
       showNotification(tr("library.builtIn"), tr("library.builtInModelsAndIrs"));
       return;
     }
@@ -117,6 +120,7 @@ export class ResourceEditPopover {
       this.tagsPill.setTags(options.tags);
       if (this.tagsMount) showTagSuggestions(this.tagsPill, this.tagsMount, suggestTagsForEdit(options));
     }
+    this.openedAs = JSON.stringify(this.values());
     this.popover.hidden = false;
     this.nameInput.focus();
     this.nameInput.select();
@@ -129,14 +133,31 @@ export class ResourceEditPopover {
     this.opener = null;
   }
 
+  private values(): EditValues {
+    return {
+      name: this.nameInput?.value.trim() ?? "",
+      category: this.categoryInput?.value.trim() ?? "",
+      tags: this.tagsPill ? this.tagsPill.getTags() : parseTagList(this.tagsInput?.value ?? ""),
+    };
+  }
+
+  /** Cancel, Escape and a press outside: asks when something was changed. */
+  private async cancel(): Promise<void> {
+    if (this.editing && JSON.stringify(this.values()) !== this.openedAs) {
+      const answer = await askToSave(tr("presets.saveTheChangesTo", { name: this.editing.name }));
+      if (answer === "cancel") return;
+      if (answer === "save") {
+        this.save();
+        return;
+      }
+    }
+    this.close();
+  }
+
   private save(): void {
     const editing = this.editing;
-    if (!editing || !this.nameInput || !this.categoryInput || !this.tagsInput) return;
-    const values: EditValues = {
-      name: this.nameInput.value.trim(),
-      category: this.categoryInput.value.trim(),
-      tags: this.tagsPill ? this.tagsPill.getTags() : parseTagList(this.tagsInput.value),
-    };
+    if (!editing) return;
+    const values = this.values();
     this.close();
 
     if (editing.resourceId) {

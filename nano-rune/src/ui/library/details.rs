@@ -273,7 +273,7 @@ fn build_uses(s: &AppState, theme: &Theme, ink: Ink, on: Surface, r: &LibRow, us
                     .child(name)
                     .children(active.then(|| {
                         text(tr("common.active"))
-                            .font(theme.ui_font(9.5, 700.0))
+                            .font(theme.ui_font(11.0, 700.0))
                             .color(theme.accent())
                     })),
             );
@@ -325,33 +325,34 @@ fn path_group(s: &AppState, st: &Style, key: &str, path: &str, copies: bool) -> 
     let (to_copy, to_show) = (path.to_string(), path.to_string());
     let small = |key: String, icon: &str, help: &str| (key, icon.to_string(), help.to_string());
     let button = |(key, icon, help): (String, String, String), act: Box<dyn Fn(&mut AppState)>| {
-        icon_button(s, &key, &icon, 11.0, st.ink.secondary, st.ink.hover(), &help, act).size(22.0, 20.0)
+        icon_button(s, &key, &icon, 11.0, st.ink.secondary, st.ink.hover(), &help, act).size(24.0, 24.0)
     };
     row()
         .grow(1.0)
         .w(0.0)
         .min_w(0.0)
         .gap(3.0)
-        .items_start()
+        .center_y()
+        .flex_wrap()
+        .child(
+            text(path.rsplit(['/', '\\']).next().unwrap_or(path))
+                .font(st.theme.ui_font(11.0, 400.0))
+                .color(st.ink.text)
+                .help(path)
+                .max_w_frac(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .child(button(
+            small(format!("{key}/show"), "ui-folder", tr("library.showInFolder")),
+            Box::new(move |s| actions::reveal(s, &to_show)),
+        ))
         .children(copies.then(|| {
             button(
                 small(format!("{key}/copy"), "ui-copy", tr("library.copyPath")),
                 Box::new(move |s| actions::copy_path(s, &to_copy)),
             )
         }))
-        .child(button(
-            small(format!("{key}/show"), "ui-folder", tr("library.showInFolder")),
-            Box::new(move |s| actions::reveal(s, &to_show)),
-        ))
-        .child(
-            text(path)
-                .font(st.theme.ui_font(10.5, 400.0))
-                .color(st.ink.secondary)
-                .wrap()
-                .grow(1.0)
-                .w(0.0)
-                .min_w(0.0),
-        )
 }
 
 fn build_table(s: &AppState, st: &Style, on: Surface, r: &LibRow, uses: usize) -> El {
@@ -384,8 +385,8 @@ fn build_table(s: &AppState, st: &Style, on: Surface, r: &LibRow, uses: usize) -
                         tr("library.changePath")
                     }),
                     None,
-                    22.0,
-                    10.0,
+                    24.0,
+                    11.0,
                     false,
                     move |s| {
                         s.proto.send(
@@ -402,7 +403,7 @@ fn build_table(s: &AppState, st: &Style, on: Surface, r: &LibRow, uses: usize) -
             );
         }
 
-        out = out.child(st.line(tr("library.path"), group));
+        out = out.child(st.line(tr("common.file2"), group));
     }
 
     if r.size_bytes > 0 {

@@ -202,10 +202,7 @@ impl<'a> RowContext<'a> {
             image_url: r.image_url.clone(),
             in_use: live || r.in_use,
             live,
-            built_in: matches!(
-                r.provider.trim().to_lowercase().as_str(),
-                "built-in" | "builtin" | "factory"
-            ),
+            built_in: is_factory_provider(&r.provider),
             origin: r.origin.clone(),
             in_app_data: r.in_app_data,
             copies: self
@@ -282,6 +279,7 @@ impl<'a> RowContext<'a> {
             content_hash: f.content_hash.clone(),
             status,
             tags: entry.map_or_else(|| f.tags.clone(), |e| e.tags.clone()),
+            built_in: entry.is_some_and(|e| is_factory_provider(&e.provider)),
             size_bytes: f.size_bytes,
             added_ms: f.mtime_ns / 1_000_000,
             image_url: entry
@@ -305,6 +303,14 @@ impl<'a> RowContext<'a> {
             ..Default::default()
         }
     }
+}
+
+/// What comes with the app, which has no Edit (`isFactoryProvider` in `resourceBrowser/factoryProvider.ts`).
+pub fn is_factory_provider(provider: &str) -> bool {
+    matches!(
+        provider.trim().to_lowercase().as_str(),
+        "built-in" | "builtin" | "factory" | "factory-archives"
+    )
 }
 
 pub fn is_favourite(s: &AppState, row: &LibRow) -> bool {

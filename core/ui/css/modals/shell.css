@@ -33,6 +33,17 @@
   border-bottom: 1px solid var(--modal-border-medium);
 }
 
+.modal-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* The panel holds the keyboard until something in it is chosen; it is not a control. */
+.modal-focus-panel:focus {
+  outline: none;
+}
+
 .modal-header h3 {
   margin: 0;
   font-size: 16px;
@@ -232,7 +243,7 @@ textarea.dialog-input {
 }
 
 .custom-effect-designer-bubble-role {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -374,7 +385,7 @@ textarea.dialog-input {
   border-radius: var(--radius-pill);
   border: 1px solid var(--modal-border-medium);
   background: rgba(255, 255, 255, 0.06);
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--modal-text-muted);
@@ -420,7 +431,7 @@ textarea.dialog-input {
   border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid var(--modal-border-medium);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--modal-text-secondary);
 }
 

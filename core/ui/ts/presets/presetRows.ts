@@ -57,7 +57,7 @@ export function renderPresetRows(presets: readonly Preset[]): string {
   return presets.map((preset) => renderRow(preset, folders.get(preset.id) ?? "")).join("");
 }
 
-function addToMultiRig(presetId: string): void {
+export function addToMultiRig(presetId: string): void {
   // The mix no longer matches the Multi-Rig preset it was loaded from, if any.
   uiState.activeCompositePresetId = null;
   const listed = uiState.presets.find((preset) => preset.id === presetId);

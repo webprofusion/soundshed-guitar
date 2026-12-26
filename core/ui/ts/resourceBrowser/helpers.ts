@@ -3,6 +3,7 @@
  * and the formatting details the rows need.
  */
 
+import { isFactoryProvider } from "./factoryProvider.js";
 import type { LibraryResource } from "../types.js";
 import { tr } from "../i18n.js";
 
@@ -82,10 +83,10 @@ export function getResourceCreator(resource: Pick<LibraryResource, "metadata">):
   if (named) {
     return named;
   }
-  // A provider stands in for a creator only when it is somebody: "local" and "built-in" say
+  // A provider stands in for a creator only when it is somebody: "local", "tone3000" and the factory's own say
   // where the file is kept, which the row's origin already shows.
   const provider = (metadata.provider ?? "").trim();
-  return /^(local|built-?in|factory)$/i.test(provider) ? "" : provider;
+  return /^(local|tone3000)$/i.test(provider) || isFactoryProvider(provider) ? "" : provider;
 }
 
 /** "bitsPerSample" and "sample_rate" as a details label: "Bits Per Sample", "Sample Rate". */

@@ -47,6 +47,7 @@ struct RowTarget
     bool pick = false;
     std::function<void()> onChanged;
     std::function<void(bool favourite)> onAdd;
+    std::function<void()> onDetails;
 };
 } // namespace
 
@@ -132,24 +133,6 @@ void Shell::ResolvePendingResourceStars()
     }
 }
 
-void Shell::ConfirmDeleteLibraryEntries(std::vector<std::pair<std::string, std::string>> entries,
-                                        const std::string& name, el::rect)
-{
-    if (entries.empty())
-    {
-        return;
-    }
-
-    const bool one = entries.size() == 1;
-    const std::string what = one ? "\"" + name + "\"" : Tr("library.entries", {{"count", entries.size()}});
-    // The engine leaves alone what a preset or a blend uses, and says how many it removed and
-    // skipped (resourceCleanupResult, shown as it arrives).
-    OpenConfirm(
-        one ? Tr("library.deleteFromTheLibrary3") : Tr("library.deleteFromTheLibrary4", {{"count", entries.size()}}),
-        Tr("library.deleteFromYourLibraryAnything", {{"what", what}}), Tr("common.delete"),
-        [this, entries = std::move(entries)] { mSession.Commands().CleanupResourceLibrary("all", entries, true); });
-}
-
 void Shell::OpenResourceRowMenu(const RowSpec& spec, el::rect anchor)
 {
     const auto* entry = spec.entry;
@@ -167,6 +150,7 @@ void Shell::OpenResourceRowMenu(const RowSpec& spec, el::rect anchor)
     target->pick = spec.pick;
     target->onChanged = spec.onChanged;
     target->onAdd = spec.onAdd;
+    target->onDetails = spec.onDetails;
     // Makes its file a library entry: the list's own way where it has one, else the shell's.
     const auto add = [this, target](bool favourite) {
         if (!target->onAdd)
@@ -217,6 +201,11 @@ void Shell::OpenResourceRowMenu(const RowSpec& spec, el::rect anchor)
     };
 
     std::vector<MenuItem> items;
+
+    if (target->onDetails)
+    {
+        items.push_back({Tr("common.details"), false, false, later(target->onDetails)});
+    }
 
     if (!builtIn && (entry != nullptr || !(offline || missing)))
     {
@@ -271,44 +260,23 @@ void Shell::OpenResourceRowMenu(const RowSpec& spec, el::rect anchor)
 
     if (entry != nullptr && file == nullptr && !builtIn)
     {
-        items.push_back({Tr("common.delete3"), false, false, later([this, target, anchor] {
-                             if (target->pick)
-                             {
-                                 // Over the dialog, which a confirm of its own would take the place of.
-                                 ConfirmDeleteLibraryResource(target->type, target->id, anchor);
-                             }
-                             else
-                             {
-                                 ConfirmDeleteLibraryEntries({{target->type, target->id}}, target->name, anchor);
-                             }
+        items.push_back({Tr("common.delete3"), false, false, later([this, target] {
+                             ConfirmDeleteLibraryEntries({{target->type, target->id}}, target->pick);
                          })});
     }
 
     // An index entry whose file is gone can be forgotten; one whose drive is merely away cannot.
     if (file != nullptr && file->indexStatus == "missing" && !file->indexEntryId.empty())
     {
-        items.push_back({Tr("library.removeFromIndex"), false, false, later([this, target, anchor, changed] {
+        items.push_back({Tr("library.removeFromIndex"), false, false, later([this, target, changed] {
                              const auto remove = [this, target, changed] {
                                  mSession.Commands().RemoveLocalIndexEntry(target->file->indexEntryId);
                                  changed();
                              };
-                             const std::string question = Tr("library.removeFromTheIndex", {{"name", target->name}});
-                             const std::string detail = Tr("library.itsTagsAndItsTone3000");
-
-                             if (target->pick)
-                             {
-                                 OpenDropdown(anchor,
-                                              {{question, false, true, {}},
-                                               {detail, false, false, {}, {}, {}, 0, {}, false, true},
-                                               {Tr("common.remove"), false, false, remove},
-                                               {Tr("common.cancel"), false, false, [] {}}},
-                                              320.0f);
-                             }
-                             else
-                             {
-                                 OpenConfirm(Tr("library.removeFromIndex2"), question + " " + detail,
-                                             Tr("common.remove"), remove);
-                             }
+                             OpenConfirm(Tr("library.removeFromIndex2"),
+                                         Tr("library.removeFromTheIndex", {{"name", target->name}}) + " " +
+                                             Tr("library.itsTagsAndItsTone3000"),
+                                         Tr("common.remove"), remove, Tr("common.cancel"), {}, target->pick);
                          })});
     }
 
@@ -332,6 +300,7 @@ std::shared_ptr<ResourceRow> Shell::MakeResourceRow(const RowSpec& spec)
     target->pick = spec.pick;
     target->onChanged = spec.onChanged;
     target->onAdd = spec.onAdd;
+    target->onDetails = spec.onDetails;
     // Makes its file a library entry: the list's own way where it has one, else the shell's.
     const auto add = [this, target](bool favourite) {
         if (!target->onAdd)
@@ -368,6 +337,7 @@ std::shared_ptr<ResourceRow> Shell::MakeResourceRow(const RowSpec& spec)
     }
 
     auto row = std::make_shared<ResourceRow>(mTheme, mIcons, title);
+    row->fullName = title != target->name ? target->name : std::string();
     auto facts = entry != nullptr ? mi::LibraryRowFacts({entry, spec.type})
                                   : (file != nullptr ? mi::FolderRowFacts(*file, nullptr) : mi::RowFacts{});
 
@@ -460,7 +430,7 @@ std::shared_ptr<ResourceRow> Shell::MakeResourceRow(const RowSpec& spec)
                                clickable ? Tr("library.inUseClickToSee") : std::string()});
     }
 
-    // ── Actions: add (a folder file), then the same four everywhere ──
+    // ── Actions: add (a folder file), then the same three everywhere ──
     if (file != nullptr)
     {
         if (entry != nullptr)
@@ -593,15 +563,6 @@ std::shared_ptr<ResourceRow> Shell::MakeResourceRow(const RowSpec& spec)
     row->actions.push_back(std::move(favourite));
     row->onStar = star;
 
-    ResourceRow::Action details{"ui-info", Tr("common.details"), [onDetails = spec.onDetails](el::rect) {
-                                    if (onDetails)
-                                    {
-                                        onDetails();
-                                    }
-                                }};
-    details.enabled = spec.onDetails != nullptr;
-    row->actions.push_back(std::move(details));
-
     // The menu, from its button, a right click or the Menu key: the entry is looked up afresh.
     const auto menu = [this, target](el::rect anchor) {
         RowSpec now;
@@ -612,6 +573,7 @@ std::shared_ptr<ResourceRow> Shell::MakeResourceRow(const RowSpec& spec)
         now.pick = target->pick;
         now.onChanged = target->onChanged;
         now.onAdd = target->onAdd;
+        now.onDetails = target->onDetails;
 
         if (now.entry == nullptr && now.file != nullptr)
         {

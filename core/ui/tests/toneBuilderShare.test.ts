@@ -45,7 +45,7 @@ describe("publishing Tone Builder presets", () => {
       ],
       thumbnailAssetId: "asset-thumb",
     });
-    expect(progress).toEqual(["Publishing 1 of 2: Rhythm", "Publishing 2 of 2: Lead", "Publishing on Tone Sharing"]);
+    expect(progress).toEqual(["Publishing 1 of 2: Rhythm", "Publishing 2 of 2: Lead", "Publishing on Community"]);
   });
 
   it("publishes without a thumbnail when there is no artwork, and fails as a whole when an upload fails", async () => {

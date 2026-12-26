@@ -4,13 +4,13 @@
  * automationPanel.ts's; so that a redraw of it never closes an open choice, this has a host of its own.
  */
 
+import { mountTargetList } from "./automationTargetList.js";
 import { buildTargetOptions, deriveLabel } from "./automationTargets.js";
 import { postMessage } from "./bridge.js";
 import { tr, trHtml } from "./i18n.js";
 import { countCustomSlots, findSlotForAddress, nextCustomSlotId } from "./midiMapping.js";
 import { showNotification } from "./notifications.js";
 import { uiState } from "./state.js";
-import { escapeHtml } from "./utils.js";
 
 export interface AddMapping {
   /** Puts the button back, and shuts the choice if it was open. */
@@ -46,25 +46,27 @@ export function bindAddMapping(host: HTMLElement | null, learn: (slotId: string)
 
   const open = (): void => {
     if (!host) return;
-    const groups = new Map<string, string>();
-    for (const option of buildTargetOptions(uiState.automation?.registry ?? [])) {
-      // The name the mapping will have in the list, which for a default slot can differ from its target's.
-      const slot = findSlotForAddress(uiState.automation?.slots ?? [], option.address);
-      const label = slot?.label || option.label;
-      groups.set(option.group, `${groups.get(option.group) ?? ""}<option value="${escapeHtml(option.address)}">${escapeHtml(label)}</option>`);
-    }
+    // The name the mapping will have in the list, which for a default slot can differ from its target's.
+    const slots = uiState.automation?.slots ?? [];
+    const options = buildTargetOptions(uiState.automation?.registry ?? [])
+      .map((option) => ({ ...option, label: findSlotForAddress(slots, option.address)?.label || option.label }));
     host.innerHTML = `
       <div class="automation-target-editor automation-add-mapping">
-        <label class="automation-target-field">
+        <div class="automation-target-field">
           <span>${trHtml("midi.whatShouldItControl")}</span>
-          <select class="automation-target-select">${[...groups].map(([group, options]) => `<optgroup label="${escapeHtml(group)}">${options}</optgroup>`).join("")}</select>
-        </label>
+          <div class="automation-target-picker"></div>
+        </div>
         <div class="automation-target-actions">
-          <button class="automation-target-save" type="button" data-add="learn">${trHtml("common.learn")}</button>
           <button class="automation-target-cancel" type="button" data-add="close">${trHtml("common.cancel")}</button>
         </div>
       </div>`;
-    host.querySelector("select")?.focus();
+    mountTargetList(host.querySelector<HTMLElement>(".automation-target-picker")!, options, "", (address) => {
+      const slotId = slotFor(address);
+      // Closed first: the next key goes to a key learn, not to this button.
+      close();
+      if (slotId) learn(slotId);
+    });
+    host.querySelector("input")?.focus();
   };
 
   host?.addEventListener("click", (event) => {
@@ -74,12 +76,6 @@ export function bindAddMapping(host: HTMLElement | null, learn: (slotId: string)
     } else if (action === "close") {
       close();
       host.querySelector("button")?.focus();
-    } else if (action === "learn") {
-      const address = host.querySelector("select")?.value ?? "";
-      const slotId = address ? slotFor(address) : null;
-      // Closed first: the next key goes to a key learn, not to this button.
-      close();
-      if (slotId) learn(slotId);
     }
   });
 

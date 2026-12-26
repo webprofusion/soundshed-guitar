@@ -174,7 +174,7 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
     } else {
         "common.editPack"
     });
-    let off = !pack.can_save();
+    let off = !pack.can_save() || s.ts_pack_title.text.trim().is_empty();
     let footer = vec![
         footer_button(
             s,
@@ -183,7 +183,7 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
             ButtonLook::Edged,
             tr("common.cancel"),
             pack.busy,
-            |s| s.close_pack_editor(),
+            |s| s.close_form(OpenForm::Pack),
         ),
         footer_button(
             s,
@@ -204,5 +204,14 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
             |s| s.save_sharing_pack(true),
         ),
     ];
-    dialog(s, theme, "tspk", title, 620.0, |s| s.close_pack_editor(), body, footer)
+    dialog(
+        s,
+        theme,
+        "tspk",
+        title,
+        620.0,
+        |s| s.close_form(OpenForm::Pack),
+        body,
+        footer,
+    )
 }

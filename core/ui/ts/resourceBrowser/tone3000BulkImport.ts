@@ -132,7 +132,7 @@ export class Tone3000BulkImporter {
     const isStale = (): boolean => this.host.getOptions() !== options;
     const resourceType = options.resourceType;
     const importCategory = resourceType === "ir" ? slotImportCategory(options, "") : undefined;
-    const toneTitle = tone.title ?? tone.name ?? "Tone3000";
+    const toneTitle = tone.title ?? tone.name ?? "TONE3000";
 
     const resourceIds = new Map<string, string>();
     const missing: Tone3000Model[] = [];

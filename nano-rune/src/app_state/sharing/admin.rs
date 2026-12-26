@@ -248,6 +248,7 @@ impl AppState {
             hold_hint: tr("toneSharing.loadingCreator").to_string(),
             ..Default::default()
         }));
+        self.form_filled(OpenForm::SharingAdmin);
         let id = id.to_string();
         self.start_job(Kind::AdminLoad, Flow::new(move |io| admin_jobs::load(io, is_pack, id)));
     }

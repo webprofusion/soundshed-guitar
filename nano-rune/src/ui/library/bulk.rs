@@ -11,7 +11,7 @@ use super::model::{count_tags, describe_rows};
 use super::row::{LibRow, norm_path};
 use super::suggest::{Subject, suggest_for_many};
 use super::{Surface, actions, chosen_rows, identify, kind_counts, known_tags, listing};
-use crate::app_state::AppState;
+use crate::app_state::{AppState, OpenForm};
 use crate::i18n::{tr, tr_args};
 use crate::text_field::TextEdit;
 use crate::theme::Theme;
@@ -69,6 +69,7 @@ pub fn open_tags(s: &mut AppState, rows: Vec<LibRow>) {
         new_tag: TextEdit::new(""),
         known,
     });
+    s.form_filled(OpenForm::LibraryBulk);
 }
 
 fn open_category(s: &mut AppState, rows: Vec<LibRow>) {
@@ -91,6 +92,34 @@ fn open_category(s: &mut AppState, rows: Vec<LibRow>) {
         choices,
     });
     s.pending_focus_key = Some("lib-cat/input".to_string());
+    s.form_filled(OpenForm::LibraryBulk);
+}
+
+/// What was chosen or typed in the open dialog, as text to compare.
+pub fn typed(s: &AppState) -> String {
+    match &s.lib_ui.bulk {
+        Some(BulkDialog::Tags {
+            current, add, new_tag, ..
+        }) => format!("{current:?} {add:?} {}", new_tag.text.trim()),
+        Some(BulkDialog::Category { category, .. }) => category.text.trim().to_string(),
+        None => String::new(),
+    }
+}
+
+/// The rows the open dialog changes, by name or number.
+pub fn open_subject(s: &AppState) -> String {
+    match &s.lib_ui.bulk {
+        Some(BulkDialog::Tags { rows, .. } | BulkDialog::Category { rows, .. }) => subject(rows),
+        None => String::new(),
+    }
+}
+
+pub fn apply(s: &mut AppState) {
+    match &s.lib_ui.bulk {
+        Some(BulkDialog::Tags { .. }) => apply_tags(s),
+        Some(BulkDialog::Category { .. }) => apply_category(s),
+        None => {}
+    }
 }
 
 fn apply_tags(s: &mut AppState) {
@@ -183,7 +212,7 @@ pub fn offer_chip(theme: &Theme, key: &str, tag: &str, add: impl Fn(&mut AppStat
         .key(format!("{key}/{tag}"))
         .role("button")
         .focusable(true)
-        .h(21.0)
+        .h(24.0)
         .px(8.0)
         .center()
         .radius(10.0)
@@ -200,7 +229,7 @@ pub fn offer_chip(theme: &Theme, key: &str, tag: &str, add: impl Fn(&mut AppStat
 }
 
 pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
-    let shut = |s: &mut AppState| s.lib_ui.bulk = None;
+    let shut = |s: &mut AppState| s.close_form(OpenForm::LibraryBulk);
     let quiet = |t: &str| {
         text(t)
             .font(theme.ui_font(11.5, 400.0))
@@ -227,7 +256,7 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
                         .key(format!("lib-tags/has/{tag}"))
                         .role("button")
                         .focusable(true)
-                        .h(22.0)
+                        .h(24.0)
                         .px(8.0)
                         .gap(5.0)
                         .center_y()
@@ -518,15 +547,19 @@ pub fn build_bar(s: &AppState, theme: &Theme) -> Option<El> {
         }
 
         bar = bar.child(spacer());
-        let rows = chosen.clone();
-        bar = bar.child(button(
-            "tags",
-            None,
-            tr("library.tags"),
-            ButtonLook::Edged,
-            false,
-            Box::new(move |s| open_tags(s, rows.clone())),
-        ));
+        // What comes with the app has no Edit.
+        let rows: Vec<LibRow> = chosen.iter().filter(|r| !r.built_in).cloned().collect();
+
+        if !rows.is_empty() {
+            bar = bar.child(button(
+                "tags",
+                None,
+                tr("library.tags"),
+                ButtonLook::Edged,
+                false,
+                Box::new(move |s| open_tags(s, rows.clone())),
+            ));
+        }
 
         if !entries.is_empty() {
             let rows = entries.clone();
@@ -589,7 +622,7 @@ pub fn build_bar(s: &AppState, theme: &Theme) -> Option<El> {
             bar = bar.child(button(
                 "blend",
                 None,
-                tr("library.createBlend2"),
+                &tr_args("library.createBlend2", &[("count", &models.len())]),
                 ButtonLook::Edged,
                 false,
                 Box::new(move |s| {

@@ -207,6 +207,7 @@ export class PickerLibraryView {
       updateSelectButtonState: () => this.host.updateSelectButtonState(),
       revealPack: (key) => this.packGrouping.revealPack(key),
       toggleGroup: (key, open) => this.groupToggles.set(key, open),
+      isExpanded: (kind, key) => (kind === "library" ? this.expandedLibraryItemId : this.expandedFolderItemPath) === key,
       toggleExpandedLibraryItem: (id) => this.setExpandedKey("library", this.expandedLibraryItemId === id ? null : id),
       setExpandedLibraryItem: (id) => this.setExpandedKey("library", id),
       toggleExpandedFolderPath: (path) => this.setExpandedKey("file", this.expandedFolderItemPath === path ? null : path),

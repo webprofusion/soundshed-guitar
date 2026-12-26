@@ -293,10 +293,10 @@ The menu a control opens to map it to MIDI.
 
 | Action | What it does | When it is offered |
 |---|---|---|
-| **MIDI Learn…** | Maps the next MIDI control moved, in every preset | Always |
-| **MIDI Learn for this preset…** | Maps it in the loaded preset only | A preset is loaded |
-| **MIDI Learn latch for this preset…** | 127 turns the effect on, 0 turns it off | On and off switch only |
-| **MIDI Learn toggle for this preset…** | Each press switches the effect | On and off switch only |
+| **MIDI Learn (all presets)…** | Maps the next MIDI control moved, in every preset. Reads **MIDI Learn…** where only that is possible | Always |
+| **MIDI Learn (this preset)…** | Maps it in the loaded preset only | A preset is loaded |
+| **MIDI Learn latch (this preset)…** | 127 turns the effect on, 0 turns it off | On and off switch only |
+| **MIDI Learn toggle (this preset)…** | Each press switches the effect | On and off switch only |
 | **Cancel MIDI Learn** | Stops waiting | While this control is waiting |
 | **Clear Mapping** | Removes the mapping and names it | The control is mapped |
 
@@ -360,7 +360,7 @@ Keeps the effect's current settings under a name.
 Removes one of the user's effect presets.
 
 - **Available**: enabled only while one of the user's own presets is selected.
-- **Actions**: **Delete selected** asks **Delete preset**, "Delete the saved settings named …?", and then shows
+- **Actions**: **Delete selected** asks **Delete preset**, `Delete "{name}"? This cannot be undone.`, and then shows
   **Effect preset deleted**.
 - **Rules**: factory presets cannot be deleted. The effect's current settings do not change.
 
@@ -512,13 +512,13 @@ The row that shows the model or IR an effect plays, and changes it.
   - Missing: the saved name, marked as missing.
   - Loaded from a file outside the library: the file's name. Pointing at it shows where the file is.
   - Playing in a community preview: the model's own name, never the temporary file behind it.
-  - Fetching: the arrows are busy while the next one downloads from Tone3000.
+  - Fetching: the arrows are busy while the next one downloads from TONE3000.
 - **Rules**:
   - A choice in the picker loads at once.
   - The picker opens filtered to what fits: pedal models for a pedal effect; amp models for an amp followed or preceded
     by an IR Cabinet, full rigs otherwise; cabinet IRs or reverb IRs for an IR.
-  - The arrows step through the list last used for this kind of effect: the library, a folder or a Tone3000 result.
-    The Tone3000 list wraps round.
+  - The arrows step through the list last used for this kind of effect: the library, a folder or a TONE3000 result.
+    The TONE3000 list wraps round.
   - Slots of a composite have no arrows.
 - **Small windows**: the caption sits beside the slot, and the drop hint is left out.
 - **See also**: [resources.md](resources.md), [tone3000.md](tone3000.md).
@@ -618,13 +618,13 @@ A list between the cards for trying IRs without opening the picker.
 
 - **Opens from**: the list button between the cards, "Show the IR list". While open it reads "Hide the IR list".
 - **Shows**:
-  - A tab per slot, naming the slot and where its list comes from: Library, Folder or Tone3000.
+  - A tab per slot, naming the slot and where its list comes from: Library, Folder or TONE3000.
   - The list's title and count, and a **Filter** field.
   - A row per IR with name, detail, marks for the slot it is loaded in, and buttons **A** and **B**.
 - **Actions**:
   - **A** or **B** loads the IR into that slot. The arrows of that slot then step through this list.
   - Drag a row onto a card to load it there.
-  - A Tone3000 tone whose IRs are not fetched yet is pressed to show them.
+  - A TONE3000 tone whose IRs are not fetched yet is pressed to show them.
 - **States**:
   - **No IRs in this list.** and **No IRs match the filter.**
   - Over 300 matches: the first 300, with a line asking to filter.

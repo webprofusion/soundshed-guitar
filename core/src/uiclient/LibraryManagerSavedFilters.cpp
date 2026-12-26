@@ -220,7 +220,7 @@ std::string DescribeFilter(const Filter& filter)
     add(filter.creator != "all" ? Tr("common.by", {{"author", filter.creator}}) : "");
     add(filter.source != "all" ? labelled(filter.source, {{"built-in", Tr("library.builtIn")},
                                                           {"local", Tr("library.local")},
-                                                          {"tone3000", "Tone3000"},
+                                                          {"tone3000", "TONE3000"},
                                                           {"imported", Tr("common.imported2")}})
                                : "");
     add(filter.usage != "all" ? labelled(filter.usage, {{"used", Tr("common.inUse2")},

@@ -164,6 +164,14 @@ impl RiffItem {
 }
 
 impl RiffCaptureState {
+    /// Back to no take, with the player's count-in.
+    pub fn forget_take(&mut self) {
+        *self = Self {
+            count_in_bars: self.count_in_bars,
+            ..Default::default()
+        };
+    }
+
     /// Whether an engine preview id is this take's.
     pub fn is_preview_of(&self, id: &str) -> bool {
         !id.is_empty() && (id == self.take_id || id == self.editing_take_id || id == "captured-take")

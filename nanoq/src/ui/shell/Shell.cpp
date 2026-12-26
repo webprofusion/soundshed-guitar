@@ -228,7 +228,7 @@ void Shell::Subscribe()
         }
     }));
 
-    // An imported take, once the engine has made it the pending one: New Riff opens on it.
+    // An imported take, once the engine has made it the pending one: Import riff opens on it.
     mSubscriptions.push_back(client.Subscribe(Topic::Riffs, [this] {
         const auto& capture = mState.riffs.capture;
 
@@ -239,7 +239,7 @@ void Shell::Subscribe()
             mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive)] {
                 if (alive.lock())
                 {
-                    OpenRiffCapture(false);
+                    OpenRiffCapture(false, true);
                 }
             });
         }
@@ -342,7 +342,7 @@ void Shell::Subscribe()
         }
 
         NoteChainEdit();
-        NotePresetTrail();
+        Mark(kTopBar);
     }));
 }
 

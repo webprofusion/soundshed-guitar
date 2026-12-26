@@ -87,7 +87,7 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent) -> bool {
         (Key::Function(10), Line::Row { at, .. }) if ev.mods.shift => {
             let menu_key = format!("{}/menu/{key}", on.prefix());
             let anchor = super::chrome::anchor_of(s, &menu_key);
-            actions::row_menu(on, &all.rows[*at]).open(s, &menu_key, anchor);
+            actions::row_menu(s, on, &all.rows[*at]).open(s, &menu_key, anchor);
         }
         _ => return false,
     }

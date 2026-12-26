@@ -52,7 +52,7 @@ pub(super) fn build_table(
     let line = || row().w_full().pl(8.0).pr(SCROLL_BAR_W).gap(GAP).center_y();
     let head_words = |words: &str| {
         text(words.to_uppercase())
-            .font(theme.ui_font(9.0, 700.0).tracking(0.7))
+            .font(theme.ui_font(11.0, 700.0).tracking(0.7))
             .color(theme.modal_text_secondary())
     };
 
@@ -150,7 +150,7 @@ pub(super) fn build_table(
                     .children((!arch.is_empty()).then(|| {
                         el().px(5.0).radius(8.0).border(1.0, theme.modal_border()).child(
                             text(arch)
-                                .font(theme.ui_font(9.5, 500.0))
+                                .font(theme.ui_font(11.0, 500.0))
                                 .color(theme.modal_text_muted()),
                         )
                     })),

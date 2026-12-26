@@ -59,7 +59,6 @@
 #include "uiclient/NodeLabels.h"
 #include "uiclient/ParamFormat.h"
 #include "uiclient/PresetBrowse.h"
-#include "uiclient/PresetTrail.h"
 #include "uiclient/ResourceIndex.h"
 #include "uiclient/Tone3000.h"
 #include "uiclient/ToneSharing.h"
@@ -821,13 +820,13 @@ void TestToneSharing()
 
     client.Enqueue(R"({"type":"presetArchivesInstalled","entryId":"e1","presetIds":["user-9"]})");
     client.Enqueue(
-        R"({"type":"presetArchivesInstallFailed","entryId":"e2","message":"Install failed","detail":"Needs Tone3000 models"})");
+        R"({"type":"presetArchivesInstallFailed","entryId":"e2","message":"Install failed","detail":"Needs TONE3000 models"})");
     client.DrainPending();
     const auto& installs = client.State().toneInstalls;
     Expect(installs.count("e1") && installs.at("e1").status == guitarfx::uiclient::ToneInstall::Status::Installed &&
                installs.at("e1").presetIds == std::vector<std::string>{"user-9"},
            "an install that succeeded knows its presets");
-    Expect(installs.count("e2") && installs.at("e2").detail == "Needs Tone3000 models", "one that failed knows why");
+    Expect(installs.count("e2") && installs.at("e2").detail == "Needs TONE3000 models", "one that failed knows why");
 
     // Models that could not be downloaded are named in a notice with OK, once each.
     (void)client.TakeNotifications();
@@ -1625,7 +1624,7 @@ void TestResourceBrowserSlotHints()
                tone->creatorName == "Ann" && tone->description == "Bright",
            "a library model's source tone, from its import metadata");
     model.metadata = {{"provider", "tone3000"}, {"groupId", "7"}};
-    Expect(tone3000::SourceToneOf(model) && tone3000::SourceToneOf(model)->title == "Tone3000 pack 7",
+    Expect(tone3000::SourceToneOf(model) && tone3000::SourceToneOf(model)->title == "TONE3000 pack 7",
            "a source tone by its group id, named for it");
     model.metadata = {{"provider", "local"}, {"toneId", "7"}};
     Expect(!tone3000::SourceToneOf(model), "no source tone for an entry not from Tone3000");
@@ -1682,37 +1681,42 @@ void TestCompositePresetSearch()
            "tags trimmed, lower case, once each, sorted");
 }
 
-void TestPresetTrail()
+// Details saved alone (updatePresetDetails): the preset playing takes them and keeps its unsaved sound.
+void TestPresetDetailsAlone()
 {
-    PresetTrail trail;
-    const auto all = [](const std::string&) { return true; };
-    trail.Note("a");
-    trail.Note("b");
-    trail.Note("b");
-    trail.Note("c");
-    Expect(trail.CanGoBack() && !trail.CanGoForward(), "three loaded: back, no forward");
-    Expect(trail.Step(-1, all) == std::optional<std::string>("b"), "back to b");
-    trail.Note("b"); // the load of the stepped-to preset adds nothing
-    Expect(trail.CanGoForward(), "c is still forward");
-    trail.Note("d");
-    Expect(!trail.CanGoForward(), "a new load drops what was forward");
-    Expect(!trail.Step(-1, [](const std::string& id) { return id != "b"; }).has_value(),
-           "a deleted preset is not stepped onto");
-    Expect(trail.Step(-1, all) == std::optional<std::string>("a"), "it was dropped: back goes on to a");
+    std::vector<nlohmann::json> sent;
+    UiClient client([&sent](const std::string& json) { sent.push_back(nlohmann::json::parse(json)); });
+    UiCommands commands(client);
+    commands.UpdatePresetDetails("p1", {.name = "Bright", .description = "For the bridge", .tags = {"clean"}});
+    Expect(sent.size() == 1 && sent.back() == nlohmann::json({{"type", "updatePresetDetails"},
+                                                              {"presetId", "p1"},
+                                                              {"name", "Bright"},
+                                                              {"description", "For the bridge"},
+                                                              {"tags", {"clean"}}}),
+           "the details are sent, and the folder only when one was chosen");
+    commands.UpdatePresetDetails("p1", {.name = "Bright", .folderId = ""});
+    Expect(sent.back().value("folderId", "-").empty(), "no folder is a choice too");
+    commands.UpdatePresetDetails("p1", {});
+    commands.UpdatePresetDetails("", {.name = "Bright"});
+    Expect(sent.size() == 2, "nothing is sent without a preset or a name");
 
-    for (int i = 0; i < 20; ++i)
-    {
-        trail.Note("p" + std::to_string(i));
-    }
-
-    int back = 0;
-
-    while (trail.Step(-1, all))
-    {
-        ++back;
-    }
-
-    Expect(back == static_cast<int>(kPresetTrailLimit) - 1, "at most ten are kept");
+    auto& state = client.MutableState();
+    state.activePresetId = "p1";
+    state.activePreset.emplace();
+    state.activePreset->name = "Old";
+    state.activePresetDirty = true;
+    (void)client.TakeNotifications();
+    client.Enqueue(
+        R"({"type":"presetDetailsUpdated","presetId":"p1","name":"Bright","description":"D","tags":["a","b"]})");
+    client.DrainPending();
+    Expect(state.activePreset->name == "Bright" && state.activePreset->description == "D" &&
+               state.activePreset->tags == std::vector<std::string>{"a", "b"} && state.activePresetDirty,
+           "the preset playing has the new details, and its unsaved changes");
+    const auto notes = client.TakeNotifications();
+    Expect(notes.size() == 1 && notes[0].kind == Notification::Kind::Info, "and it is said once");
+    client.Enqueue(R"({"type":"presetDetailsUpdated","presetId":"p2","name":"Other","description":"","tags":[]})");
+    client.DrainPending();
+    Expect(state.activePreset->name == "Bright", "another preset's details are not this one's");
 }
 
 // The resource chooser's list, as resourceDedup.ts, renderLibraryList and libraryPacks.ts make it.
@@ -2193,6 +2197,9 @@ void TestAnalysisPresentation()
     Expect(meter.Value(DspStatusItem::Latency) == "48 smp (1.00 ms)", "its latency");
     Expect(meter.TakeRenderTurn(0.0) && !meter.TakeRenderTurn(0.2) && meter.TakeRenderTurn(0.6),
            "redrawn twice a second");
+    Expect(FormatDspStatusDb(-120.0) == "-\xE2\x88\x9E dBFS" && FormatDspStatusDb(-119.0) == "-119.0 dBFS" &&
+               FormatInputLevelDbfs(-150.0) == "-\xE2\x88\x9E dBFS",
+           "silence is minus infinity, as the meters have it");
 
     state.telemetry.peakDspLoadPercent = 40.0;
     DspStatusMeter output;
@@ -2386,6 +2393,12 @@ void TestAutomation()
                (state.activePresetId.empty() ||
                 (items.size() == 2 && items[1].action == MidiLearnMenuAction::LearnPreset)),
            "a control nothing maps offers MIDI Learn, and for this preset");
+    const auto firstLabel = [&](const char* presetId) {
+        return BuildMidiLearnMenuItems(automation, *target, presetId)[0].label;
+    };
+    Expect(firstLabel("").find("all presets") == std::string::npos &&
+               firstLabel("p1").find("all presets") != std::string::npos,
+           "and says which kind it is only where there are two");
 
     Expect(RunMidiLearnMenuAction(commands, state, MidiLearnMenuAction::Learn, *target).empty(), "a learn starts");
     Pump(controller, client);
@@ -2559,6 +2572,45 @@ void TestAutomation()
         std::any_of(options.begin(), options.end(), [](const auto& o) { return o.address == "node.input.gainDb"; }) &&
             WithCurrentTargetOption(options, "node.unknown.x", "X").front().group == "Current",
         "the target picker offers the chain's gains, and a slot's own address");
+
+    // The effects of the chain playing first, each type once; the app's controls; then every effect.
+    ClientState picked = state;
+    picked.activePreset.emplace();
+    picked.activePreset->graph.nodes.clear();
+
+    for (const char* id : {"g1", "g2"})
+    {
+        GraphNode node;
+        node.id = id;
+        node.type = EffectGuids::kGain;
+        picked.activePreset->graph.nodes.push_back(node);
+    }
+
+    picked.activePreset->graph.edges = {GraphEdge{"__input__", "g1", 0, 0, 1.0}, GraphEdge{"g1", "g2", 0, 0, 1.0},
+                                        GraphEdge{"g2", "__output__", 0, 0, 1.0}};
+
+    const auto sections = BuildTargetOptions(picked);
+    const std::string gainAddress = std::string("node.") + EffectGuids::kGain + ".gainDb";
+    const auto count = [&](AutomationTargetSection section, const std::string& address) {
+        return std::count_if(sections.begin(), sections.end(),
+                             [&](const auto& o) { return o.section == section && o.address == address; });
+    };
+    Expect(count(AutomationTargetSection::Preset, gainAddress) == 1 &&
+               count(AutomationTargetSection::Effects, gainAddress) == 1 &&
+               count(AutomationTargetSection::App, "global.inputTrim") == 1 &&
+               count(AutomationTargetSection::App, "node.input.gainDb") == 1,
+           "a target is under this preset, the app or all effects");
+    Expect(std::is_sorted(sections.begin(), sections.end(),
+                          [](const auto& a, const auto& b) { return a.section < b.section; }),
+           "the sections in that order");
+    const auto found = SearchTargetOptions(sections, "gain ON");
+    Expect(!found.empty() && std::count_if(found.begin(), found.end(),
+                                           [&](const auto& o) {
+                                               return o.address ==
+                                                      std::string("node.") + EffectGuids::kGain + ".enabled";
+                                           }) == 1,
+           "a search needs every word, and lists an address once");
+    Expect(SearchTargetOptions(sections, "no such control").empty(), "and may find nothing");
 }
 
 // The metronome's meter picker and where a bar's groups start (metronomeMeters.ts).
@@ -2609,7 +2661,7 @@ void TestInputLevelling()
     Pump(controller, client);
     Expect(levelling.trainingActive && levelling.training.active && !levelling.training.capturedPeakDbfs,
            "training starts from silence");
-    Expect(InputLevellingTrainingStatus(levelling).find("Play your loudest") == 0, "and asks for a peak");
+    Expect(InputLevellingTrainingStatus(levelling).find("No signal yet") == 0, "and asks for a peak");
 
     play(0.1f, 20); // -20 dBFS
     Pump(controller, client);
@@ -2617,7 +2669,7 @@ void TestInputLevelling()
     Expect(closeTo(levelling.training.recommendedTrimDb, 8.0, 0.1), "the trim is target - captured");
     Expect(!levelling.training.clipped && CanSaveInputLevellingTraining(levelling), "an unclipped peak can be saved");
     Expect(InputLevellingTrainingStatus(levelling) ==
-               "Measured -20.0 dBFS. Saving this profile will apply +8.0 dB toward a -12.0 dBFS target.",
+               "Loudest peak -20.0 dBFS. Saving changes the input by +8.0 dB, to reach -12.0 dBFS.",
            "the status says what saving applies");
 
     play(0.02f, 10); // quieter playing does not lower the captured peak
@@ -2801,9 +2853,10 @@ void TestLibraryManager()
 
     const auto all = lm::AllItems(state);
     Expect(all.size() == 5 && all[0].type == "nam" && all[4].type == "ir", "models first, then IRs");
-    Expect(lm::Categories(all) == std::vector<std::string>{"Amp", "Cab", "Pedal"} &&
-               lm::Creators(all) == std::vector<std::string>{"maker", "presetArchive", "Someone", "tone3000"},
-           "the category and creator choices come from the entries (a provider stands in for a creator)");
+    Expect(
+        lm::Categories(all) == std::vector<std::string>{"Amp", "Cab", "Pedal"} &&
+            lm::Creators(all) == std::vector<std::string>{"maker", "presetArchive", "Someone"},
+        "the category and creator choices come from the entries (a provider stands in for a creator, TONE3000 does not)");
 
     lm::Filter filter;
     filter.type = "nam";
@@ -2820,8 +2873,8 @@ void TestLibraryManager()
 
     const auto groups = lm::GroupByTone(all);
     Expect(groups.size() == 1 && groups[0].title == "Plexi Pack" && groups[0].items.size() == 2 &&
-               groups[0].typeLabel == "Model" && groups[0].originLabel == "Tone3000" &&
-               lm::GroupMeta(groups[0]) == "Model \xC2\xB7 Amp \xC2\xB7 Tone3000 \xC2\xB7 2 models \xC2\xB7 by maker",
+               groups[0].typeLabel == "Model" && groups[0].originLabel == "TONE3000" &&
+               lm::GroupMeta(groups[0]) == "Model \xC2\xB7 Amp \xC2\xB7 TONE3000 \xC2\xB7 2 models \xC2\xB7 by maker",
            "entries of one tone are grouped, and ones with none left out");
     Expect(lm::RowMeta(all[2]) == "Model \xC2\xB7 Uncategorized \xC2\xB7 Built-in \xC2\xB7 by Someone",
            "a row's meta line");
@@ -2831,6 +2884,10 @@ void TestLibraryManager()
     Expect(lm::PathActionLabel(all[3]) == "Set Path" && lm::PathActionLabel(all[0]).empty() && !lm::CanEdit(all[2]) &&
                lm::CanEdit(all[0]),
            "a local file's path can be set; a built-in entry cannot be edited");
+    auto factory =
+        resource("f", "Factory Cab", "Cab", "C:/x/resources/content/f.wav", {{"provider", "factory-archives"}});
+    Expect(!lm::CanEdit({&factory, "ir"}) && ResourceCreator(factory).empty(),
+           "nor can what the factory archives brought, and the archive is nobody's name");
 
     // What the app stores itself and nothing uses: the Tone3000 downloads and the import, never
     // the built-in entry or the local file.
@@ -3315,9 +3372,9 @@ int main()
     TestChainLayoutWalksNestedSplits();
     TestChainDropRules();
     TestFeatureFlagsAndFxMarks();
-    TestPresetTrail();
     TestCompositeEditMode();
     TestCompositePresetSearch();
+    TestPresetDetailsAlone();
     TestResourceBrowserSlotHints();
     TestFolderFileRows();
     TestResourceIndex();

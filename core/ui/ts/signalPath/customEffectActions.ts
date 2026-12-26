@@ -21,7 +21,7 @@ export async function promptSaveCurrentCustomEffect(node: GraphNode, applyToNode
     || getNodeDisplayName(node)
     || typeInfo?.displayName
     || tr("common.customEffect");
-  const rawName = await showPrompt(tr("common.name"), suggestedName, { title: tr("customEffects.saveCustomEffect") });
+  const rawName = await showPrompt(tr("common.name"), suggestedName, { title: tr("customEffects.saveCustomEffect"), required: true });
   if (rawName === null) {
     return;
   }

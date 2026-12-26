@@ -8,6 +8,7 @@ use rune::{Color, Cursor, El, Tx, col, el, row, spacer, text};
 use super::Surface;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu};
 use crate::theme::{Theme, argb, set_alpha};
+use crate::ui::dialog::title_bar;
 use crate::ui::widgets::{ButtonLook, icon_el, skinned_button};
 
 /// The inks of the page, or of a dialog, whose ground is its own.
@@ -68,7 +69,7 @@ impl Menu {
 
     /// A line that says something and does nothing.
     pub fn note(&mut self, label: impl Into<String>) {
-        self.0.push((DropdownItem::new(label, false).disabled(true), None));
+        self.0.push((DropdownItem::note(label), None));
     }
 
     /// One of several to choose from, with a count or a word at its end.
@@ -186,42 +187,20 @@ pub fn dialog(
     close: impl Fn(&mut AppState) + Clone + 'static,
 ) -> El {
     let (shut, shut_out) = (close.clone(), close);
-    let head = row()
+    let head = col()
         .w_full()
         .px(18.0)
         .py(12.0)
-        .gap(8.0)
-        .center_y()
+        .gap(2.0)
         .fill(theme.modal_bg_raised())
-        .child(
-            col()
-                .grow(1.0)
-                .w(0.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(
-                    text(title)
-                        .font(theme.ui_font(15.0, 600.0))
-                        .color(theme.modal_text())
-                        .truncate(),
-                )
-                .children((!subtitle.is_empty()).then(|| {
-                    text(subtitle)
-                        .font(theme.ui_font(11.0, 400.0))
-                        .color(theme.modal_text_muted())
-                        .wrap()
-                })),
-        )
-        .child(icon_button(
-            s,
-            &format!("{key}/close"),
-            "ui-close",
-            12.0,
-            theme.modal_text_muted(),
-            Ink::dialog(theme).hover(),
-            crate::i18n::tr("common.close"),
-            shut,
-        ));
+        .child(title_bar(s, theme, &format!("{key}/close"), title, Vec::new(), shut))
+        .children((!subtitle.is_empty()).then(|| {
+            text(subtitle)
+                .font(theme.ui_font(11.0, 400.0))
+                .color(theme.modal_text_muted())
+                .w_full()
+                .wrap()
+        }));
     let rule = || el().w_full().h(1.0).fill(theme.modal_border());
     let card = col()
         .key(format!("{key}/card"))

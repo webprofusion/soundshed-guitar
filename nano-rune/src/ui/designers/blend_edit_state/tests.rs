@@ -139,6 +139,15 @@ fn shared_positions_warn_and_offer_the_split() {
 }
 
 #[test]
+fn one_model_alone_is_warned_of_but_an_empty_table_is_not() {
+    let mut b = BlendEditData::default();
+    assert!(b.warnings(&library).is_empty());
+    b.add_models(&ids(&["g2"]), &library);
+    let needs_two = (tr("blends.aBlendNeedsAtLeast").to_string(), false);
+    assert!(b.warnings(&library).contains(&needs_two));
+}
+
+#[test]
 fn levels_go_to_the_median_in_half_decibels() {
     let mut b = BlendEditData::default();
     b.add_models(&ids(&["g2", "g5", "g8", "plain"]), &library);

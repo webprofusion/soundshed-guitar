@@ -101,7 +101,7 @@
 .resource-picker-label-hint {
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 13px;
   white-space: nowrap;
   text-overflow: ellipsis;

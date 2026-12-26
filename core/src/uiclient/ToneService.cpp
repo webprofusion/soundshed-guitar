@@ -1215,7 +1215,7 @@ void ToneService::ToggleTone3000Favorite(const tone3000::Tone& tone, std::functi
     }
 
     const std::string toneId = tone.id;
-    const std::string title = tone.title.empty() ? std::string("Tone3000") : tone.title;
+    const std::string title = tone.title.empty() ? std::string("TONE3000") : tone.title;
     const bool wasFavorite = mT3Favorites.count(toneId) > 0;
     const bool nextFavorite = !wasFavorite;
     const int generation = mT3FavoritesGeneration;

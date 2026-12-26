@@ -84,7 +84,7 @@ describe("a preset's row", () => {
 describe("a preset's menu", () => {
   it("opens the details, after closing what covers them", async () => {
     row("b").querySelector<HTMLElement>(".preset-item-more")!.click();
-    expect(menuLabels()).toEqual(["Details", "Move to folder..."]);
+    expect(menuLabels()).toEqual(["Details", "Move to folder…"]);
     choose("details");
     await vi.waitFor(() => expect(openLocalPresetDetails).toHaveBeenCalledWith("b"));
     expect(leave).toHaveBeenCalled();

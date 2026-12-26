@@ -22,9 +22,9 @@ Remove a point when it is settled, and update the area document if the behaviour
 ## Publishing and licences
 
 - **Files whose licence does not allow passing them on are uploaded** when they came from a provider other than
-  Tone3000. Checked: the licence is tested only for providers the app can download from, and Tone3000 is the only one.
+  TONE3000. Checked: the licence is tested only for providers the app can download from, and TONE3000 is the only one.
   `shouldReferenceRemotely` in `presets/remoteArchiveResources.ts`.
-- **Publishing also uploads a private copy of the preset with every file in it**, Tone3000's and those under any licence
+- **Publishing also uploads a private copy of the preset with every file in it**, TONE3000's and those under any licence
   included. Nobody who installs the preset is given it, as far as the app shows; what the server does with it was not
   checked. `uploadPresetArchives` in `toneSharingPanel/itemUpload.ts`, `upload_preset` in
   `nano-rune/src/app_state/sharing/jobs.rs`.
@@ -42,11 +42,6 @@ Remove a point when it is settled, and update the area document if the behaviour
   `knob.ts`, `signalPath/paramsPanel/irAlignmentPanel.ts`, `waveform/rangeSelect.ts`.
 - **Demo audio Repeat is not remembered**, though the clip and render rate are. `demoAudio.ts`.
 - **Few places show that a dragged file can be dropped.** Only model and IR slots and the Riff Library are highlighted.
-- **Escape closes a menu and the window under it at once.** Seen with a toolbar menu in the model picker.
-  `popupMenu.ts`, `modalEscape.ts`.
-- **Several modals leave the keyboard focus behind them** when they open: Global EQ, Preset details, Account, New Riff,
-  Backing Track EQ, Metronome, Tuner and the model picker. Seen. The save dialog, questions and MIDI & Automation do
-  take it.
 - **Typing a knob's value loses the focus.** Seen. After Enter or Escape it goes to the page, not back to the knob.
 
 ## Presets, setlists and pads
@@ -86,7 +81,6 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **The library can be exported but not imported.** Checked: no import for that archive was found in the web UI or the
   engine.
 - **A slot inside a composite is not sent on preview or cancel.** `resourceBrowser.ts`.
-- **Pedal slots open a picker titled Select Amp Model.**
 - **The picker's list has no arrow keys.** On the page, a double press shows details but Enter plays.
 - **Previous and next ignore the slot's category** until something has been picked. `resourceBrowser.ts`.
 - **The All folders count covers models and IRs together** in a picker that lists one kind.
@@ -112,12 +106,12 @@ Remove a point when it is settled, and update the area document if the behaviour
   `compositeEffects.ts`.
 - **Layout thumbnails leave out gradients, size mode and offsets.** `layoutDesigner/layoutStore.ts`.
 
-## Tones and Tone3000
+## Tones and TONE3000
 
 - **Compact density hides the preview banner and its ×**, and the preset selector is hidden with it. Checked.
   `core/ui/css/compact/shell.css`, `toneSharingPanel/preview.ts`.
-- **Sorting by name asks Tone3000 for best match.** Checked. `tone3000ResultCards.ts`.
-- **Tone3000 result cards show UNKNOWN as the type.** Seen. `tone3000ResultCards.ts`.
+- **Sorting by name asks TONE3000 for best match.** Checked. `tone3000ResultCards.ts`.
+- **TONE3000 result cards show UNKNOWN as the type.** Seen. `tone3000ResultCards.ts`.
 - **Popular Captures lists trending tones.** `tone3000Discover.ts`.
 - **My Published Presets also lists drafts and rejected presets.** `toneSharingPanel/packEditor.ts`.
 - **Ratings and favourites are off on community cards but shown in the details.** `toneSharingPanel/state.ts`.
@@ -128,7 +122,6 @@ Remove a point when it is settled, and update the area document if the behaviour
   `signalPath.ts`.
 - **Practice Tool keys do nothing while a button has the focus.** `practiceTool/workspace.ts`.
 - **A riff's other takes cannot be chosen.** `riffLibrary.ts`, `riffLibraryList.ts`.
-- **The Drum (MIDI) pattern has no effect.** The control is seen in New Riff. `core/src/controller/PluginControllerMetronome.cpp`.
 - **The backing track player always opens full size**, though its minimised state is saved. `jam/player.ts`.
 - **There is nowhere to enter a YouTube key**, though another UI has one.
 
@@ -141,19 +134,18 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **A learnt computer key always sets a parameter to half way.** `AutomationKeyboard.cpp`.
 - **Nothing warns that two mappings use the same MIDI control or key.**
 - **Saved loops cannot be renamed.**
-- **The Nominal Operating Level control is switched off, but its hint is still shown.**
 - **The tuner's choices are not remembered.** `tuner.ts`.
 
 ## Text that is not translated
 
 Some labels are fixed English: `signalPath/graphRender.ts`, `blendEditor/addModels.ts`, `layoutManager.ts`,
 `layoutPicker.ts`, `midiMapping.ts`, `resourcePickerLabel.ts`, `resourceBrowser/resourceRow.ts`,
-`resourceBrowser/libraryDetails.ts`, `resourceBrowser/folderTone3000.ts`, `toneSharingPanel/feed.ts`,
+`resourceBrowser/libraryDetails.ts`, `resourceBrowser/folderTONE3000.ts`, `toneSharingPanel/feed.ts`,
 `toneSharingPanel/bindings.ts`, `tone3000BrowserCache.ts`, `tone3000TonePage.ts`, `presets/localDetails.ts`,
 `setlistPads/view.ts` and `inputModeHint.ts`.
 
 ## UI that nothing opens
 
-Left out of the specification: the Tone3000 API key dialog, the Advanced panel with its log and demo controls, the
+Left out of the specification: the TONE3000 API key dialog, the Advanced panel with its log and demo controls, the
 custom effect designer, the grouped library view in Settings, clearing all layout rules, the amp and cab power switches,
 and theme cycling.

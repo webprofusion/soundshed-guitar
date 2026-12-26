@@ -1,5 +1,5 @@
 use super::*;
-use crate::model_ext::{PracticeLoopItem, RiffCaptureState, RiffItem};
+use crate::model_ext::{PracticeLoopItem, RiffItem};
 
 /// What the Jam page's riff editor and Practice Tool hold on screen, beside the engine's own state.
 #[derive(Default)]
@@ -8,6 +8,8 @@ pub struct JamUi {
     pub riff_categories: Vec<String>,
     /// The dropped file's name, for the title of the take it becomes.
     pub import_title: String,
+    /// The take in the window came from a file.
+    pub importing: bool,
     /// The take that was there when New Riff opened: closing it asks only about a newer one.
     take_at_opening: String,
     /// The metronome window was opened from the riff editor, which follows it until it closes.
@@ -100,10 +102,7 @@ impl AppState {
         let capture = &mut self.client.ext.riffs.capture;
 
         if !capture.editing_riff_id.is_empty() {
-            *capture = RiffCaptureState {
-                count_in_bars: capture.count_in_bars,
-                ..Default::default()
-            };
+            capture.forget_take();
         }
 
         if bpm > 0.0 && !capture.active && !capture.armed && !capture.has_audio {
@@ -112,8 +111,8 @@ impl AppState {
 
         self.jam_ui.take_at_opening = self.client.ext.riffs.capture.take_id.clone();
         self.jam_ui.import_title.clear();
+        self.jam_ui.importing = false;
         self.reset_riff_save_fields();
-        self.jam_riff_cap_tab = 0;
         self.jam_riff_capture_open = true;
     }
 
@@ -132,12 +131,14 @@ impl AppState {
         self.jam_riff_edit_song = TextEdit::new("");
         self.jam_riff_edit_preset_id = self.client.active_preset_id.clone();
         self.jam_ui.riff_metro_sync = false;
+        self.form_filled(OpenForm::Riff);
     }
 
     /// A take is ready to name and save. An imported one opens the window it is saved from, with
     /// the last riff's categories and tags.
     fn on_riff_take_ready(&mut self, imported: bool) {
         self.reset_riff_save_fields();
+        self.jam_ui.importing = false;
 
         if imported {
             if let Some(last) = self.client.ext.riffs.riffs.last() {
@@ -148,12 +149,12 @@ impl AppState {
             // The file it came from is still there, so closing does not ask about it.
             self.jam_ui.take_at_opening = self.client.ext.riffs.capture.take_id.clone();
             self.jam_ui.import_title.clear();
-            self.jam_riff_cap_tab = 0;
+            self.jam_ui.importing = true;
             self.jam_riff_capture_open = true;
+            self.form_filled(OpenForm::Riff);
         } else if self.client.ext.riffs.capture.from_auto_record {
             // What Auto Record holds moves on: closing asks, as about a take just recorded.
             self.jam_ui.take_at_opening.clear();
-            self.jam_riff_cap_tab = 0;
             self.jam_riff_capture_open = true;
         }
     }
@@ -166,11 +167,11 @@ impl AppState {
         self.jam_riff_capture_open && c.editing_riff_id.is_empty() && (c.active || new_take)
     }
 
-    /// Cancel and × of New Riff and Edit Riff, and the shortcuts that would close them. New Riff
-    /// asks first when a take would be lost.
+    /// Cancel, × and Escape of the riff windows, and the shortcuts that would close them. Asks first
+    /// when a take, or something changed, would be lost.
     pub fn request_close_riff(&mut self) {
         if !self.riff_take_at_risk() {
-            self.close_all_popovers();
+            self.close_form(OpenForm::Riff);
         } else if self.client.ext.riffs.capture.active {
             // One still being recorded cannot be saved yet.
             self.ask_confirm(
@@ -193,12 +194,14 @@ impl AppState {
     pub(super) fn discard_riff_take(&mut self) {
         let c = &self.client.ext.riffs.capture;
 
-        if !c.active {
+        // A take of the library stays there; only a new one is thrown away.
+        if !c.active && c.editing_riff_id.is_empty() {
             self.proto
                 .send("discardRiffTake", serde_json::json!({ "takeId": c.take_id }));
         }
 
         self.close_all_popovers();
+        self.client.ext.riffs.capture.forget_take();
     }
 
     /// Opens Edit Riff on one of a riff's takes, with everything the library holds about it.
@@ -228,6 +231,7 @@ impl AppState {
         }
 
         self.jam_riff_capture_open = true;
+        self.form_filled(OpenForm::Riff);
     }
 
     /// Opens the metronome on the take's tempo and meter, and follows it while it is open.
@@ -235,8 +239,12 @@ impl AppState {
         let capture = &self.client.ext.riffs.capture;
         let metro = &mut self.client.ext.metronome;
         metro.bpm = capture.tempo_bpm;
-        metro.time_sig_num = capture.time_sig_num;
-        metro.time_sig_den = capture.time_sig_den;
+
+        // A new take is recorded in the metronome's own meter.
+        if !capture.editing_riff_id.is_empty() {
+            metro.time_sig_num = capture.time_sig_num;
+            metro.time_sig_den = capture.time_sig_den;
+        }
 
         if !capture.beat_pattern.is_empty() {
             metro.beat_pattern = crate::protocol_ext::beat_pattern_levels(&capture.beat_pattern);
@@ -262,9 +270,12 @@ impl AppState {
             capture.tempo_bpm = metro.bpm.round();
         }
 
-        capture.time_sig_num = metro.time_sig_num.max(1);
-        capture.time_sig_den = metro.time_sig_den.max(1);
-        capture.beat_pattern = crate::protocol_ext::beat_pattern_wire(&metro.beat_pattern);
+        // A take just recorded keeps the meter it was played in.
+        if !capture.editing_riff_id.is_empty() {
+            capture.time_sig_num = metro.time_sig_num.max(1);
+            capture.time_sig_den = metro.time_sig_den.max(1);
+            capture.beat_pattern = crate::protocol_ext::beat_pattern_wire(&metro.beat_pattern);
+        }
 
         if metro.enabled != self.jam_ui.riff_metro_enabled {
             self.jam_ui.riff_metro_enabled = metro.enabled;
@@ -340,29 +351,29 @@ impl AppState {
         self.proto.send("setRiffPreviewRegion", region);
     }
 
-    /// Starts recording as soon as the player plays: the engine counts in, then waits.
+    /// Starts recording as soon as the player plays: the engine counts in, then waits. The meter and
+    /// the beats are the metronome's.
     pub fn arm_riff_capture(&mut self) {
-        let c = &self.client.ext.riffs.capture;
+        let metro = &self.client.ext.metronome;
+        let c = &mut self.client.ext.riffs.capture;
 
         if c.active || c.armed {
             return;
         }
 
-        let mut payload = serde_json::json!({
+        c.time_sig_num = metro.time_sig_num.max(1);
+        c.time_sig_den = metro.time_sig_den.max(1);
+        self.jam_ui.importing = false;
+        let payload = serde_json::json!({
             "tempoBpm": c.tempo_bpm,
             "timeSigNum": c.time_sig_num,
             "timeSigDen": c.time_sig_den,
             "bars": 64,
             "countInBars": c.count_in_bars,
             "metronomeClickEnabled": c.click_enabled,
-            "patternType": self.riff_cap_pattern_type,
+            "patternType": "click",
+            "beatPattern": crate::protocol_ext::beat_pattern_wire(&metro.beat_pattern),
         });
-        let pattern = self.jam_riff_pattern_id.text.trim();
-
-        if !pattern.is_empty() {
-            payload["patternId"] = pattern.into();
-        }
-
         self.proto.send("armRiffCapture", payload);
     }
 
@@ -387,13 +398,34 @@ mod tests {
     }
 
     #[test]
-    fn escape_leaves_new_riff_open_and_closes_the_editor() {
+    fn escape_closes_a_riff_window_and_asks_when_something_would_be_lost() {
         let mut s = AppState::for_tests();
-        s.jam_riff_capture_open = true;
-        assert!(s.close_top_layer());
-        assert!(s.jam_riff_capture_open);
-        s.client.ext.riffs.capture.editing_riff_id = "r".into();
-        assert!(s.close_top_layer());
+        s.open_new_riff();
+        assert!(s.escape(false));
+        assert!(!s.jam_riff_capture_open && s.confirm_modal.is_none());
+
+        s.open_new_riff();
+        let c = &mut s.client.ext.riffs.capture;
+        (c.has_audio, c.take_id) = (true, "new".into());
+        s.escape(false);
+        assert!(s.jam_riff_capture_open && s.confirm_modal.is_some());
+        s.go_on_without_saving();
+        assert!(!s.jam_riff_capture_open);
+
+        s.client.ext.riffs.riffs = vec![RiffItem {
+            id: "r".into(),
+            title: "Verse".into(),
+            ..Default::default()
+        }];
+        s.open_riff_editor("r", "");
+        s.escape(false);
+        assert!(!s.jam_riff_capture_open && s.confirm_modal.is_none());
+
+        s.open_riff_editor("r", "");
+        s.jam_riff_save_title = TextEdit::new("Chorus");
+        s.escape(true);
+        assert!(s.jam_riff_capture_open && s.confirm_modal.is_some());
+        s.save_first();
         assert!(!s.jam_riff_capture_open);
     }
 }

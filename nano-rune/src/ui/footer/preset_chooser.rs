@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::dialog::close_button;
 use crate::ui::presets::{Place, folders_and_presets, search_box, source_chips, tags_and_sort};
 
 /// The chooser's Presets / Multi-Rig switch: full-round pills, the open one filled with the accent.
@@ -43,14 +44,18 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
     let (body, longest) = if on_presets {
         folders_and_presets(s, theme, on, card_w - 28.0, narrow)
     } else {
-        (preset_chooser_body::multi_rig_list(s, theme), f32::INFINITY)
+        let none = s.client.ext.mixer.composite_presets.is_empty();
+        (
+            preset_chooser_body::multi_rig_list(s, theme),
+            if none { 0.0 } else { f32::INFINITY },
+        )
     };
 
     // Below the preset bar, as the WebView's chooser drops from it.
     let mut card_h = s.fit_h((s.viewport[1] - if s.viewport[1] >= 700.0 { 236.0 } else { 116.0 }).clamp(360.0, 600.0));
 
     // No taller than its two lists need.
-    if !narrow {
+    if !narrow || longest == 0.0 {
         card_h = card_h.min((longest + 110.0).max(240.0));
     }
 
@@ -76,27 +81,20 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             el()
         })
     };
+    // Nothing to search while there is no Multi-Rig.
+    let searchable = on_presets || !s.client.ext.mixer.composite_presets.is_empty();
     let finds = |head: El| {
+        if !searchable {
+            return head.child(spacer());
+        }
+
         head.child(search_box(s, theme, on).w(0.0).grow(1.0).min_w(0.0))
             .children(on_presets.then(|| source_chips(s, theme, on)))
     };
-    let close = skinned_button(
-        "pc/close",
-        theme,
-        &s.assets,
-        ButtonLook::Tool,
-        Some("ui-close"),
-        None,
-        Some(24.0),
-        24.0,
-        12.5,
-        false,
-        |s| {
-            s.preset_chooser_open = false;
-            s.client.loading_preset_id.clear();
-        },
-    )
-    .help(tr("common.close"));
+    let close = close_button(s, theme, "pc/close", |s| {
+        s.preset_chooser_open = false;
+        s.client.loading_preset_id.clear();
+    });
     // The open folder's presets, or all the user's own.
     let export = on_presets.then(|| {
         let folder_name = is_real_folder(folder)
@@ -134,7 +132,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             .w_full()
             .gap(8.0)
             .child(tabs(head()).child(spacer()).children(export).child(close))
-            .child(finds(head()))
+            .children(searchable.then(|| finds(head())))
     } else {
         finds(tabs(head())).children(export).child(close)
     };

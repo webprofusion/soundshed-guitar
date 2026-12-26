@@ -179,7 +179,11 @@ fn namz_bar(s: &AppState, theme: &Theme) -> El {
         .radius(8.0)
         .fill(theme.card())
         .border(1.0, theme.accent())
-        .child(text(".NAMZ FILE").font(theme.ui_font(9.5, 700.0)).color(theme.accent()))
+        .child(
+            text(".NAMZ FILE")
+                .font(theme.ui_font(11.0, 700.0))
+                .color(theme.accent()),
+        )
         .child(
             row()
                 .grow(1.0)

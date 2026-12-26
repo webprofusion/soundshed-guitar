@@ -58,6 +58,7 @@ export interface PickerListActionsHost {
   updateSelectButtonState(): void;
   revealPack(key: string): void;
   toggleGroup(key: string, open: boolean): void;
+  isExpanded(kind: "library" | "file", key: string): boolean;
   toggleExpandedLibraryItem(id: string): void;
   setExpandedLibraryItem(id: string | null): void;
   toggleExpandedFolderPath(path: string): void;
@@ -143,9 +144,6 @@ async function handleLibraryClick(event: Event, target: HTMLElement, host: Picke
       } else {
         host.setResourceFavorite(rowId, true);
       }
-      host.draw(false);
-    } else if (action === "details") {
-      host.toggleExpandedLibraryItem(rowId);
       host.draw(false);
     } else if (action === "menu") {
       void openLibraryRowMenu(rowId, rowAction, undefined, host);
@@ -239,9 +237,6 @@ async function handleFolderClick(event: Event, target: HTMLElement, host: Picker
       host.draw(false);
     } else if (action === "favourite") {
       toggleFolderFavourite(path, file.resourceType, host);
-    } else if (action === "details") {
-      host.toggleExpandedFolderPath(path);
-      host.draw(false);
     } else if (action === "menu") {
       void openFolderRowMenu(file, rowAction, undefined, host);
     }
@@ -356,13 +351,15 @@ async function openLibraryRowMenu(
   const res = type ? findResourceById(uiState.resourceLibrary[type] ?? [], resourceId) : undefined;
   if (!type || !res) return;
   const row = rowFromLibraryResource(res, type, host.libraryRowContext());
-  const items = resourceRowMenu(row);
-  if (!items.length) return;
+  const items = resourceRowMenu(row, host.isExpanded("library", resourceId));
   const choice = await openPopupMenu({ label: tr("library.actionsFor", { name: row.name }), anchor, point, alignEnd: true, items });
-  if (choice === "edit") host.openEditPopover(resourceId, type);
+  if (choice === "details") {
+    host.toggleExpandedLibraryItem(resourceId);
+    host.draw(false);
+  } else if (choice === "edit") host.openEditPopover(resourceId, type);
   else if (choice === "reveal") revealPath(row.filePath);
   else if (choice === "copyPath") await copyPath(row.filePath);
-  else if (choice === "delete") await deleteRows([row]);
+  else if (choice === "delete") await deleteRows([row], () => host.closeModal());
 }
 
 async function openFolderRowMenu(
@@ -372,10 +369,12 @@ async function openFolderRowMenu(
   host: PickerListActionsHost,
 ): Promise<void> {
   const row = rowFromFolderFile(file, folderRowContext(host.buildFolderRowState()));
-  const items = resourceRowMenu(row);
-  if (!items.length) return;
+  const items = resourceRowMenu(row, host.isExpanded("file", file.path));
   const choice = await openPopupMenu({ label: tr("library.actionsFor", { name: row.name }), anchor, point, alignEnd: true, items });
-  if (choice === "edit") {
+  if (choice === "details") {
+    host.toggleExpandedFolderPath(file.path);
+    host.draw(false);
+  } else if (choice === "edit") {
     const match = folderFileLibraryMatch(file);
     if (match.inLibrary && match.id) {
       host.openEditPopover(match.id, file.resourceType);

@@ -7,6 +7,7 @@ mod dsp_perf_settings;
 mod dsp_perf_signal;
 mod general;
 mod help;
+mod output_levels;
 mod user_interface;
 
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};

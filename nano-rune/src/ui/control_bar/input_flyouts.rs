@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::dialog::close_button;
 use crate::ui::scroll_bar::ScrollBar;
 
 /// Input Mode dropdown flyout: the modes with their routing icons, what stands in the way of each,
@@ -124,7 +125,7 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .center_y()
                 .child(
                     text(tr_upper("common.inputMode"))
-                        .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                        .font(theme.ui_font(11.0, 700.0).tracking(0.8))
                         .color(theme.modal_text_muted()),
                 )
                 .child(spacer())
@@ -135,7 +136,7 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                         .fill(set_alpha(theme.warning(), 0.16))
                         .child(
                             text(tr_args("common.running", &[("effectiveMode", &im.fallback)]))
-                                .font(theme.ui_font(9.0, 700.0))
+                                .font(theme.ui_font(11.0, 700.0))
                                 .color(theme.warning()),
                         )
                 } else {
@@ -236,7 +237,7 @@ pub fn build_other_input_hint_overlay(s: &AppState, theme: &Theme) -> El {
                     el().key("imode-hint/close")
                         .role("button")
                         .focusable(true)
-                        .size(20.0, 20.0)
+                        .size(24.0, 24.0)
                         .center()
                         .radius(4.0)
                         .hover_fill(set_alpha(theme.modal_text(), 0.1))
@@ -294,13 +295,13 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .border(1.0, theme.modal_border())
             .child(
                 text(title)
-                    .font(theme.ui_font(9.0, 700.0).tracking(0.6))
+                    .font(theme.ui_font(11.0, 700.0).tracking(0.6))
                     .color(theme.modal_text_muted()),
             )
             .child(text(value).font(theme.title_font(16.0)).color(theme.accent()))
             .child(
                 text(sub)
-                    .font(theme.ui_font(9.5, 400.0))
+                    .font(theme.ui_font(11.0, 400.0))
                     .color(theme.modal_text_muted())
                     .w_full()
                     .wrap(),
@@ -309,7 +310,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let live_str = if il.live_peak_dbfs.is_finite() && il.live_peak_dbfs > -115.0 {
         format!("{:.1} dBFS", il.live_peak_dbfs)
     } else {
-        "—".to_string()
+        "-∞ dBFS".to_string()
     };
     let cap_str = if has_capture {
         format!("{:.1} dBFS", il.captured_peak_dbfs)
@@ -354,26 +355,13 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .center_y()
                 .child(
                     text(tr("audio.inputLevelTraining"))
-                        .font(theme.title_font(15.0))
+                        .font(theme.title_font(14.5))
                         .color(theme.modal_text()),
                 )
                 .child(spacer())
-                .child(skinned_button(
-                    "ilm/close",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(26.0),
-                    26.0,
-                    13.0,
-                    false,
-                    |s| {
-                        s.input_levelling_modal_open = false;
-                        s.proto.stop_input_levelling_training();
-                    },
-                )),
+                .child(close_button(s, theme, "ilm/close", |s: &mut AppState| {
+                    s.close_form(OpenForm::InputProfile)
+                })),
         )
         .child(
             text(tr("audio.playTheLoudestPickingOr"))
@@ -383,7 +371,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .wrap(),
         )
         .child(
-            row()
+            if s.is_narrow() { col() } else { row() }
                 .w_full()
                 .gap(8.0)
                 .child(train_tile(
@@ -525,10 +513,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     28.0,
                     11.5,
                     false,
-                    |s| {
-                        s.input_levelling_modal_open = false;
-                        s.proto.stop_input_levelling_training();
-                    },
+                    |s: &mut AppState| s.close_form(OpenForm::InputProfile),
                 ))
                 .child(skinned_button(
                     "ilm/save",
@@ -536,7 +521,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     &s.assets,
                     ButtonLook::Primary,
                     Some("ui-save"),
-                    Some(tr("common.saveProfile")),
+                    Some(tr("common.save")),
                     None,
                     28.0,
                     11.5,
@@ -559,9 +544,6 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .center()
         .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| {
-            s.input_levelling_modal_open = false;
-            s.proto.stop_input_levelling_training();
-        })
+        .on_press(|s: &mut AppState| s.close_form(OpenForm::InputProfile))
         .child(card)
 }

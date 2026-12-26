@@ -99,8 +99,11 @@ export function updatePresetActionButtons(): void {
     createCompositeBtn.disabled = !showCreateComposite;
   }
   if (deleteBtn) {
-    deleteBtn.disabled = !canModify;
-    deleteBtn.title = canModify ? tr("common.deletePreset2") : tr("presets.cannotDeleteFactoryPresets");
+    // Nothing of the player's is stored for a factory preset or one not saved yet.
+    const canDelete = canModify && hasActivePreset && !isNewPresetDraft;
+    deleteBtn.hidden = !canDelete;
+    deleteBtn.disabled = !canDelete;
+    document.getElementById("preset-delete-rule")?.toggleAttribute("hidden", !canDelete);
   }
   if (exportBtn) {
     exportBtn.disabled = !hasActivePreset;

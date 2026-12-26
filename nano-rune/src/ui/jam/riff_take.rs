@@ -119,12 +119,7 @@ pub(super) fn update_payload(c: &RiffCaptureState, f: &RiffForm) -> serde_json::
 }
 
 /// `saveRiffTake` for the take just recorded or imported.
-pub(super) fn save_payload(
-    c: &RiffCaptureState,
-    f: &RiffForm,
-    pattern_type: &str,
-    pattern_id: &str,
-) -> serde_json::Value {
+pub(super) fn save_payload(c: &RiffCaptureState, f: &RiffForm) -> serde_json::Value {
     let mut p = json!({
         "title": f.title,
         "categories": f.categories,
@@ -136,8 +131,7 @@ pub(super) fn save_payload(
         "timeSigDen": c.time_sig_den,
         "bars": c.trim_bars(),
         "metronomeClickEnabled": c.click_enabled,
-        "patternType": if pattern_type == "drum" { "drum" } else { "click" },
-        "patternId": pattern_id.trim(),
+        "patternType": "click",
     });
     add_preset(&mut p, f);
 
@@ -147,6 +141,20 @@ pub(super) fn save_payload(
     }
 
     p
+}
+
+/// What the open window would save, as text to compare. A new take's tempo is the metronome's, and
+/// not a change.
+pub fn riff_fields(s: &AppState) -> String {
+    let form = riff_form(s);
+    let c = &s.client.ext.riffs.capture;
+
+    if c.editing_riff_id.is_empty() {
+        let c = RiffCaptureState::default();
+        return save_payload(&c, &form).to_string();
+    }
+
+    update_payload(c, &form).to_string()
 }
 
 fn add_preset(p: &mut serde_json::Value, f: &RiffForm) {
@@ -343,7 +351,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_take_saves_its_real_bars_and_pattern() {
+    fn a_new_take_saves_its_real_bars() {
         let c = RiffCaptureState {
             has_audio: true,
             tempo_bpm: 120.0,
@@ -353,9 +361,8 @@ mod tests {
             ..Default::default()
         };
         // A 6/8 bar at 120 BPM is 1.5 s.
-        let p = save_payload(&c, &form(), "drum", " rock_1 ");
+        let p = save_payload(&c, &form());
         assert_eq!(p["bars"], 4);
-        assert_eq!((&p["patternType"], &p["patternId"]), (&json!("drum"), &json!("rock_1")));
         assert!(p.get("trimStartRatio").is_none());
         assert!(p.get("used").is_none(), "a new take is not used yet");
     }

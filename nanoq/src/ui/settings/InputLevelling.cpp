@@ -152,13 +152,11 @@ void Shell::OpenInputLevelling(el::rect anchor, bool pickupTab)
         const auto& levelling = mState.inputLevelling;
         const auto* active = levelling.trainingActive ? nullptr : levelling.Active();
 
-        auto title = std::make_shared<Text>(mTheme, TrUpper("common.inputLevelling"), 10.0f, Weight::SemiBold);
+        auto title = std::make_shared<Text>(mTheme, TrUpper("common.inputLevelling"), 11.0f, Weight::SemiBold);
         title->Colour(mTheme.DarkOr(el::rgba(220, 227, 243, 173), mTheme.TextSecondary()));
-        auto subtitle = std::make_shared<Text>(mTheme,
-                                               levelling.trainingActive ? Tr("settings.trainingBypassActive")
-                                               : active != nullptr ? Tr("settings.active2", {{"name", active->name}})
-                                                                   : Tr("settings.noActiveLevelling"),
-                                               10.0f);
+        // Only what the ticked row does not say.
+        auto subtitle =
+            std::make_shared<Text>(mTheme, levelling.trainingActive ? Tr("settings.trainingBypassActive") : "", 11.0f);
         subtitle->Colour(mTheme.TextMuted()).Alignment(Text::Align::Right);
 
         std::vector<Ptr> rows{FixedHeight(16, Row({title, Stretch(nullptr, 0.001), subtitle})), VGap(6)};
@@ -191,12 +189,11 @@ void Shell::OpenInputLevelling(el::rect anchor, bool pickupTab)
                 .Ink(mTheme.TextMuted())
                 .AccessName(Tr("common.delete2", {{"name", profile.name}}));
             remove->onClick = [this, id = profile.id, name = profile.name] {
-                OpenConfirm(Tr("settings.deleteInputLevellingProfile2"),
-                            Tr("settings.deleteInputLevellingProfile", {{"name", name}}), Tr("common.delete"),
-                            [this, id, name] {
-                                mSession.Commands().DeleteInputLevellingProfile(id);
-                                ShowToast(Tr("settings.inputLevellingProfileDeleted"), name, false);
-                            });
+                OpenDelete(Tr("settings.deleteInputLevellingProfile2"),
+                           Tr("settings.deleteInputLevellingProfile", {{"name", name}}), [this, id, name] {
+                               mSession.Commands().DeleteInputLevellingProfile(id);
+                               ShowToast(Tr("settings.inputLevellingProfileDeleted"), name, false);
+                           });
             };
             rows.push_back(
                 FixedHeight(kLevellingRowHeight,
@@ -204,8 +201,8 @@ void Shell::OpenInputLevelling(el::rect anchor, bool pickupTab)
         }
 
         rows.push_back(VGap(6));
-        auto train = std::make_shared<ListRow>(mTheme, Tr("settings.trainInputLevel"), Tr("settings.train"), false,
-                                               false, [this] { OpenInputLevellingTraining(); });
+        auto train = std::make_shared<ListRow>(mTheme, Tr("settings.trainInputLevel"), std::string(), false, false,
+                                               [this] { OpenInputLevellingTraining(); });
         train->Icon(&mIcons, "ui-io", mTheme.Accent());
         train->Note(Tr("settings.openTheTrainingDialogAnd")).TextInk(mTheme.Accent());
         rows.push_back(FixedHeight(kLevellingRowHeight, train));
@@ -305,15 +302,13 @@ void Shell::OpenInputLevellingTraining()
         return t;
     };
 
-    auto [nameElement, nameBox] = el::input_box(Tr("audio.guitarXInterfaceGainAt"), Font(Weight::Regular), 1.0f);
+    auto [nameElement, nameBox] = TextField(Tr("audio.guitarXInterfaceGainAt"), Font(Weight::Regular));
     // The description is three rows (a textarea, rows=3, maxlength=200), and Enter starts a new line in it.
     auto description = std::make_shared<TextArea>(std::string_view{}, Font(Weight::Regular),
                                                   Tr("audio.singleCoilsBridgePickupInterface"), 200);
-    const auto descriptionPad = Font(Weight::Regular)._size * 0.3f; // the name field's inset
-    auto descriptionElement = el::share(el::layer(
-        el::hold(VScroll(el::share(el::margin(el::rect{descriptionPad, descriptionPad, descriptionPad, descriptionPad},
-                                              el::hold(description))))),
-        el::frame{}));
+    auto descriptionElement = el::share(
+        el::layer(el::hold(VScroll(el::share(el::margin(el::rect{10.0f, 8.0f, 10.0f, 8.0f}, el::hold(description))))),
+                  el::frame{}));
     std::shared_ptr<el::basic_input_box> name = nameBox;
 
     auto submit = [this, weakName = std::weak_ptr<el::basic_input_box>(name),
@@ -335,12 +330,28 @@ void Shell::OpenInputLevellingTraining()
 
         mSession.Commands().SaveInputLevellingProfile(text, descBox ? Trimmed(descBox->get_utf8()) : std::string());
     };
-    auto save = std::make_shared<Button>(mTheme, Tr("common.saveProfile"), submit, Button::Style::Primary);
+    auto save = std::make_shared<Button>(mTheme, Tr("common.save"), submit, Button::Style::Primary);
     auto reset = std::make_shared<Button>(
         mTheme, Tr("common.resetPeakHold"), [this] { mSession.Commands().ResetInputLevellingTraining(); },
         Button::Style::Plain);
-    auto cancel =
-        std::make_shared<Button>(mTheme, Tr("common.cancel"), [this] { CloseOverlay(); }, Button::Style::Plain);
+    // A name or description typed is not lost without asking.
+    const auto leave = [this, submit, weakName = std::weak_ptr<el::basic_input_box>(name),
+                        weakDesc = std::weak_ptr<TextArea>(description)] {
+        const auto nameBox = weakName.lock();
+        const auto descBox = weakDesc.lock();
+        const auto typed = nameBox ? Trimmed(nameBox->get_utf8()) : std::string();
+
+        if (typed.empty() && (!descBox || Trimmed(descBox->get_utf8()).empty()))
+        {
+            CloseOverlay();
+            return;
+        }
+
+        AskToSave(Tr("presets.saveTheChangesTo",
+                     {{"name", typed.empty() ? std::string(Tr("audio.inputLevelTraining")) : typed}}),
+                  submit, [this] { CloseOverlay(); });
+    };
+    auto cancel = std::make_shared<Button>(mTheme, Tr("common.cancel"), leave, Button::Style::Plain);
     save->MinWidth(110);
     cancel->MinWidth(88);
 
@@ -391,11 +402,11 @@ void Shell::OpenInputLevellingTraining()
         submit();
         return true;
     };
-    name->on_escape = [this] { CloseOverlay(); };
+    name->on_escape = leave;
 
     auto intro = std::make_shared<Paragraph>(mTheme, Tr("audio.playTheLoudestPickingOr"), inner, 13.0f);
     intro->Colour(mTheme.ModalTextSecondary());
-    reset->MinWidth(130).TextSize(12.0f);
+    reset->MinWidth(130).TextSize(12.0f).Height(34.0f);
     auto training = Over(
         Pad(14, 12, 14, 12, Row({Middle(status), Stretch(nullptr, 0.001), HGap(12), Middle(FixedHeight(34, reset))})),
         std::make_shared<TrainingFace>(mTheme));
@@ -405,13 +416,14 @@ void Shell::OpenInputLevellingTraining()
                 .body = Col({FixedHeight(introHeight, Row({el::share(el::hold_any(intro)), Stretch()})), VGap(18),
                              FixedHeight(metricsHeight, metrics), VGap(18), FixedHeight(60, training), VGap(18),
                              FixedHeight(18, label(Tr("common.profileName"))), VGap(6),
-                             FixedHeight(40, PadXY(0, 2, el::share(std::move(nameElement)))), VGap(10),
+                             FixedHeight(40, PadXY(0, 2, nameElement)), VGap(10),
                              FixedHeight(18, label(Tr("common.description"))), VGap(6),
                              FixedHeight(64, PadXY(0, 2, descriptionElement))}),
                 .actions = {cancel, save},
                 .width = width,
                 .height = kDialogHeaderHeight + kDialogFooterHeight + 10.0f + introHeight + 18.0f + metricsHeight +
-                          18.0f + 60.0f + 18.0f + 24.0f + 40.0f + 10.0f + 24.0f + 64.0f});
+                          18.0f + 60.0f + 18.0f + 24.0f + 40.0f + 10.0f + 24.0f + 64.0f,
+                .onClose = leave});
 
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::InputLevelling, sync));
     // Closed by Cancel, a save or a tap outside: training stops (after a save it already has).

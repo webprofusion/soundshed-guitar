@@ -1,0 +1,33 @@
+/* Sign in to Community: the email, then the code; signed in, the profile. */
+
+.tone-sharing-signin-modal-content {
+  width: 420px;
+  max-width: 95vw;
+}
+
+.tone-sharing-signin-modal-content .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tone-sharing-signin-step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tone-sharing-signin-step[hidden] {
+  display: none;
+}
+
+.tone-sharing-signin-hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.tone-sharing-profile-fields {
+  border-top: 1px solid var(--border-light);
+  padding-top: 10px;
+}

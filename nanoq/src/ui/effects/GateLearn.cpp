@@ -270,8 +270,8 @@ Ptr Shell::BuildGateLearn(GateLearnTarget target)
 {
     const bool multiband = !target.bandLabels.empty();
     auto meter = std::make_shared<GateLearnMeter>(mTheme, multiband ? kBandMeterHeight : kMeterHeight);
-    auto low = std::make_shared<Text>(mTheme, WholeDb(target.minDb), 10.0f);
-    auto high = std::make_shared<Text>(mTheme, WholeDb(target.maxDb), 10.0f);
+    auto low = std::make_shared<Text>(mTheme, WholeDb(target.minDb), 11.0f);
+    auto high = std::make_shared<Text>(mTheme, WholeDb(target.maxDb), 11.0f);
     low->Colour(mTheme.TextSecondary());
     high->Colour(mTheme.TextSecondary()).Alignment(Text::Align::Right);
     auto status = std::make_shared<Text>(mTheme, "", 11.0f);
@@ -360,8 +360,7 @@ Ptr Shell::BuildGateLearn(GateLearnTarget target)
             return s != nullptr && s->state == "listening";
         },
         &LearnButton::Set);
-    auto controls =
-        FixedHeight(LearnButton::kHeight, Row({FixedWidth(LearnButton::kWidth, button), HGap(8), status, Stretch()}));
+    auto controls = FixedHeight(LearnButton::kHeight, Row({FixedWidth(LearnButton::kWidth, button), HGap(8), status}));
 
     if (!multiband)
     {
@@ -374,7 +373,7 @@ Ptr Shell::BuildGateLearn(GateLearnTarget target)
 
     for (size_t band = 0; band < target.bandLabels.size(); ++band)
     {
-        auto label = std::make_shared<Text>(mTheme, target.bandLabels[band], 10.0f);
+        auto label = std::make_shared<Text>(mTheme, target.bandLabels[band], 11.0f);
         label->Colour(mTheme.TextSecondary()).Alignment(Text::Align::Right);
         auto bandMeter = band == 0 ? meter : std::make_shared<GateLearnMeter>(mTheme, kBandMeterHeight);
 
@@ -556,8 +555,8 @@ Shell::GateLearnTarget Shell::MultibandGateLearnTarget(const guitarfx::GraphNode
 void Shell::OpenGlobalGate(el::rect anchor)
 {
     // The web UI's gate settings flyout (gateSettings.ts): the title with the gate's switch,
-    // Learn, then the gate's parameters from the engine's own definitions as rows (the main
-    // ones, then Advanced), sent as gate.<key>, and Reset to defaults.
+    // Learn and Threshold, then the gate's other parameters from the engine's own definitions as
+    // rows under More, sent as gate.<key>, and Reset to defaults.
     CloseOverlay();
     auto& commands = mSession.Commands();
     const auto* type = mState.FindEffectType(guids::kDynamicsGate);
@@ -586,7 +585,8 @@ void Shell::OpenGlobalGate(el::rect anchor)
         }
     };
 
-    std::vector<guitarfx::uiclient::EffectParamInfo> main, advanced;
+    std::vector<guitarfx::uiclient::EffectParamInfo> main, rest;
+    const bool swells = gateParam("mode", 0.0) >= 0.5;
 
     if (type != nullptr)
     {
@@ -595,18 +595,36 @@ void Shell::OpenGlobalGate(el::rect anchor)
             if (info.key == "threshold")
             {
                 target.minDb = info.minValue, target.maxDb = info.maxValue;
+                main.push_back(info);
             }
-
-            (info.advanced ? advanced : main).push_back(info);
+            else if (info.key != "swell" || swells) // the fade-in time, which only Swell mode has
+            {
+                rest.push_back(info);
+            }
         }
     }
+
+    // Opened again at its new height, once the event in hand is done with its controls.
+    const auto reopen = [this, anchor] {
+        mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), anchor] {
+            if (alive.lock())
+            {
+                OpenGlobalGate(anchor);
+            }
+        });
+    };
 
     FlyoutBinding binding;
     binding.value = [gateParam](const guitarfx::uiclient::EffectParamInfo& info) {
         return gateParam(info.key, info.defaultValue);
     };
-    binding.apply = [&commands](const std::string& key, double value, bool) {
+    binding.apply = [&commands, reopen, swells](const std::string& key, double value, bool) {
         commands.SetGlobalChainParam("gate." + key, value);
+
+        if (key == "mode" && (value >= 0.5) != swells)
+        {
+            reopen();
+        }
     };
 
     // The header (.flyout-settings-header): the title and the gate's on/off.
@@ -632,13 +650,16 @@ void Shell::OpenGlobalGate(el::rect anchor)
     const auto rule = [this] { return FixedHeight(1, Fill(mTheme.Border(), std::make_shared<el::element>())); };
     auto reset = std::make_shared<Button>(
         mTheme, Tr("settings.resetToDefaults"),
-        [main, advanced, &commands] {
-            for (const auto* list : {&main, &advanced})
+        [parameters = type != nullptr ? type->parameters : std::vector<guitarfx::uiclient::EffectParamInfo>{},
+         &commands, reopen, swells] {
+            for (const auto& info : parameters)
             {
-                for (const auto& info : *list)
-                {
-                    commands.SetGlobalChainParam("gate." + info.key, info.defaultValue);
-                }
+                commands.SetGlobalChainParam("gate." + info.key, info.defaultValue);
+            }
+
+            if (swells)
+            {
+                reopen(); // back in Gate mode
             }
         },
         Button::Style::Flat);
@@ -654,21 +675,42 @@ void Shell::OpenGlobalGate(el::rect anchor)
         rule(),
         VGap(6),
         BuildFlyoutParamRows(main, binding)};
-    float height = 26.0f + 8.0f + learnHeight + 6.0f + 1.0f + 6.0f + 38.0f * static_cast<float>(main.size());
+    float height = 26.0f + 8.0f + learnHeight + 6.0f + 1.0f + 6.0f + FlyoutParamRowsHeight(main);
 
-    if (!advanced.empty())
+    // The rest, as the player left it while the app runs.
+    static bool sMoreOpen = false;
+    auto more = std::make_shared<IconButton>(mTheme, mIcons, "ui-caret", IconButton::Look::Ghost);
+    more->Size(MeasureTextWidth(Tr("common.more3"), Font(Weight::SemiBold).size(12.0f)) + 36.0f, 28)
+        .IconSize(10)
+        .Label(Tr("common.more3"), 12.0f)
+        .Lit(sMoreOpen);
+    more->onClick = [reopen] {
+        sMoreOpen = !sMoreOpen;
+        reopen();
+    };
+    column.push_back(VGap(4));
+    column.push_back(FixedHeight(28, Row({more, Stretch()})));
+    height += 4.0f + 28.0f;
+
+    if (sMoreOpen)
     {
-        column.push_back(VGap(6));
-        column.push_back(FixedHeight(20, Middle(heading(Tr("common.advanced"), 10.0f))));
-        column.push_back(BuildFlyoutParamRows(advanced, binding));
-        height += 6.0f + 20.0f + 38.0f * static_cast<float>(advanced.size());
+        column.push_back(BuildFlyoutParamRows(rest, binding));
+        column.push_back(VGap(8));
+        column.push_back(rule());
+        column.push_back(FixedHeight(34, Row({Stretch(), reset})));
+        height += FlyoutParamRowsHeight(rest) + 8.0f + 1.0f + 34.0f;
     }
 
-    column.push_back(VGap(8));
-    column.push_back(rule());
-    column.push_back(FixedHeight(34, Row({Stretch(), reset})));
-    height += 8.0f + 1.0f + 34.0f;
+    // A window too short for them all scrolls the rows.
+    const float room = std::max(160.0f, ViewSize().y - 32.0f);
+    Ptr rows = Col(column);
 
-    ShowPopover(Pad(12, 10, 12, 8, Col(column)), anchor, std::min(300.0f, ViewSize().x - 24.0f), height + 18.0f);
+    if (height + 18.0f > room)
+    {
+        rows = VScroll(Pad(0, 0, 10, 0, rows));
+    }
+
+    ShowPopover(Pad(12, 10, 12, 8, rows), anchor, std::min(300.0f, ViewSize().x - 24.0f),
+                std::min(height + 18.0f, room));
 }
 } // namespace nanoq::ui

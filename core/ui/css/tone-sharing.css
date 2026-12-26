@@ -990,22 +990,6 @@
   color: var(--text-muted);
 }
 
-.tone-sharing-signin-modal-content {
-  width: 420px;
-  max-width: 95vw;
-}
-
-.tone-sharing-signin-modal-content .modal-body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.tone-sharing-profile-fields {
-  border-top: 1px solid var(--border-light);
-  padding-top: 10px;
-}
-
 .tone-sharing-avatar-preview-wrap {
   display: flex;
   justify-content: flex-start;

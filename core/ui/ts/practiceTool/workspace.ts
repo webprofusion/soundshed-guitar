@@ -11,7 +11,6 @@
 
 import { topOpenModal } from "../modalEscape.js";
 import { uiState } from "../state.js";
-import { isPracticeToolEqShaping } from "./eq.js";
 import { getTabBinding, getYouTubeReference } from "./tab/tabState.js";
 
 export type PracticeToolSubTab = "loops" | "tab" | "stems" | "links";
@@ -81,8 +80,7 @@ export function renderPracticeToolMixIndicator(): void {
   }
   const volumeChanged = player ? Math.abs(player.gain - 1) > 0.005 : false;
   const balanceChanged = player ? Math.abs(player.balance) > 0.005 : false;
-  const eqShaping = player ? isPracticeToolEqShaping(player.eq) : false;
-  const active = volumeChanged || balanceChanged || eqShaping;
+  const active = volumeChanged || balanceChanged;
 
   mixBtn?.classList.toggle("is-active", active);
   if (mixDot) {
@@ -100,7 +98,22 @@ export function renderPracticeToolLinksBadge(count: number): void {
   badge.textContent = lastLinksCount > 0 ? String(lastLinksCount) : "";
 }
 
-export function renderPracticeToolWorkspace(): void {
+/** Open Tab… was pressed with no song: the tablature shows without one. */
+let tabWithoutSong = false;
+
+/** With no song, tab, video or saved project open, only the drop area and the saved projects show. */
+/** A saved project is open, as the panel last said. */
+let projectOpen = false;
+
+function syncPracticeToolEmpty(hasProject: boolean): void {
+  projectOpen = hasProject;
+  const player = uiState.practiceTool;
+  const open = Boolean(player?.filePath) || hasProject || Boolean(getTabBinding() || getYouTubeReference()) || tabWithoutSong;
+  document.querySelector(".practice-tool-panel")?.classList.toggle("is-empty", !open);
+}
+
+export function renderPracticeToolWorkspace(hasProject = projectOpen): void {
+  syncPracticeToolEmpty(hasProject);
   setActivePracticeToolSubTab(activeSubTab);
   renderPracticeToolMixIndicator();
 
@@ -228,6 +241,17 @@ export function bindPracticeToolWorkspace(options: PracticeToolWorkspaceCallback
     clearLoopBtn.dataset.bound = "true";
     clearLoopBtn.addEventListener("click", () => {
       callbacks.onClearLoop?.();
+    });
+  }
+
+  const openTabBtn = byId<HTMLButtonElement>("practice-tool-empty-open-tab");
+  if (openTabBtn && openTabBtn.dataset.bound !== "true") {
+    openTabBtn.dataset.bound = "true";
+    openTabBtn.addEventListener("click", () => {
+      tabWithoutSong = true;
+      syncPracticeToolEmpty(false);
+      setActivePracticeToolSubTab("tab");
+      byId<HTMLButtonElement>("practice-tool-tab-open")?.focus({ preventScroll: true });
     });
   }
 

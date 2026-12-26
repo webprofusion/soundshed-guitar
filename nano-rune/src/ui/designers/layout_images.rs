@@ -4,6 +4,7 @@
 use super::*;
 use crate::app_state::{DropdownItem, LayoutImagePick, LayoutTextCommit};
 use crate::model_ext::LayoutImageRef;
+use crate::ui::dialog::close_button;
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::dropdown;
 use rune::SurfaceFit;
@@ -232,7 +233,7 @@ impl Props<'_> {
     fn used_image(&self, i: usize, id: &str, uses: &[String], is_strip: bool) -> El {
         let (s, theme) = (self.s, self.theme);
         let image = s.client.ext.layout_images.iter().find(|im| im.id == id);
-        let small = |words: String, ink: Color| text(words).font(theme.ui_font(9.0, 400.0)).color(ink).w_full();
+        let small = |words: String, ink: Color| text(words).font(theme.ui_font(11.0, 400.0)).color(ink).w_full();
         let mut facts = Vec::new();
         let mut warnings = Vec::new();
 
@@ -522,7 +523,7 @@ pub(super) fn build_image_library(s: &AppState, theme: &Theme) -> Option<El> {
     let (own, factory): (Vec<&LayoutImageRef>, Vec<&LayoutImageRef>) = shown.iter().partition(|im| !im.factory);
     let heading = |words: &str| {
         text(words.to_uppercase())
-            .font(theme.ui_font(9.0, 700.0).tracking(0.6))
+            .font(theme.ui_font(11.0, 700.0).tracking(0.6))
             .color(theme.modal_text_muted())
             .w_full()
     };
@@ -595,23 +596,11 @@ pub(super) fn build_image_library(s: &AppState, theme: &Theme) -> Option<El> {
                 .center_y()
                 .child(
                     text(tr("app.imageLibrary"))
-                        .font(theme.title_font(14.0))
+                        .font(theme.title_font(14.5))
                         .color(theme.modal_text()),
                 )
                 .child(spacer())
-                .child(skinned_button(
-                    "ld/ic-x",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(24.0),
-                    24.0,
-                    12.0,
-                    false,
-                    close_picker,
-                )),
+                .child(close_button(s, theme, "ld/ic-x", close_picker)),
         )
         .child(tabs)
         .child(
@@ -702,14 +691,14 @@ fn tile(s: &AppState, theme: &Theme, im: &LayoutImageRef, pick: &LayoutImagePick
         .child(picture)
         .child(
             text(name)
-                .font(theme.ui_font(9.5, 500.0))
+                .font(theme.ui_font(11.0, 500.0))
                 .color(theme.modal_text())
                 .w_full()
                 .truncate(),
         )
         .child(
             text(size)
-                .font(theme.ui_font(8.5, 400.0))
+                .font(theme.ui_font(11.0, 400.0))
                 .color(theme.modal_text_muted())
                 .w_full()
                 .truncate(),

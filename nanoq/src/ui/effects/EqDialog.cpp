@@ -121,7 +121,7 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
         knobs.push_back(Stretch());
 
         // The outer bands are shelves unless set to bells (lowShape/highShape: 0 shelf, 1 bell).
-        auto name = std::make_shared<Text>(mTheme, Upper(label), 10.0f, Weight::SemiBold);
+        auto name = std::make_shared<Text>(mTheme, Upper(label), 11.0f, Weight::SemiBold);
         name->Colour(mTheme.ModalText()).Fixed(true);
         Ptr heading;
         const std::string band = prefix;
@@ -130,7 +130,7 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
         {
             const std::string shapeKey = band == "low" ? "lowShape" : "highShape"; // a parameter key
             auto shape = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
-            shape->Size(60, 22).Caret(true);
+            shape->Size(64, 24).Caret(true);
             shape->onClick = [this, shapeKey, read, write, resync, s = shape.get()] {
                 const auto params = read();
                 const auto found = params.find(shapeKey);
@@ -207,17 +207,18 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
 
     // ── The EQ Curve card (.eq-visualizer) ──
     const auto small = [this](const std::string& text, HAlign align) {
-        auto t = std::make_shared<Text>(mTheme, Upper(text), 10.0f, Weight::SemiBold);
+        auto t = std::make_shared<Text>(mTheme, text, 11.0f, Weight::SemiBold);
         t->AccessHeading(3); // a section title, to a screen reader
         t->Colour(mTheme.ModalTextSecondary()).Alignment(align);
         return t;
     };
-    auto curve = Over(Pad(12, 10, 12, 12,
-                          Col({FixedHeight(16, Row({small(Tr("common.eqCurve"), HAlign::Left), small("\xC2\xB1"
-                                                                                                     "12 dB",
-                                                                                                     HAlign::Right)})),
-                               VGap(8), FixedHeight(curveHeight, plot)})),
-                      el::share(Surface(mTheme.ModalBg(), mTheme.ModalRule(), 8.0f)));
+    auto curve =
+        Over(Pad(12, 10, 12, 12,
+                 Col({FixedHeight(16, Row({small(Upper(Tr("common.eqCurve")), HAlign::Left), small("\xC2\xB1"
+                                                                                                   "18 dB",
+                                                                                                   HAlign::Right)})),
+                      VGap(8), FixedHeight(curveHeight, plot)})),
+             el::share(Surface(mTheme.ModalBg(), mTheme.ModalRule(), 8.0f)));
 
     // ── The Parametric EQ card (.eq-section) ──
     auto sectionTitle = std::make_shared<Text>(mTheme, Tr("common.parametricEq"), 14.0f, Weight::SemiBold);
@@ -226,17 +227,29 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
                             Col({FixedHeight(24, sectionTitle), VGap(16), FixedHeight(bandsHeight, Col(bandRows))})),
                         el::share(Surface(mTheme.ModalRaised(), mTheme.ModalRule(), 10.0f)));
 
-    // ── The header: Enabled, and Reset where the dialog has one ──
+    // ── The header: the switch, with its state in words, and Reset ──
     auto enabled = std::make_shared<ToggleSwitch>(mTheme, spec.enabled());
-    enabled->AccessName(Tr("common.enabled"));
-    enabled->onClick = [enabled, getter = spec.enabled, setter = spec.setEnabled, this] {
-        setter(!getter());
-        enabled->Set(getter());
-        mSession.Repaint(*enabled);
+    enabled->AccessName(spec.title);
+    auto enabledLabel = std::make_shared<Text>(mTheme, Tr("common.off"), 11.0f, Weight::SemiBold);
+    enabledLabel->Colour(mTheme.ModalTextSecondary());
+    const auto showEnabled = [this, weakSwitch = std::weak_ptr<ToggleSwitch>(enabled),
+                              weakLabel = std::weak_ptr<Text>(enabledLabel), getter = spec.enabled] {
+        const auto toggle = weakSwitch.lock();
+        const auto label = weakLabel.lock();
+
+        if (toggle && label)
+        {
+            toggle->Set(getter());
+            label->Set(getter() ? Tr("common.on2") : Tr("common.off"));
+            mSession.Repaint(*toggle);
+            mSession.Repaint(*label);
+        }
     };
-    auto enabledLabel = std::make_shared<Text>(mTheme, TrUpper("common.enabled"), 11.0f, Weight::SemiBold);
-    enabledLabel->Colour(mTheme.ModalTextSecondary()).Fixed(true);
-    std::vector<Ptr> header{Tight({Middle(enabled), HGap(8), Middle(enabledLabel)})};
+    enabled->onClick = [showEnabled, getter = spec.enabled, setter = spec.setEnabled] {
+        setter(!getter());
+        showEnabled();
+    };
+    std::vector<Ptr> header{Tight({Middle(enabled), HGap(8), FixedWidth(24, Middle(enabledLabel))})};
 
     if (spec.reset)
     {
@@ -274,14 +287,13 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
         }
     };
 
-    auto sync = [this, syncs, enabled, getter = spec.enabled] {
+    auto sync = [this, syncs, showEnabled] {
         for (auto& fn : *syncs)
         {
             fn();
         }
 
-        enabled->Set(getter());
-        mSession.Repaint(*enabled);
+        showEnabled();
 
         if (mOverlayPlot)
         {
@@ -326,6 +338,15 @@ void Shell::OpenGlobalEq()
     };
     spec.enabled = enabled;
     spec.setEnabled = [&commands](bool on) { commands.SetGlobalChainToggle("eq.enabled", on); };
+    spec.reset = [this, &commands] {
+        if (const auto* type = mState.FindEffectType(guitarfx::EffectGuids::kEqParametric))
+        {
+            for (const auto& info : type->parameters)
+            {
+                commands.SetGlobalChainParam("eq." + info.key, info.defaultValue);
+            }
+        }
+    };
     spec.topic = Topic::GlobalChain;
     OpenEqDialog(std::move(spec));
 }

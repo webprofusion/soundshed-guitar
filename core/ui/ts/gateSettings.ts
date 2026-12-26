@@ -53,6 +53,8 @@ let flyoutKnobs = new Map<string, GenericKnob>();
 let thresholdKnob: GenericKnob | null = null;
 let thresholdRangeFromCatalog = false;
 let flyoutBuilt = false;
+/** Whether More is open, kept while the app runs. */
+let moreOpen = false;
 let controlsInitialized = false;
 
 const byId = <T extends HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
@@ -103,6 +105,17 @@ function applyGateParam(key: string, value: number, commit: boolean): void {
   }
   if (key === "threshold" || key === "hysteresis") {
     refreshGateLearnViews(GLOBAL_GATE_LEARN);
+  }
+  if (key === "mode") {
+    syncSwellRow();
+  }
+}
+
+/** Swell is the fade-in time, which only Swell mode has. */
+function syncSwellRow(): void {
+  const row = flyoutEl()?.querySelector<HTMLElement>('.flyout-param-knob[data-param-key="swell"]')?.closest<HTMLElement>(".flyout-param-row");
+  if (row) {
+    row.hidden = gateValueOr("mode", 0) < 0.5;
   }
 }
 
@@ -162,8 +175,8 @@ function buildFlyout(): boolean {
     return false;
   }
 
-  const main = defs.filter((def) => !def.advanced);
-  const advanced = defs.filter((def) => Boolean(def.advanced));
+  const main = defs.filter((def) => def.key === "threshold");
+  const rest = defs.filter((def) => def.key !== "threshold");
   const enabled = !(getGateNode()?.bypassed ?? true);
 
   flyout.innerHTML = `
@@ -176,12 +189,13 @@ function buildFlyout(): boolean {
     </div>
     ${gateLearnMeterHtml(GLOBAL_GATE_LEARN)}
     <div class="flyout-settings-params">${buildFlyoutParamRows(main, gateBinding)}</div>
-    ${advanced.length === 0 ? "" : `
-      <div class="flyout-settings-section-title">${trHtml("common.advanced")}</div>
-      <div class="flyout-settings-params">${buildFlyoutParamRows(advanced, gateBinding)}</div>`}
-    <div class="flyout-settings-footer">
-      <button type="button" class="flyout-settings-reset">${trHtml("settings.resetToDefaults")}</button>
-    </div>`;
+    <details class="flyout-settings-more"${moreOpen ? " open" : ""}>
+      <summary>${trHtml("common.more3")}</summary>
+      <div class="flyout-settings-params">${buildFlyoutParamRows(rest, gateBinding)}</div>
+      <div class="flyout-settings-footer">
+        <button type="button" class="flyout-settings-reset">${trHtml("settings.resetToDefaults")}</button>
+      </div>
+    </details>`;
 
   bindFlyoutControls(flyout, defs);
   flyoutBuilt = true;
@@ -199,6 +213,11 @@ function bindFlyoutControls(flyout: HTMLElement, defs: ParameterDef[]): void {
     ?.addEventListener("change", (event) => {
       applyGateEnabled((event.target as HTMLInputElement).checked);
     });
+
+  const more = flyout.querySelector<HTMLDetailsElement>(".flyout-settings-more");
+  more?.addEventListener("toggle", () => {
+    moreOpen = more.open;
+  });
 
   flyout.querySelector<HTMLButtonElement>(".flyout-settings-reset")
     ?.addEventListener("click", () => resetGateParams());
@@ -229,6 +248,7 @@ function refreshFlyoutValues(): void {
     return;
   }
   refreshFlyoutParamRows(flyout, gateParamDefs(), flyoutKnobs, gateBinding);
+  syncSwellRow();
   refreshGateLearnViews(GLOBAL_GATE_LEARN);
 }
 

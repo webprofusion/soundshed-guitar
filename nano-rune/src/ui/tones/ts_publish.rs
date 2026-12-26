@@ -131,7 +131,7 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     let ui = &s.sharing.publish;
-    let close = |s: &mut AppState| s.ts_publish_modal_open = false;
+    let close = |s: &mut AppState| s.close_form(OpenForm::Publish);
     let title = text_input(&s.ts_publish_title, theme.ui_font(12.0, 400.0))
         .label(tr("common.title"))
         .placeholder(tr("toneSharing.myHeavyRhythm"), theme.modal_text_muted())
@@ -172,7 +172,7 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
             } else {
                 "toneSharing.uploadPublish"
             }),
-            ui.busy || ui.blocked,
+            ui.busy || ui.blocked || s.ts_publish_title.text.trim().is_empty(),
             |s| s.publish_active_preset(),
         ),
     ];

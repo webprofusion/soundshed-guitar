@@ -590,7 +590,7 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
                 }
             };
 
-            auto kindText = std::make_shared<Text>(mTheme, UseKindLabel(item.kind), 10.0f);
+            auto kindText = std::make_shared<Text>(mTheme, UseKindLabel(item.kind), 11.0f);
             kindText->Colour(mTheme.TextMuted()).Fixed(true);
             auto kindPill = FixedHeight(
                 20, Over(PadXY(7, 2, Middle(kindText)), el::share(Surface(mTheme.Elevated(), mTheme.Border(), 10.0f))));
@@ -622,7 +622,7 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
 
             if (isActive)
             {
-                auto activeText = std::make_shared<Text>(mTheme, Tr("common.active"), 10.0f);
+                auto activeText = std::make_shared<Text>(mTheme, Tr("common.active"), 11.0f);
                 activeText->Colour(mTheme.Accent()).Fixed(true);
                 auto activePill = FixedHeight(
                     18, Over(PadXY(6, 1, Middle(activeText)),
@@ -636,7 +636,7 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
             if (canPlay)
             {
                 auto playBtn = std::make_shared<Button>(mTheme, Tr("common.play"), playAction, Button::Style::Flat);
-                playBtn->TextSize(10.5f).FaceHeight(20.0f);
+                playBtn->TextSize(11.0f).FaceHeight(20.0f);
                 playBtn->Tooltip(Tr("library.loadAndListenTo", {{"name", item.name}}));
                 rowItems.push_back(Middle(FixedHeight(22, playBtn)));
             }
@@ -649,7 +649,7 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
                 }
 
                 auto editBtn = std::make_shared<Button>(mTheme, Tr("common.edit"), editAction, Button::Style::Plain);
-                editBtn->TextSize(10.5f).FaceHeight(20.0f);
+                editBtn->TextSize(11.0f).FaceHeight(20.0f);
                 editBtn->Tooltip(item.kind == "preset" ? Tr("library.loadAndEdit", {{"name", item.name}})
                                                        : Tr("library.edit", {{"name", item.name}}));
                 rowItems.push_back(Middle(FixedHeight(22, editBtn)));
@@ -679,8 +679,8 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
     const DetailsTable table{mTheme, column, inner, labelWidth};
     const auto small = [this](const std::string& label, std::function<void()> onClick) {
         auto button = std::make_shared<Button>(mTheme, label, std::move(onClick), Button::Style::Flat);
-        button->TextSize(10.5f).FaceHeight(18.0f);
-        return Ptr(FixedHeight(20, button));
+        button->TextSize(11.0f).FaceHeight(20.0f);
+        return Ptr(FixedHeight(24, button));
     };
 
     table.Add(Tr("common.name"), table.Value(subject.name));
@@ -702,7 +702,7 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
             ShowToast(Tr("library.pathCopied"), path, false);
         }));
         actions.push_back(Stretch());
-        table.Add(Tr("library.path"), Col({table.Value(subject.path), VGap(2), Row(actions)}));
+        table.Add(Tr("common.file2"), Col({table.Value(mi::FolderName(subject.path)), VGap(2), Row(actions)}));
     }
 
     if (!subject.size.empty())
@@ -760,7 +760,8 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
 
         for (const auto& location : subject.otherLocations)
         {
-            copies.push_back(table.Value(location));
+            copies.push_back(
+                table.Value(mi::FolderName(mi::ParentFolder(location)) + " / " + mi::FolderName(location)));
             copies.push_back(Row({small(Tr("library.showInFolder"),
                                         [this, location] { mSession.Commands().RevealFileInFolder(location); }),
                                   Stretch()}));
@@ -802,8 +803,8 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
             });
         },
         Button::Style::Flat);
-    disclose->TextSize(10.5f).FaceHeight(18.0f);
-    column.push_back(Pad(0, 6, 0, 2, Row({FixedHeight(20, disclose), Stretch()})));
+    disclose->TextSize(11.0f).FaceHeight(20.0f);
+    column.push_back(Pad(0, 6, 0, 2, Row({FixedHeight(24, disclose), Stretch()})));
 
     if (open)
     {
@@ -1023,40 +1024,93 @@ Ptr Shell::FolderFileDetailsPanel(const ResourceFolderListing::File& file, const
     return BuildDetailsPanel(subject, width, hooks, std::move(head));
 }
 
-void Shell::ConfirmDeleteLibraryResource(const std::string& resourceType, const std::string& resourceId,
-                                         el::rect anchor)
+void Shell::ConfirmDeleteLibraryEntries(std::vector<std::pair<std::string, std::string>> entries, bool aside)
 {
-    const auto* r = mState.FindLibraryResource(resourceType, resourceId);
+    // The engine keeps what a preset or a blend uses, so where nothing else is chosen there is
+    // nothing to ask: only what uses it to say.
+    std::string refused, first, name;
+    std::size_t shown = 0, used = 0;
 
-    if (r == nullptr)
+    for (const auto& [type, id] : entries)
+    {
+        const auto* r = mState.FindLibraryResource(type, id);
+
+        if (r == nullptr)
+        {
+            continue;
+        }
+
+        name = r->name.empty() ? r->id : r->name;
+        const auto users = ResolveUsageItems(mState, type, r->id, r->filePath, r->usedByItems, r->usedBy);
+
+        if (users.empty())
+        {
+            continue;
+        }
+
+        ++used;
+
+        if (++shown > 3)
+        {
+            continue;
+        }
+
+        std::string names;
+
+        for (std::size_t i = 0; i < users.size() && i < 3; ++i)
+        {
+            names += (names.empty() ? "" : ", ") + users[i].name;
+            first = first.empty() && users[i].kind == "preset" ? users[i].name : first;
+        }
+
+        refused +=
+            (refused.empty() ? "" : "\n") +
+            Tr("library.inUseCannotDelete", {{"name", name},
+                                             {"count", std::max<int>(r->usedByCount, static_cast<int>(users.size()))},
+                                             {"presets", names}});
+    }
+
+    if (entries.empty())
     {
         return;
     }
 
-    // The engine refuses one in use; the usage asked for when the row's menu opened says so here.
-    mSession.Commands().QueryResourceUsage(resourceType, resourceId);
-    const std::string name = r->name.empty() ? r->id : r->name;
-    const auto usage = mState.resourceUsage.find(resourceType + ":" + resourceId);
-    std::vector<MenuItem> confirm{{Tr("library.deleteFromTheLibrary2", {{"name", name}}), false, true, {}}};
+    if (used == entries.size())
+    {
+        const float width = std::min(460.0f, std::max(240.0f, ViewSize().x - 48.0f));
+        auto text = std::make_shared<Paragraph>(mTheme, refused, width - 40.0f, metrics::kTextSize);
+        text->Colour(mTheme.ModalTextSecondary());
+        std::vector<Ptr> actions{DialogButton(Tr("common.close"), [this] { DismissOverlay(); }, first.empty())};
 
-    if (usage == mState.resourceUsage.end())
-    {
-        // Not offered until the engine says nothing uses it.
-        confirm.push_back({Tr("library.checkingWhetherItIsIn"), false, true, {}});
-    }
-    else if (usage->second.inUse)
-    {
-        confirm.push_back({Tr("library.itCannotBeDeletedWhile", {{"usage", usage->second.detail}}), false, true, {}});
-    }
-    else
-    {
-        confirm.push_back({Tr("common.delete"), false, false, [this, resourceType, resourceId] {
-                               mSession.Commands().DeleteLibraryResource(resourceType, resourceId);
-                           }});
+        if (!first.empty())
+        {
+            actions.push_back(DialogButton(
+                Tr("library.showPresets"),
+                [this, first] {
+                    CloseOverlay();
+                    ShowYourPresets(first);
+                },
+                true));
+        }
+
+        mNextOverlayInterrupts = true;
+        ShowDialog({.title = Tr("library.deleteFromTheLibrary3"),
+                    .body = Col({text, Stretch()}),
+                    .actions = std::move(actions),
+                    .width = width,
+                    .height = kDialogHeaderHeight + kDialogFooterHeight + 36.0f + std::max(50.0f, text->Height()),
+                    .description = refused});
+        return;
     }
 
-    confirm.push_back({Tr("common.cancel"), false, false, [] {}});
-    OpenDropdown(anchor, std::move(confirm), 300.0f);
+    const bool one = entries.size() == 1;
+    const std::string what = one ? "\"" + name + "\"" : Tr("library.entries", {{"count", entries.size()}});
+    // It says how many it removed and skipped (resourceCleanupResult, shown as it arrives).
+    OpenDelete(
+        one ? Tr("library.deleteFromTheLibrary3") : Tr("library.deleteFromTheLibrary4", {{"count", entries.size()}}),
+        Tr("library.deleteFromYourLibraryAnything", {{"what", what}}),
+        [this, entries = std::move(entries)] { mSession.Commands().CleanupResourceLibrary("all", entries, true); },
+        Tr("common.delete"), aside);
 }
 
 void Shell::EditLibraryResource(const std::string& resourceType, const std::string& resourceId, el::rect anchor)
@@ -1073,7 +1127,7 @@ void Shell::EditLibraryResource(const std::string& resourceType, const std::stri
     const auto provider = Lower(
         MetadataValue(r->metadata.is_object() ? r->metadata.value("provider", nlohmann::json()) : nlohmann::json()));
 
-    if (provider == "built-in" || provider == "builtin" || provider == "factory")
+    if (library_manager::IsFactoryProvider(provider))
     {
         ShowToast(Tr("library.builtIn"), Tr("library.builtInModelsAndIrs"), false);
         return;
@@ -1330,7 +1384,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
                         }
                     },
                     Button::Style::Flat);
-                mergeBtn->TextSize(10.5f);
+                mergeBtn->TextSize(11.0f);
                 rows.push_back(Rounded(
                     mTheme.Elevated(), 6.0f,
                     Pad(8, 4, 8, 4, FixedHeight(26, Row({Stretch(Middle(lbl), 1.0), HGap(8), Middle(mergeBtn)})))));
@@ -1382,7 +1436,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
                     }
                 },
                 Button::Style::Flat);
-            filterBtn->Selected(active).TextSize(10.5f);
+            filterBtn->Selected(active).TextSize(11.0f);
 
             std::vector<Ptr> actions{Middle(filterBtn)};
 
@@ -1413,24 +1467,23 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
                                    });
                     },
                     Button::Style::Flat);
-                renameBtn->TextSize(10.5f);
+                renameBtn->TextSize(11.0f);
 
                 auto delBtn = std::make_shared<Button>(
                     mTheme, Tr("common.delete"),
                     [this, st, tag, count] {
-                        OpenConfirm(Tr("library.deleteTag"),
-                                    Tr("library.removeTagFrom", {{"tag", tag}, {"count", count}}), Tr("common.delete"),
-                                    [this, st, tag] {
-                                        if (st->adapter.onDeleteTag)
-                                        {
-                                            st->adapter.onDeleteTag(tag);
-                                        }
+                        OpenDelete(Tr("library.deleteTag"),
+                                   Tr("library.removeTagFrom", {{"tag", tag}, {"count", count}}), [this, st, tag] {
+                                       if (st->adapter.onDeleteTag)
+                                       {
+                                           st->adapter.onDeleteTag(tag);
+                                       }
 
-                                        OpenTagManagerDialog(st->adapter, st->query);
-                                    });
+                                       OpenTagManagerDialog(st->adapter, st->query);
+                                   });
                     },
                     Button::Style::Flat);
-                delBtn->TextSize(10.5f);
+                delBtn->TextSize(11.0f);
 
                 actions.push_back(HGap(6));
                 actions.push_back(Middle(renameBtn));
@@ -1448,8 +1501,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
         if (shown == 0)
         {
             auto empty = std::make_shared<Text>(
-                mTheme, allCounts.empty() ? Tr("library.noTagsInThisView") : Tr("library.noTagsMatchYourSearch"),
-                11.5f);
+                mTheme, qLower.empty() ? Tr("library.noTagsYetAddOne") : Tr("library.noTagsMatchYourSearch"), 12.0f);
             empty->Colour(mTheme.TextMuted());
             rows.push_back(FixedHeight(40, Middle(empty)));
         }
@@ -1502,7 +1554,13 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQ
     parts.width = 560.0f;
     parts.height = 480.0f;
     parts.body = Col(std::move(bodyCols));
-    parts.footerLeft = clearBtn;
+
+    // With no tags there is no filter to clear.
+    if (st->adapter.getTagCounts && !st->adapter.getTagCounts().empty())
+    {
+        parts.footerLeft = clearBtn;
+    }
+
     parts.actions = {closeBtn};
     ShowDialog(std::move(parts));
     // Refresh in place once the engine answers a rename, merge or delete (both resourceLibrary

@@ -119,10 +119,13 @@ fn button_face(
     icon_size: f32,
     disabled: bool,
 ) -> El {
+    // Smaller than this is hard to hit.
+    let h = h.max(24.0);
+    let w = w.map(|w| w.max(24.0));
     // In a row with no room for labels (see `fit_row`) the icon stands for the button.
     let collapsed = label_text.filter(|_| icon_name.is_some() && w.is_none() && icons_only());
     let label_text = label_text.filter(|_| collapsed.is_none());
-    let w = w.or(collapsed.map(|_| h.max(24.0)));
+    let w = w.or(collapsed.map(|_| h));
 
     let skin_key: Option<(&KeySkin, &Backdrop)> = match look {
         ButtonLook::Plain | ButtonLook::Edged => Some((&theme.skin.keys.plain, &theme.skin.backdrops.key_plain)),
@@ -391,7 +394,7 @@ fn toggle_switch_face(key: &str, theme: &Theme, on: bool, with_on_label: bool) -
             theme.on_accent()
         };
         let lbl = text(if on { tr("common.on") } else { tr("common.offCaps") })
-            .font(theme.ui_font(9.0, 700.0).tracking(0.5))
+            .font(theme.ui_font(11.0, 700.0).tracking(0.5))
             .color(if on { on_ink } else { theme.text_muted() })
             .absolute(if on { 7.0 } else { w - 24.0 }, (h - 11.0) * 0.5);
         track = track.child(lbl);
@@ -1851,11 +1854,24 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
     let mut list = col().w_full().gap(1.0);
 
     for (idx, it) in dd.items.iter().enumerate() {
+        if it.note {
+            list = list.child(
+                el().w_full().px(10.0).py(6.0).child(
+                    text(it.label.as_str())
+                        .font(theme.ui_font(11.0, 400.0))
+                        .color(theme.modal_text_muted())
+                        .w_full()
+                        .wrap(),
+                ),
+            );
+            continue;
+        }
+
         if it.header {
             list = list.child(
                 el().w_full().h(24.0).px(10.0).pt(8.0).child(
                     text(it.label.to_uppercase())
-                        .font(theme.ui_font(8.5, 700.0).tracking(0.8))
+                        .font(theme.ui_font(11.0, 700.0).tracking(0.8))
                         .color(theme.modal_text_muted()),
                 ),
             );
@@ -2181,7 +2197,7 @@ fn tag_pill_input_core(
                     .key(format!("{key}/sugg/{sg}"))
                     .role("button")
                     .focusable(true)
-                    .h(21.0)
+                    .h(24.0)
                     .px(7.0)
                     .center()
                     .radius(10.0)
@@ -2214,6 +2230,7 @@ where
 }
 
 fn segmented_core(key: &str, theme: &Theme, labels: &[String], active: Option<usize>, h: f32, pick: IndexPickCb) -> El {
+    let h = h.max(30.0);
     let mut seg = row()
         .key(key)
         .role("group")

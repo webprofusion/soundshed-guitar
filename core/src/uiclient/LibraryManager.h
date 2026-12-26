@@ -28,6 +28,10 @@ namespace guitarfx::uiclient::library_manager
 /// Where a resource came from (inferResourceOrigin): "Tone3000", "Imported", "Local", "Built-in",
 /// or "Unknown" with no file. Its metadata's provider first, else its file's place.
 [[nodiscard]] std::string Origin(const LibraryResource& resource);
+
+/// Content that came with the app, by its `provider`: the player cannot rename, tag or delete it.
+/// `factoryProviders` in logic-cases.json.
+[[nodiscard]] bool IsFactoryProvider(const std::string& provider);
 /// An origin's name, as shown.
 [[nodiscard]] std::string OriginLabel(const std::string& origin);
 /// "Model", "IR", else the type in capitals.
@@ -124,7 +128,7 @@ struct PackEntry
 /// A row's file action: a local file's path is changed in place ("Change Path", or "Set Path"
 /// when it is missing); none for another, whose file is the library's own copy.
 [[nodiscard]] std::string PathActionLabel(const Item& item);
-/// Whether a row has Edit: everything but a built-in entry.
+/// Whether a row has Edit: everything but what came with the app.
 [[nodiscard]] bool CanEdit(const Item& item);
 
 /// What "Remove unused" offers to remove for a scope ("all", "nam", "ir"): every unused

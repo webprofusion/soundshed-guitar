@@ -16,7 +16,7 @@
       "title": "Power Features",
       "description": "These features are optional and may be under development or designed for advanced users.",
       "features": [
-        { "id": "toneBuilder", "label": "AI Tone Builder", "description": "Adds a Tone Builder button to Tone Sharing: it checks the community presets first, then researches a tone, picks NAM captures and IRs, and builds ready-to-play presets, which are published on Tone Sharing as Soundshed for everyone." },
+        { "id": "toneBuilder", "label": "AI Tone Builder", "description": "Adds a Tone Builder button to Community Presets: it checks the community presets first, then researches a tone, picks NAM captures and IRs, and builds ready-to-play presets, which are published on Tone Sharing as Soundshed for everyone." },
         { "id": "experimentalEffects", "label": "Experimental Effects", "description": "Shows experimental work-in-progress effects in the effect library. These effects may change or be removed over time.", "legacyAdvanced": true },
         { "id": "pickupMatch", "label": "Pickup Match", "description": "Experimental: makes your guitar's pickup sound like another, a single coil like a humbucker or the other way round, ahead of every preset. Adds a Pickup Match tab to the input meter's flyout (the chevron under the meter). While this is off, Pickup Match is off too." },
         { "id": "customEffects", "label": "Custom Effects", "description": "Enables the Custom Effect generator, saved custom-effect entries, and the designer in each Custom Effect.", "legacyAdvanced": true },
@@ -24,7 +24,7 @@
         { "id": "effectLayouts", "label": "Effect Layout Editor", "description": "Shows custom effect layout editing controls and the layout manager.", "legacyAdvanced": true },
         { "id": "resourceCleanup", "label": "Model and IR Cleanup Tools", "description": "Enables bulk cleanup of unused imported models and IRs.", "legacyAdvanced": true },
         { "id": "factoryPresetArchives", "label": "Factory Preset Archive Tools", "description": "Enables factory preset archive authoring controls used during development.", "legacyAdvanced": true },
-        { "id": "debugStateCapture", "label": "Save Debug State", "description": "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection, and the switch that opens every UI in tabs in Settings > User Interface.", "legacyAdvanced": true },
+        { "id": "debugStateCapture", "label": "Save Debug State", "description": "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection, the switch that opens every UI in tabs in Settings > User Interface, and the preset JSON tools in the save dialog.", "legacyAdvanced": true },
         { "id": "effectsPerformancePads", "label": "Effects Performance Pads", "description": "Enables experimental Performance Pad assignments for toggling individual effects. These controls may change or be removed over time.", "legacyAdvanced": true }
       ]
     }

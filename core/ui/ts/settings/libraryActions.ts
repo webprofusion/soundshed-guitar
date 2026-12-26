@@ -246,7 +246,7 @@ export async function promptEditLibraryResource(item: LibraryItem): Promise<void
     return;
   }
 
-  const name = await showPrompt(tr("common.title"), item.name, { title: tr("library.editResource") });
+  const name = await showPrompt(tr("common.title"), item.name, { title: tr("library.editResource"), required: true });
   if (name === null) {
     return;
   }

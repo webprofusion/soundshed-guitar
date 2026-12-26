@@ -7,7 +7,10 @@
 #include "automation/AutomationSlotTable.h"
 #include "dsp/EffectGuids.h"
 #include "i18n/Strings.h"
+#include "uiclient/ChainLayout.h"
+#include "uiclient/LibraryManagerDetail.h"
 #include "uiclient/NodeLabels.h"
+#include "uiclient/PresetBrowse.h"
 #include "uiclient/UiCommands.h"
 
 #include <algorithm>
@@ -437,37 +440,123 @@ double TestValue(const AutomationState& automation, const AutomationSlotInfo& sl
     return 1.0;
 }
 
+namespace
+{
+/// Whether the picker offers an effect's controls: one with parameters of its type's own.
+bool OffersTargets(const EffectTypeInfo& info)
+{
+    return !info.parameters.empty() && info.type != EffectGuids::kAmpNamBlend &&
+           info.type != EffectGuids::kPickupMatch && info.type.rfind("composite:", 0) != 0;
+}
+
+void AddEffectTargets(std::vector<AutomationTargetOption>& options, const EffectTypeInfo& info,
+                      const std::string& group, AutomationTargetSection section)
+{
+    const std::string name = info.name.empty() ? info.type : info.name;
+    // Both senses of on/off, as the web UI offers them: "enabled" turns the effect on with a high
+    // value, "bypassed" turns it off.
+    options.push_back({"node." + info.type + ".enabled", Tr("midi.onOff", {{"effectLabel", name}}), group, section});
+    options.push_back({"node." + info.type + ".bypassed", Tr("midi.bypass", {{"effectLabel", name}}), group, section});
+
+    for (const auto& param : info.parameters)
+    {
+        options.push_back({"node." + info.type + "." + param.key,
+                           name + ": " + (param.name.empty() ? param.key : param.name), group, section});
+    }
+}
+
+/// The nodes of a chain as it is drawn, left to right, each branch of a split in turn.
+void AddNodesInOrder(const std::vector<ChainItem>& items, std::vector<std::string>& nodeIds)
+{
+    for (const auto& item : items)
+    {
+        if (item.kind == ChainItem::Kind::Node)
+        {
+            nodeIds.push_back(item.nodeId);
+        }
+
+        for (const auto& branch : item.branches)
+        {
+            AddNodesInOrder(branch.items, nodeIds);
+        }
+    }
+}
+} // namespace
+
 std::vector<AutomationTargetOption> BuildTargetOptions(const ClientState& state)
 {
+    using Section = AutomationTargetSection;
     std::vector<AutomationTargetOption> options;
 
-    for (const auto& entry : state.automation.registry)
+    // ── The effects in the active preset ──
+    if (state.activePreset)
     {
-        const std::string group = entry.address.rfind("global.", 0) == 0    ? Tr("midi.global")
-                                  : entry.address.rfind("setlist.", 0) == 0 ? Tr("common.setlist")
-                                  : entry.address.rfind("preset.", 0) == 0  ? Tr("common.presets")
-                                                                            : Tr("common.other");
-        options.push_back({entry.address, entry.label, group});
+        const auto& graph = state.activePreset->graph;
+        std::vector<std::string> nodeIds;
+        std::vector<std::string> listed;
+        AddNodesInOrder(BuildChainLayout(graph).items, nodeIds);
+
+        for (const auto& nodeId : nodeIds)
+        {
+            const auto* node = graph.FindNode(nodeId);
+            const auto* info = node != nullptr ? state.FindEffectType(node->type) : nullptr;
+
+            if (info != nullptr && OffersTargets(*info) &&
+                std::find(listed.begin(), listed.end(), info->type) == listed.end())
+            {
+                listed.push_back(info->type);
+                AddEffectTargets(options, *info, info->name.empty() ? info->type : info->name, Section::Preset);
+            }
+        }
     }
 
-    for (const auto& routing : RoutingNodes())
+    // ── The app: levels, scenes, pads, setlists, presets, then the rest ──
+    struct AppGroup
     {
-        options.push_back({std::string("node.") + routing.first + ".gainDb",
-                           Tr("midi.gain", {{"name", std::string(routing.second)}}), Tr("common.signalChain")});
+        const char* prefix;
+        std::string name;
+    };
+
+    const AppGroup groups[] = {{"global.", Tr("midi.global")},         {"scene.", Tr("common.scenes")},
+                               {"setlist.preset", Tr("setlist.pads")}, {"setlist.", Tr("common.setlist")},
+                               {"preset.", Tr("common.presets")},      {"", Tr("common.other")}};
+    const auto groupOf = [&groups](const std::string& address) {
+        return std::find_if(std::begin(groups), std::end(groups),
+                            [&](const AppGroup& group) { return address.rfind(group.prefix, 0) == 0; });
+    };
+
+    for (const auto& group : groups)
+    {
+        const bool last = group.prefix[0] == '\0';
+
+        if (last)
+        {
+            for (const auto& routing : RoutingNodes())
+            {
+                options.push_back({std::string("node.") + routing.first + ".gainDb",
+                                   Tr("midi.gain", {{"name", std::string(routing.second)}}), Tr("common.signalChain"),
+                                   Section::App});
+            }
+        }
+
+        for (const auto& entry : state.automation.registry)
+        {
+            if (groupOf(entry.address) == &group)
+            {
+                options.push_back({entry.address, entry.label, group.name, Section::App});
+            }
+        }
     }
 
-    // As the web UI's picker: every effect the catalog offers with parameters, by category.
+    // ── Every effect the catalog offers with parameters, by category ──
     std::vector<const EffectTypeInfo*> effects;
 
     for (const auto& info : state.catalog)
     {
-        if (info.parameters.empty() || info.type == EffectGuids::kAmpNamBlend ||
-            info.type == EffectGuids::kPickupMatch || info.type.rfind("composite:", 0) == 0)
+        if (OffersTargets(info))
         {
-            continue;
+            effects.push_back(&info);
         }
-
-        effects.push_back(&info);
     }
 
     std::sort(effects.begin(), effects.end(), [](const EffectTypeInfo* a, const EffectTypeInfo* b) {
@@ -481,18 +570,8 @@ std::vector<AutomationTargetOption> BuildTargetOptions(const ClientState& state)
 
     for (const auto* info : effects)
     {
-        const std::string group = info->category.empty() ? Tr("common.effects") : info->category;
-        const std::string name = info->name.empty() ? info->type : info->name;
-        // Both senses of on/off, as the web UI offers them: "enabled" turns the effect on with
-        // a high value, "bypassed" turns it off.
-        options.push_back({"node." + info->type + ".enabled", Tr("midi.onOff", {{"effectLabel", name}}), group});
-        options.push_back({"node." + info->type + ".bypassed", Tr("midi.bypass", {{"effectLabel", name}}), group});
-
-        for (const auto& param : info->parameters)
-        {
-            options.push_back({"node." + info->type + "." + param.key,
-                               name + ": " + (param.name.empty() ? param.key : param.name), group});
-        }
+        AddEffectTargets(options, *info, info->category.empty() ? std::string(Tr("common.effects")) : info->category,
+                         Section::Effects);
     }
 
     return options;
@@ -507,7 +586,54 @@ std::vector<AutomationTargetOption> WithCurrentTargetOption(std::vector<Automati
         return options;
     }
 
-    options.insert(options.begin(), {address, label, Tr("common.current")});
+    options.insert(options.begin(), {address, label, Tr("common.current"), AutomationTargetSection::Current});
     return options;
+}
+
+std::vector<AutomationTargetOption> SearchTargetOptions(const std::vector<AutomationTargetOption>& options,
+                                                        const std::string& query)
+{
+    const auto words = PresetSearchWords(query);
+
+    if (words.empty())
+    {
+        return options;
+    }
+
+    std::vector<AutomationTargetOption> found;
+
+    for (const auto& option : options)
+    {
+        const std::string text = library_manager::detail::Lower(option.label + "\n" + option.group);
+        const bool matches = std::all_of(words.begin(), words.end(), [&text](const std::string& word) {
+            return text.find(word) != std::string::npos;
+        });
+
+        if (matches && std::none_of(found.begin(), found.end(), [&option](const AutomationTargetOption& earlier) {
+                return earlier.address == option.address;
+            }))
+        {
+            found.push_back(option);
+        }
+    }
+
+    return found;
+}
+
+std::string TargetSectionLabel(AutomationTargetSection section)
+{
+    switch (section)
+    {
+    case AutomationTargetSection::Current:
+        return Tr("common.current");
+    case AutomationTargetSection::Preset:
+        return Tr("midi.inThisPreset");
+    case AutomationTargetSection::App:
+        return Tr("midi.appControls");
+    case AutomationTargetSection::Effects:
+        break;
+    }
+
+    return Tr("midi.allEffects");
 }
 } // namespace guitarfx::uiclient

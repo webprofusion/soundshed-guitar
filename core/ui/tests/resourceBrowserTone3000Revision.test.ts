@@ -61,7 +61,7 @@ describe("Tone 3000 resource browser usability and consistency", () => {
     const modeFavs = document.getElementById("resource-browser-tone3000-mode-favorites-tab")!;
     const searchBtn = document.getElementById("resource-browser-tone3000-search-btn")!;
 
-    expect(tabBtn.textContent?.trim()).toBe("Tone 3000");
+    expect(tabBtn.textContent?.trim()).toBe("TONE3000");
     expect(brand.hasAttribute("hidden")).toBe(true);
     expect(modeBrowse.textContent?.trim()).toBe("Browse");
     expect(modeFavs.textContent?.trim()).toBe("Favourites");
@@ -278,7 +278,7 @@ describe("Tone 3000 resource browser usability and consistency", () => {
     const detailsPanel = libList.querySelector(".resource-browser-pack-details-panel")!;
     expect(detailsPanel).not.toBeNull();
     expect(detailsPanel.textContent).toContain("Pack description");
-    expect(detailsPanel.textContent).toContain("Open on Tone3000");
+    expect(detailsPanel.textContent).toContain("Open on TONE3000");
   });
 
   it("makes a blend of a Library group from beside its tabs, closing the picker first", () => {

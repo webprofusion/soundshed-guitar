@@ -4,12 +4,35 @@ use crate::i18n::{tr, tr_args};
 use crate::model::{ClientState, EffectTypeInfo};
 use crate::model_ext::{AutomationSlot, AutomationState};
 
-/// An address a custom slot can drive, under its heading in the picker.
+/// The parts of the target picker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TargetSection {
+    /// The slot's own address, when nothing else lists it.
+    Current,
+    /// The effects of the playing preset.
+    Preset,
+    App,
+    Effects,
+}
+
+impl TargetSection {
+    pub fn label(self) -> &'static str {
+        tr(match self {
+            Self::Current => "common.current",
+            Self::Preset => "midi.inThisPreset",
+            Self::App => "midi.appControls",
+            Self::Effects => "midi.allEffects",
+        })
+    }
+}
+
+/// An address a custom slot can drive, and where the picker lists it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TargetOption {
     pub address: String,
     pub label: String,
     pub group: String,
+    pub section: TargetSection,
 }
 
 /// Whether an address turns an effect on or off, not a parameter.
@@ -146,41 +169,54 @@ fn boundary_targets() -> [(&'static str, &'static str); 2] {
     ]
 }
 
-/// Every address a custom slot can point at, under the headings the picker shows.
+/// The groups of the app's own controls, by what their addresses start with.
+const APP_GROUPS: [(&str, &str); 6] = [
+    ("global.", "midi.global"),
+    ("scene.", "common.scenes"),
+    ("setlist.preset", "setlist.pads"),
+    ("setlist.", "common.setlist"),
+    ("preset.", "common.presets"),
+    ("", "common.other"),
+];
+
+/// Every address a custom slot can point at, by section: each effect type in the playing preset
+/// once, the app's own controls, then every effect (`buildTargetOptions`).
 pub fn target_options(client: &ClientState) -> Vec<TargetOption> {
+    let offered = |e: &&EffectTypeInfo| !e.catalog_hidden && !e.parameters.is_empty();
     let mut out: Vec<TargetOption> = Vec::new();
-    let mut push = |address: String, label: String, group: &str| {
-        out.push(TargetOption {
-            address,
-            label,
-            group: group.to_string(),
-        });
+    let mut types: Vec<&str> = Vec::new();
+
+    for node in client.active_preset.iter().flat_map(|p| &p.graph.nodes) {
+        if types.contains(&node.node_type.as_str()) {
+            continue;
+        }
+
+        types.push(&node.node_type);
+
+        if let Some(e) = client.find_effect_type(&node.node_type).filter(offered) {
+            push_effect(&mut out, e, &e.name, TargetSection::Preset);
+        }
+    }
+
+    let app = |address: &str, label: &str, group: &str| TargetOption {
+        address: address.to_string(),
+        label: label.to_string(),
+        group: tr(group).to_string(),
+        section: TargetSection::App,
     };
+    let mut registry: Vec<_> = client.ext.automation.registry.iter().collect();
+    let group_of = |address: &str| APP_GROUPS.iter().position(|(start, _)| address.starts_with(start));
+    registry.sort_by_key(|r| group_of(&r.address));
+    out.extend(registry.iter().map(|r| {
+        let group = APP_GROUPS[group_of(&r.address).unwrap_or(APP_GROUPS.len() - 1)].1;
+        app(&r.address, &r.label, group)
+    }));
+    out.extend(boundary_targets().map(|(address, name)| {
+        let label = tr_args("midi.gain", &[("name", &name)]);
+        app(address, &label, "common.signalChain")
+    }));
 
-    for r in &client.ext.automation.registry {
-        let group = match r.address.split('.').next() {
-            Some("global") => tr("midi.global"),
-            Some("setlist") => tr("common.setlist"),
-            Some("preset") => tr("common.presets"),
-            _ => tr("common.other"),
-        };
-
-        push(r.address.clone(), r.label.clone(), group);
-    }
-
-    for (address, name) in boundary_targets() {
-        push(
-            address.to_string(),
-            tr_args("midi.gain", &[("name", &name)]),
-            tr("common.signalChain"),
-        );
-    }
-
-    let mut effects: Vec<&EffectTypeInfo> = client
-        .catalog
-        .iter()
-        .filter(|e| !e.catalog_hidden && !e.parameters.is_empty())
-        .collect();
+    let mut effects: Vec<&EffectTypeInfo> = client.catalog.iter().filter(offered).collect();
     effects.sort_by_cached_key(|e| (e.category.to_lowercase(), e.name.to_lowercase()));
 
     for e in effects {
@@ -189,41 +225,30 @@ pub fn target_options(client: &ClientState) -> Vec<TargetOption> {
         } else {
             e.category.as_str()
         };
-
-        for param in ["enabled", "bypassed"] {
-            push(
-                format!("node.{}.{param}", e.effect_type),
-                on_off_label(&e.name, param),
-                group,
-            );
-        }
-
-        for p in &e.parameters {
-            let name = if p.name.is_empty() { &p.key } else { &p.name };
-            push(
-                format!("node.{}.{}", e.effect_type, p.key),
-                format!("{}: {name}", e.name),
-                group,
-            );
-        }
+        push_effect(&mut out, e, group, TargetSection::Effects);
     }
 
-    group_together(out)
+    out
 }
 
-/// Brings each group's options together, groups in the order they first appear.
-fn group_together(options: Vec<TargetOption>) -> Vec<TargetOption> {
-    let mut order: Vec<String> = Vec::new();
+fn push_effect(out: &mut Vec<TargetOption>, e: &EffectTypeInfo, group: &str, section: TargetSection) {
+    let mut push = |param: &str, label: String| {
+        out.push(TargetOption {
+            address: format!("node.{}.{param}", e.effect_type),
+            label,
+            group: group.to_string(),
+            section,
+        });
+    };
 
-    for o in &options {
-        if !order.contains(&o.group) {
-            order.push(o.group.clone());
-        }
+    for param in ["enabled", "bypassed"] {
+        push(param, on_off_label(&e.name, param));
     }
 
-    let mut options = options;
-    options.sort_by_key(|o| order.iter().position(|g| *g == o.group));
-    options
+    for p in &e.parameters {
+        let name = if p.name.is_empty() { &p.key } else { &p.name };
+        push(&p.key, format!("{}: {name}", e.name));
+    }
 }
 
 /// The options with the slot's own address among them, so that editing a slot whose target is not
@@ -236,6 +261,7 @@ pub fn with_current_target(mut options: Vec<TargetOption>, address: &str, label:
                 address: address.to_string(),
                 label: label.to_string(),
                 group: tr("common.current").to_string(),
+                section: TargetSection::Current,
             },
         );
     }
@@ -348,6 +374,7 @@ mod tests {
             address: "global.tuner".into(),
             label: "Tuner".into(),
             group: "Global".into(),
+            section: TargetSection::App,
         }];
         assert_eq!(with_current_target(offered.clone(), "global.tuner", "x"), offered);
         let kept = with_current_target(offered, "node.gone.gain", "Gone: Gain");

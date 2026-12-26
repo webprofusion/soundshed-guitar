@@ -98,52 +98,54 @@ pub(super) fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
         ));
     }
 
-    page.child(section_card(
-        tr_upper("common.signalPath"),
-        theme,
-        setting_toggle_row(
-            "set/show-ch",
-            tr("midi.showEffectChannelsChoice"),
-            tr("midi.addsAChannelsChoiceTo"),
-            show_ch,
+    page.child(output_levels::build_output_card(s, theme))
+        .child(output_levels::build_calibration_card(s, theme))
+        .child(section_card(
+            tr_upper("common.signalPath"),
             theme,
-            move |s| {
-                s.proto.set_app_setting(
-                    &mut s.client,
-                    app_config::AUDIO_SIGNAL_PATH_CHANNEL_MODE_CONTROL,
-                    json!(!show_ch),
-                )
-            },
-        ),
-    ))
-    .child(section_card(
-        tr_upper("common.midiAutomation"),
-        theme,
-        fit_row(s, "set/midi", || {
-            row()
-                .center_y()
-                .child(
-                    text(tr_args(
-                        "settings.automationSlotsConfigured",
-                        &[("count", &s.client.ext.automation.slots.len())],
+            setting_toggle_row(
+                "set/show-ch",
+                tr("midi.showEffectChannelsChoice"),
+                tr("midi.addsAChannelsChoiceTo"),
+                show_ch,
+                theme,
+                move |s| {
+                    s.proto.set_app_setting(
+                        &mut s.client,
+                        app_config::AUDIO_SIGNAL_PATH_CHANNEL_MODE_CONTROL,
+                        json!(!show_ch),
+                    )
+                },
+            ),
+        ))
+        .child(section_card(
+            tr_upper("common.midiAutomation"),
+            theme,
+            fit_row(s, "set/midi", || {
+                row()
+                    .center_y()
+                    .child(
+                        text(tr_args(
+                            "settings.automationSlotsConfigured",
+                            &[("count", &s.client.ext.automation.slots.len())],
+                        ))
+                        .font(theme.ui_font(11.5, 500.0))
+                        .color(theme.text_secondary()),
+                    )
+                    .child(spacer())
+                    .child(skinned_button(
+                        "set/open-midi",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        narrow_icon("ui-midi"),
+                        Some(tr("settings.openMidiAutomation")),
+                        None,
+                        28.0,
+                        11.0,
+                        false,
+                        |s| s.midi_modal_open = true,
                     ))
-                    .font(theme.ui_font(11.5, 500.0))
-                    .color(theme.text_secondary()),
-                )
-                .child(spacer())
-                .child(skinned_button(
-                    "set/open-midi",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    narrow_icon("ui-midi"),
-                    Some(tr("settings.openMidiAutomation")),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    |s| s.midi_modal_open = true,
-                ))
-        }),
-    ))
+            }),
+        ))
 }

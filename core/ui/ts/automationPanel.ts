@@ -13,8 +13,9 @@ import { getNodeDisplayName } from "./signalPath/nodeLabels.js";
 import { getActivePresetForRender, uiState } from "./state.js";
 import type { AutomationSlot, AutomationRegistryEntry } from "./types.js";
 import { bindAddMapping, type AddMapping } from "./automationAddMapping.js";
+import { mountTargetList } from "./automationTargetList.js";
 import { buildTargetOptions, deriveLabel } from "./automationTargets.js";
-import { topOpenModal } from "./modalEscape.js";
+import { onModalEscape } from "./modalEscape.js";
 import { getXMarkSvg } from "./iconAssets.js";
 import {
   MIDI_MODE_OPTIONS,
@@ -197,11 +198,12 @@ function wireModal(): void {
     });
   }
 
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !event.defaultPrevented && modal?.style.display === "flex" && topOpenModal()?.id === "midi-modal") {
-      event.preventDefault();
-      closeMidiModal();
-    }
+  // While a Learn is waiting, Escape stops it and the panel stays.
+  onModalEscape("midi-modal", () => {
+    const listening = Boolean(pendingLearnSlotId || pendingKeyLearnSlotId);
+    cancelMidiLearn();
+    armKeyLearn(null);
+    return listening;
   });
 }
 
@@ -494,28 +496,6 @@ function renderMidiModePicker(slot: AutomationSlot): string {
 
 function renderTargetEditor(slot: AutomationSlot, registry: AutomationRegistryEntry[]): string {
   const derivedLabel = deriveLabel(slot.address, registry);
-  const options = withCurrentTargetOption(buildTargetOptions(registry), slot.address, derivedLabel);
-
-  const groups: string[] = [];
-  const seen = new Set<string>();
-  for (const o of options) {
-    if (!seen.has(o.group)) {
-      seen.add(o.group);
-      groups.push(o.group);
-    }
-  }
-
-  let optgroups = "";
-  for (const g of groups) {
-    let inner = "";
-    for (const o of options) {
-      if (o.group !== g) continue;
-      const sel = o.address === slot.address ? " selected" : "";
-      inner += `<option value="${escapeHtml(o.address)}"${sel}>${escapeHtml(o.label)}</option>`;
-    }
-    optgroups += `<optgroup label="${escapeHtml(g)}">${inner}</optgroup>`;
-  }
-
   const labelValue = slot.label || derivedLabel;
 
   return `
@@ -524,10 +504,10 @@ function renderTargetEditor(slot: AutomationSlot, registry: AutomationRegistryEn
         <span>${trHtml("common.label")}</span>
         <input type="text" class="automation-target-label-input" value="${escapeHtml(labelValue)}" />
       </label>
-      <label class="automation-target-field">
+      <div class="automation-target-field">
         <span>${trHtml("midi.targetParameter")}</span>
-        <select class="automation-target-select">${optgroups}</select>
-      </label>
+        <div class="automation-target-picker" data-address="${escapeHtml(slot.address)}"></div>
+      </div>
       <div class="automation-target-actions">
         <button class="automation-target-save" data-slot-id="${escapeHtml(slot.slotId)}">${trHtml("common.apply")}</button>
         <button class="automation-target-cancel" data-slot-id="${escapeHtml(slot.slotId)}">${trHtml("common.cancel")}</button>
@@ -537,15 +517,22 @@ function renderTargetEditor(slot: AutomationSlot, registry: AutomationRegistryEn
 }
 
 function wireTargetEditor(container: HTMLElement): void {
+  container.querySelectorAll<HTMLElement>(".automation-target-picker").forEach((picker) => {
+    const registry = uiState.automation?.registry ?? [];
+    const address = picker.dataset.address ?? "";
+    mountTargetList(picker, withCurrentTargetOption(buildTargetOptions(registry), address, deriveLabel(address, registry)), address, (chosen) => {
+      picker.dataset.address = chosen;
+    });
+  });
+
   container.querySelectorAll<HTMLButtonElement>(".automation-target-save").forEach((btn) => {
     btn.addEventListener("click", () => {
       const slotId = btn.dataset.slotId || "";
       const editor = container.querySelector<HTMLElement>(`.automation-target-editor[data-slot-id="${cssEscape(slotId)}"]`);
       if (!editor) return;
       const labelInput = editor.querySelector<HTMLInputElement>(".automation-target-label-input");
-      const select = editor.querySelector<HTMLSelectElement>(".automation-target-select");
-      const label = labelInput?.value.trim() || deriveLabel(select?.value || "", uiState.automation?.registry ?? []);
-      const address = select?.value || "";
+      const address = editor.querySelector<HTMLElement>(".automation-target-picker")?.dataset.address ?? "";
+      const label = labelInput?.value.trim() || deriveLabel(address, uiState.automation?.registry ?? []);
       postMessage({ type: "setAutomationSlot", slotId, label, address });
       editingSlotId = null;
       blurActive();

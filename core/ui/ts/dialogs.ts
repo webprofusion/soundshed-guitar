@@ -22,6 +22,7 @@ interface DialogOptions {
   defaultValue?: string;
   /** A prompt for text that runs over several lines, edited in a textarea. */
   multiline?: boolean;
+  required?: boolean;
 }
 
 let dialogModal: HTMLElement | null = null;
@@ -35,6 +36,7 @@ let dialogInput: HTMLInputElement | null = null;
 let dialogTextarea: HTMLTextAreaElement | null = null;
 /** The field the open prompt is using; null for an alert or confirm. */
 let activeField: HTMLInputElement | HTMLTextAreaElement | null = null;
+let activeRequired = false;
 let activeResolve: ((value: DialogAnswer) => void) | null = null;
 let activeMode: DialogMode = "alert";
 /** Alerts that arrived while a confirm/prompt was open wait until it finishes. */
@@ -81,6 +83,11 @@ function closeDialog(result: DialogAnswer): void {
   }
 }
 
+/** OK waits for a field that must have something in it. */
+function syncDialogOk(): void {
+  if (dialogOkButton) dialogOkButton.disabled = activeRequired && !activeField?.value.trim();
+}
+
 function showDialogNow(options: DialogOptions, resolve: (value: DialogAnswer) => void): void {
   if (!dialogModal || !dialogTitle || !dialogMessage || !dialogOkButton || !dialogCancelButton) {
     resolve(options.mode === "alert" || options.mode === "prompt");
@@ -109,6 +116,8 @@ function showDialogNow(options: DialogOptions, resolve: (value: DialogAnswer) =>
   if (activeField) {
     activeField.value = options.defaultValue ?? "";
   }
+  activeRequired = options.required === true;
+  syncDialogOk();
 
   dialogModal.style.display = "flex";
   if (activeField) {
@@ -201,12 +210,13 @@ export async function askToSave(message: string): Promise<SaveAnswer> {
 /**
  * Asks for a line of text, or several with `multiline`: the entered text on OK, null on
  * Cancel, Escape or the close button. `window.prompt()` is no use for this: a WKWebView
- * returns null from it on iOS and macOS, since JUCE's delegate never shows its panel.
+ * returns null from it on iOS and macOS, since JUCE's delegate never shows its panel. With
+ * `required`, a name say, OK waits until there is something in the field.
  */
 export async function showPrompt(
   message: string,
   defaultValue = "",
-  options: { title?: string; okLabel?: string; cancelLabel?: string; multiline?: boolean } = {},
+  options: { title?: string; okLabel?: string; cancelLabel?: string; multiline?: boolean; required?: boolean } = {},
 ): Promise<string | null> {
   if (!dialogInput || !dialogTextarea) {
     console.warn("Dialog prompt fields not found; the prompt is treated as cancelled.");
@@ -221,6 +231,7 @@ export async function showPrompt(
     cancelLabel: options.cancelLabel ?? tr("common.cancel"),
     defaultValue,
     multiline: options.multiline,
+    required: options.required,
   });
   return ok ? field.value : null;
 }
@@ -255,39 +266,17 @@ export function initializeDialogModals(): void {
   dialogInput?.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault();
-      closeDialog(true);
+      if (!dialogOkButton?.disabled) closeDialog(true);
     }
   });
+  dialogInput?.addEventListener("input", syncDialogOk);
+  dialogTextarea?.addEventListener("input", syncDialogOk);
 
   dialogModal.addEventListener("mousedown", (event) => {
     if (event.target === dialogModal) {
       closeDialog(activeMode === "alert");
     }
   });
-
-  // Tab cycles through the dialog's own controls while it is open (even if focus moved to body).
-  document.addEventListener("keydown", (event) => {
-    if (event.key !== "Tab" || !dialogModal || !isDialogOpen()) {
-      return;
-    }
-    const controls = Array.from(dialogModal.querySelectorAll<HTMLElement>("button, input, textarea"))
-      .filter((control) => control.style.display !== "none" && !(control as HTMLButtonElement).disabled);
-    if (controls.length === 0) {
-      return;
-    }
-    const first = controls[0];
-    const last = controls[controls.length - 1];
-    if (!dialogModal.contains(document.activeElement)) {
-      event.preventDefault();
-      (event.shiftKey ? last : first).focus();
-    } else if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }, true);
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && isDialogOpen()) {

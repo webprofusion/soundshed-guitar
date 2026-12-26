@@ -85,7 +85,7 @@
   align-items: center;
   padding: 2px 8px;
   border-radius: var(--radius-pill, 999px);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -246,7 +246,7 @@
 }
 
 .preset-details-meta-label {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -386,7 +386,7 @@
 }
 
 .preset-details-resource-kind {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -401,7 +401,7 @@
 }
 
 .preset-details-resource-status {
-  font-size: 10px;
+  font-size: 11px;
   padding: 1px 6px;
   border-radius: var(--radius-pill, 999px);
   background: color-mix(in srgb, var(--color-accent) 16%, var(--bg-elevated));

@@ -2,16 +2,24 @@
       <div class="modal-content tone-sharing-signin-modal-content" role="dialog" aria-modal="true" aria-labelledby="tone-sharing-signin-modal-title">
         <div class="modal-header">
           <h3 id="tone-sharing-signin-modal-title">{{common.account}}</h3>
-          <button id="tone-sharing-signin-modal-close" class="modal-close" type="button">×</button>
+          <button id="tone-sharing-signin-modal-close" class="modal-close" type="button" aria-label="{{common.close}}">×</button>
         </div>
         <div class="modal-body">
-          <div class="tone-sharing-auth-status" id="tone-sharing-auth-status">{{common.signedOut}}</div>
-          <div class="tone-sharing-grid-form" id="tone-sharing-auth-fields">
-            <label for="tone-sharing-email">{{common.email}}</label>
-            <input id="tone-sharing-email" type="email" placeholder="{{app.youExampleCom}}" autocomplete="email" />
-            <label for="tone-sharing-code">{{app.oneTimeCode}}</label>
-            <input id="tone-sharing-code" type="text" placeholder="{{app.enterCodeFromEmail}}" autocomplete="one-time-code" />
+          <div class="tone-sharing-signin-step" id="tone-sharing-email-step">
+            <p class="tone-sharing-signin-hint" id="tone-sharing-signin-reason">{{toneSharing.signInWithYourEmail}}</p>
+            <div class="tone-sharing-grid-form">
+              <label for="tone-sharing-email">{{common.email}}</label>
+              <input id="tone-sharing-email" type="email" placeholder="{{app.youExampleCom}}" autocomplete="email" />
+            </div>
           </div>
+          <div class="tone-sharing-signin-step" id="tone-sharing-code-step" hidden>
+            <p class="tone-sharing-signin-hint" id="tone-sharing-code-hint"></p>
+            <div class="tone-sharing-grid-form">
+              <label for="tone-sharing-code">{{app.oneTimeCode}}</label>
+              <input id="tone-sharing-code" type="text" inputmode="numeric" placeholder="{{app.enterCodeFromEmail}}" autocomplete="one-time-code" />
+            </div>
+          </div>
+          <div class="tone-sharing-auth-status" id="tone-sharing-auth-status" role="status"></div>
           <div class="tone-sharing-grid-form tone-sharing-profile-fields" id="tone-sharing-profile-fields">
             <label for="tone-sharing-display-name">{{common.creatorName}}</label>
             <input id="tone-sharing-display-name" type="text" maxlength="80" placeholder="{{app.howYourNameAppearsOn}}" />
@@ -27,9 +35,10 @@
         </div>
         <div class="modal-footer">
           <button id="tone-sharing-logout" type="button" class="btn btn-secondary">{{common.signOut}}</button>
-          <button id="tone-sharing-save-profile" type="button" class="btn btn-secondary" style="display: none;">{{common.saveProfile}}</button>
-          <button id="tone-sharing-send-code" type="button" class="btn btn-secondary">{{common.sendCode}}</button>
-          <button id="tone-sharing-verify" type="button" class="btn btn-primary">{{common.signIn}}</button>
+          <button id="tone-sharing-save-profile" type="button" class="btn btn-primary" style="display: none;">{{common.saveProfile}}</button>
+          <button id="tone-sharing-other-email" type="button" class="btn btn-secondary" style="display: none;">{{toneSharing.useAnotherEmail}}</button>
+          <button id="tone-sharing-send-code" type="button" class="btn btn-primary">{{common.sendCode}}</button>
+          <button id="tone-sharing-verify" type="button" class="btn btn-primary" style="display: none;">{{common.signIn}}</button>
         </div>
       </div>
     </div>

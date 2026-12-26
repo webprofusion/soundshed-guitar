@@ -1,5 +1,5 @@
 /**
- * The save dialog: a name, a folder and tags, with the rest under More. It starts on no folder or
+ * The save dialog: a name, a folder, tags and a description. It starts on no folder or
  * the one last saved to, never a factory pack's, and leaves the stored category as it was.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +12,7 @@ const sent: Array<Record<string, unknown>> = [];
 window.IPlugSendMsg = (message: string) => sent.push(JSON.parse(message) as Record<string, unknown>);
 
 const { uiState } = await import("../ts/state.js");
-const { adoptCreatedPreset, initializeSavePresetModal, openSavePresetModal } = await import("../ts/presets/saveModal.js");
+const { adoptCreatedPreset, applyPresetDetails, initializeSavePresetModal, openSavePresetModal } = await import("../ts/presets/saveModal.js");
 const { openEditPresetModal } = await import("../ts/presets/actions.js");
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -46,20 +46,28 @@ const folderChoices = () => Array.from(byId<HTMLSelectElement>("preset-folder-se
 const chosenFolder = () => byId<HTMLSelectElement>("preset-folder-select").selectedOptions[0]?.text;
 
 describe("the save dialog", () => {
-  it("asks for a name, a folder and tags, and keeps the rest under More", () => {
+  it("asks for a name, folder, tags and description; the debugging tools need their flag", () => {
     play("pack-lead");
     openSavePresetModal();
-    const modal = byId("save-preset-modal");
-    const more = byId<HTMLDetailsElement>("save-preset-more");
-    const outside = Array.from(modal.querySelectorAll("label")).filter((label) => !more.contains(label));
-    expect(outside.map((label) => label.textContent)).toEqual(["Name", "Folder", "Tags"]);
-    expect(more.open).toBe(false);
-    expect(more.contains(byId("preset-description-input"))).toBe(true);
-    expect(modal.textContent).not.toContain("Category");
-
-    more.open = true;
+    const debug = byId("save-preset-debug");
+    const labels = Array.from(byId("save-preset-modal").querySelectorAll("label")).filter((label) => !debug.contains(label));
+    expect(labels.map((label) => label.textContent)).toEqual(["Name", "Folder", "Tags", "Description"]);
+    expect(debug.hidden).toBe(true);
+    uiState.appSettings = { "features.debugStateCapture.enabled": true };
     openSavePresetModal();
-    expect(more.open).toBe(false);
+    expect(debug.hidden).toBe(false);
+  });
+
+  it("starts a copy on the next free name, and cannot save without one", () => {
+    play("pack-lead", { name: "Crunch" });
+    openSavePresetModal();
+    const name = byId<HTMLInputElement>("preset-name-input");
+    const save = byId<HTMLButtonElement>("save-preset-confirm");
+    expect(name.value).toBe("Crunch 2");
+    expect(save.disabled).toBe(false);
+    name.value = " ";
+    name.dispatchEvent(new Event("input"));
+    expect(save.disabled).toBe(true);
   });
 
   it("starts a copy of a factory preset on no folder, then on the folder last saved to", () => {
@@ -85,12 +93,20 @@ describe("the save dialog", () => {
     expect(chosenFolder()).toBe("Gigs");
   });
 
-  it("writes the category back as it was", () => {
+  it("Edit details changes the details only, and leaves unsaved sound changes unsaved", () => {
     play("user-mine", { category: "Blues" });
+    uiState.presetDirty = true;
     openEditPresetModal();
+    expect(byId("save-preset-modal-title").textContent).toBe("Edit details");
     byId<HTMLInputElement>("preset-name-input").value = "Renamed";
     byId("save-preset-confirm").click();
-    expect(of("savePreset")[0]).toMatchObject({ name: "Renamed", category: "Blues", description: "Bright", preset: expect.objectContaining({ category: "Blues" }) });
+    expect(of("savePreset")).toEqual([]);
+    expect(of("updatePresetDetails")).toEqual([{ type: "updatePresetDetails", presetId: "user-mine", name: "Renamed", description: "Bright", tags: ["lead"] }]);
+
+    applyPresetDetails("user-mine", { name: "Renamed", description: "Dark", tags: [] });
+    expect(uiState.presetCache.get("user-mine")).toMatchObject({ name: "Renamed", description: "Dark", category: "Blues" });
+    expect(uiState.activePresetDraft?.name).toBe("Renamed");
+    expect(uiState.presetDirty).toBe(true);
   });
 });
 

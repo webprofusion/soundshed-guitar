@@ -21,6 +21,8 @@ import { compareNames } from "../ts/resourceBrowser/nameOrder.js";
 import { inputHeardBy } from "../ts/inputMode.js";
 import { suggestTags } from "../ts/resourceBrowser/tagSuggestions.js";
 import { formatTone3000CompactCount } from "../ts/tone3000DiscoverModel.js";
+import { suggestPresetCopyName } from "../ts/presets/copyName.js";
+import { isFactoryProvider } from "../ts/resourceBrowser/factoryProvider.js";
 import { describeLibraryFilter, parseSavedLibraryFilters } from "../ts/tonesPanel/savedFilters.js";
 import { describeTone3000Licence } from "../ts/tone3000TonePageModel.js";
 import type { AppSettingValue, Setlist } from "../ts/types.js";
@@ -110,6 +112,14 @@ describe("shared logic cases", () => {
 
   it.each(cases.suggestedTags)("suggests tags for $subject.name", ({ subject, known, siblings, tags }) => {
     expect(suggestTags(subject, known, siblings)).toEqual(tags);
+  });
+
+  it.each(cases.suggestedNames as [string, string[], string][])("names a copy of %j beside %j: %j", (name, taken, suggested) => {
+    expect(suggestPresetCopyName(name, taken)).toBe(suggested);
+  });
+
+  it.each(cases.factoryProviders as [string, boolean][])("knows what comes with the app: %j is %j", (provider, factory) => {
+    expect(isFactoryProvider(provider)).toBe(factory);
   });
 
   it.each(cases.savedFilters)("reads saved filters: $says", ({ setting, reads, says }) => {

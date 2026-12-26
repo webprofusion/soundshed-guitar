@@ -5,6 +5,7 @@ use super::blend_editor_run::*;
 use super::*;
 use crate::app_state::DropdownItem;
 use crate::model::LibraryResource;
+use crate::ui::dialog::close_button;
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::dropdown;
 use std::collections::HashSet;
@@ -295,26 +296,11 @@ pub(super) fn build_add_models(s: &AppState, theme: &Theme, e: &BlendEdit) -> Op
                 .center_y()
                 .child(
                     text(tr("blends.addModels"))
-                        .font(theme.title_font(14.0))
+                        .font(theme.title_font(14.5))
                         .color(theme.modal_text()),
                 )
                 .child(spacer())
-                .child(
-                    skinned_button(
-                        "be/am/x",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        Some("ui-close"),
-                        None,
-                        Some(24.0),
-                        24.0,
-                        12.0,
-                        false,
-                        close,
-                    )
-                    .help(tr("common.close")),
-                ),
+                .child(close_button(s, theme, "be/am/x", close)),
         )
         .child(bar)
         .child(count)

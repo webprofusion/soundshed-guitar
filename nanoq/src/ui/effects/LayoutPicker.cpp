@@ -251,7 +251,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
     };
 
     const auto sectionTitle = [this](const std::string& text) {
-        auto t = std::make_shared<Text>(mTheme, Upper(text), 10.0f, Weight::SemiBold);
+        auto t = std::make_shared<Text>(mTheme, Upper(text), 11.0f, Weight::SemiBold);
         t->Colour(mTheme.TextSecondary()).Tracking(0.1f).AccessHeading(3);
         return FixedHeight(16, t);
     };
@@ -523,7 +523,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
                 }
 
                 auto chip = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
-                chip->Size(w, 22).Label(keyword, 10.5f);
+                chip->Size(w, 24).Label(keyword, 11.0f);
                 chip->onClick = [current, reopen, keyword] {
                     auto next = current();
                     next.scope = "keyword";
@@ -537,7 +537,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
 
             chips.push_back(Stretch());
             gap(6);
-            add(Pad(24, 0, 0, 0, Row(chips)), metrics::Hit(22.0f, 36.0f));
+            add(Pad(24, 0, 0, 0, Row(chips)), metrics::Hit(24.0f, 36.0f));
         }
     }
     else if (rules.empty())
@@ -628,7 +628,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
     else
     {
         auto origin =
-            std::make_shared<Text>(mTheme, draft.rulesTab ? std::string() : Tr("layouts.turnOnTheEffectLayout"), 10.0f);
+            std::make_shared<Text>(mTheme, draft.rulesTab ? std::string() : Tr("layouts.turnOnTheEffectLayout"), 11.0f);
         origin->Colour(mTheme.TextMuted());
         footerRow.push_back(Stretch(Middle(origin)));
     }

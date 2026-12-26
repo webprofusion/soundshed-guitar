@@ -107,6 +107,8 @@ class DspStatusMeter
     unsigned mLastFrame = 0;
 };
 
+/// Levels at or under this are silence: written as minus infinity, as the meters do.
+inline constexpr double kSilenceDb = -120.0;
 [[nodiscard]] std::string FormatDspStatusDb(std::optional<double> value);
 [[nodiscard]] std::string FormatDspStatusTime(std::optional<double> timeUs, std::optional<double> totalUs);
 [[nodiscard]] std::string FormatDspStatusLatency(std::optional<double> samples, double sampleRate, bool showZero);

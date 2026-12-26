@@ -229,12 +229,16 @@ impl AppState {
         self.pt_editing_loop_idx = None;
     }
 
-    /// Volume, Balance or the EQ is off its default: the dot on the Mix button.
+    /// No song, tab or saved project open: the page shows only where to drop one.
+    pub fn practice_empty(&self) -> bool {
+        let pt = &self.client.ext.practice;
+        pt.file_path.is_empty() && pt.tab_data_base64.is_empty() && self.pt_project_sel.is_empty()
+    }
+
+    /// Volume or Balance is off its default: the dot on the Mix button.
     pub fn practice_mix_altered(&self) -> bool {
         let pt = &self.client.ext.practice;
-        (pt.gain - PRACTICE_VOLUME.default).abs() > 0.005
-            || (pt.balance - PRACTICE_BALANCE.default).abs() > 0.005
-            || (pt.eq_enabled && pt.eq_bands_db.iter().any(|g| g.abs() > 0.05))
+        (pt.gain - PRACTICE_VOLUME.default).abs() > 0.005 || (pt.balance - PRACTICE_BALANCE.default).abs() > 0.005
     }
 
     pub fn toggle_practice_playback(&mut self) {

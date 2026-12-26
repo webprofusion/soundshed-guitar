@@ -279,7 +279,7 @@ void TestTonePage()
     Expect(!linkedScript && !linkedQuote, "only http(s), and a link stops at a quote");
     Expect(uic::Tone3000DescriptionParagraphs("  \n ").empty(), "no text, no paragraphs");
 
-    Expect(uic::DescribeTone3000Licence("t3k") == "Tone3000 licence", "Tone3000's own");
+    Expect(uic::DescribeTone3000Licence("t3k") == "TONE3000 licence", "Tone3000's own");
     Expect(uic::DescribeTone3000Licence("cco") == "CC0", "cc0 however it is spelt");
     Expect(uic::DescribeTone3000Licence("CC BY_NC") == "CC BY-NC", "Creative Commons");
     Expect(uic::DescribeTone3000Licence("").empty(), "none");

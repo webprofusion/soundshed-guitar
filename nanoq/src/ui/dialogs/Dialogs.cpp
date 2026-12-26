@@ -192,6 +192,25 @@ std::shared_ptr<Button> Shell::DialogButton(const std::string& label, std::funct
     return button;
 }
 
+void Shell::NeedsName(const std::shared_ptr<el::basic_input_box>& box, const std::shared_ptr<Button>& button)
+{
+    const auto named = [](std::string_view text) { return text.find_first_not_of(" \t") != std::string_view::npos; };
+    button->Enabled(named(box->get_utf8()));
+    box->on_text = [this, named, before = std::move(box->on_text),
+                    weak = std::weak_ptr<Button>(button)](std::string_view text) {
+        if (const auto b = weak.lock())
+        {
+            b->Enabled(named(text));
+            mSession.Repaint(*b);
+        }
+
+        if (before)
+        {
+            before(text);
+        }
+    };
+}
+
 void Shell::CloseOverlay()
 {
     CloseDropdown();
@@ -380,7 +399,7 @@ void Shell::OpenPrompt(const std::string& title, const std::string& initial, con
     }
     else
     {
-        auto [boxElement, box] = el::input_box(options.placeholder, Font(Weight::Regular), 1.0f);
+        auto [boxElement, box] = TextField(options.placeholder, Font(Weight::Regular));
         box->set_text(initial);
         box->select_all();
         read = [weak = std::weak_ptr<el::basic_input_box>(box)] {
@@ -389,7 +408,7 @@ void Shell::OpenPrompt(const std::string& title, const std::string& initial, con
         };
         box->on_escape = [this] { DismissOverlay(); };
         // Named from the prompt's title, as the web's field labelled by its heading.
-        rows.push_back(FixedHeight(40, Labelled(title, el::share(std::move(boxElement)))));
+        rows.push_back(FixedHeight(40, Labelled(title, boxElement)));
         bodyHeight += 40.0f;
         line = box;
 
@@ -405,6 +424,11 @@ void Shell::OpenPrompt(const std::string& title, const std::string& initial, con
                         const auto last = text.find_last_not_of(" \t");
                         const bool open = last == std::string::npos || text[last] == ',';
                         b->set_text(text + (open ? (text.empty() || text.back() == ' ' ? "" : " ") : ", ") + tag);
+
+                        if (b->on_text)
+                        {
+                            b->on_text(b->get_utf8());
+                        }
                     }
                 });
             rows.push_back(VGap(4));
@@ -413,14 +437,9 @@ void Shell::OpenPrompt(const std::string& title, const std::string& initial, con
         }
     }
 
-    // Under the field: why OK did nothing, when nothing was entered.
-    auto note = std::make_shared<Text>(mTheme, "", metrics::kSmallText);
-    note->Colour(mTheme.Error());
-    rows.push_back(FixedHeight(22, Middle(note)));
-    bodyHeight += 22.0f;
     rows.push_back(Stretch());
 
-    auto submit = [this, read, note, allowEmpty = options.allowEmpty, multiline = options.multiline, onSubmit] {
+    auto submit = [this, read, allowEmpty = options.allowEmpty, multiline = options.multiline, onSubmit] {
         auto text = read();
 
         // Trim: a name that is only spaces is no name. Several lines keep their own breaks.
@@ -431,17 +450,21 @@ void Shell::OpenPrompt(const std::string& title, const std::string& initial, con
 
         if (text.empty() && !allowEmpty)
         {
-            note->Set(Tr("app.enterSomethingFirstOrCancel"));
-            mSession.View().refresh();
             return;
         }
 
         DismissOverlay();
         onSubmit(text);
     };
+    auto confirm = DialogButton(confirmLabel, submit, true);
 
     if (line)
     {
+        if (!options.allowEmpty)
+        {
+            NeedsName(line, confirm);
+        }
+
         line->on_enter = [submit](std::string_view) {
             submit();
             return true;
@@ -453,7 +476,7 @@ void Shell::OpenPrompt(const std::string& title, const std::string& initial, con
                 .body = Col(rows),
                 .actions = {DialogButton(
                                 Tr("common.cancel"), [this] { DismissOverlay(); }, false),
-                            DialogButton(confirmLabel, submit, true)},
+                            confirm},
                 .width = width,
                 .height = kDialogHeaderHeight + kDialogFooterHeight + 36.0f + bodyHeight,
                 .description = options.message});
@@ -472,11 +495,27 @@ void Shell::OpenConfirm(const std::string& title, const std::string& detail, con
                         std::function<void()> onYes, const std::string& cancelLabel, std::function<void()> onNo,
                         bool aside)
 {
+    ShowQuestion(title, detail, DialogButton(confirmLabel, {}, true), std::move(onYes), cancelLabel, std::move(onNo),
+                 aside);
+}
+
+void Shell::OpenDelete(const std::string& title, const std::string& question, std::function<void()> onYes,
+                       const std::string& confirmLabel, bool aside)
+{
+    auto button = DialogButton(confirmLabel, {}, true);
+    button->FillColour(mTheme.Error());
+    ShowQuestion(title, question, std::move(button), std::move(onYes), Tr("common.cancel"), {}, aside);
+}
+
+void Shell::ShowQuestion(const std::string& title, const std::string& detail, std::shared_ptr<Button> confirm,
+                         std::function<void()> onYes, const std::string& cancelLabel, std::function<void()> onNo,
+                         bool aside)
+{
     // As tall as its text; a window too short for it scrolls it (ShowDialog).
     const float width = DialogWidth(ViewSize(), 460.0f);
     auto body = std::make_shared<Paragraph>(mTheme, detail, width - 40.0f, metrics::kTextSize);
     body->Colour(mTheme.ModalTextSecondary());
-    auto yes = [this, onYes, aside] {
+    confirm->OnClick([this, onYes, aside] {
         // Not the dialog's own question: what the user was doing there stays as it was.
         if (aside)
         {
@@ -488,7 +527,7 @@ void Shell::OpenConfirm(const std::string& title, const std::string& detail, con
         }
 
         onYes();
-    };
+    });
     // The cancel button's own answer, when it has one (the cross and Esc only close).
     auto no = [this, onNo] {
         DismissOverlay();
@@ -501,7 +540,7 @@ void Shell::OpenConfirm(const std::string& title, const std::string& detail, con
     mNextOverlayInterrupts = true;
     ShowDialog({.title = title,
                 .body = Col({body, Stretch()}),
-                .actions = {DialogButton(cancelLabel, no, false), DialogButton(confirmLabel, yes, true)},
+                .actions = {DialogButton(cancelLabel, no, false), std::move(confirm)},
                 .width = width,
                 .height = TextDialogHeight(*body),
                 .description = detail});

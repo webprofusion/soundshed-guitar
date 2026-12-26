@@ -31,7 +31,7 @@
 
 .dsp-status-tile span {
   color: rgba(198, 206, 225, 0.68);
-  font-size: 7px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -41,32 +41,40 @@
 .dsp-status-tile strong {
   overflow: hidden;
   color: #edf4ff;
-  font-size: 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Small and quiet until the tile is pointed at, so a row of them still reads as numbers. */
+/* Out of sight until the tile is pointed at, so a row of them still reads as numbers. */
 .dsp-status-tile-remove {
   position: absolute;
   top: 2px;
   right: 2px;
-  width: 11px;
-  height: 11px;
+  width: 14px;
+  height: 14px;
   padding: 0;
+  opacity: 0;
   border: 0;
   border-radius: 50%;
   background: transparent;
   color: rgba(214, 222, 240, 0.4);
   cursor: pointer;
-  font-size: 10px;
-  line-height: 11px;
-  transition: background 120ms ease, color 120ms ease;
+  font-size: 11px;
+  line-height: 14px;
+  transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.dsp-status-tile-remove::after {
+  position: absolute;
+  inset: -5px;
+  content: "";
 }
 
 .dsp-status-tile:hover .dsp-status-tile-remove,
 .dsp-status-tile-remove:focus-visible {
+  opacity: 1;
   color: rgba(235, 241, 255, 0.85);
 }
 
@@ -86,6 +94,7 @@
 /* On a touch screen there is no hover to bring the × up. */
 @media (pointer: coarse) {
   .dsp-status-tile-remove {
+    opacity: 1;
     width: 16px;
     height: 16px;
     line-height: 16px;
@@ -150,7 +159,7 @@
 .dsp-status-add-heading {
   padding: 2px 8px;
   color: var(--text-secondary);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -213,7 +222,7 @@
 
 .output-status-flyout-title {
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;

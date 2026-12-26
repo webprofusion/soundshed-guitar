@@ -5,7 +5,7 @@ Settings holds the app's own choices, in tabs: updates, accounts, devices, proce
   - A change takes effect at once, unless its entry says otherwise, and is remembered. There is no save button.
   - A number that is typed out of range moves to the nearest limit. Text that is not a number goes back to the last value.
   - Unless an entry says otherwise, a setting is shared by the app and every plugin instance.
-- **See also**: [control-bar.md](control-bar.md) for input levelling profiles, [shell.md](shell.md) for theme, zoom and
+- **See also**: [control-bar.md](control-bar.md) for input level profiles, [shell.md](shell.md) for theme, zoom and
   the choice of UI.
 
 ## Settings panel
@@ -25,12 +25,12 @@ Settings takes the place of the main view, and closing it goes back to the view 
 ### Settings tabs
 Five tabs split the settings by subject.
 
-- **Shows**: **Audio & MIDI**, **General**, **DSP Performance**, **User Interface** and **Help**.
+- **Shows**: **Audio & MIDI**, **General**, **Performance**, **User Interface** and **Help**.
 - **Rules**:
   - In a plugin **General** comes first, since the host has the devices.
   - Settings opens on the first tab until the player has used another.
   - The last tab used is remembered.
-  - The tabs inside **DSP Performance** and **User Interface** open on their first tab each session.
+  - The tabs inside **Performance** and **User Interface** open on their first tab each session.
 - **Small windows**: the tabs become one row that scrolls sideways, and each label moves above its control.
 
 ### Update banner
@@ -42,7 +42,7 @@ A banner above the tabs says that a newer version is available.
 - **See also**: [shell.md](shell.md) for the update notice and its dialog
 
 ## General settings
-The **General** tab has the check for updates, the Tone3000 account, and where the libraries are kept.
+The **General** tab has the check for updates, the TONE3000 account, and where the libraries are kept.
 
 ### Software updates
 This section controls the check for a new version.
@@ -57,23 +57,23 @@ This section controls the check for a new version.
   - Turning the setting on also starts a check, when none has run this session.
   - A check that finds nothing, or fails, shows nothing.
 
-### Tone3000 account
-The player signs in to Tone3000 to see their favourites there.
+### TONE3000 account
+The player signs in to TONE3000 to see their favourites there.
 
 - **Available**: while the **Online Tones** feature switch is on.
 - **Shows**: a status line under the buttons.
 - **Actions**:
-  - **Sign in with Tone3000**: opens the sign-in page in the browser.
+  - **Sign in with TONE3000**: opens the sign-in page in the browser.
   - **Cancel**: gives up waiting for the browser.
-  - **Sign out**: signs out at once, without asking, and shows "Signed out of Tone3000".
+  - **Sign out**: signs out at once, without asking, and shows "Signed out of TONE3000".
 - **States**:
-  - **Signed out**: "Not signed in. Sign in with Tone3000 to view your Favourites."
-  - **Waiting**: "Complete sign-in in your browser to connect your Tone3000 account." The button is disabled and reads
+  - **Signed out**: "Not signed in. Sign in with TONE3000 to view your Favourites."
+  - **Waiting**: "Complete sign-in in your browser to connect your TONE3000 account." The button is disabled and reads
     **Waiting for browser…**, and **Cancel** is shown.
   - **Signed in**: "Signed in as @{username}. Favourites enabled.", or the same without a name when it is not known.
     **Sign out** takes the place of the sign-in button.
-  - **Failed**: the reason, or "Tone3000 sign-in failed."
-  - **Expired**: "Tone3000 session expired. Sign in again to access Favourites."
+  - **Failed**: the reason, or "TONE3000 sign-in failed."
+  - **Expired**: "TONE3000 session expired. Sign in again to access Favourites."
 - **Rules**:
   - A notification confirms the sign-in.
   - The account is checked again each time Settings opens.
@@ -123,9 +123,10 @@ The player chooses the folder where riff takes and their details are stored.
 - **See also**: [practice.md](practice.md)
 
 ## Audio and MIDI settings
-The **Audio & MIDI** tab has the standalone app's devices, and one choice about effect channels.
+The **Audio & MIDI** tab has the standalone app's devices, the output's protection, and how models meet the interface.
 
 - **Rules**: in a plugin the host owns the audio and MIDI devices, so a line says so in place of the device controls.
+  The rest of the tab is the same.
 
 ### Audio device
 The standalone app chooses its audio driver, devices, channels, sample rate and buffer here.
@@ -202,6 +203,35 @@ A test sends a tone through the current chain and reports whether it came out.
 - **Actions**: **Run Signal Chain Test** starts it.
 - **States**: a notification says "Signal chain test passed" or "Signal chain test failed", with the time it took.
 
+### Output protection
+The **Output** section protects the output and sets its level on mono devices.
+
+- **Controls**:
+
+| Control | What it does | Range / default |
+|---|---|---|
+| **Output Limiter** | Catches peaks at the very end of the chain, at the ceiling below | Off |
+| **Output Protection Ceiling** | The level the output limiter holds the output under | -6 to 0 dBFS in steps of 0.1, default -1 |
+| **Full Level on Mono Outputs** | Removes the 3 dB drop of a centred rig on a mono output | Off |
+
+- **States**:
+  - **In a plugin**: a line gives this instance's value for **Full Level on Mono Outputs**: "This instance: on." or, when
+    it differs, "This instance keeps its own value (on); the setting applies to instances added from now on."
+- **Rules**:
+  - **Full Level on Mono Outputs** leaves stereo outputs unchanged.
+  - In a plugin it applies to instances added after it is changed. An instance keeps the value it was saved with.
+- **See also**: [control-bar.md](control-bar.md)
+
+### Model calibration
+These settings match amp models to the audio interface.
+
+- **Controls**:
+
+| Control | What it does | Range / default |
+|---|---|---|
+| **NAM Auto Input Calibration** | Sets each model's input level from its own details and the level below | On |
+| **Interface Calibration Level** | The reference level of the audio interface | 0 to 24 dBu in steps of 0.5, default 12 |
+
 ### MIDI devices
 The standalone app chooses which MIDI devices it listens to and sends to.
 
@@ -227,19 +257,78 @@ A switch adds a stereo or mono choice to every effect's header.
 - **Rules**: hiding the choice does not change what an effect is already set to.
 - **See also**: [effect-panel.md](effect-panel.md)
 
-## DSP performance settings
-The **DSP Performance** tab shows the processing load and has the settings that trade quality for load.
+## Performance settings
+The **Performance** tab shows the processing load and has the settings that trade quality for load.
 
-- **Shows**: three figures above its own tabs, whichever tab is open.
+- **Shows**: three figures above its own tabs, **Processing** (open first) and **Diagnostics**, whichever is open.
   - **DSP Load**: the share of the time available that processing takes, as a percentage.
   - **Peak Load**: the highest load over the length of the load plot.
   - **Chain latency**: the delay the effects add, in samples and in ms. The audio device's own delay is under
     **Audio & MIDI**.
 
+### Processor use
+Two switches choose how the processing is done.
+
+- **Opens from**: the **Processing** tab in **Performance**.
+- **Controls**:
+
+| Control | What it does | Range / default |
+|---|---|---|
+| **Use Multiple CPU Cores** | Spreads heavy chains over more than one core | On in standalone, off in a plugin |
+| **Fast NAM Engine** | Runs models on the faster of two engines. The sound is the same | On |
+
+- **Rules**:
+  - The standalone app and the plugin keep separate choices for the number of cores. The plugin's applies to every
+    instance.
+  - Changing the engine loads the playing presets again, in every instance.
+
+### NAM processing quality
+These settings trade the quality of amp and pedal models against load.
+
+- **Controls**:
+
+| Control | What it does | Range / default |
+|---|---|---|
+| **Adjust Quality** | Lowers the load of models that can run at a reduced size | **Min** to **Max**, default **Max** |
+| **Oversampling** | Runs models at a multiple of their rate, for less aliasing and more load | **Off** (default), 2x, 4x, 8x, 16x, 32x |
+| **AA Filter** | Chooses the filter used when the rate changes | **Minimum Phase** (default), **Linear Short**, **Linear Long** |
+
+- **Rules**:
+  - They apply to every model in every preset.
+  - The two linear filters add latency.
+  - The filter is also used with oversampling off, when the device's rate is not the model's own.
+
+### Preset switching tails
+Delays and reverbs can ring on after a change of preset.
+
+- **Opens from**: the **Processing** tab in **Performance**.
+- **Controls**:
+
+| Control | What it does | Range / default |
+|---|---|---|
+| **Carry Delay & Reverb Tails** | Sets how long the last preset rings over the new one | **Off**, 1 to 4 bars; default 2 bars |
+
+- **Rules**: bars are counted at the current tempo. Changing preset again may cut an older tail short.
+
+### Looper settings
+What the looper needs from this computer and its audio interface.
+
+- **Available**: where there is a looper: standalone, while the **Recording and Looper** feature switch is on.
+- **Opens from**: the **Processing** tab in **Performance**.
+- **Shows**: the memory in use against the limit.
+- **Controls**:
+
+| Control | What it does | Range / default |
+|---|---|---|
+| **Memory limit** | The most memory the loop may use | 128, 256, 512, 1024 or 2048 MB; default 512 MB |
+| **Timing offset** | Moves new layers earlier or later, in ms | -50 to 50, default 0 |
+
+- **See also**: [tools.md](tools.md#looper)
+
 ### Signal diagnostics
 Live figures show the level going in and coming out of the chain.
 
-- **Opens from**: the **Diagnostics** tab in **DSP Performance**.
+- **Opens from**: the **Diagnostics** tab in **Performance**.
 - **Shows**: **Peak**, **RMS**, **Headroom** and **Clipping**, for the input and for the output.
 - **States**:
   - **No signal data**: dashes, and "Waiting for signal data."
@@ -276,72 +365,6 @@ A table shows the load, latency and level of every effect that is running.
   - The groups are the global effects before the presets, each playing preset with the active one first, and the global
     effects after them.
   - Figures are measured only while the tab is shown.
-
-### Processor use
-Two switches choose how the processing is done.
-
-- **Opens from**: the **Processing** tab in **DSP Performance**.
-- **Controls**:
-
-| Control | What it does | Range / default |
-|---|---|---|
-| **Use Multiple CPU Cores** | Spreads heavy chains over more than one core | On in standalone, off in a plugin |
-| **Fast NAM Engine** | Runs models on the faster of two engines. The sound is the same | On |
-
-- **Rules**:
-  - The standalone app and the plugin keep separate choices for the number of cores. The plugin's applies to every
-    instance.
-  - Changing the engine loads the playing presets again, in every instance.
-
-### NAM processing quality
-These settings trade the quality of amp and pedal models against load.
-
-- **Controls**:
-
-| Control | What it does | Range / default |
-|---|---|---|
-| **Adjust Quality** | Lowers the load of models that can run at a reduced size | **Min** to **Max**, default **Max** |
-| **Oversampling** | Runs models at a multiple of their rate, for less aliasing and more load | **Off** (default), 2x, 4x, 8x, 16x, 32x |
-| **AA Filter** | Chooses the filter used when the rate changes | **Minimum Phase** (default), **Linear Short**, **Linear Long** |
-
-- **Rules**:
-  - They apply to every model in every preset.
-  - The two linear filters add latency.
-  - The filter is also used with oversampling off, when the device's rate is not the model's own.
-
-### Preset switching tails
-Delays and reverbs can ring on after a change of preset.
-
-- **Opens from**: the **Levels & Switching** tab in **DSP Performance**.
-- **Controls**:
-
-| Control | What it does | Range / default |
-|---|---|---|
-| **Carry Delay & Reverb Tails** | Sets how long the last preset rings over the new one | **Off**, 1 to 4 bars; default 2 bars |
-
-- **Rules**: bars are counted at the current tempo. Changing preset again may cut an older tail short.
-
-### Output and calibration levels
-These settings protect the output and match models to the audio interface.
-
-- **Opens from**: the **Levels & Switching** tab in **DSP Performance**.
-- **Controls**:
-
-| Control | What it does | Range / default |
-|---|---|---|
-| **Output Protection Ceiling** | The level the output limiter holds the output under | -6 to 0 dBFS in steps of 0.1, default -1 |
-| **Output Limiter** | Catches peaks at the very end of the chain | Off |
-| **Full Level on Mono Outputs** | Removes the 3 dB drop of a centred rig on a mono output | Off |
-| **NAM Auto Input Calibration** | Sets each model's input level from its own details and the level below | On |
-| **Interface Calibration Level** | The reference level of the audio interface | 0 to 24 dBu in steps of 0.5, default 12 |
-
-- **States**:
-  - **In a plugin**: a line gives this instance's value for **Full Level on Mono Outputs**: "This instance: on." or, when
-    it differs, "This instance keeps its own value (on); the setting applies to instances added from now on."
-- **Rules**:
-  - **Full Level on Mono Outputs** leaves stereo outputs unchanged.
-  - In a plugin it applies to instances added after it is changed. An instance keeps the value it was saved with.
-- **See also**: [control-bar.md](control-bar.md)
 
 ## User interface settings
 The **User Interface** tab has the look and feel in **Interface** and the feature switches in **Features**.
@@ -448,7 +471,7 @@ These features are for advanced use, or are still being developed.
 | **Effect Layout Editor** | Designing effect layouts, and the **Effect Layouts** list in [Collections](resources.md#collections) | Off |
 | **Model and IR Cleanup Tools** | Removing unused imported models and IRs in bulk | Off |
 | **Factory Preset Archive Tools** | Editing factory presets, archive sessions, and the archive settings below | Off |
-| **Save Debug State** | The debug button in the footer, and the switch that compares interfaces | Off |
+| **Save Debug State** | The debug button in the footer, the switch that compares interfaces, and the preset data, checks and input peak in the save dialog | Off |
 | **Effects Performance Pads** | Pads that switch single effects on and off | Off |
 
 - **See also**: [designers.md](designers.md), [tones.md](tones.md), [presets.md](presets.md)
@@ -492,7 +515,7 @@ Each topic is a task, with a short paragraph on how to do it.
 The end of the tab has what support asks for: the version, and a test of the online service.
 
 - **Shows**: **Current Version**, or **Unknown**.
-- **Actions**: **Check API Health** tests the online service that Tone3000 searches go through. It is disabled while the
+- **Actions**: **Check API Health** tests the online service that TONE3000 searches go through. It is disabled while the
   test runs.
 - **States**: the line under the button is one of "API health: not checked.", "API health: checking...", "API health: OK"
   or "API health: failed ({reason})".

@@ -19,7 +19,7 @@ export interface PopupMenuItem {
   /** A tick: one of a set of choices (`radio`) or a switch. Leave undefined for a plain action. */
   checked?: boolean;
   radio?: boolean;
-  /** A rule above this row. */
+  /** A rule above this row; none is drawn above the first. */
   separator?: boolean;
   /** Stepped in, under a heading row. */
   indent?: boolean;
@@ -92,8 +92,8 @@ export function closePopupMenu(chosen: string | null = null): void {
   done?.(chosen);
 }
 
-function renderItem(item: PopupMenuItem): string {
-  const rule = item.separator ? `<div class="popup-menu-rule" role="separator"></div>` : "";
+function renderItem(item: PopupMenuItem, index: number): string {
+  const rule = item.separator && index > 0 ? `<div class="popup-menu-rule" role="separator"></div>` : "";
   if (item.note) {
     return `${rule}<div${htmlAttrs({ class: "popup-menu-note", title: item.title })}>${htmlText(item.label)}</div>`;
   }

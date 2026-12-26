@@ -82,13 +82,13 @@ describe("a resource browser opened for an IR slot", () => {
     const browser = new ResourceBrowserModal();
 
     browser.open(cabSlot);
-    expect([controls().title, controls().category, controls().gear]).toEqual(["Select IR Cabinet", "cab", "cab"]);
+    expect([controls().title, controls().category, controls().gear]).toEqual(["Choose a cab IR", "cab", "cab"]);
     controls().search.value = "v30";
     controls().search.dispatchEvent(new Event("input"));
     document.querySelector<HTMLButtonElement>("#resource-browser-cancel")!.click();
 
     browser.open(reverbSlot);
-    expect([controls().title, controls().category, controls().gear]).toEqual(["Select Reverb IR", "reverb", "space"]);
+    expect([controls().title, controls().category, controls().gear]).toEqual(["Choose a reverb IR", "reverb", "space"]);
     expect(controls().search.value).toBe("");
     document.querySelector<HTMLButtonElement>("#resource-browser-cancel")!.click();
 

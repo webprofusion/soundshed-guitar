@@ -118,27 +118,9 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let shown = output_status_shown_items(s);
     let format_val = |id: &str| -> String {
         match id {
-            "peak" => {
-                if !peak_db.is_finite() || peak_db <= -119.5 {
-                    "-120.0 dBFS".into()
-                } else {
-                    format!("{peak_db:.1} dBFS")
-                }
-            }
-            "rms" => {
-                if !rms_db.is_finite() || rms_db <= -119.5 {
-                    "-120.0 dBFS".into()
-                } else {
-                    format!("{rms_db:.1} dBFS")
-                }
-            }
-            "headroom" => {
-                if !peak_db.is_finite() || peak_db <= -119.5 {
-                    "120.0 dB".into()
-                } else {
-                    format!("{:.1} dB", -peak_db)
-                }
-            }
+            "peak" => crate::model_ext::fmt_level(peak_db, "dBFS"),
+            "rms" => crate::model_ext::fmt_level(rms_db, "dBFS"),
+            "headroom" => crate::model_ext::fmt_headroom(peak_db),
             "momentary" => crate::model_ext::LoudnessReading::fmt_lufs(mom),
             "shortTerm" => crate::model_ext::LoudnessReading::fmt_lufs(st),
             "integrated" => crate::model_ext::LoudnessReading::fmt_lufs(integ),
@@ -182,6 +164,7 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         tile_els.push(
             col()
                 .key(format!("out-stat/t/{id}"))
+                .hover_group()
                 .w(tile_w)
                 .padding(8.0)
                 .gap(3.0)
@@ -190,50 +173,47 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .border(1.0, theme.modal_border())
                 .help(tip)
                 .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .gap(4.0)
-                        .child(
-                            text(lbl.to_uppercase())
-                                .font(theme.ui_font(8.0, 700.0).tracking(0.5))
-                                .color(theme.modal_text_muted())
-                                .truncate()
-                                .grow(1.0)
-                                .min_w(0.0),
-                        )
-                        .child(
-                            el().key(format!("out-stat/rm/{id}"))
-                                .role("button")
-                                .focusable(true)
-                                .size(14.0, 14.0)
-                                .center()
-                                .radius(3.0)
-                                .hover_fill(set_alpha(theme.modal_text(), 0.12))
-                                .cursor(Cursor::Pointer)
-                                .help(tr("common.hideMetric"))
-                                .on_press(move |s: &mut AppState| {
-                                    let mut next = output_status_shown_items(s);
-                                    next.retain(|x| x != &id_rm);
-
-                                    if !output_status_shows_loudness(&next) {
-                                        s.proto.stop_loudness_watch(1);
-                                    }
-
-                                    s.proto.set_app_setting(
-                                        &mut s.client,
-                                        app_config::UI_OUTPUT_STATUS_ITEMS,
-                                        json!(next),
-                                    );
-                                })
-                                .child(icon_el(&s.assets, "ui-close", 8.0, theme.modal_text_muted())),
-                        ),
+                    row().w_full().center_y().gap(4.0).child(
+                        text(lbl.to_uppercase())
+                            .font(theme.ui_font(11.0, 700.0).tracking(0.5))
+                            .color(theme.modal_text_muted())
+                            .truncate()
+                            .grow(1.0)
+                            .min_w(0.0),
+                    ),
                 )
                 .child(
                     text(val)
                         .font(theme.ui_font(12.0, 700.0))
                         .color(theme.modal_text())
                         .truncate(),
+                )
+                .child(
+                    el().key(format!("out-stat/rm/{id}"))
+                        .role("button")
+                        .focusable(true)
+                        .pin(None, Some(0.0), Some(0.0), None)
+                        .size(24.0, 24.0)
+                        // Always there for a finger, else while the tile has the pointer or the keyboard.
+                        .group_opacity(if s.client.ext.touch_controls() { 1.0 } else { 0.0 }, 1.0)
+                        .fill(theme.modal_bg_raised())
+                        .center()
+                        .radius(6.0)
+                        .hover_fill(set_alpha(theme.modal_text(), 0.12))
+                        .cursor(Cursor::Pointer)
+                        .help(tr("common.hideMetric"))
+                        .on_press(move |s: &mut AppState| {
+                            let mut next = output_status_shown_items(s);
+                            next.retain(|x| x != &id_rm);
+
+                            if !output_status_shows_loudness(&next) {
+                                s.proto.stop_loudness_watch(1);
+                            }
+
+                            s.proto
+                                .set_app_setting(&mut s.client, app_config::UI_OUTPUT_STATUS_ITEMS, json!(next));
+                        })
+                        .child(icon_el(&s.assets, "ui-close", 8.0, theme.modal_text_muted())),
                 ),
         );
     }

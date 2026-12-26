@@ -190,20 +190,37 @@ std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& stat
 /// top and back.
 [[nodiscard]] double TestValue(const AutomationState& automation, const AutomationSlotInfo& slot);
 
-/// An address the target picker offers, and the group it sits in.
+/// The parts of the target picker, in its order.
+enum class AutomationTargetSection
+{
+    Current, // the slot's own address, when nothing else lists it
+    Preset,  // each effect type in the active preset's chain
+    App,     // the levels, scenes, pads, setlists, presets and the rest that is no effect
+    Effects  // everything the catalog offers, closed until opened
+};
+
+/// An address the target picker offers, its section, and the group it sits in there.
 struct AutomationTargetOption
 {
     std::string address;
     std::string label;
     std::string group;
+    AutomationTargetSection section = AutomationTargetSection::App;
 };
 
-/// Every address a custom slot can target: the registry's (Global, Setlist), the chain's Input
-/// and Output gains, and each offered effect's Bypass and parameters, grouped by category.
+/// Every address a custom slot can target, by section: each effect type in the active preset's
+/// chain once, with its on/off and parameters; the registry's and the chain's input and output
+/// gains; then every effect the catalog offers, grouped by category (those in the chain again).
 [[nodiscard]] std::vector<AutomationTargetOption> BuildTargetOptions(const ClientState& state);
 /// `options` with the slot's own address among them (under "Current" when the catalog does not
 /// offer it), so picking from them never silently repoints the slot.
 [[nodiscard]] std::vector<AutomationTargetOption> WithCurrentTargetOption(std::vector<AutomationTargetOption> options,
                                                                           const std::string& address,
                                                                           const std::string& label);
+/// The options whose label or group has every word of `query`, each address once, where it comes
+/// first. No words: all of them.
+[[nodiscard]] std::vector<AutomationTargetOption> SearchTargetOptions(
+    const std::vector<AutomationTargetOption>& options, const std::string& query);
+/// The section's heading: "In this preset", "App", "All effects".
+[[nodiscard]] std::string TargetSectionLabel(AutomationTargetSection section);
 } // namespace guitarfx::uiclient

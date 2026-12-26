@@ -30,8 +30,7 @@ function isDSPPerformanceTabVisible(): boolean {
     && document.getElementById("panel-settings")?.classList.contains("active"));
 }
 
-/** Its Diagnostics sub-tab: the plot and the tables. The load figures above the sub-tabs show on every one. */
-/** Whether Settings → DSP Performance is open on its Diagnostics sub-tab. */
+/** Whether Settings > Performance is open on its Diagnostics sub-tab, which has the plot and the tables. */
 export function isDSPDiagnosticsVisible(): boolean {
   const panel = document.getElementById("performance-diagnostics-panel");
   return isDSPPerformanceTabVisible() && Boolean(panel && !panel.hasAttribute("hidden"));

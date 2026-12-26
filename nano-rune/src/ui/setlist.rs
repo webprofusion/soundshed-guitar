@@ -798,7 +798,7 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                                 s.setlist_editing_bank = None;
                                 s.ask_confirm(
                                     tr("setlist.deleteSetlist"),
-                                    tr_args("common.delete4", &[("name", &bname_del)]),
+                                    tr_args("common.deleteLayoutThisCannotBe", &[("name", &bname_del)]),
                                     tr("common.delete"),
                                     ConfirmAction::DeleteSetlistBank(bid_del.clone()),
                                 );

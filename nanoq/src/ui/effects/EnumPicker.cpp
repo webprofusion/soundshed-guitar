@@ -163,10 +163,10 @@ class GroupTile final : public Pressable
             DrawPickerIcon(cnv, mIcons, icon, mIcon, mTheme.Accent());
         }
 
-        const auto nameFont = Font(Weight::SemiBold).size(10.0f);
+        const auto nameFont = Font(Weight::SemiBold).size(11.0f);
         FillText(cnv, Ellipsize(cnv, mName, nameFont, b.width() - 6.0f), nameFont, mTheme.Ink(),
                  el::rect{b.left + 3.0f, b.top + 32.0f, b.right - 3.0f, b.top + 45.0f}, HAlign::Centre);
-        const auto countFont = Font(Weight::Regular).size(10.0f);
+        const auto countFont = Font(Weight::Regular).size(11.0f);
         FillText(cnv, std::to_string(mCount), countFont, mTheme.TextSecondary(),
                  el::rect{b.left, b.top + 45.0f, b.right, b.top + 56.0f}, HAlign::Centre);
     }
@@ -225,7 +225,7 @@ class PickerOption final : public Pressable
         }
         else
         {
-            const auto small = Font(Weight::Regular).size(10.0f);
+            const auto small = Font(Weight::Regular).size(11.0f);
             FillText(cnv, Ellipsize(cnv, mLabel, font, right - left), font, mTheme.Ink(),
                      el::rect{left, cy - 15.0f, right, cy + 1.0f}, HAlign::Left);
             FillText(cnv, Ellipsize(cnv, mDetail, small, right - left), small, mTheme.TextSecondary(),
@@ -309,7 +309,7 @@ void EnumPickerTrigger::draw(const el::context& ctx)
     }
     else
     {
-        const auto small = Font(Weight::Regular).size(10.0f);
+        const auto small = Font(Weight::Regular).size(11.0f);
         FillText(cnv, Ellipsize(cnv, label, font, right - left), font, mTheme.Ink(),
                  el::rect{left, cy - 15.0f, right, cy + 1.0f}, HAlign::Left);
         FillText(cnv, Ellipsize(cnv, subtitle, small, right - left), small, mTheme.TextSecondary(),
@@ -486,7 +486,7 @@ void Shell::OpenEnumChooser(const EffectParamInfo& info, el::rect anchor, double
 
             if (subgroup != lastSubgroup && !subgroup.empty())
             {
-                auto heading = std::make_shared<Text>(mTheme, Upper(subgroup), 10.0f, Weight::SemiBold);
+                auto heading = std::make_shared<Text>(mTheme, Upper(subgroup), 11.0f, Weight::SemiBold);
                 heading->AccessHeading(3); // a section title, to a screen reader
                 heading->Colour(mTheme.TextSecondary()).Tracking(0.06f);
                 list.push_back(FixedHeight(22, Pad(6, 6, 6, 3, heading)));

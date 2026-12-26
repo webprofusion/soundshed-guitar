@@ -1,21 +1,15 @@
 use super::*;
 use crate::ui::scroll_bar::ScrollBar;
 
-/// The save dialog (`save-preset-modal.html`): a name, a folder and tags, with the rest under More.
+/// The save dialog (`save-preset-modal.html`): a name, a folder, tags and a description. It keeps a
+/// new preset or a copy, or changes the details of a saved one.
 pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
-    let heading = if s.save_preset_as_mode {
-        tr("presets.savePresetAs")
+    let (heading, confirm_lbl) = if s.save_preset_as_mode {
+        (tr("presets.savePresetAs"), tr("common.save"))
     } else if s.client.active_preset_created {
-        tr("common.savePreset")
+        (tr("common.savePreset"), tr("common.savePreset"))
     } else {
-        tr("common.overwritePreset")
-    };
-    let confirm_lbl = if s.save_preset_as_mode {
-        tr("presets.saveNewPreset")
-    } else if s.client.active_preset_created {
-        tr("common.savePreset")
-    } else {
-        tr("common.overwritePreset")
+        (tr("presets.editDetails"), tr("common.save"))
     };
 
     let folder = s.save_preset_folder_id.as_str();
@@ -227,8 +221,8 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .role("checkbox")
                 .checked(selected)
                 .focusable(true)
+                .h(24.0)
                 .px(9.0)
-                .py(4.0)
                 .gap(4.0)
                 .center_y()
                 .radius(12.0)
@@ -331,97 +325,12 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         "library.selected3",
                         &[("selected", &s.save_preset_selected_tags.len())],
                     ))
-                    .font(theme.ui_font(9.5, 600.0))
+                    .font(theme.ui_font(11.0, 600.0))
                     .color(theme.modal_text_muted()),
                 ),
         )
         .child(tag_grid)
         .child(custom_tag_row);
-
-    let live_peak = s
-        .client
-        .ext
-        .raw_input_peak_hold
-        .filter(|(_, t)| t.elapsed().as_secs_f64() < 10.0)
-        .map(|(p, _)| p)
-        .unwrap_or(s.levels().input.peak_db);
-    let shown_peak = if live_peak.is_finite() {
-        live_peak.max(-120.0)
-    } else {
-        -120.0
-    };
-    let peak_row = row()
-        .w_full()
-        .px(10.0)
-        .py(8.0)
-        .gap(10.0)
-        .center_y()
-        .radius(6.0)
-        .fill(theme.modal_bg_raised())
-        .border(1.0, theme.modal_border())
-        .child(
-            col()
-                .w(0.0)
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(3.0)
-                .child(
-                    text(tr_upper("presets.inputPeakLevel"))
-                        .font(theme.ui_font(9.0, 700.0).tracking(0.6))
-                        .color(theme.modal_text_muted()),
-                )
-                .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .child(
-                            text(tr("presets.rawInputPeak10s"))
-                                .font(theme.ui_font(11.0, 500.0))
-                                .color(theme.modal_text()),
-                        )
-                        .child(spacer())
-                        .child(
-                            text(format!("{shown_peak:.1} dBFS"))
-                                .font(theme.ui_font(11.0, 600.0))
-                                .color(theme.modal_text()),
-                        ),
-                )
-                .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .child(
-                            text(tr("presets.designedPeak"))
-                                .font(theme.ui_font(10.5, 500.0))
-                                .color(theme.modal_text_secondary()),
-                        )
-                        .child(spacer())
-                        .child(
-                            text(
-                                s.save_preset_designed_peak
-                                    .map(|p| format!("{p:.1} dBFS"))
-                                    .unwrap_or_else(|| "—".to_string()),
-                            )
-                            .font(theme.ui_font(10.5, 600.0))
-                            .color(theme.modal_text_secondary()),
-                        ),
-                ),
-        )
-        .child(skinned_button(
-            "sp/apply-peak",
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            None,
-            Some(tr("common.applyCurrent")),
-            None,
-            24.0,
-            10.0,
-            false,
-            move |s| {
-                s.save_preset_designed_peak = Some(shown_peak);
-            },
-        ));
 
     let name = save_modal_tabs::field(
         theme,
@@ -447,42 +356,6 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .on_edit(|s: &mut AppState| &mut s.save_preset_name)
             .on_submit(|s: &mut AppState, _tx| commit_save_preset_modal(s)),
     );
-    let more_open = s.save_preset_more_open;
-    let more_key = row()
-        .key("sp/more")
-        .role("button")
-        .label(tr("common.more3"))
-        .expanded(more_open)
-        .focusable(true)
-        .h(30.0)
-        .px(6.0)
-        .gap(6.0)
-        .center_y()
-        .radius(6.0)
-        .hover_fill(set_alpha(theme.modal_text(), 0.08))
-        .cursor(Cursor::Pointer)
-        .on_press(|s: &mut AppState| {
-            s.save_preset_more_open = !s.save_preset_more_open;
-
-            if s.save_preset_more_open {
-                s.proto.validate_preset(None);
-            }
-        })
-        .child(icon_el(
-            &s.assets,
-            if more_open {
-                "ui-chevron-down"
-            } else {
-                "ui-chevron-right"
-            },
-            10.0,
-            theme.modal_text_secondary(),
-        ))
-        .child(
-            text(tr("common.more3"))
-                .font(theme.ui_font(12.0, 600.0))
-                .color(theme.modal_text_secondary()),
-        );
     let card = col()
         .key("save-preset/card")
         .w(s.fit_w(540.0))
@@ -495,37 +368,19 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.modal_border())
         .shadow(14.0, 36.0, argb(0x99000000))
         .on_press(|_: &mut AppState| {})
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .child(text(heading).font(theme.title_font(14.5)).color(theme.modal_text()))
-                .child(spacer())
-                .child(
-                    skinned_button(
-                        "sp/close",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        Some("ui-close"),
-                        None,
-                        Some(26.0),
-                        26.0,
-                        13.0,
-                        false,
-                        |s| {
-                            s.save_preset_modal_open = false;
-                            s.stay_put();
-                        },
-                    )
-                    .help(tr("common.close")),
-                ),
-        )
+        .child(crate::ui::dialog::title_bar(
+            s,
+            theme,
+            "sp/close",
+            heading,
+            Vec::new(),
+            |s| s.close_form(OpenForm::SavePreset),
+        ))
         .child(name)
         .child(folder_section)
         .child(tags_section)
-        .child(row().child(more_key))
-        .children(more_open.then(|| save_modal_tabs::build_save_more(s, theme, peak_row)))
+        .child(save_modal_tabs::description_field(s, theme))
+        .children(save_debug_tools_shown(s).then(|| save_modal_tabs::build_debug_tools(s, theme)))
         .child(
             row()
                 .w_full()
@@ -542,10 +397,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     28.0,
                     11.5,
                     false,
-                    |s| {
-                        s.save_preset_modal_open = false;
-                        s.stay_put();
-                    },
+                    |s| s.close_form(OpenForm::SavePreset),
                 ))
                 .child(skinned_button(
                     "sp/confirm",
@@ -557,10 +409,8 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     None,
                     28.0,
                     11.5,
-                    false,
-                    |s| {
-                        commit_save_preset_modal(s);
-                    },
+                    s.save_preset_name.text.trim().is_empty(),
+                    commit_save_preset_modal,
                 )),
         );
 
@@ -570,9 +420,6 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .center()
         .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| {
-            s.save_preset_modal_open = false;
-            s.stay_put();
-        })
+        .on_press(|s: &mut AppState| s.close_form(OpenForm::SavePreset))
         .child(card)
 }

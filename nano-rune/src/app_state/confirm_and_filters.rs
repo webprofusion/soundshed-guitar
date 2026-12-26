@@ -583,6 +583,7 @@ impl AppState {
             }
             ConfirmAction::ExitCompositeEdit => self.exit_composite_edit(),
             ConfirmAction::DiscardRiffTake => self.discard_riff_take(),
+            ConfirmAction::DropForm(form) => self.drop_form(form),
             ConfirmAction::RemoveRig(preset_id) => self.remove_rig(&preset_id),
             ConfirmAction::ImportPresetPack(path) => self.import_preset_pack(&path),
             ConfirmAction::StartArchiveSession(path) => {

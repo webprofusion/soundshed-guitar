@@ -529,6 +529,7 @@ function initializeEQControls(): void {
         bandsHost,
         canvas: document.getElementById('eq-curve-canvas') as HTMLCanvasElement | null,
         toggle: document.getElementById('eq-modal-toggle') as HTMLInputElement | null,
+        resetButton: document.getElementById('eq-modal-reset'),
         idPrefix: 'global_eq',
         onChanged: () => updateEQSectionState(),
         spectrumSource: () => ({ scope: 'post', nodeId: getPostChainEqNode()?.id ?? 'global_eq' }),

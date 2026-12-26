@@ -185,9 +185,9 @@ describe("the Tone Builder", () => {
 
     // No choice to make: the review says the presets will be published.
     expect(document.getElementById("tone-builder-share")).toBeNull();
-    expect(modal()?.textContent).toContain("published on Tone Sharing as Soundshed");
+    expect(modal()?.textContent).toContain("published on Community as Soundshed");
     click("build");
-    await vi.waitFor(() => expect(modal()?.textContent).toContain("Published on Tone Sharing as Soundshed: 1 preset(s)."));
+    await vi.waitFor(() => expect(modal()?.textContent).toContain("Published on Community as Soundshed: 1 preset(s)."));
     expect(publishToneBuilderPresets.mock.calls[0][0]).toBe("job-1");
     expect(publishToneBuilderPresets.mock.calls[0][1]).toEqual([{ key: "r", preset: { id: "p1", name: "Rhythm" } }]);
   });
@@ -204,7 +204,7 @@ describe("the Tone Builder", () => {
     click("research");
     await vi.waitFor(() => expect(modal()?.textContent).toContain("Rhythm"));
     click("build");
-    await vi.waitFor(() => expect(modal()?.textContent).toContain("Publishing on Tone Sharing failed: Upload failed (500)"));
+    await vi.waitFor(() => expect(modal()?.textContent).toContain("Publishing on Community failed: Upload failed (500)"));
     expect(modal()?.textContent).toContain("1 preset(s) saved to");
 
     // Closed and opened again, the presets are still waiting to be published.
@@ -212,7 +212,7 @@ describe("the Tone Builder", () => {
     document.dispatchEvent(new CustomEvent("tone-builder:open", { detail: {} }));
     await vi.waitFor(() => expect(modal()?.style.display).toBe("flex"));
     click("publish-retry");
-    await vi.waitFor(() => expect(modal()?.textContent).toContain("Published on Tone Sharing as Soundshed"));
+    await vi.waitFor(() => expect(modal()?.textContent).toContain("Published on Community as Soundshed"));
     expect(publishToneBuilderPresets).toHaveBeenCalledTimes(2);
     expect(modal()?.querySelector("[data-tone-builder-action=publish-retry]")).toBeNull();
   });
@@ -226,7 +226,7 @@ describe("the Tone Builder", () => {
     expect(modal()?.style.display).toBe("none");
   });
 
-  it("offers what Tone Sharing already has before researching, and builds anyway on request", async () => {
+  it("offers what Community already has before researching, and builds anyway on request", async () => {
     signedIn.mockResolvedValue(true);
     findCommunityMatches.mockResolvedValue([
       { kind: "pack", id: "pak-1", title: "Dick Dale - Misirlou", description: "Surf pack", creator: "chris", installed: false, score: 2 },
@@ -239,7 +239,7 @@ describe("the Tone Builder", () => {
     document.dispatchEvent(new CustomEvent("tone-builder:open", { detail: { artist: "Dick Dale", song: "Misirlou" } }));
     await vi.waitFor(() => expect(document.getElementById("tone-builder-artist")).not.toBeNull());
     click("research");
-    await vi.waitFor(() => expect(modal()?.textContent).toContain("Tone Sharing already has these"));
+    await vi.waitFor(() => expect(modal()?.textContent).toContain("Community already has these"));
     expect(findCommunityMatches).toHaveBeenCalledWith("Dick Dale", "Misirlou");
     expect(startToneBuilderJob).not.toHaveBeenCalled();
     const install = modal()?.querySelector<HTMLButtonElement>("[data-tone-builder-action=install-match][data-id=pak-1]");

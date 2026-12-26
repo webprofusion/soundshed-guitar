@@ -1,6 +1,7 @@
 //! The player's own mappings on the Mappings tab. Everything else that can be mapped is behind "Add mapping".
 use super::midi_add_mapping::*;
 use super::midi_slots::*;
+use super::midi_target_list::{open_target_list, target_list};
 use super::*;
 use crate::model_ext::{AutomationSlot, AutomationState};
 use crate::text_field::TextEdit;
@@ -268,7 +269,7 @@ fn slot_buttons(s: &AppState, theme: &Theme, auto: &AutomationState, slot: &Auto
         theme,
         &s.assets,
         if learning {
-            ButtonLook::Primary
+            ButtonLook::Active
         } else {
             ButtonLook::Edged
         },
@@ -344,17 +345,7 @@ fn slot_buttons(s: &AppState, theme: &Theme, auto: &AutomationState, slot: &Auto
                         return;
                     }
 
-                    // A new slot has no target yet; the picker then starts on the first.
-                    let address = if address.is_empty() {
-                        target_options(&s.client)
-                            .into_iter()
-                            .next()
-                            .map(|o| o.address)
-                            .unwrap_or_default()
-                    } else {
-                        address.clone()
-                    };
-                    let label = if label.is_empty() {
+                    let label = if label.is_empty() && !address.is_empty() {
                         derive_label(&s.client, &address)
                     } else {
                         label.clone()
@@ -362,6 +353,7 @@ fn slot_buttons(s: &AppState, theme: &Theme, auto: &AutomationState, slot: &Auto
                     s.midi_edit_label = TextEdit::new(&label);
                     s.midi_edit_address = TextEdit::new(&address);
                     s.midi_edit_slot_id = Some(id.clone());
+                    open_target_list(s);
                 },
             )
             .help(tr("midi.editTargetParameter")),
@@ -396,30 +388,8 @@ fn target_editor(s: &AppState, theme: &Theme, slot: &AutomationSlot) -> El {
         &slot.address,
         &derive_label(&s.client, &slot.address),
     );
-    let chosen_label = options
-        .iter()
-        .find(|o| o.address == chosen)
-        .map_or(tr("midi.targetParameter"), |o| o.label.as_str())
-        .to_string();
-    // The picker's rows: a heading has no address.
-    let mut items: Vec<DropdownItem> = Vec::with_capacity(options.len() + 16);
-    let mut addresses: Vec<Option<String>> = Vec::with_capacity(options.len() + 16);
-    let mut group = "";
-
-    for o in &options {
-        if o.group != group {
-            group = &o.group;
-            items.push(DropdownItem::header(group));
-            addresses.push(None);
-        }
-
-        items.push(DropdownItem::new(&o.label, o.address == chosen));
-        addresses.push(Some(o.address.clone()));
-    }
-
     let id = slot.slot_id.clone();
     let caption = |t: &'static str| text(t).font(theme.ui_font(10.0, 600.0)).color(theme.modal_text_muted());
-    let narrow = s.viewport[0] <= 760.0;
     let label_field = col().gap(3.0).child(caption(tr("common.label"))).child(
         row()
             .w_full()
@@ -440,26 +410,17 @@ fn target_editor(s: &AppState, theme: &Theme, slot: &AutomationSlot) -> El {
             ),
     );
     let target_field = col()
+        .w_full()
         .gap(3.0)
         .child(caption(tr("midi.targetParameter")))
-        .child(dropdown(
-            "midi/ed-target",
-            s,
-            theme,
-            &chosen_label,
-            Some(if narrow {
-                (s.viewport[0] - 84.0).max(180.0)
-            } else {
-                300.0
-            }),
-            28.0,
-            items,
-            move |s, i| {
-                if let Some(Some(address)) = addresses.get(i) {
+        .child(
+            col()
+                .w_full()
+                .h(240.0)
+                .child(target_list(s, theme, options, chosen, |s, address, _| {
                     s.midi_edit_address = TextEdit::new(address);
-                }
-            },
-        ));
+                })),
+        );
     let actions = row()
         .gap(6.0)
         .child(skinned_button(
@@ -501,27 +462,18 @@ fn target_editor(s: &AppState, theme: &Theme, slot: &AutomationSlot) -> El {
             false,
             |s| s.midi_edit_slot_id = None,
         ));
-    let body = if narrow {
-        col()
-            .gap(8.0)
-            .child(label_field.w_full())
-            .child(target_field)
-            .child(actions)
-    } else {
-        row()
-            .gap(10.0)
-            .items_end()
-            .child(label_field.w(0.0).grow(1.0).min_w(0.0))
-            .child(target_field)
-            .child(actions)
-    };
-    body.key(format!("midi/ed-row/{}", slot.slot_id))
+    col()
+        .key(format!("midi/ed-row/{}", slot.slot_id))
         .w_full()
         .px(12.0)
-        .py(8.0)
+        .py(10.0)
+        .gap(8.0)
         .radius(6.0)
         .fill(theme.modal_bg_raised())
         .border(1.0, theme.accent())
+        .child(label_field.w_full())
+        .child(target_field)
+        .child(row().w_full().justify_end().child(actions))
 }
 
 #[cfg(test)]

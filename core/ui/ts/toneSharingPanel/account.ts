@@ -19,7 +19,11 @@ import { tr } from "../i18n.js";
 
 let profileAvatarPreviewObjectUrl: string | null = null;
 
-let authCodeRequested = false;
+/** The address a code was sent to; "" while the dialog still asks for one. */
+let codeSentTo = "";
+
+/** What the player was doing when they were asked to sign in; it carries on once they have. */
+let onSignedIn: (() => void) | null = null;
 
 export function clearProfileAvatarPreviewObjectUrl(): void {
   if (!profileAvatarPreviewObjectUrl) {
@@ -84,13 +88,26 @@ export function previewSelectedProfileAvatar(): void {
   setText("tone-sharing-profile-status", "");
 }
 
-export function openToneSharingSignInModal(): void {
+export function openToneSharingSignInModal(asked: { reason?: string; onSignedIn?: () => void } = {}): void {
   const modal = element<HTMLElement>("tone-sharing-signin-modal");
   if (modal) {
-    updateAuthButtonVisibility();
+    onSignedIn = asked.onSignedIn ?? null;
+    setText("tone-sharing-signin-reason", asked.reason ?? tr("toneSharing.signInWithYourEmail"));
     setProfileFieldsFromUser(toneSharingState.user);
     modal.style.display = "flex";
+    showSignInStep("");
   }
+}
+
+/** Shows the email step, or the code step for the address a code went to, ready to type in. */
+export function showSignInStep(sentTo: string): void {
+  codeSentTo = sentTo;
+  const code = element<HTMLInputElement>("tone-sharing-code");
+  if (code) code.value = "";
+  setText("tone-sharing-code-hint", tr("toneSharing.weSentACodeTo", { email: sentTo }));
+  setText("tone-sharing-auth-status", toneSharingState.user ? tr("common.signedInAs", { email: toneSharingState.user.email }) : "");
+  updateAuthButtonVisibility();
+  if (!toneSharingState.user) (sentTo ? code : element<HTMLInputElement>("tone-sharing-email"))?.focus();
 }
 
 export function closeSignInModal(): void {
@@ -98,6 +115,7 @@ export function closeSignInModal(): void {
   if (modal) {
     modal.style.display = "none";
   }
+  onSignedIn = null;
 }
 
 export function updateAuthButtonVisibility(): void {
@@ -107,27 +125,30 @@ export function updateAuthButtonVisibility(): void {
   const saveProfileButton = element<HTMLButtonElement>("tone-sharing-save-profile");
   const accountChip = element<HTMLButtonElement>("tone-sharing-account-btn");
   const createPackButton = element<HTMLButtonElement>("tone-sharing-open-pack-modal");
-  const authFields = element<HTMLElement>("tone-sharing-auth-fields");
   const profileFields = element<HTMLElement>("tone-sharing-profile-fields");
   const signedIn = !!toneSharingState.user;
-  const showVerifyActions = !signedIn && authCodeRequested;
+  const step = signedIn ? "account" : codeSentTo ? "code" : "email";
+
+  setText("tone-sharing-signin-modal-title", signedIn ? tr("common.account") : tr("common.signIn"));
+  element<HTMLElement>("tone-sharing-email-step")?.toggleAttribute("hidden", step !== "email");
+  element<HTMLElement>("tone-sharing-code-step")?.toggleAttribute("hidden", step !== "code");
+  const otherEmailButton = element<HTMLButtonElement>("tone-sharing-other-email");
+  if (otherEmailButton) {
+    otherEmailButton.style.display = step === "code" ? "" : "none";
+  }
 
   if (sendCodeButton) {
-    sendCodeButton.style.display = signedIn ? "none" : "";
-    sendCodeButton.textContent = authCodeRequested ? tr("common.reSendCode") : tr("common.sendCode");
+    sendCodeButton.style.display = step === "email" ? "" : "none";
   }
 
   if (signInButton) {
-    signInButton.style.display = showVerifyActions ? "" : "none";
+    signInButton.style.display = step === "code" ? "" : "none";
   }
   if (signOutButton) {
     signOutButton.style.display = signedIn ? "" : "none";
   }
   if (saveProfileButton) {
     saveProfileButton.style.display = signedIn ? "" : "none";
-  }
-  if (authFields) {
-    authFields.style.display = signedIn ? "none" : "";
   }
   if (profileFields) {
     profileFields.style.display = signedIn ? "" : "none";
@@ -170,13 +191,13 @@ export async function loadAuthSession(): Promise<void> {
       toneSharingState.myItems = [];
     }
     setProfileFieldsFromUser(data.user);
-    authCodeRequested = false;
+    if (data.user) codeSentTo = "";
     updateAuthButtonVisibility();
     if (data.user) {
       setText("tone-sharing-auth-status", tr("common.signedInAs", { email: data.user.email }));
       await loadMine();
     } else {
-      setText("tone-sharing-auth-status", tr("common.signedOut"));
+      setText("tone-sharing-auth-status", "");
     }
   } catch (error) {
     if (epoch !== authEpoch) {
@@ -205,9 +226,7 @@ export async function sendCode(): Promise<void> {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email })
     });
-    authCodeRequested = true;
-    updateAuthButtonVisibility();
-    setText("tone-sharing-auth-status", tr("toneSharing.codeSentCheckYourEmail"));
+    showSignInStep(email);
   } catch (error) {
     setText("tone-sharing-auth-status", tr("toneSharing.sendCodeFailed", { message: (error as Error).message }));
   } finally {
@@ -219,7 +238,7 @@ export async function verifyCode(): Promise<void> {
   if (authActionBusy) {
     return;
   }
-  const email = element<HTMLInputElement>("tone-sharing-email")?.value.trim() ?? "";
+  const email = codeSentTo;
   const code = element<HTMLInputElement>("tone-sharing-code")?.value.trim() ?? "";
   if (!email || !code) {
     setText("tone-sharing-auth-status", tr("toneSharing.enterEmailAndCode"));
@@ -243,10 +262,12 @@ export async function verifyCode(): Promise<void> {
     setProfileFieldsFromUser(data.user);
     updateToneSharingSession(data.sessionId);
     recheckToneBuilderForAccount();
-    authCodeRequested = false;
+    codeSentTo = "";
     updateAuthButtonVisibility();
     setText("tone-sharing-auth-status", tr("common.signedInAs", { email: data.user.email }));
+    const carryOn = onSignedIn;
     closeSignInModal();
+    carryOn?.();
     await Promise.all([loadBrowse({ force: true }), loadMine()]);
   } catch (error) {
     setText("tone-sharing-auth-status", tr("toneSharing.signInFailed", { message: (error as Error).message }));
@@ -272,9 +293,9 @@ export async function signOut(): Promise<void> {
     toneSharingState.user = null;
     toneSharingState.myItems = [];
     setProfileFieldsFromUser(null);
-    authCodeRequested = false;
+    codeSentTo = "";
     updateAuthButtonVisibility();
-    setText("tone-sharing-auth-status", tr("common.signedOut"));
+    setText("tone-sharing-auth-status", "");
     closeSignInModal();
     await loadBrowse({ force: true });
   } finally {

@@ -451,6 +451,8 @@ class PluginController
     void HandleLoadModelRequest(const nlohmann::json& payload);
     void HandleLoadIRRequest(const nlohmann::json& payload);
     void HandleSavePresetRequest(const nlohmann::json& payload);
+    /// Name, description, tags and folder of a stored preset, without saving the sound being edited.
+    void HandleUpdatePresetDetailsRequest(const nlohmann::json& payload);
     void HandleDeletePresetRequest(const nlohmann::json& payload);
     void HandleStartPresetArchiveSessionRequest(const nlohmann::json& payload);
     void HandleEndPresetArchiveSessionRequest();

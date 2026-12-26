@@ -6,6 +6,7 @@ use super::blend_edit_state::{param_label, param_spec, short_number, shown_value
 use super::blend_editor_run::*;
 use super::blend_editor_table::build_table;
 use super::*;
+use crate::ui::dialog::close_button;
 use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::widgets::{rotary_knob_editable, segmented};
 
@@ -38,24 +39,9 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .gap(8.0)
-                .child(text(title).font(theme.title_font(15.0)).color(theme.modal_text()))
+                .child(text(title).font(theme.title_font(14.5)).color(theme.modal_text()))
                 .child(spacer())
-                .child(
-                    skinned_button(
-                        "be/x",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        Some("ui-close"),
-                        None,
-                        Some(24.0),
-                        24.0,
-                        12.0,
-                        false,
-                        request_close_blend_editor,
-                    )
-                    .help(tr("common.close")),
-                ),
+                .child(close_button(s, theme, "be/x", request_close_blend_editor)),
         )
         .child(head(s, theme, e))
         .child(build_table(s, theme, e, &facts, width - 36.0))
@@ -319,7 +305,7 @@ fn try_strip(
         .border(1.0, theme.modal_border())
         .child(
             text(tr_upper("blends.try"))
-                .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                .font(theme.ui_font(11.0, 700.0).tracking(0.8))
                 .color(theme.modal_text_secondary()),
         )
         .child(row().gap(12.0).children(knobs))
@@ -336,7 +322,7 @@ fn try_strip(
 }
 
 fn footer(s: &AppState, theme: &Theme, e: &BlendEdit) -> El {
-    let button = |key: &str, look: ButtonLook, icon: Option<&str>, words: &str, press: fn(&mut AppState)| {
+    let button = |key: &str, look: ButtonLook, icon: Option<&str>, words: &str, off: bool, press: fn(&mut AppState)| {
         skinned_button(
             key,
             theme,
@@ -347,7 +333,7 @@ fn footer(s: &AppState, theme: &Theme, e: &BlendEdit) -> El {
             None,
             30.0,
             11.0,
-            false,
+            off,
             press,
         )
     };
@@ -360,6 +346,7 @@ fn footer(s: &AppState, theme: &Theme, e: &BlendEdit) -> El {
                 ButtonLook::Danger,
                 Some("ui-trash"),
                 tr("common.delete"),
+                false,
                 delete,
             )
         }))
@@ -369,6 +356,7 @@ fn footer(s: &AppState, theme: &Theme, e: &BlendEdit) -> El {
             ButtonLook::Edged,
             None,
             tr("common.cancel"),
+            false,
             request_close_blend_editor,
         ))
         .child(button(
@@ -376,6 +364,7 @@ fn footer(s: &AppState, theme: &Theme, e: &BlendEdit) -> El {
             ButtonLook::Primary,
             Some("ui-save"),
             tr("common.save"),
+            s.blend_editor.name.text.trim().is_empty() || e.data.rows.is_empty(),
             save,
         ))
 }

@@ -16,12 +16,94 @@
             </div>
             <div class="settings-hint">{{settings.dspLoadIsTheShare}}</div>
             <div class="settings-sub-tabs tab-bar" role="tablist" aria-label="{{settings.dspPerformanceSettings}}" data-sub-tabs="performance">
-              <button class="settings-sub-tab-btn tab-btn active" type="button" data-sub-tab="diagnostics" role="tab" aria-selected="true">{{common.diagnostics}}</button>
-              <button class="settings-sub-tab-btn tab-btn" type="button" data-sub-tab="processing" role="tab" aria-selected="false">{{settings.processing}}</button>
-              <button class="settings-sub-tab-btn tab-btn" type="button" data-sub-tab="levels" role="tab" aria-selected="false">{{settings.levelsSwitching}}</button>
+              <button class="settings-sub-tab-btn tab-btn active" type="button" data-sub-tab="processing" role="tab" aria-selected="true">{{settings.processing}}</button>
+              <button class="settings-sub-tab-btn tab-btn" type="button" data-sub-tab="diagnostics" role="tab" aria-selected="false">{{common.diagnostics}}</button>
             </div>
 
-            <div class="settings-sub-panel active" data-sub-panel="diagnostics" id="performance-diagnostics-panel">
+            <div class="settings-sub-panel active" data-sub-panel="processing">
+              <div class="performance-section">
+                <h3>{{settings.processing}}</h3>
+                <div class="settings-row">
+                  <label for="multi-core-processing-toggle">{{settings.useMultipleCpuCores}}</label>
+                  <label class="toggle-switch">
+                    <input type="checkbox" id="multi-core-processing-toggle" />
+                    <span class="toggle-slider"></span>
+                  </label>
+                </div>
+                <div class="settings-hint">{{settings.spreadsHeavyChainsStereoNam}}</div>
+                <div class="settings-row">
+                  <label for="nam-fused-engine-toggle">{{settings.fastNamEngine}}</label>
+                  <label class="toggle-switch">
+                    <input type="checkbox" id="nam-fused-engine-toggle" />
+                    <span class="toggle-slider"></span>
+                  </label>
+                </div>
+                <div class="settings-hint">{{settings.runsNamAmpAndEffect}}</div>
+              </div>
+              <div class="performance-section">
+                <h3>{{settings.namProcessingQuality}}</h3>
+                <div class="nam-quality-control">
+                  <label for="nam-slimmable-size-input">{{settings.adjustQuality}}</label>
+                  <div class="nam-quality-slider-row">
+                    <span class="nam-quality-endpoint">{{common.min}}</span>
+                    <input type="range" id="nam-slimmable-size-input" min="0" max="1" step="0.01" />
+                    <span class="nam-quality-endpoint">{{common.max}}</span>
+                  </div>
+                </div>
+                <div class="settings-hint">{{settings.adjustQualityWhileWatchingDsp}}</div>
+                <div class="settings-row">
+                  <label for="nam-oversampling-select">{{settings.oversampling}}</label>
+                  <select id="nam-oversampling-select" class="themed-select">
+                    <option value="0">{{common.off}}</option>
+                    <option value="1">2x</option>
+                    <option value="2">4x</option>
+                    <option value="3">8x</option>
+                    <option value="4">16x</option>
+                    <option value="5">32x</option>
+                  </select>
+                </div>
+                <div class="settings-hint">{{settings.rendersNamModelsAtA}}</div>
+                <div class="settings-row">
+                  <label for="nam-anti-alias-phase-select">{{settings.aaFilter}}</label>
+                  <select id="nam-anti-alias-phase-select" class="themed-select">
+                    <option value="0">{{settings.minimumPhase}}</option>
+                    <option value="1">{{settings.linearShort}}</option>
+                    <option value="2">{{settings.linearLong}}</option>
+                  </select>
+                </div>
+                <div class="settings-hint">{{settings.antiAliasFilterForThe}}</div>
+              </div>
+              <div class="performance-section">
+                <h3>{{settings.presetSwitching}}</h3>
+                <div class="settings-row">
+                  <label for="preset-switch-tail-select">{{settings.carryDelayReverbTails}}</label>
+                  <select class="themed-select" id="preset-switch-tail-select">
+                    <option value="0">{{common.off}}</option>
+                    <option value="1">{{settings.1Bar}}</option>
+                    <option value="2">{{settings.2Bars}}</option>
+                    <option value="3">{{settings.3Bars}}</option>
+                    <option value="4">{{settings.4Bars}}</option>
+                  </select>
+                </div>
+                <div class="settings-hint">{{settings.letsThePresetYouJust}}</div>
+              </div>
+
+              <div class="performance-section" id="looper-settings" hidden>
+                <h3>{{looper.settings}}</h3>
+                <div class="settings-row">
+                  <label for="looper-memory-limit">{{looper.memoryLimit}}</label>
+                  <select id="looper-memory-limit" class="themed-select" data-looper-option="memoryBudgetMb"></select>
+                </div>
+                <div class="settings-hint" data-looper-memory></div>
+                <div class="settings-row">
+                  <label for="looper-timing-offset">{{looper.timingOffset}}</label>
+                  <input type="number" id="looper-timing-offset" step="1" data-looper-option="alignOffsetMs" />
+                  <span class="settings-unit">ms</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-sub-panel" data-sub-panel="diagnostics" id="performance-diagnostics-panel" hidden>
               <div class="settings-hint">{{settings.signalLevelsHeadroomAndClipping}}</div>
               <div class="performance-details">
                 <h3>{{settings.signalDiagnostics}}</h3>
@@ -84,124 +166,6 @@
                 <div id="signal-diagnostics-list">
                   <!-- Signal diagnostics details will be populated here -->
                 </div>
-              </div>
-            </div>
-
-            <div class="settings-sub-panel" data-sub-panel="processing" hidden>
-              <div class="performance-section">
-                <h3>{{settings.processing}}</h3>
-                <div class="settings-row">
-                  <label for="multi-core-processing-toggle">{{settings.useMultipleCpuCores}}</label>
-                  <label class="toggle-switch">
-                    <input type="checkbox" id="multi-core-processing-toggle" />
-                    <span class="toggle-slider"></span>
-                  </label>
-                </div>
-                <div class="settings-hint">{{settings.spreadsHeavyChainsStereoNam}}</div>
-                <div class="settings-row">
-                  <label for="nam-fused-engine-toggle">{{settings.fastNamEngine}}</label>
-                  <label class="toggle-switch">
-                    <input type="checkbox" id="nam-fused-engine-toggle" />
-                    <span class="toggle-slider"></span>
-                  </label>
-                </div>
-                <div class="settings-hint">{{settings.runsNamAmpAndEffect}}</div>
-              </div>
-              <div class="performance-section">
-                <h3>{{settings.namProcessingQuality}}</h3>
-                <div class="nam-quality-control">
-                  <label for="nam-slimmable-size-input">{{settings.adjustQuality}}</label>
-                  <div class="nam-quality-slider-row">
-                    <span class="nam-quality-endpoint">{{common.min}}</span>
-                    <input type="range" id="nam-slimmable-size-input" min="0" max="1" step="0.01" />
-                    <span class="nam-quality-endpoint">{{common.max}}</span>
-                  </div>
-                </div>
-                <div class="settings-hint">{{settings.adjustQualityWhileWatchingDsp}}</div>
-                <div class="settings-row">
-                  <label for="nam-oversampling-select">{{settings.oversampling}}</label>
-                  <select id="nam-oversampling-select" class="themed-select">
-                    <option value="0">{{common.off}}</option>
-                    <option value="1">2x</option>
-                    <option value="2">4x</option>
-                    <option value="3">8x</option>
-                    <option value="4">16x</option>
-                    <option value="5">32x</option>
-                  </select>
-                </div>
-                <div class="settings-hint">{{settings.rendersNamModelsAtA}}</div>
-                <div class="settings-row">
-                  <label for="nam-anti-alias-phase-select">{{settings.aaFilter}}</label>
-                  <select id="nam-anti-alias-phase-select" class="themed-select">
-                    <option value="0">{{settings.minimumPhase}}</option>
-                    <option value="1">{{settings.linearShort}}</option>
-                    <option value="2">{{settings.linearLong}}</option>
-                  </select>
-                </div>
-                <div class="settings-hint">{{settings.antiAliasFilterForThe}}</div>
-              </div>
-            </div>
-
-            <div class="settings-sub-panel" data-sub-panel="levels" hidden>
-              <div class="settings-section">
-                <h3>{{settings.presetSwitching}}</h3>
-                <div class="settings-row">
-                  <label for="preset-switch-tail-select">{{settings.carryDelayReverbTails}}</label>
-                  <select id="preset-switch-tail-select">
-                    <option value="0">{{common.off}}</option>
-                    <option value="1">{{settings.1Bar}}</option>
-                    <option value="2">{{settings.2Bars}}</option>
-                    <option value="3">{{settings.3Bars}}</option>
-                    <option value="4">{{settings.4Bars}}</option>
-                  </select>
-                </div>
-                <div class="settings-hint">{{settings.letsThePresetYouJust}}</div>
-              </div>
-
-              <div class="settings-section">
-                <h3>{{settings.advancedDspLevelTargets}}</h3>
-                <!--<div class="settings-row">
-                  <label for="dsp-nominal-level-input">Nominal Operating Level</label>
-                  <input type="number" id="dsp-nominal-level-input" min="-30" max="-6" step="0.5" />
-                  <span class="settings-unit">dBFS</span>
-                </div>-->
-                <div class="settings-hint">{{settings.targetLevelWhenAutoLevelling}}</div>
-                <div class="settings-row">
-                  <label for="dsp-protection-ceiling-input">{{settings.outputProtectionCeiling}}</label>
-                  <input type="number" id="dsp-protection-ceiling-input" min="-6" max="0" step="0.1" />
-                  <span class="settings-unit">dBFS</span>
-                </div>
-                <div class="settings-hint">{{settings.theLevelTheOutputLimiter}}</div>
-                <div class="settings-row">
-                  <label for="dsp-output-limiter-toggle">{{settings.outputLimiter}}</label>
-                  <label class="toggle-switch">
-                    <input type="checkbox" id="dsp-output-limiter-toggle" />
-                    <span class="toggle-slider"></span>
-                  </label>
-                </div>
-                <div class="settings-hint">{{settings.catchesPeaksAtTheVery}}</div>
-                <div class="settings-row">
-                  <label for="dsp-mono-output-unity-toggle">{{settings.fullLevelOnMonoOutputs}}</label>
-                  <label class="toggle-switch">
-                    <input type="checkbox" id="dsp-mono-output-unity-toggle" />
-                    <span class="toggle-slider"></span>
-                  </label>
-                </div>
-                <div class="settings-hint">{{settings.aCentredRigSits3}} <span id="dsp-mono-output-unity-instance" hidden></span></div>
-                <div class="settings-row">
-                  <label for="nam-auto-input-calibration-toggle">{{settings.namAutoInputCalibration}}</label>
-                  <label class="toggle-switch">
-                    <input type="checkbox" id="nam-auto-input-calibration-toggle" />
-                    <span class="toggle-slider"></span>
-                  </label>
-                </div>
-                <div class="settings-hint">{{settings.automaticallyCorrectNamInputLevel}}</div>
-                <div class="settings-row">
-                  <label for="nam-interface-calibration-level-input">{{settings.interfaceCalibrationLevel}}</label>
-                  <input type="number" id="nam-interface-calibration-level-input" min="0" max="24" step="0.5" />
-                  <span class="settings-unit">dBu</span>
-                </div>
-                <div class="settings-hint">{{settings.referenceLevelOfYourAudio}}</div>
               </div>
             </div>
           </div>

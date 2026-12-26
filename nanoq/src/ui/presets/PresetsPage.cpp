@@ -92,10 +92,10 @@ void Shell::DeleteWithConfirm(const std::string& presetId)
 {
     const auto* summary = mState.FindPresetSummary(presetId);
     const std::string name = summary != nullptr ? summary->name : std::string();
-    OpenConfirm(
+    OpenDelete(
         Tr("common.deletePreset"),
         Tr("presets.deleteItCannotBeUndone", {{"name", (name.empty() ? std::string(Tr("presets.thisPreset")) : name)}}),
-        Tr("common.delete"), [this, presetId, name] {
+        [this, presetId, name] {
             const bool wasActive = presetId == mState.activePresetId;
             mSession.Commands().DeletePreset(presetId);
             ShowToast(Tr("presets.presetDeleted"), name, false);
@@ -270,9 +270,9 @@ void Shell::OpenFolderMenu(const std::string& folderId, el::rect anchor)
                          mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), folderId, name] {
                              if (alive.lock())
                              {
-                                 OpenConfirm(Tr("common.deleteFolder"),
-                                             Tr("presets.deleteAndTheFoldersIn", {{"name", name}}), Tr("common.delete"),
-                                             [this, folderId] { mSession.Commands().DeletePresetFolder(folderId); });
+                                 OpenDelete(Tr("common.deleteFolder"),
+                                            Tr("presets.deleteAndTheFoldersIn", {{"name", name}}),
+                                            [this, folderId] { mSession.Commands().DeletePresetFolder(folderId); });
                              }
                          });
                      }});

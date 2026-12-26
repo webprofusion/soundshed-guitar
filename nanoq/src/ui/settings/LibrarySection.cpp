@@ -343,9 +343,9 @@ Ptr Shell::BuildCollectionResults()
             cloneBtn->onClick = [this, id] { CloneComposite(id); };
 
             auto del = deleteButton(used, [this, id, name] {
-                OpenConfirm(Tr("library.deleteCompositeEffect"),
-                            Tr("common.deleteThisCannotBeUndone", {{"riffTitle", name}}), Tr("common.delete"),
-                            [this, id] { mSession.Commands().DeleteCompositeDefinition(id); });
+                OpenDelete(Tr("library.deleteCompositeEffect"),
+                           Tr("common.deleteThisCannotBeUndone", {{"riffTitle", name}}),
+                           [this, id] { mSession.Commands().DeleteCompositeDefinition(id); });
             });
             rows.push_back(Pad(0, 6, 0, 6,
                                Row({Stretch(Col(info), 1.0), HGap(8), Middle(editBtn), HGap(6), Middle(cloneBtn),
@@ -408,8 +408,8 @@ Ptr Shell::BuildCollectionResults()
                 const std::string id = b->id;
                 const std::string name = b->name.empty() ? b->id : b->name;
                 auto del = deleteButton(used, [this, id, name] {
-                    OpenConfirm(Tr("common.deleteBlend"), Tr("blends.deleteBlendThisCannotBe", {{"original", name}}),
-                                Tr("common.delete"), [this, id] { mSession.Commands().DeleteBlendDefinition(id); });
+                    OpenDelete(Tr("common.deleteBlend"), Tr("blends.deleteBlendThisCannotBe", {{"original", name}}),
+                               [this, id] { mSession.Commands().DeleteBlendDefinition(id); });
                 });
                 rowCells.push_back(HGap(12));
                 rowCells.push_back(Middle(del));
@@ -486,11 +486,10 @@ Ptr Shell::BuildCollectionResults()
                 const std::string blendId = l.blendId;
                 const std::string layoutId = entry->layoutId;
                 auto del = deleteButton(used, [this, effectType, blendId, layoutId, layoutName] {
-                    OpenConfirm(Tr("common.deleteLayout"),
-                                Tr("common.deleteLayoutThisCannotBe", {{"name", layoutName}}), Tr("common.delete"),
-                                [this, effectType, blendId, layoutId] {
-                                    mSession.Commands().DeleteEffectLayout(effectType, blendId, layoutId);
-                                });
+                    OpenDelete(Tr("common.deleteLayout"), Tr("common.deleteLayoutThisCannotBe", {{"name", layoutName}}),
+                               [this, effectType, blendId, layoutId] {
+                                   mSession.Commands().DeleteEffectLayout(effectType, blendId, layoutId);
+                               });
                 });
                 rowCells.push_back(HGap(12));
                 rowCells.push_back(Middle(del));
@@ -974,7 +973,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         const std::string paramLabel = ep.nodeParamKey.empty() ? Tr("library.selectParam") : ep.nodeParamKey;
 
         auto idBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        idBtn->Size(84, 24).Label(ep.paramId.empty() ? "id" : ep.paramId, 10.5f);
+        idBtn->Size(84, 24).Label(ep.paramId.empty() ? "id" : ep.paramId, 11.0f);
         idBtn->onClick = [this, idx] {
             if (!mState.activePreset || !mState.activePreset->composite ||
                 idx >= mState.activePreset->composite->exposedParams.size())
@@ -997,7 +996,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         };
 
         auto nameBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        nameBtn->Size(96, 24).Label(ep.displayName.empty() ? Tr("common.label") : ep.displayName, 10.5f);
+        nameBtn->Size(96, 24).Label(ep.displayName.empty() ? Tr("common.label") : ep.displayName, 11.0f);
         nameBtn->onClick = [this, idx] {
             if (!mState.activePreset || !mState.activePreset->composite ||
                 idx >= mState.activePreset->composite->exposedParams.size())
@@ -1020,7 +1019,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         };
 
         auto nodeBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        nodeBtn->Size(116, 24).Label(nodeLabel, 10.5f);
+        nodeBtn->Size(116, 24).Label(nodeLabel, 11.0f);
         nodeBtn->onClick = [this, idx, b = nodeBtn.get()] {
             if (!mState.activePreset || !mState.activePreset->composite ||
                 idx >= mState.activePreset->composite->exposedParams.size())
@@ -1076,7 +1075,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         };
 
         auto paramBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        paramBtn->Size(108, 24).Label(paramLabel, 10.5f);
+        paramBtn->Size(108, 24).Label(paramLabel, 11.0f);
         paramBtn->onClick = [this, idx, b = paramBtn.get()] {
             if (!mState.activePreset || !mState.activePreset->composite ||
                 idx >= mState.activePreset->composite->exposedParams.size())
@@ -1131,7 +1130,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
                                      FormatCompactDouble(ep.defaultValue) + "]" +
                                      (ep.unit.empty() ? "" : (" " + ep.unit));
         auto rangeBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        rangeBtn->Size(116, 24).Label(rangeStr, 10.0f);
+        rangeBtn->Size(116, 24).Label(rangeStr, 11.0f);
         rangeBtn->onClick = [this, idx] {
             if (!mState.activePreset || !mState.activePreset->composite ||
                 idx >= mState.activePreset->composite->exposedParams.size())
@@ -1193,7 +1192,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         };
 
         auto curveBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        curveBtn->Size(56, 24).Label(ep.curve.empty() ? "linear" : ep.curve, 10.5f);
+        curveBtn->Size(56, 24).Label(ep.curve.empty() ? "linear" : ep.curve, 11.0f);
         curveBtn->onClick = [this, idx, b = curveBtn.get()] {
             std::vector<MenuItem> items;
 
@@ -1332,7 +1331,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
                 : (er.nodeId.empty() ? Tr("library.selectNode") : (Tr("library.missing", {{"nodeId", er.nodeId}})));
 
         auto idBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        idBtn->Size(92, 24).Label(er.resourceId.empty() ? "id" : er.resourceId, 10.5f);
+        idBtn->Size(92, 24).Label(er.resourceId.empty() ? "id" : er.resourceId, 11.0f);
         idBtn->onClick = [this, idx] {
             if (!mState.activePreset || !mState.activePreset->composite ||
                 idx >= mState.activePreset->composite->exposedResources.size())
@@ -1355,7 +1354,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         };
 
         auto nameBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        nameBtn->Size(108, 24).Label(er.displayName.empty() ? Tr("common.label") : er.displayName, 10.5f);
+        nameBtn->Size(108, 24).Label(er.displayName.empty() ? Tr("common.label") : er.displayName, 11.0f);
         nameBtn->onClick = [this, idx] {
             if (!mState.activePreset || !mState.activePreset->composite ||
                 idx >= mState.activePreset->composite->exposedResources.size())
@@ -1378,7 +1377,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         };
 
         auto nodeBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        nodeBtn->Size(130, 24).Label(nodeLabel, 10.5f);
+        nodeBtn->Size(130, 24).Label(nodeLabel, 11.0f);
         nodeBtn->onClick = [this, idx, b = nodeBtn.get()] {
             if (!mState.activePreset || !mState.activePreset->composite ||
                 idx >= mState.activePreset->composite->exposedResources.size())
@@ -1431,7 +1430,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         };
 
         auto slotBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        slotBtn->Size(64, 24).Label(Tr("library.slot", {{"resourceIndex", er.resourceIndex}}), 10.5f);
+        slotBtn->Size(64, 24).Label(Tr("library.slot", {{"resourceIndex", er.resourceIndex}}), 11.0f);
         slotBtn->onClick = [this, idx] {
             if (!mState.activePreset || !mState.activePreset->composite ||
                 idx >= mState.activePreset->composite->exposedResources.size())
@@ -1461,7 +1460,7 @@ Ptr Shell::BuildCompositeEditorView(float textWidth)
         };
 
         auto browseBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        browseBtn->Size(64, 24).Label(Tr("common.browse"), 10.5f).Lit(er.allowBrowseFile);
+        browseBtn->Size(64, 24).Label(Tr("common.browse"), 11.0f).Lit(er.allowBrowseFile);
         browseBtn->onClick = [this, idx] {
             if (!mState.activePreset || !mState.activePreset->composite ||
                 idx >= mState.activePreset->composite->exposedResources.size())

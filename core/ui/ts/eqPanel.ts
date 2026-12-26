@@ -190,6 +190,8 @@ export class EqPanel {
     if (this.options.toggle) {
       this.options.toggle.checked = enabled;
     }
+    const state = this.options.toggle?.closest(".modal")?.querySelector("[data-eq-state]");
+    if (state) state.textContent = enabled ? tr("common.on2") : tr("common.off");
     this.options.bandsHost?.classList.toggle("is-eq-enabled", enabled);
   }
 

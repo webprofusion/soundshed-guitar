@@ -13,6 +13,7 @@ const setAppSetting = vi.fn();
 const setRiffPreviewRegion = vi.fn();
 const stopPreviewPlayback = vi.fn();
 const openMetronomeModal = vi.fn();
+const askToSave = vi.fn();
 
 vi.mock("../ts/bridge.js", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -29,6 +30,10 @@ vi.mock("../ts/bridge.js", async (importOriginal) => ({
 
 vi.mock("../ts/metronome.js", () => ({
   openMetronomeModal: (...args: unknown[]) => openMetronomeModal(...args),
+}));
+vi.mock("../ts/dialogs.js", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  askToSave: (...args: unknown[]) => askToSave(...args),
 }));
 vi.mock("../ts/notifications.js", () => ({ showNotification: vi.fn(), clearNotification: vi.fn() }));
 vi.mock("../ts/waveform/render.js", () => ({ drawWaveform: vi.fn() }));
@@ -83,6 +88,7 @@ beforeEach(() => {
   setRiffPreviewRegion.mockReset();
   stopPreviewPlayback.mockReset();
   openMetronomeModal.mockReset();
+  askToSave.mockReset();
   uiState.appSettings = {};
   uiState.activePresetId = "preset-a";
   uiState.presets = [
@@ -306,5 +312,28 @@ describe("riffEditorModal", () => {
         presetId: "",
       }),
     );
+  });
+
+  it("cancels at once when nothing was changed, and asks when something was", async () => {
+    const modal = document.getElementById("riff-save-modal") as HTMLElement;
+    const cancel = document.getElementById("riff-save-modal-cancel") as HTMLButtonElement;
+    const title = document.getElementById("riff-save-title") as HTMLInputElement;
+
+    openRiffEditorModal(makeRiff());
+    cancel.click();
+    expect(askToSave).not.toHaveBeenCalled();
+    expect(modal.style.display).toBe("none");
+
+    openRiffEditorModal(makeRiff());
+    title.value = "Chorus Chug";
+    askToSave.mockResolvedValueOnce("cancel");
+    cancel.click();
+    await vi.waitFor(() => expect(askToSave).toHaveBeenCalledTimes(1));
+    expect(modal.style.display).toBe("flex");
+
+    askToSave.mockResolvedValueOnce("discard");
+    cancel.click();
+    await vi.waitFor(() => expect(modal.style.display).toBe("none"));
+    expect(updateRiff).not.toHaveBeenCalled();
   });
 });

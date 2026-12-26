@@ -1,9 +1,9 @@
 // The looper, as the web UI's looper strip has it (looper.ts, looper/strip.ts, looper/layers.ts):
-// docked over the footer while it is open, with the state button (Rec, Play, Dub), Stop, Undo,
-// Redo and Clear, the loop's waveform, playhead and progress (and the count-in over them), the
-// loop's name and Save, its modes, and Layers (a panel under the row), Loops and Options (menus
-// that drop from their buttons and leave the strip live under them).
-// What a narrow strip has no room for is in Options (OpenLooperOptions).
+// docked over the footer while it is open, with the state button (Rec, Play, Dub), Stop, Undo, the
+// loop's waveform, playhead and progress (and the count-in over them), Layers (a panel under the
+// row) and "..." with everything else (OpenLooperOptions). A wide window with a loop in it has the
+// loop's name, Save, Export and the saved loops in the row too. The menus drop from their buttons
+// and leave the strip live under them.
 // The engine records and plays (LooperService*.cpp); this shows what it reports
 // (uiclient/Looper.h, Topic::Looper) and sends its commands. The Loop button in the footer shows
 // only while the Looper feature is on and the app is the standalone one.
@@ -127,6 +127,33 @@ el::color HueColour(float hue)
     return el::color{r + m, g + m, b + m, 1.0f};
 }
 
+/// A mark in a button's top right corner. Drawn only: presses go to what is under it.
+class CornerDot final : public el::element
+{
+  public:
+    explicit CornerDot(el::color colour) : mColour(colour)
+    {
+    }
+
+    el::element* hit_test(const el::context&, el::point, bool, bool) override
+    {
+        return nullptr;
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        auto& cnv = ctx.canvas;
+        const auto b = ctx.bounds;
+        cnv.begin_path();
+        cnv.add_circle(artist::circle(artist::point{b.right - 5.0f, (b.top + b.bottom) * 0.5f - 9.0f}, 3.0f));
+        cnv.fill_style(mColour);
+        cnv.fill();
+    }
+
+  private:
+    el::color mColour;
+};
+
 /// Its subject with no minimum width (Layout.h's Yielding drops the minimum height too, which
 /// would let the frame's column squash the strip).
 template <el::concepts::Element Subject> class WidthYielding : public el::proxy<Subject>
@@ -156,6 +183,13 @@ std::string TempoText(const guitarfx::uiclient::ClientState& state)
 {
     const double bpm = state.looper.tempoBpm > 0.0 ? state.looper.tempoBpm : state.metronome.bpm;
     return Tr("common.bpm", {{"tempo", static_cast<int>(std::lround(bpm))}});
+}
+
+/// Whether the loop's name, Save, Export and Loops are in the row: where there is room for them
+/// and a loop to name. In the "..." menu otherwise.
+bool ProjectInRow(bool wide, const guitarfx::uiclient::ClientState& state)
+{
+    return wide && state.looper.layerCount > 0;
 }
 
 std::string Trimmed(const std::string& text)
@@ -242,21 +276,17 @@ std::string Shell::LooperShape() const
     // Note: l.dirty is updated in place via mLooperDirtyDot so dragging a layer slider on a clean
     // saved loop does not rebuild the strip and abort the drag.
     const auto& l = mState.looper;
-    const auto& s = l.settings;
     return std::string(mWide ? "w" : "c") + std::to_string(static_cast<int>(StageWidth() / 40.0f)) + "|" + l.state +
-           "|" + (l.canUndo ? "u" : "") + (l.canRedo ? "r" : "") + (l.click ? "c" : "") + (l.tempoLocked ? "t" : "") +
-           (l.recoverable ? "R" : "") + "|" + std::to_string(l.layerCount) + "|" + s.start + s.length +
-           std::to_string(s.bars) + "|" + std::to_string(static_cast<int>(l.tempoBpm)) + "|" +
-           std::to_string(static_cast<int>(mState.metronome.bpm)) + "|" + l.projectTitle +
+           "|" + (l.canUndo ? "u" : "") + (l.recoverable ? "R" : "") + "|" + std::to_string(l.layerCount) + "|" +
+           l.projectTitle +
            (mLooperLayersOpen ? "|L" + std::to_string(static_cast<int>(LooperLayersHeight())) : std::string());
 }
 
 Ptr Shell::BuildLooperStrip()
 {
-    auto& commands = mSession.Commands();
     const auto& l = mState.looper;
-    const auto& s = l.settings;
     const bool empty = l.state == "empty";
+    const bool projectInRow = ProjectInRow(mWide, mState);
 
     mLooperMain = std::make_shared<Button>(
         mTheme, guitarfx::uiclient::LooperMainButtonLabel(l.state),
@@ -273,15 +303,6 @@ Ptr Shell::BuildLooperStrip()
     undo->Disabled(!l.canUndo && !guitarfx::uiclient::LooperTaking(l.state));
     undo->Tooltip(Tr("common.undo"));
     undo->AccessName(Tr("common.undo"));
-    auto redo =
-        ToolButton(mTheme, mIcons, "ui-redo", [this] { mSession.Commands().LooperCommand("redo"); }, 28.0f, 15.0f);
-    redo->Disabled(!l.canRedo);
-    redo->Tooltip(Tr("common.redo"));
-    redo->AccessName(Tr("common.redo"));
-    auto clear = ToolButton(mTheme, mIcons, "ui-trash", [this] { ClearLooperWithConfirm(); }, 28.0f, 14.0f);
-    clear->Disabled(empty && !l.canRedo);
-    clear->Tooltip(Tr("looper.clearTheLoop"));
-    clear->AccessName(Tr("looper.clearTheLoop"));
 
     mLooperWave = std::make_shared<Waveform>(mTheme, 13.0f);
     mLooperWave->Colour(mTheme.Pick(el::rgba(122, 162, 200, 255), el::rgba(48, 98, 152, 255)));
@@ -300,14 +321,9 @@ Ptr Shell::BuildLooperStrip()
                                                      FixedWidth(narrow ? 90.0f : 100.0f, mLooperTime), mLooperBar})),
                                 VGap(1), mLooperWave, VGap(3)}))));
 
-    const auto segment = [this](const char* text, bool on, std::function<void()> onClick) {
-        auto b = std::make_shared<Button>(mTheme, text, std::move(onClick), Button::Style::Plain);
-        b->MinWidth(48).TextSize(10.5f).Selected(on);
-        return b;
-    };
     const auto tool = [this](const std::string& text, std::function<void()> onClick) {
         auto b = std::make_shared<Button>(mTheme, text, std::move(onClick), Button::Style::Plain);
-        b->MinWidth(58).TextSize(10.5f);
+        b->MinWidth(58).TextSize(11.0f);
         return b;
     };
 
@@ -321,41 +337,37 @@ Ptr Shell::BuildLooperStrip()
     loops->Tooltip(l.recoverable ? Tr("looper.savedLoopsUnsavedSessionCan") : Tr("looper.savedLoops"));
     auto exports = tool(Tr("common.export"), [this] { OpenLooperExport(); });
     exports->Tooltip(Tr("looper.exportTheLoop"));
-    auto options = tool(Tr("common.options"), [this] { OpenLooperOptions(); });
-    options->Tooltip(Tr("looper.looperOptions"));
+    auto more = ToolButton(mTheme, mIcons, "ui-more", [this] { OpenLooperOptions(); }, 28.0f, 15.0f);
+    more->Tooltip(Tr("looper.moreLooperControls"));
+    more->AccessName(Tr("looper.moreLooperControls"));
+    Ptr moreMarked = more;
+
+    // A session to recover, while Loops is behind this.
+    if (l.recoverable && !projectInRow)
+    {
+        moreMarked = Over(
+            std::make_shared<CornerDot>(mTheme.Pick(LooperDisplayFace::kDub, el::rgba(176, 114, 10, 255))), moreMarked);
+    }
+
     // Where the menus hang from.
     auto loopsAt = std::make_shared<BoundsProbe>(loops, [this](el::rect r) { mLooperLoopsRect = r; });
     auto exportAt = std::make_shared<BoundsProbe>(exports, [this](el::rect r) { mLooperExportRect = r; });
-    auto optionsAt = std::make_shared<BoundsProbe>(options, [this](el::rect r) { mLooperOptionsRect = r; });
+    auto optionsAt = std::make_shared<BoundsProbe>(moreMarked, [this](el::rect r) { mLooperOptionsRect = r; });
 
-    // What fits: the strip must never hold the window wider than it is. Options is always on
-    // it, and what a narrow strip leaves out is in Options: the modes and Click, and in the
-    // compact layout the loop's name and Save, Export, and Redo and Clear where they do not fit beside
-    // Undo (the compact strip with them is about 620 px; the stage is 580 at the smallest
-    // window). Each width threshold is a multiple of 40, as LooperShape rebuilds the strip in
-    // 40 px steps.
-    const float width = StageWidth();
     std::vector<Ptr> row{HGap(10), mLooperMain, HGap(6), stop, HGap(2), undo};
-    std::vector<std::shared_ptr<Button>> faced{loops, exports, options};
-    // Touch sizes: the buttons are hit over 40 px (the icons 44 wide), drawn as before; Redo and
-    // Clear then need 80 px more.
+    std::vector<std::shared_ptr<Button>> faced{loops, exports};
+    // Touch sizes: the buttons are hit over 40 px (the icons 44 wide), drawn as before.
     const bool touch = metrics::Touch();
-
-    if (mWide || width >= (touch ? 760.0f : 680.0f))
-    {
-        row.insert(row.end(), {HGap(2), redo, HGap(2), clear});
-    }
-
     row.insert(row.end(), {HGap(narrow ? 8.0f : 12.0f), display, HGap(narrow ? 8.0f : 12.0f)});
 
     // The loop's project, as the web's: its name, the unsaved mark, Save and the saved loops.
-    if (mWide)
+    if (projectInRow)
     {
         if (!mLooperTitleBox)
         {
-            auto [element, box] = el::input_box(Tr("common.untitledLoop"), Font(Weight::Regular).size(11.0f), 1.0f);
+            auto [element, box] = TextField(Tr("common.untitledLoop"), Font(Weight::Regular).size(12.0f));
             mLooperTitleBox = box;
-            mLooperTitleField = el::share(std::move(element));
+            mLooperTitleField = element;
             box->on_enter = [this](std::string_view) {
                 if (mState.looper.layerCount > 0 && mLooperTitleBox)
                 {
@@ -377,73 +389,20 @@ Ptr Shell::BuildLooperStrip()
             mSession.Commands().SaveLooperProject(mLooperTitleBox ? Trimmed(mLooperTitleBox->get_utf8())
                                                                   : std::string());
         });
-        save->Enabled(l.layerCount > 0);
         faced.push_back(save);
         mLooperDirtyDot = std::make_shared<Text>(mTheme, l.dirty ? "\xE2\x80\xA2" : "", 16.0f, Weight::SemiBold);
         mLooperDirtyDot->Colour(mTheme.Pick(LooperDisplayFace::kDub, el::rgba(176, 114, 10, 255)))
             .Alignment(HAlign::Centre);
         row.insert(row.end(),
-                   {FixedWidth(130, Middle(FixedHeight(28, mLooperTitleField))), FixedWidth(14, mLooperDirtyDot)});
-        row.insert(row.end(), {save, HGap(4), loopsAt, HGap(4), exportAt, HGap(12)});
+                   {FixedWidth(130, Middle(FixedHeight(32, mLooperTitleField))), FixedWidth(14, mLooperDirtyDot)});
+        row.insert(row.end(), {save, HGap(4), exportAt, HGap(4), loopsAt, HGap(12)});
     }
     else
     {
         mLooperDirtyDot.reset();
     }
 
-    if (mWide && width >= 1160.0f)
-    {
-        auto click = segment(Tr("common.click"), l.click,
-                             [this] { mSession.Commands().SetMetronomeEnabled(!mState.looper.click); });
-        click->Dot(true).On(l.click);
-        click->Tooltip(Tr("looper.theMetronomeAsTheLoops"));
-        row.insert(row.end(), {click, HGap(8)});
-    }
-
-    if (mWide && width >= 1440.0f)
-    {
-        auto press = segment(Tr("looper.press"), s.start != "armed",
-                             [this] { mSession.Commands().SetLooper({{"start", "press"}}); });
-        auto armed = segment(Tr("looper.armed"), s.start == "armed",
-                             [this] { mSession.Commands().SetLooper({{"start", "armed"}}); });
-        auto free = segment(Tr("looper.free"), s.length != "bars",
-                            [this] { mSession.Commands().SetLooper({{"length", "free"}}); });
-        auto bars = segment(Tr("looper.bars2"), s.length == "bars",
-                            [this] { mSession.Commands().SetLooper({{"length", "bars"}}); });
-        row.insert(row.end(), {press, armed, HGap(8), free, bars});
-
-        if (s.length == "bars")
-        {
-            const int n = s.bars;
-            auto fewer =
-                segment("-", false, [this, n] { mSession.Commands().SetLooper({{"bars", std::max(1, n - 1)}}); });
-            auto more = segment("+", false, [this, n] {
-                mSession.Commands().SetLooper({{"bars", std::min(shared::kLooperMaxBars, n + 1)}});
-            });
-            fewer->MinWidth(26);
-            more->MinWidth(26);
-            fewer->AccessName(Tr("looper.fewerBars"));
-            more->AccessName(Tr("looper.moreBars"));
-            auto count = std::make_shared<Text>(mTheme, std::to_string(n), 11.0f, Weight::SemiBold);
-            count->Alignment(HAlign::Centre);
-            row.insert(row.end(), {HGap(4), fewer, FixedWidth(26, count), more});
-        }
-
-        // The tempo the loop plays at; locked while a Bars loop holds it.
-        auto tempo = segment(TempoText(mState).c_str(), l.tempoLocked, [this] { OpenMetronome(); });
-        tempo->MinWidth(70);
-        tempo->Tooltip(l.tempoLocked ? Tr("looper.tempoLockedToTheLoop") : Tr("looper.openTheMetronome"));
-        row.insert(row.end(), {HGap(8), tempo, HGap(8)});
-    }
-
-    if (mWide)
-    {
-        row.insert(row.end(), {optionsAt, HGap(4), layers, HGap(10)});
-    }
-    else
-    {
-        row.insert(row.end(), {layers, HGap(4), loopsAt, HGap(4), optionsAt, HGap(8)});
-    }
+    row.insert(row.end(), {layers, HGap(4), optionsAt, HGap(8)});
 
     SyncLooperLive();
     // Touch sizes: the row is the strip's height less 3 px each side, and the buttons are drawn
@@ -717,7 +676,7 @@ Ptr Shell::BuildLooperDrums()
     auto shown = std::make_shared<std::optional<bool>>();
     auto title = std::make_shared<Text>(mTheme, Tr("looper.drums"), 12.0f, Weight::SemiBold);
     auto kit = std::make_shared<Button>(mTheme, "", [this] { OpenMetronome(); }, Button::Style::Plain);
-    kit->Flexible(true).MinWidth(80).TextSize(10.5f).Tooltip(Tr("looper.drumsSound"));
+    kit->Flexible(true).MinWidth(80).TextSize(11.0f).Tooltip(Tr("looper.drumsSound"));
 
     auto level = std::make_shared<ParamSlider>(mTheme, Tr("common.level"));
     auto pan = std::make_shared<ParamSlider>(mTheme, Tr("common.pan"));
@@ -865,7 +824,7 @@ Ptr Shell::BuildLooperLayers()
                 auto all = std::make_shared<Button>(
                     mTheme, Tr("looper.reAmpAllWithThe"), [this] { mSession.Commands().RetoneLooperLayers({}); },
                     Button::Style::Plain);
-                all->MinWidth(220).TextSize(10.5f).Enabled(!busy);
+                all->MinWidth(220).TextSize(11.0f).Enabled(!busy);
                 rows.push_back(FixedHeight(34, Row({Middle(FixedHeight(28, all)), Stretch()})));
             }
 
@@ -874,7 +833,7 @@ Ptr Shell::BuildLooperLayers()
                 const auto id = layer.id;
                 const auto button = [this](const std::string& text, std::function<void()> onClick) {
                     auto b = std::make_shared<Button>(mTheme, text, std::move(onClick), Button::Style::Plain);
-                    b->MinWidth(30).TextSize(10.5f);
+                    b->MinWidth(30).TextSize(11.0f);
                     return b;
                 };
                 auto swatch =
@@ -1150,7 +1109,7 @@ void Shell::OpenLooperLoops()
             return b;
         };
         const auto heading = [this](const char* text) {
-            auto t = std::make_shared<Text>(mTheme, text, 10.0f, Weight::SemiBold);
+            auto t = std::make_shared<Text>(mTheme, text, 11.0f, Weight::SemiBold);
             t->Colour(mTheme.TextMuted());
             return FixedHeight(24, t);
         };
@@ -1221,16 +1180,16 @@ void Shell::OpenLooperLoops()
             auto remove = std::make_shared<Button>(
                 mTheme, "\xC3\x97",
                 [this, id = p.id, titleText] {
-                    OpenConfirm(Tr("common.deleteLoop"), Tr("looper.isDeleted", {{"titleText", titleText}}),
-                                Tr("common.delete"), [this, id] {
-                                    mSession.Commands().DeleteLooperProject(id);
-                                    mSession.View().post([this, alive = mAlive] {
-                                        if (*alive)
-                                        {
-                                            OpenLooperLoops();
-                                        }
-                                    });
-                                });
+                    OpenDelete(Tr("common.deleteLoop"),
+                               Tr("common.deleteThisCannotBeUndone", {{"riffTitle", titleText}}), [this, id] {
+                                   mSession.Commands().DeleteLooperProject(id);
+                                   mSession.View().post([this, alive = mAlive] {
+                                       if (*alive)
+                                       {
+                                           OpenLooperLoops();
+                                       }
+                                   });
+                               });
                 },
                 Button::Style::Plain);
             remove->MinWidth(28).TextSize(12.0f);
@@ -1291,7 +1250,8 @@ void Shell::OpenLooperLoops()
     const auto& l = mState.looper;
     const float listed = (l.recoverable ? 66.0f : 0.0f) + 24.0f + std::max<float>(1.0f, l.projects.size()) * 34.0f +
                          32.0f + std::max<float>(1.0f, mState.riffs.riffs.size()) * 32.0f + 20.0f;
-    ShowLooperMenu(1, body, mLooperLoopsRect, 440.0f, std::clamp(listed, 180.0f, std::floor(ViewSize().y * 0.5f)));
+    ShowLooperMenu(1, body, ProjectInRow(mWide, mState) ? mLooperLoopsRect : mLooperOptionsRect, 440.0f,
+                   std::clamp(listed, 180.0f, std::floor(ViewSize().y * 0.5f)));
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Looper, rebuild));
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Riffs, rebuild));
     rebuild();
@@ -1351,13 +1311,17 @@ void Shell::OpenLooperOptions()
         return;
     }
 
+    const float width = std::min(500.0f, ViewSize().x - 16.0f);
+    const bool projectInRow = ProjectInRow(mWide, mState);
     std::vector<Ptr> page;
     std::vector<std::function<void()>> syncs;
-    const auto label = [this](const char* text) {
+    const auto label = [this, wide = width >= 460.0f ? 150.0f : 112.0f](const char* text) {
         auto l = std::make_shared<Text>(mTheme, text, 12.0f);
         l->Colour(mTheme.TextSecondary());
-        return FixedWidth(150, l);
+        return FixedWidth(wide, l);
     };
+    static constexpr float kKey = 30.0f, kLine = 36.0f;
+    const auto line = [](Ptr row) { return FixedHeight(kLine, PadXY(0, 3, std::move(row))); };
     // A row of options, one lit, each sending its value.
     const auto choice = [&](const char* title, std::vector<std::pair<std::string, nlohmann::json>> options,
                             const char* key, std::function<nlohmann::json()> current) {
@@ -1370,14 +1334,14 @@ void Shell::OpenLooperOptions()
             auto b = std::make_shared<Button>(
                 mTheme, option.first, [this, key, value] { mSession.Commands().SetLooper({{key, value}}); },
                 Button::Style::Plain);
-            b->MinWidth(64).TextSize(11.0f);
+            b->MinWidth(64).TextSize(11.0f).Height(kKey);
             buttons->push_back({b, value});
             row.push_back(b);
             row.push_back(HGap(4));
         }
 
         row.push_back(Stretch());
-        page.push_back(FixedHeight(40, Row(row)));
+        page.push_back(line(Row(row)));
         syncs.push_back([buttons, current] {
             const auto now = current();
 
@@ -1389,36 +1353,51 @@ void Shell::OpenLooperOptions()
     };
     const auto& s = [this]() -> const guitarfx::uiclient::LooperSettings& { return mState.looper.settings; };
 
-    // The compact strip has no room for Save and Export, nor always for Redo and Clear: they are here.
-    if (!mWide)
+    const auto action = [this](const char* text, std::function<void()> onClick) {
+        auto b = std::make_shared<Button>(mTheme, text, std::move(onClick), Button::Style::Plain);
+        b->MinWidth(64).TextSize(11.0f).Height(kKey);
+        return b;
+    };
     {
-        const auto action = [this](const char* text, std::function<void()> onClick) {
-            auto b = std::make_shared<Button>(mTheme, text, std::move(onClick), Button::Style::Plain);
-            b->MinWidth(64).TextSize(11.0f);
-            return b;
-        };
         auto redo = action(Tr("common.redo"), [this] { mSession.Commands().LooperCommand("redo"); });
         auto clear = action(Tr("common.clear"), [this] { ClearLooperWithConfirm(); });
-        auto save = action(Tr("looper.save"), [this] { SaveLooperWithPrompt(); });
-        page.push_back(
-            FixedHeight(40, Row({label(Tr("common.loop")), redo, HGap(4), clear, HGap(4), save, Stretch()})));
-        syncs.push_back([this, redo, clear, save] {
+        clear->Tooltip(Tr("looper.clearTheLoop"));
+        page.push_back(line(Row({label(Tr("common.loop")), redo, HGap(4), clear, Stretch()})));
+        syncs.push_back([this, redo, clear] {
             const auto& l = mState.looper;
             redo->Enabled(l.canRedo);
             clear->Enabled(l.state != "empty" || l.canRedo);
-            save->Enabled(l.layerCount > 0);
         });
+    }
+
+    if (!projectInRow)
+    {
+        auto save = action(Tr("looper.save"), [this] { SaveLooperWithPrompt(); });
+        // After the press: the menu this button is on is replaced.
+        auto loops = action(Tr("common.loops"), [this] {
+            mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive)] {
+                if (alive.lock())
+                {
+                    OpenLooperLoops();
+                }
+            });
+        });
+        loops->Tooltip(mState.looper.recoverable ? Tr("looper.savedLoopsUnsavedSessionCan") : Tr("looper.savedLoops"));
+        loops->Dot(mState.looper.recoverable).On(mState.looper.recoverable);
+        page.push_back(line(Row({label(Tr("looper.savedLoops")), loops, HGap(4), save, Stretch()})));
+        syncs.push_back([this, save] { save->Enabled(mState.looper.layerCount > 0); });
 
         const auto exports = LooperExportButtons();
         std::vector<Ptr> row{label(Tr("common.export"))};
 
         for (const auto& b : exports)
         {
+            b->Height(kKey);
             row.insert(row.end(), {b, HGap(4)});
         }
 
         row.push_back(Stretch());
-        page.push_back(FixedHeight(40, Row(row)));
+        page.push_back(line(Row(row)));
         syncs.push_back([this, exports] {
             for (const auto& b : exports)
             {
@@ -1427,7 +1406,7 @@ void Shell::OpenLooperOptions()
         });
     }
 
-    choice(Tr("common.start"), {{Tr("looper.onPress"), "press"}, {Tr("looper.armed"), "armed"}}, "start",
+    choice(Tr("common.start"), {{Tr("looper.press"), "press"}, {Tr("looper.armed"), "armed"}}, "start",
            [s] { return nlohmann::json(s().start); });
     choice(Tr("common.length"), {{Tr("looper.free"), "free"}, {Tr("looper.bars2"), "bars"}}, "length",
            [s] { return nlohmann::json(s().length); });
@@ -1440,17 +1419,16 @@ void Shell::OpenLooperOptions()
         };
         auto fewer = std::make_shared<Button>(mTheme, "-", [step] { step(-1); }, Button::Style::Plain);
         auto more = std::make_shared<Button>(mTheme, "+", [step] { step(1); }, Button::Style::Plain);
-        fewer->MinWidth(30).Tooltip(Tr("looper.fewerBars")).AccessName(Tr("looper.fewerBars"));
-        more->MinWidth(30).Tooltip(Tr("looper.moreBars")).AccessName(Tr("looper.moreBars"));
-        page.push_back(
-            FixedHeight(40, Row({label(Tr("looper.barsABarsLoop")), fewer, FixedWidth(70, count), more, Stretch()})));
+        fewer->MinWidth(30).Height(kKey).Tooltip(Tr("looper.fewerBars")).AccessName(Tr("looper.fewerBars"));
+        more->MinWidth(30).Height(kKey).Tooltip(Tr("looper.moreBars")).AccessName(Tr("looper.moreBars"));
+        page.push_back(line(Row({label(Tr("looper.barsABarsLoop")), fewer, FixedWidth(70, count), more, Stretch()})));
         syncs.push_back([this, count] { count->Set(std::to_string(mState.looper.settings.bars)); });
     }
     {
-        // Tempo chip in Options so it remains reachable on narrow/compact windows.
+        // The tempo the loop plays at; locked while a Bars loop holds it.
         auto tempoBtn = std::make_shared<Button>(mTheme, "", [this] { OpenMetronome(); }, Button::Style::Plain);
-        tempoBtn->MinWidth(110).TextSize(11.0f);
-        page.push_back(FixedHeight(40, Row({label(Tr("common.tempo")), tempoBtn, Stretch()})));
+        tempoBtn->MinWidth(110).TextSize(11.0f).Height(kKey);
+        page.push_back(line(Row({label(Tr("common.tempo")), tempoBtn, Stretch()})));
         syncs.push_back([this, tempoBtn] {
             const auto& l = mState.looper;
             tempoBtn->Set(TempoText(mState)).Selected(l.tempoLocked);
@@ -1458,16 +1436,16 @@ void Shell::OpenLooperOptions()
         });
     }
     {
-        // The strip's Click: the metronome, which a Bars loop counts against.
+        // The metronome, which a Bars loop counts against.
         const auto onOff = [this](const char* text, bool on) {
             auto b = std::make_shared<Button>(
                 mTheme, text, [this, on] { mSession.Commands().SetMetronomeEnabled(on); }, Button::Style::Plain);
-            b->MinWidth(64).TextSize(11.0f);
+            b->MinWidth(64).TextSize(11.0f).Height(kKey);
             return b;
         };
         auto on = onOff(Tr("common.on2"), true);
         auto off = onOff(Tr("common.off"), false);
-        page.push_back(FixedHeight(40, Row({label(Tr("common.click")), on, HGap(4), off, Stretch()})));
+        page.push_back(line(Row({label(Tr("common.click")), on, HGap(4), off, Stretch()})));
         syncs.push_back([this, on, off] {
             on->Selected(mState.looper.click);
             off->Selected(!mState.looper.click);
@@ -1489,23 +1467,14 @@ void Shell::OpenLooperOptions()
            [s] { return nlohmann::json(s().afterRecord); });
     {
         std::vector<std::pair<std::string, nlohmann::json>> seconds;
-        std::vector<std::pair<std::string, nlohmann::json>> budgets;
 
         for (const int n : shared::kLooperMaxSecondsOptions)
         {
             seconds.push_back({std::to_string(n) + " s", n});
         }
 
-        for (const int mb : shared::kLooperMemoryBudgetOptions)
-        {
-            budgets.push_back(
-                {mb < 1024 ? Tr("common.mb", {{"bytes", mb}}) : Tr("looper.gb", {{"value", mb / 1024}}), mb});
-        }
-
         choice(Tr("looper.longestLoop"), std::move(seconds), "maxSeconds",
                [s] { return nlohmann::json(s().maxSeconds); });
-        choice(Tr("looper.memoryLimit"), std::move(budgets), "memoryBudgetMb",
-               [s] { return nlohmann::json(s().memoryBudgetMb); });
     }
     {
         auto levelText = std::make_shared<Text>(mTheme, "", 12.0f, Weight::SemiBold);
@@ -1516,10 +1485,10 @@ void Shell::OpenLooperOptions()
         };
         auto quieter = std::make_shared<Button>(mTheme, "-", [stepLevel] { stepLevel(-0.05); }, Button::Style::Plain);
         auto louder = std::make_shared<Button>(mTheme, "+", [stepLevel] { stepLevel(0.05); }, Button::Style::Plain);
-        quieter->MinWidth(30).Tooltip(Tr("looper.quieter")).AccessName(Tr("looper.quieterLoopLevel"));
-        louder->MinWidth(30).Tooltip(Tr("looper.louder")).AccessName(Tr("looper.louderLoopLevel"));
-        page.push_back(FixedHeight(
-            40, Row({label(Tr("looper.loopLevel")), quieter, FixedWidth(70, levelText), louder, Stretch()})));
+        quieter->MinWidth(30).Height(kKey).Tooltip(Tr("looper.quieter")).AccessName(Tr("looper.quieterLoopLevel"));
+        louder->MinWidth(30).Height(kKey).Tooltip(Tr("looper.louder")).AccessName(Tr("looper.louderLoopLevel"));
+        page.push_back(
+            line(Row({label(Tr("looper.loopLevel")), quieter, FixedWidth(70, levelText), louder, Stretch()})));
         syncs.push_back([this, levelText] {
             char text[24];
             std::snprintf(text, sizeof(text), "%.0f%%", mState.looper.settings.level * 100.0);
@@ -1536,10 +1505,16 @@ void Shell::OpenLooperOptions()
         };
         auto lower = std::make_shared<Button>(mTheme, "-", [stepThr] { stepThr(-2.0); }, Button::Style::Plain);
         auto higher = std::make_shared<Button>(mTheme, "+", [stepThr] { stepThr(2.0); }, Button::Style::Plain);
-        lower->MinWidth(30).Tooltip(Tr("looper.lowerArmThreshold")).AccessName(Tr("looper.lowerArmThreshold"));
-        higher->MinWidth(30).Tooltip(Tr("looper.higherArmThreshold")).AccessName(Tr("looper.higherArmThreshold"));
-        page.push_back(FixedHeight(
-            40, Row({label(Tr("looper.armThreshold")), lower, FixedWidth(70, thrText), higher, Stretch()})));
+        lower->MinWidth(30)
+            .Height(kKey)
+            .Tooltip(Tr("looper.lowerArmThreshold"))
+            .AccessName(Tr("looper.lowerArmThreshold"));
+        higher->MinWidth(30)
+            .Height(kKey)
+            .Tooltip(Tr("looper.higherArmThreshold"))
+            .AccessName(Tr("looper.higherArmThreshold"));
+        page.push_back(
+            line(Row({label(Tr("looper.armThreshold")), lower, FixedWidth(70, thrText), higher, Stretch()})));
         syncs.push_back([this, thrText] {
             char text[24];
             std::snprintf(text, sizeof(text), "%.0f dB", mState.looper.settings.armThresholdDb);
@@ -1547,35 +1522,12 @@ void Shell::OpenLooperOptions()
         });
     }
 
-    auto offset = std::make_shared<Text>(mTheme, "", 12.0f, Weight::SemiBold);
-    offset->Alignment(HAlign::Centre);
-    const auto nudge = [this](double by) {
-        const double next = std::clamp(mState.looper.settings.alignOffsetMs + by, shared::kLooperAlignOffsetMin,
-                                       shared::kLooperAlignOffsetMax);
-        mSession.Commands().SetLooper({{"alignOffsetMs", next}});
-    };
-    auto earlier = std::make_shared<Button>(mTheme, "-", [nudge] { nudge(-1.0); }, Button::Style::Plain);
-    auto later = std::make_shared<Button>(mTheme, "+", [nudge] { nudge(1.0); }, Button::Style::Plain);
-    earlier->MinWidth(30).Tooltip(Tr("looper.earlierTimingOffset")).AccessName(Tr("looper.earlierTimingOffset"));
-    later->MinWidth(30).Tooltip(Tr("looper.laterTimingOffset")).AccessName(Tr("looper.laterTimingOffset"));
-    page.push_back(
-        FixedHeight(40, Row({label(Tr("looper.timingOffset")), earlier, FixedWidth(70, offset), later, Stretch()})));
-    auto memory = std::make_shared<Text>(mTheme, "", 11.0f);
-    memory->Colour(mTheme.TextMuted());
-    page.push_back(FixedHeight(24, memory));
-    syncs.push_back([this, offset, memory] {
-        char text[48];
-        std::snprintf(text, sizeof(text), "%+.0f ms", mState.looper.settings.alignOffsetMs);
-        offset->Set(text);
-        memory->Set(Tr("looper.mbInUse", {{"memoryMb", static_cast<int>(std::lround(mState.looper.memoryMb))},
-                                          {"memoryBudgetMb", mState.looper.settings.memoryBudgetMb}}));
-    });
-
     // Tall enough for every row; a shorter window scrolls it (with scrollbar gutter).
-    ShowLooperMenu(2, VScroll(Pad(0, 0, 14, 0, Col(page))), mLooperOptionsRect, 500.0f,
-                   std::min(std::floor(ViewSize().y * 0.7f), mWide ? 516.0f : 556.0f));
+    const float rows = projectInRow ? 11.0f : 13.0f;
+    ShowLooperMenu(2, VScroll(Pad(0, 0, 14, 0, Col(page))), mLooperOptionsRect, width,
+                   std::min(std::floor(ViewSize().y * 0.7f), rows * kLine + 36.0f + 20.0f));
 
-    // Redrawn only when an option, the memory or what the loop allows moved: the looper reports
+    // Redrawn only when an option or what the loop allows moved: the looper reports
     // several times a second while it plays.
     auto shown = std::make_shared<std::string>();
     auto sync = [this, syncs, shown] {
@@ -1583,10 +1535,8 @@ void Shell::OpenLooperOptions()
         const auto& o = l.settings;
         const auto now = o.start + o.length + std::to_string(o.bars) + "|" + std::to_string(o.countInBars) +
                          (o.clickWhileRecording ? "c" : "") + o.afterRecord + std::to_string(o.maxSeconds) + "|" +
-                         std::to_string(o.memoryBudgetMb) + "|" + std::to_string(static_cast<int>(o.level * 100.0)) +
-                         "|" + std::to_string(static_cast<int>(o.armThresholdDb)) + "|" +
-                         std::to_string(static_cast<int>(o.alignOffsetMs)) + "|" +
-                         std::to_string(static_cast<int>(l.memoryMb)) + "|" + (l.click ? "k" : "") +
+                         std::to_string(static_cast<int>(o.level * 100.0)) + "|" +
+                         std::to_string(static_cast<int>(o.armThresholdDb)) + "|" + (l.click ? "k" : "") +
                          (l.tempoLocked ? "t" : "") + std::to_string(static_cast<int>(l.tempoBpm)) + "|" +
                          std::to_string(static_cast<int>(mState.metronome.bpm)) + "|" + (l.canRedo ? "r" : "") +
                          (l.state == "empty" ? "e" : "") + (l.layerCount > 0 ? "l" : "");

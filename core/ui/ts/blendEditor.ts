@@ -129,6 +129,7 @@ export class BlendEditorModal {
     this.nameInput?.addEventListener("input", () => {
       if (this.state && this.nameInput) {
         this.state.name = this.nameInput.value;
+        this.renderSaveButton();
       }
     });
 
@@ -375,7 +376,16 @@ export class BlendEditorModal {
     if (this.matchBtn) {
       this.matchBtn.disabled = this.state.rows.length < 2;
     }
+    this.renderSaveButton();
     this.updatePlaying();
+  }
+
+  /** A blend needs a name and a model to be saved. */
+  private renderSaveButton(): void {
+    const save = document.getElementById("blend-editor-save") as HTMLButtonElement | null;
+    if (save) {
+      save.disabled = !this.state?.name.trim() || !this.state.rows.length;
+    }
   }
 
   private bindTable(): void {

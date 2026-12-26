@@ -309,7 +309,7 @@
     ["  CC  BY-SA ", "cc-by-sa", "CC BY-SA"],
     ["cco", "cc0", "CC0"],
     ["CC-0", "cc0", "CC0"],
-    ["t3k", "t3k", "Tone3000 licence"],
+    ["t3k", "t3k", "TONE3000 licence"],
     ["mit", "mit", "MIT"],
     ["", "", ""]
   ],
@@ -525,7 +525,7 @@
           "source": "tone3000", "usage": "unused", "sort": "recent", "favoritesOnly": true, "tags": ["dark", "4x12"]
         }
       ],
-      "says": ["♥ IRs cab by Sam Tone3000 Unused #dark #4x12 \"v30\""]
+      "says": ["♥ IRs cab by Sam TONE3000 Unused #dark #4x12 \"v30\""]
     },
     {
       "setting": [{"name": " Amps ", "type": "nam", "architecture": "A2", "tags": ["", 3]}, {"query": "no name"}, "text", null],
@@ -551,6 +551,26 @@
     { "name": "top rated first, by name within a rating, the unrated last", "sort": "rating", "recents": false, "presets": [["c", "Crunch 10", 5], ["a", "clean", 0], ["d", "Zed", 2], ["b", "Crunch 2", 5]], "order": ["b", "c", "d", "a"] },
     { "name": "Recents by rating", "sort": "rating", "recents": true, "presets": [["c", "Crunch 10", 0], ["a", "clean", 3]], "order": ["a", "c"] },
     { "name": "an order this version does not know", "sort": "newest", "recents": false, "presets": [["b", "B", 5], ["a", "A", 0]], "order": ["a", "b"] }
+  ],
+  "suggestedNames": [
+    ["Crunch", ["Clean"], "Crunch"],
+    ["Crunch", ["Crunch"], "Crunch 2"],
+    [" Crunch ", ["crunch", "CRUNCH 2"], "Crunch 3"],
+    ["Crunch 2", ["Crunch", "Crunch 2"], "Crunch 3"],
+    ["Crunch 2", ["Crunch 2"], "Crunch 2 2"],
+    ["JCM 800", ["JCM 800"], "JCM 800 2"],
+    ["Crunch", ["Crunch", "Crunch 3"], "Crunch 2"],
+    ["", ["Crunch"], ""]
+  ],
+  "factoryProviders": [
+    ["built-in", true],
+    ["builtin", true],
+    ["Factory", true],
+    [" factory-archives ", true],
+    ["local", false],
+    ["tone3000", false],
+    ["presetarchive", false],
+    ["", false]
   ],
   "setlistPadCount": [
     { "name": "four to start with", "chosen": null, "slots": [], "pads": 4 },

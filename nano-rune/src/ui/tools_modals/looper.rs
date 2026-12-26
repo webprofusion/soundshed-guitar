@@ -79,7 +79,7 @@ fn looper_bar_lines(bars: i32, click_bar: f64) -> impl Iterator<Item = f32> {
 }
 
 /// Saves the loop under the title typed, when there is one to save.
-fn save_loop(s: &mut AppState) {
+pub(super) fn save_loop(s: &mut AppState) {
     if s.client.ext.looper.layer_count > 0 {
         s.proto
             .send("saveLooperProject", json!({ "title": s.looper_title_edit.text.trim() }));
@@ -112,6 +112,12 @@ pub(super) fn looper_layer_swatch(order: usize) -> Color {
     argb(0xFF00_0000 | (r << 16) | (g << 8) | b)
 }
 
+/// The loop's name, Save, Loops and Export are in the strip once there is a loop and room for them;
+/// else behind its More key.
+pub(super) fn project_in_strip(s: &AppState) -> bool {
+    s.client.ext.looper.layer_count > 0 && s.viewport[0] >= 1000.0
+}
+
 pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
     let l = &s.client.ext.looper;
     let is_rec = l.state == "recording" || l.state == "overdubbing";
@@ -133,7 +139,8 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
     };
 
     // Summed multi-layer waveform display canvas + bar grid + live recording peaks (looper/waveform.ts)
-    let wave_w = 152.0_f32;
+    let narrow = s.is_narrow();
+    let wave_w = if narrow { 100.0_f32 } else { 152.0 };
     let wave_h = 26.0_f32;
     let mut sh = Shape::new().view_box(wave_w, wave_h);
     let mid = wave_h * 0.5;
@@ -236,13 +243,8 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
         theme.text_secondary()
     };
 
-    let bpm = if l.tempo_bpm > 1.0 {
-        l.tempo_bpm
-    } else {
-        s.client.ext.metronome.bpm.max(30.0)
-    };
     let main_strip = fit_row(s, "loop/strip", || {
-        let mut main_strip = row()
+        row()
             .min_h(48.0)
             .px(8.0)
             .py(5.0)
@@ -252,9 +254,9 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 el().key("loop/rec-play-dub")
                     .role("button")
                     .focusable(true)
-                    .min_w(78.0)
+                    .min_w(if narrow { 64.0 } else { 78.0 })
                     .h(34.0)
-                    .px(14.0)
+                    .px(if narrow { 10.0 } else { 14.0 })
                     .center()
                     .radius(7.0)
                     .fill(main_bg)
@@ -272,7 +274,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 theme,
                 &s.assets,
                 ButtonLook::Edged,
-                None,
+                narrow_icon("ui-stop"),
                 Some(tr("common.stop")),
                 None,
                 28.0,
@@ -285,51 +287,13 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 theme,
                 &s.assets,
                 ButtonLook::Edged,
-                None,
+                narrow_icon("ui-undo"),
                 Some(tr("common.undo")),
                 None,
                 28.0,
                 10.5,
                 !l.can_undo && !is_active_capture,
                 |s| s.proto.looper_cmd("undo"),
-            ))
-            .child(skinned_button(
-                "loop/redo",
-                theme,
-                &s.assets,
-                ButtonLook::Edged,
-                None,
-                Some(tr("common.redo")),
-                None,
-                28.0,
-                10.5,
-                !l.can_redo,
-                |s| s.proto.looper_cmd("redo"),
-            ))
-            .child(skinned_button(
-                "loop/clear",
-                theme,
-                &s.assets,
-                ButtonLook::Edged,
-                None,
-                Some(tr("common.clear")),
-                None,
-                28.0,
-                10.5,
-                l.state == "empty" && !l.can_redo,
-                |s| {
-                    // Only a loop that would be lost is asked about.
-                    if s.client.ext.looper.dirty {
-                        s.ask_confirm(
-                            tr("looper.clearTheLoop"),
-                            tr("looper.clearTheLoopItHas"),
-                            tr("common.clear"),
-                            ConfirmAction::ClearLooper,
-                        );
-                    } else {
-                        s.proto.looper_cmd("clear");
-                    }
-                },
             ))
             .child({
                 let mut disp = el()
@@ -374,28 +338,28 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                                     .gap(6.0)
                                     .child(
                                         text(looper_status_text(l).to_uppercase())
-                                            .font(theme.ui_font(8.5, 700.0).tracking(0.5))
+                                            .font(theme.ui_font(11.0, 700.0).tracking(0.5))
                                             .color(status_col),
                                     )
                                     .child(
                                         text(looper_time_text(l))
-                                            .font(theme.ui_font(8.5, 500.0))
+                                            .font(theme.ui_font(11.0, 500.0))
                                             .color(theme.text_muted()),
                                     )
-                                    .children((l.loop_bars > 0 && l.bar_index > 0).then(|| {
+                                    .children((!narrow && l.loop_bars > 0 && l.bar_index > 0).then(|| {
                                         text(tr_args(
                                             "looper.barOf",
                                             &[("barIndex", &l.bar_index), ("bars", &l.loop_bars)],
                                         ))
-                                        .font(theme.ui_font(8.5, 500.0))
+                                        .font(theme.ui_font(11.0, 500.0))
                                         .color(theme.text_muted())
                                     }))
                                     .child(spacer())
-                                    .child(
+                                    .children((!narrow).then(|| {
                                         text(tr_args("looper.layers2", &[("count", &l.layer_count)]))
-                                            .font(theme.ui_font(8.5, 500.0))
-                                            .color(theme.text_muted()),
-                                    ),
+                                            .font(theme.ui_font(11.0, 500.0))
+                                            .color(theme.text_muted())
+                                    })),
                             ),
                     );
 
@@ -416,259 +380,12 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
 
                 disp
             })
-            .child(
-                row()
-                    .w(84.0)
-                    .h(24.0)
-                    .px(6.0)
-                    .gap(4.0)
-                    .center_y()
-                    .radius(5.0)
-                    .fill(theme.input())
-                    .border(1.0, if l.dirty { theme.warning() } else { theme.border() })
-                    .child(if l.dirty {
-                        text("•").font(theme.ui_font(12.0, 700.0)).color(theme.warning())
-                    } else {
-                        el()
-                    })
-                    .child(
-                        text_input(&s.looper_title_edit, theme.ui_font(11.0, 500.0))
-                            .single_line()
-                            .label(tr("common.loopName"))
-                            .placeholder(tr("common.untitledLoop"), theme.text_muted())
-                            .color(theme.text())
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .on_edit(|s: &mut AppState| &mut s.looper_title_edit)
-                            .on_submit(|s: &mut AppState, _tx| save_loop(s)),
-                    ),
+            .children(
+                project_in_strip(s)
+                    .then(|| looper_options::project_controls(s, theme, l))
+                    .into_iter()
+                    .flatten(),
             )
-            .child(skinned_button(
-                "loop/save",
-                theme,
-                &s.assets,
-                ButtonLook::Edged,
-                None,
-                Some(tr("common.save")),
-                None,
-                24.0,
-                10.0,
-                l.layer_count == 0,
-                save_loop,
-            ))
-            .child(skinned_button(
-                "loop/projects",
-                theme,
-                &s.assets,
-                if s.looper_projects_open {
-                    ButtonLook::Active
-                } else {
-                    ButtonLook::Edged
-                },
-                None,
-                Some(tr("common.loops")),
-                None,
-                24.0,
-                10.0,
-                false,
-                |s| {
-                    s.looper_projects_open = !s.looper_projects_open;
-
-                    if s.looper_projects_open {
-                        s.looper_options_open = false;
-                        s.looper_export_open = false;
-                        s.proto.send("getLooperProjects", json!({}));
-                    }
-                },
-            ))
-            .child(
-                skinned_button(
-                    "loop/export",
-                    theme,
-                    &s.assets,
-                    if s.looper_export_open {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(tr("common.export")),
-                    None,
-                    24.0,
-                    10.0,
-                    false,
-                    |s| {
-                        s.looper_export_open = !s.looper_export_open;
-
-                        if s.looper_export_open {
-                            s.looper_projects_open = false;
-                            s.looper_options_open = false;
-                        }
-                    },
-                )
-                .help(tr("looper.exportTheLoop").to_string()),
-            )
-            .child(crate::ui::widgets::segmented(
-                "loop/start-mode",
-                theme,
-                &[tr("looper.press").to_string(), tr("looper.armed").to_string()],
-                Some(if l.start_mode == "armed" { 1 } else { 0 }),
-                26.0,
-                |s, idx| {
-                    let next = if idx == 1 { "armed" } else { "press" };
-                    s.client.ext.looper.start_mode = next.to_string();
-                    s.proto.set_looper(json!({ "start": next }));
-                },
-            ))
-            .child(crate::ui::widgets::segmented(
-                "loop/len-mode",
-                theme,
-                &[tr("looper.free").to_string(), tr("looper.bars2").to_string()],
-                Some(if l.length_mode == "bars" { 1 } else { 0 }),
-                26.0,
-                |s, idx| {
-                    let next = if idx == 1 { "bars" } else { "free" };
-                    s.client.ext.looper.length_mode = next.to_string();
-                    s.proto
-                        .set_looper(json!({ "length": next, "bars": s.client.ext.looper.bars }));
-                },
-            ));
-
-        let max_bars = ui_shared::LOOPER_MAX_BARS;
-
-        if l.length_mode == "bars" {
-            let cur_bars = l.bars.clamp(1, max_bars);
-            main_strip = main_strip.child(
-                row()
-                    .h(26.0)
-                    .px(4.0)
-                    .gap(4.0)
-                    .center_y()
-                    .radius(5.0)
-                    .fill(theme.surface())
-                    .border(1.0, theme.border())
-                    .child(skinned_button(
-                        "loop/bars-dn",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        None,
-                        Some("−"),
-                        Some(20.0),
-                        20.0,
-                        10.0,
-                        cur_bars <= 1,
-                        move |s| {
-                            let b = (cur_bars - 1).clamp(1, max_bars);
-                            s.client.ext.looper.bars = b;
-                            s.proto.set_looper(json!({ "length": "bars", "bars": b }));
-                        },
-                    ))
-                    .child(
-                        text(tr_args("looper.bars", &[("count", &cur_bars)]))
-                            .font(theme.ui_font(10.0, 600.0))
-                            .color(theme.text()),
-                    )
-                    .child(skinned_button(
-                        "loop/bars-up",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        None,
-                        Some("+"),
-                        Some(20.0),
-                        20.0,
-                        10.0,
-                        cur_bars >= max_bars,
-                        move |s| {
-                            let b = (cur_bars + 1).clamp(1, max_bars);
-                            s.client.ext.looper.bars = b;
-                            s.proto.set_looper(json!({ "length": "bars", "bars": b }));
-                        },
-                    )),
-            );
-        }
-
-        main_strip = main_strip
-            .child(skinned_button(
-                "loop/click",
-                theme,
-                &s.assets,
-                if l.click { ButtonLook::Active } else { ButtonLook::Edged },
-                None,
-                Some(tr("common.click")),
-                None,
-                24.0,
-                10.0,
-                false,
-                |s| {
-                    // The looper's `click` only mirrors the metronome; the looper's settings reader
-                    // ignores it (LooperServiceMessages.cpp). Toggle the metronome itself, as the
-                    // WebView's looper strip does.
-                    let next = !s.client.ext.looper.click;
-                    s.client.ext.looper.click = next;
-                    s.client.ext.metronome.enabled = next;
-                    s.proto.send("setMetronome", json!({ "enabled": next }));
-                },
-            ))
-            .child(
-                row()
-                    .h(26.0)
-                    .px(7.0)
-                    .gap(4.0)
-                    .center_y()
-                    .radius(5.0)
-                    .fill(if l.tempo_locked {
-                        theme.accent_tint()
-                    } else {
-                        theme.surface()
-                    })
-                    .border(1.0, if l.tempo_locked { theme.accent() } else { theme.border() })
-                    .cursor(Cursor::Pointer)
-                    .help(if l.tempo_locked {
-                        tr("looper.tempoLockedToTheLoop")
-                    } else {
-                        tr("common.metronome")
-                    })
-                    .on_press(|s: &mut AppState| s.metronome_modal_open = true)
-                    .child(
-                        text(if l.tempo_locked {
-                            format!("🔒 {}", tr_args("common.bpm", &[("tempo", &format!("{:.0}", bpm))]))
-                        } else {
-                            tr_args("common.bpm", &[("tempo", &format!("{:.0}", bpm))])
-                        })
-                        .font(theme.ui_font(10.0, 600.0))
-                        .color(if l.tempo_locked {
-                            theme.accent()
-                        } else {
-                            theme.text_secondary()
-                        }),
-                    ),
-            )
-            .child(skinned_button(
-                "loop/opts",
-                theme,
-                &s.assets,
-                if s.looper_options_open {
-                    ButtonLook::Active
-                } else {
-                    ButtonLook::Edged
-                },
-                None,
-                Some(tr("common.options")),
-                None,
-                24.0,
-                10.0,
-                false,
-                |s| {
-                    s.looper_options_open = !s.looper_options_open;
-
-                    if s.looper_options_open {
-                        s.looper_projects_open = false;
-                        s.looper_export_open = false;
-                    }
-                },
-            ))
             .child(spacer())
             .child(skinned_button(
                 "loop/layers",
@@ -679,7 +396,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 } else {
                     ButtonLook::Edged
                 },
-                None,
+                narrow_icon("ui-list"),
                 Some(&if l.layer_count > 0 {
                     tr_args("looper.layers", &[("layerCount", &l.layer_count)])
                 } else {
@@ -693,23 +410,30 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             ))
             .child(
                 skinned_button(
-                    "loop/close",
+                    "loop/more",
                     theme,
                     &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
+                    if s.looper_options_open {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    Some("ui-more"),
                     None,
-                    Some(24.0),
-                    24.0,
+                    Some(28.0),
+                    28.0,
                     12.0,
                     false,
                     |s| {
-                        s.looper_strip_open = false;
+                        s.looper_options_open = !s.looper_options_open;
+                        s.looper_projects_open = false;
+                        s.looper_export_open = false;
                     },
                 )
-                .help(tr("common.close")),
-            );
-        main_strip
+                .label(tr("looper.moreLooperControls"))
+                .help(tr("looper.moreLooperControls")),
+            )
+            .child(close_button(s, theme, "loop/close", |s| s.looper_strip_open = false))
     });
 
     let mut container = col().w_full().fill(theme.bar()).border(1.0, theme.border());
@@ -737,8 +461,8 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                     None,
                     Some(tr("looper.recover")),
                     None,
-                    22.0,
-                    10.0,
+                    24.0,
+                    11.0,
                     false,
                     |s| {
                         s.proto.send("recoverLooperSession", json!({}));
@@ -752,8 +476,8 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                     None,
                     Some(tr("common.discard")),
                     None,
-                    22.0,
-                    10.0,
+                    24.0,
+                    11.0,
                     false,
                     |s| {
                         s.proto.send("dismissLooperRecovery", json!({}));
@@ -783,7 +507,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             "opts",
             panel_room,
             theme,
-            looper_options::build_looper_options_panel(s, theme, l),
+            looper_options::build_looper_more_panel(s, theme, l),
         ));
     }
 

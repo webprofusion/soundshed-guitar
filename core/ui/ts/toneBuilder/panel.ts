@@ -10,7 +10,6 @@
  * Needs a Tone Sharing sign-in: the service is metered per account.
  */
 
-import { switchMainPanel } from "../navigation.js";
 import { showNotification } from "../notifications.js";
 import { applyPresetFromLibrary } from "../presets/load.js";
 import { ensureToneSharingSignedIn, openToneSharingSignInModal } from "../toneSharingPanel.js";
@@ -92,9 +91,7 @@ export async function openToneBuilder(artist = "", song = ""): Promise<void> {
     signedIn = false;
   }
   if (!signedIn) {
-    showNotification(tr("toneBuilder.signInToBuildPresets"), tr("toneBuilder.theToneBuilderUsesYour"));
-    switchMainPanel("tones-community");
-    openToneSharingSignInModal();
+    openToneSharingSignInModal({ reason: tr("toneBuilder.theToneBuilderUsesYour"), onSignedIn: () => void openToneBuilder(artist, song) });
     return;
   }
   // Work under way, or presets still to publish, carries on; a new tone needs the service to be open.

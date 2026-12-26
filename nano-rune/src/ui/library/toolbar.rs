@@ -62,7 +62,7 @@ fn tool(
             .children((badge > 0).then(|| {
                 el().px(5.0).h(15.0).center().radius(8.0).fill(theme.accent()).child(
                     text(badge.to_string())
-                        .font(theme.ui_font(9.5, 700.0))
+                        .font(theme.ui_font(11.0, 700.0))
                         .color(theme.on_accent()),
                 )
             }))
@@ -443,7 +443,7 @@ fn problem(
     el().key(key)
         .role("button")
         .focusable(true)
-        .h(22.0)
+        .h(24.0)
         .px(8.0)
         .center()
         .radius(11.0)

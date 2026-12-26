@@ -46,52 +46,6 @@
   min-width: 0;
 }
 
-/* Full size, the whole strip in one row needs about 1300px; narrower, the modes
-   ran off the right edge (107px at 1024). Below that the modes and Layers wrap
-   onto a second row, kept to the right where they were. The waveform's basis
-   is its minimum, so the row breaks by what the controls need rather than by
-   the canvas's drawn width. Compact moves the modes into its More sheet and
-   keeps one row (below). */
-html:not([data-density="compact"]) .looper-strip-row {
-  flex-wrap: wrap;
-  row-gap: 6px;
-}
-
-html:not([data-density="compact"]) .looper-display {
-  flex-basis: 160px;
-}
-
-html:not([data-density="compact"]) .looper-modes {
-  margin-left: auto;
-}
-
-/* Left to wrap on its own, at 1180 only Layers went down, alone on a row. Under
-   the one-row width the modes and Layers go down together: the break is a line
-   of its own, so each row gap counts twice. */
-@media (max-width: 1309px) {
-  html:not([data-density="compact"]) .looper-strip-row {
-    row-gap: 3px;
-  }
-
-  html:not([data-density="compact"]) .looper-strip-row::after {
-    content: "";
-    order: 1;
-    flex-basis: 100%;
-  }
-
-  html:not([data-density="compact"]) .looper-modes,
-  html:not([data-density="compact"]) .looper-layers-toggle {
-    order: 2;
-  }
-}
-
-/* Export and Loops can end a row at the strip's right edge, at any width: their
-   menus open leftwards, not off it. */
-html:not([data-density="compact"]) .looper-projects-body {
-  left: auto;
-  right: 0;
-}
-
 .looper-transport {
   display: flex;
   gap: 6px;
@@ -148,13 +102,15 @@ html:not([data-density="compact"]) .looper-projects-body {
 .looper-display {
   position: relative;
   flex: 1 1 auto;
-  min-width: 160px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-items: center;
 }
 
 .looper-wave {
+  grid-column: 1;
   width: 100%;
   height: 30px;
   border-radius: var(--radius-sm, 4px);
@@ -162,6 +118,7 @@ html:not([data-density="compact"]) .looper-projects-body {
 }
 
 .looper-progress {
+  grid-column: 1;
   height: 3px;
   border-radius: 2px;
   background-color: var(--looper-field-bg);
@@ -175,9 +132,13 @@ html:not([data-density="compact"]) .looper-projects-body {
   display: none;
 }
 
+/* Beside the waveform, not under it: stacked, the strip was 61px of a 354px landscape phone. */
 .looper-readout {
+  grid-column: 2;
+  grid-row: 1 / span 2;
   display: flex;
-  gap: 12px;
+  flex-direction: column;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
@@ -388,18 +349,16 @@ html:not([data-density="compact"]) .looper-projects-body {
   margin: 4px 0;
 }
 
-/* Compact density: the state button, Stop and Undo, the waveform, Layers and
-   More. Redo, Clear, the modes and the loop's project are drawn into the More
-   sheet instead of the row (ts/looper/strip.ts), so nothing is lost. */
 html[data-density="compact"] .looper-strip {
   padding: 4px 8px;
 }
 
-html[data-density="compact"] .looper-layer-count {
+.looper-layer-count {
   display: none;
 }
 
 .looper-more-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -531,32 +490,8 @@ html[data-density="compact"] .looper-layer-row {
   flex-wrap: wrap;
 }
 
-/* The readout goes beside the waveform rather than under it, so the strip is one
-   34px row: stacked, it was 61px of a 354px landscape phone, on every panel. */
-html[data-density="compact"] .looper-display {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 8px;
-  row-gap: 2px;
-  align-items: center;
-  min-width: 0;
-}
-
 html[data-density="compact"] .looper-wave {
-  grid-column: 1;
   height: 26px;
-}
-
-html[data-density="compact"] .looper-progress {
-  grid-column: 1;
-}
-
-html[data-density="compact"] .looper-readout {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  flex-direction: column;
-  gap: 0;
-  line-height: 1.25;
 }
 
 html[data-density="compact"] .looper-layers {
@@ -645,7 +580,7 @@ html[data-density="compact"] .looper-layers {
 
 .looper-projects-body {
   position: absolute;
-  left: 0;
+  right: 0;
   bottom: calc(100% + 8px);
   min-width: 300px;
   max-height: 50vh;
@@ -786,6 +721,12 @@ html[data-density="compact"] .looper-layers {
 
 .looper-tone-chip:hover:not(:disabled) .looper-tone-cue {
   opacity: 1;
+}
+
+.looper-more-btn .looper-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
 }
 
 .looper-badge {

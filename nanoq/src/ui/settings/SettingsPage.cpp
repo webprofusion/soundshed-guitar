@@ -1,16 +1,16 @@
 // The settings page, as the web UI's Settings (settings-panel.html, settings.css): the sections in
-// the shared section list (General, Audio & MIDI, DSP Performance, UI, Help; chips across the top at
-// the compact size), each a heading over cards, and in DSP Performance and UI a row of tabs under
+// the shared section list (General, Audio & MIDI, Performance, UI, Help; chips across the top at
+// the compact size), each a heading over cards, and in Performance and UI a row of tabs under
 // the heading. A card holds rows, a label in capitals at the left and its control at the right (a
 // drop-down, a switch, a slider), with a line under it saying what it does. General has software
 // updates, Tone3000 and the library export; Audio & MIDI the standalone app's devices
-// (DevicePage.cpp); DSP Performance the load over its tabs, then Diagnostics (DspPerformance.cpp),
-// Processing (the cores and the amp model (NAM) quality) and Levels & Switching (preset switching
-// and the level targets); UI the Interface (layout, controls, the native UI switch) and the
-// Features every UI follows; Help the guides, what this build is and the check of the online
-// services. The standalone app opens on Audio & MIDI, first in its list. The controls are
-// bound to the engine's settings (mLive), so they follow a change made anywhere, and dragging a slider is not
-// interrupted by the setting it just changed coming back. The theme is the footer's, as the web UI's.
+// (DevicePage.cpp), the output's limiter and mono level, and the NAM calibration; Performance the
+// load over its tabs, then Processing (the cores, the amp model (NAM) quality, preset switching and
+// the looper's limits) and Diagnostics (DspPerformance.cpp); UI the Interface (layout, controls, the native UI switch)
+// and the Features every UI follows; Help the guides, what this build is and the check of the online services. The
+// standalone app opens on Audio & MIDI, first in its list. The controls are bound to the engine's settings (mLive), so
+// they follow a change made anywhere, and dragging a slider is not interrupted by the setting it just changed coming
+// back. The theme is the footer's, as the web UI's.
 
 #include "config/AppConfig.generated.h"
 #include "ui/dialogs/DialogChrome.h"
@@ -264,19 +264,17 @@ Ptr Shell::BuildSettingsPage()
     const auto setBool = [&commands](const char* key) {
         return [&commands, key](bool on) { commands.SetSetting(key, on); };
     };
-    // A number field with its step arrows and unit (the web UI's number inputs), for a setting
+    // A number field with its step arrows and unit (the web UI's number inputs), for a value
     // over [lo, hi]: the arrows step it by `step` (Shift a tenth of that), or a number is typed in.
-    const auto number = [&](const char* title, const char* key, double lo, double hi, double def, double step,
-                            const char* unit, int decimals) {
+    const auto stepped = [&](const char* title, std::function<double()> read, std::function<void(double)> write,
+                             double lo, double hi, double step, const char* unit, int decimals) {
         auto field = std::make_shared<Stepper>(mTheme, 96.0f);
         field->AccessName(std::string(title) + ", " + unit);
-        const auto set = [&commands, key, lo, hi, decimals](double v) {
+        const auto set = [write = std::move(write), lo, hi, decimals](double v) {
             const double scale = std::pow(10.0, decimals);
-            commands.SetSetting(key, std::round(std::clamp(v, lo, hi) * scale) / scale);
+            write(std::round(std::clamp(v, lo, hi) * scale) / scale);
         };
-        const auto get = [this, key, lo, hi, def] {
-            return std::clamp(NumberSetting(mState.appSettings, key, def), lo, hi);
-        };
+        const auto get = [read = std::move(read), lo, hi] { return std::clamp(read(), lo, hi); };
         const auto format = [decimals](double v) {
             char text[32];
             std::snprintf(text, sizeof(text), "%.*f", decimals, v);
@@ -299,6 +297,12 @@ Ptr Shell::BuildSettingsPage()
         auto u = std::make_shared<Text>(mTheme, unit, metrics::kSmallText);
         u->Colour(mTheme.TextSecondary());
         row(title, Row({Middle(field), HGap(8), Middle(u), Stretch()}), 44.0f);
+    };
+    const auto number = [&](const char* title, const char* key, double lo, double hi, double def, double step,
+                            const char* unit, int decimals) {
+        stepped(
+            title, [this, key, def] { return NumberSetting(mState.appSettings, key, def); },
+            [&commands, key](double v) { commands.SetSetting(key, v); }, lo, hi, step, unit, decimals);
     };
     const auto button = [&](const std::string& text, std::function<void()> onClick, bool primary = false) {
         auto b = std::make_shared<Button>(mTheme, text, std::move(onClick),
@@ -332,7 +336,7 @@ Ptr Shell::BuildSettingsPage()
 
         if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::OnlineTones))
         {
-            heading("Tone3000");
+            heading("TONE3000");
             beginCard(Tr("settings.tone3000Account"));
             auto& tones = mSession.Tones();
             const bool signedIn = tones.Tone3000SignedIn();
@@ -498,6 +502,61 @@ Ptr Shell::BuildSettingsPage()
             button(Tr("settings.runSignalPathTest"), [&commands] { commands.RunSignalPathTest(); }), 44.0f);
         endCard();
 
+        beginCard(Tr("common.output"));
+        toggle(
+            Tr("settings.outputLimiter"),
+            [boolOr] {
+                return boolOr(kOutputLimiterSetting, guitarfx::settings::kAudioDspOutputLimiterEnabledDefault);
+            },
+            setBool(kOutputLimiterSetting));
+        describe(Tr("settings.catchesPeaksAtTheVery"));
+        number(Tr("settings.outputProtectionCeiling"), guitarfx::settings::kAudioDspOutputProtectionCeilingDbfs,
+               guitarfx::settings::kAudioDspOutputProtectionCeilingDbfsMin,
+               guitarfx::settings::kAudioDspOutputProtectionCeilingDbfsMax,
+               guitarfx::settings::kAudioDspOutputProtectionCeilingDbfsDefault, 0.1, "dBFS", 1);
+        describe(Tr("settings.theLevelTheOutputLimiter"));
+        toggle(
+            Tr("settings.fullLevelOnMonoOutputs"),
+            [boolOr] {
+                return boolOr(guitarfx::settings::kAudioDspMonoOutputUnity,
+                              guitarfx::settings::kAudioDspMonoOutputUnityDefault);
+            },
+            setBool(guitarfx::settings::kAudioDspMonoOutputUnity));
+        {
+            // In a plugin, what this instance runs: it keeps the value it was added with.
+            std::string text = Tr("settings.aCentredRigSits3");
+            const auto instance = mState.mixer.monoOutputUnity;
+
+            if (!mState.environment.standalone && instance)
+            {
+                const bool setting = boolOr(guitarfx::settings::kAudioDspMonoOutputUnity,
+                                            guitarfx::settings::kAudioDspMonoOutputUnityDefault);
+                const char* value = *instance ? "on" : "off";
+                text += " ";
+                text += *instance == setting ? Tr("settings.thisInstance", {{"instanceValue", value}})
+                                             : Tr("settings.thisInstanceKeepsItsOwnValue", {{"instanceValue", value}});
+            }
+
+            describe(text);
+        }
+        endCard();
+
+        beginCard(Tr("settings.namCalibration"));
+        toggle(
+            Tr("settings.namAutoInputCalibration"),
+            [boolOr] {
+                return boolOr(guitarfx::settings::kAudioNamAutoInputCalibration,
+                              guitarfx::settings::kAudioNamAutoInputCalibrationDefault);
+            },
+            setBool(guitarfx::settings::kAudioNamAutoInputCalibration));
+        describe(Tr("settings.automaticallyCorrectNamInputLevel"));
+        number(Tr("settings.interfaceCalibrationLevel"), guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbu,
+               guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbuMin,
+               guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbuMax,
+               guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbuDefault, 0.5, "dBu", 1);
+        describe(Tr("settings.referenceLevelOfYourAudio"));
+        endCard();
+
         if (standalone && mState.device.known)
         {
             beginCard(Tr("common.midiDevices"));
@@ -527,24 +586,10 @@ Ptr Shell::BuildSettingsPage()
             page.push_back(Row({el::share(el::hold_any(p)), Stretch()}));
         }
         page.push_back(VGap(10));
-        page.push_back(BuildSettingsTabs(
-            {Tr("common.diagnostics"), Tr("settings.processing"), Tr("settings.levelsSwitching")}, mDspSettingsTab));
+        page.push_back(BuildSettingsTabs({Tr("settings.processing"), Tr("common.diagnostics")}, mDspSettingsTab));
         page.push_back(VGap(12));
 
         if (mDspSettingsTab == 0)
-        {
-            {
-                auto p = std::make_shared<Paragraph>(mTheme, Tr("settings.signalLevelsHeadroomAndClipping"),
-                                                     textWidth + 32.0f, 11.5f);
-                p->Colour(mTheme.TextSecondary());
-                page.push_back(Row({el::share(el::hold_any(p)), Stretch()}));
-                page.push_back(VGap(10));
-            }
-            beginCard("");
-            card.push_back(BuildDspDiagnostics(textWidth));
-            endCard();
-        }
-        else if (mDspSettingsTab == 1)
         {
             beginCard(Tr("settings.processing"));
             {
@@ -615,9 +660,7 @@ Ptr Shell::BuildSettingsPage()
                 [&commands](int i) { commands.SetSetting(kNamAntiAliasPhaseSetting, i); });
             describe(Tr("settings.antiAliasFilterForThe"));
             endCard();
-        }
-        else
-        {
+
             beginCard(Tr("settings.presetSwitching"));
             pick(
                 Tr("settings.carryDelayReverbTails"), {Tr("common.off"), "1 bar", "2 bars", "3 bars", "4 bars"},
@@ -630,58 +673,61 @@ Ptr Shell::BuildSettingsPage()
             describe(Tr("settings.letsThePresetYouJust"));
             endCard();
 
-            beginCard(Tr("settings.advancedDspLevelTargets"));
-            describe(Tr("settings.targetLevelWhenAutoLevelling"));
-            number(Tr("settings.outputProtectionCeiling"), guitarfx::settings::kAudioDspOutputProtectionCeilingDbfs,
-                   guitarfx::settings::kAudioDspOutputProtectionCeilingDbfsMin,
-                   guitarfx::settings::kAudioDspOutputProtectionCeilingDbfsMax,
-                   guitarfx::settings::kAudioDspOutputProtectionCeilingDbfsDefault, 0.1, "dBFS", 1);
-            describe(Tr("settings.theLevelTheOutputLimiter"));
-            toggle(
-                Tr("settings.outputLimiter"),
-                [boolOr] {
-                    return boolOr(kOutputLimiterSetting, guitarfx::settings::kAudioDspOutputLimiterEnabledDefault);
-                },
-                setBool(kOutputLimiterSetting));
-            describe(Tr("settings.catchesPeaksAtTheVery"));
-            toggle(
-                Tr("settings.fullLevelOnMonoOutputs"),
-                [boolOr] {
-                    return boolOr(guitarfx::settings::kAudioDspMonoOutputUnity,
-                                  guitarfx::settings::kAudioDspMonoOutputUnityDefault);
-                },
-                setBool(guitarfx::settings::kAudioDspMonoOutputUnity));
+            // The looper's limits, set once; the rest of its settings are on its strip.
+            if (LooperShown())
             {
-                // In a plugin, what this instance runs: it keeps the value it was added with.
-                std::string text = Tr("settings.aCentredRigSits3");
-                const auto instance = mState.mixer.monoOutputUnity;
+                beginCard(Tr("looper.settings"));
+                std::vector<std::string> budgets;
 
-                if (!mState.environment.standalone && instance)
+                for (const int mb : guitarfx::uiclient::shared::kLooperMemoryBudgetOptions)
                 {
-                    const bool setting = boolOr(guitarfx::settings::kAudioDspMonoOutputUnity,
-                                                guitarfx::settings::kAudioDspMonoOutputUnityDefault);
-                    const char* value = *instance ? "on" : "off";
-                    text += " ";
-                    text += *instance == setting
-                                ? Tr("settings.thisInstance", {{"instanceValue", value}})
-                                : Tr("settings.thisInstanceKeepsItsOwnValue", {{"instanceValue", value}});
+                    budgets.push_back(mb < 1024 ? Tr("common.mb", {{"bytes", mb}})
+                                                : Tr("looper.gb", {{"value", mb / 1024}}));
                 }
 
-                describe(text);
+                pick(
+                    Tr("looper.memoryLimit"), std::move(budgets),
+                    [this] {
+                        const auto& offered = guitarfx::uiclient::shared::kLooperMemoryBudgetOptions;
+                        const auto it =
+                            std::find(std::begin(offered), std::end(offered), mState.looper.settings.memoryBudgetMb);
+                        return it == std::end(offered) ? -1 : static_cast<int>(it - std::begin(offered));
+                    },
+                    [&commands](int i) {
+                        commands.SetLooper(
+                            {{"memoryBudgetMb", guitarfx::uiclient::shared::kLooperMemoryBudgetOptions[i]}});
+                    });
+                auto inUse = std::make_shared<Text>(mTheme, "", 11.5f);
+                inUse->Colour(mTheme.TextSecondary());
+                mLive.Bind(
+                    inUse,
+                    [this] {
+                        return Tr("looper.mbInUse",
+                                  {{"memoryMb", static_cast<int>(std::lround(mState.looper.memoryMb))},
+                                   {"memoryBudgetMb", mState.looper.settings.memoryBudgetMb}});
+                    },
+                    [](Text& t, const std::string& s) { t.Set(s); });
+                card.push_back(FixedHeight(18, inUse));
+                card.push_back(VGap(10));
+                stepped(
+                    Tr("looper.timingOffset"), [this] { return mState.looper.settings.alignOffsetMs; },
+                    [&commands](double v) { commands.SetLooper({{"alignOffsetMs", v}}); },
+                    guitarfx::uiclient::shared::kLooperAlignOffsetMin,
+                    guitarfx::uiclient::shared::kLooperAlignOffsetMax, 1.0, "ms", 0);
+                endCard();
             }
-            toggle(
-                Tr("settings.namAutoInputCalibration"),
-                [boolOr] {
-                    return boolOr(guitarfx::settings::kAudioNamAutoInputCalibration,
-                                  guitarfx::settings::kAudioNamAutoInputCalibrationDefault);
-                },
-                setBool(guitarfx::settings::kAudioNamAutoInputCalibration));
-            describe(Tr("settings.automaticallyCorrectNamInputLevel"));
-            number(Tr("settings.interfaceCalibrationLevel"), guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbu,
-                   guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbuMin,
-                   guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbuMax,
-                   guitarfx::settings::kAudioNamInterfaceCalibrationLevelDbuDefault, 0.5, "dBu", 1);
-            describe(Tr("settings.referenceLevelOfYourAudio"));
+        }
+        else
+        {
+            {
+                auto p = std::make_shared<Paragraph>(mTheme, Tr("settings.signalLevelsHeadroomAndClipping"),
+                                                     textWidth + 32.0f, 11.5f);
+                p->Colour(mTheme.TextSecondary());
+                page.push_back(Row({el::share(el::hold_any(p)), Stretch()}));
+                page.push_back(VGap(10));
+            }
+            beginCard("");
+            card.push_back(BuildDspDiagnostics(textWidth));
             endCard();
         }
 

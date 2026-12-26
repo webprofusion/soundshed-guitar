@@ -87,7 +87,7 @@ Adds an audio file to the library as a new riff.
 - **Rules**:
   - WAV, AIFF and MP3 files are accepted. Others show "Only WAV, AIFF, and MP3 files are supported for riff import".
   - One file is imported at a time. Of several dropped files the first audio file is used.
-  - The [Save Take dialog](#save-take-dialog) opens when the file has been read.
+  - The [Import Riff dialog](#import-riff-dialog) opens when the file has been read.
   - The tempo and time signature start from those last set in the New Riff dialog.
 - **See also**: [shell.md](shell.md) for which part of the app gets a dropped file.
 
@@ -103,31 +103,34 @@ A modal with the recording settings and the recorder and, once there is a take, 
   - **New Riff** in the Riff Library: opens ready to set up.
   - **Record riff** in the footer's **Rec** menu: opens and starts at once. Standalone only.
   - **Keep Last Recording** in the same menu: opens on [what Auto Record held](#auto-record-takes).
-- **Shows**: two settings tabs, **Main** and **Advanced**, and the recorder. Once there is a take, also **Trim + Loop**
-  with the waveform, and the save fields.
+- **Shows**: one page with the settings and the recorder. Once there is a take, also **Trim + Loop** with the waveform,
+  and the save fields.
 - **Actions**:
-  - **Save Take**: saves the part between the marks as a new riff and closes the dialog. Disabled until there is a take.
+  - **Save**: saves the part between the marks as a new riff and closes the dialog. Disabled until there is a take, and
+    while the title is empty.
   - **Cancel** or ×: closes the dialog. With an unsaved take it [asks whether to save](shell.md#save-question) first; **Save**
-    does what **Save Take** does. While recording it asks "Discard this take?", with **Discard** to go ahead.
+    there does what the dialog's own does. While recording it asks "Discard this take?", with **Discard** to go ahead.
 - **Rules**:
   - Closing it while waiting or recording cancels the recording and turns the metronome off.
+  - A take that was saved or discarded is forgotten, so the dialog opens empty the next time.
   - A take that was already there when it opened is not asked about.
-  - It does not close on Escape or on a press outside it, so that a recording is not lost by accident.
+  - It does not close on a press outside it, so that a recording is not lost by accident.
+- **Keys**: Escape does what **Cancel** does.
 
 #### Recording settings
-The settings on the two tabs of the New Riff dialog.
+The tempo and the click a take is recorded with.
 
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Tempo** (Main) | The tempo to record at | 30 to 300 BPM; the metronome's tempo |
-| **↩ Metro** (Main) | Copies the metronome's current tempo | "Metronome is not active" when there is none |
-| **Time signature** (Advanced) | The bar length. Beside it, the length of the marked part in bars | 1 to 16 / 1 to 16; default 4/4 |
-| **Count-in** (Advanced) | Bars of click before recording | 0 to 8; default 1 |
-| **Click volume** (Advanced) | The metronome's volume, changed at once | -60 to +6 dB in steps of 1; the metronome's |
-| **Metronome Click** (Advanced) | "Play click during count-in, recording and riff preview" | Off at first, then as last recorded |
-| **Beat Pattern** (Advanced) | The accent of each beat: H high, L low, S silent | Up to 16 letters; the metronome's |
+| **Tempo** | The tempo to record at | 30 to 300 BPM; the metronome's tempo |
+| **Use metronome tempo** | Copies the metronome's current tempo | "Metronome is not active" when there is none |
+| **Count-in** | Bars of click before recording | 0 to 8; default 1 |
+| **Click** | Clicks during the count-in, the recording and the riff's preview | Off at first, then as last recorded |
+| **Beat and sound…** | Opens the metronome. A tempo set there is copied back | |
+
+- **Rules**: a take is recorded with the metronome's own time signature and beat pattern.
 
 #### Recording a take
 Arms the recorder, which starts by itself when the guitar is played.
@@ -181,12 +184,12 @@ The fields that name and describe the take before it is saved.
 |---|---|---|
 | **Title** | The riff's name | "riff-{n}", selected for typing over |
 | **Favourite** | Adds it to favourites | Off |
-| **Categories** | Words separated by commas | Empty |
-| **Tags** | Words separated by commas | Empty |
+| **Categories** | Labels added one by one, with suggestions | Empty |
+| **Tags** | Labels added one by one, with suggestions | Empty |
 | **Notes** | Free text | Empty |
 | **Preset** | The preset stored with the riff, or **None (use active preset)** | The current preset |
 
-- **Rules**: an empty title shows "Riff title is required" and does not save.
+- **Rules**: these are the same fields as in the forms for [editing a riff](#riff-details).
 
 ### Auto Record takes
 What Auto Record held arrives as a take waiting to be saved, in the New Riff dialog.
@@ -209,34 +212,36 @@ A layer sent from the looper arrives as a take waiting to be saved.
 - **See also**: [tools.md](tools.md)
 
 ## Riff editing
-Two forms of one modal: one saves an imported file, the other changes a saved riff.
+One form describes a riff, whether it is an imported file or one already saved.
 
-### Save Take dialog
+### Import Riff dialog
 Names and describes an imported file before it becomes a riff.
 
 - **Opens from**: a finished [Riff import](#riff-import).
-- **Shows**: the [riff details](#riff-details) and the [riff timing](#riff-timing).
+- **Shows**: the title **Import riff**, the [riff details](#riff-details) and the [riff timing](#riff-timing).
 - **Actions**:
-  - **Save Take**: adds the riff to the library and closes.
-  - **Cancel**, × or a press outside: closes without adding it.
+  - **Save**: adds the riff to the library and closes. Disabled without a title.
+  - **Cancel**, × or a press outside: closes without adding it. If something was changed it
+    [asks whether to save](shell.md#save-question) first.
 - **Rules**:
   - The title starts as the file's name without its ending.
   - The categories and tags start as those of the most recent riff.
   - The preset starts as the current one.
+- **Keys**: Escape does what **Cancel** does.
 
 ### Edit Riff dialog
 Changes a saved riff's details, timing and marks, and exports it.
 
 - **Opens from**: **Edit riff** on a riff card.
-- **Shows**: the riff details with the **Used** row, the riff timing, and an **Advanced** part, open at first, with the
-  marks and the export.
+- **Shows**: the title **Edit riff**, the riff details with the **Used** row, the riff timing, and an **Advanced** part,
+  open at first, with the marks and the export.
 - **Actions**:
-  - **Save Changes**: saves and closes, with the notification "Riff updated".
-  - **Cancel** or ×: closes without saving.
-- **Rules**:
-  - An empty title shows "Riff title is required".
-  - A press outside closes the dialog only while **Advanced** is folded, so that a mark can be dragged past the edge.
-- **Keys**: Escape closes without saving.
+  - **Save**: saves and closes, with the notification "Riff updated". Disabled without a title.
+  - **Cancel** or ×: closes without saving. If something was changed it [asks whether to save](shell.md#save-question)
+    first.
+- **Rules**: a press outside does what **Cancel** does, but only while **Advanced** is folded, so that a mark can be
+  dragged past the edge.
+- **Keys**: Escape does what **Cancel** does.
 
 #### Riff details
 The fields that name and describe a riff.
@@ -307,6 +312,8 @@ Plays an audio file at any speed and pitch, with loops, tablature, stems and sav
 - **Available**: when the feature switch **Jam** is on (the default).
 - **Shows**: the project bar, the waveform, the transport, and tabs for **Loops**, **Tablature**, **Stems & Beat** and
   **Links**.
+- **States**: **Nothing open** (no track, project, tablature or video): only the drop area is shown, with the saved
+  projects when there are any. See [Backing track file](#backing-track-file).
 - **Rules**:
   - The track keeps playing when the user leaves the section or the Jam view.
   - The track's settings never change the sound of the guitar.
@@ -318,9 +325,10 @@ Loads the audio file to practise with.
 
 - **Actions**:
   - **Browse File…**: chooses a file.
+  - **Open Tab…**: opens a [tablature file](#tablature-file) without a track. Shown only while nothing is open.
   - **Drop a file on the waveform**: loads it.
 - **States**:
-  - **Empty**: "No file loaded", and in the waveform "Drop a WAV, AIFF, or MP3 file here, or use Browse File...".
+  - **Empty**: "Drop a WAV, AIFF, or MP3 file here, or use Browse File…" in the drop area.
   - **Loaded**: the file's name over the waveform.
   - **Wrong kind of file**: "Unsupported file", "Drop a WAV, AIFF, or MP3 file".
   - **Unreadable**: "Unable to load audio file", with the reason.
@@ -359,6 +367,7 @@ Plays, pauses, stops and goes back in the track.
   - **Stop**: stops and returns to the start of the active loop, or of the track.
   - **Jump back**: returns to the jump-back point and goes on playing if it was playing.
   - **Stop looping this section** (✕ on the pill): ends the loop. Playback goes on.
+  - **EQ**: opens the [Backing Track EQ](#backing-track-eq). Lit while the EQ changes the sound.
 - **States**: disabled until a track is loaded.
 - **Rules**:
   - The jump-back point is the last place pressed on the waveform. Without one it is the start of the active loop, or of
@@ -380,18 +389,17 @@ Changes the speed without the pitch, and the pitch without the speed.
 - **See also**: [Practice faders](#practice-faders).
 
 ### Practice mix
-A flyout with the track's volume, balance and EQ.
+A flyout with the track's volume and balance.
 
 - **Opens from**: **Mix** in the transport bar.
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **EQ…** | Closes the flyout and opens the [Backing Track EQ](#backing-track-eq) | Lit while the EQ changes the sound |
 | **Volume** | The track's level | 0% to 150%; default 100% |
 | **Balance** | Left and right balance, shown as L100 to C to R100 | Default C |
 
-- **Rules**: a dot on **Mix** shows that the volume, the balance or the EQ differs from its default.
+- **Rules**: a dot on **Mix** shows that the volume or the balance differs from its default.
 
 ### Practice faders
 How Speed, Pitch, Volume and Balance behave alike.
@@ -408,10 +416,10 @@ How Speed, Pitch, Volume and Balance behave alike.
 ### Backing Track EQ
 A modal equaliser that changes only the backing track.
 
-- **Opens from**: **EQ…** in the **Mix** flyout.
-- **Shows**: a curve over ±12 dB and four bands with the same controls as the global EQ.
+- **Opens from**: **EQ** beside **Mix** in the transport bar.
+- **Shows**: a curve over ±18 dB and four bands with the same controls as the global EQ.
 - **Actions**:
-  - **Enabled**: turns the EQ on or off. Off at first.
+  - The switch in the header: turns the EQ on or off, and reads **On** or **Off**. Off at first.
   - **Reset**: returns every band to flat.
   - **Drag a band's handle on the curve** or turn its knobs: shapes the sound.
   - ×, Escape or a press outside: closes it.

@@ -1,10 +1,8 @@
 /**
- * Escape closes the top-most open modal, for the dialogs that have no Escape
- * handling of their own (save preset, the blend editor, the custom effect
- * designer, the Practice Tool and Global EQ, the tone builder, consent, ...). It
- * matters on an iPad with a keyboard, where there is no other way out but a reach
- * for the ×. It does what the modal's own × does, so each dialog closes the way
- * it always has (a dirty form still asks, a build in progress still refuses).
+ * Escape closes the top-most open modal. It does what the modal's own × does, so
+ * each dialog closes the way it always has (a dirty form still asks, a build in
+ * progress still refuses). A menu or popover over the dialog takes the key alone,
+ * and a dialog can use it for something of its own first (onModalEscape).
  *
  * The modal on top is decided when the key goes down, before any handler runs,
  * and closed once the event has been through everything else: a field inside the
@@ -15,19 +13,21 @@
  * does not close as well.
  */
 
-/** Modals that handle Escape themselves, and the riff capture, which a stray key must not end. */
-const SELF_HANDLED = new Set([
-  "dialog-modal",
-  "tuner-modal",
-  "metronome-modal",
-  "midi-modal",
-  "update-modal",
-  "layout-designer-modal",
-  "user-input-calibration-modal",
-  "riff-capture-modal",
-]);
+/** Modals that handle Escape themselves: the question dialog, and the layout designer, which unselects first. */
+const SELF_HANDLED = new Set(["dialog-modal", "layout-designer-modal"]);
 
-function isShown(el: HTMLElement): boolean {
+/** What opens over a dialog without being a modal. Each closes itself on Escape. */
+const LAYERS = ".popup-menu, .midi-learn-menu, .enum-picker-popover, .effect-presets-popover, .resource-browser-edit-popover";
+
+/** Uses of Escape inside a dialog, by the modal's id. Each says whether it took the key. */
+const ownUses = new Map<string, () => boolean>();
+
+/** `use` runs before Escape closes the modal, and keeps it open by returning true: stopping a MIDI learn. */
+export function onModalEscape(modalId: string, use: () => boolean): void {
+  ownUses.set(modalId, use);
+}
+
+export function isShown(el: HTMLElement): boolean {
   if (!el.isConnected || el.closest("[hidden]")) {
     return false;
   }
@@ -36,7 +36,7 @@ function isShown(el: HTMLElement): boolean {
 }
 
 /** Modals are shown and hidden through their inline display. */
-function isOpen(modal: HTMLElement): boolean {
+export function isOpenModal(modal: HTMLElement): boolean {
   return modal.style.display !== "none" && isShown(modal);
 }
 
@@ -50,7 +50,7 @@ export function topOpenModal(root: ParentNode = document): HTMLElement | null {
   let top: HTMLElement | null = null;
   let topZ = Number.NEGATIVE_INFINITY;
   for (const modal of Array.from(root.querySelectorAll<HTMLElement>(".modal"))) {
-    if (!isOpen(modal)) {
+    if (!isOpenModal(modal)) {
       continue;
     }
     const z = zIndexOf(modal);
@@ -62,11 +62,16 @@ export function topOpenModal(root: ParentNode = document): HTMLElement | null {
   return top;
 }
 
+/** True while a menu or popover is open over the modals. */
+export function hasLayerAbove(root: ParentNode = document): boolean {
+  return Array.from(root.querySelectorAll<HTMLElement>(LAYERS)).some((layer) => isShown(layer) && isShown(layer.parentElement ?? layer));
+}
+
 /** The modal's own × (or, failing that, its Cancel or Close button), if it has one showing. */
 export function modalCloseControl(modal: HTMLElement): HTMLElement | null {
   const ownedBy = (el: Element): boolean => el.closest(".modal") === modal;
   const visible = (el: HTMLElement): boolean => !(el as HTMLButtonElement).disabled && isShown(el);
-  const close = Array.from(modal.querySelectorAll<HTMLElement>(".modal-close, .eq-modal-close, [data-modal-close]"))
+  const close = Array.from(modal.querySelectorAll<HTMLElement>(".modal-close, [data-modal-close]"))
     .find((el) => ownedBy(el) && visible(el));
   if (close) {
     return close;
@@ -76,6 +81,9 @@ export function modalCloseControl(modal: HTMLElement): HTMLElement | null {
 }
 
 function closeModal(modal: HTMLElement): boolean {
+  if (ownUses.get(modal.id)?.()) {
+    return true;
+  }
   const control = modalCloseControl(modal);
   control?.click();
   return Boolean(control);
@@ -95,7 +103,7 @@ function onKeyDownCapture(event: KeyboardEvent): void {
     return;
   }
   const modal = escapeTarget();
-  if (!modal) {
+  if (!modal || hasLayerAbove()) {
     return;
   }
   const target = event.target as Node | null;
@@ -113,7 +121,7 @@ function onKeyDownCapture(event: KeyboardEvent): void {
 function onKeyDownBubble(event: KeyboardEvent): void {
   const modal = pending;
   pending = null;
-  if (!modal || event.key !== "Escape" || event.defaultPrevented || !isOpen(modal)) {
+  if (!modal || event.key !== "Escape" || event.defaultPrevented || !isOpenModal(modal)) {
     return;
   }
   if (closeModal(modal)) {

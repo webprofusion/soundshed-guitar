@@ -217,12 +217,11 @@ describe("the chooser's library", () => {
     browser.destroy();
   });
 
-  it("lists the FX library's categories after Favourites and Recent, and opens on a category while both are empty", () => {
+  it("lists only the FX library's categories, and opens on one, while Favourites and Recent are empty", () => {
     const dropdown = openFrom("amp", "__output__");
     const tabs = Array.from(dropdown.querySelectorAll<HTMLElement>(".fx-category")).map((tab) => tab.dataset.category);
 
-    expect(tabs.slice(0, 2)).toEqual(["favorites", "recent"]);
-    expect([...tabs.slice(2)].sort()).toEqual(["filter", "pitch"]);
+    expect([...tabs].sort()).toEqual(["filter", "pitch"]);
     expect(["filter", "pitch"]).toContain(openTab(dropdown));
   });
 
@@ -349,10 +348,9 @@ describe("the chooser's library", () => {
     const dropdown = openFrom("amp", "__output__");
     const tabs = Array.from(dropdown.querySelectorAll<HTMLElement>(".fx-category")).map((tab) => tab.dataset.category);
 
-    // Favourites and Recent stay first; the rest sort alphabetically by display name
+    // Recent stays first, and the empty Favourites is left out; the rest sort alphabetically by display name
     // ("eqa" precedes "Equalizers", "filter" sits between "Equalizers" and "Reverb").
     expect(tabs).toEqual([
-      "favorites",
       "recent",
       "amp",
       "blend",

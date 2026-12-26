@@ -81,27 +81,9 @@ pub fn dsp_status_tiles(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
 
     let value_for = |id: &str| -> String {
         match id {
-            "peak" => {
-                if reading.peak_db <= -119.5 {
-                    "-∞ dB".to_string()
-                } else {
-                    format!("{:.1} dBFS", reading.peak_db)
-                }
-            }
-            "rms" => {
-                if reading.rms_db <= -119.5 {
-                    "-∞ dB".to_string()
-                } else {
-                    format!("{:.1} dBFS", reading.rms_db)
-                }
-            }
-            "headroom" => {
-                if reading.peak_db <= -119.5 {
-                    "∞ dB".to_string()
-                } else {
-                    format!("{:.1} dB", (-reading.peak_db).max(0.0))
-                }
-            }
+            "peak" => crate::model_ext::fmt_level(reading.peak_db.into(), "dBFS"),
+            "rms" => crate::model_ext::fmt_level(reading.rms_db.into(), "dBFS"),
+            "headroom" => crate::model_ext::fmt_headroom(reading.peak_db.into()),
             "momentary" => crate::model_ext::LoudnessReading::fmt_lufs(l.momentary),
             "shortTerm" => crate::model_ext::LoudnessReading::fmt_lufs(l.short_term),
             "integrated" => crate::model_ext::LoudnessReading::fmt_lufs(l.integrated),
@@ -141,8 +123,8 @@ pub fn dsp_status_tiles(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
         let id_rm = id.clone();
         let cur_list = active_items.clone();
         let mut tile = col()
-            .pl(7.0)
-            .pr(15.0)
+            .hover_group()
+            .px(8.0)
             .py(3.0)
             .gap(1.0)
             .radius(theme.corner(6.0))
@@ -150,7 +132,7 @@ pub fn dsp_status_tiles(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
             .border(1.0, theme.border())
             .child(
                 text(lbl)
-                    .font(theme.ui_font(7.0, 700.0).tracking(0.7))
+                    .font(theme.ui_font(11.0, 700.0).tracking(0.7))
                     .color(theme.text_muted()),
             )
             .child(text(value_for(id)).font(theme.ui_font(10.0, 700.0)).color(theme.text()));
@@ -158,10 +140,15 @@ pub fn dsp_status_tiles(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
         if can_remove {
             tile = tile.child(
                 el().key(format!("eff-dsp/rm/{id}"))
-                    .pin(None, Some(2.0), Some(2.0), None)
-                    .size(11.0, 11.0)
+                    .role("button")
+                    .focusable(true)
+                    .pin(None, Some(0.0), Some(0.0), None)
+                    .size(24.0, 24.0)
                     .center()
-                    .radius(5.5)
+                    .radius(6.0)
+                    .fill(theme.input())
+                    // Always there for a finger, else while the tile has the pointer or the keyboard.
+                    .group_opacity(if s.client.ext.touch_controls() { 1.0 } else { 0.0 }, 1.0)
                     .hover_fill(set_alpha(theme.text(), 0.14))
                     .cursor(Cursor::Pointer)
                     .help(tr("common.hideMetric"))
@@ -170,7 +157,7 @@ pub fn dsp_status_tiles(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
                         s.proto
                             .set_app_setting(&mut s.client, app_config::UI_DSP_STATUS_ITEMS, json!(next));
                     })
-                    .child(icon_el(&s.assets, "ui-close", 6.5, theme.text_muted())),
+                    .child(icon_el(&s.assets, "ui-close", 8.0, theme.text_muted())),
             );
         }
 
@@ -234,10 +221,10 @@ pub fn dsp_status_tiles(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
 
     let close = el()
         .key("eff-dsp/close")
-        .size(16.0, 16.0)
-        .min_w(16.0)
+        .size(24.0, 24.0)
+        .min_w(24.0)
         .center()
-        .radius(8.0)
+        .radius(12.0)
         .fill(set_alpha(theme.text(), 0.08))
         .hover_fill(set_alpha(theme.error(), 0.8))
         .cursor(Cursor::Pointer)

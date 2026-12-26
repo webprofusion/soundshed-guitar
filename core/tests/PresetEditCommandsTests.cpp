@@ -653,6 +653,58 @@ void TestSaveSetsTagsAndFolder()
            "the preset list carries the tags");
 }
 
+// Edit details changes the name, description, tags and folder. A sound being edited is not saved with
+// them, and still counts as changed.
+void TestDetailsLeaveTheSoundAlone()
+{
+    TestHost host(Sandbox("edit-details"));
+    guitarfx::PluginController controller(host);
+    controller.Initialize();
+    Send(controller, "uiReady");
+
+    Send(controller, "createPresetFolder", {{"name", "Live"}});
+    const auto live = Latest(host, "presetFolders")->at("folders").at(0).at("id").get<std::string>();
+    Store(controller, BuildTwoScenePreset("user-details"));
+    Send(controller, "loadPreset", {{"presetId", "user-details"}});
+    const auto stored = [&] {
+        Send(controller, "getPresetById", {{"presetId", "user-details"}});
+        return Latest(host, "presetData").value_or(nlohmann::json::object()).value("preset", nlohmann::json::object());
+    };
+    const auto scenesBefore = stored().value("scenes", nlohmann::json());
+
+    Send(controller, "updateSignalPathNodeParam", {{"nodeId", "gain_1"}, {"paramKey", "gain"}, {"value", 1.5}});
+    SettleDirty(controller);
+    Send(controller, "updatePresetDetails",
+         {{"presetId", "user-details"},
+          {"name", "New name"},
+          {"description", "Bright"},
+          {"tags", {"live"}},
+          {"folderId", live}});
+
+    const auto after = stored();
+    Expect(after.value("name", "") == "New name" && after.value("description", "") == "Bright" &&
+               after.value("tags", nlohmann::json()) == nlohmann::json::array({"live"}),
+           "the stored preset has the new details");
+    Expect(!scenesBefore.is_null() && after.value("scenes", nlohmann::json()) == scenesBefore,
+           "and the sound it had, without the change being edited");
+    Expect(Latest(host, "presetDetailsUpdated")->value("name", "") == "New name", "the UI is told");
+    SettleDirty(controller);
+    Expect(Latest(host, "presetDirtyChanged")->value("dirty", false), "the change being edited is still unsaved");
+    Expect(controller.GetActivePreset()->name == "New name", "and the preset being edited has the new name");
+
+    Send(controller, "updateSignalPathNodeParam", {{"nodeId", "gain_1"}, {"paramKey", "gain"}, {"value", 3.0}});
+    SettleDirty(controller);
+    Expect(!Latest(host, "presetDirtyChanged")->value("dirty", true), "undoing it leaves nothing to save");
+    Expect(Latest(host, "presetFolders")->at("folders").at(0).at("presetIds") ==
+               nlohmann::json::array({"user-details"}),
+           "and it is filed in the folder named");
+
+    Send(controller, "updatePresetDetails", {{"presetId", "user-details"}, {"name", ""}});
+    Expect(stored().value("name", "") == "New name", "a preset keeps its name when none is given");
+    Send(controller, "updatePresetDetails", {{"presetId", "not-there"}, {"name", "X"}});
+    Expect(stored().value("name", "") == "New name", "and an unknown preset changes nothing");
+}
+
 // The list and a save say what is in a preset, by name, so that a search can look there.
 void TestListNamesWhatAPresetPlays()
 {
@@ -1246,6 +1298,7 @@ int main()
     TestPresetFolderCommands();
     TestSetlistCommands();
     TestSaveSetsTagsAndFolder();
+    TestDetailsLeaveTheSoundAlone();
     TestListNamesWhatAPresetPlays();
     TestRecentsKeepTheWebUiRules();
     TestImportSaveLeavesThePlayingPresetAlone();

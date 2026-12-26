@@ -122,11 +122,11 @@ describe("Tone Sharing browse", () => {
     pending.resolve({ items: [], packs: [] });
     await review;
 
-    expect(rendered).toEqual([{ titles: ["My Presets on Tone Sharing", "My Packs on Tone Sharing"] }]);
+    expect(rendered).toEqual([{ titles: ["My presets on Community", "My packs on Community"] }]);
   });
 });
 
-describe("Tone Sharing preview", () => {
+describe("Community preview", () => {
   const download = (itemId: string) => ({
     ok: true,
     status: 200,

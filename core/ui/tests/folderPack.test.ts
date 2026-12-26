@@ -69,7 +69,7 @@ describe("matching a folder's presets to the user's items", () => {
     const theirs = preset("b", "Theirs", { toneSharingOrigin: { source: "toneSharingApi", itemId: "other" } } as Partial<Preset>);
     const entries = matchFolderPresetsToItems([own, theirs], [item("i1", "Renamed", "approved")]);
     expect(entries[0]).toMatchObject({ itemId: "i1", refresh: false, blockedReason: null });
-    expect(entries[1]).toMatchObject({ itemId: null, blockedReason: "From Tone Sharing" });
+    expect(entries[1]).toMatchObject({ itemId: null, blockedReason: "From Community" });
   });
 });
 
@@ -101,7 +101,7 @@ describe("saving a folder pack", () => {
     expect(countFolderPackUploads()).toBe(0);
   });
 
-  it("matches on the loaded preset, since the chooser's summary has no Tone Sharing origin", async () => {
+  it("matches on the loaded preset, since the chooser's summary has no Community origin", async () => {
     document.body.innerHTML = `<div id="tone-sharing-pack-items"></div>`;
     apiFetch.mockResolvedValue({ items: [] });
     const summary = { id: "a", name: "Installed" } as Preset;

@@ -90,7 +90,7 @@ describe("Input levelling on the engine", () => {
     calibration.openUserInputCalibrationTrainingModal();
     expect(sentOf("startInputLevellingTraining")).toHaveLength(1);
     expect(modal().style.display).toBe("flex");
-    expect(text("user-input-calibration-status")).toContain("Play your loudest");
+    expect(text("user-input-calibration-status")).toContain("Play your hardest chord");
 
     calibration.onInputLevellingTraining({ type: "inputLevellingTraining", active: true, livePeakDbfs: -24.5,
       capturedPeakDbfs: -20, recommendedTrimDb: 8, clipped: false, targetPeakDbfs: -12 });
@@ -98,7 +98,7 @@ describe("Input levelling on the engine", () => {
     expect(text("user-input-calibration-captured-peak")).toBe("-20.0 dBFS");
     expect(text("user-input-calibration-recommended-trim")).toBe("+8.0 dB");
     expect(text("user-input-calibration-status")).toBe(
-      "Measured -20.0 dBFS. Saving this profile will apply +8.0 dB toward a -12.0 dBFS target.");
+      "Loudest peak -20.0 dBFS. Saving changes the input by +8.0 dB, to reach -12.0 dBFS.");
     const save = document.getElementById("user-input-calibration-save") as HTMLButtonElement;
     expect(save.disabled).toBe(true); // no name yet
 
@@ -112,7 +112,7 @@ describe("Input levelling on the engine", () => {
     calibration.onInputLevellingSaved({ type: "inputLevellingSaved", ok: true,
       profile: { id: "lp", name: "Les Paul", capturedPeakDbfs: -20, targetPeakDbfs: -12, gainDb: 8 } });
     expect(modal().style.display).toBe("none");
-    expect(showNotification).toHaveBeenCalledWith("Input levelling profile saved", "Les Paul • +8.0 dB");
+    expect(showNotification).toHaveBeenCalledWith("Input level saved", "Les Paul • +8.0 dB");
   });
 
   it("reports a clip and keeps Save off; Reset and Cancel are commands", () => {
@@ -135,12 +135,12 @@ describe("Input levelling on the engine", () => {
     calibration.openUserInputCalibrationTrainingModal();
     calibration.onInputLevellingSaved({ type: "inputLevellingSaved", ok: false, error: "noPeak", message: "No training level captured." });
     expect(modal().style.display).toBe("flex");
-    expect(showNotification).toHaveBeenCalledWith("Input levelling profile not saved", "No training level captured.");
+    expect(showNotification).toHaveBeenCalledWith("Input level not saved", "No training level captured.");
   });
 
   it("shows the training bypass while the engine trains", () => {
     calibration.onInputLevelling({ type: "inputLevelling", profiles: [STRAT], activeId: "strat", trainingActive: true });
     calibration.openUserInputCalibrationToolbarMenu("calibration");
-    expect(menu().textContent).toContain("Training bypass active");
+    expect(menu().textContent).toContain("Measuring");
   });
 });

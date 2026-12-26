@@ -34,8 +34,8 @@
     .tone-sharing-card-btn, .tone-sharing-layout-btn, .tone-sharing-account-chip,
     .looper-btn, .looper-segment, .looper-click-toggle, .looper-tempo-chip,
     .looper-layers-toggle, .looper-more-btn, .looper-step,
-    .modal-close, .eq-modal-close, .metronome-close-btn, .metronome-bpm-btn,
-    .tuner-close-btn, .tuner-mute-btn, .gate-learn-button) {
+    .modal-close, .metronome-bpm-btn, .tuner-ref-btn,
+    .tuner-mute-btn, .gate-learn-button) {
     position: relative;
   }
 
@@ -51,8 +51,8 @@
     .tone-sharing-card-btn, .tone-sharing-layout-btn, .tone-sharing-account-chip,
     .looper-btn, .looper-segment, .looper-click-toggle, .looper-tempo-chip,
     .looper-layers-toggle, .looper-more-btn, .looper-step,
-    .modal-close, .eq-modal-close, .metronome-close-btn, .metronome-bpm-btn,
-    .tuner-close-btn, .tuner-mute-btn, .gate-learn-button,
+    .modal-close, .metronome-bpm-btn, .tuner-ref-btn,
+    .tuner-mute-btn, .gate-learn-button,
     .signal-path-add-menu-trigger, .signal-path-wrap-btn, .signal-path-collapse-btn,
     .signal-path-resize-handle)::after {
     content: "";
@@ -590,13 +590,8 @@
 
   /* ── Dialogs ─────────────────────────────────────────────────────────────── */
 
-  html :is(.modal-close, .eq-modal-close, .metronome-close-btn, .tuner-close-btn, .tuner-mute-btn) {
+  html :is(.modal-close, .tuner-mute-btn) {
     --hit: -8px;
-  }
-
-  html :is(.metronome-close-btn, .tuner-close-btn) {
-    min-width: 32px;
-    min-height: 32px;
   }
 
   html .metronome-bpm-btn {
@@ -605,35 +600,10 @@
     --hit: 0;
   }
 
-  /* The tuner's reference steppers stood stacked, 13px each. Side by side they are
-     40px squares, down then up. */
-  html .tuner-ref-buttons {
-    flex-direction: row;
-  }
-
-  html .tuner-ref-input {
-    min-height: 40px;
-  }
-
-  html .tuner-ref-btn {
+  html :is(.tuner-ref-btn, .tuner-ref-input) {
     min-width: 40px;
-    font-size: 14px;
-  }
-
-  html .tuner-ref-btn:first-child {
-    order: 2;
-    border-bottom: 1px solid var(--modal-border-medium);
-    border-left: none;
-    border-radius: 0 6px 6px 0;
-  }
-
-  html .tuner-ref-btn:last-child {
-    order: 1;
-    border-radius: 0;
-  }
-
-  html .tuner-ref-btn::after {
-    content: none;
+    min-height: 40px;
+    --hit: 0;
   }
 
   html .metro-beat {

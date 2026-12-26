@@ -101,7 +101,7 @@ Picks library models to add to the blend, several at a time.
 |---|---|---|
 | **Search models** | Filters by name, pack or category | Has focus when the dialog opens |
 | Pack list | Limits the list to one pack | **All packs**, packs already in the blend (marked "(in blend)"), other packs by name, then **Not from a pack** |
-| **Tone3000…** | Opens the model or IR picker on Tone3000 to import more models | Hidden when Tone3000 is off |
+| **TONE3000…** | Opens the model or IR picker on TONE3000 to import more models | Hidden when TONE3000 is off |
 | **Select all shown** | Ticks every model shown that can be added | Disabled when there is none |
 | **Cancel** | Closes without adding | |
 | **Add {n}** | Adds the ticked models | Disabled at none |
@@ -112,7 +112,7 @@ Picks library models to add to the blend, several at a time.
 - **Rules**:
   - Ticks are kept while the search or pack changes.
   - Duplicates are shown once. Models whose file is missing are left out.
-  - In the Tone3000 picker, selecting a model adds that one. **Add All to Blend** adds the whole tone.
+  - In the TONE3000 picker, selecting a model adds that one. **Add All to Blend** adds the whole tone.
   - A notice says how many models were added.
 - **See also**: [resources.md](resources.md), [tone3000.md](tone3000.md)
 
@@ -214,7 +214,7 @@ Checks the blend, then stores it for every preset that uses it.
 Removes a saved blend that nothing uses.
 
 - **Available**: **Delete** is shown for a saved blend that is not a factory blend.
-- **Actions**: **Delete** asks 'Delete blend "{name}"? This cannot be undone.'
+- **Actions**: **Delete** asks 'Delete "{name}"? This cannot be undone.'
 - **States**: in use: "Delete blocked. Blend is used by …", naming the current chain, up to three presets, composite
   effects and the global effects that use it.
 
@@ -235,15 +235,15 @@ The ways to begin a blend from models the user already has or has found.
 Makes a blend from a library pack or from selected models.
 
 - **Opens from**:
-  - **Create blend** in a pack's **Models** tab, in the library or the picker, for packs with two or more models.
-  - **Create blend** with two or more library models selected.
+  - **Blend these {count}** in a pack's **Models** tab, in the library or the picker, for packs with two or more models.
+  - **Blend these {count}** with two or more library models selected.
 - **Rules**:
   - The editor opens with a new, unsaved blend, its models placed from their names. A blend from a selection is named
     "Selected ({n})".
   - If a blend with exactly the same pack and models exists, it opens instead.
 - **See also**: [resources.md](resources.md)
 
-#### Blend from a Tone3000 tone
+#### Blend from a TONE3000 tone
 
 Imports a tone's models and makes a blend of them.
 
@@ -251,7 +251,7 @@ Imports a tone's models and makes a blend of them.
 - **Actions**: when it was started from a model's effect, saving the blend asks 'Replace "{effect}" with the blend
   "{name}"? The blend takes its place in the chain.' with **Replace** and **Keep**.
 - **States**:
-  - Needs a Tone3000 sign-in when models have to be imported.
+  - Needs a TONE3000 sign-in when models have to be imported.
   - Fewer than two models imported: "Blend creation failed. A blend needs at least two imported models."
 - **Rules**:
   - The editor opens with a new, unsaved blend named "{tone} Blend". Leaving without saving keeps the imported models
@@ -423,7 +423,7 @@ Stores the composite and updates every preset that uses it.
 
 Removes a composite from the list in Settings.
 
-- **Actions**: **Delete** asks 'Delete composite "{name}"? This cannot be undone.'
+- **Actions**: **Delete** asks 'Delete "{name}"? This cannot be undone.'
 - **States**: disabled while in use: "In use — remove from presets or chains before deleting".
 
 ## Custom effects
@@ -485,7 +485,7 @@ Saved custom effects can be added like any built-in effect.
 - **Shows**: each is in the effect picker under its category, with a **Custom** badge.
 - **Actions**:
   - Add it to the chain: loads its module and starting values.
-  - Delete it in **Custom WASM Effects** in Settings, which asks 'Delete custom effect "{name}"? This cannot be undone.'
+  - Delete it in **Custom WASM Effects** in Settings, which asks 'Delete "{name}"? This cannot be undone.'
 - **See also**: [settings.md](settings.md)
 
 ## Layout designer
@@ -997,7 +997,7 @@ Stores the layout and closes the designer.
 **Delete** removes a saved layout and closes the designer.
 
 - **Available**: for a saved layout of the user's own. Hidden for new and factory layouts.
-- **Actions**: asks 'Delete layout "{name}"? This cannot be undone.', then shows 'Layout "{name}" deleted'.
+- **Actions**: asks 'Delete "{name}"? This cannot be undone.', then shows 'Layout "{name}" deleted'.
 
 ### Exporting and importing layouts
 

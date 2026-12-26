@@ -520,7 +520,8 @@ impl BlendEditData {
     pub fn warnings(&self, library: Library) -> Vec<(String, bool)> {
         let mut out = Vec::new();
 
-        if self.rows.len() < 2 {
+        // With none, the empty table says what to do.
+        if self.rows.len() == 1 {
             out.push((tr("blends.aBlendNeedsAtLeast").to_string(), false));
         }
 

@@ -1,30 +1,27 @@
-//! The Processing and Levels & Switching tabs of DSP Performance (`settings-performance.html`).
+//! The Processing tab of Performance (`settings-performance.html`).
 use super::*;
 use crate::text_field::TextEdit;
 
-/// A number the user types or steps, stored as an app setting.
-struct NumberSetting {
-    id: &'static str,
-    setting: &'static str,
-    label: &'static str,
-    hint: &'static str,
-    unit: &'static str,
-    min: f64,
-    max: f64,
+/// A number the user types or steps, and what keeps it.
+pub(super) struct NumberSetting {
+    pub(super) id: &'static str,
+    /// Keeps a new value.
+    pub(super) store: fn(&mut AppState, f64),
+    pub(super) label: &'static str,
+    pub(super) hint: &'static str,
+    pub(super) unit: &'static str,
+    pub(super) min: f64,
+    pub(super) max: f64,
     /// How many steps make one: 10 for tenths.
-    per_unit: f64,
-    steps: &'static [f64],
-    edit: fn(&mut AppState) -> &mut TextEdit,
+    pub(super) per_unit: f64,
+    pub(super) steps: &'static [f64],
+    pub(super) edit: fn(&mut AppState) -> &mut TextEdit,
 }
 
 impl NumberSetting {
-    fn fit(&self, v: f64) -> f64 {
+    pub(super) fn fit(&self, v: f64) -> f64 {
         (v.clamp(self.min, self.max) * self.per_unit).round() / self.per_unit
     }
-}
-
-fn store(s: &mut AppState, setting: &str, v: f64) {
-    s.proto.set_app_setting(&mut s.client, setting, json!(v));
 }
 
 /// Stores what was typed; anything but a number leaves the setting as it was.
@@ -34,13 +31,19 @@ fn commit_typed(s: &mut AppState, spec: &NumberSetting) {
     if let Ok(v) = typed
         && v.is_finite()
     {
-        store(s, spec.setting, spec.fit(v));
+        (spec.store)(s, spec.fit(v));
     }
 
     *(spec.edit)(s) = TextEdit::new("");
 }
 
-fn number_setting(s: &AppState, theme: &Theme, spec: &'static NumberSetting, shown: &TextEdit, value: f64) -> El {
+pub(super) fn number_setting(
+    s: &AppState,
+    theme: &Theme,
+    spec: &'static NumberSetting,
+    shown: &TextEdit,
+    value: f64,
+) -> El {
     let step = |d: f64| {
         skinned_button(
             &format!("set/{}/{d:+}", spec.id),
@@ -53,10 +56,7 @@ fn number_setting(s: &AppState, theme: &Theme, spec: &'static NumberSetting, sho
             26.0,
             10.0,
             false,
-            move |s| {
-                let v = s.client.ext.setting_f64(spec.setting, value);
-                store(s, spec.setting, spec.fit(v + d));
-            },
+            move |s| (spec.store)(s, spec.fit(value + d)),
         )
     };
     let field = row()
@@ -72,7 +72,7 @@ fn number_setting(s: &AppState, theme: &Theme, spec: &'static NumberSetting, sho
             text_input(shown, theme.ui_font(11.5, 600.0))
                 .single_line()
                 .label(tr(spec.label))
-                .placeholder(format!("{value:.1}"), theme.text())
+                .placeholder(format!("{value:.*}", usize::from(spec.per_unit > 1.0)), theme.text())
                 .color(theme.text())
                 .grow(1.0)
                 .min_w(0.0)
@@ -81,6 +81,7 @@ fn number_setting(s: &AppState, theme: &Theme, spec: &'static NumberSetting, sho
                 .on_focus_lost(|s: &mut AppState, _tx| commit_typed(s, spec)),
         );
     let control = row()
+        .w_full()
         .gap(6.0)
         .center_y()
         .flex_wrap()
@@ -95,34 +96,12 @@ fn number_setting(s: &AppState, theme: &Theme, spec: &'static NumberSetting, sho
         .w_full()
         .gap(6.0)
         .child(setting_row(tr(spec.label), theme, control))
-        .children(setting_hint(tr(spec.hint), theme))
+        .children(
+            (!spec.hint.is_empty())
+                .then(|| setting_hint(tr(spec.hint), theme))
+                .flatten(),
+        )
 }
-
-static CEILING: NumberSetting = NumberSetting {
-    id: "ceil",
-    setting: app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS,
-    label: "settings.outputProtectionCeiling",
-    hint: "settings.theLevelTheOutputLimiter",
-    unit: "dBFS",
-    min: app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_MIN,
-    max: app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_MAX,
-    per_unit: 10.0,
-    steps: &[-0.5, -0.1, 0.1, 0.5],
-    edit: |s| &mut s.dsp_ceiling_edit,
-};
-
-static CALIBRATION: NumberSetting = NumberSetting {
-    id: "cal",
-    setting: app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU,
-    label: "settings.interfaceCalibrationLevel",
-    hint: "settings.referenceLevelOfYourAudio",
-    unit: "dBu",
-    min: app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU_MIN,
-    max: app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU_MAX,
-    per_unit: 2.0,
-    steps: &[-0.5, 0.5],
-    edit: |s| &mut s.dsp_cal_edit,
-};
 
 /// A menu that stores the number of the choice picked, with its hint under it.
 fn choice_setting(
@@ -271,38 +250,6 @@ pub(super) fn build_processing_subtab(s: &AppState, theme: &Theme) -> El {
                 ),
             )),
     );
-    col().w_full().gap(12.0).child(processing).child(nam)
-}
-
-/// What this plugin instance runs, beside the setting that only new instances take. Nothing in the
-/// standalone, which takes the setting at once, or until the engine has said.
-fn mono_instance_note(standalone: bool, instance: Option<bool>, setting: bool) -> String {
-    let Some(own) = instance.filter(|_| !standalone) else {
-        return String::new();
-    };
-    let value = tr(if own { "common.on" } else { "common.off" }).to_lowercase();
-    let key = if own == setting {
-        "settings.thisInstance"
-    } else {
-        "settings.thisInstanceKeepsItsOwnValue"
-    };
-    tr_args(key, &[("instanceValue", &value)])
-}
-
-pub(super) fn build_levels_subtab(s: &AppState, theme: &Theme) -> El {
-    let ext = &s.client.ext;
-    let limiter = ext.setting_bool(
-        app_config::AUDIO_DSP_OUTPUT_LIMITER_ENABLED,
-        app_config::AUDIO_DSP_OUTPUT_LIMITER_ENABLED_DEFAULT,
-    );
-    let mono_full = ext.setting_bool(
-        app_config::AUDIO_DSP_MONO_OUTPUT_UNITY,
-        app_config::AUDIO_DSP_MONO_OUTPUT_UNITY_DEFAULT,
-    );
-    let nam_cal = ext.setting_bool(
-        app_config::AUDIO_NAM_AUTO_INPUT_CALIBRATION,
-        app_config::AUDIO_NAM_AUTO_INPUT_CALIBRATION_DEFAULT,
-    );
     let tails = (0..=app_config::AUDIO_PRESET_SWITCH_TAIL_BARS_MAX)
         .map(|b| {
             if b == 0 {
@@ -329,102 +276,87 @@ pub(super) fn build_levels_subtab(s: &AppState, theme: &Theme) -> El {
             ),
         ),
     );
-    let mono_hint = format!(
-        "{} {}",
-        tr("settings.aCentredRigSits3"),
-        mono_instance_note(ext.environment.standalone, ext.mixer.mono_output_unity, mono_full)
+    col()
+        .w_full()
+        .gap(12.0)
+        .child(processing)
+        .child(nam)
+        .child(switching)
+        .children(s.looper_available().then(|| looper_card(s, theme)))
+}
+
+/// What the looper may keep, and the offset that lines takes up with the interface.
+fn looper_card(s: &AppState, theme: &Theme) -> El {
+    let l = &s.client.ext.looper;
+    let options = ui_shared::LOOPER_MEMORY_BUDGET_OPTIONS;
+    let chosen = options
+        .iter()
+        .position(|mb| (l.memory_budget_mb - *mb as f64).abs() < 16.0);
+    let label = |mb: i32| {
+        if mb < 1024 {
+            tr_args("common.mb", &[("bytes", &mb)])
+        } else {
+            tr_args("looper.gb", &[("value", &(mb / 1024))])
+        }
+    };
+    let shown = chosen.map_or(String::new(), |i| label(options[i]));
+    let items = options
+        .iter()
+        .enumerate()
+        .map(|(i, mb)| DropdownItem::new(label(*mb), chosen == Some(i)))
+        .collect();
+    let memory = dropdown(
+        "set/loop-mem",
+        s,
+        theme,
+        &shown,
+        Some(140.0),
+        30.0,
+        items,
+        move |s, i| {
+            if let Some(mb) = options.get(i) {
+                s.client.ext.looper.memory_budget_mb = *mb as f64;
+                s.proto.set_looper(json!({ "memoryBudgetMb": mb }));
+            }
+        },
     );
-    let levels = section_card(
-        tr_upper("settings.advancedDspLevelTargets"),
+    let in_use = tr_args(
+        "looper.mbInUse",
+        &[
+            ("memoryMb", &format!("{:.0}", l.memory_mb)),
+            ("memoryBudgetMb", &format!("{:.0}", l.memory_budget_mb)),
+        ],
+    );
+    section_card(
+        tr_upper("looper.settings"),
         theme,
         col()
             .w_full()
             .gap(6.0)
-            .children(setting_hint(tr("settings.targetLevelWhenAutoLevelling"), theme))
+            .child(setting_row(tr("looper.memoryLimit"), theme, memory))
+            .children(setting_hint(&in_use, theme))
             .child(number_setting(
                 s,
                 theme,
-                &CEILING,
-                &s.dsp_ceiling_edit,
-                ext.setting_f64(
-                    CEILING.setting,
-                    app_config::AUDIO_DSP_OUTPUT_PROTECTION_CEILING_DBFS_DEFAULT,
-                ),
-            ))
-            .child(setting_toggle_row(
-                "set/lim",
-                tr("settings.outputLimiter"),
-                tr("settings.catchesPeaksAtTheVery"),
-                limiter,
-                theme,
-                move |s| {
-                    s.proto.set_app_setting(
-                        &mut s.client,
-                        app_config::AUDIO_DSP_OUTPUT_LIMITER_ENABLED,
-                        json!(!limiter),
-                    )
-                },
-            ))
-            .child(setting_toggle_row(
-                "set/mono-full",
-                tr("settings.fullLevelOnMonoOutputs"),
-                mono_hint.trim(),
-                mono_full,
-                theme,
-                move |s| {
-                    s.proto.set_app_setting(
-                        &mut s.client,
-                        app_config::AUDIO_DSP_MONO_OUTPUT_UNITY,
-                        json!(!mono_full),
-                    )
-                },
-            ))
-            .child(setting_toggle_row(
-                "set/nam-cal",
-                tr("settings.namAutoInputCalibration"),
-                tr("settings.automaticallyCorrectNamInputLevel"),
-                nam_cal,
-                theme,
-                move |s| {
-                    s.proto.set_app_setting(
-                        &mut s.client,
-                        app_config::AUDIO_NAM_AUTO_INPUT_CALIBRATION,
-                        json!(!nam_cal),
-                    )
-                },
-            ))
-            .child(number_setting(
-                s,
-                theme,
-                &CALIBRATION,
-                &s.dsp_cal_edit,
-                ext.setting_f64(
-                    CALIBRATION.setting,
-                    app_config::AUDIO_NAM_INTERFACE_CALIBRATION_LEVEL_DBU_DEFAULT,
-                ),
+                &LOOPER_OFFSET,
+                &s.looper_offset_edit,
+                l.align_offset_ms,
             )),
-    );
-    col().w_full().gap(12.0).child(switching).child(levels)
+    )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_instance_note_is_the_instances_own() {
-        assert_eq!(mono_instance_note(true, Some(true), false), "");
-        assert_eq!(mono_instance_note(false, None, true), "");
-        let same = mono_instance_note(false, Some(true), true);
-        let own = mono_instance_note(false, Some(false), true);
-        assert!(same.contains("on") && own.contains("off"));
-        assert_ne!(same, mono_instance_note(false, Some(true), false));
-    }
-
-    #[test]
-    fn typed_numbers_stay_in_range_and_on_a_step() {
-        assert_eq!(CEILING.fit(-0.26), -0.3);
-        assert_eq!(CEILING.fit(4.0), CEILING.max);
-        assert_eq!(CALIBRATION.fit(12.3), 12.5);
-    }
-}
+static LOOPER_OFFSET: NumberSetting = NumberSetting {
+    id: "loop-offset",
+    store: |s, v| {
+        s.client.ext.looper.align_offset_ms = v;
+        s.proto.set_looper(json!({ "alignOffsetMs": v }));
+    },
+    label: "looper.timingOffset",
+    hint: "",
+    unit: "ms",
+    min: ui_shared::LOOPER_ALIGN_OFFSET_MIN,
+    max: ui_shared::LOOPER_ALIGN_OFFSET_MAX,
+    per_unit: 1.0,
+    steps: &[-5.0, -1.0, 1.0, 5.0],
+    edit: |s| &mut s.looper_offset_edit,
+};

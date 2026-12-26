@@ -106,6 +106,11 @@ export function suggestPracticeToolProjectName(fileTitle: string): void {
   renderPracticeToolProjects();
 }
 
+/** Whether a saved project is open. */
+export function hasOpenPracticeToolProject(): boolean {
+  return selectedProjectId !== null;
+}
+
 export function renderPracticeToolProjects(): void {
   const select = getSelect();
   const nameInput = getNameInput();
@@ -140,6 +145,7 @@ export function renderPracticeToolProjects(): void {
   const hasTrack = Boolean(player?.filePath) || Boolean(capturePracticeToolProjectTab().youtube);
   const typedName = nameInput?.value.trim() ?? "";
 
+  select.hidden = projects.length === 0;
   if (deleteBtn) {
     deleteBtn.disabled = !selectedProjectId;
   }

@@ -9,6 +9,7 @@ vi.mock("../ts/bridge.js", async (importOriginal) => ({ ...(await importOriginal
 document.body.innerHTML = `<div id="notification-area"></div><button id="footer-midi-btn"></button>${readPagePart("modals/midi-modal.html")}`;
 const { applyAutomationState, handleMidiLearnCapture, initializeAutomationPanel } = await import("../ts/automationPanel.js");
 const { uiState } = await import("../ts/state.js");
+const { EffectTypeRegistry } = await import("../ts/presetV2.js");
 
 const midi = (controller: number) => ({ eventType: 0, channel: 0, controller, mode: 0 });
 const slot = (state: Partial<AutomationSlot>): AutomationSlot =>
@@ -30,8 +31,7 @@ function show(slots: AutomationSlot[], maxCustomSlots = 16): void {
 
 function choose(host: string, address: string): void {
   press(`#${host} [data-add="open"]`);
-  list(host).querySelector("select")!.value = address;
-  press(`#${host} [data-add="learn"]`);
+  press(`#${host} [data-target-address="${address}"]`);
 }
 
 initializeAutomationPanel();
@@ -81,7 +81,7 @@ describe("the MIDI mappings", () => {
 
   it("make a slot for a target that has none, before learning on it", () => {
     press('#automation-add-mapping [data-add="open"]');
-    const address = [...list("automation-add-mapping").querySelectorAll("option")].map((option) => option.value).find((value) => value.startsWith("node."))!;
+    const address = [...list("automation-add-mapping").querySelectorAll<HTMLElement>("[data-target-address]")].map((row) => row.dataset.targetAddress!).find((value) => value.startsWith("node."))!;
     press('#automation-add-mapping [data-add="close"]');
     choose("automation-add-mapping", address);
     expect(postMessage.mock.calls.map(([message]) => (message as { type: string }).type)).toEqual(["setAutomationSlot", "armMidiLearn"]);
@@ -89,12 +89,35 @@ describe("the MIDI mappings", () => {
     handleMidiLearnCapture({ slotId: "custom.1", eventType: 0, channel: 0, controller: 1 });
   });
 
+  it("offer the playing preset's effects first, then the app's controls, then every effect, closed", () => {
+    const delay = { type: "test-delay", displayName: "Echo", category: "delay", description: "", requiresResource: false,
+      parameters: [{ key: "time", name: "Time", default: 1, min: 0, max: 2, unit: "", advanced: false }] };
+    EffectTypeRegistry.register(delay.type, delay as never);
+    uiState.activePresetDraft = { id: "p1", name: "Clean", graph: { nodes: [{ id: "a", type: delay.type }, { id: "b", type: delay.type }], edges: [] } } as never;
+    press('#automation-add-mapping [data-add="open"]');
+    const host = list("automation-add-mapping");
+    const sections = [...host.querySelectorAll<HTMLElement>(".automation-target-section")];
+    expect(sections.map((section) => section.firstElementChild?.textContent)).toEqual(["In this preset", "App", "All effects"]);
+    expect(sections[0].querySelectorAll(`[data-target-address="node.${delay.type}.enabled"]`)).toHaveLength(1);
+    expect((sections[2] as HTMLDetailsElement).open).toBe(false);
+
+    const search = host.querySelector("input")!;
+    const find = (text: string) => {
+      search.value = text;
+      search.dispatchEvent(new Event("input"));
+      return [...host.querySelectorAll<HTMLElement>("[data-target-address]")].map((row) => row.dataset.targetAddress);
+    };
+    expect(find("next preset")).toEqual(["preset.next"]);
+    expect(find("zzzz")).toEqual([]);
+    expect(host.textContent).toContain("No controls match.");
+    uiState.activePresetDraft = null;
+  });
+
   it("say so when there is no room for another", () => {
     show([bankUp, slot({ slotId: "custom.1", label: "One", address: "a" })], 1);
     press('#automation-add-mapping [data-add="open"]');
-    const address = [...list("automation-add-mapping").querySelectorAll("option")].map((option) => option.value).find((value) => value.startsWith("node."))!;
-    list("automation-add-mapping").querySelector("select")!.value = address;
-    press('#automation-add-mapping [data-add="learn"]');
+    const address = [...list("automation-add-mapping").querySelectorAll<HTMLElement>("[data-target-address]")].map((row) => row.dataset.targetAddress!).find((value) => value.startsWith("node."))!;
+    press(`#automation-add-mapping [data-target-address="${address}"]`);
     expect(postMessage).not.toHaveBeenCalled();
     expect(document.getElementById("notification-area")!.textContent).toContain("all 1 mappings are in use");
   });

@@ -184,8 +184,18 @@ Ptr Shell::BuildPresetChooser()
         header.push_back(HGap(12));
     }
 
-    auto search = BuildPresetSearch(mChooser);
-    header.push_back(shortScreen ? WidthRange(120.0f, el::full_extent, std::move(search)) : std::move(search));
+    // With no Multi-Rig there is nothing to search, or to export.
+    const bool noRigs = mShowMultiRigs && mState.mixer.compositePresets.empty();
+
+    if (noRigs)
+    {
+        header.push_back(Stretch());
+    }
+    else
+    {
+        auto search = BuildPresetSearch(mChooser);
+        header.push_back(shortScreen ? WidthRange(120.0f, el::full_extent, std::move(search)) : std::move(search));
+    }
 
     if (!mShowMultiRigs)
     {
@@ -233,8 +243,14 @@ Ptr Shell::BuildPresetChooser()
                 exportIds, exportAll ? std::string(Tr("common.presets")) : exportName, shownFolder, true);
         }
     };
-    header.push_back(Middle(exportButton));
-    header.push_back(HGap(6));
+
+    // It exports presets, not Multi-Rigs.
+    if (!mShowMultiRigs)
+    {
+        header.push_back(Middle(exportButton));
+        header.push_back(HGap(6));
+    }
+
     auto close = std::make_shared<CloseCross>(mTheme);
     close->onClick = [this] { CloseOverlay(); };
     header.push_back(Middle(close));

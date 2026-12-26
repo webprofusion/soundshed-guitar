@@ -9,6 +9,7 @@
  * right-click menu. The native UI builds its rows the same way (ResourceRowModel).
  */
 
+import { isFactoryProvider } from "./factoryProvider.js";
 import { classNames, htmlAttrs, htmlTag, htmlText, type HtmlAttrs } from "../htmlBuild.js";
 import { getPlaySvg } from "../iconAssets.js";
 import type { PopupMenuItem } from "../popupMenu.js";
@@ -83,11 +84,6 @@ export function gearLabel(make: string | undefined, model: string | undefined): 
 export function toneTypeLabel(toneType: string | undefined): string {
   const text = (toneType ?? "").replace(/_/g, " ").trim();
   return text && !isPlaceholderGear(text) ? text : "";
-}
-
-export function isBuiltInProvider(provider: string | undefined): boolean {
-  const normalized = (provider ?? "").trim().toLowerCase();
-  return normalized === "built-in" || normalized === "builtin" || normalized === "factory";
 }
 
 function normalizedPath(path: string): string {
@@ -168,7 +164,7 @@ export function rowFromLibraryResource(resource: LibraryResource, resourceType: 
     inUseTitle: live
       ? tr("library.loadedInTheChainNow")
       : usedByCount > 0 ? tr("library.usedByPresets", { count: usedByCount }) : tr("library.usedByAPresetOr"),
-    builtIn: isBuiltInProvider(metadata.provider),
+    builtIn: isFactoryProvider(metadata.provider),
     favourite: context.isFavourite(resource.id) || Boolean(contentHash && context.isFavourite(`idx:${contentHash}`)),
     metadataPending: false,
     folderLabel: "",
@@ -293,15 +289,15 @@ export function kindName(category: string): string {
 
 export const LISTEN_TITLE = tr("library.listenToItInThe");
 
-export type ResourceRowMenuAction = "edit" | "add" | "reveal" | "copyPath" | "delete" | "removeFromIndex";
+export type ResourceRowMenuAction = "details" | "edit" | "add" | "reveal" | "copyPath" | "delete" | "removeFromIndex";
 
 /**
  * The ⋯ menu, which is also the right-click menu. A built-in entry offers no Edit and no Delete;
  * "Remove from index…" is only for an entry whose file is not found, never one on a drive that
  * is not connected.
  */
-export function resourceRowMenu(row: ResourceRow): PopupMenuItem[] {
-  const items: PopupMenuItem[] = [];
+export function resourceRowMenu(row: ResourceRow, expanded = false): PopupMenuItem[] {
+  const items: PopupMenuItem[] = [{ id: "details", label: expanded ? tr("library.hideDetails") : tr("common.details") }];
   const available = isRowAvailable(row);
   if (!row.builtIn && (row.origin === "library" || available)) {
     items.push({ id: "edit", label: tr("library.edit2") });
@@ -317,14 +313,13 @@ export function resourceRowMenu(row: ResourceRow): PopupMenuItem[] {
     items.push({
       id: "delete",
       label: tr("common.delete3"),
-      separator: items.length > 0,
+      separator: true,
       danger: true,
-      disabled: row.inUse,
+      // Still offered: choosing it says what uses it (deleteRows).
       hint: row.inUse ? tr("common.inUse2") : undefined,
-      title: row.inUse ? tr("library.inUseSoItCannot") : undefined,
     });
   } else if (row.origin === "file" && row.indexEntryId && (row.status === "notFound" || row.status === "moved")) {
-    items.push({ id: "removeFromIndex", label: tr("library.removeFromIndex"), separator: items.length > 0, danger: true });
+    items.push({ id: "removeFromIndex", label: tr("library.removeFromIndex"), separator: true, danger: true });
   }
   return items;
 }
@@ -411,7 +406,8 @@ function renderMeta(row: ResourceRow, options: ResourceRowRenderOptions): string
   const gear = row.gear && !titleContains(title, row.gear) ? row.gear : "";
   const parts = [
     metaSpan(kind, "resource-row-kind"),
-    row.creator
+    // What comes with the app has no maker worth naming on every row.
+    row.creator && !row.builtIn
       ? htmlTag("button", {
         type: "button",
         class: "resource-browser-creator resource-row-creator",
@@ -507,16 +503,6 @@ function renderActions(row: ResourceRow, options: ResourceRowRenderOptions): str
     }, favouriteIcon(row.favourite))
     : SPACER;
 
-  const details = htmlTag("button", {
-    class: `${BUTTON_CLASS} resource-browser-item-details-btn`,
-    type: "button",
-    "data-row-action": "details",
-    ...target,
-    title: options.expanded ? tr("library.hideDetails") : tr("library.showDetails"),
-    "aria-label": tr("common.detailsOf", { name: row.name }),
-    "aria-expanded": String(Boolean(options.expanded)),
-  }, "ℹ");
-
   const menu = htmlTag("button", {
     class: `${BUTTON_CLASS} resource-row-menu-btn`,
     type: "button",
@@ -527,7 +513,7 @@ function renderActions(row: ResourceRow, options: ResourceRowRenderOptions): str
     "aria-expanded": "false",
   }, "⋯");
 
-  return `<div class="resource-browser-item-actions">${add}${listen}${favourite}${details}${menu}</div>`;
+  return `<div class="resource-browser-item-actions">${add}${listen}${favourite}${menu}</div>`;
 }
 
 export function renderResourceRow(row: ResourceRow, options: ResourceRowRenderOptions): string {
@@ -581,7 +567,7 @@ export function renderResourceRow(row: ResourceRow, options: ResourceRowRenderOp
   return `<div${entryAttrs}>`
     + `<div${rowAttrs}${thumbAttr}>${check}${thumb}`
     + `<div class="results-item-main resource-browser-item-info">`
-    + `<div class="results-item-title resource-browser-item-title"><span class="resource-row-name">${htmlText(options.title ?? row.name)}</span>${renderBadges(row, options.mode === "page")}</div>`
+    + `<div class="results-item-title resource-browser-item-title">${htmlTag("span", { class: "resource-row-name", title: options.title && options.title !== row.name ? row.name : undefined }, htmlText(options.title ?? row.name))}${renderBadges(row, options.mode === "page")}</div>`
     + `<div class="results-item-meta resource-browser-item-meta">${renderMeta(row, options)}</div>`
     + `</div>${renderActions(row, options)}</div>`
     + `${options.expanded ? options.detailsHtml ?? "" : ""}</div>`;

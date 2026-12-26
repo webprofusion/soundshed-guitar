@@ -4,59 +4,77 @@
  */
 
 import { bypassTargetLabel } from "./midiMapping.js";
-import type { AutomationTargetOption } from "./midiMapping.js";
-import { BUILTIN_EFFECTS, EffectTypeRegistry } from "./presetV2.js";
+import type { AutomationTargetOption, AutomationTargetSection } from "./midiMapping.js";
+import { BUILTIN_EFFECTS, EffectTypeRegistry, type EffectTypeInfo } from "./presetV2.js";
+import { getActivePresetForRender } from "./state.js";
 import type { AutomationRegistryEntry } from "./types.js";
 import { tr } from "./i18n.js";
 
-/** Every address a custom slot can point at, grouped for the picker's optgroups. */
-export function buildTargetOptions(registry: AutomationRegistryEntry[]): AutomationTargetOption[] {
-  const opts: AutomationTargetOption[] = [];
-
-  for (const e of registry) {
-    let group = tr("common.other");
-    if (e.address.startsWith("global.")) group = tr("midi.global");
-    else if (e.address.startsWith("setlist.")) group = tr("common.setlist");
-    else if (e.address.startsWith("preset.")) group = tr("common.presets");
-    opts.push({ address: e.address, label: e.label, group });
+/** The section's heading. */
+export function targetSectionLabel(section: AutomationTargetSection): string {
+  switch (section) {
+    case "current": return tr("common.current");
+    case "preset": return tr("midi.inThisPreset");
+    case "app": return tr("midi.appControls");
+    default: return tr("midi.allEffects");
   }
+}
 
-  // The chain's Input and Output nodes are hidden from the effect catalog, but their trim
-  // is a node address like any other and "MIDI Learn…" on the knob points a slot at it —
-  // which the picker has to be able to show, or editing that slot's target would silently
-  // retarget it. Their gain is all they have; there is no bypassing a boundary node.
-  for (const routing of BUILTIN_EFFECTS) {
-    for (const param of routing.parameters) {
-      opts.push({
-        address: `node.${routing.type}.${param.key}`,
-        label: `${routing.displayName || routing.type}: ${param.name || param.key}`,
-        group: tr("common.signalChain"),
-      });
-    }
-  }
+function offersTargets(effect: EffectTypeInfo): boolean {
+  return effect.catalogHidden !== true && effect.parameters.length > 0;
+}
 
-  const effects = EffectTypeRegistry.getAll()
-    .filter((t) => t.catalogHidden !== true && t.parameters.length > 0);
-
-  effects.sort((a, b) => {
-    const c = (a.category || "").localeCompare(b.category || "");
-    return c !== 0 ? c : (a.displayName || a.type).localeCompare(b.displayName || b.type);
-  });
-
-  for (const eff of effects) {
-    const group = eff.category || tr("common.effects");
-    const effLabel = eff.displayName || eff.type;
+function effectTargets(effect: EffectTypeInfo, group: string, section: AutomationTargetSection): AutomationTargetOption[] {
+  const name = effect.displayName || effect.type;
+  return [
     // Both senses of on/off: "enabled" turns the effect on with 127, "bypassed" turns it off.
-    opts.push({ address: `node.${eff.type}.enabled`, label: bypassTargetLabel(effLabel, "enabled"), group });
-    opts.push({ address: `node.${eff.type}.bypassed`, label: bypassTargetLabel(effLabel, "bypassed"), group });
-    for (const p of eff.parameters) {
-      const address = `node.${eff.type}.${p.key}`;
-      const paramLabel = p.name || p.key;
-      opts.push({ address, label: `${effLabel}: ${paramLabel}`, group });
-    }
-  }
+    ...(["enabled", "bypassed"] as const).map((key) => ({ address: `node.${effect.type}.${key}`, label: bypassTargetLabel(name, key), group, section })),
+    ...effect.parameters.map((param) => ({ address: `node.${effect.type}.${param.key}`, label: `${name}: ${param.name || param.key}`, group, section })),
+  ];
+}
 
-  return opts;
+const APP_GROUPS: ReadonlyArray<{ prefix: string; name: () => string }> = [
+  { prefix: "global.", name: () => tr("midi.global") },
+  { prefix: "scene.", name: () => tr("common.scenes") },
+  { prefix: "setlist.preset", name: () => tr("setlist.pads") },
+  { prefix: "setlist.", name: () => tr("common.setlist") },
+  { prefix: "preset.", name: () => tr("common.presets") },
+  { prefix: "", name: () => tr("common.other") },
+];
+
+/**
+ * Every address a custom slot can point at, by section: each effect type in the playing preset once,
+ * the app's own controls, then every effect. BuildTargetOptions in core/src/uiclient/Automation is
+ * the same list.
+ */
+export function buildTargetOptions(registry: AutomationRegistryEntry[]): AutomationTargetOption[] {
+  const inPreset = [...new Set((getActivePresetForRender()?.graph?.nodes ?? []).map((node) => node.type))]
+    .map((type) => EffectTypeRegistry.get(type))
+    .filter((effect): effect is EffectTypeInfo => Boolean(effect && offersTargets(effect)));
+
+  const groupOf = (address: string) => APP_GROUPS.find((group) => address.startsWith(group.prefix))!;
+  const app = APP_GROUPS.flatMap((group) => registry
+    .filter((entry) => groupOf(entry.address) === group)
+    .map((entry): AutomationTargetOption => ({ address: entry.address, label: entry.label, group: group.name(), section: "app" })));
+
+  // The chain's Input and Output are in no effect list, but "MIDI Learn…" on their trim points a
+  // slot at them, which the picker has to be able to show.
+  const boundaries = BUILTIN_EFFECTS.flatMap((routing) => routing.parameters.map((param): AutomationTargetOption => ({
+    address: `node.${routing.type}.${param.key}`,
+    label: `${routing.displayName || routing.type}: ${param.name || param.key}`,
+    group: tr("common.signalChain"),
+    section: "app",
+  })));
+
+  const effects = EffectTypeRegistry.getAll().filter(offersTargets).sort((a, b) =>
+    (a.category || "").localeCompare(b.category || "") || (a.displayName || a.type).localeCompare(b.displayName || b.type));
+
+  return [
+    ...inPreset.flatMap((effect) => effectTargets(effect, effect.displayName || effect.type, "preset")),
+    ...app,
+    ...boundaries,
+    ...effects.flatMap((effect) => effectTargets(effect, effect.category || tr("common.effects"), "effects")),
+  ];
 }
 
 /** The label a slot pointed at `address` gets when the user gives it none. */

@@ -122,7 +122,7 @@ describe("Pickup Match in the input levelling flyout", () => {
     calibration.openUserInputCalibrationToolbarMenu("calibration");
     expect(tab("calibration")?.getAttribute("aria-selected")).toBe("true");
     expect(panel("calibration")?.hidden).toBe(false);
-    expect(panel("calibration")?.textContent).toContain("No levelling");
+    expect(panel("calibration")?.textContent).toContain("Input level");
     expect(panel("pickup")?.hidden).toBe(true);
 
     tab("pickup")?.click();

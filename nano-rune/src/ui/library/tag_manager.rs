@@ -176,19 +176,21 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
             28.0,
             |s, i| manager(s).by_count = i == 1,
         ))
-        .child(skinned_button(
-            "lib-tagman/clear",
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            None,
-            Some(tr("library.clearFilters")),
-            None,
-            28.0,
-            11.0,
-            active.tags.is_empty(),
-            move |s| set_filter(s, on, |f| f.tags.clear()),
-        ));
+        .children((!all.is_empty()).then(|| {
+            skinned_button(
+                "lib-tagman/clear",
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                None,
+                Some(tr("library.clearFilters")),
+                None,
+                28.0,
+                11.0,
+                active.tags.is_empty(),
+                move |s| set_filter(s, on, |f| f.tags.clear()),
+            )
+        }));
     let mut similar = col().w_full().gap(5.0);
     let groups = similar_tags(&all, is_fixed);
 
@@ -296,7 +298,7 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
                                 .py(1.0)
                                 .radius(4.0)
                                 .border(1.0, theme.modal_border())
-                                .child(quiet(tr("library.builtIn")).font(theme.ui_font(9.5, 500.0)))
+                                .child(quiet(tr("library.builtIn")).font(theme.ui_font(11.0, 500.0)))
                         })),
                 )
                 .child(
@@ -361,8 +363,8 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
     }
 
     if tags.is_empty() {
-        rows = rows.child(el().w_full().py(20.0).center().child(quiet(&if find.is_empty() {
-            tr("library.noTagsYet").to_string()
+        rows = rows.child(el().w_full().py(20.0).center().child(quiet(&if all.is_empty() {
+            tr("library.noTagsYetAddOne").to_string()
         } else {
             tr_args("library.noTagsMatch", &[("searchQuery", &m.search.text.trim())])
         })));

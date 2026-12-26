@@ -1,21 +1,22 @@
 <div id="eq-modal" class="modal eq-modal" style="display: none;">
-      <div class="eq-modal-content" role="dialog" aria-modal="true" aria-labelledby="eq-modal-title">
-        <div class="eq-modal-header">
-          <span id="eq-modal-title" class="eq-modal-title">{{common.globalEq}}</span>
-          <div class="eq-modal-controls">
+      <div class="modal-content eq-modal-content" role="dialog" aria-modal="true" aria-labelledby="eq-modal-title">
+        <div class="modal-header">
+          <h3 id="eq-modal-title">{{common.globalEq}}</h3>
+          <div class="modal-header-controls">
             <label class="toggle-switch eq-modal-toggle">
-              <input type="checkbox" id="eq-modal-toggle" />
+              <input type="checkbox" aria-label="{{common.eq}}" id="eq-modal-toggle" />
               <span class="toggle-slider"></span>
             </label>
-            <span class="eq-modal-toggle-label">{{common.enabled}}</span>
-            <button class="eq-modal-close" id="eq-modal-close" title="{{common.closeEq}}">×</button>
+            <span class="eq-modal-toggle-label" data-eq-state></span>
+            <button id="eq-modal-reset" class="eq-modal-reset" type="button" title="{{practice.returnEveryBandToFlat}}">{{common.reset}}</button>
+            <button class="modal-close" id="eq-modal-close" type="button" aria-label="{{common.close}}">×</button>
           </div>
         </div>
-        <div class="eq-modal-body">
+        <div class="modal-body eq-modal-body">
           <div class="eq-visualizer">
             <div class="eq-visualizer-header">
               <span>{{common.eqCurve}}</span>
-              <span class="eq-visualizer-range">{{common.12Db}}</span>
+              <span class="eq-visualizer-range">{{effects.18Db}}</span>
             </div>
             <canvas class="eq-curve-canvas" id="eq-curve-canvas"></canvas>
           </div>

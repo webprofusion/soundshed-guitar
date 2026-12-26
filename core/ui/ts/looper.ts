@@ -33,6 +33,7 @@ import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "./featu
 import { drumsLevelDefault, drumsPlaying, drumsShape, formatDrumsLevel, formatDrumsPan } from "./looper/drums.js";
 import { formatLayerBalance, formatLayerLevel } from "./looper/layers.js";
 import { registerLooperRenderer } from "./looper/refresh.js";
+import { looperSettingsSection, syncLooperSettingsSection } from "./looper/settingsSection.js";
 import {
   getLooperLayers,
   getLooperProjects,
@@ -111,6 +112,8 @@ function render(full: boolean): void {
     openOnceSaved = "";
   }
 
+  syncLooperSettingsSection(on && available);
+
   if (!strip) {
     return;
   }
@@ -181,7 +184,7 @@ function render(full: boolean): void {
 }
 
 /**
- * The compact strip's "More" sheet (Redo, Clear, the modes, the loop's project). Open while the
+ * The strip's "More" sheet (Redo, Clear, the modes, the loop's project). Open while the
  * strip has is-more-open; the class outlives a redraw, which only rewrites the strip's contents.
  */
 function setMoreOpen(open: boolean, focusButton = false): void {
@@ -224,7 +227,7 @@ function closeMenus(): void {
   setMoreOpen(false);
 }
 
-/** A tap anywhere outside the compact sheet or open popovers closes them. */
+/** A tap anywhere outside the sheet or open popovers closes them. */
 function closeMoreOnOutsideClick(event: MouseEvent): void {
   if (!strip) {
     return;
@@ -578,6 +581,7 @@ export function initializeLooper(): void {
   strip?.addEventListener("keydown", handleKeyDown);
   strip?.addEventListener("input", handleInput);
   strip?.addEventListener("change", handleChange);
+  looperSettingsSection()?.addEventListener("change", handleChange);
   // The saved loops are asked for when their menu opens, and sibling popovers close cleanly.
   strip?.addEventListener("toggle", (event) => {
     if (event.target instanceof HTMLDetailsElement && strip) {
@@ -613,13 +617,7 @@ export function initializeLooper(): void {
   });
   // The drums row shows the metronome.
   window.addEventListener("metronomeStateChanged", () => render(false));
-  // The strip's markup differs by density (the sheet is compact-only), and the sheet goes with it.
-  window.addEventListener("densityChanged", () => {
-    if (!isCompact()) {
-      setMoreOpen(false);
-    }
-
-    render(true);
-  });
+  // Where the loop's project goes depends on the room.
+  window.addEventListener("densityChanged", () => render(true));
   // The first state is asked for by main.ts after uiReady, once replies have somewhere to go.
 }

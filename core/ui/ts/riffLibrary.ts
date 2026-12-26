@@ -9,7 +9,8 @@ import { appendLog } from "./logging.js";
 import { getLooperStatus } from "./looper/state.js";
 import { showNotification } from "./notifications.js";
 import { bindRiffEditorModal, openImportedRiffSaveModal, openRiffEditorModal } from "./riffEditorModal.js";
-import { isUseRiffPresetOnPlaybackEnabled, populateRiffPresetSelect, resolveRiffPresetChoice } from "./riffEditorSupport.js";
+import { bindCaptureForm, isCaptureClickEnabled, readCaptureCountIn, readCaptureSaveFields, readCaptureTiming, renderCaptureSaveFields, resetCaptureSaveFields, takeMetronomeTempo } from "./riffCaptureForm.js";
+import { isUseRiffPresetOnPlaybackEnabled } from "./riffEditorSupport.js";
 import { uiState } from "./state.js";
 import type { RiffCaptureState, RiffLibrary } from "./types.js";
 import { arrayBufferToBase64, parseWavMetadata } from "./utils.js";
@@ -48,52 +49,12 @@ export function openRiffCaptureModal(): void {
   if (!modal) {
     return;
   }
-  // Auto-populate tempo from the running metronome so the user doesn't have to enter it twice
-  const metronomeBpm = uiState.metronome?.bpm;
-  if (metronomeBpm && metronomeBpm > 0) {
-    const tempoInput = document.getElementById("riff-capture-tempo") as HTMLInputElement | null;
-    if (tempoInput) {
-      tempoInput.value = String(Math.round(metronomeBpm));
-    }
-  }
-  const accentInput = document.getElementById("riff-capture-accent") as HTMLInputElement | null;
-  if (accentInput) accentInput.value = uiState.metronome?.beatPattern ?? "LHLH";
-  const volumeDb = uiState.metronome?.volumeDb ?? -12;
-  const metroVolumeSlider = document.getElementById("riff-capture-metro-volume") as HTMLInputElement | null;
-  const metroVolumeLabel = document.getElementById("riff-capture-metro-volume-label") as HTMLElement | null;
+  // The metronome's tempo, so that it is not typed twice.
+  takeMetronomeTempo();
   const clickEnabledInput = document.getElementById("riff-capture-enable-click") as HTMLInputElement | null;
-  if (metroVolumeSlider) metroVolumeSlider.value = String(Math.round(volumeDb));
-  if (metroVolumeLabel) metroVolumeLabel.textContent = `${Math.round(volumeDb)} dB`;
   if (clickEnabledInput) clickEnabledInput.checked = uiState.riffCapture?.metronomeClickEnabled ?? false;
-  activateRiffCaptureTab("main");
   noteTakeAtOpening();
   modal.style.display = "flex";
-}
-
-function activateRiffCaptureTab(tab: "main" | "advanced"): void {
-  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".riff-capture-tab-btn"));
-  const panels = Array.from(document.querySelectorAll<HTMLElement>(".riff-capture-tab-panel"));
-  buttons.forEach((button) => {
-    button.classList.toggle("active", button.dataset.riffCaptureTab === tab);
-  });
-  panels.forEach((panel) => {
-    panel.classList.toggle("active", panel.dataset.riffCaptureTabPanel === tab);
-  });
-}
-
-function bindRiffCaptureTabs(): void {
-  const container = document.querySelector<HTMLElement>(".riff-capture-tabs");
-  if (!container || container.dataset.bound === "true") {
-    return;
-  }
-  container.dataset.bound = "true";
-  container.addEventListener("click", (event) => {
-    const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>(".riff-capture-tab-btn");
-    const tab = button?.dataset.riffCaptureTab;
-    if (tab === "main" || tab === "advanced") {
-      activateRiffCaptureTab(tab);
-    }
-  });
 }
 
 function startRiffCaptureFromModal(): boolean {
@@ -101,27 +62,13 @@ function startRiffCaptureFromModal(): boolean {
     return false;
   }
 
-  const tempoInput = document.getElementById("riff-capture-tempo") as HTMLInputElement | null;
-  const numInput = document.getElementById("riff-capture-timesig-num") as HTMLInputElement | null;
-  const denInput = document.getElementById("riff-capture-timesig-den") as HTMLInputElement | null;
-  const countInInput = document.getElementById("riff-capture-countin") as HTMLInputElement | null;
-  const patternTypeSelect = document.getElementById("riff-capture-pattern-type") as HTMLSelectElement | null;
-  const patternIdInput = document.getElementById("riff-capture-pattern-id") as HTMLInputElement | null;
-  const accentInput = document.getElementById("riff-capture-accent") as HTMLInputElement | null;
-
-  const tempo = Math.max(30, Math.min(300, Number(tempoInput?.value ?? 120)));
-  const timeSigNum = Math.max(1, Number(numInput?.value ?? 4));
-  const timeSigDen = Math.max(1, Number(denInput?.value ?? 4));
+  const timing = readCaptureTiming();
   const bars = 64;
-  const countInBars = Math.max(0, Number(countInInput?.value ?? 1));
-  const metronomeClickEnabled = isCaptureMetronomeClickEnabled();
-  const patternType = (patternTypeSelect?.value === "drum" ? "drum" : "click") as "click" | "drum";
-  const patternId = patternIdInput?.value.trim() || undefined;
-  const beatPattern = accentInput?.value.trim().toUpperCase() || undefined;
+  const countInBars = readCaptureCountIn();
 
-  armRiffCapture({ tempoBpm: tempo, timeSigNum, timeSigDen, bars, countInBars, metronomeClickEnabled, patternType, patternId, beatPattern });
+  armRiffCapture({ ...timing, bars, countInBars, metronomeClickEnabled: isCaptureClickEnabled(), patternType: "click" });
   isArmed = true;
-  appendLog(`riff capture armed → unlimited (64-bar buffer) @ ${tempo} bpm (${timeSigNum}/${timeSigDen}), count-in: ${countInBars} bars (waiting for signal)`);
+  appendLog(`riff capture armed → unlimited (64-bar buffer) @ ${timing.tempoBpm} bpm (${timing.timeSigNum}/${timing.timeSigDen}), count-in: ${countInBars} bars (waiting for signal)`);
   renderRiffCaptureStatus();
   return true;
 }
@@ -136,22 +83,12 @@ function closeRiffCaptureModal(): void {
     renderRiffCaptureStatus();
   }
   if (capturedPreviewActive) { stopCapturedPreviewAnimation(); stopPreviewPlayback(); }
-  resetInlineRiffCaptureSaveFields();
+  resetCaptureSaveFields();
   pendingImportedRiffTitle = "";
   pendingImportedRiffSavePrompt = false;
   modal.style.display = "none";
 }
 
-function resetInlineRiffCaptureSaveFields(): void {
-  for (const id of ["riff-capture-save-title", "riff-capture-save-categories", "riff-capture-save-tags", "riff-capture-save-notes"]) {
-    const el = document.getElementById(id) as HTMLInputElement | null;
-    if (el) el.value = "";
-  }
-  const fav = document.getElementById("riff-capture-save-favorite") as HTMLInputElement | null;
-  if (fav) fav.checked = false;
-}
-
-const splitCsv = (value: string): string[] => value.split(",").map((e) => e.trim()).filter((e) => e.length > 0);
 const deriveImportedRiffTitle = (fileName: string): string => fileName.replace(/\.[^./\\]+$/, "").trim();
 
 export function promptImportedRiffSave(): void {
@@ -160,7 +97,7 @@ export function promptImportedRiffSave(): void {
   pendingImportedRiffTitle = "";
   pendingImportedRiffSavePrompt = false;
   if (captureModal) captureModal.style.display = "none";
-  openImportedRiffSaveModal(titleOverride);
+  openImportedRiffSaveModal(titleOverride, forgetCapturedTake);
 }
 
 export function applyRiffLibraryState(library: Partial<RiffLibrary>): void {
@@ -267,6 +204,11 @@ export function applyRiffCaptureState(capture: Partial<RiffCaptureState>): void 
   syncTrimControlsFromState();
   renderCapturedWaveform();
   renderCapturedPlayButton();
+}
+
+/** The pending take is saved or thrown away: New Riff starts empty. */
+export function forgetCapturedTake(): void {
+  applyRiffCaptureState({ active: false, complete: false, takeId: "", capturedSamples: 0, sampleRate: 0, hasAudio: false, waveformPeaks: [], barAlignOffsetSamples: 0 });
 }
 
 /** Sets the markers of the take in New Riff. */
@@ -464,11 +406,6 @@ function isCapturedRepeatEnabled(): boolean {
   return Boolean(repeatInput?.checked);
 }
 
-function isCaptureMetronomeClickEnabled(): boolean {
-  const input = document.getElementById("riff-capture-enable-click") as HTMLInputElement | null;
-  return input ? input.checked : (uiState.riffCapture?.metronomeClickEnabled ?? true);
-}
-
 /** Repeat is the engine’s job now: it loops the take in place with a crossfade
  * at the seam, so a completed preview really has finished and there is nothing
  * for the UI to re-request. Both of these stay as no-ops rather than
@@ -635,20 +572,10 @@ async function importDroppedRiffAudio(file: File): Promise<void> {
   const dataBuffer = await file.arrayBuffer();
   const wavInfo = parseWavMetadata(dataBuffer);
 
-  const tempoInput = document.getElementById("riff-capture-tempo") as HTMLInputElement | null;
-  const numInput = document.getElementById("riff-capture-timesig-num") as HTMLInputElement | null;
-  const denInput = document.getElementById("riff-capture-timesig-den") as HTMLInputElement | null;
-  const patternTypeSelect = document.getElementById("riff-capture-pattern-type") as HTMLSelectElement | null;
-  const patternIdInput = document.getElementById("riff-capture-pattern-id") as HTMLInputElement | null;
-
-  const tempoBpm = Math.max(30, Math.min(300, Number(tempoInput?.value ?? 120)));
-  const timeSigNum = Math.max(1, Number(numInput?.value ?? 4));
-  const timeSigDen = Math.max(1, Number(denInput?.value ?? 4));
+  const { tempoBpm, timeSigNum, timeSigDen } = readCaptureTiming();
   const bars = wavInfo
     ? computeBarsFromSamples(wavInfo.numFrames, wavInfo.sampleRate, tempoBpm, timeSigNum, timeSigDen)
     : undefined;
-  const patternType = (patternTypeSelect?.value === "drum" ? "drum" : "click") as "click" | "drum";
-  const patternId = patternIdInput?.value.trim() || undefined;
 
   pendingImportedRiffTitle = deriveImportedRiffTitle(file.name);
   pendingImportedRiffSavePrompt = true;
@@ -660,16 +587,14 @@ async function importDroppedRiffAudio(file: File): Promise<void> {
     timeSigNum: number;
     timeSigDen: number;
     bars?: number;
-    patternType: "click" | "drum";
-    patternId?: string;
+    patternType: "click";
   } = {
     data: arrayBufferToBase64(dataBuffer),
     fileName: file.name,
     tempoBpm,
     timeSigNum,
     timeSigDen,
-    patternType,
-    patternId,
+    patternType: "click",
   };
   if (typeof bars === "number") {
     importPayload.bars = bars;
@@ -706,23 +631,12 @@ function renderRiffCaptureStatus(): void {
   const capture = uiState.riffCapture;
   renderRiffRecorder(capture, isArmed);
 
-  // Show inline save fields when a take has been captured
-  const saveSectionEl = document.getElementById("riff-capture-save-section") as HTMLElement | null;
-  const hasAudio = Boolean(capture?.hasAudio);
-  if (saveSectionEl) {
-    const wasShown = saveSectionEl.style.display === "block";
-    saveSectionEl.style.display = hasAudio ? "block" : "none";
-    if (!hasAudio) resetInlineRiffCaptureSaveFields();
-    else {
-      const titleInput = saveSectionEl.querySelector<HTMLInputElement>("#riff-capture-save-title");
-      const presetSel = saveSectionEl.querySelector<HTMLSelectElement>("#riff-capture-save-preset");
-      if (titleInput && (!titleInput.value || !wasShown)) {
-        titleInput.value = `riff-${(uiState.riffLibrary?.riffs ?? []).length + 1}`;
-        titleInput.select();
-        populateRiffPresetSelect(presetSel, uiState.presets ?? [], uiState.activePresetId, uiState.activePresetId ?? "");
-      }
-    }
-  }
+  renderCaptureSaveFields(Boolean(capture?.hasAudio));
+}
+
+/** The time signature the take was recorded in. */
+function capturedTimeSignature(): { timeSigNum: number; timeSigDen: number } {
+  return { timeSigNum: uiState.riffCapture?.timeSigNum || 4, timeSigDen: uiState.riffCapture?.timeSigDen || 4 };
 }
 
 /** Compute bar count from the current trim window + tempo inputs. Used for saving. */
@@ -731,15 +645,11 @@ function computeBarsFromTrimWindow(): number {
   if (trimDurationSec <= 0) {
     return uiState.riffCapture?.bars ?? 1;
   }
-  const tempoInput = document.getElementById("riff-capture-tempo") as HTMLInputElement | null;
-  const numInput = document.getElementById("riff-capture-timesig-num") as HTMLInputElement | null;
-  const denInput = document.getElementById("riff-capture-timesig-den") as HTMLInputElement | null;
-  const tempo = Math.max(30, Math.min(300, Number(tempoInput?.value ?? uiState.riffCapture?.tempoBpm ?? 120)));
-  const timeSigNum = Math.max(1, Number(numInput?.value ?? uiState.riffCapture?.timeSigNum ?? 4));
-  const timeSigDen = Math.max(1, Number(denInput?.value ?? uiState.riffCapture?.timeSigDen ?? 4));
+  const { tempoBpm } = readCaptureTiming();
+  const { timeSigNum, timeSigDen } = capturedTimeSignature();
   const sampleRate = uiState.riffCapture?.sampleRate ?? 44100;
   const trimSamples = Math.round(trimDurationSec * sampleRate);
-  return computeBarsFromSamples(trimSamples, sampleRate, tempo, timeSigNum, timeSigDen);
+  return computeBarsFromSamples(trimSamples, sampleRate, tempoBpm, timeSigNum, timeSigDen);
 }
 
 
@@ -755,8 +665,8 @@ function bindRiffLibraryActions(): void {
   const recordToggleBtn = document.getElementById("riff-capture-record-toggle") as HTMLButtonElement | null;
   const playCaptureBtn = document.getElementById("riff-capture-play") as HTMLButtonElement | null;
   const trimButton = document.getElementById("riff-capture-trim") as HTMLButtonElement | null;
-  const openSaveModalBtn = document.getElementById("riff-open-save-modal") as HTMLButtonElement | null;
   bindRiffEditorModal();
+  bindCaptureForm();
 
   if (pathSaveBtn && pathSaveBtn.dataset.bound !== "true") {
     pathSaveBtn.dataset.bound = "true";
@@ -793,16 +703,7 @@ function bindRiffLibraryActions(): void {
   if (syncMetronomeBtn && syncMetronomeBtn.dataset.bound !== "true") {
     syncMetronomeBtn.dataset.bound = "true";
     syncMetronomeBtn.addEventListener("click", () => {
-      const bpm = uiState.metronome?.bpm;
-      if (!bpm || bpm <= 0) {
-        showNotification(tr("riffs.metronomeIsNotActive"));
-        return;
-      }
-      const tempoInput = document.getElementById("riff-capture-tempo") as HTMLInputElement | null;
-      if (tempoInput) {
-        tempoInput.value = String(Math.round(bpm));
-      }
-      appendLog(`riff capture tempo synced from metronome → ${Math.round(bpm)} BPM`);
+      if (!takeMetronomeTempo()) showNotification(tr("riffs.metronomeIsNotActive"));
     });
   }
 
@@ -820,25 +721,18 @@ function bindRiffLibraryActions(): void {
 
   if (captureModalCloseBtn && captureModalCloseBtn.dataset.bound !== "true") {
     captureModalCloseBtn.dataset.bound = "true";
-    captureModalCloseBtn.addEventListener("click", () => void cancelNewRiff(closeRiffCaptureModal));
+    captureModalCloseBtn.addEventListener("click", () => void cancelNewRiff(closeRiffCaptureModal, forgetCapturedTake));
   }
 
   if (captureModalCancelBtn && captureModalCancelBtn.dataset.bound !== "true") {
     captureModalCancelBtn.dataset.bound = "true";
-    captureModalCancelBtn.addEventListener("click", () => void cancelNewRiff(closeRiffCaptureModal));
+    captureModalCancelBtn.addEventListener("click", () => void cancelNewRiff(closeRiffCaptureModal, forgetCapturedTake));
   }
 
   if (captureModal && captureModal.dataset.bound !== "true") {
     captureModal.dataset.bound = "true";
     // Intentionally no backdrop-click dismiss: dragging waveform trim markers outside the
     // dialog would otherwise close it. Only the Cancel button or a completed save closes this modal.
-  }
-
-  if (openSaveModalBtn && openSaveModalBtn.dataset.bound !== "true") {
-    openSaveModalBtn.dataset.bound = "true";
-    openSaveModalBtn.addEventListener("click", () => {
-      openImportedRiffSaveModal();
-    });
   }
 
   const captureModalSaveTakeBtn = document.getElementById("riff-capture-modal-save-take") as HTMLButtonElement | null;
@@ -849,42 +743,23 @@ function bindRiffLibraryActions(): void {
         showNotification(tr("riffs.noCapturedTakeAvailableYet"));
         return;
       }
-      const titleInput = document.getElementById("riff-capture-save-title") as HTMLInputElement | null;
-      const categoriesInput = document.getElementById("riff-capture-save-categories") as HTMLInputElement | null;
-      const tagsInput = document.getElementById("riff-capture-save-tags") as HTMLInputElement | null;
-      const notesInput = document.getElementById("riff-capture-save-notes") as HTMLInputElement | null;
-      const favoriteInput = document.getElementById("riff-capture-save-favorite") as HTMLInputElement | null;
-      const tempoInput = document.getElementById("riff-capture-tempo") as HTMLInputElement | null;
-      const numInput = document.getElementById("riff-capture-timesig-num") as HTMLInputElement | null;
-      const denInput = document.getElementById("riff-capture-timesig-den") as HTMLInputElement | null;
-      const patternTypeSelect = document.getElementById("riff-capture-pattern-type") as HTMLSelectElement | null;
-      const patternIdInput = document.getElementById("riff-capture-pattern-id") as HTMLInputElement | null;
-
-      const title = titleInput?.value.trim() ?? "";
-      if (!title) { showNotification(tr("riffs.riffTitleIsRequired")); titleInput?.focus(); return; }
+      const fields = readCaptureSaveFields();
+      if (!fields.title) { showNotification(tr("riffs.riffTitleIsRequired")); document.getElementById("riff-capture-save-title")?.focus(); return; }
       const range = clampTrimRange(trimStartRatio, trimEndRatio);
       const hasTrim = range.start > 1e-6 || range.end < 1 - 1e-6;
-      const presetChoice = resolveRiffPresetChoice(document.getElementById("riff-capture-save-preset") as HTMLSelectElement | null, uiState.presets ?? []);
+      const bars = computeBarsFromTrimWindow();
       saveRiffTake({
+        ...fields,
         riffId: undefined,
-        title,
-        categories: splitCsv(categoriesInput?.value ?? ""),
-        tags: splitCsv(tagsInput?.value ?? ""),
-        notes: notesInput?.value ?? "",
-        favorite: Boolean(favoriteInput?.checked),
-        tempoBpm: Math.max(30, Math.min(300, Number(tempoInput?.value ?? uiState.riffCapture?.tempoBpm ?? 120))),
-        timeSigNum: Math.max(1, Number(numInput?.value ?? uiState.riffCapture?.timeSigNum ?? 4)),
-        timeSigDen: Math.max(1, Number(denInput?.value ?? uiState.riffCapture?.timeSigDen ?? 4)),
-        bars: computeBarsFromTrimWindow(),
-        metronomeClickEnabled: isCaptureMetronomeClickEnabled(),
-        patternType: (patternTypeSelect?.value === "drum" ? "drum" : "click") as "click" | "drum",
-        patternId: patternIdInput?.value.trim() ?? "",
-        presetId: presetChoice.presetId,
-        ...(presetChoice.presetName ? { presetName: presetChoice.presetName } : {}),
+        tempoBpm: readCaptureTiming().tempoBpm,
+        ...capturedTimeSignature(),
+        bars,
+        metronomeClickEnabled: isCaptureClickEnabled(),
+        patternType: "click",
         ...(hasTrim ? { trimStartRatio: range.start, trimEndRatio: range.end } : {}),
       });
       closeRiffCaptureModal();
-      appendLog(`riff save requested \u2192 ${title} (${computeBarsFromTrimWindow()} bars)`);
+      appendLog(`riff save requested \u2192 ${fields.title} (${bars} bars)`);
     });
   }
 
@@ -900,17 +775,6 @@ function bindRiffLibraryActions(): void {
         return;
       }
       startRiffCaptureFromModal();
-    });
-  }
-
-  const metroVolumeSlider = document.getElementById("riff-capture-metro-volume") as HTMLInputElement | null;
-  const metroVolumeLabel = document.getElementById("riff-capture-metro-volume-label") as HTMLElement | null;
-  if (metroVolumeSlider && metroVolumeSlider.dataset.bound !== "true") {
-    metroVolumeSlider.dataset.bound = "true";
-    metroVolumeSlider.addEventListener("input", () => {
-      const db = parseFloat(metroVolumeSlider.value);
-      if (metroVolumeLabel) metroVolumeLabel.textContent = `${db} dB`;
-      setMetronome({ volumeDb: db });
     });
   }
 
@@ -1096,7 +960,6 @@ export function renderRiffLibraryPanel(): void {
 }
 
 export function initializeRiffLibraryPanel(): void {
-  bindRiffCaptureTabs();
   bindRiffLibraryActions();
   renderRiffCaptureStatus();
   syncTrimControlsFromState();

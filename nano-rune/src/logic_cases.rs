@@ -16,7 +16,9 @@ use crate::model_ext::{
     fret_reading, intonation_advice, normalise_licence_id, setlist_pad_count, string_advice,
 };
 use crate::name_order::compare_names;
+use crate::preset_copy_name::suggest_copy_name;
 use crate::saved_filters;
+use crate::ui::library::row::is_factory_provider;
 use crate::ui::tones_t3k::format_compact_count;
 
 fn shared(section: &str) -> Value {
@@ -50,6 +52,21 @@ fn the_recorder_names_its_input_as_the_other_uis_do() {
             ..Default::default()
         };
         assert_eq!(mode.heard(), text(&case["hears"]), "{case}");
+    }
+}
+
+#[test]
+fn a_copy_gets_the_shared_name() {
+    for case in cases("suggestedNames") {
+        let taken = case[1].as_array().unwrap().iter().map(text);
+        assert_eq!(suggest_copy_name(text(&case[0]), taken), text(&case[2]), "{case}");
+    }
+}
+
+#[test]
+fn what_comes_with_the_app_is_told_by_its_provider() {
+    for case in cases("factoryProviders") {
+        assert_eq!(is_factory_provider(text(&case[0])), case[1] == true, "{case}");
     }
 }
 

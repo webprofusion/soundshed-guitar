@@ -529,12 +529,6 @@
   height: 30px;
 }
 
-.resource-browser-item-details-btn {
-  font-family: Georgia, "Times New Roman", serif;
-  font-style: italic;
-  font-weight: 700;
-}
-
 .resource-browser-item-fav-toggle:hover:not(:disabled),
 .resource-browser-item-fav-toggle.is-active,
 .resource-browser-tone-fav-toggle:hover:not(:disabled),
@@ -550,11 +544,6 @@
 .resource-browser-model.is-previewing .resource-browser-model-preview,
 .resource-browser-model.is-preview-loading .resource-browser-model-preview {
   color: var(--color-primary);
-}
-
-.resource-browser-item-details-btn[aria-expanded="true"] {
-  background: var(--bg-browser-hover);
-  color: var(--modal-text);
 }
 
 /* Reveal on hover, with a pointer that can hover. State-carrying buttons stay. */

@@ -325,7 +325,7 @@ export function inferResourceOrigin(filePath: string, metadata?: Record<string, 
 /** An origin's name, as shown. */
 export function resourceOriginLabel(origin: ResourceOrigin): string {
   switch (origin) {
-    case "tone3000": return "Tone3000";
+    case "tone3000": return "TONE3000";
     case "built-in": return tr("library.builtIn");
     case "imported": return tr("common.imported2");
     case "local": return tr("library.local");

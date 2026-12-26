@@ -191,44 +191,10 @@ std::string Shell::TopBarSignature() const
                     std::to_string(static_cast<int>(mPage)) + "|" + mState.activePresetId + "|" + PresetTitle(mState) +
                     "|" + (mState.activePresetDirty ? "d" : "") + (mState.activePreset ? "p" : "") +
                     (guitarfx::uiclient::IsPresetFavorite(mState, mState.activePresetId) ? "f" : "") + "|" +
-                    (summary != nullptr ? summary->source : std::string()) + "|" +
-                    (mPresetTrail.CanGoBack() ? "<" : "") + (mPresetTrail.CanGoForward() ? ">" : "") +
-                    (mUpdate ? "|u" : "") + "|" + mBuiltDeviceNotice +
-                    (mWide ? "|w" + std::to_string(static_cast<int>(ViewSize().x / 40.0f)) : "") +
+                    (summary != nullptr ? summary->source : std::string()) + "|" + (mUpdate ? "|u" : "") + "|" +
+                    mBuiltDeviceNotice + (mWide ? "|w" + std::to_string(static_cast<int>(ViewSize().x / 40.0f)) : "") +
                     (!mWide && ViewSize().x >= 720.0f ? "|r" : "") + (metrics::Touch() ? "|t" : "");
     return s;
-}
-
-// ── The presets loaded, for back and forward ────────────────────────────────────
-
-void Shell::NotePresetTrail()
-{
-    mPresetTrail.Note(mState.activePresetId);
-    Mark(kTopBar);
-}
-
-void Shell::StepPresetTrail(int direction)
-{
-    const auto exists = [this](const std::string& presetId) { return mState.FindPresetSummary(presetId) != nullptr; };
-    const auto id = mPresetTrail.Peek(direction, exists);
-    Mark(kTopBar);
-
-    if (!id)
-    {
-        return;
-    }
-
-    KeepChangesThen([this, direction, exists] {
-        if (const auto target = mPresetTrail.Step(direction, exists))
-        {
-            mLoadingPresetId = *target;
-            mSession.Commands().LoadPreset(*target);
-            ShowPage(Page::Chain);
-            RebuildPresetChooser();
-        }
-
-        Mark(kTopBar);
-    });
 }
 
 // ── The tab row ─────────────────────────────────────────────────────────────────

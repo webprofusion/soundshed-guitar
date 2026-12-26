@@ -35,7 +35,7 @@ vi.mock("../ts/notifications.js", () => ({ showNotification: vi.fn(), clearNotif
 
 const { uiState } = await import("../ts/state.js");
 const { applyRiffCaptureState, initializeRiffLibraryPanel } = await import("../ts/riffLibrary.js");
-const { onRiffCaptureCanceled, onRiffCaptureStarted, onRiffCaptureStopped } = await import("../ts/messages/captureHandlers.js");
+const { onRiffCaptureCanceled, onRiffCaptureStarted, onRiffCaptureStopped, onRiffSaved } = await import("../ts/messages/captureHandlers.js");
 
 beforeEach(() => {
   for (const mock of [stopRiffCapture, discardRiffTake, setRiffPreviewRegion]) mock.mockReset();
@@ -119,7 +119,8 @@ describe("closing New Riff", () => {
     save.id = "riff-capture-modal-save-take";
     const pressed = vi.fn();
     save.addEventListener("click", pressed);
-    document.getElementById("riff-capture-modal")!.append(save);
+    const title = Object.assign(document.createElement("input"), { id: "riff-capture-save-title", value: "Verse" });
+    document.getElementById("riff-capture-modal")!.append(save, title);
     await press("riff-open-capture-modal");
     record("new-take");
     discardRiffTake.mockClear();
@@ -127,6 +128,14 @@ describe("closing New Riff", () => {
     await press("riff-capture-modal-cancel");
     expect(pressed).toHaveBeenCalledTimes(1);
     expect(discardRiffTake).not.toHaveBeenCalled();
+  });
+
+  it("forgets the take once it is saved, but not when Auto Record saves past it", async () => {
+    record("new-take");
+    onRiffSaved({ type: "riffSaved", source: "autoRecord", library: { path: "", riffs: [] } } as never);
+    expect(uiState.riffCapture.hasAudio).toBe(true);
+    onRiffSaved({ type: "riffSaved", library: { path: "", riffs: [] } } as never);
+    expect(uiState.riffCapture).toMatchObject({ hasAudio: false, takeId: "" });
   });
 
   it("asks while recording, and leaves the recording running when the user says no", async () => {

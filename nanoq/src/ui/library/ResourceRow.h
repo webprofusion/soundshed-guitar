@@ -68,6 +68,7 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
     std::vector<Badge> badges;
     std::function<std::shared_ptr<artist::image>()> picture; // read as it draws: it may arrive later
     std::string icon;                                        // in the picture's place (a folder)
+    std::string fullName;                                    // where the title leaves its pack's name out
 
     // ── Its state, read as it draws ──
     std::function<bool()> ticked;      // given: a tick box is drawn
@@ -344,7 +345,7 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
         // The badges at the title line's right end; the title takes what is left.
         float badgeLeft = right;
         mBadgeRects.assign(badges.size(), el::rect{});
-        const auto badgeFont = Font(Weight::SemiBold).size(10.0f);
+        const auto badgeFont = Font(Weight::SemiBold).size(11.0f);
 
         for (std::size_t i = badges.size(); i-- > 0;)
         {
@@ -368,8 +369,11 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
             badgeLeft = r.left - 5.0f;
         }
 
-        FillText(cnv, Ellipsize(cnv, mTitle, titleFont, std::max(0.0f, badgeLeft - 4.0f - x)), titleFont, ink,
-                 el::rect{x, titleLine.top, badgeLeft, titleLine.bottom}, HAlign::Left);
+        const auto shownTitle = Ellipsize(cnv, mTitle, titleFont, std::max(0.0f, badgeLeft - 4.0f - x));
+        FillText(cnv, shownTitle, titleFont, ink, el::rect{x, titleLine.top, badgeLeft, titleLine.bottom},
+                 HAlign::Left);
+        mTitleRect = el::rect{x, titleLine.top, badgeLeft, titleLine.bottom};
+        mTitleTip = !fullName.empty() ? fullName : (shownTitle != mTitle ? mTitle : std::string());
 
         // The line of facts: kind, "by creator" (a click filters), the rest, then the tag pills.
         const auto muted = dimmed ? mTheme.TextMuted().opacity(0.6f) : mTheme.TextMuted().opacity(0.84f);
@@ -403,7 +407,7 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
         }
 
         mTagRects.assign(tags.size(), el::rect{});
-        const auto pillFont = Font(Weight::Medium).size(10.0f);
+        const auto pillFont = Font(Weight::Medium).size(11.0f);
         mx += tags.empty() ? 0.0f : 8.0f;
 
         for (std::size_t i = 0; i < tags.size(); ++i)
@@ -536,6 +540,10 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
             Tooltips::Hover(this, mBadgeRects[static_cast<std::size_t>(index)],
                             badges[static_cast<std::size_t>(index)].tooltip);
         }
+        else if (inside && !mTitleTip.empty() && mTitleRect.includes(p))
+        {
+            Tooltips::Hover(this, mTitleRect, mTitleTip);
+        }
         else
         {
             Tooltips::Leave(this);
@@ -611,6 +619,8 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
     const Theme& mTheme;
     Icons& mIcons;
     std::string mTitle;
+    std::string mTitleTip; // the whole name, where the row does not show it
+    el::rect mTitleRect;
     bool mHover = false;
     Part mHoverPart = Part::None;
     int mHoverIndex = -1;
@@ -670,7 +680,7 @@ class DropButton final : public Pressable
             const el::rect badge{right - 18.0f, cy - 8.0f, right, cy + 8.0f};
             cnv.fill_style(mTheme.Accent());
             cnv.fill_round_rect(badge, 8.0f);
-            FillText(cnv, std::to_string(count), Font(Weight::SemiBold).size(10.0f), mTheme.OnAccent(), badge,
+            FillText(cnv, std::to_string(count), Font(Weight::SemiBold).size(11.0f), mTheme.OnAccent(), badge,
                      HAlign::Centre);
             right = badge.left - 2.0f;
         }

@@ -236,7 +236,7 @@ void TestNotices()
     found.creator = "ann";
     found.others = 2;
     auto notice = NoticeFor(found, "nam", "x");
-    Expect(notice.title == "Found on Tone3000" && notice.body == "\"Tone 6\" by ann (2 other uploads share it)" &&
+    Expect(notice.title == "Found on TONE3000" && notice.body == "\"Tone 6\" by ann (2 other uploads share it)" &&
                !notice.error,
            "found: the tone, its creator and the reposts: " + notice.body);
     found.others = 1;
@@ -247,15 +247,15 @@ void TestNotices()
 
     EntryLookupResult none;
     notice = NoticeFor(none, "ir", "Room");
-    Expect(notice.title == "Not on Tone3000" && notice.body == "no Tone3000 model has the same samples as \"Room\"",
+    Expect(notice.title == "Not on TONE3000" && notice.body == "no TONE3000 model has the same samples as \"Room\"",
            "an IR not found: " + notice.body);
-    Expect(NoticeFor(none, "nam", "Amp").body == "no Tone3000 model has the same weights as \"Amp\"",
+    Expect(NoticeFor(none, "nam", "Amp").body == "no TONE3000 model has the same weights as \"Amp\"",
            "a model not found");
 
     EntryLookupResult failed;
     failed.error = "offline";
     notice = NoticeFor(failed, "nam", "Amp");
-    Expect(notice.title == "Tone3000 lookup failed" && notice.body == "offline" && notice.error, "a failed lookup");
+    Expect(notice.title == "TONE3000 lookup failed" && notice.body == "offline" && notice.error, "a failed lookup");
 }
 
 void TestEntryLookup()

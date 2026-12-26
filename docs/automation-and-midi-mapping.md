@@ -75,8 +75,8 @@ registry.Register("global.transpose","Transpose","st", -24, 12, true, false, /*g
 registry.Register("setlist.preset", "Setlist Preset", "", 0, 0, true, false,
     [this]{ return (double)GetSetlistCursorIndex(); },
     [this](double v, bool){ ApplySetlistPresetByIndex((int)std::round(v)); });
-registry.Register("setlist.bankUp",   "Bank Up",   "", 0, 1, false, true,  /*get*/, /*apply*/);
-registry.Register("setlist.bankDown", "Bank Down", "", 0, 1, false, true,  /*get*/, /*apply*/);
+registry.Register("setlist.bankUp",   "Next Setlist",   "", 0, 1, false, true,  /*get*/, /*apply*/);
+registry.Register("setlist.bankDown", "Previous Setlist", "", 0, 1, false, true,  /*get*/, /*apply*/);
 ```
 
 `node.*` entries are **virtual**: the registry does not enumerate every possible `(effectType, paramId)` pair. Instead, when a slot's address is `node.*`, a single prefix handler:
@@ -113,10 +113,10 @@ struct DefaultSlot {
 };
 
 static constexpr DefaultSlot kDefaultSlots[] = {
-    { "default.setlistPreset1..8", "setlist.preset1..8", "Setlist Preset 1..8" },
-    { "default.bankUp",        "setlist.bankUp",   "Bank Up" },
-    { "default.bankDown",     "setlist.bankDown", "Bank Down" },
-    { "default.bankSelect",   "setlist.bankSelect", "Select Bank" },
+    { "default.setlistPreset1..8", "setlist.preset1..8", "Pad 1..8" },
+    { "default.bankUp",        "setlist.bankUp",   "Next Setlist" },
+    { "default.bankDown",     "setlist.bankDown", "Previous Setlist" },
+    { "default.bankSelect",   "setlist.bankSelect", "Choose Setlist" },
     { "default.inputLevel",   "global.inputTrim",  "Input Level" },
     { "default.outputLevel",  "global.outputTrim", "Output Level" },
 };
@@ -277,7 +277,7 @@ Algorithm (audio thread, inside the existing `mDSPMutex` try-lock in `ProcessAud
 1. Decode channel + event type (Note/CC/PC/Pitch Bend). A Bank Select CC is held for the channel's next Program Change, and a Program Change takes it (§1). A Program Change has one data byte, so its `data2` is ignored: the JUCE adapter copies whatever follows it in the host's buffer.
 2. Iterate slot MIDI maps; match on `(channel, eventType, controller)`. A Program Change matches on its program number.
 3. On match, a press (Program Change, or Note On with velocity > 0) on a trigger slot (a setlist preset, scene, bank up/down) sets `1.0` and fires it, whatever the mode. Before that, a Program Change firing a setlist preset selects the bank it was sent with. Otherwise compute the new normalized value per `mode`:
-   - `absolute`: `data2/127.f` (CC), `program/127.f` (PC, so a PC mapped to Select Bank picks that bank number).
+   - `absolute`: `data2/127.f` (CC), `program/127.f` (PC, so a PC mapped to Choose Setlist picks that bank number).
    - `relative`: `value += (data2-64)/64.f * sensitivity`.
    - `toggle`: flip on a press — a Note On, a Program Change, or a CC or Pitch Bend crossing upwards through the middle (64; 8192), so a CC's release to 0 is ignored. On an effect's on/off (`node.<type>.bypassed`/`enabled`) the flip starts from the node's own state (`MultiPresetMixer::IsAutomatedNodeEnabled`), not from the value the slot last set: a preset loads with its own on/off states and the editor switches effects too, and a flip from the slot's value then set the state the effect was already in, so the first press did nothing. The same holds for an `absolute` mapping driven by a Note On or Program Change on an on/off, which flips too. `absolute` on an on/off from a CC is the latch: 64 and up one state, below 64 the other, so a pedal sending 127 while held and 0 on release switches the effect only while held.
    - `pickup`: only if `|value - data2/127| < pickupRange`.
@@ -285,7 +285,7 @@ Algorithm (audio thread, inside the existing `mDSPMutex` try-lock in `ProcessAud
 
 Setlist steps, bank changes and scene switches load presets or rewrite the setlist, which takes `mDSPMutex`, so automation (always applied under that lock) parks them in `ControlSurfaceQueue` and the message thread applies them in `DrainControlSurfaceRequests`. Only the newest request of each kind is kept, at the place it was last asked for, and the drain applies them in that order: a bank select or bank step lands before the preset picked in that bank.
 
-MIDI learn captures the next CC, Program Change, Note On or Pitch Bend, as an `absolute` mapping. The MIDI panel shows each mapping's mode in a picker beside it (Absolute, Toggle, Relative, Pickup), which rewrites the mapping with `setAutomationSlot {slotId, midiMap}`; the Nano Q panel shows the mode but does not offer the picker yet. It skips Bank Select CCs unless Select Bank is the slot learning: a footswitch that sends Bank Select + Program Change maps its Program Change.
+MIDI learn captures the next CC, Program Change, Note On or Pitch Bend, as an `absolute` mapping. The MIDI panel shows each mapping's mode in a picker beside it (Absolute, Toggle, Relative, Pickup), which rewrites the mapping with `setAutomationSlot {slotId, midiMap}`; the Nano Q panel shows the mode but does not offer the picker yet. It skips Bank Select CCs unless Choose Setlist is the slot learning: a footswitch that sends Bank Select + Program Change maps its Program Change.
 
 MIDI events with no matching map are ignored in v1. (Future: route to hosted-plugin nodes — `fx-library.md` notes MIDI routing to `plugin_host` is not yet implemented; out of scope here.)
 

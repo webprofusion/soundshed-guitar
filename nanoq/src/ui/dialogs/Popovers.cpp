@@ -129,12 +129,12 @@ class MenuRow final : public Pressable
                 return;
             }
 
-            FillText(cnv, Upper(mLabel), Font(Weight::SemiBold).size(10.0f), mTheme.TextMuted(),
+            FillText(cnv, Upper(mLabel), Font(Weight::SemiBold).size(11.0f), mTheme.TextMuted(),
                      el::rect{b.left + 12.0f, b.top + 6.0f, b.right - 8.0f, b.bottom}, HAlign::Left);
 
             if (!mBadge.empty())
             {
-                const auto font = Font(Weight::SemiBold).size(10.0f);
+                const auto font = Font(Weight::SemiBold).size(11.0f);
                 const auto text = Upper(mBadge);
                 const float w = TrackedWidth(cnv, text, font, 0.08f) + 14.0f;
                 const float cy = b.top + 6.0f + (b.bottom - b.top - 6.0f) * 0.5f;
@@ -212,7 +212,7 @@ class MenuRow final : public Pressable
     std::string mBadge;
 };
 
-/// A drop-down's closing remark (.input-mode-note): 10.5 px, muted, wrapped, under a rule.
+/// A drop-down's closing remark (.input-mode-note): 11 px, muted, wrapped, under a rule.
 class MenuNote final : public el::element
 {
   public:
@@ -249,6 +249,38 @@ class MenuNote final : public el::element
     const Theme& mTheme;
     std::shared_ptr<Paragraph> mText;
 };
+
+/// A menu whose parts depend on what can be done now may start or end with a rule, or have two in a
+/// row: only those with a row on both sides stay. A note draws its own.
+void DropLooseRules(std::vector<MenuItem>& items)
+{
+    const auto isRule = [](const MenuItem& item) { return item.heading && item.label.empty() && !item.note; };
+    std::vector<MenuItem> kept;
+
+    for (auto& item : items)
+    {
+        const bool afterRule = kept.empty() || isRule(kept.back());
+
+        if (isRule(item) && afterRule)
+        {
+            continue;
+        }
+
+        if (item.note && !kept.empty() && afterRule)
+        {
+            kept.pop_back();
+        }
+
+        kept.push_back(std::move(item));
+    }
+
+    if (!kept.empty() && isRule(kept.back()))
+    {
+        kept.pop_back();
+    }
+
+    items = std::move(kept);
+}
 } // namespace
 
 Ptr Shell::PlacePanel(Ptr panel, el::rect anchor, float width, float height, bool above,
@@ -318,6 +350,7 @@ void Shell::OpenDropdownColumns(el::rect anchor, std::vector<std::vector<MenuIte
 
     for (auto& items : columns)
     {
+        DropLooseRules(items);
         std::vector<Ptr> rows;
         float columnHeight = 12.0f;
 

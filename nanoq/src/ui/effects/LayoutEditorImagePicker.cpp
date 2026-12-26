@@ -430,7 +430,7 @@ void Shell::OpenLayoutImagePicker(const std::string& title, const std::string& p
 
             if (!userImgs.empty() && !factoryImgs.empty())
             {
-                auto h = std::make_shared<Text>(mTheme, heading, 10.0f, Weight::SemiBold);
+                auto h = std::make_shared<Text>(mTheme, heading, 11.0f, Weight::SemiBold);
                 h->Colour(mTheme.ModalTextSecondary()).Tracking(0.08f);
                 listRows.push_back(FixedHeight(20.0f, Middle(h)));
                 listRows.push_back(VGap(2));
@@ -455,7 +455,7 @@ void Shell::OpenLayoutImagePicker(const std::string& title, const std::string& p
                 {
                     // File under a category (click/keyboard equivalent of web's drag-to-tab).
                     auto catBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-                    catBtn->Size(72.0f, 24.0f).Label(CategoryLabel(cat), 10.5f).Caret(true);
+                    catBtn->Size(72.0f, 24.0f).Label(CategoryLabel(cat), 11.0f).Caret(true);
                     catBtn->Tooltip(Tr("layouts.fileImageUnderCategory"));
                     catBtn->onClick = [this, imageId = ref->imageId, cat, weakRender,
                                        weak = std::weak_ptr<IconButton>(catBtn)] {

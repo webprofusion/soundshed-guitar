@@ -72,18 +72,20 @@ describe("the Library details panel's way back to Tone3000", () => {
     document.body.innerHTML = "";
   });
 
-  function openDetails(resourceId: string): HTMLElement {
+  async function openDetails(resourceId: string): Promise<HTMLElement> {
     new ResourceBrowserModal().open({ resourceType: "nam", contextKey: "test-link", onSelect: () => {} });
     const list = document.getElementById("resource-browser-library-list")!;
     document.querySelector<HTMLElement>('.resource-browser-tab-btn[data-tab="library"]')?.click();
-    list.querySelector<HTMLElement>(`.resource-browser-item-details-btn[data-resource-id="${resourceId}"]`)!.click();
+    list.querySelector<HTMLElement>(`.resource-browser-item-row[data-resource-id="${resourceId}"] .resource-row-menu-btn`)!.click();
+    document.querySelector<HTMLElement>('[data-menu-id="details"]')!.click();
+    await vi.waitFor(() => expect(list.querySelector(".resource-browser-item-details-panel")).not.toBeNull());
     return list;
   }
 
   it("offers a Tone3000 model's tone, and opens the Tone3000 tab on it", async () => {
-    const list = openDetails(fromTone3000.id);
+    const list = await openDetails(fromTone3000.id);
     const button = list.querySelector<HTMLButtonElement>(".resource-browser-details-tone3000-btn");
-    expect(button?.textContent?.trim()).toBe("Open on Tone3000");
+    expect(button?.textContent?.trim()).toBe("Open on TONE3000");
 
     button!.click();
     await vi.waitFor(() => expect(mocks.fetchModels).toHaveBeenCalled());
@@ -96,16 +98,16 @@ describe("the Library details panel's way back to Tone3000", () => {
     expect(mocks.notify).not.toHaveBeenCalled();
   });
 
-  it("offers nothing for a model that did not come from Tone3000, or with Tone3000 off", () => {
-    expect(openDetails(local.id).querySelector(".resource-browser-details-tone3000-btn")).toBeNull();
+  it("offers nothing for a model that did not come from Tone3000, or with Tone3000 off", async () => {
+    expect((await openDetails(local.id)).querySelector(".resource-browser-details-tone3000-btn")).toBeNull();
 
     uiState.appSettings = { ...uiState.appSettings, [getFeatureSettingKey(Features.OnlineTones)]: false };
-    expect(openDetails(fromTone3000.id).querySelector(".resource-browser-details-tone3000-btn")).toBeNull();
+    expect((await openDetails(fromTone3000.id)).querySelector(".resource-browser-details-tone3000-btn")).toBeNull();
   });
 
   it("falls back to the Library when the link's tone is refused", async () => {
     mocks.fetchModels.mockRejectedValue(new Error("Model fetch failed: 403"));
-    openDetails(fromTone3000.id).querySelector<HTMLButtonElement>(".resource-browser-details-tone3000-btn")!.click();
+    (await openDetails(fromTone3000.id)).querySelector<HTMLButtonElement>(".resource-browser-details-tone3000-btn")!.click();
 
     await vi.waitFor(() => expect(mocks.notify).toHaveBeenCalled());
     expect(activeTab()).toBe("library");
@@ -150,7 +152,7 @@ describe("a picker opened on a model from Tone3000 whose tone will not open", ()
     await vi.waitFor(() => expect(mocks.notify).toHaveBeenCalledOnce());
     expect(activeTab()).toBe("library");
     expect(selectedRow()).toBe(fromTone3000.id);
-    expect(mocks.notify.mock.calls[0][0]).toBe("Tone3000 pack unavailable");
+    expect(mocks.notify.mock.calls[0][0]).toBe("TONE3000 pack unavailable");
   });
 
   it("does the same when the pack has no models left", async () => {

@@ -75,7 +75,7 @@ fn blend_button(s: &AppState, theme: &Theme, on: Surface, all: &Listing, p: &Pac
         &s.assets,
         ButtonLook::Edged,
         None,
-        Some(tr("library.createBlend2")),
+        Some(&tr_args("library.createBlend2", &[("count", &models.len())])),
         None,
         24.0,
         11.0,

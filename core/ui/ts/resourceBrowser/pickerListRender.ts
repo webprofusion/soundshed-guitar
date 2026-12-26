@@ -199,7 +199,7 @@ export function renderPickerFolderEntry(
   rowState: FolderRowState,
   renderLibraryItem?: (resource: LibraryResource) => string,
 ): string {
-  if (entry.kind === "file") return renderFolderFileRow(entry.file, rowState, entry.groupMember);
+  if (entry.kind === "file") return renderFolderFileRow(entry.file, rowState, entry.group);
   if (entry.kind === "group") return renderFolderGroupHeader(entry, folderFileLibraryEntry);
   if (entry.kind === "library") return renderLibraryItem ? renderLibraryItem(entry.resource) : "";
   if (entry.kind === "foot") return `<div class="models-list-foot">${escapeHtml(entry.text)}</div>`;

@@ -13,38 +13,17 @@
 .metronome-modal .metronome-content {
   width: 760px;
   max-width: 95vw;
-  padding: 0;
-}
-
-.metronome-modal .metronome-card {
-  margin: 0;
-}
-
-/* The meter picker's popup has to escape the card. */
-.metronome-modal .metronome-card,
-.metronome-modal .metronome-card-body {
+  /* The meter picker's list has to escape the panel. */
   overflow: visible;
 }
 
-.metronome-header-controls {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.metronome-modal .modal-header {
+  border-radius: 15px 15px 0 0;
 }
 
-.metronome-close-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-dark-muted);
-  font-size: 22px;
-  cursor: pointer;
-  padding: 0 4px;
-  line-height: 1;
-  transition: color 0.2s;
-}
-
-.metronome-close-btn:hover {
-  color: var(--text-dark-primary);
+.metronome-modal .metronome-body {
+  overflow: visible;
+  border-radius: 0 0 15px 15px;
 }
 
 /* ===== Select ===== */
@@ -202,26 +181,13 @@
   cursor: not-allowed;
 }
 
-/* The readout is as wide as its digits; TAP and the rhythm picker sit next
- * to it and the transport button keeps the right edge. */
-.metronome-modal .metronome-bpm-block {
-  flex: 0 0 auto;
-}
-
 /* The themes give every number input a filled box; the tempo readout is a
  * display, not a field, so it stays flat. Specific enough to win against
  * `.theme-dark input[type="number"]` whichever stylesheet loads last. */
-.metronome-modal .metronome-card input.metronome-bpm-input {
+.metronome-modal input.metronome-bpm-input {
   width: 150px;
+  text-align: center;
   background: transparent;
-}
-
-.metronome-rhythm-block {
-  flex: 0 0 130px;
-}
-
-.metronome-modal .metronome-play {
-  margin-left: auto;
 }
 
 .metronome-play.is-running {
@@ -247,6 +213,8 @@
 
 .metro-beat {
   display: flex;
+  min-width: 24px;
+  min-height: 24px;
   flex-direction: column;
   align-items: center;
   gap: 5px;
@@ -349,12 +317,8 @@
     width: 100%;
   }
 
-  .metronome-top-row {
+  .metronome-settings-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .metronome-bottom-row {
-    flex-wrap: wrap;
   }
 
   .metronome-hint {

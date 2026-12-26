@@ -557,11 +557,10 @@ void ModelsIrsPage::OpenPackMenu(const std::string& title, std::vector<std::pair
                                  return;
                              }
 
-                             s.OpenConfirm(
+                             s.OpenDelete(
                                  Tr("library.deleteUnused2"),
                                  Tr("library.deleteTheOfThatNo",
                                     {{"count", mi::Grouped(static_cast<std::int64_t>(count))}, {"title", title}}),
-                                 Tr("common.delete"),
                                  [this, unused] { s.mSession.Commands().CleanupResourceLibrary("all", unused, true); });
                          });
                      }});

@@ -5,13 +5,14 @@
 //
 // Capture counts in, then records from the first note it hears, up to 64 bars; Stop ends the
 // take. The take is then trimmed with the markers on its waveform, previewed, and saved as a
-// new riff (or as another take of the riff being edited).
+// new riff. An imported file opens the same dialog on the take made of it.
 
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/FrameParts.h"
 #include "ui/shell/Shell.h"
 
 #include "ui/performance/RiffEditHelpers.h"
+#include "ui/performance/RiffForm.h"
 #include "ui/performance/Waveform.h"
 
 #include "ui/UiText.h"
@@ -52,7 +53,7 @@ std::string JoinList(const std::vector<std::string>& items)
 }
 } // namespace
 
-void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
+void Shell::OpenRiffCapture(bool arm, bool imported)
 {
     CloseOverlay();
     auto& commands = mSession.Commands();
@@ -66,7 +67,6 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         mRiffTempo = mState.metronome.bpm;
     }
 
-    const auto* editing = appendRiffId.empty() ? nullptr : mState.riffs.Find(appendRiffId);
     // The markers (0..1 of the take), the take they were set for, and the preview's repeat.
     const auto takeMarks = [this]() -> std::pair<float, float> {
         const auto& c = mState.riffs.capture;
@@ -86,7 +86,7 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     const int savedSerial = mState.riffs.savedSerial;
 
     const auto label = [this](const char* text) {
-        auto t = std::make_shared<Text>(mTheme, text, 10.0f, Weight::SemiBold);
+        auto t = std::make_shared<Text>(mTheme, text, 11.0f, Weight::SemiBold);
         t->Colour(mTheme.TextMuted());
         return t;
     };
@@ -100,8 +100,9 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     auto tempo = std::make_shared<Text>(mTheme, "", 12.0f, Weight::SemiBold);
     tempo->Alignment(HAlign::Centre);
     auto slower = small("-"), faster = small("+");
-    auto fromMetronome = small(Tr("common.metronome"));
-    fromMetronome->MinWidth(90);
+    auto fromMetronome = small(Tr("riffs.metro"));
+    // Its beat, sound and time signature are the metronome's own.
+    auto fineTune = small(Tr("riffs.fineTuneInTheMetronome"));
     std::vector<std::shared_ptr<Button>> countIn;
 
     for (const char* text : {"None", "1 bar", "2 bars"})
@@ -113,7 +114,7 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
 
     auto record =
         std::make_shared<Button>(mTheme, Tr("common.record"), std::function<void()>{}, Button::Style::Primary);
-    record->MinWidth(110);
+    record->MinWidth(110).FillColour(el::rgba(217, 68, 76, 255)); // red, as the looper's: Save has the accent
     auto status = std::make_shared<Text>(mTheme, "", 11.0f);
     auto wave = std::make_shared<Waveform>(mTheme, 96.0f);
 
@@ -130,43 +131,26 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         std::make_shared<Button>(mTheme, Tr("riffs.cropToMarkers"), std::function<void()>{}, Button::Style::Plain);
     crop->MinWidth(130);
 
-    // ── Save ──
-    auto [titleElement, titleBox] = el::input_box(Tr("common.title"), Font(Weight::Regular), 1.0f);
-    auto [tagsElement, tagsBox] = el::input_box(Tr("common.tags"), Font(Weight::Regular), 1.0f);
-    std::shared_ptr<el::basic_input_box> title = titleBox, tags = tagsBox;
-    auto favourite = std::make_shared<CheckBox>(mTheme, Tr("common.favourite"));
-    auto favouriteOn = std::make_shared<bool>(editing != nullptr && editing->favorite);
-    const std::string activePresetLabel =
-        mState.activePreset && !mState.activePreset->name.empty() ? mState.activePreset->name : mState.activePresetId;
-    auto storePreset = std::make_shared<CheckBox>(
-        mTheme, activePresetLabel.empty() ? Tr("riffs.storePresetNoneActive")
-                                          : Tr("riffs.storePreset", {{"activePresetLabel", activePresetLabel}}));
-    auto storePresetOn = std::make_shared<bool>(!mState.activePresetId.empty());
+    // ── What it is saved with ──
+    auto draft = std::make_shared<riff_edit_detail::RiffEditDraft>();
+    draft->title = "riff-" + std::to_string(mState.riffs.riffs.size() + 1);
+    draft->presetId = mState.activePresetId;
+    draft->presetName = mState.activePreset ? mState.activePreset->name : std::string{};
 
-    if (editing != nullptr)
+    // As the web UI does: a new riff starts with the tags of the one saved last.
+    if (!mState.riffs.riffs.empty())
     {
-        title->set_text(editing->title);
-        tags->set_text(JoinList(editing->tags));
-    }
-    else
-    {
-        title->set_text("riff-" + std::to_string(mState.riffs.riffs.size() + 1));
-
-        // As the web UI does: a new riff starts with the tags of the one saved last.
-        if (!mState.riffs.riffs.empty())
-        {
-            tags->set_text(JoinList(mState.riffs.riffs.back().tags));
-        }
+        draft->tags = mState.riffs.riffs.back().tags;
     }
 
-    auto save = std::make_shared<Button>(mTheme, editing != nullptr ? Tr("riffs.saveTake") : Tr("common.saveRiff"),
-                                         std::function<void()>{}, Button::Style::Primary);
-    save->MinWidth(110);
+    const auto form = BuildRiffForm(draft, false);
+    auto save = DialogButton(Tr("common.save"), {}, true);
     // A take recorded here, or kept by Auto Record, goes with the dialog, so closing asks first. One
-    // that was there when it opened is not this dialog's to ask about. Save is the dialog's own, which
-    // closes it once the riff has a title; one still being recorded can only be discarded.
+    // that was there when it opened is not this dialog's to ask about, unless it was imported. Save
+    // is the dialog's own, which closes it once the riff has a title; one still being recorded can
+    // only be discarded.
     const auto keepTake = std::make_shared<std::function<void()>>();
-    const auto leave = [this, keepTake, atOpening = mState.riffs.capture.takeId] {
+    const auto leave = [this, keepTake, atOpening = imported ? std::string{} : mState.riffs.capture.takeId] {
         const auto& c = mState.riffs.capture;
 
         if (c.phase == RiffCapture::Phase::Recording)
@@ -189,8 +173,8 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
 
         CloseOverlay();
     };
-    auto close = std::make_shared<Button>(mTheme, Tr("common.close"), leave, Button::Style::Plain);
-    close->MinWidth(88);
+    form->cancel = leave;
+    auto close = DialogButton(Tr("common.cancel"), leave, false);
 
     const auto sampleRate = [this] { return mState.telemetry.sampleRate; };
     const auto previewing = [this] {
@@ -210,8 +194,8 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     const auto shown = std::make_shared<Shown>();
     auto closePosted = std::make_shared<bool>(false);
     auto sync = [this, tempo, countIn, click, record, status, wave, startText, endText, preview, repeatButton, crop,
-                 favourite, favouriteOn, storePreset, storePresetOn, save, title, marks, markedSerial, repeat,
-                 savedSerial, closePosted, sampleRate, previewing, takeMarks, shown] {
+                 fineTune, save, draft, marks, markedSerial, repeat, savedSerial, closePosted, sampleRate, previewing,
+                 takeMarks, shown] {
         const auto& riffs = mState.riffs;
         const auto& c = riffs.capture;
 
@@ -304,15 +288,14 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         preview->Set(previewing() ? Tr("common.stop") : Tr("common.play")).Enabled(complete && c.hasAudio && !taking);
         repeatButton->Set(*repeat);
         crop->Enabled(complete && c.hasAudio && (marks->first > 0.0f || marks->second < 1.0f));
-        favourite->Set(*favouriteOn);
-        storePreset->Set(*storePresetOn && !mState.activePresetId.empty());
-        save->Enabled(complete && c.hasAudio && !TrimText(title->get_utf8()).empty());
+        fineTune->Enabled(!taking);
+        save->Enabled(hasTake && !TrimText(draft->title).empty());
 
         // Each control by where it was drawn: the waveform moves four times a second while a take
         // records, and the rest of the window has nothing new.
         for (el::element* e : std::initializer_list<el::element*>{
                  tempo.get(), click.get(), record.get(), status.get(), wave.get(), startText.get(), endText.get(),
-                 preview.get(), repeatButton.get(), crop.get(), favourite.get(), storePreset.get(), save.get()})
+                 preview.get(), repeatButton.get(), crop.get(), fineTune.get(), save.get()})
         {
             mSession.Repaint(*e);
         }
@@ -334,6 +317,11 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     fromMetronome->OnClick([this, sync] {
         mRiffTempo = mState.metronome.bpm;
         sync();
+    });
+
+    fineTune->OnClick([this] {
+        mNextOverlayInterrupts = true;
+        OpenMetronome();
     });
 
     for (std::size_t i = 0; i < countIn.size(); ++i)
@@ -403,21 +391,9 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         sync();
     };
     crop->OnClick([this, marks] { mSession.Commands().TrimCapturedRiff(marks->first, marks->second); });
-    favourite->onClick = [favouriteOn, sync] {
-        *favouriteOn = !*favouriteOn;
-        sync();
-    };
-    storePreset->onClick = [this, storePresetOn, sync] {
-        if (!mState.activePresetId.empty())
-        {
-            *storePresetOn = !*storePresetOn;
-            sync();
-        }
-    };
-
-    *keepTake = [this, title, tags, favouriteOn, storePresetOn, marks, appendRiffId, sampleRate] {
+    *keepTake = [this, draft, collect = form->collect, marks, sampleRate] {
         const auto& c = mState.riffs.capture;
-        const auto name = TrimText(title->get_utf8());
+        const auto name = TrimText(draft->title);
 
         if (name.empty() || c.phase != RiffCapture::Phase::Complete || !c.hasAudio)
         {
@@ -425,10 +401,12 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         }
 
         guitarfx::uiclient::UiCommands::RiffSave riff;
-        riff.riffId = appendRiffId;
+        collect();
         riff.title = name;
-        riff.tags = guitarfx::uiclient::SplitRiffList(tags->get_utf8());
-        riff.favorite = *favouriteOn;
+        riff.categories = draft->categories;
+        riff.tags = draft->tags;
+        riff.notes = draft->notes;
+        riff.favorite = draft->favorite;
         riff.tempoBpm = mRiffTempo > 0.0 ? mRiffTempo : (c.tempoBpm > 0.0 ? c.tempoBpm : 120.0);
         riff.timeSigNum = c.timeSigNum;
         riff.timeSigDen = c.timeSigDen;
@@ -437,8 +415,8 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         const double seconds = guitarfx::uiclient::RiffCaptureSeconds(c, sampleRate()) * (marks->second - marks->first);
         riff.bars = barSeconds > 0.0 ? std::max(1, static_cast<int>(std::lround(seconds / barSeconds))) : c.bars;
         riff.hasPreset = true;
-        riff.presetId = *storePresetOn ? mState.activePresetId : std::string{};
-        riff.presetName = (*storePresetOn && mState.activePreset) ? mState.activePreset->name : std::string{};
+        riff.presetId = draft->presetId;
+        riff.presetName = draft->presetName;
 
         if (marks->first > 0.0001f || marks->second < 0.9999f)
         {
@@ -450,42 +428,67 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         mSession.Commands().SaveRiffTake(riff);
     };
     save->OnClick([keepTake] { (*keepTake)(); });
-    title->on_text = [sync](std::string_view) { sync(); };
-    title->on_escape = leave;
-    tags->on_escape = leave;
+    form->changed = sync;
 
-    std::vector<Ptr> countRow{FixedWidth(80, label(TrUpper("common.countIn")))};
+    // The tempo's two buttons go under it where the window is narrow.
+    const bool narrow = ViewSize().x < 560.0f;
+    std::vector<Ptr> settings;
+    std::vector<Ptr> tempoRow{
+        FixedWidth(80, label(TrUpper("common.tempo"))), slower, HGap(4), FixedWidth(80, tempo), HGap(4), faster};
+    std::vector<Ptr> tempoButtons{fromMetronome, HGap(8), fineTune, Stretch()};
 
-    for (const auto& b : countIn)
+    if (narrow)
     {
-        countRow.push_back(b);
-        countRow.push_back(HGap(4));
+        tempoRow.push_back(Stretch());
+        settings = {FixedHeight(34, Row(tempoRow)), VGap(4), FixedHeight(34, Row(tempoButtons))};
+    }
+    else
+    {
+        tempoRow.push_back(HGap(12));
+        tempoRow.insert(tempoRow.end(), tempoButtons.begin(), tempoButtons.end());
+        settings = {FixedHeight(34, Row(tempoRow))};
     }
 
-    countRow.push_back(HGap(12));
-    countRow.push_back(Middle(click));
-    countRow.push_back(Stretch());
+    // An imported file is already recorded: only its tempo is still to say.
+    if (!imported)
+    {
+        std::vector<Ptr> countRow{FixedWidth(80, label(TrUpper("common.countIn")))};
 
+        for (const auto& b : countIn)
+        {
+            countRow.push_back(b);
+            countRow.push_back(HGap(4));
+        }
+
+        countRow.push_back(HGap(12));
+        countRow.push_back(Middle(click));
+        countRow.push_back(Stretch());
+        settings.insert(settings.end(), {VGap(4), FixedHeight(34, Row(countRow)), VGap(10),
+                                         FixedHeight(36, Row({record, HGap(12), status}))});
+    }
+    else
+    {
+        settings.insert(settings.end(), {VGap(4), FixedHeight(24, Row({status}))});
+    }
+
+    settings.push_back(shown->waveSlot);
+    settings.push_back(shown->takeSlot);
     shown->waveRows = Col({VGap(8), wave});
-    shown->takeRows =
-        Col({VGap(4), FixedHeight(18, Row({startText, Stretch(), endText})), VGap(6),
-             FixedHeight(34, Row({preview, HGap(6), Middle(repeatButton), HGap(6), crop, Stretch()})), VGap(12),
-             FixedHeight(18, label(TrUpper("common.save"))),
-             FixedHeight(40, Row({PadXY(0, 2, el::share(std::move(titleElement))), HGap(8), Middle(favourite)})),
-             FixedHeight(40, PadXY(0, 2, el::share(std::move(tagsElement)))), VGap(2),
-             FixedHeight(26, Row({Middle(storePreset), Stretch()}))});
-    ShowDialog(
-        {.title = editing != nullptr ? Tr("riffs.editRiffTake") : Tr("common.newRiff"),
-         .body = Col({FixedHeight(34, Row({FixedWidth(80, label(TrUpper("common.tempo"))), slower, HGap(4),
-                                           FixedWidth(80, tempo), HGap(4), faster, HGap(8), fromMetronome, Stretch()})),
-                      VGap(4), FixedHeight(34, Row(countRow)), VGap(10),
-                      FixedHeight(36, Row({record, HGap(12), status})), shown->waveSlot, shown->takeSlot}),
-         .actions = {close, save},
-         .width = 640.0f,
-         .height = 700.0f,
-         .fitsBody = true,
-         .padY = 14.0f,
-         .onClose = leave});
+    std::vector<Ptr> take{VGap(4), FixedHeight(18, Row({startText, Stretch(), endText})), VGap(6),
+                          FixedHeight(34, Row({preview, HGap(6), Middle(repeatButton), HGap(6), crop, Stretch()})),
+                          VGap(12)};
+    take.insert(take.end(), form->rows.begin(), form->rows.end());
+    shown->takeRows = Col(take);
+    // The dialog holds its fields; the form need not.
+    form->rows.clear();
+    ShowDialog({.title = imported ? Tr("riffs.importRiffTitle") : Tr("common.newRiff"),
+                .body = Col(settings),
+                .actions = {close, save},
+                .width = 640.0f,
+                .height = 760.0f,
+                .fitsBody = true,
+                .padY = 14.0f,
+                .onClose = leave});
 
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Riffs, sync));
     // The input chosen and the devices, which the line beside Record names.
@@ -494,7 +497,8 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Demo, sync));
     // Closed while counting in or recording: the take is dropped, as in the web UI; a preview of
     // it stops too.
-    mOnOverlayClosed = [this, previewing] {
+    mOnOverlayClosed = [this, previewing, form] {
+        form->changed = nullptr;
         const auto phase = mState.riffs.capture.phase;
 
         if (phase == RiffCapture::Phase::Armed || phase == RiffCapture::Phase::Recording)
@@ -747,8 +751,8 @@ Ptr Shell::BuildRiffRows()
             toolBtn("ui-edit", Tr("riffs.editRiff"), [this, id = riff.id, takeId] { OpenRiffEdit(id, takeId); });
 
         auto remove = toolBtn("ui-trash", Tr("common.deleteRiff"), [this, id = riff.id, titleText = riff.title] {
-            OpenConfirm(Tr("common.deleteRiff"), Tr("riffs.deleteAndAllOfIts", {{"titleText", titleText}}),
-                        Tr("common.delete"), [this, id] { mSession.Commands().DeleteRiff(id); });
+            OpenDelete(Tr("common.deleteRiff"), Tr("riffs.deleteAndAllOfIts", {{"titleText", titleText}}),
+                       [this, id] { mSession.Commands().DeleteRiff(id); });
         });
 
         std::vector<Ptr> actions{Middle(heart), HGap(2), Middle(used)};
@@ -768,8 +772,10 @@ Ptr Shell::BuildRiffRows()
         actions.push_back(Middle(remove));
 
         const el::color cardBg = playing ? mTheme.Accent().opacity(0.10f) : mTheme.Card();
-        auto cardBody =
-            Row({Middle(play), HGap(12), Middle(Col(std::move(infoLines))), HGap(8), Row(std::move(actions))});
+        // As wide as its buttons: left to stretch, it took half the row from the names.
+        const float actionsWidth = looperOn ? 158.0f : 126.0f;
+        auto cardBody = Row({Middle(play), HGap(12), Middle(Col(std::move(infoLines))), HGap(8),
+                             FixedWidth(actionsWidth, Row(std::move(actions)))});
         rows.push_back(Rounded(cardBg, 8.0f, Pad(12, 10, 12, 10, std::move(cardBody))));
         rows.push_back(VGap(8));
     }
@@ -782,11 +788,10 @@ Ptr Shell::BuildRiffRows()
     return Col(std::move(rows));
 }
 
-void Shell::ImportRiffAudio()
+void Shell::ExpectRiffImport()
 {
-    // The web imports a file dropped on the page into the current take (importRiffWav), then asks
-    // to save it; here the host's file browser picks it, and once the engine has made it the
-    // pending take New Riff opens on it to trim and save (the Topic::Riffs feed, Shell.cpp).
+    // Once the engine has made the file the pending take, Import riff opens on it to trim and save
+    // (the Topic::Riffs feed, Shell.cpp).
     if (mState.riffs.capture.tempoBpm > 0.0)
     {
         mRiffTempo = mState.riffs.capture.tempoBpm;
@@ -798,6 +803,11 @@ void Shell::ImportRiffAudio()
 
     mRiffImportSerial = mState.riffs.capture.serial;
     mRiffImportWaiting = true;
+}
+
+void Shell::ImportRiffAudio()
+{
+    ExpectRiffImport();
     mSession.Commands().BrowseRiffImportFile(mRiffTempo, mState.metronome.timeSigNum, mState.metronome.timeSigDen);
 }
 } // namespace nanoq::ui

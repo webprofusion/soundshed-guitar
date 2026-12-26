@@ -135,7 +135,7 @@ fn add_file(s: &mut AppState) {
 fn ask_delete_filter(s: &mut AppState, name: &str) {
     s.ask_confirm(
         tr("library.deleteSavedFilter"),
-        tr_args("library.deleteTheSavedFilter", &[("name", &name)]).replace("//", "\n\n"),
+        tr_args("common.deleteLayoutThisCannotBe", &[("name", &name)]),
         tr("common.delete"),
         ConfirmAction::DeleteSavedFilter(name.to_string()),
     );
@@ -219,7 +219,7 @@ pub fn build_rail(s: &AppState, theme: &Theme, on: Surface) -> El {
         rail = rail.child(match e {
             Entry::Heading(label) => el().w_full().px(8.0).pt(10.0).pb(3.0).child(
                 text(label.to_uppercase())
-                    .font(theme.ui_font(9.5, 600.0).tracking(0.7))
+                    .font(theme.ui_font(11.0, 600.0).tracking(0.7))
                     .color(ink.muted),
             ),
             Entry::AddFile => line(format!("{prefix}/add-file"), false)

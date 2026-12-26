@@ -2,12 +2,14 @@
  * The library popover's tabs: Presets and Multi-Rig (with the feature on).
  */
 
+import { uiState } from "../state.js";
 import {
   presetLibraryMultiRigPanel,
   presetLibraryMultiRigTab,
   presetLibraryPresetsPanel,
   presetLibraryPresetsTab,
   presetLibraryTabs,
+  presetSearchElement,
   presetSortSelect,
   presetSourceFilter,
 } from "./dom.js";
@@ -43,6 +45,14 @@ export function selectPresetLibraryTab(tab: PresetLibraryTab): void {
   for (const control of [presetSourceFilter, presetSortSelect]) {
     if (control) control.hidden = tab !== "presets";
   }
+  syncMultiRigSearch();
+}
+
+/** Search and tags have nothing to do on the Multi-Rig tab until there is a Multi-Rig. */
+export function syncMultiRigSearch(): void {
+  const nothingToSearch = currentTab === "multiRig" && !uiState.compositePresets?.length;
+  if (presetSearchElement) presetSearchElement.hidden = nothingToSearch;
+  document.querySelector<HTMLElement>(".preset-library-filter-row")?.toggleAttribute("hidden", nothingToSearch);
 }
 
 /** The tab row shows whenever there is more than one tab (Multi-Rig on). */

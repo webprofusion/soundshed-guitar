@@ -70,6 +70,4 @@ export function renderRiffRecorder(capture: RiffCaptureState | undefined, armed:
   for (const id of ["riff-capture-trim-row", "riff-capture-trim-hint"]) {
     document.getElementById(id)?.toggleAttribute("hidden", !hasAudio || recording);
   }
-  const save = document.getElementById("riff-capture-modal-save-take") as HTMLButtonElement | null;
-  if (save) save.disabled = !hasAudio;
 }

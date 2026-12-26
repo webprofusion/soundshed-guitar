@@ -232,7 +232,7 @@ export function createTone3000BlendDefinition(tone: Tone3000Tone, modelIds: stri
   const library = { ...uiState.resourceLibrary, nam: [...known, ...fresh] };
   const state: BlendEditState = {
     id,
-    name: tr("toneSharing.blend", { name: tone.title ?? tone.name ?? "Tone3000" }),
+    name: tr("toneSharing.blend", { name: tone.title ?? tone.name ?? "TONE3000" }),
     category: normalizeBlendCategory(tone.gear),
     mode: "interpolate",
     axis: "sweep",

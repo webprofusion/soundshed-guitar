@@ -19,8 +19,6 @@
                   <button class="preset-extra-action-item" id="preset-edit-btn" type="button" role="menuitem" title="{{presets.editPresetDetails}}">{{presets.editPresetDetails}}</button>
                   <div class="preset-extra-actions-rule" role="separator"></div>
                   <button class="preset-extra-action-item" id="preset-random-btn" type="button" role="menuitem" title="{{presets.loadARandomPreset}}">{{presets.loadRandomPreset}}</button>
-                  <button class="preset-extra-action-item" id="preset-history-back-item" type="button" role="menuitem" title="{{presets.backToPreviouslyLoadedPreset}}" disabled>{{app.backToPreviousPreset}}</button>
-                  <button class="preset-extra-action-item" id="preset-history-forward-item" type="button" role="menuitem" title="{{presets.forwardToNextLoadedPreset}}" disabled>{{app.forwardToNextPreset}}</button>
                   <div class="preset-extra-actions-rule" role="separator"></div>
                   <button class="preset-extra-action-item" id="preset-publish-btn" type="button" role="menuitem" title="{{presets.publishThisPresetToTone}}">{{presets.publishToToneSharing}}</button>
                   <button class="preset-extra-action-item" id="preset-create-composite-btn" type="button" role="menuitem" title="{{presets.saveThisSignalChainAs}}" hidden>{{presets.createCompositeEffect}}</button>
@@ -28,7 +26,7 @@
                   <button class="preset-extra-action-item" id="preset-export-session-btn" type="button" role="menuitem" title="{{presets.exportTheActiveArchiveSession}}" hidden>{{presets.exportArchiveSession}}</button>
                   <button class="preset-extra-action-item" id="preset-import-btn" type="button" role="menuitem" title="{{presets.importAPresetFile}}">{{presets.importPreset}}</button>
                   <button class="preset-extra-action-item" id="preset-exit-session-btn" type="button" role="menuitem" title="{{presets.exitTheActiveArchiveSession}}" hidden>{{presets.exitArchiveSession}}</button>
-                  <div class="preset-extra-actions-rule" role="separator"></div>
+                  <div class="preset-extra-actions-rule" id="preset-delete-rule" role="separator"></div>
                   <button class="preset-extra-action-item preset-extra-action-item-danger" id="preset-delete-btn" type="button" role="menuitem" title="{{presets.deleteThisPreset}}">{{common.deletePreset}}</button>
                 </div>
               </div>

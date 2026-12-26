@@ -22,9 +22,8 @@ pub(super) fn field_name(theme: &Theme, label: &str) -> El {
         .color(theme.modal_text_secondary())
 }
 
-/// What few saves need: the description, the input level, and the checks.
-pub(super) fn build_save_more(s: &AppState, theme: &Theme, peak_row: El) -> El {
-    let description = col()
+pub(super) fn description_field(s: &AppState, theme: &Theme) -> El {
+    col()
         .w_full()
         .gap(4.0)
         .child(field_name(theme, tr("common.description")))
@@ -44,13 +43,103 @@ pub(super) fn build_save_more(s: &AppState, theme: &Theme, peak_row: El) -> El {
                         .h_full()
                         .on_edit(|s: &mut AppState| &mut s.save_preset_desc),
                 ),
-        );
+        )
+}
+
+/// The input level the preset was made for, and checks of what will be stored. For development.
+pub(super) fn build_debug_tools(s: &AppState, theme: &Theme) -> El {
     col()
         .w_full()
         .gap(12.0)
-        .child(description)
-        .child(peak_row)
+        .child(build_peak_row(s, theme))
         .child(build_checks(s, theme))
+}
+
+fn build_peak_row(s: &AppState, theme: &Theme) -> El {
+    let live_peak = s
+        .client
+        .ext
+        .raw_input_peak_hold
+        .filter(|(_, t)| t.elapsed().as_secs_f64() < 10.0)
+        .map(|(p, _)| p)
+        .unwrap_or(s.levels().input.peak_db);
+    let shown_peak = if live_peak.is_finite() {
+        live_peak.max(-120.0)
+    } else {
+        -120.0
+    };
+    row()
+        .w_full()
+        .px(10.0)
+        .py(8.0)
+        .gap(10.0)
+        .center_y()
+        .radius(6.0)
+        .fill(theme.modal_bg_raised())
+        .border(1.0, theme.modal_border())
+        .child(
+            col()
+                .w(0.0)
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(3.0)
+                .child(
+                    text(tr_upper("presets.inputPeakLevel"))
+                        .font(theme.ui_font(11.0, 700.0).tracking(0.6))
+                        .color(theme.modal_text_muted()),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .child(
+                            text(tr("presets.rawInputPeak10s"))
+                                .font(theme.ui_font(11.0, 500.0))
+                                .color(theme.modal_text()),
+                        )
+                        .child(spacer())
+                        .child(
+                            text(format!("{shown_peak:.1} dBFS"))
+                                .font(theme.ui_font(11.0, 600.0))
+                                .color(theme.modal_text()),
+                        ),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .child(
+                            text(tr("presets.designedPeak"))
+                                .font(theme.ui_font(10.5, 500.0))
+                                .color(theme.modal_text_secondary()),
+                        )
+                        .child(spacer())
+                        .child(
+                            text(
+                                s.save_preset_designed_peak
+                                    .map(|p| format!("{p:.1} dBFS"))
+                                    .unwrap_or_else(|| "—".to_string()),
+                            )
+                            .font(theme.ui_font(10.5, 600.0))
+                            .color(theme.modal_text_secondary()),
+                        ),
+                ),
+        )
+        .child(skinned_button(
+            "sp/apply-peak",
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            None,
+            Some(tr("common.applyCurrent")),
+            None,
+            24.0,
+            10.0,
+            false,
+            move |s| {
+                s.save_preset_designed_peak = Some(shown_peak);
+            },
+        ))
 }
 
 fn build_checks(s: &AppState, theme: &Theme) -> El {
@@ -182,7 +271,7 @@ fn build_checks(s: &AppState, theme: &Theme) -> El {
                 .border(1.0, theme.modal_border())
                 .child(
                     text(tr("app.measuredLevel"))
-                        .font(theme.ui_font(8.5, 700.0).tracking(0.6))
+                        .font(theme.ui_font(11.0, 700.0).tracking(0.6))
                         .color(theme.modal_text_muted()),
                 )
                 .child(

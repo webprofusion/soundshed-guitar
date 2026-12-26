@@ -322,13 +322,13 @@ Shell::BankEditor Shell::BuildBankEditor(const Setlist& setlist, float textSize)
     auto remove = std::make_shared<Button>(
         mTheme, Tr("common.delete"),
         [this, id, name = setlist.name] {
-            OpenConfirm(Tr("setlist.deleteSetlist"), Tr("common.delete4", {{"name", name}}), Tr("common.delete"),
-                        [this, id] {
-                            mSession.Commands().DeleteSetlist(id);
-                            mPadsEditingId.clear();
-                            mPadsNameBox.reset();
-                            Mark(kPage);
-                        });
+            OpenDelete(Tr("setlist.deleteSetlist"), Tr("common.deleteThisCannotBeUndone", {{"riffTitle", name}}),
+                       [this, id] {
+                           mSession.Commands().DeleteSetlist(id);
+                           mPadsEditingId.clear();
+                           mPadsNameBox.reset();
+                           Mark(kPage);
+                       });
         },
         Button::Style::Plain);
 

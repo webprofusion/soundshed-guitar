@@ -1,15 +1,10 @@
 //! "Add mapping" on the Mappings and Keyboard tabs: everything that can be controlled, and pressing
 //! one of them waits for the MIDI control or the key to give it.
 use super::midi_slots::*;
+use super::midi_target_list::{open_target_list, target_list};
 use super::*;
 use crate::app_state::MidiModalTab;
 use crate::model_ext::{AutomationSlot, AutomationState};
-use crate::text_field::TextEdit;
-use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
-use rune::tok::TextStyle;
-
-const ROW_H: f32 = 32.0;
-const TOUCH_ROW_H: f32 = 44.0;
 
 /// "+ Add mapping", under a list of mappings.
 pub(super) fn add_mapping_button(s: &AppState, theme: &Theme) -> El {
@@ -26,7 +21,7 @@ pub(super) fn add_mapping_button(s: &AppState, theme: &Theme) -> El {
         false,
         |s| {
             s.midi_add_target_open = true;
-            s.midi_add_target_search = TextEdit::new("");
+            open_target_list(s);
             s.midi_edit_slot_id = None;
             stop_learning(s);
 
@@ -37,162 +32,56 @@ pub(super) fn add_mapping_button(s: &AppState, theme: &Theme) -> El {
     ))
 }
 
-/// A line of the choice: a heading, or what a press maps.
-#[derive(Clone)]
-enum Line {
-    Group(String),
-    Target { address: String, label: String },
-}
-
-fn lines(s: &AppState) -> Vec<Line> {
-    let wanted = s.midi_add_target_search.text.trim().to_lowercase();
+/// Everything that can be controlled, by the name its mapping will have in the list: a default slot's
+/// can differ from its target's.
+fn offered(s: &AppState) -> Vec<TargetOption> {
     let slots = &s.client.ext.automation.slots;
-    let mut out = Vec::new();
-    let mut group = String::new();
+    let mut options = target_options(&s.client);
 
-    for o in target_options(&s.client) {
-        // The name the mapping will have in the list, which for a default slot can differ from its target's.
-        let label = global_slot(slots, &o.address)
-            .map(|slot| slot.label.clone())
-            .filter(|label| !label.is_empty())
-            .unwrap_or(o.label);
-
-        if !wanted
-            .split_whitespace()
-            .all(|word| label.to_lowercase().contains(word) || o.group.to_lowercase().contains(word))
-        {
-            continue;
+    for o in &mut options {
+        if let Some(slot) = global_slot(slots, &o.address).filter(|slot| !slot.label.is_empty()) {
+            o.label.clone_from(&slot.label);
         }
-
-        if group != o.group {
-            group = o.group;
-            out.push(Line::Group(group.clone()));
-        }
-
-        out.push(Line::Target {
-            address: o.address,
-            label,
-        });
     }
 
-    out
+    options
 }
 
 /// The choice, in place of the tab's list while it is open.
 pub(super) fn add_mapping_choice(s: &AppState, theme: &Theme) -> El {
-    let lines = lines(s);
-    let height = if s.client.ext.touch_controls() {
-        TOUCH_ROW_H
-    } else {
-        ROW_H
-    };
-    let search = row()
-        .grow(1.0)
-        .min_w(0.0)
-        .h(30.0)
-        .px(10.0)
-        .center_y()
-        .radius(6.0)
-        .fill(theme.input())
-        .border(1.0, theme.modal_border())
-        .child(
-            text_input(&s.midi_add_target_search, theme.ui_font(12.0, 400.0))
-                .key("midi/add-search")
-                .single_line()
-                .label(tr("midi.whatShouldItControl"))
-                .placeholder(tr("common.search"), theme.modal_text_muted())
-                .color(theme.modal_text())
-                .grow(1.0)
-                .min_w(0.0)
-                .on_edit(|s: &mut AppState| &mut s.midi_add_target_search),
-        );
-    let list = if lines.is_empty() {
-        el().w_full().py(24.0).center().child(
-            text(tr("app.noMatchingAutomationTargets"))
-                .font(theme.ui_font(12.0, 500.0))
-                .color(theme.modal_text_muted()),
-        )
-    } else {
-        let (heading, name): (TextStyle, TextStyle) =
-            (theme.ui_font(11.0, 700.0).tracking(0.5), theme.ui_font(12.5, 500.0));
-        let theme = theme.clone();
-        let keys: Vec<String> = lines
-            .iter()
-            .map(|line| match line {
-                Line::Group(group) => format!("midi/group/{group}"),
-                Line::Target { address, .. } => format!("midi/target/{address}"),
-            })
-            .collect();
-        col().w_full().growth(rune::GrowthSpec::default()).virtual_rows(
-            lines.len(),
-            height,
-            move |_: &AppState, i| keys.get(i).cloned().unwrap_or_default().into(),
-            move |_: &AppState, i| match lines.get(i) {
-                Some(Line::Group(group)) => row().w_full().h(height).px(8.0).items_end().pb(5.0).child(
-                    text(group.to_uppercase())
-                        .font(heading)
-                        .color(theme.modal_text_muted())
-                        .truncate(),
-                ),
-                Some(Line::Target { address, label }) => {
-                    let (at, called) = (address.clone(), label.clone());
-                    row()
-                        .key(format!("midi/target/{address}"))
-                        .role("button")
-                        .focusable(true)
-                        .w_full()
-                        .h(height)
-                        .px(10.0)
-                        .center_y()
-                        .radius(6.0)
-                        .hover_fill(theme.accent_tint())
-                        .cursor(Cursor::Pointer)
-                        .on_press(move |s: &mut AppState| add_mapping(s, &at, &called))
-                        .child(
-                            text(label.as_str())
-                                .font(name)
-                                .color(theme.modal_text())
-                                .min_w(0.0)
-                                .truncate(),
-                        )
-                }
-                None => el(),
-            },
-        )
-    };
     col()
         .w_full()
         .grow(1.0)
         .min_h(0.0)
         .gap(8.0)
         .child(
-            text(tr("midi.whatShouldItControl"))
-                .font(theme.ui_font(12.5, 600.0))
-                .color(theme.modal_text()),
-        )
-        .child(row().w_full().gap(8.0).center_y().child(search).child(skinned_button(
-            "midi/add-cancel",
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            None,
-            Some(tr("common.cancel")),
-            None,
-            30.0,
-            11.5,
-            false,
-            |s| s.midi_add_target_open = false,
-        )))
-        .child(
-            col()
-                .key("midi/add-scroll")
+            row()
                 .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .pr(SCROLL_BAR_W)
-                .scroll_with_bar(theme)
-                .child(list),
+                .gap(8.0)
+                .center_y()
+                .child(
+                    text(tr("midi.whatShouldItControl"))
+                        .font(theme.ui_font(12.5, 600.0))
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .truncate(),
+                )
+                .child(skinned_button(
+                    "midi/add-cancel",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(tr("common.cancel")),
+                    None,
+                    28.0,
+                    11.5,
+                    false,
+                    |s| s.midi_add_target_open = false,
+                )),
         )
+        .child(target_list(s, theme, offered(s), "", add_mapping))
 }
 
 /// The slot that controls `address` and whether it is there already; none when there is no room for one.
@@ -302,23 +191,11 @@ mod tests {
         s
     }
 
-    fn found(s: &AppState) -> Vec<String> {
-        lines(s)
-            .into_iter()
-            .filter_map(|line| match line {
-                Line::Target { label, .. } => Some(label),
-                Line::Group(_) => None,
-            })
-            .collect()
-    }
-
     #[test]
-    fn a_target_is_found_by_the_name_its_mapping_has() {
-        let mut s = ready();
-        s.midi_add_target_search = TextEdit::new("pad 1");
-        assert_eq!(found(&s), ["Pad 1"]);
-        s.midi_add_target_search = TextEdit::new("setlist.preset1");
-        assert!(found(&s).is_empty(), "internal names are not shown, so not searched");
+    fn a_target_has_the_name_of_its_mapping() {
+        let s = ready();
+        let pad = offered(&s).into_iter().find(|o| o.address == "setlist.preset1");
+        assert_eq!(pad.unwrap().label, "Pad 1");
     }
 
     #[test]

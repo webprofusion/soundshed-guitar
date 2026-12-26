@@ -171,11 +171,11 @@ void TestFindingLostModels()
            "a lost model's slot is named as the preset saved it, else by its id");
 
     Expect(tone3000::MissingModelsQuestion({"Plexi"}) ==
-               "This tone uses a Tone3000 model that is no longer in your library:\n\n\xE2\x80\xA2 Plexi\n\n"
-               "Download it again from Tone3000?",
+               "This tone uses a TONE3000 model that is no longer in your library:\n\n\xE2\x80\xA2 Plexi\n\n"
+               "Download it again from TONE3000?",
            "the question for one model");
     const auto many = tone3000::MissingModelsQuestion({"1", "2", "3", "4", "5", "6", "7", "8"});
-    Expect(many.rfind("This tone uses 8 Tone3000 models that are", 0) == 0 &&
+    Expect(many.rfind("This tone uses 8 TONE3000 models that are", 0) == 0 &&
                many.find("\xE2\x80\xA2 6\n\xE2\x80\xA2 and 2 more\n\nDownload them again") != std::string::npos &&
                many.find("\xE2\x80\xA2 7") == std::string::npos,
            "the question lists six names, then how many more");
@@ -430,7 +430,7 @@ void TestLostModelIsFetchedAgain()
     };
     Expect(session.PumpUntil([&] { return stored() && downloaded() && session.Sent("reloadPresetResources"); }),
            "the lost model is fetched, stored under its old id, and the slots rebuilt");
-    Expect(session.offers.size() == 1 && session.offers[0].rfind("Missing Tone3000 models\n", 0) == 0 &&
+    Expect(session.offers.size() == 1 && session.offers[0].rfind("Missing TONE3000 models\n", 0) == 0 &&
                session.offers[0].find("\xE2\x80\xA2 Crunch Tone - Crunch\n") != std::string::npos,
            "one question names the model");
     Expect(std::any_of(session.toasts.begin(), session.toasts.end(),

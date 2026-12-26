@@ -31,6 +31,7 @@ fn learn_items(auto: &AutomationState, preset_id: &str, address: &str, node_sele
     let armed = auto.midi_learn_slot_id.as_str();
     let mapped = |sl: Option<&AutomationSlot>| sl.filter(|sl| !sl.midi_desc.is_empty()).map(midi_map_text);
     let mode = |sl: Option<&AutomationSlot>| sl.filter(|sl| !sl.midi_desc.is_empty()).map(|sl| sl.midi_mode);
+    let per_preset = !preset_id.is_empty() && allows_preset_mapping(address);
     let mut items: Vec<LearnItem> = Vec::new();
     let mut push = |key, action, label, hint: String, disabled| {
         items.push(LearnItem {
@@ -80,13 +81,17 @@ fn learn_items(auto: &AutomationState, preset_id: &str, address: &str, node_sele
             push(
                 "mlm/learn",
                 LearnAction::Learn(mode(slot)),
-                tr("common.midiLearn"),
+                tr(if per_preset {
+                    "midi.midiLearnAllPresets"
+                } else {
+                    "common.midiLearn"
+                }),
                 hint(""),
                 full,
             );
         }
 
-        if !preset_id.is_empty() && allows_preset_mapping(address) {
+        if per_preset {
             let max = max_preset_slots(auto);
             let full = own.is_none() && preset_slot_count(slots, preset_id) >= max;
             let hint = |free: &str| {
@@ -306,6 +311,13 @@ mod tests {
             .iter()
             .map(|i| (i.action, i.disabled))
             .collect()
+    }
+
+    #[test]
+    fn learning_says_for_which_presets_when_both_are_offered() {
+        let first = |address: &str| learn_items(&AutomationState::default(), "p", address, "id:n")[0].label;
+        assert_eq!(first("node.amp.gain"), tr("midi.midiLearnAllPresets"));
+        assert_eq!(first("setlist.preset1"), tr("common.midiLearn"));
     }
 
     #[test]

@@ -165,6 +165,8 @@ std::vector<MidiLearnMenuItem> BuildMidiLearnMenuItems(const AutomationState& au
     }
     else
     {
+        // With one kind of learn on offer there is nothing to tell it apart from.
+        const bool perPreset = !activePresetId.empty() && AllowsPresetMapping(target.address);
         // A control no slot drives yet needs a free slot to learn into.
         const bool noCustomSlot = slot == nullptr && CountCustomSlots(automation.slots) >= automation.maxCustomSlots;
         const std::string customFull =
@@ -179,10 +181,12 @@ std::vector<MidiLearnMenuItem> BuildMidiLearnMenuItems(const AutomationState& au
         }
         else
         {
-            items.push_back({MidiLearnMenuAction::Learn, Tr("common.midiLearn"), customFull, noCustomSlot});
+            items.push_back({MidiLearnMenuAction::Learn,
+                             perPreset ? Tr("midi.midiLearnAllPresets") : Tr("common.midiLearn"), customFull,
+                             noCustomSlot});
         }
 
-        if (!activePresetId.empty() && AllowsPresetMapping(target.address))
+        if (perPreset)
         {
             const bool noPresetSlot = presetSlot == nullptr &&
                                       CountPresetSlots(automation.slots, activePresetId) >= automation.maxPresetSlots;

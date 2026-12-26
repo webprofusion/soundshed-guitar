@@ -43,7 +43,7 @@ A heart keeps a model or IR in the Favourites list, and is shared by the picker 
   - Remembered.
 
 ### Pictures
-Every row has a fixed place for a picture, taken from the Tone3000 tone the model or IR came from.
+Every row has a fixed place for a picture, taken from the TONE3000 tone the model or IR came from.
 
 - **Available**: pictures need the **Online Tones** feature switch.
 - **States**:
@@ -54,20 +54,20 @@ Every row has a fixed place for a picture, taken from the Tone3000 tone the mode
   - A few missing pictures are looked up in each session, not all at once.
 
 ### Tone groups
-Models and IRs from one Tone3000 tone, or from one factory archive, are listed together under one header, called a pack.
+Models and IRs from one TONE3000 tone, or from one factory archive, are listed together under one header, called a pack.
 
 - **Shows**: picture, title, number of models or IRs, and the creator.
 - **Actions**:
   - **Press the header**: opens or closes the group. The arrow at its right end shows which.
   - **Models**, **IRs** or **Models & IRs**: a tab that lists the members. In the picker it always reads **Models**.
   - **Details**: a tab with what is known about the tone.
-  - **Create blend**, at the far end of the tabs while the models are listed: opens the blend editor with the group's
-    models, closing the picker first. Needs two models. Not offered in the blend editor's own
-    picker.
+  - **Blend these {count}**, at the far end of the tabs while the models are listed: opens the blend editor with them,
+    closing the picker first. Not offered in the blend editor's own picker.
 - **Rules**:
   - A group needs at least two listed members. The user's own files are never grouped by folder.
   - A group with no title is named from what its members' names have in common.
-  - A member's name is shown without the group's title when it repeats it.
+  - A member's name is shown without the group's title when it starts with it. The tooltip has the full name.
+  - A blend is made of the models listed after the search and filters, and needs two or more.
   - Groups are placed by title when the list is sorted by name.
   - This "pack" is not a pack of presets.
 - **See also**: [Filters flyout](#filters-flyout)
@@ -75,9 +75,10 @@ Models and IRs from one Tone3000 tone, or from one factory archive, are listed t
 ### Model and IR details
 An expanding section under a row that shows everything known about the model or IR.
 
-- **Opens from**: **ℹ** on the row.
+- **Opens from**: **Details** in the row's menu, which reads **Hide details** while they show. On the page, a double
+  press on the row does the same.
 - **Shows**:
-  - A Tone3000 card when the tone is known: picture, title, creator, model and tone numbers, licence, and **Found by
+  - A TONE3000 card when the tone is known: picture, title, creator, model and tone numbers, licence, and **Found by
     content hash** when it was matched by content.
   - The description.
   - **All metadata**: a closed section with every stored detail.
@@ -86,7 +87,7 @@ An expanding section under a row that shows everything known about the model or 
 | Item | What it does | Shown when |
 |---|---|---|
 | **Kind** | Model or IR, and its category | Always |
-| **Path** | Shows the path, with copy and show in folder | The model or IR has a file |
+| **File** | Shows the file's name, with the full path in its tooltip, and buttons to show it in its folder and copy the path | The model or IR has a file |
 | **Change path…** / **Locate file…** | Points the entry at another file on disk | Library entry whose file the app does not store |
 | **Size** | File size, marked when the app stores the file | Known |
 | **Used by** | **View N items →** opens the Used by tab | In use |
@@ -94,12 +95,12 @@ An expanding section under a row that shows everything known about the model or 
 | **Tags** | Pressing a tag filters by it | It has tags |
 | **Creator**, **Gear**, **Tone type** | Shows the detail; the creator can be pressed to list everything by them | Known |
 | **Architecture**, **Sample rate**, **Date** | Shows the detail | Known |
-| **Open on Tone3000** | Opens the tone with the rest of its models | The tone is known and Tone3000 is on |
-| **Identify on Tone3000** / **Look up on Tone3000** | Looks the file up by content | Tone3000 is on |
+| **Open on TONE3000** | Opens the tone with the rest of its models | The tone is known and TONE3000 is on |
+| **Identify on TONE3000** / **Look up on TONE3000** | Looks the file up by content | TONE3000 is on |
 
 - **Rules**:
   - One row is expanded at a time.
-  - In the picker, **Open on Tone3000** goes to the picker's own Tone3000 tab.
+  - In the picker, **Open on TONE3000** goes to the picker's own TONE3000 tab.
 
 ### Used by list
 A tab in the details that lists everything that uses the model or IR.
@@ -136,18 +137,18 @@ Saved folders are scanned so that their files can be searched and matched withou
 - **Rules**:
   - A scan runs when the app starts, when a folder is added or removed, and on request.
   - An option keeps watching the folders while the app is open. See [settings.md](settings.md).
-  - Tags, favourites and Tone3000 matches stay with a file when it is moved or renamed.
+  - Tags, favourites and TONE3000 matches stay with a file when it is moved or renamed.
 
-### Identify on Tone3000
-Looks files up by their content on Tone3000, whatever they are called, and takes the matching tone's details.
+### Identify on TONE3000
+Looks files up by their content on TONE3000, whatever they are called, and takes the matching tone's details.
 
 - **Available**: with the **Online Tones** feature switch, for models and WAV IRs with no known tone.
 - **Opens from**: the tools menu, the bulk bar, or the details of a model or IR.
 - **States**:
   - **Working**: the button reads "Identifying…".
-  - **Found**: "Found on Tone3000" for one file, or the number matched out of the number looked up.
-  - **Not found**: "Not on Tone3000", or "No details found" for several.
-  - **Failed**: "Could not identify on Tone3000"; the rest of the batch is stopped.
+  - **Found**: "Found on TONE3000" for one file, or the number matched out of the number looked up.
+  - **Not found**: "Not on TONE3000", or "No details found" for several.
+  - **Failed**: "Could not identify on TONE3000"; the rest of the batch is stopped.
 - **Rules**:
   - Up to 50 files are looked up at a time. The menu says how many of the total are next.
   - A file that has been looked up is not asked about again in the session.
@@ -177,8 +178,10 @@ A flyout for the name, category and tags of one model or IR.
 - **Rules**:
   - A category left empty stays empty. A name left empty is replaced by one from the file or entry.
   - A folder file that is not in the library can be edited; the changes are kept with the file.
+  - Built-in models and IRs cannot be edited, here or in the bulk bar.
+  - **Cancel** and a press outside [ask whether to save](shell.md#save-question) when something was changed.
   - If the entry has been deleted meanwhile, saving says "It is no longer in your library."
-- **Keys**: Escape cancels.
+- **Keys**: Escape does what **Cancel** does.
 
 ### Tag box
 The entry box used wherever tags are typed, showing each tag as a removable pill.
@@ -228,6 +231,7 @@ A modal that lists every tag across the library and folders, to filter by, renam
 
 - **States**:
   - **No match**: says that no tags match the search.
+  - **No tags at all**: "No tags yet. Add one from a model's Edit.", without **Clear Filters**.
   - **Similar tags detected**: up to four sets of near-identical tags, each with a **Merge into "X"** button that asks
     to confirm.
 - **Rules**: a change applies to library entries and folder files alike.
@@ -241,9 +245,10 @@ The modal that chooses a model or IR for one slot, with previews through the liv
   - The blend editor, to add models. See [designers.md](designers.md).
   - **Match an IR…** in the Simple Cabinet effect, to pick an IR to copy the response of.
 - **Shows**:
-  - A title: **Select Amp Model**, **Select IR Cabinet** or **Select Reverb IR**; or the opener's own title, such as
+  - A title: **Choose a pedal**, **Choose a model**, **Choose a cab IR**, **Choose a reverb IR** or, where neither fits,
+    **Choose an IR**; or the opener's own title, such as
     **Add Models to the Blend** or **Match an IR**.
-  - Two tabs, **Library** and **Tone3000**. The tab strip is hidden when Tone3000 is off.
+  - Two tabs, **Library** and **TONE3000**. The tab strip is hidden when TONE3000 is off.
 - **Rules**: it lists only the kind the slot takes, models or IRs.
 - **See also**: [Models & IRs page](#models--irs-page)
 
@@ -251,11 +256,11 @@ The modal that chooses a model or IR for one slot, with previews through the liv
 The picker opens on the item in the slot, or where the user left it for that kind of slot.
 
 - **Rules**:
-  - If the slot's model or IR came from a Tone3000 tone, it opens on the Tone3000 tab with that tone expanded.
-  - If that tone cannot be loaded, it opens on the Library tab with the notice "Tone3000 pack unavailable" and the
+  - If the slot's model or IR came from a TONE3000 tone, it opens on the TONE3000 tab with that tone expanded.
+  - If that tone cannot be loaded, it opens on the Library tab with the notice "TONE3000 pack unavailable" and the
     reason.
   - Otherwise it opens on the last tab used for that kind of slot.
-  - The blend editor always opens it on the Tone3000 tab.
+  - The blend editor always opens it on the TONE3000 tab.
   - The category starts as the slot's own: amps for an amp, pedals for a pedal, cabs or reverbs for an IR. It follows
     the current model or IR when that has another category, and is **All Categories** when nothing fits or a folder is
     shown.
@@ -286,7 +291,7 @@ Each kind of slot keeps its own place, so browsing cabs does not move where peda
 
 - **Rules**:
   - Kinds: amp models, pedal models, IR cabinets, reverb IRs, blend models and IR matching.
-  - Remembered for the session: tab, source, search, filters, sort, and the Tone3000 search, page and open tone.
+  - Remembered for the session: tab, source, search, filters, sort, and the TONE3000 search, page and open tone.
   - Remembered: the default folder and the last folder.
   - An IR cabinet's second IR keeps its own folder and its own list for previous and next.
 
@@ -294,11 +299,11 @@ Each kind of slot keeps its own place, so browsing cabs does not move where peda
 After the picker closes, the slot's previous and next buttons walk the list it was last picked from.
 
 - **Rules**:
-  - The list keeps the order and filters it had in the picker, whether it was the library, a folder or Tone3000.
+  - The list keeps the order and filters it had in the picker, whether it was the library, a folder or TONE3000.
   - Stepping wraps at the ends and skips files that are missing.
   - Before anything has been picked, the list is the library in the slot's category, or the whole library when that
     category is empty.
-  - For Tone3000 results it goes model by model, tone by tone. Each is downloaded and added to the library when it is
+  - For TONE3000 results it goes model by model, tone by tone. Each is downloaded and added to the library when it is
     reached; one already in the library is used as it is.
   - A download that fails says "Load failed" and leaves the slot as it was.
 - **See also**: [effect-panel.md](effect-panel.md)
@@ -343,7 +348,7 @@ Search, filters and stepping above the picker's list.
 | **Sort** | See [Sort orders](#sort-orders) | **Name (A–Z)** |
 | **Filters** | See [Filters flyout](#filters-flyout); filters cannot be saved here | None |
 | **Previous in the list**, **Next in the list** | Previews the next item, wrapping at the ends | Disabled with nothing to step to |
-| **⋯** | **Rescan folders**, **Identify on Tone3000**, **Manage tags…** | |
+| **⋯** | **Rescan folders**, **Identify on TONE3000**, **Manage tags…** | |
 | Count | How many are listed | |
 
 - **Rules**:
@@ -394,16 +399,16 @@ Rows of models and IRs, and of subfolders in a folder, one of which can be selec
   - In a folder, subfolders come first. The one just left is marked. Files of the same tone are grouped.
   - A file added to the library while the picker is open is selected and shown.
 
-## Picker Tone3000 tab
-Finds, previews and imports Tone3000 models or IRs without leaving the slot.
+## Picker TONE3000 tab
+Finds, previews and imports TONE3000 models or IRs without leaving the slot.
 
 - **Available**: with the **Online Tones** feature switch.
 - **Shows**: the view buttons **Browse**, **By Audio** and **Favourites**; the view's controls; a list of tones; and a
-  "Powered by TONE3000" link to the Tone3000 site.
-- **See also**: [tone3000.md](tone3000.md) for the full Tone3000 page, accounts and sign-in.
+  "Powered by TONE3000" link to the TONE3000 site.
+- **See also**: [tone3000.md](tone3000.md) for the full TONE3000 page, accounts and sign-in.
 
 ### Browsing tones
-Searches Tone3000 by text, category, popularity and architecture.
+Searches TONE3000 by text, category, popularity and architecture.
 
 - **Controls**:
 
@@ -418,23 +423,23 @@ Searches Tone3000 by text, category, popularity and architecture.
 | **Refresh** | Fetches the results again | Shows how long ago they were fetched |
 
 - **States**:
-  - **Loading**: "Loading...", or "Looking up model on Tone3000..." while it looks for the slot's own model.
+  - **Loading**: "Loading...", or "Looking up model on TONE3000..." while it looks for the slot's own model.
   - **No results**: "No tones found. Try a different search."
-  - **Not set up**: "Add a Tone3000 API key in Settings to browse."
+  - **Not set up**: "Add a TONE3000 API key in Settings to browse."
   - **Error**: the message is shown in the list's place.
 - **Rules**:
   - The first opening searches at once. If the slot's model can be recognised by content, its tone is opened instead.
   - Changing a list box searches at once; the text waits for **Search** or Enter.
   - The default category follows the slot. An amp slot with a cab IR after it starts on **Amps**, and without one on
     **Full Rigs**. A pedal slot starts on **Pedals**.
-  - Results are kept, so reopening the picker shows the same page without asking Tone3000 again.
+  - Results are kept, so reopening the picker shows the same page without asking TONE3000 again.
 
-### Tone3000 favourites in the picker
-Lists the tones the user has favourited on Tone3000.
+### TONE3000 favourites in the picker
+Lists the tones the user has favourited on TONE3000.
 
-- **Available**: when signed in to Tone3000; otherwise it shows a **Sign in with Tone3000** button.
+- **Available**: when signed in to TONE3000; otherwise it shows a **Sign in with TONE3000** button.
 - **States**:
-  - **Empty**: says to favourite tones on Tone3000 first, then refresh.
+  - **Empty**: says to favourite tones on TONE3000 first, then refresh.
 - **Rules**: it refreshes when the user signs in or out.
 
 ### Matching by audio
@@ -460,7 +465,7 @@ Finds models that sound like a short guitar recording, or like another model.
   - **Matching a model**: a banner names the model, with **Search by Audio File Instead**; the search button reads
     **Refresh Similar**.
 - **Rules**:
-  - A note says that Tone3000 stores uploaded snippets to compute the match.
+  - A note says that TONE3000 stores uploaded snippets to compute the match.
   - Changing the gear or **Verified creators only** searches again.
 
 ### Tone cards
@@ -471,9 +476,9 @@ One tone in the results, which opens to show its models and details.
   - How many of its models are in the library, or **Imported** when all are.
 - **Actions**:
   - **Press the card or its arrow**: shows or hides its models. One tone is open at a time.
-  - **Heart**: adds the tone to the user's Tone3000 favourites, or removes it. Shown when signed in.
+  - **Heart**: adds the tone to the user's TONE3000 favourites, or removes it. Shown when signed in.
   - **Models** and **Details**: tabs in the open tone. Details has gear, platform, counts, author, licence, description,
-    tags and a link to the tone's page on Tone3000.
+    tags and a link to the tone's page on TONE3000.
 - **States**:
   - **Loading**: "Loading models...".
   - **None**: "No models available."
@@ -607,7 +612,7 @@ Less common filters and the pack grouping option.
 | Control | What it does | Range / default |
 |---|---|---|
 | **Architecture** | Limits models by architecture; library sources, not for IRs | **Any** (default), **A1**, **A2** |
-| **Source** | Limits by origin; library sources | **Any** (default), **Built-in**, **Local**, **Tone3000**, **Imported** |
+| **Source** | Limits by origin; library sources | **Any** (default), **Built-in**, **Local**, **TONE3000**, **Imported** |
 | **Status**, library | Limits by use | **Any** (default), **In use**, **Unused**, **File not found** |
 | **Status**, folders and All | Limits by whether it is in the library | **Any** (default), **In library**, **Not in library** |
 | **Group packs** | Shows the models of a tone under one header; library sources | On |
@@ -657,13 +662,13 @@ Actions on the whole library or on all folders.
 | **Import files…** | Adds chosen model and IR files to the library | Library sources and All |
 | **Rescan folders** | Scans the saved folders now | Standalone |
 | **Remove not-found entries (N)…** | Forgets files that are gone. See below | There are some |
-| **Identify on Tone3000 (N)** | See [Identify on Tone3000](#identify-on-tone3000) | There are files to look up |
+| **Identify on TONE3000 (N)** | See [Identify on TONE3000](#identify-on-tone3000) | There are files to look up |
 | **Remove unused (N, size)…** | See [Removing unused models and IRs](#removing-unused-models-and-irs) | There are some |
 | **Manage tags…** | See [Tag manager](#tag-manager) | Always |
 | **Stored by the app: X** | A note of the space the app's own copies take | Known |
 
 - **Rules**:
-  - Removing not-found entries asks to confirm. Their tags and Tone3000 matches are forgotten, and no file is touched.
+  - Removing not-found entries asks to confirm. Their tags and TONE3000 matches are forgotten, and no file is touched.
 
 ### Page empty states
 What the page's list says when it has nothing to show.
@@ -699,7 +704,7 @@ The list of composite effects, with buttons to make, edit, copy and delete them.
   - **+ New Composite**: starts an empty composite effect on the chain.
   - **Edit**: opens the composite effect on the chain in place of the active preset.
   - **Clone**: opens a copy as a new composite effect.
-  - **Delete**: asks "Delete composite "{name}"? This cannot be undone."
+  - **Delete**: asks `Delete "{name}"? This cannot be undone.`
 - **States**:
   - **Empty**: "No composite effects defined yet. Click **+ New Composite** or save any preset as a composite."
   - **No match**: "No composites match your search."
@@ -717,7 +722,7 @@ The list of blends, with buttons to make, edit, import, export and delete them.
   - **Import .namz**: adds a blend with its models from a file, and says "Blend imported" or "Import failed".
   - **Edit**: opens the blend editor.
   - **Export**: saves the blend with its models as a .namz file.
-  - **Delete**: asks "Delete blend "{name}"? This cannot be undone."
+  - **Delete**: asks `Delete "{name}"? This cannot be undone.`
 - **States**:
   - **Empty**: "No blends defined yet."
   - **No match**: "No blends match your search."
@@ -760,7 +765,6 @@ One line for one model or IR, with its state, main details and actions.
 | **＋** | Adds the file to the library; becomes **✓ In library** | Folder file that is available |
 | **▶** | Page: starts an [audition](#auditioning). Picker: previews in the slot | The file is available |
 | **♥** | See [Favourites](#favourites) | Always, unless the folder file is missing |
-| **ℹ** | Shows or hides the [details](#model-and-ir-details) | Always |
 | **⋯** | Opens the [row menu](#row-menu) | Always |
 | **N copies** badge | Lists only the copies | Page |
 | **In use** badge | Opens the [Used by list](#used-by-list) | Page |
@@ -769,6 +773,7 @@ One line for one model or IR, with its state, main details and actions.
 - **States**:
   - **Details not read yet**: "…" in place of the details.
 - **Rules**:
+  - The creator is left out for built-in models and IRs.
   - Gear and tone type are left out when they are only placeholders. Gear is left out when it is part of the name.
   - Long tags are cut short.
 
@@ -780,11 +785,12 @@ Every action for one model or IR, including the less common ones.
 
 | Item | What it does | Shown when |
 |---|---|---|
+| **Details** / **Hide details** | Shows or hides the [details](#model-and-ir-details) | Always |
 | **Edit…** | See [Edit Model or IR](#edit-model-or-ir) | Not built-in |
 | **Add to library** | Adds the folder file to the library | Not in the library |
 | **Show in folder** | Opens the file's folder in the system's file manager | It has a file; disabled if it is missing |
 | **Copy path** | Copies the file's path | It has a file |
-| **Delete…** | See [Deleting from the library](#deleting-from-the-library) | Library entry, not built-in; disabled while in use |
+| **Delete…** | See [Deleting from the library](#deleting-from-the-library) | Library entry, not built-in; marked **In use** when it is |
 | **Remove from index…** | Forgets a missing file, after a confirmation | Folder file that is not found or has moved |
 
 ### Tone group menu
@@ -825,8 +831,8 @@ Ticking rows opens a bar with actions for all of them.
 | **Set category…** | See [Bulk category](#bulk-category) | Library entries that are not built-in |
 | **♥ Favourite** | Adds them all to favourites; it never takes one off | Always |
 | **Add to library (N)** | Adds the folder files that are not there | There are some |
-| **Identify on Tone3000 (N)** | Looks them up | There are some to look up |
-| **Create blend** | Opens the blend editor with the models | Two or more library models |
+| **Identify on TONE3000 (N)** | Looks them up | There are some to look up |
+| **Blend these {count}** | Opens the blend editor with the models | Two or more library models |
 | **Delete…** | See [Deleting from the library](#deleting-from-the-library) | Library entries |
 | **Clear** | Unticks everything | Always |
 
@@ -859,6 +865,8 @@ Takes entries out of the library without breaking anything that uses them.
 - **Opens from**: **Delete…** in a row menu or the bulk bar.
 - **Rules**:
   - It always asks to confirm.
+  - One entry that presets use is not deleted. **In use** says `"{name}" is used by {count} presets, so it cannot be
+    deleted: …`, with up to three of their names. **Show presets** goes to Your Presets and searches for the first.
   - Entries used by a preset, a blend or anything else are kept, and the prompt says how many.
   - Built-in entries are never deleted.
   - Files the app stores are deleted, and the prompt gives their size. Files in the user's own folders stay on disk.
@@ -902,7 +910,7 @@ Puts files listed from a folder into the library, one at a time or together.
 - **Actions**:
   - **＋ on a row**, or **Add to library** in its menu or the bulk bar: adds the file.
   - **Choosing it in the picker**, or **Keep** after an audition: adds it as well.
-- **Rules**: the file's name, category, tags, favourite and Tone3000 match go with it.
+- **Rules**: the file's name, category, tags, favourite and TONE3000 match go with it.
 
 ### Dragging a row to the chain
 Loads a model or IR into an effect by dropping it there.
@@ -958,11 +966,11 @@ What the user sees when a preset or project needs a model or IR that is no longe
 - **Rules**: each missing model or IR is reported once a session.
 
 ### Download again prompt
-Offers to fetch missing models from Tone3000.
+Offers to fetch missing models from TONE3000.
 
-- **Available**: when the missing models and IRs came from Tone3000 and Tone3000 is on.
+- **Available**: when the missing models and IRs came from TONE3000 and TONE3000 is on.
 - **Opens from**: loading a preset, or a DAW project, that needs them.
-- **Shows**: a modal titled **Missing Tone3000 models** with how many the tone uses and up to six names.
+- **Shows**: a modal titled **Missing TONE3000 models** with how many the tone uses and up to six names.
 - **Actions**:
   - **Download**: fetches them, adds them to the library, and puts them in place.
   - **Not now**: leaves the effects without them.

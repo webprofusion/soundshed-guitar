@@ -1,6 +1,6 @@
 /**
- * The looper strip's markup: the transport, the summary waveform and readout, the record modes and
- * the options, and (when open) the layers panel. renderLooperStrip() redraws it whole when what it
+ * The looper strip's markup: the transport, the summary waveform and readout, the More sheet with the
+ * record modes and options, and (when open) the layers panel. renderLooperStrip() redraws it whole when what it
  * shows changes shape; updateLooperStrip() moves the playhead, the time and the bar in place, which
  * is all that changes while the loop runs.
  */
@@ -68,12 +68,10 @@ function renderOptions(status: LooperStatus): string {
   const countIn = [0, 1, 2].map((n) => option(n, n === 0 ? tr("common.none") : tr("looper.bars", { count: n }), s.countInBars)).join("");
   const limits = SHARED_LOOPER_LIMITS;
   const maxSeconds = limits.maxSecondsOptions.map((n) => option(n, `${n} s`, s.maxSeconds)).join("");
-  const budgetOptions = limits.memoryBudgetOptions.map((n) => option(n, tr("common.mb", { bytes: n }), s.memoryBudgetMb)).join("");
   const after = option("play", tr("common.play"), s.afterRecord) + option("overdub", tr("looper.overdub"), s.afterRecord);
   const click = `<input type="checkbox" data-looper-option="clickWhileRecording"${s.clickWhileRecording ? " checked" : ""} />`;
   const level = `<input type="range" min="0" max="2" step="0.01" value="${s.level}" data-looper-option="level" title="${trHtml("looper.doubleClickToResetTo")}" /><span class="looper-opt-val" data-looper-option-val="level">${Math.round(s.level * 100)}%</span>`;
   const threshold = `<input type="range" min="${limits.armThresholdMin}" max="${limits.armThresholdMax}" step="1" value="${s.armThresholdDb}" data-looper-option="armThresholdDb" title="${trHtml("looper.doubleClickToResetToDb", { value: limits.armThresholdDefault })}" /><span class="looper-opt-val" data-looper-option-val="armThresholdDb">${Math.round(s.armThresholdDb)} dB</span>`;
-  const align = `<input type="number" min="${limits.alignOffsetMin}" max="${limits.alignOffsetMax}" step="1" value="${s.alignOffsetMs}" data-looper-option="alignOffsetMs" />`;
   return `
     <details class="looper-options">
       <summary title="${trHtml("looper.looperOptions")}">${trHtml("common.options")}</summary>
@@ -84,9 +82,6 @@ function renderOptions(status: LooperStatus): string {
         <label>${trHtml("looper.afterABarsTake")} <select data-looper-option="afterRecord">${after}</select></label>
         <label>${trHtml("looper.armThreshold")} <span class="looper-opt-range">${threshold}</span></label>
         <label>${trHtml("looper.longestLoop")} <select data-looper-option="maxSeconds">${maxSeconds}</select></label>
-        <label>${trHtml("looper.memoryLimit")} <select data-looper-option="memoryBudgetMb">${budgetOptions}</select></label>
-        <label>${trHtml("looper.timingOffsetMs", { align })}</label>
-        <span class="looper-memory">${trHtml("looper.mbInUse", { memoryMb: status.memoryMb.toFixed(0), memoryBudgetMb: s.memoryBudgetMb })}</span>
       </div>
     </details>`;
 }
@@ -179,9 +174,9 @@ function renderProject(status: LooperStatus): string {
 const MORE_ICON = uiIcon("ui-more");
 
 /**
- * The strip, drawn whole into `root`. `compact` is the one-row strip of a small display: Redo,
- * Clear, the modes and the loop's project go into the "More" sheet instead of the row (they are
- * drawn once either way). The sheet shows while `root` has the is-more-open class.
+ * The strip, drawn whole into `root`: one row to play with, and the rest (Redo, Clear, the modes)
+ * in the "More" sheet, which shows while `root` has the is-more-open class. The loop's project is
+ * in the row once there is a loop to save and, unless `compact`, room for it; otherwise in the sheet.
  */
 export function renderLooperStrip(root: HTMLElement, compact = false): void {
   const status = getLooperStatus();
@@ -202,20 +197,18 @@ export function renderLooperStrip(root: HTMLElement, compact = false): void {
   const layersLabel = status.layerCount > 0 ? tr("looper.layers", { layerCount: status.layerCount }) : tr("common.layers");
   const layersToggle = `<button type="button" class="looper-layers-toggle" data-looper-layers aria-expanded="${layersOpen}">${layersLabel}</button>`;
   const moreOpen = root.classList.contains("is-more-open");
-  const tail = compact
-    ? `${layersToggle}
-      <button type="button" class="looper-more-btn" data-looper-more aria-label="${trHtml("looper.moreLooperControls")}" title="${trHtml("looper.moreLooperControls")}" aria-haspopup="true" aria-expanded="${moreOpen}" aria-controls="looper-more-sheet">${MORE_ICON}</button>
+  const projectInRow = !compact && status.layerCount > 0;
+  const recoverBadge = status.recoverable && !projectInRow ? `<span class="looper-badge"></span>` : "";
+  const tail = `${projectInRow ? renderProject(status) : ""}
+      ${layersToggle}
+      <button type="button" class="looper-more-btn" data-looper-more aria-label="${trHtml("looper.moreLooperControls")}" title="${trHtml("looper.moreLooperControls")}" aria-haspopup="true" aria-expanded="${moreOpen}" aria-controls="looper-more-sheet">${MORE_ICON}${recoverBadge}</button>
     </div>
     <div class="looper-more-sheet" id="looper-more-sheet" role="group" aria-label="${trHtml("looper.moreLooperControls")}">
       <div class="looper-transport looper-more-transport">
         ${redoClear}
       </div>
       ${renderModes(status)}
-      ${renderProject(status)}
-    </div>`
-    : `${renderProject(status)}
-      ${renderModes(status)}
-      ${layersToggle}
+      ${projectInRow ? "" : renderProject(status)}
     </div>`;
   root.dataset.looperState = state;
   root.innerHTML = `
@@ -224,7 +217,6 @@ export function renderLooperStrip(root: HTMLElement, compact = false): void {
         ${command("recPlayDub", mainButtonLabel(state), tr("looper.recordPlayOverdub"))}
         ${command("stop", tr("common.stop"), tr("common.stop"), empty)}
         ${command("undo", tr("common.undo"), tr("common.undo"), !status.canUndo && !["recording", "overdubbing", "countIn", "armed", "overdubArmed"].includes(state))}
-        ${compact ? "" : redoClear}
       </div>
       <div class="looper-display">
         <canvas class="looper-wave" aria-hidden="true"></canvas>

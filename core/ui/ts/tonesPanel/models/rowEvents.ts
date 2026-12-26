@@ -198,7 +198,8 @@ export function bindRowEvents(list: HTMLElement, bulk: HTMLElement, host: Models
 
   // ── The ⋯ menu, which is also the right-click menu ──
   const runMenu = async (row: ResourceRow, action: ResourceRowMenuAction): Promise<void> => {
-    if (action === "edit") editRow(row, () => host.draw());
+    if (action === "details") toggleDetails(row);
+    else if (action === "edit") editRow(row, () => host.draw());
     else if (action === "add") {
       addRowsToLibrary([row]);
       host.draw();
@@ -208,8 +209,7 @@ export function bindRowEvents(list: HTMLElement, bulk: HTMLElement, host: Models
     else if (action === "removeFromIndex" && await removeRowFromIndex(row)) host.reload();
   };
   const openRowMenu = async (row: ResourceRow, anchor: HTMLElement | null, point?: { x: number; y: number }): Promise<void> => {
-    const items = resourceRowMenu(row);
-    if (!items.length) return;
+    const items = resourceRowMenu(row, state.expandedKey === row.key);
     const choice = await openPopupMenu({ label: tr("library.actionsFor", { name: row.name }), anchor, point, alignEnd: true, items });
     if (choice) await runMenu(row, choice as ResourceRowMenuAction);
   };
@@ -244,8 +244,6 @@ export function bindRowEvents(list: HTMLElement, bulk: HTMLElement, host: Models
         toggleRowFavourite(row);
         if (state.filter.favouritesOnly && (state.mode === "index" || state.mode === "all")) host.reload();
         else host.draw();
-      } else if (action === "details") {
-        toggleDetails(row);
       } else if (action === "used-by") {
         virtualList.forgetMeasurement(row.key);
         if (state.expandedKey) virtualList.forgetMeasurement(state.expandedKey);

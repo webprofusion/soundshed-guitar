@@ -74,6 +74,10 @@ impl AppState {
             let query = self.tones_community_search.text.clone();
             self.proto.fetch_community(&mut self.client, section, &query);
 
+            if std::mem::take(&mut self.sharing.account.for_publish) {
+                crate::ui::tones::open_publish_modal(self);
+            }
+
             should_repaint = true;
         }
 

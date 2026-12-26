@@ -683,4 +683,42 @@ std::vector<std::string> CompositePresetTags(const std::vector<CompositePreset>&
 
     return {tags.begin(), tags.end()};
 }
+
+std::string SuggestPresetCopyName(const std::string& name, const std::vector<std::string>& taken)
+{
+    std::set<std::string> names;
+
+    for (const auto& other : taken)
+    {
+        names.insert(Lower(Trim(other)));
+    }
+
+    std::string base = Trim(name);
+
+    if (base.empty() || !names.contains(Lower(base)))
+    {
+        return base;
+    }
+
+    // "Crunch 2" beside a "Crunch" is that one's copy, so the next is "Crunch 3". On its own the
+    // number is part of the name ("JCM 800").
+    if (const auto space = base.find_last_of(' ');
+        space != std::string::npos && space + 1 < base.size() &&
+        std::all_of(base.begin() + static_cast<std::ptrdiff_t>(space) + 1, base.end(),
+                    [](unsigned char c) { return std::isdigit(c); }))
+    {
+        if (const auto stem = Trim(base.substr(0, space)); names.contains(Lower(stem)))
+        {
+            base = stem;
+        }
+    }
+
+    for (int number = 2;; ++number)
+    {
+        if (auto candidate = base + " " + std::to_string(number); !names.contains(Lower(candidate)))
+        {
+            return candidate;
+        }
+    }
+}
 } // namespace guitarfx::uiclient

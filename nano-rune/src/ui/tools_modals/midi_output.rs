@@ -15,6 +15,7 @@ pub(super) fn checkbox_row(
         .role("checkbox")
         .focusable(true)
         .gap(8.0)
+        .min_h(24.0)
         .center_y()
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut AppState| on_toggle(s))

@@ -38,7 +38,7 @@ The display shows the detected note large, with its error as a number and as a m
   - The error in cents, or the frequency in Hz, with a direction sign.
   - A marker on a track from **-50** to **+50** cents, with the target at the centre.
 - **States**:
-  - **No signal**: dashes in place of the note and value, and the marker at the centre.
+  - **No signal**: "Play a string" in place of the notes and the value, and the marker at the centre.
   - **Flat**: the sign is **<** and the marker is left of centre.
   - **Sharp**: the sign is **>** and the marker is right of centre.
   - **In tune**: within 3 cents either way. The sign becomes a tick and the marker turns green.
@@ -56,8 +56,8 @@ The controls set the units, the reference pitch, and whether the guitar is heard
 |---|---|---|
 | **Cents** / **Hz** | Chooses what the number shows: error in cents or frequency in Hz, both to one decimal | **Cents** |
 | **Mute** | Silences the output while tuning. In the header, pressed while muted | Not muted |
-| Reference pitch | The frequency of A4 | 400 to 480 Hz, default 440.0 |
-| **▲** and **▼** | Change the reference pitch by 0.1 Hz | |
+| **A4 =** … **Hz** | The reference pitch: the frequency of A4 | 400 to 480 Hz, default 440.0 |
+| **−** and **+** | Change the reference pitch by 0.1 Hz | |
 | **Intonation** | Shows or hides the intonation check | Off |
 
 - **Rules**:
@@ -149,9 +149,11 @@ The dialog holds every metronome setting and shows the beat while it plays.
   - The **Metronome** button in the footer, which also closes it.
   - The tempo button in the footer of a small window.
   - The tempo button in the looper, and the metronome button in the riff editor.
-- **Shows**:
-  - Where the tempo comes from: **Standalone** or **Host tempo**.
-  - The settings, a start and stop button, the beats, and **Running** or **Stopped**.
+- **Shows**, from the top:
+  - The tempo, with the start and stop button beside it in the middle, and **TAP**.
+  - The beats.
+  - The time signature, rhythm, sound, volume and pan.
+  - **Running** or **Stopped**. When the host sets the tempo, **Host tempo** is in the header.
 - **Actions**:
   - **Close metronome** (×), Escape, or a press outside: closes the dialog. The metronome keeps running.
 - **States**:
@@ -242,18 +244,28 @@ A looper for recording a phrase and playing over it, with each overdub kept as i
   - Turning the feature switch off stops the looper and hides it.
 
 ### Looper strip
-The strip holds the transport, the loop's display, its name, the record modes and the layers button.
+The strip is one row to play with, and a sheet that holds the rest.
 
 - **Opens from**: the **Looper** button in the footer, or on the side rail in a small landscape window.
-- **Actions**: the **Looper** button shows and hides the strip, and stays lit while it is open.
+- **Shows**: the main button, **Stop**, **Undo**, the display, **Layers** and **…** (**More looper controls**). Once the
+  loop has a layer, its name, **Save**, **Export** and **Loops** are in the row too.
+- **Actions**:
+  - The **Looper** button shows and hides the strip, and stays lit while it is open.
+  - **…**: opens the sheet, with **Redo**, **Clear**, the [record modes](#record-modes), the click and tempo, the
+    [options](#looper-options), and the loop's name, **Save**, **Export** and **Loops** while they are not in the row.
+- **States**: a mark on **…** means that there is a [loop to recover](#recovering-a-loop) and **Loops** is in the sheet.
 - **Rules**:
   - The strip stays open when the main view changes.
   - Hiding the strip does not stop the loop.
   - The strip and its layers panel are closed when the app starts.
+  - The sheet closes on a press outside, on Escape, and after a loop is saved or opened. After Escape the focus goes
+    back to **…**.
+- **Small windows**: the loop's name, **Save**, **Export** and **Loops** stay in the sheet.
 
 ### Looper transport
 Five buttons control the loop: one that records, plays and overdubs, then stop, undo, redo and clear.
 
+- **Shows**: the first three in the strip, and **Redo** and **Clear** in its sheet.
 - **Rules**:
   - The buttons act the same from the strip, a MIDI control or a mapped key.
 - **See also**: [Remote control of the looper](#remote-control-of-the-looper)
@@ -322,19 +334,21 @@ The display shows the loop's waveform, its progress and what the looper is doing
 ### Record modes
 The modes choose how a recording starts and how long the first layer is.
 
+- **Opens from**: **…** in the strip.
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Press** / **Armed** | **Press** starts on the button. **Armed** waits until a note is played | **Press** |
+| **On press** / **When I play** | **On press** starts on the button. **When I play** waits until a note is played | **On press** |
 | **Free** / **Bars** | **Free** ends on the next press. **Bars** ends after a set number of bars | **Free** |
 | **−** and **+** | Set the number of bars. Shown for **Bars** only | 1 to 64, default 4 |
 
 - **Rules**:
   - The modes are remembered.
   - **Free** and **Bars** apply to the first layer. Later layers follow the loop's length.
-  - With **Bars** and **Press**, the count-in plays first.
-  - With **Armed**, the recording begins just before the note. When the metronome runs, it lines up with the nearest beat.
+  - With **Bars** and **On press**, the count-in plays first.
+  - With **When I play**, the recording begins just before the note. When the metronome runs, it lines up with the
+    nearest beat.
   - A **Free** loop that reaches the longest length allowed closes itself.
   - A number of bars that is longer than the longest loop is refused, with a notice.
   - **Bars** needs a tempo.
@@ -342,6 +356,7 @@ The modes choose how a recording starts and how long the first layer is.
 ### Click and tempo
 The metronome can run as the loop's click, and a loop made in bars holds the tempo.
 
+- **Opens from**: **…** in the strip.
 - **Controls**:
   - **Click**: starts or stops the metronome as the loop's click. It stops with the loop and starts in time with it.
     The [Drums row](#drums-row) of the layers panel does the same, and mixes it.
@@ -356,25 +371,24 @@ The metronome can run as the loop's click, and a loop made in bars holds the tem
 ### Looper options
 A flyout with the settings that are changed less often.
 
-- **Opens from**: **Options** in the strip.
-- **Shows**: the settings, with the memory in use against the limit below them.
+- **Opens from**: **Options** in the strip's sheet.
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
 | **Loop level** | The level of the whole loop | 0 to 200%, default 100% |
-| **Count-in** | Bars counted before a **Bars** loop started with **Press** | None, 1 bar, 2 bars; default 1 bar |
+| **Count-in** | Bars counted before a **Bars** loop started with **On press** | None, 1 bar, 2 bars; default 1 bar |
 | **Click while recording** | Whether the click is heard while a layer records | On |
 | **After a Bars take** | What follows when the first layer closes: **Play** or **Overdub** | **Play** |
-| **Arm threshold** | How loud a note must be to start an **Armed** recording | -80 to -12 dB, default -50 dB |
+| **Arm threshold** | How loud a note must be to start a **When I play** recording | -80 to -12 dB, default -50 dB |
 | **Longest loop** | The longest loop that can be recorded | 30, 60, 120 or 300 s; default 60 s |
-| **Memory limit** | The most memory the loop may use | 128, 256, 512, 1024 or 2048 MB; default 512 MB |
-| **Timing offset (ms)** | Moves new layers earlier or later | -50 to 50, default 0 |
 
 - **Rules**:
   - The options are remembered.
   - A double press on **Loop level** or **Arm threshold** sets its default.
   - **After a Bars take** also applies when a **Free** loop is closed with the main button.
+  - The memory limit and the timing offset are in the settings.
+- **See also**: [settings.md](settings.md#looper-settings)
 
 ### Loop layers
 A panel under the strip lists the layers, with a level, balance, mute and solo for each.
@@ -458,11 +472,11 @@ Loops can be named, saved and opened again with all their layers.
 #### Loops menu
 The menu lists the saved loops and adds riffs.
 
-- **Opens from**: **Loops** in the strip.
+- **Opens from**: **Loops**, in the strip or in its sheet.
 - **Shows**: the saved loops, then the riffs that can be added.
 - **Actions**:
   - **Open**: press a loop's name. The metronome takes the loop's tempo, meter and click.
-  - **Delete** (×): asks "Delete this saved loop?".
+  - **Delete** (×): asks "Delete this saved loop? This cannot be undone."
 - **States**:
   - **Empty**: "No saved loops yet."
 - **Rules**:
@@ -478,7 +492,7 @@ A loop that was not saved when the app last closed can be brought back.
 
 - **Available**: when the last session ended with an unsaved loop.
 - **Shows**:
-  - A mark on the **Loops** button.
+  - A mark on the **Loops** button, or on **…** while **Loops** is in the sheet.
   - "The last session ended with an unsaved loop." at the top of the menu.
 - **Actions**:
   - **Recover**: loads the loop.
@@ -487,7 +501,7 @@ A loop that was not saved when the app last closed can be brought back.
 #### Exporting a loop
 Saves the loop that is loaded as WAV files, whether it has been saved or not.
 
-- **Opens from**: **Export** in the strip. Where the strip has no room for it, the buttons are in **Options**.
+- **Opens from**: **Export**, in the strip or in its sheet.
 - **Actions**:
   - **Mix**: the loop as it is heard, once round, as one file.
   - **Mix × 4**: the same, four times round.
@@ -520,17 +534,6 @@ MIDI controls and keys can drive the looper without the strip open.
   - A mapped **Clear** does not ask, even when the loop is not saved.
   - A count-in started this way is silent when the metronome is off.
 - **See also**: [Custom mappings](#custom-mappings)
-
-### Looper in a small window
-At compact density the strip is one row, and the rest moves into a sheet.
-
-- **Shows**: the main button, **Stop**, **Undo**, the display, **Layers** and **More looper controls**.
-- **Actions**:
-  - **More looper controls**: opens a sheet with **Redo**, **Clear**, the modes, the options, the name and the saved
-    loops.
-- **Rules**:
-  - The sheet closes on a press outside, on Escape, and after a loop is saved or opened.
-  - After Escape the focus goes back to **More looper controls**.
 
 ### Looper notices
 A notice explains why the looper could not do what was asked.
@@ -568,7 +571,8 @@ The dialog has a tab each for mappings, keyboard keys and incoming MIDI.
 - **Opens from**: the **MIDI** button in the footer, which also closes it.
 - **Shows**: the tabs **Mappings**, **Keyboard** and **MIDI Log**.
 - **Actions**:
-  - **Close** (×), Escape, or a press outside: closes the dialog and cancels any learning.
+  - **Close** (×), Escape, or a press outside: closes the dialog and cancels any learning. While it is learning, Escape
+    only stops that.
 - **States**:
   - **Loading**: "Loading automation…".
 - **Rules**: the last tab used stays selected for the session.
@@ -590,22 +594,38 @@ A mapping can be made without finding the control first.
 
 - **Opens from**: **+ Add mapping** on the **Mappings** and **Keyboard** tabs.
 - **Controls**:
-  - **What should it control?**: a list of everything that can be controlled, in groups.
+  - **What should it control?**: the [target list](#target-list).
 - **Actions**:
-  - **Learn**: waits for the MIDI control or key, and shows the new mapping in the list.
+  - Press a target: waits for the MIDI control or key at once, and shows the new mapping in the list.
   - **Cancel**: closes it.
 - **Rules**:
   - A target with no mapping gets a custom mapping, named after it.
   - Cancelling the learning leaves a custom mapping in the list, where it can be learnt again or removed.
   - When all 16 custom mappings are in use, a message says so.
 
+#### Target list
+Everything that can be controlled is in one list, with a search box over it.
+
+- **Shows**, in this order:
+  - **In this preset**: each kind of effect in the loaded chain, with its on/off, bypass and parameters.
+  - **App**: the global controls, scenes, pads, setlist, presets, the looper and **Keep Auto Record**, then the chain's
+    input and output gain.
+  - **All effects**: every kind of effect, under a heading for each. Closed until it is opened.
+- **Controls**: **Search controls…** narrows the list as the user types.
+- **States**: **Nothing matches**: "No controls match."
+- **Rules**:
+  - The search looks in all three parts, **All effects** too, and lists each target once.
+  - Each word must be found, in the target's name or its group.
+  - An effect target controls the first active effect of that kind in the chain. It does nothing when there is none.
+  - An effect's on/off target switches every effect of that kind.
+
 #### Default mappings
 A fixed set of mappings covers the actions used most on stage.
 
 - **Shows**:
-  - **Setlist Preset 1** to **Setlist Preset 8**: load that pad of the active setlist.
-  - **Bank Up** and **Bank Down**: move to the next or the previous setlist.
-  - **Select Bank**: chooses a setlist by its number, 0 to 127.
+  - **Pad 1** to **Pad 8**: load that pad of the active setlist.
+  - **Next Setlist** and **Previous Setlist**: move to that setlist.
+  - **Choose Setlist**: chooses a setlist by its number, 0 to 127.
   - **Input Level** and **Output Level**: set the control bar's levels.
   - **Scene 1** to **Scene 4**: switch to that scene.
   - **Scene**: chooses a scene by its position, up to 16.
@@ -613,8 +633,7 @@ A fixed set of mappings covers the actions used most on stage.
   - **Tuner**: turns the tuner on and off.
 - **Rules**:
   - Default mappings cannot be removed, renamed or given another target.
-  - The host and MIDI names for these say **Bank**, which means a setlist. Changing setlist does not load a preset, and
-    stops at the first and last one.
+  - Changing setlist does not load a preset, and stops at the first and last one.
 - **See also**: [presets.md](presets.md)
 
 #### Custom mappings
@@ -632,23 +651,16 @@ The editor sets a custom mapping's name and what it controls.
 - **Opens from**: **Edit** on a custom mapping.
 - **Controls**:
   - **Label**: the mapping's name. When blank, the name is made from the target.
-  - **Target parameter**: a list of everything that can be controlled, in groups.
+  - **Target parameter**: the [target list](#target-list), with the mapping's own target marked.
 - **Actions**:
   - **Apply**: saves the name and target.
   - **Cancel**: closes the editor without saving.
-- **Rules**:
-  - The groups are **Global**, setlist, presets, other (scenes, the looper and **Keep Auto Record**), signal chain,
-    then each kind of effect.
-  - The signal chain group has the chain's input and output gain.
-  - Each effect offers on/off, bypass, and each of its parameters.
-  - A target that is no longer on the list is shown as the current choice.
-  - An effect target controls the first active effect of that kind in the chain. It does nothing when there is none.
-  - An effect's on/off target switches every effect of that kind.
+- **Rules**: a target that is no longer on the list is shown under **Current**.
 
 #### Preset mappings
 A preset can hold its own MIDI mappings, which work only while it is active.
 
-- **Available**: made from a control's menu with **MIDI Learn for this preset…**.
+- **Available**: made from a control's menu with **MIDI Learn (this preset)…**.
 - **Rules**:
   - A preset can hold 16 mappings.
   - A preset's own mapping takes its MIDI control over from any other mapping while the preset is active.
@@ -697,7 +709,7 @@ Learning connects a mapping to the next MIDI control that moves.
 - **Rules**:
   - One mapping learns at a time, in the dialog or from a control's menu.
   - It takes a control change, a program change, a note on or pitch bend, with its channel.
-  - Bank select messages are ignored, except when **Select Bank** is learning.
+  - Bank select messages are ignored, except when **Choose Setlist** is learning.
   - The new control replaces the one the mapping had.
   - Several mappings can share one MIDI control, and all of them follow it. There is no warning.
 
@@ -711,10 +723,11 @@ A control that can be mapped offers MIDI learn in its own menu.
   - The previous and next preset buttons, and the tuner button.
 - **Shows**: the control's name, then the items that apply.
 - **Actions**:
-  - **MIDI Learn…**: maps the control for every preset.
+  - **MIDI Learn…**: maps the control for every preset. It reads **MIDI Learn (all presets)…** where the control can
+    also be mapped for one preset.
   - **MIDI Learn toggle…**: for on/off. "Each press switches it".
   - **MIDI Learn latch…**: for on/off. "127 on, 0 off".
-  - **MIDI Learn for this preset…**: maps an effect's control or a level in the active preset only. On/off has a toggle
+  - **MIDI Learn (this preset)…**: maps an effect's control or a level in the active preset only. On/off has a toggle
     and a latch version.
   - **Cancel MIDI Learn**: shown while the control is learning.
   - **Clear Mapping**: removes the mapping named beside it. The preset's own mapping is listed before the global one.
@@ -766,7 +779,7 @@ A program change fires what it is mapped to, and a bank select sent before it pi
 
 - **Rules**:
   - A program change does nothing until a mapping has learnt it. Bank select needs no mapping.
-  - When the program change is mapped to **Setlist Preset 1** to **8**, the setlist with the number sent just before
+  - When the program change is mapped to **Pad 1** to **Pad 8**, the setlist with the number sent just before
     is selected first, then the pad's preset loads.
   - Without a bank select, or with a number no setlist has, the active setlist is used.
 - **See also**: [presets.md](presets.md) for setlist numbers

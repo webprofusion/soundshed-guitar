@@ -23,16 +23,17 @@ void Shell::EditActivePreset()
 {
     if (mState.activePreset && guitarfx::uiclient::CanModifyActivePreset(mState))
     {
-        OpenPresetDetails(false);
+        // One never saved has no stored details to change: it is saved, with its sound.
+        OpenPresetDetails(mState.FindPresetSummary(mState.activePresetId) == nullptr);
     }
 }
 
 void Shell::OpenPresetDetails(bool asNew)
 {
-    // The web UI's save dialog (save-preset-modal.html): a name, a folder and tags, which is all a
-    // preset needs. More holds its description, the input peak it was designed at and its JSON with
-    // Validate and Clean Up (presets/inspectModal.ts). Saving as new names the copy; otherwise it
-    // saves over the preset playing.
+    // The web UI's save dialog (save-preset-modal.html): a name, a folder, tags and a description.
+    // Saving as new names the copy; otherwise it saves these details of the preset playing, and its
+    // sound stays as it is. The input peak it was designed at and its JSON with Validate and Clean Up
+    // (presets/inspectModal.ts) are for debugging, behind that feature flag.
     if (!mState.activePreset)
     {
         return;
@@ -49,7 +50,6 @@ void Shell::OpenPresetDetails(bool asNew)
         std::optional<nlohmann::json> cleaned;
         nlohmann::json json;
         guitarfx::uiclient::PeakHold hold;
-        bool more = false;
     };
 
     auto st = std::make_shared<DetailsState>();
@@ -62,18 +62,35 @@ void Shell::OpenPresetDetails(bool asNew)
             frame::StringSetting(mState.appSettings, guitarfx::settings::kPresetsLastSaveFolderId, ""));
     };
     st->folderId = choices().selected;
+
+    // Only a preset stored in the user's library has details of its own to save. One of an archive
+    // session is saved whole.
+    const auto* summary = mState.FindPresetSummary(mState.activePresetId);
+    const bool detailsOnly = !asNew && summary != nullptr && summary->source == "user";
+    const bool tools =
+        !detailsOnly && guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::DebugStateCapture);
+    std::string startName = preset.name;
+
+    if (asNew)
+    {
+        std::vector<std::string> taken;
+
+        for (const auto& p : mState.presetList)
+        {
+            taken.push_back(p.name);
+        }
+
+        startName = guitarfx::uiclient::SuggestPresetCopyName(preset.name, taken);
+    }
+
     const auto* current = guitarfx::uiclient::FindPresetFolder(mState.presetFolders, st->folderId);
 
-    // A text field as tall as the Save Folder drop-down (32) with the same 10 px inset: Elements'
-    // own box is its text's height plus a third of it (about 22 px) whatever height it is given.
     const auto field = [](const char* placeholder, const std::string& text) {
-        const auto font = Font(Weight::Regular).size(metrics::kSmallText);
-        auto box = el::share(el::basic_input_box{placeholder, font});
-        box->set_text(text);
-        return std::make_pair(el::share(el::input_box(el::hold(box), el::rect{10.0f, 8.0f, 10.0f, 8.0f})), box);
+        auto made = TextField(placeholder, Font(Weight::Regular).size(metrics::kSmallText));
+        made.second->set_text(text);
+        return made;
     };
-    // Save As keeps the name, as the web's: the copy is told apart by its folder or a rename.
-    auto [nameElement, nameBox] = field(Tr("presets.myCustomPreset"), preset.name);
+    auto [nameElement, nameBox] = field(Tr("presets.myCustomPreset"), startName);
     nameBox->select_all(); // typing replaces it
     // The description is three rows (a textarea, rows=3), and Enter starts a new line in it.
     auto descriptionBox = std::make_shared<TextArea>(
@@ -275,39 +292,37 @@ void Shell::OpenPresetDetails(bool asNew)
     validate->MinWidth(88);
     cleanUp->MinWidth(88);
 
-    // ── More: what a preset does without ──
-    auto rest =
-        Col({VGap(12), label(Tr("common.description")),
-             FixedHeight(64, Rounded(mTheme.Tertiary(), 3.0f, descriptionElement)), VGap(12),
-             label(Tr("presets.inputPeakLevel")), FixedHeight(74, peakBox), VGap(12),
-             label(Tr("presets.presetJsonReadOnly")), FixedHeight(34, Row({validate, HGap(8), cleanUp, Stretch()})),
-             VGap(10), reportSlot, FixedHeight(180, VScroll(code))});
-    auto moreSlot = MakeSlot();
-    auto more = std::make_shared<IconButton>(mTheme, mIcons, "ui-caret", IconButton::Look::Ghost);
-    more->Size(72, 28).IconSize(10).Label(Tr("common.more3"), 12.0f).Lit(false);
-    more->onClick = [this, st, rest, moreSlot, m = more.get()] {
-        st->more = !st->more;
-        m->Lit(st->more);
-        Fill(*moreSlot, st->more ? rest : std::make_shared<el::element>());
-        mSession.View().layout();
-        mSession.View().refresh();
-    };
-    auto form =
-        Col({label(Tr("common.name")), box(nameElement), VGap(12), label(Tr("common.folder")), FixedHeight(34, folder),
-             VGap(12), label(Tr("common.tags")), tagSlot, VGap(12), FixedHeight(28, Row({more, Stretch()})), moreSlot});
+    std::vector<Ptr> form{label(Tr("common.name")),
+                          box(nameElement),
+                          VGap(12),
+                          label(Tr("common.folder")),
+                          FixedHeight(34, folder),
+                          VGap(12),
+                          label(Tr("common.tags")),
+                          tagSlot,
+                          VGap(12),
+                          label(Tr("common.description")),
+                          FixedHeight(64, Rounded(mTheme.Tertiary(), 3.0f, descriptionElement))};
 
-    auto save = [this, st, asNew, nameBox = nameBox, descriptionBox = descriptionBox] {
-        const auto trim = [](std::string text) {
-            const auto first = text.find_first_not_of(" \t");
-            const auto last = text.find_last_not_of(" \t");
-            return first == std::string::npos ? std::string() : text.substr(first, last - first + 1);
-        };
+    if (tools)
+    {
+        form.insert(form.end(), {VGap(12), label(Tr("presets.inputPeakLevel")), FixedHeight(74, peakBox), VGap(12),
+                                 label(Tr("presets.presetJsonReadOnly")),
+                                 FixedHeight(34, Row({validate, HGap(8), cleanUp, Stretch()})), VGap(10), reportSlot,
+                                 FixedHeight(180, VScroll(code))});
+    }
+
+    const auto trim = [](std::string text) {
+        const auto first = text.find_first_not_of(" \t");
+        const auto last = text.find_last_not_of(" \t");
+        return first == std::string::npos ? std::string() : text.substr(first, last - first + 1);
+    };
+    auto save = [this, st, asNew, detailsOnly, trim, nameBox = nameBox, descriptionBox = descriptionBox] {
         guitarfx::uiclient::UiCommands::PresetDetails details;
         details.name = trim(nameBox->get_utf8());
 
         if (details.name.empty())
         {
-            ShowToast(Tr("common.error"), Tr("presets.presetNameIsRequired"), true);
             return;
         }
 
@@ -320,16 +335,19 @@ void Shell::OpenPresetDetails(bool asNew)
         details.preset = st->cleaned;
         mOnOverlayClosed = nullptr; // saved, so whatever waits for it goes on
         CloseOverlay();
-        mSession.Commands().SavePresetWithDetails(details, asNew);
+
+        if (detailsOnly)
+        {
+            mSession.Commands().UpdatePresetDetails(mState.activePresetId, details);
+        }
+        else
+        {
+            mSession.Commands().SavePresetWithDetails(details, asNew);
+        }
 
         mSession.Commands().SetSetting(guitarfx::settings::kPresetsLastSaveFolderId,
                                        guitarfx::uiclient::IsFactoryPresetFolder(st->folderId) ? std::string()
                                                                                                : st->folderId);
-
-        if (!asNew)
-        {
-            ShowToast(Tr("presets.presetUpdated"), details.name, false);
-        }
     };
 
     // Enter in the name saves, as a web form's does: with the on-screen keyboard up the footer's
@@ -339,17 +357,39 @@ void Shell::OpenPresetDetails(bool asNew)
         return true;
     };
 
-    ShowDialog({.title = asNew ? Tr("presets.savePresetAs") : Tr("presets.editPresetDetails"),
-                .body = form,
-                .actions = {DialogButton(
-                                Tr("common.cancel"), [this] { CloseOverlay(); }, false),
-                            DialogButton(Tr("common.save"), save, true)},
+    // Cancel, the cross and Esc ask before what was changed goes.
+    const auto cancel = [this, st, trim, save, name = startName, folderId = st->folderId, tags = st->tags,
+                         description = preset.description, nameBox = nameBox, descriptionBox = descriptionBox] {
+        const bool changed = trim(nameBox->get_utf8()) != trim(name) || st->folderId != folderId || st->tags != tags ||
+                             descriptionBox->get_utf8() != description;
+
+        if (!changed)
+        {
+            CloseOverlay();
+            return;
+        }
+
+        const auto typed = trim(nameBox->get_utf8());
+        AskToSave(Tr("presets.saveTheChangesTo", {{"name", typed.empty() ? name : typed}}), save,
+                  [this] { CloseOverlay(); });
+    };
+    auto saveButton = DialogButton(Tr("common.save"), save, true);
+    NeedsName(nameBox, saveButton);
+    ShowDialog({.title = asNew ? Tr("presets.savePresetAs") : Tr("presets.editDetails"),
+                .body = Col(form),
+                .actions = {DialogButton(Tr("common.cancel"), cancel, false), saveButton},
                 .width = 560.0f,
                 .height = 900.0f,
-                .fitsBody = true});
+                .fitsBody = true,
+                .onClose = cancel});
 
     // Closed without saving, the player stays where they are (KeepChangesThen).
     mOnOverlayClosed = [this] { mKeptChanges.reset(); };
+
+    if (!tools)
+    {
+        return;
+    }
 
     // The raw input's peak follows the meters while the dialog is open.
     mInstrumentSubs.push_back(mSession.Client().Subscribe(guitarfx::uiclient::Topic::Telemetry, [this, st, rawPeak] {

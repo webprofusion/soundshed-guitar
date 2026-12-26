@@ -38,7 +38,6 @@ describe("the New Riff recorder", () => {
     renderRiffRecorder(capture({ complete: true, hasAudio: true, takeId: "take-17", capturedSamples: 192000, bars: 2 }), false);
     expect(said()).toBe("Recorded · 4.0 s, 2 bars");
     expect(shown()).toEqual([true, true, true]);
-    expect((el("riff-capture-modal-save-take") as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("names the input it listens to", () => {

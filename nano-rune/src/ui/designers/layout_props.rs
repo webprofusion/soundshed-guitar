@@ -100,7 +100,7 @@ impl<'a> Props<'a> {
             .pb(8.0)
             .child(
                 text(title.to_uppercase())
-                    .font(self.theme.ui_font(9.0, 700.0).tracking(0.6))
+                    .font(self.theme.ui_font(11.0, 700.0).tracking(0.6))
                     .color(self.theme.modal_text_muted()),
             )
             .children(rows)

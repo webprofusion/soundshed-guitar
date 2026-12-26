@@ -82,7 +82,7 @@
   background: var(--bg-dark-secondary);
   border-bottom: 1px solid var(--border-dark-medium);
   color: var(--text-dark-secondary);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -137,7 +137,7 @@
   border: 1px solid var(--border-dark-medium);
   border-radius: var(--radius-pill);
   color: var(--text-dark-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .blend-col-add {
@@ -285,7 +285,7 @@
 
 .blend-editor-try-label {
   color: var(--text-dark-secondary);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;

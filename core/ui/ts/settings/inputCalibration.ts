@@ -547,11 +547,6 @@ export function renderUserInputCalibrationToolbarMenu(profiles: UserInputCalibra
 
   trainButton.appendChild(trainCopy);
 
-  const trainMeta = document.createElement("span");
-  trainMeta.className = "input-calibration-toolbar-item-meta";
-  trainMeta.textContent = tr("settings.train");
-  trainButton.appendChild(trainMeta);
-
   panel.appendChild(trainButton);
 
   if (userInputCalibrationToolbarTrigger) {
@@ -739,12 +734,6 @@ export function initUserInputCalibrationControls(): void {
     if (isUserInputCalibrationToolbarMenuOpen() && !topModal) {
       event.preventDefault();
       closeUserInputCalibrationToolbarMenu();
-      return;
-    }
-
-    if (isUserInputCalibrationModalOpen() && topModal?.id === "user-input-calibration-modal") {
-      event.preventDefault();
-      closeUserInputCalibrationTrainingModal();
     }
   });
   window.addEventListener("resize", () => {

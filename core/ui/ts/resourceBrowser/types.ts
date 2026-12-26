@@ -179,8 +179,8 @@ export interface FolderFileGroup {
 export type FolderVirtualEntry =
   | { key: string; kind: "dir"; dir: FolderListingDir }
   | { key: string; kind: "group"; group: FolderFileGroup; open: boolean; holdsSelected: boolean }
-  /** `groupMember`: drawn under its group's header. */
-  | { key: string; kind: "file"; file: FolderListingFile; groupMember?: boolean }
+  /** `group`: drawn under that group's header. */
+  | { key: string; kind: "file"; file: FolderListingFile; group?: FolderFileGroup }
   | { key: string; kind: "library"; resource: LibraryResource }
   | { key: string; kind: "foot"; text: string };
 

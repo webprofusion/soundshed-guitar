@@ -25,6 +25,7 @@ import { takePendingSharedPresetHydration } from "./sharedSync.js";
 import { onPresetLoadedDuringPreview } from "../toneSharingPanel/preview.js";
 import type { IncomingPayload } from "./types.js";
 import { tr } from "../i18n.js";
+import { applyPresetDetails } from "../presets/saveModal.js";
 import { notePresetSaveAnswer } from "../presets/saveOutcome.js";
 import { notePresetContents } from "../presets/search.js";
 
@@ -187,6 +188,13 @@ export function onPresetArchiveSessionEnded(): void {
 
 export function onPresetArchiveSessionFailed(payload: IncomingPayload): void {
   showNotification(tr("presets.presetArchiveSessionFailed"), (payload as { message?: string }).message ?? "");
+}
+
+/** A preset's name, tags or description changed; its sound did not. */
+export function onPresetDetailsUpdated(payload: IncomingPayload): void {
+  const details = payload as { presetId?: string; name?: string; description?: string; tags?: string[] };
+  if (!details.presetId || typeof details.name !== "string") return;
+  applyPresetDetails(details.presetId, { name: details.name, description: details.description ?? "", tags: details.tags ?? [] });
 }
 
 export function onPresetList(payload: IncomingPayload): void {

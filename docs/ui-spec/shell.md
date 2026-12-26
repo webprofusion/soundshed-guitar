@@ -443,6 +443,7 @@ Text needed to operate something is never drawn too small to read.
 - **Rules**:
   - The name and value of a control are at least 11 in size, badges and units at least 10. This holds for every theme and
     density, with a mouse or touch.
+  - In a dialog, a flyout or a popover no text is smaller than 11.
   - In a custom layout drawn small, text is held to the same size, but to no more than 1.6 times the size the layout
     gives it. The saved layout does not change.
 
@@ -576,6 +577,7 @@ A dialog that asks before an action that cannot be undone.
 - **Shows**: a title, the question, **Cancel** and a button that names the action, such as **Delete**, **Replace** or
   **Import**. Never **OK**.
 - **Rules**:
+  - What is deleted for good asks `Delete "{name}"? This cannot be undone.`
   - A button that takes away or writes over something is in the danger colour; any other is in the main colour.
   - **Cancel** is plain, here and in every other dialog.
   - **Cancel** has the focus, so a stray Enter never deletes anything.
@@ -604,6 +606,7 @@ A dialog that asks for a name or other text.
 
 - **Shows**: the title **Enter a value** unless it has its own, the question, a field with the current text selected,
   **Cancel** and **OK**, or a button that names the action, such as **Rename** or **Save**.
+- **States**: **Nothing typed**: the main button is disabled, where a name is required.
 - **Rules**: longer texts use a field with several lines.
 - **Keys**: Enter accepts, except in a field with several lines, where it starts a new line. Escape cancels.
 
@@ -616,8 +619,12 @@ Rules every dialog follows, from a simple question to a full editor.
   - Every dialog has a close button at its top right.
   - An editor that asks about unsaved changes does so whichever way it is closed.
   - A dialog that is in the middle of work it cannot abandon stays open.
-  - When a question closes, focus goes back to the control that had it.
-- **Keys**: Tab moves among the controls of a question and does not leave it.
+  - A dialog that opens takes the keyboard focus: its first field where it has one to fill in, or else the dialog
+    itself.
+  - When it closes, the focus goes back to what opened it.
+- **Keys**:
+  - Tab moves among the dialog's controls and does not leave it.
+  - Escape does what the close button does.
 
 ### Errors
 
@@ -660,12 +667,13 @@ One press of Escape closes one thing, the nearest first.
 
 - **Rules**:
   - First an open question or message, which nothing else can overtake.
-  - Then an open menu, list or flyout.
+  - Then an open menu, list or flyout. One that is open over a dialog closes alone, and the dialog stays.
   - Then an edit in progress in a field, which goes back to its old value.
-  - Then the front-most dialog, exactly as its close button would, so unsaved work is still asked about.
+  - Then the front-most dialog, exactly as its close button would, so unsaved work is still asked about. A
+    dialog that is learning a MIDI control or a key stops that first, and stays open.
   - Then the options sheet or the controls sheet.
   - Then Settings.
-  - A riff recording is never ended by Escape.
+  - A riff recording is never ended by Escape without a question.
 
 ### Mapped keys
 

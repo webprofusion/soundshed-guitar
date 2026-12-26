@@ -64,11 +64,16 @@ fn badge(theme: &Theme, label: &str, color: Color, help: &str) -> El {
         .radius(4.0)
         .fill(set_alpha(color, 0.14))
         .help(help)
-        .child(text(label).font(theme.ui_font(9.5, 600.0)).color(color))
+        .child(text(label).font(theme.ui_font(11.0, 600.0)).color(color))
 }
 
+/// `node` as a button tall enough to hit.
 fn pressable(node: El, key: String, act: impl Fn(&mut AppState) + 'static) -> El {
-    node.key(key)
+    row()
+        .key(key)
+        .h(24.0)
+        .center_y()
+        .child(node)
         .role("button")
         .focusable(true)
         .cursor(Cursor::Pointer)
@@ -166,7 +171,7 @@ pub fn tag_pill(s: &AppState, theme: &Theme, on: Surface, key: String, tag: &str
             .border(1.0, if picked { theme.accent() } else { Color::TRANSPARENT })
             .hover_border(theme.accent())
             .help(tr_args("common.filterBy", &[("tag", &tag)]))
-            .child(text(shortened(tag)).font(theme.ui_font(9.5, 500.0)).color(if picked {
+            .child(text(shortened(tag)).font(theme.ui_font(11.0, 500.0)).color(if picked {
                 theme.accent()
             } else {
                 ink.secondary
@@ -199,14 +204,15 @@ fn meta(s: &AppState, theme: &Theme, on: Surface, r: &LibRow, title: &str) -> El
     let ink = Ink::on(theme, on);
     let prefix = on.prefix();
     let plain = |t: &str| text(t).font(theme.ui_font(10.5, 400.0)).color(ink.muted);
-    let mut line = row().w_full().h(16.0).gap(7.0).center_y().clip_rounded(0.0);
+    let mut line = row().w_full().h(24.0).gap(7.0).center_y().clip_rounded(0.0);
     let kind = kind_text(on, list(s, on).filter.category != "all", r);
 
     if !kind.is_empty() {
         line = line.child(plain(&kind));
     }
 
-    if !r.creator.is_empty() {
+    // What comes with the app has no maker worth naming on every row.
+    if !r.creator.is_empty() && !r.built_in {
         let who = r.creator.clone();
         line = line.child(pressable(
             el().help(tr_args("library.showEverythingBy", &[("creator", &r.creator)]))
@@ -282,7 +288,7 @@ fn heart(s: &AppState, theme: &Theme, on: Surface, r: &LibRow) -> El {
     )
 }
 
-fn buttons(s: &AppState, theme: &Theme, on: Surface, r: &LibRow, picked: bool, expanded: bool) -> El {
+fn buttons(s: &AppState, theme: &Theme, on: Surface, r: &LibRow, picked: bool) -> El {
     let ink = Ink::on(theme, on);
     let prefix = on.prefix();
     let key = |name: &str| format!("{prefix}/{name}/{}", r.key);
@@ -333,22 +339,8 @@ fn buttons(s: &AppState, theme: &Theme, on: Surface, r: &LibRow, picked: bool, e
         el().size(28.0, 28.0)
     });
     out = out.child(heart(s, theme, on, r));
-    let (info, menu_key, held) = (r.key.clone(), key("menu"), r.clone());
-    out.child(icon_button(
-        s,
-        &key("info"),
-        "ui-info",
-        13.0,
-        if expanded { theme.accent() } else { ink.muted },
-        ink.hover(),
-        if expanded {
-            tr("library.hideDetails")
-        } else {
-            tr("library.showDetails")
-        },
-        move |s| actions::toggle_details(s, on, &info, false),
-    ))
-    .child(anchored(
+    let (menu_key, held) = (key("menu"), r.clone());
+    out.child(anchored(
         icon_button(
             s,
             &menu_key,
@@ -362,7 +354,7 @@ fn buttons(s: &AppState, theme: &Theme, on: Surface, r: &LibRow, picked: bool, e
                 move |s| {
                     highlight(s, on, &held.key);
                     let at = anchor_of(s, &menu_key);
-                    row_menu(on, &held).open(s, &menu_key, at);
+                    row_menu(s, on, &held).open(s, &menu_key, at);
                 }
             },
         ),
@@ -417,7 +409,7 @@ pub fn build_row(s: &AppState, theme: &Theme, on: Surface, r: &LibRow, title: Op
         .w_full()
         .min_h(46.0)
         .px(8.0)
-        .py(5.0)
+        .py(2.0)
         .gap(9.0)
         .center_y()
         .radius(6.0);
@@ -460,28 +452,30 @@ pub fn build_row(s: &AppState, theme: &Theme, on: Surface, r: &LibRow, title: Op
         line.child(el().w(18.0))
     };
 
+    let name_line = text(shown)
+        .font(theme.ui_font(12.5, 600.0))
+        .color(ink.text)
+        .truncate()
+        .min_w(40.0);
     let info = col()
         .grow(1.0)
         .w(0.0)
         .min_w(0.0)
-        .gap(2.0)
         .opacity(if r.is_available() { 1.0 } else { 0.6 })
         .child(
             row()
                 .w_full()
                 .gap(6.0)
                 .center_y()
-                .child(
-                    text(shown)
-                        .font(theme.ui_font(12.5, 600.0))
-                        .color(ink.text)
-                        .truncate()
-                        .min_w(40.0),
-                )
+                .child(if shown == r.name {
+                    name_line
+                } else {
+                    name_line.help(&r.name)
+                })
                 .children(badges(theme, ink, on, r)),
         )
         .child(meta(s, theme, on, r, shown));
-    line = line.child(info).child(buttons(s, theme, on, r, picked, expanded));
+    line = line.child(info).child(buttons(s, theme, on, r, picked));
     let marked = l.highlight.as_deref() == Some(r.key.as_str());
     line = frame(line, theme, ink, picked, marked);
 
@@ -492,7 +486,7 @@ pub fn build_row(s: &AppState, theme: &Theme, on: Surface, r: &LibRow, title: Op
         .on_secondary_press(move |s: &mut AppState, pt, _tx: &mut Tx| {
             highlight(s, on, &menu.key);
             let key = format!("{prefix}/ctx/{}", menu.key);
-            row_menu(on, &menu).open(s, &key, [pt.x, pt.y, 0.0, 0.0]);
+            row_menu(s, on, &menu).open(s, &key, [pt.x, pt.y, 0.0, 0.0]);
         });
 
     if on == Surface::Page && r.is_available() {

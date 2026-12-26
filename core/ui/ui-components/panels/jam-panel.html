@@ -259,6 +259,7 @@
                       <canvas id="practice-tool-waveform" class="practice-tool-waveform waveform-range" tabindex="0"></canvas>
                       <div class="practice-tool-file-info" id="practice-tool-file-info">{{jam.noFileLoaded}}</div>
                       <button id="practice-tool-browse-btn" class="practice-tool-browse-btn" type="button">{{common.browseFile}}</button>
+                      <button id="practice-tool-empty-open-tab" class="practice-tool-browse-btn practice-tool-empty-tab-btn" type="button" title="{{jam.openAGuitarProMusicxml}}">{{common.openTab}}</button>
                       <button id="practice-tool-add-loop-btn" class="practice-tool-add-loop-btn" type="button" hidden>{{common.addLoop}}</button>
                     </div>
                     <datalist id="practice-tool-loop-name-templates"></datalist>
@@ -300,10 +301,9 @@
                             <span>{{common.mix}}</span>
                             <span class="practice-tool-mix-dot" id="practice-tool-mix-dot" hidden aria-hidden="true"></span>
                           </button>
-                          <div class="practice-tool-mix-popover" id="practice-tool-mix-popover" role="dialog" aria-label="{{jam.trackMixAndEq}}" hidden>
+                          <div class="practice-tool-mix-popover" id="practice-tool-mix-popover" role="dialog" aria-label="{{jam.trackMix}}" hidden>
                             <div class="practice-tool-mix-popover-header">
                               <span>{{jam.trackMix}}</span>
-                              <button id="practice-tool-eq-btn" type="button" class="practice-tool-eq-btn" title="{{jam.backingTrackEq}}">{{jam.eq}}</button>
                             </div>
                             <div class="practice-tool-slider-row">
                               <label for="practice-tool-volume">{{common.volume}}</label>
@@ -318,6 +318,7 @@
                             <div class="settings-hint practice-tool-mix-hint">{{jam.doubleClickAnySliderTo}}</div>
                           </div>
                         </div>
+                        <button id="practice-tool-eq-btn" type="button" class="practice-tool-mix-btn" title="{{jam.backingTrackEq}}">{{practice.eq}}</button>
                       </div>
                     </div>
                   </div>

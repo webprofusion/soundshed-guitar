@@ -56,6 +56,16 @@ pub(super) fn practice_waveform(s: &AppState, theme: &Theme) -> El {
         over = upright(over, x_of(pt.position_sec), HEIGHT, 2.0, None, colors.playhead);
     }
 
+    let browse = || {
+        overlay_pill(theme, "pt/browse", tr("common.browseFile"), false)
+            .on_press(|s: &mut AppState| s.browse_practice_file())
+    };
+    let frame = |wave: El| {
+        el().w_full()
+            .radius(theme.corner(8.0))
+            .border(1.0, theme.border_medium())
+            .child(wave)
+    };
     let mut wave = el()
         .key("pt/waveform")
         .w_full()
@@ -71,7 +81,7 @@ pub(super) fn practice_waveform(s: &AppState, theme: &Theme) -> El {
                 tx.live_only();
             }
         })
-        .child(canvas(peaks).size(w, HEIGHT))
+        .children(loaded.then(|| canvas(peaks).size(w, HEIGHT)))
         .child(canvas(over).size(w, HEIGHT).absolute(0.0, 0.0));
 
     if loaded {
@@ -80,13 +90,33 @@ pub(super) fn practice_waveform(s: &AppState, theme: &Theme) -> El {
             .help(tr("jam.clickToSeekDragAcross"))
             .on_drag(on_wave_drag);
     } else {
+        let empty = s.practice_empty();
         wave = wave.child(
             el().absolute(0.0, 0.0).w_full().h(HEIGHT).center().child(
-                text(tr("practice.dropAWavAiffOr"))
-                    .font(theme.ui_font(12.0, 400.0))
-                    .color(colors.empty_text),
+                col()
+                    .items_center()
+                    .gap(14.0)
+                    .child(
+                        text(tr("practice.dropAWavAiffOr"))
+                            .font(theme.ui_font(12.0, 400.0))
+                            .color(colors.empty_text),
+                    )
+                    .children(empty.then(|| {
+                        row().gap(12.0).child(browse()).child(
+                            overlay_pill(theme, "pt/empty-tab", tr("common.openTab"), false)
+                                .help(tr("jam.openAGuitarProMusicxml"))
+                                .on_press(|s: &mut AppState| {
+                                    s.jam_practice_tab = crate::app_state::PracticeTab::Tablature;
+                                    s.proto.practice_cmd("browsePracticeToolTab", serde_json::json!({}));
+                                }),
+                        )
+                    })),
             ),
         );
+
+        if empty {
+            return frame(wave);
+        }
     }
 
     // They only show the resize cursor; the press goes to the waveform under them.
@@ -101,12 +131,9 @@ pub(super) fn practice_waveform(s: &AppState, theme: &Theme) -> El {
     }
 
     wave = wave.child(file_label(s, theme, loaded, w)).child(
-        el().absolute((w - 130.0).max(0.0), 8.0).w(122.0).child(
-            row().w_full().justify_end().child(
-                overlay_pill(theme, "pt/browse", tr("common.browseFile"), false)
-                    .on_press(|s: &mut AppState| s.browse_practice_file()),
-            ),
-        ),
+        el().absolute((w - 130.0).max(0.0), 8.0)
+            .w(122.0)
+            .child(row().w_full().justify_end().child(browse())),
     );
 
     if let Some((_, end)) = section.filter(|_| !active) {
@@ -120,10 +147,7 @@ pub(super) fn practice_waveform(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    el().w_full()
-        .radius(theme.corner(8.0))
-        .border(1.0, theme.border_medium())
-        .child(wave)
+    frame(wave)
 }
 
 fn on_wave_drag(s: &mut AppState, d: &mut Drag, _tx: &mut Tx) {

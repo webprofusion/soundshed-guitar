@@ -177,7 +177,7 @@ class CheckBox final : public Pressable
     el::view_limits limits(const el::basic_context& ctx) const override
     {
         const float w = 24.0f + el::measure_text(ctx.canvas, mLabel, Font(Weight::Regular).size(mSize)).x;
-        return {{w, 22.0f}, {w, 22.0f}};
+        return {{w, 24.0f}, {w, 24.0f}};
     }
 
     void draw(const el::context& ctx) override
@@ -247,6 +247,30 @@ class CheckBox final : public Pressable
     bool mChecked = false;
     bool mRadio = false;
 };
+
+/// A line of text with room below it: in Elements' own height the tails of g, p and y are cut off.
+class TextLine final : public el::basic_input_box
+{
+  public:
+    using el::basic_input_box::basic_input_box;
+
+    el::view_limits limits(const el::basic_context& ctx) const override
+    {
+        auto l = el::basic_input_box::limits(ctx);
+        l.min.y += 4.0f;
+        l.max.y += 4.0f;
+        return l;
+    }
+};
+
+/// A dialog's text field, about 32 px tall. Elements' own box is its text's height plus a third of
+/// it (about 22 px) whatever height it is given.
+[[nodiscard]] inline std::pair<Ptr, std::shared_ptr<el::basic_input_box>> TextField(const std::string& placeholder,
+                                                                                    el::font_descr font)
+{
+    std::shared_ptr<el::basic_input_box> box = std::make_shared<TextLine>(placeholder, font);
+    return {el::share(el::input_box(el::hold(box), el::rect{10.0f, 7.0f, 10.0f, 5.0f})), box};
+}
 
 /// A text field on a page, in a box as tall as the row it is in. The field is as tall as its line and
 /// in the middle; given the row's height it would sit at the top of it.
@@ -337,14 +361,14 @@ class ToggleSwitch final : public Pressable
 
     el::view_limits limits(const el::basic_context&) const override
     {
-        return {{36.0f, 20.0f}, {36.0f, 20.0f}};
+        return {{36.0f, 24.0f}, {36.0f, 24.0f}}; // pressed over 24, drawn 20
     }
 
     void draw(const el::context& ctx) override
     {
         NoteDrawn(ctx);
         auto& cnv = ctx.canvas;
-        const auto b = ctx.bounds;
+        const auto b = metrics::Face(ctx.bounds, 36.0f, 20.0f);
         const float fade = mEnabled ? 1.0f : 0.5f;
         const float radius = b.height() * 0.5f;
         const float on = mMotion.Position(mOn, DrawnArea());
@@ -671,7 +695,7 @@ class Segmented final : public el::element, public Drawn, public Focusable
   private:
     [[nodiscard]] static el::font_descr BadgeFont()
     {
-        return Font(Weight::SemiBold).size(10.0f);
+        return Font(Weight::SemiBold).size(11.0f);
     }
 
     [[nodiscard]] std::string BadgeOf(std::size_t i) const

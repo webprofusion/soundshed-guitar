@@ -33,16 +33,12 @@ html[data-density="compact"] .metronome-modal .metronome-content {
   border-radius: 12px;
 }
 
-html[data-density="compact"] .modal-header,
-html[data-density="compact"] .eq-modal-header,
-html[data-density="compact"] .tuner-header {
+html[data-density="compact"] .modal-header {
   flex: none;
   padding: 8px 10px;
 }
 
-html[data-density="compact"] .modal-header h3,
-html[data-density="compact"] .eq-modal-title,
-html[data-density="compact"] .tuner-title {
+html[data-density="compact"] .modal-header h3 {
   font-size: 13px;
 }
 
@@ -333,26 +329,21 @@ html[data-density="compact"] .metronome-modal .metronome-content {
   max-height: none;
 }
 
-html[data-density="compact"] .metronome-card {
-  padding: 10px;
-}
-
-html[data-density="compact"] .metronome-card-header {
-  margin-bottom: 8px;
-}
-
-html[data-density="compact"] .metronome-card-body {
+html[data-density="compact"] .metronome-body {
   gap: 10px;
 }
 
-html[data-density="compact"] .metronome-top-row {
+html[data-density="compact"] .metronome-settings-row {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
-html[data-density="compact"] .metronome-bottom-row {
-  flex-wrap: wrap;
-  gap: 8px;
+html[data-density="compact"] .metronome-settings-row > .wide:nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+html[data-density="compact"] .metronome-play-row {
+  gap: 12px;
 }
 
 html[data-density="compact"] .metronome-hint {
@@ -361,22 +352,22 @@ html[data-density="compact"] .metronome-hint {
 
 /* The backdrop scrolls, not the card (see above), so the header with its close
    button holds to the top of it instead of scrolling away. */
-html[data-density="compact"] .metronome-card-header {
+html[data-density="compact"] .metronome-modal .modal-header {
   position: sticky;
   top: 0;
   z-index: 2;
 }
 
 /* On a short screen (a phone held sideways) the card is two columns: what is
-   played with (the tempo, TAP, Rhythm, play and the beat dots) on the left, the
-   settings (Volume, Pan, Time Signature, Sound) on the right. One column was
+   played with (the tempo, play, TAP and the beat dots) on the left, the
+   settings (Time Signature, Rhythm, Sound, Volume, Pan) on the right. One column was
    taller than the screen, with the beat dots and play below the fold. */
-html[data-compact-short] .metronome-card-header {
+html[data-compact-short] .metronome-modal .modal-header {
   padding: 8px 12px;
   margin-bottom: 0;
 }
 
-html[data-compact-short] .metronome-card-body {
+html[data-compact-short] .metronome-body {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   grid-template-rows: auto auto 1fr;
@@ -388,7 +379,7 @@ html[data-compact-short] .metronome-card-body {
   padding: 10px 12px;
 }
 
-html[data-compact-short] .metronome-top-row {
+html[data-compact-short] .metronome-settings-row {
   grid-area: settings;
   grid-auto-flow: row dense;
   align-content: start;
@@ -396,12 +387,12 @@ html[data-compact-short] .metronome-top-row {
   border-left: 1px solid var(--border-dark-medium);
 }
 
-html[data-compact-short] .metronome-top-row > .wide {
+html[data-compact-short] .metronome-settings-row > .wide {
   grid-column: 1 / -1;
   gap: 4px;
 }
 
-html[data-compact-short] .metronome-top-row > :not(.wide) {
+html[data-compact-short] .metronome-settings-row > :not(.wide) {
   gap: 2px;
 }
 
@@ -409,7 +400,7 @@ html[data-compact-short] .metronome-divider {
   display: none;
 }
 
-html[data-compact-short] .metronome-bottom-row {
+html[data-compact-short] .metronome-play-row {
   grid-area: play;
   gap: 8px 12px;
 }
@@ -418,7 +409,7 @@ html[data-compact-short] .metronome-bpm-block {
   gap: 4px;
 }
 
-html[data-compact-short] .metronome-modal .metronome-card input.metronome-bpm-input {
+html[data-compact-short] .metronome-modal input.metronome-bpm-input {
   width: 116px;
   font-size: 38px;
 }

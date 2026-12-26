@@ -23,6 +23,7 @@
 
 .save-preset-modal .form-group input,
 .save-preset-modal .form-group textarea {
+  font-family: inherit;
   background: var(--modal-input-bg);
   border-color: var(--modal-input-border);
   color: var(--modal-input-text);
@@ -95,57 +96,8 @@
 }
 
 /* The parts of a preset few saves need, closed until asked for. */
-.save-preset-more > summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: fit-content;
-  min-height: 32px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--modal-text-secondary);
-  cursor: pointer;
-  list-style: none;
-}
-
-.save-preset-more > summary::-webkit-details-marker {
+.save-preset-debug[hidden] {
   display: none;
-}
-
-.save-preset-more > summary::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(-45deg);
-}
-
-.save-preset-more[open] > summary::before {
-  transform: rotate(45deg);
-}
-
-.save-preset-more > summary:hover {
-  color: var(--modal-text);
-}
-
-.save-preset-more > summary:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
-}
-
-.save-preset-more > .form-group {
-  margin-top: 12px;
-}
-
-.preset-advanced-json {
-  background: var(--bg-dark-primary);
-  border-radius: var(--radius-xl);
-  border: 1px solid var(--border-dark-medium);
-  padding: 12px;
-  max-height: 220px;
-  overflow: auto;
 }
 
 .preset-advanced-actions {

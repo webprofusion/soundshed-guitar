@@ -10,13 +10,15 @@ html[data-density="compact"] .icon-bar .nav-tab,
 html :is(.control-bar-tab, .footer-actions-toggle, .compact-stage-tab,
   .node-name, .node-type, .node-param-label, .node-param-value:not(.custom-layout-control *), .node-param-group-title,
   .node-param-tab, .default-effect-shell-subtitle, .default-effect-shell-subtitle-text,
-  .node-resource-selector label, .resource-picker-label-hint, .fx-item-name, .settings-hint,
+  .node-resource-selector label, .resource-picker-label-hint, .fx-item-name, .fx-item-type, .settings-hint,
   .knob-label, .knob-value, .control-stack-label, .toggle-label, .metronome-label,
   .input-analyzer-title, .input-analyzer-label, .input-analyzer-updated,
   .spatial-visualizer-header, .spatial-visualizer-header span, .spatial-visualizer-hint, .spatial-visualizer-help,
   .flyout-param-value, .output-status-flyout-title, .output-status-flyout .dsp-status-tile > strong, .models-rail-heading,
   .performance-header-action, .performance-bank-inline-action, .performance-pad-count span,
   .input-mode-trigger-label, .scene-badge-label, .scene-badge-add,
+  .output-status-flyout .dsp-status-tile > span, .gate-learn-scale, .eq-visualizer-range, .eq-visualizer-header,
+  .fx-category-count, .fx-item-badge,
   .eq-band-title, .preset-item-folder, .gate-learn-band-label,
   .tone-sharing-card-btn, .tone-sharing-card-item-title, .tone-sharing-card-creator-handle,
   .tone-sharing-card-item-description, .tone-sharing-row-title) {
@@ -48,9 +50,8 @@ html :is(.control-bar-tab, .footer-actions-toggle, .compact-stage-tab,
 
 html[data-control-strip] .preset-selector-status,
 html :is(.node-architecture-badge, .default-effect-shell-architecture-badge,
-  .node-bypass-badge, .node-calibration-badge, .fx-item-type, .fx-category-count, .fx-item-badge,
+  .node-bypass-badge, .node-calibration-badge,
   .tone-sharing-card-item-meta, .tone-sharing-meta-chip, .jam-meta-chip, .vu-readout,
-  .output-status-flyout .dsp-status-tile > span, .gate-learn-scale, .eq-visualizer-range, .eq-visualizer-header,
   .default-effect-shell-toggle, .default-effect-shell-toggle-label) {
   font-size: 10px !important;
 }

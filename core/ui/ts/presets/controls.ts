@@ -11,9 +11,8 @@ import { exportSelectedPresetCollectionArchive } from "../presets/archive.js";
 import { presetFavoriteToggle } from "../presets/dom.js";
 import { toggleFavoritePreset } from "../presets/favorites.js";
 import { uiState } from "../state.js";
-import { nextPresetBtn, presetExportFolderButton, presetExtraActionsBtn, presetExtraActionsMenu, presetHistoryBackItem, presetHistoryForwardItem, presetLibraryCloseButton, presetLibraryPopover, presetSelector, prevPresetBtn, randomPresetBtn } from "./dom.js";
+import { nextPresetBtn, presetExportFolderButton, presetExtraActionsBtn, presetExtraActionsMenu, presetLibraryCloseButton, presetLibraryPopover, presetSelector, prevPresetBtn, randomPresetBtn } from "./dom.js";
 import { initializePresetDrag } from "./drag.js";
-import { stepPresetHistory } from "./history.js";
 import { getSteppedPresets, updatePresetDropdownSelection } from "./filter.js";
 import { initializePresetLibraryList } from "./library.js";
 import { applyPresetFromLibrary } from "./load.js";
@@ -111,12 +110,6 @@ export function initializePresetControls(): void {
   if (nextPresetBtn) {
     nextPresetBtn.addEventListener("click", async () => {
       await selectNextPreset();
-    });
-  }
-
-  for (const [item, offset] of [[presetHistoryBackItem, -1], [presetHistoryForwardItem, 1]] as const) {
-    item?.addEventListener("click", () => {
-      void stepPresetHistory(offset, applyPresetFromLibrary);
     });
   }
 

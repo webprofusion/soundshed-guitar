@@ -235,6 +235,7 @@ A menu hung from its button.
   - It closes on a press outside, a scroll of the page behind, a change of window size, when the window loses the focus,
     or when its button is pressed again.
   - Only one menu is open at a time.
+  - Entries are in groups, with a line between them. There is never a line above the first entry or below the last.
 - **Keys**:
   - The focus starts on the ticked entry, or the first.
   - Up and Down move and wrap round. Home and End go to the ends.
@@ -322,11 +323,12 @@ A set of small tiles with measured figures, chosen by the player.
 Each tile is one figure with its name and value.
 
 - **Actions**:
-  - **×** on a tile removes it.
+  - **×** on a tile removes it. It shows while the tile is pointed at or has the focus, and always on touch.
   - **+** (**Add a figure**) lists the figures not shown, under **Levels**, **Loudness** and **DSP**. The chosen one
     goes to the end.
 - **States**:
   - A dash shows when there is no value, such as for a bypassed effect.
+  - A level or loudness at or under -120 dB reads **-∞**, and headroom then shows a dash.
   - **+** is hidden when every figure shows.
 - **Rules**:
   - There are two readouts: one for the selected effect and one for the output. Each remembers its own figures.
@@ -378,8 +380,8 @@ Four bands, each with gain, frequency and width.
 
 - **Rules**:
   - Frequency and Q move by ratio. See [Travel](#travel).
-  - Some places add an on switch, which dims the bands while off, and a **Reset** that returns every band to its
-    defaults.
+  - Some places add a switch that reads **On** or **Off**, which dims the bands while off, and a **Reset** that returns
+    every band to its defaults.
 - **See also**: [control-bar.md](control-bar.md) for the global EQ, [practice.md](practice.md) for the backing-track EQ
 
 ### EQ curve
@@ -540,11 +542,11 @@ Five stars for grading an item.
 
 One button that marks an item to find it quickly again.
 
-- **Shows**: the same heart everywhere: presets, Tone3000 tones, models, IRs, effects, plugins, riffs and backing
+- **Shows**: the same heart everywhere: presets, TONE3000 tones, models, IRs, effects, plugins, riffs and backing
   tracks. It is filled when on and an outline when off. Stars are for [ratings](#star-rating).
 - **Actions**: a press adds or removes the favourite at once, with no question.
 - **Rules**:
-  - Favourites are remembered. Tone3000 favourites belong to the player's Tone3000 account instead.
+  - Favourites are remembered. TONE3000 favourites belong to the player's TONE3000 account instead.
   - Lists with favourites have a way to show only those.
 - **See also**: [tone3000.md](tone3000.md)
 

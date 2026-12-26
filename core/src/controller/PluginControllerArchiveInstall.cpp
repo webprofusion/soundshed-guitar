@@ -259,7 +259,7 @@ void PluginController::HandleInstallPresetArchivesRequest(const nlohmann::json& 
             return joined;
         };
         const bool onlyTone3000 = missingProviders.size() == 1 && missingProviders.front() == "tone3000";
-        const std::string from = onlyTone3000 ? "Tone3000 models" : "models from " + join(missingProviders);
+        const std::string from = onlyTone3000 ? "TONE3000 models" : "models from " + join(missingProviders);
 
         fail(onlyTone3000 ? Tr("engine.needsTone3000Models") : Tr("engine.needsRemoteModels"),
              Tr("engine.thisToneUsesThatAre", {{"from", from}, {"missingRemote", join(missingRemote)}}));

@@ -10,6 +10,7 @@ use crate::model_ext::{CommunityItem, InstalledToneSharing};
 use crate::theme::{Theme, argb, mix, set_alpha};
 use crate::ui::chain::ReadOnlyChainOpts;
 use crate::ui::chain_strip::build_readonly_strip;
+use crate::ui::dialog::close_button;
 use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::tones::{folder_path_for, id_accent_color};
 use crate::ui::tones_t3k::format_compact_count;
@@ -456,7 +457,7 @@ fn render_badge(theme: &Theme, b: &Badge, accent: Color) -> El {
         b.label.clone()
     };
     let font = if uppercase {
-        theme.ui_font(9.5, 700.0).tracking(0.5)
+        theme.ui_font(11.0, 700.0).tracking(0.5)
     } else {
         theme.ui_font(10.0, 600.0)
     };
@@ -577,7 +578,7 @@ fn render_meta_grid(s: &AppState, theme: &Theme, items: &[MetaItem], modal_w: f3
                     .help(format!("{}: {}", item.label, item.value))
                     .child(
                         text(item.label.to_uppercase())
-                            .font(theme.ui_font(9.5, 600.0).tracking(0.5))
+                            .font(theme.ui_font(11.0, 600.0).tracking(0.5))
                             .color(theme.modal_text_muted())
                             .truncate(),
                     )
@@ -609,6 +610,7 @@ fn render_resources_section(theme: &Theme, entries: &[ResourceChip]) -> El {
 
     for entry in entries {
         let mut chip = row()
+            .max_w_frac(1.0)
             .px(10.0)
             .py(5.0)
             .gap(6.0)
@@ -626,13 +628,15 @@ fn render_resources_section(theme: &Theme, entries: &[ResourceChip]) -> El {
             .help(entry.name.clone())
             .child(
                 text(entry.kind.to_uppercase())
-                    .font(theme.ui_font(9.5, 700.0).tracking(0.4))
+                    .font(theme.ui_font(11.0, 700.0).tracking(0.4))
                     .color(theme.modal_text_muted()),
             )
             .child(
                 text(entry.name.as_str())
                     .font(theme.ui_font(11.5, 500.0))
-                    .color(theme.modal_text()),
+                    .color(theme.modal_text())
+                    .min_w(0.0)
+                    .truncate(),
             );
 
         if !entry.status.is_empty() {
@@ -647,7 +651,7 @@ fn render_resources_section(theme: &Theme, entries: &[ResourceChip]) -> El {
                     })
                     .child(
                         text(entry.status.as_str())
-                            .font(theme.ui_font(9.5, 600.0))
+                            .font(theme.ui_font(11.0, 600.0))
                             .color(if entry.missing {
                                 theme.modal_text()
                             } else {
@@ -748,17 +752,10 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
                         .wrap(),
                 ),
         )
-        .child(row().gap(8.0).center_y().child(spec.header_extra).child(skinned_button(
-            &format!("{}/close-x", spec.key_prefix),
+        .child(row().gap(8.0).center_y().child(spec.header_extra).child(close_button(
+            s,
             theme,
-            &s.assets,
-            ButtonLook::Tool,
-            Some("ui-close"),
-            None,
-            Some(28.0),
-            28.0,
-            13.0,
-            false,
+            &format!("{}/close-x", spec.key_prefix),
             move |s| on_close_btn(s),
         )));
 
@@ -856,7 +853,8 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
                     .role("button")
                     .focusable(true)
                     .px(10.0)
-                    .py(4.0)
+                    .h(24.0)
+                    .center_y()
                     .radius(999.0)
                     .fill(if active {
                         mix(theme.modal_bg_raised(), theme.accent(), 0.22)

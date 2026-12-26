@@ -408,7 +408,7 @@ export function initTone3000Browser(): void {
       }
 
       const matched = mode === "audio" ? audioMatchByToneId.get(String(tone.id)) : undefined;
-      showNotification(tr("tone3000.importStarted"), matched ? `${tone.title} - ${matched.model.name}` : (tone.title ?? "Tone3000"));
+      showNotification(tr("tone3000.importStarted"), matched ? `${tone.title} - ${matched.model.name}` : (tone.title ?? "TONE3000"));
       void importToneModels(button, tone, matched ? [matched.model] : undefined);
     });
   }
@@ -451,7 +451,7 @@ export function initTone3000Browser(): void {
         syncBrowseModeUi();
       },
       importTone: (button, tone) => {
-        showNotification(tr("tone3000.importStarted"), tone.title ?? "Tone3000");
+        showNotification(tr("tone3000.importStarted"), tone.title ?? "TONE3000");
         void importToneModels(button, tone);
       },
       importStatus: (tone) => getTone3000ImportStatus(tone).status,

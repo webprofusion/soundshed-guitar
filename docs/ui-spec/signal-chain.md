@@ -391,7 +391,8 @@ Effects are filed by kind, with two lists of the player's own at the top.
 - **Rules**:
   - Categories are in alphabetical order: **Amplifiers**, **Blends**, **Cabinets**, **Composite Effects**, **Delay**,
     **Drive**, **Dynamics**, **Equalizers**, **Modulation**, **Pitch**, **Reverb**, **Synth**, **Utility**.
-  - A category with nothing in it is not shown.
+  - A category with nothing in it is not shown. **Favourites** and **Recent** appear once they hold something, and stay
+    while they are open.
   - Effects are in alphabetical order, with numbers in number order.
   - All blends are under **Blends** and all composite effects under **Composite Effects**.
 
@@ -399,7 +400,8 @@ Effects are filed by kind, with two lists of the player's own at the top.
 One effect in the effect library or the add chooser.
 
 - **Shows**:
-  - A picture or icon, the name and the category.
+  - A picture or icon and the name. Its category is under the name in a list of several kinds (a search, **Favourites**
+    and **Recent**), unless it repeats the name.
   - Badges where they apply: **Current**, what it requires (a model or an IR), blend, composite, **Custom**.
   - A favourite heart.
 - **Actions**:
@@ -453,14 +455,14 @@ Models, IRs, tone groups and files can be dragged onto the chain as well as effe
 ### Drop a model or IR
 Dropping a model or IR on an effect that can use it loads it there.
 
-- **Opens from**: dragging one from the model or IR picker, the Models & IRs page or Tone3000.
+- **Opens from**: dragging one from the model or IR picker, the Models & IRs page or TONE3000.
 - **Shows**: its type and name while dragging, and an outline on every effect that can take it.
 - **Rules**:
   - A model goes to neural amps and pedals. An IR goes to IR cabinets and IR reverbs.
   - Composite effects take either when they expose a slot for it.
   - It goes into the effect's first slot of that kind.
   - A file that is not in the library yet starts an audition on that effect. See [resources.md](resources.md).
-  - A Tone3000 model is imported first, with a message while importing and when loaded or failed. It is not loaded if
+  - A TONE3000 model is imported first, with a message while importing and when loaded or failed. It is not loaded if
     the preset or scene has changed meanwhile.
 
 ### Chain strip on other pages

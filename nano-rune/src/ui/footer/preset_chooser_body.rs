@@ -1,8 +1,73 @@
 use super::*;
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 
+/// What a Multi-Rig is, and the way to a first one: another preset beside the one playing, then Save.
+fn no_multi_rigs(s: &AppState, theme: &Theme) -> El {
+    let playing = &s.client.ext.mixer.active_preset_ids;
+    let make = if playing.len() >= 2 {
+        skinned_button(
+            "pc/mr-save",
+            theme,
+            &s.assets,
+            ButtonLook::Primary,
+            Some("ui-save"),
+            Some(tr("app.saveMultiRig")),
+            None,
+            30.0,
+            11.5,
+            false,
+            |s| s.open_multi_rig_save(),
+        )
+    } else {
+        let mut others: Vec<_> = s
+            .client
+            .preset_list
+            .iter()
+            .filter(|p| p.id != s.client.active_preset_id && !playing.contains(&p.id))
+            .collect();
+        others.sort_by(|a, b| crate::name_order::compare_names(&a.name, &b.name));
+        let items = others.iter().map(|p| DropdownItem::new(&p.name, false)).collect();
+        let ids: Vec<String> = others.iter().map(|p| p.id.clone()).collect();
+        dropdown(
+            "pc/mr-new",
+            s,
+            theme,
+            tr("presets.addToMultiRig"),
+            Some(180.0),
+            30.0,
+            items,
+            move |s, i| {
+                if let Some(id) = ids.get(i) {
+                    s.proto.add_active_preset_to_mixer(id);
+                }
+            },
+        )
+    };
+    col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .padding(24.0)
+        .gap(16.0)
+        .items_center()
+        .justify_center()
+        .child(
+            text(tr("mixer.whatAMultiRigIs"))
+                .font(theme.ui_font(12.0, 500.0))
+                .color(theme.modal_text_muted())
+                .align(rune::Align::Center)
+                .w_full()
+                .wrap(),
+        )
+        .child(make)
+}
+
 /// The library's other tab: the Multi-Rig presets the user saved.
 pub(super) fn multi_rig_list(s: &AppState, theme: &Theme) -> El {
+    if s.client.ext.mixer.composite_presets.is_empty() {
+        return no_multi_rigs(s, theme);
+    }
+
     let mut mr_list = col().w_full().gap(6.0);
 
     if s.client.ext.mixer.active_preset_ids.len() >= 2 {
@@ -100,14 +165,14 @@ pub(super) fn multi_rig_list(s: &AppState, theme: &Theme) -> El {
                         ButtonLook::Tool,
                         Some("ui-trash"),
                         None,
-                        Some(22.0),
-                        22.0,
+                        Some(24.0),
+                        24.0,
                         11.0,
                         false,
                         move |s| {
                             s.ask_confirm(
                                 tr("effects.deleteMultiRigMix"),
-                                tr_args("app.permanentlyDeleteMultiRigMix", &[("cnameDel", &cname_del)]),
+                                tr_args("effects.deleteFromMultiRigMixes", &[("delName", &cname_del)]),
                                 tr("common.delete"),
                                 crate::app_state::ConfirmAction::DeleteMultiRigPreset(cid2.clone()),
                             );
@@ -126,7 +191,7 @@ pub(super) fn multi_rig_list(s: &AppState, theme: &Theme) -> El {
                         .fill(set_alpha(theme.modal_text(), 0.08))
                         .child(
                             text(sn.as_str())
-                                .font(theme.ui_font(9.5, 500.0))
+                                .font(theme.ui_font(11.0, 500.0))
                                 .color(theme.modal_text_secondary()),
                         ),
                 );
@@ -153,7 +218,7 @@ pub(super) fn multi_rig_list(s: &AppState, theme: &Theme) -> El {
                         .py(1.5)
                         .radius(10.0)
                         .fill(set_alpha(theme.accent(), 0.12))
-                        .child(text(t.as_str()).font(theme.ui_font(9.0, 600.0)).color(theme.accent())),
+                        .child(text(t.as_str()).font(theme.ui_font(11.0, 600.0)).color(theme.accent())),
                 );
             }
 
@@ -161,19 +226,6 @@ pub(super) fn multi_rig_list(s: &AppState, theme: &Theme) -> El {
         }
 
         mr_list = mr_list.child(card);
-    }
-
-    if s.client.ext.mixer.composite_presets.is_empty() {
-        mr_list = mr_list.child(
-            text(tr("mixer.noMultiRigPresetsSavedYet"))
-                .font(theme.ui_font(12.0, 500.0))
-                .color(theme.modal_text_muted())
-                .align(rune::Align::Center)
-                .wrap()
-                .w_full()
-                .px(24.0)
-                .py(32.0),
-        );
     }
 
     col()

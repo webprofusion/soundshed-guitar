@@ -160,11 +160,6 @@ function bindUpdateModal(modal: HTMLElement): void {
       closeUpdateModal();
     }
   });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && modal.style.display !== "none") {
-      closeUpdateModal();
-    }
-  });
 }
 
 function openUpdateModal(): void {

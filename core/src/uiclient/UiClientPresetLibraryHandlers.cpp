@@ -335,6 +335,22 @@ void UiClient::RegisterPresetLibraryHandlers()
         Send("getPresetList");
     });
 
+    // The details alone: the sound keeps its unsaved changes. A presetList follows.
+    On("presetDetailsUpdated", [this](const nlohmann::json& m) {
+        auto& s = mState;
+        const auto name = m.value("name", std::string());
+
+        if (s.activePreset && s.activePresetId == m.value("presetId", std::string()))
+        {
+            s.activePreset->name = name;
+            s.activePreset->description = m.value("description", std::string());
+            s.activePreset->tags = parse::StringArray(m, "tags");
+            Notify(Topic::ActivePreset);
+        }
+
+        PostNotification({Notification::Kind::Info, Tr("presets.presetUpdated"), name});
+    });
+
     On("presetList", [this](const nlohmann::json& m) {
         auto& list = mState.presetList;
         list.clear();

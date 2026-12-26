@@ -66,7 +66,7 @@ pub(super) fn slot_list(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
             .focusable(true)
             .grow(1.0)
             .min_w(0.0)
-            .h(22.0)
+            .h(24.0)
             .px(8.0)
             .center_y()
             .justify_center()

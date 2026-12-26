@@ -12,6 +12,7 @@ use crate::app_state::AppState;
 use crate::i18n::tr;
 use crate::model::{ResourcePickerState, ResourceRef};
 use crate::theme::{Theme, argb, set_alpha};
+use crate::ui::dialog::title_bar;
 use crate::ui::library::{self, Surface};
 use crate::ui::widgets::{ButtonLook, skinned_button};
 
@@ -71,6 +72,18 @@ pub(crate) fn revert_picker(s: &mut AppState) {
     s.resource_picker_for_cab_match = false;
 }
 
+/// What the slot takes, by its category.
+fn picker_title(resource_type: &str, category: &str) -> &'static str {
+    let is = |c: &str| category.eq_ignore_ascii_case(c);
+
+    match resource_type {
+        "nam" if is("pedal") => "library.selectAPedal",
+        "ir" if is("reverb") => "library.selectAReverb",
+        "ir" => "library.selectACab",
+        _ => "library.selectModel",
+    }
+}
+
 /// WebView-parity Resource Browser / Picker modal (`resource-browser-modal.html`).
 pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let Some(rp) = s.resource_picker.clone() else {
@@ -97,52 +110,15 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
 
     let modal_title = if s.resource_picker_for_cab_match {
         tr("effects.matchAnIr2")
-    } else if rp.resource_type == "ir" {
-        if rp.category.eq_ignore_ascii_case("reverb") {
-            tr("library.selectReverbIr")
-        } else {
-            tr("library.selectIrCabinet")
-        }
-    } else if rp.resource_type == "nam" {
-        if rp.category.eq_ignore_ascii_case("pedal") {
-            tr("library.selectPedalModel")
-        } else {
-            tr("library.selectAmpModel")
-        }
     } else {
-        tr("library.selectResource")
+        tr(picker_title(&rp.resource_type, &rp.category))
     };
 
     // 1. Raised Header (`modal-header`)
-    let header = row()
-        .w_full()
+    let header = title_bar(s, theme, "res-picker/close", modal_title, Vec::new(), revert_picker)
         .px(18.0)
         .py(12.0)
-        .center_y()
-        .gap(8.0)
-        .fill(theme.modal_bg_raised())
-        .child(
-            text(modal_title)
-                .font(theme.ui_font(15.0, 600.0))
-                .color(theme.modal_text()),
-        )
-        .child(spacer())
-        .child(
-            el().key("res-picker/close")
-                .role("button")
-                .focusable(true)
-                .size(28.0, 28.0)
-                .center()
-                .radius(6.0)
-                .hover_fill(set_alpha(theme.modal_text(), 0.08))
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut AppState| revert_picker(s))
-                .child(
-                    text("×")
-                        .font(theme.ui_font(22.0, 400.0))
-                        .color(theme.modal_text_muted()),
-                ),
-        );
+        .fill(theme.modal_bg_raised());
 
     // 2. Underline Tabs (`Library` | `Tone3000` + right-aligned "Powered by [TONE3000 logo]")
     let tab_bar = if show_t3k_tab {

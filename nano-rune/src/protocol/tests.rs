@@ -12,7 +12,8 @@ mod library_resource_tests {
                 "tone3000",
             ),
             (json!({"modeledBy": " Ann "}), "Ann", "local"),
-            (json!({"provider": "factory-archives"}), "factory-archives", "imported"),
+            (json!({"provider": "factory-archives"}), "", "imported"),
+            (json!({"provider": "tone3000"}), "", "tone3000"),
             (json!({"provider": "built-in"}), "", "built-in"),
             (json!({"origin": "folder-browser"}), "", "local"),
         ] {

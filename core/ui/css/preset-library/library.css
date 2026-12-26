@@ -224,6 +224,7 @@ html:not([data-density="compact"]) .preset-library-popover.open {
 /* Drawn by .modal-close (css/modals/shell.css): the same x as every dialog's. */
 .preset-library-close-btn {
   flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .preset-library-export-btn {
@@ -358,7 +359,7 @@ body.preset-dragging .preset-library-popover.drag-released {
 
 .preset-folder-open .folder-count {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 11px;
   opacity: 0.7;
 }
 
@@ -544,7 +545,7 @@ body.preset-dragging .preset-library-popover.drag-released {
   align-items: center;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   background: var(--overlay-medium);
   color: var(--text-secondary);

@@ -139,7 +139,7 @@ pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(
                     text(tr("jam.chordBuilder"))
-                        .font(theme.ui_font(8.5, 700.0).tracking(0.6))
+                        .font(theme.ui_font(11.0, 700.0).tracking(0.6))
                         .color(theme.text_muted()),
                 )
                 .child(dropdown(
@@ -232,10 +232,7 @@ pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme) -> El {
                     28.0,
                     10.5,
                     false,
-                    |s| {
-                        s.sg_custom_prog_open = false;
-                        s.sg_custom_prog_edit_id = None;
-                    },
+                    |s| s.close_form(OpenForm::Progression),
                 ))
                 .child(skinned_button(
                     "sg/custom-prog-save",
@@ -248,85 +245,7 @@ pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme) -> El {
                     28.0,
                     10.5,
                     !can_save,
-                    |s| {
-                        let name = s.sg_custom_prog_name.text.trim().to_string();
-                        let chords: Vec<String> = if !s.sg_custom_prog_list.is_empty() {
-                            s.sg_custom_prog_list.clone()
-                        } else {
-                            s.sg_custom_prog_chords
-                                .text
-                                .split(|c: char| c == ',' || c == '-' || c.is_whitespace())
-                                .map(|t| t.trim().to_string())
-                                .filter(|t| !t.is_empty())
-                                .collect()
-                        };
-
-                        if !name.is_empty() && !chords.is_empty() {
-                            let target_id = if let Some(eid) = s.sg_custom_prog_edit_id.clone() {
-                                if let Some(slot) = s
-                                    .client
-                                    .ext
-                                    .scale_guide
-                                    .user_progressions
-                                    .iter_mut()
-                                    .find(|(id, _, _)| *id == eid)
-                                {
-                                    slot.1 = name.clone();
-                                    slot.2 = chords.clone();
-                                } else {
-                                    s.client.ext.scale_guide.user_progressions.push((
-                                        eid.clone(),
-                                        name.clone(),
-                                        chords.clone(),
-                                    ));
-                                }
-
-                                eid
-                            } else {
-                                let existing_ids: std::collections::HashSet<&str> = s
-                                    .client
-                                    .ext
-                                    .scale_guide
-                                    .user_progressions
-                                    .iter()
-                                    .map(|(id, _, _)| id.as_str())
-                                    .collect();
-                                let mut n = existing_ids.len() + 1;
-                                let mut new_id = format!("p{n}");
-
-                                while existing_ids.contains(new_id.as_str()) {
-                                    n += 1;
-                                    new_id = format!("p{n}");
-                                }
-
-                                s.client.ext.scale_guide.user_progressions.push((
-                                    new_id.clone(),
-                                    name.clone(),
-                                    chords.clone(),
-                                ));
-                                new_id
-                            };
-
-                            s.client.ext.scale_guide.progression = format!("u:{target_id}");
-                            s.client.ext.scale_guide.progression_step = 0;
-                            s.client.ext.scale_guide.progression_anchor_step = 0;
-                            sg_commit(s);
-                            s.proto.scale_guide_progression_action(json!({
-                                "action": "save",
-                                "progression": {
-                                    "id": target_id,
-                                    "name": name,
-                                    "chords": chords,
-                                }
-                            }));
-                        }
-
-                        s.sg_custom_prog_edit_id = None;
-                        s.sg_custom_prog_list.clear();
-                        s.sg_custom_prog_name = crate::text_field::TextEdit::new("");
-                        s.sg_custom_prog_chords = crate::text_field::TextEdit::new("");
-                        s.sg_custom_prog_open = false;
-                    },
+                    save_custom_progression,
                 ))
                 .children(edit_uid.map(|del_id| {
                     let del_name = s.sg_custom_prog_name.text.trim().to_string();
@@ -349,7 +268,7 @@ pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme) -> El {
                         move |s| {
                             s.ask_confirm(
                                 tr("common.delete"),
-                                format!("{} \"{shown_name}\"?", tr("common.delete")),
+                                tr_args("common.deleteLayoutThisCannotBe", &[("name", &shown_name)]),
                                 tr("common.delete"),
                                 crate::app_state::ConfirmAction::DeleteScaleProgression(del_id.clone()),
                             );
@@ -373,4 +292,84 @@ mod tests {
         assert_eq!(format_custom_chord_token("♭V", "dim7"), "♭v°7");
         assert_eq!(format_custom_chord_token("V", "7sus4"), "V7sus4");
     }
+}
+
+pub fn save_custom_progression(s: &mut AppState) {
+    let name = s.sg_custom_prog_name.text.trim().to_string();
+    let chords: Vec<String> = if !s.sg_custom_prog_list.is_empty() {
+        s.sg_custom_prog_list.clone()
+    } else {
+        s.sg_custom_prog_chords
+            .text
+            .split(|c: char| c == ',' || c == '-' || c.is_whitespace())
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+            .collect()
+    };
+
+    if !name.is_empty() && !chords.is_empty() {
+        let target_id = if let Some(eid) = s.sg_custom_prog_edit_id.clone() {
+            if let Some(slot) = s
+                .client
+                .ext
+                .scale_guide
+                .user_progressions
+                .iter_mut()
+                .find(|(id, _, _)| *id == eid)
+            {
+                slot.1 = name.clone();
+                slot.2 = chords.clone();
+            } else {
+                s.client
+                    .ext
+                    .scale_guide
+                    .user_progressions
+                    .push((eid.clone(), name.clone(), chords.clone()));
+            }
+
+            eid
+        } else {
+            let existing_ids: std::collections::HashSet<&str> = s
+                .client
+                .ext
+                .scale_guide
+                .user_progressions
+                .iter()
+                .map(|(id, _, _)| id.as_str())
+                .collect();
+            let mut n = existing_ids.len() + 1;
+            let mut new_id = format!("p{n}");
+
+            while existing_ids.contains(new_id.as_str()) {
+                n += 1;
+                new_id = format!("p{n}");
+            }
+
+            s.client
+                .ext
+                .scale_guide
+                .user_progressions
+                .push((new_id.clone(), name.clone(), chords.clone()));
+            new_id
+        };
+
+        s.client.ext.scale_guide.progression = format!("u:{target_id}");
+        s.client.ext.scale_guide.progression_step = 0;
+        s.client.ext.scale_guide.progression_anchor_step = 0;
+        sg_commit(s);
+        s.proto.scale_guide_progression_action(json!({
+            "action": "save",
+            "progression": {
+                "id": target_id,
+                "name": name,
+                "chords": chords,
+            }
+        }));
+    }
+
+    s.sg_custom_prog_edit_id = None;
+    s.sg_custom_prog_list.clear();
+    s.sg_custom_prog_name = crate::text_field::TextEdit::new("");
+    s.sg_custom_prog_chords = crate::text_field::TextEdit::new("");
+    s.sg_custom_prog_open = false;
 }

@@ -10,6 +10,11 @@ vi.mock("../ts/dialogs.js", () => ({ showConfirm: vi.fn(async () => true), askTo
 
 document.body.innerHTML = `
   <div class="looper-strip" id="looper-strip" hidden></div>
+  <section id="looper-settings" hidden>
+    <select data-looper-option="memoryBudgetMb"></select>
+    <span data-looper-memory></span>
+    <input type="number" data-looper-option="alignOffsetMs" />
+  </section>
   <button id="footer-looper-btn" type="button" hidden></button>
   <button id="footer-metronome-btn" type="button"></button>
 `;
@@ -275,19 +280,26 @@ describe("the looper strip", () => {
     expect(vi.mocked(showNotification).mock.calls[0]?.[0]).toBe("Loop saved as a WAV file.");
   });
 
-  it("keeps Redo, Clear, the modes and Save in a More sheet at compact density", async () => {
+  it("keeps Redo, Clear and the modes in a More sheet, and the loop's project in the row where there is room", async () => {
     const { applyDensityPreference } = await import("../ts/compactMode.js");
     const sheet = () => strip.querySelector<HTMLElement>(".looper-more-sheet");
     const more = () => strip.querySelector<HTMLButtonElement>("[data-looper-more]");
+    const inSheet = (selector: string): boolean => {
+      expect(strip.querySelectorAll(selector)).toHaveLength(1);
+      return Boolean(sheet()?.querySelector(selector));
+    };
+    applyDensityPreference("full");
+    state({ state: "empty", layerCount: 0 });
+    expect(inSheet("[data-looper-save]")).toBe(true);
     state({ state: "playing", playing: true, lengthSec: 8, layerCount: 1, canRedo: true }, { length: "bars", bars: 4 });
-    expect(more()).toBeNull();
+    expect(inSheet("[data-looper-save]")).toBe(false);
+    expect(inSheet("[data-looper-projects]")).toBe(false);
+    expect(inSheet(".looper-modes")).toBe(true);
 
     applyDensityPreference("compact");
     expect(more()?.getAttribute("aria-label")).toBe("More looper controls");
-    // Drawn once, in the sheet rather than the row.
     for (const selector of ['[data-looper-command="redo"]', '[data-looper-command="clear"]', ".looper-modes", "[data-looper-save]", "[data-looper-projects]"]) {
-      expect(strip.querySelectorAll(selector)).toHaveLength(1);
-      expect(sheet()?.querySelector(selector)).not.toBeNull();
+      expect(inSheet(selector)).toBe(true);
     }
 
     more()?.click();
@@ -314,13 +326,24 @@ describe("the looper strip", () => {
     expect(sent.some((m) => m.type === "saveLooperProject")).toBe(true);
     expect(strip.classList.contains("is-more-open")).toBe(false);
 
-    // Leaving compact closes it and puts everything back on the row.
-    more()?.click();
-    applyDensityPreference("full");
-    expect(strip.classList.contains("is-more-open")).toBe(false);
-    expect(more()).toBeNull();
-    expect(strip.querySelector('.looper-transport [data-looper-command="redo"]')).not.toBeNull();
     applyDensityPreference("auto");
+  });
+
+  it("keeps the memory limit and the timing offset in Settings", () => {
+    const section = document.getElementById("looper-settings") as HTMLElement;
+    state({}, { memoryBudgetMb: 256, alignOffsetMs: 3 });
+    expect(section.hidden).toBe(false);
+    expect(strip.querySelector("[data-looper-option='memoryBudgetMb'], [data-looper-option='alignOffsetMs']")).toBeNull();
+    const memory = section.querySelector("select") as HTMLSelectElement;
+    expect(memory.value).toBe("256");
+    memory.value = "512";
+    memory.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(sent).toContainEqual({ type: "setLooper", memoryBudgetMb: 512 });
+    const offset = section.querySelector("input") as HTMLInputElement;
+    expect(offset.value).toBe("3");
+    offset.value = "-5";
+    offset.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(sent).toContainEqual({ type: "setLooper", alignOffsetMs: -5 });
   });
 
   it("explains a refused press once", () => {

@@ -21,7 +21,7 @@ fn badge(theme: &Theme, label: String, color: Color) -> El {
         .py(1.0)
         .radius(8.0)
         .fill(set_alpha(color, 0.16))
-        .child(text(label).font(theme.ui_font(9.5, 600.0)).color(color))
+        .child(text(label).font(theme.ui_font(11.0, 600.0)).color(color))
 }
 
 fn small_button(
@@ -169,7 +169,7 @@ fn model_row(
             s,
             theme,
             format!("rp-t3k/load/{id}"),
-            ButtonLook::Primary,
+            ButtonLook::Edged,
             tr("common.select2"),
             tr("tone3000.importItAndUseIt"),
             move |s| select(s, &held.1, &held.2),

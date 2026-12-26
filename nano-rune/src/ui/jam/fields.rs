@@ -116,7 +116,7 @@ pub(super) fn unit(theme: &Theme, label: &str) -> El {
         .color(theme.modal_text_muted())
 }
 
-/// A one-line text box.
+/// A one-line text box. The `first` of a window has the keyboard when it opens.
 pub(super) fn text_box(
     key: &'static str,
     theme: &Theme,
@@ -124,6 +124,7 @@ pub(super) fn text_box(
     label: &str,
     placeholder: &str,
     disabled: bool,
+    first: bool,
     get: impl for<'a> Fn(&'a mut AppState) -> &'a mut TextEdit + 'static,
 ) -> El {
     let frame = row()
@@ -151,16 +152,19 @@ pub(super) fn text_box(
         );
     }
 
-    frame.child(
-        text_input(edit, theme.ui_font(12.0, 400.0))
-            .single_line()
-            .label(label)
-            .placeholder(placeholder, theme.modal_text_muted())
-            .color(theme.modal_text())
-            .grow(1.0)
-            .min_w(0.0)
-            .on_edit(move |s: &mut AppState| &mut **get(s)),
-    )
+    let input = text_input(edit, theme.ui_font(12.0, 400.0))
+        .single_line()
+        .label(label)
+        .placeholder(placeholder, theme.modal_text_muted())
+        .color(theme.modal_text())
+        .grow(1.0)
+        .min_w(0.0)
+        .on_edit(move |s: &mut AppState| &mut **get(s));
+    frame.child(if first {
+        input.autofocus().select_all_on_focus(true)
+    } else {
+        input
+    })
 }
 
 /// A switch with its label after it.

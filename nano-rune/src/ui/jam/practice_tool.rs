@@ -45,6 +45,7 @@ pub(super) fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
         PracticeTab::Links => practice_tabs::build_practice_links_tab(s, theme),
     };
 
+    let empty = s.practice_empty();
     let section = || {
         col()
             .w_full()
@@ -68,13 +69,13 @@ pub(super) fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
             s.sync_practice_tab_bounds();
             tx.live_only();
         })
-        .child(practice_project_bar(s, theme))
+        .children((!empty || !crate::practice_projects::list(s).is_empty()).then(|| practice_project_bar(s, theme)))
         .child(
             section()
                 .child(practice_wave::practice_waveform(s, theme))
-                .child(practice_transport::transport_row(s, theme)),
+                .children((!empty).then(|| practice_transport::transport_row(s, theme))),
         )
-        .child(
+        .children((!empty).then(|| {
             section()
                 .child({
                     let loops_lbl = if pt.saved_loops.is_empty() {
@@ -104,6 +105,6 @@ pub(super) fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         .child(sub_tab(PracticeTab::Links, "ui-link", links_lbl))
                 })
                 .child(el().w_full().h(1.0).fill(theme.border()))
-                .child(sub_body),
-        )
+                .child(sub_body)
+        }))
 }

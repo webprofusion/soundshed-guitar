@@ -10,7 +10,7 @@ import { applyMetronomeBeat } from "../metronome.js";
 import { showNotification } from "../notifications.js";
 import { applyPracticeToolFileLoaded, applyPracticeToolPlaybackEnded, applyPracticeToolSmartMetronomeState, applyPracticeToolStemsState, applyPracticeToolTransportState } from "../practiceTool.js";
 import { handleRiffEditAudioLoaded, handleRiffEditPreviewPhase, handleRiffExportFinished } from "../riffEditorModal.js";
-import { applyRiffCaptureProgress, applyRiffCaptureState, applyRiffLibraryState, handleCapturedPreviewComplete, handleRiffPreviewPlayback, handleSavedRiffPreviewComplete, markCapturedTake, openRiffCaptureModal } from "../riffLibrary.js";
+import { applyRiffCaptureProgress, applyRiffCaptureState, applyRiffLibraryState, forgetCapturedTake, handleCapturedPreviewComplete, handleRiffPreviewPlayback, handleSavedRiffPreviewComplete, markCapturedTake, openRiffCaptureModal } from "../riffLibrary.js";
 import { onScaleGuidePlaybackEnded, onScaleGuidePlaybackStarted, SCALE_GUIDE_PREVIEW_ID } from "../scaleGuide/playback.js";
 import { uiState } from "../state.js";
 import type { RiffLibrary } from "../types.js";
@@ -114,7 +114,7 @@ export function onRiffCaptureStopped(payload: IncomingPayload): void {
 
 export function onRiffCaptureCanceled(payload: IncomingPayload): void {
   appendLog(`riff capture cancelled ← ${(payload as { takeId?: string }).takeId ?? "take"}`);
-  applyRiffCaptureState({ active: false, complete: false, takeId: "", capturedSamples: 0, sampleRate: 0, hasAudio: false, waveformPeaks: [], barAlignOffsetSamples: 0 });
+  forgetCapturedTake();
   // Auto Record's take, which the user has just said to discard.
   if ((payload as { source?: string }).source === "autoRecord") return;
   showNotification(tr("app.riffCaptureCancelled"));
@@ -135,6 +135,8 @@ export function onRiffSaved(payload: IncomingPayload): void {
   if (riffLibrary) {
     applyRiffLibraryState(riffLibrary);
   }
+  // The pending take is in the library now. The Keep Auto Record footswitch saves past it.
+  if ((payload as { source?: string }).source !== "autoRecord") forgetCapturedTake();
   showNotification(tr("common.riffSaved"), (payload as { path?: string }).path ?? "");
   if (!riffLibrary) {
     getRiffLibrary();

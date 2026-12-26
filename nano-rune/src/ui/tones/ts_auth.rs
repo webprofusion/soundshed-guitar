@@ -1,5 +1,6 @@
 use super::ts_dialog::{dialog, field, footer_button, input_box, picture_row, status_line};
 use super::*;
+use crate::ui::dialog::take_focus;
 
 /// The longest name and bio the service takes.
 const NAME_CHARS: usize = 80;
@@ -17,6 +18,7 @@ pub fn open_publish_modal(s: &mut AppState) {
 
     if !s.is_signed_in_to_sharing() {
         s.open_sharing_account();
+        s.sharing.account.for_publish = true;
         return;
     }
 
@@ -32,6 +34,7 @@ pub fn open_publish_modal(s: &mut AppState) {
 
     s.ts_publish_pack_id.clear();
     s.ts_publish_modal_open = true;
+    s.form_filled(OpenForm::Publish);
     s.check_sharing_publish();
 }
 
@@ -47,7 +50,15 @@ fn send_code(s: &mut AppState) {
         return;
     }
 
+    s.pending_focus_key = Some("tsa/code".to_string());
     s.proto.ts_auth_start(&mut s.client, &email);
+}
+
+fn use_another_email(s: &mut AppState) {
+    s.client.ext.community_auth_step = "email".to_string();
+    s.client.ext.community_auth_error.clear();
+    s.ts_auth_code = crate::text_field::TextEdit::new("");
+    s.pending_focus_key = Some("tsa/email".to_string());
 }
 
 fn sign_in(s: &mut AppState) {
@@ -66,34 +77,13 @@ fn sign_in(s: &mut AppState) {
     s.proto.ts_auth_verify(&mut s.client, &email, &code);
 }
 
-fn sign_in_status(s: &AppState) -> &str {
-    let ext = &s.client.ext;
-    let code_sent = ext.community_auth_step == "code";
-
-    if !ext.community_auth_error.is_empty() {
-        &ext.community_auth_error
-    } else if ext.community_auth_busy {
-        // The code is asked for before there is one to sign in with.
-        tr(if code_sent && !s.ts_auth_code.text.trim().is_empty() {
-            "common.signingIn"
-        } else {
-            "common.sendingCode"
-        })
-    } else if code_sent {
-        tr("toneSharing.codeSentCheckYourEmail")
-    } else {
-        tr("common.signedOut")
-    }
-}
-
-/// The Account dialog: signing in with a code sent by email, then the profile others see.
+/// Signing in, an email address and then the code sent to it, or the profile others see.
 pub fn build_ts_auth_modal_overlay(s: &AppState, theme: &Theme) -> El {
     if !s.ts_auth_modal_open {
         return el();
     }
 
-    let close = |s: &mut AppState| s.ts_auth_modal_open = false;
-    let title = tr("common.account");
+    let close = |s: &mut AppState| s.close_form(OpenForm::Account);
 
     match &s.client.ext.community_user {
         Some(user) => {
@@ -148,63 +138,89 @@ pub fn build_ts_auth_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     "tsprof/save",
                     ButtonLook::Primary,
                     tr("common.saveProfile"),
-                    ui.busy || too_long,
+                    ui.busy || too_long || s.ts_profile_name.text.trim().is_empty(),
                     |s| s.save_sharing_profile(),
                 ),
             ];
-            dialog(s, theme, "tsprof", title, 420.0, close, body, footer)
+            dialog(s, theme, "tsprof", tr("common.account"), 420.0, close, body, footer)
         }
         None => {
             let busy = s.client.ext.community_auth_busy;
             let code_sent = s.client.ext.community_auth_step == "code";
-            let email = text_input(&s.ts_auth_email, theme.ui_font(12.0, 400.0))
-                .label(tr("common.email"))
-                .placeholder(tr("app.youExampleCom"), theme.modal_text_muted())
-                .color(theme.modal_text())
-                .autofocus()
-                .on_edit(|s: &mut AppState| &mut s.ts_auth_email)
-                .on_submit(|s: &mut AppState, _tx| send_code(s));
-            let code = text_input(&s.ts_auth_code, theme.ui_font(12.0, 400.0))
-                .label(tr("app.oneTimeCode"))
-                .placeholder(tr("app.enterCodeFromEmail"), theme.modal_text_muted())
-                .color(theme.modal_text())
-                .on_edit(|s: &mut AppState| &mut s.ts_auth_code)
-                .on_submit(|s: &mut AppState, _tx| sign_in(s));
-            let body = col()
-                .child(status_line(theme, sign_in_status(s), false))
-                .child(field(theme, tr("common.email"), input_box(theme, 1, email)))
-                .child(field(theme, tr("app.oneTimeCode"), input_box(theme, 1, code)));
-            let mut footer = vec![footer_button(
+            let error = s.client.ext.community_auth_error.as_str();
+            let says = |words: &str| {
+                text(words)
+                    .font(theme.ui_font(12.0, 400.0))
+                    .color(theme.modal_text())
+                    .w_full()
+                    .wrap()
+            };
+            let problem = text(error)
+                .font(theme.ui_font(11.5, 500.0))
+                .color(theme.error())
+                .w_full()
+                .wrap();
+            let (body, mut footer, go_key, go_label): (El, Vec<El>, _, _) = if code_sent {
+                let code = text_input(&s.ts_auth_code, theme.ui_font(12.0, 400.0))
+                    .key("tsa/code")
+                    .label(tr("app.oneTimeCode"))
+                    .placeholder(tr("app.enterCodeFromEmail"), theme.modal_text_muted())
+                    .color(theme.modal_text())
+                    .autofocus()
+                    .on_layout_tx(|s: &mut AppState, _, tx| take_focus(s, tx, "tsa/code"))
+                    .on_edit(|s: &mut AppState| &mut s.ts_auth_code)
+                    .on_submit(|s: &mut AppState, _tx| sign_in(s));
+                let sent_to = tr_args("toneSharing.weSentACodeTo", &[("email", &s.ts_auth_email.text.trim())]);
+                (
+                    col()
+                        .child(says(&sent_to))
+                        .child(field(theme, tr("app.oneTimeCode"), input_box(theme, 1, code))),
+                    vec![footer_button(
+                        s,
+                        theme,
+                        "tsa/other",
+                        ButtonLook::Edged,
+                        tr("toneSharing.useAnotherEmail"),
+                        busy,
+                        use_another_email,
+                    )],
+                    "tsa/verify",
+                    if busy { "common.signingIn" } else { "common.signIn" },
+                )
+            } else {
+                let email = text_input(&s.ts_auth_email, theme.ui_font(12.0, 400.0))
+                    .key("tsa/email")
+                    .label(tr("common.email"))
+                    .placeholder(tr("app.youExampleCom"), theme.modal_text_muted())
+                    .color(theme.modal_text())
+                    .autofocus()
+                    .on_layout_tx(|s: &mut AppState, _, tx| take_focus(s, tx, "tsa/email"))
+                    .on_edit(|s: &mut AppState| &mut s.ts_auth_email)
+                    .on_submit(|s: &mut AppState, _tx| send_code(s));
+                (
+                    col()
+                        .child(says(tr(if s.sharing.account.for_publish {
+                            "toneSharing.signInToPublish"
+                        } else {
+                            "toneSharing.signInWithYourEmail"
+                        })))
+                        .child(field(theme, tr("common.email"), input_box(theme, 1, email))),
+                    Vec::new(),
+                    "tsa/send",
+                    if busy { "common.sendingCode" } else { "common.sendCode" },
+                )
+            };
+            let body = body.children((!error.is_empty()).then_some(problem));
+            footer.push(footer_button(
                 s,
                 theme,
-                if code_sent { "tsa/resend" } else { "tsa/send" },
-                if code_sent {
-                    ButtonLook::Edged
-                } else {
-                    ButtonLook::Primary
-                },
-                tr(if code_sent {
-                    "common.reSendCode"
-                } else {
-                    "common.sendCode"
-                }),
+                go_key,
+                ButtonLook::Primary,
+                tr(go_label),
                 busy,
-                send_code,
-            )];
-
-            if code_sent {
-                footer.push(footer_button(
-                    s,
-                    theme,
-                    "tsa/verify",
-                    ButtonLook::Primary,
-                    tr("common.signIn"),
-                    busy,
-                    sign_in,
-                ));
-            }
-
-            dialog(s, theme, "tsa", title, 420.0, close, body, footer)
+                if code_sent { sign_in } else { send_code },
+            ));
+            dialog(s, theme, "tsa", tr("common.signIn"), 420.0, close, body, footer)
         }
     }
 }

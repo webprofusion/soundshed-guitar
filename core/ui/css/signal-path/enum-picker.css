@@ -82,7 +82,7 @@
 .enum-picker-option-detail {
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -191,14 +191,14 @@
 }
 
 .enum-picker-group-name {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
 
 .enum-picker-group-count {
   color: var(--text-secondary);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .enum-picker-list {
@@ -218,7 +218,7 @@
   padding: 6px 6px 3px;
   background: var(--bg-elevated, rgba(16, 18, 24, 0.98));
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -311,6 +311,6 @@
 .pickup-design-note {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.45;
 }

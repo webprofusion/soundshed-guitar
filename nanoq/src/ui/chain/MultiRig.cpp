@@ -156,7 +156,7 @@ class MultiRigCard final : public Pressable
         // Its tags, as the preset cards' category badge.
         if (!mTags.empty())
         {
-            const auto tagFont = Font(Weight::SemiBold).size(10.0f);
+            const auto tagFont = Font(Weight::SemiBold).size(11.0f);
             float x = b.left + 12.0f;
 
             for (const auto& tag : mTags)
@@ -483,8 +483,8 @@ Ptr Shell::BuildInlineMixer()
     if (loaded != nullptr)
     {
         remove->onClick = [this, id = loaded->id, name = loaded->name] {
-            OpenConfirm(Tr("mixer.deleteMultiRig3"), Tr("mixer.deleteTheMultiRig", {{"name", name}}),
-                        Tr("common.delete"), [this, id] { mSession.Commands().RemoveCompositePreset(id); });
+            OpenDelete(Tr("mixer.deleteMultiRig3"), Tr("mixer.deleteTheMultiRig", {{"name", name}}),
+                       [this, id] { mSession.Commands().RemoveCompositePreset(id); });
         };
     }
 
@@ -533,9 +533,8 @@ void Shell::SaveMultiRig()
     }
 
     const auto font = Font(Weight::Regular).size(metrics::kSmallText);
-    auto nameBox = el::share(el::basic_input_box{Tr("presets.myLiveMix"), font});
+    auto [nameElement, nameBox] = TextField(Tr("presets.myLiveMix"), font);
     nameBox->set_text(loaded != nullptr ? loaded->name : std::string());
-    auto nameElement = el::share(el::input_box(el::hold(nameBox), el::rect{10.0f, 8.0f, 10.0f, 8.0f}));
     auto descriptionBox = std::make_shared<TextArea>(loaded != nullptr ? loaded->description : std::string(), font,
                                                      Tr("common.optionalDescription"));
     auto descriptionElement =
@@ -642,7 +641,6 @@ void Shell::SaveMultiRig()
 
         if (name.empty())
         {
-            ShowToast(Tr("common.error"), Tr("mixer.aMultiRigNeedsA"), true);
             return;
         }
 
@@ -654,16 +652,40 @@ void Shell::SaveMultiRig()
         return true;
     };
 
+    auto saveButton = DialogButton(loaded != nullptr ? Tr("mixer.updateMix") : Tr("common.saveMix"), save, true);
+    NeedsName(nameBox, saveButton);
+
+    // Closing asks about what was typed or ticked since the dialog opened.
+    const auto typed = [form, name = std::weak_ptr(nameBox), description = std::weak_ptr(descriptionBox)] {
+        const auto n = name.lock();
+        const auto d = description.lock();
+        auto tags = form->tags;
+        std::sort(tags.begin(), tags.end());
+        return std::tuple(n ? n->get_utf8() : std::string(), d ? d->get_utf8() : std::string(), std::move(tags));
+    };
+    const auto leave = [this, typed, save, title = std::string(Tr("common.multiRig")), opened = typed()] {
+        const auto now = typed();
+
+        if (now == opened)
+        {
+            CloseOverlay();
+            return;
+        }
+
+        const auto& name = std::get<0>(now);
+        AskToSave(Tr("presets.saveTheChangesTo", {{"name", name.empty() ? title : name}}), save,
+                  [this] { CloseOverlay(); });
+    };
+
     const auto box = [this](Ptr element, float h) { return FixedHeight(h, Rounded(mTheme.Tertiary(), 3.0f, element)); };
-    ShowDialog(
-        {.title = loaded != nullptr ? Tr("mixer.editMultiRigMix") : Tr("mixer.saveMultiRigMix"),
-         .body = Col({label(Tr("common.title")), box(nameElement, 32), VGap(12), label(Tr("common.description")),
-                      box(descriptionElement, 64), VGap(12), label(Tr("common.tags")), Stretch(VScroll(tagSlot))}),
-         .actions = {DialogButton(
-                         Tr("common.cancel"), [this] { CloseOverlay(); }, false),
-                     DialogButton(loaded != nullptr ? Tr("mixer.updateMix") : Tr("common.saveMix"), save, true)},
-         .width = 520.0f,
-         .height = kDialogHeaderHeight + kDialogFooterHeight + 300.0f});
+    ShowDialog({.title = loaded != nullptr ? Tr("mixer.editMultiRigMix") : Tr("mixer.saveMultiRigMix"),
+                .body = Col({label(Tr("common.title")), box(nameElement, 32), VGap(12), label(Tr("common.description")),
+                             box(descriptionElement, 64), VGap(12), label(Tr("common.tags")), tagSlot}),
+                .actions = {DialogButton(Tr("common.cancel"), leave, false), saveButton},
+                .width = 520.0f,
+                .height = 900.0f,
+                .fitsBody = true,
+                .onClose = leave});
 }
 
 Ptr Shell::BuildMultiRigList()
@@ -687,7 +709,24 @@ Ptr Shell::BuildMultiRigList()
 
     if (mState.mixer.compositePresets.empty())
     {
-        none(Tr("mixer.noMultiRigPresetsSavedYet"));
+        // What one is, and the next step to it: a second preset, then a name.
+        none(Tr("mixer.whatAMultiRigIs"));
+        const bool ready = mState.mixer.activePresetIds.size() >= 2;
+        auto make = std::make_shared<Button>(
+            mTheme, ready ? Tr("app.saveMultiRig") : Tr("presets.addToMultiRig"),
+            [this, ready] {
+                if (ready)
+                {
+                    SaveMultiRig();
+                    return;
+                }
+
+                OpenPresetPicker(
+                    Tr("presets.addToMultiRig"), {}, {},
+                    [this](const std::string& id, const std::string&) { mSession.Commands().AddActivePreset(id); });
+            },
+            Button::Style::Primary);
+        rows.push_back(PadXY(12, 6, Row({FixedHeight(34, make), Stretch()})));
         return VScroll(Col(rows));
     }
 
@@ -706,8 +745,8 @@ Ptr Shell::BuildMultiRigList()
             mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), id, name] {
                 if (alive.lock())
                 {
-                    OpenConfirm(Tr("mixer.deleteMultiRig3"), Tr("mixer.deleteMultiRigThisCannot", {{"name", name}}),
-                                Tr("common.delete"), [this, id] { mSession.Commands().RemoveCompositePreset(id); });
+                    OpenDelete(Tr("mixer.deleteMultiRig3"), Tr("mixer.deleteMultiRigThisCannot", {{"name", name}}),
+                               [this, id] { mSession.Commands().RemoveCompositePreset(id); });
                 }
             });
         };

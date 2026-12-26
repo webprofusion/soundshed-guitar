@@ -98,6 +98,9 @@ struct SaveFolderChoices
 /// preset in no folder, starts on the folder last saved to while that is still there, else on none.
 [[nodiscard]] SaveFolderChoices ChooseSaveFolder(const std::vector<PresetFolder>& folders, const std::string& presetId,
                                                  const std::string& lastFolderId);
+/// The name Save As starts with: the preset's own, or with the next free number after it when a preset
+/// has that name ("Crunch", then "Crunch 2"). `suggestedNames` in logic-cases.json.
+[[nodiscard]] std::string SuggestPresetCopyName(const std::string& name, const std::vector<std::string>& taken);
 /// A factory pack's own folder.
 [[nodiscard]] bool IsFactoryPresetFolder(const std::string& folderId);
 

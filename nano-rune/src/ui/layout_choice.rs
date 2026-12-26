@@ -10,6 +10,7 @@ use crate::model::*;
 use crate::text_field::TextEdit;
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::designers::{open_layout_copy, open_layout_designer_for};
+use crate::ui::dialog::close_button;
 use crate::ui::layout_switch::{shown_name, store_rules, stored_rules};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::{ButtonLook, icon_el, skinned_button};
@@ -83,7 +84,7 @@ fn option_row(
     let badge = factory.then(|| {
         el().px(5.0).py(1.0).radius(4.0).fill(theme.input()).child(
             text(tr("common.factory"))
-                .font(theme.ui_font(8.5, 600.0))
+                .font(theme.ui_font(11.0, 600.0))
                 .color(theme.modal_text_secondary()),
         )
     });
@@ -257,7 +258,7 @@ fn scope_section(s: &AppState, theme: &Theme, match_text: &str) -> El {
             .label(label.as_str())
             .checked(on)
             .w_full()
-            .py(3.0)
+            .min_h(24.0)
             .gap(7.0)
             .center_y()
             .child(dot)
@@ -286,7 +287,7 @@ fn scope_section(s: &AppState, theme: &Theme, match_text: &str) -> El {
         .gap(2.0)
         .child(
             text(tr_upper("layouts.rememberThisFor"))
-                .font(theme.ui_font(9.0, 700.0).tracking(0.7))
+                .font(theme.ui_font(11.0, 700.0).tracking(0.7))
                 .color(theme.modal_text_muted()),
         )
         .child(radio(
@@ -503,7 +504,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(2.0)
                 .child(
                     text(tr("common.effectLayout"))
-                        .font(theme.title_font(14.0))
+                        .font(theme.title_font(14.5))
                         .color(theme.modal_text()),
                 )
                 .child(
@@ -513,22 +514,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
                         .truncate(),
                 ),
         )
-        .child(
-            skinned_button(
-                "lp/close",
-                theme,
-                &s.assets,
-                ButtonLook::Tool,
-                Some("ui-close"),
-                None,
-                Some(24.0),
-                24.0,
-                12.0,
-                false,
-                |s| s.layout_picker_open = false,
-            )
-            .help(tr("common.close")),
-        );
+        .child(close_button(s, theme, "lp/close", |s| s.layout_picker_open = false));
     let scroll = |key: &str, content: El| {
         col()
             .key(key)

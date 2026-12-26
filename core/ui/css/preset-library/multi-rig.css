@@ -21,6 +21,25 @@
   line-height: 1.5;
 }
 
+.composite-preset-new {
+  display: block;
+  margin: 0 auto;
+}
+
+.preset-choice {
+  width: 260px;
+}
+
+.preset-choice-search {
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+.preset-choice-list {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
 .composite-preset-chip {
   border: 1px solid var(--border-dark);
   border-radius: var(--radius-lg);
@@ -65,7 +84,7 @@
 
 .composite-preset-slot-count {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-tertiary);
   white-space: nowrap;
 }

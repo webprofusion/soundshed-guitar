@@ -1,5 +1,5 @@
 #pragma once
-// Pure data & suggestion helpers for Nano Q's Edit Riff dialog (RiffEditDialog.cpp).
+// Pure data & suggestion helpers for the riff dialogs (RiffForm.cpp, RiffEditDialog.cpp).
 
 #include "ui/UiText.h"
 #include "uiclient/ClientState.h"
@@ -48,14 +48,11 @@ struct RiffEditDraft
     std::string beatPattern;
     std::string presetId;
     std::string presetName;
-    bool pickingPreset = false;
-    std::string presetSearch;
     double fullDurationSec = 0.0;
     float trimStart = 0.0f;
     float trimEnd = 1.0f;
     bool trimDirty = false;
     bool advanced = true;
-    bool audioRequested = false;
     bool repeat = true;
     std::size_t renderRateIndex = 0;
     bool exportBusy = false;

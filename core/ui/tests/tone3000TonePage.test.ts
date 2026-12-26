@@ -63,7 +63,7 @@ describe("formatTone3000Description", () => {
 
 describe("describeTone3000Licence", () => {
   it("names the licences Tone3000 uses", () => {
-    expect(model.describeTone3000Licence("t3k")).toBe("Tone3000 licence");
+    expect(model.describeTone3000Licence("t3k")).toBe("TONE3000 licence");
     expect(model.describeTone3000Licence("cc0")).toBe("CC0");
     expect(model.describeTone3000Licence(null)).toBeNull();
   });
@@ -128,7 +128,7 @@ describe("the tone page", () => {
     page.openTone3000TonePage(tone({ id: 2, title: "Tone B", license: "t3k", models_count: 1 }));
     await vi.waitFor(() => expect(root.querySelector(".t3k-page-models")?.textContent).toContain("B model"));
     expect(root.querySelector(".t3k-back")?.textContent).toContain("Back to Tone A");
-    expect(root.querySelector(".t3k-page-facts")?.textContent).not.toContain("Tone3000 licence");
+    expect(root.querySelector(".t3k-page-facts")?.textContent).not.toContain("TONE3000 licence");
     expect(root.querySelector('[data-t3k-action="blend"]')).toBeNull();
 
     finishA([nam(10, "A model one"), nam(11, "A model two")]);

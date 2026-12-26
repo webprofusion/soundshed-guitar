@@ -6,40 +6,45 @@ use super::riff_capture::*;
 use super::riff_take::*;
 use super::*;
 use crate::model_ext::RiffCaptureState;
+use crate::ui::dialog::title_bar;
 
 pub(super) fn edit_riff_overlay(s: &AppState, theme: &Theme) -> El {
     let c = &s.client.ext.riffs.capture;
     let w = s.fit_w(640.0);
     let has_take = !c.editing_take_id.is_empty();
-    let mut card = window_card(s, theme, w)
-        .child(window_header(s, theme, "rcap/close", tr("common.editRiff"), None))
-        .child(form_row(theme, tr("common.title"), title_field(s, theme)))
-        .child(form_row(
-            theme,
-            tr("common.categories"),
-            pill_field(s, theme, true, true),
-        ))
-        .child(form_row(theme, tr("common.tags"), pill_field(s, theme, false, true)))
-        .child(form_row(theme, tr("common.notes"), notes_field(s, theme)))
-        .child(form_row(theme, tr("common.used"), used_field(s, theme)));
+    let head = title_bar(
+        s,
+        theme,
+        "rcap/close",
+        tr("common.editRiff"),
+        Vec::new(),
+        AppState::request_close_riff,
+    );
+    let mut card = details_rows(
+        s,
+        theme,
+        window_card(s, theme, w).child(head),
+        w,
+        Some(form_row(theme, tr("common.used"), used_field(s, theme))),
+        has_take,
+    );
 
     if has_take {
         card = card
-            .child(form_row(theme, tr("common.preset"), preset_row(s, theme, w)))
             .child(form_row(theme, tr("riffs.timing"), timing_row(s, theme, c)))
             .child(advanced(s, theme, c, w - 36.0));
     }
 
-    riff_window(card.child(footer(s, theme, tr("riffs.saveChanges"), false, save_edited_riff)))
+    riff_window(card.child(footer(s, theme, false, save_edited_riff)))
         // A marker dragged past the window's edge must not close it, so only without Advanced.
         .on_press(|s: &mut AppState| {
             if !s.jam_riff_edit_adv_open {
-                close_riff_window(s);
+                s.request_close_riff();
             }
         })
 }
 
-fn save_edited_riff(s: &mut AppState) {
+pub(super) fn save_edited_riff(s: &mut AppState) {
     let form = riff_form(s);
 
     if form.title.is_empty() {
@@ -69,46 +74,8 @@ fn used_field(s: &AppState, theme: &Theme) -> El {
             tr("jam.songTitle"),
             tr("riffs.songOrProjectTitleOptional"),
             !s.jam_riff_edit_used,
+            false,
             |s| &mut s.jam_riff_edit_song,
-        ))
-}
-
-fn preset_row(s: &AppState, theme: &Theme, w: f32) -> El {
-    let active = &s.client.active_preset_id;
-    let load = s.jam_riff_edit_preset_id.clone();
-    row()
-        .gap(8.0)
-        .center_y()
-        .flex_wrap()
-        .child(preset_field(s, theme, Some((w - 330.0).clamp(150.0, 300.0))))
-        .child(
-            skinned_button(
-                "rcap/use-active",
-                theme,
-                &s.assets,
-                ButtonLook::Edged,
-                None,
-                Some(tr("common.useActive")),
-                None,
-                28.0,
-                11.0,
-                active.is_empty() || *active == s.jam_riff_edit_preset_id,
-                |s| s.jam_riff_edit_preset_id = s.client.active_preset_id.clone(),
-            )
-            .help(tr("riffs.storeTheCurrentlyLoadedPreset")),
-        )
-        .child(skinned_button(
-            "rcap/load-preset",
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            None,
-            Some(tr("common.load")),
-            None,
-            28.0,
-            11.0,
-            load.is_empty() || load == *active || !s.client.preset_list.iter().any(|p| p.id == load),
-            move |s| s.request_preset_action(crate::app_state::PendingPresetAction::LoadPreset(load.clone())),
         ))
 }
 
@@ -402,7 +369,7 @@ fn export_box(s: &AppState, theme: &Theme, c: &RiffCaptureState) -> El {
                     "rcap/exp-ren",
                     "riffs.exportRendered",
                     "rendered",
-                    ButtonLook::Primary,
+                    ButtonLook::Edged,
                 ))
                 .child(unit(theme, tr("riffs.renderRate")))
                 .child(

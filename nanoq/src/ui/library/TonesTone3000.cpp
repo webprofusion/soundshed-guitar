@@ -574,7 +574,7 @@ void Shell::ImportTone3000Model(const t3::Tone& tone, const t3::Model& model)
         return;
     }
 
-    const std::string label = (tone.title.empty() ? std::string("Tone3000") : tone.title) + " - " +
+    const std::string label = (tone.title.empty() ? std::string("TONE3000") : tone.title) + " - " +
                               (model.name.empty() ? model.id : model.name);
     mT3->importing[tone.id] = {0, 1};
     ++mT3->version;
@@ -695,7 +695,7 @@ void Shell::ImportTone3000Tone(const t3::Tone& tone)
 
     mT3->importing[tone.id] = {0, 0};
     ++mT3->version;
-    ShowToast(Tr("tone3000.importStarted"), tone.title.empty() ? std::string("Tone3000") : tone.title, false);
+    ShowToast(Tr("tone3000.importStarted"), tone.title.empty() ? std::string("TONE3000") : tone.title, false);
     Mark(kPage);
 
     auto finish = [this, state = std::weak_ptr(mT3), id = tone.id] {
@@ -767,7 +767,7 @@ void Shell::ImportTone3000Tone(const t3::Tone& tone)
                     if (failures->empty())
                     {
                         ShowToast(Tr("tone3000.importComplete"),
-                                  tone.title.empty() ? std::string("Tone3000") : tone.title, false);
+                                  tone.title.empty() ? std::string("TONE3000") : tone.title, false);
                     }
                     else
                     {

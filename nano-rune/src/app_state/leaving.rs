@@ -15,6 +15,8 @@ pub enum SaveFirst {
     RiffTake,
     /// The loop playing, before another one opens.
     Loop,
+    /// What a dialog's fields hold.
+    Form(OpenForm),
 }
 
 /// Playing presets with changes, and what was asked for: it goes on once they are all saved.
@@ -125,6 +127,7 @@ impl AppState {
                     self.proto.send("saveLooperProject", serde_json::json!({ "title": "" }));
                 }
             }
+            Some(SaveFirst::Form(form)) => self.save_form(form),
             None => {}
         }
     }

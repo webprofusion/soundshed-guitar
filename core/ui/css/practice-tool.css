@@ -230,6 +230,32 @@ body {
   transform: translateY(-1px);
 }
 
+/* Nothing open: only the drop area, and the saved projects when there are some. */
+.practice-tool-empty-tab-btn {
+  display: none;
+}
+
+.practice-tool-panel.is-empty :is(.practice-tool-project-save-group, #practice-tool-project-delete, .practice-tool-project-hint,
+  .practice-tool-file-info, .practice-tool-transport-bar, .practice-tool-workspace) {
+  display: none;
+}
+
+.practice-tool-panel.is-empty .practice-tool-browse-btn {
+  top: auto;
+  right: auto;
+  bottom: 28px;
+  left: calc(50% - 6px);
+  padding: 6px 14px;
+  font-size: 12px;
+  transform: translateX(-100%);
+}
+
+.practice-tool-panel.is-empty .practice-tool-empty-tab-btn {
+  display: block;
+  left: calc(50% + 6px);
+  transform: none;
+}
+
 .practice-tool-add-loop-btn {
   position: absolute;
   top: 8px;
@@ -469,43 +495,6 @@ body {
 .practice-tool-mix-hint {
   margin: 0;
   font-size: 11px;
-}
-
-.practice-tool-eq-btn {
-  padding: 4px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-medium);
-  background: var(--bg-input);
-  color: var(--text-primary);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.4px;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-
-.practice-tool-eq-btn:hover {
-  border-color: var(--practice-field-focus);
-}
-
-.practice-tool-eq-btn.is-active {
-  background: var(--practice-eq-active-bg);
-  border-color: var(--practice-field-focus);
-  color: var(--practice-eq-active-text);
-}
-
-.practice-tool-eq-reset {
-  padding: 5px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--modal-border-medium);
-  background: var(--modal-input-bg);
-  color: var(--modal-text);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.practice-tool-eq-reset:hover {
-  border-color: var(--practice-field-focus);
 }
 
 /* ── Loops Tab ──────────────────────────────────────────────────────────── */

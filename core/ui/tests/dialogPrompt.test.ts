@@ -4,6 +4,7 @@
  */
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { askToSave, initializeDialogModals, isDialogOpen, showAlert, showChoice, showConfirm, showPrompt } from "../ts/dialogs";
+import { initializeModalFocus } from "../ts/modalFocus";
 import { readPagePart } from "./pageParts";
 
 const markup = readPagePart("modals/dialog-modal.html");
@@ -149,6 +150,7 @@ describe("keyboard focus", () => {
   });
 
   it("keeps Tab inside the dialog", () => {
+    initializeModalFocus();
     void showConfirm("Discard?", "Delete", { ok: "Delete", danger: true });
     const ok = byId<HTMLButtonElement>("dialog-ok");
     ok.focus();
@@ -209,5 +211,27 @@ describe("askToSave", () => {
     expect(byId("dialog-other").style.display).toBe("none");
     byId<HTMLButtonElement>("dialog-ok").click();
     await expect(asked).resolves.toBe(true);
+  });
+});
+
+describe("a required name", () => {
+  it("cannot be answered while it is blank", async () => {
+    const answer = showPrompt("Name", "", { required: true });
+    const input = byId<HTMLInputElement>("dialog-input");
+    const ok = byId<HTMLButtonElement>("dialog-ok");
+    expect(ok.disabled).toBe(true);
+    input.value = "  ";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(ok.disabled).toBe(true);
+    input.value = "Leads";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(ok.disabled).toBe(false);
+    ok.click();
+    await expect(answer).resolves.toBe("Leads");
+
+    const next = showPrompt("Name", "");
+    expect(ok.disabled).toBe(false);
+    ok.click();
+    await next;
   });
 });

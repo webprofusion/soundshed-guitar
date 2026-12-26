@@ -365,6 +365,12 @@ void Button::draw(const el::context& ctx)
     if (!mEnabled)
     {
         ink = ink.opacity(0.4f);
+
+        if (mStyle == Style::Primary)
+        {
+            fill = fill.opacity(0.35f);
+            line = fill;
+        }
     }
 
     if (fill.alpha > 0.0f)

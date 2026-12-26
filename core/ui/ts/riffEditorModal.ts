@@ -10,6 +10,7 @@
  */
 
 import { exportRiffTake, loadRiffTakeForEdit, previewRiffTake, saveRiffTake, setMetronome, setRiffPreviewRegion, stopPreviewPlayback, updateRiff } from "./bridge.js";
+import { askToSave } from "./dialogs.js";
 import { getPlaySvg, getStopSvg } from "./iconAssets.js";
 import { appendLog } from "./logging.js";
 import { openMetronomeModal } from "./metronome.js";
@@ -27,6 +28,10 @@ import { tr } from "./i18n.js";
 type ModalMode = "closed" | "edit" | "saveImport";
 
 let modalMode: ModalMode = "closed";
+/** The form as it opened: what Cancel compares with. */
+let openedAs = "";
+/** Told when an import is not kept. */
+let onImportDiscarded: (() => void) | null = null;
 let editingRiffId = "";
 let editingTakeId = "";
 let editingBeatPattern = "";
@@ -236,6 +241,28 @@ function renderExportControls(): void {
   }
 }
 
+function exportTake(mode: "di" | "rendered"): void {
+  if (!editingTakeId || exportBusy) return;
+  exportBusy = true;
+  renderExportControls();
+  const range = getTrimRange();
+  const renderSampleRate = mode === "rendered" ? getSelectedRenderSampleRate() : 0;
+  exportRiffTake({
+    takeId: editingTakeId,
+    mode,
+    startRatio: range.start,
+    endRatio: range.end,
+    ...(renderSampleRate > 0 ? { renderSampleRate } : {}),
+  });
+  appendLog(`riff ${mode} export requested → ${editingTakeId}`);
+}
+
+/** The metronome on the riff's own time, with `more` of its settings. */
+function sendRiffTime(more: { enabled?: boolean } = {}): void {
+  const { tempoBpm, timeSigNum, timeSigDen } = readTimingInputs();
+  setMetronome({ ...more, bpm: tempoBpm, timeSigNum, timeSigDen, ...(editingBeatPattern ? { beatPattern: editingBeatPattern } : {}) });
+}
+
 function stopEditPreviewAnimation(resetProgress = true): void {
   previewActive = false;
   if (previewAnimFrame !== null) {
@@ -365,7 +392,6 @@ export function openRiffEditorModal(riff: RiffEntry, takeId?: string): void {
 
   const allRiffs = uiState.riffLibrary?.riffs ?? [];
   if (dom.modalTitle) dom.modalTitle.textContent = tr("common.editRiff");
-  if (dom.confirmBtn) dom.confirmBtn.textContent = tr("riffs.saveChanges");
   if (dom.titleInput) dom.titleInput.value = riff.title ?? "";
   categoriesPill?.setSuggestions(collectRiffSuggestions(allRiffs, "categories"));
   categoriesPill?.setTags(Array.isArray(riff.categories) ? riff.categories : []);
@@ -390,12 +416,10 @@ export function openRiffEditorModal(riff: RiffEntry, takeId?: string): void {
   if (dom.advancedSection) dom.advancedSection.hidden = !take;
   setAdvancedExpanded(Boolean(take));
 
-  dom.modal.style.display = "flex";
-  dom.titleInput?.focus();
-  dom.titleInput?.select();
+  showEditor();
 }
 
-export function openImportedRiffSaveModal(defaultTitle?: string): void {
+export function openImportedRiffSaveModal(defaultTitle?: string, onDiscarded?: () => void): void {
   bindRiffEditorModal();
   ensurePillInputs();
   const dom = getRiffEditorDom();
@@ -406,10 +430,10 @@ export function openImportedRiffSaveModal(defaultTitle?: string): void {
   const capture = uiState.riffCapture;
 
   resetEditorState("saveImport");
+  onImportDiscarded = onDiscarded ?? null;
   stopEditPreviewAnimation();
 
-  if (dom.modalTitle) dom.modalTitle.textContent = tr("riffs.saveTake");
-  if (dom.confirmBtn) dom.confirmBtn.textContent = tr("riffs.saveTake");
+  if (dom.modalTitle) dom.modalTitle.textContent = tr("riffs.importRiffTitle");
   if (dom.titleInput) dom.titleInput.value = buildDefaultRiffTitle(riffs, defaultTitle);
   categoriesPill?.setSuggestions(collectRiffSuggestions(riffs, "categories"));
   categoriesPill?.setTags(mostRecent?.categories ?? []);
@@ -426,9 +450,44 @@ export function openImportedRiffSaveModal(defaultTitle?: string): void {
   if (dom.advancedSection) dom.advancedSection.hidden = true;
   setAdvancedExpanded(false);
 
-  dom.modal.style.display = "flex";
+  showEditor();
+}
+
+function formAsText(): string {
+  const dom = getRiffEditorDom();
+  return JSON.stringify([
+    dom.titleInput?.value, dom.notesInput?.value, dom.favoriteInput?.checked, dom.usedInput?.checked, dom.usedSongInput?.value,
+    dom.presetSelect?.value, categoriesPill?.getTags(), tagsPill?.getTags(), readTimingInputs(), editingBeatPattern,
+  ]);
+}
+
+function syncConfirmButton(): void {
+  const dom = getRiffEditorDom();
+  if (dom.confirmBtn) dom.confirmBtn.disabled = !dom.titleInput?.value.trim();
+}
+
+function showEditor(): void {
+  const dom = getRiffEditorDom();
+  if (dom.modal) dom.modal.style.display = "flex";
+  openedAs = formAsText();
+  syncConfirmButton();
   dom.titleInput?.focus();
   dom.titleInput?.select();
+}
+
+/** Cancel, × and Escape: asks when something was changed. */
+async function cancelRiffEditor(): Promise<void> {
+  const dom = getRiffEditorDom();
+  if (trimDirty || formAsText() !== openedAs) {
+    const answer = await askToSave(tr("presets.saveTheChangesTo", { name: dom.titleInput?.value.trim() || tr("common.riff") }));
+    if (answer === "save") {
+      dom.titleInput?.focus();
+      dom.confirmBtn?.click();
+    }
+    if (answer !== "discard") return;
+  }
+  if (modalMode === "saveImport") onImportDiscarded?.();
+  closeRiffEditorModal();
 }
 
 export function closeRiffEditorModal(): void {
@@ -541,17 +600,16 @@ export function bindRiffEditorModal(): void {
   const previewBtn = document.getElementById("riff-edit-preview-btn") as HTMLButtonElement | null;
   const repeatInput = document.getElementById("riff-edit-repeat") as HTMLInputElement | null;
   const resetBtn = document.getElementById("riff-edit-trim-reset") as HTMLButtonElement | null;
-  const exportDiBtn = document.getElementById("riff-edit-export-di") as HTMLButtonElement | null;
-  const exportRenderedBtn = document.getElementById("riff-edit-export-rendered") as HTMLButtonElement | null;
   const waveform = document.getElementById("riff-edit-waveform") as HTMLCanvasElement | null;
 
-  closeBtn?.addEventListener("click", closeRiffEditorModal);
-  cancelBtn?.addEventListener("click", closeRiffEditorModal);
+  closeBtn?.addEventListener("click", () => void cancelRiffEditor());
+  cancelBtn?.addEventListener("click", () => void cancelRiffEditor());
+  byId<HTMLInputElement>("riff-save-title")?.addEventListener("input", syncConfirmButton);
   // Backdrop click only dismisses when Advanced is collapsed so dragging trim markers past the
   // dialog edge never accidentally closes the editor.
   modal.addEventListener("mousedown", (event) => {
     if (event.target === modal && !advancedOpen) {
-      closeRiffEditorModal();
+      void cancelRiffEditor();
     }
   });
 
@@ -581,27 +639,14 @@ export function bindRiffEditorModal(): void {
   }
 
   clickInput?.addEventListener("change", () => {
-    const { tempoBpm, timeSigNum, timeSigDen, clickEnabled } = readTimingInputs();
-    setMetronome({
-      enabled: clickEnabled,
-      bpm: tempoBpm,
-      timeSigNum,
-      timeSigDen,
-      ...(editingBeatPattern ? { beatPattern: editingBeatPattern } : {}),
-    });
+    sendRiffTime({ enabled: readTimingInputs().clickEnabled });
     if (previewActive) {
       sendPreviewRegionNow(true);
     }
   });
 
   metronomeBtn?.addEventListener("click", () => {
-    const { tempoBpm, timeSigNum, timeSigDen } = readTimingInputs();
-    setMetronome({
-      bpm: tempoBpm,
-      timeSigNum,
-      timeSigDen,
-      ...(editingBeatPattern ? { beatPattern: editingBeatPattern } : {}),
-    });
+    sendRiffTime();
     metronomeSyncActive = true;
     openMetronomeModal(() => {
       syncTimingFromMetronome();
@@ -615,9 +660,7 @@ export function bindRiffEditorModal(): void {
     }
   });
 
-  advancedToggle?.addEventListener("click", () => {
-    setAdvancedExpanded(!advancedOpen);
-  });
+  advancedToggle?.addEventListener("click", () => setAdvancedExpanded(!advancedOpen));
 
   previewBtn?.addEventListener("click", () => {
     if (!editingTakeId) {
@@ -659,39 +702,8 @@ export function bindRiffEditorModal(): void {
     renderEditWaveform();
   });
 
-  exportDiBtn?.addEventListener("click", () => {
-    if (!editingTakeId || exportBusy) {
-      return;
-    }
-    exportBusy = true;
-    renderExportControls();
-    const range = getTrimRange();
-    exportRiffTake({
-      takeId: editingTakeId,
-      mode: "di",
-      startRatio: range.start,
-      endRatio: range.end,
-    });
-    appendLog(`riff DI export requested → ${editingTakeId}`);
-  });
-
-  exportRenderedBtn?.addEventListener("click", () => {
-    if (!editingTakeId || exportBusy) {
-      return;
-    }
-    exportBusy = true;
-    renderExportControls();
-    const range = getTrimRange();
-    const renderSampleRate = getSelectedRenderSampleRate();
-    exportRiffTake({
-      takeId: editingTakeId,
-      mode: "rendered",
-      startRatio: range.start,
-      endRatio: range.end,
-      ...(renderSampleRate > 0 ? { renderSampleRate } : {}),
-    });
-    appendLog(`riff rendered export requested → ${editingTakeId}`);
-  });
+  byId<HTMLButtonElement>("riff-edit-export-di")?.addEventListener("click", () => exportTake("di"));
+  byId<HTMLButtonElement>("riff-edit-export-rendered")?.addEventListener("click", () => exportTake("rendered"));
 
   if (waveform) {
     window.addEventListener("themeChanged", () => renderEditWaveform());
@@ -712,17 +724,9 @@ export function bindRiffEditorModal(): void {
   }
 
   confirmBtn?.addEventListener("click", () => {
-    const titleInput = document.getElementById("riff-save-title") as HTMLInputElement | null;
-    const notesInput = document.getElementById("riff-save-notes") as HTMLInputElement | null;
-    const favoriteInput = document.getElementById("riff-save-favorite") as HTMLInputElement | null;
-    const usedSongInput = document.getElementById("riff-save-used-song") as HTMLInputElement | null;
-
+    const { titleInput, notesInput, favoriteInput, usedSongInput } = getRiffEditorDom();
     const title = titleInput?.value.trim() ?? "";
-    if (!title) {
-      showNotification(tr("riffs.riffTitleIsRequired"));
-      titleInput?.focus();
-      return;
-    }
+    if (!title) return;
 
     const categories = categoriesPill?.getTags() ?? [];
     const tags = tagsPill?.getTags() ?? [];

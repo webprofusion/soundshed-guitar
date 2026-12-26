@@ -167,7 +167,7 @@ function ensureModal(): HTMLElement {
         const entered = await showPrompt(
           tr("library.renameEnteringAnExistingTag", { oldTag }),
           oldTag,
-          { title: tr("library.renameOrMergeTag"), okLabel: tr("common.rename") },
+          { title: tr("library.renameOrMergeTag"), okLabel: tr("common.rename"), required: true },
         );
         if (entered === null || !currentAdapter) return;
         const next = entered.trim();
@@ -223,7 +223,10 @@ function renderTagManager(): void {
   const allEntries = currentAdapter.getTagCounts();
   const activeTags = currentAdapter.getActiveTags();
   const activeNorms = new Set(Array.from(activeTags).map(normalizeTagKey));
-  if (clearBtn) clearBtn.disabled = activeNorms.size === 0;
+  if (clearBtn) {
+    clearBtn.hidden = !allEntries.length;
+    clearBtn.disabled = activeNorms.size === 0;
+  }
 
   if (similarEl) {
     const isBuiltIn = currentAdapter.isBuiltInTag;
@@ -263,7 +266,7 @@ function renderTagManager(): void {
   }
 
   if (!filtered.length) {
-    listEl.innerHTML = `<div class="results-empty">${trHtml("library.noTagsMatch", { searchQuery: escapeHtml(searchQuery) })}</div>`;
+    listEl.innerHTML = `<div class="results-empty">${allEntries.length ? trHtml("library.noTagsMatch", { searchQuery: escapeHtml(searchQuery) }) : trHtml("library.noTagsYetAddOne")}</div>`;
     return;
   }
 

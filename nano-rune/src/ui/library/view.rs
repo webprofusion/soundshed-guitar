@@ -15,7 +15,7 @@ use super::{
     Surface, actions, bulk, clear_filters, collections, details_pack, edit, folders, list, list_mut, listing, popovers,
     tag_manager, toolbar,
 };
-use crate::app_state::AppState;
+use crate::app_state::{AppState, OpenForm};
 use crate::i18n::tr;
 use crate::model::ResourcePickerState;
 use crate::model_ext::CabJob;
@@ -268,8 +268,21 @@ pub fn typing(s: &AppState) -> bool {
 
 /// Closes the top one; whether there was one.
 pub fn close_top(s: &mut AppState) -> bool {
-    let u = &mut s.lib_ui;
-    u.popover.take().is_some() || u.edit.take().is_some() || u.bulk.take().is_some() || u.tag_manager.take().is_some()
+    if s.lib_ui.popover.take().is_some() {
+        return true;
+    }
+
+    if s.lib_ui.edit.is_some() {
+        s.close_form(OpenForm::LibraryEdit);
+        return true;
+    }
+
+    if s.lib_ui.bulk.is_some() {
+        s.close_form(OpenForm::LibraryBulk);
+        return true;
+    }
+
+    s.lib_ui.tag_manager.take().is_some()
 }
 
 // ── What a press does ──

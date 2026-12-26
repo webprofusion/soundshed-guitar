@@ -26,6 +26,7 @@ pub(super) fn build_wasm_effect_panel(s: &AppState, node: &GraphNode, theme: &Th
             s.wasm_designer.node_id = nid.clone();
             s.wasm_designer.name = crate::text_field::TextEdit::new(&name);
             s.wasm_designer.open = true;
+            s.form_filled(crate::app_state::OpenForm::CustomEffect);
         },
     );
     let host = s

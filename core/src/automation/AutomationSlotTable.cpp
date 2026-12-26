@@ -329,7 +329,7 @@ void AutomationSlotTable::InitializeRegistry(
     {
         ParamRegistryEntry e;
         e.address = "setlist.preset" + std::to_string(i);
-        e.label = "Setlist Preset " + std::to_string(i);
+        e.label = "Pad " + std::to_string(i);
         e.unit = "";
         e.minValue = 0.0;
         e.maxValue = 1.0;
@@ -361,7 +361,7 @@ void AutomationSlotTable::InitializeRegistry(
     {
         ParamRegistryEntry e;
         e.address = "setlist.bankUp";
-        e.label = "Bank Up";
+        e.label = "Next Setlist";
         e.unit = "";
         e.minValue = 0.0;
         e.maxValue = 1.0;
@@ -380,7 +380,7 @@ void AutomationSlotTable::InitializeRegistry(
     {
         ParamRegistryEntry e;
         e.address = "setlist.bankDown";
-        e.label = "Bank Down";
+        e.label = "Previous Setlist";
         e.unit = "";
         e.minValue = 0.0;
         e.maxValue = 1.0;
@@ -401,7 +401,7 @@ void AutomationSlotTable::InitializeRegistry(
     {
         ParamRegistryEntry e;
         e.address = "setlist.bankSelect";
-        e.label = "Select Bank";
+        e.label = "Choose Setlist";
         e.unit = "";
         e.minValue = 0.0;
         e.maxValue = 127.0;

@@ -4,6 +4,24 @@
   grid-template-columns: 120px minmax(120px, 1fr) auto minmax(120px, 1fr);
 }
 
+/* In line with the button above it: the row has no unit in between. */
+#riff-capture-metronome-btn {
+  grid-column: 4;
+}
+
+/* On a phone the label sits over its field, and the unit stays beside it. */
+html[data-density="compact"] .settings-row.riff-capture-row {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+html[data-density="compact"] .settings-row.riff-capture-row > label:first-child {
+  grid-column: 1 / -1;
+}
+
+html[data-density="compact"] #riff-capture-metronome-btn {
+  grid-column: auto / -1;
+}
+
 .riff-drop-hint {
   margin-bottom: 10px;
   padding: 10px 12px;
@@ -52,18 +70,6 @@
 .riff-capture-modal-content.armed .riff-capture-status {
   color: var(--text-primary);
   font-weight: 600;
-}
-
-.riff-capture-tabs {
-  margin-bottom: 12px;
-}
-
-.riff-capture-tab-panel {
-  display: none;
-}
-
-.riff-capture-tab-panel.active {
-  display: block;
 }
 
 .riff-trim-controls {
@@ -150,15 +156,6 @@
   margin-top: 14px;
   border-top: 1px solid var(--border-medium);
   padding-top: 10px;
-}
-
-.riff-capture-save-divider {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  margin-bottom: 8px;
 }
 
 .riff-save-modal {

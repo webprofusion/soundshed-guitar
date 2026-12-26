@@ -257,7 +257,7 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
         return t;
     };
     const auto hint = [this, inner](const std::string& text, float& height) {
-        auto p = std::make_shared<Paragraph>(mTheme, text, inner, 10.0f);
+        auto p = std::make_shared<Paragraph>(mTheme, text, inner, 11.0f);
         p->Colour(mTheme.TextSecondary());
         height = p->Height();
         return FixedHeight(height, Row({el::share(el::hold_any(p)), Stretch()}));
@@ -322,7 +322,7 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
         put(intro, h);
 
         // ── My Guitars ──
-        std::vector<Ptr> guitars{FixedHeight(14, heading(Tr("common.myGuitars"), 10.0f, mTheme.TextMuted())), VGap(4)};
+        std::vector<Ptr> guitars{FixedHeight(14, heading(Tr("common.myGuitars"), 11.0f, mTheme.TextMuted())), VGap(4)};
         float guitarsHeight = 18.0f;
         const std::string effectType = node->type;
 
@@ -398,19 +398,19 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
                     return;
                 }
 
-                OpenConfirm(Tr("pickup.deleteGuitar"),
-                            Tr("pickup.deleteTheSavedSettingsFor", {{"name", current->name}}), Tr("common.delete"),
-                            [this, &commands, anchor, effectType, id = current->id, name = current->name] {
-                                commands.DeleteEffectPreset(effectType, id);
-                                ShowToast(Tr("pickup.guitarDeleted"), name, false);
-                                // The confirm took the flyout with it; it comes back as it was.
-                                mSession.View().post([this, anchor, alive = mAlive] {
-                                    if (*alive)
-                                    {
-                                        OpenInputLevelling(anchor, true);
-                                    }
-                                });
-                            });
+                OpenDelete(Tr("pickup.deleteGuitar"),
+                           Tr("presets.deleteTheSavedSettingsNamed", {{"name", current->name}}),
+                           [this, &commands, anchor, effectType, id = current->id, name = current->name] {
+                               commands.DeleteEffectPreset(effectType, id);
+                               ShowToast(Tr("pickup.guitarDeleted"), name, false);
+                               // The confirm took the flyout with it; it comes back as it was.
+                               mSession.View().post([this, anchor, alive = mAlive] {
+                                   if (*alive)
+                                   {
+                                       OpenInputLevelling(anchor, true);
+                                   }
+                               });
+                           });
             };
             guitars.push_back(FixedHeight(32, Row({field, HGap(4), FixedWidth(30, remove)})));
             guitarsHeight += 32.0f;
@@ -554,7 +554,7 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
 
         if (!advanced.empty())
         {
-            put(Middle(heading(Tr("common.advanced"), 10.0f, mTheme.TextMuted())), 16.0f);
+            put(Middle(heading(Tr("common.advanced"), 11.0f, mTheme.TextMuted())), 16.0f);
             body.push_back(VGap(4));
             bodyHeight += 4.0f;
             body.push_back(FixedHeight(FlyoutParamRowsHeight(advanced), BuildFlyoutParamRows(advanced, binding)));

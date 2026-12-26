@@ -47,7 +47,7 @@ A badge at the right of the name says what kind of preset is loaded.
 - **States**: the first of these that applies:
   - **No preset**: nothing is loaded.
   - **Archive**: the preset belongs to a temporary archive session.
-  - **Imported**: it came from Tone Sharing, and needs **Save As** before it can be published.
+  - **Imported**: it came from Community, and needs **Save As** before it can be published.
   - **New**: a new draft that has not been saved yet.
   - **User**: the user's own preset.
   - **Factory**: a factory preset. **Save As** makes a copy that can be edited.
@@ -106,13 +106,16 @@ A small menu starts a new preset from nothing or from a basic chain.
 - **Actions**: opens the save dialog for a new copy.
 - **Rules**: this is also how a preset is duplicated and how a factory preset becomes editable.
 
-### Edit preset details
+### Edit details
 
-**Edit preset details** opens the save dialog on the loaded preset, to rename it or change its other details.
+**Edit details** changes the loaded preset's name, folder, tags and description, and nothing else.
 
 - **Available**: hidden for a new draft and disabled for a factory preset.
 - **Opens from**: the preset options menu.
-- **Rules**: with a composite effect open for editing, it opens that effect's details. See [designers.md](designers.md).
+- **Actions**: opens the save dialog on the preset. **Save** stores the details in the saved preset.
+- **Rules**:
+  - Changes to the sound are not stored. A preset with unsaved changes still has them afterwards.
+  - With a composite effect open for editing, it opens that effect's details. See [designers.md](designers.md).
 
 ### Random preset
 
@@ -124,28 +127,15 @@ A small menu starts a new preset from nothing or from a basic chain.
   - It does not pick the loaded preset when there is another.
   - Unsaved changes are asked about first. An empty library says so.
 
-### Preset history
-
-Two commands go through the presets loaded earlier in the session.
-
-- **Opens from**: the preset options menu.
-- **Actions**: **Back to previous preset** and **Forward to next preset**.
-- **States**: each is disabled at its end of the history.
-- **Rules**:
-  - The last 10 loaded presets are kept, for the session only.
-  - Loading the same preset twice running counts once.
-  - Loading another preset after going back drops the forward entries.
-  - A preset comes back as it was saved. Unsaved changes are asked about first and are not kept in the history.
-
 ### Publish
 
-**Publish to Tone Sharing** starts sharing the loaded preset with the community.
+**Publish to Community** starts sharing the loaded preset with the community.
 
 - **Opens from**: the preset options menu.
 - **States**:
   - **No preset**: disabled.
-  - **Imported from Tone Sharing**: explains that a copy must be made with **Save As** first.
-  - **Signed out**: goes to the community view and asks the user to sign in.
+  - **Imported from Community**: explains that a copy must be made with **Save As** first.
+  - **Signed out**: asks the user to sign in first, and then goes on to publish.
 - **See also**: [tones.md](tones.md) for the publish dialog
 
 ### Preset options menu
@@ -154,16 +144,15 @@ The "..." button lists every preset command that has no button of its own on the
 
 - **Actions**: in this order, in groups with a line between them:
   - **Save As**
-  - **Edit preset details**
+  - **Edit details**: left out for a new draft and disabled for a factory preset.
   - **Load random preset**
-  - **Back to previous preset** and **Forward to next preset**
-  - **Publish to Tone Sharing**
+  - **Publish to Community**
   - **Create Composite Effect…**: only with the Composite Effects feature switch on. See [designers.md](designers.md).
   - **Export preset**
   - **Export archive session**: only during an archive session, with the number of presets.
   - **Import preset**
   - **Exit archive session**: only during an archive session.
-  - **Delete preset**: disabled for factory presets.
+  - **Delete preset**: left out for a factory preset and a new draft.
 - **Rules**:
   - The menu and the preset library are never open together.
   - It scrolls when the window is too short for it.
@@ -204,7 +193,7 @@ Before a load would lose changes, the app asks whether to save them.
   - After **Save** nothing else happens until the changes are stored. Closing the save dialog, or a save that fails,
     keeps the loaded preset and its changes.
   - With several changed presets in a Multi-Rig, **Save** saves them one after another.
-  - It is asked by the library, previous and next, random, history, loading a saved Multi-Rig and the first community
+  - It is asked by the library, previous and next, random, loading a saved Multi-Rig and the first community
     preview. Loading the same preset again also asks.
   - It is also asked by a new preset, a setlist pad, an import that is about to load a preset, a temporary session,
     opening a composite effect for editing, and taking a preset out of a Multi-Rig.
@@ -218,7 +207,7 @@ Before a load would lose changes, the app asks whether to save them.
 When a loaded preset or host project uses models or IRs that are not in the library, the user is told which.
 
 - **Shows**: "A model is missing" or the number missing, with their names.
-- **Actions**: for models that came from Tone3000:
+- **Actions**: for models that came from TONE3000:
   - **Download**: fetches them again, after which the preset plays as it did before.
   - **Not now**: leaves the slots empty.
 - **States**: a message says whether all, some or none could be downloaded.
@@ -312,7 +301,7 @@ The list shows one line for each preset that fits the folder and filters.
   - **No favourites**: "No favourites yet. Use the heart on a preset to keep it here."
   - **No recent presets**: "Presets you load will show up here."
   - **Empty folder**: "This folder is empty."
-  - **No presets at all**: "No presets on this machine yet." with **Browse Community Presets**, when Tone Sharing is on.
+  - **No presets at all**: "No presets on this machine yet." with **Browse Community Presets**, when Community is on.
 - **Rules**: a redraw keeps the list where it was scrolled to. Another folder, search or sort starts at the top.
 - **Keys**: Tab reaches each name, heart and **⋯**. Enter or Space presses it.
 - **Small windows**: in a narrow list the tags are left out.
@@ -334,7 +323,7 @@ A menu on each line holds what is needed less often.
 Five stars in the [Preset details](#preset-details) record how much the user likes a preset.
 
 - **Actions**: press a star to give that rating. Press the same star again to clear it.
-- **Rules**: rating or favouriting a preset that came from Tone Sharing also tells the community. See
+- **Rules**: rating or favouriting a preset that came from Community also tells the community. See
   [tones.md](tones.md).
 
 ### Library in small windows
@@ -380,7 +369,8 @@ A menu on each of the user's folders holds what can be done to it.
   - **New folder inside...**: asks for a name, makes the folder and selects it.
   - **Rename folder**: asks for the new name.
   - **Create Pack…**: closes the library and starts a pack with the folder's presets.
-  - **Delete folder**: removes the folder and its subfolders, after a question, and goes to **All Presets**.
+  - **Delete folder**: removes the folder and the folders in it, after a question that says its presets stay in the
+    library, and goes to **All Presets**.
 - **States**:
   - **Empty folder**: **Create Pack…** is disabled.
   - **Signed out**: **Create Pack…** explains that packs need an account and goes to sign in.
@@ -440,7 +430,10 @@ The **Multi-Rig** tab shows a card for each one saved.
   - Press a card: loads it in place of everything playing.
   - **×**: deletes it, after a question. This cannot be undone.
 - **States**:
-  - **None saved**: explains how to make one from the **Presets** tab.
+  - **None saved**: "A Multi-Rig plays two or more presets together, each with its own level and pan.", with one button.
+    There is no search box and no row of tags and sort.
+    - Two or more presets playing: **Save Multi-Rig…** saves them.
+    - Otherwise **Add to Multi-Rig** opens a list of presets with a search box. Those already playing are left out.
   - **Nothing matches**: says so, with the search text.
 - **Rules**:
   - Unsaved changes are asked about before loading.
@@ -450,33 +443,31 @@ The **Multi-Rig** tab shows a card for each one saved.
 
 ## Save dialog
 
-One dialog names a preset, files it and tags it. What few saves need is under **More**.
+One dialog names a preset, files it, tags it and describes it.
 
-- **Opens from**: **Edit preset details**, **Save As**, or **Save** on a new draft or a factory preset with changes.
-- **States**:
-  - **Overwrite Preset**: changes the loaded preset's details and saves it.
-  - **Save Preset**: saves a new draft for the first time. The button reads **Save Preset**.
-  - **Save Preset As**: saves a new copy. The button reads **Save New Preset**.
-- **Rules**:
-  - **More** is closed each time the dialog opens.
-  - **Cancel**, **×** or a press outside closes it without saving and without asking.
+- **Opens from**: **Edit details**, **Save As**, or **Save** on a new draft or a factory preset with changes.
+- **Actions**: **Save**, whatever the title. **Cancel**, **×** or a press outside closes the dialog without saving and
+  without asking.
+- **States**: the title says what is saved.
+  - **Save Preset**: a new draft, for the first time.
+  - **Save Preset As**: a new copy.
+  - **Edit details**: only the details of the loaded preset. See [Edit details](#edit-details).
 - **Keys**: Escape closes it without saving.
 
 ### Save details
 
-The dialog opens on the name, the folder and the tags. **More** opens the rest.
+The four fields are always shown, with the name first.
 
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Name** | Names the preset; focused and selected on opening | Required |
+| **Name** | Names the preset; focused and selected on opening | Required. A copy starts on a free name, such as "Crunch 2" |
 | **Folder** | The folder to file it in, or **No folder** | See below |
 | **Tags** | Turns each standard tag, and any other the preset has, on or off | The preset's own |
-| **More** | Opens the description, [input level](#save-input-level) and [checks](#save-checks) | Closed |
-| **Description** | Free text, under **More** | Optional |
+| **Description** | Free text | Optional |
 
-- **States**: **No name**: "Preset name is required" is shown and the dialog stays open.
+- **States**: **No name**: **Save** is disabled.
 - **Rules**:
   - A preset being changed starts on its own folder. A copy, or a preset in no folder, starts on the folder last saved
     to, or on **No folder**.
@@ -486,8 +477,9 @@ The dialog opens on the name, the folder and the tags. **More** opens the rest.
 
 ### Save input level
 
-The **Input Peak Level** block, under **More**, records the input level the preset was designed for.
+The **Input Peak Level** block records the input level the preset was designed for.
 
+- **Available**: with the Save Debug State feature switch on, and not in **Edit details**.
 - **Shows**:
   - **Raw Input Peak (10s)**: the live peak of the last 10 seconds, before any trim.
   - **Designed Peak**: the level stored with the preset, or "—".
@@ -496,8 +488,9 @@ The **Input Peak Level** block, under **More**, records the input level the pres
 
 ### Save checks
 
-The end of **More** shows the preset's own data and can check and tidy it.
+The end of the dialog shows the preset's own data and can check and tidy it.
 
+- **Available**: with the Save Debug State feature switch on, and not in **Edit details**.
 - **Shows**: the preset's data as text that can be read but not changed.
 - **Actions**:
   - **Validate**: reports "No issues found." or lists what is wrong.
@@ -512,7 +505,7 @@ A saved preset becomes the loaded one, with no unsaved changes.
 - **Rules**:
   - A message confirms the save.
   - A copy made with **Save As** is a user preset, whatever it was copied from.
-  - A copy of a preset from Tone Sharing no longer counts as imported, so it can be published.
+  - A copy of a preset from Community no longer counts as imported, so it can be published.
 
 ## Preset details
 
@@ -532,7 +525,7 @@ The top of the dialog describes the preset.
   - The title, description and tags.
   - The creator, when known.
   - The rating, as five stars to press. See [Ratings](#ratings).
-  - The folder path, favourite and Tone Sharing source, where they apply.
+  - The folder path, favourite and Community source, where they apply.
   - The number of effects, and of scenes when there is more than one.
   - The designed input level, and the input and output trims when they are not zero.
 
@@ -582,9 +575,9 @@ Presets are renamed, copied and deleted from the preset bar.
 
 ### Rename a preset
 
-A preset is renamed by changing its name in the save dialog.
+A preset is renamed by changing its name in **Edit details**.
 
-- **Opens from**: **Edit preset details**.
+- **Opens from**: **Edit details** in the preset options menu.
 - **Rules**: a factory preset cannot be renamed. Two presets can have the same name.
 
 ### Duplicate a preset
@@ -597,8 +590,9 @@ A copy of a preset is made with **Save As**.
 
 The loaded preset can be deleted from the preset options menu.
 
+- **Available**: for the user's own saved presets, and for any preset during an archive session.
 - **Opens from**: **Delete preset** in the preset options menu.
-- **Actions**: asks to confirm by name, then deletes it and says so.
+- **Actions**: asks `Delete "{name}"? This cannot be undone.`, then deletes it and says so.
 - **Rules**:
   - It is also taken out of its folder and the favourites.
   - The first preset in the library is then loaded.
@@ -646,7 +640,7 @@ A preset file, an archive or a generated pack is added to the library.
 
 - **Opens from**: **Import preset** in the preset options menu.
 - **Shows**: a question with the pack's title, kind and number of presets, models, IRs and blends, and whether models
-  will come from Tone3000.
+  will come from TONE3000.
 - **Actions**: **Import**. **Cancel** changes nothing.
 - **States**: a message gives the number imported, or the reason it failed.
 - **Rules**:
@@ -654,7 +648,7 @@ A preset file, an archive or a generated pack is added to the library.
   - They go in a top-level folder named after the pack, with the archive's own folders inside it. A folder with that
     name already there is used.
   - Models and IRs already in the library are used again.
-  - Models that must come from Tone3000 are downloaded.
+  - Models that must come from TONE3000 are downloaded.
   - One of the imported presets is loaded at the end. With unsaved changes the app asks first. **Cancel** keeps the
     current preset, and the imported ones stay in the library.
   - The pack is listed with the installed packs. See [tones.md](tones.md).

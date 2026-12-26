@@ -52,10 +52,13 @@ import { initResourceSlotDragHighlight } from "./signalPath/resourceFileDrag.js"
 import { initializeCustomEffectDesignerModal } from "./customEffectDesigner.js";
 import { initializeDialogModals } from "./dialogs.js";
 import { initializeModalEscape, topOpenModal } from "./modalEscape.js";
+import { initializeModalFocus } from "./modalFocus.js";
 import { activateTab, initCompactStageDestinations, initCompactStagePersistence, initializeControlBarTabs, initializeIconBarTabs, initAudioDeviceNotice, initSettingsClose, initializePlayFooterPadsToggle, initializeTabButtons, switchMainPanel, initControlBarCollapse, initSignalPathCollapse } from "./navigation.js";
 // Loaded for its registration: navigation opens the Tones panel through tonesPanelLink.ts.
 import "./tonesPanel.js";
 import { handleDroppedRiffAudioFiles, initializeRiffLibraryPanel } from "./riffLibrary.js";
+import { showPresetsNamed } from "./presets/showNamed.js";
+import { setShowPresetsNamed } from "./resourceBrowser/rowActions.js";
 import { initializePracticeToolPanel, setPracticeToolPresetRecaller } from "./practiceTool.js";
 import { initializeGlobalFileDrop, registerGlobalFileDropHandler } from "./fileDrop.js";
 import { initMultiRigTab } from "./multiPresetMixer.js";
@@ -265,6 +268,7 @@ async function bootstrap(): Promise<void> {
   initializePresetControls();
   initializeDialogModals();
   initializeModalEscape();
+  initializeModalFocus();
   initializeSavePresetModal();
   initializeSaveAsButton();
   initializePresetActionButtons();
@@ -278,6 +282,7 @@ async function bootstrap(): Promise<void> {
   // saved. The preset library can't be reached from the Practice Tool directly
   // (presets -> navigation -> jam -> practiceTool would close the loop), so
   // the loader is handed in from here.
+  setShowPresetsNamed(showPresetsNamed);
   setPracticeToolPresetRecaller(applyPresetFromLibrary);
   initializePracticeToolPanel();
   registerGlobalFileDropHandler({

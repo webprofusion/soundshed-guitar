@@ -356,12 +356,19 @@ export class DspStatusAverager {
   }
 }
 
+/** Levels at or under this are silence: written as minus infinity, as the meters do. */
+const SILENCE_DB = -120;
+
 export function formatDspStatusDb(value: number | null | undefined): string {
-  return typeof value === "number" && Number.isFinite(value) ? `${value.toFixed(1)} dBFS` : "—";
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return "—";
+  }
+  return `${value <= SILENCE_DB ? "-∞" : value.toFixed(1)} dBFS`;
 }
 
+/** The room over silence is no figure worth reading. */
 export function formatDspStatusHeadroom(value: number | null | undefined): string {
-  return typeof value === "number" && Number.isFinite(value) ? `${value.toFixed(1)} dB` : "—";
+  return typeof value === "number" && Number.isFinite(value) && value < -SILENCE_DB ? `${value.toFixed(1)} dB` : "—";
 }
 
 /** Microseconds, with the share of `totalUs` when one is given. */
@@ -390,7 +397,9 @@ export function formatDspStatusPercent(value: number | null | undefined): string
 }
 
 export function formatDspStatusLufs(value: number | null | undefined): string {
-  return typeof value === "number" && Number.isFinite(value) ? tr("common.lufs", { value: value.toFixed(1) }) : "—";
+  return typeof value === "number" && Number.isFinite(value)
+    ? tr("common.lufs", { value: value <= SILENCE_DB ? "-∞" : value.toFixed(1) })
+    : "—";
 }
 
 function formatDuration(seconds: number): string {

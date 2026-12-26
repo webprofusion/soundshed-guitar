@@ -55,7 +55,7 @@ fn small_button(
 fn missing_node(theme: &Theme) -> El {
     el().h(ROW_H).px(6.0).center().child(
         text(tr("composites.missingNode"))
-            .font(theme.ui_font(9.5, 700.0))
+            .font(theme.ui_font(11.0, 700.0))
             .color(theme.error())
             .help(tr("composites.targetNodeWasRemoved")),
     )

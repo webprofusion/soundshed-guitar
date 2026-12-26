@@ -238,7 +238,7 @@ fn build_bar_editor(s: &AppState, theme: &Theme, bank: &SetlistBank) -> Vec<El> 
                 s.setlist_editing_bank = None;
                 s.ask_confirm(
                     tr("setlist.deleteSetlist"),
-                    tr_args("common.delete4", &[("name", &del_name)]),
+                    tr_args("common.deleteLayoutThisCannotBe", &[("name", &del_name)]),
                     tr("common.delete"),
                     ConfirmAction::DeleteSetlistBank(del_id.clone()),
                 );

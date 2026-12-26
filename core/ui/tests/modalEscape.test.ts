@@ -1,11 +1,11 @@
 /**
  * Escape closes the top-most open modal through its own ×, leaves alone the modals that handle
- * Escape themselves and the riff capture, lets a field inside the dialog take the key first, and
+ * Escape themselves, lets a menu over the dialog or a field inside it take the key first, and
  * does not reach the page under the dialog.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { initializeModalEscape, topOpenModal, modalCloseControl } = await import("../ts/modalEscape.js");
+const { initializeModalEscape, onModalEscape, topOpenModal, modalCloseControl } = await import("../ts/modalEscape.js");
 
 function modal(id: string, extra = ""): string {
   return `<div id="${id}" class="modal" style="display: none;">
@@ -18,8 +18,9 @@ document.body.innerHTML = [
   modal("blend-editor-modal"),
   modal("riff-capture-modal"),
   modal("tuner-modal"),
+  modal("layout-designer-modal"),
   `<div id="tone-builder-modal" class="modal" style="display: none;"><button type="button">Cancel</button></div>`,
-  `<div id="practice-tool-eq-modal" class="modal eq-modal" style="display: none;"><button class="eq-modal-close" type="button">×</button></div>`,
+  `<div id="practice-tool-eq-modal" class="modal eq-modal" style="display: none;"><button class="modal-close" type="button">×</button></div>`,
   `<button id="outside" type="button">outside</button>`,
 ].join("");
 
@@ -66,7 +67,7 @@ describe("Escape closes the top-most modal", () => {
     expect(closes).toEqual(["blend-editor-modal", "save-preset-modal"]);
   });
 
-  it("uses an EQ close, or a Cancel button when there is no ×", () => {
+  it("uses a Cancel button when there is no ×", () => {
     show("practice-tool-eq-modal");
     escapeOn(document.body);
     show("tone-builder-modal");
@@ -75,12 +76,42 @@ describe("Escape closes the top-most modal", () => {
     expect(closes).toEqual(["practice-tool-eq-modal", "tone-builder-modal"]);
   });
 
-  it("leaves the riff capture and the modals that handle Escape themselves", () => {
+  it("closes the riff capture and the tools like any other, and leaves the layout designer to itself", () => {
     show("riff-capture-modal");
     escapeOn(document.body);
     show("save-preset-modal", "tuner-modal");
     escapeOn(document.body);
+    expect(closes).toEqual(["riff-capture-modal", "tuner-modal"]);
+    show("layout-designer-modal");
+    escapeOn(document.body);
+    expect(closes).toHaveLength(2);
+  });
+
+  it("leaves the dialog open while a menu or popover is over it", () => {
+    show("save-preset-modal");
+    const menu = document.createElement("div");
+    menu.className = "popup-menu";
+    document.body.append(menu);
+    escapeOn(document.body);
+    escapeOn(document.getElementById("save-name") as HTMLElement);
     expect(closes).toEqual([]);
+    menu.remove();
+    escapeOn(document.body);
+    expect(closes).toEqual(["save-preset-modal"]);
+  });
+
+  it("lets a dialog use the key for itself first", () => {
+    let listening = true;
+    onModalEscape("blend-editor-modal", () => {
+      const used = listening;
+      listening = false;
+      return used;
+    });
+    show("blend-editor-modal");
+    expect(escapeOn(document.body).defaultPrevented).toBe(true);
+    expect(closes).toEqual([]);
+    escapeOn(document.body);
+    expect(closes).toEqual(["blend-editor-modal"]);
   });
 
   it("closes from a field inside the dialog, unless the field used the key", () => {

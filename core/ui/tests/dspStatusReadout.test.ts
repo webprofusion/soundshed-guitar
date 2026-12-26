@@ -341,3 +341,13 @@ describe("in the compact layout", () => {
     return document.getElementById("output-status-flyout") as HTMLElement;
   }
 });
+
+describe("silence", () => {
+  it("reads as -∞, not as a very small number", () => {
+    expect(readout.formatDspStatusDb(-120)).toBe("-∞ dBFS");
+    expect(readout.formatDspStatusDb(-119.9)).toBe("-119.9 dBFS");
+    expect(readout.formatDspStatusDb(null)).toBe("—");
+    expect(readout.formatDspStatusHeadroom(120)).toBe("—");
+    expect(readout.formatDspStatusHeadroom(6)).toBe("6.0 dB");
+  });
+});

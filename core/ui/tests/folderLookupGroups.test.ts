@@ -108,7 +108,7 @@ describe("Folder tab: look up details and tone groups", () => {
     expect(result.looked).toBe(0);
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     expect(showNotification).toHaveBeenCalledTimes(1);
-    expect(showNotification.mock.calls[0][0]).toBe("Could not identify on Tone3000");
+    expect(showNotification.mock.calls[0][0]).toBe("Could not identify on TONE3000");
     // Failed files are offered again.
     expect(folderTone3000.needsFolderLookup(file(0))).toBe(true);
   });
@@ -149,7 +149,7 @@ describe("Folder tab: look up details and tone groups", () => {
 
     const selected = folderVirtualEntries(items, { toggled: new Map(), openAll: false, selectedPath: files[1].path });
     expect(selected.map((entry) => entry.kind)).toEqual(["group", "file", "file", "file"]);
-    expect(selected[1]).toMatchObject({ groupMember: true });
+    expect(selected[1]).toMatchObject({ kind: "file", group: { key: expect.any(String) } });
     expect(folderVirtualEntries(items, { toggled: new Map(), openAll: true, selectedPath: "" })).toHaveLength(4);
     // The user's own choice wins over the default.
     expect(folderVirtualEntries(items, { toggled: new Map([["tone:10", false]]), openAll: true, selectedPath: "" })).toHaveLength(2);

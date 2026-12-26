@@ -8,7 +8,7 @@
  * "Identify on Tone3000" / "Look up on Tone3000" (by content hash) whenever lookup is available.
  */
 
-import { htmlAttrs, htmlText, type HtmlAttrs } from "../htmlBuild.js";
+import { htmlAttrs, htmlTag, htmlText, type HtmlAttrs } from "../htmlBuild.js";
 import { getPlaySvg } from "../iconAssets.js";
 import type { LibraryResource, ResourceUseItem } from "../types.js";
 import { showNotification } from "../notifications.js";
@@ -182,7 +182,8 @@ function renderDetails(parts: DetailsParts): string {
   if (parts.path) {
     const copy = `<button${htmlAttrs({ class: "resource-browser-action-icon-btn resource-browser-local-path-copy-btn", type: "button", ...parts.target, "data-copy-path": parts.path, title: tr("library.copyPath"), "aria-label": tr("library.copyPath") })}>${COPY_ICON}</button>`;
     const reveal = `<button${htmlAttrs({ class: "resource-browser-action-icon-btn resource-browser-reveal-path-btn", type: "button", "data-path": parts.path, title: tr("library.showInFolder"), "aria-label": tr("library.showInFolder") })}>${FOLDER_ICON}</button>`;
-    rows.push(detailsRow(tr("library.path"), `<span class="resource-browser-details-path-group">${copy}${reveal}<span class="resource-browser-details-mono">${htmlText(parts.path)}</span>${parts.pathExtra ?? ""}</span>`));
+    const fileName = htmlTag("span", { class: "resource-browser-details-mono", title: parts.path }, htmlText(parts.path.split(/[\\/]/).pop() ?? parts.path));
+    rows.push(detailsRow(tr("common.file2"), `<span class="resource-browser-details-path-group">${fileName}${reveal}${copy}${parts.pathExtra ?? ""}</span>`));
   }
   if (parts.size) rows.push(detailsRow(tr("common.size"), htmlText(parts.size)));
   if (showTabs) {

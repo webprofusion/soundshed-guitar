@@ -241,7 +241,7 @@ pub fn build_ts_admin_edit_modal_overlay(s: &AppState, theme: &Theme) -> El {
             ButtonLook::Edged,
             tr("common.cancel"),
             ui.busy,
-            |s| s.close_sharing_admin(),
+            |s| s.close_form(OpenForm::SharingAdmin),
         ),
         footer_button(
             s,
@@ -264,7 +264,7 @@ pub fn build_ts_admin_edit_modal_overlay(s: &AppState, theme: &Theme) -> El {
         "tsad",
         title,
         620.0,
-        |s| s.close_sharing_admin(),
+        |s| s.close_form(OpenForm::SharingAdmin),
         body,
         footer,
     )

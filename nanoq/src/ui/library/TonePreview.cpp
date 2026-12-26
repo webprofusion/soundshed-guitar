@@ -229,11 +229,11 @@ void Shell::SyncTonePreview()
     auto install =
         std::make_shared<IconButton>(mTheme, mIcons, installed ? "" : "ui-download", IconButton::Look::Boxed);
     install->Size(installed || installing ? 86.0f : 30.0f, 28)
-        .Label(installed ? Tr("common.installed") : (installing ? Tr("common.installing") : ""), 10.5f);
+        .Label(installed ? Tr("common.installed") : (installing ? Tr("common.installing") : ""), 11.0f);
     install->Disabled(installed || installing);
     install->onClick = [this, item] { mSession.Tones().Install(item); };
     auto stop = std::make_shared<IconButton>(mTheme, mIcons, "ui-stop", IconButton::Look::Primary);
-    stop->Size(70, 28).IconSize(12).Label(Tr("common.stop"), 10.5f);
+    stop->Size(70, 28).IconSize(12).Label(Tr("common.stop"), 11.0f);
     stop->onClick = [this] { mSession.Tones().StopPreview(); };
 
     const float width = std::min(520.0f, std::max(300.0f, ViewSize().x - 24.0f));
@@ -326,7 +326,7 @@ void Shell::ShowPackDetail(const tones::PackDetail& detail)
         .IconSize(12)
         .Label(packInstalled ? Tr("common.installed")
                              : (packBusy ? Tr("common.installing") : Tr("library.installPack")),
-               10.5f);
+               11.0f);
     installPack->Disabled(packInstalled || packBusy);
     installPack->onClick = [this, pack] { mSession.Tones().Install(pack); };
 
@@ -404,7 +404,7 @@ void Shell::ShowPackDetail(const tones::PackDetail& detail)
                                          installed || busy ? IconButton::Look::Boxed : IconButton::Look::Primary);
         install->Size(installed || busy ? 80.0f : 30.0f, 28)
             .IconSize(12)
-            .Label(installed ? Tr("common.installed") : (busy ? Tr("common.installing") : ""), 10.0f);
+            .Label(installed ? Tr("common.installed") : (busy ? Tr("common.installing") : ""), 11.0f);
         install->Disabled(installed || busy);
         install->onClick = [this, item] { mSession.Tones().Install(item); };
 

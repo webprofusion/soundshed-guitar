@@ -495,30 +495,28 @@ void Shell::DeleteLayoutDraft()
     }
 
     const auto name = st->draft.value("name", std::string(Tr("layouts.thisLayout")));
-    OpenConfirm(Tr("common.delete4", {{"name", name}}), Tr("layouts.theLayoutIsRemovedFrom"),
-                Tr("layouts.deleteLayout"), [this] {
-                    const auto st = mLayoutEditor;
+    OpenDelete(Tr("common.delete4", {{"name", name}}), Tr("layouts.theLayoutIsRemovedFrom"), [this] {
+        const auto st = mLayoutEditor;
 
-                    if (!st)
-                    {
-                        return;
-                    }
+        if (!st)
+        {
+            return;
+        }
 
-                    const auto id = st->draft.value("layoutId", std::string());
-                    mSession.Commands().DeleteEffectLayout(st->effectType, st->blendId, id);
+        const auto id = st->draft.value("layoutId", std::string());
+        mSession.Commands().DeleteEffectLayout(st->effectType, st->blendId, id);
 
-                    // The rules that chose it would name a layout that is gone.
-                    const auto rules = ParseLayoutPreferenceRules(mState.appSettings);
+        // The rules that chose it would name a layout that is gone.
+        const auto rules = ParseLayoutPreferenceRules(mState.appSettings);
 
-                    if (std::any_of(rules.begin(), rules.end(), [&id](const auto& r) { return r.layoutId == id; }))
-                    {
-                        mSession.Commands().SetSetting(kLayoutPreferencesSetting,
-                                                       RulesWithoutLayout(mState.appSettings, id));
-                    }
+        if (std::any_of(rules.begin(), rules.end(), [&id](const auto& r) { return r.layoutId == id; }))
+        {
+            mSession.Commands().SetSetting(kLayoutPreferencesSetting, RulesWithoutLayout(mState.appSettings, id));
+        }
 
-                    ShowToast(Tr("layouts.layoutDeleted2"), st->draft.value("name", std::string()), false);
-                    CloseLayoutEditor(false);
-                });
+        ShowToast(Tr("layouts.layoutDeleted2"), st->draft.value("name", std::string()), false);
+        CloseLayoutEditor(false);
+    });
 }
 
 void Shell::ResetLayoutDraft()

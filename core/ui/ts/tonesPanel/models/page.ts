@@ -584,7 +584,7 @@ function manageTags(): void {
 }
 
 async function saveFilters(): Promise<void> {
-  const name = (await showPrompt(tr("library.nameTheseFiltersTheyAppear"), "", { title: tr("library.saveTheseFilters"), okLabel: tr("common.save") }))?.trim();
+  const name = (await showPrompt(tr("library.nameTheseFiltersTheyAppear"), "", { title: tr("library.saveTheseFilters"), okLabel: tr("common.save"), required: true }))?.trim();
   if (!name) return;
   const saved = withSavedLibraryFilter(readSavedLibraryFilters(), name, toSavedFilter(effectiveFilter()));
   writeSavedLibraryFilters(saved);

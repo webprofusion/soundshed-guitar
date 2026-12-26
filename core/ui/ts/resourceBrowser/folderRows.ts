@@ -12,10 +12,12 @@ import { uiState } from "../state.js";
 import { getActiveChainResources } from "../settings/resourceUsage.js";
 import { findResourceById } from "../utils.js";
 import { getResourceTags, splitTagValues } from "./helpers.js";
+import { groupNamePrefix } from "./folderGroups.js";
+import { nameWithinPack } from "./libraryPacks.js";
 import { renderFileDetailsPanel } from "./libraryDetails.js";
 import { kindLabel, renderResourceRow, rowFromFolderFile, type ResourceRowContext } from "./resourceRow.js";
 import { renderCompactTagBar, type TagCountEntry } from "./tagBar.js";
-import type { FolderListingFile, ResourceType } from "./types.js";
+import type { FolderFileGroup, FolderListingFile, ResourceType } from "./types.js";
 import type { LibraryResource } from "../types.js";
 
 /** What a row needs to know about the tab around it. */
@@ -145,9 +147,9 @@ export function folderRowContext(state: FolderRowState): ResourceRowContext {
 
 /**
  * One file's row in the slot dialog: the shared row (resourceRow.ts) in pick mode, where ▶
- * previews the file in the slot. `groupMember` draws it under its tone's header (folderGroups.ts).
+ * previews the file in the slot. With `group` it is drawn under its tone's header (folderGroups.ts).
  */
-export function renderFolderFileRow(file: FolderListingFile, state: FolderRowState, groupMember = false): string {
+export function renderFolderFileRow(file: FolderListingFile, state: FolderRowState, group?: FolderFileGroup): string {
   const row = rowFromFolderFile(file, folderRowContext(state));
   const expanded = state.expandedPath === file.path;
   return renderResourceRow(row, {
@@ -156,7 +158,8 @@ export function renderFolderFileRow(file: FolderListingFile, state: FolderRowSta
     previewing: state.previewPath === file.path,
     expanded,
     detailsHtml: expanded ? renderFolderFileDetails(file, state) : "",
-    groupMember,
+    groupMember: Boolean(group),
+    title: group && nameWithinPack(row.name, { key: group.key, title: groupNamePrefix(group, folderFileLibraryEntry) }),
     wantedType: state.wantedResourceType,
     // The type only says something when it is not what the dialog was opened for.
     hideKind: state.wantedResourceType === file.resourceType,

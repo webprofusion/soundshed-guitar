@@ -216,15 +216,17 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
     }
 
     // Amps first, as the web's docked library opens (fxSelector.ts).
+    const std::string home =
+        std::find(categories.begin(), categories.end(), "amp") != categories.end() ? "amp" : categories.front();
+
     if (mPickerCategory.empty() ||
         (mPickerCategory != kFavouritesTab && mPickerCategory != kRecentTab &&
          std::find(categories.begin(), categories.end(), mPickerCategory) == categories.end()))
     {
-        mPickerCategory =
-            std::find(categories.begin(), categories.end(), "amp") != categories.end() ? "amp" : categories.front();
+        mPickerCategory = home;
     }
 
-    // The web UI's Favourites and Recent tabs come first (fxBrowser.ts).
+    // The web UI's Favourites and Recent tabs come first (fxBrowser.ts), while they hold something.
     categories.insert(categories.begin(), {kFavouritesTab, kRecentTab});
 
     // The flyout opens on Favourites when there are any, else on Recent when it holds anything,
@@ -330,7 +332,7 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
     const int columns = flyout ? 1 : std::max(1, static_cast<int>((width - 196.0f) / 200.0f));
     const bool replacing = !replaceNodeId.empty();
 
-    s->fill = [this, s, offered, categories, currentKey, choose, columns] {
+    s->fill = [this, s, offered, categories, home, currentKey, choose, columns] {
         const auto query = Lower(s->search);
         s->rows.clear();
         s->first.reset();
@@ -366,10 +368,25 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
         });
         const auto recents = marked(guitarfx::uiclient::FxRecentKeys(mState));
 
+        const auto listedNow = [&](const std::string& id) {
+            return id == kFavouritesTab ? !favourites.empty() : id != kRecentTab || !recents.empty();
+        };
+
+        // The last favourite taken off, its tab goes.
+        if (!listedNow(mPickerCategory))
+        {
+            mPickerCategory = home;
+        }
+
         std::vector<Ptr> left;
 
         for (const auto& id : categories)
         {
+            if (!listedNow(id))
+            {
+                continue;
+            }
+
             const bool fav = id == kFavouritesTab, recent = id == kRecentTab;
             const auto count =
                 fav ? favourites.size()
@@ -475,7 +492,8 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
             }
 
             auto row = std::make_shared<EffectRow>(
-                mTheme, mIcons, mPresentation.IconFor(effect.type, displayCat), thumb, effect.name, displayCatName,
+                mTheme, mIcons, mPresentation.IconFor(effect.type, displayCat), thumb, effect.name,
+                query.empty() && displayCat == mPickerCategory ? std::string() : displayCatName,
                 Theme::Argb(mPresentation.CategoryColour(displayCat)), effect.Key() == currentKey);
             row->onClick = [choose, item = effect] { choose(item); };
 
@@ -586,13 +604,9 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
 
         if (right.empty())
         {
-            const bool marks = query.empty() && (mPickerCategory == kFavouritesTab || mPickerCategory == kRecentTab);
-            auto none = std::make_shared<Text>(mTheme,
-                                               !query.empty() ? Tr("effects.noEffectsMatchYourSearch")
-                                               : !marks       ? Tr("effects.noEffectsInThisCategory")
-                                               : mPickerCategory == kFavouritesTab ? Tr("effects.starAnEffectToKeep")
-                                                                                   : Tr("effects.effectsYouAddToThe"),
-                                               12.0f);
+            auto none = std::make_shared<Text>(
+                mTheme, query.empty() ? Tr("effects.noEffectsInThisCategory") : Tr("effects.noEffectsMatchYourSearch"),
+                12.0f);
             none->Colour(mTheme.TextMuted());
             right.push_back(FixedHeight(30, PadXY(8, 0, none)));
         }
@@ -621,8 +635,8 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
     auto hint = std::make_shared<Text>(
         mTheme, replacing ? Tr("app.clickAnEffectToUse") : Tr("effects.dragAnEffectIntoThe"), 11.5f);
     hint->Colour(mTheme.TextSecondary());
-    auto close = std::make_shared<Button>(mTheme, "\xC3\x97  Close", [this] { CloseOverlay(); }, Button::Style::Plain);
-    close->MinWidth(80).TextSize(12.0f);
+    auto close = std::make_shared<CloseCross>(mTheme);
+    close->onClick = [this] { CloseOverlay(); };
 
     auto [searchElement, searchBox] = el::input_box(Tr("common.searchEffects"), Font(Weight::Regular), 1.0f);
     s->searchBox = searchBox;

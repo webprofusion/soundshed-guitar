@@ -223,23 +223,21 @@ function resolveTunerControl(element: Element, context: MidiLearnTargetContext):
   return null;
 }
 
-/** An address the automation target picker offers, and the optgroup it sits in. */
+/** The target picker's parts: the slot's own address when nothing else lists it, the playing preset's effects, the app's controls, every effect. */
+export type AutomationTargetSection = "current" | "preset" | "app" | "effects";
+
+/** An address the automation target picker offers, its section, and the group it sits in there. */
 export interface AutomationTargetOption {
   address: string;
   label: string;
   group: string;
+  section: AutomationTargetSection;
 }
-
-/** The optgroup holding an address the catalog itself does not offer. */
-export const CURRENT_TARGET_GROUP = tr("common.current");
 
 /**
  * `options` with the slot's own address guaranteed to be among them. A slot can point
  * at an address the picker never builds — "MIDI Learn…" on a blend node's parameter
- * maps a catalog-hidden effect type — and a <select> with no matching <option> selects
- * its first one instead, so opening that slot's editor and pressing Apply would
- * silently repoint the slot at an unrelated parameter. Carrying the address in an
- * option of its own keeps it both selectable and selected.
+ * maps a catalog-hidden effect type — and the editor has to show it as the one chosen.
  *
  * A slot pointed at nothing (a freshly added one, address "") has nothing to keep, and
  * is left to pick from the catalog as it always has.
@@ -252,7 +250,7 @@ export function withCurrentTargetOption(
   if (!address || options.some((option) => option.address === address)) {
     return [...options];
   }
-  return [{ address, label, group: CURRENT_TARGET_GROUP }, ...options];
+  return [{ address, label, group: tr("common.current"), section: "current" }, ...options];
 }
 
 /**
@@ -419,7 +417,7 @@ export function buildMidiLearnMenuItems(state: MidiLearnMenuState): MidiLearnMen
     } else {
       items.push({
         action: "learn",
-        label: tr("common.midiLearn"),
+        label: presetId && allowsPresetMapping(state.address) ? tr("midi.midiLearnAllPresets") : tr("common.midiLearn"),
         hint: customFullHint,
         disabled: noCustomSlot,
       });

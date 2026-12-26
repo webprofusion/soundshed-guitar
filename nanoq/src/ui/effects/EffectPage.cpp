@@ -2225,7 +2225,17 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
 
     // The node's peak rail between the titles and the controls (.default-effect-shell-rail),
     // where the stage is wider than the web UI's 900 px (the artwork's column rule); a tap
-    // shows or hides the DSP status. Narrower, the header keeps its two sides only.
+    // shows the DSP status, whose tiles take the rail's place while there is room for them.
+    // Narrower, the header keeps its two sides only and the tiles have a row under it.
+    Ptr dspStatus;
+    bool dspStatusInHeader = false;
+
+    if (mShowDspStatus && !boundary)
+    {
+        dspStatus = BuildDspStatus(guitarfx::uiclient::EffectDspStatus(), mState.activePresetId + "::" + node->id,
+                                   {"preset", node->id, mState.activePresetId}, false);
+    }
+
     if (!boundary && split && stageWidth >= 860.0f)
     {
         const auto subtitleFont = Font(Weight::SemiBold).size(10.0f);
@@ -2274,9 +2284,13 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
                 return reading;
             },
             &PeakRail::Set);
+        // A tile and its gap take up to about 104 px ("PROCESSING AVG" over its time and share).
+        const float roomForTiles = roomForTitle + 14.0f + pencilWidth - titlesWidth;
+        const auto tiles = guitarfx::uiclient::ShownDspStatusItems(mState, guitarfx::uiclient::EffectDspStatus());
+        dspStatusInHeader = dspStatus && 104.0f * static_cast<float>(tiles.size()) + 28.0f <= roomForTiles;
         header.push_back(FixedWidth(titlesWidth, titles));
         header.push_back(HGap(8));
-        header.push_back(Stretch(Middle(rail)));
+        header.push_back(Stretch(dspStatusInHeader ? dspStatus : Middle(rail)));
         header.push_back(HGap(16));
     }
     else
@@ -2323,17 +2337,6 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
         t->push_back(tab(Tr("common.advanced"), true));
         return t;
     };
-
-    // The DSP status floats in the controls' top right corner, over them, as the web UI's
-    // .effect-dsp-status does: it takes no room of its own. Clicks where it has no tile reach
-    // what is under it (Elements hands a click only to an element that wants it).
-    Ptr dspStatus;
-
-    if (mShowDspStatus && !boundary)
-    {
-        dspStatus = BuildDspStatus(guitarfx::uiclient::EffectDspStatus(), mState.activePresetId + "::" + node->id,
-                                   {"preset", node->id, mState.activePresetId}, false);
-    }
 
     if (!boundary && ShowsFullRigCabNote(mState, *node))
     {
@@ -2862,16 +2865,11 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
 
     // ── The panel ──
     const float sectionBox = std::max(sectionHeight + 2.0f * kSectionPad, hasArt ? kArtMinHeight : 0.0f);
-    const float panelHeight = kPanelPad + kHeaderHeight + 10.0f + sectionBox + kPanelPad;
+    const bool dspStatusRow = dspStatus && !dspStatusInHeader;
+    const float panelHeight =
+        kPanelPad + kHeaderHeight + (dspStatusRow ? 6.0f + kHeaderHeight : 0.0f) + 10.0f + sectionBox + kPanelPad;
     Ptr sectionElement = Over(Pad(kSectionPad, kSectionPad, kSectionPad, kSectionPad, Col(section)),
                               std::make_shared<SkinBox>(mTheme, &ControlSkin::section));
-
-    if (dspStatus)
-    {
-        sectionElement = Over(
-            el::share(el::align_top(el::align_right(el::margin({0.0f, 2.0f, 2.0f, 0.0f}, el::hold_any(dspStatus))))),
-            sectionElement);
-    }
 
     if (hasArt)
     {
@@ -2879,7 +2877,17 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
         sectionElement = Row({FixedWidth(kArtWidth, art), HGap(kArtGap), sectionElement});
     }
 
-    auto body = Col({FixedHeight(kHeaderHeight, Row(header)), VGap(10), FixedHeight(sectionBox, sectionElement)});
+    std::vector<Ptr> bodyRows{FixedHeight(kHeaderHeight, Row(header))};
+
+    if (dspStatusRow)
+    {
+        bodyRows.push_back(VGap(6));
+        bodyRows.push_back(FixedHeight(kHeaderHeight, dspStatus));
+    }
+
+    bodyRows.push_back(VGap(10));
+    bodyRows.push_back(FixedHeight(sectionBox, sectionElement));
+    auto body = Col(bodyRows);
     // Without its cheeks (no room for them), the panel rounds as they would have.
     const float panelRadius = cheek == 0.0f && cheekSkin > 0.0f ? mTheme.Controls().cheekRadius : -1.0f;
     auto panel =
@@ -2994,30 +3002,30 @@ void Shell::OpenEffectPresets()
     if (const auto custom = mState.customEffectPresets.find(node->type);
         custom != mState.customEffectPresets.end() && !custom->second.empty())
     {
-        items.push_back(
-            {Tr("effects.deleteOneOfYours"), false, false,
-             [this, effectType = node->type, name = type->name, mine = custom->second] {
-                 std::vector<MenuItem> rows;
+        items.push_back({Tr("effects.deleteOneOfYours"), false, false,
+                         [this, effectType = node->type, name = type->name, mine = custom->second] {
+                             std::vector<MenuItem> rows;
 
-                 for (const auto& preset : mine)
-                 {
-                     rows.push_back({preset.name, false, false, [this, effectType, preset] {
-                                         OpenConfirm(Tr("effects.deleteEffectPreset"),
-                                                     Tr("effects.delete", {{"name", preset.name}}), Tr("common.delete"),
+                             for (const auto& preset : mine)
+                             {
+                                 rows.push_back(
+                                     {preset.name, false, false, [this, effectType, preset] {
+                                          OpenDelete(Tr("effects.deleteEffectPreset"),
+                                                     Tr("presets.deleteTheSavedSettingsNamed", {{"name", preset.name}}),
                                                      [this, effectType, id = preset.id, name = preset.name] {
                                                          mSession.Commands().DeleteEffectPreset(effectType, id);
                                                          ShowToast(Tr("presets.effectPresetDeleted"), name, false);
                                                      });
-                                     }});
-                 }
+                                      }});
+                             }
 
-                 mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), name, rows] {
-                     if (alive.lock())
-                     {
-                         OpenMenu(Tr("effects.deleteAPreset", {{"name", name}}), rows);
-                     }
-                 });
-             }});
+                             mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), name, rows] {
+                                 if (alive.lock())
+                                 {
+                                     OpenMenu(Tr("effects.deleteAPreset", {{"name", name}}), rows);
+                                 }
+                             });
+                         }});
     }
 
     OpenMenu(Tr("mixer.presets", {{"count", type->name}}), std::move(items));

@@ -91,7 +91,7 @@ describe("a resource browser opened without a node", () => {
     document.querySelector<HTMLButtonElement>("#resource-browser-cancel")!.click();
     browser.open({ resourceType: "ir", nodeId: "cab", resourceIndex: 0, onSelect: () => {} });
     expect([title.textContent, hint.textContent, rail.querySelector("[data-add-file]") !== null]).toEqual([
-      "Select IR Cabinet",
+      "Choose a cab IR",
       defaultHint,
       true,
     ]);

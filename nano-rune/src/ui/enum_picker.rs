@@ -214,7 +214,7 @@ fn group_tile(s: &AppState, name: &str, label: &str, icon: El, count: usize, the
         )
         .child(
             text(count.to_string())
-                .font(theme.ui_font(9.0, 400.0))
+                .font(theme.ui_font(11.0, 400.0))
                 .color(theme.modal_text_secondary()),
         )
 }

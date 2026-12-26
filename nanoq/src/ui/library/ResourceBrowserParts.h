@@ -682,7 +682,8 @@ inline SlotRole RoleFor(const ClientState& state, const guitarfx::GraphNode& nod
     if (resourceType == "ir")
     {
         const bool reverb = node.type == guids::kReverbIr || NodeCategory(state, node) == "reverb";
-        role.title = reverb ? Tr("library.selectReverbIr") : Tr("library.selectIrCabinet");
+        const bool cab = node.type == guids::kCabIr || NodeCategory(state, node) == "cab";
+        role.title = reverb ? Tr("library.selectAReverb") : cab ? Tr("library.selectACab") : Tr("library.selectIr");
         role.context =
             reverb ? "ir-reverb" : (resourceIndex > 0 ? "ir-cab#" + std::to_string(resourceIndex) : "ir-cab");
         role.gear = reverb ? "space" : "cab";
@@ -693,7 +694,7 @@ inline SlotRole RoleFor(const ClientState& state, const guitarfx::GraphNode& nod
 
     if (node.type == guids::kFxNam)
     {
-        role.title = Tr("library.selectPedalModel");
+        role.title = Tr("library.selectAPedal");
         role.context = "nam-fx";
         role.gear = "pedal";
     }
@@ -710,7 +711,7 @@ inline SlotRole RoleFor(const ClientState& state, const guitarfx::GraphNode& nod
             }
         }
 
-        role.title = Tr("library.selectAmpModel");
+        role.title = Tr("library.selectModel");
         role.context = "nam-amp";
         role.gear = cabInPath ? "amp" : "full-rig";
     }

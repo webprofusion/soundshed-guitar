@@ -5,7 +5,6 @@ import {
   buildMidiLearnMenuItems,
   countCustomSlots,
   countPresetSlots,
-  CURRENT_TARGET_GROUP,
   describeMidiMap,
   findPresetSlotForAddress,
   findSlotForAddress,
@@ -383,7 +382,7 @@ describe("buildMidiLearnMenuItems", () => {
     expect(menu({ presetId: "presetA", address: "node.gain.enabled" }))
       .toEqual(["learn", "learnPreset: 127 on, 0 off", "learnPresetToggle: Each press switches it"]);
     expect(labels({ presetId: "presetA", address: "node.gain.enabled" }))
-      .toEqual(["MIDI Learn…", "MIDI Learn latch for this preset…", "MIDI Learn toggle for this preset…"]);
+      .toEqual(["MIDI Learn (all presets)…", "MIDI Learn latch (this preset)…", "MIDI Learn toggle (this preset)…"]);
     expect(menu({ presetId: null, address: "node.gain.enabled" })).toEqual(["learn"]);
     expect(menu({ presetId: "presetA", address: "node.gain.enabled", presetSlotCount: 16, maxPresetSlots: 16 })).toEqual([
       "learn",
@@ -462,7 +461,7 @@ describe("target picker options", () => {
     const options = withCurrentTargetOption(catalog, blendAddress, "NAM Blend: Blend");
     // A <select> with no option matching the slot's address selects its first one, and
     // Apply then posts that address — the option has to be there, and has to be first.
-    expect(options[0]).toEqual({ address: blendAddress, label: "NAM Blend: Blend", group: CURRENT_TARGET_GROUP });
+    expect(options[0]).toEqual({ address: blendAddress, label: "NAM Blend: Blend", group: "Current", section: "current" });
     expect(options.slice(1)).toEqual(catalog);
   });
 

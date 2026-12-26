@@ -27,6 +27,12 @@ void AddSorted(std::vector<std::string>& out, std::set<std::string> values)
 }
 } // namespace
 
+bool IsFactoryProvider(const std::string& provider)
+{
+    static const std::set<std::string> factory{"built-in", "builtin", "factory", "factory-archives"};
+    return factory.contains(Lower(Trim(provider)));
+}
+
 std::string Origin(const LibraryResource& resource)
 {
     std::string provider = Meta(resource, "provider");
@@ -102,7 +108,7 @@ std::string Origin(const LibraryResource& resource)
 
 std::string OriginLabel(const std::string& origin)
 {
-    return origin == "tone3000"   ? "Tone3000"
+    return origin == "tone3000"   ? "TONE3000"
            : origin == "built-in" ? Tr("library.builtIn")
            : origin == "imported" ? Tr("common.imported2")
            : origin == "local"    ? Tr("library.local")
@@ -512,6 +518,19 @@ std::string PathActionLabel(const Item& item)
 
 bool CanEdit(const Item& item)
 {
+    for (const char* key : {"provider", "archiveProvider", "source"})
+    {
+        if (const auto provider = Meta(*item.resource, key); !provider.empty())
+        {
+            if (IsFactoryProvider(provider))
+            {
+                return false;
+            }
+
+            break;
+        }
+    }
+
     return Origin(*item.resource) != "built-in";
 }
 

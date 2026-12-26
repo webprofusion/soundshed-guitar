@@ -137,7 +137,7 @@ pub fn build_resource_thumbnail(s: &AppState, theme: &Theme, resource_type: &str
             .radius(5.0)
             .fill(theme.input())
             .border(1.0, theme.border())
-            .child(text(badge).font(theme.ui_font(9.5, 800.0)).color(theme.accent()))
+            .child(text(badge).font(theme.ui_font(11.0, 800.0)).color(theme.accent()))
     }
 }
 

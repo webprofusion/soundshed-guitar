@@ -156,13 +156,13 @@ pub(super) fn build_layout_add(s: &AppState, theme: &Theme) -> El {
     };
     let heading = |words: &str| {
         text(words.to_uppercase())
-            .font(theme.ui_font(9.0, 700.0).tracking(0.6))
+            .font(theme.ui_font(11.0, 700.0).tracking(0.6))
             .color(theme.modal_text_muted())
             .w_full()
     };
     let hint = |words: &str| {
         text(words)
-            .font(theme.ui_font(9.0, 400.0))
+            .font(theme.ui_font(11.0, 400.0))
             .color(theme.modal_text_muted())
             .w_full()
             .wrap()

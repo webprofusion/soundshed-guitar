@@ -228,7 +228,7 @@ fn toolbar(s: &AppState, theme: &Theme, ir: bool) -> El {
             "rp-t3k/search-go",
             theme,
             &s.assets,
-            ButtonLook::Primary,
+            ButtonLook::Edged,
             None,
             Some(tr("common.search")),
             None,

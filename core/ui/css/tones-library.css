@@ -30,7 +30,7 @@
   margin: 8px 0 2px;
   padding: 0 8px;
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -87,7 +87,7 @@
 .models-rail-count {
   flex: none;
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -224,7 +224,7 @@
   border-radius: var(--radius-pill);
   background: var(--color-primary);
   color: var(--bg-primary);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1.3;
   text-align: center;
@@ -423,7 +423,7 @@
   border: 1px solid var(--border-browser);
   background: color-mix(in srgb, var(--color-primary) 8%, var(--bg-browser-input));
   color: color-mix(in srgb, var(--color-primary) 80%, var(--modal-text-secondary));
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
 }
@@ -588,7 +588,7 @@
 .models-popover-group > legend {
   padding: 0;
   color: var(--modal-text-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -667,7 +667,7 @@
 
 .models-list .resource-browser-badge {
   height: 15px;
-  font-size: 9.5px;
+  font-size: 11px;
   opacity: 0.85;
 }
 
@@ -695,7 +695,7 @@
   align-self: center;
   padding-inline: 4px;
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -755,7 +755,7 @@
 /* ── Tags dialog (bulk) ── */
 .models-tags-current { display: flex; flex-wrap: wrap; gap: 4px; min-height: 24px; }
 .models-tag-toggle { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
-.models-tag-toggle-mark { font-size: 9px; opacity: 0.6; }
+.models-tag-toggle-mark { font-size: 11px; opacity: 0.6; }
 .models-tag-toggle.is-partial { border-style: dashed; opacity: 0.8; }
 .models-tag-toggle.is-removed { text-decoration: line-through; opacity: 0.45; }
 .models-tag-toggle:focus-visible { outline: 1px solid var(--color-accent); outline-offset: 1px; }

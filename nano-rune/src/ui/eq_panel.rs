@@ -5,6 +5,7 @@
 use crate::app_state::{AppState, DropdownItem};
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::theme::{Theme, argb};
+use crate::ui::dialog::close_button;
 use crate::ui::plots;
 use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::widgets::{ButtonLook, dropdown, rotary_knob_editable, skinned_button, toggle_switch};
@@ -418,54 +419,25 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
                 .w_full()
                 .center_y()
                 .gap(10.0)
-                .child(text(title).font(theme.title_font(15.0)).color(theme.modal_text()))
+                .child(text(title).font(theme.title_font(14.5)).color(theme.modal_text()))
                 .child(spacer())
-                .child(
-                    row()
-                        .center_y()
-                        .gap(6.0)
-                        .child(toggle_switch(&format!("{px}/on"), theme, enabled, true, move |s| {
-                            target.toggle_enabled(s);
-                        }))
-                        .child(
-                            text(tr_upper("common.enabled"))
-                                .font(theme.ui_font(9.5, 700.0).tracking(0.6))
-                                .color(if enabled {
-                                    theme.modal_text()
-                                } else {
-                                    theme.modal_text_muted()
-                                }),
-                        ),
-                )
+                .child(toggle_switch(&format!("{px}/on"), theme, enabled, true, move |s| {
+                    target.toggle_enabled(s);
+                }))
                 .child(skinned_button(
                     &format!("{px}/reset"),
                     theme,
                     &s.assets,
                     ButtonLook::Edged,
                     None,
-                    Some(match target {
-                        Eq4Target::Global => tr("common.resetFlat"),
-                        Eq4Target::Practice => tr("common.reset"),
-                    }),
+                    Some(tr("common.reset")),
                     None,
                     24.0,
                     10.5,
                     false,
                     move |s| target.reset_all(s),
                 ))
-                .child(skinned_button(
-                    &format!("{px}/close"),
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(26.0),
-                    26.0,
-                    14.0,
-                    false,
-                    move |s| target.close(s),
-                )),
+                .child(close_button(s, theme, &format!("{px}/close"), move |s| target.close(s))),
         )
         .child(
             col()
@@ -477,13 +449,13 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
                         .center_y()
                         .child(
                             text(tr_upper("common.eqCurve"))
-                                .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                                .font(theme.ui_font(11.0, 700.0).tracking(0.8))
                                 .color(theme.modal_text_secondary()),
                         )
                         .child(spacer())
                         .child(
-                            text(tr("common.12Db"))
-                                .font(theme.ui_font(9.5, 600.0))
+                            text(tr("effects.18Db"))
+                                .font(theme.ui_font(11.0, 600.0))
                                 .color(theme.modal_text_muted()),
                         ),
                 )

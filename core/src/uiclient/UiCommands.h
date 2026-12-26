@@ -78,6 +78,9 @@ class UiCommands
 
     /// Saves the preset playing with these details: over itself, or (`asNew`) as a new preset.
     void SavePresetWithDetails(const PresetDetails& details, bool asNew);
+    /// Saves only the name, description, tags and folder of the stored user preset `presetId`
+    /// (updatePresetDetails, answered by presetDetailsUpdated). Unsaved sound changes stay unsaved.
+    void UpdatePresetDetails(const std::string& presetId, const PresetDetails& details);
     void RenamePreset(const std::string& name, const std::string& category, const std::string& description);
     /// A new, unsaved preset (newPreset): "basic" (the engine's starting chain) or "empty".
     void NewPreset(const std::string& configuration = "basic");

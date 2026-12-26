@@ -18,6 +18,12 @@ bool MessageDispatcher::DispatchPresetsAndResources(PluginController& c, const n
         return true;
     }
 
+    if (type == "updatePresetDetails")
+    {
+        c.HandleUpdatePresetDetailsRequest(msg);
+        return true;
+    }
+
     if (type == "deletePreset")
     {
         c.HandleDeletePresetRequest(msg);

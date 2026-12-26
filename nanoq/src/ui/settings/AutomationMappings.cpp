@@ -12,6 +12,7 @@
 #include "uiclient/Automation.h"
 
 #include <algorithm>
+#include <optional>
 
 namespace nanoq::ui
 {
@@ -35,9 +36,6 @@ const auto& BankSelectModes()
                                                                            {"none", Tr("midi.dontSend")}};
     return kBankSelectModes;
 }
-
-/// Where the target lists hang from: the Edit or Add mapping button last pressed.
-el::rect gTargetAnchor;
 
 bool BoolSettingOr(const nlohmann::json& settings, const char* key, bool fallback)
 {
@@ -64,7 +62,7 @@ Ptr Shell::BuildMappingRow(const AutomationSlotInfo& slot)
     const bool listening = automation.midiLearnSlotId == slotId;
     const auto button = [this](const std::string& label, float width, std::function<void()> onClick) {
         auto b = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        b->Size(width, 24).Label(label, 10.5f);
+        b->Size(width, 24).Label(label, 11.0f);
         b->onClick = std::move(onClick);
         return b;
     };
@@ -167,8 +165,7 @@ Ptr Shell::BuildMappingRow(const AutomationSlotInfo& slot)
         // A custom slot's own name, and what it controls.
         auto edit = button(Tr("common.edit"), 48.0f, nullptr);
         edit->onClick = [this, slotId, label = slot.label, b = edit.get()] {
-            gTargetAnchor = b->Bounds();
-            OpenDropdown(gTargetAnchor,
+            OpenDropdown(b->Bounds(),
                          {{Tr("common.rename"), false, false,
                            [this, slotId, label] {
                                PostPrompt(Tr("midi.renameSlot"), label, Tr("common.rename"),
@@ -310,7 +307,7 @@ Ptr Shell::BuildMidiAutomationBody()
     };
     const auto button = [this](const std::string& label, std::function<void()> onClick, float width = 0.0f) {
         auto b = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        b->Size(width > 0.0f ? width : 40.0f, 24).Label(label, 10.5f);
+        b->Size(width > 0.0f ? width : 40.0f, 24).Label(label, 11.0f);
         b->onClick = std::move(onClick);
         return b;
     };
@@ -351,10 +348,7 @@ Ptr Shell::BuildMidiAutomationBody()
     const auto addMapping = [&](bool byKey) {
         auto add = button(Tr("midi.addMapping"), nullptr, 120.0f);
         add->Size(120.0f, 28.0f);
-        add->onClick = [this, byKey, b = add.get()] {
-            gTargetAnchor = b->Bounds();
-            OpenAddMapping(byKey);
-        };
+        add->onClick = [this, byKey] { OpenAddMapping(byKey); };
         rows.push_back(VGap(8));
         rows.push_back(FixedHeight(28, Row({add, Stretch()})));
     };
@@ -482,57 +476,138 @@ Ptr Shell::BuildMidiAutomationBody()
             const std::string data = "ch=" + FormatMidiChannel(entry.channel) + " d1=" + std::to_string(entry.data1) +
                                      " d2=" + std::to_string(entry.data2);
             rows.push_back(
-                FixedHeight(20, Row({FixedWidth(100, text(entry.clock, 10.5f, mTheme.TextMuted())),
-                                     FixedWidth(80, text(entry.type, 10.5f, mTheme.Accent())), text(data, 10.5f)})));
+                FixedHeight(20, Row({FixedWidth(100, text(entry.clock, 11.0f, mTheme.TextMuted())),
+                                     FixedWidth(80, text(entry.type, 11.0f, mTheme.Accent())), text(data, 11.0f)})));
         }
     }
 
     return Col({FixedHeight(28, Row(tabs)), VGap(8), VScroll(Col(rows))});
 }
 
-void Shell::OpenTargetGroups(const std::vector<AutomationTargetOption>& options, const std::string& current,
-                             std::function<void(const AutomationTargetOption&)> onChoose)
+void Shell::OpenTargetList(std::vector<AutomationTargetOption> options, const std::string& current,
+                           std::function<void(const AutomationTargetOption&)> onChoose)
 {
-    // Two steps, as the web UI's optgroups: the group, then the target in it. Lists over the
-    // dialog, which stays open.
-    std::vector<std::string> groups;
-
-    for (const auto& option : options)
+    struct ListState
     {
-        if (std::find(groups.begin(), groups.end(), option.group) == groups.end())
-        {
-            groups.push_back(option.group);
-        }
-    }
+        std::vector<AutomationTargetOption> options;
+        std::string search;
+        bool allEffects = false; // long: closed until opened
+        SlotPtr list = MakeSlot();
+        std::weak_ptr<el::port_base> scroll;
+        std::function<void()> fill;
+    };
 
-    std::vector<MenuItem> items{{Tr("midi.whatShouldItControl"), false, true, {}}};
+    auto st = std::make_shared<ListState>();
+    st->options = std::move(options);
 
-    for (const auto& group : groups)
-    {
-        std::vector<MenuItem> targets;
-        bool holdsCurrent = false;
+    // Refilled once the event in hand is over: the heading clicked is in the list being replaced.
+    const auto refill = [this, weak = std::weak_ptr<ListState>(st)] {
+        mSession.View().post([alive = std::weak_ptr<bool>(mAlive), weak] {
+            const auto live = weak.lock();
 
-        for (const auto& option : options)
-        {
-            if (option.group == group)
+            if (alive.lock() && live && live->fill)
             {
-                const bool chosen = !current.empty() && option.address == current;
-                holdsCurrent = holdsCurrent || chosen;
-                targets.push_back({option.label, chosen, false, [onChoose, option] { onChoose(option); }});
+                live->fill();
             }
+        });
+    };
+    st->fill = [this, s = st.get(), weak = std::weak_ptr<ListState>(st), current, onChoose, refill] {
+        const bool searching = s->search.find_first_not_of(" \t") != std::string::npos;
+        const auto shown = SearchTargetOptions(s->options, s->search);
+        std::vector<Ptr> rows;
+        std::optional<AutomationTargetSection> section;
+        std::string group;
+
+        for (const auto& option : shown)
+        {
+            const bool folds = option.section == AutomationTargetSection::Effects && !searching;
+
+            if (section != option.section)
+            {
+                section = option.section;
+                group.clear();
+                const auto label = TargetSectionLabel(option.section);
+
+                if (folds)
+                {
+                    auto fold = std::make_shared<IconButton>(mTheme, mIcons, "ui-caret", IconButton::Look::Ghost);
+                    fold->Size(MeasureTextWidth(label, Font(Weight::SemiBold).size(12.0f)) + 36.0f, 30)
+                        .IconSize(10)
+                        .Label(label, 12.0f)
+                        .Lit(s->allEffects);
+                    fold->onClick = [weak, refill] {
+                        if (const auto live = weak.lock())
+                        {
+                            live->allEffects = !live->allEffects;
+                            refill();
+                        }
+                    };
+                    rows.push_back(VGap(4));
+                    rows.push_back(FixedHeight(30, Row({fold, Stretch()})));
+                }
+                else
+                {
+                    rows.push_back(std::make_shared<ListRow>(mTheme, label, "", false, true, nullptr));
+                }
+            }
+
+            if (folds && !s->allEffects)
+            {
+                continue;
+            }
+
+            if (folds && option.group != group)
+            {
+                group = option.group;
+                const auto* look = mPresentation.Category(group);
+                auto heading =
+                    std::make_shared<Text>(mTheme, look != nullptr ? look->name : group, 11.0f, Weight::SemiBold);
+                heading->Colour(mTheme.TextMuted());
+                rows.push_back(FixedHeight(24, PadXY(12, 0, Middle(heading))));
+            }
+
+            rows.push_back(std::make_shared<ListRow>(mTheme, option.label, "",
+                                                     !current.empty() && option.address == current, false,
+                                                     [this, onChoose, option] {
+                                                         DismissOverlay();
+                                                         onChoose(option);
+                                                     }));
         }
 
-        items.push_back({group, holdsCurrent, false, [this, targets = std::move(targets)] {
-                             mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), targets]() mutable {
-                                 if (alive.lock())
-                                 {
-                                     OpenDropdown(gTargetAnchor, std::move(targets), 300.0f);
-                                 }
-                             });
-                         }});
-    }
+        if (rows.empty())
+        {
+            auto none = std::make_shared<Text>(mTheme, Tr("midi.noControlsMatch"), metrics::kSmallText);
+            none->Colour(mTheme.TextMuted());
+            rows.push_back(FixedHeight(32, PadXY(12, 0, Middle(none))));
+        }
 
-    OpenDropdown(gTargetAnchor, std::move(items), 220.0f);
+        Fill(*s->list, KeptVScroll(Col(rows), s->scroll));
+        mSession.View().layout();
+        mSession.View().refresh();
+    };
+
+    auto [searchElement, searchBox] = el::input_box(Tr("midi.searchControls"), Font(Weight::Regular), 1.0f);
+    searchBox->on_text = [weak = std::weak_ptr<ListState>(st)](std::string_view text) {
+        if (const auto live = weak.lock(); live && live->fill)
+        {
+            live->search = std::string(text);
+            live->fill();
+        }
+    };
+    st->fill();
+    auto search =
+        FixedHeight(34, FramedField(mTheme, Labelled(Tr("midi.searchControls"), el::share(std::move(searchElement)))));
+
+    const auto view = ViewSize();
+    mNextOverlayInterrupts = true;
+    ShowDialog({.title = Tr("midi.whatShouldItControl"),
+                .body = Col({search, VGap(8), st->list}),
+                .width = std::min(460.0f, std::max(240.0f, view.x - 48.0f)),
+                .height = std::clamp(view.y - 80.0f, 300.0f, 520.0f),
+                .padY = 12.0f,
+                .stretch = true});
+    // The state lives as long as the list.
+    mOnOverlayClosed = [st] { st->fill = nullptr; };
 }
 
 void Shell::OpenAutomationTargetPicker(const std::string& slotId)
@@ -544,7 +619,7 @@ void Shell::OpenAutomationTargetPicker(const std::string& slotId)
         return;
     }
 
-    OpenTargetGroups(
+    OpenTargetList(
         WithCurrentTargetOption(BuildTargetOptions(mState), slot->address, DeriveSlotLabel(mState, slot->address)),
         slot->address, [this, slotId](const AutomationTargetOption& option) {
             // A slot keeps a label the user gave it; a new one takes the target's.
@@ -569,7 +644,7 @@ void Shell::OpenAddMapping(bool byKey)
         }
     }
 
-    OpenTargetGroups(options, {}, [this, byKey](const AutomationTargetOption& option) {
+    OpenTargetList(options, {}, [this, byKey](const AutomationTargetOption& option) {
         auto& commands = mSession.Commands();
         const auto& automation = mState.automation;
         const auto* slot = FindSlotForAddress(automation.slots, option.address);

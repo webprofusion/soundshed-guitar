@@ -94,7 +94,7 @@ fn loop_pill(s: &AppState, theme: &Theme) -> Option<El> {
             .key("pt/looping-pill")
             .h(24.0)
             .pl(10.0)
-            .pr(5.0)
+            .pr(1.0)
             .gap(5.0)
             .center_y()
             .radius(12.0)
@@ -112,9 +112,9 @@ fn loop_pill(s: &AppState, theme: &Theme) -> Option<El> {
                     .role("button")
                     .focusable(true)
                     .label(tr("jam.exitActiveLoop"))
-                    .size(16.0, 16.0)
+                    .size(24.0, 24.0)
                     .center()
-                    .radius(8.0)
+                    .radius(12.0)
                     .hover_fill(set_alpha(amber, 0.25))
                     .cursor(Cursor::Pointer)
                     .help(tr("jam.stopLoopingThisSectionEsc"))
@@ -135,7 +135,8 @@ fn speed_chip(theme: &Theme, speed: f64, ratio: f64, tip: &str) -> El {
         .role("button")
         .focusable(true)
         .px(8.0)
-        .py(3.0)
+        .h(24.0)
+        .align_y(rune::Align::Center)
         .radius(10.0)
         .fill(if on {
             set_alpha(theme.accent(), 0.16)
@@ -190,6 +191,31 @@ fn mix_button(s: &AppState, theme: &Theme) -> El {
     record_anchor(b, MIX_ANCHOR)
 }
 
+fn eq_button(s: &AppState, theme: &Theme) -> El {
+    let look = if s.client.ext.practice.eq_enabled {
+        ButtonLook::Active
+    } else {
+        ButtonLook::Edged
+    };
+    skinned_button(
+        "pt/eq-btn",
+        theme,
+        &s.assets,
+        look,
+        None,
+        Some(tr("practice.eq")),
+        None,
+        30.0,
+        11.0,
+        false,
+        |s| {
+            s.pt_mix_open = false;
+            s.practice_eq_modal_open = true;
+        },
+    )
+    .help(tr("jam.backingTrackEq"))
+}
+
 pub(super) fn transport_row(s: &AppState, theme: &Theme) -> El {
     let pt = &s.client.ext.practice;
     let off = pt.duration_sec <= 0.0;
@@ -242,6 +268,8 @@ pub(super) fn transport_row(s: &AppState, theme: &Theme) -> El {
             row()
                 .gap(6.0)
                 .center_y()
+                .max_w_frac(1.0)
+                .flex_wrap()
                 .child(label(tr("jam.speed")))
                 .child(
                     fader_slider("pt/spd-sl", theme, PracticeFader::Speed, pt.speed, 92.0)
@@ -277,9 +305,10 @@ pub(super) fn transport_row(s: &AppState, theme: &Theme) -> El {
                 )),
         )
         .child(mix_button(s, theme))
+        .child(eq_button(s, theme))
 }
 
-/// Track Mix, under its button: the EQ, Volume and Balance.
+/// Track Mix, under its button: Volume and Balance.
 pub fn build_practice_mix_overlay(s: &AppState, theme: &Theme) -> El {
     let pt = &s.client.ext.practice;
     let slider_row = |key: &str, fader: PracticeFader, name: &str| {
@@ -307,38 +336,9 @@ pub fn build_practice_mix_overlay(s: &AppState, theme: &Theme) -> El {
         .shadow(10.0, 26.0, set_alpha(theme.bg(), 0.55))
         .on_press(|_: &mut AppState| {})
         .child(
-            row()
-                .w_full()
-                .center_y()
-                .child(
-                    text(tr("jam.trackMix"))
-                        .font(theme.ui_font(12.0, 600.0))
-                        .color(theme.text()),
-                )
-                .child(spacer())
-                .child(
-                    skinned_button(
-                        "pt/eq-btn",
-                        theme,
-                        &s.assets,
-                        if pt.eq_enabled {
-                            ButtonLook::Active
-                        } else {
-                            ButtonLook::Edged
-                        },
-                        None,
-                        Some(tr("jam.eq")),
-                        None,
-                        24.0,
-                        11.0,
-                        false,
-                        |s| {
-                            s.pt_mix_open = false;
-                            s.practice_eq_modal_open = true;
-                        },
-                    )
-                    .help(tr("jam.backingTrackEq")),
-                ),
+            text(tr("jam.trackMix"))
+                .font(theme.ui_font(12.0, 600.0))
+                .color(theme.text()),
         )
         .child(slider_row("vol", PracticeFader::Volume, tr("common.volume")))
         .child(slider_row("bal", PracticeFader::Balance, tr("common.balance")))

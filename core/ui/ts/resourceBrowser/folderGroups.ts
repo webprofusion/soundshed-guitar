@@ -86,7 +86,7 @@ export function folderVirtualEntries(items: FolderListItem[], options: FolderGro
     const open = options.toggled.get(group.key) ?? (holdsSelected || options.openAll);
     entries.push({ key: `group:${group.key}`, kind: "group", group, open, holdsSelected });
     if (open) {
-      group.files.forEach((file) => entries.push({ key: `file:${file.path}`, kind: "file", file, groupMember: true }));
+      group.files.forEach((file) => entries.push({ key: `file:${file.path}`, kind: "file", file, group }));
     }
   }
   return entries;
@@ -120,6 +120,11 @@ export function sharedTonePrefix(names: string[]): string {
   return cut > 0 ? prefix.slice(0, cut).trim() : "";
 }
 
+/** The tone's title as its members' names begin with it, which a row under the header leaves out. */
+export function groupNamePrefix(group: FolderFileGroup, libraryEntryFor: (file: FolderListingFile) => LibraryResource | undefined): string {
+  return group.title || sharedTonePrefix(group.files.map((file) => libraryEntryFor(file)?.name ?? ""));
+}
+
 /**
  * A group's header: the tone's picture (a member's library thumbnail, else the tone's own), its
  * title, "gear · by creator · N models", and the chevron on the right.
@@ -134,8 +139,7 @@ export function renderFolderGroupHeader(
   const pictured = members.find((resource) => Boolean(resource));
   // Who made it, as the tone names them: not "tone3000", the provider a bare entry falls back to.
   const creator = (group.metadata.creatorName || group.metadata.authorUsername || group.metadata.modeledBy || group.metadata.creator || "").trim();
-  const title = group.title
-    || sharedTonePrefix(members.map((resource) => resource?.name ?? ""))
+  const title = groupNamePrefix(group, libraryEntryFor)
     || formatGearDescription(group.metadata.gearMake, group.metadata.gearModel)
     || group.files[0]?.name
     || "";

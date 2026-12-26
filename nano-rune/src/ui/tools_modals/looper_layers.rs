@@ -16,10 +16,10 @@ fn build_drums_row(s: &AppState, theme: &Theme) -> El {
         .find(|(id, _)| *id == m.click_type)
         .map_or(tr("common.metronome"), |(_, label)| label.as_str());
     let norm = |db: f64| ((db - DRUMS_MIN_DB) / (DRUMS_MAX_DB - DRUMS_MIN_DB)).clamp(0.0, 1.0) as f32;
-    let caption = |label: &str| text(label).font(theme.ui_font(9.5, 600.0)).color(theme.text_muted());
+    let caption = |label: &str| text(label).font(theme.ui_font(11.0, 600.0)).color(theme.text_muted());
     let value = |shown: String, width: f32| {
         text(shown)
-            .font(theme.ui_font(9.5, 600.0))
+            .font(theme.ui_font(11.0, 600.0))
             .color(theme.text_secondary())
             .w(width)
     };
@@ -75,8 +75,8 @@ fn build_drums_row(s: &AppState, theme: &Theme) -> El {
                     None,
                     Some(kit),
                     None,
-                    22.0,
-                    9.5,
+                    24.0,
+                    11.0,
                     false,
                     |s| s.metronome_modal_open = true,
                 )
@@ -177,7 +177,7 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
             .center_y()
             .child(
                 text(tr_upper("common.layers"))
-                    .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                    .font(theme.ui_font(11.0, 700.0).tracking(0.8))
                     .color(theme.text_muted()),
             )
             .child(spacer())
@@ -190,8 +190,8 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                 None,
                 Some(tr("looper.reAmpAllWithThe")),
                 None,
-                22.0,
-                10.0,
+                24.0,
+                11.0,
                 l.layers.is_empty() || busy,
                 |s| {
                     // No presetId: the engine then re-amps through the live rig and its active
@@ -340,7 +340,7 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                         .border(1.0, rec_col)
                         .child(
                             text(tr("looper.recording"))
-                                .font(theme.ui_font(9.0, 700.0))
+                                .font(theme.ui_font(11.0, 700.0))
                                 .color(rec_col),
                         )
                 } else {
@@ -366,8 +366,8 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                         layer.preset_name.as_str()
                     }),
                     None,
-                    22.0,
-                    9.5,
+                    24.0,
+                    11.0,
                     layer.recording || layer.retone_progress.is_some(),
                     move |s| {
                         s.proto.send("retoneLooperLayer", json!({ "layerIds": [lid1] }));
@@ -380,13 +380,13 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                         "looper.reAmping",
                         &[("retoneProgress", &format!("{:.0}", progress * 100.0))],
                     ))
-                    .font(theme.ui_font(9.5, 700.0))
+                    .font(theme.ui_font(11.0, 700.0))
                     .color(theme.accent()),
                 );
             } else if layer.tone_changed {
                 lrow = lrow.child(
                     text(tr("app.toneEdited"))
-                        .font(theme.ui_font(9.0, 600.0))
+                        .font(theme.ui_font(11.0, 600.0))
                         .color(theme.warning()),
                 );
             }
@@ -400,8 +400,8 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                     narrow_icon("ui-undo"),
                     Some(tr("app.revertTone")),
                     None,
-                    22.0,
-                    9.5,
+                    24.0,
+                    11.0,
                     false,
                     move |s| {
                         s.proto
@@ -418,7 +418,7 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                         .center_y()
                         .child(
                             text(tr("common.level"))
-                                .font(theme.ui_font(9.5, 600.0))
+                                .font(theme.ui_font(11.0, 600.0))
                                 .color(theme.text_muted()),
                         )
                         .child(h_slider(
@@ -434,7 +434,7 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                         ))
                         .child(
                             text(format!("{:.0}%", layer.level * 100.0))
-                                .font(theme.ui_font(9.5, 600.0))
+                                .font(theme.ui_font(11.0, 600.0))
                                 .color(theme.text_secondary())
                                 .w(30.0),
                         ),
@@ -445,7 +445,7 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                         .center_y()
                         .child(
                             text(tr("common.balance"))
-                                .font(theme.ui_font(9.5, 600.0))
+                                .font(theme.ui_font(11.0, 600.0))
                                 .color(theme.text_muted()),
                         )
                         .child(h_slider(
@@ -461,7 +461,7 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                         ))
                         .child(
                             text(bal_lbl)
-                                .font(theme.ui_font(9.5, 600.0))
+                                .font(theme.ui_font(11.0, 600.0))
                                 .color(theme.text_secondary())
                                 .w(24.0),
                         ),
@@ -473,8 +473,8 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                     if muted { ButtonLook::Unsaved } else { ButtonLook::Tool },
                     None,
                     Some("M"),
-                    Some(22.0),
-                    22.0,
+                    Some(24.0),
+                    24.0,
                     9.5,
                     false,
                     move |s| {
@@ -488,8 +488,8 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                     if solo { ButtonLook::Active } else { ButtonLook::Tool },
                     None,
                     Some("S"),
-                    Some(22.0),
-                    22.0,
+                    Some(24.0),
+                    24.0,
                     9.5,
                     false,
                     move |s| {
@@ -505,8 +505,8 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                         narrow_icon("ui-jam"),
                         Some(tr("common.riff")),
                         None,
-                        22.0,
-                        9.5,
+                        24.0,
+                        11.0,
                         false,
                         move |s| {
                             s.proto
@@ -523,8 +523,8 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                         narrow_icon("ui-save"),
                         Some("WAV"),
                         None,
-                        22.0,
-                        9.5,
+                        24.0,
+                        11.0,
                         false,
                         move |s| {
                             s.proto
@@ -539,8 +539,8 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                     ButtonLook::Tool,
                     Some("ui-close"),
                     None,
-                    Some(22.0),
-                    22.0,
+                    Some(24.0),
+                    24.0,
                     10.0,
                     false,
                     move |s| {

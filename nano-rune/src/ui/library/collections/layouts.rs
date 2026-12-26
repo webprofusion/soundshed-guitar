@@ -121,7 +121,7 @@ pub(super) fn layouts(s: &AppState, theme: &Theme, col_q: &str) -> (El, El) {
                 move |s| {
                     s.ask_confirm(
                         tr("common.deleteLayout"),
-                        tr_args("common.deleteLayout2", &[("name", &name)]),
+                        tr_args("common.deleteLayoutThisCannotBe", &[("name", &name)]),
                         tr("common.delete"),
                         action.clone(),
                     );

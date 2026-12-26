@@ -255,7 +255,7 @@ class TempoReadout final : public el::element, public Drawn, public Focusable
 
     el::view_limits limits(const el::basic_context&) const override
     {
-        return {{150.0f, 58.0f}, {150.0f, 58.0f}};
+        return {{110.0f, 58.0f}, {110.0f, 58.0f}};
     }
 
     void draw(const el::context& ctx) override

@@ -524,7 +524,7 @@ inline constexpr float kTouchCellExtra = 40.0f;
     return Touch() ? std::max(drawn, target) : drawn;
 }
 
-/// The size of a label read to work a control, never under 11 px. Badges and units go down to 10.
+/// The size of a label read to work a control, never under 11 px. On a page, badges and units go down to 10.
 [[nodiscard]] inline float Readable(float size) noexcept
 {
     return std::max(size, 11.0f);

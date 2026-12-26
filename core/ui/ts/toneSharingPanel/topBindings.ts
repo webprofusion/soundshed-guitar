@@ -7,7 +7,7 @@ import { updateAppSetting } from "../appSettingsStore.js";
 import { showNotification } from "../notifications.js";
 import { STANDARD_TAGS, initializeTagPicker } from "../presetTags.js";
 import { escapeHtml } from "../utils.js";
-import { closeSignInModal, openToneSharingSignInModal, previewSelectedProfileAvatar, saveProfile, sendCode, signOut, verifyCode } from "./account.js";
+import { closeSignInModal, openToneSharingSignInModal, previewSelectedProfileAvatar, saveProfile, sendCode, showSignInStep, signOut, verifyCode } from "./account.js";
 import { setActionButtonBusy, syncFeatureToggleButton, syncPackPreviewButtons } from "./actionButtons.js";
 import { confirmAndDelete, openAdminEditModal, refreshAfterAdminChange, setFeatured } from "./adminEdit.js";
 import { downloadAsset } from "./assets.js";
@@ -164,6 +164,12 @@ export function bindTopControls(): void {
   element<HTMLButtonElement>("tone-sharing-send-code")?.addEventListener("click", () => {
     void sendCode();
   });
+  element<HTMLButtonElement>("tone-sharing-other-email")?.addEventListener("click", () => showSignInStep(""));
+  for (const [input, press] of [["tone-sharing-email", sendCode], ["tone-sharing-code", verifyCode]] as const) {
+    element<HTMLInputElement>(input)?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") void press();
+    });
+  }
   element<HTMLButtonElement>("tone-sharing-verify")?.addEventListener("click", () => {
     void verifyCode();
   });

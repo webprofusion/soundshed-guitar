@@ -5,6 +5,7 @@ use super::layout_picker::build_layout_add;
 use super::layout_save::{build_thumbnail, duplicate_layout, export_layout, save_layout};
 use super::*;
 use crate::app_state::LayoutPick;
+use crate::ui::dialog::close_button;
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use std::rc::Rc;
 
@@ -38,24 +39,11 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let [modal_w, modal_h] = card_size(s);
     let three_pane = modal_w >= THREE_PANE_W;
     let title = text(ld.title.as_str())
-        .font(theme.title_font(15.0))
+        .font(theme.title_font(14.5))
         .color(theme.modal_text())
         .min_w(0.0)
         .truncate();
-    let close = skinned_button(
-        "ld/x",
-        theme,
-        &s.assets,
-        ButtonLook::Tool,
-        Some("ui-close"),
-        None,
-        Some(24.0),
-        24.0,
-        12.0,
-        false,
-        request_close_layout_designer,
-    )
-    .help(tr("layouts.closeTheLayoutDesignerEsc"));
+    let close = close_button(s, theme, "ld/x", request_close_layout_designer);
     let card = col()
         .key("ld/card")
         .w(modal_w)
@@ -269,7 +257,7 @@ fn body(s: &AppState, theme: &Theme, three_pane: bool) -> El {
     let ld = &*s.layout_designer;
     let heading = |words: &str| {
         text(words.to_uppercase())
-            .font(theme.ui_font(9.0, 700.0).tracking(0.8))
+            .font(theme.ui_font(11.0, 700.0).tracking(0.8))
             .color(theme.modal_text_muted())
     };
     let panel = |w: f32| {
@@ -346,7 +334,15 @@ fn body(s: &AppState, theme: &Theme, three_pane: bool) -> El {
         return out.child(canvas);
     }
 
-    let scrolled = |key: &str, child: El| col().key(key).w_full().min_h(0.0).pr(SCROLL_BAR_W).scroll_with_bar(theme).child(child);
+    let scrolled = |key: &str, child: El| {
+        col()
+            .key(key)
+            .w_full()
+            .min_h(0.0)
+            .pr(SCROLL_BAR_W)
+            .scroll_with_bar(theme)
+            .child(child)
+    };
     out.child(panel(RAIL_W).child(scrolled("ld/rail", build_layout_add(s, theme)).grow(1.0)))
         .child(canvas)
         .child(
@@ -460,7 +456,7 @@ fn ask_delete(s: &mut AppState) {
     );
     s.ask_confirm(
         tr("app.deleteCustomLayout"),
-        tr_args("common.deleteLayout2", &[("name", &name)]),
+        tr_args("common.deleteLayoutThisCannotBe", &[("name", &name)]),
         tr("common.delete"),
         action,
     );

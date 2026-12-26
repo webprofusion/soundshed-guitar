@@ -24,7 +24,7 @@ import {
 import {
   bindPracticeToolProjectActions,
   maybeAutoLoadLastPracticeToolProject,
-  renderPracticeToolProjects,
+  hasOpenPracticeToolProject, renderPracticeToolProjects,
   suggestPracticeToolProjectName,
 } from "./practiceTool/projectsPanel.js";
 import {
@@ -1243,7 +1243,7 @@ export function renderPracticeToolPanel(): void {
   renderPracticeToolEqModal();
   renderPracticeToolTab();
   renderPracticeToolStems();
-  renderPracticeToolWorkspace();
+  renderPracticeToolWorkspace(hasOpenPracticeToolProject());
   bindAllActions();
   if (isPracticeToolPanelVisible()) {
     maybeAutoLoadLastPracticeToolProject();

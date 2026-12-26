@@ -198,14 +198,17 @@ export function drawWaveform(canvas: HTMLCanvasElement, spec: WaveformSpec): voi
   ctx.fillRect(0, 0, width, height);
 
   const midY = Math.floor(height / 2);
-  ctx.strokeStyle = colors.laneDivider;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(0, midY);
-  ctx.lineTo(width, midY);
-  ctx.stroke();
-
   const lanes = spec.lanes.filter((lane) => lane.length > 0);
+
+  // No line through the text of an empty one.
+  if (lanes.length > 0 || spec.empty?.align !== "center") {
+    ctx.strokeStyle = colors.laneDivider;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, midY);
+    ctx.lineTo(width, midY);
+    ctx.stroke();
+  }
 
   if (lanes.length === 0) {
     if (spec.empty) {

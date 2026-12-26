@@ -262,9 +262,10 @@ Ptr Shell::BuildScenes()
             auto label = scene.title.empty() ? Tr("common.scene", {{"index", index}}) : scene.title;
             auto chip = std::make_shared<SceneChip>(mTheme, label, id == mState.activeSceneId);
             chip->onClick = [&commands, id] { commands.SelectScene(id); };
-            chip->onRemove = [this, id] {
-                OpenConfirm(Tr("common.removeScene"), Tr("app.removeThisSceneFromThe"), Tr("common.remove"),
-                            [this, id] { mSession.Commands().RemoveScene(id); });
+            chip->onRemove = [this, id, label] {
+                OpenDelete(
+                    Tr("common.removeScene"), Tr("effects.removeTheSceneFromThis", {{"title", label}}),
+                    [this, id] { mSession.Commands().RemoveScene(id); }, Tr("common.remove"));
             };
             chip->onMenu = [this, id, title = scene.title] {
                 OpenPrompt(Tr("common.renameScene"), title, Tr("common.rename"),

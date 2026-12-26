@@ -114,8 +114,10 @@ function categoryDisplayName(categoryId: string): string {
   return CATEGORY_METADATA[categoryId]?.name ?? categoryId;
 }
 
-/** One effect's card. Names and ids come from blends, custom effects and archives, so all of it is escaped. */
-function renderFxItem(effect: FxLibraryItem, pick: FxPick | null, favorite: boolean): string {
+/**
+ * One effect's card, with its category where the list mixes several (`mixed`). Names and ids come from blends, custom effects and archives, so all of it is escaped.
+ */
+function renderFxItem(effect: FxLibraryItem, pick: FxPick | null, favorite: boolean, mixed: boolean): string {
   const resourceBadge = effect.requiresResource && !effect.customEffectId
     ? `<span class="fx-item-badge">${getBadgeIcon("resource", tr("library.requires", { resourceType: effect.resourceType }))}</span>`
     : "";
@@ -136,6 +138,7 @@ function renderFxItem(effect: FxLibraryItem, pick: FxPick | null, favorite: bool
 
   const displayCategory = effect.compositeCategory || effect.category;
   const displayCategoryLabel = categoryDisplayName(displayCategory);
+  const showCategory = mixed && displayCategoryLabel.toLowerCase() !== effect.displayName.toLowerCase();
 
   return `
         <div class="fx-item${isCurrent ? " is-current" : ""}${favorite ? " is-favorite" : ""}"${chooseAttrs}
@@ -152,7 +155,7 @@ function renderFxItem(effect: FxLibraryItem, pick: FxPick | null, favorite: bool
       <div class="fx-item-icon">${itemThumbnail(effect)}</div>
       <div class="fx-item-info">
         <div class="fx-item-name">${escapeHtml(effect.displayName)}</div>
-        <div class="fx-item-type">${escapeHtml(displayCategoryLabel)}</div>
+        ${showCategory ? `<div class="fx-item-type">${escapeHtml(displayCategoryLabel)}</div>` : ""}
       </div>
       ${currentBadge}${resourceBadge}${blendBadge}${customEffectBadge}${compositeBadge}
       <button type="button" class="fx-item-fav" aria-pressed="${favorite}" aria-label="${escapeHtml(favoriteLabel)}" title="${favorite ? trHtml("common.removeFromFavourites") : trHtml("common.addToFavourites")}">${favouriteIcon(favorite)}</button>
@@ -272,6 +275,9 @@ export class FxBrowser {
       this.tab = categories[0];
     }
 
+    // Favourites and Recent only once they have something, or while one is open.
+    const marks = Object.entries(MARK_TABS).filter(([id]) => (counts.get(id) ?? 0) > 0 || this.tab === id);
+
     const tab = (id: string, name: string, icon: string, color: string): string => `
       <div class="fx-category${this.tab === id ? " active" : ""}${MARK_TABS[id] ? " fx-category-mark" : ""}"
            data-category="${escapeHtml(id)}"
@@ -282,8 +288,8 @@ export class FxBrowser {
       </div>
     `;
     this.options.categories.innerHTML = [
-      ...Object.entries(MARK_TABS).map(([id, mark]) => tab(id, mark.name, `<span class="fx-category-glyph">${mark.icon}</span>`, mark.color)),
-      `<div class="fx-category-divider" role="separator"></div>`,
+      ...marks.map(([id, mark]) => tab(id, mark.name, `<span class="fx-category-glyph">${mark.icon}</span>`, mark.color)),
+      ...(marks.length > 0 ? [`<div class="fx-category-divider" role="separator"></div>`] : []),
       ...categories.map((id) => tab(id, CATEGORY_METADATA[id]?.name ?? id, getFxCategoryIcon(id), categoryColor(id))),
     ].join("");
   }
@@ -321,8 +327,9 @@ export class FxBrowser {
     }
     const pick = this.options.getPick();
     const favorites = new Set(getFxFavoriteKeys());
+    const mixed = Boolean(this.searchFilter) || Boolean(MARK_TABS[this.tab]);
     list.innerHTML = visible
-      .map((item) => renderFxItem(item, pick, favorites.has(fxItemKey(fxItemIdentity(item)))))
+      .map((item) => renderFxItem(item, pick, favorites.has(fxItemKey(fxItemIdentity(item))), mixed))
       .join("");
   }
 

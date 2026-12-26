@@ -8,11 +8,19 @@ import { postMessage } from "../bridge.js";
 import { showConfirm } from "../dialogs.js";
 import { showNotification } from "../notifications.js";
 import { copyTextToClipboard } from "../utils.js";
+import { getResourceUsedBy } from "../settings/resourceUsage.js";
 import { formatBytes } from "./helpers.js";
 import type { ResourceRow } from "./resourceRow.js";
 import { tr } from "../i18n.js";
 
 /** "3 models", "2 IRs", "5 models and IRs". */
+/** Opens Your Presets on a name. Registered by main.ts: the preset library imports this module's own importers. */
+let showPresetsNamed: (name: string) => void = () => undefined;
+
+export function setShowPresetsNamed(show: (name: string) => void): void {
+  showPresetsNamed = show;
+}
+
 export function describeRows(rows: ResourceRow[]): string {
   const models = rows.filter((row) => row.resourceType === "nam").length;
   const irs = rows.length - models;
@@ -35,14 +43,28 @@ export async function copyPath(path: string): Promise<void> {
   }
 }
 
+/** The presets an entry cannot be deleted for, with a way to them. False when no preset is known to use it. */
+async function explainInUse(row: ResourceRow, leave?: () => void): Promise<boolean> {
+  const presets = getResourceUsedBy(row.resourceType, row.libraryId).items.filter((item) => item.kind === "preset").map((item) => item.name);
+  if (!presets.length) return false;
+  const message = tr("library.inUseCannotDelete", { name: row.name, count: presets.length, presets: presets.slice(0, 3).join(", ") });
+  if (await showConfirm(message, tr("common.inUse2"), { ok: tr("library.showPresets") })) {
+    leave?.();
+    showPresetsNamed(presets[0]);
+  }
+  return true;
+}
+
 /**
  * Deletes library entries after a confirm that says how many, and how many are kept because
- * they are in use. The engine answers with what it removed (`resourceCleanupResult`).
+ * they are in use. `leave` closes the dialog the rows are in, on the way to the presets that use
+ * one of them. The engine answers with what it removed (`resourceCleanupResult`).
  */
-export async function deleteRows(rows: ResourceRow[]): Promise<boolean> {
+export async function deleteRows(rows: ResourceRow[], leave?: () => void): Promise<boolean> {
   const entries = rows.filter((row) => row.origin === "library" && !row.builtIn);
   const deletable = entries.filter((row) => !row.inUse);
   const kept = entries.length - deletable.length;
+  if (entries.length === 1 && kept === 1 && await explainInUse(entries[0], leave)) return false;
   if (!deletable.length) {
     if (entries.length) showNotification(tr("library.nothingDeleted"), kept === 1 ? tr("library.isInUse", { name: entries[0].name }) : tr("library.allAreInUse", { kept }));
     return false;

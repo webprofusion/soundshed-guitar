@@ -74,7 +74,7 @@ impl LibraryFilter {
             &[
                 ("built-in", tr("library.builtIn")),
                 ("local", tr("library.local")),
-                ("tone3000", "Tone3000"),
+                ("tone3000", "TONE3000"),
                 ("imported", tr("common.imported2")),
             ],
         );

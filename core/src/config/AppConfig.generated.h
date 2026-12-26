@@ -284,7 +284,7 @@ inline constexpr std::array<Definition, 14> kAll{{
     {Id::JamPage, "features.jamPage.enabled", "Jam", "Backing tracks, scales, and the Practice Tool, which slows down and loops your own songs and can split them into instruments.", true, false},
     {Id::Recording, "features.recording.enabled", "Recording and Looper", "Record riffs and keep them in the Riff Library, on the Jam page. In the desktop app, this also adds Rec and Loop to the footer.", true, false},
     {Id::MultiRig, "features.multiRig.enabled", "Multi-Rig", "Play two or more presets at once, balance them in the signal chain's Multi-Rig tab, and save them together as one Multi-Rig preset.", true, false},
-    {Id::ToneBuilder, "features.toneBuilder.enabled", "AI Tone Builder", "Adds a Tone Builder button to Tone Sharing: it checks the community presets first, then researches a tone, picks NAM captures and IRs, and builds ready-to-play presets, which are published on Tone Sharing as Soundshed for everyone.", false, false},
+    {Id::ToneBuilder, "features.toneBuilder.enabled", "AI Tone Builder", "Adds a Tone Builder button to Community Presets: it checks the community presets first, then researches a tone, picks NAM captures and IRs, and builds ready-to-play presets, which are published on Tone Sharing as Soundshed for everyone.", false, false},
     {Id::ExperimentalEffects, "features.experimentalEffects.enabled", "Experimental Effects", "Shows experimental work-in-progress effects in the effect library. These effects may change or be removed over time.", false, true},
     {Id::PickupMatch, "features.pickupMatch.enabled", "Pickup Match", "Experimental: makes your guitar's pickup sound like another, a single coil like a humbucker or the other way round, ahead of every preset. Adds a Pickup Match tab to the input meter's flyout (the chevron under the meter). While this is off, Pickup Match is off too.", false, false},
     {Id::CustomEffects, "features.customEffects.enabled", "Custom Effects", "Enables the Custom Effect generator, saved custom-effect entries, and the designer in each Custom Effect.", false, true},
@@ -292,7 +292,7 @@ inline constexpr std::array<Definition, 14> kAll{{
     {Id::EffectLayouts, "features.effectLayouts.enabled", "Effect Layout Editor", "Shows custom effect layout editing controls and the layout manager.", false, true},
     {Id::ResourceCleanup, "features.resourceCleanup.enabled", "Model and IR Cleanup Tools", "Enables bulk cleanup of unused imported models and IRs.", false, true},
     {Id::FactoryPresetArchives, "features.factoryPresetArchives.enabled", "Factory Preset Archive Tools", "Enables factory preset archive authoring controls used during development.", false, true},
-    {Id::DebugStateCapture, "features.debugStateCapture.enabled", "Save Debug State", "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection, and the switch that opens every UI in tabs in Settings > User Interface.", false, true},
+    {Id::DebugStateCapture, "features.debugStateCapture.enabled", "Save Debug State", "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection, the switch that opens every UI in tabs in Settings > User Interface, and the preset JSON tools in the save dialog.", false, true},
     {Id::EffectsPerformancePads, "features.effectsPerformancePads.enabled", "Effects Performance Pads", "Enables experimental Performance Pad assignments for toggling individual effects. These controls may change or be removed over time.", false, true},
 }};
 

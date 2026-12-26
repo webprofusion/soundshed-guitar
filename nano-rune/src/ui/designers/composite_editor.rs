@@ -5,6 +5,7 @@ use super::composite_rows::{param_row, quick_list, resource_row};
 use super::composite_run::*;
 use super::*;
 use crate::app_state::DropdownItem;
+use crate::ui::dialog::close_button;
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::dropdown;
 
@@ -38,7 +39,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .gap(8.0)
         .child(
             text(title)
-                .font(theme.title_font(15.0))
+                .font(theme.title_font(14.5))
                 .color(theme.modal_text())
                 .truncate()
                 .min_w(0.0),
@@ -62,22 +63,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .help(tr("effects.designACustomLayoutFor"))
             }),
         )
-        .child(
-            skinned_button(
-                "ce/x",
-                theme,
-                &s.assets,
-                ButtonLook::Tool,
-                Some("ui-close"),
-                None,
-                Some(24.0),
-                24.0,
-                12.0,
-                false,
-                request_close_composite_editor,
-            )
-            .help(tr("common.close")),
-        );
+        .child(close_button(s, theme, "ce/x", request_close_composite_editor));
 
     let mut params = col().w_full().gap(4.0);
 

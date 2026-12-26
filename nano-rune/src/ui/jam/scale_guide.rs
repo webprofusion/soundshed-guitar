@@ -639,6 +639,7 @@ fn edit_progression(s: &mut AppState, id: Option<String>, name: &str, chords: Ve
     s.sg_custom_prog_chords = crate::text_field::TextEdit::new(chords.join(", "));
     s.sg_custom_prog_list = chords;
     s.sg_custom_prog_open = true;
+    s.form_filled(OpenForm::Progression);
 }
 
 #[derive(Clone)]

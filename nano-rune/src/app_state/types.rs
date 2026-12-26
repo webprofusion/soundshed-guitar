@@ -117,9 +117,8 @@ define_tab_enum!(SettingsTab {
 });
 
 define_tab_enum!(PerfSubTab {
-    Diagnostics = 0,
-    Processing = 1,
-    LevelsSwitching = 2,
+    Processing = 0,
+    Diagnostics = 1,
 });
 
 define_tab_enum!(UiSubTab {
@@ -262,6 +261,8 @@ pub enum ConfirmAction {
     ExitCompositeEdit,
     /// Close New Riff over a take that was not saved.
     DiscardRiffTake,
+    /// Close a dialog, dropping what was changed in it.
+    DropForm(super::OpenForm),
     /// Take a rig with unsaved edits out of the Multi-Rig mix.
     RemoveRig(String),
     /// A dropped preset pack.
@@ -292,6 +293,7 @@ impl ConfirmAction {
                 | Self::SharingYes
                 | Self::ExitCompositeEdit
                 | Self::DiscardRiffTake
+                | Self::DropForm(_)
                 | Self::RemoveRig(_)
                 | Self::ImportPresetPack(..)
                 | Self::StartArchiveSession(..)
@@ -315,6 +317,21 @@ pub struct ConfirmModalState {
     /// A second way on, between Cancel and the main button.
     pub also: Option<(String, ConfirmAction)>,
     pub prompt: Option<(String, TextEdit)>,
+}
+
+impl ConfirmModalState {
+    /// What is typed in the prompt.
+    pub fn typed(&self) -> String {
+        self.prompt
+            .as_ref()
+            .map(|(_, edit)| edit.text.trim().to_string())
+            .unwrap_or_default()
+    }
+
+    /// A name asked for has to be there. A moderator's reason is optional.
+    pub fn can_confirm(&self) -> bool {
+        self.prompt.is_none() || matches!(self.action, ConfirmAction::RejectShared(..)) || !self.typed().is_empty()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -344,6 +361,8 @@ pub struct EqDragState {
 pub struct DropdownItem {
     pub label: String,
     pub header: bool,
+    /// A fact under the items, in its own words and small.
+    pub note: bool,
     pub selected: bool,
     pub disabled: bool,
     pub icon: Option<String>,
@@ -356,6 +375,7 @@ impl DropdownItem {
         Self {
             label: label.into(),
             header: false,
+            note: false,
             selected,
             disabled: false,
             icon: None,
@@ -366,10 +386,17 @@ impl DropdownItem {
         Self {
             label: label.into(),
             header: true,
+            note: false,
             selected: false,
             disabled: false,
             icon: None,
             subtitle: None,
+        }
+    }
+    pub fn note(label: impl Into<String>) -> Self {
+        Self {
+            note: true,
+            ..Self::header(label)
         }
     }
     pub fn disabled(mut self, disabled: bool) -> Self {

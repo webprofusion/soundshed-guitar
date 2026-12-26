@@ -39,6 +39,8 @@ EffectTypeRegistry.register(EffectGuids.kDynamicsGate, {
   parameters: [
     { key: "threshold", name: "Threshold", default: -60, min: -80, max: 0, unit: "dB", step: 0.1 },
     { key: "hysteresis", name: "Hysteresis", default: 4, min: 0, max: 24, unit: "dB", step: 0.1, advanced: true },
+    { key: "mode", name: "Mode", default: 0, min: 0, max: 1, unit: "enum", labels: ["Gate", "Swell"] },
+    { key: "swell", name: "Swell", default: 200, min: 20, max: 1000, unit: "ms", step: 1 },
   ],
 });
 
@@ -61,6 +63,17 @@ describe("Learn in the global gate's flyout", () => {
       document.getElementById("gate-settings-trigger")?.click();
     }
     sent = [];
+  });
+
+  it("keeps the rest under More, and Swell for Swell mode", () => {
+    const more = flyout.querySelector(".flyout-settings-more") as HTMLDetailsElement;
+    expect(more.open).toBe(false);
+    expect(more.querySelector('[data-param-key="threshold"]')).toBeNull();
+    const swell = more.querySelector('.flyout-param-knob[data-param-key="swell"]')?.closest(".flyout-param-row") as HTMLElement;
+    expect(swell.hidden).toBe(true);
+    node.params.mode = 1;
+    gate.syncGateControlsFromState();
+    expect(swell.hidden).toBe(false);
   });
 
   const button = () => flyout.querySelector<HTMLButtonElement>(".gate-learn-button") as HTMLButtonElement;

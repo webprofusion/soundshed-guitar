@@ -166,7 +166,7 @@ describe("Practice Tool Mix popover", () => {
     expect(popover.hidden).toBe(true);
   });
 
-  it("lights up the Mix indicator when Volume, Balance, or EQ is non-default", () => {
+  it("lights up the Mix indicator when Volume or Balance is non-default", () => {
     renderPracticeToolMixIndicator();
     expect(byId("practice-tool-mix-dot").hidden).toBe(true);
     expect(byId("practice-tool-mix-btn").classList.contains("is-active")).toBe(false);
@@ -235,5 +235,21 @@ describe("Practice Tool speed presets & loop clear", () => {
 
     byId("practice-tool-loop-clear").click();
     expect(onClearLoop).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows only the drop area with no song and no project, and keeps an open project showing on a redraw", () => {
+    const panel = document.querySelector(".practice-tool-panel") as HTMLElement;
+    uiState.practiceTool!.filePath = "";
+    renderPracticeToolWorkspace(false);
+    expect(panel.classList.contains("is-empty")).toBe(true);
+
+    renderPracticeToolWorkspace(true);
+    renderPracticeToolWorkspace();
+    expect(panel.classList.contains("is-empty")).toBe(false);
+
+    renderPracticeToolWorkspace(false);
+    uiState.practiceTool!.filePath = "song.mp3";
+    renderPracticeToolWorkspace();
+    expect(panel.classList.contains("is-empty")).toBe(false);
   });
 });

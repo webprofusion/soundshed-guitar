@@ -23,7 +23,9 @@ import { showConfirm, showPrompt } from "./dialogs.js";
 import { Features, isFeatureEnabled } from "./featureFlags.js";
 import { syncPresetLibraryFeatureVisibility } from "./presets.js";
 import { presetSearchElement } from "./presets/dom.js";
-import { selectPresetLibraryTab } from "./presets/libraryTabs.js";
+import { addToMultiRig } from "./presets/presetRows.js";
+import { choosePreset } from "./presets/presetChoice.js";
+import { selectPresetLibraryTab, syncMultiRigSearch } from "./presets/libraryTabs.js";
 import { renderSignalPathBar } from "./signalPath.js";
 import { STANDARD_TAGS } from "./presetTags.js";
 import {
@@ -121,7 +123,7 @@ function openSaveCompositePresetModal(): void {
   const editing = findActiveCompositePreset();
 
   if (!multiRigSaveModal || !multiRigNameInput) {
-    void showPrompt(tr("mixer.multiRigName"), editing?.name ?? "", { title: tr("mixer.saveMultiRigMix"), okLabel: tr("common.save") }).then((entered) => {
+    void showPrompt(tr("mixer.multiRigName"), editing?.name ?? "", { title: tr("mixer.saveMultiRigMix"), okLabel: tr("common.save"), required: true }).then((entered) => {
       const name = (entered ?? "").trim();
       if (name) saveCompositePreset(name, editing?.description, editing?.tags, editing?.id);
     });
@@ -140,9 +142,15 @@ function openSaveCompositePresetModal(): void {
   const confirmBtn = document.getElementById("save-multi-rig-confirm");
   if (confirmBtn) confirmBtn.textContent = editing ? tr("mixer.updateMix") : tr("common.saveMix");
 
+  syncMultiRigSaveButton();
   multiRigSaveModal.style.display = "flex";
   multiRigNameInput.focus();
   multiRigNameInput.select();
+}
+
+function syncMultiRigSaveButton(): void {
+  const confirm = document.getElementById("save-multi-rig-confirm") as HTMLButtonElement | null;
+  if (confirm) confirm.disabled = !multiRigNameInput?.value.trim();
 }
 
 function closeSaveCompositePresetModal(): void {
@@ -153,12 +161,7 @@ function closeSaveCompositePresetModal(): void {
 function submitSaveCompositePresetModal(): void {
   if (!multiRigNameInput) return;
   const name = multiRigNameInput.value.trim();
-  if (!name) {
-    multiRigNameInput.classList.add("input-error");
-    multiRigNameInput.focus();
-    return;
-  }
-  multiRigNameInput.classList.remove("input-error");
+  if (!name) return;
   const editingId = findActiveCompositePreset()?.id;
   saveCompositePreset(name, multiRigDescriptionInput?.value.trim() ?? "", getMultiRigTagsPickerValue(), editingId);
   closeSaveCompositePresetModal();
@@ -166,14 +169,33 @@ function submitSaveCompositePresetModal(): void {
 
 // ── Rendering ─────────────────────────────────────────────────────────────────
 
+function isMix(): boolean {
+  return (uiState.mixer?.activePresetIds.length ?? 0) >= 2;
+}
+
+/** The next step to a first Multi-Rig: a second preset, then a name. */
+function startMultiRig(button: HTMLElement): void {
+  if (isMix()) {
+    openSaveCompositePresetModal();
+    return;
+  }
+  choosePreset(button, tr("presets.addToMultiRig"), uiState.mixer?.activePresetIds ?? [], (presetId) => {
+    addToMultiRig(presetId);
+    renderCompositePresetList();
+  });
+}
+
 export function renderCompositePresetList(): void {
   const container = document.getElementById("composite-preset-list");
   if (!container) return;
 
   const presets = uiState.compositePresets ?? [];
+  syncMultiRigSearch();
 
   if (presets.length === 0) {
-    container.innerHTML = `<p class="composite-preset-empty">${trHtml("mixer.noMultiRigPresetsSavedYet")}</p>`;
+    container.innerHTML = `<p class="composite-preset-empty">${trHtml("mixer.whatAMultiRigIs")}</p>
+      <button type="button" class="btn btn-primary composite-preset-new">${isMix() ? trHtml("app.saveMultiRig") : trHtml("presets.addToMultiRig")}</button>`;
+    container.querySelector<HTMLElement>(".composite-preset-new")?.addEventListener("click", (event) => startMultiRig(event.currentTarget as HTMLElement));
     return;
   }
 
@@ -400,7 +422,7 @@ export function initMultiRigTab(): void {
   document.getElementById("save-multi-rig-cancel")?.addEventListener("click", closeSaveCompositePresetModal);
   document.getElementById("save-multi-rig-confirm")?.addEventListener("click", submitSaveCompositePresetModal);
   bindMultiRigTagPicker();
-  multiRigNameInput?.addEventListener("input", () => multiRigNameInput.classList.remove("input-error"));
+  multiRigNameInput?.addEventListener("input", syncMultiRigSaveButton);
   multiRigNameInput?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();

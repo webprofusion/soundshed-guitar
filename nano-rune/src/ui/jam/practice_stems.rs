@@ -417,7 +417,7 @@ fn stem_row(
             .role("button")
             .focusable(true)
             .label(tip.as_str())
-            .size(24.0, 22.0)
+            .size(24.0, 24.0)
             .center()
             .radius(4.0)
             .fill(if on { ink } else { theme.input() })

@@ -28,7 +28,7 @@ Each tab opens one section, and two of them are specified in their own documents
 - **Shows**:
   - **Community Presets**: presets and packs shared by other players, described below.
   - **Your Presets**: the presets on this machine, described below.
-  - **TONE3000**: captures and IRs from Tone3000. See [tone3000.md](tone3000.md).
+  - **TONE3000**: captures and IRs from TONE3000. See [tone3000.md](tone3000.md).
   - **Models & IRs**: the models and IRs on this machine, and the blends, layouts and composite effects made here.
     See [resources.md](resources.md).
 
@@ -173,7 +173,7 @@ A modal shows everything about a community preset, including its chain.
   - Description, tags, downloads, average rating with the number of ratings, and favourites.
   - The creator's picture, name, handle and bio, and any moderator's note.
   - The chain, read only, with a tab for each scene when there are several.
-  - The models, IRs and blends used, each marked as included, already in the library or fetched from Tone3000.
+  - The models, IRs and blends used, each marked as included, already in the library or fetched from TONE3000.
   - Number of effects and scenes, input target and level trims when set.
 - **Controls**:
 
@@ -211,7 +211,7 @@ Preview plays a shared preset temporarily, so it can be heard before it is insta
   - Missing models: the preview plays without them and a notification, "Preview is missing models", names them.
 - **Rules**:
   - Nothing is saved: no preset, blend, model or IR is added to the library.
-  - Models from Tone3000 that are not in the library are fetched for the preview only.
+  - Models from TONE3000 that are not in the library are fetched for the preview only.
   - When the current preset has unsaved changes, starting a preview asks whether to save them.
   - Loading any preset, from the library, a pad, a setlist or MIDI, ends the preview.
 - **Small windows**: the "Previewing preset" banner is not shown; the preview is ended from preset details or by loading
@@ -223,7 +223,7 @@ Installing adds a shared preset or pack, with its models, IRs and blends, to thi
 - **Opens from**: the download buttons on cards, in preset details and in an open pack.
 - **Actions**:
   - **Download preset**: installs without asking, then loads the preset.
-  - **Download pack**: first shows how many presets, models, IRs, blends and Tone3000 models and IRs it holds, and asks
+  - **Download pack**: first shows how many presets, models, IRs, blends and TONE3000 models and IRs it holds, and asks
     to confirm; then installs them and loads the last one.
 - **States**:
   - Done: "Preset imported", or "Presets imported" with the number.
@@ -233,7 +233,7 @@ Installing adds a shared preset or pack, with its models, IRs and blends, to thi
 - **Rules**:
   - A pack's presets go into a preset folder named after the pack.
   - Models and IRs already in the library are used again, not added twice.
-  - Tone3000 models are fetched from Tone3000 during the install.
+  - TONE3000 models are fetched from TONE3000 during the install.
   - When the current preset has unsaved changes, loading the new one asks first. Declining keeps the current preset; the
     install stands.
 - **See also**: [presets.md](presets.md) for importing preset files.
@@ -300,15 +300,15 @@ A preset folder can be published as a pack in one go, uploading its presets as n
 - **Shows**: the pack editor titled **Create Pack from Folder**, with the folder's name as the title and all its presets
   ticked.
 - **States**:
-  - Each preset says what will happen: "On Tone Sharing", "Updates on Tone Sharing", "Uploads as a draft" or "From Tone
-    Sharing".
+  - Each preset says what will happen: "On Community", "Updates on Community", "Uploads as a draft" or "From
+    Community".
   - Empty folder: "This folder has no presets."
   - Uploading: "Uploading preset 1 of 5" with its name.
   - A preset that cannot be published is named, with the advice to untick it.
 - **Rules**:
   - A preset installed from another creator cannot be ticked.
   - The sharing terms must be accepted before the first upload.
-  - Signed out, a notification asks the user to sign in and the account modal opens.
+  - Signed out, the sign-in modal opens first, and the pack editor once the user has signed in.
 
 ### Installed community content
 The Installed section lists every preset and pack installed on this machine and can remove them.
@@ -317,9 +317,9 @@ The Installed section lists every preset and pack installed on this machine and 
   presets, models and IRs, and its file name when it came from a file.
 - **Actions**:
   - **Delete installed pack**: asks to confirm, with the counts, then removes its presets.
-- **States**: empty: "No installed packs yet. Import a zip or Tone Sharing pack first."
+- **States**: empty: "No installed packs yet. Import a zip or Community pack first."
 - **Rules**:
-  - Sources are Tone Sharing, a generated pack or an imported file.
+  - Sources are Community, a generated pack or an imported file.
   - Presets installed one at a time are listed as well.
   - Models and IRs that other presets still use are kept.
   - When the preset being played is removed, the first remaining preset is loaded.
@@ -334,8 +334,9 @@ A modal collects the title, description and tags of a preset and uploads it.
 - **Available**:
   - A preset must be loaded.
   - The preset must not come from another creator; the user is told to save a copy first.
-  - The user must be signed in; otherwise the app goes to Community Presets and opens the account modal.
-- **Opens from**: **Publish to Tone Sharing** in the preset options menu. See [presets.md](presets.md).
+  - The user must be signed in; otherwise the [sign-in modal](#sign-in-by-email-code) opens, and this one once they have
+    signed in.
+- **Opens from**: **Publish to Community** in the preset options menu. See [presets.md](presets.md).
 - **Controls**:
 
 | Control | What it does | Range / default |
@@ -385,12 +386,12 @@ A modal asks the creator to agree that shared presets are free for anyone to use
 What happens to a preset's models and IRs depends on whether they may be passed on.
 
 - **Rules**:
-  - Models and IRs that did not come from Tone3000 are uploaded with the preset.
-  - Tone3000 files are never uploaded. The preset names them, and each person who installs it gets them from Tone3000.
+  - Models and IRs that did not come from TONE3000 are uploaded with the preset.
+  - TONE3000 files are never uploaded. The preset names them, and each person who installs it gets them from TONE3000.
   - Blends used by the preset are included.
-  - A Tone3000 model whose origin is not known cannot be shared, and publishing stops with its name.
+  - A TONE3000 model whose origin is not known cannot be shared, and publishing stops with its name.
 
-## Tone Sharing account
+## Community account
 An account lets the user publish, make packs and manage what they have shared.
 
 - **Rules**:
@@ -398,25 +399,25 @@ An account lets the user publish, make packs and manage what they have shared.
   - The sign-in is remembered. When it runs out, the user is signed out.
 
 ### Sign in by email code
-The Account modal signs the user in with an email address and a one-time code.
+The **Sign in** modal asks for an email address, and then for the code sent to it.
 
 - **Opens from**: **Sign In** at the top of Community Presets, or any action that needs an account.
-- **Controls**:
-
-| Control | What it does | Range / default |
-|---|---|---|
-| **Email** | The address to send the code to | Required |
-| **Send Code** | Sends a code; reads **Re-Send Code** afterwards | |
-| **One-time Code** | The code from the email | Required to sign in |
-| **Sign In** | Signs in with the email and code | Appears once a code has been sent |
-
+- **Shows**, one step at a time:
+  - **Email step**: "Sign in with your email. We'll send you a code.", **Email** and **Send Code**. Opened by an action
+    that needs an account it says why, such as "Sign in to publish. We'll email you a code."
+  - **Code step**: "We sent a code to {email}. Enter it here.", **One-time Code** and **Sign In**.
+- **Actions**:
+  - **Send Code**: sends the code and goes to the code step.
+  - **Sign In**: signs in with the code.
+  - **Use another email**: goes back to the email step.
 - **States**:
-  - "Signed out", "Sending code...", "Code sent. Check your email." and "Signing in...".
+  - "Sending code..." and "Signing in..." while it works.
   - Missing input: "Enter an email address" or "Enter email and code".
   - Failed: "Send code failed" or "Sign-in failed" with the reason.
 - **Rules**:
   - Signing in with a new address creates the account; there is no separate registration.
-  - A successful sign-in closes the modal and loads the list again.
+  - A successful sign-in closes the modal, goes on with what the user was doing, and loads the list again.
+- **Keys**: the box of each step has the focus. Enter does what the step's button does.
 
 ### Creator profile
 Once signed in, the Account modal edits the public profile shown beside shared content.
@@ -438,7 +439,7 @@ Once signed in, the Account modal edits the public profile shown beside shared c
 ### My Content
 My Content lists everything the signed-in user has shared, in any state.
 
-- **Shows**: **My Presets on Tone Sharing** and **My Packs on Tone Sharing**, with status badges and any
+- **Shows**: **My presets on Community** and **My packs on Community**, with status badges and any
   moderator's note.
 - **Actions**:
   - The same actions as on a community card.
@@ -569,7 +570,8 @@ The Tone Builder researches the rig behind an artist or a song and builds preset
   **Tone Builder** button stays hidden until the service confirms.
 - **Opens from**: **Tone Builder** in the side bar of Community Presets.
 - **States**:
-  - Signed out: a notification asks the user to sign in, and the account modal opens.
+  - Signed out: the [sign-in modal](#sign-in-by-email-code) opens first, and the Tone Builder once the user has signed
+    in.
   - Closed for the day or over its spending limit: "Tone Builder unavailable" with the service's message.
 - **Rules**:
   - Nothing is downloaded or saved until the user has reviewed the proposal.

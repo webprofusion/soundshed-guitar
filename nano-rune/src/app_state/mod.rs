@@ -1,8 +1,12 @@
 mod chain_edits;
 mod chord_ear;
 mod confirm_and_filters;
+#[cfg(test)]
+mod dialog_tests;
+mod escape;
 mod fallback;
 mod file_drop;
+mod forms;
 mod init;
 mod jam_ui;
 mod leaving;
@@ -26,6 +30,7 @@ mod types;
 mod ui_view;
 
 use fallback::*;
+pub use forms::OpenForm;
 pub use jam_ui::JamUi;
 pub use leaving::SaveFirst;
 pub use practice_ui::{PracticeFader, numbered_loop_name};
@@ -106,7 +111,6 @@ pub struct AppState {
     pub save_preset_selected_tags: HashSet<String>,
     pub save_preset_folder_id: String,
     pub save_preset_folder_open: bool,
-    pub save_preset_more_open: bool,
     /// The folders the save dialog offers: (id, name, depth).
     pub save_preset_folders: Vec<(String, String, usize)>,
     pub save_preset_designed_peak: Option<f64>,
@@ -116,6 +120,8 @@ pub struct AppState {
     pub undo_toast: Option<(String, ConfirmAction)>,
     /// The saved loop to open once the one playing is saved.
     pub open_loop_once_saved: String,
+    /// What each form held when it was filled, by which closing it knows whether to ask.
+    form_was: std::collections::HashMap<OpenForm, String>,
     pub editing_knob: Option<KnobValueEdit>,
     pub layout_picker_open: bool,
     pub layout_picker_tab: usize, // 0 = Layout, 1 = Rules
@@ -148,6 +154,8 @@ pub struct AppState {
     pub midi_edit_address: TextEdit,
     pub input_mode_flyout_open: bool,
     pub gate_settings_flyout_open: bool,
+    /// Whether the gate's further settings show, as they were left.
+    pub gate_more_open: bool,
     pub output_status_flyout_open: bool,
     pub bpm_popover_open: bool,
     pub demo_clip_menu_open: bool,
@@ -223,6 +231,7 @@ pub struct AppState {
     pub tones_community_list_view: bool,
     pub dsp_ceiling_edit: TextEdit,
     pub dsp_cal_edit: TextEdit,
+    pub looper_offset_edit: TextEdit,
     pub tones_local_setlist_open: bool,
     pub tones_t3k_mode: T3kMode,
     pub tones_t3k_search: TextEdit,
@@ -361,7 +370,8 @@ pub struct AppState {
     pub midi_add_target_open: bool,
     /// "What is sent to your MIDI device" is unfolded.
     pub midi_output_open: bool,
-    pub midi_add_target_search: TextEdit,
+    pub midi_target_search: TextEdit,
+    pub midi_all_effects_open: bool,
     pub setlist_assign_pad: usize,
     pub resource_picker_for_cab_match: bool,
 
@@ -396,9 +406,6 @@ pub struct AppState {
     pub pt_editing_loop_name: TextEdit,
     pub pt_editing_loop_start: TextEdit,
     pub pt_editing_loop_end: TextEdit,
-    pub riff_cap_pattern_type: String,
-    pub jam_riff_cap_tab: usize,
-    pub jam_riff_pattern_id: TextEdit,
     pub jam_riff_edit_adv_open: bool,
     pub sg_custom_deg_idx: usize,
     pub sg_custom_qual_idx: usize,

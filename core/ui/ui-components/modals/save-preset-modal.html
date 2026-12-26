@@ -2,7 +2,7 @@
   <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="save-preset-modal-title">
     <div class="modal-header">
       <h3 id="save-preset-modal-title">{{common.savePreset}}</h3>
-      <button class="modal-close" id="save-preset-modal-close">×</button>
+      <button class="modal-close" id="save-preset-modal-close" type="button" aria-label="{{common.close}}">×</button>
     </div>
     <div class="modal-body">
       <div class="form-group">
@@ -17,12 +17,11 @@
         <label id="preset-tags-label">{{common.tags}}</label>
         <div class="preset-tags-picker" id="preset-tags-picker" role="group" aria-labelledby="preset-tags-label"></div>
       </div>
-      <details class="save-preset-more" id="save-preset-more">
-        <summary>{{common.more3}}</summary>
-        <div class="form-group">
-          <label for="preset-description-input">{{common.description}}</label>
-          <textarea id="preset-description-input" placeholder="{{common.optionalDescription}}" rows="3"></textarea>
-        </div>
+      <div class="form-group">
+        <label for="preset-description-input">{{common.description}}</label>
+        <textarea id="preset-description-input" placeholder="{{common.optionalDescription}}" rows="3"></textarea>
+      </div>
+      <div class="save-preset-debug" id="save-preset-debug" hidden>
         <div class="form-group preset-peak-info">
           <label>{{presets.inputPeakLevel}}</label>
           <div class="preset-peak-grid">
@@ -46,11 +45,11 @@
             <pre id="preset-json-view" style="user-select: all;"></pre>
           </div>
         </div>
-      </details>
+      </div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" id="save-preset-cancel">{{common.cancel}}</button>
-      <button class="btn btn-primary" id="save-preset-confirm">{{common.savePreset}}</button>
+      <button class="btn btn-primary" id="save-preset-confirm">{{common.save}}</button>
     </div>
   </div>
 </div>
@@ -59,7 +58,7 @@
   <div class="modal-content">
     <div class="modal-header">
       <h3 id="save-multi-rig-modal-title">{{mixer.saveMultiRigMix}}</h3>
-      <button class="modal-close" id="save-multi-rig-modal-close">×</button>
+      <button class="modal-close" id="save-multi-rig-modal-close" type="button" aria-label="{{common.close}}">×</button>
     </div>
     <div class="modal-body">
       <div class="form-group">

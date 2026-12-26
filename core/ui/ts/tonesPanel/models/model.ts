@@ -139,7 +139,7 @@ export const STATUS_LABELS: Record<ModelsStatus, string> = {
   offline: tr("library.driveNotConnected"),
 };
 
-export const SOURCE_LABELS: Record<string, string> = { "built-in": tr("library.builtIn"), local: tr("library.local"), tone3000: "Tone3000", imported: tr("common.imported2") };
+export const SOURCE_LABELS: Record<string, string> = { "built-in": tr("library.builtIn"), local: tr("library.local"), tone3000: "TONE3000", imported: tr("common.imported2") };
 
 /** The sorts a source offers: folders and All have no creator or usage to sort by. */
 export function sortsFor(group: ModelsSourceGroup): ModelsSort[] {

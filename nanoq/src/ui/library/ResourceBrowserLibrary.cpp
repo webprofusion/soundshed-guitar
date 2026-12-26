@@ -66,7 +66,7 @@ std::string SourceName(const std::string& source)
 {
     return source == "built-in"   ? Tr("library.builtIn")
            : source == "local"    ? Tr("library.local")
-           : source == "tone3000" ? "Tone3000"
+           : source == "tone3000" ? "TONE3000"
            : source == "imported" ? Tr("common.imported2")
                                   : source;
 }
@@ -1145,7 +1145,7 @@ Ptr PickerLibraryPane::BuildRail()
 {
     std::vector<Ptr> column;
     const auto heading = [this](const char* text) {
-        auto title = std::make_shared<Text>(s.mTheme, text, 10.0f, Weight::SemiBold);
+        auto title = std::make_shared<Text>(s.mTheme, text, 11.0f, Weight::SemiBold);
         title->Colour(s.mTheme.TextMuted());
         title->AccessHeading(3);
         return Ptr(FixedHeight(24, Pad(8, 8, 0, 2, title)));

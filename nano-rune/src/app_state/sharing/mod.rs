@@ -6,6 +6,7 @@ mod admin_jobs;
 mod chain_check;
 mod flow;
 mod jobs;
+mod pack;
 mod picture;
 #[cfg(test)]
 mod tests;
@@ -13,7 +14,7 @@ mod tests;
 use super::*;
 pub use admin::{AdminUi, verdicts_for};
 use flow::{Ask, Flow, Note, Reply};
-use jobs::{Done, ItemDetails, Member, PackInput, ProfileInput, PublishInput};
+use jobs::{Done, ItemDetails, Member, ProfileInput, PublishInput};
 pub use jobs::{FolderEntry, MyItem, SavedPreset};
 pub use picture::Picture;
 use serde_json::{Value, json};
@@ -100,6 +101,8 @@ pub struct AccountUi {
     pub status: String,
     pub busy: bool,
     pub avatar: Option<Picture>,
+    /// Whether signing in is on the way to publishing a preset.
+    pub for_publish: bool,
     /// Whose profile the fields hold, "" for nobody's.
     profile_of: String,
 }
@@ -160,6 +163,7 @@ impl AppState {
     pub fn open_sharing_account(&mut self) {
         self.reset_profile_fields();
         self.sharing.account.status.clear();
+        self.sharing.account.for_publish = false;
         self.client.ext.community_auth_error.clear();
         self.ts_auth_modal_open = true;
     }
@@ -170,6 +174,7 @@ impl AppState {
         self.ts_profile_bio = TextEdit::new(&user.bio);
         self.sharing.account.avatar = None;
         self.sharing.account.profile_of = user.id;
+        self.form_filled(OpenForm::Account);
     }
 
     fn sharing_member(&self) -> Option<Member> {
@@ -233,113 +238,6 @@ impl AppState {
             },
         };
         self.start_job(Kind::Publish, Flow::new(|io| jobs::publish_preset(io, input)));
-    }
-
-    // ── Packs ──────────────────────────────────────────────────────────────
-    fn open_pack_dialog(&mut self, pack_id: &str, title: &str, description: &str) {
-        self.ts_pack_edit_id = pack_id.to_string();
-        self.ts_pack_title = TextEdit::new(title);
-        self.ts_pack_desc = TextEdit::new(description);
-        self.sharing.pack = PackUi {
-            busy: self.is_running(Kind::PackSave),
-            loading: true,
-            status: tr("common.loading2").to_string(),
-            ..Default::default()
-        };
-        self.ts_pack_modal_open = true;
-    }
-
-    /// Opens the pack editor: on a pack, or on a new one with `item_id` in it if that is given.
-    pub fn open_pack_editor(&mut self, pack: Option<&crate::model_ext::CommunityItem>, item_id: &str) {
-        let id = pack.map_or("", |p| p.id.as_str()).to_string();
-        self.open_pack_dialog(
-            &id,
-            pack.map_or("", |p| p.title.as_str()),
-            pack.map_or("", |p| p.description.as_str()),
-        );
-        let item_id = item_id.to_string();
-        self.start_job(Kind::PackLoad, Flow::new(|io| jobs::load_pack(io, id, item_id)));
-    }
-
-    /// Opens the pack editor on a new pack of a preset folder's presets.
-    pub fn open_folder_pack(&mut self, folder_name: &str, preset_ids: &[String]) {
-        if self.client.ext.community_user.is_none() {
-            self.tones_tab = TonesTab::Community;
-            self.page = Page::Tones;
-            self.open_sharing_account();
-            self.client.set_toast(tr("library.signInToCreateA"));
-            return;
-        }
-
-        let presets: Vec<SavedPreset> = preset_ids
-            .iter()
-            .filter_map(|id| self.client.find_preset_summary(id))
-            .map(|p| SavedPreset {
-                id: p.id.clone(),
-                name: p.name.clone(),
-                description: p.description.clone(),
-                tags: p.tags.clone(),
-                origin_item_id: p.tone_sharing_item_id.clone(),
-                ..Default::default()
-            })
-            .collect();
-        self.open_pack_dialog("", folder_name, "");
-        self.sharing.pack.folder = Some((folder_name.to_string(), Vec::new()));
-        self.sharing.pack.status = tr("toneSharing.loadingYourPresetsOnTone").to_string();
-        self.start_job(Kind::PackLoad, Flow::new(|io| jobs::load_folder(io, presets)));
-    }
-
-    /// Whether the pack editor may close; it stays while it saves.
-    pub fn close_pack_editor(&mut self) {
-        if !self.sharing.pack.busy {
-            self.ts_pack_modal_open = false;
-            self.sharing.running[Kind::PackLoad.slot()] = None;
-        }
-    }
-
-    pub fn save_sharing_pack(&mut self, publish: bool) {
-        if !self.sharing.pack.can_save() || self.is_running(Kind::PackSave) {
-            return;
-        }
-
-        let title = self.ts_pack_title.text.trim().to_string();
-        let pack = &self.sharing.pack;
-        let folder: Option<Vec<FolderEntry>> = pack.folder.as_ref().map(|(_, entries)| {
-            let chosen = entries.iter().filter(|e| e.checked && !e.blocked);
-            chosen.cloned().collect()
-        });
-        let none_chosen = folder.as_ref().map_or(pack.checked.is_empty(), Vec::is_empty);
-        let refused = if self.client.ext.community_user.is_none() {
-            "toneSharing.signInFirst"
-        } else if title.is_empty() {
-            "toneSharing.packTitleIsRequired"
-        } else if none_chosen {
-            "toneSharing.selectAtLeastOnePreset"
-        } else {
-            ""
-        };
-        let Some(member) = self.sharing_member().filter(|_| refused.is_empty()) else {
-            self.sharing.pack.status = tr(refused).to_string();
-            return;
-        };
-        let input = PackInput {
-            member,
-            pack_id: self.ts_pack_edit_id.clone(),
-            title,
-            description: self.ts_pack_desc.text.trim().to_string(),
-            image: self.sharing.pack.picture.as_ref().map(Picture::upload),
-            publish,
-            item_ids: self.sharing.pack.checked.clone(),
-            folder,
-            my_items: self.sharing.my_items.clone(),
-        };
-        self.sharing.pack.status = tr(match (publish, input.pack_id.is_empty()) {
-            (false, _) => "toneSharing.savingPack",
-            (true, true) => "toneSharing.publishingPack",
-            (true, false) => "toneSharing.submittingPackForApproval",
-        })
-        .to_string();
-        self.start_job(Kind::PackSave, Flow::new(|io| jobs::save_pack(io, input)));
     }
 
     // ── Pictures and profile ───────────────────────────────────────────────
@@ -624,7 +522,10 @@ impl AppState {
                     .set_app_setting(&mut self.client, app_config::TONE_SHARING_PUBLISH_CONSENT, value)
             }
             Note::PackId(id) => self.ts_pack_edit_id = id,
-            Note::AdminRecord(reply) => self.sharing.admin.iter_mut().for_each(|ui| ui.show_record(&reply)),
+            Note::AdminRecord(reply) => {
+                self.sharing.admin.iter_mut().for_each(|ui| ui.show_record(&reply));
+                self.form_filled(OpenForm::SharingAdmin);
+            }
             Note::Uploaded { preset_id, item } => {
                 let entries = self.sharing.pack.folder.iter_mut().flat_map(|(_, entries)| entries);
 
@@ -682,6 +583,7 @@ impl AppState {
                 self.sharing.my_items = load.items;
                 self.sharing.pack.checked = load.checked;
                 self.sharing.pack.status.clear();
+                self.form_filled(OpenForm::Pack);
             }
             Done::FolderLoaded(items, entries) => {
                 self.sharing.my_items = items;
@@ -690,8 +592,11 @@ impl AppState {
                 if let Some((_, slot)) = &mut self.sharing.pack.folder {
                     *slot = entries;
                 }
+
+                self.form_filled(OpenForm::Pack);
             }
             Done::PackDraftSaved => {
+                self.form_filled(OpenForm::Pack);
                 self.set_sharing_status(kind, tr("toneSharing.draftSaved").to_string());
                 self.reload_sharing_lists();
             }

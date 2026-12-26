@@ -432,7 +432,7 @@
   border: 1px solid color-mix(in srgb, var(--border-browser), transparent 18%);
   background: color-mix(in srgb, var(--bg-browser-input), transparent 18%);
   color: var(--text-secondary);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.4;
 }
 
@@ -472,7 +472,7 @@
 }
 
 .results-item-meta {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-secondary);
   display: flex;
   gap: 10px;
@@ -486,7 +486,7 @@
 
 .results-item-path {
   margin-top: 6px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-muted);
   opacity: 0.95;
   word-break: break-all;
@@ -512,7 +512,7 @@
   border: 1px solid var(--border-light);
   background: var(--bg-input);
   color: var(--text-primary);
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.4px;
   cursor: pointer;
@@ -546,7 +546,7 @@
   background: var(--status-error-bg);
   color: var(--status-error-text);
   border: 1px solid var(--status-error-border);
-  font-size: 9px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.4px;
 }
@@ -557,7 +557,7 @@
   border: 1px solid var(--border-light);
   background: var(--bg-input);
   color: var(--text-primary);
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.4px;
   cursor: pointer;

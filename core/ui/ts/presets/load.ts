@@ -16,7 +16,6 @@ import { clonePreset, getActivePresetForRender, setActivePresetDraft, setActiveP
 import { cachePreset, isStoredPreset, resetLibrary, setActivePresetId, setActivePresetSceneId, setPresetLoadingId } from "../presetLibraryStore.js";
 import type { Attachment, GlobalSignalChainConfig, Preset } from "../types.js";
 import { arrayBufferToBase64, isRemoteUrl, resolveAttachmentUrl } from "../utils.js";
-import { recordPresetInHistory } from "./history.js";
 import { updatePresetDropdownSelection } from "./filter.js";
 import { requestPresetUIRender } from "./refresh.js";
 import { updatePresetActionButtons } from "./toolbar.js";
@@ -170,7 +169,6 @@ function loadStoredPreset(presetId: string): void {
   updatePresetActionButtons();
   // With no scene sent the engine opens the preset's first scene.
   postMessage({ type: "loadPreset", presetId, ...(keptSceneId ? { sceneId: keptSceneId } : {}) });
-  recordPresetInHistory(presetId);
 }
 
 /**
@@ -223,7 +221,6 @@ export async function applyPresetFromLibrary(presetId: string): Promise<void> {
       preset: presetPayload,
       ...(sceneId ? { sceneId } : {}),
     });
-    recordPresetInHistory(presetPayload.id);
   } catch (error) {
     setPresetLoadingId(null);
     console.error("Failed to apply preset", error);

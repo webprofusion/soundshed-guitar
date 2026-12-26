@@ -271,7 +271,7 @@ function syncMetronomeControls(): void {
   }
 
   if (source) {
-    source.textContent = current.source === "host" ? tr("metronome.hostTempo") : tr("metronome.standalone");
+    source.textContent = current.source === "host" ? tr("metronome.hostTempo") : "";
   }
 
   if (footerBpmValue) {
@@ -696,10 +696,6 @@ export function initializeMetronome(): void {
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !event.defaultPrevented && metronomeState.isOpen && topOpenModal()?.id === "metronome-modal") {
-      event.preventDefault();
-      closeMetronome();
-    }
     // Space taps the tempo only while the metronome is open. Elsewhere it belongs to the page
     // (a focused button, the Practice Tool's play, the signal path's bypass) and, hosted, to
     // the DAW's transport, so it is neither taken nor held back.

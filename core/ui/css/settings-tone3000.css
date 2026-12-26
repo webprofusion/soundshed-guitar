@@ -21,7 +21,7 @@
   background: var(--bg-browser-card);
   border: 1px solid var(--border-browser);
   cursor: pointer;
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-secondary);
@@ -193,7 +193,7 @@
 }
 
 .tone3000-meta-chip {
-  font-size: 10px;
+  font-size: 11px;
   border-radius: var(--radius-pill);
   padding: 2px 7px;
   border: 1px solid color-mix(in srgb, var(--border-browser), transparent 20%);
@@ -205,7 +205,7 @@
   display: flex;
   gap: 12px;
   flex-wrap: wrap;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-secondary);
 }
 
@@ -222,7 +222,7 @@
   border: 1px solid var(--border-browser);
   background: var(--bg-browser-input);
   color: var(--text-primary);
-  font-size: 10px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -238,7 +238,7 @@
   border: none;
   background: var(--color-primary);
   color: #fff;
-  font-size: 10px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -250,7 +250,7 @@
 .tone3000-item .tone3000-status {
   padding: 2px 7px;
   border-radius: var(--radius-pill);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   font-weight: 700;

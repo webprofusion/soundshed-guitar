@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::dialog::close_button;
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 
 #[derive(Clone)]
@@ -168,7 +169,7 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
             })
             .child(
                 text(format!("{count}"))
-                    .font(theme.ui_font(9.0, 500.0))
+                    .font(theme.ui_font(11.0, 500.0))
                     .color(if active {
                         theme.accent()
                     } else {
@@ -179,26 +180,35 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
         if narrow { cat } else { cat.w_full() }
     };
 
-    cats.push(make_tab(
-        "favorites".to_string(),
-        tr("common.favourites").to_string(),
-        "ui-heart-filled",
-        fav_count,
-        theme.accent(),
-    ));
-    cats.push(make_tab(
-        "recent".to_string(),
-        tr("common.recent").to_string(),
-        "ui-clock",
-        rec_count,
-        theme.modal_text_secondary(),
-    ));
-    let rule = el().fill(theme.modal_border());
-    cats.push(if narrow {
-        rule.w(1.0).h(16.0).mx(2.0)
-    } else {
-        rule.w_full().h(1.0).my(3.0)
-    });
+    // Only once they have something, or while one is open.
+    if fav_count > 0 || tab == "favorites" {
+        cats.push(make_tab(
+            "favorites".to_string(),
+            tr("common.favourites").to_string(),
+            "ui-heart-filled",
+            fav_count,
+            theme.accent(),
+        ));
+    }
+
+    if rec_count > 0 || tab == "recent" {
+        cats.push(make_tab(
+            "recent".to_string(),
+            tr("common.recent").to_string(),
+            "ui-clock",
+            rec_count,
+            theme.modal_text_secondary(),
+        ));
+    }
+
+    if !cats.is_empty() {
+        let rule = el().fill(theme.modal_border());
+        cats.push(if narrow {
+            rule.w(1.0).h(16.0).mx(2.0)
+        } else {
+            rule.w_full().h(1.0).my(3.0)
+        });
+    }
 
     for (id, name, count) in fx_categories(s, &entries) {
         let colour = s.assets.presentation.category_colour(&id);
@@ -208,6 +218,8 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
 
     // Effect cards grid (3 equal columns per row inside vertical scroll)
     let mut cards: Vec<El> = Vec::new();
+    // A list of one category does not say it on every card.
+    let mixed = !query.is_empty() || matches!(tab.as_str(), "favorites" | "recent");
 
     for idx in visible_indices {
         let entry = &entries[idx];
@@ -224,7 +236,7 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
             .key(format!("fxp/star/{}", entry.key_id))
             .role("button")
             .focusable(true)
-            .size(22.0, 22.0)
+            .size(24.0, 24.0)
             .center()
             .radius(5.0)
             .hover_fill(set_alpha(theme.modal_text(), 0.1))
@@ -320,12 +332,12 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
                             .color(theme.modal_text())
                             .truncate(),
                     )
-                    .child(
+                    .children((mixed && !entry.subtitle.eq_ignore_ascii_case(&entry.name)).then(|| {
                         text(entry.subtitle.as_str())
-                            .font(theme.ui_font(9.5, 400.0))
+                            .font(theme.ui_font(11.0, 400.0))
                             .color(theme.modal_text_muted())
-                            .truncate(),
-                    ),
+                            .truncate()
+                    })),
             );
 
         if is_current {
@@ -336,7 +348,7 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
                     .fill(set_alpha(theme.accent(), 0.22))
                     .child(
                         text(tr("common.current"))
-                            .font(theme.ui_font(8.0, 700.0))
+                            .font(theme.ui_font(11.0, 700.0))
                             .color(theme.accent()),
                     ),
             );
@@ -490,22 +502,7 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
                 )
                 .child(spacer())
                 .children(head_search)
-                .child(
-                    skinned_button(
-                        "fxp/close",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Tool,
-                        Some("ui-close"),
-                        None,
-                        Some(26.0),
-                        26.0,
-                        14.0,
-                        false,
-                        |s| s.effect_picker = None,
-                    )
-                    .help(tr("app.closeFxLibrary")),
-                ),
+                .child(close_button(s, theme, "fxp/close", |s| s.effect_picker = None)),
         )
         .children(own_search)
         .child(if narrow {
@@ -579,7 +576,7 @@ fn fx_badge(s: &AppState, theme: &Theme, badge: &FxBadge) -> El {
         FxBadge::Composite => icon("ui-package", tr("library.compositeChannelStrip").to_string()),
         FxBadge::Custom => el()
             .help(tr("library.savedCustomEffect"))
-            .child(text(tr("common.custom")).font(theme.ui_font(9.0, 400.0)).color(ink)),
+            .child(text(tr("common.custom")).font(theme.ui_font(11.0, 400.0)).color(ink)),
     }
 }
 

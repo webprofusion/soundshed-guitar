@@ -301,7 +301,7 @@ export const FEATURE_GROUPS: readonly FeatureGroupDefinition[] = [
         "id": "toneBuilder",
         "key": "features.toneBuilder.enabled",
         "label": "AI Tone Builder",
-        "description": "Adds a Tone Builder button to Tone Sharing: it checks the community presets first, then researches a tone, picks NAM captures and IRs, and builds ready-to-play presets, which are published on Tone Sharing as Soundshed for everyone.",
+        "description": "Adds a Tone Builder button to Community Presets: it checks the community presets first, then researches a tone, picks NAM captures and IRs, and builds ready-to-play presets, which are published on Tone Sharing as Soundshed for everyone.",
         "defaultEnabled": false,
         "legacyAdvanced": false
       },
@@ -365,7 +365,7 @@ export const FEATURE_GROUPS: readonly FeatureGroupDefinition[] = [
         "id": "debugStateCapture",
         "key": "features.debugStateCapture.enabled",
         "label": "Save Debug State",
-        "description": "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection, and the switch that opens every UI in tabs in Settings > User Interface.",
+        "description": "Shows a footer action that writes the current UI and backend debug snapshot for agent inspection, the switch that opens every UI in tabs in Settings > User Interface, and the preset JSON tools in the save dialog.",
         "defaultEnabled": false,
         "legacyAdvanced": true
       },

@@ -3,9 +3,9 @@
   "allowed": {
     "ts/layoutDesigner.ts": 1982,
     "ts/practiceTool.ts": 1260,
-    "css/tone-sharing.css": 1225,
+    "css/tone-sharing.css": 1209,
     "ts/presets/archive.ts": 1209,
-    "ts/riffLibrary.ts": 1107,
+    "ts/riffLibrary.ts": 970,
     "ts/signalPath.ts": 1112,
     "css/controls.css": 912,
     "ts/resourceBrowser.ts": 906,

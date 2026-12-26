@@ -9,7 +9,7 @@ use super::chrome::{Ink, Menu, anchor_of, anchored, dialog, dialog_buttons, icon
 use super::row::{LibRow, norm_path};
 use super::suggest::{Subject, suggest_tags};
 use super::{Surface, known_tags, listing};
-use crate::app_state::AppState;
+use crate::app_state::{AppState, OpenForm};
 use crate::i18n::tr;
 use crate::text_field::TextEdit;
 use crate::theme::Theme;
@@ -31,7 +31,7 @@ pub struct EditDialog {
 }
 
 impl EditDialog {
-    fn request(&self) -> (&'static str, Value) {
+    pub fn request(&self) -> (&'static str, Value) {
         let mut tags = self.tags.clone();
         add_typed(&mut tags, &self.new_tag.text);
         let (name, category) = (self.name.text.trim(), self.category.text.trim());
@@ -113,9 +113,10 @@ pub fn open(s: &mut AppState, on: Surface, row: &LibRow) {
         known,
     });
     s.pending_focus_key = Some("lib-edit/name".to_string());
+    s.form_filled(OpenForm::LibraryEdit);
 }
 
-fn save(s: &mut AppState) {
+pub fn save(s: &mut AppState) {
     let Some(d) = s.lib_ui.edit.take() else { return };
     let (message, payload) = d.request();
     let texts = |key: &str| payload[key].as_str().unwrap_or("").to_string();
@@ -242,7 +243,9 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
         .child(field(
             "lib-edit/name",
             tr("common.name"),
-            line(&d.name, tr("common.name")).on_edit(|s: &mut AppState| &mut draft(s).name),
+            line(&d.name, tr("common.name"))
+                .on_edit(|s: &mut AppState| &mut draft(s).name)
+                .on_layout_tx(|s, _, tx| crate::ui::dialog::take_focus(s, tx, "lib-edit/name")),
             None,
         ))
         .child(field(
@@ -294,7 +297,7 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
         "lib-edit",
         tr("common.save"),
         false,
-        |s| s.lib_ui.edit = None,
+        |s| s.close_form(OpenForm::LibraryEdit),
         save,
     );
     Some(dialog(
@@ -306,7 +309,7 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
         "",
         el().w_full().child(body),
         foot,
-        |s| s.lib_ui.edit = None,
+        |s| s.close_form(OpenForm::LibraryEdit),
     ))
 }
 

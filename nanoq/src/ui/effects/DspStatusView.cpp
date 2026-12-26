@@ -25,7 +25,7 @@ namespace
 namespace artist = cycfi::artist;
 
 constexpr float kRadius = 6.0f; // --radius-md
-constexpr float kLabelSize = 10.0f;
+constexpr float kLabelSize = 11.0f;
 constexpr float kValueSize = 11.0f;
 constexpr float kLineHeight = 1.21f; // the face's normal line height, as CSS sets a line
 constexpr float kPadLeft = 7.0f, kPadTop = 3.0f, kPadRight = 15.0f, kPadBottom = 3.0f;
@@ -36,7 +36,7 @@ constexpr float kTileHeight =
 constexpr float kTileGap = 4.0f;
 constexpr float kAddWidth = 24.0f;
 
-/// A tile's name: 10 px bold capitals, 0.1em apart, in rgba(198, 206, 225, 0.68).
+/// A tile's name: 11 px bold capitals, 0.1em apart, in rgba(198, 206, 225, 0.68).
 ControlText LabelSkin(const Theme& theme)
 {
     return {0xADC6CEE1u, kLabelSize, 700, 0.1f, true, theme.Controls().body.family};
@@ -131,10 +131,11 @@ void DrawTileFace(artist::canvas& cnv, el::rect r)
     cnv.stroke();
 }
 
-/// One figure's tile (.dsp-status-tile): its name over its value, sized to them, with a quiet x
-/// in the top corner (.dsp-status-tile-remove) that comes up while the tile is pointed at and
-/// turns red under the pointer. Only the x takes the tile away, by a click or, with the tile
-/// focused, Enter. The value is a Text of its own, so the readout redraws just that.
+/// One figure's tile (.dsp-status-tile): its name over its value, sized to them, with an x in the
+/// top corner (.dsp-status-tile-remove) that shows while the tile is pointed at or has the
+/// keyboard, always with touch sizes, and turns red under the pointer. Only the x takes the tile
+/// away, by a click or, with the tile focused, Enter. The value is a Text of its own, so the
+/// readout redraws just that.
 class DspTile final : public Pressable
 {
   public:
@@ -174,15 +175,14 @@ class DspTile final : public Pressable
         mValue->draw(el::context{ctx, mValue.get(),
                                  el::rect{content.left, labelBottom + kLabelGap, content.right, content.bottom}});
 
-        // The x: rgba(214, 222, 240, 0.4), rgba(235, 241, 255, 0.85) while the tile is pointed at
-        // (0.75 always for a finger, which has no hover), white on red under the pointer.
-        const auto box = RemoveBox(b);
-        el::color ink = metrics::Touch() ? el::rgba(235, 241, 255, 191) : el::rgba(214, 222, 240, 102);
-
-        if (mHover)
+        // The x: rgba(235, 241, 255, 0.85) (0.75 for a finger), white on red under the pointer.
+        if (!metrics::Touch() && !mHover && !(HasFocus() && FocusVisible()))
         {
-            ink = el::rgba(235, 241, 255, 217);
+            return;
         }
+
+        const auto box = RemoveBox(b);
+        el::color ink = metrics::Touch() ? el::rgba(235, 241, 255, 191) : el::rgba(235, 241, 255, 217);
 
         if (mOverRemove)
         {
@@ -193,7 +193,7 @@ class DspTile final : public Pressable
             ink = el::rgba(255, 255, 255, 255);
         }
 
-        FillText(cnv, "\xC3\x97", Font(Weight::Regular).size(10.0f), ink, box, HAlign::Centre);
+        FillText(cnv, "\xC3\x97", Font(Weight::Regular).size(11.0f), ink, box, HAlign::Centre);
     }
 
     bool click(const el::context& ctx, el::mouse_button btn) override
@@ -203,7 +203,7 @@ class DspTile final : public Pressable
             return false;
         }
 
-        const bool onRemove = RemoveBox(ctx.bounds).includes(btn.pos);
+        const bool onRemove = RemoveHit(ctx.bounds).includes(btn.pos);
 
         if (btn.down)
         {
@@ -231,7 +231,7 @@ class DspTile final : public Pressable
 
     bool cursor(const el::context& ctx, el::point p, el::cursor_tracking status) override
     {
-        const bool over = status != el::cursor_tracking::leaving && RemoveBox(ctx.bounds).includes(p);
+        const bool over = status != el::cursor_tracking::leaving && RemoveHit(ctx.bounds).includes(p);
 
         if (over != mOverRemove)
         {
@@ -248,6 +248,12 @@ class DspTile final : public Pressable
     {
         const float size = metrics::Touch() ? 16.0f : 11.0f;
         return el::rect{b.right - 3.0f - size, b.top + 3.0f, b.right - 3.0f, b.top + 3.0f + size};
+    }
+
+    /// What takes a press on it: the tile's top right corner, 24 px each way.
+    [[nodiscard]] static el::rect RemoveHit(const el::rect& b)
+    {
+        return el::rect{std::max(b.left, b.right - 24.0f), b.top, b.right, b.top + 24.0f};
     }
 
     const Theme& mTheme;
@@ -398,8 +404,8 @@ void Shell::FillDspStatus(const std::shared_ptr<DspStatusView>& view)
         cells.push_back(add);
     }
 
-    // 4 px apart. The effect's readout lines up at the right, as the web UI's sits in the corner
-    // of its header (2 px in); the output's flyout lists from the left.
+    // 4 px apart. The effect's readout lines up at the right of its header; the output's flyout
+    // lists from the left.
     const bool output = view->address.scope.empty();
     std::vector<Ptr> row;
 
@@ -423,16 +429,7 @@ void Shell::FillDspStatus(const std::shared_ptr<DspStatusView>& view)
         row.push_back(Stretch());
     }
 
-    std::vector<Ptr> column;
-
-    if (!output)
-    {
-        column.push_back(VGap(2));
-    }
-
-    column.push_back(FixedHeight(kTileHeight, Row(row)));
-    column.push_back(std::make_shared<el::element>());
-    Fill(*view->slot, Col(column));
+    Fill(*view->slot, Col({FixedHeight(kTileHeight, Row(row)), std::make_shared<el::element>()}));
     mSession.View().layout();
     mSession.View().refresh();
 }
@@ -452,7 +449,9 @@ void Shell::SetDspStatusItems(const std::shared_ptr<DspStatusView>& view, const 
             }
             else
             {
-                FillDspStatus(v);
+                // The page decides where the row goes: in the header, or under it.
+                mEffectSignature.clear();
+                Mark(kPage);
             }
         }
     });
@@ -539,13 +538,13 @@ void Shell::SyncDspStatus()
 void Shell::OpenOutputStatus(el::rect anchor)
 {
     CloseOverlay();
-    // The flyout (.output-status-flyout): padded 8 10 10, its title (10 px bold capitals, 0.1em
+    // The flyout (.output-status-flyout): padded 8 10 10, its title (11 px bold capitals, 0.1em
     // apart) 8 px over the tiles.
     const auto& body = mTheme.Controls().body;
     auto title =
-        std::make_shared<TrackedLabel>(Tr("common.outputStatus"), ControlText{0u, 10.0f, 700, 0.1f, true, body.family},
+        std::make_shared<TrackedLabel>(Tr("common.outputStatus"), ControlText{0u, 11.0f, 700, 0.1f, true, body.family},
                                        mTheme.DarkOr(el::rgba(220, 227, 243, 173), mTheme.TextSecondary()));
-    const float titleHeight = std::ceil(10.0f * kLineHeight);
+    const float titleHeight = std::ceil(11.0f * kLineHeight);
     const auto& readout = guitarfx::uiclient::OutputDspStatus();
     auto tiles = BuildDspStatus(readout, {}, {}, true);
 

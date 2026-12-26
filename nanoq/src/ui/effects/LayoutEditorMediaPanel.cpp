@@ -77,7 +77,7 @@ struct MediaForm
 
     void Heading(const std::string& title, float top = 12.0f)
     {
-        auto t = std::make_shared<Text>(theme, Upper(title), 10.0f, Weight::SemiBold);
+        auto t = std::make_shared<Text>(theme, Upper(title), 11.0f, Weight::SemiBold);
         t->Colour(theme.ModalTextSecondary()).Tracking(0.1f).AccessHeading(3);
         rows.push_back(VGap(top));
         rows.push_back(FixedHeight(16, Middle(t)));
@@ -523,7 +523,7 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
 
                 if (!facts.empty())
                 {
-                    auto fl = std::make_shared<Text>(mTheme, facts, 10.0f);
+                    auto fl = std::make_shared<Text>(mTheme, facts, 11.0f);
                     fl->Colour(mTheme.ModalTextMuted());
                     rows.push_back(FixedHeight(15.0f, Middle(fl)));
                 }
@@ -543,14 +543,14 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
 
             if (!usesLine.empty())
             {
-                auto ul = std::make_shared<Paragraph>(mTheme, usesLine, inner, 10.0f);
+                auto ul = std::make_shared<Paragraph>(mTheme, usesLine, inner, 11.0f);
                 ul->Colour(mTheme.ModalTextSecondary());
                 rows.push_back(FixedHeight(std::max(14.0f, ul->Height()), ul));
             }
 
             for (const auto& warn : asset.warnings)
             {
-                auto wl = std::make_shared<Paragraph>(mTheme, warn, inner, 10.0f);
+                auto wl = std::make_shared<Paragraph>(mTheme, warn, inner, 11.0f);
                 wl->Colour(mTheme.Warning());
                 rows.push_back(VGap(2));
                 rows.push_back(FixedHeight(std::max(14.0f, wl->Height()), wl));

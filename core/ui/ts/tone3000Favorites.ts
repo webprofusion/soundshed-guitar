@@ -365,7 +365,7 @@ export async function toggleTone3000ToneFavorite(tone: Tone3000Tone): Promise<bo
     appendLog(`tone3000 favourite toggle failed (${toneId}): ${message}`);
     showNotification(
       nextFavorite ? tr("tone3000.couldNotFavouriteTone") : tr("tone3000.couldNotRemoveFavourite"),
-      tone.title?.trim() || "Tone3000",
+      tone.title?.trim() || "TONE3000",
     );
     return wasFavorite;
   } finally {

@@ -149,9 +149,18 @@ std::string DspStatusTitle(const DspStatusReadout& readout, DspStatusItem item)
     return it != readout.titles.end() ? it->second : DspStatusInfo(item).title;
 }
 
+namespace
+{
+/// A level as the meters write it: silence, at or under -120 dB, is minus infinity.
+std::string FormatLevel(double value, const char* unit)
+{
+    return value > kSilenceDb ? Fixed(value, 1, unit) : std::string("-\xE2\x88\x9E") + unit;
+}
+} // namespace
+
 std::string FormatDspStatusDb(std::optional<double> value)
 {
-    return value ? Fixed(*value, 1, " dBFS") : kNone;
+    return value ? FormatLevel(*value, " dBFS") : kNone;
 }
 
 std::string FormatDspStatusTime(std::optional<double> timeUs, std::optional<double> totalUs)
@@ -226,7 +235,7 @@ void DspStatusMeter::Update(const ClientState& state, double nowSeconds)
         mValues[I::Peak] = FormatDspStatusDb(Average("peak", peak));
         mValues[I::Rms] = FormatDspStatusDb(Average("rms", rms));
         const auto headroom = Average("headroom", peak ? std::optional<double>(std::max(0.0, -*peak)) : std::nullopt);
-        mValues[I::Headroom] = headroom ? Fixed(*headroom, 1, " dB") : kNone;
+        mValues[I::Headroom] = headroom && *headroom < -kSilenceDb ? Fixed(*headroom, 1, " dB") : kNone;
     }
 
     const auto& loudness = output ? state.analysis.outputLoudness : [&]() -> const LoudnessReading& {
@@ -234,7 +243,7 @@ void DspStatusMeter::Update(const ClientState& state, double nowSeconds)
         const auto it = state.analysis.loudness.find(mNodeKey);
         return it != state.analysis.loudness.end() ? it->second : none;
     }();
-    const auto lufs = [](const std::optional<double>& value) { return value ? Fixed(*value, 1, " LUFS") : kNone; };
+    const auto lufs = [](const std::optional<double>& value) { return value ? FormatLevel(*value, " LUFS") : kNone; };
     mValues[I::Momentary] = lufs(loudness.momentaryLufs);
     mValues[I::ShortTerm] = lufs(loudness.shortTermLufs);
     mValues[I::Integrated] = lufs(loudness.integratedLufs);

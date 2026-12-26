@@ -1,9 +1,8 @@
 // The metronome, drawn as the web UI's metronome card (metronome-modal.html, css/modals/metronome.css):
-// a header band with the tempo's source and a close cross; volume and pan knobs either side of
-// the meter and sound pickers; the tempo in large figures with its arrows, TAP, the rhythm picker
-// and the round transport button; the beat strip, which is both the accent editor and the beat
-// display; and the running state with a hint under it. It stays open while the player plays, so
-// it is patched in place from the engine's feeds rather than rebuilt.
+// the tempo in large figures with its arrows, the round transport button in the middle and TAP; the
+// beat strip, which is both the accent editor and the beat display; the running state with a hint
+// under it; then the meter, rhythm and sound pickers, and the volume and pan knobs. It stays open
+// while the player plays, so it is patched in place from the engine's feeds rather than rebuilt.
 
 #include "ui/performance/MetronomeWidgets.h"
 #include "ui/shell/Shell.h"
@@ -79,7 +78,7 @@ int TicksPerBeat(const guitarfx::uiclient::MetronomeState& m)
 /// A small muted capital label over a control (.metronome-label).
 std::shared_ptr<Text> Label(const Theme& theme, const std::string& text)
 {
-    auto label = std::make_shared<Text>(theme, Upper(text), 10.0f, Weight::SemiBold);
+    auto label = std::make_shared<Text>(theme, Upper(text), 11.0f, Weight::SemiBold);
     label->Colour(theme.TextMuted());
     return label;
 }
@@ -89,15 +88,14 @@ void Shell::OpenMetronome()
 {
     using guitarfx::uiclient::ClampBpm;
     auto& commands = mSession.Commands();
-    // The web UI's compact layout puts the four controls of the top row in two rows of two, and
-    // closes the gaps up.
+    // The web UI's compact layout puts the pickers and knobs in two rows, and closes the gaps up.
     const bool compact = !mWide;
     const float gap = compact ? 10.0f : 18.0f;
 
     auto setBpm = [&commands](double bpm) { commands.SetMetronomeBpm(ClampBpm(bpm)); };
 
-    // ── The header: the tempo's source, beside the shared title and close cross ──
-    auto source = std::make_shared<Text>(mTheme, TrUpper("metronome.standalone"), 11.0f, Weight::Medium);
+    // ── The header: whose tempo it is, while it is the host's ──
+    auto source = std::make_shared<Text>(mTheme, TrUpper("metronome.hostTempo"), 11.0f, Weight::Medium);
     source->Colour(mTheme.ModalTextMuted()).Fixed(true);
 
     // ── Volume, time signature, sound and pan ──
@@ -270,25 +268,30 @@ void Shell::OpenMetronome()
         return Col({VGap(3), Row({Stretch(), std::move(knob), Stretch()}), std::make_shared<el::element>()});
     };
 
-    constexpr float kTopRow = 66.0f;
-    Ptr top;
+    constexpr float kSettingsRow = 66.0f;
+    Ptr settings;
 
     if (compact)
     {
         const float column = (inner - gap) * 0.5f;
-        top = Col({FixedHeight(kTopRow, Row({FixedWidth(column, knobCell(volume)), HGap(gap),
-                                             FixedWidth(column, picker(Tr("common.timeSignature"), meter))})),
-                   VGap(gap),
-                   FixedHeight(kTopRow, Row({FixedWidth(column, picker(Tr("metronome.sound"), sound)), HGap(gap),
-                                             FixedWidth(column, knobCell(pan))}))});
+        const float half = (column - 4.0f) * 0.5f;
+        settings =
+            Col({FixedHeight(kSettingsRow, Row({FixedWidth(column, picker(Tr("common.timeSignature"), meter)),
+                                                HGap(gap), FixedWidth(column, picker(Tr("common.rhythm"), rhythm))})),
+                 VGap(gap),
+                 FixedHeight(kSettingsRow,
+                             Row({FixedWidth(column, picker(Tr("metronome.sound"), sound)), HGap(gap),
+                                  FixedWidth(half, knobCell(volume)), HGap(4), FixedWidth(half, knobCell(pan))}))});
     }
     else
     {
-        const float column = (inner - 3.0f * gap) / 4.0f;
-        top = FixedHeight(kTopRow, Row({FixedWidth(column, knobCell(volume)), HGap(gap),
-                                        FixedWidth(column, picker(Tr("common.timeSignature"), meter)), HGap(gap),
-                                        FixedWidth(column, picker(Tr("metronome.sound"), sound)), HGap(gap),
-                                        FixedWidth(column, knobCell(pan))}));
+        constexpr float kKnob = 72.0f;
+        const float column = (inner - 4.0f * gap - 2.0f * kKnob) / 3.0f;
+        settings = FixedHeight(kSettingsRow,
+                               Row({FixedWidth(column, picker(Tr("common.timeSignature"), meter)), HGap(gap),
+                                    FixedWidth(column, picker(Tr("common.rhythm"), rhythm)), HGap(gap),
+                                    FixedWidth(column, picker(Tr("metronome.sound"), sound)), HGap(gap),
+                                    FixedWidth(kKnob, knobCell(volume)), HGap(gap), FixedWidth(kKnob, knobCell(pan))}));
     }
 
     auto divider = FixedHeight(1, Fill(mTheme.BorderStrong().opacity(0.6f), std::make_shared<el::element>()));
@@ -297,13 +300,16 @@ void Shell::OpenMetronome()
     const bool touch = metrics::Touch();
     auto arrows = touch ? Middle(FixedHeight(80, Col({FixedHeight(40, up), FixedHeight(40, down)})))
                         : Middle(FixedHeight(54, Col({FixedHeight(24, up), VGap(6), FixedHeight(24, down)})));
-    auto tempo = FixedWidth(190, Middle(Col({FixedHeight(13, Middle(Label(mTheme, "BPM"))), VGap(touch ? 2 : 12),
-                                             FixedHeight(touch ? 80 : 58, Row({FixedWidth(touch ? 40 : 28, arrows),
-                                                                               HGap(touch ? 0 : 12), readout}))})));
-    constexpr float kBottomRow = 84.0f;
-    auto bottom =
-        FixedHeight(kBottomRow, Row({tempo, HGap(20), Middle(tap), HGap(20),
-                                     FixedWidth(130, picker(Tr("common.rhythm"), rhythm)), Stretch(), Middle(play)}));
+    constexpr float kTempo = 150.0f;
+    auto tempo = FixedWidth(kTempo, Middle(Col({FixedHeight(13, Middle(Label(mTheme, "BPM"))), VGap(touch ? 2 : 12),
+                                                FixedHeight(touch ? 80 : 58, Row({FixedWidth(touch ? 40 : 28, arrows),
+                                                                                  HGap(touch ? 0 : 12), readout}))})));
+    // Play in the middle, the tempo and TAP either side of it in equal rooms where they fit.
+    constexpr float kTempoRow = 84.0f;
+    auto tempoRow =
+        FixedHeight(kTempoRow, compact ? Row({tempo, Stretch(), Middle(play), Stretch(), Middle(tap)})
+                                       : Row({Stretch(), tempo, HGap(28), Middle(play), HGap(28),
+                                              FixedWidth(kTempo, Row({Middle(tap), Stretch()})), Stretch()}));
 
     std::vector<Ptr> footer{Stretch(status)};
 
@@ -312,16 +318,16 @@ void Shell::OpenMetronome()
         footer.push_back(hint);
     }
 
-    const float topHeight = compact ? kTopRow * 2.0f + gap : kTopRow;
-    const float bodyHeight = topHeight + gap + 1.0f + gap + kBottomRow + gap + 46.0f + gap + 16.0f;
-    auto body = Col({top, VGap(gap), divider, VGap(gap), bottom, VGap(gap), FixedHeight(46, beats), VGap(gap),
-                     FixedHeight(16, Middle(Row(footer)))});
+    const float settingsHeight = compact ? kSettingsRow * 2.0f + gap : kSettingsRow;
+    const float bodyHeight = kTempoRow + gap + 46.0f + gap + 16.0f + gap + 1.0f + gap + settingsHeight;
+    auto body = Col({tempoRow, VGap(gap), FixedHeight(46, beats), VGap(gap), FixedHeight(16, Middle(Row(footer))),
+                     VGap(gap), divider, VGap(gap), settings});
 
     // ── Keeping it current ──
     auto sync = [this, source, volume, pan, meter, sound, readout, up, down, tap, rhythm, play, beats, status] {
         const auto& s = mState.metronome;
         const bool editable = s.editable;
-        source->Set(s.source == "host" ? TrUpper("metronome.hostTempo") : TrUpper("metronome.standalone"));
+        source->Set(s.source == "host" ? TrUpper("metronome.hostTempo") : std::string());
         volume->Update((s.volumeDb - kMinVolumeDb) / (kMaxVolumeDb - kMinVolumeDb), Fixed(s.volumeDb, 1) + " dB");
         pan->Update((s.pan + 1.0) / 2.0, PanText(s.pan));
         meter->Set(guitarfx::uiclient::DescribeTimeSignature(s.timeSigNum, s.timeSigDen, s.grouping));

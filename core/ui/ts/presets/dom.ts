@@ -26,11 +26,6 @@ export const prevPresetBtn = document.getElementById("prev-preset");
 
 export const nextPresetBtn = document.getElementById("next-preset");
 
-/** Back and Forward through the presets loaded this session, in the preset actions menu. */
-export const presetHistoryBackItem = document.getElementById("preset-history-back-item") as HTMLButtonElement | null;
-
-export const presetHistoryForwardItem = document.getElementById("preset-history-forward-item") as HTMLButtonElement | null;
-
 export const randomPresetBtn = document.getElementById("preset-random-btn");
 
 export const presetExtraActionsBtn = document.getElementById("preset-extra-actions-btn") as HTMLButtonElement | null;

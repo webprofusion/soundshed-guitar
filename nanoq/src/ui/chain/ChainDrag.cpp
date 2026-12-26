@@ -785,7 +785,7 @@ bool Shell::DropFiles(const el::drop_info& info)
         return false;
     }
 
-    if (DropPracticeTrack(paths))
+    if (DropPracticeTrack(paths) || DropRiffAudio(paths))
     {
         return true;
     }

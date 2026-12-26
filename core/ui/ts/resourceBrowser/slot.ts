@@ -61,9 +61,9 @@ export function slotStateKey(options: SlotOptions): string {
 }
 
 export function slotTitle(options: SlotOptions): string {
-  if (options.resourceType !== "ir") {
-    return tr("library.selectAmpModel");
+  if (options.resourceType === "ir") {
+    return irSlotCategory(options) === "reverb" ? tr("library.selectAReverb") : tr("library.selectACab");
   }
 
-  return irSlotCategory(options) === "reverb" ? tr("library.selectReverbIr") : tr("library.selectIrCabinet");
+  return options.tone3000CategoryFilter === "pedal" ? tr("library.selectAPedal") : tr("library.selectModel");
 }

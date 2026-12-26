@@ -335,12 +335,11 @@ void Shell::OpenPresetMenu(el::rect anchor)
 
     add(Tr("common.saveAs"), havePreset, [this] { SaveActivePreset(true); }, Tr("presets.saveThisPresetAsA"));
     add(
-        Tr("presets.editPresetDetails"), canModify, [this] { EditActivePreset(); },
+        Tr("presets.editDetails"), canModify, [this] { EditActivePreset(); },
         canModify ? "" : Tr("presets.saveAsToEditFactory"));
     rule();
     add(Tr("presets.loadRandomPreset"), true, [this] { LoadRandomPreset(); });
-    add(Tr("app.backToPreviousPreset"), mPresetTrail.CanGoBack(), [this] { StepPresetTrail(-1); });
-    add(Tr("app.forwardToNextPreset"), mPresetTrail.CanGoForward(), [this] { StepPresetTrail(1); });
+
     rule();
     add(Tr("presets.publishToToneSharing"), havePreset, [this] { OpenPublishPresetFlow(); });
 
@@ -377,11 +376,13 @@ void Shell::OpenPresetMenu(el::rect anchor)
             Tr("presets.exitArchiveSessionAndRestore"));
     }
 
-    rule();
-    add(
-        Tr("common.deletePreset"), canModify, [this, presetId] { DeleteWithConfirm(presetId); },
-        canModify ? "" : Tr("presets.cannotDeleteFactoryPresets"));
-    items.back().tint = canModify ? Theme::ArgbOf(mTheme.Error()) : 0;
+    // Nothing is stored to delete of one never saved, and a factory preset stays.
+    if (canModify && mState.FindPresetSummary(presetId) != nullptr)
+    {
+        rule();
+        add(Tr("common.deletePreset"), true, [this, presetId] { DeleteWithConfirm(presetId); });
+        items.back().tint = Theme::ArgbOf(mTheme.Error());
+    }
 
     OpenDropdown(anchor, std::move(items), 220.0f);
 }

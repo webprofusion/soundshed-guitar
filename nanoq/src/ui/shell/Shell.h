@@ -54,7 +54,6 @@
 #include "uiclient/Instruments.h"
 #include "uiclient/PracticeTool.h"
 #include "uiclient/PresetBrowse.h"
-#include "uiclient/PresetTrail.h"
 #include "uiclient/ScaleGuide.h"
 #include "uiclient/TonesBrowse.h"
 #include "ui/UiText.h"
@@ -180,6 +179,13 @@ enum class LibraryCollection
     Blends,
     Layouts
 };
+
+struct RiffForm; // performance/RiffForm.h
+
+namespace riff_edit_detail
+{
+struct RiffEditDraft; // performance/RiffEditHelpers.h
+} // namespace riff_edit_detail
 
 namespace resource_browser
 {
@@ -441,9 +447,6 @@ class Shell
     [[nodiscard]] Ptr BuildHistoryControls();
     void PlayOrStopDemo();
     void SetDemoRepeat(bool repeat);
-    /// The presets loaded, in order, for the control bar's back and forward (preset-undo/redo).
-    void NotePresetTrail();
-    void StepPresetTrail(int direction);
 
     /// The global chain's cells (Controls.cpp): the compact Controls sheet and the full
     /// layout's control bar lay out the same ones. Their values and meters are bound (mLive).
@@ -915,9 +918,9 @@ class Shell
     [[nodiscard]] Ptr BuildMappingRow(const guitarfx::uiclient::AutomationSlotInfo& slot);
     [[nodiscard]] Ptr RemoveMappingButton(const std::string& label, std::function<void()> onClick);
     [[nodiscard]] Ptr BuildMidiOutOptions();
-    void OpenTargetGroups(const std::vector<guitarfx::uiclient::AutomationTargetOption>& options,
-                          const std::string& current,
-                          std::function<void(const guitarfx::uiclient::AutomationTargetOption&)> onChoose);
+    /// What a mapping can control, by section under a search box, over the MIDI & Automation dialog.
+    void OpenTargetList(std::vector<guitarfx::uiclient::AutomationTargetOption> options, const std::string& current,
+                        std::function<void(const guitarfx::uiclient::AutomationTargetOption&)> onChoose);
     void OpenAutomationTargetPicker(const std::string& slotId);
     void OpenAddMapping(bool byKey); // a target, then the control or key to give it
     /// After every automation change: announces a finished learn, redraws the dialog.
@@ -1202,7 +1205,7 @@ class Shell
         std::string message;                         // a line or two above the field, saying what to enter
         std::string placeholder = Tr("common.name"); // what the empty field reads
         bool multiline = false;                      // several lines, in a box where Enter starts a new one
-        bool allowEmpty = false;                     // OK with nothing entered gives ""; otherwise it says so
+        bool allowEmpty = false; // OK with nothing entered gives ""; otherwise it waits for something
         /// Tags offered under a one-line field as "+ tag" chips: a click adds one to what is
         /// typed, after a comma, and takes its chip away.
         std::vector<std::string> suggestedTags;
@@ -1263,9 +1266,11 @@ class Shell
     /// Stars the files added with `favourite` whose entries have arrived.
     void ResolvePendingResourceStars();
     std::set<std::string> mPendingResourceStars; // their comparable paths
-    /// Asks, then deletes library entries (type, id); the engine's answer says what it did.
-    void ConfirmDeleteLibraryEntries(std::vector<std::pair<std::string, std::string>> entries, const std::string& name,
-                                     el::rect anchor);
+    /// Asks, then deletes library entries (type, id); the engine's answer says what it did. With
+    /// everything chosen in use, says by what instead. `aside`: over a dialog that stays open.
+    void ConfirmDeleteLibraryEntries(std::vector<std::pair<std::string, std::string>> entries, bool aside = false);
+    /// Tones > Your presets, searching for `name`.
+    void ShowYourPresets(const std::string& name);
     /// A toolbar's drop-down button: what is chosen and a caret, lit when it is not the default,
     /// with `count` as a badge. `onOpen` is told where the button is, for its list to hang from.
     [[nodiscard]] Ptr ToolSelect(const std::string& label, bool chosen, std::function<void(el::rect anchor)> onOpen,
@@ -1344,9 +1349,19 @@ class Shell
     [[nodiscard]] std::string TonesPageSignature() const;
     /// Asks the service for the open tab's tones: page 1 afresh, or with `more` the next page.
     void LoadTones(bool more);
-    /// The web's Account dialog: signed out, the email and the emailed code; signed in, the
-    /// profile (creator name and bio) and Sign Out.
-    void OpenToneAccount(el::rect anchor);
+    /// The account's profile (creator name and bio) and Sign Out, or signing in where there is none.
+    void OpenToneAccount();
+
+    /// Signing in to Community (TonesSignIn.cpp): what asked for it, and what to do once it is done.
+    struct SignInRequest
+    {
+        bool publishing = false; // says it is to publish
+        std::function<void()> then;
+        std::string email; // typed before, on the way back from the code
+    };
+
+    /// Its first step, an email; or, with the address a code was sent to, the code.
+    void OpenToneSignIn(SignInRequest request, const std::string& sentTo = {});
     /// A search typed into the Presets search runs this long after the last key (the web's 250 ms).
     void TickToneSearch();
     /// Deletes the account's own preset or pack from tone sharing, once confirmed (My Content).
@@ -1581,8 +1596,6 @@ class Shell
     /// its one action, "Open on Tone3000": `onOpen` when given, else the tone's page on the web.
     void AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metadata, float inner, bool packLevel = false,
                         std::function<void()> onOpen = {});
-    /// Asks before deleting a library entry; one in use is refused, saying where.
-    void ConfirmDeleteLibraryResource(const std::string& resourceType, const std::string& resourceId, el::rect anchor);
 
     /// Shared Manage Tags dialog (used by Tones > Models & IRs, the slot dialog and the effect picker).
     struct TagManagerAdapter
@@ -1610,7 +1623,7 @@ class Shell
         Help
     };
     std::optional<SettingsSection> mSettingsSection; // the section Settings shows; none until it opens
-    int mDspSettingsTab = 0;                         // DSP Performance: Diagnostics, Processing, Levels & Switching
+    int mDspSettingsTab = 0;                         // Performance: Processing, Diagnostics
     int mUiSettingsTab = 0;                          // UI: Interface, Features
     Ptr BuildSettingsPage();
     /// A row of tabs inside a section; `tab` is the one shown, and a click shows another.
@@ -1677,6 +1690,8 @@ class Shell
     /// A footer button for ShowDialog: Primary for the action that confirms, Plain for Cancel.
     [[nodiscard]] std::shared_ptr<Button> DialogButton(const std::string& label, std::function<void()> onClick,
                                                        bool primary);
+    /// Keeps `button` pressable only while `box` holds a name: more than spaces.
+    void NeedsName(const std::shared_ptr<el::basic_input_box>& box, const std::shared_ptr<Button>& button);
     /// Closes the overlay, and the dialog it was opened over, if any.
     void CloseOverlay();
     /// Esc or a tap outside: the dialog's own close (a Cancel that undoes a preview), else
@@ -1711,8 +1726,15 @@ class Shell
     void OpenAlert(const std::string& title, const std::string& message, std::function<void()> onClose = {});
     // RiffDialogs.cpp / RiffEditDialog.cpp
     /// The riff capture dialog; `arm` starts counting in at once (the footer's Rec), and
-    /// `appendRiffId` saves the take as another take of that riff.
-    void OpenRiffCapture(bool arm, const std::string& appendRiffId = {});
+    /// `imported` opens it as Import riff, on the take made of a file.
+    void OpenRiffCapture(bool arm, bool imported = false);
+    /// The fields every riff dialog shares (RiffForm.cpp); `withSong` adds Used and its song.
+    [[nodiscard]] std::shared_ptr<RiffForm> BuildRiffForm(std::shared_ptr<riff_edit_detail::RiffEditDraft> draft,
+                                                          bool withSong);
+    /// A preset chosen from a searched list, over the dialog open; `none` is a first row for no
+    /// preset, left out where it is empty.
+    void OpenPresetPicker(const std::string& title, const std::string& none, const std::string& current,
+                          std::function<void(const std::string& id, const std::string& name)> onChoose);
     // Auto Record's flyout on the footer's Rec button (RecordMenu.cpp).
     /// Rec: the flyout, or recording at once where there is no Auto Record.
     void PressFooterRecord(el::rect anchor);
@@ -1733,9 +1755,12 @@ class Shell
     void OpenRiffTagsPanel(el::rect anchor);
     [[nodiscard]] std::string RiffSectionSignature() const;
     [[nodiscard]] bool RiffLooperOn() const;
-    /// An audio file picked (the host's browser) and made the pending take, then New Riff opened
-    /// to trim and save it.
+    /// An audio file picked (the host's browser) and made the pending take, then Import riff
+    /// opened to trim and save it.
     void ImportRiffAudio();
+    void ExpectRiffImport();
+    /// The same for an audio file dropped on the Riff Library.
+    bool DropRiffAudio(const std::vector<std::string>& paths);
 
     // LooperStrip.cpp
     [[nodiscard]] bool LooperShown() const; // the feature is on and the app is the standalone one
@@ -1774,6 +1799,12 @@ class Shell
     void OpenConfirm(const std::string& title, const std::string& detail, const std::string& confirmLabel,
                      std::function<void()> onYes, const std::string& cancelLabel = Tr("common.cancel"),
                      std::function<void()> onNo = {}, bool aside = false);
+    /// The same question before something is gone for good, its button in the error colour.
+    void OpenDelete(const std::string& title, const std::string& question, std::function<void()> onYes,
+                    const std::string& confirmLabel = Tr("common.delete"), bool aside = false);
+    void ShowQuestion(const std::string& title, const std::string& detail, std::shared_ptr<Button> confirm,
+                      std::function<void()> onYes, const std::string& cancelLabel, std::function<void()> onNo,
+                      bool aside);
     /// Adds the chosen effect after `afterNodeId`, or, with `replaceNodeId`, puts it in that
     /// node's place.
     /// From a cable's + (`plus`), the small Add Effect flyout there, as the web UI's
@@ -1916,7 +1947,6 @@ class Shell
     bool mChainAutoIcons = false;    // compact split: the cards did not fit, so tiles (BuildChain)
     bool mChainAutoPass = false;     // BuildChain is building again as tiles
     bool mChainDragIcons = false;    // which it was when that drag began
-    guitarfx::uiclient::PresetTrail mPresetTrail;
     std::shared_ptr<guitarfx::uiclient::TapTempo> mTapTempo;
     bool mWrapChain = true;      // the web UI's signalPathWrapCompact, on unless turned off
     bool mSceneRenaming = false; // a scene chip's name field is open: the row is left as it is
@@ -2053,7 +2083,7 @@ class Shell
     std::string mRiffQuery;
     int mRiffFilter = 0; // 0 = All, 1 = Favourites, 2 = Unused
     std::vector<std::string> mRiffTags;
-    bool mRiffImportWaiting = false; // Import Audio asked for a file: New Riff opens on its take
+    bool mRiffImportWaiting = false; // Import Audio asked for a file: Import riff opens on its take
     int mRiffImportSerial = 0;
     guitarfx::uiclient::Subscription mImportWatch; // a preset archive import, until it answers
     std::string mPickerCategory;

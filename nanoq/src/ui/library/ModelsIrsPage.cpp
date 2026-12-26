@@ -542,13 +542,13 @@ Ptr ModelsIrsPage::BuildRail()
         entry->sideIcon = "ui-close";
         entry->sideTooltip = Tr("library.deleteThisSavedFilter");
         entry->onSide = [this, name = saved.name](el::rect) {
-            s.OpenConfirm(Tr("library.deleteSavedFilter"), Tr("library.deleteTheSavedFilter", {{"name", name}}),
-                          Tr("common.delete"), [this, name] {
-                              auto filters = lm::ParseSavedFilters(
-                                  s.mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json()));
-                              std::erase_if(filters, [&name](const lm::SavedFilter& f) { return f.name == name; });
-                              s.mSession.Commands().SetSetting(lm::kSavedFiltersSetting, lm::SavedFiltersJson(filters));
-                          });
+            s.OpenDelete(Tr("library.deleteSavedFilter"), Tr("common.deleteThisCannotBeUndone", {{"riffTitle", name}}),
+                         [this, name] {
+                             auto filters = lm::ParseSavedFilters(
+                                 s.mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json()));
+                             std::erase_if(filters, [&name](const lm::SavedFilter& f) { return f.name == name; });
+                             s.mSession.Commands().SetSetting(lm::kSavedFiltersSetting, lm::SavedFiltersJson(filters));
+                         });
         };
         column.push_back(entry);
     }
@@ -725,9 +725,9 @@ void ModelsIrsPage::OpenSourceMenu(el::rect anchor)
                          return;
                      }
 
-                     s.OpenConfirm(
-                         Tr("library.deleteSavedFilter"), Tr("library.deleteTheSavedFilter", {{"name", name}}),
-                         Tr("common.delete"), [this, name] {
+                     s.OpenDelete(
+                         Tr("library.deleteSavedFilter"), Tr("common.deleteThisCannotBeUndone", {{"riffTitle", name}}),
+                         [this, name] {
                              auto filters = lm::ParseSavedFilters(
                                  s.mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json()));
                              std::erase_if(filters, [&name](const lm::SavedFilter& f) { return f.name == name; });

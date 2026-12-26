@@ -161,7 +161,7 @@ class UpdateChip final : public Pressable
 
     [[nodiscard]] static el::font_descr LabelFont()
     {
-        return Font(Weight::SemiBold).size(10.0f);
+        return Font(Weight::SemiBold).size(11.0f);
     }
 
     // padding: 0 12px 0 9px; compact, 0 10px 0 8px.

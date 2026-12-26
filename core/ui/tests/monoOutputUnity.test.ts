@@ -6,7 +6,7 @@ vi.mock("../ts/bridge.js", () => ({
   setAppSetting: (key: string, value: unknown) => postMessage({ type: "setSetting", key, value }),
 }));
 
-const PERFORMANCE_PANEL = readPagePart("panels/settings-performance.html");
+const PERFORMANCE_PANEL = readPagePart("panels/settings-audio-midi.html");
 const KEY = "audio.dsp.monoOutputUnity";
 
 const { uiState } = await import("../ts/state.js");

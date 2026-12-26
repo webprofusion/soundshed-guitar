@@ -220,7 +220,7 @@ export function renderBulkBar(model: BulkModel): string {
     button("favourite", tr("common.favourite"), model.toAdd ? tr("library.filesThatAreNotIn") : "", "btn btn-secondary models-bulk-fav", favouriteIcon(true, 12)),
     model.toAdd ? button("add", tr("library.addToLibrary3", { toAdd: count(model.toAdd) })) : "",
     model.toIdentify ? button("identify", identify, tr("library.looksEachFileUpOn")) : "",
-    model.blendable >= 2 ? button("blend", tr("library.createBlend2")) : "",
+    model.blendable >= 2 ? button("blend", tr("library.createBlend2", { count: model.blendable })) : "",
     model.deletable ? button("delete", tr("common.delete3")) : "",
     button("clear", tr("common.clear")),
   ].join("");

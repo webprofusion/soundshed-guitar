@@ -213,6 +213,24 @@ void UiCommands::SavePresetWithDetails(const PresetDetails& details, bool asNew)
     mClient.Send("savePreset", std::move(payload));
 }
 
+void UiCommands::UpdatePresetDetails(const std::string& presetId, const PresetDetails& details)
+{
+    if (presetId.empty() || details.name.empty())
+    {
+        return;
+    }
+
+    nlohmann::json payload = {
+        {"presetId", presetId}, {"name", details.name}, {"description", details.description}, {"tags", details.tags}};
+
+    if (details.folderId)
+    {
+        payload["folderId"] = *details.folderId;
+    }
+
+    mClient.Send("updatePresetDetails", std::move(payload));
+}
+
 void UiCommands::RenamePreset(const std::string& name, const std::string& category, const std::string& description)
 {
     const auto& state = mClient.State();

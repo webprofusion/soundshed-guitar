@@ -1,5 +1,6 @@
 use super::compact_and_popovers::render_rate;
 use super::*;
+use crate::ui::dialog::close_button;
 use crate::ui::scroll_bar::ScrollBar;
 
 /// Compact Options sheet.
@@ -23,23 +24,13 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 .center_y()
                 .child(
                     text(tr("common.options"))
-                        .font(theme.title_font(14.0))
+                        .font(theme.title_font(14.5))
                         .color(theme.modal_text()),
                 )
                 .child(spacer())
-                .child(skinned_button(
-                    "options/close",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(26.0),
-                    26.0,
-                    13.0,
-                    false,
-                    |s| s.options_sheet_open = false,
-                )),
+                .child(close_button(s, theme, "options/close", |s| {
+                    s.options_sheet_open = false
+                })),
         )
         .child(
             row()
@@ -250,7 +241,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                             }
 
                             s.close_all_popovers();
-                            s.jam_riff_capture_open = true;
+                            s.open_new_riff();
                         },
                     )
                 })),
@@ -342,7 +333,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(6.0)
                 .child(
                     text(tr_upper("common.layout"))
-                        .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                        .font(theme.ui_font(11.0, 700.0).tracking(0.8))
                         .color(theme.modal_text_muted()),
                 )
                 .child(spacer())

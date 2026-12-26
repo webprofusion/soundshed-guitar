@@ -500,6 +500,95 @@ void PluginController::HandleSavePresetRequest(const nlohmann::json& payload)
     }
 }
 
+void PluginController::HandleUpdatePresetDetailsRequest(const nlohmann::json& payload)
+{
+    const std::string presetId = payload.value("presetId", "");
+    const std::string name = payload.value("name", "");
+
+    if (name.empty())
+    {
+        ReportErrorToUI(Tr("engine.cannotSavePreset"), Tr("presets.presetNameIsRequired"));
+        return;
+    }
+
+    auto stored = UserPresetExists(presetId) ? LoadUserPreset(presetId) : std::nullopt;
+
+    if (!stored)
+    {
+        ReportErrorToUI(Tr("presets.presetNotFound"), presetId);
+        return;
+    }
+
+    std::optional<std::vector<std::string>> tags;
+
+    if (payload.contains("tags") && payload["tags"].is_array())
+    {
+        tags.emplace();
+
+        for (const auto& tag : payload["tags"])
+        {
+            if (tag.is_string() && !tag.get<std::string>().empty())
+            {
+                tags->push_back(tag.get<std::string>());
+            }
+        }
+    }
+
+    const auto apply = [&](Preset& preset) {
+        preset.name = name;
+        preset.description = payload.value("description", preset.description);
+
+        if (tags)
+        {
+            preset.tags = *tags;
+        }
+    };
+
+    apply(*stored);
+
+    if (!SaveUserPreset(*stored))
+    {
+        ReportErrorToUI(Tr("engine.failedToSavePreset"), Tr("engine.couldNotWriteThePreset"));
+        return;
+    }
+
+    // The preset being edited takes the details as well, and so does what its changes are measured
+    // against: a sound with unsaved changes still has them, and one without has none.
+    if (mActivePreset && mActivePresetId == presetId)
+    {
+        apply(*mActivePreset);
+
+        if (mActivePresetBaselinePreset)
+        {
+            apply(*mActivePresetBaselinePreset);
+            mActivePresetBaselineStale = true;
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(mDSPMutex);
+            mPresetMixer.RenameActivePreset(presetId, presetId, name);
+        }
+
+        MirrorActivePresetJson();
+        mPendingStateBroadcast = true;
+    }
+
+    if (payload.contains("folderId") && payload["folderId"].is_string())
+    {
+        HandleMovePresetToFolderRequest({{"presetId", presetId}, {"folderId", payload["folderId"]}});
+    }
+
+    TouchSharedSyncState({"presetLibrary"});
+    SendMessageToUI(nlohmann::json{
+        {"type", "presetDetailsUpdated"},
+        {"presetId", presetId},
+        {"name", stored->name},
+        {"description", stored->description},
+        {"tags",
+         stored->tags}}.dump());
+    SendPresetListToUI();
+}
+
 void PluginController::HandleDeletePresetRequest(const nlohmann::json& payload)
 {
     const std::string presetId = payload.value("presetId", "");
