@@ -6,7 +6,6 @@ namespace guitarfx
 {
 // clang-format off
 extern const StringEntry kEnglishStrings[] = {
-    {"app.4BandEq", nullptr, "4-Band EQ\342\200\246"},
     {"app.a4ReferenceHz", nullptr, "A4 reference Hz"},
     {"app.aChangeTakesEffectWhen", nullptr, "A change takes effect when the plugin window next opens."},
     {"app.aNewVersionIsAvailable", nullptr, "A new version is available"},
@@ -179,10 +178,7 @@ extern const StringEntry kEnglishStrings[] = {
     {"app.fret", nullptr, "FRET"},
     {"app.fret2", nullptr, "{name}, fret {value}"},
     {"app.fullSignalChain", nullptr, "Full signal chain"},
-    {"app.gateLearn", nullptr, "Gate & Learn\342\200\246"},
     {"app.globalControls", nullptr, "Global Controls"},
-    {"app.globalInputTrim", nullptr, "Global \302\267 Input Trim"},
-    {"app.globalOutputTrim", nullptr, "Global \302\267 Output Trim"},
     {"app.globalPickupMatch", nullptr, "Global Pickup Match"},
     {"app.goToJamScaleGuide", nullptr, "Go to Jam (Scale Guide, Riffs, Practice Tool)"},
     {"app.goToPlaySignalChain", nullptr, "Go to Play / Signal Chain"},
@@ -216,9 +212,7 @@ extern const StringEntry kEnglishStrings[] = {
     {"app.importingPresetArchive", nullptr, "Importing preset archive..."},
     {"app.inTune", nullptr, "{note}, in tune"},
     {"app.inputClippedLowerYourAudio", nullptr, "Input clipped! Lower your audio interface preamp gain and reset peak hold."},
-    {"app.inputLevelling", nullptr, "Input Levelling\342\200\246"},
     {"app.inputLevellingPickupMatchActive", nullptr, "Input levelling & Pickup Match (active)"},
-    {"app.inputMode", nullptr, "Input Mode\342\200\246"},
     {"app.inputRms", nullptr, "Input RMS"},
     {"app.installedPresetS", nullptr, "Installed {value} preset(s)"},
     {"app.installedVersionV", nullptr, "Installed version: v{version} ({value} {cpu})"},
@@ -337,7 +331,6 @@ extern const StringEntry kEnglishStrings[] = {
     {"app.options", nullptr, "OPTIONS"},
     {"app.outputLR", nullptr, "Output L/R"},
     {"app.outputMutedClickToUnmute", nullptr, "Output muted. Click to unmute"},
-    {"app.outputStatus", nullptr, "Output Status\342\200\246"},
     {"app.packImageOptional", nullptr, "Pack Image (optional)"},
     {"app.page", nullptr, "PAGE"},
     {"app.palmMutedIntroTransitioningTo", nullptr, "Palm muted intro transitioning to open octave chorus"},

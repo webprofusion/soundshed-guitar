@@ -4,7 +4,6 @@ use crate::i18n::StringEntry;
 
 #[rustfmt::skip]
 pub static ENGLISH: &[StringEntry] = &[
-    StringEntry { key: "app.4BandEq", one: "", other: "4-Band EQ…" },
     StringEntry { key: "app.a4ReferenceHz", one: "", other: "A4 reference Hz" },
     StringEntry { key: "app.aChangeTakesEffectWhen", one: "", other: "A change takes effect when the plugin window next opens." },
     StringEntry { key: "app.aNewVersionIsAvailable", one: "", other: "A new version is available" },
@@ -177,10 +176,7 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "app.fret", one: "", other: "FRET" },
     StringEntry { key: "app.fret2", one: "", other: "{name}, fret {value}" },
     StringEntry { key: "app.fullSignalChain", one: "", other: "Full signal chain" },
-    StringEntry { key: "app.gateLearn", one: "", other: "Gate & Learn…" },
     StringEntry { key: "app.globalControls", one: "", other: "Global Controls" },
-    StringEntry { key: "app.globalInputTrim", one: "", other: "Global · Input Trim" },
-    StringEntry { key: "app.globalOutputTrim", one: "", other: "Global · Output Trim" },
     StringEntry { key: "app.globalPickupMatch", one: "", other: "Global Pickup Match" },
     StringEntry { key: "app.goToJamScaleGuide", one: "", other: "Go to Jam (Scale Guide, Riffs, Practice Tool)" },
     StringEntry { key: "app.goToPlaySignalChain", one: "", other: "Go to Play / Signal Chain" },
@@ -214,9 +210,7 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "app.importingPresetArchive", one: "", other: "Importing preset archive..." },
     StringEntry { key: "app.inTune", one: "", other: "{note}, in tune" },
     StringEntry { key: "app.inputClippedLowerYourAudio", one: "", other: "Input clipped! Lower your audio interface preamp gain and reset peak hold." },
-    StringEntry { key: "app.inputLevelling", one: "", other: "Input Levelling…" },
     StringEntry { key: "app.inputLevellingPickupMatchActive", one: "", other: "Input levelling & Pickup Match (active)" },
-    StringEntry { key: "app.inputMode", one: "", other: "Input Mode…" },
     StringEntry { key: "app.inputRms", one: "", other: "Input RMS" },
     StringEntry { key: "app.installedPresetS", one: "", other: "Installed {value} preset(s)" },
     StringEntry { key: "app.installedVersionV", one: "", other: "Installed version: v{version} ({value} {cpu})" },
@@ -335,7 +329,6 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "app.options", one: "", other: "OPTIONS" },
     StringEntry { key: "app.outputLR", one: "", other: "Output L/R" },
     StringEntry { key: "app.outputMutedClickToUnmute", one: "", other: "Output muted. Click to unmute" },
-    StringEntry { key: "app.outputStatus", one: "", other: "Output Status…" },
     StringEntry { key: "app.packImageOptional", one: "", other: "Pack Image (optional)" },
     StringEntry { key: "app.page", one: "", other: "PAGE" },
     StringEntry { key: "app.palmMutedIntroTransitioningTo", one: "", other: "Palm muted intro transitioning to open octave chorus" },
