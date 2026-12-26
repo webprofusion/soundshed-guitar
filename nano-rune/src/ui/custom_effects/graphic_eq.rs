@@ -8,8 +8,12 @@ const DEFAULT_FREQS: [f64; 10] = [31.0, 63.0, 125.0, 250.0, 500.0, 1000.0, 2000.
 const TRACK_H: f32 = 132.0;
 const THUMB: f32 = 14.0;
 const PAD: f32 = 16.0;
-const COLUMN_GAP: f32 = 10.0;
-const COLUMN_MIN: f32 = 72.0;
+const PAD_MIN: f32 = 4.0;
+const COLUMN_GAP: f32 = 2.0;
+/// What a column asks for, which widens the panel where the stage has the room.
+const COLUMN_W: f32 = 80.0;
+/// The narrowest column with room for the units after its numbers.
+const UNITS_MIN: f32 = 56.0;
 
 struct Band {
     param: EffectParamInfo,
@@ -63,18 +67,13 @@ fn anchored_x(anchors: &[(f64, f32)], hz: f64) -> Option<f32> {
 pub(super) fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, theme: &Theme) -> El {
     let bands = active_bands(node, info);
     let card_w = s.dynamic_widths.get("geq_card").copied().unwrap_or(640.0).max(200.0);
-    let inner_w = card_w - PAD * 2.0;
-    // As many to a row as fit, like the WebView's auto-fit grid.
-    let fit = (((inner_w + COLUMN_GAP) / (COLUMN_MIN + COLUMN_GAP)) as usize).max(1);
-    let per_row = fit.min(bands.len().max(1));
-    let col_w = (inner_w - COLUMN_GAP * (per_row - 1) as f32) / per_row as f32;
-
-    let rows = bands.chunks(per_row).map(|chunk| {
-        let columns = chunk.iter().map(|b| band_column(s, node, b, theme));
-        // A short last row keeps the columns of the one above it.
-        let gaps = (chunk.len()..per_row).map(|_| el().grow(1.0));
-        row().w_full().gap(COLUMN_GAP).children(columns).children(gaps)
-    });
+    // Always one row, as in the WebView: the bands share the width there is, and a narrow card
+    // gives its side margins to them.
+    let side_pad = (card_w * 0.02).clamp(PAD_MIN, PAD);
+    let count = bands.len().max(1) as f32;
+    let col_w = (card_w - side_pad * 2.0 - COLUMN_GAP * (count - 1.0)) / count;
+    let columns = bands.iter().map(|b| band_column(s, node, b, col_w, theme));
+    let sliders = row().w_full().gap(COLUMN_GAP).children(columns);
     let reset_keys: Vec<String> = bands.iter().map(|b| b.param.key.clone()).collect();
     let nid = node.id.clone();
     let reset = skinned_button(
@@ -99,23 +98,20 @@ pub(super) fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &Effec
     .help(tr("effects.resetAllBandGainsTo"));
     let content = col()
         .w_full()
-        .padding(PAD)
+        .px(side_pad)
+        .py(PAD)
         .gap(12.0)
         .child(row().w_full().child(spacer()).child(reset))
-        .child(col().w_full().gap(COLUMN_GAP).children(rows));
+        .child(sliders);
 
-    // One row of sliders is the axis its curve is drawn on; on several it has none.
+    // The row of sliders is the axis the curve is drawn on.
     let card_h = s.dynamic_widths.get("geq_card_h").copied().unwrap_or(250.0);
-    let backdrop = (per_row == bands.len())
-        .then(|| {
-            let anchors: Vec<(f64, f32)> = bands
-                .iter()
-                .enumerate()
-                .map(|(i, b)| (b.freq, PAD + col_w * (i as f32 + 0.5) + COLUMN_GAP * i as f32))
-                .collect();
-            backdrop(s, node, &anchors, [card_w, card_h], theme)
-        })
-        .flatten();
+    let anchors: Vec<(f64, f32)> = bands
+        .iter()
+        .enumerate()
+        .map(|(i, b)| (b.freq, side_pad + col_w * (i as f32 + 0.5) + COLUMN_GAP * i as f32))
+        .collect();
+    let backdrop = backdrop(s, node, &anchors, [card_w, card_h], theme);
     let card = el()
         .key(format!("geq/card/{}", node.id))
         .w_full()
@@ -191,8 +187,12 @@ fn backdrop(s: &AppState, node: &GraphNode, anchors: &[(f64, f32)], size: [f32; 
     Some(sh)
 }
 
-fn band_column(s: &AppState, node: &GraphNode, band: &Band, theme: &Theme) -> El {
+fn band_column(s: &AppState, node: &GraphNode, band: &Band, col_w: f32, theme: &Theme) -> El {
     let p = &band.param;
+    // Too narrow for the units, the numbers take the column; narrower still, their type shrinks.
+    let units = col_w >= UNITS_MIN;
+    let field_w = |wide: f32| if units { wide } else { col_w.min(40.0) };
+    let size = if units { 10.0 } else { (col_w * 0.31).clamp(8.0, 10.0) };
     let (nid, key) = (node.id.clone(), p.key.clone());
     let gain = number_box(
         s,
@@ -200,10 +200,10 @@ fn band_column(s: &AppState, node: &GraphNode, band: &Band, theme: &Theme) -> El
         &NumberBox {
             key: format!("geq/g/{}/{}", node.id, p.key),
             value: format!("{:.1}", band.gain),
-            unit: "dB",
+            unit: if units { "dB" } else { "" },
             label: tr("customEffects.bandGainDb"),
-            width: 40.0,
-            size: 10.0,
+            width: field_w(36.0),
+            size,
             min: p.min_value,
             max: p.max_value,
         },
@@ -222,10 +222,10 @@ fn band_column(s: &AppState, node: &GraphNode, band: &Band, theme: &Theme) -> El
                 &NumberBox {
                     key: format!("geq/f/{}/{}", node.id, fp.key),
                     value: format!("{:.0}", band.freq),
-                    unit: "Hz",
+                    unit: if units { "Hz" } else { "" },
                     label: tr("customEffects.bandFrequencyHz"),
-                    width: 40.0,
-                    size: 10.0,
+                    width: field_w(40.0),
+                    size,
                     min: band.freq_range.0,
                     max: band.freq_range.1,
                 },
@@ -235,13 +235,19 @@ fn band_column(s: &AppState, node: &GraphNode, band: &Band, theme: &Theme) -> El
                 },
             )
         }
-        None => text(format!("{:.0} Hz", band.freq))
-            .font(theme.ui_font(10.0, 600.0))
-            .color(theme.text_secondary()),
+        None => text(if units {
+            format!("{:.0} Hz", band.freq)
+        } else {
+            format!("{:.0}", band.freq)
+        })
+        .font(theme.ui_font(size, 600.0))
+        .color(theme.text_secondary()),
     };
 
     col()
+        .w(COLUMN_W)
         .grow(1.0)
+        .shrink()
         .min_w(0.0)
         .items_center()
         .gap(6.0)

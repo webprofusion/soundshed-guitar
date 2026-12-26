@@ -2961,8 +2961,12 @@ void Shell::OpenEffectPresets()
 
     for (const auto& preset : factory)
     {
-        items.push_back({preset.name, EffectPresetLoaded(*node, preset), false,
-                         [this, nodeId, preset] { mSession.Commands().ApplyEffectPreset(nodeId, preset); }});
+        items.push_back({preset.name, EffectPresetLoaded(*node, preset), false, [this, nodeId, preset] {
+                             mSession.Commands().ApplyEffectPreset(nodeId, preset);
+                             // Its parameters are set here, with no answer to follow, and can change
+                             // which controls there are (the graphic EQ's bands).
+                             Mark(kPage | kValues);
+                         }});
     }
 
     if (const auto custom = mState.customEffectPresets.find(node->type);

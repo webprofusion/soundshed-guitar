@@ -775,6 +775,8 @@ A row of gain sliders, one per band, under a curve.
 - **Actions**: double-press a slider to set that band to 0 dB.
 - **Rules**:
   - Up to ten bands. The number of bands comes from the effect's presets.
+  - The bands are always one row and never wrap: they share the panel's width. Where they
+    are narrow, the units go first, then the type of the numbers gets smaller.
   - **Reset** keeps the number of bands and their frequencies.
   - A typed value outside the range is brought inside it. One that is not a number is put back.
 - **Keys**: in a value field, Enter keeps the value and Escape restores it.

@@ -67,6 +67,7 @@ A major update bringing Tone 3000 Discover and Search by Audio, a built-in Guita
 * **Automatic Mono Input Switch**: if you are set to mono and play into the other input on a two-channel audio interface, a quick prompt offers to switch inputs with one click.
 * **Custom Layout Editor**: now supports custom image filmstrips and layered knobs/switches/sliders, a built-in factory image library, a layers list, alignment tools, and automatic panel scaling.
 * **Touch & Tablet Improvements**: refined compact/tablet layout with touch-friendly controls and swipe-to-scroll / hold-to-drag in the signal chain.
+* **Graphic EQ Stays on One Row**: the bands now share the panel's width instead of wrapping onto a second row, so the curve always lines up with its sliders, down to phone width.
 
 ### DAW, MIDI & Platforms
 * **Pro Tools (AAX) Support**: signed AAX plugins are now included on Windows (x64) and macOS alongside VST3, CLAP, and AU.

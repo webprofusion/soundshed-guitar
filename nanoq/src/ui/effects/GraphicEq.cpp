@@ -22,16 +22,22 @@ namespace
 using cycfi::artist::canvas;
 
 // The web UI's measurements: the section padded 16, Reset's toolbar 12 over the bands; the bands
-// at least 72 wide and 10 apart, each its gain (14), the 132 px slider and its frequency (16),
-// 6 apart.
+// asking for 80 each and 2 apart, each its gain (14), the 132 px slider and its frequency (16),
+// 6 apart. They are always one row: in a narrow panel they share the width there is, giving up
+// first their units, then the size of their type.
 constexpr int kMaxBands = 10;
 constexpr double kDefaultFrequencies[kMaxBands] = {31.25,  62.5,   125.0,  250.0,  500.0,
                                                    1000.0, 2000.0, 4000.0, 8000.0, 16000.0};
 constexpr double kMaxGainDb = 18.0;
 constexpr float kSectionPad = 16.0f;
 constexpr float kToolbarGap = 12.0f;
-constexpr float kBandMinWidth = 72.0f;
-constexpr float kBandGap = 10.0f;
+constexpr float kSectionPadMin = 4.0f;
+constexpr float kBandWidth = 80.0f;
+constexpr float kBandGap = 2.0f;
+constexpr float kUnitsMinWidth = 56.0f;
+constexpr float kGainFieldWidth = 36.0f;
+constexpr float kFreqFieldWidth = 40.0f;
+constexpr float kFieldType = 10.0f;
 constexpr float kGainHeight = 14.0f;
 constexpr float kSliderWidth = 18.0f;
 constexpr float kSliderHeight = 132.0f;
@@ -337,15 +343,27 @@ class GainSlider final : public el::element, public Drawn, public Focusable
 };
 
 /// A number typed in place (.graphic-eq-gain-value-input, .graphic-eq-frequency): its value
-/// right-aligned over an underline, its unit after it. A click opens it for typing; Enter or
+/// right-aligned over an underline, its unit after it, or centred where there is no room for the
+/// unit. A click opens it for typing; Enter or
 /// leaving it sets the value, Esc puts it back.
 class NumberField final : public el::element, public Drawn, public Focusable
 {
   public:
-    NumberField(const Theme& theme, float fieldWidth, std::string unit, el::color ink, el::color unitInk, Weight weight)
-        : mTheme(theme), mFieldWidth(fieldWidth), mUnit(std::move(unit)), mInk(ink), mUnitInk(unitInk), mWeight(weight)
+    /// `fieldWidth` wide with its unit after it, in a band `bandWidth` wide.
+    NumberField(const Theme& theme, float fieldWidth, float bandWidth, std::string unit, el::color ink,
+                el::color unitInk, Weight weight)
+        : mTheme(theme), mFieldWidth(std::min(fieldWidth, bandWidth)), mUnit(std::move(unit)), mInk(ink),
+          mUnitInk(unitInk), mWeight(weight), mShowUnit(bandWidth >= kUnitsMinWidth)
     {
-        mUnitWidth = std::ceil(MeasureTextWidth(mUnit, Font(mWeight).size(10.0f)));
+        if (mShowUnit)
+        {
+            mUnitWidth = 2.0f + std::ceil(MeasureTextWidth(mUnit, Font(mWeight).size(kFieldType)));
+        }
+        else
+        {
+            mFieldWidth = std::min(kFreqFieldWidth, bandWidth);
+            mTypeSize = std::clamp(0.31f * bandWidth, 8.0f, kFieldType);
+        }
     }
 
     /// What the field opens with, and what was typed into it.
@@ -365,7 +383,7 @@ class NumberField final : public el::element, public Drawn, public Focusable
 
     [[nodiscard]] float Width() const
     {
-        return mFieldWidth + 2.0f + mUnitWidth;
+        return mFieldWidth + mUnitWidth;
     }
 
     el::view_limits limits(const el::basic_context&) const override
@@ -480,7 +498,7 @@ class NumberField final : public el::element, public Drawn, public Focusable
         NoteDrawn(ctx);
         auto& cnv = ctx.canvas;
         const auto b = ctx.bounds;
-        const auto font = Font(mWeight).size(10.0f);
+        const auto font = Font(mWeight).size(mTypeSize);
         const float midY = std::round((b.top + b.bottom) * 0.5f);
         const el::rect field{b.left, midY - 7.0f, b.left + mFieldWidth, midY + 7.0f};
 
@@ -490,8 +508,9 @@ class NumberField final : public el::element, public Drawn, public Focusable
         }
         else
         {
-            FillText(cnv, mText, font, mInk, el::rect{field.left, field.top, field.right - 1.0f, field.bottom - 1.0f},
-                     HAlign::Right);
+            const float inset = mShowUnit ? 1.0f : 0.0f;
+            FillText(cnv, mText, font, mInk, el::rect{field.left, field.top, field.right - inset, field.bottom - 1.0f},
+                     mShowUnit ? HAlign::Right : HAlign::Centre);
             // The underline, stronger under the pointer.
             cnv.stroke_style(mHover ? mTheme.TextSecondary().opacity(mTheme.TextSecondary().alpha * 0.6f)
                                     : mTheme.BorderStrong().opacity(mTheme.BorderStrong().alpha * 0.65f));
@@ -502,8 +521,11 @@ class NumberField final : public el::element, public Drawn, public Focusable
             cnv.stroke();
         }
 
-        FillText(cnv, mUnit, font, mUnitInk, el::rect{field.right + 2.0f, field.top, b.right, field.bottom},
-                 HAlign::Left);
+        if (mShowUnit)
+        {
+            FillText(cnv, mUnit, font, mUnitInk, el::rect{field.right + 2.0f, field.top, b.right, field.bottom},
+                     HAlign::Left);
+        }
     }
 
   private:
@@ -512,7 +534,9 @@ class NumberField final : public el::element, public Drawn, public Focusable
     std::string mUnit;
     el::color mInk, mUnitInk;
     Weight mWeight;
-    float mUnitWidth = 0.0f;
+    bool mShowUnit;
+    float mUnitWidth = 0.0f; // the gap before it included
+    float mTypeSize = kFieldType;
     std::string mText;
     bool mHover = false;
     InlineEdit mEdit;
@@ -545,7 +569,7 @@ std::vector<int> ShownBands(const guitarfx::GraphNode& node)
 float Shell::GraphicEqNaturalWidth(const guitarfx::GraphNode& node)
 {
     const auto n = static_cast<float>(std::max<std::size_t>(1, ShownBands(node).size()));
-    return n * kBandMinWidth + (n - 1.0f) * kBandGap + 2.0f * kSectionPad;
+    return n * kBandWidth + (n - 1.0f) * kBandGap + 2.0f * kSectionPad;
 }
 
 Ptr Shell::BuildGraphicEq(const guitarfx::GraphNode& node, float width, float& height)
@@ -566,29 +590,27 @@ Ptr Shell::BuildGraphicEq(const guitarfx::GraphNode& node, float width, float& h
     // The bands in use (bandCount) and turned on, a column each.
     const auto bands = ShownBands(node);
 
-    // The columns: as many at least 72 wide as fit, a row of them, more rows when they do not.
-    const float inner = std::max(0.0f, width - 2.0f * kSectionPad);
-    const int tracks = std::max(1, static_cast<int>(std::floor((inner + kBandGap) / (kBandMinWidth + kBandGap))));
-    const int columns = std::max(1, std::min(static_cast<int>(bands.size()), tracks));
-    const int rows = bands.empty() ? 0 : (static_cast<int>(bands.size()) + columns - 1) / columns;
-    const float column =
-        std::max(0.0f, (inner - static_cast<float>(columns - 1) * kBandGap) / static_cast<float>(columns));
+    // The columns share the width, whatever it is; a narrow panel gives its side margins to them.
+    const float sidePad = std::clamp(width * 0.02f, kSectionPadMin, kSectionPad);
+    const float inner = std::max(0.0f, width - 2.0f * sidePad);
+    const auto columns = static_cast<float>(std::max<std::size_t>(1, bands.size()));
+    const float column = std::max(0.0f, (inner - (columns - 1.0f) * kBandGap) / columns);
 
-    // The curve behind, faint, its axis pinned to the sliders while they stand in one row.
+    // The curve behind, faint, its axis pinned to the sliders.
     auto plotElement = MakeEqPlot(NodeEqPlotSource(node), false);
     auto& plot = *mEffectPlot->plot;
     plot.Behind(0.5f, 0.7f);
 
-    if (rows == 1)
+    if (!bands.empty())
     {
-        plot.AnchorAxis([params, bands, column](const el::rect& bounds) {
+        plot.AnchorAxis([params, bands, column, sidePad](const el::rect& bounds) {
             const auto values = params();
             std::vector<AxisAnchor> anchors;
 
             for (std::size_t i = 0; i < bands.size(); ++i)
             {
                 const int band = bands[i];
-                const float x = bounds.left + kSectionPad + static_cast<float>(i) * (column + kBandGap) + column / 2.0f;
+                const float x = bounds.left + sidePad + static_cast<float>(i) * (column + kBandGap) + column / 2.0f;
                 anchors.push_back({ParamOr(values, BandKey(band, "Freq"), kDefaultFrequencies[band - 1]), x});
             }
 
@@ -614,23 +636,6 @@ Ptr Shell::BuildGraphicEq(const guitarfx::GraphNode& node, float width, float& h
     const auto gainInk = MixColour(mTheme.Text(), mTheme.TextSecondary(), 0.72f);
     const auto freqInk = MixColour(mTheme.Text(), mTheme.TextSecondary(), 0.76f);
     std::vector<Ptr> row;
-    int inRow = 0;
-
-    // A row of bands under the toolbar, or under the row before it.
-    const auto flush = [&] {
-        if (row.empty())
-        {
-            return;
-        }
-
-        const float gap = content.size() == 1 ? kToolbarGap : kBandGap;
-        row.push_back(Stretch());
-        content.push_back(VGap(gap));
-        content.push_back(FixedHeight(kBandHeight, Row(row)));
-        height += gap + kBandHeight;
-        row.clear();
-        inRow = 0;
-    };
 
     for (const int band : bands)
     {
@@ -642,7 +647,8 @@ Ptr Shell::BuildGraphicEq(const guitarfx::GraphNode& node, float width, float& h
         };
 
         // The gain in dB, typed in place.
-        auto gain = std::make_shared<NumberField>(mTheme, 40.0f, "dB", gainInk, gainInk, Weight::SemiBold);
+        auto gain =
+            std::make_shared<NumberField>(mTheme, kGainFieldWidth, column, "dB", gainInk, gainInk, Weight::SemiBold);
         gain->AccessName(Tr("effects.bandGain", {{"band", band}}));
         mLive.Bind(gain, [gainOf] { return GainText(gainOf()); }, &NumberField::Set);
         gain->editText = [gainOf] { return GainText(gainOf()); };
@@ -666,8 +672,8 @@ Ptr Shell::BuildGraphicEq(const guitarfx::GraphNode& node, float width, float& h
         slider->onReset = [write, gainKey] { write(gainKey, 0.0); };
 
         // The frequency in Hz, typed in place and kept between its neighbours'.
-        auto freq =
-            std::make_shared<NumberField>(mTheme, 48.0f, "Hz", freqInk, mTheme.TextSecondary(), Weight::Regular);
+        auto freq = std::make_shared<NumberField>(mTheme, kFreqFieldWidth, column, "Hz", freqInk,
+                                                  mTheme.TextSecondary(), Weight::Regular);
         freq->AccessName(Tr("effects.bandFrequency", {{"band", band}}));
         mLive.Bind(freq, [freqOf] { return std::to_string(std::lround(freqOf())); }, &NumberField::Set);
         freq->editText = [freqOf] { return std::to_string(std::lround(freqOf())); };
@@ -694,14 +700,16 @@ Ptr Shell::BuildGraphicEq(const guitarfx::GraphNode& node, float width, float& h
         row.push_back(FixedWidth(column, Col({FixedHeight(kGainHeight, Across(gain->Width(), gain)), VGap(6),
                                               FixedHeight(kSliderHeight, Across(kSliderWidth, slider)), VGap(6),
                                               FixedHeight(kFreqHeight, Across(freq->Width(), freq))})));
-
-        if (++inRow == columns)
-        {
-            flush();
-        }
     }
 
-    flush();
-    return Over(Pad(kSectionPad, kSectionPad, kSectionPad, kSectionPad, Col(content)), plotElement);
+    if (!row.empty())
+    {
+        row.push_back(Stretch());
+        content.push_back(VGap(kToolbarGap));
+        content.push_back(FixedHeight(kBandHeight, Row(row)));
+        height += kToolbarGap + kBandHeight;
+    }
+
+    return Over(Pad(sidePad, kSectionPad, sidePad, kSectionPad, Col(content)), plotElement);
 }
 } // namespace nanoq::ui

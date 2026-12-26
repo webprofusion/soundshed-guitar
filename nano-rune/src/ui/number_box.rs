@@ -11,6 +11,7 @@ pub(crate) struct NumberBox<'a> {
     pub key: String,
     /// The number, as shown and as an edit starts with it.
     pub value: String,
+    /// Drawn after the number; empty centres the number in the field.
     pub unit: &'a str,
     pub label: &'a str,
     pub width: f32,
@@ -69,9 +70,13 @@ pub(crate) fn number_box(
         )
     } else {
         let (key, raw) = (b.key.clone(), b.value.clone());
+        let field = field.key(b.key.clone());
+        let field = if b.unit.is_empty() {
+            field.justify_center()
+        } else {
+            field.justify_end()
+        };
         field
-            .key(b.key.clone())
-            .justify_end()
             .cursor(Cursor::Text)
             .focusable(true)
             .role("textbox")
@@ -94,7 +99,7 @@ pub(crate) fn number_box(
         .gap(2.0)
         .center_y()
         .child(field.child(el().absolute(0.0, b.size + 5.0).w(b.width).h(1.0).fill(line)))
-        .child(text(b.unit).font(font).color(theme.text_secondary()))
+        .children((!b.unit.is_empty()).then(|| text(b.unit).font(font).color(theme.text_secondary())))
 }
 
 #[cfg(test)]

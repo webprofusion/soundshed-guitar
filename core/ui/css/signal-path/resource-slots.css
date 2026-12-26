@@ -349,8 +349,10 @@
 .graphic-eq-controls {
   position: relative;
   display: flex;
-  flex-direction: column;  gap: 12px;
-  padding: 16px;
+  flex-direction: column;
+  gap: 12px;
+  /* A narrow panel gives its side margins to the sliders. */
+  padding: 16px clamp(4px, 2%, 16px);
   overflow: hidden;
 }
 
@@ -483,11 +485,17 @@
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
-  gap: 10px;
+  /* Always one row, as the curve behind is drawn to it: the bands share whatever width there is. */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
 }
 
 .graphic-eq-band {
+  /* Asks for 80px, so the panel widens for every band where it can; the fields inside then
+     fit themselves to the width the band got. */
+  container: graphic-eq-band / inline-size;
+  contain-intrinsic-inline-size: 80px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -505,14 +513,16 @@
 .graphic-eq-gain-value {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 2px;
+  max-width: 100%;
   min-height: 14px;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
 
 .graphic-eq-gain-value-input {
-  width: 40px;
+  width: 36px;
   min-width: 0;
   padding: 0 1px 1px;
   border: 0;
@@ -534,8 +544,17 @@
   outline: none;
 }
 
+/* No spin buttons: the room they keep free cuts off "-18.0" and "16000". */
+.graphic-eq-gain-value-input,
+.graphic-eq-frequency {
+  appearance: textfield;
+}
+
 .graphic-eq-gain-value-input::-webkit-inner-spin-button,
-.graphic-eq-gain-value-input::-webkit-outer-spin-button {
+.graphic-eq-gain-value-input::-webkit-outer-spin-button,
+.graphic-eq-frequency::-webkit-inner-spin-button,
+.graphic-eq-frequency::-webkit-outer-spin-button {
+  appearance: none;
   margin: 0;
 }
 
@@ -593,14 +612,16 @@
 .graphic-eq-frequency-label {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 2px;
+  max-width: 100%;
   min-height: 16px;
   color: var(--text-secondary);
   letter-spacing: 0.02em;
 }
 
 .graphic-eq-frequency {
-  width: 52px;
+  width: 40px;
   min-width: 0;
   padding: 0 1px 1px;
   border: 0;
@@ -623,8 +644,21 @@
   outline: none;
 }
 
-.graphic-eq-frequency::-webkit-inner-spin-button {
-  margin-left: 1px;
+/* Too narrow for the units: the numbers take the band's whole width, centred over the slider,
+   and in the narrowest their type shrinks until "16000" fits. */
+@container graphic-eq-band (max-width: 56px) {
+  .graphic-eq-gain-value > span,
+  .graphic-eq-frequency-label > span {
+    display: none;
+  }
+
+  .graphic-eq-gain-value-input,
+  .graphic-eq-frequency {
+    width: min(100cqi, 40px);
+    padding-inline: 0;
+    font-size: clamp(8px, 31cqi, 10px);
+    text-align: center;
+  }
 }
 
 .knob-container {
