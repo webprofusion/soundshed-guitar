@@ -19,7 +19,7 @@ namespace guitarfx
 // each output still adds its taps in order, so it is the dot product it was a
 // sample at a time. One sample at a time, each output a dot product ending in
 // a horizontal sum, read straight after its history was written, this was 45%
-// of the amp's cost (docs/heavy-american-performance-review-2026-10-16.md).
+// of the amp's cost (docs/reviews/heavy-american-performance-review-2026-10-16.md).
 class BuiltinAmpHalfband2x
 {
   public:

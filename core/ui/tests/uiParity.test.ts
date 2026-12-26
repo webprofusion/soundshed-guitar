@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { SHARED_PRACTICE_FADER_SPECS } from "../ts/generated/uiShared";
 
 // Tables the native UIs still keep by hand. Until each is generated from one file, this reads
-// their sources and holds them to the web UI's (docs/ui-duplication-review-2026-12-16.md).
+// their sources and holds them to the web UI's (docs/reviews/ui-duplication-review-2026-12-16.md).
 const source = (path: string): string => readFileSync(resolve(__dirname, "../../..", path), "utf8");
 
 describe("shared values", () => {

@@ -1,5 +1,5 @@
 #pragma once
-// Prototype from docs/nam-dsp-performance-review-2026-10-16.md: a fused, frame-vectorised forward
+// Prototype from docs/reviews/nam-dsp-performance-review-2026-10-16.md: a fused, frame-vectorised forward
 // pass for the WaveNet shapes NAM models actually ship in. It is not in the app; the review's
 // recommendation 1 is to move it into core/src/dsp.
 //

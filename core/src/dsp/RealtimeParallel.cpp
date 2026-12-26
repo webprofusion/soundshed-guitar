@@ -79,7 +79,7 @@ int CurrentCpu() noexcept
 // (Windows 10 and later) to the other cores stopped it. Setting its ideal processor instead left
 // it on the sibling in up to half the blocks, and keeping it off the dispatcher's last two cores
 // cost more at small blocks than it saved: waking a sleeping core is slower than waking the
-// sibling of a busy one. docs/nam-dual-lane-threshold-2026-10-16.md has the numbers.
+// sibling of a busy one. docs/reviews/nam-dual-lane-threshold-2026-10-16.md has the numbers.
 class CoreAvoidance
 {
   public:

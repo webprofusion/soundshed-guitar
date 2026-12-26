@@ -360,7 +360,7 @@ core, where it took nothing before. Oversampling and a Blend's extra models make
 so the hand-off starts at smaller blocks for them. The IR cab and IR reverb still go by block size
 (96 samples, `ShouldParallelizeStereoWork`) and were not re-measured. The tables, and the
 measurements behind where the helper runs, are in
-[nam-dual-lane-threshold-2026-10-16.md](nam-dual-lane-threshold-2026-10-16.md).
+[nam-dual-lane-threshold-2026-10-16.md](reviews/nam-dual-lane-threshold-2026-10-16.md).
 
 **Sleep on silence.** `SilenceSleepGate` skips every chain once the block's input has been under
 about -80 dBFS **and** the chains' output under about -96 dBFS for 1 s, or 5 s when a graph can

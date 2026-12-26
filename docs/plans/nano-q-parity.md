@@ -3,7 +3,7 @@
 Status: **plan, 2026-10-27.** Audit taken at `b47bca5c` (Nano Q resizable, with the web UI's
 full layout). Follows [nano-q.md](nano-q.md), whose Progress table records what is done.
 A visual review on 2026-10-29 lists what still looks unfinished beside the web UI:
-[nano-q-ui-review-2026-10-29.md](nano-q-ui-review-2026-10-29.md).
+[nano-q-ui-review-2026-10-29.md](../reviews/nano-q-ui-review-2026-10-29.md).
 
 Nano Q now draws both of the web UI's layouts (compact and full), so the question is no longer
 "what does a small-screen player need" (the scope [native-ui.md](native-ui.md) set for Nano) but
@@ -283,7 +283,7 @@ ported as they stand. Recommendation per item:
 | Tones publishing, My Content, packs | Port later | All HTTP; ToneService grows publish and profile calls; archive writing comes from phase 2 |
 | Blend editor and manager | Keep in Soundshed Guitar for now | Authoring tool; big UI |
 | Composite editor, custom effect designer | Keep in Soundshed Guitar | Authoring tools, flags off by default |
-| Layout designer | **Ported 2026-11-29** | Behind the Effect Layout Editor flag; see [nano-q-gaps-2026-11-28.md](nano-q-gaps-2026-11-28.md) §1 |
+| Layout designer | **Ported 2026-11-29** | Behind the Effect Layout Editor flag; see [nano-q-gaps-2026-11-28.md](../reviews/nano-q-gaps-2026-11-28.md) §1 |
 | AI Tone Builder | Keep in Soundshed Guitar | Flag off; the whole flow is TypeScript against a service; a port means moving it to core first |
 | Jam (YouTube, Scales) | Out (ported after all, with a web view: see Progress, 7+) | Both are web content (YouTube player, an iframe); Nano Q has no web view |
 | Practice Tool | Port only if Jam is wanted without the web parts (ported: Progress, 7+) | Engine-driven (12 commands) |

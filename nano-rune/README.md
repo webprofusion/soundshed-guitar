@@ -244,7 +244,7 @@ shadows that an opaque gradient hides, and redraws part of the window wherever i
 straight into shared memory from the upload thread (`crates/rune-gpu/src/shared_image.rs`) instead of
 through a staging buffer of up to 8 MB. The shaders compile in the background after launch, largest shapes first, and
 frames use each one as soon as it is ready. Measured results are in
-`docs/nano-q-vs-rune-benchmark-2026-12-15.md`.
+`docs/reviews/nano-q-vs-rune-benchmark-2026-12-15.md`.
 
 To check the picture, build the `sim` app and the `sim legacy` one, launch each with
 `SIMCTL_CHILD_RUNE_GPU_BACKEND=wgpu` and compare screenshots: the first draws with Rune's own shaders and the
@@ -314,7 +314,7 @@ Still different from the WebView:
 - Practice Tool score view, cursor and bar sync are rendered via an embedded WebView2 alphaTab host on Windows (`RunePracticeTabHost`); on non-Windows/mobile builds score view remains web-only (as in Nano Q).
 - Restoring the saved view was checked in REAPER (VST3, 2026-12-14): the editor was left on Jam → Riff Library, the project saved `"rune":{"page":"jam","jamSection":3,…}`, and on reopening the editor came back on that page. The same run found an unedited preset reopening as "Unsaved": saving a project stamps each model's `source`, which the library copy lacked, and the unsaved-changes comparison counted it. The comparison now ignores `source` (`PresetComparisonForm`; test `TestRestoredProjectOpensClean`).
 
-A second, screen-by-screen pass the same day (every view and modal side by side, button rows turned into dropdowns, open items listed) is in [`docs/rune-webview-screen-review-2026-12-14.md`](../docs/rune-webview-screen-review-2026-12-14.md).
+A second, screen-by-screen pass the same day (every view and modal side by side, button rows turned into dropdowns, open items listed) is in [`docs/reviews/rune-webview-screen-review-2026-12-14.md`](../docs/reviews/rune-webview-screen-review-2026-12-14.md).
 
 Two traps it found, worth knowing before writing Rune UI code:
 - `on_layout` reports `[x, y, width, height]`, not `[left, top, right, bottom]`. Width is `r[2]`, the bottom edge is `r[1] + r[3]`.

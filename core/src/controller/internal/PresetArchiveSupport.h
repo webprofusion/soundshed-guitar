@@ -158,7 +158,7 @@ void RemapPresetArchiveReferences(Preset& preset, const std::unordered_map<std::
 /// and impulse responses, which are data. A Custom Effect module ("wasm") is code from whoever
 /// shared it, and any other type is unknown, so neither is taken from someone else's archive.
 /// Sharing modules is planned: this is the one place to let "wasm" through once an install asks
-/// for consent (see docs/wasm-effects-security-review-2026-10-19.md). "plugin" stays out.
+/// for consent (see docs/reviews/wasm-effects-security-review-2026-10-19.md). "plugin" stays out.
 [[nodiscard]] bool IsShareableResourceType(std::string_view resourceType);
 
 /// Makes a preset read from an archive safe to store and show. A node id that fails

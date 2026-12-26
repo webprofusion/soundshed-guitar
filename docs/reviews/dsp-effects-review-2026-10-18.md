@@ -13,7 +13,7 @@ family:
 - NAM, composite and WASM
 
 Every finding was re-read end to end before it was reported. The rule was the bug hunt's
-(docs/bug-hunt-2026-10-17-review.md): a real defect with a plausible symptom, or a
+(docs/reviews/bug-hunt-2026-10-17-review.md): a real defect with a plausible symptom, or a
 meaningful audio-thread cost with a clear cheaper alternative. Latent defects behind impossible
 inputs and cosmetic items were left out.
 

@@ -145,7 +145,7 @@ Where modules come from:
 - **Shared files don't install modules, for now.** Preset archives, Tone Sharing items and packs
   install only NAM models and IRs. A Custom Effect node in a shared preset arrives without its
   module and passes audio through until you pick one of your own. Until module sharing is supported
-  (it is planned, with a consent step; see `docs/wasm-effects-security-review-2026-10-19.md`), share
+  (it is planned, with a consent step; see `docs/reviews/wasm-effects-security-review-2026-10-19.md`), share
   the `.wasm` file itself; the person installing it browses to it on purpose.
 - **No network shares.** A module path on a network share (`\\server\share\...`) is refused before
   it is opened.

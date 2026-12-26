@@ -21,7 +21,7 @@ namespace guitarfx
  * nam::dspData is a plain copyable struct, and nam::get_dsp() has an overload that builds
  * a model from one. So the parse result is cached and each construction skips the file. The
  * NAM core still re-walks the config and prewarms on every build, though: 7-46 ms per model
- * (docs/nam-dsp-performance-review-2026-10-16.md).
+ * (docs/reviews/nam-dsp-performance-review-2026-10-16.md).
  *
  * So where the model is a WaveNet shape the fused pass takes (dsp/nam/FusedWaveNet.h), the
  * entry also holds its packed weights, and every model built from it is a fused one sharing

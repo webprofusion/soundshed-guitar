@@ -2,7 +2,7 @@
 
 Measures the NAM core the way the app runs it, against `FusedWaveNet.h`, a prototype fused forward pass
 for the WaveNet shapes NAM models ship in. Written for
-[docs/nam-dsp-performance-review-2026-10-16.md](../../docs/nam-dsp-performance-review-2026-10-16.md);
+[docs/reviews/nam-dsp-performance-review-2026-10-16.md](../../docs/reviews/nam-dsp-performance-review-2026-10-16.md);
 the numbers there came from these tools.
 
 The prototype is not in the app. Each tool compiles the fetched NAM core with the core's Release flags

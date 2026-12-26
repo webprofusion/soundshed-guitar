@@ -1,7 +1,7 @@
 # "Models & IRs" page: target design for both UIs
 
 This is the working brief for implementing every item of
-`docs/plans/tones-library-review-2026-12-11.md` (read that first; item numbers below refer to it).
+`docs/reviews/tones-library-review-2026-12-11.md` (read that first; item numbers below refer to it).
 The web UI (`core/ui`) and Nano Q (`nanoq/src/ui`) must end up with the same structure, the same
 wording and the same behaviour. Where this brief and the review differ, this brief wins.
 

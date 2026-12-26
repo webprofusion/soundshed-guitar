@@ -11,7 +11,7 @@ checked in the code.
 - **Seen**: happened in the running app. **Code**: read, not run.
 - **Size**: **S** up to half a day, **M** a few days, **L** more.
 - Items already in the [consistency review](ui-consistency-review-2026-12-17.md) or
-  [open questions](ui-spec/open-questions.md) are named by their number or left out.
+  [open questions](../ui-spec/open-questions.md) are named by their number or left out.
 - Rune and Nano Q were not run. Most items are design choices that apply to all three UIs.
 
 ## Status: implemented

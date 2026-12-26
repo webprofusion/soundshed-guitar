@@ -1,6 +1,6 @@
 # Nano Q against the web UI: what is still unfinished
 
-Status: **done, 2026-10-29** (see Outcome). Reviewed at `835b1d88`. Follows [nano-q-parity.md](nano-q-parity.md), whose
+Status: **done, 2026-10-29** (see Outcome). Reviewed at `835b1d88`. Follows [nano-q-parity.md](../plans/nano-q-parity.md), whose
 phases are all marked done or mostly done. This is a visual pass: each surface opened in both
 UIs at the same size and compared side by side, looking for places where Nano Q still differs
 from the web UI enough to read as unfinished. Small differences, and places where Nano Q's

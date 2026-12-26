@@ -37,7 +37,7 @@ at the median. These exploratory runs overlapped a build and are used only
 to locate the delay. The last interval includes the compositor, scan timing
 and desktop capture. The probes did not measure GPU completion.
 
-[JUCE](../juce/source/RuneUiEditor.cpp) already paces Rune to one draw per
+[JUCE](../../juce/source/RuneUiEditor.cpp) already paces Rune to one draw per
 display refresh. With the animated signal chain playing, the editor can
 still keep a frame queued ahead of new input. The embedded Windows surface
 supports a maximum of one or two frames in flight. Removing one queued
@@ -45,7 +45,7 @@ refresh could save about 17 ms at 60 Hz.
 
 ### Original and modified Rune under the same workload
 
-The [Windows embed](../nano-rune/src/embed_ffi.rs) now requests one frame
+The [Windows embed](../../nano-rune/src/embed_ffi.rs) now requests one frame
 in flight instead of Rune's default two. Other platforms, parameter messages
 and audio processing are unchanged. The Rust change passed formatting and
 the optimized DLL build. I tested the DLL from scratch storage, leaving the
@@ -232,7 +232,7 @@ profile and a visible window.
 | Preset list at 12 wheel notches/s | 59 | 58 | 12 | 59 |
 
 Rune and WebView tracked continuous drags at nearly every refresh. Rune's
-[tuner](../nano-rune/src/ui/tools_modals.rs) now smooths the position between
+[tuner](../../nano-rune/src/ui/tools_modals/) now smooths the position between
 the engine's roughly 23 readings/s. The extra motion does not establish
 faster pitch detection or greater accuracy. Nano Q showed one scroll step
 per notch. Rune and WebView displayed intermediate positions and kept moving
@@ -283,8 +283,8 @@ Nano Q and WebView with five cycles timed from **release**. Rune's medians in
 that pass were 20 ms for the gate, 21 ms for the amp, 36 ms for the chooser
 and 38 ms for the tuner. Measuring from press is fairer for the chain, since
 both Rune and WebView can already change the panel while the button is down.
-The [chain cards](../nano-rune/src/ui/chain.rs) now select on press in split
-view and the [root view](../nano-rune/src/ui/shell.rs) suppresses transitions by
+The [chain cards](../../nano-rune/src/ui/chain/) now select on press in split
+view and the [root view](../../nano-rune/src/ui/shell.rs) suppresses transitions by
 default. The screen results agree with the [headless test](#follow-up-after-the-rune-changes-20-december-afternoon).
 
 ## Morning desktop baseline
@@ -324,13 +324,13 @@ latency or distinguish differences well below a 17 ms refresh.
 
 **Why Rune feels slower here.** Much of its delay is visible motion. The
 roughly 150 ms from 10% to 90% is time spent changing pixels after feedback
-has already begun. Rune's [shell](../nano-rune/src/ui/shell.rs) applies
-`instant_changes()` when [the page or tracked tab changes](../nano-rune/src/app_state.rs)
+has already begun. Rune's [shell](../../nano-rune/src/ui/shell.rs) applies
+`instant_changes()` when [the page or tracked tab changes](../../nano-rune/src/app_state/)
 and transition animations are off. Changing the selected node in the split
 Play view and opening an overlay leave that page key alone. The default fade
 is a strong candidate for the gap. A build with the fade disabled for those
 actions would be needed to quantify its share. WebView can also
-[select a node on focus](../core/ui/ts/signalPath.ts) before button release.
+[select a node on focus](../../core/ui/ts/signalPath.ts) before button release.
 
 A second run started the clock at release. Across five more cycles Rune
 reached 90% in 241 ms for the gate, 255 ms for the amp, 259 ms for the
@@ -356,12 +356,12 @@ penalty. The continuous drag and individual movements answer different questions
 A knob can move every frame and still follow the pointer a frame late.
 
 **Tuner.** All three displayed A and responded to changing pitch. The shared
-[engine](../core/src/dsp/TunerEngine.h) uses a 2048/48000 s reading interval
-(about 23 readings/s). [Nano Q](../nanoq/src/ui/performance/Instruments.cpp)
+[engine](../../core/src/dsp/TunerEngine.h) uses a 2048/48000 s reading interval
+(about 23 readings/s). [Nano Q](../../nanoq/src/ui/performance/Instruments.cpp)
 interpolates the displayed position with a 50 ms time constant. Its extra frames
-are intermediate positions. [Rune](../nano-rune/src/app_state.rs) allows a
+are intermediate positions. [Rune](../../nano-rune/src/app_state/) allows a
 telemetry-only view update every 24 ms with the tuner open, versus 42 ms
-normally. [WebView](../core/ui/ts/tuner.ts) updates the position in the DOM.
+normally. [WebView](../../core/ui/ts/tuner.ts) updates the position in the DOM.
 The visible rate measures motion, not accuracy or note acquisition time.
 
 **Scrolling.** Nano Q produced roughly one visible step per wheel notch. It
@@ -370,10 +370,10 @@ notches. Rune kept moving for about 160 ms after the wheel sequence, WebView
 for about 70 ms. At this scale the numbers describe the feel of scrolling.
 They do not establish the maximum rate Nano Q can handle. The earlier
 [long-description test](nano-q-vs-rune-benchmark-2026-12-15.md) is a different
-workload. [Nano Q still shortens text one character at a time](../nanoq/src/ui/widgets/TextDraw.cpp).
-[Rune](../nano-rune/src/ui/footer.rs) builds at most 40 preset cards per page.
-[WebView](../core/ui/ts/views.ts) builds all filtered rows when its
-[deferred chooser](../core/ui/ts/presets/library.ts) is shown. This run fits
+workload. [Nano Q still shortens text one character at a time](../../nanoq/src/ui/widgets/TextDraw.cpp).
+[Rune](../../nano-rune/src/ui/footer/) builds at most 40 preset cards per page.
+[WebView](../../core/ui/ts/views.ts) builds all filtered rows when its
+[deferred chooser](../../core/ui/ts/presets/library.ts) is shown. This run fits
 on one Rune page.
 
 ### Trying presets

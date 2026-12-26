@@ -18,7 +18,7 @@
  * dsp/NamModelCache.cpp in place of the NAM core's model wherever the shape allows. It runs
  * them 2.0-4.8x faster and builds and prewarms in well under a millisecond, with output within
  * float rounding of the NAM core's (100 dB or more on the test assets). See
- * docs/nam-dsp-performance-review-2026-10-16.md, recommendations 1 and 2.
+ * docs/reviews/nam-dsp-performance-review-2026-10-16.md, recommendations 1 and 2.
  *
  * It takes any WaveNet whose layers are non-gated Tanh or LeakyReLU, with layer1x1 on and no
  * head1x1, FiLM, grouping, slimmable channels, condition DSP or post-stack head; any number of

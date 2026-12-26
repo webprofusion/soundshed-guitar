@@ -104,7 +104,7 @@ NAM models are small: 16, 8 or 4 channels per layer. The NAM core runs each laye
 products, and Eigen repacks both operands for every product, which at these sizes costs more than
 the multiply (13-16 GMAC/s on a whole model, 3.7-4.9 on the narrow layers). Faster instructions
 would not fix that, so the fused pass changes the data layout instead
-(docs/nam-dsp-performance-review-2026-10-16.md has the measurements). The code is
+(docs/reviews/nam-dsp-performance-review-2026-10-16.md has the measurements). The code is
 `FusedWaveNet.h`/`.cpp` (the forward pass), `FusedWaveNetPack.cpp` (shape detection and packing)
 and `FusedWaveNetSimd.h` (the kernels), all in `core/src/dsp/nam/`, namespace
 `guitarfx::fusedwavenet`.
@@ -175,7 +175,7 @@ Windows match Linux on the same Neoverse N2 cores (49-52 µs per 64-sample stand
 most likely Eigen getting no NEON code under MSVC ARM64, but it is not verified. The macOS runner was
 noisy (worst round 2.7x the best for the NAM core), so trust its speedups less. Android has not been
 timed at all (see below). Configuring the core with `-DGUITARFX_FUSED_WAVENET_NEON=OFF` puts every
-arm64 model back on the NAM core (docs/nam-dsp-performance-review-2026-10-16.md, recommendation 3). Its
+arm64 model back on the NAM core (docs/reviews/nam-dsp-performance-review-2026-10-16.md, recommendation 3). Its
 register tile is 4 outputs x 3 vectors of 8 frames, as on AVX2: 24 accumulators, 6 input registers
 and one holding the four outputs' weights, 31 of NEON's 32. The accumulators are named variables
 rather than an array, because MSVC's ARM64 back end stores an array of them back to the stack on

@@ -29,7 +29,7 @@ Complete side-by-side live visual, interactive, and code-level audit of the Rust
 4. **Major Theme, Layout & Feature Disparities**:
    - **Studio 1973 & Studio 2003 themes**: EQ button lacks hardware key skinning (`control_bar.rs:1158`), Studio 2003 meters lack dark recessed troughs and hardware knobs lack orange value-arc rings, Studio 1973 floating `+` button lacks cream key skin.
    - **First-frame desktop-width flash on narrow/mobile viewports**: `viewport` initializes to `[1280, 820]` until frame 2 `on_layout` fires.
-   - **Missing/divergent views & modals**: Community `LATEST PACKS` carousel missing; Create Pack missing Pack Image picker, Published Presets checklist, and Save Draft; Custom Effect Designer lacks WebView's conversational AI generator/refinement workflow; Layout Designer lacks Undo/Redo, Size W×H, left tool rail, Layers list, and Properties inspector; Scale Guide Arpeggios lacks orange sweep-path connector lines and clips Summary/Tab off-screen; Practice Tool EQ uses an outdated narrow vertical layout instead of the shared 4-band EQ surface; Backing Track search bar half-width; Pickup Match tab hidden when feature is off instead of showing WebView's discoverability hint; Tone3000 Required and Admin Edit modals absent; several data-loss/consistency items from `docs/ui-consistency-review-2026-12-17.md` remain open.
+   - **Missing/divergent views & modals**: Community `LATEST PACKS` carousel missing; Create Pack missing Pack Image picker, Published Presets checklist, and Save Draft; Custom Effect Designer lacks WebView's conversational AI generator/refinement workflow; Layout Designer lacks Undo/Redo, Size W×H, left tool rail, Layers list, and Properties inspector; Scale Guide Arpeggios lacks orange sweep-path connector lines and clips Summary/Tab off-screen; Practice Tool EQ uses an outdated narrow vertical layout instead of the shared 4-band EQ surface; Backing Track search bar half-width; Pickup Match tab hidden when feature is off instead of showing WebView's discoverability hint; Tone3000 Required and Admin Edit modals absent; several data-loss/consistency items from `docs/reviews/ui-consistency-review-2026-12-17.md` remain open.
 
 ---
 
@@ -209,7 +209,7 @@ Severity legend:
    - Fix `Scale Guide` vertical compactness at `1280×820`, add Arpeggios sweep-path connector lines & active `STRINGS` highlight, fix Chords CAGED badges & fallback red dots.
    - Fix `IR Cabinet` image aspect/fill, wrong `.nam` prompt text, and `Noise Gate` section order/mode widget; align `Practice Tool EQ` with shared 4-band EQ; align `Input Levelling` flyout with `Pickup Match` tab visibility; fix invisible dark-on-dark checkboxes across Practice Tool, Riff Library, and MIDI modals.
 5. **P2 — Polish, Settings Copy & Behavioural Consistency**:
-   - Close remaining open items from `docs/ui-consistency-review-2026-12-17.md` (Settings warnings & duplicate controls, MIDI `Assign Key` → `Learn` & 16-slot limit, Riff 64-bar default & Edit Riff preview/preset save, Input Level Training wording & save confirmation, first-frame viewport initialization for mobile/narrow windows).
+   - Close remaining open items from `docs/reviews/ui-consistency-review-2026-12-17.md` (Settings warnings & duplicate controls, MIDI `Assign Key` → `Learn` & 16-slot limit, Riff 64-bar default & Edit Riff preview/preset save, Input Level Training wording & save confirmation, first-frame viewport initialization for mobile/narrow windows).
 
 ---
 

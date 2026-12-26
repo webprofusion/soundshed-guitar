@@ -19,7 +19,7 @@
  * tone stack, the voicing and speaker filters) is one loop with all its biquads per sample and
  * their state in locals, so one sample's later filters overlap the next sample's earlier ones. A
  * loop per biquad was measured no faster than a sample at a time: each filter then waits on its
- * own recursion. See docs/heavy-american-performance-review-2026-10-16.md, finding 5.
+ * own recursion. See docs/reviews/heavy-american-performance-review-2026-10-16.md, finding 5.
  *
  * The controls still glide once per host sample. The effect steps them through the chunk first
  * (ChunkControls) and the loops read each host sample's values, so the output is the per-sample

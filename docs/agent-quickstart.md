@@ -14,6 +14,9 @@ If you only load a few files, use these:
 - docs/ui-spec/README.md (what every view, control and action does; change it with the behaviour)
 - .github/copilot-instructions.md
 
+Do not load docs/reviews/ for how things work: it holds dated reviews, audits and benchmarks, each true on its day. Put a new
+one there, named `<subject>-<date>.md`. Designs and plans go in docs/plans/, and how the app works goes in docs/.
+
 ## Core Entry Points
 
 - Application controller and UI bridge: core/src/PluginController.cpp, core/src/UiBridge.cpp
@@ -260,7 +263,7 @@ merging, and verification of both saved data and the audio path.
   compared: parameter keys, folder names, saved tags and categories. For English that arrives in a data file or from the
   engine, show it through `trText` / `TrText` / `tr_text`. To find text that was missed or does not fit, choose the test
   language in Settings > User Interface (Debug builds, or `SOUNDSHED_TEST_LANGUAGE=1`). To add a language, see
-  "Adding a language" in `docs/ui-duplication-review-2026-12-16.md`.
+  "Adding a language" in `docs/reviews/ui-duplication-review-2026-12-16.md`.
 - **Small rules all three UIs work out for themselves** (name order, value text, licence ids, intonation, what a blend
   plays) are held together by `core/ui/data/logic-cases.json`, which vitest, `LogicCasesTests` and `cargo test` all run.
   Change the case first, then each UI whose test fails.

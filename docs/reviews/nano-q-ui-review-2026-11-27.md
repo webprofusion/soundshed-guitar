@@ -2,7 +2,7 @@
 
 Status: **done, 2026-11-28.** Each row of the outcome says what was left out. Reviewed at `793f2617`. Follows
 [nano-q-ui-review-2026-10-29.md](nano-q-ui-review-2026-10-29.md), whose 21 items are all done, and
-[nano-q-parity.md](nano-q-parity.md). Anything those two list as done, left out on purpose, or
+[nano-q-parity.md](../plans/nano-q-parity.md). Anything those two list as done, left out on purpose, or
 acceptable is not repeated here unless users still see it.
 
 This pass goes further than the last one. Every effect editor was compared in both UIs, and so was

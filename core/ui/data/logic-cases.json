@@ -1,5 +1,5 @@
 {
-  "_about": "What the engine, Nano Q, the web UI and Rune must all answer. Each runs these cases in its own tests (core/tests/LogicCasesTests.cpp, core/ui/tests/logicCases.test.ts, nano-rune/src/logic_cases.rs), so a rule changed in one place fails in the others. See \"Shared test cases\" in docs/ui-duplication-review-2026-12-16.md.",
+  "_about": "What the engine, Nano Q, the web UI and Rune must all answer. Each runs these cases in its own tests (core/tests/LogicCasesTests.cpp, core/ui/tests/logicCases.test.ts, nano-rune/src/logic_cases.rs), so a rule changed in one place fails in the others. See \"Shared test cases\" in docs/reviews/ui-duplication-review-2026-12-16.md.",
   "inputMode": [
     {
       "name": "mono1",

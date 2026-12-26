@@ -136,7 +136,7 @@ Status: complete. Second pass, Rune build `8064febb`. All findings below describ
 - Side-by-side composites (red frame or top = WebView, blue or bottom = Rune): `D:\t\rr\a1\pairs\<name>.png`.
 - Window 1280x820 unless a row says otherwise.
 - Severity: Critical = unusable or a control out of reach; Major = wrong or missing part noticed at once; Moderate; Minor.
-- "On purpose" = listed as different on purpose in `docs/rune-webview-screen-review-2026-12-14.md`.
+- "On purpose" = listed as different on purpose in `docs/reviews/rune-webview-screen-review-2026-12-14.md`.
 
 Totals: 67 findings. By kind: Text 19, Extra 13, Behaviour 13, Layout 12, Broken 5, Visual 3, Missing 2. By severity: Critical 0, Major 5, Moderate 25, Minor 37.
 
@@ -322,7 +322,7 @@ Checked and the same on both sides: empty panel (Bank 1, "No paths assigned", ei
 
 Missing toasts are listed where they occur (A1-22, A1-37, A1-63); tooltip wording is in A1-02 and A1-61; empty-state texts in A1-37 and A1-40.
 
-### Claims in docs/rune-webview-audit-2026-12-19.md checked for this area
+### Claims in docs/reviews/rune-webview-audit-2026-12-19.md checked for this area
 
 | Audit item | Claimed in its Resolution Summary | Result on `8064febb` | Evidence |
 |---|---|---|---|
@@ -649,7 +649,7 @@ Old Rune shot is in `rn\`, new one in `rn2\` (same name unless noted).
 - A2-60: tapping the "Keyword" scope in the layout picker saves a rule "Default → __standard__" at once; it was still there after a restart (rn2 d01c-layout-picker-again).
 - Nothing else in this area got worse between `2cdc533f` and `8064febb`; A2-59 … A2-77 cover screens that the first pass did not reach, so they cannot be dated.
 
-### Claims in docs/rune-webview-audit-2026-12-19.md (area rows)
+### Claims in docs/reviews/rune-webview-audit-2026-12-19.md (area rows)
 
 Each claim was checked by capture on `8064febb`. "Fixed" means the thing the audit row named is gone; remaining differences are listed as findings.
 
@@ -930,7 +930,7 @@ Same in both: title "INPUT CHANNELS", one strip per branch named after its sourc
 
 Same in both: parameters, order, values, slot labels and empty-slot texts of all three composites.
 
-### Claims of docs/rune-webview-audit-2026-12-19.md checked for this area
+### Claims of docs/reviews/rune-webview-audit-2026-12-19.md checked for this area
 
 | Audit row | Claim | Result at 8064febb |
 |---|---|---|
@@ -1150,7 +1150,7 @@ Everything else seen in the first pass is unchanged at `8064febb` and is listed 
 - A4-05: the new "Load More" button pages (replaces the list, shows "Prev") instead of appending.
 - A4-43 (invisible row checkboxes) was not seen in the first pass because the Library rows were not reached then, so it may be older than the fixes.
 
-### Claims in docs/rune-webview-audit-2026-12-19.md (section 7 and Resolution Summary)
+### Claims in docs/reviews/rune-webview-audit-2026-12-19.md (section 7 and Resolution Summary)
 
 | Claim | Result | Note |
 |---|---|---|
@@ -1343,7 +1343,7 @@ Matching: projects bar (select, Delete, name, Preset checkbox, Save), overwrite 
 
 ### Fixed since the first pass
 
-Old shots are in `D:\t\rr\a5\rn\`, new ones in `D:\t\rr\a5\rn2\`. Audit row numbers refer to `docs/rune-webview-audit-2026-12-19.md`.
+Old shots are in `D:\t\rr\a5\rn\`, new ones in `D:\t\rr\a5\rn2\`. Audit row numbers refer to `docs/reviews/rune-webview-audit-2026-12-19.md`.
 
 - Scale Guide fits 1280x820 again; the "Play guitar to detect [All]" bar is gone (audit 8.2: Fixed; the "Pick a position" strip remains, A5-11). rn/sg-scales -> rn2/sg-scales.
 - Scale dots are hollow dark with a white ring and orange roots (8.4: Fixed). rn/sg-scales -> rn2/sg-scales.
@@ -1431,7 +1431,7 @@ Severity: **Critical** = unusable or a control out of reach; **Major** = a wrong
 | Command palette | none (Rune only) | re-captured (23b) | Extra |
 | Looper strip and panels | standalone only | re-captured (30, 30b to 30e) | listed only |
 
-### Claims in `docs/rune-webview-audit-2026-12-19.md` for this area, checked by capture
+### Claims in `docs/reviews/rune-webview-audit-2026-12-19.md` for this area, checked by capture
 
 | Row | Claim in its Resolution Summary | Verdict | What the capture shows |
 | --- | --- | --- | --- |
@@ -1734,7 +1734,7 @@ Layers, close. Layers panel: "LAYERS", "Re-amp all with the current rig", "No la
 panel: Loop level, Count-in None / 1 bar / 2 bars, Click while recording, After a Bars take Play / Overdub, Arm threshold,
 Longest loop 30s / 60s / 120s / 300s, Timing offset − / +, Memory limit 128 MB to 2 GB with "88 / 512 MB in use". Loops
 panel: EXPORT THIS LOOP Mix, Mix × 4, Each layer; SAVED LOOPS "No saved loops yet." Shots rn2/30-looper-scene, 30b to 30e.
-### Earlier review items re-checked (`docs/ui-consistency-review-2026-12-17.md`)
+### Earlier review items re-checked (`docs/reviews/ui-consistency-review-2026-12-17.md`)
 
 | Item | At `8064febb` |
 | --- | --- |
@@ -1949,7 +1949,7 @@ Density rule, checked on both sides: compact when width <= 980 or height <= 620 
 - A2 badges are green and the chain wrap toggle is no longer a bright orange box: `rn\dark-play.png` to `rn2\dark-play.png`.
 - The selected compact tile no longer draws its remove and power circles over the artwork: `rn\z900x600-play.png` to `rn2\z980x620-play.png`.
 
-Claims in `docs/rune-webview-audit-2026-12-19.md` that touch this area, checked by capture:
+Claims in `docs/reviews/rune-webview-audit-2026-12-19.md` that touch this area, checked by capture:
 
 | Audit row | Result on `8064febb` |
 |---|---|

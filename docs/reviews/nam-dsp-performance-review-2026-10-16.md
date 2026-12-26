@@ -6,7 +6,7 @@
 them. The chain around the amp, thread priorities and compiler flags were reviewed on 14 October
 ([dsp-performance-review-2026-10-14.md](dsp-performance-review-2026-10-14.md)). This review starts from
 those numbers.
-**Tools:** [tools/nam-benchmark](../tools/nam-benchmark/README.md). It holds the harness and
+**Tools:** [tools/nam-benchmark](../../tools/nam-benchmark/README.md). It holds the harness and
 `FusedWaveNet.h`, the prototype every "fused" figure below comes from.
 
 ## Executive Summary

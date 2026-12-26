@@ -1,7 +1,7 @@
 # Nano Q: what the web UI has that Nano Q does not
 
 Status: **inventory, 2026-11-28**, taken at `1c8df5a3` plus the uncommitted Tone3000 Discover work; **worked the same day** (sections 2-4 say what was ported and what was ruled out).
-Built from the "left out" notes in [nano-q-parity.md](nano-q-parity.md),
+Built from the "left out" notes in [nano-q-parity.md](../plans/nano-q-parity.md),
 [nano-q-ui-review-2026-10-29.md](nano-q-ui-review-2026-10-29.md) and
 [nano-q-ui-review-2026-11-27.md](nano-q-ui-review-2026-11-27.md) (all 94 items worked), then
 checked against the web UI's modules (`core/ui/ts`) for anything newer. Rows marked **code** come

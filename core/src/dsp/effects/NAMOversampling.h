@@ -34,7 +34,7 @@ inline constexpr int kNamAntiAliasPhaseIndexDefault = settings::kAudioNamAntiAli
 /// Half-width, in input samples, of the Lanczos kernel the resampler falls back on when the host
 /// rate is not a power-of-two multiple of the model's (44.1 kHz against a 48 kHz model, say). 32
 /// cost 121 ns per host sample there and 12 costs 82, against about 830 for a standard model
-/// (docs/dsp-performance-review-2026-10-14.md), and the latency at 44.1 kHz falls from 66 samples to
+/// (docs/reviews/dsp-performance-review-2026-10-14.md), and the latency at 44.1 kHz falls from 66 samples to
 /// 27. tools/audio-ab at 44.1 kHz found no band of the DI guitar or the sweep more than 0.05 dB
 /// apart through a NAM amp; only a lone impulse, whose resampled shape a nonlinear model magnifies,
 /// came out different.

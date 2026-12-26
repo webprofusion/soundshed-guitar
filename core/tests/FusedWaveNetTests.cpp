@@ -10,7 +10,7 @@
 //   post-stack heads, other activations and wrong weight counts.
 // - NamModelCache building fused models that share weights, and the NAM core when switched off.
 //
-// docs/nam-dsp-performance-review-2026-10-16.md has the measurements behind it.
+// docs/reviews/nam-dsp-performance-review-2026-10-16.md has the measurements behind it.
 
 #include "dsp/NamModelCache.h"
 #include "dsp/nam/FusedWaveNet.h"
