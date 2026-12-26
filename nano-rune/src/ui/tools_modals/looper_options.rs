@@ -337,13 +337,7 @@ pub(super) fn build_looper_options_panel(s: &AppState, theme: &Theme, l: &Looper
         )
 }
 
-pub(super) fn build_looper_projects_panel(s: &AppState, theme: &Theme, l: &LooperState) -> El {
-    let mut pcol = col().w_full().px(12.0).py(8.0).gap(5.0).fill(theme.surface());
-    let heading = |key: &str| {
-        text(tr_upper(key))
-            .font(theme.ui_font(9.5, 700.0).tracking(0.8))
-            .color(theme.text_muted())
-    };
+pub(super) fn build_looper_export_panel(s: &AppState, theme: &Theme, l: &LooperState) -> El {
     // The loop as files: its mix, once round or a few times, or each layer.
     let times = ui_shared::LOOPER_EXPORT_REPEATS;
     let export_button = |key: &str, label: &str, tip: String, what: &'static str, repeats: i32| {
@@ -359,43 +353,50 @@ pub(super) fn build_looper_projects_panel(s: &AppState, theme: &Theme, l: &Loope
             10.0,
             l.layer_count == 0,
             move |s| {
-                s.looper_projects_open = false;
+                s.looper_export_open = false;
                 s.proto
                     .send("exportLooperProject", json!({ "as": what, "repeats": repeats }));
             },
         )
         .help(tip)
     };
-    pcol = pcol
-        .child(heading("looper.exportThisLoop"))
-        .child(
-            row()
-                .gap(6.0)
-                .center_y()
-                .flex_wrap()
-                .child(export_button(
-                    "loop/export/mix",
-                    tr("looper.exportMix"),
-                    tr("looper.exportMixTip").to_string(),
-                    "mix",
-                    1,
-                ))
-                .child(export_button(
-                    "loop/export/mix-times",
-                    &tr_args("looper.exportMixTimes", &[("count", &times)]),
-                    tr_args("looper.exportMixTimesTip", &[("count", &times)]),
-                    "mix",
-                    times,
-                ))
-                .child(export_button(
-                    "loop/export/stems",
-                    tr("looper.exportEachLayer"),
-                    tr("looper.exportEachLayerTip").to_string(),
-                    "stems",
-                    1,
-                )),
-        )
-        .child(heading("looper.savedLoops"));
+    col().w_full().px(12.0).py(8.0).fill(theme.surface()).child(
+        row()
+            .gap(6.0)
+            .center_y()
+            .flex_wrap()
+            .child(export_button(
+                "loop/export/mix",
+                tr("looper.exportMix"),
+                tr("looper.exportMixTip").to_string(),
+                "mix",
+                1,
+            ))
+            .child(export_button(
+                "loop/export/mix-times",
+                &tr_args("looper.exportMixTimes", &[("count", &times)]),
+                tr_args("looper.exportMixTimesTip", &[("count", &times)]),
+                "mix",
+                times,
+            ))
+            .child(export_button(
+                "loop/export/stems",
+                tr("looper.exportEachLayer"),
+                tr("looper.exportEachLayerTip").to_string(),
+                "stems",
+                1,
+            )),
+    )
+}
+
+pub(super) fn build_looper_projects_panel(s: &AppState, theme: &Theme, l: &LooperState) -> El {
+    let mut pcol = col().w_full().px(12.0).py(8.0).gap(5.0).fill(theme.surface());
+    let heading = |key: &str| {
+        text(tr_upper(key))
+            .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+            .color(theme.text_muted())
+    };
+    pcol = pcol.child(heading("looper.savedLoops"));
 
     if l.projects.is_empty() {
         pcol = pcol.child(

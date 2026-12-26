@@ -1,11 +1,12 @@
 /**
- * The looper's layers panel: one row per layer, newest first, with its name, the preset it was
+ * The looper's layers panel: the drums (drums.ts), then one row per layer, newest first, with its name, the preset it was
  * played through, its level and balance, mute, solo and remove. The sliders are left alone while
  * they are being dragged: the engine's echo of a change only moves a slider nobody is holding.
  */
 
 import { escapeHtml } from "../utils.js";
 import type { LooperLayer } from "./state.js";
+import { renderLooperDrums, updateLooperDrums } from "./drums.js";
 import { tr, trHtml } from "../i18n.js";
 
 function layerHue(order: number): number {
@@ -65,16 +66,17 @@ function renderRow(layer: LooperLayer): string {
 
 export function renderLooperLayers(layers: readonly LooperLayer[]): string {
   if (layers.length === 0) {
-    return `<p class="looper-layers-empty">${trHtml("looper.noLayersYetPressRec")}</p>`;
+    return renderLooperDrums() + `<p class="looper-layers-empty">${trHtml("looper.noLayersYetPressRec")}</p>`;
   }
 
   const busy = layers.some((l) => l.recording || l.retoneProgress !== undefined);
   const all = `<div class="looper-layers-head"><button type="button" class="looper-retone-all" data-looper-retone-all${busy ? " disabled" : ""}>${trHtml("looper.reAmpAllWithThe")}</button></div>`;
-  return all + layers.map(renderRow).join("");
+  return renderLooperDrums() + all + layers.map(renderRow).join("");
 }
 
 /** The engine's level and balance into each row's sliders, except one being dragged or focused. */
 export function updateLooperLayerControls(root: HTMLElement, layers: readonly LooperLayer[]): void {
+  updateLooperDrums(root);
   const rows = new Map<string, HTMLElement>();
 
   for (const row of Array.from(root.querySelectorAll<HTMLElement>(".looper-layer-row"))) {

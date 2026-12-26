@@ -46,7 +46,7 @@
   min-width: 0;
 }
 
-/* Full size, the whole strip in one row needs about 1230px; narrower, the modes
+/* Full size, the whole strip in one row needs about 1300px; narrower, the modes
    ran off the right edge (107px at 1024). Below that the modes and Layers wrap
    onto a second row, kept to the right where they were. The waveform's basis
    is its minimum, so the row breaks by what the controls need rather than by
@@ -68,7 +68,7 @@ html:not([data-density="compact"]) .looper-modes {
 /* Left to wrap on its own, at 1180 only Layers went down, alone on a row. Under
    the one-row width the modes and Layers go down together: the break is a line
    of its own, so each row gap counts twice. */
-@media (max-width: 1239px) {
+@media (max-width: 1309px) {
   html:not([data-density="compact"]) .looper-strip-row {
     row-gap: 3px;
   }
@@ -83,12 +83,13 @@ html:not([data-density="compact"]) .looper-modes {
   html:not([data-density="compact"]) .looper-layers-toggle {
     order: 2;
   }
+}
 
-  /* Loops now ends the first row, so its list opens leftwards, not off the edge. */
-  html:not([data-density="compact"]) .looper-projects-body {
-    left: auto;
-    right: 0;
-  }
+/* Export and Loops can end a row at the strip's right edge, at any width: their
+   menus open leftwards, not off it. */
+html:not([data-density="compact"]) .looper-projects-body {
+  left: auto;
+  right: 0;
 }
 
 .looper-transport {
@@ -103,6 +104,7 @@ html:not([data-density="compact"]) .looper-modes {
 .looper-tempo-chip,
 .looper-click-toggle,
 .looper-layers-toggle,
+.looper-drums-toggle,
 .looper-layer-flag,
 .looper-layer-remove {
   height: 28px;
@@ -751,9 +753,12 @@ html[data-density="compact"] .looper-layers {
 
 .looper-export {
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 12px;
+  min-width: 0;
+}
+
+.looper-export .looper-export-btn {
+  white-space: nowrap;
 }
 
 .looper-layer-val,

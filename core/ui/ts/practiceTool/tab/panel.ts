@@ -30,11 +30,22 @@ import {
   updateSyncPoints,
   useYouTubeVideo,
 } from "./session.js";
-import { formatSyncTime, nextSlot, removeBarStart, setBarStart, shiftSyncPoints } from "./syncPoints.js";
+import {
+  describeTarget,
+  findSyncPoint,
+  formatSyncTime,
+  nextBarTarget,
+  removeSyncPoint,
+  setSyncPoint,
+  shiftSyncPoints,
+  stepTarget,
+  targetAt,
+} from "./syncPoints.js";
 import { getReferenceKind, getTabBinding, getYouTubeReference, onTabStateChange } from "./tabState.js";
 import {
+  getNotePositions,
   getPlaybackOrder,
-  getSlotAtCursor,
+  getTargetAtCursor,
   hasScore,
   mountTabView,
   refreshTabPosition,
@@ -48,6 +59,8 @@ import { tr } from "../../i18n.js";
 
 const STAVES_SETTING_KEY = AppSetting.practiceToolTabStaves;
 const SHIFT_STEP_MS = 10;
+/** The waveform is too coarse to put the audio on one note; these steps are not. */
+const AUDIO_STEP_MS = 20;
 const TAB_FILE_EXTENSIONS = [".gp", ".gpx", ".gp3", ".gp4", ".gp5", ".gp7", ".musicxml", ".mxl", ".xml", ".capx", ".atex", ".alphatex"];
 
 let syncEditing = false;
@@ -75,17 +88,6 @@ function storedStaveChoice(): StaveChoice {
   return stored === "scoretab" || stored === "score" ? stored : "tab";
 }
 
-function ordinal(n: number): string {
-  const mod100 = n % 100;
-  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
-  const mod10 = n % 10;
-  return mod10 === 1 ? `${n}st` : mod10 === 2 ? `${n}nd` : mod10 === 3 ? `${n}rd` : `${n}th`;
-}
-
-function describeSlot(slot: { barIndex: number; occurrence: number }): string {
-  return tr("practice.bar", { barIndex: slot.barIndex + 1, occurrence: slot.occurrence > 0 ? tr("practice.time", { occurrence: ordinal(slot.occurrence + 1) }) : "" });
-}
-
 function hintText(): string {
   const error = getTabError();
   if (error) {
@@ -108,7 +110,7 @@ function hintText(): string {
   if (syncEditing) {
     const target = getSyncTarget();
     return target
-      ? tr("practice.playAndPressTOr", { referenceName, target: describeSlot(target) })
+      ? tr("practice.playAndPressTOr", { referenceName, target: describeTarget(target, tr) })
       : tr("practice.clickTheBarToSync");
   }
   return binding.syncPoints.length
@@ -180,11 +182,21 @@ function renderSyncBar(): void {
   const setButton = byId<HTMLButtonElement>("practice-tool-tab-sync-set");
   if (setButton) {
     setButton.disabled = !target || !available;
-    setButton.textContent = target ? tr("practice.barStartsHere", { barIndex: target.barIndex + 1 }) : tr("jam.barStartsHere");
+    setButton.textContent = target ? tr("practice.syncTargetHere", { target: describeTarget(target, tr) }) : tr("practice.syncHere");
   }
-  const onTarget = target
-    ? points.some((point) => point.barIndex === target.barIndex && point.barOccurence === target.occurrence && point.barPosition === 0)
-    : false;
+  const onTarget = target ? findSyncPoint(points, target) : null;
+  for (const id of ["practice-tool-tab-sync-prev", "practice-tool-tab-sync-next"]) {
+    const button = byId<HTMLButtonElement>(id);
+    if (button) {
+      button.disabled = !target;
+    }
+  }
+  for (const id of ["practice-tool-tab-audio-back", "practice-tool-tab-audio-forward"]) {
+    const button = byId<HTMLButtonElement>(id);
+    if (button) {
+      button.disabled = !available;
+    }
+  }
   const removeButton = byId<HTMLButtonElement>("practice-tool-tab-sync-remove");
   if (removeButton) {
     removeButton.disabled = !onTarget;
@@ -197,10 +209,12 @@ function renderSyncBar(): void {
   }
   const status = byId<HTMLElement>("practice-tool-tab-sync-status");
   if (status) {
-    const onTargetPoint = target
-      ? points.find((point) => point.barIndex === target.barIndex && point.barOccurence === target.occurrence && point.barPosition === 0)
-      : undefined;
-    status.textContent = tr("practice.syncPoints", { count: points.length, onTargetPoint: (onTargetPoint ? tr("practice.at", { target: describeSlot(target!), millisecondOffset: formatSyncTime(onTargetPoint.millisecondOffset) }) : "") });
+    status.textContent = tr("practice.syncPointsSet", {
+      count: points.length,
+      onTargetPoint: target && onTarget
+        ? tr("practice.at", { target: describeTarget(target, tr), millisecondOffset: formatSyncTime(onTarget.millisecondOffset) })
+        : "",
+    });
   }
 }
 
@@ -240,13 +254,18 @@ function setSyncEditingOn(on: boolean): void {
   setSyncEditing(syncEditing);
   // The first target is the first bar while nothing is synced (a first tap is
   // almost always the song's first downbeat, wherever the track was left), and
-  // the bar under the cursor once something is.
-  const first = getTabBinding()?.syncPoints.length ? getSlotAtCursor() : (getPlaybackOrder()[0] ?? null);
+  // the note under the cursor once something is.
+  const start = getPlaybackOrder()[0];
+  const first = getTabBinding()?.syncPoints.length || !start ? getTargetAtCursor() : targetAt(start, 0, getNotePositions());
   setSyncTarget(syncEditing ? getSyncTarget() ?? first : null);
 }
 
-/** Sets the target bar's start to the reference's time now, then moves on a bar. */
-function markBarStart(eventTimeStamp?: number): void {
+/**
+ * Puts the target note at the reference's time now. While it plays, that is a
+ * tap along to the bars, so the target moves on to the next one; while it is
+ * paused the note was placed by hand, and stays so its time can be read.
+ */
+function syncTargetHere(eventTimeStamp?: number): void {
   const binding = getTabBinding();
   const target = getSyncTarget();
   const reference = getActiveReference();
@@ -260,8 +279,10 @@ function markBarStart(eventTimeStamp?: number): void {
     ms -= lagMs * (uiState.practiceTool?.speed && getReferenceKind() === "track" ? uiState.practiceTool.speed : 1);
   }
   const order = getPlaybackOrder();
-  updateSyncPoints(setBarStart(order, binding.syncPoints, target, ms));
-  setSyncTarget(nextSlot(order, target.barIndex, target.occurrence) ?? target);
+  updateSyncPoints(setSyncPoint(order, binding.syncPoints, target, ms));
+  if (reference.isPlaying()) {
+    setSyncTarget(nextBarTarget(order, target, getNotePositions()));
+  }
 }
 
 function loadVideoFromInput(): void {
@@ -340,14 +361,30 @@ function bindActions(): void {
     }
   });
   byId("practice-tool-tab-sync-toggle")?.addEventListener("click", () => setSyncEditingOn(!syncEditing));
-  byId("practice-tool-tab-sync-set")?.addEventListener("click", () => markBarStart());
+  byId("practice-tool-tab-sync-set")?.addEventListener("click", () => syncTargetHere());
   byId("practice-tool-tab-sync-remove")?.addEventListener("click", () => {
     const binding = getTabBinding();
     const target = getSyncTarget();
     if (binding && target) {
-      updateSyncPoints(removeBarStart(binding.syncPoints, target));
+      updateSyncPoints(removeSyncPoint(binding.syncPoints, target));
     }
   });
+  const step = (direction: -1 | 1) => {
+    const target = getSyncTarget();
+    if (target) {
+      setSyncTarget(stepTarget(getPlaybackOrder(), target, direction, getNotePositions()));
+    }
+  };
+  byId("practice-tool-tab-sync-prev")?.addEventListener("click", () => step(-1));
+  byId("practice-tool-tab-sync-next")?.addEventListener("click", () => step(1));
+  const stepAudio = (delta: number) => {
+    const reference = getActiveReference();
+    if (reference?.isAvailable()) {
+      reference.seekMs(Math.min(reference.durationMs(), Math.max(0, reference.positionMs() + delta)));
+    }
+  };
+  byId("practice-tool-tab-audio-back")?.addEventListener("click", () => stepAudio(-AUDIO_STEP_MS));
+  byId("practice-tool-tab-audio-forward")?.addEventListener("click", () => stepAudio(AUDIO_STEP_MS));
   const shift = (delta: number) => {
     const binding = getTabBinding();
     if (binding?.syncPoints.length) {
@@ -364,7 +401,7 @@ function bindActions(): void {
     }
     if ((event.key === "t" || event.key === "T") && !isTypingTarget(event.target) && isTabSectionVisible()) {
       event.preventDefault();
-      markBarStart(event.timeStamp);
+      syncTargetHere(event.timeStamp);
     }
   });
 }
@@ -382,10 +419,15 @@ export function initializePracticeToolTab(): void {
   setTabRenderer(renderPracticeToolTab);
   mountTabView(surface, {
     onScoreLoaded: onScoreParsed,
-    onTimingReady: onScoreTimingReady,
+    onTimingReady: () => {
+      onScoreTimingReady();
+      if (syncEditing) {
+        setSyncEditingOn(true); // another score: the note chosen in the last one is gone
+      }
+    },
     onRendered: () => undefined,
     onError: (message) => onTabError(message),
-    onBarPicked: (slot) => setSyncTarget(slot),
+    onNotePicked: (target) => setSyncTarget(target),
   }, isTabSectionVisible);
   onTabStateChange(() => requestTabRender());
   bindDropZone(section);

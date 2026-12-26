@@ -121,12 +121,14 @@ function renderExport(status: LooperStatus): string {
   const button = (as: string, repeats: number, label: string, title: string): string =>
     `<button type="button" class="looper-export-btn" data-looper-export="${escapeHtml(as)}" data-repeats="${repeats}" title="${escapeHtml(title)}"${status.layerCount === 0 ? " disabled" : ""}>${escapeHtml(label)}</button>`;
   return `
-      <p class="looper-projects-heading">${trHtml("looper.exportThisLoop")}</p>
-      <div class="looper-export">
+    <details class="looper-projects-menu looper-export-menu">
+      <summary title="${trHtml("looper.exportTheLoop")}">${trHtml("common.export")}</summary>
+      <div class="looper-projects-body looper-export">
         ${button("mix", 1, tr("looper.exportMix"), tr("looper.exportMixTip"))}
         ${button("mix", times, tr("looper.exportMixTimes", { count: times }), tr("looper.exportMixTimesTip", { count: times }))}
         ${button("stems", 1, tr("looper.exportEachLayer"), tr("looper.exportEachLayerTip"))}
-      </div>`;
+      </div>
+    </details>`;
 }
 
 function renderProjectMenu(status: LooperStatus): string {
@@ -163,7 +165,7 @@ function renderProjectMenu(status: LooperStatus): string {
   return `
     <details class="looper-projects-menu" data-looper-projects>
       <summary title="${status.recoverable ? trHtml("looper.savedLoopsUnsavedSessionCan") : trHtml("looper.savedLoops")}">${trHtml("common.loops")}${recoverBadge}</summary>
-      <div class="looper-projects-body">${recover}${renderExport(status)}<p class="looper-projects-heading">${trHtml("looper.savedLoops")}</p>${list}${riffs}</div>
+      <div class="looper-projects-body">${recover}<p class="looper-projects-heading">${trHtml("looper.savedLoops")}</p>${list}${riffs}</div>
     </details>`;
 }
 
@@ -171,7 +173,7 @@ function renderProject(status: LooperStatus): string {
   const dirty = status.dirty ? `<span class="looper-dirty" title="${trHtml("looper.notSaved")}">•</span>` : "";
   const title = `<input type="text" class="looper-project-title" maxlength="120" placeholder="${trHtml("common.untitledLoop")}" value="${escapeHtml(status.projectTitle)}" data-looper-title aria-label="${trHtml("common.loopName")}" />`;
   const save = `<button type="button" class="looper-save-btn" data-looper-save${status.layerCount === 0 ? " disabled" : ""}>${trHtml("common.save")}</button>`;
-  return `<div class="looper-project">${title}${dirty}${save}${renderProjectMenu(status)}</div>`;
+  return `<div class="looper-project">${title}${dirty}${save}${renderExport(status)}${renderProjectMenu(status)}</div>`;
 }
 
 const MORE_ICON = uiIcon("ui-more");

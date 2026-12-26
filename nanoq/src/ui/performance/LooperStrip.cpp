@@ -175,6 +175,29 @@ std::string Trimmed(const std::string& text)
 constexpr float kOneLineLayers = 1000.0f;
 constexpr float kLayerLine = 60.0f;  // a one-line layer, with its rule
 constexpr float kLayerLines = 95.0f; // a two-line layer
+constexpr float kDrumsLine = 57.0f;  // the drums, one line at any width, with their rule
+
+/// The metronome's own range (MetronomeService).
+constexpr double kDrumsMinDb = -60.0;
+constexpr double kDrumsMaxDb = 12.0;
+constexpr double kDrumsDefaultDb = -12.0;
+
+std::string BalanceText(double balance)
+{
+    const int pct = static_cast<int>(std::lround(balance * 100.0));
+
+    if (std::abs(pct) <= 1)
+    {
+        return "C";
+    }
+
+    return (pct < 0 ? "L" : "R") + std::to_string(std::abs(pct));
+}
+
+std::string DrumsLevelText(double db)
+{
+    return std::to_string(static_cast<int>(std::lround(db))) + " dB";
+}
 } // namespace
 
 float Shell::LooperLayersHeight() const
@@ -183,7 +206,7 @@ float Shell::LooperLayersHeight() const
     const float rows =
         count == 0.0f ? 40.0f : 39.0f + count * (StageWidth() >= kOneLineLayers ? kLayerLine : kLayerLines);
     // As the web's max-height: 40vh, the rest scrolled.
-    return std::min(std::floor(ViewSize().y * 0.4f), rows + 10.0f);
+    return std::min(std::floor(ViewSize().y * 0.4f), kDrumsLine + rows + 10.0f);
 }
 
 bool Shell::LooperShown() const
@@ -296,21 +319,24 @@ Ptr Shell::BuildLooperStrip()
     auto loops = tool(Tr("common.loops"), [this] { OpenLooperLoops(); });
     loops->Dot(l.recoverable).On(l.recoverable);
     loops->Tooltip(l.recoverable ? Tr("looper.savedLoopsUnsavedSessionCan") : Tr("looper.savedLoops"));
+    auto exports = tool(Tr("common.export"), [this] { OpenLooperExport(); });
+    exports->Tooltip(Tr("looper.exportTheLoop"));
     auto options = tool(Tr("common.options"), [this] { OpenLooperOptions(); });
     options->Tooltip(Tr("looper.looperOptions"));
     // Where the menus hang from.
     auto loopsAt = std::make_shared<BoundsProbe>(loops, [this](el::rect r) { mLooperLoopsRect = r; });
+    auto exportAt = std::make_shared<BoundsProbe>(exports, [this](el::rect r) { mLooperExportRect = r; });
     auto optionsAt = std::make_shared<BoundsProbe>(options, [this](el::rect r) { mLooperOptionsRect = r; });
 
     // What fits: the strip must never hold the window wider than it is. Options is always on
     // it, and what a narrow strip leaves out is in Options: the modes and Click, and in the
-    // compact layout the loop's name and Save, and Redo and Clear where they do not fit beside
+    // compact layout the loop's name and Save, Export, and Redo and Clear where they do not fit beside
     // Undo (the compact strip with them is about 620 px; the stage is 580 at the smallest
     // window). Each width threshold is a multiple of 40, as LooperShape rebuilds the strip in
     // 40 px steps.
     const float width = StageWidth();
     std::vector<Ptr> row{HGap(10), mLooperMain, HGap(6), stop, HGap(2), undo};
-    std::vector<std::shared_ptr<Button>> faced{loops, options};
+    std::vector<std::shared_ptr<Button>> faced{loops, exports, options};
     // Touch sizes: the buttons are hit over 40 px (the icons 44 wide), drawn as before; Redo and
     // Clear then need 80 px more.
     const bool touch = metrics::Touch();
@@ -358,14 +384,14 @@ Ptr Shell::BuildLooperStrip()
             .Alignment(HAlign::Centre);
         row.insert(row.end(),
                    {FixedWidth(130, Middle(FixedHeight(28, mLooperTitleField))), FixedWidth(14, mLooperDirtyDot)});
-        row.insert(row.end(), {save, HGap(4), loopsAt, HGap(12)});
+        row.insert(row.end(), {save, HGap(4), loopsAt, HGap(4), exportAt, HGap(12)});
     }
     else
     {
         mLooperDirtyDot.reset();
     }
 
-    if (mWide && width >= 1120.0f)
+    if (mWide && width >= 1160.0f)
     {
         auto click = segment(Tr("common.click"), l.click,
                              [this] { mSession.Commands().SetMetronomeEnabled(!mState.looper.click); });
@@ -374,7 +400,7 @@ Ptr Shell::BuildLooperStrip()
         row.insert(row.end(), {click, HGap(8)});
     }
 
-    if (mWide && width >= 1400.0f)
+    if (mWide && width >= 1440.0f)
     {
         auto press = segment(Tr("looper.press"), s.start != "armed",
                              [this] { mSession.Commands().SetLooper({{"start", "press"}}); });
@@ -684,9 +710,121 @@ void Shell::TickLooper()
     }
 }
 
+Ptr Shell::BuildLooperDrums()
+{
+    // The metronome, as the loop's drums (the web's looper/drums.ts): the metronome is the state.
+    auto toggleSlot = MakeSlot();
+    auto shown = std::make_shared<std::optional<bool>>();
+    auto title = std::make_shared<Text>(mTheme, Tr("looper.drums"), 12.0f, Weight::SemiBold);
+    auto kit = std::make_shared<Button>(mTheme, "", [this] { OpenMetronome(); }, Button::Style::Plain);
+    kit->Flexible(true).MinWidth(80).TextSize(10.5f).Tooltip(Tr("looper.drumsSound"));
+
+    auto level = std::make_shared<ParamSlider>(mTheme, Tr("common.level"));
+    auto pan = std::make_shared<ParamSlider>(mTheme, Tr("common.pan"));
+    const auto toNorm = [](double db) { return (db - kDrumsMinDb) / (kDrumsMaxDb - kDrumsMinDb); };
+    level->onChange = [this, weak = std::weak_ptr<ParamSlider>(level)](double v) {
+        const double db = std::round(kDrumsMinDb + v * (kDrumsMaxDb - kDrumsMinDb));
+
+        if (auto s = weak.lock())
+        {
+            s->SetValueText(DrumsLevelText(db));
+            mSession.Repaint(*s);
+        }
+
+        mSession.Commands().SetMetronomeVolume(db);
+    };
+    level->onReset = [this] { mSession.Commands().SetMetronomeVolume(kDrumsDefaultDb); };
+    pan->onChange = [this, weak = std::weak_ptr<ParamSlider>(pan)](double v) {
+        const double value = std::round(v * 200.0) / 100.0 - 1.0;
+
+        if (auto s = weak.lock())
+        {
+            s->SetValueText(BalanceText(value));
+            mSession.Repaint(*s);
+        }
+
+        mSession.Commands().SetMetronomePan(value);
+    };
+    pan->onReset = [this] { mSession.Commands().SetMetronomePan(0.0); };
+
+    // Everything follows the engine, except a slider under the pointer.
+    const auto sync = [this, toggleSlot, shown, kit, level, pan, toNorm] {
+        const auto& m = mState.metronome;
+
+        if (*shown != m.enabled)
+        {
+            const bool built = shown->has_value();
+            *shown = m.enabled;
+            const char* tip = Tr(m.enabled ? "looper.stopTheDrums" : "looper.startTheDrums");
+            auto toggle = ToolButton(
+                mTheme, mIcons, m.enabled ? "ui-stop" : "ui-play",
+                [this] { mSession.Commands().SetMetronomeEnabled(!mState.metronome.enabled); }, 28.0f, 13.0f);
+            toggle->Tooltip(tip);
+            toggle->AccessName(tip);
+            Fill(*toggleSlot, toggle);
+
+            if (built)
+            {
+                mSession.View().layout(*toggleSlot);
+                mSession.Repaint(*toggleSlot);
+            }
+        }
+
+        std::string name = Tr("common.metronome");
+
+        for (const auto& [id, label] : m.clickTypes)
+        {
+            if (id == m.clickType)
+            {
+                name = label;
+            }
+        }
+
+        kit->Set(name);
+        mSession.Repaint(*kit);
+
+        if (!level->Dragging())
+        {
+            level->Update(toNorm(m.volumeDb), DrumsLevelText(m.volumeDb));
+            mSession.Repaint(*level);
+        }
+
+        if (!pan->Dragging())
+        {
+            pan->Update((m.pan + 1.0) / 2.0, BalanceText(m.pan));
+            mSession.Repaint(*pan);
+        }
+    };
+    level->onRelease = sync;
+    pan->onRelease = sync;
+    mLooperLayerSubs.push_back(mSession.Client().Subscribe(Topic::Metronome, sync));
+    sync();
+
+    // In line with the layers' own Level and Balance where those are on one line.
+    const bool oneLine = StageWidth() >= kOneLineLayers;
+    std::vector<Ptr> row{Middle(FixedWidth(28, FixedHeight(28, toggleSlot))),
+                         HGap(8),
+                         FixedWidth(56, title),
+                         HGap(6),
+                         Middle(FixedWidth(oneLine ? 186.0f : 110.0f, FixedHeight(28, kit))),
+                         HGap(oneLine ? 16.0f : 12.0f)};
+
+    if (oneLine)
+    {
+        row.insert(row.end(), {FixedWidth(170, level), HGap(12), FixedWidth(170, pan), Stretch()});
+    }
+    else
+    {
+        row.insert(row.end(), {level, HGap(12), pan});
+    }
+
+    return FixedHeight(52, Pad(0, 0, 14, 0, Row(row)));
+}
+
 Ptr Shell::BuildLooperLayers()
 {
     mLooperLayerSubs.clear();
+    auto drums = BuildLooperDrums();
     auto body = MakeSlot();
     auto signature = std::make_shared<std::string>("-");
     auto built = std::make_shared<bool>(false);
@@ -840,35 +978,25 @@ Ptr Shell::BuildLooperLayers()
 
                 auto balance = std::make_shared<ParamSlider>(mTheme, Tr("common.balance"));
                 std::weak_ptr<ParamSlider> weakBalance = balance;
-                const auto fmtBal = [](double bal) {
-                    const int pct = static_cast<int>(std::lround(bal * 100.0));
-
-                    if (std::abs(pct) <= 1)
-                    {
-                        return std::string("C");
-                    }
-
-                    return (pct < 0 ? "L" : "R") + std::to_string(std::abs(pct));
-                };
-                balance->onChange = [this, id, weakBalance, fmtBal](double v) {
+                balance->onChange = [this, id, weakBalance](double v) {
                     const double bal = std::round(v * 200.0) / 100.0 - 1.0;
 
                     if (auto s = weakBalance.lock())
                     {
-                        s->SetValueText(fmtBal(bal));
+                        s->SetValueText(BalanceText(bal));
                         mSession.Repaint(*s);
                     }
 
                     mSession.Commands().SetLooperLayer(id, {{"balance", bal}});
                 };
-                balance->onRelease = [this, id, weakBalance, fmtBal] {
+                balance->onRelease = [this, id, weakBalance] {
                     if (auto s = weakBalance.lock())
                     {
                         for (const auto& cur : mState.looper.layers)
                         {
                             if (cur.id == id)
                             {
-                                s->Update((cur.balance + 1.0) / 2.0, fmtBal(cur.balance));
+                                s->Update((cur.balance + 1.0) / 2.0, BalanceText(cur.balance));
                                 mSession.Repaint(*s);
                                 break;
                             }
@@ -930,13 +1058,9 @@ Ptr Shell::BuildLooperLayers()
                     mSession.Repaint(*pair.first);
                 }
 
-                const int pct = static_cast<int>(std::lround(layer.balance * 100.0));
-                const std::string balText =
-                    std::abs(pct) <= 1 ? std::string("C") : (pct < 0 ? "L" : "R") + std::to_string(std::abs(pct));
-
                 if (!pair.second->Dragging())
                 {
-                    pair.second->Update((layer.balance + 1.0) / 2.0, balText);
+                    pair.second->Update((layer.balance + 1.0) / 2.0, BalanceText(layer.balance));
                     mSession.Repaint(*pair.second);
                 }
             }
@@ -945,8 +1069,11 @@ Ptr Shell::BuildLooperLayers()
 
     mLooperLayerSubs.push_back(mSession.Client().Subscribe(Topic::Looper, rebuild));
     rebuild();
-    // A rule between the strip's row and its layers.
-    return Col({FixedHeight(1, Fill(mTheme.Text().opacity(0.08f), std::make_shared<el::element>())), VGap(4), body});
+    // A rule between the strip's row and the drums, and one between them and the layers.
+    const auto rule = [this] {
+        return FixedHeight(1, Fill(mTheme.Text().opacity(0.08f), std::make_shared<el::element>()));
+    };
+    return Col({rule(), VGap(4), drums, rule(), VGap(4), body});
 }
 
 bool Shell::CloseLooperMenu(int menu)
@@ -1046,25 +1173,6 @@ void Shell::OpenLooperLoops()
             rows.push_back(VGap(8));
         }
 
-        // The loop as files: its mix, once round or a few times, or each layer.
-        rows.push_back(heading(TrUpper("looper.exportThisLoop")));
-        const auto exportButton = [&](const std::string& text, const std::string& tip, const char* as, int repeats) {
-            auto b = button(text, [this, as, repeats] {
-                CloseOverlay();
-                mSession.Commands().ExportLooperProject(as, repeats);
-            });
-            b->Enabled(l.layerCount > 0);
-            b->Tooltip(tip);
-            return b;
-        };
-        const int times = shared::kLooperExportRepeats;
-        rows.push_back(FixedHeight(
-            36, Row({exportButton(Tr("looper.exportMix"), Tr("looper.exportMixTip"), "mix", 1), HGap(4),
-                     exportButton(Tr("looper.exportMixTimes", {{"count", times}}),
-                                  Tr("looper.exportMixTimesTip", {{"count", times}}), "mix", times),
-                     HGap(4), exportButton(Tr("looper.exportEachLayer"), Tr("looper.exportEachLayerTip"), "stems", 1),
-                     Stretch()})));
-        rows.push_back(VGap(8));
         rows.push_back(heading(TrUpper("looper.savedLoops")));
 
         if (l.projects.empty())
@@ -1181,13 +1289,59 @@ void Shell::OpenLooperLoops()
 
     // Up to half the window, as the web's max-height: 50vh, the rest scrolled.
     const auto& l = mState.looper;
-    const float listed = (l.recoverable ? 66.0f : 0.0f) + 68.0f + 24.0f +
-                         std::max<float>(1.0f, l.projects.size()) * 34.0f + 32.0f +
-                         std::max<float>(1.0f, mState.riffs.riffs.size()) * 32.0f + 20.0f;
+    const float listed = (l.recoverable ? 66.0f : 0.0f) + 24.0f + std::max<float>(1.0f, l.projects.size()) * 34.0f +
+                         32.0f + std::max<float>(1.0f, mState.riffs.riffs.size()) * 32.0f + 20.0f;
     ShowLooperMenu(1, body, mLooperLoopsRect, 440.0f, std::clamp(listed, 180.0f, std::floor(ViewSize().y * 0.5f)));
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Looper, rebuild));
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Riffs, rebuild));
     rebuild();
+}
+
+std::vector<std::shared_ptr<Button>> Shell::LooperExportButtons()
+{
+    // The loop as files: its mix, once round or a few times, or each layer.
+    const auto button = [this](const std::string& text, const std::string& tip, const char* as, int repeats) {
+        auto b = std::make_shared<Button>(
+            mTheme, text,
+            [this, as, repeats] {
+                CloseOverlay();
+                mSession.Commands().ExportLooperProject(as, repeats);
+            },
+            Button::Style::Plain);
+        b->MinWidth(64).TextSize(11.0f).Tooltip(tip);
+        b->Enabled(mState.looper.layerCount > 0);
+        return b;
+    };
+    const int times = shared::kLooperExportRepeats;
+    return {button(Tr("looper.exportMix"), Tr("looper.exportMixTip"), "mix", 1),
+            button(Tr("looper.exportMixTimes", {{"count", times}}), Tr("looper.exportMixTimesTip", {{"count", times}}),
+                   "mix", times),
+            button(Tr("looper.exportEachLayer"), Tr("looper.exportEachLayerTip"), "stems", 1)};
+}
+
+void Shell::OpenLooperExport()
+{
+    if (CloseLooperMenu(3))
+    {
+        return;
+    }
+
+    const auto buttons = LooperExportButtons();
+    std::vector<Ptr> rows;
+
+    for (const auto& b : buttons)
+    {
+        rows.push_back(FixedHeight(34, Middle(FixedHeight(28, b))));
+    }
+
+    ShowLooperMenu(3, Col(rows), mLooperExportRect, 170.0f, 122.0f);
+    mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Looper, [this, buttons] {
+        for (const auto& b : buttons)
+        {
+            b->Enabled(mState.looper.layerCount > 0);
+            mSession.Repaint(*b);
+        }
+    }));
 }
 
 void Shell::OpenLooperOptions()
@@ -1235,7 +1389,7 @@ void Shell::OpenLooperOptions()
     };
     const auto& s = [this]() -> const guitarfx::uiclient::LooperSettings& { return mState.looper.settings; };
 
-    // The compact strip has no room for Save, nor always for Redo and Clear: they are here.
+    // The compact strip has no room for Save and Export, nor always for Redo and Clear: they are here.
     if (!mWide)
     {
         const auto action = [this](const char* text, std::function<void()> onClick) {
@@ -1253,6 +1407,23 @@ void Shell::OpenLooperOptions()
             redo->Enabled(l.canRedo);
             clear->Enabled(l.state != "empty" || l.canRedo);
             save->Enabled(l.layerCount > 0);
+        });
+
+        const auto exports = LooperExportButtons();
+        std::vector<Ptr> row{label(Tr("common.export"))};
+
+        for (const auto& b : exports)
+        {
+            row.insert(row.end(), {b, HGap(4)});
+        }
+
+        row.push_back(Stretch());
+        page.push_back(FixedHeight(40, Row(row)));
+        syncs.push_back([this, exports] {
+            for (const auto& b : exports)
+            {
+                b->Enabled(mState.looper.layerCount > 0);
+            }
         });
     }
 

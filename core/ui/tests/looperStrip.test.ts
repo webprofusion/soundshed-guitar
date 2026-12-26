@@ -248,12 +248,13 @@ describe("the looper strip", () => {
     expect(word()).toBe("Playing");
   });
 
-  it("exports the loop from the Loops menu, which closes", () => {
+  it("exports the loop from the Export menu, which closes", () => {
     state({ state: "empty", layerCount: 0 });
     const buttons = (): HTMLButtonElement[] => Array.from(strip.querySelectorAll<HTMLButtonElement>("[data-looper-export]"));
     expect(buttons().map((b) => b.disabled)).toEqual([true, true, true]);
     state({ state: "playing", playing: true, lengthSec: 8, layerCount: 1 });
-    const menu = strip.querySelector<HTMLDetailsElement>("[data-looper-projects]");
+    const menu = strip.querySelector<HTMLDetailsElement>(".looper-export-menu");
+    expect(menu).not.toBeNull();
 
     for (const [index, expected] of [
       { as: "mix", repeats: 1 },
@@ -375,6 +376,56 @@ describe("the looper strip", () => {
       title.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     }
     expect(sent).toContainEqual({ type: "saveLooperProject", title: "Bridge" });
+  });
+
+  it("has the metronome as a drums row, with or without layers", () => {
+    setFlag(true);
+    state();
+
+    if (strip.hidden) {
+      button.click();
+    }
+
+    onLooperLayers({ type: "looperLayers", layers: [] });
+
+    if (strip.querySelector(".looper-layers")?.hasAttribute("hidden")) {
+      strip.querySelector<HTMLButtonElement>("[data-looper-layers]")?.click();
+    }
+
+    const find = <T extends HTMLElement>(name: string): T => strip.querySelector(`[data-looper-drums-${name}]`) as T;
+    const metronome = (fields: object): void => {
+      uiState.metronome = { ...uiState.metronome, ...fields };
+      window.dispatchEvent(new Event("metronomeStateChanged"));
+    };
+    metronome({ enabled: false, volumeDb: -12, pan: 0, clickType: "k", clickTypes: [{ id: "k", label: "Rock <Kit>" }] });
+    expect(strip.querySelector(".looper-drums-row .looper-tone-chip")?.textContent).toBe("Rock <Kit>");
+    sent = [];
+    find("toggle").click();
+    expect(sent).toContainEqual({ type: "setMetronome", enabled: true });
+    metronome({ enabled: true });
+    expect(find("toggle").getAttribute("aria-label")).toBe("Stop the drums");
+
+    // A new level or pan moves the sliders without redrawing the row.
+    const level = find<HTMLInputElement>("level");
+    const pan = find<HTMLInputElement>("pan");
+    metronome({ volumeDb: -6, pan: -0.5 });
+    expect(find("level")).toBe(level);
+    expect([level.value, find("level-val").textContent]).toEqual(["-6", "-6 dB"]);
+    expect([pan.value, find("pan-val").textContent]).toEqual(["-0.5", "L50"]);
+
+    sent = [];
+    level.value = "3";
+    level.dispatchEvent(new Event("input", { bubbles: true }));
+    pan.value = "0.25";
+    pan.dispatchEvent(new Event("input", { bubbles: true }));
+    level.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    pan.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(sent).toEqual([
+      { type: "setMetronome", volumeDb: 3 },
+      { type: "setMetronome", pan: 0.25 },
+      { type: "setMetronome", volumeDb: -12 },
+      { type: "setMetronome", pan: 0 },
+    ]);
   });
 
   it("switches the engine off and hides everything with the flag", () => {

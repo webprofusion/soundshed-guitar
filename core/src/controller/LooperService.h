@@ -160,7 +160,8 @@ class LooperService
     void HandleExportLayer(const nlohmann::json& payload);
     /// exportLooperProject: {as: "mix" | "stems", repeats?}. The loop as it plays now, saved or not:
     /// its mix as one stereo WAV file, `repeats` times round, or each layer as its own, in a new
-    /// folder where the user picks. 32-bit float at the engine's rate. The worker writes them.
+    /// folder where the user picks. The metronome, while it is on, is in the mix, and a file of its
+    /// own beside the layers. 32-bit float at the engine's rate. The worker writes them.
     void HandleExportProject(const nlohmann::json& payload);
     void SendProjectList();
 

@@ -1498,6 +1498,8 @@ class Shell
     int mPracticeTabShownTrack = 0;              // the part the page has; PracticeTool::TabTrack is the one chosen
     std::string mPracticeTabStaves = "tab";
     long mPracticeTabLastPosMs = -1;
+    bool mPracticeTabLastPlaying = false;
+    int mPracticeTabSyncRevision = 0;   // of the sync points the page has
     std::string mPracticeNameFor = "-"; // the project the name box shows
     bool mPracticeIncludePreset = false;
     std::string mPracticeEditingLoop;
@@ -1736,11 +1738,15 @@ class Shell
     /// The Layers panel under the strip's row, as the web's inline .looper-layers.
     void ToggleLooperLayers();
     [[nodiscard]] Ptr BuildLooperLayers();
+    [[nodiscard]] Ptr BuildLooperDrums();
     /// Loops and Options drop down from their buttons, as the web's <details> menus: the strip
     /// stays live under them, and a second press closes them.
     void OpenLooperLoops();
+    void OpenLooperExport();
+    /// The export buttons, for the strip's Export menu, or its Options where it has no room for that.
+    std::vector<std::shared_ptr<Button>> LooperExportButtons();
     void OpenLooperOptions();
-    /// Whether the drop-down open is the strip's `menu` (1 Loops, 2 Options): if so it is closed.
+    /// Whether the drop-down open is the strip's `menu` (1 Loops, 2 Options, 3 Export): if so it is closed.
     bool CloseLooperMenu(int menu);
     void ShowLooperMenu(int menu, Ptr body, el::rect anchor, float width, float height);
     /// The strip's Clear and Save, shared with the Options dialog: Clear asks first when the
@@ -1881,8 +1887,8 @@ class Shell
     std::shared_ptr<class LooperDisplayFace> mLooperFace; // the progress bar and the count-in
     bool mLooperLayersOpen = false;
     std::vector<guitarfx::uiclient::Subscription> mLooperLayerSubs; // the Layers panel's feed
-    el::rect mLooperStripRect, mLooperLoopsRect, mLooperOptionsRect;
-    int mLooperMenu = 0; // the drop-down open from the strip: 1 Loops, 2 Options
+    el::rect mLooperStripRect, mLooperLoopsRect, mLooperExportRect, mLooperOptionsRect;
+    int mLooperMenu = 0; // the drop-down open from the strip: 1 Loops, 2 Options, 3 Export
     std::weak_ptr<el::element> mLooperMenuLayer;
     // The loop's name, typed in the strip and kept while it is rebuilt (the web's
     // data-looper-title); Save names the loop with it.

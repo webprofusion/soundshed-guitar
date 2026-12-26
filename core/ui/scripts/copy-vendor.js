@@ -38,9 +38,38 @@ for (const [source, target] of FILES) {
   copied += 1;
 }
 
+// The page the native UIs show tablature in (ts/practiceTool/tab/nativeViewer.ts), beside the
+// alphaTab they ship. Such a page may be opened from a file, where module scripts do not load, so
+// the compiled modules are joined, imports first, into one classic script.
+const TAB_VIEWER_MODULES = ['syncPoints.js', 'scoreNotes.js', 'nativeViewer.js'];
+const compiledDir = path.join(DIST, 'practiceTool', 'tab');
+
+if (TAB_VIEWER_MODULES.every((name) => fs.existsSync(path.join(compiledDir, name)))) {
+  const parts = TAB_VIEWER_MODULES.map((name) => {
+    const source = fs.readFileSync(path.join(compiledDir, name), 'utf8');
+
+    for (const [, from] of source.matchAll(/^import [^;]*? from "([^"]+)";/gm)) {
+      if (!TAB_VIEWER_MODULES.includes(from.replace('./', ''))) {
+        throw new Error(`[copy-vendor] ${name} imports ${from}, which the tab viewer page cannot load`);
+      }
+    }
+
+    return source
+      .replace(/^import [^;]*? from "[^"]+";\r?\n/gm, '')
+      .replace(/^export \{[^}]*\};\r?\n?/gm, '')
+      .replace(/^export (?=const|function|class|let)/gm, '')
+      .replace(/^\/\/# sourceMappingURL=.*$/gm, '');
+  });
+  const target = path.join(DIST, 'vendor/alphatab/tabViewer.js');
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, `(function () {\n"use strict";\n${parts.join('\n')}\n})();\n`);
+} else {
+  missing.push('the compiled ts/practiceTool/tab (run npm run build)');
+}
+
 console.log(`[copy-vendor] copied ${copied}/${FILES.length} vendor files into dist/`);
 
 if (missing.length > 0) {
-  console.error(`[copy-vendor] missing dependencies (run npm install): ${missing.join(', ')}`);
+  console.error(`[copy-vendor] missing (run npm install): ${missing.join(', ')}`);
   process.exitCode = 1;
 }

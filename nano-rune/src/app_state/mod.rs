@@ -160,6 +160,7 @@ pub struct AppState {
     pub looper_layers_open: bool,
     pub looper_projects_open: bool,
     pub looper_options_open: bool,
+    pub looper_export_open: bool,
     pub looper_title_edit: TextEdit,
     pub last_looper_project_sig: String,
     /// What the engine was last told the looper's feature flag is (sync_looper_enabled).

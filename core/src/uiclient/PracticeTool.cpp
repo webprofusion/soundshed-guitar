@@ -820,6 +820,13 @@ using namespace practice;
 namespace
 {
 constexpr double kDragSendDelay = 0.08; // the web UI's 80 ms debounce
+constexpr std::size_t kMaxRememberedTabs = 300;
+
+/// The track's entry in practiceTool.tabs, as the web UI names it (tabState.ts).
+std::string TabKeyForTrack(const std::string& path)
+{
+    return "track:" + Lower(Trim(path));
+}
 } // namespace
 
 PracticeTool::PracticeTool(UiClient& client, UiCommands& commands) : mClient(client), mCommands(commands)
@@ -902,6 +909,7 @@ void PracticeTool::OnTrack()
         ApplyFaders(LoopSettings{});
         mEq = DefaultEq();
         PushEq();
+        RestoreTabForTrack();
     }
 
     Changed();
@@ -1042,6 +1050,7 @@ void PracticeTool::OnTab()
         mTabTrack = mWantedTab->track;
         mTabOpen = true;
         mWantedTab.reset();
+        mTabSynced = !TabSyncPoints().empty();
         return;
     }
 
@@ -1049,13 +1058,13 @@ void PracticeTool::OnTab()
     mTabTrack = 0;
     mTabOpen = true;
     mTabClosedByUser = false;
-    SaveTabToProject();
+    SaveTab();
 }
 
 void PracticeTool::SetTabTrack(int track)
 {
     mTabTrack = std::max(0, track);
-    SaveTabToProject();
+    SaveTab();
     Changed();
 }
 
@@ -1065,84 +1074,156 @@ void PracticeTool::CloseTab()
     mTabOpen = false;
     mTabClosedByUser = true;
     mTabTrack = 0;
-    SaveTabToProject();
+    SaveTab();
     Changed();
 }
 
-void PracticeTool::StoreTab(Project& project) const
+nlohmann::json PracticeTool::RememberedTab() const
 {
-    if (!mTabOpen)
-    {
-        if (mTabClosedByUser)
-        {
-            project.kept.erase("tab");
-        }
+    const auto& settings = mClient.State().appSettings;
 
-        return;
+    if (!settings.is_object() || Track().filePath.empty())
+    {
+        return nullptr;
     }
 
-    // The web UI's sync points stay with the score they were made for: from the project, else
-    // from what it remembers for the track (tabState.ts).
+    const auto tabs = settings.find(settings::kPracticeToolTabs);
+
+    if (tabs == settings.end() || !tabs->is_object())
+    {
+        return nullptr;
+    }
+
+    const auto forTrack = tabs->find(TabKeyForTrack(Track().filePath));
+    return forTrack != tabs->end() && forTrack->is_object() ? *forTrack : nlohmann::json();
+}
+
+nlohmann::json PracticeTool::ProjectTab() const
+{
+    for (const auto& project : Projects())
+    {
+        if (project.id == mSelectedProject && IsSameTrackPath(project.filePath, Track().filePath))
+        {
+            return project.kept.value("tab", nlohmann::json());
+        }
+    }
+
+    return nullptr;
+}
+
+nlohmann::json PracticeTool::TabBinding(const nlohmann::json& kept) const
+{
     const auto& tab = Track().tab;
-    const auto isThisScore = [&tab](const nlohmann::json& binding) {
-        return binding.is_object() && ReadString(binding, "tabId") == tab.id;
-    };
     nlohmann::json binding = {{"syncPoints", nlohmann::json::array()}};
 
-    if (const auto it = project.kept.find("tab"); it != project.kept.end() && isThisScore(*it))
+    for (const auto& stored : {kept, RememberedTab()})
     {
-        binding = *it;
-    }
-    else if (const auto& settings = mClient.State().appSettings; settings.is_object())
-    {
-        const auto remembered = settings.find(settings::kPracticeToolTabs);
-
-        if (remembered != settings.end() && remembered->is_object())
+        if (stored.is_object() && ReadString(stored, "tabId") == tab.id)
         {
-            const auto forTrack = remembered->find("track:" + Lower(Trim(Track().filePath)));
-
-            if (forTrack != remembered->end() && isThisScore(*forTrack))
-            {
-                binding = *forTrack;
-            }
+            binding = stored;
+            break;
         }
     }
 
     binding["tabId"] = tab.id;
     binding["fileName"] = tab.fileName;
     binding["trackIndex"] = mTabTrack;
-    project.kept["tab"] = std::move(binding);
+    return binding;
 }
 
-void PracticeTool::SaveTabToProject()
+nlohmann::json PracticeTool::TabSyncPoints() const
+{
+    const auto binding = TabBinding(ProjectTab());
+    const auto points = binding.find("syncPoints");
+    return points != binding.end() && points->is_array() ? *points : nlohmann::json::array();
+}
+
+void PracticeTool::SetTabSyncPoints(const nlohmann::json& points)
+{
+    if (mTabOpen && points.is_array())
+    {
+        SaveTab(&points);
+    }
+}
+
+void PracticeTool::StoreTab(Project& project, const nlohmann::json* syncPoints) const
+{
+    if (mTabOpen)
+    {
+        auto binding = TabBinding(project.kept.value("tab", nlohmann::json()));
+
+        if (syncPoints)
+        {
+            binding["syncPoints"] = *syncPoints;
+        }
+
+        project.kept["tab"] = std::move(binding);
+    }
+    else if (mTabClosedByUser)
+    {
+        project.kept.erase("tab");
+    }
+}
+
+void PracticeTool::SaveTab(const nlohmann::json* syncPoints)
 {
     auto projects = Projects();
     const auto it =
         std::find_if(projects.begin(), projects.end(), [this](const Project& p) { return p.id == mSelectedProject; });
 
-    if (it == projects.end() || !IsSameTrackPath(it->filePath, Track().filePath))
+    // Taken before the project is written, which may be where the points are.
+    nlohmann::json binding = mTabOpen ? TabBinding(ProjectTab()) : nlohmann::json();
+
+    if (mTabOpen && syncPoints)
+    {
+        binding["syncPoints"] = *syncPoints;
+    }
+
+    if (it != projects.end() && IsSameTrackPath(it->filePath, Track().filePath))
+    {
+        const auto before = it->kept;
+        StoreTab(*it, syncPoints);
+
+        if (it->kept != before)
+        {
+            WriteProjects(projects); // savedAt untouched, as for a link
+        }
+    }
+
+    mTabSynced = mTabOpen && binding.contains("syncPoints") && !binding["syncPoints"].empty();
+
+    if (Track().filePath.empty() || (!mTabOpen && !mTabClosedByUser) || binding == RememberedTab())
     {
         return;
     }
 
-    const auto before = it->kept;
-    StoreTab(*it);
+    const auto& settings = mClient.State().appSettings;
+    const auto stored = settings.is_object() ? settings.value(settings::kPracticeToolTabs, nlohmann::json()) : nullptr;
+    nlohmann::json tabs = stored.is_object() ? stored : nlohmann::json::object();
+    const std::string key = TabKeyForTrack(Track().filePath);
+    tabs.erase(key);
 
-    if (it->kept != before)
+    if (mTabOpen)
     {
-        WriteProjects(projects); // savedAt untouched, as for a link
+        while (tabs.size() >= kMaxRememberedTabs)
+        {
+            tabs.erase(tabs.begin());
+        }
+
+        tabs[key] = std::move(binding);
     }
+
+    mCommands.SetSetting(settings::kPracticeToolTabs, tabs);
 }
 
-void PracticeTool::ApplyProjectTab(const Project& project)
+void PracticeTool::ShowTab(const nlohmann::json& binding)
 {
-    const auto binding = project.kept.find("tab");
     WantedTab wanted;
 
-    if (binding != project.kept.end() && binding->is_object())
+    if (binding.is_object())
     {
-        wanted.id = ReadString(*binding, "tabId");
-        wanted.track = std::max(0, static_cast<int>(std::min(ReadNumber(*binding, "trackIndex", 0.0), 1000.0)));
+        wanted.id = ReadString(binding, "tabId");
+        wanted.track = std::max(0, static_cast<int>(std::min(ReadNumber(binding, "trackIndex", 0.0), 1000.0)));
     }
 
     const auto& tab = Track().tab;
@@ -1150,12 +1231,37 @@ void PracticeTool::ApplyProjectTab(const Project& project)
     mTabClosedByUser = false;
     mTabTrack = wanted.track;
     mTabOpen = !wanted.id.empty() && wanted.id == tab.id && !tab.dataBase64.empty();
+    mTabSynced = mTabOpen && !TabSyncPoints().empty();
+    ++mTabSyncRevision;
     mClient.MutableState().practiceTool.tab.error.clear();
 
     if (!mTabOpen && !wanted.id.empty())
     {
         mCommands.LoadPracticeToolTab(wanted.id);
         mWantedTab = std::move(wanted);
+    }
+}
+
+void PracticeTool::ApplyProjectTab(const Project& project)
+{
+    ShowTab(project.kept.value("tab", nlohmann::json()));
+}
+
+void PracticeTool::RestoreTabForTrack()
+{
+    // As the web UI's restoreForReference: a tab synced to another track is of another song, and
+    // one not synced yet was opened for whatever comes next.
+    if (const auto remembered = RememberedTab(); !remembered.is_null())
+    {
+        ShowTab(remembered);
+    }
+    else if (mTabSynced || mWantedTab)
+    {
+        ShowTab(nullptr);
+    }
+    else if (mTabOpen)
+    {
+        SaveTab();
     }
 }
 

@@ -501,6 +501,15 @@ mod phase1_wire_tests {
         assert_eq!(st.ext.practice.pending_tab_seek_sec, Some(15.25));
         assert!((st.ext.practice.position_sec - 15.25).abs() < 1e-6);
 
+        // Points of a score closed since are dropped.
+        let points = json!([{ "barIndex": 0, "barOccurence": 0, "barPosition": 0.5, "millisecondOffset": 1200 }]);
+        let sent = |generation: u64| json!({ "event": "points", "syncPoints": points, "generation": generation });
+        let current = st.ext.practice.tab_generation;
+        apply_extended_message("runePracticeTabEvent", &sent(current + 1), &mut st);
+        assert_eq!(st.ext.practice.pending_tab_points, None);
+        assert!(apply_extended_message("runePracticeTabEvent", &sent(current), &mut st));
+        assert_eq!(st.ext.practice.pending_tab_points.as_ref(), Some(&points));
+
         assert!(apply_extended_message(
             "runePracticeTabEvent",
             &json!({ "event": "unavailable" }),

@@ -3,6 +3,7 @@
 #if defined(_WIN32)
 
 #include "Win32WebView2Base.h"
+#include "i18n/TabViewerPage.h"
 
 #include <wrl.h>
 #include <WebView2.h>
@@ -24,17 +25,16 @@ namespace soundshed
 {
 
 /// Shared Win32 WebView2 alphaTab tablature host used by both the standalone RuneBridge
-/// and the embedded JUCE RuneUiEditor host.
+/// and the embedded JUCE RuneUiEditor host. The page is Nano Q's too (i18n/TabViewerPage.h).
 class Win32PracticeTabWebView
 {
   public:
     using MessageFn = std::function<void(const std::string&)>;
 
-    /// Locates the directory containing `alphaTab.min.js` (and `font/Bravura.woff2`)
+    /// Locates the directory containing `alphaTab.min.js`, `tabViewer.js` and `font/Bravura.woff2`
     /// relative to a Rune `assetRoot` (either `resources/ui`, `resources`, or `core/ui`).
     static std::filesystem::path FindAlphaTabDir(const std::filesystem::path& assetRoot)
     {
-        std::error_code ec;
         std::vector<std::filesystem::path> candidates;
 
         if (!assetRoot.empty())
@@ -43,7 +43,6 @@ class Win32PracticeTabWebView
             candidates.push_back(assetRoot / "ui" / "dist" / "vendor" / "alphatab");
             candidates.push_back(assetRoot / "alphatab");
             candidates.push_back(assetRoot / "ui" / "alphatab");
-            candidates.push_back(assetRoot / "node_modules" / "@coderline" / "alphatab" / "dist");
             if (assetRoot.has_parent_path())
             {
                 const auto parent = assetRoot.parent_path();
@@ -55,7 +54,7 @@ class Win32PracticeTabWebView
 
         for (const auto& dir : candidates)
         {
-            if (std::filesystem::is_regular_file(dir / "alphaTab.min.js", ec))
+            if (guitarfx::IsTabViewerFolder(dir))
             {
                 return dir;
             }
@@ -168,7 +167,9 @@ class Win32PracticeTabWebView
                                 }
 
                                 ApplyBounds();
-                                mWebView->NavigateToString(win32_wv2::Utf8ToWide(BuildViewerHtml()).c_str());
+                                mWebView->NavigateToString(
+                                    win32_wv2::Utf8ToWide(guitarfx::TabViewerHtml("https://rune-alphatab.local/"))
+                                        .c_str());
                                 return S_OK;
                             })
                             .Get());
@@ -215,34 +216,28 @@ class Win32PracticeTabWebView
             mPendingData = cmd.value("data", std::string{});
             mPendingTrackIdx = cmd.value("trackIdx", 0);
             mPendingStaves = cmd.value("staves", std::string("tab"));
+            mPendingPoints = cmd.value("syncPoints", nlohmann::json::array());
             PushPendingScore();
         }
         else if (action == "setTrack")
         {
             mPendingTrackIdx = cmd.value("trackIdx", 0);
-            if (mPageReady && mLoadedGen != 0)
-            {
-                EvalJs("window.__tabSetTrack(" + std::to_string(mPendingTrackIdx) + ");");
-            }
+            ForwardOnceLoaded(cmd);
         }
         else if (action == "setStaves")
         {
             mPendingStaves = cmd.value("staves", std::string("tab"));
-            if (mPageReady && mLoadedGen != 0)
-            {
-                EvalJs("window.__tabSetStaves(" + nlohmann::json(mPendingStaves).dump() + ");");
-            }
+            ForwardOnceLoaded(cmd);
+        }
+        else if (action == "setPoints")
+        {
+            mPendingPoints = cmd.value("syncPoints", nlohmann::json::array());
+            ForwardOnceLoaded(cmd);
         }
         else if (action == "tick")
         {
-            if (mPageReady && mLoadedGen != 0)
-            {
-                const int64_t ms = cmd.value("ms", static_cast<int64_t>(0));
-                const bool playing = cmd.value("playing", false);
-                const int64_t durMs = cmd.value("durationMs", static_cast<int64_t>(0));
-                EvalJs("window.__tabTick(" + std::to_string(ms) + "," + (playing ? "true" : "false") + "," +
-                       std::to_string(durMs) + ");");
-            }
+            mLastTick = cmd;
+            ForwardOnceLoaded(cmd);
         }
         else if (action == "clear")
         {
@@ -253,7 +248,7 @@ class Win32PracticeTabWebView
             ApplyBounds();
             if (mPageReady)
             {
-                EvalJs("window.__tabClear();");
+                EvalJs(guitarfx::TabViewerCall({{"action", "clear"}}));
             }
         }
     }
@@ -307,6 +302,20 @@ class Win32PracticeTabWebView
                 mOnMessage(nlohmann::json{{"type", "runePracticeTabEvent"}, {"event", "seek"}, {"ms", ms}}.dump());
             }
         }
+        else if (kind == "playPause")
+        {
+            mOnMessage(nlohmann::json{{"type", "runePracticeTabEvent"}, {"event", "playPause"}}.dump());
+        }
+        else if (kind == "points")
+        {
+            mOnMessage(nlohmann::json{
+                {"type", "runePracticeTabEvent"},
+                {"event", "points"},
+                {"syncPoints", parsed.value("syncPoints", nlohmann::json::array())},
+                {"generation", parsed.value("gen", static_cast<uint64_t>(0))},
+            }
+                           .dump());
+        }
         else if (kind == "error")
         {
             mOnMessage(nlohmann::json{
@@ -326,6 +335,14 @@ class Win32PracticeTabWebView
         }
     }
 
+    void ForwardOnceLoaded(const nlohmann::json& cmd)
+    {
+        if (mPageReady && mLoadedGen != 0)
+        {
+            EvalJs(guitarfx::TabViewerCall(cmd));
+        }
+    }
+
     void PushPendingScore()
     {
         if (!mPageReady || mPendingData.empty() || mPendingGen == 0 || mPendingGen == mLoadedGen)
@@ -333,9 +350,19 @@ class Win32PracticeTabWebView
             return;
         }
         mLoadedGen = mPendingGen;
-        const std::string js = "window.__tabLoad(" + nlohmann::json(mPendingData).dump() + "," +
-                               std::to_string(mPendingTrackIdx) + "," + nlohmann::json(mPendingStaves).dump() + ");";
-        EvalJs(js);
+        EvalJs(guitarfx::TabViewerCall({{"action", "load"},
+                                        {"data", mPendingData},
+                                        {"trackIdx", mPendingTrackIdx},
+                                        {"staves", mPendingStaves},
+                                        {"gen", mPendingGen},
+                                        {"syncPoints", mPendingPoints},
+                                        {"texts", guitarfx::TabViewerTexts()}}));
+
+        // A tick that came before the page did: a paused track sends no other.
+        if (!mLastTick.is_null())
+        {
+            EvalJs(guitarfx::TabViewerCall(mLastTick));
+        }
     }
 
     void ApplyBounds()
@@ -347,207 +374,6 @@ class Win32PracticeTabWebView
         const RECT bounds = win32_wv2::LogicalToPhysicalBounds(mParent, mX, mY, mW, mH);
         mController->put_Bounds(bounds);
         mController->put_IsVisible(mVisible ? TRUE : FALSE);
-    }
-
-    static std::string BuildViewerHtml()
-    {
-        return R"HTML(<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-  html, body { margin: 0; padding: 0; background: #fdfdfb; color: #1b2230; font-family: system-ui, -apple-system, sans-serif; height: 100%; overflow: hidden; }
-  #viewport { position: relative; width: 100%; height: 100%; overflow: auto; }
-  #surface { position: relative; min-height: 100%; padding: 6px; box-sizing: border-box; }
-  #status { padding: 18px; text-align: center; font-size: 13px; color: #566074; }
-  .at-cursor-bar { background: rgba(255, 196, 64, 0.22); }
-  .at-cursor-beat { width: 3px; background: rgba(64, 120, 220, 0.78); }
-  .at-highlight * { fill: #2a62c9; stroke: #2a62c9; }
-</style>
-<script src="https://rune-alphatab.local/alphaTab.min.js"></script>
-</head>
-<body>
-<div id="viewport">
-  <div id="status">Loading tablature…</div>
-  <div id="surface"></div>
-</div>
-<script>
-(function() {
-  const assetBase = 'https://rune-alphatab.local/';
-  function post(obj) {
-    if (window.chrome && window.chrome.webview) {
-      window.chrome.webview.postMessage(JSON.stringify(obj));
-    }
-  }
-
-  let api = null;
-  let scoreLoaded = false;
-  let gestureUntil = 0;
-  let refDurationMs = 0;
-  let refPlaying = false;
-  let refPositionMs = 0;
-
-  function staveProfile(mode) {
-    if (mode === 'score') return alphaTab.StaveProfile.Score;
-    if (mode === 'scoretab') return alphaTab.StaveProfile.ScoreTab;
-    return alphaTab.StaveProfile.Tab;
-  }
-
-  function externalOutput() {
-    return (api && api.player && api.player.output) ? api.player.output : null;
-  }
-
-  const mediaHandler = {
-    get backingTrackDuration() { return refDurationMs; },
-    get playbackRate() { return 1; },
-    set playbackRate(_v) {},
-    get masterVolume() { return 1; },
-    set masterVolume(_v) {},
-    seekTo(time) {
-      if (performance.now() < gestureUntil && typeof time === 'number' && isFinite(time)) {
-        post({ type: 'seek', ms: time });
-      }
-    },
-    play() {},
-    pause() {},
-  };
-
-  function ensureApi(staves) {
-    if (api) return api;
-    const viewport = document.getElementById('viewport');
-    const surface = document.getElementById('surface');
-    surface.addEventListener('pointerdown', function() {
-      gestureUntil = performance.now() + 1500;
-    });
-    const settings = {
-      core: {
-        useWorkers: false,
-        smuflFontSources: new Map([
-          [alphaTab.FontFileFormat.Woff2, assetBase + 'font/Bravura.woff2'],
-          [alphaTab.FontFileFormat.Woff, assetBase + 'font/Bravura.woff'],
-        ]),
-        logLevel: alphaTab.LogLevel.Warning,
-        includeNoteBounds: false,
-      },
-      display: {
-        layoutMode: alphaTab.LayoutMode.Page,
-        staveProfile: staveProfile(staves || 'tab'),
-        scale: 0.9,
-      },
-      player: {
-        playerMode: alphaTab.PlayerMode.EnabledExternalMedia,
-        enableCursor: true,
-        enableAnimatedBeatCursor: true,
-        enableUserInteraction: true,
-        enablePlaybackRangeSelection: false,
-        scrollElement: viewport,
-        scrollMode: alphaTab.ScrollMode.Continuous,
-      },
-    };
-    api = new alphaTab.AlphaTabApi(surface, settings);
-    api.scoreLoaded.on(function(score) {
-      scoreLoaded = true;
-      document.getElementById('status').style.display = 'none';
-      const tracks = (score.tracks || []).map(function(t, i) { return t.name || ('Track ' + (i + 1)); });
-      post({ type: 'tracks', tracks: tracks });
-    });
-    api.playerReady.on(function() {
-      const out = externalOutput();
-      if (out) {
-        out.handler = mediaHandler;
-        out.updatePosition(refPositionMs);
-      }
-    });
-    api.beatMouseDown.on(function(beat) {
-      gestureUntil = performance.now() + 1500;
-      if (!api || !api.tickCache || !beat) return;
-      try {
-        const lookup = api.tickCache.findBeat(new Set(api.tracks.map(function(t) { return t.index; })), beat.absolutePlaybackStart);
-        if (lookup && typeof lookup.start === 'number' && isFinite(lookup.start)) {
-          post({ type: 'seek', ms: lookup.start });
-        }
-      } catch (e) {}
-    });
-    api.error.on(function(err) {
-      const msg = (err && err.message) ? err.message : String(err || 'Unable to render tablature.');
-      document.getElementById('status').style.display = 'block';
-      document.getElementById('status').textContent = 'Unable to render tablature: ' + msg;
-      post({ type: 'error', message: msg });
-    });
-    return api;
-  }
-
-  window.__tabLoad = function(b64, trackIdx, staves) {
-    try {
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const a = ensureApi(staves);
-      a.settings.display.staveProfile = staveProfile(staves);
-      a.updateSettings();
-      scoreLoaded = false;
-      document.getElementById('status').style.display = 'block';
-      document.getElementById('status').textContent = 'Rendering score…';
-      a.load(bytes, [trackIdx || 0]);
-    } catch (e) {
-      document.getElementById('status').style.display = 'block';
-      document.getElementById('status').textContent = 'Failed to load tab: ' + e;
-      post({ type: 'error', message: String(e) });
-    }
-  };
-
-  window.__tabSetTrack = function(idx) {
-    if (!api || !api.score || !api.score.tracks || !api.score.tracks[idx]) return;
-    api.renderTracks([api.score.tracks[idx]]);
-  };
-
-  window.__tabSetStaves = function(mode) {
-    if (!api) return;
-    api.settings.display.staveProfile = staveProfile(mode);
-    api.updateSettings();
-    api.render();
-  };
-
-  window.__tabTick = function(ms, playing, durMs) {
-    refPositionMs = ms || 0;
-    refDurationMs = durMs || 0;
-    if (!api || !scoreLoaded) return;
-    try {
-      const playingNow = !!playing;
-      if (playingNow !== refPlaying) {
-        refPlaying = playingNow;
-        if (playingNow && api.playerState !== alphaTab.synth.PlayerState.Playing) {
-          api.play();
-        } else if (!playingNow && api.playerState === alphaTab.synth.PlayerState.Playing) {
-          api.pause();
-        }
-      }
-      const out = externalOutput();
-      if (out && typeof out.updatePosition === 'function') {
-        out.updatePosition(refPositionMs);
-      }
-    } catch (e) {}
-  };
-
-  window.__tabClear = function() {
-    scoreLoaded = false;
-    refPlaying = false;
-    document.getElementById('status').style.display = 'block';
-    document.getElementById('status').textContent = 'Loading tablature…';
-    if (api) {
-      try { api.pause(); } catch (e) {}
-      const surface = document.getElementById('surface');
-      if (surface) surface.innerHTML = '';
-      api.destroy();
-      api = null;
-    }
-  };
-
-  post({ type: 'ready' });
-})();
-</script>
-</body>
-</html>)HTML";
     }
 
     HWND mParent = nullptr;
@@ -572,6 +398,8 @@ class Win32PracticeTabWebView
     std::string mPendingData;
     int mPendingTrackIdx = 0;
     std::string mPendingStaves = "tab";
+    nlohmann::json mPendingPoints = nlohmann::json::array();
+    nlohmann::json mLastTick;
 };
 
 } // namespace soundshed

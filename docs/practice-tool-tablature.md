@@ -3,7 +3,7 @@
 The Practice Tool shows a score — Guitar Pro 3–8, MusicXML (plain or `.mxl`),
 Capella or alphaTex — under the waveform, with a cursor that follows the
 reference: the backing track the tool is playing, or a YouTube video. The user
-lines the two up by marking where bars start ("sync points"); the cursor then
+lines the two up by marking where notes sound ("sync points"); the cursor then
 follows the reference through tempo changes, rubato and repeats.
 
 Rendering is [alphaTab](https://alphatab.net) (MPL-2.0, `@coderline/alphatab`,
@@ -20,7 +20,9 @@ permission (https://alphatab.net/docs/attribution).
 | Facade | `core/ui/ts/practiceTool/tab.ts` |
 | DOM: toolbar, sync bar, drop zone, T key | `ts/practiceTool/tab/panel.ts` |
 | Open score and reference, and what changing either does | `ts/practiceTool/tab/session.ts` |
-| alphaTab instance, external-media handler, cursor, sync flags | `ts/practiceTool/tab/tabView.ts` |
+| alphaTab instance, external-media handler, cursor | `ts/practiceTool/tab/tabView.ts` |
+| Playback order, note positions, sync flags (shared with the native page) | `ts/practiceTool/tab/scoreNotes.ts` |
+| The page Nano Q and Rune show | `ts/practiceTool/tab/nativeViewer.ts`, `core/src/i18n/TabViewerPage.h` |
 | Open binding, per-reference autosave | `ts/practiceTool/tab/tabState.ts` |
 | Sync point rules (pure, tested) | `ts/practiceTool/tab/syncPoints.ts` |
 | Backing track as reference | `ts/practiceTool/tab/reference.ts`, over `ts/practiceTool/playhead.ts` |
@@ -62,22 +64,32 @@ output by itself when the score ends, which would stop a backing track that
 runs on past the last bar. So the handler passes play, pause and seek on only
 within 1.5 s of a press on the score; anything else it asks for is ignored.
 
-**Sync points.** One per bar *pass* (`barIndex` + `barOccurence`, since repeats
-play bars more than once), at the bar's start, in the reference's milliseconds:
+**Sync points.** Any note of a bar *pass* (`barIndex` + `barOccurence`, since repeats
+play bars more than once, + `barPosition`, 0 to 1 through the bar), in the reference's milliseconds:
 alphaTab's `FlatSyncPoint`, applied with `score.applyFlatSyncPoints` and
 `api.updateSyncPoints()`. alphaTab interpolates between points and carries the
 last tempo past the final one. With none, the score plays at its own tempo from
-0:00. `syncPoints.ts` keeps the list usable: setting a bar replaces any point on
-that pass and removes the ones that would make time run backwards, so a
+0:00. `syncPoints.ts` keeps the list usable: setting a note replaces its own point
+and removes the ones that would make time run backwards, so a
 mis-tap fixes itself on the next try.
 
-**Editing sync.** "Edit Sync" turns a click on a bar into choosing it (outlined)
-rather than seeking; it starts on bar 1 while nothing is synced, and on the bar
-under the cursor after that. "Bar N starts here", or T, sets the chosen bar to the
-reference's time now and moves on a bar in playback order: tap along while it
-plays, or pause on the exact downbeat for precision. A key press is taken at its
-event time, not when it is handled. "Shift all" moves every point by 10 ms (a
-consistent tapping lag). Synced bars carry an amber flag.
+**Editing sync.** "Edit Sync" turns a click on the score into choosing the note
+(outlined) rather than seeking; it starts on bar 1 while nothing is synced, and on
+the note under the cursor after that. The arrows step through the notes in playback
+order. "Sync … here", or T, sets the chosen note to the reference's time now. Paused,
+the note stays chosen, so the audio can be nudged (±20 ms, or by its own controls)
+and the note set again; playing, it moves on to the next bar, for tapping along on
+each downbeat. A key press is taken at its event time, not when it is handled.
+"Shift all" moves every point by 10 ms (a consistent tapping lag). Synced notes
+carry an amber flag.
+
+**Nano Q and Rune.** Both show the score in a web view, and both show the same page:
+`nativeViewer.ts`, which `copy-vendor.js` joins with `syncPoints.ts` and
+`scoreNotes.ts` into one classic script, `dist/vendor/alphatab/tabViewer.js`. The sync
+bar is part of the page, so the rules are the web UI's own. The hosts load the shell
+from `i18n/TabViewerPage.h`, send the score, its points, the strings and the
+playhead (`soundshedTab({action, …})`), and store the points it posts back:
+`uiclient::PracticeTool` for Nano Q, `practice_projects.rs` for Rune.
 
 **What remembers what.** Every reference remembers the tab last synced to it
 (app setting `practiceTool.tabs`, keyed `track:<path>` or `yt:<videoId>`, at
@@ -125,9 +137,8 @@ Found while driving the live app; the unit tests could not have caught them.
 
 ## Not done
 
-- The native UIs (Nano Q, Rune) show a score and follow a backing track, but have
-  no sync editor and no video reference; they keep the sync points made in the
-  web UI. Only a project brings a score back there, not opening its track.
+- The native UIs (Nano Q, Rune) have no video reference: they sync a score to a backing
+  track only. Where there is no web view (Rune on macOS and Linux) they show no score.
 - No synthesized playback of the score: with no reference, the tab is a static
   display with a movable cursor.
 - alphaTab's own loop and range selection is off; loops stay the Practice Tool's

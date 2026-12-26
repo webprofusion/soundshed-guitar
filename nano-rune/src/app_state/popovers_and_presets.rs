@@ -64,6 +64,7 @@ impl AppState {
         self.save_preset_folder_open = false;
         self.looper_projects_open = false;
         self.looper_options_open = false;
+        self.looper_export_open = false;
         self.layout_picker_open = false;
         self.editing_knob = None;
         self.confirm_modal = None;
@@ -208,6 +209,7 @@ impl AppState {
         );
         close!(self.looper_projects_open, self.looper_projects_open = false);
         close!(self.looper_options_open, self.looper_options_open = false);
+        close!(self.looper_export_open, self.looper_export_open = false);
         close!(self.command_palette_open, self.command_palette_open = false);
         close!(
             self.client.ext.other_input_hint.suggested_mode.is_some(),

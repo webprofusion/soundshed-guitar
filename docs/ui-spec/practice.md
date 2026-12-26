@@ -584,7 +584,7 @@ The notation with a cursor at the current beat.
 | Notation | **Tab**, **Notation + Tab** or **Notation** | Default **Tab**; remembered |
 
 - **Actions**:
-  - **Press a beat**: moves the track or video to it.
+  - **Press a beat**: moves the track or video to it. While editing sync it chooses the note instead.
 - **Rules**:
   - The score scrolls to follow the cursor.
   - It makes no sound of its own.
@@ -614,30 +614,35 @@ What the cursor follows.
 - **Keys**: Enter in the link field loads the video.
 
 ### Tablature sync
-Marks where bars start in the track or video, so that the cursor keeps with it.
+Lines notes of the score up with where they sound in the track or video, so that the cursor keeps with it.
 
 - **Opens from**: **Edit Sync**, which stays lit while editing. It is disabled until a score is shown.
-- **Shows**: a flag on each marked bar, the number of sync points, and the time of the outlined bar's mark.
+- **Shows**: a flag on each synced note, the number of sync points, and the time of the outlined note's own.
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Bar {n} starts here** | Sets the outlined bar to the current time and outlines the next bar | |
-| **Remove** | Removes the mark on the outlined bar | Disabled when it has none |
-| **Shift all** -10 ms / +10 ms | Moves every mark earlier or later | Never before the start |
-| **Clear All** | Removes every mark, without asking | |
+| **Previous note** / **Next note** | Outlines the note before or after, in the order the score plays | |
+| **Sync {bar or note} here** | Syncs the outlined note to where the track or video is now | |
+| **Remove** | Removes the outlined note's sync point | Disabled when it has none |
+| **Audio** −20 ms / +20 ms | Moves the track or video a little, to place it on the note | |
+| **Shift all** −10 ms / +10 ms | Moves every sync point earlier or later | Never before the start |
+| **Clear All** | Removes every sync point, without asking | |
 
 - **Actions**:
-  - **Press a bar**: outlines it, in place of moving playback there.
+  - **Press a note**: outlines it, in place of moving playback there.
 - **States**:
   - **Not synced**: the cursor follows the score's own tempo from 0:00.
   - **Synced**: "The cursor follows {the backing track or the video}. Click a beat to jump there."
 - **Rules**:
-  - Editing starts at the first bar when nothing is marked, and at the bar under the cursor otherwise.
-  - Between marks the cursor moves evenly. After the last mark it keeps the last tempo.
-  - A bar that repeats has a mark for each time it is played.
-  - A mark that would put bars out of order removes the marks it conflicts with.
-- **Keys**: T does the same as **Bar {n} starts here**, for tapping along.
+  - Editing starts at the first bar when nothing is synced, and at the note under the cursor otherwise.
+  - Syncing while paused keeps the note outlined, so the audio can be moved and the note synced again. Syncing while
+    playing outlines the next bar, for tapping along on the first beat of each.
+  - Between sync points the cursor moves evenly. After the last one it keeps the last tempo.
+  - A bar that repeats has its own sync points each time it is played.
+  - A sync point that would put notes out of order removes those it conflicts with.
+  - The sync points are kept with the track or video, and with the project that is picked.
+- **Keys**: T does the same as **Sync {bar or note} here**.
 
 ## Practice stems and beat
 Splits the track into instruments and makes the metronome follow it.

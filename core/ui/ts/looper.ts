@@ -30,6 +30,7 @@ import {
 import { isCompact } from "./compactMode.js";
 import { askToSave, showConfirm } from "./dialogs.js";
 import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "./featureFlags.js";
+import { drumsLevelDefault, drumsPlaying, drumsShape, formatDrumsLevel, formatDrumsPan } from "./looper/drums.js";
 import { formatLayerBalance, formatLayerLevel } from "./looper/layers.js";
 import { registerLooperRenderer } from "./looper/refresh.js";
 import {
@@ -74,7 +75,7 @@ function shapeKey(): string {
   const layers = getLooperLayers().map((l) => [l.id, l.title, l.muted, l.solo, l.recording, l.presetName, l.toneChanged, l.wetSource, l.canRevert, l.retoneProgress !== undefined]);
   const projects = getLooperProjects().map((p) => [p.id, p.title, p.layerCount]);
   const riffs = (uiState.riffLibrary?.riffs ?? []).map((r) => [r.id, r.title, r.takes?.length ?? 0]);
-  return JSON.stringify([shape, settingsShape, isLooperLayersOpen() ? layers : layers.length, projects, riffs]);
+  return JSON.stringify([shape, settingsShape, isLooperLayersOpen() ? [layers, drumsShape()] : layers.length, projects, riffs]);
 }
 
 function render(full: boolean): void {
@@ -217,8 +218,8 @@ function closeOpenDetails(): boolean {
   return closed;
 }
 
-/** The Loops menu's work is done: the strip has what comes next to show. */
-function closeLoopsMenu(): void {
+/** An open menu's work is done: the strip has what comes next to show. */
+function closeMenus(): void {
   closeOpenDetails();
   setMoreOpen(false);
 }
@@ -295,7 +296,7 @@ function handleClick(event: MouseEvent): void {
 
   if (projectId && target.closest("[data-looper-open]")) {
     setMoreOpen(false);
-    closeLoopsMenu();
+    closeMenus();
 
     if (!status.dirty) {
       sendLoadLooperProject(projectId);
@@ -326,7 +327,7 @@ function handleClick(event: MouseEvent): void {
 
   if (riffTake) {
     sendAddRiffAsLooperLayer(riffTake);
-    closeLoopsMenu();
+    closeMenus();
     return;
   }
 
@@ -334,7 +335,7 @@ function handleClick(event: MouseEvent): void {
 
   if (exportButton) {
     sendExportLooperProject(exportButton.dataset.looperExport === "stems" ? "stems" : "mix", Number(exportButton.dataset.repeats ?? 1));
-    closeLoopsMenu();
+    closeMenus();
     return;
   }
 
@@ -365,6 +366,11 @@ function handleClick(event: MouseEvent): void {
   if (step) {
     const bars = Math.min(SHARED_LOOPER_LIMITS.maxBars, Math.max(1, status.settings.bars + Number(step.dataset.looperBars ?? 0)));
     sendLooperSettings({ bars });
+    return;
+  }
+
+  if (target.closest("[data-looper-drums-toggle]")) {
+    setMetronome({ enabled: !drumsPlaying() });
     return;
   }
 
@@ -414,6 +420,19 @@ function handleInput(event: Event): void {
   const input = event.target instanceof HTMLInputElement ? event.target : null;
 
   if (!input) {
+    return;
+  }
+
+  if (input.matches("[data-looper-drums-level], [data-looper-drums-pan]")) {
+    const value = Number(input.value);
+    const isPan = input.matches("[data-looper-drums-pan]");
+    const val = strip?.querySelector<HTMLElement>(isPan ? "[data-looper-drums-pan-val]" : "[data-looper-drums-level-val]");
+
+    if (val) {
+      val.textContent = isPan ? formatDrumsPan(value) : formatDrumsLevel(value);
+    }
+
+    setMetronome(isPan ? { pan: value } : { volumeDb: value });
     return;
   }
 
@@ -467,7 +486,13 @@ function handleDblClick(event: MouseEvent): void {
 
   const id = layerIdOf(input);
 
-  if (id && input.matches("[data-looper-layer-level]")) {
+  if (input.matches("[data-looper-drums-level]")) {
+    input.value = String(drumsLevelDefault());
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  } else if (input.matches("[data-looper-drums-pan]")) {
+    input.value = "0";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  } else if (id && input.matches("[data-looper-layer-level]")) {
     input.value = "1";
     input.dispatchEvent(new Event("input", { bubbles: true }));
   } else if (id && input.matches("[data-looper-layer-balance]")) {
@@ -586,6 +611,8 @@ export function initializeLooper(): void {
       }
     }
   });
+  // The drums row shows the metronome.
+  window.addEventListener("metronomeStateChanged", () => render(false));
   // The strip's markup differs by density (the sheet is compact-only), and the sheet goes with it.
   window.addEventListener("densityChanged", () => {
     if (!isCompact()) {

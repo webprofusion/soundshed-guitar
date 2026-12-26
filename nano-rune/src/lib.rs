@@ -457,13 +457,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
             match t.as_str() {
                 " " if s.client.ext.environment.standalone && has_track => {
-                    let action = if s.client.ext.practice.transport == "playing" {
-                        "pause"
-                    } else {
-                        "play"
-                    };
-                    s.proto
-                        .practice_cmd("setPracticeToolTransport", serde_json::json!({ "action": action }));
+                    s.toggle_practice_playback();
                     true
                 }
                 "r" | "R" if has_track => {

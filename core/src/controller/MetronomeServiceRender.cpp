@@ -37,7 +37,113 @@ double FallbackClickFrequency(ClickVoice voice)
         return kMetronomeClickFrequencyHz;
     }
 }
+
+/// One sample of that beep, `index` into its `length`.
+float FallbackClickSample(ClickVoice voice, int index, int length, double sampleRate)
+{
+    const double envelope = static_cast<double>(length - index) / static_cast<double>(length);
+    return static_cast<float>(std::sin(kTwoPi * FallbackClickFrequency(voice) * index / sampleRate) * envelope);
+}
 } // namespace
+
+std::pair<float, float> MetronomeService::ClickGains() const
+{
+    const double volumeDb =
+        ClampValue(mVolumeDb.load(std::memory_order_relaxed), kMetronomeMinVolumeDb, kMetronomeMaxVolumeDb);
+    const double volume = ClampValue(LinearFromDb(volumeDb), 0.0, LinearFromDb(kMetronomeMaxVolumeDb));
+    const double pan = ClampValue(mPan.load(std::memory_order_relaxed), -1.0, 1.0);
+    const double panAngle = (pan + 1.0) * (kTwoPi / 8.0);
+    return {static_cast<float>(volume * std::cos(panAngle)), static_cast<float>(volume * std::sin(panAngle))};
+}
+
+std::function<std::vector<std::vector<float>>()> MetronomeService::LoopClickRenderer(std::int64_t length,
+                                                                                     double clickBar, double gain) const
+{
+    const auto plan = std::atomic_load_explicit(&mBarPlan, std::memory_order_acquire);
+    const auto samples = std::atomic_load_explicit(&mClickSamples, std::memory_order_acquire);
+    const double sampleRate = mHost.GetSampleRate();
+
+    if (!plan || plan->beats.empty() || sampleRate <= 0.0 || length <= 0)
+    {
+        return {};
+    }
+
+    const auto gains = ClickGains();
+    const double bpm = EffectiveTempoBpm();
+
+    return [plan, samples, sampleRate, length, clickBar, bpm, left = static_cast<float>(gains.first * gain),
+            right = static_cast<float>(gains.second * gain)] {
+        struct Tick
+        {
+            std::int64_t at = 0;
+            ClickVoice voice = ClickVoice::Low;
+            float gain = 0.0f; ///< 0: a silent beat, which still ends the click before it
+        };
+
+        // The grid as Render() lays it out.
+        const int ticksPerBeat = std::max(1, plan->ticksPerBeat);
+        const auto beatsPerBar = static_cast<long long>(plan->beats.size());
+        const long long ticksPerBar = beatsPerBar * ticksPerBeat;
+        const double samplesPerTick =
+            sampleRate * (60.0 / std::max(1.0, bpm)) * std::max(0.125, plan->beatScale) / ticksPerBeat;
+        const double start = clickBar * samplesPerTick * static_cast<double>(ticksPerBar);
+        std::vector<Tick> ticks;
+
+        for (auto k = static_cast<long long>(std::ceil(start / samplesPerTick - 1.0e-9));; ++k)
+        {
+            Tick tick;
+            tick.at = std::max<std::int64_t>(
+                0, static_cast<std::int64_t>(std::ceil(static_cast<double>(k) * samplesPerTick - start - 1.0e-6)));
+
+            if (tick.at >= length)
+            {
+                break;
+            }
+
+            const long long inBar = k % ticksPerBar;
+            const auto& beat = plan->beats[static_cast<std::size_t>(inBar / ticksPerBeat)];
+            const bool onBeat = inBar % ticksPerBeat == 0;
+            tick.voice = onBeat ? beat.voice : ClickVoice::Sub;
+            tick.gain = !onBeat ? plan->subGain : beat.silent ? 0.0f : beat.gain;
+            ticks.push_back(tick);
+        }
+
+        // One due as the loop comes round is the one at its start (kLoopChaseSamples).
+        if (ticks.size() > 1 && ticks.front().at == 0 &&
+            static_cast<double>(length - ticks.back().at) < kLoopChaseSamples)
+        {
+            ticks.pop_back();
+        }
+
+        std::vector<std::vector<float>> out(2, std::vector<float>(static_cast<std::size_t>(length)));
+        const bool sampled = samples && !samples->Empty();
+        const int beepLength = std::max(1, static_cast<int>(sampleRate * kMetronomeClickSeconds));
+
+        for (std::size_t t = 0; t < ticks.size(); ++t)
+        {
+            // A click sounds until the next tick, which the last one meets at the loop's start.
+            const Tick& tick = ticks[t];
+            const std::int64_t next = t + 1 < ticks.size() ? ticks[t + 1].at : ticks.front().at + length;
+            const auto* voice = sampled ? samples->Voice(tick.voice) : nullptr;
+            const std::int64_t sounds = voice     ? static_cast<std::int64_t>(voice->front().size())
+                                        : sampled ? 0
+                                                  : beepLength;
+
+            for (std::int64_t i = 0; i < std::min(sounds, next - tick.at) && tick.gain > 0.0f; ++i)
+            {
+                const auto from = static_cast<std::size_t>(i);
+                const auto to = static_cast<std::size_t>((tick.at + i) % length);
+                const float l = voice ? (*voice)[0][from]
+                                      : FallbackClickSample(tick.voice, static_cast<int>(i), beepLength, sampleRate);
+                const float r = voice && voice->size() > 1 ? (*voice)[1][from] : l;
+                out[0][to] += l * tick.gain * left;
+                out[1][to] += r * tick.gain * right;
+            }
+        }
+
+        return out;
+    };
+}
 
 void MetronomeService::Render(float** outputs, int numSamples)
 {
@@ -132,21 +238,15 @@ void MetronomeService::Render(float** outputs, int numSamples)
     const int silentUntil = sync.following ? std::max(0, sync.silentUntil) : 0;
     const int clickSamples = std::max(1, static_cast<int>(sampleRate * kMetronomeClickSeconds));
 
-    const double volumeDb =
-        ClampValue(mVolumeDb.load(std::memory_order_relaxed), kMetronomeMinVolumeDb, kMetronomeMaxVolumeDb);
-    const double volume = ClampValue(LinearFromDb(volumeDb), 0.0, LinearFromDb(kMetronomeMaxVolumeDb));
-    const double pan = ClampValue(mPan.load(std::memory_order_relaxed), -1.0, 1.0);
-    const double panAngle = (pan + 1.0) * (kTwoPi / 8.0);
-    const double panLeft = std::cos(panAngle);
-    const double panRight = std::sin(panAngle);
+    const auto clickGains = ClickGains();
 
     const auto clickSampleSet =
         guidanceActive ? mGuidanceClickSamples : std::atomic_load_explicit(&mClickSamples, std::memory_order_acquire);
     const bool hasSampleClick = clickSampleSet && !clickSampleSet->Empty();
 
     const float audible = mClickSuppressed.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
-    const auto gainLeft = static_cast<float>(volume * panLeft) * audible;
-    const auto gainRight = static_cast<float>(volume * panRight) * audible;
+    const auto gainLeft = clickGains.first * audible;
+    const auto gainRight = clickGains.second * audible;
 
     for (int frame = 0; frame < numSamples; ++frame)
     {

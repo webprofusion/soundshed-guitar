@@ -1,5 +1,5 @@
 /**
- * Sync points: where bars of the score start in the reference's time.
+ * Sync points: where notes of the score sound in the reference's time.
  *
  * Pure functions, no alphaTab and no DOM, so the rules can be tested on their
  * own. alphaTab does the mapping itself once it has the points (it interpolates
@@ -9,6 +9,8 @@
  * - Bars are addressed by *slot*: a bar plus which pass through it (repeats and
  *   jumps play some bars more than once). `buildPlaybackOrder` lists the slots
  *   in the order they play, from alphaTab's tick lookup.
+ * - A point sits on a note: a slot plus how far into the bar the note is, 0..1
+ *   of the bar's full length. The first note of a bar is usually at 0.
  * - Times must rise with playback order. Setting a point removes any other
  *   point that would contradict it (an earlier slot at a later time, or a later
  *   slot at an earlier time), so a mis-tap fixes itself on the next try instead
@@ -51,10 +53,49 @@ export function slotOrderIndex(order: readonly BarSlot[], barIndex: number, occu
   return order.findIndex((slot) => slot.barIndex === barIndex && slot.occurrence === occurrence);
 }
 
-/** The slot after `barIndex`/`occurrence` in playback order, or null at the end. */
-export function nextSlot(order: readonly BarSlot[], barIndex: number, occurrence: number): BarSlot | null {
-  const index = slotOrderIndex(order, barIndex, occurrence);
-  return index >= 0 && index + 1 < order.length ? order[index + 1] : null;
+/** A place in the score a sync point can be on: a note (or a bar's start) in one pass of its bar. */
+export interface SyncTarget {
+  barIndex: number;
+  occurrence: number;
+  /** How far into the bar, 0..1 of its full length, as alphaTab's sync points have it. */
+  barPosition: number;
+  /** Which of the bar's notes it is, from 1; 0 where no note starts. */
+  note: number;
+}
+
+/** Where the notes of a bar start, 0..1 of the bar, rising. Empty for a bar of rests. */
+export type NotePositions = (barIndex: number) => readonly number[];
+
+/** Two positions in a bar closer than this are the same note. */
+const SAME_POSITION = 1e-4;
+
+/** The place `barPosition` into a pass through a bar, with the number of the note there. */
+export function targetAt(slot: { barIndex: number; occurrence: number }, barPosition: number, notes: NotePositions): SyncTarget {
+  const index = notes(slot.barIndex).findIndex((position) => Math.abs(position - barPosition) < SAME_POSITION);
+  return { barIndex: slot.barIndex, occurrence: slot.occurrence, barPosition, note: index + 1 };
+}
+
+/** The start of the bar after `target` in playback order: where tapping along goes next. Itself at the end. */
+export function nextBarTarget(order: readonly BarSlot[], target: SyncTarget, notes: NotePositions): SyncTarget {
+  const next = order[slotOrderIndex(order, target.barIndex, target.occurrence) + 1];
+  return next ? targetAt(next, 0, notes) : target;
+}
+
+/** The note before (-1) or after (1) `target` as the score plays, or `target` itself at either end. */
+export function stepTarget(order: readonly BarSlot[], target: SyncTarget, step: -1 | 1, notes: NotePositions): SyncTarget {
+  const from = slotOrderIndex(order, target.barIndex, target.occurrence);
+
+  for (let index = from; from >= 0 && index >= 0 && index < order.length; index += step) {
+    const slot = order[index];
+    const beyond = (position: number): boolean => index !== from || (position - target.barPosition) * step > SAME_POSITION;
+    const candidates = notes(slot.barIndex).filter(beyond);
+
+    if (candidates.length > 0) {
+      return targetAt(slot, step > 0 ? candidates[0] : candidates[candidates.length - 1], notes);
+    }
+  }
+
+  return target;
 }
 
 /**
@@ -88,45 +129,52 @@ export function sortSyncPoints(order: readonly BarSlot[], points: readonly Pract
     .sort((a, b) => orderKey(order, a) - orderKey(order, b));
 }
 
-/**
- * Sets the start of one bar pass to `millisecondOffset`, replacing any point
- * already on that slot and removing those that would put time out of order.
- * Returns the new list in playback order; the input is not changed.
- */
-export function setBarStart(
-  order: readonly BarSlot[],
-  points: readonly PracticeToolTabSyncPoint[],
-  slot: { barIndex: number; occurrence: number },
-  millisecondOffset: number
-): PracticeToolTabSyncPoint[] {
-  const target = slotOrderIndex(order, slot.barIndex, slot.occurrence);
-  if (target < 0 || !Number.isFinite(millisecondOffset)) {
-    return sortSyncPoints(order, points);
-  }
-  const ms = Math.max(0, Math.round(millisecondOffset));
-  const kept = sortSyncPoints(order, points).filter((point) => {
-    const index = slotOrderIndex(order, point.barIndex, point.barOccurence);
-    if (index === target && point.barPosition === 0) {
-      return false; // replaced
-    }
-    const at = orderKey(order, point);
-    if (at < target) {
-      return point.millisecondOffset <= ms - MIN_SYNC_GAP_MS;
-    }
-    return point.millisecondOffset >= ms + MIN_SYNC_GAP_MS;
-  });
-  kept.push({ barIndex: slot.barIndex, barOccurence: slot.occurrence, barPosition: 0, millisecondOffset: ms });
-  return sortSyncPoints(order, kept);
+function isOn(point: PracticeToolTabSyncPoint, target: SyncTarget): boolean {
+  return point.barIndex === target.barIndex
+    && point.barOccurence === target.occurrence
+    && Math.abs(point.barPosition - target.barPosition) < SAME_POSITION;
 }
 
-/** Removes the point on one bar pass, if there is one. */
-export function removeBarStart(
+/** The point on `target`, if there is one. */
+export function findSyncPoint(points: readonly PracticeToolTabSyncPoint[], target: SyncTarget): PracticeToolTabSyncPoint | null {
+  return points.find((point) => isOn(point, target)) ?? null;
+}
+
+/**
+ * Puts the note at `target` at `millisecondOffset`, replacing any point already
+ * on it and removing those that would put time out of order. Returns the new
+ * list in playback order; the input is not changed.
+ */
+export function setSyncPoint(
+  order: readonly BarSlot[],
   points: readonly PracticeToolTabSyncPoint[],
-  slot: { barIndex: number; occurrence: number }
+  target: SyncTarget,
+  millisecondOffset: number
 ): PracticeToolTabSyncPoint[] {
-  return points
-    .filter((point) => !(point.barIndex === slot.barIndex && point.barOccurence === slot.occurrence && point.barPosition === 0))
-    .map((point) => ({ ...point }));
+  if (slotOrderIndex(order, target.barIndex, target.occurrence) < 0 || !Number.isFinite(millisecondOffset)) {
+    return sortSyncPoints(order, points);
+  }
+  const added: PracticeToolTabSyncPoint = {
+    barIndex: target.barIndex,
+    barOccurence: target.occurrence,
+    barPosition: target.barPosition,
+    millisecondOffset: Math.max(0, Math.round(millisecondOffset)),
+  };
+  const at = orderKey(order, added);
+  const kept = sortSyncPoints(order, points).filter((point) => {
+    if (isOn(point, target)) {
+      return false; // replaced
+    }
+    return orderKey(order, point) < at
+      ? point.millisecondOffset <= added.millisecondOffset - MIN_SYNC_GAP_MS
+      : point.millisecondOffset >= added.millisecondOffset + MIN_SYNC_GAP_MS;
+  });
+  return sortSyncPoints(order, [...kept, added]);
+}
+
+/** Removes the point on one note, if there is one. */
+export function removeSyncPoint(points: readonly PracticeToolTabSyncPoint[], target: SyncTarget): PracticeToolTabSyncPoint[] {
+  return points.filter((point) => !isOn(point, target)).map((point) => ({ ...point }));
 }
 
 /** Moves every point by `deltaMs` — the whole score earlier or later against the reference. */
@@ -171,4 +219,26 @@ export function formatSyncTime(ms: number): string {
   const minutes = Math.floor(total / 60);
   const seconds = total - minutes * 60;
   return `${minutes}:${seconds.toFixed(2).padStart(5, "0")}`;
+}
+
+function ordinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  const mod10 = n % 10;
+  return mod10 === 1 ? `${n}st` : mod10 === 2 ? `${n}nd` : mod10 === 3 ? `${n}rd` : `${n}th`;
+}
+
+/** The texts a target is named with, so the native UIs' page can name it in the app's language too. */
+export type SyncText = (
+  key: "practice.bar" | "practice.noteOfBar" | "practice.time",
+  args: Record<string, string | number>
+) => string;
+
+/** "note 3 of bar 12 (2nd time)", or "bar 12" where no note starts. */
+export function describeTarget(target: SyncTarget, text: SyncText): string {
+  const occurrence = target.occurrence > 0 ? text("practice.time", { occurrence: ordinal(target.occurrence + 1) }) : "";
+  const barIndex = target.barIndex + 1;
+  return target.note > 0
+    ? text("practice.noteOfBar", { note: target.note, barIndex, occurrence })
+    : text("practice.bar", { barIndex, occurrence });
 }

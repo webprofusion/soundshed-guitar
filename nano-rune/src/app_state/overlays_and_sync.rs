@@ -162,12 +162,21 @@ impl AppState {
     }
 
     /// Synchronises the native Win32 WebView2 alphaTab tablature host (score load, track, staves,
-    /// cursor tick, beat-click seek, and bounds).
+    /// sync points, cursor tick, beat-click seek, and bounds).
     pub(super) fn sync_practice_tab_view(&mut self) {
         if let Some(sec) = self.client.ext.practice.pending_tab_seek_sec.take() {
             self.jam_ui.jump_back_point = Some(sec);
             self.proto
                 .practice_cmd("seekPracticeToolFile", serde_json::json!({ "seconds": sec }));
+        }
+
+        if std::mem::take(&mut self.client.ext.practice.pending_tab_play_pause) {
+            self.toggle_practice_playback();
+        }
+
+        if let Some(points) = self.client.ext.practice.pending_tab_points.take() {
+            self.practice_tab_sync.last_points = points.clone();
+            self.set_practice_tab_points(points);
         }
 
         if cfg!(any(target_os = "macos", target_os = "linux")) {
@@ -202,6 +211,8 @@ impl AppState {
             self.practice_tab_sync.last_track_idx = track_idx;
             self.practice_tab_sync.last_staves = staves.clone();
             self.practice_tab_sync.last_pos_ms = -1;
+            self.refresh_practice_tab_points();
+            self.practice_tab_sync.last_points = self.practice_tab_sync.points.clone();
             let data = self.client.ext.practice.tab_data_base64.clone();
             self.proto.send(
                 "runePracticeTab",
@@ -211,6 +222,7 @@ impl AppState {
                     "data": data,
                     "trackIdx": track_idx,
                     "staves": staves,
+                    "syncPoints": self.practice_tab_sync.points,
                 }),
             );
         } else if !self.client.ext.practice.tab_webview_unavailable {
@@ -235,6 +247,17 @@ impl AppState {
                     }),
                 );
             }
+
+            if self.practice_tab_sync.points != self.practice_tab_sync.last_points {
+                self.practice_tab_sync.last_points = self.practice_tab_sync.points.clone();
+                self.proto.send(
+                    "runePracticeTab",
+                    serde_json::json!({
+                        "action": "setPoints",
+                        "syncPoints": self.practice_tab_sync.points,
+                    }),
+                );
+            }
         }
 
         self.sync_practice_tab_bounds();
@@ -249,9 +272,12 @@ impl AppState {
             let pos_ms = (self.client.ext.practice.position_sec * 1000.0).round() as i64;
             let dur_ms = (self.client.ext.practice.duration_sec * 1000.0).round() as i64;
             let playing = self.client.ext.practice.transport == "playing";
+            // The page runs on by itself between ticks while the track plays. A paused one is placed
+            // to the millisecond, as a note is synced to where it stands.
+            let step = if playing { 30 } else { 1 };
 
             if playing != self.practice_tab_sync.last_playing
-                || (pos_ms - self.practice_tab_sync.last_pos_ms).abs() >= 30
+                || (pos_ms - self.practice_tab_sync.last_pos_ms).abs() >= step
             {
                 self.practice_tab_sync.last_playing = playing;
                 self.practice_tab_sync.last_pos_ms = pos_ms;
@@ -262,6 +288,7 @@ impl AppState {
                         "ms": pos_ms,
                         "playing": playing,
                         "durationMs": dur_ms,
+                        "rate": self.client.ext.practice.speed,
                     }),
                 );
             }

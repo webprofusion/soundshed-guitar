@@ -382,8 +382,14 @@
                           <button id="practice-tool-tab-close" type="button" class="practice-tool-transport-btn practice-tool-tab-close" title="{{jam.closeTheTab}}" aria-label="{{jam.closeTheTab}}" hidden>✕</button>
                         </div>
                         <div class="practice-tool-tab-sync-bar" id="practice-tool-tab-sync-bar" hidden>
-                          <button id="practice-tool-tab-sync-set" type="button" class="secondary practice-tool-tab-sync-set" title="{{jam.shortcutT}}">{{jam.barStartsHere}}</button>
+                          <button id="practice-tool-tab-sync-prev" type="button" class="secondary" title="{{practice.previousNote}}" aria-label="{{practice.previousNote}}">◀</button>
+                          <button id="practice-tool-tab-sync-next" type="button" class="secondary" title="{{practice.nextNote}}" aria-label="{{practice.nextNote}}">▶</button>
+                          <button id="practice-tool-tab-sync-set" type="button" class="secondary practice-tool-tab-sync-set" title="{{jam.shortcutT}}">{{practice.syncHere}}</button>
                           <button id="practice-tool-tab-sync-remove" type="button" class="secondary" title="{{jam.removeTheSyncPointOn}}">{{common.remove}}</button>
+                          <span class="practice-tool-tab-divider" aria-hidden="true"></span>
+                          <span class="practice-tool-tab-label">{{practice.audio}}</span>
+                          <button id="practice-tool-tab-audio-back" type="button" class="secondary" title="{{practice.moveTheAudioBack}}">{{practice.audioBack}}</button>
+                          <button id="practice-tool-tab-audio-forward" type="button" class="secondary" title="{{practice.moveTheAudioOn}}">{{practice.audioOn}}</button>
                           <span class="practice-tool-tab-divider" aria-hidden="true"></span>
                           <span class="practice-tool-tab-label">{{jam.shiftAll}}</span>
                           <button id="practice-tool-tab-sync-earlier" type="button" class="secondary" title="{{jam.moveEverySyncPoint10}}">{{jam.10Ms}}</button>

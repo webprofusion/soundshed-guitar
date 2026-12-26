@@ -19,7 +19,8 @@ import type { AlphaTabApi, model, synth } from "@coderline/alphatab";
 import type { PracticeToolTabSyncPoint } from "../types.js";
 import { type AlphaTabNamespace, alphaTabVendorUrl, loadAlphaTab } from "./alphaTabLoader.js";
 import type { ReferenceSource } from "./reference.js";
-import { type BarSlot, buildPlaybackOrder, slotForBarNearTick } from "./syncPoints.js";
+import { drawScoreWhenShown, drawSyncMarkers, notePositions, playbackOrder, targetAtCursor, targetForBeat } from "./scoreNotes.js";
+import type { BarSlot, NotePositions, SyncTarget } from "./syncPoints.js";
 import { tr } from "../../i18n.js";
 
 export type StaveChoice = "tab" | "scoretab" | "score";
@@ -32,8 +33,8 @@ export interface TabViewCallbacks {
   onTimingReady: () => void;
   onRendered: () => void;
   onError: (message: string) => void;
-  /** A bar pass clicked while sync editing is on (no seek happens then). */
-  onBarPicked: (slot: BarSlot) => void;
+  /** A note clicked while sync editing is on (no seek happens then). */
+  onNotePicked: (target: SyncTarget) => void;
 }
 
 /** How long after a press on the score alphaTab's seeks are taken as the user's. */
@@ -51,7 +52,7 @@ let frame: number | null = null;
 let gestureUntil = 0;
 let syncEditing = false;
 let pendingTrackIndex = 0;
-let markers: { points: PracticeToolTabSyncPoint[]; target: BarSlot | null } = { points: [], target: null };
+let markers: { points: PracticeToolTabSyncPoint[]; target: SyncTarget | null } = { points: [], target: null };
 let isVisible: () => boolean = () => true;
 let staveChoice: StaveChoice = "tab";
 
@@ -160,42 +161,9 @@ function onReferenceChange(): void {
   }
 }
 
-/** Puts a flag on each synced bar, and outlines the bar the next tap sets. */
 function drawMarkers(): void {
-  if (!markerLayer) {
-    return;
-  }
-  markerLayer.replaceChildren();
-  const lookup = api?.boundsLookup;
-  if (!lookup) {
-    return;
-  }
-  for (const point of markers.points) {
-    const bounds = lookup.findMasterBarByIndex(point.barIndex)?.visualBounds;
-    if (!bounds) {
-      continue;
-    }
-    const flag = document.createElement("div");
-    flag.className = "practice-tool-tab-sync-flag";
-    flag.style.left = `${bounds.x}px`;
-    flag.style.top = `${bounds.y}px`;
-    flag.style.height = `${bounds.h}px`;
-    if (point.barOccurence > 0) {
-      flag.dataset.pass = String(point.barOccurence + 1);
-    }
-    markerLayer.appendChild(flag);
-  }
-  if (markers.target && syncEditing) {
-    const bounds = lookup.findMasterBarByIndex(markers.target.barIndex)?.visualBounds;
-    if (bounds) {
-      const box = document.createElement("div");
-      box.className = "practice-tool-tab-sync-target";
-      box.style.left = `${bounds.x}px`;
-      box.style.top = `${bounds.y}px`;
-      box.style.width = `${bounds.w}px`;
-      box.style.height = `${bounds.h}px`;
-      markerLayer.appendChild(box);
-    }
+  if (markerLayer) {
+    drawSyncMarkers(markerLayer, api, markers.points, syncEditing ? markers.target : null);
   }
 }
 
@@ -274,13 +242,9 @@ async function ensureApi(): Promise<AlphaTabApi> {
     onReferenceChange();
   });
   created.beatMouseDown.on((beat: model.Beat) => {
-    if (!syncEditing || !created.tickCache) {
-      return;
-    }
-    const order = buildPlaybackOrder(created.tickCache.masterBars);
-    const slot = slotForBarNearTick(order, beat.voice.bar.masterBar.index, created.tickPosition);
-    if (slot) {
-      callbacks?.onBarPicked(slot);
+    const target = syncEditing ? targetForBeat(created, beat) : null;
+    if (target) {
+      callbacks?.onNotePicked(target);
     }
   });
 
@@ -299,6 +263,7 @@ export function mountTabView(element: HTMLElement, viewCallbacks: TabViewCallbac
   (element.parentElement ?? element).addEventListener("pointerdown", () => {
     gestureUntil = performance.now() + USER_GESTURE_WINDOW_MS;
   }, { capture: true });
+  drawScoreWhenShown(element, () => api);
 }
 
 let openScoreSeq = 0;
@@ -372,7 +337,7 @@ export function setTabReference(next: ReferenceSource | null): void {
 }
 
 /** Hands the sync points to alphaTab and redraws their flags. */
-export function applySyncPoints(points: readonly PracticeToolTabSyncPoint[], target: BarSlot | null): void {
+export function applySyncPoints(points: readonly PracticeToolTabSyncPoint[], target: SyncTarget | null): void {
   markers = { points: points.map((point) => ({ ...point })), target };
   const score = api?.score;
   if (score) {
@@ -383,7 +348,7 @@ export function applySyncPoints(points: readonly PracticeToolTabSyncPoint[], tar
   drawMarkers();
 }
 
-/** Sync editing: a click on a bar picks it instead of seeking there. */
+/** Sync editing: a click on a note picks it instead of seeking there. */
 export function setSyncEditing(on: boolean): void {
   syncEditing = on;
   if (api) {
@@ -394,20 +359,17 @@ export function setSyncEditing(on: boolean): void {
 
 /** Every pass through every bar, in the order the score plays. Empty before a score loads. */
 export function getPlaybackOrder(): BarSlot[] {
-  return api?.tickCache ? buildPlaybackOrder(api.tickCache.masterBars) : [];
+  return playbackOrder(api);
 }
 
-/** Where the cursor is, as a bar pass — the default target for the first tap. */
-export function getSlotAtCursor(): BarSlot | null {
-  const order = getPlaybackOrder();
-  const tick = api?.tickPosition ?? 0;
-  let current: BarSlot | null = order[0] ?? null;
-  for (const slot of order) {
-    if (slot.startTick <= tick) {
-      current = slot;
-    }
-  }
-  return current;
+/** Where the notes of the track shown start in each bar. */
+export function getNotePositions(): NotePositions {
+  return notePositions(api);
+}
+
+/** The note the cursor is on. */
+export function getTargetAtCursor(): SyncTarget | null {
+  return targetAtCursor(api);
 }
 
 /** Re-sends the reference's position (after the view is shown again). */

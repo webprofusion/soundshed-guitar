@@ -339,6 +339,19 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                     p.tab_error = err.to_string();
                     true
                 }
+                "playPause" => {
+                    p.pending_tab_play_pause = true;
+                    true
+                }
+                "points" => {
+                    // Those of a score closed since are not this one's.
+                    if m.get("generation").and_then(|v| v.as_u64()) != Some(p.tab_generation) {
+                        return Some(false);
+                    }
+
+                    p.pending_tab_points = m.get("syncPoints").filter(|v| v.is_array()).cloned();
+                    true
+                }
                 "unavailable" => {
                     p.tab_webview_unavailable = true;
                     true

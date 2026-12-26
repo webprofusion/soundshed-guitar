@@ -18,6 +18,7 @@
 #include "ui/input/Focus.h"
 #include "ui/performance/MetronomeWidgets.h"
 #include "ui/widgets/DragScroll.h"
+#include "i18n/TabViewerPage.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/Looper.h"
 #include "uiclient/UiShared.generated.h"
@@ -74,15 +75,15 @@ namespace
 {
 std::filesystem::path FindAlphaTabDir()
 {
-    std::error_code ec;
-
     for (const auto& base : nanoq::ResourceCandidates())
     {
-        const auto dir = base / "ui" / "alphatab";
-
-        if (std::filesystem::is_regular_file(dir / "alphaTab.min.js", ec))
+        // Nano Q's own resources, and the main app's, which are the web UI's.
+        for (const auto& dir : {base / "ui" / "alphatab", base / "ui" / "dist" / "vendor" / "alphatab"})
         {
-            return dir;
+            if (guitarfx::IsTabViewerFolder(dir))
+            {
+                return dir;
+            }
         }
     }
 
@@ -92,141 +93,10 @@ std::filesystem::path FindAlphaTabDir()
 std::string BuildAlphaTabViewerHtml()
 {
 #if defined(_WIN32)
-    const char* assetBase = "https://nanoq.local/";
+    return guitarfx::TabViewerHtml("https://nanoq.local/");
 #else
-    const char* assetBase = "./";
+    return guitarfx::TabViewerHtml("./");
 #endif
-    std::string html = R"HTML(<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-  html, body { margin: 0; padding: 0; background: #fdfdfb; color: #1b2230; font-family: system-ui, -apple-system, sans-serif; height: 100%; overflow: auto; }
-  #surface { position: relative; min-height: 100%; padding: 6px; box-sizing: border-box; }
-  #status { padding: 18px; text-align: center; font-size: 13px; color: #566074; }
-  .at-cursor-bar { background: rgba(255, 196, 64, 0.22); }
-  .at-cursor-beat { width: 3px; background: rgba(64, 120, 220, 0.78); }
-  .at-highlight * { fill: #2a62c9; stroke: #2a62c9; }
-</style>
-<script src=")HTML";
-    html += assetBase;
-    html += R"HTML(alphaTab.min.js"></script>
-</head>
-<body>
-<div id="status">Loading tablature…</div>
-<div id="surface"></div>
-<script>
-(function() {
-  const assetBase = ")HTML";
-    html += assetBase;
-    html += R"HTML(";
-  function post(obj) {
-    const s = JSON.stringify(obj);
-    if (window.chrome && window.chrome.webview) {
-      window.chrome.webview.postMessage(s);
-    } else if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.nanoq) {
-      window.webkit.messageHandlers.nanoq.postMessage(s);
-    }
-  }
-
-  let api = null;
-  let scoreLoaded = false;
-  let loadGen = 0;
-
-  function staveProfile(mode) {
-    if (mode === 'score') return alphaTab.StaveProfile.Score;
-    if (mode === 'scoretab') return alphaTab.StaveProfile.ScoreTab;
-    return alphaTab.StaveProfile.Tab;
-  }
-
-  function ensureApi(staves) {
-    if (api) return api;
-    const surface = document.getElementById('surface');
-    const settings = {
-      core: {
-        useWorkers: false,
-        fontDirectory: assetBase + 'font/',
-      },
-      display: {
-        staveProfile: staveProfile(staves || 'tab'),
-      },
-      player: {
-        enablePlayer: true,
-        enableCursor: true,
-        enableUserInteraction: true,
-        outputMode: alphaTab.PlayerOutputMode.WebAudioAudioWorklets,
-      },
-    };
-    api = new alphaTab.AlphaTabApi(surface, settings);
-    api.scoreLoaded.on(function(score) {
-      scoreLoaded = true;
-      document.getElementById('status').style.display = 'none';
-      const tracks = (score.tracks || []).map(function(t, i) { return t.name || ('Track ' + (i + 1)); });
-      post({ type: 'tracks', tracks: tracks, gen: loadGen });
-    });
-    api.beatMouseDown.on(function(beat) {
-      if (!api || !api.tickCache || !beat) return;
-      try {
-        const lookup = api.tickCache.findBeat(new Set(api.tracks.map(function(t) { return t.index; })), beat.absolutePlaybackStart);
-        if (lookup && typeof lookup.start === 'number') {
-          post({ type: 'seek', ms: lookup.start });
-        }
-      } catch (e) {}
-    });
-    api.error.on(function(err) {
-      document.getElementById('status').style.display = 'block';
-      document.getElementById('status').textContent = 'Unable to render tablature: ' + (err && err.message ? err.message : String(err));
-      post({ type: 'error', message: String(err && err.message ? err.message : err) });
-    });
-    return api;
-  }
-
-  window.__tabLoad = function(b64, trackIdx, staves, gen) {
-    try {
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const a = ensureApi(staves);
-      a.settings.display.staveProfile = staveProfile(staves);
-      a.updateSettings();
-      scoreLoaded = false;
-      loadGen = gen;
-      document.getElementById('status').style.display = 'block';
-      document.getElementById('status').textContent = 'Rendering score…';
-      a.load(bytes, [trackIdx || 0]);
-    } catch (e) {
-      document.getElementById('status').style.display = 'block';
-      document.getElementById('status').textContent = 'Failed to load tab: ' + e;
-    }
-  };
-
-  window.__tabSetTrack = function(idx) {
-    if (!api || !api.score || !api.score.tracks || !api.score.tracks[idx]) return;
-    api.renderTracks([api.score.tracks[idx]]);
-  };
-
-  window.__tabSetStaves = function(mode) {
-    if (!api) return;
-    api.settings.display.staveProfile = staveProfile(mode);
-    api.updateSettings();
-    api.render();
-  };
-
-  window.__tabTick = function(ms) {
-    if (!api || !scoreLoaded) return;
-    try {
-      if (api.player && typeof api.player.timePosition === 'number') {
-        api.timePosition = ms;
-      }
-    } catch (e) {}
-  };
-
-  post({ type: 'ready' });
-})();
-</script>
-</body>
-</html>)HTML";
-    return html;
 }
 } // namespace
 
@@ -2345,6 +2215,17 @@ nanoq::WebView* Shell::EnsurePracticeTabWebView()
                     mPractice->ClickAt(ms / 1000.0);
                 }
             }
+            else if (type == "playPause" && mPractice)
+            {
+                mPractice->PlayPause();
+            }
+            else if (type == "points" && mPractice && msg.value("gen", 0) == mPractice->Track().tab.generation)
+            {
+                if (const auto points = msg.find("syncPoints"); points != msg.end())
+                {
+                    mPractice->SetTabSyncPoints(*points);
+                }
+            }
         };
 
         mPracticeTabView = nanoq::WebView::Create(static_cast<void*>(mSession.View().host()), std::move(options));
@@ -2378,15 +2259,26 @@ void Shell::PushPracticeTabScore()
         if (part != mPracticeTabShownTrack)
         {
             mPracticeTabShownTrack = part;
-            mPracticeTabView->EvalJs("window.__tabSetTrack(" + std::to_string(part) + ");");
+            mPracticeTabView->EvalJs(guitarfx::TabViewerCall({{"action", "setTrack"}, {"trackIdx", part}}));
+        }
+
+        if (mPractice->TabSyncRevision() != mPracticeTabSyncRevision)
+        {
+            mPracticeTabSyncRevision = mPractice->TabSyncRevision();
+            mPracticeTabView->EvalJs(
+                guitarfx::TabViewerCall({{"action", "setPoints"}, {"syncPoints", mPractice->TabSyncPoints()}}));
         }
 
         return;
     }
 
-    const std::string js = "window.__tabLoad(" + nlohmann::json(tab.dataBase64).dump() + "," + std::to_string(part) +
-                           "," + nlohmann::json(mPracticeTabStaves).dump() + "," + std::to_string(tab.generation) +
-                           ");";
+    const std::string js = guitarfx::TabViewerCall({{"action", "load"},
+                                                    {"data", tab.dataBase64},
+                                                    {"trackIdx", part},
+                                                    {"staves", mPracticeTabStaves},
+                                                    {"gen", tab.generation},
+                                                    {"syncPoints", mPractice->TabSyncPoints()},
+                                                    {"texts", guitarfx::TabViewerTexts()}});
 
     // The page says it is ready just before its document is: a score it does not take then is
     // offered again at the next frame.
@@ -2394,6 +2286,8 @@ void Shell::PushPracticeTabScore()
     {
         mPracticeTabLoadedGen = tab.generation;
         mPracticeTabShownTrack = part;
+        mPracticeTabSyncRevision = mPractice->TabSyncRevision();
+        mPracticeTabLastPosMs = -1; // the page is told where the track is afresh
     }
 }
 
@@ -2456,11 +2350,20 @@ void Shell::SyncPracticeTabWebView(bool covered, float scale, float dpi)
     {
         const double sec = mPractice->PositionNow(guitarfx::uiclient::LooperClockNow());
         const long posMs = static_cast<long>(std::llround(sec * 1000.0));
+        const auto& track = mPractice->Track();
+        // The page runs on by itself between ticks while the track plays. A paused one is placed to
+        // the millisecond, as a note is synced to where it stands.
+        const long step = track.playing ? 30 : 1;
 
-        if (std::abs(posMs - mPracticeTabLastPosMs) >= 30)
+        if (track.playing != mPracticeTabLastPlaying || std::abs(posMs - mPracticeTabLastPosMs) >= step)
         {
+            mPracticeTabLastPlaying = track.playing;
             mPracticeTabLastPosMs = posMs;
-            mPracticeTabView->EvalJs("window.__tabTick(" + std::to_string(posMs) + ");");
+            mPracticeTabView->EvalJs(guitarfx::TabViewerCall({{"action", "tick"},
+                                                              {"ms", posMs},
+                                                              {"playing", track.playing},
+                                                              {"durationMs", track.durationSec * 1000.0},
+                                                              {"rate", mPractice->Faders().speed}}));
         }
     }
 }
@@ -2502,8 +2405,8 @@ void Shell::OpenPracticeTabStavesMenu(el::rect anchor)
 
                              if (mPracticeTabView && mPracticeTabPageReady)
                              {
-                                 mPracticeTabView->EvalJs("window.__tabSetStaves(" + nlohmann::json(mode).dump() +
-                                                          ");");
+                                 mPracticeTabView->EvalJs(
+                                     guitarfx::TabViewerCall({{"action", "setStaves"}, {"staves", mode}}));
                              }
 
                              Mark(kPage);

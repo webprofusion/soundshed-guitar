@@ -26,6 +26,8 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -140,6 +142,14 @@ class MetronomeService
         mLoopSync = sync;
     }
 
+    /// Message thread: the click over one time round a loop of `length` samples that starts `clickBar`
+    /// into the bar, as Render() plays it once the loop is going round, for exporting the loop. What
+    /// is set now is taken here; the function given back makes the two channels, on any thread.
+    /// Empty when there is nothing to play. `gain` is on top of the click's own level.
+    [[nodiscard]] std::function<std::vector<std::vector<float>>()> LoopClickRenderer(std::int64_t length,
+                                                                                     double clickBar,
+                                                                                     double gain) const;
+
     [[nodiscard]] bool HasLoopClickSync() const noexcept
     {
         return mLoopSync.following;
@@ -228,6 +238,9 @@ class MetronomeService
 
     /// Stores the meter settings back so a reload starts where we left off.
     void StoreMeterToAppSettings();
+
+    /// The click's level and pan as a gain a side.
+    [[nodiscard]] std::pair<float, float> ClickGains() const;
 
     /// Audio thread: the beat cursor back to bar 1, beat 1.
     void ResetCursor();

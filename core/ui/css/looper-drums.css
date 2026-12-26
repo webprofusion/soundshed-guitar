@@ -1,0 +1,32 @@
+/* The drums (the metronome) head the panel and stay there while the layers scroll. */
+.looper-drums-row {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex-shrink: 0;
+}
+
+.looper-drums-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+}
+
+.looper-drums-toggle svg {
+  width: 12px;
+  height: 12px;
+}
+
+.looper-drums-toggle.is-on {
+  background: var(--looper-play);
+  border-color: var(--looper-play);
+  color: var(--looper-bg);
+}
+
+.looper-drums-title {
+  width: 102px;
+  color: var(--looper-fg-strong);
+  font-weight: 700;
+}

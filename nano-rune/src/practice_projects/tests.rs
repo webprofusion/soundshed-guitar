@@ -275,6 +275,55 @@ fn a_link_is_checked_kept_and_removed() {
 }
 
 #[test]
+fn a_track_remembers_its_tab_and_sync_points() {
+    let mut s = AppState::for_tests();
+    let remembered = |s: &AppState| {
+        s.client
+            .ext
+            .app_settings
+            .get(app_config::PRACTICE_TOOL_TABS)
+            .and_then(|v| v.get("track:c:/music/one.wav"))
+            .cloned()
+    };
+    let points = json!([{ "barIndex": 0, "barOccurence": 0, "barPosition": 0.5, "millisecondOffset": 1200 }]);
+
+    // A score opened before any track is kept for the first, and synced to it.
+    score_arrives(&mut s, "t1");
+    loaded(&mut s, "C:/Music/One.wav");
+    s.apply_pending_practice_project();
+    assert_eq!(remembered(&s).unwrap()["tabId"], json!("t1"));
+    s.set_practice_tab_points(points.clone());
+    s.choose_practice_tab_track(2);
+    assert_eq!(remembered(&s).unwrap()["syncPoints"], points);
+    assert_eq!(remembered(&s).unwrap()["trackIndex"], json!(2));
+
+    // Another track is another song: the synced tab closes, and a new score has no points.
+    loaded(&mut s, "C:/Music/Two.wav");
+    s.apply_pending_practice_project();
+    assert!(s.client.ext.practice.tab_id.is_empty());
+    score_arrives(&mut s, "t2");
+    assert_eq!(s.practice_tab_sync.points, json!([]));
+
+    // And back: its tab is asked for, and comes with its part and points.
+    loaded(&mut s, "C:/Music/One.wav");
+    s.apply_pending_practice_project();
+    assert_eq!(s.client.ext.practice.tab_wanted_track, Some(2));
+    score_arrives(&mut s, "t1");
+    s.refresh_practice_tab_points();
+    assert_eq!(s.client.ext.practice.tab_track_idx, 2);
+    assert_eq!(s.practice_tab_sync.points, points);
+
+    // A project saves them, and both follow an edit.
+    s.save_practice_project();
+    assert_eq!(entry(&s, 0)["tab"]["syncPoints"], points);
+    s.set_practice_tab_points(json!([]));
+    assert_eq!(entry(&s, 0)["tab"]["syncPoints"], json!([]));
+    assert_eq!(remembered(&s).unwrap()["syncPoints"], json!([]));
+    s.close_practice_tab();
+    assert_eq!(remembered(&s), None);
+}
+
+#[test]
 fn only_web_addresses_become_links() {
     assert_eq!(
         normalize_link_url(" example.com/a ").as_deref(),

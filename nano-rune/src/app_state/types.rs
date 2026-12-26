@@ -473,6 +473,10 @@ pub struct PracticeTabSync {
     pub last_staves: String,
     pub last_pos_ms: i64,
     pub last_playing: bool,
+    /// The open score's sync points, as `syncPoints.ts` keeps them; null with none.
+    pub points: serde_json::Value,
+    /// The points the page has.
+    pub last_points: serde_json::Value,
 }
 
 pub struct BlendEditorState {

@@ -1,6 +1,6 @@
 // LooperService: exporting. A layer: its DI as a riff take to save in the riff library, or its wet
-// sound as a WAV file. The loop: its mix as one WAV file, or every layer as a file of its own. See
-// LooperService.h.
+// sound as a WAV file. The loop: its mix as one WAV file, or every layer as a file of its own, with
+// the metronome as its drums while that is on. See LooperService.h.
 
 #include "controller/LooperService.h"
 
@@ -8,6 +8,7 @@
 #include "controller/LooperProjectFiles.h"
 #include "controller/LooperWorker.h"
 #include "controller/MetronomeService.h"
+#include "dsp/MultiPresetMixer.h"
 #include "util/FileIO.h"
 #include "util/PathEncoding.h"
 #include "util/Wav.h"
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <functional>
 #include <string_view>
 
 namespace guitarfx
@@ -246,8 +248,18 @@ void LooperService::HandleExportProject(const nlohmann::json& payload)
         items.push_back(std::move(item));
     }
 
+    // The metronome is the loop's drums. It joins the output after the output gain, which a loop is
+    // exported without, so that is taken off it here to keep the balance the player hears.
+    std::function<lf::Channels()> drums;
+
+    if (mMetronome.IsEnabled())
+    {
+        const double master = std::max(0.01, mMixer.GetMasterGain());
+        drums = mMetronome.LoopClickRenderer(length, mSnapshot.clickBar, 1.0 / master);
+    }
+
     // A mix is what is heard; the layers on their own are all of them, muted or not.
-    if (!mWorker || items.empty() || (!stems && !anyAudible))
+    if (!mWorker || items.empty() || (!stems && !anyAudible && !drums))
     {
         mPendingNotice = "nothingToExport";
         mLastState.clear();
@@ -260,7 +272,7 @@ void LooperService::HandleExportProject(const nlohmann::json& payload)
     const std::string name = FileNameFor(mProjectTitle, "Loop");
     std::weak_ptr<bool> alive = mAlive;
 
-    const auto write = [this, alive, items = std::move(items), length, rate, repeats, stems,
+    const auto write = [this, alive, items = std::move(items), drums = std::move(drums), length, rate, repeats, stems,
                         name](const BrowseFileResult& result) {
         if (alive.expired() || !result.success || result.path.empty())
         {
@@ -268,12 +280,19 @@ void LooperService::HandleExportProject(const nlohmann::json& payload)
         }
 
         LooperWorker* worker = mWorker.get();
-        worker->Post([this, worker, items, length, rate, repeats, stems, name, path = result.path] {
+        worker->Post([this, worker, items, drums, length, rate, repeats, stems, name, path = result.path] {
             const auto samples = static_cast<std::size_t>(length);
             const std::filesystem::path folder = stems ? NewFolder(path, name) : std::filesystem::path{};
             bool ok = !stems || !folder.empty();
             lf::Channels mix(2, std::vector<float>(samples));
             int number = 0;
+
+            // Numbered, so they sort as they were played and two of one name both land.
+            const auto writeStem = [&](const std::string& title, const lf::Channels& audio) {
+                ++number;
+                const std::string file = (number < 10 ? "0" : "") + std::to_string(number) + " " + title;
+                return WriteStereoWav(folder / util::PathFromUtf8(file + ".wav"), audio, rate);
+            };
 
             for (const Item& item : items)
             {
@@ -287,12 +306,23 @@ void LooperService::HandleExportProject(const nlohmann::json& payload)
 
                 if (stems)
                 {
-                    // Numbered, so they sort as they were played and two of one name both land.
-                    ++number;
-                    const std::string file =
-                        (number < 10 ? "0" : "") + std::to_string(number) + " " + FileNameFor(item.title, "Layer");
-                    ok = WriteStereoWav(folder / util::PathFromUtf8(file + ".wav"), mix, rate);
+                    ok = writeStem(FileNameFor(item.title, "Layer"), mix);
                     mix.assign(2, std::vector<float>(samples));
+                }
+            }
+
+            if (ok && drums)
+            {
+                const lf::Channels click = drums();
+
+                if (stems)
+                {
+                    ok = writeStem(FileNameFor(Tr("looper.drums"), "Drums"), click);
+                }
+
+                for (std::size_t c = 0; c < mix.size() && !stems; ++c)
+                {
+                    std::transform(mix[c].begin(), mix[c].end(), click[c].begin(), mix[c].begin(), std::plus<>());
                 }
             }
 

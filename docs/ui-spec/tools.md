@@ -344,6 +344,7 @@ The metronome can run as the loop's click, and a loop made in bars holds the tem
 
 - **Controls**:
   - **Click**: starts or stops the metronome as the loop's click. It stops with the loop and starts in time with it.
+    The [Drums row](#drums-row) of the layers panel does the same, and mixes it.
   - **Tempo** button: opens the metronome. It shows the tempo for a **Bars** loop, and **Tempo** otherwise.
 - **States**:
   - **Tempo locked to the loop**: the tempo and meter cannot be changed while a **Bars** loop is loaded.
@@ -380,8 +381,25 @@ A panel under the strip lists the layers, with a level, balance, mute and solo f
 
 - **Opens from**: **Layers** in the strip, which shows the number of layers when there are any.
 - **States**:
-  - **Empty**: "No layers yet. Press Rec and play."
-- **Rules**: the newest layer is at the top.
+  - **Empty**: the drums row, then "No layers yet. Press Rec and play."
+- **Rules**: the drums are first and always there. Below them, the newest layer is at the top.
+
+#### Drums row
+The metronome, shown as the loop's drum layer.
+
+- **Controls**:
+
+| Control | What it does | Range / default |
+|---|---|---|
+| **Start the drums** / **Stop the drums** | Starts or stops the metronome, as **Click** does | Stopped |
+| Sound button | Names the metronome's sound. Pressing it opens the metronome, for its sound, beats and tempo | |
+| **Level** | The drums' level | -60 to 12 dB, default -12 dB |
+| **Pan** | Places the drums left or right | L100 to R100, default C |
+
+- **Rules**:
+  - These are the metronome's own settings: a change here shows in the metronome dialog, and one there shows here.
+  - The drums stop and start with the loop, and are exported with it while they are on.
+  - A double press on **Level** or **Pan** sets its default.
 
 #### Layer row
 Each row names a layer, shows its tone and holds its mix controls.
@@ -438,10 +456,10 @@ Loops can be named, saved and opened again with all their layers.
 - **Keys**: **Enter** in the name saves the loop.
 
 #### Loops menu
-The menu exports the current loop, lists the saved ones and adds riffs.
+The menu lists the saved loops and adds riffs.
 
 - **Opens from**: **Loops** in the strip.
-- **Shows**: the current loop's export buttons, the saved loops, then the riffs that can be added.
+- **Shows**: the saved loops, then the riffs that can be added.
 - **Actions**:
   - **Open**: press a loop's name. The metronome takes the loop's tempo, meter and click.
   - **Delete** (×): asks "Delete this saved loop?".
@@ -453,7 +471,7 @@ The menu exports the current loop, lists the saved ones and adds riffs.
   - Opening over an unsaved loop [asks whether to save it](shell.md#save-question) first. If saving fails, the loop
     playing stays.
   - Opening a loop or adding a riff closes the menu.
-  - **Options** and **Loops** are never open together. Escape or a press outside closes either.
+  - **Options**, **Loops** and **Export** are never open together. Escape or a press outside closes any of them.
 
 #### Recovering a loop
 A loop that was not saved when the app last closed can be brought back.
@@ -467,17 +485,19 @@ A loop that was not saved when the app last closed can be brought back.
   - **Discard**: throws it away.
 
 #### Exporting a loop
-The current loop can be saved as WAV files.
+Saves the loop that is loaded as WAV files, whether it has been saved or not.
 
-- **Available**: when the loop has a layer. The buttons are disabled otherwise.
-- **Opens from**: **Export this loop** in the **Loops** menu.
+- **Opens from**: **Export** in the strip. Where the strip has no room for it, the buttons are in **Options**.
 - **Actions**:
-  - **Mix**: the loop as heard, once round.
-  - **Mix × 4**: the loop as heard, four times round.
-  - **Each layer**: every layer as its own file, in a new folder.
+  - **Mix**: the loop as it is heard, once round, as one file.
+  - **Mix × 4**: the same, four times round.
+  - **Each layer**: every layer as a file of its own, in a new folder.
+- **States**:
+  - The three are disabled when there are no layers.
 - **Rules**:
   - A mix follows the layers' level, balance, mute and solo.
-  - A notice says whether the files were saved.
+  - The drums are in the mix while they are on, at their level and pan. **Each layer** gives them a file of their own.
+  - A notice says when the files are written, or why they were not.
 
 #### Adding a riff to a loop
 A riff from the library can become a layer, or start the loop.

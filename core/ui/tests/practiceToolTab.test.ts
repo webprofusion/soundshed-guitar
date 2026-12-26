@@ -4,14 +4,18 @@ import { createDefaultPracticeToolEq } from "../ts/practiceTool/eq.js";
 import type { PracticeToolTabSyncPoint } from "../ts/types.js";
 import {
   buildPlaybackOrder,
+  describeTarget,
+  findSyncPoint,
   formatSyncTime,
-  nextSlot,
-  removeBarStart,
+  nextBarTarget,
+  removeSyncPoint,
   sanitizeSyncPoints,
-  setBarStart,
+  setSyncPoint,
   shiftSyncPoints,
   slotForBarNearTick,
   sortSyncPoints,
+  stepTarget,
+  targetAt,
 } from "../ts/practiceTool/tab/syncPoints.js";
 import { parseYouTubeStartSeconds, parseYouTubeVideoId } from "../ts/practiceTool/tab/youtubeUrl.js";
 import { capturePracticeToolProject, parsePracticeToolProject } from "../ts/practiceTool/projects.js";
@@ -34,15 +38,42 @@ function point(barIndex: number, barOccurence: number, millisecondOffset: number
   return { barIndex, barOccurence, barPosition: 0, millisecondOffset };
 }
 
+/** Notes on every beat of a bar, except bar 2, which is a rest. */
+const notes = (barIndex: number): number[] => (barIndex === 2 ? [] : [0, 0.25, 0.5, 0.75]);
+
+/** The same call with a bar's start, for what a point on beat 1 does. */
+function setBarStart(order: typeof REPEATED, points: PracticeToolTabSyncPoint[], slot: { barIndex: number; occurrence: number }, ms: number): PracticeToolTabSyncPoint[] {
+  return setSyncPoint(order, points, targetAt(slot, 0, notes), ms);
+}
+
 describe("playback order", () => {
   it("numbers each pass through a repeated bar", () => {
     expect(REPEATED.map((slot) => `${slot.barIndex}.${slot.occurrence}`)).toEqual(["0.0", "1.0", "2.0", "1.1", "2.1", "3.0", "4.0"]);
   });
 
-  it("steps through the passes in the order they play", () => {
-    expect(nextSlot(REPEATED, 2, 0)).toMatchObject({ barIndex: 1, occurrence: 1 });
-    expect(nextSlot(REPEATED, 4, 0)).toBeNull();
-    expect(nextSlot(REPEATED, 9, 0)).toBeNull();
+  it("goes on a bar at a time in the order they play", () => {
+    expect(nextBarTarget(REPEATED, targetAt({ barIndex: 0, occurrence: 0 }, 0.5, notes), notes)).toEqual({ barIndex: 1, occurrence: 0, barPosition: 0, note: 1 });
+    expect(nextBarTarget(REPEATED, targetAt({ barIndex: 2, occurrence: 0 }, 0, notes), notes)).toMatchObject({ barIndex: 1, occurrence: 1 });
+    const last = targetAt({ barIndex: 4, occurrence: 0 }, 0, notes);
+    expect(nextBarTarget(REPEATED, last, notes)).toBe(last);
+  });
+
+  it("steps from note to note, over bars of rests and through repeats", () => {
+    const at = (barIndex: number, occurrence: number, position: number) => targetAt({ barIndex, occurrence }, position, notes);
+    expect(stepTarget(REPEATED, at(0, 0, 0), 1, notes)).toEqual({ barIndex: 0, occurrence: 0, barPosition: 0.25, note: 2 });
+    expect(stepTarget(REPEATED, at(1, 0, 0.75), 1, notes)).toEqual({ barIndex: 1, occurrence: 1, barPosition: 0, note: 1 });
+    expect(stepTarget(REPEATED, at(1, 1, 0), -1, notes)).toEqual({ barIndex: 1, occurrence: 0, barPosition: 0.75, note: 4 });
+    // From a place that is not a note, to the one next to it.
+    expect(stepTarget(REPEATED, at(0, 0, 0.3), -1, notes)).toMatchObject({ barPosition: 0.25 });
+    expect(stepTarget(REPEATED, at(0, 0, 0), -1, notes)).toEqual(at(0, 0, 0));
+    expect(stepTarget(REPEATED, at(4, 0, 0.75), 1, notes)).toEqual(at(4, 0, 0.75));
+  });
+
+  it("names a place by its note, its bar and its pass", () => {
+    const text = (key: string, args: Record<string, string | number>): string => `${key.split(".")[1]}${JSON.stringify(Object.values(args))}`;
+    expect(describeTarget(targetAt({ barIndex: 1, occurrence: 0 }, 0.5, notes), text)).toBe('noteOfBar[3,2,""]');
+    expect(describeTarget(targetAt({ barIndex: 2, occurrence: 1 }, 0, notes), text)).toContain("bar[3,");
+    expect(describeTarget(targetAt({ barIndex: 2, occurrence: 1 }, 0, notes), text)).toContain("2nd");
   });
 
   it("takes a clicked repeated bar as the pass nearest the cursor", () => {
@@ -83,7 +114,20 @@ describe("setBarStart", () => {
   });
 
   it("removes one pass's point", () => {
-    expect(removeBarStart([point(1, 0, 2_000), point(1, 1, 6_000)], { barIndex: 1, occurrence: 1 })).toEqual([point(1, 0, 2_000)]);
+    expect(removeSyncPoint([point(1, 0, 2_000), point(1, 1, 6_000)], targetAt({ barIndex: 1, occurrence: 1 }, 0, notes))).toEqual([point(1, 0, 2_000)]);
+  });
+
+  it("syncs notes inside a bar beside its start", () => {
+    const third = targetAt({ barIndex: 0, occurrence: 0 }, 0.5, notes);
+    const onThird = { ...point(0, 0, 1_000), barPosition: 0.5 };
+    let points = setSyncPoint(REPEATED, [point(0, 0, 0), point(1, 0, 2_000)], third, 1_000);
+    expect(points).toEqual([point(0, 0, 0), onThird, point(1, 0, 2_000)]);
+    expect(findSyncPoint(points, third)).toEqual(onThird);
+    // Moved, not doubled; and the bar after it, now earlier than it, goes.
+    points = setSyncPoint(REPEATED, points, third, 2_500);
+    expect(points).toEqual([point(0, 0, 0), { ...onThird, millisecondOffset: 2_500 }]);
+    expect(removeSyncPoint(points, third)).toEqual([point(0, 0, 0)]);
+    expect(findSyncPoint(points, targetAt({ barIndex: 0, occurrence: 0 }, 0.25, notes))).toBeNull();
   });
 });
 

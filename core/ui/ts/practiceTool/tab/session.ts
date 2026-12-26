@@ -23,7 +23,7 @@ import { showNotification } from "../../notifications.js";
 import type { PracticeToolProject, PracticeToolTabBinding, PracticeToolTabSyncPoint } from "../../types.js";
 import { base64ToArrayBuffer } from "../../utils.js";
 import { createTrackReference, type ReferenceSource } from "./reference.js";
-import type { BarSlot } from "./syncPoints.js";
+import type { SyncTarget } from "./syncPoints.js";
 import { sortSyncPoints } from "./syncPoints.js";
 import {
   getReferenceKey,
@@ -47,7 +47,7 @@ let videoHost: HTMLElement | null = null;
 let loadedTabId = "";
 /** A binding waiting for its file to arrive from the engine. */
 let pendingBinding: PracticeToolTabBinding | null = null;
-let syncTarget: BarSlot | null = null;
+let syncTarget: SyncTarget | null = null;
 let trackNames: string[] = [];
 let scoreTitle = "";
 let lastError = "";
@@ -88,7 +88,7 @@ export function getTabError(): string {
   return lastError;
 }
 
-export function getSyncTarget(): BarSlot | null {
+export function getSyncTarget(): SyncTarget | null {
   return syncTarget;
 }
 
@@ -101,8 +101,8 @@ function pushSync(): void {
   applySyncPoints(getTabBinding()?.syncPoints ?? [], syncTarget);
 }
 
-export function setSyncTarget(slot: BarSlot | null): void {
-  syncTarget = slot;
+export function setSyncTarget(target: SyncTarget | null): void {
+  syncTarget = target;
   pushSync();
   render();
 }

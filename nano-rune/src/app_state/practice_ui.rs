@@ -237,6 +237,18 @@ impl AppState {
             || (pt.eq_enabled && pt.eq_bands_db.iter().any(|g| g.abs() > 0.05))
     }
 
+    pub fn toggle_practice_playback(&mut self) {
+        let pt = &self.client.ext.practice;
+
+        if pt.file_path.is_empty() {
+            return;
+        }
+
+        let action = if pt.transport == "playing" { "pause" } else { "play" };
+        self.proto
+            .practice_cmd("setPracticeToolTransport", json!({ "action": action }));
+    }
+
     pub fn seek_practice_track(&mut self, sec: f64) {
         self.client.ext.practice.position_sec = sec;
         self.proto

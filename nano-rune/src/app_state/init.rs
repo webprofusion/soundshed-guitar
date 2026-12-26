@@ -187,6 +187,7 @@ impl AppState {
             looper_layers_open: false,
             looper_projects_open: false,
             looper_options_open: false,
+            looper_export_open: false,
             looper_title_edit: TextEdit::new(tr("common.untitledLoop")),
             last_looper_project_sig: String::new(),
             looper_enabled_sent: None,

@@ -54,6 +54,11 @@ recommended.
   undoable layer. `LooperRetoneTests`: a re-amp through the same rig matches the live take
   (correlation over 0.99, level within 0.5 dB), revert, and a riff added as a layer.
 
+- **The drums as a layer, and in exports** (2026-12-25). The metronome is the first row of the layers
+  panel, with Start/Stop, level, pan and its sound; it stays the metronome's own state, not a looper
+  layer. `exportLooperProject` renders it into the mix, or as the last file of Each layer, while it is
+  on (`LoopClickRenderer` in `MetronomeServiceRender.cpp`, checked against the live output in
+  `LooperExportTests`). Export has a button of its own on the strip.
 - **Exporting the loop, and faster riffs** (2026-12-17). `exportLooperProject` writes the mix as it
   is heard, 1 to 16 times round, or every layer (`LooperServiceExport.cpp`, `LooperExportTests`).
   A riff added to the loop was slow because its mono DI was rendered in stereo, twice over in full.

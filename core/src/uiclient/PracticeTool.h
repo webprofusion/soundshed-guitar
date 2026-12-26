@@ -253,7 +253,8 @@ class PracticeTool
 
     // ── Tablature ──
     // The score itself is Track().tab. The picked project keeps the one last used with it: opening,
-    // closing or changing it is stored there at once, while the project's own track is loaded.
+    // closing or changing it is stored there at once, while the project's own track is loaded. The
+    // track remembers it too (the web UI's practiceTool.tabs), so opening the track brings it back.
 
     /// Whether there is a score to show: one has arrived and has not been closed since.
     [[nodiscard]] bool TabOpen() const
@@ -269,6 +270,17 @@ class PracticeTool
 
     void SetTabTrack(int track);
     void CloseTab();
+
+    /// Where the open score's notes sound in the track, as the web UI keeps it (syncPoints.ts).
+    [[nodiscard]] nlohmann::json TabSyncPoints() const;
+    /// The points as edited on the page that shows the score.
+    void SetTabSyncPoints(const nlohmann::json& points);
+
+    /// Goes up when a project or a track brings points for the score already on show.
+    [[nodiscard]] int TabSyncRevision() const
+    {
+        return mTabSyncRevision;
+    }
 
     // ── Projects ──
     [[nodiscard]] std::vector<practice::Project> Projects() const;
@@ -312,9 +324,21 @@ class PracticeTool
     void PersistLoops();
     void ApplyProject(const practice::Project& project);
     void ApplyProjectTab(const practice::Project& project);
+    /// The tab last used with the track just loaded, or none in place of one synced to another track.
+    void RestoreTabForTrack();
+    /// Shows the score a stored binding names, asking the engine for it unless it is the one here.
+    void ShowTab(const nlohmann::json& binding);
+    /// What the track remembers of the tab last used with it, or null.
+    [[nodiscard]] nlohmann::json RememberedTab() const;
+    /// What is stored for the open score: `kept` (a project's) if it is of this score, else what the
+    /// track remembers, with the name and part as they are now.
+    [[nodiscard]] nlohmann::json TabBinding(const nlohmann::json& kept) const;
+    /// The picked project's tab while its track is the one loaded, or null.
+    [[nodiscard]] nlohmann::json ProjectTab() const;
     /// Puts the open tab in a project, or takes out the one the user closed.
-    void StoreTab(practice::Project& project) const;
-    void SaveTabToProject();
+    void StoreTab(practice::Project& project, const nlohmann::json* syncPoints = nullptr) const;
+    /// Stores the tab with the picked project and the track; `syncPoints` in place of its own.
+    void SaveTab(const nlohmann::json* syncPoints = nullptr);
     void WriteProjects(const std::vector<practice::Project>& projects);
     [[nodiscard]] practice::Loop* FindLoop(const std::string& loopId);
     [[nodiscard]] std::string NewId(const char* prefix);
@@ -347,6 +371,8 @@ class PracticeTool
     int mTabTrack = 0;
     bool mTabOpen = false;
     bool mTabClosedByUser = false;
+    bool mTabSynced = false; ///< the open score has sync points, to the track it was opened over
+    int mTabSyncRevision = 0;
     bool mAutoLoadAttempted = false;
 
     // Sends that wait on a pause: speed and pitch while dragged, a loop edge being dragged.

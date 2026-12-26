@@ -476,10 +476,38 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
 
                     if s.looper_projects_open {
                         s.looper_options_open = false;
+                        s.looper_export_open = false;
                         s.proto.send("getLooperProjects", json!({}));
                     }
                 },
             ))
+            .child(
+                skinned_button(
+                    "loop/export",
+                    theme,
+                    &s.assets,
+                    if s.looper_export_open {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Edged
+                    },
+                    None,
+                    Some(tr("common.export")),
+                    None,
+                    24.0,
+                    10.0,
+                    false,
+                    |s| {
+                        s.looper_export_open = !s.looper_export_open;
+
+                        if s.looper_export_open {
+                            s.looper_projects_open = false;
+                            s.looper_options_open = false;
+                        }
+                    },
+                )
+                .help(tr("looper.exportTheLoop").to_string()),
+            )
             .child(crate::ui::widgets::segmented(
                 "loop/start-mode",
                 theme,
@@ -637,6 +665,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
 
                     if s.looper_options_open {
                         s.looper_projects_open = false;
+                        s.looper_export_open = false;
                     }
                 },
             ))
@@ -737,11 +766,16 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
 
     // The open panels share half the window, and scroll: a long list of loops, riffs or layers
     // would otherwise push the page and the footer out of it.
-    let open_panels = [s.looper_options_open, s.looper_projects_open, s.looper_layers_open]
-        .iter()
-        .filter(|open| **open)
-        .count()
-        .max(1);
+    let open_panels = [
+        s.looper_options_open,
+        s.looper_projects_open,
+        s.looper_export_open,
+        s.looper_layers_open,
+    ]
+    .iter()
+    .filter(|open| **open)
+    .count()
+    .max(1);
     let panel_room = (s.viewport[1] * 0.5 / open_panels as f32).max(96.0);
 
     if s.looper_options_open {
@@ -759,6 +793,15 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             panel_room,
             theme,
             looper_options::build_looper_projects_panel(s, theme, l),
+        ));
+    }
+
+    if s.looper_export_open {
+        container = container.child(looper_scrolled(
+            "export",
+            panel_room,
+            theme,
+            looper_options::build_looper_export_panel(s, theme, l),
         ));
     }
 

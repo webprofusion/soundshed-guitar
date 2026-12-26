@@ -1,6 +1,128 @@
 use super::looper::looper_layer_swatch;
 use super::*;
 
+/// The metronome's own range (MetronomeService).
+const DRUMS_MIN_DB: f64 = -60.0;
+const DRUMS_MAX_DB: f64 = 12.0;
+const DRUMS_DEFAULT_DB: f64 = -12.0;
+
+/// The drums, first of the loop's layers whether it has any or none: the metronome, with its start
+/// and stop, level, pan and kit (the WebView's looper/drums.ts). The metronome is the state.
+fn build_drums_row(s: &AppState, theme: &Theme) -> El {
+    let m = &s.client.ext.metronome;
+    let kit = m
+        .click_types
+        .iter()
+        .find(|(id, _)| *id == m.click_type)
+        .map_or(tr("common.metronome"), |(_, label)| label.as_str());
+    let norm = |db: f64| ((db - DRUMS_MIN_DB) / (DRUMS_MAX_DB - DRUMS_MIN_DB)).clamp(0.0, 1.0) as f32;
+    let caption = |label: &str| text(label).font(theme.ui_font(9.5, 600.0)).color(theme.text_muted());
+    let value = |shown: String, width: f32| {
+        text(shown)
+            .font(theme.ui_font(9.5, 600.0))
+            .color(theme.text_secondary())
+            .w(width)
+    };
+    fit_row(s, "loop/drums", || {
+        row()
+            .key("loop/drums")
+            .px(8.0)
+            .py(5.0)
+            .gap(6.0)
+            .center_y()
+            .radius(6.0)
+            .fill(theme.card())
+            .border(1.0, theme.border())
+            .child(
+                skinned_button(
+                    "loop/drums/play",
+                    theme,
+                    &s.assets,
+                    if m.enabled {
+                        ButtonLook::Active
+                    } else {
+                        ButtonLook::Soft
+                    },
+                    Some(if m.enabled { "ui-stop" } else { "ui-play" }),
+                    None,
+                    Some(26.0),
+                    22.0,
+                    10.0,
+                    false,
+                    |s| s.proto.toggle_metronome(&mut s.client),
+                )
+                .help(
+                    tr(if m.enabled {
+                        "looper.stopTheDrums"
+                    } else {
+                        "looper.startTheDrums"
+                    })
+                    .to_string(),
+                ),
+            )
+            .child(
+                text(tr("looper.drums"))
+                    .font(theme.ui_font(11.0, 600.0))
+                    .color(theme.text())
+                    .w(96.0),
+            )
+            .child(
+                skinned_button(
+                    "loop/drums/kit",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Soft,
+                    None,
+                    Some(kit),
+                    None,
+                    22.0,
+                    9.5,
+                    false,
+                    |s| s.metronome_modal_open = true,
+                )
+                .help(tr("looper.drumsSound").to_string()),
+            )
+            .child(spacer())
+            .child(
+                row()
+                    .gap(4.0)
+                    .center_y()
+                    .child(caption(tr("common.level")))
+                    .child(h_slider(
+                        "loop/drums/level",
+                        theme,
+                        90.0,
+                        norm(m.volume_db),
+                        norm(DRUMS_DEFAULT_DB),
+                        |s, n| {
+                            let db = DRUMS_MIN_DB + n as f64 * (DRUMS_MAX_DB - DRUMS_MIN_DB);
+                            s.client.ext.metronome.volume_db = db.round();
+                            s.proto.send_metronome(&s.client.ext.metronome);
+                        },
+                    ))
+                    .child(value(format!("{:.0} dB", m.volume_db), 40.0)),
+            )
+            .child(
+                row()
+                    .gap(4.0)
+                    .center_y()
+                    .child(caption(tr("common.pan")))
+                    .child(h_slider(
+                        "loop/drums/pan",
+                        theme,
+                        52.0,
+                        ((m.pan + 1.0) * 0.5) as f32,
+                        0.5,
+                        |s, n| {
+                            s.client.ext.metronome.pan = (n as f64 * 2.0 - 1.0).clamp(-1.0, 1.0);
+                            s.proto.send_metronome(&s.client.ext.metronome);
+                        },
+                    ))
+                    .child(value(crate::model::format_pan(m.pan), 24.0)),
+            )
+    })
+}
+
 pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperState) -> El {
     let rec_col = argb(0xFFD9444C);
     let mut layers_col = col().w_full().px(12.0).py(8.0).gap(6.0).fill(theme.surface());
@@ -78,6 +200,8 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                 },
             )),
     );
+
+    layers_col = layers_col.child(build_drums_row(s, theme));
 
     for (idx, layer) in l.layers.iter().enumerate() {
         let lid1 = layer.id.clone();

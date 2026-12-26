@@ -455,7 +455,7 @@ void TestProjectTabs()
     h.Receive(FileLoaded("C:\\Music\\One.wav", 60.0));
     score("t1");
     Expect(tool.TabOpen() && tool.TabTrack() == 0, "a score opened is on show");
-    Expect(h.Count("setSetting") == 0, "with no project picked nothing is stored");
+    Expect(tool.Projects().empty(), "with no project picked only the track remembers it");
     Expect(tool.SaveProject("One", false) && tabOf("One").value("tabId", std::string()) == "t1",
            "a project saves the open tab");
 
@@ -513,6 +513,60 @@ void TestProjectTabs()
     h.Receive({{"type", "practiceToolTabFailed"}, {"id", "t2"}, {"error", "gone"}});
     Expect(!tool.TabOpen() && tabOf("Two").value("tabId", std::string()) == "t2", "a lost score leaves the project be");
 }
+
+/// A track remembers the tab last used with it and where its notes were synced, with no project.
+void TestTrackTabs()
+{
+    Harness h;
+    ui::PracticeTool tool(h.client, h.commands);
+    const auto score = [&h](const std::string& id) {
+        h.Receive({{"type", "practiceToolTabLoaded"}, {"id", id}, {"fileName", id + ".gp"}, {"data", "QUJD"}});
+    };
+    const auto remembered = [&h](const std::string& key) {
+        const auto& settings = h.client.State().appSettings;
+        const auto tabs =
+            settings.is_object() ? settings.value("practiceTool.tabs", nlohmann::json()) : nlohmann::json();
+        return tabs.is_object() ? tabs.value(key, nlohmann::json()) : nlohmann::json();
+    };
+    const nlohmann::json points = {
+        {{"barIndex", 0}, {"barOccurence", 0}, {"barPosition", 0.5}, {"millisecondOffset", 1200}}};
+    const std::string one = "track:c:\\music\\one.wav";
+
+    // A score opened before any track is kept for the first, and synced to it.
+    score("t1");
+    h.Receive(FileLoaded("C:\\Music\\One.wav", 60.0));
+    Expect(tool.TabOpen() && remembered(one).value("tabId", std::string()) == "t1", "it is the track's");
+    const int revision = tool.TabSyncRevision();
+    tool.SetTabSyncPoints(points);
+    Expect(tool.TabSyncPoints() == points && remembered(one)["syncPoints"] == points, "its sync points are stored");
+    Expect(tool.TabSyncRevision() == revision, "which the page that made them has already");
+    tool.SetTabTrack(2);
+    Expect(remembered(one).value("trackIndex", -1) == 2 && remembered(one)["syncPoints"] == points,
+           "another part keeps them");
+
+    // Another track is another song.
+    h.Receive(FileLoaded("C:\\Music\\Two.wav", 30.0));
+    Expect(!tool.TabOpen() && remembered(one)["syncPoints"] == points, "a synced tab closes with its track");
+    score("t2");
+    Expect(tool.TabSyncPoints().empty(), "a new score has no sync points");
+
+    // And back.
+    h.Receive(FileLoaded("C:\\Music\\One.wav", 60.0));
+    const auto* asked = h.Last("requestPracticeToolTab");
+    Expect(!tool.TabOpen() && asked && asked->value("id", std::string()) == "t1", "its tab is asked for");
+    score("t1");
+    Expect(tool.TabOpen() && tool.TabTrack() == 2 && tool.TabSyncPoints() == points, "with its part and points");
+
+    // In a project the points are the project's as well.
+    Expect(tool.SaveProject("One", false) && tool.Projects()[0].kept["tab"]["syncPoints"] == points,
+           "a project has them");
+    tool.SetTabSyncPoints(nlohmann::json::array());
+    Expect(tool.TabSyncPoints().empty() && tool.Projects()[0].kept["tab"]["syncPoints"].empty() &&
+               remembered(one)["syncPoints"].empty(),
+           "cleared in both");
+    tool.CloseTab();
+    Expect(remembered(one).is_null(), "a closed tab is forgotten");
+}
 } // namespace
 
 int main()
@@ -524,6 +578,7 @@ int main()
     TestLoopsAndProjects();
     TestSession();
     TestProjectTabs();
+    TestTrackTabs();
 
     if (gFailures == 0)
     {

@@ -368,6 +368,8 @@ pub struct PracticeToolState {
     pub tab_opened: bool,
     pub tab_webview_unavailable: bool,
     pub pending_tab_seek_sec: Option<f64>,
+    pub pending_tab_play_pause: bool,                  // Space pressed on the page
+    pub pending_tab_points: Option<serde_json::Value>, // the sync points as edited on the page
     pub tab_error: String,
     pub links: Vec<(String, String)>, // (title, url)
 }
@@ -432,6 +434,8 @@ impl Default for PracticeToolState {
             tab_opened: false,
             tab_webview_unavailable: false,
             pending_tab_seek_sec: None,
+            pending_tab_play_pause: false,
+            pending_tab_points: None,
             tab_error: String::new(),
             links: Vec::new(),
         }

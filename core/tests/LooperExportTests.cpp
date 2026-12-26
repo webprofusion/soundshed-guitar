@@ -253,6 +253,101 @@ std::unique_ptr<SignalGraphExecutor> MakeExecutor(bool echo)
     return executor;
 }
 
+/// The metronome in the exports: in the mix, as it is heard over the loop, and a file beside the layers.
+void TestDrums(const fs::path& sandbox)
+{
+    ExportHost host(sandbox, std::this_thread::get_id(), kSampleRate, kBlock);
+    PluginController controller(host);
+    controller.Initialize();
+    controller.Prepare(kSampleRate, kBlock);
+    host.Pump();
+    Session s{host, controller};
+    s.Run(0.05);
+    s.Send({{"type", "setLooper"}, {"enabled", true}, {"maxSeconds", 30}});
+    s.Send({{"type", "setMetronome"}, {"enabled", false}, {"bpm", 140}, {"volumeDb", -6}, {"pan", -0.4}});
+    s.Run(0.05);
+    s.playing = true;
+    s.Command("recPlayDub");
+    s.Run(1.5);
+    s.Command("recPlayDub");
+    s.playing = false;
+    s.Run(0.5);
+    s.Settle();
+    const auto layers = host.Last("looperLayers")["layers"];
+
+    if (!layers.is_array() || layers.size() != 1)
+    {
+        Check(false, "one layer");
+        return;
+    }
+
+    const auto exported = [&](const std::string& name, const std::string& notice) {
+        host.picked = sandbox / name;
+        s.Send({{"type", "exportLooperProject"}, {"as", "mix"}});
+        const std::string got = NextNotice(s);
+        Check(got == notice, name + ": " + notice + ", not " + got);
+        s.Run(0.05);
+        return got == "projectExported" ? looper_files::ReadWav(host.picked, kSampleRate) : std::nullopt;
+    };
+    const auto without = exported("without.wav", "projectExported");
+    s.Send({{"type", "setMetronome"}, {"enabled", true}});
+    s.Run(0.05);
+    const auto with = exported("with.wav", "projectExported");
+
+    // Every layer, and the drums last.
+    const fs::path folder = sandbox / "drum-stems";
+    fs::create_directories(folder);
+    host.picked = folder;
+    s.Send({{"type", "exportLooperProject"}, {"as", "stems"}});
+    Check(NextNotice(s) == "layersExported", "the layers and the drums are saved");
+    const auto stem = looper_files::ReadWav(folder / "Loop" / "02 Drums.wav", kSampleRate);
+    Check(static_cast<bool>(stem), "the drums are the last file");
+
+    // With the layer muted there are still the drums, and with them stopped there is nothing.
+    s.Send({{"type", "setLooperLayer"}, {"layerId", layers[0].value("id", std::string{})}, {"muted", true}});
+    s.Run(2.0);
+    const auto alone = exported("alone.wav", "projectExported");
+    std::vector<float> heard;
+    s.capture = &heard;
+    s.Run(3.5);
+    s.capture = nullptr;
+    s.Send({{"type", "setMetronome"}, {"enabled", false}});
+    s.Run(0.05);
+    exported("nothing.wav", "nothingToExport");
+
+    if (!without || !with || !stem || !alone)
+    {
+        Check(false, "every file was written");
+        return;
+    }
+
+    const auto& drums = (*stem)[0];
+    Check(Peak(drums) > 0.01, "the drums are not silent");
+    Check(Peak(drums) > 1.2 * Peak((*stem)[1]), "and are panned as the metronome is");
+    Check(SumDifference((*with)[0], {&(*without)[0], &drums}) < 1.0e-5 &&
+              SumDifference((*with)[1], {&(*without)[1], &(*stem)[1]}) < 1.0e-5,
+          "the mix is the layer and the drums");
+    Check(SumDifference((*alone)[0], {&drums}) < 1.0e-6, "and the drums alone while the layer is muted");
+
+    // What was heard is the file going round, from wherever the loop was.
+    const std::size_t length = drums.size();
+    double best = 1.0e9;
+
+    for (std::size_t from = 0; from < length; ++from)
+    {
+        double worst = 0.0;
+
+        for (std::size_t i = 0; i < 2 * length && i < heard.size() && worst < best; ++i)
+        {
+            worst = std::max(worst, std::abs(static_cast<double>(heard[i]) - drums[(from + i) % length]));
+        }
+
+        best = std::min(best, worst);
+    }
+
+    Check(best < 1.0e-3, "the drums are what the metronome plays over the loop, not " + std::to_string(best) + " off");
+}
+
 void TestRenderEndsEarly()
 {
     looper_render::Graphs graphs;
@@ -320,6 +415,7 @@ int main()
 
     TestRenderEndsEarly();
     TestExport(sandbox);
+    TestDrums(sandbox);
     fs::remove_all(sandbox, ec);
 
     if (gFailures > 0)

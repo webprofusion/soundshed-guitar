@@ -285,7 +285,9 @@ pub fn resolve_ui_asset_root() -> PathBuf {
 
     for c in candidates {
         if c.join("data/effect-presentation.json").exists() {
-            return c.canonicalize().unwrap_or(c);
+            // Not canonicalize(): on Windows that gives a `\\?\` path, and WebView2 then serves
+            // nothing from a mapped folder's subfolders (the tab page's music font).
+            return std::path::absolute(&c).unwrap_or(c);
         }
     }
 
