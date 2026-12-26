@@ -23,7 +23,16 @@ import {
 } from "../presets.js";
 import { uiState } from "../state.js";
 import type { Setlist } from "../types.js";
-import { defaultSetlistName, firstEmptySlot, nextSetlistBank, pickActiveSetlist, planPadMove, slotPresetId } from "./model.js";
+import {
+  defaultSetlistName,
+  firstEmptySlot,
+  nextSetlistBank,
+  pickActiveSetlist,
+  planPadMove,
+  SETLIST_PAD_COUNTS,
+  setlistPadCount,
+  slotPresetId,
+} from "./model.js";
 import { AppSetting } from "../generated/appConfig.js";
 import { tr } from "../i18n.js";
 import { confirmDiscardPresetEdits } from "../unsavedChanges.js";
@@ -39,33 +48,15 @@ export function renderSetlistPadsViews(): void {
   views.forEach((render) => render());
 }
 
-export const SETLIST_PAD_COUNTS = [4, 6, 8] as const;
-
-/**
- * How many pads a bank has (performancePads.padCount, which Nano Q shares). The Performance tab
- * owns the setting and supplies it here at start-up, so the builder's picker and the tab's are
- * one setting; before that, the stored value is read.
- */
-let padCountAccess: { get: () => number; set: (count: number) => void } = {
-  get: () => {
-    const stored = getAppSetting(AppSetting.performancePadsPadCount);
-    return SETLIST_PAD_COUNTS.includes(stored as 4 | 6 | 8) ? stored as number : 8;
-  },
-  set: (count) => updateAppSetting(AppSetting.performancePadsPadCount, count),
-};
-
-export function provideSetlistPadCount(get: () => number, set: (count: number) => void): void {
-  padCountAccess = { get, set };
-}
-
+/** How many pads the active setlist shows (performancePads.padCount, the same setting in every UI). */
 export function getSetlistPadCount(): number {
-  return padCountAccess.get();
+  return setlistPadCount(getAppSetting(AppSetting.performancePadsPadCount), getActiveSetlist());
 }
 
 /** Sets the pad count, and redraws every view of the pads. */
 export function setSetlistPadCount(count: number): void {
-  if (SETLIST_PAD_COUNTS.includes(count as 4 | 6 | 8) && count !== padCountAccess.get()) {
-    padCountAccess.set(count);
+  if (SETLIST_PAD_COUNTS.includes(count)) {
+    updateAppSetting(AppSetting.performancePadsPadCount, count);
     renderSetlistPadsViews();
   }
 }

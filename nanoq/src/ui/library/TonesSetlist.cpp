@@ -176,9 +176,31 @@ Ptr Shell::BuildTonesSetlist(float width)
     controls.push_back(FixedWidth(56, count));
 
     // ── The bank strip and the pads, two across ──
-    auto strip = BuildSetlistBankStrip(true);
+    auto strip = BuildSetlistBankStrip();
     const bool editing = setlist != nullptr && mPadsEditingId == setlist->id;
-    auto pads = BuildSetlistPadGrid(true, 2);
+    Ptr pads;
+
+    if (setlist != nullptr)
+    {
+        const auto cells = BuildSetlistPads(true);
+        std::vector<Ptr> rows;
+
+        for (std::size_t i = 0; i + 1 < cells.size(); i += 2)
+        {
+            if (i > 0)
+            {
+                rows.push_back(VGap(8));
+            }
+
+            rows.push_back(FixedHeight(88, Row({cells[i], HGap(8), cells[i + 1]})));
+        }
+
+        pads = Col(rows);
+    }
+    else
+    {
+        pads = EmptyState(Tr("setlist.noSetlistSelected"), Tr("setlist.addABankThenDrag"));
+    }
 
     // The help line (.tones-setlist-hint, the web's SETLIST_BUILDER_HINT).
     auto hint = std::make_shared<Paragraph>(mTheme, Tr("setlist.dragPresetsFromTheList"),

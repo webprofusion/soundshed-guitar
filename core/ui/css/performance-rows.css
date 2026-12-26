@@ -1,0 +1,287 @@
+/* ===== The setlist's pads, the stomps and the scenes =====
+ *
+ * The three share the height there is, so nothing here ever scrolls: a pad sheds its second line
+ * and then its number's own row as it gets shorter.
+ */
+
+.performance-pad-rows {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--performance-row-gap, 10px);
+  min-height: 0;
+  container: performance-rows / size;
+}
+
+.performance-pad-rows > .performance-pad-grid {
+  flex: 1.7 1 0;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: var(--performance-row-gap, 10px);
+}
+
+.performance-pad-rows > :is(.performance-pad-grid-6, .performance-pad-grid-8) {
+  flex-grow: 2.9;
+}
+
+.performance-pad-rows > .performance-pad-empty {
+  min-height: 0;
+}
+
+.performance-pad-rows .performance-setlist-pad-wrap {
+  min-height: 0;
+  container: performance-pad / size;
+}
+
+.performance-pad-rows .performance-pad {
+  min-height: 0;
+  padding: 10px 12px;
+  overflow: hidden;
+}
+
+.performance-pad-rows .performance-pad.is-empty {
+  border-width: 1px;
+}
+
+.performance-pad-rows .performance-pad-main {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.performance-pad-rows .performance-pad-number {
+  min-width: 26px;
+  padding: 3px 8px;
+  text-align: center;
+}
+
+.performance-pad-rows .performance-pad-sub {
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Beside the number, so the name has the pad's whole width. */
+.performance-pad-rows .performance-pad-assign-btn {
+  top: 6px;
+  right: 6px;
+  bottom: auto;
+  width: 30px;
+  height: 30px;
+}
+
+.performance-pad-rows .performance-pad-assign-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+@container performance-pad (max-width: 130px) {
+  .performance-pad-rows .performance-pad {
+    padding: 8px;
+  }
+
+  .performance-pad-rows .performance-pad-main {
+    font-size: 13px;
+  }
+}
+
+@container performance-pad (max-height: 92px) {
+  .performance-pad-rows .performance-pad-main {
+    font-size: 14px;
+  }
+
+  .performance-pad-rows .performance-pad-sub {
+    display: none;
+  }
+}
+
+/* Four in a row on a phone held upright: tall and narrow, so a name takes more lines. */
+@container performance-pad (min-height: 180px) {
+  .performance-pad-rows .performance-pad-main {
+    -webkit-line-clamp: 5;
+  }
+}
+
+/* One line: the number, the name, and the save button after them. */
+@container performance-pad (max-height: 62px) {
+  .performance-pad-rows .performance-pad {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 0 38px 0 8px;
+  }
+
+  .performance-pad-rows .performance-pad.is-empty {
+    padding-right: 8px;
+  }
+
+  .performance-pad-rows .performance-pad-number {
+    flex: none;
+    align-self: center;
+  }
+
+  .performance-pad-rows .performance-pad-main {
+    margin-top: 0;
+    font-size: 13px;
+  }
+
+  .performance-pad-rows .performance-pad-assign-btn {
+    top: calc(50% - 14px);
+    width: 28px;
+    height: 28px;
+  }
+}
+
+/* Wide and short: one row of six or eight is taller than two. */
+@container performance-rows (min-width: 900px) and (max-height: 300px) {
+  .performance-pad-rows > :is(.performance-pad-grid-6, .performance-pad-grid-8) {
+    flex-grow: 1.7;
+    grid-template-columns: none;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+}
+
+.performance-live-row {
+  display: grid;
+  flex: 1 1 0;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--performance-row-gap, 10px);
+  min-height: 0;
+  max-height: 120px;
+}
+
+.performance-stomp,
+.performance-scene {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-dark-light);
+  border-radius: min(var(--performance-surface-radius), 14px);
+  background: color-mix(in srgb, var(--bg-dark-secondary) 86%, transparent);
+  color: var(--text-secondary);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.performance-stomp {
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 4px;
+}
+
+.performance-scene {
+  flex-direction: column;
+  gap: 2px;
+}
+
+:is(.performance-stomp, .performance-scene):is(:hover, :focus-visible) {
+  border-color: var(--color-accent);
+}
+
+:is(.performance-stomp, .performance-scene):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.performance-stomp.is-on {
+  border-color: color-mix(in srgb, var(--color-accent) 70%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 16%, var(--bg-dark-secondary));
+  color: var(--text-primary);
+}
+
+.performance-scene.is-active {
+  border-color: color-mix(in srgb, var(--color-success) 72%, white 8%);
+  background: color-mix(in srgb, var(--color-success) 26%, var(--bg-dark-secondary));
+  color: var(--text-primary);
+}
+
+.performance-stomp-led {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-secondary) 35%, transparent);
+}
+
+.performance-stomp.is-on .performance-stomp-led {
+  background: var(--color-accent);
+  box-shadow: 0 0 8px var(--color-accent);
+}
+
+.performance-stomp .fx-category-icon {
+  width: 18px;
+  height: 18px;
+  color: inherit;
+}
+
+.performance-live-name {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.performance-scene-number {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+/* Short: the name goes beside the lamp, and the icon only where there is width for it. */
+@container performance-rows (max-height: 190px) {
+  .performance-stomp {
+    flex-direction: row;
+    gap: 7px;
+  }
+
+  .performance-stomp-led {
+    position: static;
+  }
+}
+
+@container performance-rows (max-height: 190px) and (max-width: 900px) {
+  .performance-stomp .fx-category-icon {
+    display: none;
+  }
+}
+
+@container performance-rows (max-width: 560px) {
+  .performance-live-row > * {
+    padding: 0 4px;
+  }
+
+  .performance-live-name {
+    font-size: 11px;
+  }
+
+  /* Seven or more would be too narrow to read: two rows. */
+  .performance-live-row:has(> :nth-child(7)) {
+    flex-grow: 1.6;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    grid-auto-flow: row;
+    max-height: 200px;
+  }
+}
+
+/* No room for two lines in a scene. */
+@container performance-rows (max-height: 210px) {
+  .performance-scene-number {
+    display: none;
+  }
+}

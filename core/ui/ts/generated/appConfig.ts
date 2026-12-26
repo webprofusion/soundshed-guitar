@@ -182,7 +182,7 @@ export const AppSettingDefault = {
   midiSetlistOutChannel: 1,
   midiSetlistOutEnabled: false,
   performancePadsMode: "setlist",
-  performancePadsPadCount: 8,
+  performancePadsPadCount: 4,
   presetsSort: "name",
   presetsSourceFilter: "all",
   resourcesFolderBrowserActiveIndexing: false,

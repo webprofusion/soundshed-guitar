@@ -49,7 +49,7 @@
     { "key": "midi.setlistOut.enabled", "type": "bool", "default": false },
     { "key": "performancePads.assignments", "type": "object" },
     { "key": "performancePads.mode", "type": "string", "default": "setlist" },
-    { "key": "performancePads.padCount", "type": "int", "default": 8 },
+    { "key": "performancePads.padCount", "type": "int", "default": 4 },
     { "key": "plugins.hostFavorites", "type": "array" },
     { "key": "practiceTool.lastProjectId", "type": "string" },
     { "key": "practiceTool.loops", "type": "object" },

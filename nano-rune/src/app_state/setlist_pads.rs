@@ -1,16 +1,75 @@
 //! The setlist pads: play one, put a preset on one, clear one (`setlistPads/actions.ts`).
 
 use super::*;
-use crate::model::PresetSummary;
+use crate::model::{
+    GUID_MIXER, GUID_NAM_PEDAL, GraphNode, INPUT_NODE_ID, OUTPUT_NODE_ID, PresetSummary, is_splitter_type,
+};
 use crate::model_ext::SetlistBank;
+use crate::ui_shared::STOMP_GROUPS;
+
+/// A pad that switches every effect of one type in the chain.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StompPad {
+    /// The effect type: "delay".
+    pub id: &'static str,
+    pub name: &'static str,
+    /// Whether any of its effects plays.
+    pub on: bool,
+    pub node_ids: Vec<String>,
+}
+
+/// A stomp for each effect type among `nodes`: id, category and whether it plays. The order is
+/// fixed, so a pad keeps its place from preset to preset (`setlistPads/liveRows.ts`).
+pub fn stomp_pads(nodes: &[(String, String, bool)]) -> Vec<StompPad> {
+    STOMP_GROUPS
+        .iter()
+        .filter_map(|group| {
+            let of_type = |category: &str| group.categories.iter().any(|c| c.eq_ignore_ascii_case(category.trim()));
+            let members: Vec<_> = nodes.iter().filter(|(_, category, _)| of_type(category)).collect();
+            (!members.is_empty()).then(|| StompPad {
+                id: group.id,
+                name: group.name,
+                on: members.iter().any(|(_, _, on)| *on),
+                node_ids: members.iter().map(|(id, ..)| id.clone()).collect(),
+            })
+        })
+        .collect()
+}
 
 impl AppState {
     fn active_setlist(&self) -> Option<&SetlistBank> {
-        let sl = &self.client.ext.setlists;
-        sl.banks
+        self.client.ext.setlists.current_bank()
+    }
+
+    /// The stomps of the chain playing.
+    pub fn active_stomps(&self) -> Vec<StompPad> {
+        let Some(preset) = &self.client.active_preset else {
+            return Vec::new();
+        };
+        let switchable = |n: &&GraphNode| {
+            n.id != INPUT_NODE_ID
+                && n.id != OUTPUT_NODE_ID
+                && !is_splitter_type(&n.node_type)
+                && !n.node_type.eq_ignore_ascii_case(GUID_MIXER)
+        };
+        // A Neural FX effect holds a pedal's capture, though its type is filed with the amps.
+        let category = |n: &GraphNode| match n.node_type.eq_ignore_ascii_case(GUID_NAM_PEDAL) {
+            true => "fx".to_string(),
+            false => self.client.node_category(n).to_string(),
+        };
+        let nodes: Vec<_> = preset
+            .graph
+            .nodes
             .iter()
-            .find(|b| b.id == sl.active_setlist_id)
-            .or_else(|| sl.banks.first())
+            .filter(switchable)
+            .map(|n| (n.id.clone(), category(n), n.enabled))
+            .collect();
+        stomp_pads(&nodes)
+    }
+
+    pub fn press_stomp(&mut self, stomp: &StompPad) {
+        self.proto
+            .switch_stomp(&mut self.client, stomp.id, &stomp.node_ids, !stomp.on);
     }
 
     pub(super) fn preset_name_of(&self, id: &str) -> String {
@@ -151,7 +210,7 @@ impl AppState {
     /// A preset dropped beside the pads: onto the first empty one, past those shown when all are taken.
     pub fn add_preset_to_bank(&mut self, preset_id: &str) {
         let sl = &self.client.ext.setlists;
-        let shown = sl.pad_count;
+        let shown = sl.pads_shown();
         let slots = self.active_setlist().map(|b| b.slots.as_slice()).unwrap_or_default();
         let pad = slots.iter().position(|p| p.trim().is_empty()).unwrap_or(slots.len());
 
@@ -292,7 +351,6 @@ mod tests {
     #[test]
     fn a_preset_dropped_beside_the_pads_takes_the_first_empty_one() {
         let mut s = with_bank();
-        s.client.ext.setlists.pad_count = 2;
         s.add_preset_to_bank("p3");
         assert_eq!(s.client.ext.setlists.banks[0].slots, ["p1", "p3"]);
 

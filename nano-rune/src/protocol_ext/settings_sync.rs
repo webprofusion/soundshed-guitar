@@ -53,9 +53,8 @@ pub(super) fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, st
     if let Some(pc) = settings
         .get(app_config::PERFORMANCE_PADS_PAD_COUNT)
         .and_then(|v| v.as_u64())
-        && matches!(pc, 4 | 6 | 8)
     {
-        state.ext.setlists.pad_count = pc as usize;
+        state.ext.setlists.pad_count = Some(pc as usize);
     }
 
     if let Some(pm) = settings.get(app_config::PERFORMANCE_PADS_MODE).and_then(|v| v.as_str()) {

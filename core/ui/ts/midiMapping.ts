@@ -200,7 +200,7 @@ function resolveSetlistControl(element: Element, context: MidiLearnTargetContext
   if (action === "bank-down") {
     return registryTarget("setlist.bankDown", context);
   }
-  if (element.closest(".performance-bank-current:not(.performance-bank-editor)")) {
+  if (element.closest(".performance-bank-current:not(.performance-bank-editor), .performance-bar-setlist")) {
     return registryTarget("setlist.bankSelect", context);
   }
   return null;

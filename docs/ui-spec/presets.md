@@ -729,47 +729,46 @@ Pedals, MIDI and the host can step through pads and setlists.
 
 ## Performance pads
 
-Large pads for playing live take the place of the effect panel on the Play view.
+Large pads for playing live take the place of the effect panel on the Play view. The setlist chooses the preset, the
+stomps switch its effects, and the scene pads choose its scene.
 
 - **Opens from**: **Setlists** in the footer.
-- **Shows**: a header with the pad count, a strip for the setlist, and the pads.
-- **Rules**: whether the pads show, how many, and their mode are all remembered.
+- **Shows**: one line with the setlist and its controls, then the setlist's pads, the [stomps](#stomps) and the
+  [scene pads](#scene-pads).
+- **Rules**:
+  - Every pad fits in the space there is. Nothing here scrolls: the pads get smaller, and a small pad leaves out what
+    matters least and keeps the preset's name.
+  - Four pads are always in one row. Six and eight are in two rows, or in one where the space is wide and short.
+  - Whether the pads show, how many, and their mode are all remembered.
 - **See also**: [shell.md](shell.md)
 
 ### Pads header
 
-The header chooses what the pads do and how many there are.
+One line names the current setlist and moves to the ones on each side. What is seldom changed is in its options menu.
 
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
+| **Previous** / **Next** | Go to the setlist before or after. Disabled at the ends | |
+| **Edit** | Opens the setlist's name for editing | |
 | **Add setlist** | Adds an empty setlist with the next number and opens its name for editing | |
 | **Setlist** / **Effects** | Whether pads load presets or switch effects | **Setlist** |
-| **Pads** | How many pads are shown | 4, 6 or 8 / 8 |
+| **Options** (**…**) | Opens a menu with **Pads per setlist**: how many pads are shown | 4, 6 or 8 / 4 |
 
+- **States**: **No setlist selected**: a message says to add one.
 - **Rules**:
-  - **Add setlist** shows only at the last setlist, or when there is none.
-  - **Effects** shows only with its feature switch on.
-  - The number of pads is shared with the setlist builder. Pads beyond it stay in the setlist.
-
-### Setlist strip
-
-The strip names the current setlist and moves to the ones on each side.
-
-- **Shows**: the setlist's number and name, how many of its pads are visible, and the names of the setlists before and
-  after.
-- **Actions**:
-  - Previous and next: go to that setlist. They read **First** and **Last**, and are disabled, at the ends.
-  - **Edit**: opens the setlist's name for editing.
-- **States**: **No setlist selected**: "Add a setlist to start filling pads."
-- **Rules**: the app starts with one empty setlist, **Setlist 1**.
+  - Until a number of pads is chosen there are 4, or 6 or 8 when the setlist has presets that far along.
+  - The number of pads is shared with the setlist builder. Pads beyond it stay in the setlist, and the line then says
+    how many of the setlist's pads are visible.
+  - **Setlist** / **Effects** shows only with its feature switch on.
+  - The app starts with one empty setlist, **Setlist 1**.
 
 ### Edit a setlist
 
-The setlist's name can be changed, and the setlist deleted, in the strip.
+The setlist's name can be changed, and the setlist deleted, in the header line.
 
-- **Opens from**: **Edit** in the setlist strip, or **Add setlist**.
+- **Opens from**: **Edit** or **Add setlist** in the pads header.
 - **Actions**:
   - **Save**: keeps the new name.
   - **Cancel**: puts the old name back.
@@ -810,6 +809,29 @@ The current pad can be emptied from the keyboard.
 - **Rules**: it asks first. The other pads keep their places.
 - **Keys**: Delete clears the current pad, unless the user is typing or an effect in the chain has the focus.
 
+### Stomps
+
+A pad for each type of effect in the signal chain, such as **Delay** or **Reverb**, switches every effect of that type.
+
+- **Shows**: the type's icon and name, and a lamp that is lit while any of its effects is on.
+- **Actions**: a press switches the type off when any of its effects is on, and on when none is.
+- **Rules**:
+  - The types are **Dynamics**, **Drive**, **EQ**, **Pitch**, **Modulation**, **Delay**, **Reverb** and **Synth**, in
+    that order. Only the ones in the chain show. A Neural FX effect counts as **Drive**. Amps, cabs and utilities have
+    no stomp.
+  - Switching a type on again brings back the effects that were on when it was switched off. This is remembered for each
+    scene until another preset is loaded.
+  - It is an edit to the preset, as switching the effects one at a time is.
+  - A type with no effects in the chain has no pad, and with no pads there is no row.
+
+### Scene pads
+
+A pad for each scene of the loaded preset changes to that scene.
+
+- **Available**: when the preset has more than one scene.
+- **Shows**: the scene's number and title. The current scene is marked.
+- **Actions**: a press changes to the scene.
+
 ## Setlist builder
 
 A panel on the Your Presets tab of the Tones page builds a setlist by dragging.
@@ -817,9 +839,10 @@ A panel on the Your Presets tab of the Tones page builds a setlist by dragging.
 - **Opens from**: **Setlist** on the **Your Presets** tab of the Tones page. It is shown by default and the choice is
   remembered.
 - **Shows**:
-  - A list of setlists when there is more than one, the setlist strip, **Add setlist** and the number of pads.
+  - A list of setlists when there is more than one, a strip with the current setlist and the ones on each side,
+    **Add setlist** and the number of pads.
   - A hint on how to use it, and the pads with a count of the presets on them.
-- **See also**: [tones.md](tones.md), [Setlist strip](#setlist-strip)
+- **See also**: [tones.md](tones.md), [Performance pads](#performance-pads)
 
 ### Fill the setlist
 

@@ -10,9 +10,7 @@
   padding: var(--performance-shell-padding);
   background: var(--bg-primary);
   color: var(--text-primary);
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   --performance-shell-padding: clamp(12px, 2.1vmin, 22px);
   --performance-section-gap: clamp(10px, 1.7vmin, 16px);
   --performance-surface-gap: clamp(8px, 1.2vmin, 12px);
@@ -26,6 +24,7 @@
   --performance-display-size: clamp(15px, 2.8vmin, 26px);
   --performance-card-height: clamp(96px, 18vmin, 126px);
   --performance-bank-height: clamp(66px, 10vmin, 78px);
+  --performance-bar-size: 32px;
 }
 
 .performance-pad-view.active {
@@ -46,13 +45,6 @@
   justify-content: space-between;
   gap: var(--performance-surface-gap);
   flex: 0 0 auto;
-}
-
-.performance-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
 }
 
 .performance-header-action {
@@ -81,10 +73,91 @@
 
 .performance-pad-controls {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--performance-surface-gap);
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  margin-left: auto;
+}
+
+/* The setlist and its controls, in one line (setlistPads/view.ts renderSetlistBar). */
+.performance-bar-setlists,
+.performance-bar-editor {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.performance-bar-setlist {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding-inline: 4px;
+}
+
+.performance-bar-setlist strong {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.performance-bar-setlist small {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.performance-bar-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--performance-bar-size);
+  height: var(--performance-bar-size);
+  padding: 0;
+  border: 1px solid var(--border-dark-light);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--bg-dark-secondary) 86%, transparent);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.performance-bar-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.performance-bar-btn:hover:not(:disabled),
+.performance-bar-btn:focus-visible {
+  border-color: var(--color-accent);
+  color: var(--text-primary);
+}
+
+.performance-bar-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.performance-bar-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.performance-bar-editor input {
+  flex: 1 1 0;
+  min-width: 60px;
+  max-width: 320px;
+  height: var(--performance-bar-size);
+  padding: 0 10px;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--bg-dark-primary) 74%, transparent);
+  color: var(--text-primary);
+  font: inherit;
 }
 
 .performance-mode-switch {
@@ -346,7 +419,7 @@
 }
 
 .performance-pad-grid-4 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .performance-pad-grid-6 {
@@ -598,82 +671,13 @@ body.preset-dragging .performance-setlist-pad {
   font-size: clamp(18px, 2.6vmin, 22px);
 }
 
+.performance-pad-mode-effects {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 @media (max-width: 920px) {
-  .performance-pad-view {
-    padding: 14px;
-  }
-
-  .performance-bank-strip {
-    grid-template-columns: minmax(88px, 0.78fr) minmax(0, 1.2fr) minmax(88px, 0.78fr);
-  }
-
   .performance-assignment-panel {
-    grid-template-columns: 1fr;
-  }
-
-  .performance-bank-btn,
-  .performance-bank-current {
-    padding-inline: 10px;
-  }
-
-  .performance-bank-btn small,
-  .performance-bank-current small {
-    font-size: var(--performance-meta-size);
-  }
-
-  .performance-pad-grid-6,
-  .performance-pad-grid-8,
-  .performance-pad-grid-10 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .performance-bank-editor-fields {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 640px) {
-  .performance-bank-strip {
-    gap: 8px;
-    grid-template-columns: minmax(76px, 0.72fr) minmax(0, 1.18fr) minmax(76px, 0.72fr);
-  }
-
-  .performance-bank-btn,
-  .performance-bank-current {
-    padding: 10px 8px;
-  }
-
-  .performance-bank-btn span,
-  .performance-bank-current span {
-    font-size: var(--performance-meta-size);
-  }
-
-  .performance-bank-current strong {
-    font-size: clamp(14px, 2.1vmin, 18px);
-  }
-
-  .performance-bank-btn small,
-  .performance-bank-current small {
-    margin-top: 4px;
-  }
-
-  .performance-header-actions {
-    flex-wrap: wrap;
-  }
-}
-
-@media (max-width: 560px) {
-  .performance-pad-header {
-    align-items: flex-start;
-  }
-
-  .performance-bank-strip {
-    grid-template-columns: minmax(72px, 0.7fr) minmax(0, 1.2fr) minmax(72px, 0.7fr);
-  }
-
-  .performance-pad-grid-6,
-  .performance-pad-grid-8,
-  .performance-pad-grid-10 {
     grid-template-columns: 1fr;
   }
 }
@@ -687,25 +691,8 @@ body.preset-dragging .performance-setlist-pad {
     --performance-bank-height: clamp(60px, 9vmin, 70px);
   }
 
-  .performance-pad-body,
-  .performance-pad-mode,
-  .performance-pad-grid {
+  .performance-pad-mode-effects .performance-pad-grid {
     flex: 0 0 auto;
-  }
-}
-
-@media (max-width: 720px) {
-  .performance-pad-header,
-  .performance-pad-controls {
-    align-items: stretch;
-  }
-
-  .performance-pad-header {
-    justify-content: flex-start;
-  }
-
-  .performance-pad-controls {
-    justify-content: flex-start;
   }
 }
 

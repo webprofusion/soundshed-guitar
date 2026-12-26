@@ -8,6 +8,8 @@ import { describeBlendMix, selectBlendMix, type BlendModelMapping } from "../ts/
 import { formatFlyoutParamValue } from "../ts/flyoutParamControls.js";
 import { formatParamValue, knobValueFormatter } from "../ts/paramValueFormat.js";
 import type { ParamTaper } from "../ts/paramTaper.js";
+import { setlistPadCount } from "../ts/setlistPads/model.js";
+import { stompPads } from "../ts/setlistPads/liveRows.js";
 import { FADER_SPECS } from "../ts/practiceTool/faders.js";
 import { saveFolderChoices } from "../ts/presets/saveFolders.js";
 import { presetMatchesSearch, presetSearchWords } from "../ts/presets/search.js";
@@ -21,12 +23,20 @@ import { suggestTags } from "../ts/resourceBrowser/tagSuggestions.js";
 import { formatTone3000CompactCount } from "../ts/tone3000DiscoverModel.js";
 import { describeLibraryFilter, parseSavedLibraryFilters } from "../ts/tonesPanel/savedFilters.js";
 import { describeTone3000Licence } from "../ts/tone3000TonePageModel.js";
-import type { AppSettingValue } from "../ts/types.js";
+import type { AppSettingValue, Setlist } from "../ts/types.js";
 import { formatCents, fretReading, intonationAdvice, intonationQuality, stringAdvice } from "../ts/tunerIntonation.js";
 
 type ParamCase = { unit: string; min: number; max: number; step?: number; labels?: string[]; logTaper?: boolean; value: number; text: string; flyout: string };
 
 describe("shared logic cases", () => {
+  it.each(cases.setlistPadCount)("setlist pads: $name", ({ chosen, slots, pads }) => {
+    expect(setlistPadCount(chosen, { id: "s", name: "S", slots: slots.map((presetId) => ({ presetId })) } as unknown as Setlist)).toBe(pads);
+  });
+
+  it.each(cases.stomps)("stomps: $name", ({ nodes, stomps }) => {
+    expect(stompPads(nodes)).toEqual(stomps);
+  });
+
   it.each(cases.names as Array<[string, string, number]>)("lists %j against %j", (a, b, order) => {
     expect(Math.sign(compareNames(a, b))).toBe(order);
     expect(Math.sign(compareNames(b, a))).toBe(order === 0 ? 0 : -order);

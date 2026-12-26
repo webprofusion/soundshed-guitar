@@ -1162,8 +1162,10 @@ void Shell::ShowPage(Page page)
     HideResourceDropStrip();
     LeavePads();
 
+    // A split stage's chain gives the pads more room than the editor needs (BuildChain).
+    const bool chain = page == Page::Pads || mPage == Page::Pads;
     mPage = page;
-    Mark(kTopBar | kPage | kRail | kTransport);
+    Mark(kTopBar | kPage | kRail | kTransport | (chain ? kChain : 0));
 }
 
 void Shell::CloseSettings()

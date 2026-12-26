@@ -1,17 +1,20 @@
 #pragma once
 
-// The performance pads' parts, as the web UI's (setlistPads/view.ts, performance-pads.css): a pad,
-// the bank steps either side and the bank's own card. The Performance tab's pads (PadsView.cpp)
-// and the setlist builder beside Tones > Your Presets (TonesSetlist.cpp) both draw them; the
-// builder's are `compact`, sized for a column: smaller type, the steps only their arrows, and a
-// pad's clear button at its top right where the save button would be.
+// The performance pads' parts, as the web UI's (setlistPads/view.ts, liveRows.ts,
+// performance-pads.css, performance-rows.css): a pad, the stomps and scenes under the pads, and the
+// setlist's name in the bar. The Performance tab (PadsView.cpp) and the setlist builder beside
+// Tones > Your Presets (TonesSetlist.cpp) both draw the pads; the builder's are `compact`, sized for
+// a column, with a clear button where the save button would be. The bank steps and the bank's own
+// card are the builder's.
 
 #include "ui/UiText.h"
 #include "ui/shell/Shell.h"
 #include "ui/widgets/ControlSkin.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cmath>
 
 namespace nanoq::ui::pad_widgets
 {
@@ -23,8 +26,9 @@ inline el::color CurrentInk(const Theme& theme)
     return theme.DarkOr(el::rgba(143, 196, 143, 240), theme.Success());
 }
 
-/// One pad (.performance-setlist-pad): its number in a chip at the top, the preset's name large
-/// at the foot with CURRENT or TAP TO LOAD under it, and the save button at the right. The one
+/// One pad (.performance-setlist-pad): its number in a chip at the top left, the save button at the
+/// top right, and the preset's name at the foot with CURRENT or TAP TO LOAD under it. It takes
+/// whatever height it is given: a shorter one sheds that line, then the number's own row. The one
 /// playing is green; an empty one is drawn dashed, says what a press adds to it, and has no save
 /// button. A `compact` pad (the setlist builder's) reads DRAG TO MOVE, and has a clear button at
 /// its top right instead.
@@ -107,8 +111,9 @@ class PerformancePad final : public Pressable
 
     el::view_limits limits(const el::basic_context&) const override
     {
-        return compact ? el::view_limits{{90.0f, 80.0f}, {el::full_extent, el::full_extent}}
-                       : el::view_limits{{120.0f, 96.0f}, {el::full_extent, el::full_extent}};
+        return compact  ? el::view_limits{{90.0f, 80.0f}, {el::full_extent, el::full_extent}}
+               : effect ? el::view_limits{{120.0f, 96.0f}, {el::full_extent, el::full_extent}}
+                        : el::view_limits{{24.0f, 24.0f}, {el::full_extent, el::full_extent}};
     }
 
     void draw(const el::context& ctx) override
@@ -117,14 +122,18 @@ class PerformancePad final : public Pressable
         auto& cnv = ctx.canvas;
         const auto b = ctx.bounds;
         const bool light = mTheme.IsLight();
+        const bool playing = !compact && !effect; // a setlist's pad on the Performance tab
+        const float radius = playing ? std::min(16.0f, b.height() * 0.3f) : kPadRadius;
 
         if (mState == State::Empty)
         {
+            const float edge = playing ? 1.0f : 2.5f;
             cnv.fill_style(mTheme.Card().opacity(mHover ? 0.8f : 0.62f));
-            cnv.fill_round_rect(b, kPadRadius);
+            cnv.fill_round_rect(b, radius);
             cnv.stroke_style(mTheme.TextMuted().opacity(mHover ? 1.0f : 0.85f));
-            cnv.line_width(2.5f);
-            StrokeDashedRoundRect(cnv, b.inset(1.5f, 1.5f), kPadRadius - 1.5f, 8.0f, 5.0f);
+            cnv.line_width(edge);
+            StrokeDashedRoundRect(cnv, b.inset(edge * 0.6f, edge * 0.6f), radius - edge * 0.6f, playing ? 4.0f : 8.0f,
+                                  playing ? 3.0f : 5.0f);
         }
         else
         {
@@ -132,7 +141,7 @@ class PerformancePad final : public Pressable
                 auto state = cnv.new_state();
                 cnv.shadow_style(el::point{0.0f, 4.0f}, 16.0f, el::rgba(0, 0, 0, light ? 40 : 150));
                 cnv.fill_style(mTheme.Card());
-                cnv.fill_round_rect(b, kPadRadius);
+                cnv.fill_round_rect(b, radius);
             }
 
             artist::canvas::linear_gradient face{b.top_left(), b.bottom_left()};
@@ -149,7 +158,7 @@ class PerformancePad final : public Pressable
             }
 
             cnv.fill_style(face);
-            cnv.fill_round_rect(b, kPadRadius);
+            cnv.fill_round_rect(b, radius);
             // An effect pad's off is outlined in the accent, a missing node's pad in the error
             // colour over a red wash (.performance-effect-pad.is-off.is-assigned, .is-missing).
             const bool missing = effect && effect->missing;
@@ -157,7 +166,7 @@ class PerformancePad final : public Pressable
             if (missing)
             {
                 cnv.fill_style(mTheme.Error().opacity(0.18f));
-                cnv.fill_round_rect(b, kPadRadius);
+                cnv.fill_round_rect(b, radius);
             }
 
             cnv.stroke_style(missing                    ? mTheme.Error()
@@ -165,7 +174,7 @@ class PerformancePad final : public Pressable
                              : effect                   ? mTheme.Accent().opacity(mHover ? 0.8f : 0.54f)
                                                         : mTheme.Text().opacity(mHover ? 0.16f : 0.06f));
             cnv.line_width(1.0f);
-            cnv.stroke_round_rect(b.inset(0.5f, 0.5f), kPadRadius);
+            cnv.stroke_round_rect(b.inset(0.5f, 0.5f), radius);
         }
 
         // The pad being assigned has a ring in the accent (.performance-pad.is-editing).
@@ -174,6 +183,12 @@ class PerformancePad final : public Pressable
             cnv.stroke_style(mTheme.Accent().opacity(0.45f));
             cnv.line_width(3.0f);
             cnv.stroke_round_rect(b.inset(-1.5f, -1.5f), kPadRadius + 1.5f);
+        }
+
+        if (playing)
+        {
+            DrawSetlistFace(cnv, b);
+            return;
         }
 
         // The number, in its chip.
@@ -188,8 +203,7 @@ class PerformancePad final : public Pressable
         FillText(cnv, number, numberFont, mTheme.TextSecondary(), chip, HAlign::Centre);
 
         // The name, large, and what a tap does under it.
-        const auto save = SaveRect(b);
-        const float textRight = compact || effect || mState == State::Empty ? b.right - inset : save.left - 10.0f;
+        const float textRight = b.right - inset;
         const float textWidth = textRight - b.left - inset;
         // As large as the pad's height allows, smaller (down to 15, 12 compact) before a long name
         // is cut short.
@@ -233,27 +247,7 @@ class PerformancePad final : public Pressable
                 mIcons.Draw(cnv, "ui-close", x.inset(7.0f, 7.0f),
                             mClearHover ? mTheme.Text() : mTheme.TextSecondary().opacity(mHover ? 1.0f : 0.7f));
             }
-
-            return;
         }
-
-        if (!HasSave())
-        {
-            return;
-        }
-
-        // The save button (.performance-pad-assign-btn).
-        {
-            auto state = cnv.new_state();
-            cnv.shadow_style(el::point{0.0f, 2.0f}, 8.0f, el::rgba(0, 0, 0, light ? 30 : 128));
-            cnv.fill_style(mTheme.DarkOr(el::rgba(69, 43, 36, 255), mTheme.AccentTint()));
-            cnv.fill_round_rect(save, save.height() * 0.5f);
-        }
-
-        cnv.stroke_style(mTheme.Accent().opacity(mSaveHover ? 1.0f : 0.62f));
-        cnv.line_width(1.0f);
-        cnv.stroke_round_rect(save.inset(0.5f, 0.5f), save.height() * 0.5f);
-        mIcons.Draw(cnv, "ui-pad-save", save.inset(10.0f, 10.0f), mTheme.Text());
     }
 
     bool click(const el::context& ctx, el::mouse_button btn) override
@@ -338,9 +332,79 @@ class PerformancePad final : public Pressable
         return !compact && !effect && mState != State::Empty;
     }
 
+    /// So short that the number, the name and the save button share a line.
+    static bool OneLine(const el::rect& b)
+    {
+        return b.height() <= 62.0f;
+    }
+
     static el::rect SaveRect(const el::rect& b)
     {
-        return el::rect{b.right - 16.0f - 38.0f, b.bottom - 16.0f - 38.0f, b.right - 16.0f, b.bottom - 16.0f};
+        constexpr float kSize = 28.0f;
+        const float top = OneLine(b) ? b.top + (b.height() - kSize) * 0.5f : b.top + 7.0f;
+        return el::rect{b.right - 7.0f - kSize, top, b.right - 7.0f, top + kSize};
+    }
+
+    /// A setlist pad's number, name, line and save button, by the room it has (performance-rows.css).
+    void DrawSetlistFace(cycfi::artist::canvas& cnv, const el::rect& b)
+    {
+        const bool oneLine = OneLine(b);
+        const float inset = b.width() <= 130.0f || oneLine ? 8.0f : 12.0f;
+        const auto numberFont = Font(Weight::SemiBold).size(11.0f);
+        const auto number = std::to_string(mNumber);
+        const float chipTop = oneLine ? b.top + (b.height() - 20.0f) * 0.5f : b.top + 10.0f;
+        const el::rect chip{b.left + inset, chipTop, b.left + inset + 26.0f, chipTop + 20.0f};
+        cnv.fill_style(mTheme.Text().opacity(0.08f));
+        cnv.fill_round_rect(chip, chip.height() * 0.5f);
+        FillText(cnv, number, numberFont, mTheme.TextSecondary(), chip, HAlign::Centre);
+
+        const std::string name = mState == State::Empty ? std::string(Tr("common.empty")) : mName;
+        const auto ink = mState == State::Empty ? mTheme.TextSecondary() : mTheme.Text();
+        const auto save = SaveRect(b);
+        const bool roomy = b.width() >= 190.0f && b.height() >= 110.0f;
+        const float size = b.width() <= 130.0f || oneLine ? 13.0f : roomy ? 18.0f : 15.0f;
+        const auto font = Font(Weight::Medium).size(size);
+        const float line = std::ceil(size * 1.16f);
+        const float left = oneLine ? chip.right + 8.0f : b.left + inset;
+        const float right = oneLine && HasSave() ? save.left - 6.0f : b.right - inset;
+        // The line under the name: the name comes first, so a short pad goes without.
+        const bool hasSub = b.height() > 92.0f;
+        const float foot = b.bottom - (hasSub ? 26.0f : 10.0f);
+        const int fits = static_cast<int>((oneLine ? b.height() - 4.0f : foot - chip.bottom - 4.0f) / line);
+        const int most = std::clamp(fits, 1, b.height() >= 180.0f ? 5 : 2);
+        const auto lines = WrapLines(cnv, name, font, right - left, most);
+        const float block = line * static_cast<float>(lines.size());
+        float top = oneLine ? b.top + (b.height() - block) * 0.5f : foot - block;
+
+        for (const auto& text : lines)
+        {
+            FillText(cnv, text, font, ink, el::rect{left, top, right, top + line}, HAlign::Left);
+            top += line;
+        }
+
+        if (hasSub)
+        {
+            const std::string sub = mState == State::Current    ? TrUpper("common.current")
+                                    : mState == State::Loadable ? TrUpper("setlist.tapToLoad")
+                                                                : Upper(addHint);
+            const auto subFont = Font(Weight::SemiBold).size(11.0f);
+            FillText(cnv, Ellipsize(cnv, sub, subFont, right - left), subFont,
+                     mState == State::Current ? CurrentInk(mTheme) : mTheme.TextSecondary(),
+                     el::rect{left, foot + 2.0f, right, foot + 18.0f}, HAlign::Left);
+        }
+
+        if (!HasSave())
+        {
+            return;
+        }
+
+        // The save button (.performance-pad-assign-btn).
+        cnv.fill_style(mTheme.DarkOr(el::rgba(69, 43, 36, 255), mTheme.AccentTint()));
+        cnv.fill_round_rect(save, save.height() * 0.5f);
+        cnv.stroke_style(mTheme.Accent().opacity(mSaveHover ? 1.0f : 0.62f));
+        cnv.line_width(1.0f);
+        cnv.stroke_round_rect(save.inset(0.5f, 0.5f), save.height() * 0.5f);
+        mIcons.Draw(cnv, "ui-pad-save", save.inset(7.0f, 7.0f), mTheme.Text());
     }
 
     static el::rect ClearRect(const el::rect& b)
@@ -365,16 +429,15 @@ class PerformancePad final : public Pressable
     bool mClearDown = false;
 };
 
-/// The bank before or after (.performance-bank-nav-btn): a triangle pointing down for the one
-/// before and up for the one after, over its name, or First / Last at the ends.
+/// The bank before or after in the setlist builder (.performance-bank-nav-btn): a triangle pointing
+/// down for the one before and up for the one after. Its name, or First / Last at the ends, is left
+/// to the screen reader.
 class BankStep final : public Pressable
 {
   public:
     BankStep(const Theme& theme, bool up, std::string label) : mTheme(theme), mUp(up), mLabel(std::move(label))
     {
     }
-
-    bool compact = false; // the arrow alone, its name left to the screen reader
 
     [[nodiscard]] AccessInfo Describe() const override
     {
@@ -385,7 +448,7 @@ class BankStep final : public Pressable
 
     el::view_limits limits(const el::basic_context&) const override
     {
-        return {{compact ? 40.0f : 72.0f, compact ? 52.0f : 60.0f}, {el::full_extent, el::full_extent}};
+        return {{40.0f, 52.0f}, {el::full_extent, el::full_extent}};
     }
 
     void draw(const el::context& ctx) override
@@ -402,7 +465,7 @@ class BankStep final : public Pressable
 
         const float fade = mEnabled ? 1.0f : 0.45f;
         const float cx = b.left + b.width() * 0.5f;
-        const float cy = b.top + b.height() * 0.5f - (compact ? 0.0f : 12.0f);
+        const float cy = b.top + b.height() * 0.5f;
         cnv.begin_path();
 
         if (mUp)
@@ -421,15 +484,6 @@ class BankStep final : public Pressable
         cnv.close_path();
         cnv.fill_style(mTheme.Accent().opacity(fade));
         cnv.fill();
-
-        if (compact)
-        {
-            return;
-        }
-
-        const auto font = Font(Weight::Regular).size(12.0f);
-        FillText(cnv, Ellipsize(cnv, mLabel, font, b.width() - 24.0f), font, mTheme.TextSecondary().opacity(fade),
-                 el::rect{b.left + 12.0f, cy + 16.0f, b.right - 12.0f, cy + 34.0f}, HAlign::Centre);
     }
 
   private:
@@ -649,5 +703,255 @@ class BankCurrent final : public el::element, public Drawn, public Focusable
     bool mEditable;
     bool mEditDown = false;
     bool mHover = false;
+};
+
+/// The setlist's name in the bar (.performance-bar-setlist), as wide as it reads, with `note` after
+/// it when the pads chosen are too few to show all its presets. A right click learns bank select.
+class SetlistName final : public Pressable
+{
+  public:
+    SetlistName(const Theme& theme, std::string name, std::string note)
+        : mTheme(theme), mName(std::move(name)), mNote(std::move(note))
+    {
+        AccessName(mName);
+    }
+
+    [[nodiscard]] float Width() const
+    {
+        return MeasureTextWidth(mName, NameFont()) + 10.0f + (mNote.empty() ? 0.0f : NoteWidth() + 8.0f);
+    }
+
+    el::view_limits limits(const el::basic_context&) const override
+    {
+        return {{30.0f, 24.0f}, {Width(), el::full_extent}};
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        NoteDrawn(ctx);
+        auto& cnv = ctx.canvas;
+        const auto b = ctx.bounds.inset(4.0f, 0.0f);
+        const float noteWidth = mNote.empty() ? 0.0f : NoteWidth() + 8.0f;
+        const bool showNote = b.width() - noteWidth >= 60.0f;
+        const float nameWidth = b.width() - (showNote ? noteWidth : 0.0f);
+        const auto name = Ellipsize(cnv, mName, NameFont(), nameWidth);
+        FillText(cnv, name, NameFont(), mTheme.Text(), b, HAlign::Left);
+
+        if (showNote && !mNote.empty())
+        {
+            const float left = b.left + MeasureTextWidth(name, NameFont()) + 8.0f;
+            FillText(cnv, mNote, Font(Weight::Regular).size(11.0f), mTheme.TextSecondary(),
+                     el::rect{left, b.top, b.right, b.bottom}, HAlign::Left);
+        }
+    }
+
+  private:
+    static el::font_descr NameFont()
+    {
+        return Font(Weight::SemiBold).size(15.0f);
+    }
+
+    [[nodiscard]] float NoteWidth() const
+    {
+        return MeasureTextWidth(mNote, Font(Weight::Regular).size(11.0f));
+    }
+
+    const Theme& mTheme;
+    std::string mName, mNote;
+};
+
+/// A stomp (.performance-stomp): its lamp, icon and effect type, lit in the accent while any of its
+/// effects plays; or a scene (.performance-scene): its number and title, green while it plays.
+class LivePad final : public Pressable
+{
+  public:
+    LivePad(const Theme& theme, Icons& icons, std::string name, bool on)
+        : mTheme(theme), mIcons(icons), mName(std::move(name)), mOn(on)
+    {
+    }
+
+    std::string icon;   // a stomp's; empty for a scene
+    std::string kicker; // the line over a scene's title
+    std::string hint;   // the effects a stomp switches
+
+    [[nodiscard]] AccessInfo Describe() const override
+    {
+        AccessInfo info = Pressable::Describe();
+        info.role = AccessRole::Button;
+        info.name = mName;
+        info.value = kicker;
+        info.toggled = mOn ? 1 : 0;
+        return info;
+    }
+
+    [[nodiscard]] std::string TooltipText() const override
+    {
+        return hint;
+    }
+
+    el::view_limits limits(const el::basic_context&) const override
+    {
+        return {{20.0f, 20.0f}, {el::full_extent, el::full_extent}};
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        NoteDrawn(ctx);
+        auto& cnv = ctx.canvas;
+        const auto b = ctx.bounds;
+        const bool stomp = !icon.empty();
+        const float radius = std::min(12.0f, b.height() * 0.3f);
+        const auto lit = stomp ? mTheme.Accent() : mTheme.Success();
+        const auto ink = mOn ? mTheme.Text() : mTheme.TextSecondary();
+        cnv.fill_style(mTheme.Card());
+        cnv.fill_round_rect(b, radius);
+
+        if (mOn)
+        {
+            cnv.fill_style(lit.opacity(stomp ? 0.16f : 0.26f));
+            cnv.fill_round_rect(b, radius);
+        }
+
+        cnv.stroke_style(mHover ? mTheme.Accent() : mOn ? lit.opacity(0.7f) : mTheme.Border());
+        cnv.line_width(1.0f);
+        cnv.stroke_round_rect(b.inset(0.5f, 0.5f), radius);
+
+        const auto font = Font(Weight::SemiBold).size(b.width() < 84.0f ? 11.0f : 13.0f);
+        const bool tall = b.height() >= 38.0f;
+        const float middle = b.top + b.height() * 0.5f;
+        const auto lamp = [&](el::rect at) {
+            cnv.fill_style(mOn ? lit : mTheme.TextSecondary().opacity(0.35f));
+            cnv.fill_round_rect(at, at.height() * 0.5f);
+        };
+
+        // Too short for two lines: a stomp's lamp goes before its name, a scene's number goes.
+        if (!tall || (!stomp && kicker.empty()))
+        {
+            const float lead = stomp ? 14.0f : 0.0f;
+            const auto name = Ellipsize(cnv, mName, font, b.width() - 10.0f - lead);
+            const float left = b.left + (b.width() - MeasureTextWidth(name, font) - lead) * 0.5f;
+
+            if (stomp)
+            {
+                lamp(el::rect{left, middle - 3.5f, left + 7.0f, middle + 3.5f});
+            }
+
+            FillText(cnv, name, font, ink, el::rect{left + lead, b.top, b.right, b.bottom}, HAlign::Left);
+            return;
+        }
+
+        const el::rect lower{b.left + 5.0f, middle + 1.0f, b.right - 5.0f, middle + 18.0f};
+        FillText(cnv, Ellipsize(cnv, mName, font, lower.width()), font, ink, lower, HAlign::Centre);
+
+        if (stomp)
+        {
+            const float centre = b.left + b.width() * 0.5f;
+            mIcons.Draw(cnv, icon, el::rect{centre - 9.0f, middle - 18.0f, centre + 9.0f, middle}, ink);
+            lamp(el::rect{b.right - 14.0f, b.top + 7.0f, b.right - 7.0f, b.top + 14.0f});
+        }
+        else
+        {
+            FillText(cnv, kicker, Font(Weight::Regular).size(11.0f), mTheme.TextSecondary(),
+                     el::rect{lower.left, middle - 16.0f, lower.right, middle}, HAlign::Centre);
+        }
+    }
+
+  private:
+    const Theme& mTheme;
+    Icons& mIcons;
+    std::string mName;
+    bool mOn;
+};
+
+/// The pads over the stomps over the scenes, sharing the height there is so that nothing scrolls
+/// (performance-rows.css): one row of four pads has 1.7 of what a row of stomps has, two rows of
+/// them 2.9.
+class PadStage final : public el::vector_composite<el::layer_element>
+{
+  public:
+    PadStage(std::vector<Ptr> pads, std::vector<Ptr> stomps, std::vector<Ptr> scenes, float gap)
+        : mGap(gap), mCounts{pads.size(), stomps.size(), scenes.size()}
+    {
+        for (auto* group : {&pads, &stomps, &scenes})
+        {
+            for (auto& child : *group)
+            {
+                push_back(std::move(child));
+            }
+        }
+    }
+
+    el::view_limits limits(const el::basic_context&) const override
+    {
+        return {{120.0f, 90.0f}, {el::full_extent, el::full_extent}};
+    }
+
+    el::rect bounds_of(const el::context& ctx, std::size_t index) const override
+    {
+        const auto& b = ctx.bounds;
+        std::array<Block, 3> blocks{PadBlock(b), LiveBlock(b, mCounts[1]), LiveBlock(b, mCounts[2])};
+        float room = b.height() - mGap * static_cast<float>((mCounts[1] > 0 ? 1 : 0) + (mCounts[2] > 0 ? 1 : 0));
+        const float unit = room / (blocks[0].weight + blocks[1].weight + blocks[2].weight);
+
+        for (std::size_t i = 1; i < blocks.size(); ++i)
+        {
+            blocks[i].height = std::min(blocks[i].weight * unit, blocks[i].most);
+            room -= blocks[i].height;
+        }
+
+        blocks[0].height = room;
+        float top = b.top;
+
+        for (std::size_t i = 0; i < blocks.size(); ++i)
+        {
+            const auto& block = blocks[i];
+
+            if (index < mCounts[i])
+            {
+                const auto cols = static_cast<float>(block.cols), lines = static_cast<float>(block.lines);
+                const float w = (b.width() - mGap * (cols - 1.0f)) / cols;
+                const float h = (block.height - mGap * (lines - 1.0f)) / lines;
+                const float x = b.left + (w + mGap) * static_cast<float>(index % block.cols);
+                const float y = top + (h + mGap) * static_cast<float>(index / block.cols);
+                return {x, y, x + std::max(1.0f, w), y + std::max(1.0f, h)};
+            }
+
+            index -= mCounts[i];
+            top += mCounts[i] > 0 ? block.height + mGap : 0.0f;
+        }
+
+        return {};
+    }
+
+  private:
+    struct Block
+    {
+        std::size_t cols = 1, lines = 1;
+        float weight = 0.0f, most = 0.0f, height = 0.0f;
+    };
+
+    [[nodiscard]] Block PadBlock(const el::rect& b) const
+    {
+        const std::size_t count = std::max<std::size_t>(1, mCounts[0]);
+        // Wide and short: one row of six or eight is taller than two.
+        const bool one = count <= 4 || (b.width() >= 900.0f && b.height() <= 300.0f);
+        return {one ? count : count / 2, one ? 1u : 2u, one ? 1.7f : 2.9f};
+    }
+
+    [[nodiscard]] static Block LiveBlock(const el::rect& b, std::size_t count)
+    {
+        if (count == 0)
+        {
+            return {};
+        }
+
+        // On a phone held upright, seven or more would be too narrow to read.
+        const std::size_t cols = b.width() <= 560.0f && count >= 7 ? std::max<std::size_t>(4, (count + 1) / 2) : count;
+        const std::size_t lines = (count + cols - 1) / cols;
+        return {cols, lines, lines > 1 ? 1.6f : 1.0f, lines > 1 ? 200.0f : 120.0f};
+    }
+
+    float mGap;
+    std::array<std::size_t, 3> mCounts;
 };
 } // namespace nanoq::ui::pad_widgets

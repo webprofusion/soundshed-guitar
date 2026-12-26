@@ -552,6 +552,40 @@
     { "name": "Recents by rating", "sort": "rating", "recents": true, "presets": [["c", "Crunch 10", 0], ["a", "clean", 3]], "order": ["a", "c"] },
     { "name": "an order this version does not know", "sort": "newest", "recents": false, "presets": [["b", "B", 5], ["a", "A", 0]], "order": ["a", "b"] }
   ],
+  "setlistPadCount": [
+    { "name": "four to start with", "chosen": null, "slots": [], "pads": 4 },
+    { "name": "as many as the setlist fills, until a count is chosen", "chosen": null, "slots": ["a", "", "", "", "b"], "pads": 6 },
+    { "name": "eight at most", "chosen": null, "slots": ["a", "b", "c", "d", "e", "f", "g", "h", "i"], "pads": 8 },
+    { "name": "empty places at the end do not count", "chosen": null, "slots": ["a", "", "", "", "", "", "", ""], "pads": 4 },
+    { "name": "the chosen count, whatever the setlist holds", "chosen": 4, "slots": ["a", "b", "c", "d", "e"], "pads": 4 },
+    { "name": "a count this version does not offer", "chosen": 5, "slots": [], "pads": 4 }
+  ],
+  "stomps": [
+    {
+      "name": "one pad for each type in the chain, in a fixed order, on while any of its effects is",
+      "nodes": [
+        { "id": "verb", "category": "reverb", "enabled": false },
+        { "id": "amp", "category": "amp", "enabled": true },
+        { "id": "cab", "category": "cab", "enabled": true },
+        { "id": "echo1", "category": "delay", "enabled": false },
+        { "id": "echo2", "category": "delay", "enabled": true },
+        { "id": "gain", "category": "utility", "enabled": true },
+        { "id": "ts", "category": "Pedal", "enabled": true },
+        { "id": "fuzz", "category": "drive", "enabled": false },
+        { "id": "capture", "category": "fx", "enabled": false }
+      ],
+      "stomps": [
+        { "id": "drive", "name": "Drive", "on": true, "nodeIds": ["ts", "fuzz", "capture"] },
+        { "id": "delay", "name": "Delay", "on": true, "nodeIds": ["echo1", "echo2"] },
+        { "id": "reverb", "name": "Reverb", "on": false, "nodeIds": ["verb"] }
+      ]
+    },
+    {
+      "name": "an amp and a cab have no stomps",
+      "nodes": [{ "id": "amp", "category": "amp", "enabled": true }, { "id": "cab", "category": "cab", "enabled": true }],
+      "stomps": []
+    }
+  ],
   "saveFolders": {
     "tree": [
       { "id": "f-live", "name": "Live", "presetIds": ["mine"], "children": [{ "id": "f-sunday", "name": "Sunday", "children": [], "presetIds": [] }] },

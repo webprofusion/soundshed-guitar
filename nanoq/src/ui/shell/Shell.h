@@ -1073,12 +1073,27 @@ class Shell
     void MoveSetlistPad(int from, int to);
     /// Add bank: the next setlist, opened in the bank editor once the engine has made it.
     void AddSetlistBank();
-    /// The bank strip (the bank before, this one or its editor, the bank after); `compact` for the
-    /// setlist builder's column (TonesSetlist.cpp).
-    [[nodiscard]] Ptr BuildSetlistBankStrip(bool compact);
-    /// The active setlist's pads, `columns` across; the `builder`'s show every slot, take dragged
-    /// pads and clear with a × (TonesSetlist.cpp).
-    [[nodiscard]] Ptr BuildSetlistPadGrid(bool builder, int columns);
+    /// The setlist's name and controls in one line, or the field to rename it.
+    [[nodiscard]] std::vector<Ptr> BuildSetlistBar();
+    /// The setlist builder's bank strip: the bank before, this one or its editor, the bank after
+    /// (TonesSetlist.cpp).
+    [[nodiscard]] Ptr BuildSetlistBankStrip();
+
+    /// What renames the active setlist: its name field, and Save, Cancel and Delete.
+    struct BankEditor
+    {
+        Ptr field, save, cancel, remove;
+    };
+
+    [[nodiscard]] BankEditor BuildBankEditor(const guitarfx::uiclient::Setlist& setlist, float textSize);
+    /// Opens the editor on a setlist just added, and closes it once another setlist is active.
+    void SettleBankEditor();
+    /// The active setlist's pads; the `builder`'s take dragged pads and clear with a × (TonesSetlist.cpp).
+    [[nodiscard]] std::vector<Ptr> BuildSetlistPads(bool builder);
+    /// A pad for each effect type in the chain, which switches every effect of that type.
+    [[nodiscard]] std::vector<Ptr> BuildStomps();
+    /// A pad for each scene of a preset that has several.
+    [[nodiscard]] std::vector<Ptr> BuildScenePads();
     void LeavePads(); // the pads give way to the editor: refill it, and unlight the footer's pads button
 
     // EffectPadsView.cpp: the pads' Effects mode (behind the Effects Performance Pads feature)
@@ -1087,8 +1102,8 @@ class Shell
     void PressEffectPad(int padIndex);
     void AssignEffectPad();
     void ClearEffectPad();
-    /// The Setlist / Effects switch; Effects shows only while the feature is on, which it also
-    /// reads for turning off (the mode goes back to Setlist then, as the web UI's does).
+    /// The Setlist / Effects switch, or null while the feature is off, which it also reads for
+    /// turning off (the mode goes back to Setlist then, as the web UI's does).
     [[nodiscard]] Ptr BuildPadModeSwitch();
 
     // PresetBrowser.cpp: the parts of a list of the library's presets, in the chooser and in Tones >

@@ -353,13 +353,8 @@ impl ProtocolClient {
 
     // ── Setlist Pad Count & Effects Mode Persistence ─────────────────────
     pub fn set_pad_count(&self, state: &mut ClientState, count: usize) {
-        let c = match count {
-            4 | 6 | 8 => count,
-            _ => 8,
-        };
-
-        state.ext.setlists.pad_count = c;
-        self.set_app_setting(state, app_config::PERFORMANCE_PADS_PAD_COUNT, json!(c));
+        state.ext.setlists.pad_count = Some(count);
+        self.set_app_setting(state, app_config::PERFORMANCE_PADS_PAD_COUNT, json!(count));
     }
 
     pub fn set_pad_mode(&self, state: &mut ClientState, effects_mode: bool) {

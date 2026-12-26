@@ -32,6 +32,7 @@ pub(crate) mod resource_rows;
 pub(crate) mod scale_guide;
 pub(crate) mod scroll_bar;
 pub(crate) mod setlist;
+mod setlist_rows;
 pub(crate) mod settings;
 pub mod shell;
 pub(crate) mod side_menu;

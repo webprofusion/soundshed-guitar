@@ -29,6 +29,9 @@ const SIGNAL_PATH_SPLIT_MAX_SHARE = 0.45;
  */
 const SIGNAL_PATH_SPLIT_FULL_NODES_MIN_STAGE = 480;
 
+/** What the chain leaves the Performance page: its bar, and a row each of pads, stomps and scenes. */
+const PERFORMANCE_PAGE_MIN_HEIGHT = 196;
+
 /**
  * Splitting the stage beats taking turns on the Chain/Effect tabs, so in a compact
  * split the chain makes room rather than the view falling back to tabs: when its
@@ -97,16 +100,16 @@ export function syncSignalPathResizeHandleAria(height: number): void {
  * past that.
  */
 function wrappedChainMaxHeight(bar: HTMLElement, scroll: HTMLElement): number {
-  if (isCompactSplit()) {
-    const stage = bar.closest<HTMLElement>(".signal-path-stage");
-    const main = document.querySelector<HTMLElement>(".main-content");
-    if (stage && main) {
-      // What the bar spends round the scroll area: padding, scene badges, the handle.
-      const chrome = Math.max(0, stage.offsetHeight - scroll.clientHeight);
-      return Math.floor((stage.offsetHeight + main.offsetHeight) * SIGNAL_PATH_SPLIT_MAX_SHARE) - chrome;
-    }
-  }
-  return Math.floor((window.innerHeight / getEffectiveZoom(bar)) * SIGNAL_PATH_WRAP_MAX_SHARE);
+  const stage = bar.closest<HTMLElement>(".signal-path-stage");
+  const shared = sharedStageHeight(bar);
+  // What the bar spends round the scroll area: padding, scene badges, the handle.
+  const chrome = stage ? Math.max(0, stage.offsetHeight - scroll.clientHeight) : 0;
+  const share = isCompactSplit() && shared > 0
+    ? Math.floor(shared * SIGNAL_PATH_SPLIT_MAX_SHARE) - chrome
+    : Math.floor((window.innerHeight / getEffectiveZoom(bar)) * SIGNAL_PATH_WRAP_MAX_SHARE);
+  // The pads never scroll, so the chain leaves them room to be pressed.
+  const padsShown = (document.getElementById("panel-performance")?.getClientRects().length ?? 0) > 0;
+  return padsShown && shared > 0 ? Math.min(share, shared - chrome - PERFORMANCE_PAGE_MIN_HEIGHT) : share;
 }
 
 /**

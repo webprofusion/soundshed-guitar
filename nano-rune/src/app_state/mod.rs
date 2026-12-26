@@ -32,6 +32,7 @@ pub use practice_ui::{PracticeFader, numbered_loop_name};
 pub use preset_list::{ChooserMenuFor, PresetFolderDrag, is_real_folder, offered_preset_tags};
 pub use resource_drop::dropped_resource_type;
 pub use save_folders::{SaveFolderChoices, save_folder_choices};
+pub use setlist_pads::{StompPad, stomp_pads};
 pub use types::*;
 
 use crate::app_config;

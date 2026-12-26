@@ -301,21 +301,31 @@ std::string SetlistBankLabel(const Setlist* setlist)
     return setlist->bank ? Tr("common.bank", {{"bank", *setlist->bank}}) : std::string(Tr("common.unassignedBank"));
 }
 
+int FilledSetlistSlots(const std::vector<std::string>& presetIds)
+{
+    const auto last =
+        std::find_if(presetIds.rbegin(), presetIds.rend(), [](const std::string& id) { return !id.empty(); });
+    return static_cast<int>(std::distance(last, presetIds.rend()));
+}
+
+int SetlistPadCount(std::optional<int> chosen, const std::vector<std::string>& presetIds)
+{
+    if (chosen == 4 || chosen == 6 || chosen == 8)
+    {
+        return *chosen;
+    }
+
+    const int used = FilledSetlistSlots(presetIds);
+    return used <= 4 ? 4 : used <= 6 ? 6 : 8;
+}
+
 int PerformancePadCount(const ClientState& state)
 {
     const auto it = state.appSettings.find(kPerformancePadCountSetting);
-
-    if (it != state.appSettings.end() && it->is_number())
-    {
-        const int count = it->get<int>();
-
-        if (count == 4 || count == 6 || count == 8)
-        {
-            return count;
-        }
-    }
-
-    return 8;
+    const auto* setlist = ActiveSetlist(state);
+    return SetlistPadCount(it != state.appSettings.end() && it->is_number() ? std::optional(it->get<int>())
+                                                                            : std::nullopt,
+                           setlist != nullptr ? setlist->presetIds : std::vector<std::string>());
 }
 
 int PresetRating(const ClientState& state, const std::string& presetId)

@@ -62,3 +62,22 @@ export function planPadMove(setlist: Setlist | null, from: number, to: number): 
   }
   return { kind: "place", from, to, presetId };
 }
+
+export const SETLIST_PAD_COUNTS: readonly number[] = [4, 6, 8];
+
+/**
+ * How many pads a setlist shows: the count chosen, or, until one is, four and as many more as
+ * its presets need.
+ */
+export function setlistPadCount(chosen: unknown, setlist: Setlist | null): number {
+  if (SETLIST_PAD_COUNTS.includes(chosen as number)) {
+    return chosen as number;
+  }
+  const used = lastFilledSlot(setlist) + 1;
+  return SETLIST_PAD_COUNTS.find((count) => count >= used) ?? 8;
+}
+
+/** The last slot with a preset; -1 for an empty setlist. */
+export function lastFilledSlot(setlist: Setlist | null): number {
+  return (setlist?.slots ?? []).reduce((last, slot, index) => (slot.presetId?.trim() ? index : last), -1);
+}

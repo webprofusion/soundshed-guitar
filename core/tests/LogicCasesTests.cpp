@@ -21,6 +21,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -388,6 +389,37 @@ void TestSavedFilters(const nlohmann::json& cases)
         Expect(says, item["says"], "saved filters in words");
     }
 }
+
+void TestSetlistPadCount(const nlohmann::json& cases)
+{
+    for (const auto& item : cases)
+    {
+        const auto chosen = item["chosen"].is_number() ? std::optional<int>(item["chosen"]) : std::nullopt;
+        Expect(ui::SetlistPadCount(chosen, item["slots"]), item["pads"], "pads: " + item["name"].get<std::string>());
+    }
+}
+
+void TestStomps(const nlohmann::json& cases)
+{
+    for (const auto& item : cases)
+    {
+        std::vector<ui::StompNode> nodes;
+
+        for (const auto& node : item["nodes"])
+        {
+            nodes.push_back({node["id"], node["category"], node["enabled"]});
+        }
+
+        auto found = nlohmann::json::array();
+
+        for (const auto& stomp : ui::StompPads(nodes))
+        {
+            found.push_back({{"id", stomp.id}, {"name", stomp.name}, {"on", stomp.on}, {"nodeIds", stomp.nodeIds}});
+        }
+
+        Expect(found, item["stomps"], "stomps: " + item["name"].get<std::string>());
+    }
+}
 } // namespace
 
 int main()
@@ -409,6 +441,8 @@ int main()
     TestPresetSearch(cases["presetSearch"]);
     TestPresetSort(cases["presetSort"]);
     TestRecorderInput(cases["recorderInput"]);
+    TestSetlistPadCount(cases["setlistPadCount"]);
+    TestStomps(cases["stomps"]);
 
     if (gFailures == 0)
     {

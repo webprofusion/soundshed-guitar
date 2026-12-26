@@ -192,11 +192,13 @@ void TestSetlists()
     Expect(uic::SetlistBankLabel(&state.setlists[0]) == "Setlist 2", "a setlist's number");
     Expect(uic::SetlistBankLabel(&state.setlists[1]) == "Setlist without a number", "a setlist without a number");
 
-    Expect(uic::PerformancePadCount(state) == 8, "eight pads by default");
-    state.appSettings[uic::kPerformancePadCountSetting] = 6;
-    Expect(uic::PerformancePadCount(state) == 6, "the setting's count");
+    Expect(uic::PerformancePadCount(state) == 4, "four pads by default");
+    state.setlists[2].presetIds = {"x", "", "", "", "y"};
+    Expect(uic::PerformancePadCount(state) == 6, "as many as the setlist needs");
+    state.appSettings[uic::kPerformancePadCountSetting] = 8;
+    Expect(uic::PerformancePadCount(state) == 8, "the setting's count");
     state.appSettings[uic::kPerformancePadCountSetting] = 5;
-    Expect(uic::PerformancePadCount(state) == 8, "eight for a count it does not offer");
+    Expect(uic::PerformancePadCount(state) == 6, "a count it does not offer is no choice");
 }
 
 int main()

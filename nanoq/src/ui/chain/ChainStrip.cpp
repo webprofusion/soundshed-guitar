@@ -117,7 +117,8 @@ std::string Shell::ChainSignature() const
     std::string s = mSelectedNode + "|" + mState.activePresetId + "|" + mState.activeSceneId + "|" +
                     std::to_string(static_cast<int>(ViewSize().x / 16.0f)) + "x" +
                     std::to_string(static_cast<int>(StageHeight() / 24.0f)) + "z" + std::to_string(StageZoom()) +
-                    (Split() ? "s" : "t") + (mWide ? "w" : "");
+                    (Split() ? "s" : "t") + (mWide ? "w" : "") +
+                    (mPage == Page::Pads ? "p" : ""); // which leaves the pads more room
 
     for (const auto& node : mState.activePreset->graph.nodes)
     {
@@ -902,8 +903,17 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
         const float floor = rowHeight + padY;
         // Dragged, it leaves the stage 146 px for the rest (the full layout's window less 360 px,
         // as it was, with the bars taken out, so it holds for the compact frame's too).
-        const float most = limit > 0.0f ? std::clamp(limit, floor, std::max(floor, stage - 146.0f / zoom))
-                                        : std::max(floor, mWide ? ViewSize().y * 0.5f / zoom : stage * 0.45f);
+        float most = limit > 0.0f ? std::clamp(limit, floor, std::max(floor, stage - 146.0f / zoom))
+                                  : std::max(floor, mWide ? ViewSize().y * 0.5f / zoom : stage * 0.45f);
+
+        // The pads never scroll, so the chain leaves them room to be pressed: their bar, and a row
+        // each of pads, stomps and scenes (signalPath/layout.ts PERFORMANCE_PAGE_MIN_HEIGHT), under
+        // the scenes, the composite's banner and the bar between.
+        if (mPage == Page::Pads)
+        {
+            const float over = SceneRowHeight() + (compositeBanner ? 32.0f : 0.0f) + 10.0f;
+            most = std::max(floor, std::min(most, stage - (196.0f + over) / zoom));
+        }
 
         // The compact split makes room rather than falling back to Chain and Effect taking turns:
         // cards that need more lines than their share, or a short stage, give way to tiles. Not

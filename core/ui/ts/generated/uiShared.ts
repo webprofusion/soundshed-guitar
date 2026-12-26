@@ -8,6 +8,12 @@ export interface SharedBlendParamSpec {
   readonly max: number;
 }
 
+export interface SharedStompGroup {
+  readonly id: string;
+  readonly name: string;
+  readonly categories: readonly string[];
+}
+
 export interface SharedSampleRate {
   readonly value: number;
   readonly label: string;
@@ -234,6 +240,68 @@ export const SHARED_LOOP_NAME_TEMPLATES: readonly string[] = [
   "Outro",
   "Turnaround",
   "Breakdown"
+];
+
+/** The stomp pads, in order, and the effect categories each one switches. */
+export const SHARED_STOMP_GROUPS: readonly SharedStompGroup[] = [
+  {
+    "id": "dynamics",
+    "name": "Dynamics",
+    "categories": [
+      "dynamics"
+    ]
+  },
+  {
+    "id": "drive",
+    "name": "Drive",
+    "categories": [
+      "drive",
+      "pedal",
+      "fx"
+    ]
+  },
+  {
+    "id": "eq",
+    "name": "EQ",
+    "categories": [
+      "eq"
+    ]
+  },
+  {
+    "id": "pitch",
+    "name": "Pitch",
+    "categories": [
+      "pitch"
+    ]
+  },
+  {
+    "id": "modulation",
+    "name": "Modulation",
+    "categories": [
+      "modulation"
+    ]
+  },
+  {
+    "id": "delay",
+    "name": "Delay",
+    "categories": [
+      "delay"
+    ]
+  },
+  {
+    "id": "reverb",
+    "name": "Reverb",
+    "categories": [
+      "reverb"
+    ]
+  },
+  {
+    "id": "synth",
+    "name": "Synth",
+    "categories": [
+      "synth"
+    ]
+  }
 ];
 
 /** Ready-made backing track searches, offered before the first one. */

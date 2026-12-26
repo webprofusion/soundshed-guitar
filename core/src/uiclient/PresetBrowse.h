@@ -126,8 +126,37 @@ inline constexpr const char* kPerformancePadCountSetting = settings::kPerformanc
 /// setlist" for none.
 [[nodiscard]] std::string SetlistBankLabel(const Setlist* setlist);
 
-/// How many performance pads show: the setting when it is 4, 6 or 8, else 8.
+/// How many of a setlist's slots there are up to the last with a preset.
+[[nodiscard]] int FilledSetlistSlots(const std::vector<std::string>& presetIds);
+
+/// How many pads a setlist shows: the count chosen, else the fewest of 4, 6 and 8 that show all its
+/// presets (setlistPads/model.ts setlistPadCount).
+[[nodiscard]] int SetlistPadCount(std::optional<int> chosen, const std::vector<std::string>& presetIds);
+
+/// How many performance pads show, by the setting and the active setlist.
 [[nodiscard]] int PerformancePadCount(const ClientState& state);
+
+/// A pad that switches every effect of one type in the chain (setlistPads/liveRows.ts).
+struct StompPad
+{
+    std::string id; // the effect type: "delay"
+    std::string name;
+    bool on = false; // whether any of its effects plays
+    std::vector<std::string> nodeIds;
+};
+
+struct StompNode
+{
+    std::string id;
+    std::string category;
+    bool enabled = true;
+};
+
+/// A stomp for each effect type among `nodes`. The order is fixed, so a pad keeps its place from
+/// preset to preset.
+[[nodiscard]] std::vector<StompPad> StompPads(const std::vector<StompNode>& nodes);
+/// The stomps of the chain playing.
+[[nodiscard]] std::vector<StompPad> ActiveStomps(const ClientState& state);
 
 // ── The pads' Effects mode (performancePads.ts; PerformancePads.cpp): each pad toggles one node of
 // the preset playing ──

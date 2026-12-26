@@ -7,12 +7,16 @@
 
 #include "uiclient/ChainLayout.h"
 #include "uiclient/FeatureFlags.h"
+#include "uiclient/NodeLabels.h"
+#include "uiclient/UiShared.generated.h"
 
 #include "dsp/EffectGuids.h"
 #include "i18n/Strings.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <string_view>
 
 namespace guitarfx::uiclient
 {
@@ -29,7 +33,69 @@ std::string Trim(const std::string& text)
 
     return text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
 }
+
+/// Whether a list of words, a space between them, has `word`.
+bool ListsWord(std::string_view list, std::string_view word)
+{
+    for (std::size_t at = 0; at <= list.size();)
+    {
+        const auto end = std::min(list.find(' ', at), list.size());
+
+        if (list.substr(at, end - at) == word)
+        {
+            return true;
+        }
+
+        at = end + 1;
+    }
+
+    return false;
+}
 } // namespace
+
+std::vector<StompPad> StompPads(const std::vector<StompNode>& nodes)
+{
+    std::vector<StompPad> stomps;
+
+    for (const auto& group : shared::kStompGroups)
+    {
+        StompPad stomp{group.id, TrText(group.name)};
+
+        for (const auto& node : nodes)
+        {
+            auto category = Trim(node.category);
+            std::transform(category.begin(), category.end(), category.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+            if (ListsWord(group.categories, category))
+            {
+                stomp.on = stomp.on || node.enabled;
+                stomp.nodeIds.push_back(node.id);
+            }
+        }
+
+        if (!stomp.nodeIds.empty())
+        {
+            stomps.push_back(std::move(stomp));
+        }
+    }
+
+    return stomps;
+}
+
+std::vector<StompPad> ActiveStomps(const ClientState& state)
+{
+    std::vector<StompNode> nodes;
+
+    for (const auto* node : PadAssignableNodes(state))
+    {
+        // A Neural FX effect holds a pedal's capture, though its type is filed with the amps.
+        const bool pedal = node->type == EffectGuids::kFxNam;
+        nodes.push_back({node->id, pedal ? "fx" : NodeCategory(state, *node), node->enabled});
+    }
+
+    return StompPads(nodes);
+}
 
 bool EffectsPadModeActive(const ClientState& state)
 {

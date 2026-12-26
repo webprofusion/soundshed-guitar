@@ -100,6 +100,23 @@
   background: linear-gradient(180deg, rgba(219, 240, 224, 0.98) 0%, rgba(205, 232, 214, 0.98) 100%);
 }
 
+.theme-light .performance-stomp.is-on {
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--bg-elevated));
+}
+
+.theme-light .performance-scene.is-active {
+  background: linear-gradient(180deg, rgba(219, 240, 224, 0.98) 0%, rgba(205, 232, 214, 0.98) 100%);
+}
+
+.theme-light .performance-bar-editor input {
+  background: var(--bg-input);
+}
+
+.theme-light :is(.performance-stomp:not(.is-on), .performance-scene:not(.is-active), .performance-bar-btn) {
+  background: var(--bg-elevated);
+  border-color: var(--border-medium);
+}
+
 .theme-light .performance-bank-inline-action,
 .theme-light .performance-header-action,
 .theme-light .performance-bank-inline-btn,

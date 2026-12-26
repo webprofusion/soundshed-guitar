@@ -8,12 +8,12 @@ use std::cmp::Ordering;
 use serde_json::Value;
 
 use crate::app_state::preset_list::{preset_matches, search_words, sort_presets};
-use crate::app_state::{offered_preset_tags, save_folder_choices};
+use crate::app_state::{offered_preset_tags, save_folder_choices, stomp_pads};
 use crate::blend_mix::{select_blend_mix, sweep_position};
 use crate::model::{EffectParamInfo, PresetSummary, format_param_value};
 use crate::model_ext::{
     BlendModelMapping, InputModeState, IntonationFret, IntonationQuality, PresetFolder, format_intonation_cents,
-    fret_reading, intonation_advice, normalise_licence_id, string_advice,
+    fret_reading, intonation_advice, normalise_licence_id, setlist_pad_count, string_advice,
 };
 use crate::name_order::compare_names;
 use crate::saved_filters;
@@ -247,6 +247,37 @@ fn intonation_gives_the_same_verdicts() {
             .collect();
         let says: Vec<&str> = case["says"].as_array().unwrap().iter().map(text).collect();
         assert_eq!(string_advice(&frets), says, "{case}");
+    }
+}
+
+#[test]
+fn a_setlist_shows_the_pads_the_other_uis_show() {
+    for case in cases("setlistPadCount") {
+        let slots: Vec<String> = serde_json::from_value(case["slots"].clone()).unwrap();
+        let chosen = case["chosen"].as_u64().map(|n| n as usize);
+        assert_eq!(
+            setlist_pad_count(chosen, &slots) as u64,
+            case["pads"],
+            "{}",
+            case["name"]
+        );
+    }
+}
+
+#[test]
+fn a_chain_has_the_same_stomps() {
+    for case in cases("stomps") {
+        let nodes: Vec<(String, String, bool)> = case["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| (text(&n["id"]).into(), text(&n["category"]).into(), n["enabled"] == true))
+            .collect();
+        let found: Vec<Value> = stomp_pads(&nodes)
+            .into_iter()
+            .map(|s| serde_json::json!({ "id": s.id, "name": s.name, "on": s.on, "nodeIds": s.node_ids }))
+            .collect();
+        assert_eq!(Value::Array(found), case["stomps"], "{}", case["name"]);
     }
 }
 

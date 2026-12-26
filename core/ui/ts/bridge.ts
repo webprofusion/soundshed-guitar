@@ -98,6 +98,15 @@ export function setPresetInputSource(presetId: string, inputSource: "all" | "inp
 // result (docs/user-interface.md), so the web UI and Soundshed Nano Q cannot make
 // the same edit two different ways.
 
+/**
+ * Switches a stomp pad's effects off or on together; answered by "state". The engine remembers
+ * which of them it switched off, and brings back only those.
+ */
+export function switchStomp(presetId: string, stomp: string, nodeIds: readonly string[], enabled: boolean): void {
+  postMessage({ type: "switchStomp", presetId, stomp, nodeIds, enabled });
+  appendLog(`switchStomp → ${stomp} ${enabled ? "on" : "off"}`);
+}
+
 /** Switches the active preset's scene; answered by "presetLoaded". */
 export function selectScene(sceneId: string): void {
   postMessage({ type: "selectScene", sceneId });

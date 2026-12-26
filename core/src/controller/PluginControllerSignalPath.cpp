@@ -148,6 +148,88 @@ void PluginController::HandleUpdateSignalPathNodeBypassRequest(const nlohmann::j
     mPendingPresetStateBroadcast = true;
 }
 
+void PluginController::HandleSwitchStompRequest(const nlohmann::json& payload)
+{
+    const bool enabled = payload.value("enabled", true);
+    const std::string presetId = payload.value("presetId", mActivePresetId.empty() ? "p1" : mActivePresetId);
+    const auto ids = payload.find("nodeIds");
+    auto* graph = ResolveEditTarget();
+
+    if (!graph || ids == payload.end() || !ids->is_array())
+    {
+        return;
+    }
+
+    std::vector<GraphNode*> nodes;
+
+    for (const auto& id : *ids)
+    {
+        if (auto* node = id.is_string() ? graph->FindNode(id.get<std::string>()) : nullptr)
+        {
+            nodes.push_back(node);
+        }
+    }
+
+    if (mStompMemoryPresetId != presetId)
+    {
+        mStompMemoryPresetId = presetId;
+        mStompMemory.clear();
+    }
+
+    auto& remembered = mStompMemory[GetResolvedActiveSceneId() + "/" + payload.value("stomp", std::string{})];
+
+    if (enabled)
+    {
+        const auto wasOn = [&remembered](const GraphNode* node) {
+            return std::find(remembered.begin(), remembered.end(), node->id) != remembered.end();
+        };
+
+        if (std::any_of(nodes.begin(), nodes.end(), wasOn))
+        {
+            std::erase_if(nodes, [&wasOn](const GraphNode* node) { return !wasOn(node); });
+        }
+    }
+
+    std::erase_if(nodes, [enabled](const GraphNode* node) { return node->enabled == enabled; });
+
+    if (nodes.empty())
+    {
+        return;
+    }
+
+    if (!enabled)
+    {
+        remembered.clear();
+    }
+
+    std::vector<std::string> types;
+
+    for (auto* node : nodes)
+    {
+        node->enabled = enabled;
+        types.push_back(EffectRegistry::Instance().Resolve(node->type));
+
+        if (!enabled)
+        {
+            remembered.push_back(node->id);
+        }
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(mDSPMutex);
+
+        for (std::size_t i = 0; i < nodes.size(); ++i)
+        {
+            mPresetMixer.SetNodeEnabled(presetId, nodes[i]->id, enabled);
+            mAutomationSlots.ReflectNodeBypassEditLocked(presetId, nodes[i]->id, types[i], enabled);
+        }
+    }
+
+    SyncActivePresetSceneGraph();
+    MirrorActivePresetJson();
+    mPendingPresetStateBroadcast = true;
+}
+
 void PluginController::HandleRenameSignalPathNodeRequest(const nlohmann::json& payload)
 {
     const std::string nodeId = payload.value("nodeId", "");

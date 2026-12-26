@@ -19,7 +19,6 @@ import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
 import { TOUCH_DRAG_HOLD_MS, beginPointerDrag, type PointerDragTarget } from "../pointerDrag.js";
 import { registerPresetDropZone } from "../presets/drag.js";
 import {
-  SETLIST_PAD_COUNTS,
   addPresetToSetlistBank,
   addSetlistBank,
   assignSetlistSlot,
@@ -35,7 +34,7 @@ import {
   selectSetlistPad,
   setSetlistPadCount,
 } from "../setlistPads/actions.js";
-import { setlistBankLabel } from "../setlistPads/model.js";
+import { SETLIST_PAD_COUNTS, setlistBankLabel } from "../setlistPads/model.js";
 import { renderSetlistBankView } from "../setlistPads/view.js";
 import { uiState } from "../state.js";
 import { escapeHtml } from "../utils.js";

@@ -543,19 +543,15 @@ html[data-density="compact"] .settings-hint {
  * The pad grid is already fluid; it just needs to stop reserving desktop gutters.
  */
 
-html[data-density="compact"] .performance-pad-panel,
 html[data-density="compact"] #panel-performance {
   padding: 8px;
 }
 
-/*
-  At 740x360 the stage is ~280px, and the header, a 90px bank strip and their
-  gaps took 155px of it: one row of pads — two songs — was all a setlist showed.
-  A shorter bank strip, tighter gaps and shorter pads put two rows on screen.
-*/
+/* At 740x360 the stage is ~280px, for the setlist's line, its pads, the stomps and the scenes. */
 html[data-density="compact"] .performance-pad-view {
   --performance-shell-padding: 8px;
   --performance-section-gap: 8px;
+  --performance-row-gap: 8px;
   --performance-bank-height: 48px;
   --performance-card-height: 72px;
   padding: var(--performance-shell-padding);
@@ -566,11 +562,11 @@ html[data-density="compact"] .performance-bank-current {
   padding-block: 6px;
 }
 
-html[data-density="compact"] .performance-pad {
+html[data-density="compact"] .tones-setlist-builder .performance-pad {
   padding: 8px 10px;
 }
 
-html[data-density="compact"] .performance-pad-number {
+html[data-density="compact"] .tones-setlist-builder .performance-pad-number {
   min-width: 28px;
   padding: 3px 7px;
 }

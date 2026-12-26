@@ -278,6 +278,7 @@ keeps the existing Library/Folder behavior.
 | `reorderSignalPathNode` | `{nodeId, newIndex}` | Reorder effect in graph |
 | `updateSignalPathNodeParam` | `{nodeId, paramId, value}` | Update effect parameter |
 | `updateSignalPathNodeBypass` | `{nodeId, bypassed}` | Bypass/enable effect |
+| `switchStomp` | `{presetId?, stomp, nodeIds, enabled}` | A stomp pad on the Performance page: switch every effect of one type (`stomp`, a `stompGroups` id in `ui-shared.json`) off or on together. The engine remembers per scene which of them it switched off, and `enabled: true` brings back only those (all of `nodeIds` when it remembers none), until another preset is loaded. Unknown nodes are ignored. Answered by `state` |
 | `renameSignalPathNode` | `{nodeId, title}` | Give a node a name of the user's own, stored as the node's `title` in every scene. The title is trimmed and capped at 128 bytes; an empty one hands the node back its automatic name. Answered by `state` |
 | `setSignalPathNodeChannelMode` | `{nodeId, channelMode}` | How a node takes a stereo input, stored as the node's `channelMode` in every scene: `""` follows the input; `mono`, `monoLeft` or `monoRight` fold a stereo input (summed, or one side), run the node mono and put out mono. Rebuilds the chain, since layout is resolved when a chain is built. Answered by `state` |
 | `updateNodeResource` | `{nodeId, resource}` | Change node resource |

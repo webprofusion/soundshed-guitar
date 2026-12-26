@@ -126,6 +126,7 @@ Switches the chain between one line that scrolls sideways and as many lines as i
   - A line breaks only between effects on the main path. A split is never broken across lines.
   - A route is drawn from the end of one line to the start of the next.
   - A wrapped chain grows to about half the window's height, then scrolls up and down.
+  - While the pads show, it leaves them room for a row each of pads, stomps and scenes, and scrolls sooner.
   - One line is the default in full-size windows, wrapped in small windows. Each choice is remembered separately.
 
 ### Tile size

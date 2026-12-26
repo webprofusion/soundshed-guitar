@@ -473,6 +473,9 @@ class PluginController
     void HandleSetMetronomeRequest(const nlohmann::json& payload);
     void HandleUpdateSignalPathNodeParamRequest(const nlohmann::json& payload);
     void HandleUpdateSignalPathNodeBypassRequest(const nlohmann::json& payload);
+    /// Switches a stomp pad's effects (`nodeIds`) off or on together. Off remembers which of them
+    /// played, and on brings back those alone, or all of them when none is remembered.
+    void HandleSwitchStompRequest(const nlohmann::json& payload);
     void HandleRenameSignalPathNodeRequest(const nlohmann::json& payload);
     void HandleUpdateSignalPathNodeConfigRequest(const nlohmann::json& payload);
     void HandleUpdateNodeResourceRequest(const nlohmann::json& payload);
@@ -1383,6 +1386,9 @@ class PluginController
     // full request always wins over a preset-only one queued in the same idle window.
     bool mPendingStateBroadcast = true;
     bool mPendingPresetStateBroadcast = false;
+    /// The effects each stomp switched off, by "scene/stomp", for the preset named here.
+    std::string mStompMemoryPresetId;
+    std::map<std::string, std::vector<std::string>> mStompMemory;
 
     // Whether the editor UI is on screen. Set from the UI's "uiVisibility" message; gates
     // the periodic telemetry feeds, which exist only to drive visible meters.

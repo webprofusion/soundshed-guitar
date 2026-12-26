@@ -263,6 +263,7 @@
     "stopDemoAudio",
     "stopInputLevellingTraining",
     "stopRiffCapture",
+    "switchStomp",
     "tone3000Action",
     "toneSharingAction",
     "trimCapturedRiff",

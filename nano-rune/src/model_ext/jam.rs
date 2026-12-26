@@ -753,15 +753,52 @@ pub struct EffectPadAssignment {
     pub label: String,
 }
 
+/// The pad counts to choose from.
+pub const SETLIST_PAD_COUNTS: [usize; 3] = [4, 6, 8];
+
+/// How many pads a setlist shows: the count chosen, else the fewest that show all its presets
+/// (`setlistPads/model.ts` setlistPadCount).
+pub fn setlist_pad_count(chosen: Option<usize>, slots: &[String]) -> usize {
+    let used = last_filled_slot(slots);
+    let [.., most] = SETLIST_PAD_COUNTS;
+    let fits = SETLIST_PAD_COUNTS.into_iter().find(|count| *count >= used);
+    chosen
+        .filter(|count| SETLIST_PAD_COUNTS.contains(count))
+        .or(fits)
+        .unwrap_or(most)
+}
+
+/// The slots up to the last with a preset.
+pub fn last_filled_slot(slots: &[String]) -> usize {
+    slots
+        .iter()
+        .rposition(|id| !id.trim().is_empty())
+        .map_or(0, |at| at + 1)
+}
+
 #[derive(Clone, Debug)]
 pub struct SetlistsState {
     pub banks: Vec<SetlistBank>,
     pub active_setlist_id: String,
     pub cursor_index: i32,
-    pub pad_count: usize, // 4, 6, or 8
+    /// The pad count the player chose. `pads_shown` is how many there are.
+    pub pad_count: Option<usize>,
     pub effects_mode: bool,
     pub effect_pad_nodes: Vec<String>,
     pub effect_assignments: HashMap<String, Vec<EffectPadAssignment>>, // keyed by presetId
+}
+
+impl SetlistsState {
+    /// The setlist on show: the active one, else the first.
+    pub fn current_bank(&self) -> Option<&SetlistBank> {
+        let active = self.banks.iter().find(|b| b.id == self.active_setlist_id);
+        active.or_else(|| self.banks.first())
+    }
+
+    pub fn pads_shown(&self) -> usize {
+        let slots = self.current_bank().map(|b| b.slots.as_slice()).unwrap_or_default();
+        setlist_pad_count(self.pad_count, slots)
+    }
 }
 
 impl Default for SetlistsState {
@@ -770,7 +807,7 @@ impl Default for SetlistsState {
             banks: Vec::new(),
             active_setlist_id: String::new(),
             cursor_index: -1,
-            pad_count: 8,
+            pad_count: None,
             effects_mode: false,
             effect_pad_nodes: vec![String::new(); 8],
             effect_assignments: HashMap::new(),

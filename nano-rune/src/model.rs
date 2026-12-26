@@ -1060,6 +1060,16 @@ impl ClientState {
             .find(|e| e.effect_type.eq_ignore_ascii_case(canon) || e.effect_type.eq_ignore_ascii_case(t))
     }
 
+    /// The kind of effect a node is: what the preset files it under, else its type's.
+    pub fn node_category<'a>(&'a self, node: &'a GraphNode) -> &'a str {
+        if node.category.is_empty() {
+            self.find_effect_type(&node.node_type)
+                .map_or("", |info| info.category.as_str())
+        } else {
+            &node.category
+        }
+    }
+
     pub fn find_preset_summary(&self, id: &str) -> Option<&PresetSummary> {
         self.preset_list.iter().find(|p| p.id == id)
     }

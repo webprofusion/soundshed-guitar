@@ -35,6 +35,12 @@ Ptr Shell::BuildPadModeSwitch()
     }
 
     mPadsEffectsFeature = feature;
+
+    if (!feature)
+    {
+        return nullptr;
+    }
+
     const bool effects = EffectsPadModeActive(mState);
 
     // ── The switch (.performance-mode-switch): a pill holding the modes, the one in force filled ──
@@ -53,12 +59,8 @@ Ptr Shell::BuildPadModeSwitch()
         return FixedWidth(62, button);
     };
 
-    std::vector<Ptr> modes{mode(Tr("common.setlist"), "setlist", !effects)};
-
-    if (feature)
-    {
-        modes.push_back(mode(Tr("common.effects"), "effects", effects));
-    }
+    const std::vector<Ptr> modes{mode(Tr("common.setlist"), "setlist", !effects),
+                                 mode(Tr("common.effects"), "effects", effects)};
 
     const float width = 4.0f + 62.0f * static_cast<float>(modes.size());
     auto pill = Over(Pad(2, 2, 2, 2, Row(modes)), el::share(Surface(mTheme.Card(), mTheme.Border(), 16.0f)));

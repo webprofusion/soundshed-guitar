@@ -4,6 +4,7 @@
 #pragma once
 
 #include <array>
+#include <string_view>
 
 /// The values and text the web UI, Nano Q and Rune share.
 namespace guitarfx::uiclient::shared
@@ -16,6 +17,14 @@ struct BlendParamSpec
     const char* label;
     double min;
     double max;
+};
+
+/// A stomp pad: `categories` are the effect categories it switches, space separated.
+struct StompGroup
+{
+    const char* id;
+    const char* name;
+    std::string_view categories;
 };
 
 struct SampleRate
@@ -182,6 +191,18 @@ inline constexpr std::array<const char*, 9> kLoopNameTemplates{{
     "Breakdown",
 }};
 
+/// The stomp pads, in order.
+inline constexpr std::array<StompGroup, 8> kStompGroups{{
+    {"dynamics", "Dynamics", "dynamics"},
+    {"drive", "Drive", "drive pedal fx"},
+    {"eq", "EQ", "eq"},
+    {"pitch", "Pitch", "pitch"},
+    {"modulation", "Modulation", "modulation"},
+    {"delay", "Delay", "delay"},
+    {"reverb", "Reverb", "reverb"},
+    {"synth", "Synth", "synth"},
+}};
+
 /// Ready-made backing track searches, offered before the first one.
 inline constexpr std::array<const char*, 6> kJamStarterSearches{{
     "Slow blues in A",
@@ -197,7 +218,7 @@ inline constexpr std::array<HelpTopic, 7> kHelpTopics{{
     {"no-sound", "I hear nothing", "In the standalone app, open Settings > Audio & MIDI. Choose the input your guitar is plugged into and the output you listen to, then play: the meter beside IN should move. If it moves and you still hear nothing, check that the mute button by OUT is off. In a DAW, the track feeds the app, so turn on the track's input monitoring. If the sound crackles, choose a larger Buffer Size.", "", ""},
     {"find-a-tone", "Find a tone", "Press the preset's name to open your presets, and search by name, gear or style. The arrows beside the name step through them. For more, open Tones: Community Presets has presets from other players, and TONE3000 has amp models and cabinet IRs you can hear before you download them. What you download is kept under Models & IRs.", "", ""},
     {"save-my-own", "Save my own", "Change the sound until you like it, then press Save. If it started as a factory preset, Save makes a copy of your own and the original stays as it was. Save As, in the menu beside Save, always makes a copy. For a second version of the same sound, such as a louder one for solos, add a scene above the signal chain. Scenes are kept inside the preset and change at once.", "", ""},
-    {"play-live", "Play live", "Open Setlists in the footer. Press an empty pad to add the preset you are playing, and press a full one to play it. Add a setlist when you need more pads. To use a foot pedal or controller, right-click a control (or hold it, on a touch screen), choose MIDI Learn and move the pedal. MIDI, in the footer, lists your mappings.", "", ""},
+    {"play-live", "Play live", "Open Setlists in the footer. Press an empty pad to add the preset you are playing, and press a full one to play it. Add a setlist when you need more pads. Under them, the stomps switch every effect of one type, and the scene pads change the scene of a preset that has several. To use a foot pedal or controller, right-click a control (or hold it, on a touch screen), choose MIDI Learn and move the pedal. MIDI, in the footer, lists your mappings.", "", ""},
     {"record-an-idea", "Record an idea", "In the standalone app, press Rec in the footer, then Record riff. It records the guitar without effects, so you can still change the sound afterwards. Auto Record, in the same menu, holds the last thing you played in case you want to keep it. Your riffs are in Jam, under Riff Library. Loop, in the footer, plays a phrase back so you can add layers over it.", "", ""},
     {"keys", "Keys", "Ctrl+Z and Ctrl+Y undo and redo chain edits. Space bypasses the effect clicked last, or taps the tempo; Delete removes it, or clears the pad playing on the pads; F2 renames the scene; Esc closes a menu or dialog.", "", ""},
     {"more-guides", "More Guides", "Full walkthroughs and release notes are on our website.", "https://guitar.soundshed.com", "guitar.soundshed.com"},

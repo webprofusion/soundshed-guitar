@@ -8,7 +8,7 @@ vi.mock("../ts/bridge.js", async (importOriginal) => ({ ...(await importOriginal
 document.body.innerHTML = `<div id="notification-area"></div>`;
 const { uiState } = await import("../ts/state.js");
 const { selectSetlistPad } = await import("../ts/setlistPads/actions.js");
-const { renderSetlistBankView } = await import("../ts/setlistPads/view.js");
+const { renderSetlistPads } = await import("../ts/setlistPads/view.js");
 
 const toast = document.getElementById("notification-area")!;
 const undo = (): HTMLButtonElement | null => toast.querySelector("button");
@@ -16,7 +16,7 @@ const slots = (): string[] => uiState.setlists![0].slots.map((slot) => slot.pres
 
 function pads(variant: "performance" | "builder" = "performance"): HTMLElement[] {
   const host = document.createElement("div");
-  host.innerHTML = renderSetlistBankView(uiState.setlists![0], { variant, padCount: 4, editing: false, nameInputId: "x" });
+  host.innerHTML = renderSetlistPads(uiState.setlists![0], { variant, padCount: 4, editing: false, nameInputId: "x" });
   return [...host.querySelectorAll<HTMLElement>(".performance-setlist-pad-wrap")];
 }
 

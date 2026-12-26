@@ -18,19 +18,22 @@ import {
   clearSetlistPad,
   deleteActiveSetlistBankWithConfirm,
   getActiveSetlist,
-  provideSetlistPadCount,
+  getSetlistPadCount,
   registerSetlistPadsView,
   renameActiveSetlistBank,
   renderSetlistPadsViews,
   selectSetlistPad,
   setSetlistPadCount,
 } from "./setlistPads/actions.js";
-import { renderSetlistBankView } from "./setlistPads/view.js";
+import { pressScene, pressStomp, renderLiveRows } from "./setlistPads/liveRows.js";
+import { SETLIST_PAD_COUNTS } from "./setlistPads/model.js";
+import { renderBarButton, renderSetlistBar, renderSetlistPads, type SetlistBankViewOptions } from "./setlistPads/view.js";
 import { AppSetting } from "./generated/appConfig.js";
 import { tr, trHtml } from "./i18n.js";
+import { openPopupMenu } from "./popupMenu.js";
+import { uiIcon } from "./uiIcon.js";
 
 type PerformancePadMode = "setlist" | "effects";
-type PerformancePadCount = 4 | 6 | 8;
 
 interface PerformancePadAssignment {
   padIndex: number;
@@ -43,28 +46,21 @@ type PerformancePadAssignments = Record<string, PerformancePadAssignment[]>;
 
 const SETTINGS = {
   mode: AppSetting.performancePadsMode,
-  padCount: AppSetting.performancePadsPadCount,
   assignments: AppSetting.performancePadsAssignments,
 } as const;
 
-const VALID_PAD_COUNTS: PerformancePadCount[] = [4, 6, 8];
-
 let rootElement: HTMLElement | null = null;
 let mode: PerformancePadMode = "setlist";
-let padCount: PerformancePadCount = 8;
 let assignments: PerformancePadAssignments = {};
 let draftPadIndex = 0;
 let draftEffectType = "";
 let draftNodeId = "";
 let editingSetlistId: string | null = null;
+let drawnMarkup = "";
 let longPressTimer: ReturnType<typeof setTimeout> | null = null;
 
 function isPerformancePadMode(value: unknown): value is PerformancePadMode {
   return value === "setlist" || value === "effects";
-}
-
-function normalizePadCount(value: unknown): PerformancePadCount {
-  return VALID_PAD_COUNTS.includes(value as PerformancePadCount) ? value as PerformancePadCount : 8;
 }
 
 function normalizeAssignments(value: unknown): PerformancePadAssignments {
@@ -113,10 +109,6 @@ function persistMode(): void {
   writeSetting(SETTINGS.mode, mode);
 }
 
-function persistPadCount(): void {
-  writeSetting(SETTINGS.padCount, padCount);
-}
-
 function persistAssignments(): void {
   writeSetting(SETTINGS.assignments, assignments as unknown as AppSettingValue);
 }
@@ -139,17 +131,6 @@ function setMode(nextMode: PerformancePadMode): void {
   mode = nextMode;
   persistMode();
   renderPerformancePads();
-}
-
-function setPadCount(nextCount: PerformancePadCount): void {
-  if (padCount === nextCount) {
-    return;
-  }
-  padCount = nextCount;
-  if (draftPadIndex >= padCount) {
-    draftPadIndex = 0;
-  }
-  persistPadCount();
 }
 
 function startEditingSetlist(): void {
@@ -354,53 +335,44 @@ function renderModeButton(nextMode: PerformancePadMode, label: string): string {
   `;
 }
 
-function renderHeaderActionButton(action: string, label: string): string {
-  return `
-    <button
-      class="performance-header-action"
-      type="button"
-      data-performance-action="${escapeHtml(action)}"
-    >${label}</button>
-  `;
+function setlistViewOptions(setlist: Setlist | null): SetlistBankViewOptions {
+  return {
+    variant: "performance",
+    padCount: getSetlistPadCount(),
+    editing: isEditingCurrentSetlist(setlist),
+    nameInputId: "performance-setlist-name",
+  };
 }
 
+/** One line: the setlist and its controls, the mode when there is a choice of one, and the options menu. */
 function renderHeader(): string {
-  const setlists = uiState.setlists ?? [];
-  const activeSetlist = getActiveSetlist();
-  const activeIndex = activeSetlist ? setlists.findIndex((candidate) => candidate.id === activeSetlist.id) : -1;
-  const showSetlistActions = mode === "setlist";
-  const showAddAction = showSetlistActions && (activeIndex < 0 || activeIndex === setlists.length - 1);
+  const setlist = getActiveSetlist();
+  const options = setlistViewOptions(setlist);
+  const naming = mode === "setlist" && options.editing;
   return `
     <header class="performance-pad-header">
-      ${showSetlistActions ? `
-        <div class="performance-header-actions" aria-label="${trHtml("setlist.setlistActions")}">
-          ${showAddAction ? renderHeaderActionButton("add-setlist", tr("setlist.addBank")) : ""}
-        </div>
-      ` : '<div class="performance-header-actions" aria-hidden="true"></div>'}
+      ${mode === "setlist" ? renderSetlistBar(setlist, options) : ""}
       <div class="performance-pad-controls" aria-label="${trHtml("setlist.performancePadControls")}">
-        <div class="performance-mode-switch" role="group" aria-label="${trHtml("setlist.padMode")}">
-          ${renderModeButton("setlist", tr("common.setlist"))}
-          ${areEffectsPerformancePadsEnabled() ? renderModeButton("effects", tr("common.effects")) : ""}
-        </div>
-        <label class="performance-pad-count">
-          <span>${trHtml("setlist.pads")}</span>
-          <select id="performance-pad-count-select" class="themed-select">
-            ${VALID_PAD_COUNTS.map((count) => `<option value="${count}"${count === padCount ? " selected" : ""}>${count}</option>`).join("")}
-          </select>
-        </label>
+        ${areEffectsPerformancePadsEnabled() ? `
+          <div class="performance-mode-switch" role="group" aria-label="${trHtml("setlist.padMode")}">
+            ${renderModeButton("setlist", tr("common.setlist"))}
+            ${renderModeButton("effects", tr("common.effects"))}
+          </div>` : ""}
+        ${naming ? "" : renderBarButton("options", uiIcon("ui-more"), tr("common.options"))}
       </div>
     </header>
   `;
 }
 
+/** The setlist's pads, then the stomps and scenes of the preset playing, all sharing the height there is. */
 function renderSetlistMode(): string {
   const setlist = getActiveSetlist();
-  return renderSetlistBankView(setlist, {
-    variant: "performance",
-    padCount,
-    editing: isEditingCurrentSetlist(setlist),
-    nameInputId: "performance-setlist-name",
-  });
+  return `
+    <section class="performance-pad-rows" aria-label="${trHtml("setlist.setlistPerformancePads")}">
+      ${renderSetlistPads(setlist, setlistViewOptions(setlist))}
+      ${renderLiveRows()}
+    </section>
+  `;
 }
 
 function ensureDraftSelection(preset: Preset | null): void {
@@ -424,6 +396,7 @@ function ensureDraftSelection(preset: Preset | null): void {
 
 function renderEffectAssignmentPanel(preset: Preset | null): string {
   ensureDraftSelection(preset);
+  const padCount = getSetlistPadCount();
   const nodes = getAssignableNodes(preset);
   const typeOptions = Array.from(new Map(nodes.map((node) => [getNodeEffectType(node), getNodeTypeLabel(node)])));
   const nodeOptions = nodes.filter((node) => !draftEffectType || getNodeEffectType(node) === draftEffectType);
@@ -476,6 +449,8 @@ function renderEffectsMode(): string {
   const preset = getActivePresetForRender();
   const presetId = preset?.id ?? "";
   const presetName = preset?.name ?? tr("setlist.noPresetLoaded");
+  const padCount = getSetlistPadCount();
+  draftPadIndex = Math.min(draftPadIndex, padCount - 1);
   const padHtml = Array.from({ length: padCount }, (_, padIndex) => {
     const assignment = presetId ? getAssignmentForPad(presetId, padIndex) : null;
     const node = preset && assignment ? getAssignedNode(preset, assignment) : null;
@@ -515,12 +490,55 @@ function renderPerformancePads(): void {
     return;
   }
 
-  rootElement.innerHTML = `
+  const markup = `
     ${renderHeader()}
     <div class="performance-pad-body">
       ${mode === "setlist" ? renderSetlistMode() : renderEffectsMode()}
     </div>
   `;
+  // The engine's messages ask for this often. The same pads keep their focus and a name being typed.
+  if (markup === drawnMarkup) {
+    return;
+  }
+  const focused = focusedControl();
+  drawnMarkup = markup;
+  rootElement.innerHTML = markup;
+  if (focused) {
+    rootElement.querySelector<HTMLElement>(focused)?.focus({ preventScroll: true });
+  }
+}
+
+/** Finds the pad or button with the keyboard's focus again once it is redrawn. */
+function focusedControl(): string {
+  const control = document.activeElement;
+  if (!(control instanceof HTMLButtonElement) || !rootElement?.contains(control)) {
+    return "";
+  }
+  return Object.entries(control.dataset)
+    .map(([key, value]) => `[data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}="${CSS.escape(value ?? "")}"]`)
+    .join("");
+}
+
+/** What is set once and then left alone, kept out of the line: how many pads a setlist shows. */
+async function openOptionsMenu(anchor: HTMLElement): Promise<void> {
+  const padCount = getSetlistPadCount();
+  const chosen = await openPopupMenu({
+    label: tr("common.options"),
+    anchor,
+    alignEnd: true,
+    items: [
+      { id: "pads", label: tr("setlist.padsPerBank"), note: true },
+      ...SETLIST_PAD_COUNTS.map((count) => ({
+        id: String(count),
+        label: String(count),
+        radio: true,
+        checked: count === padCount,
+      })),
+    ],
+  });
+  if (chosen) {
+    setSetlistPadCount(Number.parseInt(chosen, 10));
+  }
 }
 
 function handleRootClick(event: MouseEvent): void {
@@ -535,6 +553,10 @@ function handleRootClick(event: MouseEvent): void {
     if (isPerformancePadMode(nextMode)) {
       setMode(nextMode);
     }
+    return;
+  }
+  if (action === "options") {
+    void openOptionsMenu(target);
     return;
   }
   if (action === "bank-down") {
@@ -577,6 +599,15 @@ function handleRootClick(event: MouseEvent): void {
     }
     return;
   }
+  if (action === "stomp") {
+    pressStomp(target.dataset.stomp ?? "");
+    return;
+  }
+  if (action === "scene") {
+    pressScene(target.dataset.sceneId ?? "");
+    renderPerformancePads();
+    return;
+  }
   if (action === "effect-pad") {
     toggleEffectPad(Number.parseInt(target.dataset.padIndex ?? "-1", 10));
     return;
@@ -596,12 +627,8 @@ function handleRootChange(event: Event): void {
     return;
   }
 
-  if (target.id === "performance-pad-count-select") {
-    setSetlistPadCount(normalizePadCount(Number.parseInt(target.value, 10)));
-    return;
-  }
   if (target.id === "performance-assign-pad") {
-    draftPadIndex = Math.max(0, Math.min(padCount - 1, Number.parseInt(target.value, 10)));
+    draftPadIndex = Math.max(0, Math.min(getSetlistPadCount() - 1, Number.parseInt(target.value, 10)));
     renderPerformancePads();
     return;
   }
@@ -695,12 +722,8 @@ export function applyPerformancePadAppSettings(settings = uiState.appSettings): 
   mode = isPerformancePadMode(storedMode) && (storedMode !== "effects" || areEffectsPerformancePadsEnabled())
     ? storedMode
     : "setlist";
-  padCount = normalizePadCount(settings?.[SETTINGS.padCount]);
   assignments = normalizeAssignments(settings?.[SETTINGS.assignments]);
   editingSetlistId = null;
-  if (draftPadIndex >= padCount) {
-    draftPadIndex = 0;
-  }
   renderPerformancePads();
 }
 
@@ -728,7 +751,6 @@ export function initializePerformancePads(): void {
 
   rootElement.dataset.bound = "true";
   registerSetlistPadsView(renderPerformancePads);
-  provideSetlistPadCount(() => padCount, (count) => setPadCount(normalizePadCount(count)));
   rootElement.addEventListener("click", handleRootClick);
   rootElement.addEventListener("change", handleRootChange);
   rootElement.addEventListener("keydown", handleSetlistNameKeydown);
