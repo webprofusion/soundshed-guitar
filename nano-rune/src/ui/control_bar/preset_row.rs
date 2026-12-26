@@ -1,5 +1,5 @@
-//! The keys around the preset's name, on every size of window: previous and next, Save, and "..."
-//! with everything else that can be done to a preset.
+//! The keys around the preset's name, on every size of window: previous and next, New, Save, and
+//! "..." with everything else that can be done to a preset.
 use super::*;
 
 /// Steps to the preset before or after this one.
@@ -26,6 +26,19 @@ pub(super) fn step_key(s: &AppState, theme: &Theme, key: &str, step: i32, size: 
     with_midi_learn(button, command.to_string(), name.to_string())
 }
 
+/// New, which opens a small menu: an empty preset, or a basic chain. `word`: as `save_key`'s.
+pub(super) fn new_key(s: &AppState, theme: &Theme, key: &str, word: bool, h: f32) -> El {
+    let look = TbLook::Tool(s.new_preset_menu_open);
+    let label = word.then(|| tr_upper("common.new"));
+    let button = tb_btn(key, s, theme, "ui-new", label, h, look, false, |s| {
+        let open = !s.new_preset_menu_open;
+        s.close_all_popovers();
+        s.new_preset_menu_open = open;
+    })
+    .help(tr("presets.chooseANewPresetConfiguration"));
+    record_anchor(button, "anchor/tb-new")
+}
+
 /// Save, lit while there are changes to keep. `word`: with its name beside the icon.
 pub(super) fn save_key(s: &AppState, theme: &Theme, key: &str, word: bool, h: f32) -> El {
     let look = if s.save_wanted() {
@@ -42,7 +55,7 @@ pub(super) fn save_key(s: &AppState, theme: &Theme, key: &str, word: bool, h: f3
 }
 
 pub(super) fn more_key(s: &AppState, theme: &Theme, key: &str, h: f32) -> El {
-    let look = TbLook::Tool(s.preset_extra_menu_open || s.new_preset_menu_open);
+    let look = TbLook::Tool(s.preset_extra_menu_open);
     let button = tb_btn(key, s, theme, "ui-more", None, h, look, false, |s| {
         let open = !s.preset_extra_menu_open;
         s.close_all_popovers();
@@ -89,7 +102,7 @@ fn tb_btn(
     b = if label.is_some() {
         b.px(12.0)
     } else {
-        b.w(if h > 30.0 { h + 2.0 } else { h })
+        b.w(if h >= 30.0 { h + 2.0 } else { h })
     };
 
     if let Some((ks, bd)) = skin_key {
@@ -135,10 +148,10 @@ fn tb_btn(
         };
     }
 
-    b = b.child(icon_el(&s.assets, icon, if h > 30.0 { 15.0 } else { 13.0 }, ink));
+    b = b.child(icon_el(&s.assets, icon, if h >= 30.0 { 15.0 } else { 13.0 }, ink));
 
     if let Some(word) = label {
-        let size = if h > 30.0 { 12.0 } else { 11.0 };
+        let size = if h >= 30.0 { 12.0 } else { 11.0 };
         b = b.child(
             text(word)
                 .font(theme.ui_font(size, 700.0).tracking(0.06 * size))

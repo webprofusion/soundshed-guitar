@@ -648,9 +648,10 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
 - **The one-line control bar** (`html[data-control-strip]`, `ts/controlStrip.ts`, `css/control-strip.css`) is the
   preset bar and a Controls button that opens the input and output groups as a sheet. Compact density has it on
   every view, full density on every view but Play.
-- **The preset name keeps its room.** The preset bar is previous, heart, name, next, Save and "..." at every
-  size; all other commands are in the "..." menu (`ts/presets/actionsMenu.ts`), so nothing has to be fitted
-  by measuring. The bar is a size container: where the trims leave it narrow, Save drops its word.
+- **The preset name keeps its room.** The preset bar is New, Save and "..." over previous, heart, name and next,
+  or all on one line in the one-line control bar; all other commands are in the "..." menu
+  (`ts/presets/actionsMenu.ts`), so nothing has to be fitted by measuring. The bar is a size container: where one
+  line is narrow, New and Save drop their words.
 - **Escape closes the top dialog** (`ts/modalEscape.ts`) by clicking its own × (or Cancel),
   for the dialogs without Escape handling of their own; the riff capture and the dialogs
   that handle Escape themselves are left alone, and a field in the dialog that uses Escape

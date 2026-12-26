@@ -61,7 +61,7 @@ pub fn open_save_modal(s: &mut AppState, save_as: bool) {
     s.pending_focus_key = Some("sp/name-input".to_string());
 }
 
-/// What New goes on to from the "..." menu: an empty preset, or a basic chain.
+/// What New opens: an empty preset, or a basic chain.
 pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let item = |key: &str, title: &str, cfg: &'static str| {
         col()
@@ -97,7 +97,7 @@ pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .child(item("np/basic", tr("app.basicSignalChain"), "basic"));
 
     let x = ((s.viewport[0] - 230.0) * 0.5 - 120.0).max(16.0);
-    let (ax, ay) = anchored_popover_pos(s, "anchor/tb-more", 230.0, 140.0, false, x, 86.0);
+    let (ax, ay) = anchored_popover_pos(s, "anchor/tb-new", 230.0, 140.0, false, x, 86.0);
     el().key("new-preset-menu/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
@@ -106,8 +106,8 @@ pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .child(card.absolute(ax, ay))
 }
 
-/// The "..." menu beside Save: everything that can be done to a preset besides stepping, saving and
-/// hearting it. A choice closes it; New goes on to a small menu of its own.
+/// The "..." menu beside Save: everything that can be done to a preset besides starting, stepping,
+/// saving and hearting one. A choice closes it.
 pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let client = &s.client;
     let none = client.active_preset.is_none();
@@ -157,14 +157,8 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
             })
     };
     let rule = || el().w_full().h(1.0).my(3.0).fill(theme.modal_border());
-    let new = item("px/new", tr("common.newPreset"), false, |s| {
-        s.close_all_popovers();
-        s.new_preset_menu_open = true;
-    })
-    .child(icon_el(&s.assets, "ui-chevron-right", 9.0, theme.modal_text_muted()));
     let mut groups = vec![
         vec![
-            new,
             item("px/save-as", tr("common.saveAs"), none, |s| open_save_modal(s, true)),
             item("px/edit", tr("presets.editPresetDetails"), none || locked, |s| {
                 if s.client.ext.composite_edit.active {

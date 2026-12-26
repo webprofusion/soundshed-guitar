@@ -371,15 +371,13 @@ Ptr Shell::BuildHeader()
     // The global chain at either end, the same cells as the compact Controls sheet.
     auto cells = BuildControlCells();
 
-    // The preset, on one line: its arrows, its name, Save and "...". Save is spelt out where the name
-    // still has 240 px beside it, found from the room the bar lays it out in.
+    // The preset: New, Save and "..." in the middle, over its name between the arrows.
     const auto preset = BuildPresetBar(true);
-    const auto presetRow = [&preset](Ptr name, Ptr save) {
-        return Row({Middle(preset.previous), HGap(4), std::move(name), HGap(4), Middle(preset.next), HGap(8),
-                    Middle(std::move(save)), HGap(4), Middle(preset.more)});
-    };
-    auto presets = FirstThatFits({presetRow(WidthRange(240.0f, el::full_extent, preset.name), preset.saveLabelled),
-                                  presetRow(preset.name, preset.save)});
+    constexpr float kKeysHeight = 30.0f, kKeysGap = 6.0f, kNameHeight = 36.0f;
+    auto keys =
+        Row({Stretch(), Middle(preset.create), HGap(6), Middle(preset.save), HGap(6), Middle(preset.more), Stretch()});
+    auto name = Row({Middle(preset.previous), HGap(4), preset.name, HGap(4), Middle(preset.next)});
+    auto presets = Col({FixedHeight(kKeysHeight, keys), VGap(kKeysGap), FixedHeight(kNameHeight, name)});
 
     // The web UI's .control-bar-body-inner: 10 px under the fold's 13 px row, outer padding
     // clamp(18px, 3vw, 44px), column-gap clamp(24px, 3vw, 56px), stacks in a group
@@ -430,8 +428,9 @@ Ptr Shell::BuildHeader()
                         meterColumn(cells.outMeter, cells.mute, touch ? 36.0f : 26.0f)});
 
     // The middle takes what the groups leave, up to the web UI's 800 px (.preset-group, padded 8),
-    // the preset's line half way down the bar.
-    auto centre = WidthRange(338.0f, 800.0f, PadXY(8, 0, Middle(FixedHeight(46, presets))));
+    // the preset's two lines half way down the bar.
+    auto centre =
+        WidthRange(338.0f, 800.0f, PadXY(8, 0, Middle(FixedHeight(kKeysHeight + kKeysGap + kNameHeight, presets))));
 
     // Any room the centre can't take (past its 800) goes either side of it.
     auto bar = Row({HGap(outerPad), left, HGap(colGap), Stretch(nullptr, 0.001), centre, Stretch(nullptr, 0.001),

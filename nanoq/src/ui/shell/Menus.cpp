@@ -333,10 +333,6 @@ void Shell::OpenPresetMenu(el::rect anchor)
     };
     const auto rule = [&items] { items.push_back({"", false, true, {}}); };
 
-    // Goes on to a small menu of its own, in this one's place: an empty preset, or a basic chain.
-    add(
-        Tr("common.newPreset"), true, [this, anchor] { OpenNewPresetMenu(anchor); },
-        Tr("presets.chooseANewPresetConfiguration"));
     add(Tr("common.saveAs"), havePreset, [this] { SaveActivePreset(true); }, Tr("presets.saveThisPresetAsA"));
     add(
         Tr("presets.editPresetDetails"), canModify, [this] { EditActivePreset(); },

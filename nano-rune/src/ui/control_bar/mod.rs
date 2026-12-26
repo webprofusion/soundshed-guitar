@@ -25,8 +25,8 @@ pub(crate) use preset_menus::find_folder_for_preset;
 use preset_menus::*;
 pub use preset_menus::{build_new_preset_menu_overlay, build_preset_extra_menu_overlay, open_save_modal};
 use preset_pill::*;
-pub use preset_pill::{KindAt, build_controls_sheet_overlay, build_preset_pill};
-use preset_row::{more_key, save_key, step_key};
+pub use preset_pill::{build_controls_sheet_overlay, build_preset_pill};
+use preset_row::{more_key, new_key, save_key, step_key};
 pub use save_modal::build_save_preset_modal_overlay;
 pub use unsaved_and_update::build_update_modal_overlay;
 pub use wide_bar::build_wide_control_bar;
@@ -125,11 +125,11 @@ fn build_community_preview_banner(s: &AppState, theme: &Theme, key_suffix: &str)
         ))
 }
 
-/// The control bar as one line: the preset, Save, "..." and CONTROLS.
+/// The control bar as one line: the preset, New, Save, "..." and CONTROLS.
 pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
     let strip = s.compact_strip_width();
-    // Beside the name: previous, next, Save, "..." and CONTROLS, with the gaps between them.
-    let name_beside = |controls_w: f32| strip - 2.0 * COMPACT_PAD - 4.0 * 33.0 - 5.0 - controls_w;
+    // Beside the name: previous, next, New, Save, "..." and CONTROLS, with the gaps between them.
+    let name_beside = |controls_w: f32| strip - 2.0 * COMPACT_PAD - 5.0 * 33.0 - 5.0 - controls_w;
     let controls_w = label_width(tr("app.controls")) + 20.0;
     // In a very narrow window the name has the first line to itself, with the buttons under it.
     let two_lines = name_beside(28.0) < COMPACT_NAME_ROOM;
@@ -140,20 +140,17 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
     } else {
         name_beside(if controls_icon { 28.0 } else { controls_w })
     };
-    let kind = if pill_w >= COMPACT_BADGE_ROOM {
-        KindAt::Beside
-    } else {
-        KindAt::Nowhere
-    };
+    let badge = pill_w >= COMPACT_BADGE_ROOM;
 
     let line = || row().w_full().gap(5.0).center_y();
     let selector = line()
         .child(step_key(s, theme, "top/prev", -1, 28.0))
-        .child(build_preset_pill(s, theme, 30.0, kind).w(0.0).grow(1.0).min_w(0.0))
+        .child(build_preset_pill(s, theme, 30.0, badge).w(0.0).grow(1.0).min_w(0.0))
         .child(step_key(s, theme, "top/next", 1, 28.0));
     let actions = row()
         .gap(5.0)
         .center_y()
+        .child(new_key(s, theme, "top/new", two_lines, 28.0))
         .child(save_key(s, theme, "top/save", two_lines, 28.0))
         .child(more_key(s, theme, "top/more", 28.0));
     let controls = skinned_button(

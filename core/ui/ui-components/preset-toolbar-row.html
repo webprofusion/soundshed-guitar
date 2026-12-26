@@ -1,6 +1,11 @@
-          <!-- Beside the preset's name: Save, and "..." with everything else that can be done to a preset. -->
+          <!-- Over the preset's name: New, Save, and "..." with everything else that can be done to a preset. -->
           <div class="preset-row preset-toolbar-row">
             <div class="preset-toolbar" role="group" aria-label="{{presets.presetActions}}">
+              <!-- Opens a small menu: an empty preset, or a basic chain. -->
+              <button class="preset-action-btn" id="preset-new-btn" type="button" title="{{presets.chooseANewPresetConfiguration}}" aria-label="{{common.newPreset}}" aria-haspopup="menu" aria-expanded="false" aria-controls="new-preset-menu">
+                <ssg-icon name="ui-new"></ssg-icon>
+                <span class="preset-action-btn-label">{{common.new}}</span>
+              </button>
               <button class="preset-action-btn preset-action-btn-saves" id="preset-save-btn" type="button" title="{{presets.saveChangesToThisPreset}}" aria-label="{{common.savePreset2}}">
                 <ssg-icon name="ui-save"></ssg-icon>
                 <span class="preset-action-btn-label">{{common.save}}</span>
@@ -10,8 +15,6 @@
                   <ssg-icon name="ui-more"></ssg-icon>
                 </button>
                 <div class="preset-extra-actions-menu" id="preset-extra-actions-menu" role="menu" aria-label="{{presets.presetOptions}}" aria-hidden="true">
-                  <!-- Opens a small menu of its own from the "..." button: an empty preset, or a basic chain. -->
-                  <button class="preset-extra-action-item preset-extra-action-item-more" id="preset-new-btn" type="button" role="menuitem" aria-haspopup="menu" title="{{presets.chooseANewPresetConfiguration}}">{{common.newPreset}}<ssg-icon name="ui-caret" class="preset-extra-action-caret"></ssg-icon></button>
                   <button class="preset-extra-action-item" id="preset-save-as-btn" type="button" role="menuitem" title="{{presets.saveThisPresetAsA}}">{{common.saveAs}}</button>
                   <button class="preset-extra-action-item" id="preset-edit-btn" type="button" role="menuitem" title="{{presets.editPresetDetails}}">{{presets.editPresetDetails}}</button>
                   <div class="preset-extra-actions-rule" role="separator"></div>

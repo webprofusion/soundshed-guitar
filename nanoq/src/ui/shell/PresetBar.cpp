@@ -1,6 +1,7 @@
 /**
- * PresetBar.cpp - The preset's controls, the same six in every layout: previous, the heart and the
- * name, next, Save and "...", which opens the menu with everything else (OpenPresetMenu, Menus.cpp).
+ * PresetBar.cpp - The preset's controls, the same seven in every layout: New, Save and "...", which
+ * opens the menu with everything else (OpenPresetMenu, Menus.cpp), and previous, the heart and the
+ * name, and next.
  */
 
 #include "ui/shell/Shell.h"
@@ -40,15 +41,15 @@ Shell::PresetBar Shell::BuildPresetBar(bool large)
     bar.next = step("ui-next", 1, "preset.next");
 
     // The name opens the presets; the heart in it favourites the preset. The source badge (Factory,
-    // User) says why Save makes a copy: under the name, or on a single line beside it where the
-    // name keeps 180 px, which it works out from its own width as it draws, so the window's width
-    // need not be in TopBarSignature (the source is).
+    // User) says why Save makes a copy: at the right, where the name keeps 180 px, which it works out
+    // from its own width as it draws, so the window's width need not be in TopBarSignature (the
+    // source is).
     auto pill = std::make_shared<PresetPill>(mTheme, mIcons, PresetTitle(mState), favourite, dirty);
     pill->Badge(summary != nullptr ? SourceLabel(summary->source) : std::string(), 180.0f);
 
     if (large)
     {
-        pill->TwoLines(46.0f);
+        pill->Large(36.0f);
     }
 
     pill->onClick = [this, p = pill.get()] { OpenPresetChooser(p->Bounds()); };
@@ -69,43 +70,37 @@ Shell::PresetBar Shell::BuildPresetBar(bool large)
         bar.name = LibraryDragSource(std::move(drag), pill);
     }
 
+    // The keys over the name in the full control bar, spelt out there, and beside it on one line.
+    const auto key = [this, large](const char* icon) {
+        return large ? std::make_shared<IconButton>(mTheme, mIcons, icon, IconButton::Look::Tool)
+                     : ToolButton(mTheme, mIcons, icon, {});
+    };
+
+    // A small menu: an empty preset, or a basic chain.
+    auto create = key("ui-new");
+    create->AccessName(Tr("common.newPreset"));
+    create->Tooltip(Tr("presets.chooseANewPresetConfiguration"));
+    create->onClick = [this, b = create.get()] { OpenNewPresetMenu(b->Bounds()); };
+    bar.create = create;
+
     // Save keeps the changes to any preset, a factory preset's as a copy (SaveActivePreset), and is
     // lit in the theme's unsaved colours while there are some.
-    const auto saveButton = [&](bool labelled) {
-        auto save = large ? std::make_shared<IconButton>(mTheme, mIcons, "ui-save", IconButton::Look::Tool)
-                          : ToolButton(mTheme, mIcons, "ui-save", {});
-        const bool canSave = guitarfx::uiclient::CanSaveActivePreset(mState);
+    auto save = key("ui-save");
+    const bool canSave = guitarfx::uiclient::CanSaveActivePreset(mState);
+    save->Disabled(!canSave);
+    save->AccessName(Tr("common.savePreset2"));
+    save->Tooltip(SaveTooltip(mState));
+    save->Unsaved(dirty && canSave);
+    save->onClick = [this] { SaveActivePreset(false); };
+    bar.save = save;
 
-        if (large)
-        {
-            save->Size(36, 34).IconSize(15);
-        }
-
-        if (labelled)
-        {
-            save->Label(TrUpper("common.save"), 12.0f).LabelPadding(24.0f);
-        }
-
-        save->Disabled(!canSave);
-        save->AccessName(Tr("common.savePreset2"));
-        save->Tooltip(SaveTooltip(mState));
-        save->Unsaved(dirty && canSave);
-        save->onClick = [this] { SaveActivePreset(false); };
-        return save;
-    };
-    bar.save = saveButton(false);
+    auto more = key("ui-more");
 
     if (large)
     {
-        bar.saveLabelled = saveButton(true);
-    }
-
-    auto more = large ? std::make_shared<IconButton>(mTheme, mIcons, "ui-more", IconButton::Look::Tool)
-                      : ToolButton(mTheme, mIcons, "ui-more", {});
-
-    if (large)
-    {
-        more->Size(36, 34).IconSize(17);
+        create->Size(36, 30).IconSize(15).Label(TrUpper("common.new"), 12.0f).LabelPadding(24.0f);
+        save->Size(36, 30).IconSize(15).Label(TrUpper("common.save"), 12.0f).LabelPadding(24.0f);
+        more->Size(36, 30).IconSize(17);
     }
 
     more->AccessName(Tr("presets.presetOptions"));

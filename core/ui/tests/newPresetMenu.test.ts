@@ -118,24 +118,4 @@ describe("new preset flyout", () => {
     key(trigger(), "ArrowDown");
     expect(options()).toHaveLength(0);
   });
-
-  it("hangs from the \"...\" button when chosen from the preset actions menu", () => {
-    document.body.innerHTML = `
-      <button id="preset-extra-actions-btn" aria-expanded="false">...</button>
-      <div id="preset-extra-actions-menu"><button id="preset-new-btn">New preset</button></div>`;
-    const more = document.getElementById("preset-extra-actions-btn")!;
-    // The arrows move through the actions menu; they do not open this one from its entry.
-    key(trigger(), "ArrowDown");
-    expect(options()).toHaveLength(0);
-    trigger().click();
-    expect(more.getAttribute("aria-expanded")).toBe("true");
-    key(options()[0], "Escape");
-    expect(options()).toHaveLength(0);
-    expect(document.activeElement).toBe(more);
-
-    // A press on "..." is for its own menu, so this one goes.
-    trigger().click();
-    more.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-    expect(options()).toHaveLength(0);
-  });
 });

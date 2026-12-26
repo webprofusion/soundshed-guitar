@@ -21,7 +21,7 @@ The bar can be collapsed. It becomes one line away from Play, and rearranges its
 One line holds the preset bar and a **Controls** button, so that the other views have the height.
 
 - **Available**: on **Tones**, **Jam** and **Settings** at any size, and on every view in the small-window layout.
-- **Shows**: the preset bar, then **Controls**. The kind of preset is beside its name.
+- **Shows**: the preset bar, then **Controls**.
 - **Actions**: **Controls** opens the [controls sheet](#controls-sheet).
 - **Rules**: the bar takes its full form again on **Play**, unless the window is small.
 

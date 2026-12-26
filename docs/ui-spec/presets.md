@@ -13,9 +13,11 @@ Presets are chosen, saved, organised, shared as files and played live from the v
 
 The middle of the control bar names the loaded preset and holds the commands for it.
 
-- **Shows**, on one line: previous, the heart and the preset's name with its badge, next, **Save** and "...". Every
-  other command is in the "..." menu.
-- **Small windows**: **Save** shows its icon without the word. In a very narrow window the name has the first line to
+- **Shows**, on two lines:
+  - **New**, **Save** and "...", in the middle over the name. Every other command is in the "..." menu.
+  - Previous, the heart and the preset's name with its badge, and next.
+- **Small windows**: one line, with **New**, **Save** and "..." after next, as it is wherever the control bar is one
+  line. **New** and **Save** show their icons without the words. In a very narrow window the name has the first line to
   itself and the buttons go below it.
 - **See also**: [control-bar.md](control-bar.md)
 
@@ -40,7 +42,7 @@ The heart beside the name adds the loaded preset to the favourites or takes it o
 
 ### Status badge
 
-A badge under the name says what kind of preset is loaded.
+A badge at the right of the name says what kind of preset is loaded.
 
 - **States**: the first of these that applies:
   - **No preset**: nothing is loaded.
@@ -52,8 +54,7 @@ A badge under the name says what kind of preset is loaded.
 - **Rules**:
   - "Unsaved" is added to the badge when there are unsaved changes.
   - A preset counts as unsaved only while it differs from its saved copy. Putting a change back clears the mark.
-- **Small windows**: the badge is beside the name, as it is wherever the control bar is one line, and is left out when
-  there is no room for it.
+- **Small windows**: the badge is left out where it would leave the name too little room.
 
 ### Previous and next preset
 
@@ -71,7 +72,7 @@ Two buttons step through the presets the library is listing.
 
 A small menu starts a new preset from nothing or from a basic chain.
 
-- **Opens from**: **New preset** in the preset options menu. It takes that menu's place.
+- **Opens from**: **New**, the first button of the preset bar. It is always shown.
 - **Actions**:
   - **Empty Preset**: the input goes straight to the output.
   - **Basic Signal Chain**: a starting chain with an amp and a cab, and a gate that is off.
@@ -82,7 +83,7 @@ A small menu starts a new preset from nothing or from a basic chain.
   - It asks the [Unsaved changes question](#unsaved-changes-question) first.
 - **Keys**:
   - Up and Down move, wrapping at the ends. Home and End go to the first and last.
-  - Escape closes it and returns to the "..." button.
+  - Escape closes it and returns to the **New** button.
 
 ### Save
 
@@ -152,7 +153,6 @@ Two commands go through the presets loaded earlier in the session.
 The "..." button lists every preset command that has no button of its own on the bar.
 
 - **Actions**: in this order, in groups with a line between them:
-  - **New preset**: goes on to the [New preset](#new-preset) menu.
   - **Save As**
   - **Edit preset details**
   - **Load random preset**

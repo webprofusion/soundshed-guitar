@@ -168,10 +168,6 @@ html[data-control-strip] .preset-chooser-label {
   of name besides; on a phone the name keeps the space. The pill is the query
   container: its own width, not the window's, is what the badge costs.
 */
-html[data-control-strip] .preset-selector {
-  container-type: inline-size;
-}
-
 html[data-control-strip] .preset-selector-status {
   display: none;
 }
@@ -197,7 +193,7 @@ html[data-control-strip] .preset-nav-btn svg {
   height: 16px;
 }
 
-/* Save and "...", at the end of the strip. */
+/* New, Save and "...", at the end of the strip. */
 html[data-control-strip] .preset-toolbar-row {
   flex: 0 0 auto;
   order: 3;
@@ -250,7 +246,7 @@ html[data-control-strip] .preset-toolbar {
   gap: 2px;
 }
 
-/* No room for the word at compact density: Save keeps its icon and tooltip. */
+/* No room for the words at compact density: New and Save keep their icons and tooltips. */
 html[data-density="compact"] .preset-action-btn {
   min-width: 30px;
   min-height: 28px;

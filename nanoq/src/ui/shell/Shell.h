@@ -383,11 +383,11 @@ class Shell
     Ptr BuildRail();
     Ptr BuildTopBar();
 
-    // PresetBar.cpp: the preset's own controls, the same six in every layout (the heart is in the
-    // name). `large`: the full control bar's, with Save spelt out as well as an icon.
+    // PresetBar.cpp: the preset's own controls, the same seven in every layout (the heart is in the
+    // name). `large`: the full control bar's, with New and Save spelt out.
     struct PresetBar
     {
-        Ptr previous, name, next, save, saveLabelled, more;
+        Ptr previous, name, next, create, save, more;
     };
 
     [[nodiscard]] PresetBar BuildPresetBar(bool large);

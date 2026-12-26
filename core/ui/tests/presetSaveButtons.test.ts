@@ -1,5 +1,5 @@
 /**
- * Save is spelled out beside the preset's name, and Save As is in the "..." menu. Save As follows
+ * Save is spelled out over the preset's name, and Save As is in the "..." menu. Save As follows
  * the preset: it is offered for any saved preset, and not for a new draft, which Save names.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";

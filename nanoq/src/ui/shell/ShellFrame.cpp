@@ -151,7 +151,7 @@ Ptr Shell::BuildTopBar()
         const float gap = metrics::Touch() ? 2.0f : 6.0f;
         auto line = WidthRange(300.0f, 720.0f,
                                Row({preset.previous, HGap(gap), preset.name, HGap(gap), preset.next, HGap(10),
-                                    preset.save, HGap(gap), preset.more}));
+                                    preset.create, HGap(gap), preset.save, HGap(gap), preset.more}));
         return Dressed(mTheme, mTheme.Tertiary(), &Backdrops::controlBar,
                        PadXY(0, metrics::Touch() ? 2.0f : 5.5f,
                              Row({HGap(92), Stretch(nullptr, 0.001), line, Stretch(nullptr, 0.001), HGap(10), controls,
@@ -163,8 +163,8 @@ Ptr Shell::BuildTopBar()
     if (metrics::Touch())
     {
         // Touch sizes: each button is hit over 44 px, which spaces their faces as the gaps did.
-        std::vector<Ptr> items{HGap(7), preset.previous, preset.name, preset.next,
-                               HGap(2), preset.save,     preset.more, HGap(4)};
+        std::vector<Ptr> items{HGap(7),       preset.previous, preset.name, preset.next, HGap(2),
+                               preset.create, preset.save,     preset.more, HGap(4)};
 
         if (update)
         {
@@ -181,8 +181,9 @@ Ptr Shell::BuildTopBar()
     // pixel of gap comes out of the preset's name.
     const bool roomy = ViewSize().x >= 720.0f;
     const float g = roomy ? 6.0f : 4.0f, group = roomy ? 10.0f : 4.0f;
-    std::vector<Ptr> items{HGap(15),    preset.previous, HGap(g), preset.name, HGap(g),    preset.next,
-                           HGap(group), preset.save,     HGap(g), preset.more, HGap(group)};
+    std::vector<Ptr> items{HGap(15),    preset.previous, HGap(g),       preset.name, HGap(g),
+                           preset.next, HGap(group),     preset.create, HGap(g),     preset.save,
+                           HGap(g),     preset.more,     HGap(group)};
 
     if (update)
     {

@@ -1,6 +1,6 @@
 /**
- * The "..." menu beside Save: everything that can be done to a preset besides stepping, saving and
- * hearting it. A choice closes the menu; New goes on to a small menu of its own (newPresetMenu.ts).
+ * The "..." menu beside Save: everything that can be done to a preset besides starting, stepping,
+ * saving and hearting one. A choice closes the menu. New has its own button (newPresetMenu.ts).
  */
 import { presetExtraActionsBtn, presetExtraActionsMenu } from "./dom.js";
 import { closePresetExtraActionsMenu, openPresetExtraActionsMenu, togglePresetExtraActionsMenu } from "./popover.js";

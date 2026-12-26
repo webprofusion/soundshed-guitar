@@ -13,7 +13,8 @@
   padding: 6px 8px;
   border-radius: var(--radius-xl);
 
-  /* One line: arrow, name, arrow, Save, "...". The preview notice wraps under it. */
+  /* New, Save and "..." in the middle over the name and its arrows, with the preview notice under
+     them. The one-line control bar puts them at the end of the line (css/control-strip.css). */
   align-items: center;
   flex-direction: row;
   flex-wrap: wrap;
@@ -53,12 +54,12 @@
 }
 
 .preset-toolbar-row {
-  flex: 0 0 auto;
-  width: auto;
+  flex: 1 1 100%;
+  justify-content: center;
 }
 
 .preset-selector-row {
-  flex: 1 1 0;
+  flex: 1 1 100%;
 }
 
 .preset-toolbar {
@@ -125,10 +126,10 @@
   line-height: 1;
 }
 
-/* Save and "..." are drawn larger than the small keys the rest of the app shares this class for. */
+/* New, Save and "..." are drawn larger than the small keys the rest of the app shares this class for. */
 .preset-toolbar .preset-action-btn {
   min-width: 36px;
-  min-height: 34px;
+  min-height: 30px;
   padding: 0 12px;
   font-size: 12px;
 }
@@ -202,21 +203,6 @@
   background: var(--border-dark-light);
 }
 
-/* An entry that goes on to a menu of its own (New). */
-.preset-extra-action-item-more {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.preset-extra-action-caret {
-  width: 10px;
-  height: 10px;
-  opacity: 0.7;
-  transform: rotate(-90deg);
-}
-
 .preset-extra-action-item-danger {
   color: color-mix(in srgb, var(--color-error), #fff 18%);
 }
@@ -255,7 +241,8 @@
   align-items: center;
   gap: 0;
   padding: 2px 10px 2px 4px;
-  height: 42px;
+  height: 36px;
+  container-type: inline-size;
   border-radius: var(--radius-xl);
   background: var(--preset-display-bg, var(--bg-dark-primary));
   border: 1px solid var(--preset-display-border, rgba(255,255,255,0.06));
@@ -385,37 +372,27 @@
   --preset-nav-fg-hover: var(--text-primary);
 }
 
-/* The kind of preset sits under its name, so the name has the whole width of the display. The
-   one-line control bar keeps the two side by side (css/control-strip.css). */
-html:not([data-control-strip]) .preset-selector {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-content: center;
-  height: 46px;
+/* The kind of preset is a badge after the name, left out where it would leave the name too little
+   room: the pill's own width is what counts. The one-line control bar has its own limit
+   (css/control-strip.css). */
+.preset-selector-status {
+  display: none;
 }
 
-html:not([data-control-strip]) .preset-favorite {
-  grid-row: 1 / span 2;
+@container (min-width: 300px) {
+  .preset-selector-status {
+    display: inline-block;
+  }
 }
 
-html:not([data-control-strip]) .preset-selector-status {
-  grid-column: 2;
-  justify-self: start;
-  max-width: 100%;
-  padding: 0 10px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  background: none;
-  line-height: 13px;
-}
-
+/* On one line the words of New and Save take their room from the name. */
 @container preset-bar (max-width: 460px) {
-  .preset-toolbar .preset-action-btn {
+  html[data-control-strip] .preset-toolbar .preset-action-btn {
     width: 36px;
     padding: 0;
   }
 
-  .preset-toolbar .preset-action-btn-label {
+  html[data-control-strip] .preset-toolbar .preset-action-btn-label {
     display: none;
   }
 }

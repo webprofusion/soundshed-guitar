@@ -1,11 +1,11 @@
 /**
- * The preset bar is arrows, heart, name, Save and "...". Everything else is in the "..." menu, which
+ * The preset bar is New, Save and "..." over arrows, heart and name. Everything else is in the "..." menu, which
  * the keyboard can open, walk and leave, and which closes on a choice.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readPagePart } from "./pageParts";
 
-document.body.innerHTML = readPagePart("preset-selector-row.html") + readPagePart("preset-toolbar-row.html");
+document.body.innerHTML = readPagePart("preset-toolbar-row.html") + readPagePart("preset-selector-row.html");
 vi.mock("../ts/notifications.js", () => ({ clearNotification: vi.fn(), showNotification: vi.fn() }));
 vi.mock("../ts/logging.js", () => ({ appendLog: vi.fn() }));
 
@@ -23,15 +23,16 @@ const key = (element: Element, value: string) =>
 beforeEach(() => closePresetExtraActionsMenu());
 
 describe("the preset bar", () => {
-  it("has six controls outside the menu", () => {
+  it("has seven controls outside the menu, New first", () => {
     const onBar = Array.from(document.querySelectorAll("button")).filter((button) => !menu.contains(button));
     expect(onBar.map((button) => button.id)).toEqual([
-      "prev-preset", "preset-favorite", "preset-chooser-label", "next-preset", "preset-save-btn", "preset-extra-actions-btn",
+      "preset-new-btn", "preset-save-btn", "preset-extra-actions-btn",
+      "prev-preset", "preset-favorite", "preset-chooser-label", "next-preset",
     ]);
   });
 
   it("keeps every other command in the menu", () => {
-    for (const id of ["preset-new-btn", "preset-save-as-btn", "preset-edit-btn", "preset-random-btn",
+    for (const id of ["preset-save-as-btn", "preset-edit-btn", "preset-random-btn",
       "preset-history-back-item", "preset-history-forward-item", "preset-publish-btn", "preset-export-btn",
       "preset-import-btn", "preset-delete-btn"]) {
       expect(menu.contains(byId(id)), id).toBe(true);
@@ -61,7 +62,7 @@ describe("the preset actions menu", () => {
     expect(isOpen()).toBe(true);
     expect(document.activeElement).toBe(byId("preset-delete-btn"));
     key(document.activeElement!, "ArrowDown");
-    expect(document.activeElement).toBe(byId("preset-new-btn"));
+    expect(document.activeElement).toBe(byId("preset-save-as-btn"));
     byId("preset-random-btn").focus();
     key(document.activeElement!, "ArrowDown"); // Back and Forward are disabled: nothing loaded yet
     expect(document.activeElement).toBe(byId("preset-publish-btn"));

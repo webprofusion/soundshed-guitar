@@ -1,16 +1,11 @@
 use super::*;
 use crate::ui::scroll_bar::ScrollBar;
 
-/// Where the pill says what kind of preset it is, and that it has unsaved changes.
-#[derive(Clone, Copy, PartialEq)]
-pub enum KindAt {
-    Under,
-    Beside,
-    Nowhere,
-}
-
 /// Skinned preset selector pill (using `presetDisplay` DisplaySkin — e.g., LCD screen in Studio 2003, warm amber glow in Studio 1973, sleek dark pill in Dark).
-pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, kind: KindAt) -> El {
+/// `badge`: with what kind of preset it is, and that it has unsaved changes, after the name.
+pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, badge: bool) -> El {
+    // The full bar's, which has room for larger lettering.
+    let large = h > 32.0;
     let title = s.client.preset_title();
     let pid = s.client.active_preset_id.clone();
     let fav = s.client.favorite_preset_ids.contains(&pid);
@@ -104,7 +99,7 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, kind: KindAt) -> E
         .focusable(true)
         .label(tr("presets.toggleFavorite"))
         .help(tr("presets.toggleFavorite"))
-        .size(if h > 40.0 { 40.0 } else { 32.0 }, (h - 4.0).max(20.0))
+        .size(if large { 40.0 } else { 32.0 }, (h - 4.0).max(20.0))
         .center()
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut AppState| {
@@ -113,7 +108,7 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, kind: KindAt) -> E
         .child(icon_el(
             &s.assets,
             if fav { "ui-heart-filled" } else { "ui-heart" },
-            if h > 40.0 { 18.0 } else { 15.0 },
+            if large { 18.0 } else { 15.0 },
             if fav && is_green_lcd {
                 text_col
             } else if fav {
@@ -123,8 +118,7 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, kind: KindAt) -> E
             },
         ));
 
-    let under = kind == KindAt::Under && !badge_text.is_empty();
-    let name_size = if h > 40.0 { 15.0 } else { 12.0 };
+    let name_size = if large { 15.0 } else { 12.0 };
     let name_font = if disp.face.drawn {
         let mut st = theme.control_text_style(&disp.text);
         st.size = name_size;
@@ -133,29 +127,17 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32, kind: KindAt) -> E
         theme.ui_font(name_size, 700.0).tracking(0.03 * name_size)
     };
     let name_el = text(title).font(name_font).color(text_col).truncate();
-    let kind_ink = if s.client.active_preset_dirty && !is_green_lcd {
-        theme.accent()
-    } else {
-        set_alpha(text_col, 0.72)
-    };
     let names = col()
         .w(0.0)
         .grow(1.0)
         .min_w(0.0)
-        .px(if h > 40.0 { 8.0 } else { 10.0 })
-        .gap(1.0)
+        .px(if large { 8.0 } else { 10.0 })
         .justify_center()
-        .child(name_el)
-        .children(under.then(|| {
-            text(&badge_text)
-                .font(theme.ui_font(11.0, 600.0))
-                .color(kind_ink)
-                .truncate()
-        }));
+        .child(name_el);
 
     pill = pill.child(heart).child(names);
 
-    if kind == KindAt::Beside && !badge_text.is_empty() {
+    if badge && !badge_text.is_empty() {
         let badge_r = if disp.face.drawn {
             disp.face.box_.radius.min(3.0)
         } else {

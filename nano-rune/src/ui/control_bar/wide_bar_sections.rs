@@ -1,8 +1,8 @@
 use super::wide_bar::{small_pill, wide_pill_btn_base, wide_stack_label};
 use super::*;
 
-/// Save shows its word where the name still has room beside it.
-const SAVE_WORD_ROOM: f32 = 480.0;
+/// The kind of preset shows beside its name in a display this wide or wider.
+const WIDE_BADGE_ROOM: f32 = 300.0;
 
 pub(super) fn build_wide_centre(
     s: &AppState,
@@ -22,33 +22,41 @@ pub(super) fn build_wide_centre(
     } else {
         48.0 + 68.0 + 46.0 + 16.0 + meter_col_w + 2.0 * cell_gap
     };
-    let room = (s.viewport[0] - 2.0 * (outer_pad + col_gap) - left_w - right_w).max(0.0);
-    let bar = row()
+    let room = (s.viewport[0] - 2.0 * (outer_pad + col_gap) - left_w - right_w).clamp(320.0, 800.0);
+    // Less the padding, and the arrows with their gaps.
+    let pill_w = room - 16.0 - 2.0 * 42.0;
+    // New, Save and "..." in the middle, over the name between its arrows.
+    let keys = row()
+        .center_y()
+        .gap(6.0)
+        .child(new_key(s, theme, "tb/new", true, 30.0))
+        .child(save_key(s, theme, "tb/save", true, 30.0))
+        .child(more_key(s, theme, "tb/more", 30.0));
+    let selector = row()
         .w_full()
         .center_y()
         .gap(8.0)
         .child(step_key(s, theme, "sel/prev", -1, 34.0))
         .child(
-            build_preset_pill(s, theme, 48.0, KindAt::Under)
+            build_preset_pill(s, theme, 36.0, pill_w >= WIDE_BADGE_ROOM)
                 .w(0.0)
                 .grow(1.0)
                 .min_w(0.0),
         )
-        .child(step_key(s, theme, "sel/next", 1, 34.0))
-        .child(save_key(s, theme, "tb/save", room >= SAVE_WORD_ROOM, 34.0))
-        .child(more_key(s, theme, "tb/more", 34.0));
+        .child(step_key(s, theme, "sel/next", 1, 34.0));
 
     let mut centre = col()
         .grow(1.0)
         .min_w(320.0)
         .max_w(800.0)
-        // As tall as the knobs beside it, and with room for a line under the name.
+        // As tall as the knobs beside it.
         .min_h(98.0)
         .px(8.0)
         .items_center()
         .justify_center()
-        .gap(8.0)
-        .child(bar);
+        .gap(6.0)
+        .child(keys)
+        .child(selector);
 
     if !s.client.ext.previewing_community_title.is_empty() {
         centre = centre.child(build_community_preview_banner(s, theme, "wide"));
