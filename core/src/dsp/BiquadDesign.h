@@ -98,6 +98,14 @@ struct Angle
             (1.0 - alpha) * invA0};
 }
 
+/// Unity everywhere but a dip to silence at `frequencyHz`, narrower as `q` rises.
+[[nodiscard]] inline BiquadCoefficients Notch(double frequencyHz, double q, double sampleRate) noexcept
+{
+    const auto [cosine, alpha] = detail::DesignAngle(frequencyHz, q, sampleRate);
+    const double invA0 = 1.0 / (1.0 + alpha);
+    return {invA0, -2.0 * cosine * invA0, invA0, -2.0 * cosine * invA0, (1.0 - alpha) * invA0};
+}
+
 /// Second-order all-pass: unity magnitude, phase turning through -360 degrees around
 /// `frequencyHz`. At the Butterworth Q it is what a fourth-order Linkwitz-Riley low-pass and
 /// high-pass at that frequency add up to, so it brings a band that skipped a crossover into

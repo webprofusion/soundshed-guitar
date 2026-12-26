@@ -2,8 +2,9 @@ import { uiIcon, type UiIconName } from "./uiIcon.js";
 
 /**
  * Pictures for picker choices, by the name an effect gives in a parameter's labelInfo (see
- * enumPicker.ts). Drawn as a set, looking down on the guitar's top: the cover, then the pole
- * pieces that tell one pickup from another at a glance.
+ * enumPicker.ts). The EQ's band types are their response curves. The pickups are drawn as a set,
+ * looking down on the guitar's top: the cover, then the pole pieces that tell one from another at
+ * a glance.
  *
  * - Single coil: a narrow rounded bar with one row of six poles.
  * - P-90: a wider "soapbar" with one row of poles.
@@ -23,6 +24,12 @@ const ICONS: Record<string, UiIconName> = {
   "pickup-active": "ui-pickup-active",
   "pickup-other": "ui-pickup-other",
   "pickup-custom": "ui-pickup-custom",
+  "eq-bell": "ui-eq-bell",
+  "eq-low-shelf": "ui-eq-low-shelf",
+  "eq-high-shelf": "ui-eq-high-shelf",
+  "eq-low-cut": "ui-eq-low-cut",
+  "eq-high-cut": "ui-eq-high-cut",
+  "eq-notch": "ui-eq-notch",
 };
 
 /** The named picture, or a plain outline for a name this table does not know. */

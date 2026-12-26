@@ -1,13 +1,7 @@
 #pragma once
 
-#define _USE_MATH_DEFINES
-#include <cmath>
-
-#ifndef M_PI
-    #define M_PI 3.14159265358979323846
-#endif
-
 #include "dsp/BiquadDesign.h"
+#include "dsp/EffectParamSpec.h"
 #include "dsp/EffectProcessor.h"
 #include "dsp/EffectRegistry.h"
 #include "dsp/EffectGuids.h"
@@ -15,31 +9,184 @@
 #include "dsp/effects/FactoryPresetSupport.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstddef>
+#include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace guitarfx
 {
+namespace parametric_eq
+{
+inline constexpr std::size_t kMinBands = 4;
+inline constexpr std::size_t kMaxBands = 8;
+
+/// The Bands setting's choices, in value order, and how many bands each plays.
+inline constexpr std::array<const char*, 3> kBandCountLabels = {"4", "6", "8"};
+inline constexpr std::array<std::size_t, 3> kBandCounts = {4, 6, 8};
+
+// Each kind of band's filter types, in value order. Presets store the index: append only.
+inline constexpr std::array<const char*, 3> kLowShapeLabels = {"Shelf", "Bell", "Low Cut"};
+inline constexpr std::array<const char*, 3> kHighShapeLabels = {"Shelf", "Bell", "High Cut"};
+inline constexpr std::array<const char*, 6> kTypeLabels = {"Bell",    "Low Shelf", "High Shelf",
+                                                           "Low Cut", "High Cut",  "Notch"};
+
+/// The picture beside each of kTypeLabels: its curve.
+inline constexpr std::array<const char*, kTypeLabels.size()> kTypeIcons = {
+    "eq-bell", "eq-low-shelf", "eq-high-shelf", "eq-low-cut", "eq-high-cut", "eq-notch"};
+
+// Where a control means something: the extra bands with enough Bands, a gain on a bell or shelf.
+inline constexpr std::array<int, 2> kSixBandsUp = {1, 2};
+inline constexpr std::array<int, 1> kEightBands = {2};
+inline constexpr std::array<int, 2> kShapesWithGain = {0, 1};
+inline constexpr std::array<int, 3> kTypesWithGain = {0, 1, 2};
+
+[[nodiscard]] consteval EffectParamSpec VisibleWhen(EffectParamSpec spec, const char* key, std::span<const int> values)
+{
+    spec.visibleKey = key;
+    spec.visibleFor = values;
+    return spec;
+}
+
+/// Every parameter. The first four bands keep the names and ranges they shipped with; the extra
+/// ones cover the whole range and take any type.
+inline constexpr std::array<EffectParamSpec, 31> kParams = {{
+    {"bands", "Bands", 0.0, 0.0, 2.0, "enum", "Bands", false, 1.0, kBandCountLabels},
+    VisibleWhen({"lowGain", "Low Gain", 0.0, -12.0, 12.0, "dB", "Low"}, "lowShape", kShapesWithGain),
+    {"lowFreq", "Low Freq", 100.0, 20.0, 500.0, "Hz", "Low", false, 1.0},
+    {"lowQ", "Low Q", 0.707, 0.1, 10.0, "amount", "Low"},
+    {"lowMidGain", "Low-Mid Gain", 0.0, -12.0, 12.0, "dB", "Low Mid"},
+    {"lowMidFreq", "Low-Mid Freq", 400.0, 100.0, 2000.0, "Hz", "Low Mid", false, 1.0},
+    {"lowMidQ", "Low-Mid Q", 1.0, 0.1, 10.0, "amount", "Low Mid"},
+    {"highMidGain", "High-Mid Gain", 0.0, -12.0, 12.0, "dB", "High Mid"},
+    {"highMidFreq", "High-Mid Freq", 2000.0, 500.0, 8000.0, "Hz", "High Mid", false, 1.0},
+    {"highMidQ", "High-Mid Q", 1.0, 0.1, 10.0, "amount", "High Mid"},
+    VisibleWhen({"highGain", "High Gain", 0.0, -12.0, 12.0, "dB", "High"}, "highShape", kShapesWithGain),
+    {"highFreq", "High Freq", 8000.0, 2000.0, 16000.0, "Hz", "High", false, 1.0},
+    {"highQ", "High Q", 0.707, 0.1, 10.0, "amount", "High"},
+    {"lowShape", "Low Shape", 0.0, 0.0, 2.0, "enum", "Low", false, 1.0, kLowShapeLabels},
+    {"highShape", "High Shape", 0.0, 0.0, 2.0, "enum", "High", false, 1.0, kHighShapeLabels},
+    VisibleWhen({"band5Gain", "Band 5 Gain", 0.0, -12.0, 12.0, "dB", "Band 5"}, "band5Type", kTypesWithGain),
+    VisibleWhen(LogTaper({"band5Freq", "Band 5 Freq", 200.0, 20.0, 20000.0, "Hz", "Band 5", false, 1.0}), "bands",
+                kSixBandsUp),
+    VisibleWhen(LogTaper({"band5Q", "Band 5 Q", 1.0, 0.1, 10.0, "amount", "Band 5"}), "bands", kSixBandsUp),
+    VisibleWhen({"band5Type", "Band 5 Type", 0.0, 0.0, 5.0, "enum", "Band 5", false, 1.0, kTypeLabels}, "bands",
+                kSixBandsUp),
+    VisibleWhen({"band6Gain", "Band 6 Gain", 0.0, -12.0, 12.0, "dB", "Band 6"}, "band6Type", kTypesWithGain),
+    VisibleWhen(LogTaper({"band6Freq", "Band 6 Freq", 1000.0, 20.0, 20000.0, "Hz", "Band 6", false, 1.0}), "bands",
+                kSixBandsUp),
+    VisibleWhen(LogTaper({"band6Q", "Band 6 Q", 1.0, 0.1, 10.0, "amount", "Band 6"}), "bands", kSixBandsUp),
+    VisibleWhen({"band6Type", "Band 6 Type", 0.0, 0.0, 5.0, "enum", "Band 6", false, 1.0, kTypeLabels}, "bands",
+                kSixBandsUp),
+    VisibleWhen({"band7Gain", "Band 7 Gain", 0.0, -12.0, 12.0, "dB", "Band 7"}, "band7Type", kTypesWithGain),
+    VisibleWhen(LogTaper({"band7Freq", "Band 7 Freq", 4000.0, 20.0, 20000.0, "Hz", "Band 7", false, 1.0}), "bands",
+                kEightBands),
+    VisibleWhen(LogTaper({"band7Q", "Band 7 Q", 1.0, 0.1, 10.0, "amount", "Band 7"}), "bands", kEightBands),
+    VisibleWhen({"band7Type", "Band 7 Type", 0.0, 0.0, 5.0, "enum", "Band 7", false, 1.0, kTypeLabels}, "bands",
+                kEightBands),
+    VisibleWhen({"band8Gain", "Band 8 Gain", 0.0, -12.0, 12.0, "dB", "Band 8"}, "band8Type", kTypesWithGain),
+    VisibleWhen(LogTaper({"band8Freq", "Band 8 Freq", 12000.0, 20.0, 20000.0, "Hz", "Band 8", false, 1.0}), "bands",
+                kEightBands),
+    VisibleWhen(LogTaper({"band8Q", "Band 8 Q", 1.0, 0.1, 10.0, "amount", "Band 8"}), "bands", kEightBands),
+    VisibleWhen({"band8Type", "Band 8 Type", 0.0, 0.0, 5.0, "enum", "Band 8", false, 1.0, kTypeLabels}, "bands",
+                kEightBands),
+}};
+
+enum class BandType
+{
+    Bell,
+    LowShelf,
+    HighShelf,
+    LowCut,
+    HighCut,
+    Notch
+};
+
+inline constexpr std::array<BandType, 3> kLowShapes = {BandType::LowShelf, BandType::Bell, BandType::LowCut};
+inline constexpr std::array<BandType, 1> kMidTypes = {BandType::Bell};
+inline constexpr std::array<BandType, 3> kHighShapes = {BandType::HighShelf, BandType::Bell, BandType::HighCut};
+inline constexpr std::array<BandType, 6> kExtraTypes = {BandType::Bell,   BandType::LowShelf, BandType::HighShelf,
+                                                        BandType::LowCut, BandType::HighCut,  BandType::Notch};
+
+/// Where a band's settings are in kParams, and the filters its type picks from. `type` is
+/// kParams.size() for a band that has only the one.
+struct BandLayout
+{
+    std::size_t gain;
+    std::size_t freq;
+    std::size_t q;
+    std::size_t type;
+    std::span<const BandType> types;
+};
+
+[[nodiscard]] consteval BandLayout Layout(std::string_view gain, std::string_view freq, std::string_view q,
+                                          std::string_view type, std::span<const BandType> types)
+{
+    const BandLayout layout = {FindParamSpec(kParams, gain), FindParamSpec(kParams, freq), FindParamSpec(kParams, q),
+                               FindParamSpec(kParams, type), types};
+
+    if (layout.gain == kParams.size() || layout.freq == kParams.size() || layout.q == kParams.size() ||
+        (layout.type == kParams.size()) != type.empty())
+    {
+        throw "a band names a parameter that is not in kParams";
+    }
+
+    return layout;
+}
+
+inline constexpr std::array<BandLayout, kMaxBands> kBands = {{
+    Layout("lowGain", "lowFreq", "lowQ", "lowShape", kLowShapes),
+    Layout("lowMidGain", "lowMidFreq", "lowMidQ", "", kMidTypes),
+    Layout("highMidGain", "highMidFreq", "highMidQ", "", kMidTypes),
+    Layout("highGain", "highFreq", "highQ", "highShape", kHighShapes),
+    Layout("band5Gain", "band5Freq", "band5Q", "band5Type", kExtraTypes),
+    Layout("band6Gain", "band6Freq", "band6Q", "band6Type", kExtraTypes),
+    Layout("band7Gain", "band7Freq", "band7Q", "band7Type", kExtraTypes),
+    Layout("band8Gain", "band8Freq", "band8Q", "band8Type", kExtraTypes),
+}};
+
+inline constexpr std::size_t kBandsParam = FindParamSpec(kParams, "bands");
+
+/// `value` as the effect holds it: inside the range, a choice on its index, and the default for a
+/// value that is not a number. A frequency keeps its fraction; its step is only the knob's.
+[[nodiscard]] inline double HeldValue(const EffectParamSpec& spec, double value) noexcept
+{
+    if (!IsFinite(value))
+    {
+        return spec.defaultValue;
+    }
+
+    return spec.labels.empty() ? std::clamp(value, spec.minValue, spec.maxValue) : NormaliseParamValue(spec, value);
+}
+} // namespace parametric_eq
+
 /**
- * 4-band parametric equalizer implemented as a serial chain of biquad (second-order IIR)
- * sections using the Direct Form I difference equation.
+ * Parametric equalizer: four, six or eight second-order (biquad) bands in series, in Direct Form I.
  *
  * Band layout:
- *   [0] Low shelf/bell — corner/centre frequency 20–500 Hz
- *   [1] Low-mid peak   — peaking bell filter, 100–2000 Hz
- *   [2] High-mid peak  — peaking bell filter, 500–8000 Hz
- *   [3] High shelf/bell — corner/centre frequency 2000–16000 Hz
+ *   [0] Low       shelf, bell or low cut, 20-500 Hz
+ *   [1] Low-mid   bell, 100-2000 Hz
+ *   [2] High-mid  bell, 500-8000 Hz
+ *   [3] High      shelf, bell or high cut, 2000-16000 Hz
+ *   [4]-[7]       bell, either shelf, either cut or notch, 20-20000 Hz; they play only while
+ *                 Bands is 6 or 8, and keep their settings while it is not
  *
- * All biquad coefficients are derived from the RBJ Audio EQ Cookbook
- * (Robert Bristow-Johnson, https://www.w3.org/2011/audio/audio-eq-cookbook.html).
+ * The filters are BiquadDesign.h's. A shelf's Q is its slope (0.707 = maximally flat, more adds a
+ * bump at the corner), and a cut's its resonance (0.707 = Butterworth, 12 dB per octave).
  *
- * Q on shelf bands controls the shelf slope / resonance at the corner frequency:
- *   Q = 0.707 (1/sqrt(2)) → maximally-flat Butterworth shelf (no resonant bump)
- *   Q > 0.707              → resonant peak/dip near the corner (Pultec-style)
- *   Q < 0.707              → gentler, more gradual shelf transition
+ * The filters run in double precision: a cut at 20 Hz has its poles so near z = 1 that single
+ * precision misplaces them and leaves rounding noise under the note.
  */
 class ParametricEQEffect : public EffectProcessor
 {
   public:
+    ParametricEQEffect()
+    {
+        DesignAll();
+    }
+
     /// Each channel runs on its own state from the same settings (EffectProcessor::KeepsChannelsSeparate).
     [[nodiscard]] bool KeepsChannelsSeparate() const override
     {
@@ -52,8 +199,6 @@ class ParametricEQEffect : public EffectProcessor
         return false;
     }
 
-    // Stores sample rate and block size, then computes initial biquad coefficients
-    // and clears all filter state. Must be called before Process().
     void Prepare(double sampleRate, int maxBlockSize) override
     {
         if (!ValidatePrepare(sampleRate, maxBlockSize))
@@ -63,12 +208,12 @@ class ParametricEQEffect : public EffectProcessor
 
         mSampleRate = sampleRate;
         mMaxBlockSize = maxBlockSize;
-        UpdateCoefficients();
+        DesignAll();
         Reset();
     }
 
-    // Zeros all biquad delay-line state. Called after a discontinuity (e.g. transport
-    // stop) to prevent stale state from producing clicks or tails on the next play.
+    // Zeros all filter state. Called after a discontinuity (e.g. transport stop) to prevent
+    // stale state from producing clicks or tails on the next play.
     void Reset() override
     {
         for (auto& band : mBands)
@@ -77,152 +222,75 @@ class ParametricEQEffect : public EffectProcessor
         }
     }
 
-    // Runs the 4-band EQ sample-by-sample using Direct Form I biquad sections.
-    //
-    // Direct Form I difference equation for one biquad:
-    //   y[n] = b0*x[n] + b1*x[n-1] + b2*x[n-2]
-    //                   - a1*y[n-1] - a2*y[n-2]
-    //
-    // State variable naming convention (matched for both L and R channels):
-    //   z1, z2  — input  delay lines: z1 = x[n-1], z2 = x[n-2]
-    //   x1, x2  — output delay lines: x1 = y[n-1], x2 = y[n-2]
-    // ("x" is reused for output history here to avoid colliding with the
-    //  DSP convention of x for input; the code predates that naming.)
-    //
-    // Stability guard: if the output is non-finite (overflow from extreme
-    // parameters or denormals accumulating), the delay lines are zeroed and
-    // the dry sample is passed through rather than corrupting the stream.
+    // Stability guard: if a band's output is non-finite (overflow from an extreme input), its
+    // state is zeroed and the dry sample passed on rather than corrupting the stream.
     void Process(float** inputs, float** outputs, int numSamples) override
     {
         for (int i = 0; i < numSamples; ++i)
         {
             // Sanitised once here, not once per band: after the first band the sample is
             // that band's output, which the finiteness check below has already vetted.
-            float sampleL = SanitizeSample(inputs[0] ? inputs[0][i] : 0.0f);
-            float sampleR = SanitizeSample(inputs[1] ? inputs[1][i] : 0.0f);
+            double sampleL = SanitizeSample(inputs[0] ? inputs[0][i] : 0.0f);
+            double sampleR = SanitizeSample(inputs[1] ? inputs[1][i] : 0.0f);
 
-            // Each band is applied serially; the output of one feeds the input of the next.
-            for (auto& band : mBands)
+            for (std::size_t index = 0; index < mActiveBands; ++index)
             {
-                if (!band.enabled)
-                {
-                    continue;
-                }
+                auto& band = mBands[index];
 
-                // The delay lines hold nothing but finite values already — a reset writes
-                // zeros, and every value stored below is either the sanitised input or a
-                // checked output — so they are not re-checked here. They used to be, at
-                // eight std::isfinite calls per band per sample; MSVC compiles each of
-                // those into an _fdtest call, and on a four-band EQ that alone was most of
-                // this effect's cost.
-
-                // Left channel — Direct Form I: y = b0*x[n] + b1*x[n-1] + b2*x[n-2] - a1*y[n-1] - a2*y[n-2]
-                float outL = band.b0 * sampleL + band.b1 * band.z1L + band.b2 * band.z2L - band.a1 * band.x1L -
-                             band.a2 * band.x2L;
-
-                if (!IsFinite(outL))
-                {
-                    ResetBandState(band); // clear both L and R state on overflow
-                    outL = sampleL;
-                }
-
-                // Shift the input and output delay lines
-                band.z2L = band.z1L; // x[n-2] ← x[n-1]
-                band.z1L = sampleL;  // x[n-1] ← x[n]
-                band.x2L = band.x1L; // y[n-2] ← y[n-1]
-                band.x1L = outL;     // y[n-1] ← y[n]
-                sampleL = outL;
-
-                // Right channel — identical DF-I with independent state
-                float outR = band.b0 * sampleR + band.b1 * band.z1R + band.b2 * band.z2R - band.a1 * band.x1R -
-                             band.a2 * band.x2R;
-
-                if (!IsFinite(outR))
-                {
-                    ResetBandState(band);
-                    outR = sampleR;
-                }
-
-                band.z2R = band.z1R;
-                band.z1R = sampleR;
-                band.x2R = band.x1R;
-                band.x1R = outR;
-                sampleR = outR;
+                // The state holds nothing but finite values already (a reset writes zeros, and
+                // every value stored is either the sanitised input or a checked output), so it
+                // is not re-checked here: MSVC compiles each std::isfinite into a call, and those
+                // were once most of this effect's cost.
+                sampleL = ProcessChannel(band, band.left, sampleL);
+                sampleR = ProcessChannel(band, band.right, sampleR);
             }
 
             if (outputs[0])
             {
-                outputs[0][i] = sampleL;
+                outputs[0][i] = static_cast<float>(sampleL);
             }
 
             if (outputs[1])
             {
-                outputs[1][i] = sampleR;
+                outputs[1][i] = static_cast<float>(sampleR);
             }
         }
     }
 
     void SetParam(const std::string& key, double value) override
     {
-        if (key == "lowGain")
+        const std::size_t param = FindParamSpec(parametric_eq::kParams, key);
+
+        if (param == parametric_eq::kParams.size())
         {
-            mBands[0].gainDb = value;
-        }
-        else if (key == "lowFreq")
-        {
-            mBands[0].freq = value;
-        }
-        else if (key == "lowQ")
-        {
-            mBands[0].q = value;
-        }
-        else if (key == "lowMidGain")
-        {
-            mBands[1].gainDb = value;
-        }
-        else if (key == "lowMidFreq")
-        {
-            mBands[1].freq = value;
-        }
-        else if (key == "lowMidQ")
-        {
-            mBands[1].q = value;
-        }
-        else if (key == "highMidGain")
-        {
-            mBands[2].gainDb = value;
-        }
-        else if (key == "highMidFreq")
-        {
-            mBands[2].freq = value;
-        }
-        else if (key == "highMidQ")
-        {
-            mBands[2].q = value;
-        }
-        else if (key == "highGain")
-        {
-            mBands[3].gainDb = value;
-        }
-        else if (key == "highFreq")
-        {
-            mBands[3].freq = value;
-        }
-        else if (key == "highQ")
-        {
-            mBands[3].q = value;
-        }
-        else if (key == "lowShape")
-        {
-            mBands[0].isShelf = ClampFinite(value, 0.0, 1.0, 0.0) < 0.5;
-        }
-        else if (key == "highShape")
-        {
-            mBands[3].isShelf = ClampFinite(value, 0.0, 1.0, 0.0) < 0.5;
+            return;
         }
 
-        ClampBandParams();
-        UpdateCoefficients();
+        mValues[param] = parametric_eq::HeldValue(parametric_eq::kParams[param], value);
+
+        if (param == parametric_eq::kBandsParam)
+        {
+            const std::size_t active = parametric_eq::kBandCounts[static_cast<std::size_t>(mValues[param])];
+
+            // A band that comes back starts clean, not on what it heard before it left.
+            for (std::size_t index = mActiveBands; index < active; ++index)
+            {
+                ResetBandState(mBands[index]);
+            }
+
+            mActiveBands = active;
+            return;
+        }
+
+        for (std::size_t index = 0; index < parametric_eq::kBands.size(); ++index)
+        {
+            const auto& layout = parametric_eq::kBands[index];
+
+            if (param == layout.gain || param == layout.freq || param == layout.q || param == layout.type)
+            {
+                Design(index);
+            }
+        }
     }
 
     void SetConfig(const std::string&, const std::string&) override
@@ -231,77 +299,8 @@ class ParametricEQEffect : public EffectProcessor
 
     [[nodiscard]] double GetParam(const std::string& key) const override
     {
-        if (key == "lowShape")
-        {
-            return mBands[0].isShelf ? 0.0 : 1.0;
-        }
-
-        if (key == "highShape")
-        {
-            return mBands[3].isShelf ? 0.0 : 1.0;
-        }
-
-        if (key == "lowGain")
-        {
-            return mBands[0].gainDb;
-        }
-
-        if (key == "lowFreq")
-        {
-            return mBands[0].freq;
-        }
-
-        if (key == "lowQ")
-        {
-            return mBands[0].q;
-        }
-
-        if (key == "lowMidGain")
-        {
-            return mBands[1].gainDb;
-        }
-
-        if (key == "lowMidFreq")
-        {
-            return mBands[1].freq;
-        }
-
-        if (key == "lowMidQ")
-        {
-            return mBands[1].q;
-        }
-
-        if (key == "highMidGain")
-        {
-            return mBands[2].gainDb;
-        }
-
-        if (key == "highMidFreq")
-        {
-            return mBands[2].freq;
-        }
-
-        if (key == "highMidQ")
-        {
-            return mBands[2].q;
-        }
-
-        if (key == "highGain")
-        {
-            return mBands[3].gainDb;
-        }
-
-        if (key == "highFreq")
-        {
-            return mBands[3].freq;
-        }
-
-        if (key == "highQ")
-        {
-            return mBands[3].q;
-        }
-
-        return 0.0;
+        const std::size_t param = FindParamSpec(parametric_eq::kParams, key);
+        return param < parametric_eq::kParams.size() ? mValues[param] : 0.0;
     }
 
     [[nodiscard]] std::string GetType() const override
@@ -353,356 +352,116 @@ class ParametricEQEffect : public EffectProcessor
     }
 
   private:
+    /// One channel's last two inputs and outputs of a band.
+    struct History
+    {
+        double in1 = 0.0;
+        double in2 = 0.0;
+        double out1 = 0.0;
+        double out2 = 0.0;
+    };
+
+    struct Band
+    {
+        BiquadCoefficients filter;
+        History left;
+        History right;
+    };
+
+    static double ProcessChannel(Band& band, History& history, double input) noexcept
+    {
+        const auto& c = band.filter;
+        double output =
+            c.b0 * input + c.b1 * history.in1 + c.b2 * history.in2 - c.a1 * history.out1 - c.a2 * history.out2;
+
+        // As a float, which is what the chain carries: a double can hold more than one can.
+        if (!IsFinite(static_cast<float>(output)))
+        {
+            ResetBandState(band);
+            output = input;
+        }
+
+        history.in2 = history.in1;
+        history.in1 = input;
+        history.out2 = history.out1;
+        history.out1 = output;
+        return output;
+    }
+
+    static void ResetBandState(Band& band) noexcept
+    {
+        band.left = {};
+        band.right = {};
+    }
+
+    static float SanitizeSample(float sample) noexcept
+    {
+        return IsFinite(sample) ? sample : 0.0f;
+    }
+
     /// The bands that play, as the sections Process applies.
     [[nodiscard]] std::vector<BiquadCoefficients> PlayingSections() const
     {
         std::vector<BiquadCoefficients> sections;
 
-        for (const auto& band : mBands)
+        for (std::size_t index = 0; index < mActiveBands; ++index)
         {
-            if (band.enabled)
-            {
-                sections.push_back({band.b0, band.b1, band.b2, band.a1, band.a2});
-            }
+            sections.push_back(mBands[index].filter);
         }
 
         return sections;
     }
 
-    // Holds all parameters, computed biquad coefficients, and delay-line state
-    // for a single second-order IIR section.
-    struct Band
+    void DesignAll()
     {
-        bool enabled = true;  // when false the band is bypassed entirely
-        double gainDb = 0.0;  // boost/cut in dB (±12 dB range)
-        double freq = 1000.0; // corner / centre frequency in Hz
-        double q = 1.0;       // Q factor:  bandwidth for peaking bands,
-                              //            slope/resonance for shelf bands
-                              //            (0.707 = maximally-flat Butterworth shelf)
-        bool isShelf = false; // true → shelf filter, false → peaking bell
-
-        // Normalised biquad coefficients (denominator leading coefficient a0 = 1).
-        // Transfer function:  H(z) = (b0 + b1*z^-1 + b2*z^-2)
-        //                           / (1  + a1*z^-1 + a2*z^-2)
-        float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f; // feedforward (numerator)
-        float a1 = 0.0f, a2 = 0.0f;            // feedback    (denominator, sign convention: subtracted)
-
-        // Direct Form I delay lines — stored as floats for cache efficiency.
-        // z1/z2 = input history (x[n-1], x[n-2])
-        // x1/x2 = output history (y[n-1], y[n-2])
-        float z1L = 0.0f, z2L = 0.0f; // left  channel input  delay
-        float z1R = 0.0f, z2R = 0.0f; // right channel input  delay
-        float x1L = 0.0f, x2L = 0.0f; // left  channel output delay
-        float x1R = 0.0f, x2R = 0.0f; // right channel output delay
-    };
-
-    // Recomputes all four biquad coefficient sets from the current band parameters.
-    // Called once during Prepare() and again whenever SetParam() changes a value.
-    // Filter delay-line state is deliberately preserved across coefficient updates so
-    // live parameter changes transition smoothly without an audible click (see note
-    // at the end of this function).
-    void UpdateCoefficients()
-    {
-        ClampBandParams();
-
-        if (mBands[0].isShelf)
+        for (std::size_t index = 0; index < mBands.size(); ++index)
         {
-            CalculateLowShelf(mBands[0]);
-        }
-        else
-        {
-            CalculatePeaking(mBands[0]);
-        }
-
-        // Bands 1–2: peaking bell filters (boost/cut centred at `freq`)
-        mBands[1].isShelf = false;
-        CalculatePeaking(mBands[1]);
-
-        mBands[2].isShelf = false;
-        CalculatePeaking(mBands[2]);
-
-        if (mBands[3].isShelf)
-        {
-            CalculateHighShelf(mBands[3]);
-        }
-        else
-        {
-            CalculatePeaking(mBands[3]);
-        }
-
-        // IMPORTANT: do NOT zero the delay lines here.
-        //
-        // Direct Form I state holds past input/output samples (x[n-1..2], y[n-1..2]),
-        // which remain dimensionally valid regardless of the coefficient values. All
-        // four band types here (peaking + RBJ shelves) are unconditionally stable, so
-        // swapping coefficients while preserving state lets the filter transition
-        // smoothly and continuously — the standard technique for click-free parameter
-        // automation. Zeroing the state instead discards the recent signal history and
-        // forces an abrupt output discontinuity, which is audible as a click/shear when
-        // the user drags an EQ control. State is only cleared on genuine discontinuities
-        // (Prepare()/Reset()) or on numerical overflow inside Process().
-        for (auto& band : mBands)
-        {
-            SanitizeBandCoefficients(band); // replace non-finite coefficients with identity
+            Design(index);
         }
     }
 
-    // Validates and constrains all band parameters to numerically safe ranges before
-    // coefficient computation. The frequencies keep the values set, within each band's
-    // range; the guard against the Nyquist limit is applied where the filters are designed
-    // (DesignFrequency). Clamped here, it outlived the sample rate: a high shelf prepared at
-    // 22.05 kHz stayed at 10.8 kHz when the host went back to 44.1 kHz.
-    void ClampBandParams()
+    // Sets the band's filter from its settings, and leaves its state alone. Direct Form I state is
+    // past input and output samples, which stay true whatever the coefficients are, and every type
+    // here is stable, so a live change moves the filter without a click. Zeroing the state would
+    // be the discontinuity.
+    void Design(std::size_t index)
     {
-        // Band 0 — low shelf: 20 Hz–500 Hz corner, ±12 dB, Q default 0.707 (Butterworth)
-        mBands[0].gainDb = ClampFinite(mBands[0].gainDb, -12.0, 12.0, 0.0);
-        mBands[0].freq = ClampFinite(mBands[0].freq, 20.0, 500.0, 100.0);
-        mBands[0].q = ClampFinite(mBands[0].q, 0.1, 10.0, 0.707);
+        using parametric_eq::BandType;
+        const auto& layout = parametric_eq::kBands[index];
+        const double gainDb = mValues[layout.gain];
+        const double freq = mValues[layout.freq];
+        const double q = mValues[layout.q];
+        const bool flat = std::abs(gainDb) < 0.001; // inaudible: the band passes the sound through
+        const auto type =
+            layout.types[layout.type < mValues.size() ? static_cast<std::size_t>(mValues[layout.type]) : 0];
+        auto& filter = mBands[index].filter;
 
-        // Band 1 — low-mid peak: 100 Hz–2 kHz centre, ±12 dB, Q default 1.0
-        mBands[1].gainDb = ClampFinite(mBands[1].gainDb, -12.0, 12.0, 0.0);
-        mBands[1].freq = ClampFinite(mBands[1].freq, 100.0, 2000.0, 400.0);
-        mBands[1].q = ClampFinite(mBands[1].q, 0.1, 10.0, 1.0);
-
-        // Band 2 — high-mid peak: 500 Hz–8 kHz centre, ±12 dB, Q default 1.0
-        mBands[2].gainDb = ClampFinite(mBands[2].gainDb, -12.0, 12.0, 0.0);
-        mBands[2].freq = ClampFinite(mBands[2].freq, 500.0, 8000.0, 2000.0);
-        mBands[2].q = ClampFinite(mBands[2].q, 0.1, 10.0, 1.0);
-
-        // Band 3 — high shelf: 2 kHz–16 kHz corner, ±12 dB, Q default 0.707 (Butterworth)
-        mBands[3].gainDb = ClampFinite(mBands[3].gainDb, -12.0, 12.0, 0.0);
-        mBands[3].freq = ClampFinite(mBands[3].freq, 2000.0, 16000.0, 8000.0);
-        mBands[3].q = ClampFinite(mBands[3].q, 0.1, 10.0, 0.707);
-    }
-
-    // The band's frequency for its filter: held just below Nyquist (sampleRate * 0.49), so the
-    // biquad formulae stay well-conditioned (no cos/sin degeneracy at w0 = pi).
-    [[nodiscard]] double DesignFrequency(const Band& band) const
-    {
-        return std::min(band.freq, std::max(20.0, mSampleRate * 0.49));
-    }
-
-    // Returns `fallback` if `value` is NaN or ±infinity; otherwise clamps to [minimum, maximum].
-    static double ClampFinite(double value, double minimum, double maximum, double fallback)
-    {
-        if (!IsFinite(value))
+        switch (type)
         {
-            return fallback;
-        }
-
-        return std::clamp(value, minimum, maximum);
-    }
-
-    // Replaces non-finite audio samples (NaN, ±inf, denormals produce 0 here) with silence.
-    static float SanitizeSample(float sample)
-    {
-        return IsFinite(sample) ? sample : 0.0f;
-    }
-
-    // Zeros all four delay lines for both channels. Used after coefficient changes
-    // and on transport reset to prevent stale history from bleeding into new audio.
-    static void ResetBandState(Band& band)
-    {
-        band.z1L = band.z2L = 0.0f;
-        band.z1R = band.z2R = 0.0f;
-        band.x1L = band.x2L = 0.0f;
-        band.x1R = band.x2R = 0.0f;
-    }
-
-    // Sets the biquad to a unity-gain all-pass: H(z) = 1.  Used when gain is
-    // effectively zero or when coefficient calculation would be degenerate.
-    static void SetIdentity(Band& band)
-    {
-        band.b0 = 1.0f;
-        band.b1 = band.b2 = band.a1 = band.a2 = 0.0f;
-    }
-
-    // Guards against NaN/inf coefficients that could arise from extreme parameter
-    // combinations (e.g. freq at Nyquist, very low Q).  Falls back to identity.
-    static void SanitizeBandCoefficients(Band& band)
-    {
-        if (!IsFinite(band.b0) || !IsFinite(band.b1) || !IsFinite(band.b2) || !IsFinite(band.a1) || !IsFinite(band.a2))
-        {
-            SetIdentity(band);
+        case BandType::Bell:
+            filter = flat ? BiquadCoefficients{} : biquad::Peaking(freq, q, gainDb, mSampleRate);
+            break;
+        case BandType::LowShelf:
+            filter = flat ? BiquadCoefficients{} : biquad::LowShelf(freq, q, gainDb, mSampleRate);
+            break;
+        case BandType::HighShelf:
+            filter = flat ? BiquadCoefficients{} : biquad::HighShelf(freq, q, gainDb, mSampleRate);
+            break;
+        case BandType::LowCut:
+            filter = biquad::HighPass(freq, q, mSampleRate);
+            break;
+        case BandType::HighCut:
+            filter = biquad::LowPass(freq, q, mSampleRate);
+            break;
+        case BandType::Notch:
+            filter = biquad::Notch(freq, q, mSampleRate);
+            break;
         }
     }
 
-    // Computes biquad coefficients for a peaking (bell) EQ band.
-    //
-    // RBJ Cookbook — "peakingEQ" formula:
-    //
-    //   A     = 10^(dB/40)          — linear amplitude factor; dB/40 because the
-    //                                  filter applies A in both numerator and denominator,
-    //                                  so the gain at w0 is A/（1/A) = A^2 = 10^(dB/20).
-    //   w0    = 2π * freq / Fs      — normalised angular frequency (radians/sample)
-    //   alpha = sin(w0) / (2*Q)     — bandwidth control; larger Q → narrower bell
-    //
-    // Unnormalised coefficients (a0 used only for normalisation, not stored):
-    //   b0 =  1 + alpha*A
-    //   b1 = -2*cos(w0)              (same for numerator and denominator)
-    //   b2 =  1 - alpha*A
-    //   a0 =  1 + alpha/A            (normalisation divisor)
-    //   a1 = -2*cos(w0)
-    //   a2 =  1 - alpha/A
-    //
-    // All stored coefficients are divided by a0 so the difference equation needs
-    // no additional division at run-time.
-    void CalculatePeaking(Band& band)
-    {
-        // Gain below 0.001 dB is inaudible; use identity to save CPU.
-        if (std::abs(band.gainDb) < 0.001)
-        {
-            SetIdentity(band);
-            return;
-        }
-
-        // A = sqrt(linear gain) — appears as A and 1/A in the RBJ formula.
-        const double A = std::pow(10.0, band.gainDb / 40.0);
-        // w0: angular frequency in radians per sample.
-        const double w0 = 2.0 * M_PI * DesignFrequency(band) / mSampleRate;
-        const double cosw0 = std::cos(w0);
-        const double sinw0 = std::sin(w0);
-        // alpha relates to the -3 dB bandwidth: BW = arcsin(alpha) / (π/Fs).
-        // Higher Q → smaller alpha → narrower peak.
-        const double alpha = sinw0 / (2.0 * band.q);
-
-        // a0 is the normalisation factor; guard against near-zero to avoid division explosion.
-        const double a0 = 1.0 + alpha / A;
-
-        if (!IsFinite(a0) || std::abs(a0) < 1.0e-9)
-        {
-            SetIdentity(band);
-            return;
-        }
-
-        // Store pre-divided (normalised) coefficients.
-        band.b0 = static_cast<float>((1.0 + alpha * A) / a0);
-        band.b1 = static_cast<float>((-2.0 * cosw0) / a0);
-        band.b2 = static_cast<float>((1.0 - alpha * A) / a0);
-        band.a1 = static_cast<float>((-2.0 * cosw0) / a0);
-        band.a2 = static_cast<float>((1.0 - alpha / A) / a0);
-    }
-
-    // Computes biquad coefficients for a low-shelving filter.
-    //
-    // RBJ Cookbook — "lowShelf" formula (Q-parameterised variant):
-    //
-    //   A     = 10^(dB/40)            — same amplitude factor as peaking
-    //   w0    = 2π * freq / Fs        — corner frequency in radians/sample
-    //   alpha = sin(w0) / (2*Q)       — controls shelf slope and resonance:
-    //                                    Q=0.707 → maximally-flat (no bump),
-    //                                    Q>0.707 → resonant peak at corner
-    //   sqrtA = sqrt(A) = 10^(dB/80)  — appears in cross-terms; keeps the
-    //                                    mid-band level continuous across A values
-    //
-    // Unnormalised RBJ low-shelf coefficients:
-    //   b0 =  A * [ (A+1) - (A-1)*cos(w0) + 2*sqrt(A)*alpha ]
-    //   b1 =  2*A * [ (A-1) - (A+1)*cos(w0)                 ]
-    //   b2 =  A * [ (A+1) - (A-1)*cos(w0) - 2*sqrt(A)*alpha ]
-    //   a0 =        (A+1) + (A-1)*cos(w0) + 2*sqrt(A)*alpha   (normalisation divisor)
-    //   a1 = -2 * [ (A-1) + (A+1)*cos(w0)                   ]
-    //   a2 =        (A+1) + (A-1)*cos(w0) - 2*sqrt(A)*alpha
-    //
-    // Interpretation of (A±1) / cos(w0) terms:
-    //   (A+1) and (A-1) set the passband and stopband asymptotes.
-    //   The cos(w0) terms position the corner in frequency.
-    //   The 2*sqrt(A)*alpha term controls the Q/slope of the transition.
-    void CalculateLowShelf(Band& band)
-    {
-        if (std::abs(band.gainDb) < 0.001)
-        {
-            SetIdentity(band);
-            return;
-        }
-
-        const double A = std::pow(10.0, band.gainDb / 40.0); // linear amplitude factor
-        const double w0 = 2.0 * M_PI * DesignFrequency(band) / mSampleRate;
-        const double cosw0 = std::cos(w0);
-        const double sinw0 = std::sin(w0);
-        // alpha encodes shelf slope; sinw0/(2*Q) mirrors the peaking definition so
-        // the Q control feels consistent across all four bands.
-        const double alpha = sinw0 / (2.0 * band.q);
-        // sqrtA = A^0.5 = 10^(dB/80); used in cross-terms to interpolate smoothly
-        // between the passband (gain = A^2 = 10^(dB/20)) and the stopband (gain = 1).
-        const double sqrtA = std::sqrt(A);
-
-        const double a0 = (A + 1.0) + (A - 1.0) * cosw0 + 2.0 * sqrtA * alpha;
-
-        if (!IsFinite(a0) || std::abs(a0) < 1.0e-9)
-        {
-            SetIdentity(band);
-            return;
-        }
-
-        band.b0 = static_cast<float>(A * ((A + 1.0) - (A - 1.0) * cosw0 + 2.0 * sqrtA * alpha) / a0);
-        band.b1 = static_cast<float>(2.0 * A * ((A - 1.0) - (A + 1.0) * cosw0) / a0);
-        band.b2 = static_cast<float>(A * ((A + 1.0) - (A - 1.0) * cosw0 - 2.0 * sqrtA * alpha) / a0);
-        band.a1 = static_cast<float>(-2.0 * ((A - 1.0) + (A + 1.0) * cosw0) / a0);
-        band.a2 = static_cast<float>(((A + 1.0) + (A - 1.0) * cosw0 - 2.0 * sqrtA * alpha) / a0);
-    }
-
-    // Computes biquad coefficients for a high-shelving filter.
-    //
-    // RBJ Cookbook — "highShelf" formula (Q-parameterised variant):
-    //
-    // The high-shelf is the frequency-dual of the low-shelf: the same (A±1)/cos
-    // structure applies, but the signs on the cos(w0) terms are flipped so that
-    // the gain asymptotes swap sides (passband above w0, stopband below).
-    //
-    // Unnormalised RBJ high-shelf coefficients:
-    //   b0 =  A * [ (A+1) + (A-1)*cos(w0) + 2*sqrt(A)*alpha ]
-    //   b1 = -2*A * [ (A-1) + (A+1)*cos(w0)                 ]    ← sign flipped vs low-shelf
-    //   b2 =  A * [ (A+1) + (A-1)*cos(w0) - 2*sqrt(A)*alpha ]
-    //   a0 =        (A+1) - (A-1)*cos(w0) + 2*sqrt(A)*alpha       ← sign flipped vs low-shelf
-    //   a1 =  2 * [ (A-1) - (A+1)*cos(w0)                   ]    ← sign flipped vs low-shelf
-    //   a2 =        (A+1) - (A-1)*cos(w0) - 2*sqrt(A)*alpha
-    //
-    // Key sign differences from CalculateLowShelf():
-    //   a0: +(A+1) − (A-1)*cos  vs  +(A+1) + (A-1)*cos  in low-shelf
-    //   b0: (A+1) + (A-1)*cos   vs  (A+1) − (A-1)*cos
-    //   b1: −2A*(...)            vs  +2A*(...)
-    //   a1: +2*(...)             vs  −2*(...)
-    // These inversions mirror the filter around π/2 in the z-plane.
-    void CalculateHighShelf(Band& band)
-    {
-        if (std::abs(band.gainDb) < 0.001)
-        {
-            SetIdentity(band);
-            return;
-        }
-
-        const double A = std::pow(10.0, band.gainDb / 40.0);
-        const double w0 = 2.0 * M_PI * DesignFrequency(band) / mSampleRate;
-        const double cosw0 = std::cos(w0);
-        const double sinw0 = std::sin(w0);
-        const double alpha = sinw0 / (2.0 * band.q);
-        const double sqrtA = std::sqrt(A);
-
-        const double a0 = (A + 1.0) - (A - 1.0) * cosw0 + 2.0 * sqrtA * alpha;
-
-        if (!IsFinite(a0) || std::abs(a0) < 1.0e-9)
-        {
-            SetIdentity(band);
-            return;
-        }
-
-        band.b0 = static_cast<float>(A * ((A + 1.0) + (A - 1.0) * cosw0 + 2.0 * sqrtA * alpha) / a0);
-        band.b1 = static_cast<float>(-2.0 * A * ((A - 1.0) + (A + 1.0) * cosw0) / a0);
-        band.b2 = static_cast<float>(A * ((A + 1.0) + (A - 1.0) * cosw0 - 2.0 * sqrtA * alpha) / a0);
-        band.a1 = static_cast<float>(2.0 * ((A - 1.0) - (A + 1.0) * cosw0) / a0);
-        band.a2 = static_cast<float>(((A + 1.0) - (A - 1.0) * cosw0 - 2.0 * sqrtA * alpha) / a0);
-    }
-
-    // Fixed four-band topology. Defaults match the parameter registration in
-    // RegisterParametricEQEffect() so a freshly-created instance is ready to play
-    // without an explicit SetParam() call.
-    //   {enabled, gainDb, freq(Hz), Q,     isShelf}
-    std::array<Band, 4> mBands = {{
-        {true, 0.0, 100.0, 0.707, true}, // [0] Low shelf   — Q 0.707 = Butterworth
-        {true, 0.0, 400.0, 1.0, false},  // [1] Low-mid peak
-        {true, 0.0, 2000.0, 1.0, false}, // [2] High-mid peak
-        {true, 0.0, 8000.0, 0.707, true} // [3] High shelf  — Q 0.707 = Butterworth
-    }};
+    std::array<double, parametric_eq::kParams.size()> mValues = DefaultParamValues(parametric_eq::kParams);
+    std::array<Band, parametric_eq::kMaxBands> mBands;
+    std::size_t mActiveBands = parametric_eq::kMinBands;
 };
 
 namespace parametric_eq
@@ -761,23 +520,24 @@ inline void RegisterParametricEQEffect()
     info.aliases = {"eq_parametric"};
     info.displayName = "Parametric EQ";
     info.category = "eq";
-    info.description = "4-band parametric equalizer";
+    info.description = "4 to 8-band parametric equalizer with low and high cuts";
     info.requiresResource = false;
-    info.parameters = {{"lowGain", "Low Gain", 0.0, -12.0, 12.0, "dB", "Low", false, 0.0, {}},
-                       {"lowFreq", "Low Freq", 100.0, 20.0, 500.0, "Hz", "Low", false, 1.0, {}},
-                       {"lowQ", "Low Q", 0.707, 0.1, 10.0, "amount", "Low", false, 0.0, {}},
-                       {"lowMidGain", "Low-Mid Gain", 0.0, -12.0, 12.0, "dB", "Low Mid", false, 0.0, {}},
-                       {"lowMidFreq", "Low-Mid Freq", 400.0, 100.0, 2000.0, "Hz", "Low Mid", false, 1.0, {}},
-                       {"lowMidQ", "Low-Mid Q", 1.0, 0.1, 10.0, "amount", "Low Mid", false, 0.0, {}},
-                       {"highMidGain", "High-Mid Gain", 0.0, -12.0, 12.0, "dB", "High Mid", false, 0.0, {}},
-                       {"highMidFreq", "High-Mid Freq", 2000.0, 500.0, 8000.0, "Hz", "High Mid", false, 1.0, {}},
-                       {"highMidQ", "High-Mid Q", 1.0, 0.1, 10.0, "amount", "High Mid", false, 0.0, {}},
-                       {"highGain", "High Gain", 0.0, -12.0, 12.0, "dB", "High", false, 0.0, {}},
-                       {"highFreq", "High Freq", 8000.0, 2000.0, 16000.0, "Hz", "High", false, 1.0, {}},
-                       {"highQ", "High Q", 0.707, 0.1, 10.0, "amount", "High", false, 0.0, {}},
-                       {"lowShape", "Low Shape", 0.0, 0.0, 1.0, "enum", "Low", false, 1.0, {"Shelf", "Bell"}},
-                       {"highShape", "High Shape", 0.0, 0.0, 1.0, "enum", "High", false, 1.0, {"Shelf", "Bell"}}};
+    info.parameters = BuildParameterDefs(parametric_eq::kParams);
     info.presets = parametric_eq::FactoryPresets(info.parameters);
+
+    // Six types are too many to turn through on a knob.
+    for (auto& parameter : info.parameters)
+    {
+        if (parameter.labels.size() == parametric_eq::kTypeLabels.size())
+        {
+            parameter.control = "picker";
+
+            for (const auto* icon : parametric_eq::kTypeIcons)
+            {
+                parameter.labelInfo.push_back({"", "", icon, ""});
+            }
+        }
+    }
 
     EffectRegistry::Instance().Register(info.type, info, []() { return std::make_unique<ParametricEQEffect>(); });
 }

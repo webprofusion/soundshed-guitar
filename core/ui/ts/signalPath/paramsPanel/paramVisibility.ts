@@ -27,14 +27,20 @@ export function parseParamVisibleWhen(raw: unknown): ParamVisibleWhen | undefine
   return { key: source.key, values };
 }
 
-/** Whether `def` shows for these settings; an unset controlling value reads as its default. */
-export function isParamVisible(def: ParameterDef, params: Record<string, number>, defs: ParameterDef[]): boolean {
-  const when = def.visibleWhen;
-  if (!when) {
-    return true;
+/** Whether a condition holds. An unset controlling value reads as its default, and a control that is
+ * itself hidden shows nothing: an EQ band's gain needs the band's type, which needs the band. */
+function conditionHolds(when: ParamVisibleWhen, params: Record<string, number>, defs: ParameterDef[], depth = 0): boolean {
+  const controlling = defs.find((candidate) => candidate.key === when.key);
+  const raw = params[when.key] ?? controlling?.default ?? 0;
+  if (!when.values.includes(Math.round(raw))) {
+    return false;
   }
-  const raw = params[when.key] ?? defs.find((candidate) => candidate.key === when.key)?.default ?? 0;
-  return when.values.includes(Math.round(raw));
+  return !controlling?.visibleWhen || depth >= defs.length || conditionHolds(controlling.visibleWhen, params, defs, depth + 1);
+}
+
+/** Whether `def` shows for these settings. */
+export function isParamVisible(def: ParameterDef, params: Record<string, number>, defs: ParameterDef[]): boolean {
+  return !def.visibleWhen || conditionHolds(def.visibleWhen, params, defs);
 }
 
 /**
@@ -62,8 +68,7 @@ export function applyParamVisibility(root: ParentNode | null | undefined, params
   conditional.forEach((element) => {
     const key = element.dataset.visibleKey ?? "";
     const values = (element.dataset.visibleValues ?? "").split(",").map(Number);
-    const raw = params[key] ?? defs.find((candidate) => candidate.key === key)?.default ?? 0;
-    element.hidden = !values.includes(Math.round(raw));
+    element.hidden = !conditionHolds({ key, values }, params, defs);
   });
   root.querySelectorAll<HTMLElement>(".node-param-group-block").forEach((block) => {
     const items = Array.from(block.querySelectorAll<HTMLElement>(".node-param-group"));

@@ -235,70 +235,15 @@ void PluginController::HandleSetGlobalChainParamRequest(const nlohmann::json& pa
             // toggle writes. This path stays for host state and any existing caller.
             mPresetMixer.SetLimiterEnabled(value.get<bool>());
         }
-        else if (path == "eq.lowGain")
+        else if (path.rfind("eq.", 0) == 0 && value.is_number())
         {
-            mPresetMixer.SetGlobalEQBandGain(0, value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "eq.lowFreq")
-        {
-            mPresetMixer.SetGlobalEQBandFrequency(0, value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "eq.lowQ")
-        {
-            mPresetMixer.SetGlobalEQBandQ(0, value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "eq.lowMidGain")
-        {
-            mPresetMixer.SetGlobalEQBandGain(1, value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "eq.lowMidFreq")
-        {
-            mPresetMixer.SetGlobalEQBandFrequency(1, value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "eq.lowMidQ")
-        {
-            mPresetMixer.SetGlobalEQBandQ(1, value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "eq.highMidGain")
-        {
-            mPresetMixer.SetGlobalEQBandGain(2, value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "eq.highMidFreq")
-        {
-            mPresetMixer.SetGlobalEQBandFrequency(2, value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "eq.highMidQ")
-        {
-            mPresetMixer.SetGlobalEQBandQ(2, value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "eq.highGain")
-        {
-            mPresetMixer.SetGlobalEQBandGain(3, value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "eq.highFreq")
-        {
-            mPresetMixer.SetGlobalEQBandFrequency(3, value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "eq.highQ")
-        {
-            mPresetMixer.SetGlobalEQBandQ(3, value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if ((path == "eq.lowShape" || path == "eq.highShape") && value.is_number())
-        {
-            mPresetMixer.SetGlobalEQBandShape(path == "eq.lowShape" ? 0 : 3, value.get<double>());
-            persistGlobalFx = true;
+            // Any of the EQ's parameters by its own id, as Pickup Match's are.
+            persistGlobalFx = mPresetMixer.SetGlobalEQParam(path.substr(3), value.get<double>());
+
+            if (!persistGlobalFx)
+            {
+                AppendSessionLog("Ignoring unknown global EQ parameter: " + path);
+            }
         }
     }
 

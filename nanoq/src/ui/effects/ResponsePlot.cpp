@@ -32,14 +32,6 @@ constexpr float kHitSlop = 4.0f;
 constexpr double kSpectrumFloorDb = -90.0;
 constexpr double kSpectrumCeilingDb = -6.0;
 
-// The web UI's band colours (eqCurve.ts BAND_COLORS): warm amber, green, cyan, purple.
-el::color BandColour(int band, float alpha)
-{
-    static const el::color kColours[] = {el::rgba(232, 168, 56, 255), el::rgba(126, 207, 74, 255),
-                                         el::rgba(74, 200, 207, 255), el::rgba(207, 106, 232, 255)};
-    return kColours[static_cast<std::size_t>(band) % std::size(kColours)].opacity(alpha);
-}
-
 /// The octaves either side of a bell's centre at its -3 dB points.
 double HalfBandwidthOctaves(double q)
 {
@@ -131,6 +123,15 @@ void StrokeLine(canvas& cnv, const std::vector<el::point>& points)
     cnv.stroke();
 }
 } // namespace
+
+el::color EqBandColour(int band, float alpha)
+{
+    static const el::color kColours[] = {el::rgba(232, 168, 56, 255),  el::rgba(126, 207, 74, 255),
+                                         el::rgba(74, 200, 207, 255),  el::rgba(207, 106, 232, 255),
+                                         el::rgba(236, 106, 94, 255),  el::rgba(94, 140, 240, 255),
+                                         el::rgba(240, 130, 180, 255), el::rgba(200, 200, 90, 255)};
+    return kColours[static_cast<std::size_t>(band) % std::size(kColours)].opacity(alpha);
+}
 
 PlotToolButton::PlotToolButton(const Theme& theme, std::string label) : mTheme(theme), mLabel(std::move(label))
 {
@@ -552,7 +553,7 @@ void ResponsePlot::DrawBands(canvas& cnv, const el::rect& plot) const
 
     for (std::size_t i = 0; i < mBands.size(); ++i)
     {
-        if (std::abs(mBands[i].gainDb) < 0.05)
+        if (mBands[i].hasGain && std::abs(mBands[i].gainDb) < 0.05)
         {
             continue;
         }
@@ -567,7 +568,7 @@ void ResponsePlot::DrawBands(canvas& cnv, const el::rect& plot) const
             continue;
         }
 
-        cnv.fill_style(BandColour(static_cast<int>(i), 0.06f));
+        cnv.fill_style(EqBandColour(static_cast<int>(i), 0.06f));
         cnv.begin_path();
         cnv.move_to(points.front().x, zeroY);
 
@@ -579,7 +580,7 @@ void ResponsePlot::DrawBands(canvas& cnv, const el::rect& plot) const
         cnv.line_to(points.back().x, zeroY);
         cnv.close_path();
         cnv.fill();
-        cnv.stroke_style(BandColour(static_cast<int>(i), 0.2f));
+        cnv.stroke_style(EqBandColour(static_cast<int>(i), 0.2f));
         cnv.line_width(1.0f);
         StrokeLine(cnv, points);
     }
@@ -594,7 +595,7 @@ std::vector<ResponsePlot::Handle> ResponsePlot::Handles(const el::rect& plot) co
     {
         const auto& band = mBands[i];
         const int index = static_cast<int>(i);
-        const float y = DbToY(plot, band.gainDb);
+        const float y = DbToY(plot, band.hasGain ? band.gainDb : 0.0);
         handles.push_back({index, Grip::Main, {FreqToX(plot, band.freq), y}, kHandleRadius});
 
         if (band.hasQ && band.q > 0.0)
@@ -632,7 +633,7 @@ void ResponsePlot::DrawHandles(canvas& cnv, const el::rect& plot) const
 
         if (main != handles.end())
         {
-            cnv.stroke_style(BandColour(handle.band, 0.3f));
+            cnv.stroke_style(EqBandColour(handle.band, 0.3f));
             cnv.line_width(1.5f);
             StrokeDashed(cnv, {main->at, handle.at}, 3.0f, 3.0f);
         }
@@ -651,24 +652,32 @@ void ResponsePlot::DrawHandles(canvas& cnv, const el::rect& plot) const
 
         if (dragged || hovered)
         {
-            cnv.shadow_style(dragged ? 12.0f : 6.0f, BandColour(handle.band, 0.9f));
+            cnv.shadow_style(dragged ? 12.0f : 6.0f, EqBandColour(handle.band, 0.9f));
         }
 
         if (handle.grip == Grip::Main)
         {
             cnv.add_circle(cycfi::artist::circle(handle.at, radius));
-            cnv.fill_style(BandColour(handle.band, 0.9f));
+            cnv.fill_style(EqBandColour(handle.band, 0.9f));
             cnv.fill_preserve();
             cnv.stroke_style(mTheme.PlotHandleStroke());
             cnv.line_width(dragged ? 2.0f : 1.5f);
             cnv.stroke();
+
+            if (handle.band == mSelected)
+            {
+                cnv.add_circle(cycfi::artist::circle(handle.at, radius + 4.0f));
+                cnv.stroke_style(EqBandColour(handle.band, 0.9f));
+                cnv.line_width(1.5f);
+                cnv.stroke();
+            }
         }
         else
         {
             // A semi-translucent square for a Q wing.
             const el::rect square{handle.at.x - radius, handle.at.y - radius, handle.at.x + radius,
                                   handle.at.y + radius};
-            cnv.fill_style(BandColour(handle.band, 0.35f));
+            cnv.fill_style(EqBandColour(handle.band, 0.35f));
             cnv.fill_rect(square);
             cnv.stroke_style(mTheme.PlotHandleStroke());
             cnv.line_width(dragged ? 2.0f : 1.5f);
@@ -718,7 +727,11 @@ void ResponsePlot::DrawTooltip(canvas& cnv, const el::rect& bounds, const el::re
     const auto& band = mBands[static_cast<std::size_t>(shown.band)];
     char text[128];
 
-    if (shown.grip == Grip::Main)
+    if (shown.grip == Grip::Main && !band.hasGain)
+    {
+        std::snprintf(text, sizeof(text), "%s: %.0f Hz", band.label.c_str(), std::round(band.freq));
+    }
+    else if (shown.grip == Grip::Main)
     {
         std::snprintf(text, sizeof(text), "%s: %.0f Hz  %s%.1f dB", band.label.c_str(), std::round(band.freq),
                       band.gainDb >= 0.0 ? "+" : "", band.gainDb);
@@ -784,6 +797,15 @@ void ResponsePlot::Report(int band, bool commit)
     onBandChange(band, b.freq, b.gainDb, b.q, commit);
 }
 
+void ResponsePlot::ReportSelect(int band)
+{
+    if (onBandSelect && band != mSelected)
+    {
+        const auto select = onBandSelect; // it may replace this plot
+        select(band);
+    }
+}
+
 bool ResponsePlot::click(const el::context& ctx, el::mouse_button btn)
 {
     if (btn.state != el::mouse_button::left || mBands.empty())
@@ -831,6 +853,7 @@ bool ResponsePlot::click(const el::context& ctx, el::mouse_button btn)
         ShowCursor(mHover.band >= 0);
         Report(band, true);
         ctx.view.refresh(ctx);
+        ReportSelect(band);
     }
 
     return true;
@@ -857,7 +880,10 @@ void ResponsePlot::drag(const el::context& ctx, el::mouse_button btn)
             gain = 0.0;
         }
 
-        band.gainDb = std::round(gain * 10.0) / 10.0;
+        if (band.hasGain)
+        {
+            band.gainDb = std::round(gain * 10.0) / 10.0;
+        }
     }
     else
     {
@@ -924,7 +950,12 @@ std::string ResponsePlot::BandText(int band) const
     const auto& b = mBands[static_cast<std::size_t>(band)];
     char gain[32];
     std::snprintf(gain, sizeof(gain), "%s%.1f dB", b.gainDb >= 0.0 ? "+" : "", b.gainDb);
-    std::string text = b.label + ": " + guitarfx::uiclient::FormatTaperedValue(b.freq, "Hz") + ", " + gain;
+    std::string text = b.label + ": " + guitarfx::uiclient::FormatTaperedValue(b.freq, "Hz");
+
+    if (b.hasGain)
+    {
+        text += std::string(", ") + gain;
+    }
 
     if (b.hasQ)
     {
@@ -965,6 +996,11 @@ bool ResponsePlot::key(const el::context& ctx, el::key_info k)
     auto& band = mBands[static_cast<std::size_t>(mFocusBand)];
     const double step = (k.modifiers & el::mod_shift) ? 0.001 : 0.01;
     const auto moveGain = [&band](double fraction) {
+        if (!band.hasGain)
+        {
+            return;
+        }
+
         band.gainDb = guitarfx::uiclient::StepLinear(band.gainDb, fraction, band.gainMin, band.gainMax, 0.1);
     };
 
@@ -1013,6 +1049,7 @@ bool ResponsePlot::text(const el::context& ctx, el::text_info info)
     mFocusBand = (std::clamp(mFocusBand, 0, count - 1) + (info.codepoint == ']' ? 1 : count - 1)) % count;
     sLastFocusBand = mFocusBand;
     ctx.view.refresh(ctx);
+    ReportSelect(mFocusBand);
     return true;
 }
 

@@ -41,10 +41,8 @@ class GlobalChainEditor
     void SetTransposeEnabled(bool enabled);
     void SetTranspose(int semitones);
     void SetEQEnabled(bool enabled);
-    void SetEQBandGain(int band, double dB);
-    void SetEQBandFrequency(int band, double freq);
-    void SetEQBandQ(int band, double q);
-    void SetEQBandShape(int band, double shape);
+    /// One of the Global EQ's parameters, by its id. False for an id the effect does not have.
+    bool SetEQParam(const std::string& key, double value);
     void SetDoublerEnabled(bool enabled);
     void SetDoublerDelay(double delayMs);
     void SetDoublerMix(double mix);

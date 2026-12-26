@@ -300,6 +300,7 @@ impl AppState {
             eq_plot_width: 0.0,
             global_eq_plot_width: 0.0,
             eq_drag_state: None,
+            eq_picked_bands: BTreeMap::new(),
             last_telemetry_paint: Instant::now(),
             control_bar_sides: [322.0, 300.0],
             compact_strip_inset: 0.0,

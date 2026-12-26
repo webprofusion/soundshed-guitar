@@ -2625,7 +2625,13 @@ bool TestStandalonePersistsGlobalFxSettingsBetweenLaunches()
         controller.HandleUIMessage(
             nlohmann::json{{"type", "setGlobalChainParam"}, {"path", "eq.lowShape"}, {"value", 1.0}}.dump());
         controller.HandleUIMessage(
-            nlohmann::json{{"type", "setGlobalChainParam"}, {"path", "eq.highShape"}, {"value", 1.0}}.dump());
+            nlohmann::json{{"type", "setGlobalChainParam"}, {"path", "eq.highShape"}, {"value", 2.0}}.dump());
+        controller.HandleUIMessage(
+            nlohmann::json{{"type", "setGlobalChainParam"}, {"path", "eq.bands"}, {"value", 2}}.dump());
+        controller.HandleUIMessage(
+            nlohmann::json{{"type", "setGlobalChainParam"}, {"path", "eq.band7Type"}, {"value", 5}}.dump());
+        controller.HandleUIMessage(
+            nlohmann::json{{"type", "setGlobalChainParam"}, {"path", "eq.band7Freq"}, {"value", 3300.0}}.dump());
         controller.HandleUIMessage(
             nlohmann::json{{"type", "setGlobalChainParam"}, {"path", "doubler.enabled"}, {"value", true}}.dump());
         controller.HandleUIMessage(
@@ -2696,7 +2702,8 @@ bool TestStandalonePersistsGlobalFxSettingsBetweenLaunches()
 
     if (!eq || !eq->enabled || std::abs(eq->params.at("lowGain") - 1.75) > 1e-9 ||
         std::abs(eq->params.at("highMidQ") - 1.4) > 1e-9 || eq->params.at("lowShape") != 1.0 ||
-        eq->params.at("highShape") != 1.0)
+        eq->params.at("highShape") != 2.0 || eq->params.at("bands") != 2.0 || eq->params.at("band7Type") != 5.0 ||
+        std::abs(eq->params.at("band7Freq") - 3300.0) > 1e-9)
     {
         std::cerr << "Standalone global EQ settings were not restored\n";
         return false;

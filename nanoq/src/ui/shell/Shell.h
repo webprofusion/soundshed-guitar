@@ -796,6 +796,7 @@ class Shell
         std::function<void()> reset;                    // the header's Reset, when the dialog has one
         std::function<void()> onClosed;                 // after the dialog has gone
         std::optional<guitarfx::uiclient::Topic> topic; // what moves the knobs from outside
+        bool bandChoice = false;                        // offers 4, 6 or 8 bands; without it, four
     };
 
     void OpenEqDialog(EqDialogSpec spec);
@@ -1995,6 +1996,8 @@ class Shell
     std::string mSelectionPresetId; // the preset mSelectedNode was chosen in; a new one re-picks it
     bool mShowAdvanced = false;
     std::string mShowAdvancedFor; // the node the tab was picked on: each other node opens on Main
+    int mEqBand = 0;              // the parametric EQ's band whose controls show, with 6 or 8 of them
+    std::string mEqBandFor;       // and the node it was picked on
     bool mShowIrList = false;     // the IR Cabinet's list between its slots, for every cabinet
     unsigned mDirty = kAll;
     bool mShowingStarting = false;

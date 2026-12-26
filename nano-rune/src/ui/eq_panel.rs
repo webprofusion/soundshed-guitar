@@ -1,83 +1,26 @@
-//! Unified 4-band Parametric EQ modal shared by Global EQ (`control_bar`) and Practice Tool
-//! Backing Track EQ (`jam`). Both use the same 920 px layout, interactive curve + Q-wing plot,
-//! and 4 band cards (Low, Low-Mid, High-Mid, High).
+//! The parametric EQ dialog shared by the Global EQ (`control_bar`) and the Practice Tool's backing
+//! track EQ (`jam`): the curve with its handles, over a card of knobs for each band. The Global EQ
+//! can have 6 or 8 bands; there is room for four cards, so then one shows, picked by its button.
 
 use crate::app_state::{AppState, DropdownItem};
+use crate::eq_bands::{self, BandKind, EQ_BANDS, STANDARD_BANDS};
 use crate::i18n::{tr, tr_args, tr_upper};
+use crate::model::{GUID_PARAMETRIC_EQ, GlobalEqBand, GraphNode};
 use crate::theme::{Theme, argb};
 use crate::ui::dialog::close_button;
 use crate::ui::plots;
 use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::widgets::{ButtonLook, dropdown, rotary_knob_editable, skinned_button, toggle_switch};
-use rune::{El, col, el, row, spacer, text};
+use rune::{Cursor, El, col, el, row, spacer, text};
 use serde_json::json;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Eq4Target {
+pub enum EqTarget {
     Global,
     Practice,
 }
 
-pub struct Eq4BandSpec {
-    pub label_key: &'static str,
-    pub short_label: &'static str,
-    pub gain_key: &'static str,
-    pub freq_key: &'static str,
-    pub q_key: &'static str,
-    pub fmin: f64,
-    pub fmax: f64,
-    pub fdef: f64,
-    pub qdef: f64,
-}
-
-pub const EQ4_BAND_SPECS: [Eq4BandSpec; 4] = [
-    Eq4BandSpec {
-        label_key: "common.low",
-        short_label: "L",
-        gain_key: "eq.lowGain",
-        freq_key: "eq.lowFreq",
-        q_key: "eq.lowQ",
-        fmin: 20.0,
-        fmax: 500.0,
-        fdef: 100.0,
-        qdef: 0.707,
-    },
-    Eq4BandSpec {
-        label_key: "common.lowMid",
-        short_label: "LM",
-        gain_key: "eq.lowMidGain",
-        freq_key: "eq.lowMidFreq",
-        q_key: "eq.lowMidQ",
-        fmin: 100.0,
-        fmax: 2000.0,
-        fdef: 400.0,
-        qdef: 1.0,
-    },
-    Eq4BandSpec {
-        label_key: "common.highMid",
-        short_label: "HM",
-        gain_key: "eq.highMidGain",
-        freq_key: "eq.highMidFreq",
-        q_key: "eq.highMidQ",
-        fmin: 500.0,
-        fmax: 8000.0,
-        fdef: 2000.0,
-        qdef: 1.0,
-    },
-    Eq4BandSpec {
-        label_key: "common.high",
-        short_label: "H",
-        gain_key: "eq.highGain",
-        freq_key: "eq.highFreq",
-        q_key: "eq.highQ",
-        fmin: 2000.0,
-        fmax: 16000.0,
-        fdef: 8000.0,
-        qdef: 0.707,
-    },
-];
-
-impl Eq4Target {
+impl EqTarget {
     pub fn key_prefix(self) -> &'static str {
         match self {
             Self::Global => "geq",
@@ -92,24 +35,39 @@ impl Eq4Target {
         }
     }
 
-    pub fn band(self, s: &AppState, idx: usize) -> (f64, f64, f64) {
+    /// How many bands play. The backing track's EQ has the standard four.
+    pub fn band_count(self, s: &AppState) -> usize {
         match self {
-            Self::Global => {
-                let b = &s.client.global_chain.eq_bands[idx];
-                (b.gain_db, b.freq_hz, b.q)
-            }
+            Self::Global => s.client.global_chain.eq_band_count,
+            Self::Practice => STANDARD_BANDS,
+        }
+    }
+
+    pub fn band(self, s: &AppState, idx: usize) -> GlobalEqBand {
+        match self {
+            Self::Global => s.client.global_chain.eq_bands[idx].clone(),
             Self::Practice => {
                 let pt = &s.client.ext.practice;
-                (pt.eq_bands_db[idx], pt.eq_freqs[idx], pt.eq_qs[idx])
+                GlobalEqBand {
+                    freq_hz: pt.eq_freqs[idx],
+                    gain_db: pt.eq_bands_db[idx],
+                    q: pt.eq_qs[idx],
+                    type_value: match idx {
+                        0 => pt.eq_low_shape as f64,
+                        3 => pt.eq_high_shape as f64,
+                        _ => 0.0,
+                    },
+                }
             }
         }
     }
 
-    pub fn shapes(self, s: &AppState) -> (i32, i32) {
-        match self {
-            Self::Global => (s.client.global_chain.eq_low_shape, s.client.global_chain.eq_high_shape),
-            Self::Practice => (s.client.ext.practice.eq_low_shape, s.client.ext.practice.eq_high_shape),
-        }
+    pub fn kind(self, s: &AppState, idx: usize) -> BandKind {
+        eq_bands::band_kind(idx, self.band(s, idx).type_value)
+    }
+
+    fn send(self, s: &AppState, key: &str, value: f64) {
+        s.proto.set_global_chain_param(&format!("eq.{key}"), json!(value));
     }
 
     pub fn set_gain(self, s: &mut AppState, idx: usize, gain_db: f64) {
@@ -118,7 +76,7 @@ impl Eq4Target {
         match self {
             Self::Global => {
                 s.client.global_chain.eq_bands[idx].gain_db = g;
-                s.proto.set_global_chain_param(EQ4_BAND_SPECS[idx].gain_key, json!(g));
+                self.send(s, EQ_BANDS[idx].gain_key, g);
             }
             Self::Practice => {
                 s.client.ext.practice.eq_bands_db[idx] = g;
@@ -128,13 +86,13 @@ impl Eq4Target {
     }
 
     pub fn set_freq(self, s: &mut AppState, idx: usize, freq_hz: f64) {
-        let spec = &EQ4_BAND_SPECS[idx];
+        let spec = &EQ_BANDS[idx];
         let hz = freq_hz.clamp(spec.fmin, spec.fmax);
 
         match self {
             Self::Global => {
                 s.client.global_chain.eq_bands[idx].freq_hz = hz;
-                s.proto.set_global_chain_param(spec.freq_key, json!(hz));
+                self.send(s, spec.freq_key, hz);
             }
             Self::Practice => {
                 s.client.ext.practice.eq_freqs[idx] = hz;
@@ -149,7 +107,7 @@ impl Eq4Target {
         match self {
             Self::Global => {
                 s.client.global_chain.eq_bands[idx].q = qv;
-                s.proto.set_global_chain_param(EQ4_BAND_SPECS[idx].q_key, json!(qv));
+                self.send(s, EQ_BANDS[idx].q_key, qv);
             }
             Self::Practice => {
                 s.client.ext.practice.eq_qs[idx] = qv;
@@ -159,7 +117,7 @@ impl Eq4Target {
     }
 
     pub fn set_freq_and_gain(self, s: &mut AppState, idx: usize, freq_hz: f64, gain_db: f64) {
-        let spec = &EQ4_BAND_SPECS[idx];
+        let spec = &EQ_BANDS[idx];
         let hz = freq_hz.clamp(spec.fmin, spec.fmax);
         let g = gain_db.clamp(-12.0, 12.0);
 
@@ -167,8 +125,8 @@ impl Eq4Target {
             Self::Global => {
                 s.client.global_chain.eq_bands[idx].freq_hz = hz;
                 s.client.global_chain.eq_bands[idx].gain_db = g;
-                s.proto.set_global_chain_param(spec.freq_key, json!(hz));
-                s.proto.set_global_chain_param(spec.gain_key, json!(g));
+                self.send(s, spec.freq_key, hz);
+                self.send(s, spec.gain_key, g);
             }
             Self::Practice => {
                 s.client.ext.practice.eq_freqs[idx] = hz;
@@ -179,16 +137,16 @@ impl Eq4Target {
     }
 
     pub fn reset_band(self, s: &mut AppState, idx: usize) {
-        let spec = &EQ4_BAND_SPECS[idx];
+        let spec = &EQ_BANDS[idx];
 
         match self {
             Self::Global => {
                 s.client.global_chain.eq_bands[idx].freq_hz = spec.fdef;
                 s.client.global_chain.eq_bands[idx].gain_db = 0.0;
                 s.client.global_chain.eq_bands[idx].q = spec.qdef;
-                s.proto.set_global_chain_param(spec.freq_key, json!(spec.fdef));
-                s.proto.set_global_chain_param(spec.gain_key, json!(0.0));
-                s.proto.set_global_chain_param(spec.q_key, json!(spec.qdef));
+                self.send(s, spec.freq_key, spec.fdef);
+                self.send(s, spec.gain_key, 0.0);
+                self.send(s, spec.q_key, spec.qdef);
             }
             Self::Practice => {
                 s.client.ext.practice.eq_freqs[idx] = spec.fdef;
@@ -199,27 +157,34 @@ impl Eq4Target {
         }
     }
 
-    pub fn set_shape(self, s: &mut AppState, is_low: bool, shape: i32) {
+    pub fn set_type(self, s: &mut AppState, idx: usize, choice: usize) {
+        let Some(key) = EQ_BANDS[idx].type_key else {
+            return;
+        };
+
         match self {
             Self::Global => {
-                if is_low {
-                    s.client.global_chain.eq_low_shape = shape;
-                } else {
-                    s.client.global_chain.eq_high_shape = shape;
-                }
-
-                s.proto
-                    .set_global_chain_param(if is_low { "eq.lowShape" } else { "eq.highShape" }, json!(shape));
+                s.client.global_chain.eq_bands[idx].type_value = choice as f64;
+                self.send(s, key, choice as f64);
             }
             Self::Practice => {
-                if is_low {
-                    s.client.ext.practice.eq_low_shape = shape;
+                let pt = &mut s.client.ext.practice;
+
+                if idx == 0 {
+                    pt.eq_low_shape = choice as i32;
                 } else {
-                    s.client.ext.practice.eq_high_shape = shape;
+                    pt.eq_high_shape = choice as i32;
                 }
 
                 s.proto.send_practice_eq(&s.client.ext.practice);
             }
+        }
+    }
+
+    fn set_band_count(self, s: &mut AppState, choice: usize) {
+        if self == Self::Global {
+            s.client.global_chain.eq_band_count = eq_bands::BAND_COUNTS[choice];
+            self.send(s, eq_bands::BANDS_KEY, choice as f64);
         }
     }
 
@@ -237,22 +202,19 @@ impl Eq4Target {
         }
     }
 
+    /// Every band flat again, with as many bands as were chosen.
     pub fn reset_all(self, s: &mut AppState) {
         match self {
             Self::Global => {
-                for (i, spec) in EQ4_BAND_SPECS.iter().enumerate() {
+                for (i, spec) in EQ_BANDS.iter().enumerate() {
                     s.client.global_chain.eq_bands[i].gain_db = 0.0;
                     s.client.global_chain.eq_bands[i].freq_hz = spec.fdef;
                     s.client.global_chain.eq_bands[i].q = spec.qdef;
-                    s.proto.set_global_chain_param(spec.gain_key, json!(0.0));
-                    s.proto.set_global_chain_param(spec.freq_key, json!(spec.fdef));
-                    s.proto.set_global_chain_param(spec.q_key, json!(spec.qdef));
+                    self.send(s, spec.gain_key, 0.0);
+                    self.send(s, spec.freq_key, spec.fdef);
+                    self.send(s, spec.q_key, spec.qdef);
+                    self.set_type(s, i, 0);
                 }
-
-                s.client.global_chain.eq_low_shape = 0;
-                s.client.global_chain.eq_high_shape = 0;
-                s.proto.set_global_chain_param("eq.lowShape", json!(0));
-                s.proto.set_global_chain_param("eq.highShape", json!(0));
             }
             Self::Practice => {
                 s.client.ext.practice.eq_bands_db = [0.0; 4];
@@ -274,11 +236,63 @@ impl Eq4Target {
     }
 }
 
-/// Renders either the Global 4-Band EQ modal or the Practice Tool Backing Track EQ modal.
-pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -> El {
+/// The band whose controls show, for an EQ with too many bands to show them all.
+pub fn picked_band(s: &AppState, eq: &str, count: usize) -> Option<usize> {
+    (count > STANDARD_BANDS).then(|| s.eq_picked_bands.get(eq).copied().unwrap_or(0).min(count - 1))
+}
+
+pub fn pick_band(s: &mut AppState, eq: &str, idx: usize) {
+    s.eq_picked_bands.insert(eq.to_string(), idx);
+}
+
+/// How many bands a parametric EQ in the signal path plays; none for another effect.
+pub fn node_band_count(node: &GraphNode) -> Option<usize> {
+    node.node_type
+        .eq_ignore_ascii_case(GUID_PARAMETRIC_EQ)
+        .then(|| eq_bands::band_count(node.param(eq_bands::BANDS_KEY, 0.0)))
+}
+
+pub fn picked_node_band(s: &AppState, node: &GraphNode) -> Option<usize> {
+    picked_band(s, &node.id, node_band_count(node)?)
+}
+
+/// The buttons that pick a band, each underlined in its handle's colour (`eqBandStrip.ts`).
+pub fn build_band_strip(theme: &Theme, eq: &str, count: usize, picked: usize) -> El {
+    row()
+        .w_full()
+        .min_w(0.0)
+        .flex_wrap()
+        .justify_center()
+        .gap(6.0)
+        .children((0..count).map(|idx| {
+            let colour = argb(eq_bands::BAND_COLORS[idx]);
+            let on = idx == picked;
+            let eq_key = eq.to_string();
+            col()
+                .key(format!("eq-band/{eq}/{idx}"))
+                .radius(4.0)
+                .fill(theme.surface())
+                .border(1.0, if on { colour } else { theme.border() })
+                .clip_rounded(4.0)
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| pick_band(s, &eq_key, idx))
+                .child(
+                    el().px(10.0).py(4.0).child(
+                        text(eq_bands::band_label(idx))
+                            .font(theme.ui_font(10.5, 600.0))
+                            .color(if on { theme.text() } else { theme.text_secondary() }),
+                    ),
+                )
+                .child(el().w_full().h(3.0).fill(colour))
+        }))
+}
+
+/// The Global EQ's dialog, or the Practice Tool's for its backing track.
+pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> El {
     let px = target.key_prefix();
     let enabled = target.enabled(s);
-    let (low_shape, high_shape) = target.shapes(s);
+    let count = target.band_count(s);
+    let picked = picked_band(s, px, count);
     let card_w = s.fit_w(920.0);
     let narrow = s.is_narrow();
     let mut bands_row = row().w_full().justify_around().gap(8.0);
@@ -287,8 +301,18 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
         bands_row = bands_row.flex_wrap();
     }
 
-    for (idx, spec) in EQ4_BAND_SPECS.iter().enumerate() {
-        let (gain_db, freq_hz, q_val) = target.band(s, idx);
+    for (idx, spec) in EQ_BANDS.iter().enumerate().take(count) {
+        if picked.is_some_and(|p| p != idx) {
+            continue;
+        }
+
+        let GlobalEqBand {
+            freq_hz,
+            gain_db,
+            q: q_val,
+            type_value,
+        } = target.band(s, idx);
+        let kind = eq_bands::band_kind(idx, type_value);
         let fmin = spec.fmin;
         let fmax = spec.fmax;
         let f_norm = ((freq_hz.max(fmin) / fmin).ln() / (fmax / fmin).ln()).clamp(0.0, 1.0) as f32;
@@ -305,20 +329,24 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
         let knobs = row()
             .gap(8.0)
             .justify_center()
-            .child(rotary_knob_editable(
-                s,
-                &format!("{px}/gain/{idx}"),
-                theme,
-                34.0,
-                ((gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
-                0.5,
-                tr("common.gain"),
-                &format!("{clean_gain:+.1} dB"),
-                format!("{clean_gain:.1}"),
-                None,
-                move |s, norm| target.set_gain(s, idx, (norm as f64) * 24.0 - 12.0),
-                move |s, v| target.set_gain(s, idx, v),
-            ))
+            // A cut has no Gain, the tallest knob: its card stays as high.
+            .min_h(74.0)
+            .children(kind.has_gain().then(|| {
+                rotary_knob_editable(
+                    s,
+                    &format!("{px}/gain/{idx}"),
+                    theme,
+                    34.0,
+                    ((gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
+                    0.5,
+                    tr("common.gain"),
+                    &format!("{clean_gain:+.1} dB"),
+                    format!("{clean_gain:.1}"),
+                    None,
+                    move |s, norm| target.set_gain(s, idx, (norm as f64) * 24.0 - 12.0),
+                    move |s, v| target.set_gain(s, idx, v),
+                )
+            }))
             .child(rotary_knob_editable(
                 s,
                 &format!("{px}/freq/{idx}"),
@@ -349,30 +377,24 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
             ));
 
         let mut head = row().w_full().h(28.0).center_y().justify_center().gap(8.0).child(
-            text(tr(spec.label_key).to_uppercase())
+            text(eq_bands::band_label(idx).to_uppercase())
                 .font(theme.ui_font(10.5, 700.0).tracking(0.8))
                 .color(theme.text_secondary()),
         );
 
-        if idx == 0 || idx == 3 {
-            let is_low = idx == 0;
-            let shape_val = if is_low { low_shape } else { high_shape };
+        if spec.type_key.is_some() {
             head = head.child(dropdown(
                 &format!("{px}/shape/{idx}"),
                 s,
                 theme,
-                if shape_val >= 1 {
-                    tr("common.bell")
-                } else {
-                    tr("common.shelf")
-                },
-                Some(90.0),
+                eq_bands::kind_label(idx, kind),
+                Some(if idx < STANDARD_BANDS { 90.0 } else { 110.0 }),
                 26.0,
-                vec![
-                    DropdownItem::new(tr("common.shelf"), shape_val < 1),
-                    DropdownItem::new(tr("common.bell"), shape_val >= 1),
-                ],
-                move |s, pick| target.set_shape(s, is_low, if pick == 1 { 1 } else { 0 }),
+                spec.kinds
+                    .iter()
+                    .map(|&k| DropdownItem::new(eq_bands::kind_label(idx, k), k == kind))
+                    .collect(),
+                move |s, pick| target.set_type(s, idx, pick),
             ));
         }
 
@@ -388,7 +410,9 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
             .child(el().w_full().h(1.0).fill(theme.border()))
             .child(knobs);
 
-        bands_row = bands_row.child(if narrow {
+        bands_row = bands_row.child(if picked.is_some() && !narrow {
+            band_col.min_w(210.0)
+        } else if narrow {
             band_col.w_full()
         } else if card_w >= 860.0 {
             band_col.grow(1.0).min_w(0.0)
@@ -397,9 +421,41 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
         });
     }
 
+    // Over the bands: the title, or the buttons that pick one, with the Bands choice beside them.
+    let heading = match picked {
+        Some(p) => build_band_strip(theme, px, count, p),
+        None => text(tr_upper("common.parametricEq"))
+            .font(theme.ui_font(11.0, 700.0).tracking(1.1))
+            .color(theme.modal_text()),
+    };
+
+    let bands_choice = (target == EqTarget::Global).then(|| {
+        row()
+            .center_y()
+            .gap(8.0)
+            .child(
+                text(tr("effects.bands"))
+                    .font(theme.ui_font(10.5, 600.0))
+                    .color(theme.modal_text_secondary()),
+            )
+            .child(dropdown(
+                &format!("{px}/bands"),
+                s,
+                theme,
+                &count.to_string(),
+                Some(60.0),
+                26.0,
+                eq_bands::BAND_COUNTS
+                    .iter()
+                    .map(|&n| DropdownItem::new(n.to_string(), n == count))
+                    .collect(),
+                move |s, pick| target.set_band_count(s, pick),
+            ))
+    });
+
     let title = match target {
-        Eq4Target::Global => tr("common.globalEq"),
-        Eq4Target::Practice => tr("common.backingTrackEq"),
+        EqTarget::Global => tr("common.globalEq"),
+        EqTarget::Practice => tr("common.backingTrackEq"),
     };
 
     let card = col()
@@ -459,7 +515,7 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
                                 .color(theme.modal_text_muted()),
                         ),
                 )
-                .child(plots::build_four_band_eq_plot(s, theme, target)),
+                .child(plots::build_eq_dialog_plot(s, theme, target)),
         )
         .child(
             col()
@@ -471,13 +527,20 @@ pub fn build_eq4_modal_overlay(s: &AppState, theme: &Theme, target: Eq4Target) -
                 .border(1.0, theme.modal_border())
                 .items_center()
                 .child(
-                    text(tr_upper("common.parametricEq"))
-                        .font(theme.ui_font(11.0, 700.0).tracking(1.1))
-                        .color(theme.modal_text()),
+                    if narrow { col().items_center() } else { row().center_y() }
+                        .w_full()
+                        .min_h(27.0)
+                        .gap(12.0)
+                        .child(if narrow {
+                            heading
+                        } else {
+                            el().grow(1.0).min_w(0.0).justify_center().child(heading)
+                        })
+                        .children(bands_choice),
                 )
                 .child(bands_row),
         )
-        .children((target == Eq4Target::Practice).then(|| {
+        .children((target == EqTarget::Practice).then(|| {
             text(tr("practice.dragABandHandleOn"))
                 .font(theme.ui_font(10.5, 400.0))
                 .color(theme.modal_text_muted())

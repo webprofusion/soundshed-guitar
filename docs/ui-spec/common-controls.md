@@ -363,25 +363,33 @@ The figures each readout can show.
 
 ## EQ panel
 
-A four-band equaliser with knobs and a curve that can be dragged, the same wherever an EQ appears.
+An equaliser of four, six or eight bands with knobs and a curve that can be dragged, the same wherever an EQ
+appears.
 
 ### EQ bands
 
-Four bands, each with gain, frequency and width.
+Four bands, each with gain, frequency and width, and up to four more.
 
 - **Controls**:
 
 | Band | Gain | Frequency | Q | Shape |
 |---|---|---|---|---|
-| **Low** | -12 to +12 dB, 0 | 20 to 500 Hz, 100 | 0.1 to 10, 0.707 | **Shelf** (default) or **Bell** |
+| **Low** | -12 to +12 dB, 0 | 20 to 500 Hz, 100 | 0.1 to 10, 0.707 | **Shelf** (default), **Bell** or **Low Cut** |
 | **Low Mid** | -12 to +12 dB, 0 | 100 to 2000 Hz, 400 | 0.1 to 10, 1 | Bell |
 | **High Mid** | -12 to +12 dB, 0 | 500 to 8000 Hz, 2000 | 0.1 to 10, 1 | Bell |
-| **High** | -12 to +12 dB, 0 | 2000 to 16000 Hz, 8000 | 0.1 to 10, 0.707 | **Shelf** (default) or **Bell** |
+| **High** | -12 to +12 dB, 0 | 2000 to 16000 Hz, 8000 | 0.1 to 10, 0.707 | **Shelf** (default), **Bell** or **High Cut** |
+| **Band 5** to **Band 8** | -12 to +12 dB, 0 | 20 to 20000 Hz; 200, 1000, 4000 and 12000 | 0.1 to 10, 1 | **Bell** (default), **Low Shelf**, **High Shelf**, **Low Cut**, **High Cut** or **Notch** |
+
+  - **Bands**: **4** (default), **6** or **8**. The backing-track EQ always has four.
 
 - **Rules**:
   - Frequency and Q move by ratio. See [Travel](#travel).
+  - With four bands every band's knobs show. With six or eight, one band's show, and a row of buttons, one for each
+    band and marked in its colour, picks which. Pressing a band's handle on the curve picks it too.
+  - A cut and a notch have no gain, so that knob is not there.
+  - A band that is taken away stops sounding and keeps its settings for when it comes back.
   - Some places add a switch that reads **On** or **Off**, which dims the bands while off, and a **Reset** that returns
-    every band to its defaults.
+    every band to its defaults and keeps the number of bands.
 - **See also**: [control-bar.md](control-bar.md) for the global EQ, [practice.md](practice.md) for the backing-track EQ
 
 ### EQ curve
@@ -391,9 +399,9 @@ A plot of the combined effect of the bands, with a handle for each.
 - **Shows**:
   - Frequency from 20 Hz to 20 kHz across, and gain from -18 to +18 dB up.
   - The combined curve, with each band's share shaded in its own colour.
-  - A round handle for each band, with a square handle on either side for its width.
+  - A round handle for each band, with a square handle on either side for its width. The picked band's has a ring.
 - **Actions**:
-  - **Drag a round handle**: sideways for frequency, up and down for gain.
+  - **Drag a round handle**: sideways for frequency, up and down for gain. A cut or a notch stays on 0 dB.
   - **Drag a square handle**: sideways for Q.
   - **Double-press a round handle**: returns the band to its defaults.
 - **States**: pointing at or dragging a handle shows its values, such as **Low: 100 Hz +1.5 dB** or **Q: 0.7**.

@@ -1,7 +1,7 @@
 /**
  * Backing-track EQ state: defaults and validation.
  *
- * The DSP is the same four-band `ParametricEQEffect` the signal path uses, so
+ * The DSP is the same `ParametricEQEffect` the signal path uses, with its four standard bands, so
  * this speaks the effect's own parameter names ("lowGain", "highFreq", …) end
  * to end — the curve editor, the saved project and the `setPracticeToolEq`
  * message all carry the identical flat dict, with no translation table in
@@ -13,23 +13,23 @@
  * imports practiceTool.ts either.
  */
 
-import { EQ_BAND_KEYS, EQ_BAND_RANGES, EQ_FREQ_DEFAULTS } from "../eqBands.js";
+import { EQ_BAND_KEYS, EQ_BAND_RANGES, EQ_FREQ_DEFAULTS, EQ_STANDARD_BANDS, isEqShaping } from "../eqBands.js";
 import type { PracticeToolEqState } from "../types.js";
 
-/** Every parameter key the engine's EQ accepts, in band order. */
-export const PRACTICE_TOOL_EQ_PARAM_KEYS: readonly string[] = EQ_BAND_KEYS.flatMap((keys) =>
-  [keys.gain, keys.freq, ...(keys.q ? [keys.q] : []), ...(keys.shape ? [keys.shape] : [])]);
+const PRACTICE_TOOL_EQ_BANDS = EQ_BAND_KEYS.slice(0, EQ_STANDARD_BANDS);
+
+/** Every parameter key of the backing track's EQ, in band order. */
+export const PRACTICE_TOOL_EQ_PARAM_KEYS: readonly string[] = PRACTICE_TOOL_EQ_BANDS.flatMap((keys) =>
+  [keys.gain, keys.freq, keys.q, ...(keys.shape ? [keys.shape] : [])]);
 
 /** Flat, matching ParametricEQEffect's own band defaults — a fresh EQ is the
  * identity curve, so switching it on before touching anything is inaudible. */
 export function createDefaultPracticeToolEqParams(): Record<string, number> {
   const params: Record<string, number> = {};
-  EQ_BAND_KEYS.forEach((keys, index) => {
+  PRACTICE_TOOL_EQ_BANDS.forEach((keys, index) => {
     params[keys.gain] = 0;
     params[keys.freq] = EQ_FREQ_DEFAULTS[index];
-    if (keys.q) {
-      params[keys.q] = EQ_BAND_RANGES[index].qDefault;
-    }
+    params[keys.q] = EQ_BAND_RANGES[index].qDefault;
     if (keys.shape) params[keys.shape] = 0;
   });
   return params;
@@ -68,5 +68,5 @@ export function sanitizePracticeToolEq(value: unknown): PracticeToolEqState {
  * button's "this is doing work" state, so a switched-on-but-flat EQ reads as
  * the no-op it is. */
 export function isPracticeToolEqShaping(eq: PracticeToolEqState): boolean {
-  return eq.enabled && EQ_BAND_KEYS.some((keys) => Math.abs(eq.params[keys.gain] ?? 0) > 0.05);
+  return eq.enabled && isEqShaping(eq.params);
 }

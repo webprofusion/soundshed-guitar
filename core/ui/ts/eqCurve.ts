@@ -1,14 +1,16 @@
 import type { EqSpectrum } from "./eqSpectrum.js";
 import { responseDbAt, trackedEffectResponse, type ResponseCurve } from "./effectResponse.js";
-import { EQ_BAND_GAIN_DB, EQ_BAND_KEYS, EQ_BAND_LABELS, EQ_BAND_RANGES, EQ_FREQ_DEFAULTS, GRAPHIC_EQ_FREQUENCIES } from "./eqBands.js";
+import { parametricEqResponseQuery, type EqBandConfig } from "./eqBandConfig.js";
+import { EQ_BAND_COLORS, GRAPHIC_EQ_FREQUENCIES, eqTypeHasGain } from "./eqBands.js";
 import { EQ_CURVE_MAX_FREQ, EQ_CURVE_MIN_FREQ, drawResponsePlot, eqCurveFreqToX, getEqCurveThemeColors } from "./eqPlot.js";
 
 // The plot itself lives in eqPlot.ts; its entry point stays importable from here.
 export { drawEqCurve } from "./eqPlot.js";
 
-// ===== Shared EQ band constants (eqBands.ts) =====
+// ===== Shared EQ band constants (eqBands.ts) and bands (eqBandConfig.ts) =====
 
 export { EQ_BAND_GAIN_DB, EQ_BAND_KEYS, EQ_BAND_LABELS, EQ_BAND_RANGES, EQ_FREQ_DEFAULTS, GRAPHIC_EQ_FREQUENCIES } from "./eqBands.js";
+export { buildEqBandConfigsFromParams, eqBandChangeToParams, parametricEqResponseQuery, type EqBandConfig } from "./eqBandConfig.js";
 
 function graphicEqFrequencyValue(params: Record<string, number | undefined>, index: number): number {
   const value = params[`band${index + 1}Freq`];
@@ -47,110 +49,7 @@ export function graphicEqResponseQuery(params: Record<string, number | undefined
   return { effectType: "eq_graphic", params: Object.fromEntries(defined) };
 }
 
-/** The parametric EQ the bands of an EqCurveInteraction describe, for the engine to draw:
- * a shelf band's shape is 0, a bell 1 (ParametricEQEffect's lowShape and highShape). */
-export function parametricEqResponseQuery(bands: ReadonlyArray<Pick<EqBandConfig, "freq" | "gainDb" | "q" | "shelfType">>): { effectType: string; params: Record<string, number> } {
-  const params: Record<string, number> = {};
-  EQ_BAND_KEYS.forEach((keys, index) => {
-    const band = bands[index];
-    if (!band) return;
-    params[keys.gain] = band.gainDb;
-    params[keys.freq] = band.freq;
-    if (keys.q) params[keys.q] = band.q;
-    if (keys.shape) params[keys.shape] = band.shelfType ? 0 : 1;
-  });
-  return { effectType: "eq_parametric", params };
-}
-
-/**
- * Build EqBandConfig[] from a flat params dict using the canonical param keys.
- * Works for both global EQ node.params and signal-path node.params.
- */
-export function buildEqBandConfigsFromParams(
-  params: Record<string, number | undefined>,
-): EqBandConfig[] {
-  const normalize = (value: number | undefined, fallback: number, min: number, max: number): number => {
-    if (typeof value !== "number" || !Number.isFinite(value)) {
-      return fallback;
-    }
-    return Math.max(min, Math.min(max, value));
-  };
-
-  return EQ_BAND_KEYS.map((keys, i) => {
-    const range = EQ_BAND_RANGES[i];
-    const freqDefault = EQ_FREQ_DEFAULTS[i];
-    const gainValue = normalize(params[keys.gain], 0, -EQ_BAND_GAIN_DB, EQ_BAND_GAIN_DB);
-    const freqValue = normalize(params[keys.freq], freqDefault, range.freqMin, range.freqMax);
-    const qValue = keys.q
-      ? normalize(params[keys.q], range.qDefault, range.qMin, range.qMax)
-      : range.qDefault;
-
-    return {
-      freq: freqValue,
-      gainDb: gainValue,
-      q: qValue,
-      defaultFreq: freqDefault,
-      defaultGainDb: 0,
-      defaultQ: range.qDefault,
-      freqMin: range.freqMin,
-      freqMax: range.freqMax,
-      gainMin: -EQ_BAND_GAIN_DB,
-      gainMax: EQ_BAND_GAIN_DB,
-      hasQ: range.hasQ,
-      qMin: range.qMin,
-      qMax: range.qMax,
-      shelfType: keys.shape && normalize(params[keys.shape], 0, 0, 1) >= 0.5 ? undefined : range.shelfType,
-      label: EQ_BAND_LABELS[i],
-    };
-  });
-}
-
-/**
- * Convert a band change from EqCurveInteraction into a param-key → value dict
- * using the canonical EQ_BAND_KEYS.
- */
-export function eqBandChangeToParams(
-  bandIndex: number,
-  freq: number,
-  gainDb: number,
-  q: number,
-): Record<string, number> {
-  const keys = EQ_BAND_KEYS[bandIndex];
-  if (!keys) return {};
-  const result: Record<string, number> = {
-    [keys.gain]: gainDb,
-    [keys.freq]: freq,
-  };
-  if (keys.q) result[keys.q] = q;
-  return result;
-}
-
 // ===== Interactive EQ Curve with Draggable Handles =====
-
-const BAND_COLORS = [
-  "rgba(232, 168, 56, 0.9)",   // Low - warm amber
-  "rgba(126, 207, 74, 0.9)",   // Low Mid - green
-  "rgba(74, 200, 207, 0.9)",   // High Mid - cyan
-  "rgba(207, 106, 232, 0.9)",  // High - purple
-];
-
-export interface EqBandConfig {
-  freq: number;
-  gainDb: number;
-  q: number;
-  defaultFreq: number;
-  defaultGainDb: number;
-  defaultQ: number;
-  freqMin: number;
-  freqMax: number;
-  gainMin: number;
-  gainMax: number;
-  hasQ: boolean;
-  qMin: number;
-  qMax: number;
-  shelfType: 'low' | 'high' | undefined;
-  label: string;
-}
 
 export type EqBandChangeHandler = (bandIndex: number, freq: number, gainDb: number, q: number) => void;
 
@@ -166,14 +65,16 @@ interface HandleInfo {
  * Interactive EQ curve with draggable band handles.
  *
  * Each band is represented by a main handle (drag horizontally for frequency,
- * vertically for gain). Bands with adjustable Q also show wing handles that
- * can be dragged horizontally to widen/narrow the bandwidth.
+ * vertically for gain) and wing handles that can be dragged horizontally to
+ * widen/narrow the bandwidth. A cut or a notch has no gain: its handles stay on
+ * the 0 dB line and move in frequency only.
  */
 export class EqCurveInteraction {
   private canvas: HTMLCanvasElement;
   private bands: EqBandConfig[];
   private onChange: EqBandChangeHandler;
   private onCommit: EqBandChangeHandler;
+  private onSelect: ((bandIndex: number) => void) | undefined;
   private handles: HandleInfo[] = [];
   private hoveredHandle: HandleInfo | null = null;
   private dragHandle: HandleInfo | null = null;
@@ -181,6 +82,7 @@ export class EqCurveInteraction {
   private isDragging = false;
   private destroyed = false;
   private spectrum: EqSpectrum | null = null;
+  private selectedBand = -1;
   private lastTouchTapTime = 0;
   private lastTouchTapBand = -1;
   private lastTouchTapX = 0;
@@ -212,12 +114,14 @@ export class EqCurveInteraction {
     canvas: HTMLCanvasElement,
     bands: EqBandConfig[],
     onChange: EqBandChangeHandler,
-    onCommit: EqBandChangeHandler
+    onCommit: EqBandChangeHandler,
+    onSelect?: (bandIndex: number) => void
   ) {
     this.canvas = canvas;
     this.bands = bands.map(b => ({ ...b }));
     this.onChange = onChange;
     this.onCommit = onCommit;
+    this.onSelect = onSelect;
 
     this.boundPointerDown = this.handlePointerDown.bind(this);
     this.boundPointerMove = this.handlePointerMove.bind(this);
@@ -255,6 +159,13 @@ export class EqCurveInteraction {
   setSpectrum(spectrum: EqSpectrum | null): void {
     if (spectrum === this.spectrum) return;
     this.spectrum = spectrum;
+    this.draw();
+  }
+
+  /** Rings the band whose controls are showing; -1 for none. */
+  setSelectedBand(bandIndex: number): void {
+    if (bandIndex === this.selectedBand) return;
+    this.selectedBand = bandIndex;
     this.draw();
   }
 
@@ -318,6 +229,11 @@ export class EqCurveInteraction {
     return this.MAX_DB - (y - this.PADDING) / this.plotHeight * (this.MAX_DB - this.MIN_DB);
   }
 
+  /** Where a band's handles sit: at its gain, or on 0 dB for a type that has none. */
+  private handleDb(band: EqBandConfig): number {
+    return eqTypeHasGain(band.type) ? band.gainDb : 0;
+  }
+
   // --- Drawing helpers ---
 
   private drawBandOverlays(ctx: CanvasRenderingContext2D, curve: ResponseCurve): void {
@@ -326,10 +242,10 @@ export class EqCurveInteraction {
     for (let i = 0; i < this.bands.length; i++) {
       const band = this.bands[i];
       const bandDb = curve.bandsDb?.[i];
-      if (Math.abs(band.gainDb) < 0.05 || !bandDb) continue;
+      if ((eqTypeHasGain(band.type) && Math.abs(band.gainDb) < 0.05) || !bandDb) continue;
       const bandCurve: ResponseCurve = { frequencies: curve.frequencies, magnitudesDb: bandDb };
 
-      const color = BAND_COLORS[i % BAND_COLORS.length];
+      const color = EQ_BAND_COLORS[i];
 
       // Subtle filled area showing band contribution
       ctx.fillStyle = color.replace(/[\d.]+\)$/, "0.06)");
@@ -367,13 +283,13 @@ export class EqCurveInteraction {
     for (let i = 0; i < this.bands.length; i++) {
       const band = this.bands[i];
       const x = this.freqToX(band.freq);
-      const y = this.dbToY(band.gainDb);
+      const y = this.dbToY(this.handleDb(band));
 
       // Main frequency/gain handle
       this.handles.push({ bandIndex: i, type: "main", x, y, radius: this.HANDLE_RADIUS });
 
-      // Q wing handles for bands that support Q adjustment
-      if (band.hasQ && band.q > 0) {
+      // Q wing handles
+      if (band.q > 0) {
         const bw = 2 * Math.asinh(1 / (2 * band.q)) / Math.LN2;
         const fLow = band.freq / Math.pow(2, bw / 2);
         const fHigh = band.freq * Math.pow(2, bw / 2);
@@ -401,7 +317,7 @@ export class EqCurveInteraction {
       const mainHandle = this.handles.find(h => h.bandIndex === handle.bandIndex && h.type === "main");
       if (!mainHandle) continue;
 
-      const color = BAND_COLORS[handle.bandIndex % BAND_COLORS.length];
+      const color = EQ_BAND_COLORS[handle.bandIndex];
       ctx.strokeStyle = color.replace(/[\d.]+\)$/, "0.3)");
       ctx.lineWidth = 1.5;
       ctx.setLineDash([3, 3]);
@@ -421,7 +337,7 @@ export class EqCurveInteraction {
         this.dragHandle.bandIndex === handle.bandIndex &&
         this.dragHandle.type === handle.type;
 
-      const color = BAND_COLORS[handle.bandIndex % BAND_COLORS.length];
+      const color = EQ_BAND_COLORS[handle.bandIndex];
 
       ctx.save();
       if (isDragged) {
@@ -440,6 +356,15 @@ export class EqCurveInteraction {
         ctx.arc(handle.x, handle.y, radius, 0, Math.PI * 2);
         ctx.fillStyle = color;
         ctx.fill();
+        if (handle.bandIndex === this.selectedBand) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(handle.x, handle.y, radius + 4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(handle.x, handle.y, radius, 0, Math.PI * 2);
+        }
       } else {
         // Semi-translucent square for Q wing handles
         const size = radius * 2;
@@ -469,7 +394,8 @@ export class EqCurveInteraction {
 
       let label: string;
       if (tooltipHandle.type === "main") {
-        label = `${band.label}: ${Math.round(band.freq)} Hz  ${band.gainDb >= 0 ? "+" : ""}${band.gainDb.toFixed(1)} dB`;
+        label = `${band.label}: ${Math.round(band.freq)} Hz`;
+        if (eqTypeHasGain(band.type)) label += `  ${band.gainDb >= 0 ? "+" : ""}${band.gainDb.toFixed(1)} dB`;
       } else {
         label = `Q: ${band.q.toFixed(1)}`;
       }
@@ -583,6 +509,7 @@ export class EqCurveInteraction {
     }
 
     if (hit) {
+      this.onSelect?.(hit.bandIndex);
       this.isDragging = true;
       this.dragHandle = hit;
       this.activePointerId = typeof e.pointerId === "number" ? e.pointerId : null;
@@ -617,7 +544,7 @@ export class EqCurveInteraction {
         newGain = Math.round(newGain * 10) / 10;
 
         band.freq = newFreq;
-        band.gainDb = newGain;
+        if (eqTypeHasGain(band.type)) band.gainDb = newGain;
         this.onChange(this.dragHandle.bandIndex, band.freq, band.gainDb, band.q);
       } else {
         // Q handle drag: distance from center frequency controls Q

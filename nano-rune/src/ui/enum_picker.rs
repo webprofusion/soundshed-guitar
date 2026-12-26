@@ -24,6 +24,12 @@ pub fn picker_icon(name: &str) -> &'static str {
         "pickup-humbucker" => "ui-pickup-humbucker",
         "pickup-active" => "ui-pickup-active",
         "pickup-custom" => "ui-pickup-custom",
+        "eq-bell" => "ui-eq-bell",
+        "eq-low-shelf" => "ui-eq-low-shelf",
+        "eq-high-shelf" => "ui-eq-high-shelf",
+        "eq-low-cut" => "ui-eq-low-cut",
+        "eq-high-cut" => "ui-eq-high-cut",
+        "eq-notch" => "ui-eq-notch",
         _ => "ui-pickup-other",
     }
 }
@@ -481,7 +487,7 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 .role("listbox")
                 .label(param.name.as_str())
                 .w_full()
-                .grow(1.0)
+                // Not grown: the card is as tall as its content, which would leave this no height.
                 .shrink()
                 .min_h(0.0)
                 .pr(SCROLL_BAR_W)
@@ -539,6 +545,13 @@ mod tests {
         assert_eq!(filter_choices(&p, "Humbucker", ""), [1, 2]);
         assert_eq!(filter_choices(&p, "", "vintage hum"), [1]);
         assert!(filter_choices(&p, "", "wound").is_empty());
+    }
+
+    #[test]
+    fn each_eq_band_type_has_its_own_curve() {
+        for curve in ["bell", "low-shelf", "high-shelf", "low-cut", "high-cut", "notch"] {
+            assert_eq!(picker_icon(&format!("eq-{curve}")), format!("ui-eq-{curve}"));
+        }
     }
 
     #[test]

@@ -417,7 +417,7 @@ How Speed, Pitch, Volume and Balance behave alike.
 A modal equaliser that changes only the backing track.
 
 - **Opens from**: **EQ** beside **Mix** in the transport bar.
-- **Shows**: a curve over ±18 dB and four bands with the same controls as the global EQ.
+- **Shows**: a curve over ±18 dB and four bands with the same controls as the global EQ has for its first four.
 - **Actions**:
   - The switch in the header: turns the EQ on or off, and reads **On** or **Off**. Off at first.
   - **Reset**: returns every band to flat.

@@ -1,4 +1,5 @@
 use crate::app_config;
+use crate::eq_bands;
 use crate::i18n::tr;
 use crate::model_ext::ExtendedState;
 use serde_json::Value;
@@ -338,6 +339,8 @@ pub struct GlobalEqBand {
     pub freq_hz: f64,
     pub gain_db: f64,
     pub q: f64,
+    /// The choice of filter, as its parameter has it (`eq_bands::band_kind`).
+    pub type_value: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -358,9 +361,8 @@ pub struct GlobalChainConfig {
     pub pickup_params: BTreeMap<String, f64>,
     pub transpose_semitones: f64,
     pub eq_enabled: bool,
-    pub eq_bands: [GlobalEqBand; 4],
-    pub eq_low_shape: i32,  // 0 = shelf, 1 = cut
-    pub eq_high_shape: i32, // 0 = shelf, 1 = cut
+    pub eq_bands: [GlobalEqBand; eq_bands::MAX_BANDS],
+    pub eq_band_count: usize,
     pub doubler_enabled: bool,
     pub doubler_delay_ms: f64,
     pub doubler_mix: f64,
@@ -388,30 +390,13 @@ impl Default for GlobalChainConfig {
             pickup_params: BTreeMap::new(),
             transpose_semitones: 0.0,
             eq_enabled: false,
-            eq_bands: [
-                GlobalEqBand {
-                    freq_hz: 100.0,
-                    gain_db: 0.0,
-                    q: 0.7,
-                },
-                GlobalEqBand {
-                    freq_hz: 400.0,
-                    gain_db: 0.0,
-                    q: 1.0,
-                },
-                GlobalEqBand {
-                    freq_hz: 2000.0,
-                    gain_db: 0.0,
-                    q: 1.0,
-                },
-                GlobalEqBand {
-                    freq_hz: 6000.0,
-                    gain_db: 0.0,
-                    q: 0.7,
-                },
-            ],
-            eq_low_shape: 0,
-            eq_high_shape: 0,
+            eq_bands: std::array::from_fn(|i| GlobalEqBand {
+                freq_hz: eq_bands::EQ_BANDS[i].fdef,
+                gain_db: 0.0,
+                q: eq_bands::EQ_BANDS[i].qdef,
+                type_value: 0.0,
+            }),
+            eq_band_count: eq_bands::STANDARD_BANDS,
             doubler_enabled: false,
             doubler_delay_ms: 6.0,
             doubler_mix: 0.5,
@@ -604,17 +589,31 @@ pub fn wants_picker(p: &EffectParamInfo) -> bool {
     p.control == "picker"
 }
 
+/// Whether a parameter's condition holds, and the condition of the parameter it follows: a control
+/// that follows a hidden one is hidden too (`paramVisibility.ts`).
 pub fn is_param_visible(p: &EffectParamInfo, node: &GraphNode, effect: Option<&EffectTypeInfo>) -> bool {
-    if p.visible_when_key.is_empty() || p.visible_when_values.is_empty() {
-        return true;
+    let mut at = p;
+
+    for _ in 0..=effect.map_or(0, |e| e.parameters.len()) {
+        if at.visible_when_key.is_empty() || at.visible_when_values.is_empty() {
+            return true;
+        }
+
+        let controlling = effect.and_then(|e| e.find_param(&at.visible_when_key));
+        let default_v = controlling.map(|d| d.default_value).unwrap_or(0.0);
+        let cur = node.param(&at.visible_when_key, default_v).round() as i32;
+
+        if !at.visible_when_values.contains(&cur) {
+            return false;
+        }
+
+        match controlling {
+            Some(next) => at = next,
+            None => return true,
+        }
     }
 
-    let default_v = effect
-        .and_then(|e| e.find_param(&p.visible_when_key))
-        .map(|d| d.default_value)
-        .unwrap_or(0.0);
-    let cur = node.param(&p.visible_when_key, default_v).round() as i32;
-    p.visible_when_values.contains(&cur)
+    true
 }
 
 pub fn norm_from_value(p: &EffectParamInfo, value: f64) -> f64 {

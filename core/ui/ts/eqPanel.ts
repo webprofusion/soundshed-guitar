@@ -1,5 +1,5 @@
 /**
- * EqPanel — the reusable four-band parametric EQ control surface.
+ * EqPanel — the reusable parametric EQ control surface.
  *
  * One EQ UI, however many EQs the app grows. It renders the band knobs, owns
  * the draggable curve and the live spectrum behind it (`spectrumSource`), and
@@ -19,15 +19,24 @@
  * hand — the existing `.eq-band` / `.eq-knob-*` styles apply unchanged.
  */
 
+import { eqShowsOneBand, renderEqBandStrip } from "./eqBandStrip.js";
 import {
+  EQ_BANDS_KEY,
+  EQ_BAND_COUNTS,
+  EQ_BAND_GAIN_DB,
   EQ_BAND_KEYS,
   EQ_BAND_LABELS,
   EQ_BAND_RANGES,
+  EQ_BAND_TYPES,
   EQ_FREQ_DEFAULTS,
-  EqCurveInteraction,
-  buildEqBandConfigsFromParams,
-  eqBandChangeToParams,
-} from "./eqCurve.js";
+  EQ_STANDARD_BANDS,
+  eqBandCount,
+  eqBandType,
+  eqBandTypeLabel,
+  eqBandTypeValue,
+  eqTypeHasGain,
+} from "./eqBands.js";
+import { EqCurveInteraction, buildEqBandConfigsFromParams, eqBandChangeToParams } from "./eqCurve.js";
 import { EqSpectrumWatcher, type EqSpectrum, type EqSpectrumSource } from "./eqSpectrum.js";
 import { GenericKnob } from "./knob.js";
 import { appendLog } from "./logging.js";
@@ -57,6 +66,9 @@ export interface EqPanelBinding {
 export interface EqPanelOptions {
   /** Host for the generated band rows. */
   bandsHost: HTMLElement | null;
+  /** Host for the Bands choice (4, 6 or 8) and the buttons that pick a band when there are more
+   * than four. Without one the EQ has its four standard bands only — the Practice Tool's. */
+  bandPickerHost?: HTMLElement | null;
   /** Curve canvas. Without one the panel is knobs only, which is still valid. */
   canvas: HTMLCanvasElement | null;
   /** Enable checkbox. Optional — an always-on EQ simply omits it. */
@@ -82,12 +94,7 @@ export interface EqPanelOptions {
   spectrumSource?: () => EqSpectrumSource | null;
 }
 
-/** dB range every band shares — ParametricEQEffect clamps to this, so showing
- * more would just display values the engine discards. */
-const BAND_GAIN_MIN = -12;
-const BAND_GAIN_MAX = 12;
-
-type BandKnobs = { gain: GenericKnob; freq: GenericKnob; q: GenericKnob | null };
+type BandKnobs = { gain: GenericKnob; freq: GenericKnob; q: GenericKnob };
 
 function formatGain(value: number): string {
   return `${value >= 0 ? "+" : ""}${value.toFixed(1)} dB`;
@@ -110,10 +117,12 @@ export class EqPanel {
   // Guards the feedback loop: writing a knob's value fires its own change
   // handler, which would write straight back to the binding mid-render.
   private syncing = false;
+  private selectedBand = 0;
 
   constructor(options: EqPanelOptions, binding: EqPanelBinding) {
     this.options = options;
     this.binding = binding;
+    this.buildBandPicker();
     this.buildBandControls();
     this.bindToggle();
     this.bindResetButton();
@@ -129,26 +138,23 @@ export class EqPanel {
 
     this.syncing = true;
     try {
-      EQ_BAND_KEYS.forEach((keys, index) => {
+      this.bandKeys().forEach((keys, index) => {
         const knobs = this.bandKnobs[index];
         if (!knobs) {
           return;
         }
         knobs.gain.setValue(this.valueFor(params, keys.gain, 0));
         knobs.freq.setValue(this.valueFor(params, keys.freq, EQ_FREQ_DEFAULTS[index]));
-        if (knobs.q && keys.q) {
-          knobs.q.setValue(this.valueFor(params, keys.q, EQ_BAND_RANGES[index].qDefault));
-        }
-        if (keys.shape) {
-          const select = this.options.bandsHost?.querySelector<HTMLSelectElement>(`[data-eq-shape="${keys.shape}"]`);
-          if (select) select.value = this.valueFor(params, keys.shape, 0) >= 0.5 ? "1" : "0";
-        }
+        knobs.q.setValue(this.valueFor(params, keys.q, EQ_BAND_RANGES[index].qDefault));
+        const select = this.options.bandsHost?.querySelector<HTMLSelectElement>(`[data-eq-shape="${keys.shape ?? ""}"]`);
+        if (select) select.value = `${eqBandTypeValue(params, index)}`;
       });
     } finally {
       this.syncing = false;
     }
 
     this.syncEnabledState();
+    this.syncBands(params);
     this.renderCurve(params);
   }
 
@@ -159,15 +165,14 @@ export class EqPanel {
     this.curve = null;
   }
 
-  /** Returns every band to its default and commits that in one go. */
+  /** Returns every band to its default and commits that in one go. How many bands there are stays,
+   * as on the graphic EQ: this flattens the curve, not the choice of EQ. */
   resetToDefaults(): void {
     const changed: Record<string, number> = {};
-    EQ_BAND_KEYS.forEach((keys, index) => {
+    this.bandKeys().forEach((keys, index) => {
       changed[keys.gain] = 0;
       changed[keys.freq] = EQ_FREQ_DEFAULTS[index];
-      if (keys.q) {
-        changed[keys.q] = EQ_BAND_RANGES[index].qDefault;
-      }
+      changed[keys.q] = EQ_BAND_RANGES[index].qDefault;
       if (keys.shape) changed[keys.shape] = 0;
     });
     this.binding.writeParams(changed, true);
@@ -200,6 +205,53 @@ export class EqPanel {
     return typeof value === "number" && Number.isFinite(value) ? value : fallback;
   }
 
+  /** The bands this EQ can have, whether or not they play now. */
+  private bandKeys(): typeof EQ_BAND_KEYS {
+    return this.options.bandPickerHost ? EQ_BAND_KEYS : EQ_BAND_KEYS.slice(0, EQ_STANDARD_BANDS);
+  }
+
+  /** Shows the controls that mean something now: the bands that play (one at a time when there are
+   * more than four), and no gain on a cut or a notch. */
+  private syncBands(params: Record<string, number | undefined>): void {
+    const count = this.options.bandPickerHost ? eqBandCount(params) : EQ_STANDARD_BANDS;
+    const oneBand = eqShowsOneBand(count);
+    this.selectedBand = Math.min(this.selectedBand, count - 1);
+    this.options.bandsHost?.querySelectorAll<HTMLElement>(".eq-band").forEach((band, index) => {
+      band.hidden = index >= count || (oneBand && index !== this.selectedBand);
+      const gain = band.querySelector<HTMLElement>(".eq-knob-control");
+      if (gain) gain.hidden = !eqTypeHasGain(eqBandType(params, index));
+    });
+    const picker = this.options.bandPickerHost;
+    const select = picker?.querySelector<HTMLSelectElement>(`[data-eq-bands]`);
+    if (select) select.value = `${EQ_BAND_COUNTS.indexOf(count)}`;
+    const strip = picker?.querySelector<HTMLElement>("[data-eq-band-strip]");
+    if (strip) renderEqBandStrip(strip, count, this.selectedBand, (band) => this.selectBand(band));
+    this.curve?.setSelectedBand(oneBand ? this.selectedBand : -1);
+  }
+
+  private selectBand(bandIndex: number): void {
+    this.selectedBand = bandIndex;
+    this.syncBands(this.binding.readParams());
+  }
+
+  private buildBandPicker(): void {
+    const host = this.options.bandPickerHost;
+    if (!host) {
+      return;
+    }
+    host.classList.add("eq-band-picker");
+    host.innerHTML = `
+      <label class="eq-band-count">${trHtml("effects.bands")}
+        <select class="eq-band-shape" data-eq-bands>
+          ${EQ_BAND_COUNTS.map((count, index) => `<option value="${index}">${count}</option>`).join("")}
+        </select>
+      </label>
+      <div data-eq-band-strip hidden></div>`;
+    host.querySelector<HTMLSelectElement>("[data-eq-bands]")?.addEventListener("change", (event) => {
+      this.onKnobChanged(EQ_BANDS_KEY, Number((event.target as HTMLSelectElement).value), true);
+    });
+  }
+
   /**
    * Emits the band rows and constructs a knob per control. This replaces what
    * used to be ~120 lines of hand-written markup plus twelve near-identical
@@ -222,19 +274,19 @@ export class EqPanel {
 
     const params = this.binding.readParams();
     host.classList.add("eq-bands");
-    host.innerHTML = EQ_BAND_KEYS.map((keys, index) => {
+    host.innerHTML = this.bandKeys().map((keys, index) => {
       const prefix = `${this.options.idPrefix}_${index}`;
       return `
         <div class="eq-band">
           <span class="eq-band-title">${EQ_BAND_LABELS[index].toUpperCase()}
           ${keys.shape ? `<select class="eq-band-shape" data-eq-shape="${escapeHtml(keys.shape)}" aria-label="${trHtml("app.bandShape", { index: escapeHtml(EQ_BAND_LABELS[index]) })}">
-            <option value="0">${trHtml("common.shelf")}</option><option value="1">${trHtml("common.bell")}</option>
+            ${EQ_BAND_TYPES[index].map((type, value) => `<option value="${value}">${escapeHtml(eqBandTypeLabel(index, type))}</option>`).join("")}
           </select>` : ""}
           </span>
           <div class="eq-knob-group">
             ${knobHtml(`${prefix}_gain`, tr("common.gain"), this.valueFor(params, keys.gain, 0))}
             ${knobHtml(`${prefix}_freq`, tr("common.freq"), this.valueFor(params, keys.freq, EQ_FREQ_DEFAULTS[index]))}
-            ${keys.q ? knobHtml(`${prefix}_q`, "Q", this.valueFor(params, keys.q, EQ_BAND_RANGES[index].qDefault)) : ""}
+            ${knobHtml(`${prefix}_q`, "Q", this.valueFor(params, keys.q, EQ_BAND_RANGES[index].qDefault))}
           </div>
         </div>`;
     }).join("");
@@ -246,7 +298,7 @@ export class EqPanel {
       });
     });
 
-    this.bandKnobs = EQ_BAND_KEYS.map((keys, index) => {
+    this.bandKnobs = this.bandKeys().map((keys, index) => {
       const range = EQ_BAND_RANGES[index];
       const prefix = `${this.options.idPrefix}_${index}`;
       const make = (
@@ -279,13 +331,11 @@ export class EqPanel {
 
       // Sensitivities scale with each control's range so every knob feels the
       // same under the hand regardless of what it spans.
-      const gain = make("gain", BAND_GAIN_MIN, BAND_GAIN_MAX, 0, formatGain, 0.1, keys.gain);
+      const gain = make("gain", -EQ_BAND_GAIN_DB, EQ_BAND_GAIN_DB, 0, formatGain, 0.1, keys.gain);
       const freq = make("freq", range.freqMin, range.freqMax, EQ_FREQ_DEFAULTS[index], formatFreq,
                         Math.max(1, (range.freqMax - range.freqMin) / 240), keys.freq);
-      const q = keys.q
-        ? make("q", range.qMin, range.qMax, range.qDefault, formatQ, 0.05, keys.q)
-        : null;
-      return gain && freq ? { gain, freq, q } : null;
+      const q = make("q", range.qMin, range.qMax, range.qDefault, formatQ, 0.05, keys.q);
+      return gain && freq && q ? { gain, freq, q } : null;
     }).filter((entry): entry is BandKnobs => entry !== null);
   }
 
@@ -294,6 +344,7 @@ export class EqPanel {
       return;
     }
     this.binding.writeParams({ [paramKey]: value }, commit);
+    this.syncBands(this.binding.readParams());
     this.renderCurve(this.binding.readParams());
     if (commit) {
       appendLog(`${this.binding.label} ${paramKey} → ${value.toFixed(2)}`);
@@ -320,8 +371,10 @@ export class EqPanel {
       canvas,
       configs,
       (bandIndex, freq, gainDb, q) => this.onCurveBandChanged(bandIndex, freq, gainDb, q, false),
-      (bandIndex, freq, gainDb, q) => this.onCurveBandChanged(bandIndex, freq, gainDb, q, true)
+      (bandIndex, freq, gainDb, q) => this.onCurveBandChanged(bandIndex, freq, gainDb, q, true),
+      (bandIndex) => this.selectBand(bandIndex)
     );
+    this.syncBands(params);
     this.curve.setSpectrum(this.spectrumWatcher?.spectrum ?? null);
   }
 
@@ -356,7 +409,7 @@ export class EqPanel {
       try {
         knobs.gain.setValue(gainDb);
         knobs.freq.setValue(freq);
-        knobs.q?.setValue(q);
+        knobs.q.setValue(q);
       } finally {
         this.syncing = false;
       }

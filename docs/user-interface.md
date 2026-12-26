@@ -934,7 +934,7 @@ that already import it from there.
 
 ### EQ panel (`core/ui/ts/eqPanel.ts`)
 
-**One EQ UI, however many EQs the app grows.** `EqPanel` is the whole four-band
+**One EQ UI, however many EQs the app grows.** `EqPanel` is the whole
 parametric control surface — the band knobs, the draggable curve, the enable
 toggle, an optional reset — and it is what both the Global EQ modal and the
 Practice Tool's Backing Track EQ render. Adding an EQ to a future feature means
@@ -948,10 +948,16 @@ writing a binding, not another panel.
   and sends `setPracticeToolEq`, coalescing in-progress drags (`commit: false`)
   and flushing at the end of a gesture. Neither owns any control code.
 - **The bands come from the topology, not from markup.** Rows are generated from
-  `EQ_BAND_KEYS` / `EQ_BAND_RANGES` / `EQ_FREQ_DEFAULTS` in `eqCurve.ts`, which
+  `EQ_BAND_KEYS` / `EQ_BAND_RANGES` / `EQ_FREQ_DEFAULTS` in `eqBands.ts`, which
   already mirror `ParametricEQEffect`, so a band added there appears in every
   panel. Host markup is one empty div. Knob ids are namespaced by `idPrefix` so
   two panels can be open at once without colliding.
+- **More than four bands show one at a time.** Given a `bandPickerHost`, the panel
+  offers 4, 6 or 8 bands (the `bands` parameter) and, past four, draws the band
+  buttons (`eqBandStrip.ts`) and hides every band but the picked one. The effect
+  editor uses the same buttons over its own controls (`paramsPanel/eq.ts`). Which
+  band is picked belongs to the page and is never saved. Nano Q's bands are in
+  `uiclient/EqBands.h` and Rune's in `eq_bands.rs`.
 - **Curve and knobs stay in step.** Dragging a band handle updates its knobs and
   vice versa; a `syncing` guard stops a render echoing the whole curve straight
   back to the engine. The curve is built lazily, because a canvas inside a

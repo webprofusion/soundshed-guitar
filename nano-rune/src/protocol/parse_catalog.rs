@@ -1,4 +1,5 @@
 use super::*;
+use crate::eq_bands;
 
 pub(super) fn parse_effect_type(v: &Value) -> Option<EffectTypeInfo> {
     let obj = v.as_object()?;
@@ -411,60 +412,21 @@ pub(super) fn parse_global_chain(v: &Value, gc: &mut GlobalChainConfig) {
                     "global_eq" | "global-eq" | "eq" => {
                         gc.eq_enabled = en;
 
-                        if let Some(g) = pnum("lowGain") {
-                            gc.eq_bands[0].gain_db = g;
+                        if let Some(choice) = pnum(eq_bands::BANDS_KEY) {
+                            gc.eq_band_count = eq_bands::band_count(choice);
                         }
 
-                        if let Some(f) = pnum("lowFreq") {
-                            gc.eq_bands[0].freq_hz = f;
-                        }
-
-                        if let Some(q) = pnum("lowQ") {
-                            gc.eq_bands[0].q = q;
-                        }
-
-                        if let Some(s) = pnum("lowShape") {
-                            gc.eq_low_shape = s.round() as i32;
-                        }
-
-                        if let Some(g) = pnum("lowMidGain") {
-                            gc.eq_bands[1].gain_db = g;
-                        }
-
-                        if let Some(f) = pnum("lowMidFreq") {
-                            gc.eq_bands[1].freq_hz = f;
-                        }
-
-                        if let Some(q) = pnum("lowMidQ") {
-                            gc.eq_bands[1].q = q;
-                        }
-
-                        if let Some(g) = pnum("highMidGain") {
-                            gc.eq_bands[2].gain_db = g;
-                        }
-
-                        if let Some(f) = pnum("highMidFreq") {
-                            gc.eq_bands[2].freq_hz = f;
-                        }
-
-                        if let Some(q) = pnum("highMidQ") {
-                            gc.eq_bands[2].q = q;
-                        }
-
-                        if let Some(g) = pnum("highGain") {
-                            gc.eq_bands[3].gain_db = g;
-                        }
-
-                        if let Some(f) = pnum("highFreq") {
-                            gc.eq_bands[3].freq_hz = f;
-                        }
-
-                        if let Some(q) = pnum("highQ") {
-                            gc.eq_bands[3].q = q;
-                        }
-
-                        if let Some(s) = pnum("highShape") {
-                            gc.eq_high_shape = s.round() as i32;
+                        for (spec, band) in eq_bands::EQ_BANDS.iter().zip(gc.eq_bands.iter_mut()) {
+                            for (key, field) in [
+                                (Some(spec.gain_key), &mut band.gain_db),
+                                (Some(spec.freq_key), &mut band.freq_hz),
+                                (Some(spec.q_key), &mut band.q),
+                                (spec.type_key, &mut band.type_value),
+                            ] {
+                                if let Some(v) = key.and_then(&pnum) {
+                                    *field = v;
+                                }
+                            }
                         }
                     }
                     "global_doubler" | "global-doubler" | "doubler" => {

@@ -14,6 +14,7 @@
 #include "dsp/EffectGuids.h"
 #include "ui/UiText.h"
 #include "uiclient/Analysis.h"
+#include "uiclient/EqBands.h"
 #include "uiclient/ParamFormat.h"
 
 #include <algorithm>
@@ -29,23 +30,6 @@ using guitarfx::uiclient::NodeAddress;
 
 namespace
 {
-/// The parametric EQ's bands as its parameters name them (ParametricEQEffect).
-struct BandKeys
-{
-    const char* prefix;
-    const char* labelKey;
-    const char* shape; // the shelf/bell switch, for the outer bands
-};
-
-const auto& ParametricBands()
-{
-    static const BandKeys kParametricBands[] = {{"low", "common.low", "lowShape"},
-                                                {"lowMid", "common.lowMid", nullptr},
-                                                {"highMid", "common.highMid", nullptr},
-                                                {"high", "common.high", "highShape"}};
-    return kParametricBands;
-}
-
 const EffectParamInfo* FindParam(const guitarfx::uiclient::EffectTypeInfo* type, const std::string& key)
 {
     if (type == nullptr)
@@ -123,37 +107,45 @@ Ptr Shell::MakeEqPlot(EqPlotSource source, bool overlay)
     auto& slot = overlay ? mOverlayPlot : mEffectPlot;
     slot = EqPlotState{plot, std::move(source), {}};
 
-    const auto writeBand = [this, overlay](int band, double freq, double gainDb, double q, bool commit) {
-        auto& state = overlay ? mOverlayPlot : mEffectPlot;
+    // Band `band`'s parameters, where the plot has that band.
+    const auto bandOf = [](const EqPlotState& state, int band) -> std::optional<guitarfx::uiclient::EqBand> {
+        const auto params = state.source.read();
 
-        if (!state || band < 0 || band >= static_cast<int>(std::size(ParametricBands())))
+        if (band < 0 || band >= guitarfx::uiclient::EqBandCount(params))
         {
-            return;
+            return std::nullopt;
         }
 
-        const std::string prefix = ParametricBands()[band].prefix;
-        state->source.write(prefix + "Freq", freq, commit);
-        state->source.write(prefix + "Gain", gainDb, commit);
-        state->source.write(prefix + "Q", q, commit);
-        SyncEqPlot(*state);
+        return guitarfx::uiclient::DescribeEqBand(params, band);
     };
-    plot->onBandChange = writeBand;
-    plot->onBandReset = [this, overlay](int band) {
+
+    plot->onBandChange = [this, overlay, bandOf](int band, double freq, double gainDb, double q, bool commit) {
         auto& state = overlay ? mOverlayPlot : mEffectPlot;
 
-        if (!state || band < 0 || band >= static_cast<int>(std::size(ParametricBands())))
+        if (const auto keys = state ? bandOf(*state, band) : std::nullopt)
+        {
+            state->source.write(keys->freqKey, freq, commit);
+            state->source.write(keys->gainKey, gainDb, commit);
+            state->source.write(keys->qKey, q, commit);
+            SyncEqPlot(*state);
+        }
+    };
+    plot->onBandReset = [this, overlay, bandOf](int band) {
+        auto& state = overlay ? mOverlayPlot : mEffectPlot;
+        const auto keys = state ? bandOf(*state, band) : std::nullopt;
+
+        if (!keys)
         {
             return;
         }
 
         const auto* type = mState.FindEffectType(state->source.effectType);
-        const std::string prefix = ParametricBands()[band].prefix;
 
-        for (const char* suffix : {"Freq", "Gain", "Q"})
+        for (const auto& key : {keys->freqKey, keys->gainKey, keys->qKey})
         {
-            if (const auto* info = FindParam(type, prefix + suffix))
+            if (const auto* info = FindParam(type, key))
             {
-                state->source.write(prefix + suffix, info->defaultValue, true);
+                state->source.write(key, info->defaultValue, true);
             }
         }
 
@@ -174,17 +166,20 @@ void Shell::SyncEqPlot(EqPlotState& state)
         const auto* type = mState.FindEffectType(state.source.effectType);
         std::vector<PlotBand> bands;
 
-        for (const auto& keys : ParametricBands())
+        const int count = guitarfx::uiclient::EqBandCount(params);
+
+        for (int index = 0; index < count; ++index)
         {
-            const std::string prefix = keys.prefix;
-            const auto* freq = FindParam(type, prefix + "Freq");
-            const auto* gain = FindParam(type, prefix + "Gain");
-            const auto* q = FindParam(type, prefix + "Q");
+            const auto keys = guitarfx::uiclient::DescribeEqBand(params, index);
+            const auto* freq = FindParam(type, keys.freqKey);
+            const auto* gain = FindParam(type, keys.gainKey);
+            const auto* q = FindParam(type, keys.qKey);
             PlotBand band;
-            band.label = Tr(keys.labelKey);
-            band.freq = ParamOr(params, freq, prefix + "Freq", 1000.0);
-            band.gainDb = ParamOr(params, gain, prefix + "Gain", 0.0);
-            band.q = ParamOr(params, q, prefix + "Q", 1.0);
+            band.label = keys.label;
+            band.freq = ParamOr(params, freq, keys.freqKey, 1000.0);
+            band.gainDb = ParamOr(params, gain, keys.gainKey, 0.0);
+            band.hasGain = keys.hasGain;
+            band.q = ParamOr(params, q, keys.qKey, 1.0);
             band.hasQ = q != nullptr;
 
             if (freq != nullptr)

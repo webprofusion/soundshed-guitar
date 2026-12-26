@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EQ_BAND_KEYS, EQ_BAND_RANGES, EQ_FREQ_DEFAULTS, buildEqBandConfigsFromParams, graphicEqResponseQuery, parametricEqResponseQuery } from "../ts/eqCurve.js";
+import { EQ_STANDARD_BANDS, isEqShaping } from "../ts/eqBands.js";
 import { EqPanel, type EqPanelBinding } from "../ts/eqPanel.js";
 
 /** A binding backed by a plain dict, recording what the panel asks of it. */
@@ -42,10 +43,8 @@ describe("EqPanel rendering", () => {
     const { binding } = makeBinding();
     new EqPanel({ bandsHost, canvas: null, toggle, resetButton, idPrefix: "test" }, binding);
 
-    expect(bandsHost.querySelectorAll(".eq-band")).toHaveLength(EQ_BAND_KEYS.length);
-    // Every band offers gain and freq; Q only where the topology declares one.
-    const expectedKnobs = EQ_BAND_KEYS.reduce((n, keys) => n + (keys.q ? 3 : 2), 0);
-    expect(bandsHost.querySelectorAll(".knob")).toHaveLength(expectedKnobs);
+    expect(bandsHost.querySelectorAll(".eq-band")).toHaveLength(EQ_STANDARD_BANDS);
+    expect(bandsHost.querySelectorAll(".knob")).toHaveLength(EQ_STANDARD_BANDS * 3);
   });
 
   it("marks itself as an .eq-bands host so the shared band styling applies", () => {
@@ -165,12 +164,10 @@ describe("EqPanel wiring", () => {
     expect(backing.writes[0].commit).toBe(true);
 
     const changed = backing.writes[0].changed;
-    EQ_BAND_KEYS.forEach((keys, index) => {
+    EQ_BAND_KEYS.slice(0, EQ_STANDARD_BANDS).forEach((keys, index) => {
       expect(changed[keys.gain]).toBe(0);
       expect(changed[keys.freq]).toBe(EQ_FREQ_DEFAULTS[index]);
-      if (keys.q) {
-        expect(changed[keys.q]).toBe(EQ_BAND_RANGES[index].qDefault);
-      }
+      expect(changed[keys.q]).toBe(EQ_BAND_RANGES[index].qDefault);
     });
   });
 
@@ -188,6 +185,72 @@ describe("EqPanel wiring", () => {
     expect(() => {
       new EqPanel({ bandsHost: null, canvas: null, idPrefix: "test" }, makeBinding().binding).render();
     }).not.toThrow();
+  });
+});
+
+describe("EqPanel with a band picker", () => {
+  const mount = (initial: Record<string, number> = {}) => {
+    document.body.innerHTML = `<div id="picker"></div><div id="bands"></div><button id="reset"></button>`;
+    const bandsHost = document.getElementById("bands")!;
+    const picker = document.getElementById("picker")!;
+    const backing = makeBinding(initial);
+    const panel = new EqPanel(
+      { bandsHost, bandPickerHost: picker, canvas: null, resetButton: document.getElementById("reset"), idPrefix: "test" },
+      backing.binding,
+    );
+    const shown = () => Array.from(bandsHost.querySelectorAll<HTMLElement>(".eq-band"))
+      .flatMap((band, index) => (band.hidden ? [] : [index]));
+    const buttons = () => Array.from(picker.querySelectorAll<HTMLButtonElement>("[data-eq-band-button]"));
+    return { bandsHost, picker, backing, panel, shown, buttons };
+  };
+
+  it("shows the four standard bands together, with no band buttons", () => {
+    const { picker, shown } = mount();
+    expect(shown()).toEqual([0, 1, 2, 3]);
+    expect(picker.querySelector<HTMLElement>("[data-eq-band-strip]")!.hidden).toBe(true);
+  });
+
+  it("with more bands shows the picked one's controls", () => {
+    const { picker, backing, shown, buttons } = mount();
+    const count = picker.querySelector<HTMLSelectElement>("[data-eq-bands]")!;
+    count.value = "2";
+    count.dispatchEvent(new Event("change"));
+    expect(backing.writes.at(-1)).toEqual({ changed: { bands: 2 }, commit: true });
+    expect(buttons()).toHaveLength(8);
+    expect(shown()).toEqual([0]);
+
+    buttons()[6].click();
+    expect(shown()).toEqual([6]);
+    expect(buttons()[6].getAttribute("aria-pressed")).toBe("true");
+
+    // Fewer bands than the one picked: the last that is left.
+    count.value = "1";
+    count.dispatchEvent(new Event("change"));
+    expect(buttons()).toHaveLength(6);
+    expect(shown()).toEqual([5]);
+  });
+
+  it("hides the gain of a cut and of a notch", () => {
+    const { bandsHost } = mount({ bands: 2, lowShape: 2, band5Type: 5, band6Type: 1 });
+    const gainHidden = (band: number) =>
+      bandsHost.querySelectorAll<HTMLElement>(".eq-band")[band].querySelector<HTMLElement>(".eq-knob-control")!.hidden;
+    expect([0, 1, 4, 5].map(gainHidden)).toEqual([true, false, true, false]);
+  });
+
+  it("flattens every band on reset, and keeps how many there are", () => {
+    const { backing } = mount({ bands: 2, band8Type: 5, band7Gain: 4 });
+    document.getElementById("reset")!.dispatchEvent(new Event("click"));
+    expect(backing.params).toMatchObject({ bands: 2, band8Type: 0, band7Gain: 0 });
+  });
+});
+
+describe("isEqShaping", () => {
+  it("counts a gain, a cut or a notch on a band that plays", () => {
+    expect(isEqShaping({})).toBe(false);
+    expect(isEqShaping({ lowGain: 3 })).toBe(true);
+    expect(isEqShaping({ lowShape: 2 })).toBe(true);
+    expect(isEqShaping({ band5Type: 5 })).toBe(false);
+    expect(isEqShaping({ band5Type: 5, bands: 1 })).toBe(true);
   });
 });
 
@@ -238,6 +301,16 @@ describe("the curve's engine query", () => {
     const query = parametricEqResponseQuery(bands);
     expect(query.effectType).toBe("eq_parametric");
     expect(query.params).toMatchObject({ lowGain: 4, lowShape: 0, lowMidFreq: 600, highShape: 1, highQ: 2 });
+    expect(query.params.bands).toBe(0);
+    expect(buildEqBandConfigsFromParams(query.params)).toEqual(bands);
+  });
+
+  it("carries the extra bands and their types", () => {
+    const bands = buildEqBandConfigsFromParams({ bands: 2, lowShape: 2, band5Type: 3, band8Type: 5, band8Freq: 3300 });
+    expect(bands.map((band) => band.type))
+      .toEqual(["lowCut", "bell", "bell", "highShelf", "lowCut", "bell", "bell", "notch"]);
+    const query = parametricEqResponseQuery(bands);
+    expect(query.params).toMatchObject({ bands: 2, lowShape: 2, band5Type: 3, band8Type: 5, band8Freq: 3300 });
     expect(buildEqBandConfigsFromParams(query.params)).toEqual(bands);
   });
 
@@ -249,22 +322,22 @@ describe("the curve's engine query", () => {
 
 describe("parametric EQ curve limits", () => {
   it("defaults to shelves and draws independently selected bells, matching the DSP", () => {
-    expect(buildEqBandConfigsFromParams({}).map((band) => band.shelfType))
-      .toEqual(["low", undefined, undefined, "high"]);
-    expect(buildEqBandConfigsFromParams({ lowShape: 1 }).map((band) => band.shelfType))
-      .toEqual([undefined, undefined, undefined, "high"]);
-    expect(buildEqBandConfigsFromParams({ highShape: 1 }).map((band) => band.shelfType))
-      .toEqual(["low", undefined, undefined, undefined]);
-    expect(buildEqBandConfigsFromParams({ lowShape: 1, highShape: 1 }).every((band) => band.shelfType === undefined)).toBe(true);
-    expect(buildEqBandConfigsFromParams({ lowShape: NaN, highShape: Infinity }).map((band) => band.shelfType))
-      .toEqual(["low", undefined, undefined, "high"]);
+    expect(buildEqBandConfigsFromParams({}).map((band) => band.type))
+      .toEqual(["lowShelf", "bell", "bell", "highShelf"]);
+    expect(buildEqBandConfigsFromParams({ lowShape: 1 }).map((band) => band.type))
+      .toEqual(["bell", "bell", "bell", "highShelf"]);
+    expect(buildEqBandConfigsFromParams({ highShape: 1 }).map((band) => band.type))
+      .toEqual(["lowShelf", "bell", "bell", "bell"]);
+    expect(buildEqBandConfigsFromParams({ lowShape: 1, highShape: 1 }).every((band) => band.type === "bell")).toBe(true);
+    expect(buildEqBandConfigsFromParams({ lowShape: NaN, highShape: Infinity }).map((band) => band.type))
+      .toEqual(["lowShelf", "bell", "bell", "highShelf"]);
   });
 
   // ParametricEQEffect clamps each band to ±12 dB and to its own frequency range; a curve
   // allowing more drew a +18 that played at +12, and a saved 3 kHz high shelf at 4 kHz.
   it("are the engine's: ±12 dB and its band frequency ranges", () => {
     expect(EQ_BAND_RANGES.map((range) => [range.freqMin, range.freqMax]))
-      .toEqual([[20, 500], [100, 2000], [500, 8000], [2000, 16000]]);
+      .toEqual([[20, 500], [100, 2000], [500, 8000], [2000, 16000], ...Array.from({ length: 4 }, () => [20, 20000])]);
 
     const configs = buildEqBandConfigsFromParams({ lowGain: 18, lowMidFreq: 150, highMidFreq: 600, highFreq: 3000 });
     expect(configs.map((band) => [band.gainMin, band.gainMax])).toEqual([[-12, 12], [-12, 12], [-12, 12], [-12, 12]]);

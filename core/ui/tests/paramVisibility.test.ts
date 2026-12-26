@@ -45,6 +45,18 @@ describe("isParamVisible", () => {
   });
 });
 
+describe("a control whose controlling control is hidden", () => {
+  const bands: ParameterDef = { key: "bands", name: "Bands", default: 0, min: 0, max: 2, unit: "enum", step: 1 };
+  const type: ParameterDef = { key: "type", name: "Type", default: 0, min: 0, max: 5, unit: "enum", step: 1, visibleWhen: { key: "bands", values: [2] } };
+  const gain: ParameterDef = { key: "gain", name: "Gain", default: 0, min: -12, max: 12, unit: "dB", visibleWhen: { key: "type", values: [0] } };
+
+  it("is hidden too", () => {
+    expect(isParamVisible(gain, {}, [bands, type, gain])).toBe(false);
+    expect(isParamVisible(gain, { bands: 2 }, [bands, type, gain])).toBe(true);
+    expect(isParamVisible(gain, { bands: 2, type: 3 }, [bands, type, gain])).toBe(false);
+  });
+});
+
 describe("applyParamVisibility", () => {
   const render = (params: Record<string, number>): HTMLElement => {
     const control = (def: ParameterDef): string =>

@@ -657,24 +657,9 @@ void MultiPresetMixer::SetGlobalEQEnabled(bool enabled)
     EditGlobalChain().SetEQEnabled(enabled);
 }
 
-void MultiPresetMixer::SetGlobalEQBandGain(int band, double dB)
+bool MultiPresetMixer::SetGlobalEQParam(const std::string& key, double value)
 {
-    EditGlobalChain().SetEQBandGain(band, dB);
-}
-
-void MultiPresetMixer::SetGlobalEQBandFrequency(int band, double freq)
-{
-    EditGlobalChain().SetEQBandFrequency(band, freq);
-}
-
-void MultiPresetMixer::SetGlobalEQBandQ(int band, double q)
-{
-    EditGlobalChain().SetEQBandQ(band, q);
-}
-
-void MultiPresetMixer::SetGlobalEQBandShape(int band, double shape)
-{
-    EditGlobalChain().SetEQBandShape(band, shape);
+    return EditGlobalChain().SetEQParam(key, value);
 }
 
 void MultiPresetMixer::SetGlobalDoublerEnabled(bool enabled)

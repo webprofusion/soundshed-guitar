@@ -42,7 +42,7 @@ mod library_resource_tests {
             },
             "postChainGraph": {
                 "nodes": [
-                    { "id": "global_eq", "params": { "lowGain": 2.0 } },
+                    { "id": "global_eq", "params": { "lowGain": 2.0, "highShape": 2, "bands": 2, "band8Type": 5, "band8Freq": 3300.0 } },
                     { "id": "global_doubler", "params": { "time": 12.0 } }
                 ]
             }
@@ -54,6 +54,9 @@ mod library_resource_tests {
         assert!(gc.pickup_enabled);
         assert_eq!(gc.transpose_semitones, -3.0);
         assert!(gc.eq_enabled);
+        assert_eq!((gc.eq_bands[0].gain_db, gc.eq_bands[3].type_value), (2.0, 2.0));
+        assert_eq!(gc.eq_band_count, 8);
+        assert_eq!((gc.eq_bands[7].type_value, gc.eq_bands[7].freq_hz), (5.0, 3300.0));
         assert!(gc.doubler_enabled);
 
         // Explicit `"enabled": false` and legacy `"bypassed": true` must still turn stages off.

@@ -465,10 +465,7 @@ class MultiPresetMixer
 
     // Global post-chain controls (EQ, doubler)
     void SetGlobalEQEnabled(bool enabled);
-    void SetGlobalEQBandGain(int band, double dB);
-    void SetGlobalEQBandFrequency(int band, double freq);
-    void SetGlobalEQBandQ(int band, double q);
-    void SetGlobalEQBandShape(int band, double shape);
+    bool SetGlobalEQParam(const std::string& key, double value);
     void SetGlobalDoublerEnabled(bool enabled);
     void SetGlobalDoublerDelay(double delayMs);
     void SetGlobalDoublerMix(double mix);

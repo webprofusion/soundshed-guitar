@@ -342,6 +342,7 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
     && EffectTypeRegistry.resolve(node.type) !== EffectGuids.kEqPitchTracking;
   const isGraphicEqNode = EffectTypeRegistry.resolve(node.type) === EffectGuids.kEqGraphic;
   const customEffectActions = buildCustomEffectActions(node);
+  const isParametricEqNode = EffectTypeRegistry.resolve(node.type) === EffectGuids.kEqParametric;
   const eqVisualizer = isEqNode && !isGraphicEqNode ? `
     <div class="eq-visualizer" data-node-id="${escapeHtml(node.id)}">
       <div class="eq-visualizer-header">
@@ -585,6 +586,7 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
       ${cabResponseSection}
       ${mixerInputControls}
       ${splitBranchControls}
+      ${isParametricEqNode ? "<div data-eq-band-strip hidden></div>" : ""}
       <div class="default-effect-section default-effect-section-controls">
         ${irAbSection || cabIrResourceSelectors}
         ${renderedControls}

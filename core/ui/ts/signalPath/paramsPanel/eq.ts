@@ -4,6 +4,8 @@
  */
 
 import { EffectGuids } from "../../effectGuids.js";
+import { eqShowsOneBand, renderEqBandStrip } from "../../eqBandStrip.js";
+import { EQ_BAND_KEYS, eqBandCount } from "../../eqBands.js";
 import { EqCurveInteraction, GRAPHIC_EQ_FREQUENCIES, buildEqBandConfigsFromParams, clampGraphicEqFrequency, drawEqCurve, eqBandChangeToParams, graphicEqFrequencyBounds, graphicEqResponseQuery } from "../../eqCurve.js";
 import { anchoredFrequencyAxis, type EqFrequencyAxis } from "../../eqPlot.js";
 import { EffectTypeRegistry, getNodeEffectInfo } from "../../presetV2.js";
@@ -39,6 +41,35 @@ function graphicEqSliderAxis(canvas: HTMLCanvasElement, node: GraphNode): EqFreq
     return [{ freq, x: (slider.left + slider.width / 2 - canvasRect.left) * scale }];
   });
   return anchoredFrequencyAxis(anchors);
+}
+
+/** The band whose controls show, for the node it was picked on. */
+const pickedEqBand = { nodeId: "", band: 0 };
+
+/**
+ * With 6 or 8 bands the panel shows one band's group, picked on the strip under the curve or by
+ * its handle. A custom layout places its own controls, so it has no strip.
+ */
+function syncEqBandStrip(node: GraphNode): void {
+  const strip = nodeParamsPanelElement?.querySelector<HTMLElement>("[data-eq-band-strip]");
+  if (!strip) {
+    return;
+  }
+  const count = eqBandCount(node.params ?? {});
+  const oneBand = eqShowsOneBand(count);
+  const picked = pickedEqBand.nodeId === node.id ? Math.min(pickedEqBand.band, count - 1) : 0;
+  EQ_BAND_KEYS.forEach((keys, index) => {
+    nodeParamsPanelElement?.querySelector(`.node-param-knob[data-param-key="${keys.freq}"]`)
+      ?.closest(".node-param-group-block")?.classList.toggle("is-other-eq-band", oneBand && index !== picked);
+  });
+  renderEqBandStrip(strip, count, picked, (band) => pickEqBand(node, band));
+  paramsPanelInteractions.eq?.setSelectedBand(oneBand ? picked : -1);
+}
+
+function pickEqBand(node: GraphNode, band: number): void {
+  pickedEqBand.nodeId = node.id;
+  pickedEqBand.band = band;
+  syncEqBandStrip(node);
 }
 
 export function updateEqVisualization(node: GraphNode): void {
@@ -97,11 +128,13 @@ export function updateEqVisualization(node: GraphNode): void {
         if (preset) {
           requestNodeParamsPanel(node, preset);
         }
-      }
+      },
+      (bandIndex) => pickEqBand(node, bandIndex)
     );
     const watcher = ensureNodeSpectrumWatcher(canvas, node.id, (spectrum) => paramsPanelInteractions.eq?.setSpectrum(spectrum));
     paramsPanelInteractions.eq.setSpectrum(watcher.spectrum);
   }
+  syncEqBandStrip(node);
 }
 
 export function bindGraphicEqControls(node: GraphNode, preset: Preset): void {

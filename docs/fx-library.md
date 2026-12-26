@@ -966,17 +966,22 @@ Release 160 ms), Hum Only (Hiss 0), High Gain (Hiss 85%, Threshold 14 dB, Releas
 (Hum 70%, Hiss 25%, Threshold 6 dB, Release 200 ms).
 
 ### Parametric EQ (`eq_parametric`)
-4-band parametric equalizer with two bell mids and independently selectable Shelf / Bell shapes
-for the low and high bands. Shapes default to Shelf, including in older presets that omit the
-shape parameters. The curve, Q controls, saved presets, Global EQ and backing-track EQ all follow
-the selected shapes; changing shape preserves the band's frequency, gain and Q.
+Parametric equalizer with 4, 6 or 8 bands. The first four are two bell mids and a low and a high band
+that are each a Shelf, a Bell or a Cut; the extra ones cover the whole range and take any type. `bands`
+defaults to 4 and shapes to Shelf, including in older presets that omit those parameters, so an older
+preset sounds as it did. Changing a shape or type preserves the band's frequency, gain and Q, and a band
+that stops playing keeps its settings for when it plays again.
+
+A cut is second order (12 dB per octave) with its Q as resonance (0.707 is maximally flat). A cut and a
+notch have no gain, so their gain control is hidden. The Global EQ is the same effect with the same
+settings. The backing-track EQ has the first four bands, with their cuts.
 
 | Parameter | Range | Default | Unit |
 |-----------|-------|---------|------|
 | `lowGain` | -12..+12 | 0.0 | dB |
 | `lowFreq` | 20–500 | 100 | Hz |
 | `lowQ` | 0.1–10 | 0.707 | — |
-| `lowShape` | 0 (Shelf), 1 (Bell) | 0 | enum |
+| `lowShape` | 0 (Shelf), 1 (Bell), 2 (Low Cut) | 0 | enum |
 | `lowMidGain` | -12..+12 | 0.0 | dB |
 | `lowMidFreq` | 100–2000 | 400 | Hz |
 | `lowMidQ` | 0.1–10 | 1.0 | — |
@@ -986,7 +991,12 @@ the selected shapes; changing shape preserves the band's frequency, gain and Q.
 | `highGain` | -12..+12 | 0.0 | dB |
 | `highFreq` | 2000–16000 | 8000 | Hz |
 | `highQ` | 0.1–10 | 0.707 | — |
-| `highShape` | 0 (Shelf), 1 (Bell) | 0 | enum |
+| `highShape` | 0 (Shelf), 1 (Bell), 2 (High Cut) | 0 | enum |
+| `bands` | 0 (4 bands), 1 (6), 2 (8) | 0 | enum |
+| `band5Gain` … `band8Gain` | -12..+12 | 0.0 | dB |
+| `band5Freq` … `band8Freq` | 20–20000 | 200, 1000, 4000, 12000 | Hz |
+| `band5Q` … `band8Q` | 0.1–10 | 1.0 | — |
+| `band5Type` … `band8Type` | 0 (Bell), 1 (Low Shelf), 2 (High Shelf), 3 (Low Cut), 4 (High Cut), 5 (Notch) | 0 | enum |
 
 Frequency number controls step by 1 Hz. Graphic EQ frequency edits are applied on Enter or
 focus loss, not on each keystroke, so typing `800` is not interrupted by adjacent-band limits.

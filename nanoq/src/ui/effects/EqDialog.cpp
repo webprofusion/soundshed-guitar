@@ -1,14 +1,17 @@
 // The EQ dialog the web UI uses for the Global EQ and the Practice Tool's backing-track EQ
 // (eq-modal.html, practice-tool-eq-modal.html, css/modals/eq.css): the shared dialog frame
 // with an Enabled switch in its header, the EQ Curve card with the handles over the spectrum,
-// and the Parametric EQ card with each band's Gain, Freq and Q (and Shelf or Bell for the
-// outer two) in a card of its own. One dialog, two sources of parameters.
+// and the Parametric EQ card with each band's Gain, Freq and Q (and its type, where it has a
+// choice of them) in a card of its own. With more than four bands, one band's card shows at a
+// time, under the buttons that pick it. One dialog, two sources of parameters.
 
 #include "ui/dialogs/DialogChrome.h"
+#include "ui/effects/EqBandStrip.h"
 #include "ui/shell/Shell.h"
 
 #include "dsp/EffectGuids.h"
 #include "ui/UiText.h"
+#include "uiclient/EqBands.h"
 #include "uiclient/ParamFormat.h"
 #include "uiclient/PracticeTool.h"
 
@@ -33,13 +36,29 @@ constexpr float kCurveChrome = 10.0f + 16.0f + 8.0f + 12.0f; // the curve card r
 constexpr float kBandHeight = 10.0f + 24.0f + 8.0f + 63.0f + 8.0f; // a band card: padding, title, knobs
 constexpr float kDialogMaxWidth = 900.0f;
 constexpr float kDialogPadX = 20.0f;
+constexpr float kTitleRow = 28.0f; // the section's title, or the band buttons, with the Bands choice
+constexpr float kTitleGap = 12.0f;
+constexpr float kBandsChoice = 116.0f; // "Bands" and its picker, at the title row's right
+
+/// A picker chip's width for its longest choice, so it does not move as the choice changes.
+float ChipWidth(const std::vector<std::string>& labels)
+{
+    float width = 0.0f;
+
+    for (const auto& label : labels)
+    {
+        width = std::max(width, MeasureTextWidth(label, Font(Weight::SemiBold).size(11.0f)));
+    }
+
+    return std::ceil(width) + 34.0f;
+}
 } // namespace
 
 void Shell::OpenEqDialog(EqDialogSpec spec)
 {
     // Whatever overlay is up goes first, so its close cannot take this dialog's plot with it.
     CloseOverlay();
-    const auto* type = mState.FindEffectType(spec.source.effectType);
+    const std::string effectType = spec.source.effectType;
     auto syncs = std::make_shared<std::vector<std::function<void()>>>();
     auto read = spec.source.read;
     auto write = spec.source.write;
@@ -68,32 +87,57 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
     const float bandKnob = knobFor(columns);
     const float bandCard = 3.0f * bandKnob + kBandCardSlack;
 
-    std::vector<Ptr> bandCards;
-    const std::pair<const char*, const char*> bands[] = {{"low", Tr("common.low")},
-                                                         {"lowMid", Tr("common.lowMid")},
-                                                         {"highMid", Tr("common.highMid")},
-                                                         {"high", Tr("common.high")}};
+    // What a parameter's picker shows and does: `labels` in value order.
+    const auto picker = [this, read, write, resync, syncs](const std::string& key, std::vector<std::string> labels,
+                                                           float width, std::string accessName) {
+        auto chip = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
+        chip->Size(width, 24).Caret(true);
+        chip->AccessName(std::move(accessName));
+        const auto chosen = [read, key, last = static_cast<int>(labels.size()) - 1] {
+            const auto params = read();
+            const auto found = params.find(key);
+            return found != params.end() ? std::clamp(static_cast<int>(std::lround(found->second)), 0, last) : 0;
+        };
+        chip->onClick = [this, key, labels, width, chosen, write, resync, c = chip.get()] {
+            std::vector<MenuItem> items;
 
-    for (const auto& [prefix, label] : bands)
-    {
+            for (int i = 0; i < static_cast<int>(labels.size()); ++i)
+            {
+                items.push_back({labels[static_cast<std::size_t>(i)], i == chosen(), false, [key, i, write, resync] {
+                                     write(key, i, true);
+                                     resync();
+                                 }});
+            }
+
+            OpenDropdown(c->Bounds(), std::move(items), std::max(120.0f, width));
+        };
+        syncs->push_back([this, chip, labels, chosen] {
+            chip->Label(labels[static_cast<std::size_t>(chosen())], 11.0f);
+            mSession.Repaint(*chip);
+        });
+        return chip;
+    };
+
+    const auto makeCard = [this, effectType, read, write, resync, syncs, picker, bandKnob, bandCard](int index) -> Ptr {
+        const auto* type = mState.FindEffectType(effectType);
+        const auto band = guitarfx::uiclient::DescribeEqBand(read(), index);
         std::vector<Ptr> knobs{Stretch()};
 
-        for (const char* suffix : {"Gain", "Freq", "Q"})
-        {
-            const std::string key = std::string(prefix) + suffix;
-            const auto it =
-                type != nullptr
-                    ? std::find_if(type->parameters.begin(), type->parameters.end(),
-                                   [&key](const guitarfx::uiclient::EffectParamInfo& p) { return p.key == key; })
-                    : decltype(type->parameters.begin()){};
+        const std::pair<std::string, const char*> settings[] = {
+            {band.gainKey, Tr("common.gain")}, {band.freqKey, Tr("common.freq")}, {band.qKey, "Q"}};
 
-            if (type == nullptr || it == type->parameters.end())
+        for (const auto& setting : settings)
+        {
+            const std::string key = setting.first;
+            const auto* found = type != nullptr ? type->FindParam(key) : nullptr;
+
+            if (found == nullptr || (key == band.gainKey && !band.hasGain))
             {
                 continue;
             }
 
-            const auto info = *it;
-            auto knob = std::make_shared<ParamKnob>(mTheme, suffix);
+            const auto info = *found;
+            auto knob = std::make_shared<ParamKnob>(mTheme, setting.second);
             knob->Units(guitarfx::uiclient::ParamUnitsOf(info));
             knob->onChange = [info, key, write, resync, k = knob.get()](double position) {
                 const double v =
@@ -108,8 +152,8 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
             };
             syncs->push_back([this, knob, info, key, read] {
                 const auto params = read();
-                const auto found = params.find(key);
-                const double v = found != params.end() ? found->second : info.defaultValue;
+                const auto value = params.find(key);
+                const double v = value != params.end() ? value->second : info.defaultValue;
                 knob->Update(guitarfx::uiclient::ParamValueToPosition(info, v),
                              guitarfx::uiclient::FormatParamValue(info, v));
                 mSession.Repaint(*knob);
@@ -120,83 +164,27 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
 
         knobs.push_back(Stretch());
 
-        // The outer bands are shelves unless set to bells (lowShape/highShape: 0 shelf, 1 bell).
-        auto name = std::make_shared<Text>(mTheme, Upper(label), 11.0f, Weight::SemiBold);
+        auto name = std::make_shared<Text>(mTheme, Upper(band.label), 11.0f, Weight::SemiBold);
         name->Colour(mTheme.ModalText()).Fixed(true);
-        Ptr heading;
-        const std::string band = prefix;
+        std::vector<Ptr> heading{Stretch(), Middle(name)};
 
-        if (band == "low" || band == "high")
+        if (!band.typeKey.empty())
         {
-            const std::string shapeKey = band == "low" ? "lowShape" : "highShape"; // a parameter key
-            auto shape = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
-            shape->Size(64, 24).Caret(true);
-            shape->onClick = [this, shapeKey, read, write, resync, s = shape.get()] {
-                const auto params = read();
-                const auto found = params.find(shapeKey);
-                const bool bell = found != params.end() && found->second >= 0.5;
-                OpenDropdown(s->Bounds(),
-                             {{Tr("common.shelf"), !bell, false,
-                               [shapeKey, write, resync] {
-                                   write(shapeKey, 0.0, true);
-                                   resync();
-                               }},
-                              {Tr("common.bell"), bell, false,
-                               [shapeKey, write, resync] {
-                                   write(shapeKey, 1.0, true);
-                                   resync();
-                               }}},
-                             120.0f);
-            };
-            syncs->push_back([this, shape, shapeKey, read] {
-                const auto params = read();
-                const auto found = params.find(shapeKey);
-                shape->Label(found != params.end() && found->second >= 0.5 ? Tr("common.bell") : Tr("common.shelf"),
-                             11.0f);
-                mSession.Repaint(*shape);
-            });
-            heading = Row({Stretch(), Middle(name), HGap(8), Middle(shape), Stretch()});
-        }
-        else
-        {
-            heading = Row({Stretch(), Middle(name), Stretch()});
+            const auto labels = guitarfx::uiclient::EqBandTypeLabels(index);
+            heading.push_back(HGap(8));
+            heading.push_back(Middle(picker(band.typeKey, labels, ChipWidth(labels), band.label)));
         }
 
-        auto card = Over(Pad(0, 10, 0, 8, Col({FixedHeight(24, heading), VGap(8), FixedHeight(63, Row(knobs))})),
-                         el::share(Surface(mTheme.ModalBg(), mTheme.ModalRule(), 8.0f)));
-        bandCards.push_back(FixedWidth(bandCard, card));
-    }
+        heading.push_back(Stretch());
+        return FixedWidth(
+            bandCard, Over(Pad(0, 10, 0, 8, Col({FixedHeight(24, Row(heading)), VGap(8), FixedHeight(63, Row(knobs))})),
+                           el::share(Surface(mTheme.ModalBg(), mTheme.ModalRule(), 8.0f))));
+    };
 
-    std::vector<Ptr> bandRows;
-
-    for (std::size_t first = 0; first < bandCards.size(); first += static_cast<std::size_t>(columns))
-    {
-        std::vector<Ptr> row{Stretch()};
-
-        for (std::size_t i = first; i < std::min(bandCards.size(), first + static_cast<std::size_t>(columns)); ++i)
-        {
-            if (i > first)
-            {
-                row.push_back(HGap(kBandGap));
-            }
-
-            row.push_back(bandCards[i]);
-        }
-
-        row.push_back(Stretch());
-
-        if (!bandRows.empty())
-        {
-            bandRows.push_back(VGap(kBandRowGap));
-        }
-
-        bandRows.push_back(FixedHeight(kBandHeight, Row(row)));
-    }
-
-    const float rowCount = static_cast<float>((bandCards.size() + static_cast<std::size_t>(columns) - 1) /
-                                              static_cast<std::size_t>(columns));
+    // The card keeps the four bands' height whatever the number of bands, so the dialog stays put.
+    const float rowCount = columns == 4 ? 1.0f : 2.0f;
     const float bandsHeight = rowCount * kBandHeight + (rowCount - 1.0f) * kBandRowGap;
-    const float sectionCard = kSectionPad + 24.0f + 16.0f + bandsHeight + 18.0f;
+    const float sectionCard = kSectionPad + kTitleRow + kTitleGap + bandsHeight + 18.0f;
 
     // The plot gives up height to a short window before the dialog has to scroll: at 800 x 480
     // the bands were cut 50 px short of their card's foot.
@@ -221,10 +209,140 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
              el::share(Surface(mTheme.ModalBg(), mTheme.ModalRule(), 8.0f)));
 
     // ── The Parametric EQ card (.eq-section) ──
-    auto sectionTitle = std::make_shared<Text>(mTheme, Tr("common.parametricEq"), 14.0f, Weight::SemiBold);
-    sectionTitle->Colour(mTheme.ModalText()).Alignment(HAlign::Centre);
-    auto section = Over(Pad(kSectionPad, kSectionPad, kSectionPad, 18,
-                            Col({FixedHeight(24, sectionTitle), VGap(16), FixedHeight(bandsHeight, Col(bandRows))})),
+    auto controls = MakeSlot();
+    auto picked = std::make_shared<int>(0);       // the band whose controls show, with more than four
+    auto shape = std::make_shared<std::string>(); // what `controls` was built for
+    auto refill = std::make_shared<std::function<void()>>();
+    const auto fill = [this, read, syncs, picker, makeCard, controls, picked, shape, columns, bandRoom, bandsHeight,
+                       bandChoice = spec.bandChoice, weakRefill = std::weak_ptr(refill)] {
+        const auto params = read();
+        const int count = bandChoice ? guitarfx::uiclient::EqBandCount(params) : guitarfx::uiclient::kEqStandardBands;
+        const bool oneBand = count > guitarfx::uiclient::kEqStandardBands;
+        *picked = std::clamp(*picked, 0, count - 1);
+        std::vector<std::string> labels;
+        std::string wanted = std::to_string(count) + (oneBand ? ":" + std::to_string(*picked) : "") + ":";
+
+        for (int i = 0; i < count; ++i)
+        {
+            const auto band = guitarfx::uiclient::DescribeEqBand(params, i);
+            labels.push_back(band.label);
+            wanted += oneBand && i != *picked ? "" : band.hasGain ? "g" : "-";
+        }
+
+        if (mOverlayPlot)
+        {
+            mOverlayPlot->plot->SetSelected(oneBand ? *picked : -1);
+        }
+
+        if (wanted == *shape)
+        {
+            return;
+        }
+
+        *shape = wanted;
+        syncs->clear();
+
+        // ── The title row: the title, or the band buttons where they fit beside the Bands choice ──
+        const float choice = bandChoice ? kBandsChoice : 0.0f;
+        Ptr title;
+        std::vector<Ptr> rows;
+
+        if (oneBand)
+        {
+            // Posted: the button that was pressed is in what this fills again.
+            const auto pick = [this, picked, weakRefill](int band) {
+                *picked = band;
+                mSession.View().post([weakRefill] {
+                    if (const auto run = weakRefill.lock())
+                    {
+                        (*run)();
+                    }
+                });
+            };
+            auto strip = BuildEqBandStrip(mTheme, labels, *picked, bandRoom - choice - 12.0f, pick);
+
+            // Wrapped, they go over the card, which has two rows' height there.
+            if (strip.height > kTitleRow)
+            {
+                strip = BuildEqBandStrip(mTheme, labels, *picked, bandRoom, pick);
+                rows.push_back(FixedHeight(strip.height, strip.element));
+                rows.push_back(VGap(kBandRowGap));
+            }
+            else
+            {
+                title = Middle(FixedHeight(strip.height, strip.element));
+            }
+
+            rows.push_back(FixedHeight(kBandHeight, Row({Stretch(), makeCard(*picked), Stretch()})));
+            rows.push_back(Stretch());
+        }
+        else
+        {
+            for (int first = 0; first < count; first += columns)
+            {
+                std::vector<Ptr> row{Stretch()};
+
+                for (int i = first; i < std::min(count, first + columns); ++i)
+                {
+                    if (i > first)
+                    {
+                        row.push_back(HGap(kBandGap));
+                    }
+
+                    row.push_back(makeCard(i));
+                }
+
+                row.push_back(Stretch());
+
+                if (!rows.empty())
+                {
+                    rows.push_back(VGap(kBandRowGap));
+                }
+
+                rows.push_back(FixedHeight(kBandHeight, Row(row)));
+            }
+        }
+
+        if (!title)
+        {
+            auto text = std::make_shared<Text>(mTheme, Tr("common.parametricEq"), 14.0f, Weight::SemiBold);
+            text->Colour(mTheme.ModalText()).Alignment(HAlign::Centre);
+            title = Pad(oneBand ? 0.0f : choice, 0, 0, 0, text);
+        }
+
+        Ptr titleRow = title;
+
+        if (bandChoice)
+        {
+            auto label = std::make_shared<Text>(mTheme, Tr("effects.bands"), 11.0f, Weight::SemiBold);
+            label->Colour(mTheme.ModalTextSecondary()).Fixed(true);
+            const auto counts = guitarfx::uiclient::EqBandChoices();
+            titleRow = Row({title, FixedWidth(choice, Row({Stretch(), Middle(label), HGap(8),
+                                                           Middle(picker(guitarfx::uiclient::kEqBandsKey, counts,
+                                                                         ChipWidth(counts), Tr("effects.bands")))}))});
+        }
+
+        Fill(*controls, Col({FixedHeight(kTitleRow, titleRow), VGap(kTitleGap), FixedHeight(bandsHeight, Col(rows))}));
+
+        for (auto& fn : *syncs)
+        {
+            fn();
+        }
+
+        mSession.View().layout();
+        mSession.View().refresh();
+    };
+    *refill = fill;
+
+    if (mOverlayPlot)
+    {
+        mOverlayPlot->plot->onBandSelect = [picked, refill](int band) {
+            *picked = band;
+            (*refill)();
+        };
+    }
+
+    auto section = Over(Pad(kSectionPad, kSectionPad, kSectionPad, 18, controls),
                         el::share(Surface(mTheme.ModalRaised(), mTheme.ModalRule(), 10.0f)));
 
     // ── The header: the switch, with its state in words, and Reset ──
@@ -255,8 +373,9 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
     {
         auto reset = std::make_shared<Button>(
             mTheme, Tr("common.reset"),
-            [reset = spec.reset, syncs, resync] {
+            [reset = spec.reset, syncs, resync, refill] {
                 reset();
+                (*refill)();
 
                 for (auto& fn : *syncs)
                 {
@@ -287,7 +406,9 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
         }
     };
 
-    auto sync = [this, syncs, showEnabled] {
+    auto sync = [this, syncs, showEnabled, refill] {
+        (*refill)(); // a cut has no Gain, and the number of bands may have changed
+
         for (auto& fn : *syncs)
         {
             fn();
@@ -343,11 +464,18 @@ void Shell::OpenGlobalEq()
         {
             for (const auto& info : type->parameters)
             {
+                // Flat again, with as many bands as were chosen.
+                if (info.key == guitarfx::uiclient::kEqBandsKey)
+                {
+                    continue;
+                }
+
                 commands.SetGlobalChainParam("eq." + info.key, info.defaultValue);
             }
         }
     };
     spec.topic = Topic::GlobalChain;
+    spec.bandChoice = true;
     OpenEqDialog(std::move(spec));
 }
 

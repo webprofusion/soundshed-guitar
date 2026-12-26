@@ -254,10 +254,10 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     }
 
     if s.global_eq_open {
-        app = app.child(layer(crate::ui::eq_panel::build_eq4_modal_overlay(
+        app = app.child(layer(crate::ui::eq_panel::build_eq_modal_overlay(
             s,
             &theme,
-            crate::ui::eq_panel::Eq4Target::Global,
+            crate::ui::eq_panel::EqTarget::Global,
         )));
     }
 
@@ -354,10 +354,10 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     }
 
     if s.practice_eq_modal_open {
-        app = app.child(layer(crate::ui::eq_panel::build_eq4_modal_overlay(
+        app = app.child(layer(crate::ui::eq_panel::build_eq_modal_overlay(
             s,
             &theme,
-            crate::ui::eq_panel::Eq4Target::Practice,
+            crate::ui::eq_panel::EqTarget::Practice,
         )));
     }
 

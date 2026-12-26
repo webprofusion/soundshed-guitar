@@ -140,6 +140,57 @@
   padding: 4px;
 }
 
+.eq-band[hidden],
+.eq-knob-control[hidden],
+.eq-band-strip[hidden],
+.node-param-group-block.is-other-eq-band {
+  display: none;
+}
+
+/* How many bands, and with more than four the buttons that pick the one whose
+   controls show (ts/eqBandStrip.ts). The effect panel has the buttons alone. */
+.eq-band-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.eq-band-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.eq-band-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.eq-band-button {
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-light);
+  border-bottom: 3px solid var(--eq-band-color);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.eq-band-button[aria-pressed="true"] {
+  border-color: var(--eq-band-color);
+}
+
 .eq-knob-control {
   display: flex;
   flex-direction: column;

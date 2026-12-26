@@ -3,6 +3,7 @@
 #include "dsp/EffectGuids.h"
 #include "dsp/EffectParamSpec.h"
 #include "dsp/FiniteCheck.h"
+#include "dsp/effects/ParametricEQEffect.h"
 #include "dsp/effects/PickupMatchEffect.h"
 #include "dsp/effects/TransposeEffect.h"
 
@@ -273,69 +274,21 @@ void GlobalChainEditor::SetEQEnabled(bool enabled)
     }
 }
 
-void GlobalChainEditor::SetEQBandGain(int band, double dB)
+bool GlobalChainEditor::SetEQParam(const std::string& key, double value)
 {
-    static const char* kParamNames[] = {"lowGain", "lowMidGain", "highMidGain", "highGain"};
+    const std::size_t index = FindParamSpec(parametric_eq::kParams, key);
+    auto* node = FindPostNode("global_eq", EffectGuids::kEqParametric);
 
-    if (band < 0 || band > 3)
+    if (index == parametric_eq::kParams.size() || !node)
     {
-        return;
+        return false;
     }
 
-    if (auto* node = FindPostNode("global_eq", EffectGuids::kEqParametric))
-    {
-        node->params[kParamNames[band]] = dB;
-        mPost.SetNodeParam(node->id, kParamNames[band], dB);
-    }
-}
-
-void GlobalChainEditor::SetEQBandFrequency(int band, double freq)
-{
-    static const char* kParamNames[] = {"lowFreq", "lowMidFreq", "highMidFreq", "highFreq"};
-
-    if (band < 0 || band > 3)
-    {
-        return;
-    }
-
-    if (auto* node = FindPostNode("global_eq", EffectGuids::kEqParametric))
-    {
-        node->params[kParamNames[band]] = freq;
-        mPost.SetNodeParam(node->id, kParamNames[band], freq);
-    }
-}
-
-void GlobalChainEditor::SetEQBandQ(int band, double q)
-{
-    // The shelves have a Q too: it sets their slope, and the UI's EQ panel offers it.
-    static const char* kParamNames[] = {"lowQ", "lowMidQ", "highMidQ", "highQ"};
-
-    if (band < 0 || band > 3)
-    {
-        return;
-    }
-
-    if (auto* node = FindPostNode("global_eq", EffectGuids::kEqParametric))
-    {
-        node->params[kParamNames[band]] = q;
-        mPost.SetNodeParam(node->id, kParamNames[band], q);
-    }
-}
-
-void GlobalChainEditor::SetEQBandShape(int band, double shape)
-{
-    if (band != 0 && band != 3)
-    {
-        return;
-    }
-
-    if (auto* node = FindPostNode("global_eq", EffectGuids::kEqParametric))
-    {
-        const char* key = band == 0 ? "lowShape" : "highShape";
-        const double normalised = IsFinite(shape) && shape >= 0.5 ? 1.0 : 0.0;
-        node->params[key] = normalised;
-        mPost.SetNodeParam(node->id, key, normalised);
-    }
+    // Stored as the effect will hold it, so the saved chain never carries a value it would not play.
+    const double held = parametric_eq::HeldValue(parametric_eq::kParams[index], value);
+    node->params[key] = held;
+    mPost.SetNodeParam(node->id, key, held);
+    return true;
 }
 
 void GlobalChainEditor::SetDoublerEnabled(bool enabled)

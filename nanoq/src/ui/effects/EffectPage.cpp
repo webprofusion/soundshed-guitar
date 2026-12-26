@@ -8,6 +8,7 @@
 
 #include "config/AppConfig.generated.h"
 #include "ui/effects/EnumPicker.h"
+#include "ui/effects/EqBandStrip.h"
 #include "ui/effects/PanelBackground.h"
 #include "ui/shell/Shell.h"
 
@@ -16,6 +17,7 @@
 #include "ui/widgets/Scaled.h"
 #include "uiclient/BlendMix.h"
 #include "uiclient/EffectLayouts.h"
+#include "uiclient/EqBands.h"
 #include "uiclient/ExposedResources.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/NodeLabels.h"
@@ -602,6 +604,12 @@ std::string Shell::EffectPageSignature() const
         }
     }
 
+    // With more than four bands the parametric EQ shows the picked one's controls.
+    if (node->type == guitarfx::EffectGuids::kEqParametric)
+    {
+        s += "|eq" + std::to_string(mEqBandFor == node->id ? mEqBand : 0);
+    }
+
     // A blend node shows its blend and mode.
     for (const char* key : {"blendId", "blendModeOverride"})
     {
@@ -825,6 +833,19 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
         mShowAdvanced = false;
     }
 
+    // The parametric EQ shows one band's controls at a time once it has more than four, as the web
+    // UI does (eqBandStrip.ts). A layout's own controls are all where the layout puts them.
+    const int eqBands = !boundary && !customControls && node->type == guitarfx::EffectGuids::kEqParametric
+                            ? guitarfx::uiclient::EqBandCount(node->params)
+                            : 0;
+    const bool oneEqBand = eqBands > guitarfx::uiclient::kEqStandardBands;
+
+    if (oneEqBand)
+    {
+        mEqBand = mEqBandFor == node->id ? std::clamp(mEqBand, 0, eqBands - 1) : 0;
+        mEqBandFor = node->id;
+    }
+
     if (boundary)
     {
         params.push_back(BoundaryTrim());
@@ -840,6 +861,12 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
             // The IR Cabinet's A and B controls are on its slots' cards, whichever tab is shown.
             // The graphic EQ's own sliders stand for all its controls, and Pickup Match's design
             // controls are in its design blocks, as the web UI shows them.
+            if (const int band = oneEqBand ? guitarfx::uiclient::EqBandOfParam(param.key) : -1;
+                band >= 0 && band != mEqBand)
+            {
+                return false;
+            }
+
             return !(irAb && IsIrAbParam(param.key)) && node->type != guitarfx::EffectGuids::kEqGraphic &&
                    !(node->type == guitarfx::EffectGuids::kPickupMatch && IsPickupDesignParam(param.key));
         };
@@ -1928,6 +1955,14 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
         groupsWidth = std::max(groupsWidth, GraphicEqNaturalWidth(*node));
     }
 
+    // The parametric EQ's curve keeps the room that four bands' knobs take: showing one band's, the
+    // page would halve it, and move its handles with every band picked.
+    if (oneEqBand)
+    {
+        constexpr float kEqFourBandsWidth = 1300.0f;
+        groupsWidth = std::max(groupsWidth, kEqFourBandsWidth);
+    }
+
     // The IR Cabinet asks for room for its two cards side by side, as the web UI's panel gives
     // them at its least (half the stage); a wider stage gives the blend a column between them.
     if (irAb)
@@ -2454,6 +2489,29 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
     else if (!boundary && IsEqPlotType(node->type))
     {
         addToSection(MakeEqPlot(NodeEqPlotSource(*node), false), ResponsePlot::CardHeight(mTheme, 140.0f));
+
+        if (oneEqBand)
+        {
+            const auto pick = [this](int band) {
+                mEqBand = band;
+                Mark(kPage);
+            };
+            std::vector<std::string> labels;
+
+            for (int band = 0; band < eqBands; ++band)
+            {
+                labels.push_back(guitarfx::uiclient::DescribeEqBand(node->params, band).label);
+            }
+
+            const auto strip = BuildEqBandStrip(mTheme, labels, mEqBand, sectionInner, pick);
+            addToSection(strip.element, strip.height);
+
+            if (mEffectPlot)
+            {
+                mEffectPlot->plot->SetSelected(mEqBand);
+                mEffectPlot->plot->onBandSelect = pick;
+            }
+        }
     }
 
     if (live && node->type != guitarfx::EffectGuids::kInputAnalyzer)

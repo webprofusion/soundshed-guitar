@@ -235,6 +235,38 @@ double NodeParamValue(const GraphNode& node, const EffectParamInfo& param)
     return it != node.params.end() ? it->second : param.defaultValue;
 }
 
+namespace
+{
+/// Whether `param`'s condition holds, and the condition of the parameter it follows: a control
+/// that follows a hidden one is hidden too (paramVisibility.ts).
+bool ConditionHolds(const EffectParamInfo& param, const GraphNode& node, const EffectTypeInfo* type, std::size_t depth)
+{
+    if (param.visibleWhenKey.empty())
+    {
+        return true;
+    }
+
+    const auto* controlling = type != nullptr ? type->FindParam(param.visibleWhenKey) : nullptr;
+    double raw = controlling != nullptr ? controlling->defaultValue : 0.0;
+
+    if (const auto it = node.params.find(param.visibleWhenKey); it != node.params.end())
+    {
+        raw = it->second;
+    }
+
+    const auto value = static_cast<int>(std::llround(raw));
+
+    if (std::find(param.visibleWhenValues.begin(), param.visibleWhenValues.end(), value) ==
+        param.visibleWhenValues.end())
+    {
+        return false;
+    }
+
+    return controlling == nullptr || depth >= type->parameters.size() ||
+           ConditionHolds(*controlling, node, type, depth + 1);
+}
+} // namespace
+
 bool IsParamVisible(const EffectParamInfo& param, const GraphNode& node, const EffectTypeInfo* type)
 {
     // The IR Cabinet's IR B offset is set in its Alignment section, which draws what it does
@@ -244,24 +276,6 @@ bool IsParamVisible(const EffectParamInfo& param, const GraphNode& node, const E
         return false;
     }
 
-    if (param.visibleWhenKey.empty())
-    {
-        return true;
-    }
-
-    double raw = 0.0;
-
-    if (const auto it = node.params.find(param.visibleWhenKey); it != node.params.end())
-    {
-        raw = it->second;
-    }
-    else if (const auto* controlling = type != nullptr ? type->FindParam(param.visibleWhenKey) : nullptr)
-    {
-        raw = controlling->defaultValue;
-    }
-
-    const auto value = static_cast<int>(std::llround(raw));
-    return std::find(param.visibleWhenValues.begin(), param.visibleWhenValues.end(), value) !=
-           param.visibleWhenValues.end();
+    return ConditionHolds(param, node, type, 0);
 }
 } // namespace guitarfx::uiclient

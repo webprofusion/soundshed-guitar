@@ -3,6 +3,7 @@
 
 #include "dsp/FiniteCheck.h"
 #include "i18n/Strings.h"
+#include "uiclient/EqBands.h"
 #include "uiclient/Looper.h"
 #include "uiclient/UiCommands.h"
 
@@ -703,10 +704,7 @@ bool IsEqShaping(const Eq& eq)
         return false;
     }
 
-    return std::any_of(std::begin(kBands), std::end(kBands), [&eq](const BandKeys& band) {
-        const auto it = eq.params.find(band.gain);
-        return it != eq.params.end() && std::abs(it->second) > 0.05;
-    });
+    return uiclient::IsEqShaping(eq.params);
 }
 
 std::optional<std::string> NormalizeLinkUrl(const std::string& input)

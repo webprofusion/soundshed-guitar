@@ -5,6 +5,7 @@ use crate::model::*;
 use crate::theme::{Backdrop, Theme, apply_control_box, argb, backdrop_layers, set_alpha};
 use crate::ui::custom_effects;
 use crate::ui::effect_header::{build_effect_header, is_boundary};
+use crate::ui::eq_panel;
 use crate::ui::layout_switch::stored_rules;
 use crate::ui::layout_view;
 use crate::ui::node_resources::build_resource_slots;
@@ -238,12 +239,16 @@ fn stage_width(s: &AppState, wide: bool) -> f32 {
 }
 
 /// The width of a panel that is not as wide as its content: the cabinet's cards go side by side
-/// (`ir-ab.css`), and a layout that may grow past its own size needs the room to.
+/// (`ir-ab.css`), a layout that may grow past its own size needs the room to, and an EQ showing one
+/// band's knobs keeps the curve as wide as four bands' would, its handles where they are.
 fn fixed_shell_width(node: &GraphNode, layout: Option<&EffectLayout>) -> Option<f32> {
     match layout {
         Some(l) if grows(l) => Some(f32::INFINITY),
         Some(_) => None,
-        None => (node.effect_kind() == EffectKind::IrCab).then_some(1120.0),
+        None if node.effect_kind() == EffectKind::IrCab => Some(1120.0),
+        None => eq_panel::node_band_count(node)
+            .filter(|&count| count > 4)
+            .map(|_| 1240.0),
     }
 }
 
@@ -354,7 +359,15 @@ fn build_body(
     }
 
     if !is_ir_cab {
-        main = main.children(plots::build_effect_visualisation(s, node, info, theme));
+        // A layout places every band's controls itself, so there is no band to pick.
+        let picked = eq_panel::picked_node_band(s, node).filter(|_| layout.is_none());
+        main = main
+            .children(plots::build_effect_visualisation(s, node, info, picked, theme))
+            .children(
+                picked
+                    .zip(eq_panel::node_band_count(node))
+                    .map(|(band, count)| eq_panel::build_band_strip(theme, &node.id, count, band)),
+            );
     }
 
     if is_splitter_type(&node.node_type) {

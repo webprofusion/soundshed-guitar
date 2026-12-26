@@ -33,6 +33,9 @@ namespace nanoq::ui
 {
 namespace el = cycfi::elements;
 
+/// Band `band`'s colour, on the curve and on its button (eqBands.ts EQ_BAND_COLORS).
+[[nodiscard]] el::color EqBandColour(int band, float alpha);
+
 /// One band of an EQ the plot edits.
 struct PlotBand
 {
@@ -41,6 +44,7 @@ struct PlotBand
     double gainDb = 0.0;
     double q = 1.0;
     bool hasQ = true;
+    bool hasGain = true; // a cut or a notch has none: its handles stay on 0 dB
     double freqMin = 20.0, freqMax = 20000.0;
     double gainMin = -12.0, gainMax = 12.0;
     double qMin = 0.1, qMax = 10.0;
@@ -198,6 +202,19 @@ class ResponsePlot : public el::element, public Drawn, public Focusable
         return mDragBand >= 0;
     }
 
+    /// Rings the band whose controls are showing, and puts the keys on it; -1 for none.
+    void SetSelected(int band)
+    {
+        mSelected = band;
+
+        if (band >= 0)
+        {
+            mFocusBand = sLastFocusBand = band;
+        }
+    }
+
+    /// A band picked by its handle (once it is let go) or by the keys.
+    std::function<void(int band)> onBandSelect;
     /// A band moved: `commit` is false while dragging and true once on release.
     std::function<void(int band, double freq, double gainDb, double q, bool commit)> onBandChange;
     /// A double click on a band's handle.
@@ -240,6 +257,7 @@ class ResponsePlot : public el::element, public Drawn, public Focusable
     void DrawHandles(cycfi::artist::canvas& cnv, const el::rect& plot) const;
     void DrawTooltip(cycfi::artist::canvas& cnv, const el::rect& bounds, const el::rect& plot) const;
     void Report(int band, bool commit);
+    void ReportSelect(int band);
     /// Whether the keyboard is on a band now: the plot has focus and shows it.
     [[nodiscard]] bool KeyFocused() const;
     /// A band's values as a screen reader hears them ("Low Mid: 400Hz, +3.0 dB, Q 1.0"), its
@@ -275,6 +293,7 @@ class ResponsePlot : public el::element, public Drawn, public Focusable
     Hit mHover;
     bool mGrabCursor = false;
     int mFocusBand = 0; // the band the keys move
+    int mSelected = -1;
     // The band the keys were last on, in whichever plot: a rebuild replaces the plot under the
     // keyboard (KeyRouter finds the new one), and the new one carries on from the same band.
     static inline int sLastFocusBand = 0;

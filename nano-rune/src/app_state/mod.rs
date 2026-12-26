@@ -318,6 +318,8 @@ pub struct AppState {
     pub eq_plot_width: f32,
     pub global_eq_plot_width: f32,
     pub eq_drag_state: Option<EqDragState>,
+    /// The band whose controls show while an EQ has more than four, by node id or `geq`.
+    pub eq_picked_bands: BTreeMap<String, usize>,
 
     // Performance: throttle telemetry-only repaints
     pub last_telemetry_paint: Instant,

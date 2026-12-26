@@ -5,6 +5,7 @@ pub mod backing_search;
 pub(crate) mod blend_mix;
 pub(crate) mod bridge;
 pub(crate) mod chain_layout;
+pub(crate) mod eq_bands;
 pub mod i18n;
 pub(crate) mod strings_en;
 // The JUCE-embedding C ABI (a desktop editor inside the plugin window). Not on iOS, which runs the

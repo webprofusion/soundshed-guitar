@@ -32,6 +32,7 @@
 #include "dsp/effects/GraphicEQEffect.h"
 #include "presets/PresetStorage.h"
 #include "net/Http.h"
+#include "uiclient/EqBands.h"
 #include "uiclient/Looper.h"
 #include "uiclient/Riffs.h"
 #include "uiclient/Analysis.h"
@@ -1273,9 +1274,47 @@ void TestParamVisibility()
     Expect(!IsParamVisible(param, node, &type), "any other value hides it");
     Expect(IsParamVisible(type.parameters[0], node, &type), "a parameter with no condition always shows");
 
+    // A control that follows a hidden one is hidden with it.
+    const auto follower = parse::EffectParam(
+        nlohmann::json::parse(R"({"key": "tail", "visibleWhen": {"key": "diffusion", "values": [1]}})"));
+    type.parameters.push_back(follower);
+    node.params["diffusion"] = 1.0;
+    Expect(!IsParamVisible(follower, node, &type), "a control is hidden while the one it follows is hidden");
+    node.params["machine"] = 6.0;
+    Expect(IsParamVisible(follower, node, &type), "and shows once both conditions hold");
+
     const auto empty =
         parse::EffectParam(nlohmann::json::parse(R"({"key": "x", "visibleWhen": {"key": "machine", "values": []}})"));
     Expect(empty.visibleWhenKey.empty(), "a condition with no values is no condition");
+}
+
+/// The parametric EQ's bands as its settings leave them.
+void TestEqBands()
+{
+    EqParams params;
+    Expect(EqBandCount(params) == 4 && EqBandChoices() == std::vector<std::string>{"4", "6", "8"},
+           "the EQ has four bands unless it is told otherwise");
+    params["bands"] = 2.0;
+    Expect(EqBandCount(params) == 8, "the Bands setting's last choice is eight");
+
+    const auto low = DescribeEqBand(params, 0);
+    Expect(low.gainKey == "lowGain" && low.typeKey == "lowShape" && low.hasGain, "the low band is a shelf at first");
+    Expect(DescribeEqBand(params, 1).typeKey.empty(), "a middle band has no choice of type");
+    const auto last = DescribeEqBand(params, 7);
+    Expect(last.freqKey == "band8Freq" && last.typeKey == "band8Type" && last.hasGain, "the extra bands have a type");
+    Expect(EqBandTypeLabels(0).size() == 3 && EqBandTypeLabels(7).size() == 6 && EqBandTypeLabels(1).size() == 1,
+           "each band lists its own types");
+    Expect(EqBandOfParam("highMidQ") == 2 && EqBandOfParam("band5Type") == 4 && EqBandOfParam("bands") == -1 &&
+               EqBandOfParam("nothing") == -1,
+           "a parameter knows its band");
+
+    Expect(!IsEqShaping(params), "flat bands leave the sound alone");
+    params["band8Type"] = 5.0;
+    Expect(!DescribeEqBand(params, 7).hasGain && IsEqShaping(params), "a notch has no gain, and shapes the sound");
+    params["bands"] = 0.0;
+    Expect(!IsEqShaping(params), "a band that does not play shapes nothing");
+    params["lowShape"] = 2.0;
+    Expect(!DescribeEqBand(params, 0).hasGain && IsEqShaping(params), "nor has a low cut");
 }
 
 /// The chain edits Nano Q's chain strip makes: replace, rename, and the parallel block's
@@ -3401,6 +3440,7 @@ int main()
     TestPresetBrowse();
     TestParamFormatting();
     TestParamVisibility();
+    TestEqBands();
     TestChainEditCommands();
     TestInstruments();
     TestEffectPresentationTable();

@@ -1,11 +1,13 @@
 //! An effect's standard parameter controls: which show, and how they are grouped.
 
 use crate::app_state::AppState;
+use crate::eq_bands::band_of_param;
 use crate::i18n::tr;
 use crate::model::*;
 use crate::theme::{Theme, apply_control_box, argb};
 use crate::ui::custom_effects::blend_knobs;
 use crate::ui::enum_picker::enum_picker_trigger;
+use crate::ui::eq_panel::picked_node_band;
 use crate::ui::layout_controls::{Canvas, KNOB_SIZE, default_knob_art, default_toggle};
 use crate::ui::pitch_range::{set_param, shown_param};
 use crate::ui::widgets::{param_knob_drawn, toggle_switch, wheel_target, with_midi_learn};
@@ -357,7 +359,13 @@ pub fn param_cell(
 /// rest of its line.
 pub fn build_parameter_groups(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, theme: &Theme) -> El {
     let advanced = s.effect_tab_advanced;
-    let shown = visible_params(s, node, info, advanced);
+    let mut shown = visible_params(s, node, info, advanced);
+
+    // With more than four bands the parametric EQ shows the picked one's.
+    if let Some(picked) = picked_node_band(s, node) {
+        shown.retain(|p| band_of_param(&p.key).is_none_or(|band| band == picked));
+    }
+
     // A blend's knobs are its main controls, before those every blend has.
     let blend = if advanced && has_tabs(info) {
         Vec::new()

@@ -1266,9 +1266,138 @@ bool TestParametricEQBandShapes()
     passed = passed && effect.GetParam("lowShape") == 1.0 && effect.GetParam("highShape") == 1.0;
     effect.SetParam("lowShape", -1.0);
     effect.SetParam("highShape", 42.0);
-    passed = passed && effect.GetParam("lowShape") == 0.0 && effect.GetParam("highShape") == 1.0;
+    passed = passed && effect.GetParam("lowShape") == 0.0 && effect.GetParam("highShape") == 2.0;
     effect.SetParam("highShape", test_support::RuntimeNaN());
     passed = passed && effect.GetParam("highShape") == 0.0;
+    return passed;
+}
+
+// The cuts on the outer bands, the extra bands' types, and Bands switching those bands in and out.
+bool TestParametricEQCutsAndExtraBands()
+{
+    std::cout << "\n--- Parametric EQ cuts and extra bands ---\n";
+    bool passed = true;
+
+    const auto check = [&passed](const char* what, bool ok) {
+        std::cout << "  " << what << (ok ? " PASS\n" : " FAIL\n");
+        passed = passed && ok;
+    };
+
+    guitarfx::RegisterParametricEQEffect();
+    const auto info = guitarfx::EffectRegistry::Instance().GetTypeInfo(guitarfx::EffectGuids::kEqParametric);
+    int typePickers = 0;
+
+    if (info)
+    {
+        for (const auto& parameter : info->parameters)
+        {
+            // The UIs take a label's picture by its index, and only when every label has one.
+            if (parameter.control == "picker" && parameter.labelInfo.size() == parameter.labels.size() &&
+                parameter.labelInfo.front().icon == "eq-bell" && parameter.labelInfo.back().icon == "eq-notch")
+            {
+                ++typePickers;
+            }
+        }
+    }
+
+    check("each extra band's type is a picker with a curve per type", typePickers == 4);
+    const auto responseDb = [](const guitarfx::ParametricEQEffect& effect, double frequency) {
+        const std::array<double, 1> at = {frequency};
+        std::array<double, 1> db = {};
+        return effect.GetFrequencyResponse(at, db) ? db[0] : 1000.0;
+    };
+    const auto closeTo = [](double value, double expected, double tolerance) {
+        return std::abs(value - expected) < tolerance;
+    };
+
+    {
+        guitarfx::ParametricEQEffect effect;
+        effect.Prepare(kTestSampleRate, kTestBlockSize);
+        effect.SetParam("lowFreq", 100.0);
+        effect.SetParam("lowShape", 2.0);
+        effect.SetParam("highFreq", 5000.0);
+        effect.SetParam("highShape", 2.0);
+        check("cuts are 3 dB down at their frequency",
+              closeTo(responseDb(effect, 100.0), -3.0, 0.1) && closeTo(responseDb(effect, 5000.0), -3.0, 0.1));
+        check("cuts fall 12 dB an octave past it",
+              closeTo(responseDb(effect, 25.0), -24.1, 0.3) && responseDb(effect, 15000.0) < -18.0);
+        check("cuts leave the middle alone", closeTo(responseDb(effect, 700.0), 0.0, 0.1));
+        effect.SetParam("lowGain", 12.0);
+        check("a cut ignores the band's gain", closeTo(responseDb(effect, 700.0), 0.0, 0.1));
+    }
+
+    {
+        guitarfx::ParametricEQEffect effect;
+        effect.Prepare(kTestSampleRate, kTestBlockSize);
+        effect.SetParam("band5Freq", 1000.0);
+        effect.SetParam("band5Gain", 6.0);
+        effect.SetParam("band7Freq", 1000.0);
+        effect.SetParam("band7Type", 5.0);
+        const std::array<double, 1> at = {1000.0};
+        check("four bands: the extra ones do not play",
+              effect.GetBandResponses(at).size() == 4 && closeTo(responseDb(effect, 1000.0), 0.0, 1.0e-6));
+        effect.SetParam("bands", 1.0);
+        check("six bands: band 5 plays, band 7 does not",
+              effect.GetBandResponses(at).size() == 6 && closeTo(responseDb(effect, 1000.0), 6.0, 0.01));
+        effect.SetParam("bands", 2.0);
+        check("eight bands: band 7's notch silences its frequency",
+              effect.GetBandResponses(at).size() == 8 && responseDb(effect, 1000.0) < -100.0);
+        effect.SetParam("bands", 0.0);
+        check("back to four: flat again, with band 5's settings kept",
+              closeTo(responseDb(effect, 1000.0), 0.0, 1.0e-6) && effect.GetParam("band5Gain") == 6.0);
+    }
+
+    {
+        // Each type of an extra band, by the gain either side of it: bell, low shelf, high shelf,
+        // low cut, high cut.
+        guitarfx::ParametricEQEffect effect;
+        effect.Prepare(kTestSampleRate, kTestBlockSize);
+        effect.SetParam("bands", 1.0);
+        effect.SetParam("band6Freq", 1000.0);
+        effect.SetParam("band6Q", 0.707);
+        effect.SetParam("band6Gain", 6.0);
+        const double below[] = {0.0, 6.0, 0.0, -68.0, 0.0};
+        const double above[] = {0.0, 0.0, 6.0, 0.0, -50.0};
+
+        for (int type = 0; type < 5; ++type)
+        {
+            effect.SetParam("band6Type", type);
+            const double low = responseDb(effect, 20.0);
+            const double high = responseDb(effect, 20000.0);
+            std::cout << "  type " << type << ": 20 Hz " << low << " dB, 20 kHz " << high << " dB\n";
+            check("each end of the range is as the type leaves it",
+                  (below[type] < -40.0 ? low < -40.0 : closeTo(low, below[type], 0.2)) &&
+                      (above[type] < -40.0 ? high < -40.0 : closeTo(high, above[type], 0.2)));
+        }
+    }
+
+    {
+        // A low cut at 20 Hz and 96 kHz, the hardest case for the filter's arithmetic: the sound
+        // above it comes through as it went in, and an offset is taken out.
+        guitarfx::ParametricEQEffect effect;
+        effect.Prepare(96000.0, kTestBlockSize);
+        effect.SetParam("lowFreq", 20.0);
+        effect.SetParam("lowShape", 2.0);
+        std::vector<float> input(kTestBlockSize, 0.25f);
+        std::vector<float> output(kTestBlockSize);
+        float* inputs[] = {input.data(), input.data()};
+        float* outputs[] = {output.data(), nullptr};
+        double largest = 0.0;
+
+        for (int block = 0; block < 400; ++block)
+        {
+            effect.Process(inputs, outputs, kTestBlockSize);
+
+            for (int i = 0; block >= 390 && i < kTestBlockSize; ++i)
+            {
+                largest = std::max(largest, std::abs(static_cast<double>(output[i])));
+            }
+        }
+
+        std::cout << "  left of an offset after a 20 Hz cut: " << largest << "\n";
+        check("a 20 Hz cut settles to silence on an offset", largest < 1.0e-6);
+    }
+
     return passed;
 }
 
@@ -1354,6 +1483,15 @@ bool TestEqResponsesMatchProcessing()
     parametric.SetParam("highGain", -5.0);
     parametric.SetParam("highShape", 1.0);
     passed = check("parametric", parametric, 4) && passed;
+    parametric.SetParam("bands", 2.0);
+    parametric.SetParam("lowShape", 2.0);
+    parametric.SetParam("band5Type", 1.0);
+    parametric.SetParam("band5Gain", 5.0);
+    parametric.SetParam("band6Gain", -7.0);
+    parametric.SetParam("band7Type", 5.0);
+    parametric.SetParam("band7Freq", 3100.0);
+    parametric.SetParam("band8Type", 4.0);
+    passed = check("parametric, eight bands", parametric, 8) && passed;
 
     auto graphic = guitarfx::EffectRegistry::Instance().Create(guitarfx::EffectGuids::kEqGraphic);
     passed = passed && graphic != nullptr;
@@ -2902,6 +3040,11 @@ int main()
     }
 
     if (!TestParametricEQBandShapes())
+    {
+        return 1;
+    }
+
+    if (!TestParametricEQCutsAndExtraBands())
     {
         return 1;
     }

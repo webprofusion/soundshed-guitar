@@ -527,6 +527,7 @@ function initializeEQControls(): void {
     globalEqPanel = new EqPanel(
       {
         bandsHost,
+        bandPickerHost: document.getElementById('eq-modal-band-picker'),
         canvas: document.getElementById('eq-curve-canvas') as HTMLCanvasElement | null,
         toggle: document.getElementById('eq-modal-toggle') as HTMLInputElement | null,
         resetButton: document.getElementById('eq-modal-reset'),

@@ -736,17 +736,21 @@ Effects drawn as a curve or a readout over frequency.
 
 ### Parametric EQ
 
-Four bands set by dragging points on a curve or by turning knobs.
+Four, six or eight bands set by dragging points on a curve or by turning knobs.
 
 - **Shows**: **EQ Curve** from -18 to +18 dB, the share of each band shaded in its own colour, and a point per band.
 - **Controls**:
 
 | Band | Frequency | Gain | Q | Shape |
 |---|---|---|---|---|
-| **Low** | 20–500 Hz; 100 | ±12 dB; 0 | 0.1–10; 0.71 | Shelf (default) or bell |
+| **Low** | 20–500 Hz; 100 | ±12 dB; 0 | 0.1–10; 0.71 | Shelf (default), bell or low cut |
 | **Low Mid** | 100–2,000 Hz; 400 | ±12 dB; 0 | 0.1–10; 1 | Bell |
 | **High Mid** | 500–8,000 Hz; 2,000 | ±12 dB; 0 | 0.1–10; 1 | Bell |
-| **High** | 2,000–16,000 Hz; 8,000 | ±12 dB; 0 | 0.1–10; 0.71 | Shelf (default) or bell |
+| **High** | 2,000–16,000 Hz; 8,000 | ±12 dB; 0 | 0.1–10; 0.71 | Shelf (default), bell or high cut |
+| **Band 5** to **Band 8** | 20–20,000 Hz; 200, 1,000, 4,000 and 12,000 | ±12 dB; 0 | 0.1–10; 1 | Bell (default), low shelf, high shelf, low cut, high cut or notch |
+
+  - **Bands**: **4** (default), **6** or **8**.
+  - The type of bands 5 to 8 is a searchable picker, with each type's curve beside its name.
 
 - **Actions**:
   - Drag a point sideways for frequency and up or down for gain.
@@ -756,6 +760,10 @@ Four bands set by dragging points on a curve or by turning knobs.
   - A tooltip on the point gives its frequency and gain, or its Q.
   - Gain settles on 0 dB when within 0.3 dB of it.
   - The knobs and the curve always agree.
+  - With more than four bands, one band's knobs show: a row of buttons under the curve, or the band's point, picks it.
+    A custom layout shows whichever controls it was given.
+  - The curve stays as wide as with four bands, and picking a band does not move its points.
+  - A cut and a notch have no gain knob, and their points stay on 0 dB.
 - **See also**: [control-bar.md](control-bar.md) for the global EQ, which has the same curve.
 
 ### Graphic Equalizer

@@ -458,24 +458,25 @@ The control bar has an **EQ** switch and a button that opens the equaliser.
 
 ### Global EQ dialog
 
-A modal shows the EQ curve and the four bands.
+A modal shows the EQ curve and the bands.
 
 - **Opens from**: the EQ button on the control bar.
 - **Shows**:
   - The title **Global EQ** and a switch, the same as the one on the bar, that reads **On** or **Off**.
   - **EQ Curve**: the combined curve over -18 to +18 dB, with a handle for each band.
   - A live spectrum of the sound going into the EQ, behind the curve.
-  - **PARAMETRIC EQ**: the knobs of each band.
+  - **PARAMETRIC EQ**: the knobs of each band, and **Bands**: **4** (default), **6** or **8**. With more than four, a row
+    of buttons picks the one band whose knobs show.
 - **Actions**:
   - Dragging a handle sets that band's frequency and gain.
-  - **Reset** returns every band to flat.
+  - **Reset** returns every band to flat, with as many bands as were chosen.
   - **×** closes the dialog.
 - **Keys**: Escape or a press outside closes it.
 - **See also**: [Global EQ bands](#global-eq-bands), [common-controls.md](common-controls.md) for editing on the curve.
 
 ### Global EQ bands
 
-Each of the four bands has gain, frequency and width.
+Each band has gain, frequency and width.
 
 - **Controls**:
 
@@ -486,10 +487,14 @@ Each of the four bands has gain, frequency and width.
 | **LOW MID** frequency | Where the low-mid band works | 100 to 2000 Hz / 400 Hz |
 | **HIGH MID** frequency | Where the high-mid band works | 500 to 8000 Hz / 2000 Hz |
 | **HIGH** frequency | Where the high band works | 2000 to 16000 Hz / 8000 Hz |
-| **Q** (each band) | How narrow the band is | 0.1 to 10 / 0.707 for LOW and HIGH, 1.0 for the mids |
-| Shape (**LOW** and **HIGH**) | A shelf or a bell | **Shelf** (default) or **Bell** |
+| **BAND 5** to **BAND 8** frequency | Where an extra band works | 20 to 20000 Hz / 200, 1000, 4000 and 12000 Hz |
+| **Q** (each band) | How narrow the band is | 0.1 to 10 / 0.707 for LOW and HIGH, 1.0 for the rest |
+| Shape (**LOW** and **HIGH**) | A shelf, a bell or a cut | **Shelf** (default), **Bell**, and **Low Cut** or **High Cut** |
+| Type (**BAND 5** to **BAND 8**) | What the band does | **Bell** (default), **Low Shelf**, **High Shelf**, **Low Cut**, **High Cut** or **Notch** |
 
-- **Rules**: each knob also resets on its own.
+- **Rules**:
+  - Each knob also resets on its own.
+  - A cut and a notch have no **GAIN**.
 
 ## Output
 
