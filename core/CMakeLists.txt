@@ -703,6 +703,7 @@ set(GUITARFX_CORE_SOURCES
     src/controller/PluginControllerEffectPresets.cpp
     src/controller/PluginControllerEffectAnalysis.cpp
     src/controller/PluginControllerSignalPath.cpp
+    src/controller/PluginControllerStomps.cpp
     src/controller/PluginControllerResources.cpp
     src/controller/PluginControllerResourceUsage.cpp
     src/controller/PluginControllerLocalIndex.cpp

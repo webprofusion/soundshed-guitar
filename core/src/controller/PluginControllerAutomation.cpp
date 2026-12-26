@@ -412,6 +412,9 @@ void PluginController::HandleSetAutomationSlotRequest(const nlohmann::json& payl
         }
     }
 
+    // The slot may drive a stomp now, whose state its value is.
+    mStompsStored.reset();
+
     SaveUiStorageJson("automation.json", mAutomationSlots.SaveToJson());
     HandleGetAutomationRequest();
 }
@@ -654,6 +657,7 @@ void PluginController::ReplaceAutomationSlots(const nlohmann::json& automation, 
     // (see SyncAutomationSceneValue), and a project has to read back as it was saved. A slot
     // with none holds 0, so the next drain stores the scene playing.
     mAutomationSceneIndexStored = sceneValuesGiven ? GetActiveSceneIndex() : -1;
+    mStompsStored.reset();
 
     // `slots` now holds the ones replaced, freed here, after the lock.
 }

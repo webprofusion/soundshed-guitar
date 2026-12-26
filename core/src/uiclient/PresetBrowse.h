@@ -155,8 +155,10 @@ struct StompNode
     bool enabled = true;
 };
 
-/// A stomp for each effect type among `nodes`. The order is fixed, so a pad keeps its place from
-/// preset to preset.
+/// The ids of `graph`'s nodes as the signal reaches them: a split's branches one after the other,
+/// then what follows where they join. A node nothing feeds comes last.
+[[nodiscard]] std::vector<std::string> ChainOrder(const SignalGraph& graph);
+/// A stomp for each effect type among `nodes`, where the type first comes.
 [[nodiscard]] std::vector<StompPad> StompPads(const std::vector<StompNode>& nodes);
 /// The stomps of the chain playing.
 [[nodiscard]] std::vector<StompPad> ActiveStomps(const ClientState& state);

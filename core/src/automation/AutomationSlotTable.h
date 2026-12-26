@@ -65,6 +65,19 @@ class AutomationSlotTable
         const std::function<void(bool)>& setTunerActive = {}, const std::function<bool()>& getTunerActive = {},
         const std::function<void()>& keepAutoRecord = {});
 
+    /// A stomp pad automation can switch: its id ("delay") and its target's name.
+    struct StompTarget
+    {
+        std::string id;
+        std::string label;
+    };
+
+    /// Registers an on/off entry for each stomp pad (kStompAddressPrefix and its id). `isOn` and
+    /// `setOn` take the stomp's place in `stomps` and run under mDSPMutex, possibly on the audio
+    /// thread, so `setOn` parks the switch for the message thread. Called once at startup.
+    void RegisterStomps(const std::vector<StompTarget>& stomps, const std::function<bool(int)>& isOn,
+                        const std::function<void(int, bool)>& setOn);
+
     /// Load custom slots + default overrides from automation.json JSON. Replaces the slots in
     /// place, so only where nothing else can be reading them; otherwise BuildSlotsFromJson and
     /// CommitSlots.
@@ -135,6 +148,13 @@ class AutomationSlotTable
     /// Stores `active` (1 or 0) as the value of every slot on `kTunerAddress` without applying it,
     /// so the UI and DAW parameter stay in sync when the tuner is opened or closed in the UI.
     void StoreTunerValue(bool active);
+
+    /// Whether any slot drives a stomp, so there is a value to keep up to date.
+    [[nodiscard]] bool HasStompSlots() const;
+
+    /// Stores each stomp's state as the value of the slots that drive it, without applying it.
+    /// Under the DSP lock, after an effect is switched or the chain changes.
+    void StoreStompValues();
 
     /// Message thread, under the DSP lock: a node parameter edited in the plugin's own UI. Every
     /// DAW parameter whose slot drives that parameter of that node takes the edited value, and is
@@ -229,8 +249,11 @@ class AutomationSlotTable
     /// Whether `slot` drives the global tuner (`global.tuner`).
     [[nodiscard]] static bool IsTunerSlot(const AutomationSlot& slot);
 
+    /// Whether `slot` switches a stomp pad's effects (`stomp.<id>`).
+    [[nodiscard]] static bool IsStompSlot(const AutomationSlot& slot);
+
     /// Whether `slot` is an on/off toggle whose live state can be read and flipped directly
-    /// (an effect bypass or the global tuner).
+    /// (an effect bypass, a stomp or the global tuner).
     [[nodiscard]] static bool IsLiveToggleSlot(const AutomationSlot& slot);
 
     /// Resolve a node.* address to a concrete nodeId in the active graph.

@@ -563,6 +563,7 @@ void PluginController::Initialize()
         [this]() { return GetActiveSceneIndex(); }, [this](int delta) { mControlSurface->AddPresetDelta(delta); },
         [this](bool enabled) { mControlSurface->RequestTuner(enabled); },
         [this]() { return mTuner && mTuner->IsActive(); }, [this]() { mControlSurface->RequestKeepAutoRecord(); });
+    RegisterAutomationStomps();
 
     // Load automation.json
     const auto automationData = LoadUiStorageJson("automation.json", nlohmann::json::object());
@@ -1009,6 +1010,7 @@ void PluginController::DrainControlSurfaceRequests()
     // A scene or tuner state changed in the UI, or by a preset load, since the last tick.
     SyncAutomationSceneValue();
     SyncAutomationTunerValue();
+    SyncAutomationStomps();
 
     // Polled off the plugin's own timer, so the common case, nothing to do, costs two atomic loads.
     const bool nodeChanges = mAutomationSlots.HasNodeChanges();
@@ -1068,6 +1070,19 @@ void PluginController::DrainControlSurfaceRequests()
             }
 
             break;
+        case Kind::Stomps: {
+            const auto switches = ControlSurfaceQueue::StompSwitches::Unpack(request.value);
+
+            for (int i = 0; i < ControlSurfaceQueue::StompSwitches::kMaxStomps; ++i)
+            {
+                if ((switches.asked & (1 << i)) != 0)
+                {
+                    SwitchStompFromAutomation(i, (switches.on & (1 << i)) != 0);
+                }
+            }
+
+            break;
+        }
         case Kind::Tuner:
 
             if (mTuner)
@@ -1081,6 +1096,7 @@ void PluginController::DrainControlSurfaceRequests()
 
     SyncAutomationSceneValue();
     SyncAutomationTunerValue();
+    SyncAutomationStomps();
 }
 
 void PluginController::OnWebContentLoaded()

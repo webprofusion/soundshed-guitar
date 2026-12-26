@@ -57,38 +57,70 @@ std::vector<StompPad> StompPads(const std::vector<StompNode>& nodes)
 {
     std::vector<StompPad> stomps;
 
-    for (const auto& group : shared::kStompGroups)
+    for (const auto& node : nodes)
     {
-        StompPad stomp{group.id, TrText(group.name)};
+        auto category = Trim(node.category);
+        std::transform(category.begin(), category.end(), category.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        const auto group = std::find_if(shared::kStompGroups.begin(), shared::kStompGroups.end(),
+                                        [&category](const auto& g) { return ListsWord(g.categories, category); });
 
-        for (const auto& node : nodes)
+        if (group == shared::kStompGroups.end())
         {
-            auto category = Trim(node.category);
-            std::transform(category.begin(), category.end(), category.begin(),
-                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-
-            if (ListsWord(group.categories, category))
-            {
-                stomp.on = stomp.on || node.enabled;
-                stomp.nodeIds.push_back(node.id);
-            }
+            continue;
         }
 
-        if (!stomp.nodeIds.empty())
+        auto stomp =
+            std::find_if(stomps.begin(), stomps.end(), [&group](const StompPad& pad) { return pad.id == group->id; });
+
+        if (stomp == stomps.end())
         {
-            stomps.push_back(std::move(stomp));
+            stomp = stomps.insert(stomps.end(), StompPad{group->id, TrText(group->name)});
         }
+
+        stomp->on = stomp->on || node.enabled;
+        stomp->nodeIds.push_back(node.id);
     }
 
     return stomps;
 }
 
+std::vector<std::string> ChainOrder(const SignalGraph& graph)
+{
+    auto ids = BuildChainLayout(graph).DrawnNodeIds();
+
+    for (const auto& node : graph.nodes)
+    {
+        if (std::find(ids.begin(), ids.end(), node.id) == ids.end())
+        {
+            ids.push_back(node.id);
+        }
+    }
+
+    return ids;
+}
+
 std::vector<StompPad> ActiveStomps(const ClientState& state)
 {
+    if (!state.activePreset)
+    {
+        return {};
+    }
+
+    const auto assignable = PadAssignableNodes(state);
     std::vector<StompNode> nodes;
 
-    for (const auto* node : PadAssignableNodes(state))
+    for (const auto& id : ChainOrder(state.activePreset->graph))
     {
+        const auto it =
+            std::find_if(assignable.begin(), assignable.end(), [&id](const auto* n) { return n->id == id; });
+
+        if (it == assignable.end())
+        {
+            continue;
+        }
+
+        const auto* node = *it;
         // A Neural FX effect holds a pedal's capture, though its type is filed with the amps.
         const bool pedal = node->type == EffectGuids::kFxNam;
         nodes.push_back({node->id, pedal ? "fx" : NodeCategory(state, *node), node->enabled});

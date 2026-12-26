@@ -142,7 +142,7 @@ struct MidiModeOption
 enum class MidiLearnMenuAction
 {
     Learn,
-    LearnToggle, // on global.tuner: each press switches it (Learn is the latch there)
+    LearnToggle, // on global.tuner and a stomp: each press switches it (Learn is the latch there)
     LearnPreset,
     LearnPresetToggle, // on an effect's on/off: each press switches it (LearnPreset is the latch there)
     Cancel,
@@ -184,6 +184,10 @@ std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& stat
 [[nodiscard]] std::string DeriveSlotLabel(const ClientState& state, const std::string& address);
 [[nodiscard]] bool IsBypassAddress(const std::string& address);
 [[nodiscard]] bool IsTunerAddress(const std::string& address);
+/// Whether an address drives a stomp pad: every effect of one kind in the chain playing, on or off.
+[[nodiscard]] bool IsStompAddress(const std::string& address);
+/// Whether an address is an on/off, which a press can switch to its other state.
+[[nodiscard]] bool IsOnOffAddress(const std::string& address);
 /// Whether the panel offers Test on a slot: a trigger, or any custom slot.
 [[nodiscard]] bool ShowsTestButton(const AutomationState& automation, const AutomationSlotInfo& slot);
 /// What Test sends: a trigger fires (1), a bypass or a toggle flips, anything else goes to the

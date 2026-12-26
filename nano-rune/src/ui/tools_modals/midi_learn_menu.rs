@@ -62,18 +62,28 @@ fn learn_items(auto: &AutomationState, preset_id: &str, address: &str, node_sele
             }
         };
 
-        if is_tuner_address(address) {
+        let stomp = is_stomp_address(address);
+
+        if stomp || is_tuner_address(address) {
             push(
                 "mlm/learn-toggle",
                 LearnAction::Learn(Some(2)),
-                tr("midi.midiLearnToggle"),
+                tr(if per_preset {
+                    "midi.midiLearnToggleAllPresets"
+                } else {
+                    "midi.midiLearnToggle"
+                }),
                 hint(tr("midi.eachPressSwitchesIt")),
                 full,
             );
             push(
                 "mlm/learn",
                 LearnAction::Learn(Some(0)),
-                tr("midi.midiLearnLatch"),
+                tr(if per_preset {
+                    "midi.midiLearnLatchAllPresets"
+                } else {
+                    "midi.midiLearnLatch"
+                }),
                 hint(LATCH_HINT),
                 full,
             );
@@ -102,21 +112,30 @@ fn learn_items(auto: &AutomationState, preset_id: &str, address: &str, node_sele
                 }
             };
 
-            if is_bypass_address(address) {
-                push(
-                    "mlm/learn-preset",
-                    LearnAction::LearnPreset(Some(0)),
-                    tr("midi.midiLearnLatchForThis"),
-                    hint(LATCH_HINT),
-                    full,
-                );
-                push(
-                    "mlm/learn-preset-toggle",
-                    LearnAction::LearnPreset(Some(2)),
-                    tr("midi.midiLearnToggleForThis"),
-                    hint(tr("midi.eachPressSwitchesIt")),
-                    full,
-                );
+            if stomp || is_bypass_address(address) {
+                let mut learns = [
+                    (
+                        "mlm/learn-preset",
+                        LearnAction::LearnPreset(Some(0)),
+                        tr("midi.midiLearnLatchForThis"),
+                        hint(LATCH_HINT),
+                    ),
+                    (
+                        "mlm/learn-preset-toggle",
+                        LearnAction::LearnPreset(Some(2)),
+                        tr("midi.midiLearnToggleForThis"),
+                        hint(tr("midi.eachPressSwitchesIt")),
+                    ),
+                ];
+
+                // As for every preset: a stomp's toggle first.
+                if stomp {
+                    learns.reverse();
+                }
+
+                for (key, action, label, hint) in learns {
+                    push(key, action, label, hint, full);
+                }
             } else {
                 push(
                     "mlm/learn-preset",
@@ -340,6 +359,15 @@ mod tests {
             ]
         );
         assert_eq!(actions(&auto, "node.amp.enabled").len(), 3);
+        assert_eq!(
+            actions(&auto, "stomp.delay"),
+            [
+                (LearnAction::Learn(Some(2)), false),
+                (LearnAction::Learn(Some(0)), false),
+                (LearnAction::LearnPreset(Some(2)), false),
+                (LearnAction::LearnPreset(Some(0)), false)
+            ]
+        );
     }
 
     #[test]

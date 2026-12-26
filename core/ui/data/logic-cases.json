@@ -581,9 +581,34 @@
     { "name": "the chosen count, whatever the setlist holds", "chosen": 4, "slots": ["a", "b", "c", "d", "e"], "pads": 4 },
     { "name": "a count this version does not offer", "chosen": 5, "slots": [], "pads": 4 }
   ],
+  "chainOrder": [
+    {
+      "name": "from the input on, whatever order the preset lists its effects in",
+      "nodes": ["verb", "drive", "amp"],
+      "edges": [["amp", "verb", 0], ["__input__", "drive", 0], ["drive", "amp", 0], ["verb", "__output__", 0]],
+      "order": ["drive", "amp", "verb"]
+    },
+    {
+      "name": "a split one branch at a time, the first port's first, then what follows the mixer",
+      "nodes": ["verb", "low", "echo", "high", "drive"],
+      "splitter": "split",
+      "mixer": "mix",
+      "edges": [
+        ["__input__", "drive", 0], ["drive", "split", 0], ["split", "low", 1], ["split", "high", 0], ["high", "echo", 0],
+        ["low", "mix", 0], ["echo", "mix", 0], ["mix", "verb", 0], ["verb", "__output__", 0]
+      ],
+      "order": ["drive", "high", "echo", "low", "verb"]
+    },
+    {
+      "name": "an effect that nothing feeds comes last",
+      "nodes": ["loose", "amp"],
+      "edges": [["__input__", "amp", 0], ["amp", "__output__", 0]],
+      "order": ["amp", "loose"]
+    }
+  ],
   "stomps": [
     {
-      "name": "one pad for each type in the chain, in a fixed order, on while any of its effects is",
+      "name": "one pad for each type in the chain, where the type first comes, on while any of its effects is",
       "nodes": [
         { "id": "verb", "category": "reverb", "enabled": false },
         { "id": "amp", "category": "amp", "enabled": true },
@@ -596,9 +621,9 @@
         { "id": "capture", "category": "fx", "enabled": false }
       ],
       "stomps": [
-        { "id": "drive", "name": "Drive", "on": true, "nodeIds": ["ts", "fuzz", "capture"] },
+        { "id": "reverb", "name": "Reverb", "on": false, "nodeIds": ["verb"] },
         { "id": "delay", "name": "Delay", "on": true, "nodeIds": ["echo1", "echo2"] },
-        { "id": "reverb", "name": "Reverb", "on": false, "nodeIds": ["verb"] }
+        { "id": "drive", "name": "Drive", "on": true, "nodeIds": ["ts", "fuzz", "capture"] }
       ]
     },
     {

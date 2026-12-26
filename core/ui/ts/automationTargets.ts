@@ -36,6 +36,7 @@ function effectTargets(effect: EffectTypeInfo, group: string, section: Automatio
 const APP_GROUPS: ReadonlyArray<{ prefix: string; name: () => string }> = [
   { prefix: "global.", name: () => tr("midi.global") },
   { prefix: "scene.", name: () => tr("common.scenes") },
+  { prefix: "stomp.", name: () => tr("setlist.stompPads") },
   { prefix: "setlist.preset", name: () => tr("setlist.pads") },
   { prefix: "setlist.", name: () => tr("common.setlist") },
   { prefix: "preset.", name: () => tr("common.presets") },

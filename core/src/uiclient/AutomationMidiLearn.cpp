@@ -172,11 +172,15 @@ std::vector<MidiLearnMenuItem> BuildMidiLearnMenuItems(const AutomationState& au
         const std::string customFull =
             noCustomSlot ? Tr("midi.allCustomSlotsInUse", {{"maxCustomSlots", automation.maxCustomSlots}}) : "";
 
-        if (IsTunerAddress(target.address))
+        const bool stomp = IsStompAddress(target.address);
+
+        if (stomp || IsTunerAddress(target.address))
         {
-            items.push_back({MidiLearnMenuAction::LearnToggle, Tr("midi.midiLearnToggle"),
+            items.push_back({MidiLearnMenuAction::LearnToggle,
+                             perPreset ? Tr("midi.midiLearnToggleAllPresets") : Tr("midi.midiLearnToggle"),
                              customFull.empty() ? Tr("midi.eachPressSwitchesIt") : customFull, noCustomSlot});
-            items.push_back({MidiLearnMenuAction::Learn, Tr("midi.midiLearnLatch"),
+            items.push_back({MidiLearnMenuAction::Learn,
+                             perPreset ? Tr("midi.midiLearnLatchAllPresets") : Tr("midi.midiLearnLatch"),
                              customFull.empty() ? "127 on, 0 off" : customFull, noCustomSlot});
         }
         else
@@ -193,12 +197,18 @@ std::vector<MidiLearnMenuItem> BuildMidiLearnMenuItems(const AutomationState& au
             const std::string full =
                 noPresetSlot ? Tr("midi.allPresetSlotsInUse", {{"maxPresetSlots", automation.maxPresetSlots}}) : "";
 
-            if (IsBypassAddress(target.address))
+            if (stomp || IsBypassAddress(target.address))
             {
                 items.push_back({MidiLearnMenuAction::LearnPreset, Tr("midi.midiLearnLatchForThis"),
                                  full.empty() ? "127 on, 0 off" : full, noPresetSlot});
                 items.push_back({MidiLearnMenuAction::LearnPresetToggle, Tr("midi.midiLearnToggleForThis"),
                                  full.empty() ? Tr("midi.eachPressSwitchesIt") : full, noPresetSlot});
+
+                if (stomp)
+                {
+                    // As for every preset: the toggle first.
+                    std::swap(items.back(), items[items.size() - 2]);
+                }
             }
             else
             {
@@ -354,8 +364,9 @@ std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& stat
     {
         mode = kMidiModeToggle;
     }
-    else if ((action == MidiLearnMenuAction::LearnPreset && IsBypassAddress(target.address)) ||
-             (action == MidiLearnMenuAction::Learn && IsTunerAddress(target.address)))
+    else if ((action == MidiLearnMenuAction::LearnPreset && IsOnOffAddress(target.address)) ||
+             (action == MidiLearnMenuAction::Learn &&
+              (IsTunerAddress(target.address) || IsStompAddress(target.address))))
     {
         mode = kMidiModeAbsolute;
     }

@@ -806,12 +806,16 @@ The current pad can be emptied from the keyboard.
 
 A pad for each type of effect in the signal chain, such as **Delay** or **Reverb**, switches every effect of that type.
 
-- **Shows**: the type's icon and name, and a lamp that is lit while any of its effects is on.
-- **Actions**: a press switches the type off when any of its effects is on, and on when none is.
+- **Shows**: a footswitch over the type's icon and name, in the color the effect picker gives the type. The ring around
+  the switch is lit while any of its effects is on.
+- **Actions**:
+  - A press switches the type off when any of its effects is on, and on when none is.
+  - A right-click, or a long press on touch, offers MIDI learn for the type, in every preset or only in this one.
 - **Rules**:
-  - The types are **Dynamics**, **Drive**, **EQ**, **Pitch**, **Modulation**, **Delay**, **Reverb** and **Synth**, in
-    that order. Only the ones in the chain show. A Neural FX effect counts as **Drive**. Amps, cabs and utilities have
-    no stomp.
+  - The types are **Dynamics**, **Drive**, **EQ**, **Pitch**, **Modulation**, **Delay**, **Reverb** and **Synth**. Only
+    the ones in the chain show, in the order the signal first reaches them. A Neural FX effect counts as **Drive**.
+    Amps, cabs and utilities have no stomp.
+  - A pad too low for a name under the switch has them side by side, and a narrow one drops the icon.
   - Switching a type on again brings back the effects that were on when it was switched off. This is remembered for each
     scene until another preset is loaded.
   - It is an edit to the preset, as switching the effects one at a time is.
@@ -822,7 +826,8 @@ A pad for each type of effect in the signal chain, such as **Delay** or **Reverb
 A pad for each scene of the loaded preset changes to that scene.
 
 - **Available**: when the preset has more than one scene.
-- **Shows**: the scene's number and title. The current scene is marked.
+- **Shows**: one strip with a segment for each scene, as only one plays at a time. A segment has the scene's number and
+  title, and the current one is lit.
 - **Actions**: a press changes to the scene.
 
 ## Setlist builder

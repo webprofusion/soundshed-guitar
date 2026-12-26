@@ -72,6 +72,7 @@ export function resolveMidiLearnTarget(element: Element | null, context: MidiLea
     ?? resolveNodeBypass(element, context)
     ?? resolveNodeParam(element, context)
     ?? resolveSetlistControl(element, context)
+    ?? resolveStomp(element, context)
     ?? resolvePresetNavControl(element, context)
     ?? resolveTunerControl(element, context);
 }
@@ -94,6 +95,16 @@ export function isBypassAddress(address: string): boolean {
 /** Whether an address drives the global tuner on/off state. */
 export function isTunerAddress(address: string): boolean {
   return address === "global.tuner";
+}
+
+/** Whether an address drives a stomp pad: every effect of one kind in the chain playing, on or off. */
+export function isStompAddress(address: string): boolean {
+  return address.startsWith("stomp.");
+}
+
+/** Whether an address is an on/off, which a press can switch to its other state. */
+export function isOnOffAddress(address: string): boolean {
+  return isBypassAddress(address) || isStompAddress(address) || isTunerAddress(address);
 }
 
 /**
@@ -206,6 +217,12 @@ function resolveSetlistControl(element: Element, context: MidiLearnTargetContext
   return null;
 }
 
+/** A stomp pad drives its kind of effect in whichever preset plays, not the effects it switches now. */
+function resolveStomp(element: Element, context: MidiLearnTargetContext): MidiLearnTarget | null {
+  const stomp = element.closest<HTMLElement>("[data-stomp]")?.dataset.stomp;
+  return stomp ? registryTarget(`stomp.${stomp}`, context) : null;
+}
+
 function resolvePresetNavControl(element: Element, context: MidiLearnTargetContext): MidiLearnTarget | null {
   if (element.closest("#prev-preset")) {
     return registryTarget("preset.previous", context);
@@ -264,11 +281,11 @@ export function findSlotForAddress(slots: readonly AutomationSlot[], address: st
 
 /**
  * Whether a control can have a mapping of its own in each preset: the signal chain's
- * effect parameters and its input and output levels. The setlist pads and bank controls
+ * effect parameters, its stomps, and its input and output levels. The setlist pads and bank controls
  * pick the bank and preset rather than shape the preset that is playing, so they are not.
  */
 export function allowsPresetMapping(address: string): boolean {
-  return address.startsWith("node.") || [...GLOBAL_KNOB_ADDRESSES.values()].includes(address);
+  return address.startsWith("node.") || isStompAddress(address) || [...GLOBAL_KNOB_ADDRESSES.values()].includes(address);
 }
 
 /**
@@ -388,7 +405,8 @@ export interface MidiLearnMenuState {
  * listening), and Clear Mapping when there is a mapping to clear — the active preset's own
  * first, then the global one. A per-preset mapping on any other control can still be cleared.
  * On an effect's on/off button the per-preset learn comes twice: as a latch (Absolute: 127 on,
- * 0 off) and as a toggle (Toggle: each press switches the effect).
+ * 0 off) and as a toggle (Toggle: each press switches the effect). So does the learn for every
+ * preset on the tuner and on a stomp, whose toggles come first.
  */
 export function buildMidiLearnMenuItems(state: MidiLearnMenuState): MidiLearnMenuItem[] {
   const { slot, presetSlot, presetId } = state;
@@ -401,38 +419,41 @@ export function buildMidiLearnMenuItems(state: MidiLearnMenuState): MidiLearnMen
     // A control no slot drives yet needs a free slot to learn into.
     const noCustomSlot = !slot && state.customSlotCount >= state.maxCustomSlots;
     const customFullHint = noCustomSlot ? tr("midi.allCustomSlotsInUse", { maxCustomSlots: state.maxCustomSlots }) : "";
-    if (isTunerAddress(state.address)) {
+    const isStomp = isStompAddress(state.address);
+    const perPreset = Boolean(presetId && allowsPresetMapping(state.address));
+    if (isStomp || isTunerAddress(state.address)) {
       items.push({
         action: "learnToggle",
-        label: tr("midi.midiLearnToggle"),
+        label: perPreset ? tr("midi.midiLearnToggleAllPresets") : tr("midi.midiLearnToggle"),
         hint: customFullHint || tr("midi.eachPressSwitchesIt"),
         disabled: noCustomSlot,
       });
       items.push({
         action: "learn",
-        label: tr("midi.midiLearnLatch"),
+        label: perPreset ? tr("midi.midiLearnLatchAllPresets") : tr("midi.midiLearnLatch"),
         hint: customFullHint || "127 on, 0 off",
         disabled: noCustomSlot,
       });
     } else {
       items.push({
         action: "learn",
-        label: presetId && allowsPresetMapping(state.address) ? tr("midi.midiLearnAllPresets") : tr("common.midiLearn"),
+        label: perPreset ? tr("midi.midiLearnAllPresets") : tr("common.midiLearn"),
         hint: customFullHint,
         disabled: noCustomSlot,
       });
     }
-    if (presetId && allowsPresetMapping(state.address)) {
+    if (perPreset) {
       const noPresetSlot = !presetSlot && state.presetSlotCount >= state.maxPresetSlots;
       const hint = noPresetSlot ? tr("midi.allPresetSlotsInUse", { maxPresetSlots: state.maxPresetSlots }) : "";
-      if (isBypassAddress(state.address)) {
-        items.push({ action: "learnPreset", label: tr("midi.midiLearnLatchForThis"), hint: hint || "127 on, 0 off", disabled: noPresetSlot });
-        items.push({
+      if (isStomp || isBypassAddress(state.address)) {
+        const latch: MidiLearnMenuItem = { action: "learnPreset", label: tr("midi.midiLearnLatchForThis"), hint: hint || "127 on, 0 off", disabled: noPresetSlot };
+        const toggle: MidiLearnMenuItem = {
           action: "learnPresetToggle",
           label: tr("midi.midiLearnToggleForThis"),
           hint: hint || tr("midi.eachPressSwitchesIt"),
           disabled: noPresetSlot,
-        });
+        };
+        items.push(...(isStomp ? [toggle, latch] : [latch, toggle]));
       } else {
         items.push({ action: "learnPreset", label: tr("midi.midiLearnForThisPreset"), hint, disabled: noPresetSlot });
       }

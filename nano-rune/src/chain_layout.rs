@@ -176,6 +176,48 @@ fn build_parallel(g: &GraphIndex<'_>, split_id: &str, depth: usize) -> Option<Ch
     })
 }
 
+/// The nodes the chain draws, in drawing order: a split's branches one after the other, then what
+/// follows where they join. Without the chain's two ends.
+pub fn drawn_order(graph: &SignalGraph) -> Vec<String> {
+    fn collect(items: &[ChainItem], out: &mut Vec<String>) {
+        for it in items {
+            match it {
+                ChainItem::Node { node_id } => out.push(node_id.clone()),
+                ChainItem::Parallel {
+                    split_node_id,
+                    join_node_id,
+                    branches,
+                    ..
+                } => {
+                    out.push(split_node_id.clone());
+
+                    for b in branches {
+                        collect(&b.items, out);
+                    }
+
+                    out.push(join_node_id.clone());
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    collect(&build_chain_layout(graph).items, &mut out);
+    out
+}
+
+/// Every node as the signal reaches it: `drawn_order`, then those it leaves out.
+pub fn chain_order(graph: &SignalGraph) -> Vec<String> {
+    let mut out = drawn_order(graph);
+
+    for node in &graph.nodes {
+        if !out.contains(&node.id) {
+            out.push(node.id.clone());
+        }
+    }
+
+    out
+}
+
 /// Walks a `SignalGraph` from `input` to `output` into drawable serial/parallel items.
 pub fn build_chain_layout(graph: &SignalGraph) -> ChainLayout {
     let g = GraphIndex::new(graph);

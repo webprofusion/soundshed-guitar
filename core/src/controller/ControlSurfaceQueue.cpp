@@ -32,6 +32,11 @@ const char* MidiTypeName(const MidiEvent& event)
         return "Unknown";
     }
 }
+
+int Add(int earlier, int later)
+{
+    return earlier + later;
+}
 } // namespace
 
 ControlSurfaceQueue::ControlSurfaceQueue(SendMessageFn sendMessage) : mSendMessage(std::move(sendMessage))
@@ -42,40 +47,55 @@ ControlSurfaceQueue::ControlSurfaceQueue(SendMessageFn sendMessage) : mSendMessa
 
 void ControlSurfaceQueue::RequestSetlistPreset(int index)
 {
-    Park(Request::Kind::SetlistPreset, index, false);
+    Park(Request::Kind::SetlistPreset, index);
 }
 
 void ControlSurfaceQueue::AddSetlistBankDelta(int delta)
 {
-    Park(Request::Kind::SetlistBankDelta, delta, true);
+    Park(Request::Kind::SetlistBankDelta, delta, Add);
 }
 
 void ControlSurfaceQueue::RequestSetlistBankSelect(int bankNumber)
 {
-    Park(Request::Kind::SetlistBankSelect, bankNumber, false);
+    Park(Request::Kind::SetlistBankSelect, bankNumber);
 }
 
 void ControlSurfaceQueue::RequestScene(int index)
 {
-    Park(Request::Kind::Scene, index, false);
+    Park(Request::Kind::Scene, index);
 }
 
 void ControlSurfaceQueue::AddPresetDelta(int delta)
 {
-    Park(Request::Kind::PresetDelta, delta, true);
+    Park(Request::Kind::PresetDelta, delta, Add);
 }
 
 void ControlSurfaceQueue::RequestTuner(bool enabled)
 {
-    Park(Request::Kind::Tuner, enabled ? 1 : 0, false);
+    Park(Request::Kind::Tuner, enabled ? 1 : 0);
+}
+
+void ControlSurfaceQueue::RequestStomp(int index, bool on)
+{
+    if (index < 0 || index >= StompSwitches::kMaxStomps)
+    {
+        return;
+    }
+
+    const int bit = 1 << index;
+    Park(Request::Kind::Stomps, StompSwitches{bit, on ? bit : 0}.Pack(), [](int earlier, int later) {
+        const auto before = StompSwitches::Unpack(earlier);
+        const auto now = StompSwitches::Unpack(later);
+        return StompSwitches{before.asked | now.asked, (before.on & ~now.asked) | now.on}.Pack();
+    });
 }
 
 void ControlSurfaceQueue::RequestKeepAutoRecord()
 {
-    Park(Request::Kind::KeepAutoRecord, 0, false);
+    Park(Request::Kind::KeepAutoRecord, 0);
 }
 
-void ControlSurfaceQueue::Park(Request::Kind kind, int value, bool accumulate)
+void ControlSurfaceQueue::Park(Request::Kind kind, int value, int (*merge)(int earlier, int later))
 {
     std::lock_guard<std::mutex> lock(mPendingMutex);
     auto* const first = mPending.requests.data();
@@ -84,9 +104,9 @@ void ControlSurfaceQueue::Park(Request::Kind kind, int value, bool accumulate)
 
     if (earlier != last)
     {
-        if (accumulate)
+        if (merge != nullptr)
         {
-            value += earlier->value;
+            value = merge(earlier->value, value);
         }
 
         std::copy(earlier + 1, last, earlier);

@@ -11,6 +11,7 @@
 // take the editor's place under the chain; in the compact one they are the Setlist page.
 
 #include "ui/dialogs/DialogChrome.h"
+#include "ui/performance/LivePads.h"
 #include "ui/performance/PadWidgets.h"
 #include "ui/shell/Shell.h"
 
@@ -108,8 +109,8 @@ std::vector<Ptr> Shell::BuildStomps()
 
     for (const auto& stomp : ActiveStomps(mState))
     {
-        auto pad = std::make_shared<LivePad>(mTheme, mIcons, stomp.name, stomp.on);
-        pad->icon = mPresentation.CategoryIcon(stomp.id);
+        auto pad = std::make_shared<StompPedal>(mTheme, mIcons, stomp.name, mPresentation.CategoryIcon(stomp.id),
+                                                Theme::Argb(mPresentation.CategoryColour(stomp.id)), stomp.on);
 
         for (const auto* node : PadAssignableNodes(mState))
         {
@@ -121,6 +122,12 @@ std::vector<Ptr> Shell::BuildStomps()
 
         pad->hint += std::string(": ") + (stomp.on ? Tr("common.on2") : Tr("common.off"));
         pad->onClick = [this, stomp] { mSession.Commands().SwitchStomp(stomp.id, stomp.nodeIds, !stomp.on); };
+        pad->onMenu = [this, id = stomp.id](el::point at) {
+            if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "stomp." + id))
+            {
+                OpenMidiLearnMenu(*target, at);
+            }
+        };
         pads.push_back(pad);
     }
 
@@ -139,10 +146,10 @@ std::vector<Ptr> Shell::BuildScenePads()
 
     for (const auto& scene : mState.activePreset->scenes)
     {
-        const std::string number = Tr("common.scene", {{"index", pads.size() + 1}});
-        const std::string title = scene.title.empty() ? number : scene.title;
-        auto pad = std::make_shared<LivePad>(mTheme, mIcons, title, scene.id == mState.activeSceneId);
-        pad->kicker = title == number ? std::string() : number;
+        const std::string untitled = Tr("common.scene", {{"index", pads.size() + 1}});
+        const bool titled = !scene.title.empty() && scene.title != untitled;
+        auto pad = std::make_shared<ScenePad>(mTheme, titled ? std::to_string(pads.size() + 1) : std::string(),
+                                              titled ? scene.title : untitled, scene.id == mState.activeSceneId);
         pad->onClick = [this, id = scene.id] { mSession.Commands().SelectScene(id); };
         pads.push_back(pad);
     }

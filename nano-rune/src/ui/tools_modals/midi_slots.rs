@@ -48,9 +48,16 @@ pub fn is_tuner_address(address: &str) -> bool {
     address == "global.tuner"
 }
 
+/// Whether an address drives a stomp pad: every effect of one kind in the chain playing.
+pub fn is_stomp_address(address: &str) -> bool {
+    address.starts_with("stomp.")
+}
+
 /// A setlist pad or a bank picks the preset, so only what shapes a preset maps per preset.
 pub fn allows_preset_mapping(address: &str) -> bool {
-    address.starts_with("node.") || matches!(address, "global.inputTrim" | "global.outputTrim")
+    address.starts_with("node.")
+        || is_stomp_address(address)
+        || matches!(address, "global.inputTrim" | "global.outputTrim")
 }
 
 /// How many slots the user can add; the engine says, 16 until it has.
@@ -119,7 +126,8 @@ pub fn preset_slot<'a>(
 /// The value Test sends, and whether the engine is to switch from the state it is in. A trigger
 /// fires only on 0.5 or more, so it always gets 1.
 pub fn test_press(slot: &AutomationSlot, is_trigger: bool) -> (f64, bool) {
-    let switches = is_bypass_address(&slot.address) || is_tuner_address(&slot.address);
+    let switches =
+        is_bypass_address(&slot.address) || is_stomp_address(&slot.address) || is_tuner_address(&slot.address);
     let toggles = switches || (!slot.midi_desc.is_empty() && slot.midi_mode == 2);
     let value = if toggles {
         if slot.value < 0.5 { 1.0 } else { 0.0 }
@@ -170,9 +178,10 @@ fn boundary_targets() -> [(&'static str, &'static str); 2] {
 }
 
 /// The groups of the app's own controls, by what their addresses start with.
-const APP_GROUPS: [(&str, &str); 6] = [
+const APP_GROUPS: [(&str, &str); 7] = [
     ("global.", "midi.global"),
     ("scene.", "common.scenes"),
+    ("stomp.", "setlist.stompPads"),
     ("setlist.preset", "setlist.pads"),
     ("setlist.", "common.setlist"),
     ("preset.", "common.presets"),

@@ -25,7 +25,8 @@ import { suggestPresetCopyName } from "../ts/presets/copyName.js";
 import { isFactoryProvider } from "../ts/resourceBrowser/factoryProvider.js";
 import { describeLibraryFilter, parseSavedLibraryFilters } from "../ts/tonesPanel/savedFilters.js";
 import { describeTone3000Licence } from "../ts/tone3000TonePageModel.js";
-import type { AppSettingValue, Setlist } from "../ts/types.js";
+import { chainOrder } from "../ts/signalPath/graph.js";
+import type { AppSettingValue, Setlist, SignalGraph } from "../ts/types.js";
 import { formatCents, fretReading, intonationAdvice, intonationQuality, stringAdvice } from "../ts/tunerIntonation.js";
 
 type ParamCase = { unit: string; min: number; max: number; step?: number; labels?: string[]; logTaper?: boolean; value: number; text: string; flyout: string };
@@ -33,6 +34,14 @@ type ParamCase = { unit: string; min: number; max: number; step?: number; labels
 describe("shared logic cases", () => {
   it.each(cases.setlistPadCount)("setlist pads: $name", ({ chosen, slots, pads }) => {
     expect(setlistPadCount(chosen, { id: "s", name: "S", slots: slots.map((presetId) => ({ presetId })) } as unknown as Setlist)).toBe(pads);
+  });
+
+  it.each(cases.chainOrder)("chain order: $name", ({ nodes, edges, order, ...routing }) => {
+    const graph = {
+      nodes: ["__input__", "__output__", ...Object.values(routing).slice(1), ...nodes].map((id) => ({ id, type: id })),
+      edges: edges.map(([from, to, fromPort]) => ({ from, to, fromPort })),
+    } as unknown as SignalGraph;
+    expect(chainOrder(graph).map((node) => node.id).filter((id) => nodes.includes(id))).toEqual(order);
   });
 
   it.each(cases.stomps)("stomps: $name", ({ nodes, stomps }) => {

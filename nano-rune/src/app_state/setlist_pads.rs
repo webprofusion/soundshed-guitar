@@ -1,6 +1,7 @@
 //! The setlist pads: play one, put a preset on one, clear one (`setlistPads/actions.ts`).
 
 use super::*;
+use crate::chain_layout::chain_order;
 use crate::model::{
     GUID_MIXER, GUID_NAM_PEDAL, GraphNode, INPUT_NODE_ID, OUTPUT_NODE_ID, PresetSummary, is_splitter_type,
 };
@@ -18,22 +19,32 @@ pub struct StompPad {
     pub node_ids: Vec<String>,
 }
 
-/// A stomp for each effect type among `nodes`: id, category and whether it plays. The order is
-/// fixed, so a pad keeps its place from preset to preset (`setlistPads/liveRows.ts`).
+/// A stomp for each effect type among `nodes` (id, category and whether it plays), where the type
+/// first comes (`setlistPads/liveRows.ts`).
 pub fn stomp_pads(nodes: &[(String, String, bool)]) -> Vec<StompPad> {
-    STOMP_GROUPS
-        .iter()
-        .filter_map(|group| {
-            let of_type = |category: &str| group.categories.iter().any(|c| c.eq_ignore_ascii_case(category.trim()));
-            let members: Vec<_> = nodes.iter().filter(|(_, category, _)| of_type(category)).collect();
-            (!members.is_empty()).then(|| StompPad {
+    let mut stomps: Vec<StompPad> = Vec::new();
+
+    for (id, category, on) in nodes {
+        let of_type = |categories: &[&str]| categories.iter().any(|c| c.eq_ignore_ascii_case(category.trim()));
+        let Some(group) = STOMP_GROUPS.iter().find(|group| of_type(group.categories)) else {
+            continue;
+        };
+
+        match stomps.iter_mut().find(|stomp| stomp.id == group.id) {
+            Some(stomp) => {
+                stomp.on |= *on;
+                stomp.node_ids.push(id.clone());
+            }
+            None => stomps.push(StompPad {
                 id: group.id,
                 name: group.name,
-                on: members.iter().any(|(_, _, on)| *on),
-                node_ids: members.iter().map(|(id, ..)| id.clone()).collect(),
-            })
-        })
-        .collect()
+                on: *on,
+                node_ids: vec![id.clone()],
+            }),
+        }
+    }
+
+    stomps
 }
 
 impl AppState {
@@ -57,10 +68,9 @@ impl AppState {
             true => "fx".to_string(),
             false => self.client.node_category(n).to_string(),
         };
-        let nodes: Vec<_> = preset
-            .graph
-            .nodes
+        let nodes: Vec<_> = chain_order(&preset.graph)
             .iter()
+            .filter_map(|id| preset.graph.nodes.iter().find(|n| n.id == *id))
             .filter(switchable)
             .map(|n| (n.id.clone(), category(n), n.enabled))
             .collect();

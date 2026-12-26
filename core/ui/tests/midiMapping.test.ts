@@ -35,6 +35,7 @@ const REGISTRY_LABELS: Record<string, string> = {
   "preset.previous": "Previous Preset",
   "preset.next": "Next Preset",
   "global.tuner": "Tuner",
+  "stomp.delay": "Delay Stomp",
 };
 
 const registry: AutomationRegistryEntry[] = Object.entries(REGISTRY_LABELS).map(([address, label]) => ({
@@ -194,6 +195,38 @@ describe("resolveMidiLearnTarget", () => {
       maxPresetSlots: 16,
     });
     expect(items.map((item) => item.action)).toEqual(["learnToggle", "learn"]);
+  });
+
+  it("maps a stomp pad to its kind of effect, for every preset or this one, toggles first", () => {
+    document.body.innerHTML = `
+      <button data-performance-action="stomp" data-stomp="delay"><span id="delay-name"></span></button>
+      <button data-performance-action="stomp" data-stomp="unknown" id="unknown"></button>
+    `;
+    expect(resolveAt("#delay-name")).toEqual({ address: "stomp.delay", label: "Delay Stomp" });
+    expect(resolveAt("#unknown")).toBeNull();
+    expect(allowsPresetMapping("stomp.delay")).toBe(true);
+
+    const menu = (presetId: string | null) => buildMidiLearnMenuItems({
+      address: "stomp.delay",
+      slot: undefined,
+      presetSlot: undefined,
+      presetId,
+      armedSlotId: null,
+      customSlotCount: 0,
+      maxCustomSlots: 16,
+      presetSlotCount: 16,
+      maxPresetSlots: 16,
+    }).map((item) => [item.action, item.label, item.disabled]);
+    expect(menu("p1")).toEqual([
+      ["learnToggle", "MIDI Learn toggle (all presets)…", false],
+      ["learn", "MIDI Learn latch (all presets)…", false],
+      ["learnPresetToggle", "MIDI Learn toggle (this preset)…", true],
+      ["learnPreset", "MIDI Learn latch (this preset)…", true],
+    ]);
+    expect(menu(null)).toEqual([
+      ["learnToggle", "MIDI Learn toggle…", false],
+      ["learn", "MIDI Learn latch…", false],
+    ]);
   });
 
   it("maps an effect's on/off button to its enabled address, naming the node for a per-preset mapping", () => {

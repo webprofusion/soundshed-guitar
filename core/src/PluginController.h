@@ -478,6 +478,15 @@ class PluginController
     /// Switches a stomp pad's effects (`nodeIds`) off or on together. Off remembers which of them
     /// played, and on brings back those alone, or all of them when none is remembered.
     void HandleSwitchStompRequest(const nlohmann::json& payload);
+    /// As HandleSwitchStompRequest. Returns the effects that changed.
+    std::vector<std::string> SwitchStompNodes(const std::string& presetId, const std::string& stomp,
+                                              const std::vector<std::string>& nodeIds, bool enabled);
+    /// Message thread: switches a stomp a pedal or a DAW lane asked for, by its place in
+    /// kStompGroups. The effects are those of its kind in the chain playing.
+    void SwitchStompFromAutomation(int index, bool enabled);
+    /// The stomp that switches `node`, as its place in kStompGroups, or -1. Message thread.
+    [[nodiscard]] int StompOf(const GraphNode& node);
+    void RegisterAutomationStomps();
     void HandleRenameSignalPathNodeRequest(const nlohmann::json& payload);
     void HandleUpdateSignalPathNodeConfigRequest(const nlohmann::json& payload);
     void HandleUpdateNodeResourceRequest(const nlohmann::json& payload);
@@ -720,6 +729,8 @@ class PluginController
     /// changed (each drain of the control surface queue).
     void SyncAutomationSceneValue();
     void SyncAutomationTunerValue();
+    /// Message thread: notes which stomps are on, for the slots that drive one (each drain).
+    void SyncAutomationStomps();
     /// Re-resolves the slots' node.* addresses when effect types have come or gone since (idle
     /// tick). Built off the DSP lock and swapped in under it.
     void RefreshAutomationBindings();
@@ -1392,6 +1403,16 @@ class PluginController
     std::string mStompMemoryPresetId;
     std::map<std::string, std::vector<std::string>> mStompMemory;
 
+    struct StompType
+    {
+        int stomp = -1;
+        bool isNeuralFx = false; ///< goes by its type, whatever category its node names
+    };
+
+    /// What StompOf found for each effect type, until the registry's types change.
+    std::map<std::string, StompType> mStompOfType;
+    std::uint64_t mStompOfTypeGeneration = 0;
+
     // Whether the editor UI is on screen. Set from the UI's "uiVisibility" message; gates
     // the periodic telemetry feeds, which exist only to drive visible meters.
 
@@ -1608,6 +1629,12 @@ class PluginController
     int mAutomationSceneIndexStored = -1;
     /// The tuner active state last stored as the Tuner parameter's value (SyncAutomationTunerValue).
     bool mAutomationTunerActiveStored = false;
+    /// A bit for each stomp in the chain playing with an effect on, which a toggle reads on the
+    /// audio thread. Kept up to date only while a slot drives a stomp (SyncAutomationStomps).
+    std::atomic<std::uint32_t> mStompsOn{0};
+    /// The bits last stored as the slots' values, or none when the slots have changed since.
+    /// Message thread only.
+    std::optional<std::uint32_t> mStompsStored;
     /// Written on the message thread; a host reads it as its current program on any thread.
     std::atomic<int> mSetlistCursorIndex{0};
     int mSetlistBankSize = 8;

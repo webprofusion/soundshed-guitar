@@ -144,6 +144,10 @@
   }
 }
 
+.performance-pad-rows button {
+  font-family: inherit;
+}
+
 .performance-live-row {
   display: grid;
   flex: 1 1 0;
@@ -154,77 +158,95 @@
   max-height: 120px;
 }
 
-.performance-stomp,
-.performance-scene {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+/* A stomp is a pedal: its own box, and a footswitch ringed by a lamp in its category's colour. */
+.performance-stomp {
   min-width: 0;
   min-height: 0;
-  padding: 0 10px;
+  padding: 0;
   overflow: hidden;
-  border: 1px solid var(--border-dark-light);
+  border: 1px solid color-mix(in srgb, var(--category-color) 30%, var(--border-dark-light));
   border-radius: min(var(--performance-surface-radius), 14px);
-  background: color-mix(in srgb, var(--bg-dark-secondary) 86%, transparent);
+  background: color-mix(in srgb, var(--category-color) 5%, var(--bg-dark-secondary));
   color: var(--text-secondary);
   cursor: pointer;
   touch-action: manipulation;
+  container: performance-stomp / size;
 }
 
-.performance-stomp {
-  flex-direction: column;
-  gap: 3px;
-  padding: 0 4px;
-}
-
-.performance-scene {
-  flex-direction: column;
-  gap: 2px;
-}
-
-:is(.performance-stomp, .performance-scene):is(:hover, :focus-visible) {
-  border-color: var(--color-accent);
-}
-
-:is(.performance-stomp, .performance-scene):focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+.performance-stomp:is(:hover, :focus-visible) {
+  border-color: var(--category-color);
 }
 
 .performance-stomp.is-on {
-  border-color: color-mix(in srgb, var(--color-accent) 70%, transparent);
-  background: color-mix(in srgb, var(--color-accent) 16%, var(--bg-dark-secondary));
+  border-color: color-mix(in srgb, var(--category-color) 75%, transparent);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--category-color) 30%, transparent), color-mix(in srgb, var(--category-color) 14%, transparent)),
+    var(--bg-dark-secondary);
   color: var(--text-primary);
 }
 
-.performance-scene.is-active {
-  border-color: color-mix(in srgb, var(--color-success) 72%, white 8%);
-  background: color-mix(in srgb, var(--color-success) 26%, var(--bg-dark-secondary));
-  color: var(--text-primary);
+.performance-stomp-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: min(9px, 8cqh);
+  width: 100%;
+  height: 100%;
+  padding: 0 6px;
 }
 
-.performance-stomp-led {
-  position: absolute;
-  top: 7px;
-  right: 7px;
+/* A metal cap in a washer. The lamp is the ring between the two. */
+.performance-footswitch {
+  position: relative;
   flex: none;
-  width: 7px;
-  height: 7px;
+  width: min(58px, 52cqh, 60cqw);
+  aspect-ratio: 1;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--text-secondary) 35%, transparent);
+  background: color-mix(in srgb, var(--category-color) 28%, var(--footswitch-ring, #15171a));
+  box-shadow: var(--footswitch-shadow, inset 0 0 0 1px rgba(0, 0, 0, 0.55), 0 2px 5px rgba(0, 0, 0, 0.35));
 }
 
-.performance-stomp.is-on .performance-stomp-led {
-  background: var(--color-accent);
-  box-shadow: 0 0 8px var(--color-accent);
+.performance-footswitch::after {
+  position: absolute;
+  inset: 13%;
+  border-radius: 50%;
+  background: var(
+    --footswitch-cap,
+    radial-gradient(circle at 38% 30%, rgba(255, 255, 255, 0.75), transparent 42%),
+    radial-gradient(circle, #b9bec6 0 46%, #6d737c 52%, #9aa0a9 66%, #565b63 100%)
+  );
+  box-shadow: var(--footswitch-cap-shadow, 0 1px 3px rgba(0, 0, 0, 0.6));
+  content: "";
+}
+
+.performance-stomp.is-on .performance-footswitch {
+  background: color-mix(in srgb, var(--category-color) 88%, white);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--category-color) 80%, transparent);
+}
+
+.performance-stomp:active .performance-footswitch::after {
+  transform: scale(0.94);
+}
+
+.performance-stomp-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .performance-stomp .fx-category-icon {
-  width: 18px;
-  height: 18px;
-  color: inherit;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: color-mix(in srgb, var(--category-color) 65%, var(--text-secondary));
+}
+
+.performance-stomp.is-on .fx-category-icon {
+  color: color-mix(in srgb, var(--category-color) 75%, var(--text-primary));
 }
 
 .performance-live-name {
@@ -237,32 +259,121 @@
   white-space: nowrap;
 }
 
-.performance-scene-number {
+/* The scenes are one control, as only one plays: a strip of segments, the playing one lit. */
+.performance-scene-strip {
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--scene-line, var(--border-dark-light));
+  border-radius: min(var(--performance-surface-radius), 14px);
+  background: color-mix(in srgb, var(--bg-dark-secondary) 86%, transparent);
+}
+
+.performance-scene {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  box-shadow: 0 0 0 1px var(--scene-line, var(--border-dark-light));
   color: var(--text-secondary);
-  font-size: 11px;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
-/* Short: the name goes beside the lamp, and the icon only where there is width for it. */
-@container performance-rows (max-height: 190px) {
-  .performance-stomp {
+.performance-scene:hover {
+  background: color-mix(in srgb, var(--color-success) 12%, transparent);
+  color: var(--text-primary);
+}
+
+.performance-scene.is-active {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-success) 62%, var(--scene-lit-ground, #10151a)), color-mix(in srgb, var(--color-success) 42%, var(--scene-lit-ground, #10151a)));
+  box-shadow: 0 0 0 1px var(--scene-line, var(--border-dark-light)), inset 0 3px 0 color-mix(in srgb, var(--color-success) 80%, white);
+  color: var(--scene-lit-text, #fff);
+}
+
+.performance-scene-number {
+  flex: none;
+  color: inherit;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1;
+  opacity: 0.6;
+}
+
+.performance-scene.is-active .performance-scene-number {
+  opacity: 1;
+}
+
+.performance-stomp:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Inside the segment: the strip cuts off anything around it. */
+.performance-scene:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -4px;
+}
+
+/* Short: the switch goes beside the name, and the icon only where there is width for it. */
+@container performance-stomp (max-height: 51px) {
+  .performance-stomp-face {
     flex-direction: row;
-    gap: 7px;
+    gap: 9px;
   }
 
-  .performance-stomp-led {
-    position: static;
+  .performance-footswitch {
+    width: min(34px, 74cqh, 34cqw);
   }
 }
 
-@container performance-rows (max-height: 190px) and (max-width: 900px) {
+@container performance-stomp (max-height: 51px) and (max-width: 150px) {
   .performance-stomp .fx-category-icon {
     display: none;
   }
 }
 
-@container performance-rows (max-width: 560px) {
-  .performance-live-row > * {
+@container performance-stomp (max-width: 105px) {
+  .performance-stomp .fx-category-icon {
+    display: none;
+  }
+
+  .performance-stomp-face {
+    gap: 5px;
     padding: 0 4px;
+  }
+}
+
+@container performance-rows (max-height: 210px) {
+  .performance-scene-number {
+    font-size: 17px;
+  }
+}
+
+/* Many scenes: the titles need what the numbers take. */
+@container performance-rows (max-width: 900px) {
+  .performance-scene-strip:has(> :nth-child(6)) .performance-scene {
+    gap: 5px;
+    padding: 0 4px;
+  }
+
+  .performance-scene-strip:has(> :nth-child(6)) .performance-scene-number {
+    font-size: 15px;
+  }
+}
+
+@container performance-rows (max-width: 560px) {
+  .performance-scene {
+    gap: 5px;
+    padding: 0 4px;
+  }
+
+  .performance-scene-number {
+    font-size: 15px;
   }
 
   .performance-live-name {
@@ -276,12 +387,5 @@
     grid-auto-rows: minmax(0, 1fr);
     grid-auto-flow: row;
     max-height: 200px;
-  }
-}
-
-/* No room for two lines in a scene. */
-@container performance-rows (max-height: 210px) {
-  .performance-scene-number {
-    display: none;
   }
 }

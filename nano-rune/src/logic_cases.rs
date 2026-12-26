@@ -10,7 +10,11 @@ use serde_json::Value;
 use crate::app_state::preset_list::{preset_matches, search_words, sort_presets};
 use crate::app_state::{offered_preset_tags, save_folder_choices, stomp_pads};
 use crate::blend_mix::{select_blend_mix, sweep_position};
-use crate::model::{EffectParamInfo, PresetSummary, format_param_value};
+use crate::chain_layout::chain_order;
+use crate::model::{
+    EffectParamInfo, GUID_MIXER, GUID_SPLITTER, GraphEdge, GraphNode, INPUT_NODE_ID, OUTPUT_NODE_ID, PresetSummary,
+    SignalGraph, format_param_value,
+};
 use crate::model_ext::{
     BlendModelMapping, InputModeState, IntonationFret, IntonationQuality, PresetFolder, format_intonation_cents,
     fret_reading, intonation_advice, normalise_licence_id, setlist_pad_count, string_advice,
@@ -274,6 +278,44 @@ fn a_setlist_shows_the_pads_the_other_uis_show() {
             "{}",
             case["name"]
         );
+    }
+}
+
+#[test]
+fn a_chain_runs_in_the_same_order() {
+    for case in cases("chainOrder") {
+        let node = |id: &str, kind: &str| GraphNode {
+            id: id.into(),
+            node_type: kind.into(),
+            ..Default::default()
+        };
+        let nodes: Vec<&str> = case["nodes"].as_array().unwrap().iter().map(text).collect();
+        let mut graph = SignalGraph::default();
+        graph.nodes.push(node(INPUT_NODE_ID, "input"));
+        graph.nodes.push(node(OUTPUT_NODE_ID, "output"));
+
+        if let (Some(splitter), Some(mixer)) = (case["splitter"].as_str(), case["mixer"].as_str()) {
+            graph.nodes.push(node(splitter, GUID_SPLITTER));
+            graph.nodes.push(node(mixer, GUID_MIXER));
+        }
+
+        graph.nodes.extend(nodes.iter().map(|id| node(id, id)));
+        graph.edges = case["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| GraphEdge {
+                from: text(&e[0]).into(),
+                to: text(&e[1]).into(),
+                from_port: e[2].as_i64().unwrap() as _,
+                ..Default::default()
+            })
+            .collect();
+        let found: Vec<String> = chain_order(&graph)
+            .into_iter()
+            .filter(|id| nodes.contains(&id.as_str()))
+            .collect();
+        assert_eq!(serde_json::json!(found), case["order"], "{}", case["name"]);
     }
 }
 

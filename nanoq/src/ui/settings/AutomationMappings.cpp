@@ -146,8 +146,7 @@ Ptr Shell::BuildMappingRow(const AutomationSlotInfo& slot)
         auto test = button(Tr("common.test"), 48.0f, [this, &commands, slotId] {
             if (const auto* s = mState.automation.FindSlot(slotId))
             {
-                commands.SetAutomationValue(slotId, TestValue(mState.automation, *s),
-                                            IsBypassAddress(s->address) || IsTunerAddress(s->address));
+                commands.SetAutomationValue(slotId, TestValue(mState.automation, *s), IsOnOffAddress(s->address));
             }
         });
         test->Tooltip(Tr("midi.fireThisMappingNow"));

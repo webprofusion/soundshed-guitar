@@ -57,6 +57,26 @@ export function buildGraphMaps(graph: NonNullable<Preset["graph"]>): {
   return { nodeById, outgoing, incoming };
 }
 
+/**
+ * The nodes as the signal reaches them: a split's branches one after the other, the first port's
+ * first, then what follows where they join. A node nothing feeds comes last.
+ */
+export function chainOrder(graph: NonNullable<Preset["graph"]>): GraphNode[] {
+  const { nodeById, outgoing, incoming } = buildGraphMaps(graph);
+  const ordered = new Set<GraphNode>();
+  const visit = (node: GraphNode | undefined): void => {
+    // Reached again on the last branch into it, when everything before it is in.
+    if (!node || ordered.has(node) || (incoming.get(node.id) ?? []).some(({ from }) => nodeById.has(from) && !ordered.has(nodeById.get(from)!))) {
+      return;
+    }
+    ordered.add(node);
+    (outgoing.get(node.id) ?? []).forEach((edge) => visit(nodeById.get(edge.to)));
+  };
+  graph.nodes.filter((node) => outgoing.has(node.id) && !incoming.has(node.id)).forEach(visit);
+  graph.nodes.forEach((node) => ordered.add(node));
+  return [...ordered];
+}
+
 export function pickPrimaryOutgoingEdge(outgoing: Map<string, EdgeRef[]>, fromId: string): EdgeRef | null {
   const outs = outgoing.get(fromId) ?? [];
   if (!outs.length) return null;

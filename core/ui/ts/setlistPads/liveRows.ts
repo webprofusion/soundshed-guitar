@@ -6,11 +6,13 @@
 
 import { switchStomp } from "../bridge.js";
 import { EffectGuids } from "../effectGuids.js";
+import { CATEGORIES } from "../generated/effectPresentation.js";
 import { SHARED_STOMP_GROUPS } from "../generated/uiShared.js";
 import { isNodeBypassed } from "../graphNodes.js";
 import { getFxCategoryIcon } from "../iconAssets.js";
 import { tr, trHtml, trText } from "../i18n.js";
 import { isToggleableSignalPathNode } from "../signalPath/bypass.js";
+import { chainOrder } from "../signalPath/graph.js";
 import { getEditableSignalPathPreset } from "../signalPath/mixer.js";
 import { getNodeDisplayName } from "../signalPath/nodeLabels.js";
 import { getNodeCategory } from "../signalPath/nodeTypes.js";
@@ -36,18 +38,24 @@ interface StompNode {
   enabled: boolean;
 }
 
-/** A stomp for each effect type among `nodes`. The order is fixed, so a pad keeps its place from preset to preset. */
+/** A stomp for each effect type among `nodes`, where the type first comes. */
 export function stompPads(nodes: readonly StompNode[]): StompPad[] {
-  return SHARED_STOMP_GROUPS.flatMap((group) => {
-    const members = nodes.filter((node) => group.categories.includes(node.category.trim().toLowerCase()));
-    return members.length
-      ? [{ id: group.id, name: trText(group.name), on: members.some((node) => node.enabled), nodeIds: members.map((node) => node.id) }]
-      : [];
-  });
+  const stomps = new Map<string, StompPad>();
+  for (const node of nodes) {
+    const group = SHARED_STOMP_GROUPS.find(({ categories }) => categories.includes(node.category.trim().toLowerCase()));
+    if (!group) continue;
+    const stomp = stomps.get(group.id) ?? { id: group.id, name: trText(group.name), on: false, nodeIds: [] };
+    stomp.on ||= node.enabled;
+    stomp.nodeIds.push(node.id);
+    stomps.set(group.id, stomp);
+  }
+  return [...stomps.values()];
 }
 
+/** The chain's effects, in the order the signal reaches them. */
 function chainNodes(): GraphNode[] {
-  return (getSignalPathPreset()?.graph?.nodes ?? []).filter((node) => isToggleableSignalPathNode(node));
+  const graph = getSignalPathPreset()?.graph;
+  return graph ? chainOrder(graph).filter((node) => isToggleableSignalPathNode(node)) : [];
 }
 
 /** A Neural FX effect holds a pedal's capture, though its type is filed with the amps. */
@@ -94,12 +102,17 @@ function renderStomps(): string {
         type="button"
         data-performance-action="stomp"
         data-stomp="${escapeHtml(stomp.id)}"
+        style="--category-color: ${escapeHtml(CATEGORIES[stomp.id].color)}"
         aria-pressed="${stomp.on}"
         title="${escapeHtml(`${effects}: ${stomp.on ? tr("common.on2") : tr("common.off")}`)}"
       >
-        <span class="performance-stomp-led" aria-hidden="true"></span>
-        ${getFxCategoryIcon(stomp.id)}
-        <span class="performance-live-name">${escapeHtml(stomp.name)}</span>
+        <span class="performance-stomp-face">
+          <span class="performance-footswitch" aria-hidden="true"></span>
+          <span class="performance-stomp-label">
+            ${getFxCategoryIcon(stomp.id)}
+            <span class="performance-live-name">${escapeHtml(stomp.name)}</span>
+          </span>
+        </span>
       </button>`;
   }).join("");
   return `<div class="performance-live-row" role="group" aria-label="${trHtml("setlist.stompPads")}">${pads}</div>`;
@@ -123,11 +136,11 @@ function renderScenes(): string {
         aria-pressed="${active}"
         title="${escapeHtml(title)}"
       >
-        ${title === kicker ? "" : `<span class="performance-scene-number">${escapeHtml(kicker)}</span>`}
+        ${title === kicker ? "" : `<span class="performance-scene-number" aria-hidden="true">${index + 1}</span>`}
         <span class="performance-live-name">${escapeHtml(title)}</span>
       </button>`;
   }).join("");
-  return `<div class="performance-live-row" role="group" aria-label="${trHtml("setlist.scenePads")}">${pads}</div>`;
+  return `<div class="performance-live-row performance-scene-strip" role="group" aria-label="${trHtml("setlist.scenePads")}">${pads}</div>`;
 }
 
 export function renderLiveRows(): string {

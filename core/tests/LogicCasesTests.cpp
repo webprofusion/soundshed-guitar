@@ -5,6 +5,8 @@
  */
 
 #include "controller/InputModePresentation.h"
+#include "dsp/EffectGuids.h"
+#include "presets/PresetTypes.h"
 #include "uiclient/BlendMix.h"
 #include "uiclient/Intonation.h"
 #include "uiclient/LibraryManager.h"
@@ -16,6 +18,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -419,6 +422,44 @@ void TestSetlistPadCount(const nlohmann::json& cases)
     }
 }
 
+void TestChainOrder(const nlohmann::json& cases)
+{
+    for (const auto& item : cases)
+    {
+        guitarfx::SignalGraph graph;
+        const auto add = [&graph](const std::string& id, const std::string& type) {
+            guitarfx::GraphNode node;
+            node.id = id;
+            node.type = type;
+            graph.nodes.push_back(node);
+        };
+        add("__input__", guitarfx::kNodeTypeInput);
+        add("__output__", guitarfx::kNodeTypeOutput);
+
+        if (item.contains("splitter"))
+        {
+            add(item["splitter"], guitarfx::EffectGuids::kSplitter);
+            add(item["mixer"], guitarfx::EffectGuids::kMixer);
+        }
+
+        for (const auto& id : item["nodes"])
+        {
+            add(id, id);
+        }
+
+        for (const auto& edge : item["edges"])
+        {
+            graph.edges.push_back({edge[0], edge[1], edge[2], 0, 1.0});
+        }
+
+        auto found = ui::ChainOrder(graph);
+        std::erase_if(found, [&item](const std::string& id) {
+            return std::find(item["nodes"].begin(), item["nodes"].end(), id) == item["nodes"].end();
+        });
+        Expect(found, item["order"], "chain order: " + item["name"].get<std::string>());
+    }
+}
+
 void TestStomps(const nlohmann::json& cases)
 {
     for (const auto& item : cases)
@@ -464,6 +505,7 @@ int main()
     TestFactoryProviders(cases["factoryProviders"]);
     TestRecorderInput(cases["recorderInput"]);
     TestSetlistPadCount(cases["setlistPadCount"]);
+    TestChainOrder(cases["chainOrder"]);
     TestStomps(cases["stomps"]);
 
     if (gFailures == 0)

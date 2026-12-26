@@ -24,7 +24,7 @@ use tile_drop::{takes_dragged_resource, with_node_drops};
 
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu, OpenForm};
-use crate::chain_layout::{ChainItem, ChainLayout, build_chain_layout};
+use crate::chain_layout::{ChainItem, ChainLayout, build_chain_layout, drawn_order};
 use crate::i18n::{tr, tr_args, tr_text, tr_upper};
 use crate::layouts::{parse_preference_rules, resolve_layout_for_node};
 use crate::model::*;
@@ -89,34 +89,6 @@ pub fn find_paired_split_for_node(graph: &SignalGraph, node_id: &str) -> Option<
         None
     }
     walk(&layout.items, node_id)
-}
-
-fn node_visual_order(preset: &Preset) -> Vec<String> {
-    let layout = build_chain_layout(&preset.graph);
-    fn collect(items: &[ChainItem], out: &mut Vec<String>) {
-        for it in items {
-            match it {
-                ChainItem::Node { node_id } => out.push(node_id.clone()),
-                ChainItem::Parallel {
-                    split_node_id,
-                    join_node_id,
-                    branches,
-                    ..
-                } => {
-                    out.push(split_node_id.clone());
-
-                    for b in branches {
-                        collect(&b.items, out);
-                    }
-
-                    out.push(join_node_id.clone());
-                }
-            }
-        }
-    }
-    let mut out = Vec::new();
-    collect(&layout.items, &mut out);
-    out
 }
 
 /// Precomputed per-strip data shared across every node card so building a strip stays O(N)

@@ -337,7 +337,7 @@ const AutomationSlotInfo* FindPresetSlotForAddress(const std::vector<AutomationS
 
 bool AllowsPresetMapping(const std::string& address)
 {
-    if (address.rfind("node.", 0) == 0)
+    if (address.rfind("node.", 0) == 0 || IsStompAddress(address))
     {
         return true;
     }
@@ -380,6 +380,16 @@ bool IsBypassAddress(const std::string& address)
 bool IsTunerAddress(const std::string& address)
 {
     return address == kTunerAddress;
+}
+
+bool IsStompAddress(const std::string& address)
+{
+    return address.rfind(kStompAddressPrefix, 0) == 0;
+}
+
+bool IsOnOffAddress(const std::string& address)
+{
+    return IsBypassAddress(address) || IsStompAddress(address) || IsTunerAddress(address);
 }
 
 std::string DeriveSlotLabel(const ClientState& state, const std::string& address)
@@ -427,7 +437,7 @@ double TestValue(const AutomationState& automation, const AutomationSlotInfo& sl
 {
     const auto* entry = automation.FindRegistryEntry(slot.address);
 
-    if (IsBypassAddress(slot.address) || IsTunerAddress(slot.address) || (slot.midiMap && slot.midiMap->mode == 2))
+    if (IsOnOffAddress(slot.address) || (slot.midiMap && slot.midiMap->mode == 2))
     {
         return slot.value < 0.5 ? 1.0 : 0.0;
     }
@@ -510,16 +520,20 @@ std::vector<AutomationTargetOption> BuildTargetOptions(const ClientState& state)
         }
     }
 
-    // ── The app: levels, scenes, pads, setlists, presets, then the rest ──
+    // ── The app: levels, scenes, stomps, pads, setlists, presets, then the rest ──
     struct AppGroup
     {
         const char* prefix;
         std::string name;
     };
 
-    const AppGroup groups[] = {{"global.", Tr("midi.global")},         {"scene.", Tr("common.scenes")},
-                               {"setlist.preset", Tr("setlist.pads")}, {"setlist.", Tr("common.setlist")},
-                               {"preset.", Tr("common.presets")},      {"", Tr("common.other")}};
+    const AppGroup groups[] = {{"global.", Tr("midi.global")},
+                               {"scene.", Tr("common.scenes")},
+                               {"stomp.", Tr("setlist.stompPads")},
+                               {"setlist.preset", Tr("setlist.pads")},
+                               {"setlist.", Tr("common.setlist")},
+                               {"preset.", Tr("common.presets")},
+                               {"", Tr("common.other")}};
     const auto groupOf = [&groups](const std::string& address) {
         return std::find_if(std::begin(groups), std::end(groups),
                             [&](const AppGroup& group) { return address.rfind(group.prefix, 0) == 0; });

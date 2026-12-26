@@ -35,8 +35,8 @@ std::string MakeUniqueId(const std::string& prefix)
 
 bool AllowsPresetMappingAddress(const std::string& address)
 {
-    return address.rfind("node.", 0) == 0 || address == "global.inputGain" || address == "global.outputGain" ||
-           address == "global.outputVolume" || address == "global.noiseGate.threshold";
+    return address.rfind("node.", 0) == 0 || address.rfind(kStompAddressPrefix, 0) == 0 ||
+           address == "global.inputTrim" || address == "global.outputTrim";
 }
 
 std::string NextAvailableSlotId(const nlohmann::json& slots, const std::string& prefix, int limit)

@@ -252,4 +252,8 @@ inline constexpr int kSceneSelectSteps = 16;
 
 /// Global tuner on/off address (0 = off, 1 = on).
 inline constexpr const char* kTunerAddress = "global.tuner";
+
+/// A stomp pad's on/off address is this and the stomp's id: "stomp.delay" (0 = off, 1 = on). It
+/// switches every effect of that kind in the chain playing, whichever preset that is.
+inline constexpr const char* kStompAddressPrefix = "stomp.";
 } // namespace guitarfx

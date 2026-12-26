@@ -47,6 +47,7 @@ class ControlSurfaceQueue
             Scene,             ///< value: the scene of the active preset to switch to
             PresetDelta,       ///< value: how many presets to step, next (+) or previous (-)
             Tuner,             ///< value: 1 to open/start the tuner, 0 to close/stop it
+            Stomps,            ///< value: which stomps to switch and to what (see StompSwitches)
             KeepAutoRecord,    ///< save Auto Record's last performance; no value
         };
 
@@ -54,10 +55,31 @@ class ControlSurfaceQueue
         int value = 0;
     };
 
-    static constexpr std::size_t kRequestKinds = 7;
+    /// A Stomps request's value: bit N of `asked` for each stomp to switch, and of `on` for each
+    /// of those to switch on.
+    struct StompSwitches
+    {
+        static constexpr int kMaxStomps = 15;
+
+        int asked = 0;
+        int on = 0;
+
+        [[nodiscard]] static constexpr StompSwitches Unpack(int value)
+        {
+            return {value & 0x7FFF, (value >> kMaxStomps) & 0x7FFF};
+        }
+
+        [[nodiscard]] constexpr int Pack() const
+        {
+            return asked | (on << kMaxStomps);
+        }
+    };
+
+    static constexpr std::size_t kRequestKinds = 8;
 
     /// Deferred requests, oldest first: at most one of each kind, at the place it was last
-    /// asked for. A bank delta accumulates; every other kind keeps only its newest value.
+    /// asked for. A bank delta accumulates, and stomps keep the newest state asked of each; every
+    /// other kind keeps only its newest value.
     struct PendingRequests
     {
         std::array<Request, kRequestKinds> requests{};
@@ -90,6 +112,8 @@ class ControlSurfaceQueue
     /// queue is drained step two presets, not one.
     void AddPresetDelta(int delta);
     void RequestTuner(bool enabled);
+    /// Switches one stomp. Two stomps pressed before the queue is drained are both switched.
+    void RequestStomp(int index, bool on);
     void RequestKeepAutoRecord();
 
     /// Message thread: takes everything parked, clearing it.
@@ -140,8 +164,8 @@ class ControlSurfaceQueue
     static constexpr std::size_t kMaxMidiLog = 512;
 
     /// Parks `value` for `kind` behind everything already parked, replacing an earlier request
-    /// of that kind, or with `accumulate` adding the earlier one's value to it. Never allocates.
-    void Park(Request::Kind kind, int value, bool accumulate);
+    /// of that kind, or with `merge` putting `merge(earlier, value)` in its place. Never allocates.
+    void Park(Request::Kind kind, int value, int (*merge)(int earlier, int later) = nullptr);
 
     SendMessageFn mSendMessage;
 

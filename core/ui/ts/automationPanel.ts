@@ -21,7 +21,7 @@ import {
   MIDI_MODE_OPTIONS,
   describeMidiMap,
   formatMidiChannel,
-  isBypassAddress,
+  isOnOffAddress,
   isTunerAddress,
   nodeIdFromSelector,
   withCurrentTargetOption,
@@ -432,7 +432,7 @@ function wireSlotEvents(container: HTMLElement): void {
       const entry = uiState.automation?.registry.find((e) => e.address === (slot?.address ?? ""));
 
       let value = 1.0;
-      if (slot && (isBypassAddress(slot.address) || isTunerAddress(slot.address) || slot.midiMap?.mode === 2)) {
+      if (slot && (isOnOffAddress(slot.address) || slot.midiMap?.mode === 2)) {
         value = slot.value < 0.5 ? 1.0 : 0.0;
       } else if (!entry?.isTrigger && slot) {
         value = slot.value < 0.99 ? 1.0 : 0.0;
@@ -440,7 +440,7 @@ function wireSlotEvents(container: HTMLElement): void {
 
       // An effect's on/off or the global tuner switches from the state it is in, which the
       // engine reads: the slot's value is only what it last set.
-      const toggle = slot ? (isBypassAddress(slot.address) || isTunerAddress(slot.address)) : false;
+      const toggle = slot ? isOnOffAddress(slot.address) : false;
       postMessage({ type: "setAutomationValue", slotId, value, source: "ui", ...(toggle ? { toggle: true } : {}) });
       blurActive();
     });

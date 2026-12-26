@@ -6,7 +6,7 @@ use super::setlist::{add_bank_and_name_it, bank_name_input, pad_tile, rename_ban
 use crate::app_state::{AppState, ConfirmAction, StompPad};
 use crate::i18n::{tr, tr_args, tr_text};
 use crate::model_ext::{SetlistBank, last_filled_slot};
-use crate::theme::{Theme, mix, set_alpha};
+use crate::theme::{Theme, argb, mix, set_alpha};
 use crate::ui::widgets::{ButtonLook, icon_el, skinned_button, with_midi_learn};
 use rune::{Color, Cursor, El, col, el, row, text};
 
@@ -334,15 +334,18 @@ pub(super) fn build_setlist_stage(s: &AppState, theme: &Theme, controls: Vec<El>
     if let Some(row) = &rows[0] {
         let h = live_h(row);
         let pad_h = (h - (row.lines - 1) as f32 * gap) / row.lines as f32;
-        let pads = lay_out(stomps.len(), row.cols, gap, |i| stomp_tile(s, theme, &stomps[i], pad_h));
+        let pad_w = (width - (row.cols - 1) as f32 * gap) / row.cols as f32;
+        let pads = lay_out(stomps.len(), row.cols, gap, |i| {
+            stomp_tile(s, theme, &stomps[i], pad_w, pad_h)
+        });
         stage = stage.child(pads.h(h).label(tr("setlist.stompPads")));
     }
 
     if let Some(row) = &rows[1] {
         let h = live_h(row);
-        let pad_h = (h - (row.lines - 1) as f32 * gap) / row.lines as f32;
-        let pads = lay_out(scene_count, row.cols, gap, |i| scene_tile(s, theme, i, pad_h));
-        stage = stage.child(pads.h(h).label(tr("setlist.scenePads")));
+        let size = [width / row.cols as f32, h / row.lines as f32];
+        let strip = scene_strip(s, theme, scene_count, row.cols, size[0], size[1]);
+        stage = stage.child(strip.h(h).label(tr("setlist.scenePads")));
     }
 
     col().w_full().h_full().min_h(0.0).gap(gap).child(bar).child(stage)
@@ -369,35 +372,54 @@ fn lit_fill(theme: &Theme, light: Color, amounts: [f32; 2]) -> Color {
     mix(theme.card(), light, amounts[usize::from(theme.is_light())])
 }
 
-fn live_tile(key: String, fill: Color, edge: Color, theme: &Theme) -> El {
-    col()
-        .key(key)
-        .focusable(true)
-        .center()
-        .gap(3.0)
-        .px(4.0)
-        .radius(12.0)
-        .clip_rounded(12.0)
-        .fill(fill)
-        .border(1.0, edge)
-        .hover_border(theme.accent())
-        .cursor(Cursor::Pointer)
+/// A footswitch (`.performance-footswitch`): a metal cap in a washer. The ring between the two is
+/// its lamp, lit in `colour`.
+fn footswitch(theme: &Theme, colour: Color, on: bool, size: f32) -> El {
+    let unlit = argb(if theme.is_light() { 0xFF8B9098 } else { 0xFF15171A });
+    let ring = if on {
+        mix(colour, argb(0xFFFFFFFF), 0.08)
+    } else {
+        mix(unlit, colour, if theme.is_light() { 0.22 } else { 0.1 })
+    };
+    let cap = size * 0.74;
+    let metal = [
+        (0.0, argb(0xFFB9BEC6)),
+        (0.62, argb(0xFFB9BEC6)),
+        (0.72, argb(0xFF6D737C)),
+        (0.86, argb(0xFF9AA0A9)),
+        (1.0, argb(0xFF565B63)),
+    ];
+    let shine = [(0.0, argb(0xBFFFFFFF)), (1.0, argb(0x00FFFFFF))];
+    let washer = el().size(size, size).min_w(size).radius(size * 0.5).fill(ring);
+    let washer = if on {
+        washer.shadow(0.0, size * 0.28, set_alpha(colour, 0.8))
+    } else {
+        washer.shadow(1.0, 4.0, argb(0x59000000))
+    };
+    washer.center().child(
+        el().size(cap, cap)
+            .radius(cap * 0.5)
+            .radial_gradient([0.5, 0.5], [cap * 0.5; 2], metal)
+            .shadow(1.0, 3.0, argb(0x99000000))
+            .child(
+                el().size(cap, cap)
+                    .radius(cap * 0.5)
+                    .radial_gradient([0.38, 0.3], [cap * 0.4; 2], shine),
+            ),
+    )
 }
 
-fn stomp_tile(s: &AppState, theme: &Theme, stomp: &StompPad, h: f32) -> El {
-    let (fill, edge, ink, lamp) = if stomp.on {
-        (
-            lit_fill(theme, theme.accent(), [0.05, 0.28]),
-            set_alpha(theme.accent(), 0.7),
-            theme.text(),
-            theme.accent(),
-        )
+/// A stomp is a pedal: its own box, with a footswitch over its effect type, both in the type's
+/// colour. A short one has the switch beside the name.
+fn stomp_tile(s: &AppState, theme: &Theme, stomp: &StompPad, w: f32, h: f32) -> El {
+    let colour = s.assets.presentation.category_colour(stomp.id);
+    let (fills, edge, ink) = if stomp.on {
+        ([[0.1, 0.3], [0.04, 0.2]], set_alpha(colour, 0.75), theme.text())
     } else {
         (
-            theme.card(),
-            theme.border_medium(),
+            [[0.008, 0.05]; 2],
+            mix(theme.border_medium(), colour, 0.3),
             theme.text_secondary(),
-            set_alpha(theme.text_secondary(), 0.35),
         )
     };
     let nodes = s.client.active_preset.as_ref().map(|p| &p.graph.nodes);
@@ -408,53 +430,113 @@ fn stomp_tile(s: &AppState, theme: &Theme, stomp: &StompPad, h: f32) -> El {
         .map(|n| s.client.node_display_name(n))
         .collect();
     let state = if stomp.on { tr("common.on2") } else { tr("common.off") };
-    let icon = s.assets.presentation.icon_for("", stomp.id);
     let pressed = stomp.clone();
-    let lamp = el().size(7.0, 7.0).radius(3.5).fill(lamp);
-    let name = text(tr_text(stomp.name))
-        .font(theme.ui_font(12.5, 700.0))
-        .color(ink)
-        .truncate();
-    let tile = live_tile(format!("sl/stomp/{}", stomp.id), fill, edge, theme)
+    let tall = h >= 54.0;
+    let size = if tall {
+        58.0f32.min(h * 0.52).min(w * 0.6)
+    } else {
+        34.0f32.min(h * 0.74).min(w * 0.34)
+    };
+    let gap = if tall { 9.0f32.min(h * 0.08) } else { 9.0 };
+    let icon = (w > if tall { 105.0 } else { 150.0 }).then(|| {
+        let name = s.assets.presentation.icon_for("", stomp.id);
+        icon_el(
+            &s.assets,
+            &name,
+            16.0,
+            mix(ink, colour, if stomp.on { 0.75 } else { 0.65 }),
+        )
+    });
+    let label = row().min_w(0.0).gap(6.0).center_y().children(icon).child(
+        text(tr_text(stomp.name))
+            .font(theme.ui_font(live_name_size(w), 700.0))
+            .color(ink)
+            .truncate(),
+    );
+    let face = if tall { col().center() } else { row().center() };
+    let tile = face
+        .key(format!("sl/stomp/{}", stomp.id))
+        .focusable(true)
+        .gap(gap)
+        .px(5.0)
+        .radius(12.0)
+        .clip_rounded(12.0)
+        .linear_gradient(
+            std::f32::consts::PI,
+            [
+                (0.0, lit_fill(theme, colour, fills[0])),
+                (1.0, lit_fill(theme, colour, fills[1])),
+            ],
+        )
+        .border(1.0, edge)
+        .hover_border(colour)
+        .cursor(Cursor::Pointer)
         .role("switch")
         .checked(stomp.on)
         .label(tr_text(stomp.name))
         .help(format!("{}: {state}", effects.join(", ")))
-        .on_press(move |s: &mut AppState| s.press_stomp(&pressed));
-
-    // Too short for the icon: the name beside the lamp.
-    if h < 38.0 {
-        return tile.child(row().min_w(0.0).gap(7.0).center_y().child(lamp).child(name));
-    }
-
-    tile.child(icon_el(&s.assets, &icon, 18.0, ink))
-        .child(name)
-        .child(row().absolute(0.0, 7.0).w_full().px(7.0).justify_end().child(lamp))
+        .on_press(move |s: &mut AppState| s.press_stomp(&pressed))
+        .child(footswitch(theme, colour, stomp.on, size))
+        .child(label);
+    // As the engine names it (RegisterAutomationStomps): its list may not be here yet.
+    let name = tr_args("setlist.stompName", &[("type", &tr_text(stomp.name))]);
+    with_midi_learn(tile, format!("stomp.{}", stomp.id), name)
 }
 
-fn scene_tile(s: &AppState, theme: &Theme, index: usize, h: f32) -> El {
+/// The size of a stomp's or scene's name.
+fn live_name_size(w: f32) -> f32 {
+    if w < 84.0 { 11.0 } else { 12.5 }
+}
+
+/// The scenes are one control, as only one plays: a strip of segments, the playing one lit.
+fn scene_strip(s: &AppState, theme: &Theme, count: usize, cols: usize, w: f32, h: f32) -> El {
+    lay_out(count, cols, 0.0, |i| {
+        let last = |place: usize, of: usize| place + 1 == of;
+        let ends = [last(i % cols, cols), last(i / cols, count.div_ceil(cols))];
+        scene_segment(s, theme, i, w, h, ends)
+    })
+    .radius(12.0)
+    .clip_rounded(12.0)
+    .fill(theme.card())
+    .border(1.0, theme.border_medium())
+}
+
+/// `ends`: whether it is the last of its line, and in the last line.
+fn scene_segment(s: &AppState, theme: &Theme, index: usize, w: f32, h: f32, ends: [bool; 2]) -> El {
     let Some(scene) = s.client.active_preset.as_ref().and_then(|p| p.scenes.get(index)) else {
         return el();
     };
     let on = scene.id == s.client.active_scene_id;
-    let (fill, edge, ink) = if on {
-        (
-            lit_fill(theme, theme.success(), [0.12, 0.4]),
-            set_alpha(theme.success(), 0.72),
-            theme.text(),
-        )
-    } else {
-        (theme.card(), theme.border_medium(), theme.text_secondary())
-    };
-    let number = tr_args("common.scene", &[("index", &(index + 1))]);
+    let ink = if on { argb(0xFFFFFFFF) } else { theme.text_secondary() };
+    let untitled = tr_args("common.scene", &[("index", &(index + 1))]);
 
     let title = match scene.title.trim() {
-        "" => number.clone(),
+        "" => untitled.clone(),
         title => title.to_string(),
     };
 
     let id = scene.id.clone();
-    live_tile(format!("sl/scene/{index}"), fill, edge, theme)
+    let narrow = w < 100.0;
+
+    let number_size = match h {
+        _ if narrow => 15.0,
+        h if h < 44.0 => 17.0,
+        _ => 24.0,
+    };
+
+    let number = (title != untitled).then(|| {
+        text((index + 1).to_string())
+            .font(theme.ui_font(number_size, 800.0))
+            .color(if on { ink } else { set_alpha(ink, 0.6) })
+    });
+    let line = |el: El| el.fill(theme.border_medium());
+    let segment = row()
+        .key(format!("sl/scene/{index}"))
+        .focusable(true)
+        .center()
+        .gap(if narrow { 5.0 } else { 10.0 })
+        .px(5.0)
+        .cursor(Cursor::Pointer)
         .role("tab")
         .checked(on)
         .label(title.clone())
@@ -462,10 +544,30 @@ fn scene_tile(s: &AppState, theme: &Theme, index: usize, h: f32) -> El {
             s.proto.select_scene(&mut s.client, &id);
             s.ensure_valid_selection();
         })
-        .children((title != number && h >= 38.0).then(|| {
-            text(number)
-                .font(theme.ui_font(11.0, 500.0))
-                .color(theme.text_secondary())
-        }))
-        .child(text(title).font(theme.ui_font(12.5, 700.0)).color(ink).truncate())
+        .children(number)
+        .child(
+            text(title)
+                .font(theme.ui_font(live_name_size(w), 700.0))
+                .color(ink)
+                .truncate(),
+        )
+        .children((!ends[0]).then(|| line(el().absolute(w - 1.0, 0.0).size(1.0, h))))
+        .children((!ends[1]).then(|| line(el().absolute(0.0, h - 1.0).size(w, 1.0))));
+
+    if !on {
+        return segment.hover_fill(set_alpha(theme.success(), 0.12));
+    }
+
+    let dark = argb(0xFF10151A);
+    let shades = if theme.is_light() { [0.72, 0.72] } else { [0.36, 0.18] };
+    let bar = mix(theme.success(), argb(0xFFFFFFFF), 0.2);
+    segment
+        .linear_gradient(
+            std::f32::consts::PI,
+            [
+                (0.0, mix(dark, theme.success(), shades[0])),
+                (1.0, mix(dark, theme.success(), shades[1])),
+            ],
+        )
+        .child(el().absolute(0.0, 0.0).size(w, 3.0).fill(bar))
 }

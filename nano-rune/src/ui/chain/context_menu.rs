@@ -46,7 +46,7 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .client
         .active_preset
         .as_ref()
-        .map(node_visual_order)
+        .map(|preset| drawn_order(&preset.graph))
         .unwrap_or_default();
     let non_boundary_ids: Vec<String> = visual_ids
         .into_iter()

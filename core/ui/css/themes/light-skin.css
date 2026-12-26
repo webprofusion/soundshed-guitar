@@ -100,19 +100,35 @@
   background: linear-gradient(180deg, rgba(219, 240, 224, 0.98) 0%, rgba(205, 232, 214, 0.98) 100%);
 }
 
+.theme-light .performance-stomp {
+  background: color-mix(in srgb, var(--category-color) 5%, var(--bg-elevated));
+  border-color: color-mix(in srgb, var(--category-color) 35%, var(--border-medium));
+}
+
 .theme-light .performance-stomp.is-on {
-  background: color-mix(in srgb, var(--color-accent) 14%, var(--bg-elevated));
+  background: color-mix(in srgb, var(--category-color) 20%, var(--bg-elevated));
+  border-color: color-mix(in srgb, var(--category-color) 75%, transparent);
+}
+
+.theme-light .performance-stomp:not(.is-on) .performance-footswitch {
+  background: color-mix(in srgb, var(--category-color) 22%, #8b9098);
+}
+
+.theme-light .performance-scene-strip {
+  --scene-line: var(--border-medium);
+
+  background: var(--bg-elevated);
 }
 
 .theme-light .performance-scene.is-active {
-  background: linear-gradient(180deg, rgba(219, 240, 224, 0.98) 0%, rgba(205, 232, 214, 0.98) 100%);
+  background: color-mix(in srgb, var(--color-success) 78%, var(--scene-lit-ground, #10151a));
 }
 
 .theme-light .performance-bar-editor input {
   background: var(--bg-input);
 }
 
-.theme-light :is(.performance-stomp:not(.is-on), .performance-scene:not(.is-active), .performance-bar-btn) {
+.theme-light .performance-bar-btn {
   background: var(--bg-elevated);
   border-color: var(--border-medium);
 }

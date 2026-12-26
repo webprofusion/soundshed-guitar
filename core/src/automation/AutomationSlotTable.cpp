@@ -533,6 +533,50 @@ void AutomationSlotTable::InitializeRegistry(
     }
 }
 
+void AutomationSlotTable::RegisterStomps(const std::vector<StompTarget>& stomps, const std::function<bool(int)>& isOn,
+                                         const std::function<void(int, bool)>& setOn)
+{
+    for (std::size_t i = 0; i < stomps.size(); ++i)
+    {
+        const int index = static_cast<int>(i);
+        ParamRegistryEntry e;
+        e.address = kStompAddressPrefix + stomps[i].id;
+        e.label = stomps[i].label;
+        e.isStepped = true;
+        e.get = [isOn, index]() -> double { return isOn(index) ? 1.0 : 0.0; };
+        e.apply = [setOn, index](double v, bool) { setOn(index, v >= 0.5); };
+        mRegistry.Register(e);
+    }
+}
+
+bool AutomationSlotTable::HasStompSlots() const
+{
+    return std::any_of(mSlots.begin(), mSlots.end(), IsStompSlot);
+}
+
+void AutomationSlotTable::StoreStompValues()
+{
+    for (auto& slot : mSlots)
+    {
+        const auto* entry = IsStompSlot(slot) ? mRegistry.Find(slot.address) : nullptr;
+
+        if (!entry)
+        {
+            continue;
+        }
+
+        const auto normalized = static_cast<float>(entry->get());
+
+        if (slot.value.load() != normalized)
+        {
+            MarkChangedByPlugin(slot);
+        }
+
+        slot.StoreValue(normalized);
+        slot.lastNormalized.store(normalized);
+    }
+}
+
 void AutomationSlotTable::StoreTunerValue(bool active)
 {
     const float normalized = active ? 1.0f : 0.0f;
@@ -1235,9 +1279,14 @@ bool AutomationSlotTable::IsTunerSlot(const AutomationSlot& slot)
     return slot.address == kTunerAddress;
 }
 
+bool AutomationSlotTable::IsStompSlot(const AutomationSlot& slot)
+{
+    return slot.address.starts_with(kStompAddressPrefix);
+}
+
 bool AutomationSlotTable::IsLiveToggleSlot(const AutomationSlot& slot)
 {
-    return IsBypassSlot(slot) || IsTunerSlot(slot);
+    return IsBypassSlot(slot) || IsStompSlot(slot) || IsTunerSlot(slot);
 }
 
 float AutomationSlotTable::ToggledBypassValue(AutomationSlot& slot)
@@ -1250,6 +1299,13 @@ float AutomationSlotTable::ToggledBypassValue(AutomationSlot& slot)
         }
 
         return (slot.value.load() < 0.5f) ? 1.0f : 0.0f;
+    }
+
+    if (IsStompSlot(slot))
+    {
+        const auto* entry = mRegistry.Find(slot.address);
+        const bool on = entry ? entry->get() >= 0.5 : slot.value.load() >= 0.5f;
+        return on ? 0.0f : 1.0f;
     }
 
     // From the node as it is, not from the value the slot last set: a preset loads with its own

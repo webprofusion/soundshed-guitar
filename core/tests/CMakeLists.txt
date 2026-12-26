@@ -186,6 +186,7 @@ set(TEST_SOURCES
     PluginEditHostReportTests.cpp
     SetlistMidiOutTests.cpp
     StorageMigrationTests.cpp
+    StompAutomationTests.cpp
     SignalChainMutationStressTest.cpp
     SignalChainThreadingBenchmark.cpp
     SteadyStateProfiler.cpp
