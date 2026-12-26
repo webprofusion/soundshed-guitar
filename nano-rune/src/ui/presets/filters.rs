@@ -1,5 +1,6 @@
 use super::*;
-use crate::app_state::{DropdownItem, PresetFilter, offered_preset_tags};
+use crate::app_state::{DropdownItem, PresetFilter};
+use crate::ui::tag_filter;
 use crate::ui::widgets::{ButtonLook, dropdown, skinned_button};
 
 /// The search, which reads every word in all that a preset holds.
@@ -56,30 +57,8 @@ pub(crate) fn source_chips(s: &AppState, theme: &Theme, on: Place) -> El {
     )
 }
 
-/// The tags of the presets in the open folder, and the order of the list at the end of them.
+/// The tag filter, the tags that are on, and the order of the list at the end of them.
 pub(crate) fn tags_and_sort(s: &AppState, theme: &Theme, on: Place) -> El {
-    let mut tags = row().w(0.0).grow(1.0).min_w(0.0).gap(4.0).center_y().flex_wrap();
-
-    for tag in offered_preset_tags(s.chooser_folder_presets(), &s.preset_chooser_tags) {
-        tags = tags.child(tag_chip(s, theme, on, tag));
-    }
-
-    if !s.preset_chooser_tags.is_empty() {
-        tags = tags.child(skinned_button(
-            &format!("{}/tag-clear", on.key),
-            theme,
-            &s.assets,
-            ButtonLook::Plain,
-            None,
-            Some(tr("common.clear")),
-            None,
-            22.0,
-            11.0,
-            false,
-            |s| s.preset_chooser_tags.clear(),
-        ));
-    }
-
     let rated = s.presets_by_rating();
     let sort = dropdown(
         &format!("{}/sort", on.key),
@@ -87,7 +66,7 @@ pub(crate) fn tags_and_sort(s: &AppState, theme: &Theme, on: Place) -> El {
         theme,
         tr(if rated { "common.topRated" } else { "common.nameAZ2" }),
         Some(116.0),
-        26.0,
+        30.0,
         vec![
             DropdownItem::new(tr("common.nameAZ2"), !rated),
             DropdownItem::new(tr("common.topRated"), rated),
@@ -95,36 +74,20 @@ pub(crate) fn tags_and_sort(s: &AppState, theme: &Theme, on: Place) -> El {
         |s, i| s.sort_presets_by_rating(i == 1),
     )
     .label(tr("common.sortPresets"));
-    row().w_full().gap(10.0).items_start().child(tags).child(sort)
-}
-
-fn tag_chip(s: &AppState, theme: &Theme, on: Place, tag: String) -> El {
-    let chosen = s.preset_chooser_tags.contains(&tag);
-    let label = tag.clone();
     row()
-        .key(format!("{}/tag/{tag}", on.key))
-        .role("button")
-        .focusable(true)
-        .h(24.0)
-        .px(8.0)
-        .center()
-        .radius(6.0)
-        .fill(if chosen {
-            theme.accent_tint()
-        } else {
-            Color::TRANSPARENT
-        })
-        .border(1.0, if chosen { theme.accent() } else { Color::TRANSPARENT })
-        .hover_fill(set_alpha(on.ink, 0.06))
-        .cursor(Cursor::Pointer)
-        .on_press(move |s: &mut AppState| {
-            if !s.preset_chooser_tags.remove(&tag) {
-                s.preset_chooser_tags.insert(tag.clone());
-            }
-        })
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .child(tag_filter::button(s, theme, on.tags))
         .child(
-            text(label)
-                .font(theme.ui_font(11.0, 500.0))
-                .color(if chosen { theme.accent() } else { on.soft }),
+            row()
+                .w(0.0)
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(6.0)
+                .center_y()
+                .flex_wrap()
+                .children(tag_filter::chips(s, theme, on.tags)),
         )
+        .child(sort)
 }

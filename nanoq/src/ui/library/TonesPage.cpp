@@ -21,6 +21,7 @@
 #include "ui/shell/FrameParts.h"
 
 #include "ui/library/ModelsIrsPage.h"
+#include "ui/library/ModelsIrsWidgets.h"
 #include "ui/library/ToneCard.h"
 
 #include "ui/UiText.h"
@@ -396,26 +397,27 @@ Ptr Shell::BuildTonesCommunity()
             };
         }
 
-        auto tag = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        tag->Size(120, 30).Label(mTonesTag.empty() ? std::string(Tr("common.allTags")) : mTonesTag, 11.0f).Caret(true);
-        tag->onClick = [this, t = tag.get()] {
-            std::vector<MenuItem> items{{Tr("common.allTags"), mTonesTag.empty(), false, [this] {
-                                             mTonesTag.clear();
-                                             LoadTones(false);
-                                             Mark(kPage);
-                                         }}};
+        // One at a time, as the service filters by one: another takes its place.
+        const auto toggle = [this](const std::string& tag) {
+            mTonesTag = mTonesTag == tag ? std::string() : tag;
+            LoadTones(false);
+            Mark(kPage);
+        };
+        TagFilter tags;
+        tags.tags = [] {
+            std::vector<std::pair<std::string, int>> all;
 
             for (const auto& name : tones::StandardTags())
             {
-                items.push_back({name, mTonesTag == name, false, [this, name] {
-                                     mTonesTag = name;
-                                     LoadTones(false);
-                                     Mark(kPage);
-                                 }});
+                all.emplace_back(name, 0);
             }
 
-            OpenDropdown(t->Bounds(), std::move(items), 160.0f);
+            return all;
         };
+        tags.chosen = [this] {
+            return mTonesTag.empty() ? std::vector<std::string>() : std::vector<std::string>{mTonesTag};
+        };
+        tags.toggle = toggle;
         auto clear = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
         clear->Size(56, 30).Label(Tr("common.clear"), 11.0f).Disabled(mTonesQuery.empty() && mTonesTag.empty());
         clear->onClick = [this] {
@@ -432,11 +434,21 @@ Ptr Shell::BuildTonesCommunity()
             LoadTones(false);
             Mark(kPage);
         };
-        // The field gives way down to 120 px so All tags and Clear stay in view at 640 wide (its
+        // The field gives way down to 120 px so Tags and Clear stay in view at 640 wide (its
         // own minimum is its hint's width).
-        body.push_back(
-            FixedHeight(30, Row({WidthRange(120.0f, el::full_extent, FramedField(mTheme, mTonesSearchElement)), HGap(8),
-                                 tag, HGap(6), clear})));
+        std::vector<Ptr> line{WidthRange(120.0f, el::full_extent, FramedField(mTheme, mTonesSearchElement)), HGap(8),
+                              Middle(TagFilterButton(std::move(tags))), HGap(6)};
+
+        if (!mTonesTag.empty())
+        {
+            auto chip = std::make_shared<resource_browser::FilterChip>(mTheme, mIcons, mTonesTag, true);
+            chip->onClick = [toggle, tag = mTonesTag] { toggle(tag); };
+            line.push_back(Middle(chip));
+            line.push_back(HGap(6));
+        }
+
+        line.push_back(clear);
+        body.push_back(FixedHeight(metrics::Hit(30.0f, 36.0f), Row(std::move(line))));
         body.push_back(VGap(4));
     }
 

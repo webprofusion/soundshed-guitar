@@ -29,14 +29,14 @@ Narrows the list by words, by tag and by state.
 
 - **Shows**:
   - The number of chosen tags on the **Tags** button.
-  - A chip "#{tag}" for each chosen tag, which removes it when pressed, and a button that clears them all.
+  - A chip for each chosen tag, which removes it when pressed, and a button that clears them all.
   - "Tip: Press the heart on a riff to make it available in the Demo Audio selector when previewing presets."
 - **Controls**:
 
 | Control | What it does | Range / default |
 |---|---|---|
 | Search field | Finds words in the title, notes, tags, categories and stored preset name. Placeholder "Search riffs, tags, notes…" | Empty |
-| **Tags** | Opens a flyout with every category and tag, how many riffs have each, and a search | None chosen |
+| **Tags** | Opens a flyout with every category and tag, how many riffs have each, and a search. See [Tag filter](common-controls.md#tag-filter) | None chosen |
 | **All** / **Favourites** / **Unused** | Shows every riff, only favourites, or only those not marked as used | **All** |
 | **Use Riff Preset** | Plays riffs through the preset stored with them | Off; remembered |
 

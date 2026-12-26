@@ -1,57 +1,26 @@
 /* ===== Preset Tags ===== */
 
-.preset-tag-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 6px 0 2px;
+/* The tags that are on, between the Tags button and the sort: they give way to it, unlike a
+   library's .models-chips on a row of their own. */
+.models-chips.preset-tag-chips {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-.preset-tag-filter-chip {
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: var(--radius-2xl);
-  border: 1px solid var(--border-dark);
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
-}
-
-.preset-tag-filter-chip:hover {
-  border-color: var(--accent-primary);
-  color: var(--accent-primary);
-}
-
-.preset-tag-filter-chip.active {
-  background: var(--accent-primary);
-  border-color: var(--accent-primary);
-  color: var(--bg-primary, #fff);
-}
-
-/* A landscape phone has ~350px for the whole library: the tags wrapped onto two
-   lines and left the preset list one card. One line that scrolls sideways. */
-html[data-density="compact"] .preset-list-view .preset-tag-filter-bar {
+/* A landscape phone has ~350px for the whole library: one line that scrolls sideways. */
+html[data-density="compact"] .preset-tag-chips {
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
-  flex-shrink: 0;
 }
 
-html[data-density="compact"] .preset-list-view .preset-tag-filter-bar::-webkit-scrollbar {
+html[data-density="compact"] .preset-tag-chips::-webkit-scrollbar {
   display: none;
 }
 
-html[data-density="compact"] .preset-list-view .preset-tag-filter-chip {
+html[data-density="compact"] .preset-tag-chips > * {
   flex: none;
   white-space: nowrap;
-}
-
-@media (pointer: coarse) {
-  :is(html, html[data-density="compact"]) .preset-list-view .preset-tag-filter-chip {
-    min-height: 28px;
-    padding: 0 12px;
-  }
 }
 
 /* On a preset's row: one line of whole tags. One that does not fit wraps onto the next line, out of sight. */

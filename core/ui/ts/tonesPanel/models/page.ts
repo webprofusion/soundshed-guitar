@@ -45,7 +45,7 @@ import {
   type ModelsFilter, type ModelsSort, type ModelsSource,
 } from "./model.js";
 import type { PageState } from "./pageState.js";
-import { openFiltersPopover, openTagsPopover } from "./popovers.js";
+import { openFiltersPopover } from "./popovers.js";
 import { bindRowEvents, detailsForRow } from "./rowEvents.js";
 import { filesToIdentify, identifyFiles, removeNotFoundEntries, removeUnused, rescanFolders, toolsMenuItems } from "./tools.js";
 import {
@@ -54,6 +54,7 @@ import {
 } from "./view.js";
 import { AppSetting } from "../../generated/appConfig.js";
 import { tr } from "../../i18n.js";
+import { markChosenTags, openTagFilterMenu, syncTagFilterButton } from "../../tagFilterMenu.js";
 
 /** The folder the page was left in, kept with the slot dialog's folder locations. */
 const FOLDER_CONTEXT = "models-page";
@@ -262,9 +263,7 @@ function drawToolbar(listing: Listing): void {
   const favouritesSource = group === "library" && state.source.id === "favourites";
   els.favBtn.hidden = favouritesSource;
   els.favBtn.setAttribute("aria-pressed", String(filter.favouritesOnly));
-  els.tagsCount.hidden = filter.tags.length === 0;
-  els.tagsCount.textContent = String(filter.tags.length);
-  els.tagsBtn.classList.toggle("is-set", filter.tags.length > 0);
+  syncTagFilterButton(els.tagsBtn, filter.tags.length);
   els.sortLabel.textContent = SORT_LABELS[filter.sort];
   const behind = popoverFilterCount(filter);
   els.filtersCount.hidden = behind === 0;
@@ -627,15 +626,8 @@ function bindToolbar(elements: Elements): void {
   elements.favBtn.addEventListener("click", () => setFilter({ favouritesOnly: !state.filter.favouritesOnly }));
   elements.sortBtn.addEventListener("click", () => void openSortMenu());
   elements.toolsBtn.addEventListener("click", () => void openToolsMenu());
-  elements.tagsBtn.addEventListener("click", () => openTagsPopover(elements.tagsBtn, {
-    tags: () => {
-      const active = new Set(state.filter.tags.map((tag) => tag.toLowerCase()));
-      const known = state.tagCounts.map((entry) => ({ ...entry, active: active.has(entry.tag.toLowerCase()) }));
-      const listed = new Set(known.map((entry) => entry.tag.toLowerCase()));
-      // A tag that is on stays in the list even when nothing in view carries it any more.
-      const stray = state.filter.tags.filter((tag) => !listed.has(tag.toLowerCase())).map((tag) => ({ tag, count: 0, active: true }));
-      return [...stray, ...known];
-    },
+  elements.tagsBtn.addEventListener("click", () => openTagFilterMenu(elements.tagsBtn, {
+    tags: () => markChosenTags(state.tagCounts, state.filter.tags),
     toggle: (tag) => setFilter({ tags: toggleTag(state.filter.tags, tag) }),
     manage: manageTags,
   }));

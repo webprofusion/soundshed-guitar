@@ -143,7 +143,7 @@ class ModelsIrsPage
     [[nodiscard]] Ptr BuildChips();
     [[nodiscard]] Ptr BuildPath();
     void OpenKindMenu(el::rect anchor);
-    void OpenTagsPanel(el::rect anchor);
+    [[nodiscard]] Shell::TagFilter Tags();
     void OpenSortMenu(el::rect anchor);
     void OpenFiltersMenu(el::rect anchor);
     void OpenToolsMenu(el::rect anchor);

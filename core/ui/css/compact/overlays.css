@@ -197,10 +197,6 @@ html[data-compact-short] .preset-library-popover #preset-search {
   min-width: 0;
 }
 
-html[data-compact-short] .preset-library-popover .preset-library-filter-row .preset-tag-filter-bar {
-  padding: 0;
-}
-
 html[data-compact-short] .preset-library:not(:has(> #preset-library-presets-panel[hidden])) .preset-folder-picker {
   display: inline-flex;
 }

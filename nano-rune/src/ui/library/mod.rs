@@ -38,6 +38,7 @@ use crate::app_config;
 use crate::app_state::AppState;
 use crate::model_ext::FolderRoot;
 use crate::text_field::TextEdit;
+use crate::ui::tag_filter::TagList;
 use listing::Listing;
 use model::{Group, ModelsFilter, Source};
 use row::LibRow;
@@ -96,8 +97,9 @@ pub struct ListState {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Popover {
-    Tags,
-    Filters,
+    /// The tag filter, of this list or of any other.
+    Tags(TagList),
+    Filters(Surface),
 }
 
 type CachedListing = Option<(u64, Rc<Listing>)>;
@@ -108,7 +110,7 @@ pub struct LibraryUi {
     pub picker: ListState,
     /// The slot the dialog's list was set up for: (node, type, index).
     pub picker_for: Option<(String, String, i32)>,
-    pub popover: Option<(Surface, Popover)>,
+    pub popover: Option<Popover>,
     pub tag_find: TextEdit,
     pub edit: Option<edit::EditDialog>,
     pub tag_manager: Option<tag_manager::TagManager>,
@@ -403,7 +405,6 @@ pub fn known_tags(s: &AppState, only: Option<&str>) -> Vec<(String, usize)> {
             Some(_) => nam,
             None => all,
         }
-
         .clone();
         tags.sort_by(|a, b| crate::name_order::compare_names(&a.0, &b.0));
         return tags;

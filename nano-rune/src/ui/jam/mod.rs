@@ -11,7 +11,6 @@ mod riff_capture;
 mod riff_editor;
 mod riff_library;
 mod riff_row;
-mod riff_tags_popover;
 mod riff_take;
 mod riff_wave;
 mod scale_guide;

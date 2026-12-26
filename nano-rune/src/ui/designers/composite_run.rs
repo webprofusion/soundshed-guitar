@@ -271,7 +271,6 @@ pub(super) fn retarget(s: &mut AppState, index: usize, node_id: &str, key: Optio
         Some(key) => params.iter().find(|p| p.key == key),
         None => params.first(),
     }
-
     .cloned();
     let Some(p) = s.composite_editor.params.get_mut(index) else {
         return;

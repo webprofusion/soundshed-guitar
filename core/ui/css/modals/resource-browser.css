@@ -248,36 +248,6 @@
   min-width: 0;
 }
 
-/* Tag filter chips: quiet until chosen, and chosen is a tint rather than a fill. */
-.resource-browser-tag-filter-bar {
-  gap: 4px;
-  padding: 0 0 8px;
-}
-
-.resource-browser-tag-filter-bar:empty {
-  display: none;
-}
-
-.resource-browser-modal .preset-tag-filter-chip {
-  padding: 2px 8px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--modal-text-muted);
-  font-size: 11px;
-}
-
-.resource-browser-modal .preset-tag-filter-chip:hover {
-  border-color: transparent;
-  background: var(--bg-browser-hover);
-  color: var(--modal-text);
-}
-
-.resource-browser-modal .preset-tag-filter-chip.active {
-  border-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
-  background: var(--bg-browser-selected);
-  color: var(--modal-text);
-}
-
 /* Folder: up button, the current path, and the counts at the end of the line. */
 .resource-browser-folder-breadcrumb {
   display: flex;

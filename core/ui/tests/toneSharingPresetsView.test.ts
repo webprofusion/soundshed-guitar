@@ -46,7 +46,8 @@ document.body.innerHTML = readPagePart("panels/sharing-panel.html");
 bindTopControls();
 
 const input = () => document.getElementById("tone-sharing-community-search-input") as HTMLInputElement;
-const tag = () => document.getElementById("tone-sharing-community-tag-filter") as HTMLSelectElement;
+const tagsButton = () => document.getElementById("tone-sharing-community-tags") as HTMLButtonElement;
+const tagRow = (index: number) => document.querySelectorAll<HTMLButtonElement>(".popup-menu [data-tag]")[index];
 const feed = () => document.getElementById("tone-sharing-feed") as HTMLElement;
 const layoutButton = (layout: string) => document.querySelector<HTMLButtonElement>(`[data-tone-sharing-layout="${layout}"]`)!;
 const type = (value: string) => {
@@ -60,7 +61,6 @@ beforeEach(() => {
   browseState.searchQuery = "";
   browseState.tagFilter = "";
   input().value = "";
-  tag().value = "";
   vi.clearAllMocks();
 });
 
@@ -82,10 +82,14 @@ describe("the Presets section", () => {
     expect(stubs.scheduleCommunitySearch).toHaveBeenCalledTimes(2);
   });
 
-  it("searches by tag at once, and Clear drops the search and the tag", () => {
-    tag().value = tag().options[1].value;
-    tag().dispatchEvent(new Event("change"));
+  it("searches by one tag at once, and Clear drops the search and the tag", () => {
+    tagsButton().click();
+    tagRow(0).click();
+    expect(browseState.tagFilter).toBe(tagRow(0).dataset.tag);
     expect(stubs.scheduleCommunitySearch).toHaveBeenLastCalledWith(0);
+    tagRow(1).click();
+    expect(browseState.tagFilter).toBe(tagRow(1).dataset.tag);
+    expect(document.querySelectorAll('.popup-menu [aria-checked="true"]')).toHaveLength(1);
 
     type("lead");
     (document.getElementById("tone-sharing-community-search-clear") as HTMLButtonElement).click();

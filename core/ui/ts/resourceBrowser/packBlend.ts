@@ -30,7 +30,7 @@ export function renderPackBlendButton(blend: PackBlend | undefined): string {
     "data-blend-pack": blend.packKey,
     "data-blend-title": blend.title,
     "data-blend-models": JSON.stringify(blend.modelIds),
-  }, trHtml("library.createBlend2", { count: blend.modelIds.length }));
+  }, trHtml("common.createBlend"));
 }
 
 /** The group whose Create blend was pressed, or null for a press on anything else. */

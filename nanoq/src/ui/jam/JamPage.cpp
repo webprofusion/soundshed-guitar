@@ -912,12 +912,16 @@ Ptr Shell::BuildRiffSection()
         };
     }
 
-    std::vector<Ptr> toolbarItems{
-        Middle(FixedHeight(32, FramedField(mTheme, mRiffSearchField))), HGap(8),
-        Middle(ToolSelect(
-            Tr("common.tags"), !mRiffTags.empty(), [this](el::rect anchor) { OpenRiffTagsPanel(anchor); },
-            static_cast<int>(mRiffTags.size()))),
-        HGap(8)};
+    const auto toggleTag = [this](const std::string& tag) {
+        mRiffTags = riff_edit_detail::ToggleRiffTag(mRiffTags, tag);
+        Mark(kPage);
+    };
+    TagFilter tags;
+    tags.tags = [this] { return riff_edit_detail::CollectRiffTagCounts(mState.riffs); };
+    tags.chosen = [this] { return mRiffTags; };
+    tags.toggle = toggleTag;
+    std::vector<Ptr> toolbarItems{Middle(FixedHeight(32, FramedField(mTheme, mRiffSearchField))), HGap(8),
+                                  Middle(TagFilterButton(std::move(tags))), HGap(8)};
     const char* filterLabels[] = {Tr("common.all"), Tr("common.favourites"), Tr("common.unused")};
 
     for (int i = 0; i < 3; ++i)
@@ -959,28 +963,12 @@ Ptr Shell::BuildRiffSection()
 
     if (!mRiffTags.empty())
     {
-        std::vector<Ptr> chips;
-
-        for (const auto& tag : mRiffTags)
-        {
-            auto chip = std::make_shared<resource_browser::FilterChip>(mTheme, mIcons, "#" + tag, true);
-            chip->onClick = [this, tag] {
-                mRiffTags = riff_edit_detail::ToggleRiffTag(mRiffTags, tag);
-                Mark(kPage);
-            };
-            chips.push_back(Middle(chip));
-            chips.push_back(HGap(6));
-        }
-
-        auto clear = std::make_shared<resource_browser::FilterChip>(mTheme, mIcons, Tr("common.clearAll"), false);
-        clear->onClick = [this] {
+        auto chips = TagFilterChips(mRiffTags, toggleTag, [this] {
             mRiffTags.clear();
             Mark(kPage);
-        };
-        chips.push_back(Middle(clear));
-        chips.push_back(Stretch());
+        });
         sections.push_back(VGap(6));
-        sections.push_back(FixedHeight(metrics::Hit(24.0f, 36.0f) + 2.0f, HScroll(Row(std::move(chips)))));
+        sections.push_back(FixedHeight(metrics::Hit(24.0f, 36.0f) + 2.0f, HScroll(std::move(chips))));
     }
 
     auto hint = std::make_shared<Text>(mTheme, Tr("jam.tipStarFavouriteARiff"), 11.0f);
@@ -993,89 +981,6 @@ Ptr Shell::BuildRiffSection()
     sections.push_back(VGap(16));
 
     return KeptVScroll(FixedWidth(width, Col(std::move(sections))), mJamScroll);
-}
-
-void Shell::OpenRiffTagsPanel(el::rect anchor)
-{
-    struct Panel
-    {
-        std::string query;
-        SlotPtr list = MakeSlot();
-        std::vector<std::pair<std::string, int>> tags;
-    };
-
-    auto panel = std::make_shared<Panel>();
-    panel->tags = riff_edit_detail::CollectRiffTagCounts(mState.riffs);
-
-    for (const auto& tag : mRiffTags)
-    {
-        const bool present = std::any_of(panel->tags.begin(), panel->tags.end(), [&tag](const auto& entry) {
-            return riff_edit_detail::SameRiffTag(entry.first, tag);
-        });
-
-        if (!present)
-        {
-            panel->tags.emplace_back(tag, 0);
-        }
-    }
-
-    std::sort(panel->tags.begin(), panel->tags.end(), [](const auto& a, const auto& b) {
-        const auto la = riff_edit_detail::LowerText(a.first);
-        const auto lb = riff_edit_detail::LowerText(b.first);
-        return la != lb ? la < lb : a.first < b.first;
-    });
-
-    const auto fill = [this, panel] {
-        std::vector<Ptr> rows;
-        const auto needle = riff_edit_detail::LowerText(riff_edit_detail::TrimText(panel->query));
-
-        for (const auto& [tag, count] : panel->tags)
-        {
-            if (!needle.empty() && riff_edit_detail::LowerText(tag).find(needle) == std::string::npos)
-            {
-                continue;
-            }
-
-            auto row = std::make_shared<resource_browser::TagPickRow>(mTheme, mIcons, tag, count);
-            row->on = [this, tag] { return riff_edit_detail::HasRiffTag(mRiffTags, tag); };
-            row->onClick = [this, tag] {
-                mRiffTags = riff_edit_detail::ToggleRiffTag(mRiffTags, tag);
-                Mark(kPage);
-                mSession.View().refresh();
-            };
-            rows.push_back(row);
-        }
-
-        if (rows.empty())
-        {
-            auto none = std::make_shared<Text>(
-                mTheme, panel->tags.empty() ? Tr("library.noTagsYet2") : Tr("library.noTagMatches"), 11.5f);
-            none->Colour(mTheme.TextMuted());
-            rows.push_back(Pad(10, 8, 10, 8, none));
-        }
-
-        Fill(*panel->list, VScroll(Col(std::move(rows))));
-    };
-    fill();
-
-    auto [element, box] = el::input_box(Tr("library.findATag"), Font(Weight::Regular), 1.0f);
-    box->on_text = [this, panel, fill](std::string_view typed) {
-        panel->query = std::string(typed);
-        fill();
-        mSession.View().layout();
-        mSession.View().refresh();
-    };
-    auto search = Over(PadXY(10, 0, Middle(el::share(std::move(element)))),
-                       el::share(Surface(mTheme.Input(), mTheme.Border(), 6.0f)));
-    const float rowHeight = metrics::Hit(28.0f, 40.0f);
-    const float listHeight =
-        std::clamp(static_cast<float>(std::max<std::size_t>(1, panel->tags.size())) * rowHeight, rowHeight, 260.0f);
-    auto body = Pad(8, 8, 8, 8, Col({FixedHeight(30, search), VGap(6), FixedHeight(listHeight, panel->list)}));
-    const float width = 250.0f;
-    const float height = 8.0f + 30.0f + 6.0f + listHeight + 8.0f;
-    CloseDropdown();
-    mDropdown = KeyLayer(PlacePanel(body, anchor, width, height, false, [this] { CloseDropdown(); }));
-    mSession.View().add(mDropdown);
 }
 
 Ptr Shell::BuildJamPage()

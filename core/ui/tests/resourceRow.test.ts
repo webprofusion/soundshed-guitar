@@ -296,7 +296,7 @@ describe("drawing a row", () => {
     expect(html).toContain("Marshall pack");
   });
 
-  it("offers Create blend beside a pack's tabs while its models are listed, and keeps the header's ⋯ for what is unused", () => {
+  it("offers Create Blend beside a pack's tabs while its models are listed, and keeps the header's ⋯ for what is unused", () => {
     const previous = uiState.appSettings;
     const state = { selected: new Set<string>(), highlightKey: null, expandedKey: null, detailsFor: () => "", hideCategory: false };
     // Nothing else is known of these, so the tabs are there for the blend alone.
@@ -308,7 +308,7 @@ describe("drawing a row", () => {
       const entries = open(false);
       expect(entries.map((item) => item.kind)).toEqual(["pack", "pack-tabs", "row", "row"]);
       const button = dom(renderEntry(entries[1], state)).querySelector(".resource-browser-pack-blend-btn")!;
-      expect(button.textContent).toBe("Blend these 2");
+      expect(button.textContent).toBe("Create Blend");
       expect(pressedPackBlend(button)).toMatchObject({ modelIds: ["p-1", "p-2"] });
       for (const entry of open(false, "details")) {
         expect(dom(renderEntry(entry, state)).querySelector(".resource-browser-pack-blend-btn")).toBeNull();

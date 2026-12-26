@@ -3,6 +3,7 @@
 // details, and the menu's Edit, Add to library, Show in folder, Copy path, Delete and Remove from
 // index. uiclient/ModelsIrs.h holds what a row says.
 
+#include "ui/library/ModelsIrsWidgets.h"
 #include "ui/library/ResourceRow.h"
 #include "ui/shell/Shell.h"
 
@@ -10,11 +11,13 @@
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/LibraryManager.h"
 #include "uiclient/ModelsIrs.h"
+#include "uiclient/PresetBrowse.h"
 #include "uiclient/ResourceIndex.h"
 
 #include <algorithm>
 #include <cctype>
 #include <memory>
+#include <string_view>
 
 namespace nanoq::ui
 {
@@ -35,6 +38,13 @@ bool ContainsIgnoreCase(const std::string& haystack, const std::string& needle)
     return std::search(haystack.begin(), haystack.end(), needle.begin(), needle.end(),
                        [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); }) !=
            haystack.end();
+}
+
+std::string TrimmedText(std::string_view text)
+{
+    const auto first = text.find_first_not_of(" \t");
+    return first == std::string_view::npos ? std::string()
+                                           : std::string(text.substr(first, text.find_last_not_of(" \t") - first + 1));
 }
 
 /// What a row's actions need once the list's own data may have moved on: the entry is looked up
@@ -59,6 +69,187 @@ Ptr Shell::ToolSelect(const std::string& label, bool chosen, std::function<void(
     button->Tooltip(tooltip);
     button->onClick = [onOpen = std::move(onOpen), b = button.get()] { onOpen(b->Bounds()); };
     return button;
+}
+
+Ptr Shell::TagFilterButton(TagFilter filter)
+{
+    const int on = static_cast<int>(filter.chosen().size());
+    return ToolSelect(
+        Tr("common.tags"), on > 0,
+        [this, filter = std::move(filter)](el::rect anchor) { OpenTagFilter(anchor, filter); }, on,
+        Tr("library.filterByTag"));
+}
+
+void Shell::OpenTagFilter(el::rect anchor, TagFilter filter)
+{
+    struct Panel
+    {
+        TagFilter filter;
+        std::string query;
+        SlotPtr list = MakeSlot();
+        std::weak_ptr<el::port_base> scroll;
+        std::vector<std::pair<std::string, int>> tags;
+
+        [[nodiscard]] bool Same(const std::string& a, const std::string& b) const
+        {
+            return filter.exact ? a == b : mi::SameTag(a, b);
+        }
+
+        [[nodiscard]] std::vector<std::pair<std::string, int>> Offered() const
+        {
+            auto offered = filter.tags();
+
+            for (const auto& tag : filter.chosen())
+            {
+                if (std::none_of(offered.begin(), offered.end(),
+                                 [&](const auto& entry) { return Same(entry.first, tag); }))
+                {
+                    offered.emplace_back(tag, 0);
+                }
+            }
+
+            std::stable_sort(offered.begin(), offered.end(),
+                             [](const auto& a, const auto& b) { return CompareNamesNaturally(a.first, b.first) < 0; });
+            return offered;
+        }
+    };
+
+    auto panel = std::make_shared<Panel>();
+    panel->filter = std::move(filter);
+    panel->tags = panel->Offered();
+    // The rows hold the panel weakly, as it holds them; the search box keeps it.
+    auto fill = std::make_shared<std::function<void()>>();
+    *fill = [this, weak = std::weak_ptr<Panel>(panel), again = std::weak_ptr<std::function<void()>>(fill)] {
+        const auto panel = weak.lock();
+
+        if (!panel)
+        {
+            return;
+        }
+
+        std::vector<Ptr> rows;
+
+        for (const auto& [tag, count] : panel->tags)
+        {
+            if (!panel->query.empty() && !ContainsIgnoreCase(tag, panel->query))
+            {
+                continue;
+            }
+
+            auto row = std::make_shared<TagPickRow>(mTheme, mIcons, tag, count);
+            row->on = [weak, tag = tag] {
+                const auto panel = weak.lock();
+                const auto chosen = panel ? panel->filter.chosen() : std::vector<std::string>();
+                return std::any_of(chosen.begin(), chosen.end(),
+                                   [&](const std::string& on) { return panel->Same(on, tag); });
+            };
+            row->onClick = [this, weak, again, tag = tag] {
+                if (const auto panel = weak.lock())
+                {
+                    panel->filter.toggle(tag);
+                }
+
+                // What is offered can change with what is on. Once the click is done, as it replaces the row.
+                mSession.View().post([this, weak, again, alive = std::weak_ptr<bool>(mAlive)] {
+                    const auto panel = weak.lock();
+                    const auto refill = again.lock();
+
+                    if (!alive.lock() || !panel || !refill)
+                    {
+                        return;
+                    }
+
+                    if (auto offered = panel->Offered(); offered != panel->tags)
+                    {
+                        panel->tags = std::move(offered);
+                        (*refill)();
+                        mSession.View().layout();
+                    }
+
+                    mSession.View().refresh();
+                });
+            };
+            rows.push_back(row);
+        }
+
+        if (rows.empty())
+        {
+            auto none = std::make_shared<Text>(
+                mTheme, panel->tags.empty() ? Tr("library.noTagsYet") : Tr("library.noTagMatches"), 11.5f);
+            none->Colour(mTheme.TextMuted());
+            rows.push_back(Pad(10, 8, 10, 8, none));
+        }
+
+        Fill(*panel->list, KeptVScroll(Col(std::move(rows)), panel->scroll));
+    };
+    (*fill)();
+
+    auto [element, box] = el::input_box(Tr("library.findATag"), Font(Weight::Regular), 1.0f);
+    box->on_text = [this, panel, fill](std::string_view typed) {
+        panel->query = TrimmedText(typed);
+        panel->scroll.reset();
+        (*fill)();
+        mSession.View().layout();
+        mSession.View().refresh();
+    };
+    auto search = Over(PadXY(10, 0, Middle(el::share(std::move(element)))),
+                       el::share(Surface(mTheme.Input(), mTheme.Border(), 6.0f)));
+    const float rowHeight = metrics::Hit(28.0f, 40.0f);
+    const auto rows = std::max({std::size_t{1}, panel->tags.size(), panel->filter.rows});
+    const float listHeight = std::clamp(static_cast<float>(rows) * rowHeight, rowHeight, 260.0f);
+    std::vector<Ptr> body{FixedHeight(30, search), VGap(6), FixedHeight(listHeight, panel->list)};
+    float height = 8.0f + 30.0f + 6.0f + listHeight + 8.0f;
+
+    if (panel->filter.manage)
+    {
+        auto manage = std::make_shared<Button>(
+            mTheme, Tr("common.manageTags"),
+            [this, run = panel->filter.manage] {
+                CloseDropdown();
+                mSession.View().post([run, alive = std::weak_ptr<bool>(mAlive)] {
+                    if (alive.lock())
+                    {
+                        run();
+                    }
+                });
+            },
+            Button::Style::Flat);
+        manage->TextSize(11.5f);
+        body.push_back(VGap(4));
+        body.push_back(FixedHeight(1, Fill(mTheme.Border(), std::make_shared<el::element>())));
+        body.push_back(VGap(4));
+        body.push_back(FixedHeight(28, Row({manage, Stretch()})));
+        height += 4.0f + 1.0f + 4.0f + 28.0f;
+    }
+
+    CloseDropdown();
+    mDropdown = KeyLayer(
+        PlacePanel(Pad(8, 8, 8, 8, Col(std::move(body))), anchor, 250.0f, height, false, [this] { CloseDropdown(); }));
+    mSession.View().add(mDropdown);
+}
+
+Ptr Shell::TagFilterChips(const std::vector<std::string>& chosen, std::function<void(const std::string&)> toggle,
+                          std::function<void()> clear)
+{
+    std::vector<Ptr> chips;
+
+    for (const auto& tag : chosen)
+    {
+        auto chip = std::make_shared<FilterChip>(mTheme, mIcons, tag, true);
+        chip->onClick = [toggle, tag] { toggle(tag); };
+        chips.push_back(Middle(chip));
+        chips.push_back(HGap(6));
+    }
+
+    if (clear)
+    {
+        auto all = std::make_shared<FilterChip>(mTheme, mIcons, Tr("common.clearAll"), false);
+        all->onClick = std::move(clear);
+        chips.push_back(Middle(all));
+    }
+
+    chips.push_back(Stretch());
+    return Row(std::move(chips));
 }
 
 std::string Shell::FolderImportCategory(const ResourceFolderListing::File& file)

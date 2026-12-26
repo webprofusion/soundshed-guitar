@@ -1322,9 +1322,7 @@ Ptr PickerLibraryPane::BuildToolbar()
         add(heart);
     }
 
-    add(s.ToolSelect(
-        Tr("common.tags"), !mFilter.tags.empty(), [this](el::rect anchor) { OpenTagsPanel(anchor); },
-        static_cast<int>(mFilter.tags.size())));
+    add(s.TagFilterButton(Tags()));
 
     std::string sortLabel = Sorts()[0].label;
 
@@ -1789,102 +1787,19 @@ void PickerLibraryPane::OpenKindMenu(el::rect anchor)
     s.OpenDropdown(anchor, std::move(items), 210.0f);
 }
 
-void PickerLibraryPane::OpenTagsPanel(el::rect anchor)
+Shell::TagFilter PickerLibraryPane::Tags()
 {
-    struct Panel
-    {
-        std::string query;
-        SlotPtr list = MakeSlot();
-        std::vector<std::pair<std::string, int>> tags;
-    };
-
-    auto panel = std::make_shared<Panel>();
-    panel->tags = mi::AggregatedTagCounts(s.mState, mResourceType);
-
-    for (const auto& tag : mFilter.tags)
-    {
-        const bool there = std::any_of(panel->tags.begin(), panel->tags.end(),
-                                       [&tag](const auto& entry) { return mi::SameTag(entry.first, tag); });
-
-        if (!there)
-        {
-            panel->tags.push_back({tag, 0});
-        }
-    }
-
-    std::sort(panel->tags.begin(), panel->tags.end(), [](const auto& a, const auto& b) {
-        const auto la = Lowered(a.first);
-        const auto lb = Lowered(b.first);
-        return la != lb ? la < lb : a.first < b.first;
-    });
-
-    const auto fill = [this, panel] {
-        std::vector<Ptr> rows;
-        const auto needle = Lowered(panel->query);
-
-        for (const auto& [tag, count] : panel->tags)
-        {
-            if (!needle.empty() && Lowered(tag).find(needle) == std::string::npos)
-            {
-                continue;
-            }
-
-            auto row = std::make_shared<TagPickRow>(s.mTheme, s.mIcons, tag, count);
-            row->on = [this, tag = tag] { return mi::HasTag(mFilter.tags, tag); };
-            row->onClick = [this, tag = tag] {
+    return {[this] { return mi::AggregatedTagCounts(s.mState, mResourceType); }, [this] { return mFilter.tags; },
+            [this](const std::string& tag) {
                 mFilter.tags = mi::ToggledTag(mFilter.tags, tag);
                 ViewChanged();
-                s.mSession.View().refresh();
-            };
-            rows.push_back(row);
-        }
-
-        if (rows.empty())
-        {
-            auto none = std::make_shared<Text>(
-                s.mTheme, panel->tags.empty() ? Tr("library.noTagsYet2") : Tr("library.noTagMatches"), 11.5f);
-            none->Colour(s.mTheme.TextMuted());
-            rows.push_back(Pad(10, 8, 10, 8, none));
-        }
-
-        Fill(*panel->list, VScroll(Col(rows)));
-    };
-    fill();
-
-    auto [element, box] = el::input_box(Tr("library.searchTags"), Font(Weight::Regular), 1.0f);
-    box->on_text = [this, panel, fill](std::string_view typed) {
-        panel->query = std::string(typed);
-        fill();
-        s.mSession.View().layout();
-        s.mSession.View().refresh();
-    };
-    auto search = Over(PadXY(10, 0, Middle(el::share(std::move(element)))),
-                       el::share(Surface(s.mTheme.Input(), s.mTheme.Border(), 6.0f)));
-    auto manage = std::make_shared<Button>(
-        s.mTheme, Tr("common.manageTags"),
-        [this] {
-            s.CloseDropdown();
-            s.mSession.View().post([weak = weak_from_this(), alive = std::weak_ptr<bool>(s.mAlive)] {
-                if (const auto self = weak.lock(); self && alive.lock() && self->mOpen)
+            },
+            [weak = weak_from_this()] {
+                if (const auto self = weak.lock(); self && self->mOpen)
                 {
                     self->OpenTagManager();
                 }
-            });
-        },
-        Button::Style::Flat);
-    manage->TextSize(11.5f);
-
-    const float rowHeight = metrics::Hit(28.0f, 40.0f);
-    const float listHeight =
-        std::clamp(static_cast<float>(std::max<std::size_t>(1, panel->tags.size())) * rowHeight, rowHeight, 240.0f);
-    auto rule = FixedHeight(1, Fill(s.mTheme.Border(), std::make_shared<el::element>()));
-    auto body = Pad(8, 8, 8, 6,
-                    Col({FixedHeight(30, search), VGap(6), FixedHeight(listHeight, panel->list), VGap(4), rule, VGap(4),
-                         FixedHeight(28, Row({manage, Stretch()}))}));
-    const float height = 8.0f + 30.0f + 6.0f + listHeight + 4.0f + 1.0f + 4.0f + 28.0f + 6.0f;
-    s.CloseDropdown();
-    s.mDropdown = s.KeyLayer(s.PlacePanel(body, anchor, 250.0f, height, false, [this] { s.CloseDropdown(); }));
-    s.mSession.View().add(s.mDropdown);
+            }};
 }
 
 void PickerLibraryPane::OpenTagManager()

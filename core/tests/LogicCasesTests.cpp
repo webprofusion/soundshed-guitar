@@ -270,7 +270,8 @@ void TestPresetTagFilter(const nlohmann::json& cases)
             presets.push_back(std::move(preset));
         }
 
-        Expect(ui::OfferedPresetTags(presets, item["chosen"].get<std::vector<std::string>>()), item["offers"],
+        Expect(ui::OfferedPresetTags(presets, item["chosen"].get<std::vector<std::string>>()),
+               item["offers"].get<std::vector<std::pair<std::string, int>>>(),
                "preset tags: " + item["name"].get<std::string>());
     }
 }

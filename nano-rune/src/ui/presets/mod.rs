@@ -21,6 +21,7 @@ use crate::model::{Page, PresetSummary};
 use crate::model_ext::PresetFolder;
 use crate::name_order::compare_names;
 use crate::theme::{Theme, argb, set_alpha};
+use crate::ui::tag_filter::TagList;
 use crate::ui::widgets::{icon_el, record_anchor};
 use rune::{Color, Cursor, El, col, el, row, text, text_input};
 
@@ -28,6 +29,7 @@ use rune::{Color, Cursor, El, col, el, row, text, text_input};
 #[derive(Clone, Copy)]
 pub(crate) struct Place {
     pub key: &'static str,
+    tags: TagList,
     ink: Color,
     soft: Color,
     muted: Color,
@@ -39,6 +41,7 @@ impl Place {
     pub fn chooser(theme: &Theme) -> Self {
         Self {
             key: "pc",
+            tags: TagList::PresetChooser,
             ink: theme.modal_text(),
             soft: theme.modal_text_secondary(),
             muted: theme.modal_text_muted(),
@@ -50,6 +53,7 @@ impl Place {
     pub fn page(theme: &Theme) -> Self {
         Self {
             key: "tl",
+            tags: TagList::YourPresets,
             ink: theme.text(),
             soft: theme.text_secondary(),
             muted: theme.text_muted(),

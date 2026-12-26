@@ -12,18 +12,19 @@ use super::model::{
 use super::rail::{open_places, source_label};
 use super::row::norm_path;
 use super::{
-    Popover, Surface, active_root, clear_filters, current_folder, kind_counts, list, only_type, open_folder, places,
-    popovers, root_label, set_filter, set_query,
+    Surface, active_root, clear_filters, current_folder, kind_counts, list, only_type, open_folder, places, popovers,
+    root_label, set_filter, set_query,
 };
 use crate::app_state::AppState;
 use crate::i18n::{tr, tr_args};
 use crate::theme::{Theme, set_alpha};
 use crate::ui::fit_row::fit_row;
+use crate::ui::tag_filter::{self, TagList};
 use crate::ui::widgets::icon_el;
 
 /// A button of the toolbar: what it says, a count when something is set, and a caret for a menu.
 #[allow(clippy::too_many_arguments)]
-fn tool(
+pub fn tool(
     s: &AppState,
     theme: &Theme,
     ink: Ink,
@@ -231,20 +232,18 @@ pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing
                 if lit { theme.accent() } else { ink.muted },
             ))
     });
-    let popover = |which: Popover, label: &str, badge: usize, help: &str| {
-        tool(
-            s,
-            theme,
-            ink,
-            &popovers::anchor_key(on, which),
-            label,
-            badge,
-            false,
-            true,
-            help,
-            move |s| popovers::toggle(s, on, which),
-        )
-    };
+    let filters = tool(
+        s,
+        theme,
+        ink,
+        &popovers::filters_key(on),
+        tr("common.filters"),
+        l.filter.popover_count(),
+        false,
+        true,
+        tr("library.moreFilters"),
+        move |s| popovers::open_filters(s, on),
+    );
     let sort_key = k("sort");
     let sort = tool(
         s,
@@ -334,19 +333,9 @@ pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing
             .child(search.grow(1.0).w(0.0).min_w(140.0))
             .child(kind)
             .children(fav)
-            .child(popover(
-                Popover::Tags,
-                tr("common.tags"),
-                l.filter.tags.len(),
-                tr("library.filterByTag"),
-            ))
+            .child(tag_filter::button(s, theme, TagList::Library(on)))
             .child(sort)
-            .child(popover(
-                Popover::Filters,
-                tr("common.filters"),
-                l.filter.popover_count(),
-                tr("library.moreFilters"),
-            ))
+            .child(filters)
             .children(tail)
     });
     col().w_full().gap(6.0).child(first).children(below)
@@ -369,31 +358,10 @@ pub fn build_chips(s: &AppState, theme: &Theme, on: Surface) -> Option<El> {
 
     for (id, label) in chips {
         let gone = id.clone();
-        out = out.child(
-            row()
-                .h(22.0)
-                .pl(9.0)
-                .pr(3.0)
-                .gap(3.0)
-                .center_y()
-                .radius(11.0)
-                .fill(theme.accent_tint())
-                .border(1.0, set_alpha(theme.accent(), 0.55))
-                .child(text(label).font(theme.ui_font(11.0, 500.0)).color(ink.text))
-                .child(
-                    icon_button(
-                        s,
-                        &format!("{}/chip/{id}", on.prefix()),
-                        "ui-close",
-                        8.0,
-                        ink.secondary,
-                        ink.hover(),
-                        tr("library.removeThisFilter"),
-                        move |s| set_filter(s, on, |f| *f = std::mem::take(f).without_chip(&gone)),
-                    )
-                    .size(17.0, 17.0),
-                ),
-        );
+        let key = format!("{}/chip/{id}", on.prefix());
+        out = out.child(tag_filter::chip(s, theme, ink, &key, &label, move |s| {
+            set_filter(s, on, |f| *f = std::mem::take(f).without_chip(&gone))
+        }));
     }
 
     Some(out.child(link(

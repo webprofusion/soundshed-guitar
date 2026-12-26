@@ -184,11 +184,6 @@ html[data-density="compact"] .tone-sharing-community-search input {
   min-width: 0;
 }
 
-html[data-density="compact"] .tone-sharing-community-search select {
-  flex: 0 1 120px;
-  min-width: 0;
-}
-
 html[data-density="compact"] .tone-sharing-community-search .tone-sharing-toolbar-btn {
   flex: none;
   white-space: nowrap;

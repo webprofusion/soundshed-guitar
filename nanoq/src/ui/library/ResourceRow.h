@@ -204,8 +204,8 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
 
         if (groupMember)
         {
+            // On the left only: its actions stay in line with those of the rows outside a pack.
             b.left += kGroupIndent;
-            b.right -= kGroupIndent;
         }
 
         bounds = b;

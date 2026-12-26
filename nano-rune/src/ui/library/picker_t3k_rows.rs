@@ -175,11 +175,14 @@ fn model_row(
             move |s| select(s, &held.1, &held.2),
         )
     };
+    // Only some rows have Similar and In library, so they come before the architecture: what
+    // follows it is the same width in every row, and the A1 and A2 badges line up.
+    let rest_opacity = if marked { 1.0 } else { 0.0 };
+    let similar = similar.map(|button| row().center_y().group_opacity(rest_opacity, 1.0).child(button));
     let actions = row()
         .gap(4.0)
         .center_y()
-        .group_opacity(if marked { 1.0 } else { 0.0 }, 1.0)
-        .children(similar)
+        .group_opacity(rest_opacity, 1.0)
         .children(listen)
         .child(take);
     let taken = held.clone();
@@ -218,10 +221,11 @@ fn model_row(
                 .min_w(0.0)
                 .truncate(),
         )
-        .children((!architecture.is_empty()).then(|| badge(theme, architecture.clone(), theme.accent())))
+        .children(similar)
         .children(owned.then(|| {
             badge(theme, tr("common.inLibrary").to_string(), theme.success()).help(tr("tone3000.alreadyInYourLibrary"))
         }))
+        .children((!architecture.is_empty()).then(|| badge(theme, architecture.clone(), theme.accent())))
         .child(actions)
 }
 

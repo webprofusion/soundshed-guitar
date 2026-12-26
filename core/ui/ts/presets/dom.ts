@@ -13,7 +13,9 @@ export const presetSearchElement = document.getElementById("preset-search") as H
 /** The All / User / Factory segmented filter in the library popover header. */
 export const presetSourceFilter = document.getElementById("preset-source-filter") as HTMLElement | null;
 
-export const presetTagFilterBar = document.getElementById("preset-tag-filter-bar") as HTMLElement | null;
+export const presetTagsButton = document.getElementById("preset-tags-btn");
+/** The tags that are on, each with an ×. */
+export const presetTagChips = document.getElementById("preset-tag-chips");
 
 export const presetSortSelect = document.getElementById("preset-sort") as HTMLSelectElement | null;
 

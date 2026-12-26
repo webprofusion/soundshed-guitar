@@ -226,7 +226,7 @@ A large flyout under the preset name lists every preset, by folder, for finding 
 - **Opens from**: the preset name. Other features also open it to pick a preset, and then it closes after the choice.
 - **Shows**:
   - A header with the search box, source filter, export button and **×**.
-  - A row of tags with the sort, the folder tree, and the list of presets.
+  - A row with the tag filter and the sort, the folder tree, and the list of presets.
   - The tabs **Presets** and **Multi-Rig** when the Multi-Rig feature switch is on.
 - **Rules**:
   - It opens with the loaded preset and its folder in view. If the current list does not hold that preset, the library
@@ -261,21 +261,20 @@ Three buttons choose between all presets, the user's own and the factory ones.
 
 ### Tag filter
 
-A row of tags narrows the list to presets that have them.
+The **Tags** button narrows the list to presets that have the chosen tags. See
+[Tag filter](common-controls.md#tag-filter).
 
-- **Shows**: the tags of the presets in the folder, in alphabetical order. The standard ones are ambient, atmospheric,
-  bass, clean, crunch, dual-amp, high-gain, lead, live, rhythm, stereo and studio.
-- **Actions**: a press on a tag turns it on or off.
+- **Shows**: the tags of the presets in the folder, each with how many presets it finds. The tags that are on follow the
+  button.
 - **Rules**:
-  - With several tags on, a preset must have all of them.
-  - Only tags that find something are shown, so a press never leads to an empty list. With tags on, the others shown are
-    those some preset has together with them. The row is empty when no preset here has a tag.
+  - Only tags that find something are listed, so a press never leads to an empty list. With tags on, the others listed
+    are those some preset has together with them.
   - The choice lasts for the session.
-- **Small windows**: the row scrolls sideways.
+- **Small windows**: the tags that are on scroll sideways.
 
 ### Sort
 
-A drop-down at the end of the tags sets the order of the list.
+A drop-down at the end of the tag filter's row sets the order of the list.
 
 - **Controls**: **Name A-Z** (default) or **Top rated**.
 - **Rules**:
@@ -431,7 +430,7 @@ The **Multi-Rig** tab shows a card for each one saved.
   - **×**: deletes it, after a question. This cannot be undone.
 - **States**:
   - **None saved**: "A Multi-Rig plays two or more presets together, each with its own level and pan.", with one button.
-    There is no search box and no row of tags and sort.
+    There is no search box, tag filter or sort.
     - Two or more presets playing: **Save Multi-Rig…** saves them.
     - Otherwise **Add to Multi-Rig** opens a list of presets with a search box. Those already playing are left out.
   - **Nothing matches**: says so, with the search text.

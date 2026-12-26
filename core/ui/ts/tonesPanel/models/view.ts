@@ -157,7 +157,8 @@ export function railMenuItems(model: RailModel): PopupMenuItem[] {
   return items;
 }
 
-export function renderChips(chips: FilterChip[]): string {
+/** What narrows a list, each with an ×. `clearAll` ends them with a button that drops them all. */
+export function renderChips(chips: FilterChip[], clearAll = true): string {
   if (!chips.length) return "";
   const parts = chips.map((chip) => {
     const remove = htmlTag("button", {
@@ -169,7 +170,7 @@ export function renderChips(chips: FilterChip[]): string {
     }, "✕");
     return `<span class="models-chip"><span class="models-chip-label">${htmlText(chip.label)}</span>${remove}</span>`;
   });
-  parts.push(`<button class="models-link-btn" type="button" data-chip="all">${trHtml("common.clearAll")}</button>`);
+  if (clearAll) parts.push(`<button class="models-link-btn" type="button" data-chip="all">${trHtml("common.clearAll")}</button>`);
   return parts.join("");
 }
 
@@ -220,7 +221,7 @@ export function renderBulkBar(model: BulkModel): string {
     button("favourite", tr("common.favourite"), model.toAdd ? tr("library.filesThatAreNotIn") : "", "btn btn-secondary models-bulk-fav", favouriteIcon(true, 12)),
     model.toAdd ? button("add", tr("library.addToLibrary3", { toAdd: count(model.toAdd) })) : "",
     model.toIdentify ? button("identify", identify, tr("library.looksEachFileUpOn")) : "",
-    model.blendable >= 2 ? button("blend", tr("library.createBlend2", { count: model.blendable })) : "",
+    model.blendable >= 2 ? button("blend", tr("common.createBlend")) : "",
     model.deletable ? button("delete", tr("common.delete3")) : "",
     button("clear", tr("common.clear")),
   ].join("");

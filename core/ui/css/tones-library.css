@@ -484,15 +484,16 @@
   visibility: hidden;
 }
 
-/* Expanded group contents: indent clearly on both sides under the pack header with a left guide
-   bar, matching the grouped resource picker. */
-.models-list .resource-browser-library-entry.is-group-member,
+/* Expanded group contents: indented on the left under the pack header with a guide bar there, and
+   out to the list's right edge, so a model's actions stay in the same columns as every other row's.
+   (In the picker's boxed groups the box has the indent: resource-browser-library-packs.css.) */
+.resource-browser-virtual-entry > .resource-browser-library-entry.is-group-member,
 .models-pack-tabs-entry,
 .models-pack-details-entry {
-  padding-inline: var(--rb-group-indent, 24px);
+  padding-left: var(--rb-group-indent, 24px);
 }
 
-.models-list .resource-browser-library-entry.is-group-member > .resource-browser-item-row,
+.resource-browser-virtual-entry > .resource-browser-library-entry.is-group-member > .resource-browser-item-row,
 .models-pack-tabs-entry > .resource-browser-tone-section-tabs,
 .models-pack-details-entry > .resource-browser-pack-details-panel {
   box-shadow: inset 2px 0 0 var(--border-browser);

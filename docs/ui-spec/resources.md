@@ -61,7 +61,7 @@ Models and IRs from one TONE3000 tone, or from one factory archive, are listed t
   - **Press the header**: opens or closes the group. The arrow at its right end shows which.
   - **Models**, **IRs** or **Models & IRs**: a tab that lists the members. In the picker it always reads **Models**.
   - **Details**: a tab with what is known about the tone.
-  - **Blend these {count}**, at the far end of the tabs while the models are listed: opens the blend editor with them,
+  - **Create Blend**, at the far end of the tabs while the models are listed: opens the blend editor with them,
     closing the picker first. Not offered in the blend editor's own picker.
 - **Rules**:
   - A group needs at least two listed members. The user's own files are never grouped by folder.
@@ -591,7 +591,7 @@ The orders a list can be put in, from the Sort menu.
 | **In use first** | Those used by presets or blends first | Library sources |
 
 ### Tags flyout
-Filters the list by one or more tags.
+Filters the list by one or more tags. See [Tag filter](common-controls.md#tag-filter).
 
 - **Opens from**: **Tags** in the toolbar of the page or the picker.
 - **Shows**: a **Find a tag…** box, the tags in the current source with counts, and **Manage tags…**.
@@ -832,7 +832,7 @@ Ticking rows opens a bar with actions for all of them.
 | **♥ Favourite** | Adds them all to favourites; it never takes one off | Always |
 | **Add to library (N)** | Adds the folder files that are not there | There are some |
 | **Identify on TONE3000 (N)** | Looks them up | There are some to look up |
-| **Blend these {count}** | Opens the blend editor with the models | Two or more library models |
+| **Create Blend** | Opens the blend editor with the models | Two or more library models |
 | **Delete…** | See [Deleting from the library](#deleting-from-the-library) | Library entries |
 | **Clear** | Unticks everything | Always |
 

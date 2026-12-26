@@ -498,7 +498,6 @@ fn labelled(control: El, label: &str, value: Option<&str>, st: &LayoutControlSty
         "bottom" => out.child(control).children(label.map(|l| l.mt(4.0))),
         _ => out.children(label.map(|l| l.mb(4.0))).child(control),
     }
-
     .children(value.map(|v| if side { v.ml(6.0) } else { v }))
 }
 

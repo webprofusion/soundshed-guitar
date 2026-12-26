@@ -496,8 +496,8 @@ Short words on presets, models, IRs and riffs, used to describe and to filter.
 Each tag is a small button.
 
 - **Actions**:
-  - In a filter, a press turns the tag on or off.
   - When editing an item, a press adds or removes the tag.
+  - On an item in a list, where tags can be pressed, a press filters the list by the tag.
 - **States**: a tag that is on is filled.
 - **Rules**:
   - Tags that differ only in capitals or spacing are one tag.
@@ -505,31 +505,26 @@ Each tag is a small button.
     stereo, studio.
 - **See also**: [presets.md](presets.md), [resources.md](resources.md)
 
-### Tag filter bar
+### Tag filter
 
-One row of the tags in the list, for narrowing it.
+A **Tags** button that opens a list of tags, for narrowing a list. Every list that can be narrowed by tag has the same
+one: models and IRs, their picker, presets, community presets and riffs.
 
 - **Shows**:
-  - **All Tags** first, on when no tag is chosen.
-  - The chosen tags, each with its count and **×**.
-  - Up to 14 more tags, each with its count.
-  - **+{count} more…** when there are others, **Clear** while any tag is on, and **Manage Tags…** where tags can be
-    managed.
+  - On the button, how many tags are on. The button is outlined while any is.
+  - In the flyout, a **Find a tag…** box and the tags in alphabetical order, each with how many of the list have it.
+    Those that are on are ticked.
+  - **Manage tags…** at the foot, where tags can be managed.
+  - Near the button, a chip with **×** for each tag that is on, and **Clear all**.
+- **Actions**:
+  - **Press a tag**: turns it on or off. The flyout stays open so that several can be chosen.
+  - **Press × on a chip**: turns that tag off.
+- **States**: "No tag matches." or "No tags yet."
 - **Rules**:
-  - The row never wraps. Tags that do not fit go into the "more" button.
-  - Chosen tags always stay in view.
-  - Long names are cut short and given in full in the tooltip.
-- **Small windows**: on short screens the row scrolls sideways.
+  - An item must have every tag that is on.
+  - A tag that is on stays in the list when nothing has it any more, so that it can be turned off.
+- **Keys**: Down goes from the search to the list. Up from the first tag goes back. Escape closes the flyout.
 - **See also**: [resources.md](resources.md) for managing tags
-
-### Tag list
-
-A searchable list of every tag, for libraries with many of them.
-
-- **Shows**: a search field and each tag with its count, in alphabetical order. Those that are on are ticked.
-- **Actions**: a press turns a tag on or off. The list stays open so several can be chosen.
-- **States**: a line says when no tag matches, or when there are none yet.
-- **Keys**: Down goes from the search to the list. Up from the first tag goes back.
 
 ## Ratings and favourites
 

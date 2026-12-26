@@ -23,14 +23,15 @@ const { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_
 const { activeTagFilters } = await import("../ts/presets/filter.js");
 const { initializePresetLibraryList, renderPresetUI } = await import("../ts/presets/library.js");
 const { describePresetCount, initLocalPresetsBrowser } = await import("../ts/tonesPanel/localPresets.js");
+const { initializePresetControls } = await import("../ts/presets/controls.js");
 const { onPresetList, onPresetSaved } = await import("../ts/messages/presetHandlers.js");
 initializePresetLibraryList();
 initLocalPresetsBrowser();
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const views = [
-  { name: "the library", list: "preset-list", search: "preset-search", sort: "preset-sort", tags: "preset-tag-filter-bar", folders: "preset-folder-tree", source: "preset-source-filter" },
-  { name: "Your Presets", list: "tones-local-list", search: "tones-local-search", sort: "tones-local-sort", tags: "tones-local-tags", folders: "tones-local-folders", source: "tones-local-source-filter" },
+  { name: "the library", list: "preset-list", search: "preset-search", sort: "preset-sort", tags: "preset-tags-btn", chips: "preset-tag-chips", folders: "preset-folder-tree", source: "preset-source-filter" },
+  { name: "Your Presets", list: "tones-local-list", search: "tones-local-search", sort: "tones-local-sort", tags: "tones-local-tags-btn", chips: "tones-local-tag-chips", folders: "tones-local-folders", source: "tones-local-source-filter" },
 ];
 const listed = () => views.map((view) => Array.from(el(view.list).querySelectorAll<HTMLElement>(".preset-item"), (row) => row.dataset.id));
 const both = (ids: string[]) => [ids, ids];
@@ -79,12 +80,15 @@ describe.each([[views[0], views[1]], [views[1], views[0]]])("chosen in $name", (
   });
 
   it("filters both by tag, source and folder", () => {
-    el(here.tags).querySelector<HTMLElement>('[data-tag="lead"]')!.click();
+    el(here.tags).click();
+    document.querySelector<HTMLElement>('.popup-menu [data-tag="lead"]')!.click();
     expect(listed()).toEqual(both(["a", "c"]));
-    expect(el(there.tags).querySelector('[data-tag="lead"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(el(there.tags).querySelector(".models-count-badge")?.textContent).toBe("1");
+    expect(el(there.chips).textContent).toContain("lead");
     el(here.source).querySelector<HTMLElement>('[data-source-filter="factory"]')!.click();
     expect(listed()).toEqual(both(["c"]));
-    el(here.tags).querySelector<HTMLElement>('[data-tag="lead"]')!.click();
+    el(there.chips).querySelector<HTMLElement>('[data-chip="tag:lead"]')!.click();
+    expect(el(here.tags).classList.contains("is-set")).toBe(false);
     el(here.folders).querySelector<HTMLElement>('[data-folder-id="live"] .preset-folder-open')!.click();
     expect(listed()).toEqual(both(["b", "c"]));
     expect(el(there.folders).querySelector('[data-folder-id="live"]')?.classList.contains("active")).toBe(true);
@@ -140,4 +144,14 @@ describe("what the list says", () => {
   it("puts counts in words", () => {
     expect([describePresetCount(1, 1), describePresetCount(12, 12), describePresetCount(3, 12)]).toEqual(["1 preset", "12 presets", "3 of 12 presets"]);
   });
+});
+
+it("stays open under the tag menu, whose rows are redrawn as they are pressed", () => {
+  // Last, as its listener on the page closes the library on a press outside it.
+  initializePresetControls();
+  el("preset-tags-btn").click();
+  document.querySelector<HTMLElement>('.popup-menu [data-tag="lead"]')!.click();
+  expect(el("preset-library-popover").classList.contains("open")).toBe(true);
+  document.body.click();
+  expect(el("preset-library-popover").classList.contains("open")).toBe(false);
 });

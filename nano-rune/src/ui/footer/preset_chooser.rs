@@ -56,7 +56,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
 
     // No taller than its two lists need.
     if !narrow || longest == 0.0 {
-        card_h = card_h.min((longest + 110.0).max(240.0));
+        card_h = card_h.min((longest + 114.0).max(240.0));
     }
 
     let top = if s.viewport[1] >= 700.0 {

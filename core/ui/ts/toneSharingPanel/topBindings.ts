@@ -6,7 +6,7 @@
 import { updateAppSetting } from "../appSettingsStore.js";
 import { showNotification } from "../notifications.js";
 import { STANDARD_TAGS, initializeTagPicker } from "../presetTags.js";
-import { escapeHtml } from "../utils.js";
+import { markChosenTags, openTagFilterMenu } from "../tagFilterMenu.js";
 import { closeSignInModal, openToneSharingSignInModal, previewSelectedProfileAvatar, saveProfile, sendCode, showSignInStep, signOut, verifyCode } from "./account.js";
 import { setActionButtonBusy, syncFeatureToggleButton, syncPackPreviewButtons } from "./actionButtons.js";
 import { confirmAndDelete, openAdminEditModal, refreshAfterAdminChange, setFeatured } from "./adminEdit.js";
@@ -20,13 +20,20 @@ import { clearPreviewPreset, previewPreset } from "./preview.js";
 import { closeToneSharingPublishPresetModal, uploadAndPublishItem } from "./publish.js";
 import { clearActiveSharedFilter, copyToneSharingShareLink } from "./shareLinks.js";
 import { browseCollections, browseState, storageKeys } from "./state.js";
-import { tr, trHtml } from "../i18n.js";
+import { tr } from "../i18n.js";
 
 /** Presets shows the search's results; an empty search is its default list, under the featured packs. */
 function searchPresets(delay?: number): void {
   if (browseState.mode === "items" && browseState.activeSharedTarget === null) {
     scheduleCommunitySearch(delay);
   }
+}
+
+/** One tag at a time, as the service filters by one: another takes its place. */
+function toggleTag(tag: string): void {
+  browseState.tagFilter = browseState.tagFilter === tag ? "" : tag;
+  updateCommunityPresetSearchUi();
+  searchPresets(0);
 }
 
 export function bindTopControls(): void {
@@ -42,17 +49,14 @@ export function bindTopControls(): void {
     void clearActiveSharedFilter();
   });
   const communitySearchInput = element<HTMLInputElement>("tone-sharing-community-search-input");
-  const tagFilter = element<HTMLSelectElement>("tone-sharing-community-tag-filter");
-  if (tagFilter) {
-    tagFilter.innerHTML = '<option value="">' + trHtml("common.allTags") + '</option>' + [...STANDARD_TAGS].sort((a, b) => a.localeCompare(b)).map(tag =>
-      `<option value="${escapeHtml(tag)}">${escapeHtml(tag)}</option>`).join("");
-    tagFilter.value = browseState.tagFilter;
-    tagFilter.addEventListener("change", () => {
-      browseState.tagFilter = tagFilter.value;
-      updateCommunityPresetSearchUi();
-      searchPresets(0);
-    });
-  }
+  const tagsButton = element<HTMLButtonElement>("tone-sharing-community-tags");
+  tagsButton?.addEventListener("click", () => openTagFilterMenu(tagsButton, {
+    tags: () => markChosenTags(STANDARD_TAGS.map((tag) => ({ tag, count: 0 })), browseState.tagFilter ? [browseState.tagFilter] : []),
+    toggle: toggleTag,
+  }));
+  element("tone-sharing-community-tag-chip")?.addEventListener("click", (event) => {
+    if ((event.target as HTMLElement | null)?.closest("[data-chip]")) toggleTag(browseState.tagFilter);
+  });
   const communitySearchClearButton = element<HTMLButtonElement>("tone-sharing-community-search-clear");
   if (communitySearchInput) {
     communitySearchInput.addEventListener("input", () => {

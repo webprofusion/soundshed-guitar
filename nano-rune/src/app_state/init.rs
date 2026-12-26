@@ -376,8 +376,6 @@ impl AppState {
             sg_custom_deg_idx: 0,
             sg_custom_qual_idx: 0,
             tones_t3k_selected_models: HashSet::new(),
-            jam_riff_tags_popover_open: false,
-            jam_riff_tag_search: TextEdit::new(""),
             jam_riff_selected_tags: HashSet::new(),
             jam_riff_edit_categories: TextEdit::new(""),
             jam_riff_edit_favorite: false,

@@ -80,14 +80,16 @@ export function renderToneModelRow(tone: Tone3000Tone, model: Tone3000Model, sta
     ? `<button class="resource-browser-model-similar" type="button" data-tone-id="${toneId}" data-model-id="${modelId}" title="${trHtml("tone3000.findSimilarA2CapturesUsing")}">${trHtml("tone3000.similar")}</button>`
     : "";
 
+  // Only some rows have Similar and In library, so they come before the architecture: what
+  // follows it is the same width in every row, and the A1 and A2 badges line up.
   return `
     <div class="${rowClass}${isImported ? " is-imported" : ""}" data-model-id="${modelId}">
       <span class="resource-browser-model-name">${escapeHtml(model.name)}</span>
       ${simBadge}
-      ${archBadge}
-      ${importedBadge}
       <div class="resource-browser-model-actions">
         ${similarBtn}
+        ${importedBadge}
+        ${archBadge}
         <button class="resource-browser-model-preview" type="button" ${DOUBLE_CLICK_SELECTS_ATTR}
                 data-tone-id="${toneId}" data-model-id="${modelId}" data-model-url="${modelUrl}"
                 title="${previewTitle}" aria-label="${previewTitle}"

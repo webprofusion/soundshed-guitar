@@ -44,23 +44,27 @@ fn folder_of_preset<'a>(folders: &'a [PresetFolder], preset: &str) -> Option<&'a
     })
 }
 
-/// The tags worth a button: those that still find something together with the ones already chosen,
-/// and the chosen ones themselves, which must be there to be turned off. In name order.
+/// The tags worth offering, each with how many presets it finds together with the ones already chosen:
+/// those that find any, and the chosen ones, which must be there to be turned off. In name order.
 /// `presets` are the folder's, before any tag or search has narrowed them.
 pub fn offered_preset_tags<'a>(
     presets: impl IntoIterator<Item = &'a PresetSummary>,
-    chosen: &HashSet<String>,
-) -> Vec<String> {
-    let mut offered: Vec<String> = chosen.iter().cloned().collect();
+    chosen: &'a HashSet<String>,
+) -> Vec<(String, usize)> {
+    let mut counts: HashMap<&str, usize> = chosen.iter().map(|tag| (tag.as_str(), 0)).collect();
 
     for preset in presets {
         if chosen.iter().all(|tag| preset.tags.contains(tag)) {
-            offered.extend(preset.tags.iter().filter(|tag| !tag.trim().is_empty()).cloned());
+            let tags: HashSet<&str> = preset.tags.iter().map(String::as_str).collect();
+
+            for tag in tags.into_iter().filter(|tag| !tag.trim().is_empty()) {
+                *counts.entry(tag).or_default() += 1;
+            }
         }
     }
 
-    offered.sort_by(|a, b| crate::name_order::compare_names(a, b).then_with(|| a.cmp(b)));
-    offered.dedup();
+    let mut offered: Vec<(String, usize)> = counts.into_iter().map(|(tag, n)| (tag.to_string(), n)).collect();
+    offered.sort_by(|a, b| crate::name_order::compare_names(&a.0, &b.0).then_with(|| a.0.cmp(&b.0)));
     offered
 }
 
@@ -461,7 +465,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tag_chip_matches_the_tag_as_it_is_written() {
+    fn a_tag_filter_matches_the_tag_as_it_is_written() {
         let mut s = library();
         s.preset_chooser_tags.insert("lead".into());
         assert_eq!(ids(&s), ["f2", "u1"]);

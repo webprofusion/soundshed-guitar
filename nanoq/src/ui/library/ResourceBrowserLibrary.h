@@ -182,7 +182,7 @@ class PickerLibraryPane : public std::enable_shared_from_this<PickerLibraryPane>
     void OpenSourceMenu(el::rect anchor);
     void OpenFolderMenu(const SavedFolder& folder, el::rect anchor);
     void OpenKindMenu(el::rect anchor);
-    void OpenTagsPanel(el::rect anchor);
+    [[nodiscard]] Shell::TagFilter Tags();
     void OpenTagManager();
     void OpenSortMenu(el::rect anchor);
     void OpenFiltersMenu(el::rect anchor);

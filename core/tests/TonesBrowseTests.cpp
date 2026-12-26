@@ -38,7 +38,8 @@ void TestPresetTags()
 {
     const auto tags = uic::OfferedPresetTags(
         {Preset("a", "A", {"metal", "Clean"}), Preset("b", "B", {"clean", " ", ""}), Preset("c", "C", {"metal"})});
-    Expect(tags == std::vector<std::string>{"Clean", "clean", "metal"}, "tags once each, in name order, no blank ones");
+    Expect(tags == std::vector<std::pair<std::string, int>>{{"Clean", 1}, {"clean", 1}, {"metal", 2}},
+           "tags once each with their counts, in name order, no blank ones");
     Expect(uic::OfferedPresetTags({}).empty(), "an empty folder offers none");
 }
 

@@ -100,12 +100,8 @@ fn a_preset_list_offers_the_tags_that_find_something() {
             })
             .collect();
         let chosen = strings(&case["chosen"]).into_iter().collect();
-        assert_eq!(
-            offered_preset_tags(&presets, &chosen),
-            strings(&case["offers"]),
-            "{}",
-            case["name"]
-        );
+        let offers: Vec<(String, usize)> = serde_json::from_value(case["offers"].clone()).expect("tags with counts");
+        assert_eq!(offered_preset_tags(&presets, &chosen), offers, "{}", case["name"]);
     }
 }
 

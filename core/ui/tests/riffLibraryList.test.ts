@@ -89,7 +89,7 @@ describe("riffLibraryList tag filtering", () => {
       <input type="text" id="riff-library-search" />
       <button id="riff-library-tags-btn" type="button">
         <span>Tags</span>
-        <span id="riff-library-tags-count" hidden></span>
+        <span class="models-count-badge" hidden></span>
       </button>
       <div id="riff-filter-group">
         <button type="button" class="riff-filter-pill active" data-riff-filter="all">All</button>
@@ -157,7 +157,7 @@ describe("riffLibraryList tag filtering", () => {
     draw();
 
     const tagsBtn = document.getElementById("riff-library-tags-btn") as HTMLButtonElement;
-    const tagsCount = document.getElementById("riff-library-tags-count") as HTMLElement;
+    const tagsCount = document.querySelector("#riff-library-tags-btn .models-count-badge") as HTMLElement;
     const chipsEl = document.getElementById("riff-library-chips") as HTMLElement;
     const countEl = document.getElementById("riff-library-count") as HTMLElement;
 

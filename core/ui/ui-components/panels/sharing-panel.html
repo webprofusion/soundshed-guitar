@@ -48,7 +48,11 @@
               <div class="tone-sharing-community-search tone-sharing-community-search--hidden" id="tone-sharing-community-search">
                 <label for="tone-sharing-community-search-input">{{tones.searchCommunityPresets}}</label>
                 <input id="tone-sharing-community-search-input" type="text" placeholder="{{common.nameDescriptionCreatorOrTag}}" autocomplete="off" />
-                <select id="tone-sharing-community-tag-filter" aria-label="{{common.filterPresetsByTag}}"><option value="">{{common.allTags}}</option></select>
+                <button class="btn btn-secondary models-menu-btn" id="tone-sharing-community-tags" type="button" aria-haspopup="dialog" aria-expanded="false" title="{{library.filterByTag}}">
+                  <span class="models-menu-btn-label">{{common.tags}}</span>
+                  <span class="models-count-badge" hidden></span>
+                </button>
+                <div class="models-chips" id="tone-sharing-community-tag-chip" hidden></div>
                 <button id="tone-sharing-community-search-clear" type="button" class="tone-sharing-toolbar-btn">{{common.clear}}</button>
               </div>
               <div class="tone-sharing-feed" id="tone-sharing-feed"></div>

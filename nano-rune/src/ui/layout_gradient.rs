@@ -47,7 +47,6 @@ impl Len {
             "0" => Some(Len::Px(0.0)),
             _ => s.strip_suffix("px")?.trim().parse::<f32>().ok().map(Len::Px),
         }
-
         .filter(|l| l.of(1.0).is_finite())
     }
 }

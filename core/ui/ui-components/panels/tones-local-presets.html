@@ -20,7 +20,11 @@
                   <button type="button" class="btn btn-secondary tones-local-setlist-toggle" id="tones-local-setlist-toggle" aria-pressed="true" aria-controls="tones-local-setlist" title="{{presets.showOrHideTheSetlist}}">{{common.setlist}}</button>
                 </div>
                 <div class="preset-library-filter-row">
-                  <div class="preset-tag-filter-bar" id="tones-local-tags" role="group" aria-label="{{common.filterPresetsByTag}}"></div>
+                  <button class="btn btn-secondary models-menu-btn" id="tones-local-tags-btn" type="button" aria-haspopup="dialog" aria-expanded="false" title="{{library.filterByTag}}">
+                    <span class="models-menu-btn-label">{{common.tags}}</span>
+                    <span class="models-count-badge" hidden></span>
+                  </button>
+                  <div class="models-chips preset-tag-chips" id="tones-local-tag-chips" hidden></div>
                   <select id="tones-local-sort" class="themed-select preset-sort" aria-label="{{common.sortPresets}}">
                     <option value="name">{{common.nameAZ2}}</option>
                     <option value="rating">{{common.topRated}}</option>

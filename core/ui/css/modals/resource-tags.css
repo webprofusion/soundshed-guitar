@@ -1,26 +1,6 @@
-/* Shared styles for Tag Manager modal, pill tag input + autocomplete, compact tag bars,
+/* Shared styles for Tag Manager modal, pill tag input + autocomplete,
  * clickable breadcrumbs, interactive index health chips, storage indicator, and Settings redirect.
  */
-
-.tag-chip-count {
-  display: inline-block;
-  margin-left: 4px;
-  font-size: 10px;
-  opacity: 0.72;
-  font-variant-numeric: tabular-nums;
-}
-
-.tag-chip-remove {
-  display: inline-block;
-  margin-left: 4px;
-  font-weight: 700;
-  opacity: 0.8;
-}
-
-.tag-chip-manage,
-.tag-chip-more {
-  border-style: dashed;
-}
 
 .resource-browser-tag-pill--clickable {
   padding: 0 6px;

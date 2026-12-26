@@ -177,8 +177,7 @@
   color: var(--text-muted);
 }
 
-.tone-sharing-community-search input,
-.tone-sharing-community-search select {
+.tone-sharing-community-search input {
   flex: 1;
   min-width: 200px;
   background: var(--bg-input);
@@ -189,9 +188,8 @@
   font-size: 12px;
 }
 
-.tone-sharing-community-search select {
-  flex: 0 1 140px;
-  min-width: 110px;
+.tone-sharing-community-search .models-menu-btn {
+  flex: none;
 }
 
 .tone-sharing-card {

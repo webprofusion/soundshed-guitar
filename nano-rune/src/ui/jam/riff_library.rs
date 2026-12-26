@@ -1,5 +1,6 @@
 use super::*;
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
+use crate::ui::tag_filter::{self, TagList};
 
 use crate::app_state::RiffFilter;
 
@@ -43,38 +44,6 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
         v.sort_by_key(|a| a.to_lowercase());
         v
     };
-    let mut tag_counts: std::collections::BTreeMap<String, (String, bool, usize)> = std::collections::BTreeMap::new();
-
-    for r in &s.client.ext.riffs.riffs {
-        let mut seen_in_riff: std::collections::HashSet<String> = std::collections::HashSet::new();
-
-        for cat in &r.categories {
-            let trimmed = cat.trim();
-
-            if !trimmed.is_empty() {
-                let key = format!("cat:{}", trimmed.to_lowercase());
-
-                if seen_in_riff.insert(key.clone()) {
-                    let entry = tag_counts.entry(key).or_insert_with(|| (trimmed.to_string(), true, 0));
-                    entry.2 += 1;
-                }
-            }
-        }
-
-        for tg in &r.tags {
-            let trimmed = tg.trim();
-
-            if !trimmed.is_empty() {
-                let key = format!("tag:{}", trimmed.to_lowercase());
-
-                if seen_in_riff.insert(key.clone()) {
-                    let entry = tag_counts.entry(key).or_insert_with(|| (trimmed.to_string(), false, 0));
-                    entry.2 += 1;
-                }
-            }
-        }
-    }
-
     let filtered: Vec<_> = s
         .client
         .ext
@@ -256,28 +225,6 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                 )
         }))
         .child({
-            let tags_lbl = if sel_tags.is_empty() {
-                tr("common.tags").to_string()
-            } else {
-                format!("{} ({})", tr("common.tags"), sel_tags.len())
-            };
-            let tags_btn = skinned_button(
-                "riff/tags-btn",
-                theme,
-                &s.assets,
-                if s.jam_riff_tags_popover_open || !sel_tags.is_empty() {
-                    ButtonLook::Active
-                } else {
-                    ButtonLook::Edged
-                },
-                Some("ui-caret"),
-                Some(&tags_lbl),
-                None,
-                28.0,
-                10.5,
-                false,
-                |s| s.jam_riff_tags_popover_open = !s.jam_riff_tags_popover_open,
-            );
             let tb = col().w_full().gap(6.0).child(
                 row()
                     .w_full()
@@ -308,7 +255,7 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                                     .on_edit(|s: &mut AppState| &mut s.jam_riff_search),
                             ),
                     )
-                    .child(tags_btn)
+                    .child(tag_filter::button(s, theme, TagList::Riffs))
                     .child(fbtn(RiffFilter::All, tr("common.all")))
                     .child(fbtn(RiffFilter::Favorites, tr("common.favourites")))
                     .child(fbtn(RiffFilter::Unused, tr("common.unused")))
@@ -361,7 +308,13 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                     ),
             );
 
-            riff_tags_popover::append_riff_tags_popover_and_chips(s, theme, &tag_counts, &sel_tags, tb)
+            let on = tag_filter::chips(s, theme, TagList::Riffs);
+
+            if on.is_empty() {
+                tb
+            } else {
+                tb.child(row().w_full().gap(6.0).center_y().flex_wrap().children(on))
+            }
         })
         .child(
             text(tr("jam.tipStarFavouriteARiff"))

@@ -1,7 +1,7 @@
 import { getPlaySvg, getStopSvg } from "./iconAssets.js";
 import { isUseRiffPresetOnPlaybackEnabled, setUseRiffPresetOnPlayback } from "./riffEditorSupport.js";
 import { toggleTag } from "./tonesPanel/models/model.js";
-import { openTagsPopover } from "./tonesPanel/models/popovers.js";
+import { markChosenTags, openTagFilterMenu, syncTagFilterButton } from "./tagFilterMenu.js";
 import { renderChips } from "./tonesPanel/models/view.js";
 import type { RiffEntry } from "./types.js";
 import { escapeHtml } from "./utils.js";
@@ -227,19 +227,11 @@ export function renderRiffLibraryListDom(options: {
 
   const selectedTags = options.selectedTags ?? [];
   const activeTagKeys = new Set(selectedTags.map((t) => t.trim().toLowerCase()).filter(Boolean));
-  const tagsBtn = document.getElementById("riff-library-tags-btn") as HTMLButtonElement | null;
-  const tagsCountEl = document.getElementById("riff-library-tags-count");
-  if (tagsBtn) {
-    tagsBtn.classList.toggle("is-active", selectedTags.length > 0);
-  }
-  if (tagsCountEl) {
-    tagsCountEl.hidden = selectedTags.length === 0;
-    tagsCountEl.textContent = selectedTags.length > 0 ? String(selectedTags.length) : "";
-  }
+  syncTagFilterButton(document.getElementById("riff-library-tags-btn"), selectedTags.length);
 
   const chipsEl = document.getElementById("riff-library-chips");
   if (chipsEl) {
-    const chips = selectedTags.map((tag) => ({ id: `tag:${tag}`, label: `#${tag}` }));
+    const chips = selectedTags.map((tag) => ({ id: `tag:${tag}`, label: tag }));
     chipsEl.hidden = chips.length === 0;
     chipsEl.innerHTML = renderChips(chips);
   }
@@ -357,20 +349,8 @@ export function bindRiffLibraryToolbar(callbacks: {
   if (tagsBtn && tagsBtn.dataset.bound !== "true") {
     tagsBtn.dataset.bound = "true";
     tagsBtn.addEventListener("click", () => {
-      openTagsPopover(tagsBtn, {
-        tags: () => {
-          const selected = callbacks.getSelectedTags();
-          const active = new Set(selected.map((t) => t.toLowerCase()));
-          const known = collectRiffTagCounts(callbacks.getRiffs()).map((entry) => ({
-            ...entry,
-            active: active.has(entry.tag.toLowerCase()),
-          }));
-          const listed = new Set(known.map((entry) => entry.tag.toLowerCase()));
-          const stray = selected
-            .filter((tag) => !listed.has(tag.toLowerCase()))
-            .map((tag) => ({ tag, count: 0, active: true }));
-          return [...stray, ...known];
-        },
+      openTagFilterMenu(tagsBtn, {
+        tags: () => markChosenTags(collectRiffTagCounts(callbacks.getRiffs()), callbacks.getSelectedTags()),
         toggle: (tag) => callbacks.onToggleTag(tag),
       });
     });

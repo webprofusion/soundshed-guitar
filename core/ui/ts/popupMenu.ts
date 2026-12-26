@@ -63,7 +63,10 @@ function bindDismissListeners(): void {
     closedByOpener = pressed;
   }, true);
   document.addEventListener("scroll", (event) => {
-    if (menuElement && !menuElement.contains(event.target as Node | null)) closePopupMenu();
+    if (!menuElement || menuElement.contains(event.target as Node | null)) return;
+    // A list the menu filters goes back to its top as it is redrawn, which leaves the button where it was.
+    if (opener?.isConnected && !(event.target as Node).contains(opener)) return;
+    closePopupMenu();
   }, true);
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented || !menuElement) return;

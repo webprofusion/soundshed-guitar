@@ -14,7 +14,7 @@ import {
   kindMenuItems, parseSourceKey, SORT_LABELS, sortsFor, toggleTag, type KindOption, type ModelsFilter,
   type ModelsSort, type ModelsSource,
 } from "../tonesPanel/models/model.js";
-import { openFiltersPopover, openTagsPopover } from "../tonesPanel/models/popovers.js";
+import { openFiltersPopover } from "../tonesPanel/models/popovers.js";
 import { ADD_FILE_MENU_ID, ADD_FOLDER_MENU_ID, railMenuItems } from "../tonesPanel/models/view.js";
 import { readSavedLibraryFilters, writeSavedLibraryFilters } from "../tonesPanel/savedFilters.js";
 import type { ResourceType } from "./types.js";
@@ -28,6 +28,7 @@ import { confirmRemoveFolder, revealPath } from "./rowActions.js";
 import { LIBRARY_GROUP_PACKS_SETTING } from "./settings.js";
 import type { FolderListingFile, ResourceBrowserOptions } from "./types.js";
 import { tr } from "../i18n.js";
+import { markChosenTags, openTagFilterMenu } from "../tagFilterMenu.js";
 
 export interface PickerMenusHost {
   getOptions(): ResourceBrowserOptions | null;
@@ -118,15 +119,8 @@ export async function openPickerKindMenu(anchor: HTMLElement, host: PickerMenusH
 export function openPickerTagsMenu(anchor: HTMLElement, host: PickerMenusHost): void {
   const options = host.getOptions();
   if (!options) return;
-  openTagsPopover(anchor, {
-    tags: () => {
-      const filterTags = host.getFilter().tags;
-      const active = new Set(filterTags.map((t) => t.toLowerCase()));
-      const known = pickerTagCounts(options.resourceType).map((entry) => ({ ...entry, active: active.has(entry.tag.toLowerCase()) }));
-      const listed = new Set(known.map((entry) => entry.tag.toLowerCase()));
-      const stray = filterTags.filter((tag) => !listed.has(tag.toLowerCase())).map((tag) => ({ tag, count: 0, active: true }));
-      return [...stray, ...known];
-    },
+  openTagFilterMenu(anchor, {
+    tags: () => markChosenTags(pickerTagCounts(options.resourceType), host.getFilter().tags),
     toggle: (tag) => host.setFilter({ tags: toggleTag(host.getFilter().tags, tag) }),
     manage: () => openPickerTagManager(host),
   });

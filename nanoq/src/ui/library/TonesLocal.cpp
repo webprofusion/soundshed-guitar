@@ -96,7 +96,7 @@ Ptr Shell::BuildTonesLocal()
         setlistBeside ? std::min(StageWidth() - foldersWidth >= 900.0f ? 300.0f : 260.0f, setlistRoom) : 0.0f;
     const float listWidth = std::max(140.0f, available - (setlistBeside ? setlistWidth + kRuleWidth : 0.0f));
 
-    // The toolbar: the search, All / User / Factory and the setlist builder's button, over the chips.
+    // The toolbar: the search, All / User / Factory and the setlist builder's button, over the tag filter.
     auto setlistToggle = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
     setlistToggle->Size(74, 30).Label(Tr("common.setlist"), 11.0f).Lit(setlistShown);
     setlistToggle->AccessName(Tr("common.setlistBuilder"));
@@ -121,7 +121,7 @@ Ptr Shell::BuildTonesLocal()
 
     column.push_back(VGap(6));
 
-    column.push_back(BuildPresetFilterLines(mLocal, listWidth));
+    column.push_back(BuildPresetFilterRow(mLocal));
 
     // A heart or a load rebuilds the page where it was; another folder or filter starts at the top.
     std::string key = PresetFolderShown() + "|" + PresetSourceFilterValue(ActivePresetSourceFilter(mState)) + "|" +

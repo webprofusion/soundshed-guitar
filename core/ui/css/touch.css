@@ -28,7 +28,7 @@
     .default-effect-shell-dsp-toggle, .default-effect-shell-chip-presets,
     .default-effect-shell-meter-toggle, .resource-nav-btn, .resource-clear-btn,
     .resource-picker-label, .node-param-tab,
-    .nav-tab, .nav-settings-btn, .tab-btn, .preset-lib-tab, .preset-tag-filter-chip, .preset-tag-chip,
+    .nav-tab, .nav-settings-btn, .tab-btn, .preset-lib-tab, .preset-tag-chip,
     .preset-library-close-btn, .preset-library-export-btn, .preset-folder-more, .preset-item-more, .preset-item-heart,
     .preset-rating-star, .fx-item-fav, .fx-selector-close,
     .tone-sharing-card-btn, .tone-sharing-layout-btn, .tone-sharing-account-chip,
@@ -45,7 +45,7 @@
     .default-effect-shell-dsp-toggle, .default-effect-shell-chip-presets,
     .default-effect-shell-toggle, .default-effect-shell-meter-toggle,
     .resource-nav-btn, .resource-clear-btn, .resource-picker-label, .node-param-tab,
-    .nav-tab, .nav-settings-btn, .tab-btn, .preset-lib-tab, .preset-tag-filter-chip, .preset-tag-chip,
+    .nav-tab, .nav-settings-btn, .tab-btn, .preset-lib-tab, .preset-tag-chip,
     .preset-library-close-btn, .preset-library-export-btn, .preset-folder-more, .preset-item-more, .preset-item-heart,
     .preset-rating-star, .fx-item-fav, .fx-selector-close,
     .tone-sharing-card-btn, .tone-sharing-layout-btn, .tone-sharing-account-chip,
@@ -436,7 +436,7 @@
 
   /* Section chips (Tones, Jam, Settings) are 29-33px rows; the gap between rows of
      chips and what follows leaves 6px each way. */
-  html :is(.tab-btn, .preset-lib-tab, .preset-tag-filter-chip) {
+  html :is(.tab-btn, .preset-lib-tab) {
     --hit: -6px -3px;
   }
 

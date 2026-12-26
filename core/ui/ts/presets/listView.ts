@@ -11,8 +11,9 @@ import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { drawGrowingList } from "../growingList.js";
 import { trHtml } from "../i18n.js";
 import { switchMainPanel } from "../navigation.js";
-import { renderTagChips } from "../presetTags.js";
 import { uiState } from "../state.js";
+import { openTagFilterMenu, syncTagFilterButton } from "../tagFilterMenu.js";
+import { renderChips } from "../tonesPanel/models/view.js";
 import {
   activeTagFilters, createPresetFolderCounter, filterPresets, getPresetSearch, getPresetsInFolder, getPresetSort, getPresetSourceFilter,
   normalizePresetSourceFilter, setPresetSearch, setPresetSort, setPresetSourceFilter,
@@ -25,13 +26,16 @@ import { offeredPresetTags } from "./tagFilter.js";
 export interface PresetListView {
   search: HTMLInputElement | null;
   source: HTMLElement | null;
+  /** The Tags button, and the tags that are on beside it. */
   tags: HTMLElement | null;
+  tagChips: HTMLElement | null;
   sort: HTMLSelectElement | null;
   folders: HTMLElement | null;
   list: HTMLElement | null;
 }
 
-const TAG_CHIP = "preset-tag-filter-chip";
+/** What a chip's id starts with; the tag follows. */
+const TAG_CHIP = "tag:";
 
 function renderSource(bar: HTMLElement): void {
   const active = getPresetSourceFilter();
@@ -42,18 +46,17 @@ function renderSource(bar: HTMLElement): void {
   });
 }
 
-/** A button for each tag that finds something in the folder, the chosen ones marked. */
-function renderTags(bar: HTMLElement, offered: string[]): void {
-  const focused = bar.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.tag : undefined;
-  renderTagChips(bar, offered, TAG_CHIP);
-  bar.querySelectorAll<HTMLButtonElement>(`.${TAG_CHIP}`).forEach((chip) => {
-    const active = activeTagFilters.has(chip.dataset.tag ?? "");
-    chip.classList.toggle("active", active);
-    chip.setAttribute("aria-pressed", String(active));
-    if (focused !== undefined && chip.dataset.tag === focused) {
-      chip.focus({ preventScroll: true });
-    }
-  });
+function renderTags(view: PresetListView): void {
+  syncTagFilterButton(view.tags, activeTagFilters.size);
+  if (view.tagChips) {
+    view.tagChips.hidden = activeTagFilters.size === 0;
+    view.tagChips.innerHTML = renderChips(Array.from(activeTagFilters, (tag) => ({ id: `${TAG_CHIP}${tag}`, label: tag })));
+  }
+}
+
+function toggleTag(tag: string): void {
+  if (!activeTagFilters.delete(tag)) activeTagFilters.add(tag);
+  filterPresets(getPresetSearch());
 }
 
 function renderEmpty(folderId: string, inFolder: number): string {
@@ -80,7 +83,7 @@ export function renderPresetListView(view: PresetListView): number {
   if (view.search && view.search.value !== getPresetSearch()) view.search.value = getPresetSearch();
   if (view.source) renderSource(view.source);
   if (view.sort) view.sort.value = getPresetSort();
-  if (view.tags) renderTags(view.tags, offeredPresetTags(inFolder, activeTagFilters));
+  renderTags(view);
   if (view.folders) renderPresetFolderTree(view.folders, folderId, createPresetFolderCounter());
   if (view.list) {
     const presets = uiState.filteredPresets;
@@ -102,11 +105,20 @@ export function bindPresetListView(view: PresetListView, actions: PresetRowActio
 
   view.sort?.addEventListener("change", () => setPresetSort(normalizePresetSort(view.sort?.value)));
 
-  view.tags?.addEventListener("click", (event) => {
-    const tag = (event.target as HTMLElement | null)?.closest<HTMLElement>(`.${TAG_CHIP}`)?.dataset.tag;
-    if (!tag) return;
-    if (!activeTagFilters.delete(tag)) activeTagFilters.add(tag);
-    filterPresets(getPresetSearch());
+  view.tags?.addEventListener("click", () => openTagFilterMenu(view.tags!, {
+    tags: () => offeredPresetTags(getPresetsInFolder(), activeTagFilters)
+      .map((entry) => ({ ...entry, active: activeTagFilters.has(entry.tag) })),
+    toggle: toggleTag,
+  }));
+
+  view.tagChips?.addEventListener("click", (event) => {
+    const chip = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-chip]")?.dataset.chip;
+    if (chip === "all") {
+      activeTagFilters.clear();
+      filterPresets(getPresetSearch());
+    } else if (chip?.startsWith(TAG_CHIP)) {
+      toggleTag(chip.slice(TAG_CHIP.length));
+    }
   });
 
   bindPresetFolderTree(view.folders);

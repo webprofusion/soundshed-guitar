@@ -1,80 +1,13 @@
 /**
- * The two small panels of the Models & IRs toolbar: "Tags" (a searchable list of every tag with
- * its count, several can be on) and "Filters" (what is rarely needed: architecture, source,
- * status, pack grouping, saving and resetting). Both stay open while their switches are worked
- * and are redrawn from the page's state after each change.
+ * The "Filters" panel of the Models & IRs toolbar: what is rarely needed (architecture, source,
+ * status, pack grouping, saving and resetting). It stays open while its switches are worked and is
+ * redrawn from the page's state after each change. "Tags", beside it, is ../../tagFilterMenu.ts.
  */
 
 import { htmlAttrs, htmlTag, htmlText } from "../../htmlBuild.js";
 import { closePopupMenu, openPopupPanel } from "../../popupMenu.js";
 import { SOURCE_LABELS, STATUS_LABELS, statusesFor, type ModelsFilter, type ModelsSourceGroup } from "./model.js";
 import { tr, trHtml } from "../../i18n.js";
-
-export interface TagsPopoverHost {
-  /** Every tag with how many of the rows in view carry it, and which are on. Read on each draw. */
-  tags(): Array<{ tag: string; count: number; active: boolean }>;
-  toggle(tag: string): void;
-  manage?: () => void;
-}
-
-export function openTagsPopover(anchor: HTMLElement, host: TagsPopoverHost): void {
-  void openPopupPanel({
-    anchor,
-    label: tr("library.filterByTag"),
-    className: "models-popover",
-    build(panel) {
-      panel.innerHTML = `<input class="models-popover-search" type="search" placeholder="${trHtml("library.findATag")}" aria-label="${trHtml("library.findATag2")}" autocomplete="off" />`
-        + `<div class="models-popover-list" role="group" aria-label="${trHtml("common.tags")}"></div>`
-        + (host.manage ? `<div class="models-popover-actions"><button class="models-link-btn" type="button" data-popover="manage">${trHtml("common.manageTags")}</button></div>` : "");
-      const search = panel.querySelector<HTMLInputElement>(".models-popover-search")!;
-      const list = panel.querySelector<HTMLElement>(".models-popover-list")!;
-      const draw = (): void => {
-        const query = search.value.trim().toLowerCase();
-        const tags = host.tags()
-          .filter((entry) => !query || entry.tag.toLowerCase().includes(query))
-          .sort((a, b) => a.tag.localeCompare(b.tag, undefined, { sensitivity: "base" }));
-        list.innerHTML = tags.length
-          ? tags.map((entry) => htmlTag("button", {
-            class: `popup-menu-item${entry.active ? " is-checked" : ""}`,
-            type: "button",
-            role: "menuitemcheckbox",
-            "aria-checked": String(entry.active),
-            "data-tag": entry.tag,
-          }, `<span class="popup-menu-tick" aria-hidden="true">${entry.active ? "✓" : ""}</span>`
-            + `<span class="popup-menu-label">${htmlText(entry.tag)}</span>`
-            + `<span class="popup-menu-hint">${entry.count > 0 ? entry.count.toLocaleString("en-GB") : ""}</span>`)).join("")
-          : `<div class="models-popover-empty">${query ? trHtml("library.noTagMatches") : trHtml("library.noTagsYet")}</div>`;
-      };
-      search.addEventListener("input", draw);
-      panel.addEventListener("click", (event) => {
-        const target = event.target instanceof Element ? event.target : null;
-        if (target?.closest("[data-popover='manage']")) {
-          closePopupMenu();
-          host.manage?.();
-          return;
-        }
-        const tag = target?.closest<HTMLElement>("[data-tag]")?.dataset.tag;
-        if (!tag) return;
-        const top = list.scrollTop;
-        host.toggle(tag);
-        draw();
-        list.scrollTop = top;
-        Array.from(list.querySelectorAll<HTMLElement>("[data-tag]")).find((el) => el.dataset.tag === tag)?.focus({ preventScroll: true });
-      });
-      panel.addEventListener("keydown", (event) => {
-        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-        const items = Array.from(list.querySelectorAll<HTMLElement>("[data-tag]"));
-        if (!items.length) return;
-        event.preventDefault();
-        const at = items.indexOf(document.activeElement as HTMLElement);
-        const next = event.key === "ArrowDown" ? at + 1 : at - 1;
-        if (next < 0) search.focus();
-        else items[Math.min(next, items.length - 1)].focus();
-      });
-      draw();
-    },
-  });
-}
 
 export interface FiltersPopoverHost {
   filter(): ModelsFilter;

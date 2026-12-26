@@ -267,18 +267,6 @@ inline std::shared_ptr<RiffEditDraft> MakeRiffEditDraft(const guitarfx::uiclient
     return draft;
 }
 
-inline bool SameRiffTag(const std::string& a, const std::string& b)
-{
-    return LowerText(TrimText(a)) == LowerText(TrimText(b));
-}
-
-inline bool HasRiffTag(const std::vector<std::string>& tags, const std::string& tag)
-{
-    const std::string key = LowerText(TrimText(tag));
-    return !key.empty() && std::any_of(tags.begin(), tags.end(),
-                                       [&key](const std::string& t) { return LowerText(TrimText(t)) == key; });
-}
-
 inline std::vector<std::string> ToggleRiffTag(const std::vector<std::string>& tags, const std::string& tag)
 {
     const std::string clean = TrimText(tag);

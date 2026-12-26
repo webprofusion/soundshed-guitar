@@ -114,8 +114,7 @@ html[data-density="compact"] .tuner-modal .tuner-content {
   difference.
 */
 html[data-density="compact"] .resource-browser-tabs,
-html[data-density="compact"] .resource-browser-filters,
-html[data-density="compact"] .resource-browser-tag-filter-bar {
+html[data-density="compact"] .resource-browser-filters {
   flex: 0 0 auto;
 }
 
@@ -235,10 +234,6 @@ html[data-compact-short] .resource-browser-modal {
   --rb-group-indent: 14px;
   --rb-details-inset: 12px;
   --rb-nested-details-inset: 10px;
-}
-
-html[data-compact-short] .resource-browser-modal .resource-browser-pack-items {
-  padding-left: 8px;
 }
 
 /* ── Layout designer ──────────────────────────────────────────────────────────

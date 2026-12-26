@@ -21,10 +21,9 @@ vi.mock("../ts/bridge.js", () => ({
 import { STANDARD_TAGS } from "../ts/presetTags.js";
 import { showSelectionTagsModal } from "../ts/resourceBrowser/bulkTagModal.js";
 import { aggregatedFacets, applyLocalIndexStatus } from "../ts/resourceBrowser/localIndexStore.js";
-import { renderCompactTagBar } from "../ts/resourceBrowser/tagBar.js";
 import { closeTagManagerModal, openTagManagerModal, refreshTagManagerModal } from "../ts/resourceBrowser/tagManagerModal.js";
 import { createTagPillInput } from "../ts/resourceBrowser/tagPillInput.js";
-import { openTagsPopover } from "../ts/tonesPanel/models/popovers.js";
+import { openTagFilterMenu } from "../ts/tagFilterMenu.js";
 
 describe("alphabetical tag lists and tag manager live refresh", () => {
   beforeEach(() => {
@@ -121,7 +120,7 @@ describe("alphabetical tag lists and tag manager live refresh", () => {
     const anchor = document.createElement("button");
     document.body.appendChild(anchor);
 
-    openTagsPopover(anchor, {
+    openTagFilterMenu(anchor, {
       tags: () => [
         { tag: "zebra", count: 0, active: true },
         { tag: "vintage", count: 9, active: false },
@@ -136,27 +135,6 @@ describe("alphabetical tag lists and tag manager live refresh", () => {
       (el) => el.textContent ?? "",
     );
     expect(labels).toEqual(["Ambient", "crunch", "vintage", "zebra"]);
-  });
-
-  it("sorts active and inactive chips alphabetically in the compact tag bar", () => {
-    const bar = document.createElement("div");
-    document.body.appendChild(bar);
-
-    renderCompactTagBar(bar, {
-      tagCounts: [
-        { tag: "vintage", count: 10 },
-        { tag: "lead", count: 7 },
-        { tag: "Ambient", count: 3 },
-        { tag: "clean", count: 5 },
-      ],
-      activeTags: new Set(["vintage", "clean"]),
-      showManageButton: false,
-    });
-
-    const chipTags = Array.from(bar.querySelectorAll<HTMLButtonElement>(".preset-tag-filter-chip"))
-      .map((el) => el.dataset.tag ?? "")
-      .filter((t) => t && !t.startsWith("__"));
-    expect(chipTags).toEqual(["clean", "vintage", "Ambient", "lead"]);
   });
 
   it("sorts selection tag pills alphabetically in the bulk tag modal", () => {

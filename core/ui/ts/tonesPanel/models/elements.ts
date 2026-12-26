@@ -10,7 +10,6 @@ export interface Elements {
   kindLabel: HTMLElement;
   favBtn: HTMLButtonElement;
   tagsBtn: HTMLButtonElement;
-  tagsCount: HTMLElement;
   sortBtn: HTMLButtonElement;
   sortLabel: HTMLElement;
   filtersBtn: HTMLButtonElement;
@@ -40,7 +39,6 @@ export function findElements(): Elements | null {
     kindLabel: byId("models-kind-label"),
     favBtn: byId<HTMLButtonElement>("models-fav"),
     tagsBtn: byId<HTMLButtonElement>("models-tags"),
-    tagsCount: byId("models-tags-count"),
     sortBtn: byId<HTMLButtonElement>("models-sort"),
     sortLabel: byId("models-sort-label"),
     filtersBtn: byId<HTMLButtonElement>("models-filters"),

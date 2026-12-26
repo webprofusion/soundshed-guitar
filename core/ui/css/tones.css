@@ -82,10 +82,6 @@
   padding-bottom: 8px;
 }
 
-.tones-local-shell .preset-tag-filter-bar {
-  padding: 0;
-}
-
 /* ── Your Presets: the setlist builder (tonesPanel/setlistBuilder.ts) ────────────
  *
  * The Performance tab's bank strip and pads (css/performance-pads.css), sized for a column

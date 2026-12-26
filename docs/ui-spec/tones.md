@@ -57,7 +57,7 @@ The sections choose which shared content the list shows.
   - **Select Presets**: also clears the search and the tag.
 
 ### Community search
-A search field and a tag list narrow the community presets.
+A search field and a tag filter narrow the community presets.
 
 - **Available**: in the Presets section only, and not while a shared link is being shown.
 - **Controls**:
@@ -65,7 +65,7 @@ A search field and a tag list narrow the community presets.
 | Control | What it does | Range / default |
 |---|---|---|
 | Search field | Finds presets by name, description, creator or tag | Empty |
-| Tag list | Keeps presets with one tag | **All tags**, then the standard tags in alphabetical order |
+| **Tags** | Keeps presets with one tag; another takes its place. See [Tag filter](common-controls.md#tag-filter) | The standard tags, without counts; none chosen |
 | **Clear** | Empties the field and resets the tag | Disabled when neither is set |
 
 - **States**:
@@ -505,7 +505,7 @@ A modal lets a moderator correct a preset or pack, change its status and write t
 ## Your Presets
 Your Presets shows the preset library full size, with a setlist beside it.
 
-- **Shows**: a folder tree, a tool row, a row of tags with the sort, the list of presets and the setlist panel.
+- **Shows**: a folder tree, a tool row, a row with the tag filter and the sort, the list of presets and the setlist panel.
 - **Actions**:
   - Everything that the preset library's own list and folders do. See [presets.md](presets.md#preset-library).
   - Press a preset: loads it.

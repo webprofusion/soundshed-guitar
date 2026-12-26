@@ -21,17 +21,18 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace guitarfx::uiclient
 {
 // ── Your Presets ─────────────────────────────────────────────────────────────
 
-/// The tags worth a button over a preset list (offeredPresetTags): those that still find something
-/// together with the ones already `chosen`, and the chosen ones, which must be there to be turned
-/// off. In name order. `presets` are the folder's, before a tag or a search has narrowed them.
-[[nodiscard]] std::vector<std::string> OfferedPresetTags(const std::vector<PresetSummary>& presets,
-                                                         const std::vector<std::string>& chosen = {});
+/// The tags a preset list's filter offers (offeredPresetTags), each with how many presets it finds
+/// together with the ones already `chosen`: those that find any, and the chosen ones, which must be
+/// there to be turned off. In name order. `presets` are the folder's, before a tag or a search has narrowed them.
+[[nodiscard]] std::vector<std::pair<std::string, int>> OfferedPresetTags(const std::vector<PresetSummary>& presets,
+                                                                         const std::vector<std::string>& chosen = {});
 
 // ── Tone 3000 ────────────────────────────────────────────────────────────────
 

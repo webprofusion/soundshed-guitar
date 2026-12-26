@@ -19,15 +19,19 @@
               <button id="preset-library-close-btn" type="button" class="preset-library-close-btn modal-close" aria-label="{{library.closePresetSelector}}" title="{{common.close}}">×</button>
             </div>
             <!-- On a short screen the folder tree folds into the picker at the start of the tag row
-                 (presets/folderPicker.ts); elsewhere the row is only the tags. -->
+                 (presets/folderPicker.ts); elsewhere the row is the tag filter and the sort. -->
             <div class="preset-library-filter-row">
               <button id="preset-folder-picker" type="button" class="preset-folder-picker" aria-haspopup="true" aria-expanded="false" aria-controls="preset-folder-tree" title="{{library.chooseAFolder}}">
                 <span class="preset-folder-picker-name">{{common.allPresets}}</span>
                 <span class="preset-folder-picker-count"></span>
                 <ssg-icon name="ui-caret" width="14" height="14"></ssg-icon>
               </button>
-              <!-- presets/listView.ts renders the chips. -->
-              <div class="preset-tag-filter-bar" id="preset-tag-filter-bar"></div>
+              <button class="btn btn-secondary models-menu-btn" id="preset-tags-btn" type="button" aria-haspopup="dialog" aria-expanded="false" title="{{library.filterByTag}}">
+                <span class="models-menu-btn-label">{{common.tags}}</span>
+                <span class="models-count-badge" hidden></span>
+              </button>
+              <!-- The tags that are on, rendered by presets/listView.ts. -->
+              <div class="models-chips preset-tag-chips" id="preset-tag-chips" hidden></div>
               <select id="preset-sort" class="themed-select preset-sort" aria-label="{{common.sortPresets}}">
                 <option value="name">{{common.nameAZ2}}</option>
                 <option value="rating">{{common.topRated}}</option>

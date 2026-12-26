@@ -19,6 +19,8 @@ import { requestBrowseReload } from "./refresh.js";
 import { SHOW_TONE_SHARING_STATS, browseCollections, browseState, previewState, storageKeys } from "./state.js";
 import type { ToneSharingItem, ToneSharingPack, ToneSharingRow } from "./types.js";
 import { tr, trHtml } from "../i18n.js";
+import { syncTagFilterButton } from "../tagFilterMenu.js";
+import { renderChips } from "../tonesPanel/models/view.js";
 
 let communitySearchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -37,8 +39,13 @@ export function updateCommunityPresetSearchUi(): void {
     input.value = browseState.searchQuery;
   }
 
-  const tagFilter = element<HTMLSelectElement>("tone-sharing-community-tag-filter");
-  if (tagFilter) tagFilter.value = browseState.tagFilter;
+  const { tagFilter } = browseState;
+  syncTagFilterButton(element("tone-sharing-community-tags"), tagFilter ? 1 : 0);
+  const chip = element("tone-sharing-community-tag-chip");
+  if (chip) {
+    chip.hidden = !tagFilter;
+    chip.innerHTML = renderChips(tagFilter ? [{ id: "tag", label: tagFilter }] : [], false);
+  }
   clearButton.disabled = browseState.searchQuery.length === 0 && !browseState.tagFilter;
 }
 

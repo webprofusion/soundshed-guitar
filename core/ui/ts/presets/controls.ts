@@ -73,20 +73,13 @@ export function initializePresetControls(): void {
   }
 
   document.addEventListener("click", (event) => {
-    const targetNode = event.target as Node | null;
-    const targetElement = event.target instanceof Element ? event.target : null;
-    if (!targetNode) {
-      return;
-    }
+    // The path as it was when pressed: a tag, or a chip's ×, is redrawn by its own press and is no
+    // longer in the page by now.
+    const path = event.composedPath();
+    const inside = [presetSelector, presetLibraryPopover, presetExtraActionsBtn, presetExtraActionsMenu]
+      .some((element) => element && path.includes(element));
 
-    const insidePresetSelector = Boolean(presetSelector?.contains(targetNode));
-    const insidePresetPopover = Boolean(presetLibraryPopover?.contains(targetNode));
-    const insideExtraActions = Boolean(
-      presetExtraActionsBtn?.contains(targetNode) || presetExtraActionsMenu?.contains(targetNode),
-    );
-    const insideDialog = Boolean(targetElement?.closest("#dialog-modal, [data-control-bar-popover]"));
-
-    if (insidePresetSelector || insidePresetPopover || insideExtraActions || insideDialog) {
+    if (inside || path.some((node) => node instanceof Element && node.matches("#dialog-modal, [data-control-bar-popover]"))) {
       return;
     }
 

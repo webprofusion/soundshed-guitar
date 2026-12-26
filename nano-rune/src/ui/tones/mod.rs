@@ -12,6 +12,7 @@ mod ts_pack_detail;
 mod ts_pack_editor;
 mod ts_publish;
 
+pub(crate) use community::refetch_community;
 use community::*;
 pub use library_bar::build_library_drop_strip;
 pub(crate) use library_bar::{audition_row, build_audition_bar};

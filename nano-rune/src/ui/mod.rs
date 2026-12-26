@@ -39,6 +39,7 @@ pub mod shell;
 pub(crate) mod side_menu;
 pub(crate) mod splitter_controls;
 pub mod stage_zoom;
+pub(crate) mod tag_filter;
 pub(crate) mod tones;
 pub(crate) mod tones_library;
 pub(crate) mod tones_t3k;

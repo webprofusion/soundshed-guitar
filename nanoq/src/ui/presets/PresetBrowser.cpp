@@ -1,5 +1,5 @@
 // PresetBrowser.cpp - the parts of a list of the library's presets: its search, All / User /
-// Factory, tag chips, folders and rows. The chooser (PresetChooser.cpp) and Tones > Your Presets
+// Factory, tag filter, folders and rows. The chooser (PresetChooser.cpp) and Tones > Your Presets
 // (library/TonesLocal.cpp) are made of them, over one folder, search, tags, source and order, so
 // both always show the same. Filtered and ordered by uiclient::FilterPresets, as the web UI's.
 
@@ -142,102 +142,52 @@ Ptr Shell::BuildPresetOrder()
     return FixedWidth(kPresetOrderWidth, button);
 }
 
-namespace
+Ptr Shell::BuildPresetTags(PresetBrowser& browser)
 {
-/// The chips of a line of tags: a finger's height on a touch screen, else small.
-float TagLineHeight()
-{
-    return metrics::Touch() ? metrics::kRowHeight : 28.0f;
-}
-} // namespace
-
-std::vector<Ptr> Shell::BuildPresetTagLines(float width)
-{
-    // Each finds something in the folder on show.
-    PresetQuery inFolder;
-    inFolder.folderId = PresetFolderShown();
-    inFolder.source = ActivePresetSourceFilter(mState);
-    const auto tags = OfferedPresetTags(FilterPresets(mState, inFolder), mPresetTags);
-    const auto font = Font(Weight::Medium).size(11.0f);
-    std::vector<Ptr> lines, line;
-    float lineWidth = 0.0f;
-    const auto endLine = [&] {
-        if (!line.empty())
-        {
-            line.push_back(Stretch());
-            lines.push_back(Row(line));
-            line.clear();
-            lineWidth = 0.0f;
-        }
+    const auto inFolder = [this] {
+        PresetQuery query;
+        query.folderId = PresetFolderShown();
+        query.source = ActivePresetSourceFilter(mState);
+        return FilterPresets(mState, query);
     };
+    const auto toggle = [this](const std::string& tag) {
+        if (std::erase(mPresetTags, tag) == 0)
+        {
+            mPresetTags.push_back(tag);
+        }
 
-    for (const auto& tag : tags)
+        RebuildPresetBrowsers();
+    };
+    TagFilter filter;
+    filter.tags = [this, inFolder] { return OfferedPresetTags(inFolder(), mPresetTags); };
+    filter.chosen = [this] { return mPresetTags; };
+    filter.toggle = toggle;
+    filter.exact = true;
+    filter.rows = OfferedPresetTags(inFolder()).size();
+    std::vector<Ptr> row{Middle(TagFilterButton(std::move(filter))), HGap(8)};
+
+    if (mPresetTags.empty())
     {
-        const bool on = std::find(mPresetTags.begin(), mPresetTags.end(), tag) != mPresetTags.end();
-        auto chip = std::make_shared<Button>(
-            mTheme, tag,
-            [this, tag, on] {
-                if (on)
-                {
-                    std::erase(mPresetTags, tag);
-                }
-                else
-                {
-                    mPresetTags.push_back(tag);
-                }
-
-                RebuildPresetBrowsers();
-            },
-            Button::Style::Flat);
-        chip->Selected(on).TextSize(11.0f).Height(TagLineHeight());
-        const float w = MeasureTextWidth(tag, font) + 2.0f * metrics::kPad;
-
-        if (lineWidth > 0.0f && lineWidth + 4.0f + w > width)
-        {
-            endLine();
-        }
-
-        if (lineWidth > 0.0f)
-        {
-            line.push_back(HGap(4));
-            lineWidth += 4.0f;
-        }
-
-        line.push_back(chip);
-        lineWidth += w;
+        browser.tagScroll.reset();
+        row.push_back(Stretch());
+    }
+    else
+    {
+        row.push_back(KeptHScroll(TagFilterChips(mPresetTags, toggle,
+                                                 [this] {
+                                                     mPresetTags.clear();
+                                                     RebuildPresetBrowsers();
+                                                 }),
+                                  browser.tagScroll));
     }
 
-    endLine();
-    return lines;
+    return Row(std::move(row));
 }
 
-Ptr Shell::BuildPresetFilterLines(PresetBrowser& browser, float width)
+Ptr Shell::BuildPresetFilterRow(PresetBrowser& browser)
 {
-    // Two lines at most: beside the setlist in a small window there would be six, and no list.
-    auto lines = BuildPresetTagLines(width - kPresetOrderWidth - 8.0f);
-
-    float lineHeight = TagLineHeight() + 4.0f;
-
-    if (lines.size() > 2)
-    {
-        constexpr float kScrollBar = 8.0f;
-        lines = BuildPresetTagLines(el::full_extent);
-        lines.front() = KeptHScroll(Pad(0, 0, 0, kScrollBar, lines.front()), browser.tagScroll);
-        lineHeight = TagLineHeight() + kScrollBar;
-    }
-
-    std::vector<Ptr> column;
-
-    for (auto& line : lines)
-    {
-        column.push_back(FixedHeight(lineHeight, std::move(line)));
-    }
-
-    const float height = std::max(34.0f, lineHeight * static_cast<float>(column.size()));
-    column.push_back(Stretch());
-    return FixedHeight(height,
-                       Row({Col(std::move(column)), HGap(8),
-                            FixedWidth(kPresetOrderWidth, Col({FixedHeight(30, BuildPresetOrder()), Stretch()}))}));
+    return FixedHeight(metrics::Hit(34.0f, 40.0f),
+                       Row({BuildPresetTags(browser), HGap(8), Middle(BuildPresetOrder())}));
 }
 
 void Shell::ShowPresetFolder(const std::string& folderId)

@@ -97,8 +97,9 @@ describe("the search", () => {
 });
 
 describe("the tag filter", () => {
-  const chips = () => Array.from(document.querySelectorAll<HTMLButtonElement>("#preset-tag-filter-bar button"));
-  const press = (tag: string) => chips().find((chip) => chip.dataset.tag === tag)!.click();
+  const offered = () => Array.from(document.querySelectorAll<HTMLButtonElement>(".popup-menu [data-tag]"));
+  const listed = () => offered().map((row) => [row.dataset.tag, row.querySelector(".popup-menu-hint")?.textContent, row.getAttribute("aria-checked")]);
+  const press = (tag: string) => offered().find((row) => row.dataset.tag === tag)!.click();
 
   beforeEach(() => {
     onPresetList({ type: "presetList", presets: [
@@ -119,14 +120,15 @@ describe("the tag filter", () => {
   it("offers no tag that would show an empty list", () => {
     initializePresetLibraryList();
     renderPresetUI(null);
-    expect(chips().map((chip) => chip.dataset.tag)).toEqual(["ambient", "clean", "high-gain", "lead"]);
+    document.getElementById("preset-tags-btn")!.click();
+    expect(listed()).toEqual([["ambient", "1", "false"], ["clean", "1", "false"], ["high-gain", "1", "false"], ["lead", "2", "false"]]);
 
     press("ambient");
     expect(uiState.filteredPresets.map((preset) => preset.id)).toEqual(["one"]);
-    expect(chips().map((chip) => [chip.dataset.tag, chip.getAttribute("aria-pressed")])).toEqual([["ambient", "true"], ["lead", "false"]]);
+    expect(listed()).toEqual([["ambient", "1", "true"], ["lead", "1", "false"]]);
 
     press("ambient");
-    expect(chips()).toHaveLength(4);
+    expect(offered()).toHaveLength(4);
     expect(uiState.filteredPresets).toHaveLength(4);
   });
 });

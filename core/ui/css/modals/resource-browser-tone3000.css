@@ -65,16 +65,22 @@ span.resource-browser-item-thumb {
   transform: rotate(180deg);
 }
 
+/* Indented on the left only: the rows inside run to the group's right edge, where their insets
+   (4px here, 2px on the row) put their actions in the same columns as the rows outside a group. */
 .resource-browser-tone-sections {
-  margin: 0 var(--rb-details-inset, 24px) 8px;
-  border: 1px solid var(--rb-divider);
-  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  margin: 0 0 4px var(--rb-details-inset, 24px);
+  border: solid var(--rb-divider);
+  border-width: 1px 0 0 1px;
+}
+
+.resource-browser-tone-sections :is(.resource-browser-item, .resource-browser-model, .resource-browser-tone-models-toolbar) {
+  padding-right: 2px;
 }
 
 .resource-browser-tone-section-tabs {
   display: flex;
   gap: 16px;
-  padding: 0 12px;
+  padding: 0 6px 0 12px;
   border-bottom: 1px solid var(--rb-divider);
 }
 
@@ -102,7 +108,7 @@ span.resource-browser-item-thumb {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px;
+  padding: 6px 4px;
 }
 
 .resource-browser-model {
@@ -124,6 +130,11 @@ span.resource-browser-item-thumb {
   padding: 1px 6px;
   border-radius: var(--radius-sm, 4px);
   background: var(--bg-browser-hover);
+  font-variant-numeric: tabular-nums;
+}
+
+.resource-browser-model-actions > :is(.resource-browser-model-imported, .resource-browser-model-arch) {
+  margin-right: 10px;
 }
 
 .resource-browser-model.is-preview-loading .resource-browser-model-preview {

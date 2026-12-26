@@ -622,7 +622,7 @@ pub fn build_bar(s: &AppState, theme: &Theme) -> Option<El> {
             bar = bar.child(button(
                 "blend",
                 None,
-                &tr_args("library.createBlend2", &[("count", &models.len())]),
+                tr("common.createBlend"),
                 ButtonLook::Edged,
                 false,
                 Box::new(move |s| {

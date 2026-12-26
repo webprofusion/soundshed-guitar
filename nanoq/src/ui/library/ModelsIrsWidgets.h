@@ -362,8 +362,8 @@ class PackHeader final : public Pressable
     el::rect mMenu;
 };
 
-/// One tag of the Tags list: a tick box, the tag and how many carry it. Whether it is on is read
-/// as it draws, so ticking it rebuilds nothing.
+/// One tag of the Tags list: a tick while it is on, the tag and how many carry it, where that is known. Whether it is
+/// on is read as it draws, so ticking it rebuilds nothing.
 class TagPickRow final : public Pressable
 {
   public:
@@ -379,7 +379,7 @@ class TagPickRow final : public Pressable
         AccessInfo info = Pressable::Describe();
         info.role = AccessRole::CheckBox;
         info.name = NameOr(mTag);
-        info.value = std::to_string(mCount);
+        info.value = mCount > 0 ? std::to_string(mCount) : std::string();
         info.toggled = on && on() ? 1 : 0;
         return info;
     }
@@ -404,9 +404,15 @@ class TagPickRow final : public Pressable
         }
 
         const float cy = b.top + b.height() * 0.5f;
-        DrawTickBox(cnv, mTheme, mIcons, el::rect{b.left + 10.0f, cy - 7.5f, b.left + 25.0f, cy + 7.5f}, isOn, mHover);
+
+        if (isOn)
+        {
+            mIcons.Draw(cnv, "ui-check", el::rect{b.left + 11.0f, cy - 6.0f, b.left + 23.0f, cy + 6.0f},
+                        mTheme.Accent());
+        }
+
         const auto countFont = Font(Weight::Regular).size(11.0f);
-        const auto count = std::to_string(mCount);
+        const auto count = mCount > 0 ? std::to_string(mCount) : std::string();
         const float cw = MeasureTextWidth(count, countFont);
         FillText(cnv, count, countFont, mTheme.TextMuted(),
                  el::rect{b.right - cw - 12.0f, b.top, b.right - 10.0f, b.bottom}, HAlign::Right);

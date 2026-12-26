@@ -1136,10 +1136,10 @@ class Shell
     [[nodiscard]] Ptr BuildPresetSources();
     /// By name or the top rated first.
     [[nodiscard]] Ptr BuildPresetOrder();
-    /// The tag chips, in as many lines as they need in `width`.
-    [[nodiscard]] std::vector<Ptr> BuildPresetTagLines(float width);
-    /// The tag chips with the order at their right.
-    [[nodiscard]] Ptr BuildPresetFilterLines(PresetBrowser& browser, float width);
+    /// The tag filter and the tags that are on, which scroll sideways.
+    [[nodiscard]] Ptr BuildPresetTags(PresetBrowser& browser);
+    /// The tag filter with the order at the right.
+    [[nodiscard]] Ptr BuildPresetFilterRow(PresetBrowser& browser);
     [[nodiscard]] Ptr BuildFolderColumn(PresetBrowser& browser);
     void ShowPresetFolder(const std::string& folderId);
     [[nodiscard]] Ptr BuildPresetListContent(PresetBrowser& browser);
@@ -1276,6 +1276,28 @@ class Shell
     /// with `count` as a badge. `onOpen` is told where the button is, for its list to hang from.
     [[nodiscard]] Ptr ToolSelect(const std::string& label, bool chosen, std::function<void(el::rect anchor)> onOpen,
                                  int count = 0, const std::string& tooltip = {});
+
+    /// The tag filter of a list (tagFilterMenu.ts). Models & IRs, the model and IR picker, both preset
+    /// lists, Community and the riff library all use it.
+    struct TagFilter
+    {
+        /// The tags to offer, each with how many of the list carry it (0 shows no number).
+        std::function<std::vector<std::pair<std::string, int>>()> tags;
+        /// The tags that are on. One no longer offered is listed too, to be turned off.
+        std::function<std::vector<std::string>()> chosen;
+        std::function<void(const std::string&)> toggle;
+        std::function<void()> manage; // opens the tag manager, where the list has one
+        bool exact = false;           // tells "Lead" from "lead"
+        std::size_t rows = 0;         // room for this many, where turning tags off can offer more
+    };
+
+    /// Its button, with how many are on as a badge.
+    [[nodiscard]] Ptr TagFilterButton(TagFilter filter);
+    /// The searchable list the button opens, which stays open while tags are turned on and off.
+    void OpenTagFilter(el::rect anchor, TagFilter filter);
+    /// The tags that are on, each with a cross, ended by `clear` as Clear all where there is one.
+    [[nodiscard]] Ptr TagFilterChips(const std::vector<std::string>& chosen,
+                                     std::function<void(const std::string&)> toggle, std::function<void()> clear);
     /// The key of the details panel whose "All metadata" is open; none is, to begin with.
     std::string mDetailsMetadataOpen;
     /// The key of the details panel currently showing its "Used by" tab; none is, to begin with.
@@ -1753,7 +1775,6 @@ class Shell
     void OpenRiffLibrary();
     /// The Riff Library's saved riffs, a row each, and what it is built from.
     [[nodiscard]] Ptr BuildRiffRows();
-    void OpenRiffTagsPanel(el::rect anchor);
     [[nodiscard]] std::string RiffSectionSignature() const;
     [[nodiscard]] bool RiffLooperOn() const;
     /// An audio file picked (the host's browser) and made the pending take, then Import riff

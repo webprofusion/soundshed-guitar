@@ -129,7 +129,7 @@ describe("shared logic cases", () => {
   });
 
   it.each(cases.presetTagFilter)("offers the preset tags worth pressing: $name", ({ tags, chosen, offers }) => {
-    expect(offeredPresetTags(tags.map((entry) => ({ tags: entry })), new Set(chosen))).toEqual(offers);
+    expect(offeredPresetTags(tags.map((entry) => ({ tags: entry })), new Set(chosen)).map(({ tag, count }) => [tag, count])).toEqual(offers);
   });
 
   it.each(cases.presetSort)("orders presets: $name", ({ sort, recents, presets, order }) => {

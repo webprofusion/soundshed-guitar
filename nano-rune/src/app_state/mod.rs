@@ -251,7 +251,7 @@ pub struct AppState {
     pub chooser_folder_seen: String,
     /// The preset New made last, once it is listed.
     pub adopted_preset: String,
-    /// The chooser's multi-select tag chip filters (empty = any tag; AND semantics).
+    /// The tags a preset must all have to be listed; none lists any.
     pub preset_chooser_tags: std::collections::HashSet<String>,
     pub resource_picker_tab: ResourcePickerTab,
     pub ir_drawer_search: TextEdit,
@@ -412,8 +412,6 @@ pub struct AppState {
     pub sg_custom_deg_idx: usize,
     pub sg_custom_qual_idx: usize,
     pub tones_t3k_selected_models: HashSet<String>,
-    pub jam_riff_tags_popover_open: bool,
-    pub jam_riff_tag_search: TextEdit,
     pub jam_riff_selected_tags: HashSet<String>,
     pub jam_riff_edit_categories: TextEdit,
     pub jam_riff_edit_favorite: bool,

@@ -1,7 +1,8 @@
 use super::*;
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
+use crate::ui::tag_filter::{self, TagList};
 
-pub(super) fn refetch_community(s: &mut AppState) {
+pub(crate) fn refetch_community(s: &mut AppState) {
     s.client.ext.community_page = 1;
     let sec = s.tones_community_section.wire_key();
     let q = s.tones_community_search.text.clone();
@@ -293,41 +294,10 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
     };
 
     let refetch = refetch_community;
-    let mut tags_sorted: Vec<String> = ui_shared::STANDARD_PRESET_TAGS.iter().map(|t| t.to_string()).collect();
-    tags_sorted.sort();
-    let cur_tag = s.client.ext.community_tag_filter.clone();
-    let tag_cur = tags_sorted.iter().position(|t| t.eq_ignore_ascii_case(&cur_tag));
-    let mut tag_items = vec![DropdownItem::new(tr("common.allTags"), tag_cur.is_none())];
-    tag_items.extend(
-        tags_sorted
-            .iter()
-            .enumerate()
-            .map(|(i, t)| DropdownItem::new(t.clone(), tag_cur == Some(i))),
-    );
-    let cur_tag_lbl = tag_cur
-        .map(|i| tags_sorted[i].clone())
-        .unwrap_or_else(|| tr("common.allTags").to_string());
-    let tags_pick = tags_sorted;
-    let tags_dd = dropdown(
-        "com/tags",
-        s,
-        theme,
-        &cur_tag_lbl,
-        Some(130.0),
-        30.0,
-        tag_items,
-        move |s, i| {
-            s.client.ext.community_tag_filter = if i == 0 {
-                String::new()
-            } else {
-                tags_pick[i - 1].clone()
-            };
-            refetch(s);
-        },
-    );
     let show_search_toolbar =
         s.tones_community_section == CommunitySection::Presets && s.client.ext.community_deep_link_filter.is_empty();
-    let is_searching = !s.tones_community_search_executed.trim().is_empty() || !cur_tag.is_empty();
+    let is_searching =
+        !s.tones_community_search_executed.trim().is_empty() || !s.client.ext.community_tag_filter.is_empty();
     let toolbar = if show_search_toolbar {
         row()
             .w_full()
@@ -362,7 +332,8 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                             .on_submit(move |s: &mut AppState, _tx| refetch(s)),
                     ),
             )
-            .child(tags_dd)
+            .child(tag_filter::button(s, theme, TagList::Community))
+            .children(tag_filter::chips(s, theme, TagList::Community))
             .child(skinned_button(
                 "com/search-clear",
                 theme,
@@ -373,7 +344,7 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                 None,
                 30.0,
                 11.0,
-                s.tones_community_search.text.is_empty() && cur_tag.is_empty(),
+                s.tones_community_search.text.is_empty() && s.client.ext.community_tag_filter.is_empty(),
                 move |s| {
                     s.tones_community_search = crate::text_field::TextEdit::new("");
                     s.client.ext.community_tag_filter.clear();

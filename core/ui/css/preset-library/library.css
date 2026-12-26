@@ -106,13 +106,13 @@ html:not([data-density="compact"]) .preset-library-popover.open {
   min-width: 0;
 }
 
-.preset-library-filter-row > .preset-tag-filter-bar {
-  flex: 1 1 auto;
-  min-width: 0;
+.preset-library-filter-row > .models-menu-btn {
+  flex: none;
 }
 
 .preset-library-filter-row > .preset-sort {
   flex: none;
+  margin-left: auto;
   padding: 5px 8px;
 }
 

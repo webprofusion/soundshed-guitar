@@ -539,11 +539,12 @@
     }
   ],
   "presetTagFilter": [
-    { "name": "nothing chosen", "tags": [["lead", "high-gain"], [], ["clean"]], "chosen": [], "offers": ["clean", "high-gain", "lead"] },
-    { "name": "one chosen", "tags": [["lead", "high-gain"], ["lead", "ambient"], ["clean"]], "chosen": ["lead"], "offers": ["ambient", "high-gain", "lead"] },
-    { "name": "two chosen", "tags": [["lead", "high-gain"], ["lead", "ambient"], ["high-gain", "rhythm"]], "chosen": ["lead", "high-gain"], "offers": ["high-gain", "lead"] },
-    { "name": "a chosen tag nothing here has", "tags": [["lead"]], "chosen": ["bass"], "offers": ["bass"] },
-    { "name": "blank tags and the user's own", "tags": [["Zed 2", " ", ""], ["zed 10"]], "chosen": [], "offers": ["Zed 2", "zed 10"] }
+    { "name": "nothing chosen", "tags": [["lead", "high-gain"], [], ["clean"]], "chosen": [], "offers": [["clean", 1], ["high-gain", 1], ["lead", 1]] },
+    { "name": "one chosen", "tags": [["lead", "high-gain"], ["lead", "ambient"], ["clean"]], "chosen": ["lead"], "offers": [["ambient", 1], ["high-gain", 1], ["lead", 2]] },
+    { "name": "two chosen", "tags": [["lead", "high-gain"], ["lead", "ambient"], ["high-gain", "rhythm"]], "chosen": ["lead", "high-gain"], "offers": [["high-gain", 1], ["lead", 1]] },
+    { "name": "a chosen tag nothing here has", "tags": [["lead"]], "chosen": ["bass"], "offers": [["bass", 0]] },
+    { "name": "blank tags and the user's own", "tags": [["Zed 2", " ", ""], ["zed 10"]], "chosen": [], "offers": [["Zed 2", 1], ["zed 10", 1]] },
+    { "name": "a tag twice on one preset", "tags": [["lead", "lead"], ["lead"]], "chosen": [], "offers": [["lead", 2]] }
   ],
   "presetSort": [
     { "name": "by name, numbers as numbers", "sort": "name", "recents": false, "presets": [["c", "Crunch 10", 5], ["a", "clean", 0], ["b", "Crunch 2", 1]], "order": ["a", "b", "c"] },

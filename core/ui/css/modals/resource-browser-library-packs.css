@@ -110,20 +110,21 @@
 }
 
 /* A group's models are indented under its header, so it is plain which rows belong to it when
-   it is open, and a bar down their left edge carries on the grouping. The indent is
-   --rb-group-indent (24px unless a theme sets it); the Folder tab's members (virtual rows of their own)
-   take the same indent on their entry. */
+   it is open, and a bar down their left edge carries on the grouping. The indent is on the left
+   only, so their actions line up with those of the rows outside a group. In a list of flat rows
+   it is --rb-group-indent (24px unless a theme sets it), on the entry; inside an open pack's box
+   (.resource-browser-tone-sections) the box has the indent and the edge already. */
 .resource-browser-pack-items {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px;
+  padding: 6px 4px;
 }
 
-.resource-browser-folder-entry.is-group-member {
-  padding-inline: var(--rb-group-indent, 24px);
+.resource-browser-virtual-entry > .resource-browser-folder-entry.is-group-member {
+  padding-left: var(--rb-group-indent, 24px);
 }
 
-.resource-browser-folder-entry.is-group-member > .resource-browser-folder-file-row {
+.resource-browser-virtual-entry > .resource-browser-folder-entry.is-group-member > .resource-browser-folder-file-row {
   box-shadow: inset 2px 0 0 var(--border-browser);
 }

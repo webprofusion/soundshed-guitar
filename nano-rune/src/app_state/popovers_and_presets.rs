@@ -255,10 +255,6 @@ impl AppState {
             crate::ui::resource_picker::revert_picker(self)
         );
         close!(self.effect_picker.is_some(), self.effect_picker = None);
-        close!(
-            self.jam_riff_capture_open && self.jam_riff_tags_popover_open,
-            self.jam_riff_tags_popover_open = false
-        );
         close!(self.jam_riff_capture_open, self.request_close_riff());
         close!(self.midi_edit_slot_id.is_some(), self.midi_edit_slot_id = None);
         close!(self.midi_modal_open, {

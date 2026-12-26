@@ -54,6 +54,7 @@ import type {
 } from "./types.js";
 import { VirtualList } from "./virtualList.js";
 import { tr } from "../i18n.js";
+import { syncTagFilterButton } from "../tagFilterMenu.js";
 
 const SEARCH_DELAY_MS = 140;
 const NEAR_END_PX = 900;
@@ -93,7 +94,6 @@ interface PickerElements {
   kindLabel: HTMLElement;
   favBtn: HTMLButtonElement;
   tagsBtn: HTMLButtonElement;
-  tagsCount: HTMLElement;
   sortBtn: HTMLButtonElement;
   sortLabel: HTMLElement;
   filtersBtn: HTMLButtonElement;
@@ -249,7 +249,6 @@ export class PickerLibraryView {
       kindLabel: byId("resource-browser-kind-label"),
       favBtn: byId<HTMLButtonElement>("resource-browser-fav"),
       tagsBtn: byId<HTMLButtonElement>("resource-browser-tags"),
-      tagsCount: byId("resource-browser-tags-count"),
       sortBtn: byId<HTMLButtonElement>("resource-browser-sort"),
       sortLabel: byId("resource-browser-sort-label"),
       filtersBtn: byId<HTMLButtonElement>("resource-browser-filters"),
@@ -585,9 +584,7 @@ export class PickerLibraryView {
     els.kindBtn.classList.toggle("is-set", filter.category !== "all");
     els.favBtn.hidden = this.source.group === "library" && this.source.id === "favourites";
     els.favBtn.setAttribute("aria-pressed", String(filter.favouritesOnly));
-    els.tagsCount.hidden = filter.tags.length === 0;
-    els.tagsCount.textContent = String(filter.tags.length);
-    els.tagsBtn.classList.toggle("is-set", filter.tags.length > 0);
+    syncTagFilterButton(els.tagsBtn, filter.tags.length);
     els.sortLabel.textContent = SORT_LABELS[filter.sort];
     const behind = popoverFilterCount(filter);
     els.filtersCount.hidden = behind === 0;

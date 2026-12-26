@@ -16,7 +16,6 @@ import { groupNamePrefix } from "./folderGroups.js";
 import { nameWithinPack } from "./libraryPacks.js";
 import { renderFileDetailsPanel } from "./libraryDetails.js";
 import { kindLabel, renderResourceRow, rowFromFolderFile, type ResourceRowContext } from "./resourceRow.js";
-import { renderCompactTagBar, type TagCountEntry } from "./tagBar.js";
 import type { FolderFileGroup, FolderListingFile, ResourceType } from "./types.js";
 import type { LibraryResource } from "../types.js";
 
@@ -81,20 +80,6 @@ export function getFolderFileTags(file: FolderListingFile): string[] {
     splitTagValues(raw).forEach((tag) => tags.add(tag));
   });
   return Array.from(tags);
-}
-
-export function renderFolderTagFilters(
-  bar: HTMLElement | null,
-  availableTagCounts: TagCountEntry[],
-  activeTags: Set<string>,
-  showManageButton = true,
-): void {
-  renderCompactTagBar(bar, {
-    tagCounts: availableTagCounts,
-    activeTags,
-    maxInline: 12,
-    showManageButton,
-  });
 }
 
 /**

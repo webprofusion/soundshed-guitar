@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <set>
 
 namespace guitarfx::uiclient
@@ -114,29 +115,34 @@ std::string FirstCharacter(const std::string& text)
 }
 } // namespace
 
-std::vector<std::string> OfferedPresetTags(const std::vector<PresetSummary>& presets,
-                                           const std::vector<std::string>& chosen)
+std::vector<std::pair<std::string, int>> OfferedPresetTags(const std::vector<PresetSummary>& presets,
+                                                           const std::vector<std::string>& chosen)
 {
-    std::set<std::string> offered(chosen.begin(), chosen.end());
+    std::map<std::string, int> counts;
+
+    for (const auto& tag : chosen)
+    {
+        counts[tag] = 0;
+    }
 
     for (const auto& preset : presets)
     {
-        const bool shown = std::all_of(chosen.begin(), chosen.end(), [&preset](const std::string& tag) {
-            return std::find(preset.tags.begin(), preset.tags.end(), tag) != preset.tags.end();
-        });
+        const std::set<std::string> tags(preset.tags.begin(), preset.tags.end());
+        const bool shown =
+            std::all_of(chosen.begin(), chosen.end(), [&tags](const std::string& tag) { return tags.count(tag) > 0; });
 
-        for (const auto& tag : preset.tags)
+        for (const auto& tag : tags)
         {
             if (shown && !Trim(tag).empty())
             {
-                offered.insert(tag);
+                ++counts[tag];
             }
         }
     }
 
-    std::vector<std::string> tags(offered.begin(), offered.end());
+    std::vector<std::pair<std::string, int>> tags(counts.begin(), counts.end());
     std::stable_sort(tags.begin(), tags.end(),
-                     [](const std::string& l, const std::string& r) { return CompareNamesNaturally(l, r) < 0; });
+                     [](const auto& l, const auto& r) { return CompareNamesNaturally(l.first, r.first) < 0; });
     return tags;
 }
 

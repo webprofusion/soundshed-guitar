@@ -151,7 +151,7 @@ Ptr Shell::BuildPresetChooser()
     }
 
     // A short window (800x480, 640x400) puts the list first: the folders are a drop-down beside
-    // the tag chips.
+    // the tag filter.
     const bool shortScreen = ShortChooser(ViewSize(), mWide);
     const PresetSourceFilter sourceFilter = ActivePresetSourceFilter(mState);
 
@@ -309,17 +309,7 @@ Ptr Shell::BuildPresetChooser()
         };
         std::vector<Ptr> bar{FixedWidth(170, folders), HGap(6), Middle(more), HGap(8)};
 
-        // One line of chips that scrolls sideways.
-        for (auto& line : BuildPresetTagLines(el::full_extent))
-        {
-            bar.push_back(KeptHScroll(std::move(line), mChooser.tagScroll));
-        }
-
-        if (bar.size() == 4)
-        {
-            bar.push_back(Stretch());
-        }
-
+        bar.push_back(BuildPresetTags(mChooser));
         bar.push_back(HGap(8));
         bar.push_back(BuildPresetOrder());
         column.push_back(FixedHeight(32, Row(bar)));
@@ -331,11 +321,7 @@ Ptr Shell::BuildPresetChooser()
     }
     else
     {
-        // The chips wrap onto as many lines as they need (.preset-tag-filter-bar is flex-wrap),
-        // measured against the popover's inside.
-        const float inside = std::min(760.0f, ViewSize().x - 24.0f) - 28.0f;
-        column.push_back(BuildPresetFilterLines(mChooser, inside));
-
+        column.push_back(BuildPresetFilterRow(mChooser));
         column.push_back(VGap(4));
 
         mChooser.list = MakeSlot();
