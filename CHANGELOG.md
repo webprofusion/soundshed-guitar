@@ -51,6 +51,7 @@ A major update bringing Tone 3000 Discover and Search by Audio, a built-in Guita
 * **IR Cabinet A/B View**: IR A and IR B now sit side by side with cab artwork, quick next/previous arrows, and an optional IR list for fast pairing.
 * **Ambient Reverb Upgrade**: rebuilt with a richer, smoother reverb engine.
 * **Low Latency Octave & Pitch Shift**: Octave now includes the Low Latency engine, and both Octave and Pitch Shift default to it for tighter feel.
+* **Smooth Chords**: an optional switch on Transpose, Pitch Shift, Octave and Harmonizer that stops held chords wavering when they are shifted 3 semitones or more, with no added latency. For the control bar's Transpose, turn it on in **Settings → DSP Performance → Processing**. It uses more CPU while a chord rings, so it is off to begin with.
 * **FX Chooser Favourites & Recents**: the `+` button now opens the full FX Library with **Favourites** (star any effect) and **Recent** tabs, with categories and effects sorted alphabetically.
 
 ### Looper, Riff Library, Tuner & Practice

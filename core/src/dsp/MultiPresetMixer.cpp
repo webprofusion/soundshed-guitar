@@ -652,6 +652,11 @@ void MultiPresetMixer::SetGlobalTranspose(int semitones)
     EditGlobalChain().SetTranspose(semitones);
 }
 
+void MultiPresetMixer::SetGlobalTransposeSmoothChords(bool enabled)
+{
+    EditGlobalChain().SetTransposeSmoothChords(enabled);
+}
+
 void MultiPresetMixer::SetGlobalEQEnabled(bool enabled)
 {
     EditGlobalChain().SetEQEnabled(enabled);

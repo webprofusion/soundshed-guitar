@@ -15,6 +15,7 @@
 #include "dsp/EffectRegistry.h"
 #include "dsp/SignalGraphExecutor.h"
 #include "dsp/effects/BuiltinEffects.h"
+#include "dsp/effects/SplitterSupport.h"
 #include "presets/PresetTypes.h"
 
 #include <algorithm>
@@ -209,6 +210,14 @@ void TestNoTypeLeaksBetweenSides()
                 const double value = setting == 0 ? def.defaultValue : RandomValue(def, random);
                 node.params[def.id] = value;
                 values += " " + def.id + "=" + std::to_string(value);
+            }
+
+            // The Splitter's Stereo mode sends the left input alone to its first branch, the only one
+            // connected here, so its sides do cross: that is what the mode is for.
+            if (info.type == guitarfx::EffectGuids::kSplitter &&
+                std::lround(node.params.at("mode")) == static_cast<long>(guitarfx::splitter::Mode::Stereo))
+            {
+                continue;
             }
 
             const auto leak = LeakBetweenSides(node);

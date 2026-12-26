@@ -148,6 +148,7 @@ pub(super) fn build_processing_subtab(s: &AppState, theme: &Theme) -> El {
         app_config::AUDIO_NAM_FUSED_ENGINE,
         app_config::AUDIO_NAM_FUSED_ENGINE_DEFAULT,
     );
+    let smooth_chords = s.client.global_chain.transpose_smooth_chords;
     let slim = s.client.ext.setting_f64(
         app_config::AUDIO_NAM_SLIMMABLE_SIZE,
         app_config::AUDIO_NAM_SLIMMABLE_SIZE_DEFAULT,
@@ -175,6 +176,19 @@ pub(super) fn build_processing_subtab(s: &AppState, theme: &Theme) -> El {
                 move |s| {
                     s.proto
                         .set_app_setting(&mut s.client, app_config::AUDIO_NAM_FUSED_ENGINE, json!(!fast_nam))
+                },
+            ))
+            // The global transpose's own parameter, kept with the global chain.
+            .child(setting_toggle_row(
+                "set/smooth-chords",
+                tr("settings.smoothChordsForTranspose"),
+                tr("settings.smoothChordsForTransposeHint"),
+                smooth_chords,
+                theme,
+                move |s| {
+                    s.client.global_chain.transpose_smooth_chords = !smooth_chords;
+                    s.proto
+                        .set_global_chain_param("transpose.smoothChords", json!(!smooth_chords))
                 },
             )),
     );

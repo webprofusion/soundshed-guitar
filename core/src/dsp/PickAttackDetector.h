@@ -30,6 +30,8 @@ namespace guitarfx
  * first. That suits a user that wants one detection per note. A user that has to keep every
  * burst on time can pass a shorter refractory to Prepare(); the history still stops one burst
  * firing twice as it rises.
+ *
+ * overFloor and overCeiling replace kOverFloor and kOverCeiling, for a user that wants softer accents too.
  */
 class PickAttackDetector
 {
@@ -51,8 +53,12 @@ class PickAttackDetector
     /// Nothing quieter than this counts (power; about -70 dBFS in the high band).
     static constexpr double kSilence = 1.0e-7;
 
-    void Prepare(double sampleRate, double refractorySeconds = kRefractorySeconds)
+    void Prepare(double sampleRate, double refractorySeconds = kRefractorySeconds, double overFloor = kOverFloor,
+                 double overCeiling = kOverCeiling)
     {
+        mOverFloor = overFloor;
+        mOverCeiling = overCeiling;
+        mOverCeilingSudden = std::min(overCeiling, kOverCeilingSudden);
         mHighPass = biquad::HighPass(kHighPassHz, biquad::kButterworthQ, sampleRate);
         mFastCoefficient = std::exp(-1.0 / (kFastSeconds * sampleRate));
         mCellLength = std::max(1, static_cast<int>(std::lround(sampleRate * 0.001)));
@@ -109,9 +115,9 @@ class PickAttackDetector
 
         const double previousCellMin = mCellMin[static_cast<std::size_t>((mCell - 1 + mHistoryCells) % mHistoryCells)];
         const bool sudden = mLevel > kSuddenRise * std::min(mRunningMin, previousCellMin);
-        const bool newPeak = mLevel > (sudden ? kOverCeilingSudden : kOverCeiling) * mCeiling;
+        const bool newPeak = mLevel > (sudden ? mOverCeilingSudden : mOverCeiling) * mCeiling;
 
-        if (mLevel > kOverFloor * mFloor && newPeak)
+        if (mLevel > mOverFloor * mFloor && newPeak)
         {
             mSinceAttack = 0;
             mCellMax.fill(mLevel);
@@ -145,6 +151,9 @@ class PickAttackDetector
     BiquadCoefficients mHighPass;
     biquad::State mState;
     double mFastCoefficient = 0.0;
+    double mOverFloor = kOverFloor;
+    double mOverCeiling = kOverCeiling;
+    double mOverCeilingSudden = kOverCeilingSudden;
     double mLevel = 0.0;
     std::array<double, kMaxCells> mCellMax{};
     std::array<double, kMaxCells> mCellMin{};

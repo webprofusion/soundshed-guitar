@@ -1,7 +1,9 @@
 #pragma once
 
+#include "dsp/ChordPath.h"
 #include "dsp/FiniteCheck.h"
 #include "dsp/PickAttackDetector.h"
+#include "dsp/SpliceSearch.h"
 #include "dsp/StereoInputHistory.h"
 #include "dsp/WaveformHistory.h"
 
@@ -45,6 +47,12 @@ namespace guitarfx
  *    kAttackProtectSeconds, up to kAttackLatencyCapSeconds; the pick is then heard a little
  *    later rather than twice.
  *
+ *  - Chords, optionally (SetChordPath). A chord has no common period, so past a few semitones its
+ *    splices are heard as flutter whatever they land on. When a splice is due that matches worse
+ *    than ChordPath::kHandOverMatch, and the sound is not a single note, a ChordShifter takes over
+ *    from the tap and moves each partial on its own. The next pick, or a waveform that repeats
+ *    again, brings the tap back, so attacks are the tap's either way. Off, nothing of it runs.
+ *
  * The felt latency is set by the attacks. NominalLatencySamples(), the tap's mean delay, is the
  * figure to report to a host and to align a dry signal to.
  *
@@ -84,7 +92,10 @@ class SpliceTransposer
     static constexpr double kLongestJumpShare = 0.82;
     static constexpr double kGlideSeconds = 0.004;
 
-    void Prepare(double sampleRate)
+    /// `withChordPath` makes room for the chord path (about half a megabyte at 48 kHz); without it
+    /// SetChordPath() does nothing. Engines of the same input can share the chord path's analysis:
+    /// `shared` is prepared and reset before they are, and written before each sample's Write().
+    void Prepare(double sampleRate, bool withChordPath = false, ChordAnalyser* shared = nullptr)
     {
         mSampleRate = sampleRate;
         mFloor = std::max(4.0, Seconds(kFloorSeconds));
@@ -106,6 +117,11 @@ class SpliceTransposer
         mMaxDelay = static_cast<double>(mInput.Capacity()) - Seconds(kCorrelationSeconds) - 16.0;
         mHistory.Prepare(sampleRate, mInput.Capacity(), kAnalysisRateHz, kCorrelationSeconds, kCorrelationSeconds);
         mDetector.Prepare(sampleRate, kAttackRefractorySeconds);
+
+        if (withChordPath)
+        {
+            mChords.Prepare(sampleRate, kAttackRefractorySeconds, shared);
+        }
 
         SetWindowSeconds(mWindowSeconds);
         Reset();
@@ -136,6 +152,15 @@ class SpliceTransposer
         mSearch = {};
         mAttackPending = false;
         mSinceAttack = mAttackWatch + 1.0;
+        mChords.Reset();
+    }
+
+    /// Whether chords the splices cannot follow are handed to the chord path, at shifts of
+    /// 3 semitones or more. Off by default. Safe while playing: a chord being played on it is
+    /// handed back to the tap.
+    void SetChordPath(bool enabled) noexcept
+    {
+        mChords.SetEnabled(enabled);
     }
 
     /// The shift to move to. With `glide` it is followed smoothly (a pedal); without, it lands at
@@ -167,6 +192,17 @@ class SpliceTransposer
         return mAttackSplices;
     }
 
+    /// Times a chord was handed to the chord path, and samples it has been heard for.
+    [[nodiscard]] long long ChordCount() const noexcept
+    {
+        return mChords.Entries();
+    }
+
+    [[nodiscard]] long long ChordSamples() const noexcept
+    {
+        return mChords.Samples();
+    }
+
     /// Records one input sample. Call it for every sample, before Process().
     void Write(float left, float right) noexcept
     {
@@ -179,7 +215,9 @@ class SpliceTransposer
         const float mono = 0.5f * (left + right);
         mHistory.Write(mono);
 
-        if (mDetector.Process(mono))
+        const bool accent = mChords.Write(left, right, mono);
+
+        if (mDetector.Process(mono) || accent)
         {
             mAttackPending = true;
             mSinceAttack = 0.0;
@@ -201,6 +239,7 @@ class SpliceTransposer
         mOutgoingPair = false;
         mSearch = {};
         mAttackPending = false;
+        mChords.Stop();
         mDelay = mFloor;
 
         if (mRate > 1.0)
@@ -210,7 +249,8 @@ class SpliceTransposer
             const std::int64_t from = mHistory.NewestCoarse();
             const double fromDelay = static_cast<double>(mHistory.Newest() - from);
             double match = 0.0;
-            const double jump = BestMatchJump(from, fromDelay - mLandHigh, fromDelay - mLandLow, match);
+            const double jump =
+                SpliceSearch::BestMatchJump(mHistory, from, fromDelay - mLandHigh, fromDelay - mLandLow, match);
             mDelay = std::clamp(fromDelay - jump, 2.0, mMaxDelay);
         }
     }
@@ -228,6 +268,7 @@ class SpliceTransposer
         mOutgoingPair = false;
         mSearch = {};
         mAttackPending = false;
+        mChords.Stop();
 
         const double lowest = mRate > 1.0 ? mLandLow : mFloor;
         const double delay = IsFinite(delaySamples) ? delaySamples : lowest;
@@ -245,17 +286,22 @@ class SpliceTransposer
             StartAttackSplice();
         }
 
-        if (!mFading)
+        if (mChords.IsEnabled() || mChords.IsRunning())
+        {
+            FollowChords();
+        }
+
+        if (!mFading && !mChords.IsHeard())
         {
             PlanDriftSplice();
         }
 
-        if (mSearch.active)
+        if (mSearch.IsActive())
         {
-            StepSearch(mSearch.perSample);
+            mSearch.Step(mHistory, mRate, mRate < 1.0 ? mWindow : mGuard);
         }
 
-        if (!mFading && mSearch.ready && DriftSpliceDue())
+        if (!mFading && mSearch.IsReady() && DriftSpliceDue())
         {
             StartDriftSplice();
         }
@@ -297,6 +343,12 @@ class SpliceTransposer
         }
 
         mDelay = std::clamp(mDelay + 1.0 - mRate, 2.0, mMaxDelay);
+
+        if (mChords.IsRunning())
+        {
+            mChords.Process(mRate, left, right);
+        }
+
         outLeft = left;
         outRight = right;
     }
@@ -310,26 +362,6 @@ class SpliceTransposer
   private:
     static constexpr double kPi = 3.14159265358979323846;
     static constexpr double kMargin = 8.0;
-
-    /// A search for the next jump, run a few candidates per sample. Jumps are in whole samples
-    /// the read position moves forward (the delay drops by as much), relative to `from`.
-    struct Search
-    {
-        bool active = false;
-        bool ready = false;
-        double atSplice = 0.0; ///< the delay the splice is planned at; 0 scores the plain match
-        std::int64_t from = 0;
-        double fromEnergy = 0.0;
-        std::int64_t lowJump = 0;
-        std::int64_t highJump = 0;
-        std::int64_t next = 0;
-        int perSample = 1;
-        double plannedRate = 1.0;
-        double bestScore = 0.0;
-        double bestMatch = 0.0;
-        std::int64_t bestJump = 0;
-        double jump = 0.0; ///< the refined jump, to a fraction of a sample
-    };
 
     [[nodiscard]] double Seconds(double seconds) const noexcept
     {
@@ -408,12 +440,14 @@ class SpliceTransposer
         mRate = std::exp2(mSemitones / 12.0);
         UpdateGeometry();
 
+        mChords.FollowRatio(mRate);
+
         // A plan made for the old drift lands a few samples off after a small change, inside the
         // margins; a change of direction or a large step would land it outside the window.
         const auto direction = [](double rate) { return rate > 1.0 ? 1 : (rate < 1.0 ? -1 : 0); };
 
-        if ((mSearch.active || mSearch.ready) &&
-            (direction(mRate) != direction(previous) || std::abs(mRate - mSearch.plannedRate) > 0.1))
+        if ((mSearch.IsActive() || mSearch.IsReady()) &&
+            (direction(mRate) != direction(previous) || std::abs(mRate - mSearch.PlannedRate()) > 0.1))
         {
             mSearch = {};
         }
@@ -428,7 +462,7 @@ class SpliceTransposer
     /// placed where they will be when it lands.
     void PlanDriftSplice() noexcept
     {
-        if (mSearch.active || mSearch.ready || mRate == 1.0)
+        if (mSearch.IsActive() || mSearch.IsReady() || mRate == 1.0)
         {
             return;
         }
@@ -458,13 +492,20 @@ class SpliceTransposer
             }
         }
 
-        BeginSearch(TapPosition(), atSplice - landHigh, atSplice - mLandLow, static_cast<int>(mLeadNow), atSplice);
+        mSearch.Begin(mHistory, TapPosition(), atSplice - landHigh, atSplice - mLandLow, static_cast<int>(mLeadNow),
+                      atSplice, mRate);
     }
 
     void StartDriftSplice() noexcept
     {
-        const double destination = mDelay - mSearch.jump;
-        mSearch.ready = false;
+        const double destination = mDelay - mSearch.Jump();
+        const double match = mSearch.Match();
+        mSearch.Take();
+
+        if (mChords.TakeOver(mHistory, match, mSinceAttack, mRate, mFadeCeiling))
+        {
+            return;
+        }
 
         if (destination < 2.0 || destination > mMaxDelay)
         {
@@ -475,10 +516,10 @@ class SpliceTransposer
         const double drift = std::abs(1.0 - mRate);
         const double room = mRate < 1.0 ? (mWindow - drift * mLeadNow - kMargin - destination) / drift
                                         : (destination - mGuard - drift * mLeadNow - kMargin) / drift;
-        const double t = std::clamp((kGoodMatch - mSearch.bestMatch) / (kGoodMatch - kPoorMatch), 0.0, 1.0);
+        const double t = std::clamp((kGoodMatch - match) / (kGoodMatch - kPoorMatch), 0.0, 1.0);
         const double wanted = mMatchedFade + t * (mUnmatchedFade - mMatchedFade);
         const double length = std::max(8.0, std::min({wanted, std::max(room, mShortestFadeNow), mFadeCeiling}));
-        BeginFade(destination, length, mSearch.bestMatch, false);
+        BeginFade(destination, length, match, false);
         ++mSplices;
     }
 
@@ -490,6 +531,17 @@ class SpliceTransposer
     {
         const double landLow = mAttackLandLow;
         const double landHigh = landLow + mAttackSpan;
+
+        if (!mChords.IsHeard())
+        {
+            mChords.Stop();
+        }
+        else if (LeaveChords(landLow, landHigh, Seconds(ChordPath::kAttackFadeSeconds)))
+        {
+            ++mAttackSplices;
+            return;
+        }
+
         const bool nearEnough = mRate > 1.0 ? (mDelay >= landLow - mAttackSpan && mDelay <= landHigh + mAttackSpan)
                                             : mDelay <= landHigh + mAttackSpan;
 
@@ -509,7 +561,8 @@ class SpliceTransposer
 
         mSearch = {};
         double match = 0.0;
-        const double jump = BestMatchJump(TapPosition(), mDelay - landHigh, mDelay - landLow, match);
+        const double jump =
+            SpliceSearch::BestMatchJump(mHistory, TapPosition(), mDelay - landHigh, mDelay - landLow, match);
         BeginFade(mDelay - jump, mAttackFade, match, true);
         ++mAttackSplices;
     }
@@ -577,128 +630,74 @@ class SpliceTransposer
         return static_cast<std::int64_t>(std::floor(static_cast<double>(mHistory.Newest()) - mDelay));
     }
 
-    /// Starts scoring the jumps [lowJump, highJump] against the waveform ending at `from`, spread
-    /// over `lead` samples (0: all at once). With `atSplice` above zero the score is mismatch per
-    /// sample of run, for a splice taken at that delay; otherwise it is the plain match.
-    void BeginSearch(std::int64_t from, double lowJump, double highJump, int lead, double atSplice) noexcept
+    /// Each sample while the chord path is on or still running: starts it ahead of a splice that may
+    /// need it, and hands back when it is no longer wanted.
+    void FollowChords() noexcept
     {
-        Search s;
-        s.from = from;
-        s.fromEnergy = WaveformHistory::Energy(mHistory.Coarse(from), mHistory.CoarseLength());
-        // A candidate's window has to be in the decimated history already.
-        const std::int64_t ceilingJump = mHistory.NewestCoarse() - from;
-        s.lowJump = static_cast<std::int64_t>(std::ceil(lowJump));
-        s.highJump = std::min(static_cast<std::int64_t>(std::floor(highJump)), ceilingJump);
-
-        if (s.highJump < s.lowJump)
+        if (!mChords.IsWantedFor(mTargetSemitones))
         {
-            s.highJump = s.lowJump = std::min(s.lowJump, ceilingJump);
-        }
-
-        s.next = s.lowJump;
-        s.atSplice = atSplice;
-        s.plannedRate = mRate;
-        s.bestScore = 1.0e30;
-        s.bestJump = s.lowJump;
-        s.active = true;
-        const std::int64_t candidates = (s.highJump - s.lowJump) / mHistory.Decimation() + 1;
-        s.perSample = lead > 0 ? static_cast<int>((candidates + lead - 1) / lead) : static_cast<int>(candidates);
-        mSearch = s;
-    }
-
-    void StepSearch(int count) noexcept
-    {
-        Search& s = mSearch;
-        const float* reference = mHistory.Coarse(s.from);
-        const int length = mHistory.CoarseLength();
-
-        while (count-- > 0 && s.next <= s.highJump)
-        {
-            const std::int64_t jump = s.next;
-            const double match =
-                WaveformHistory::Correlate(reference, s.fromEnergy, mHistory.Coarse(s.from + jump), length);
-            double score = -match;
-
-            if (s.atSplice > 0.0)
+            if (!mChords.IsHeard())
             {
-                // Mismatch per sample of run the jump buys: from where the tap lands to where it
-                // next has to jump.
-                const double landing = s.atSplice - static_cast<double>(jump);
-                const double run = mRate < 1.0 ? mWindow - landing : landing - mGuard;
-                score = (1.0 - match) / std::max(1.0, run);
+                mChords.Stop();
             }
-
-            if (score < s.bestScore)
+            else if (!mChords.IsLeaving())
             {
-                s.bestScore = score;
-                s.bestJump = jump;
-                s.bestMatch = match;
+                LeaveChords(mLandLow, std::max(mLandLow, mLandHigh), mChords.Fade(mFadeCeiling));
             }
-
-            s.next += mHistory.Decimation();
         }
-
-        if (s.next > s.highJump)
+        else if (mChords.IsReturnDue(mHistory))
         {
-            s.jump = Refine(s.from, s.bestJump, s.lowJump, s.highJump);
-            s.active = false;
-            s.ready = true;
+            ReturnFromChords();
+        }
+        else if (!mChords.IsRunning() && mRate != 1.0)
+        {
+            // The tap's next jump is due at a time known from here.
+            const double due = mRate < 1.0 ? (mWindow - mDelay) / (1.0 - mRate) : (mDelay - mGuard) / (mRate - 1.0);
+            mChords.LookAhead(mHistory, mDelay, mRate, due, mSinceAttack);
         }
     }
 
-    /// The best jump within two decimation steps of `coarse`, at the full rate: the best whole
-    /// sample, then a parabola through it and its neighbours. A period is rarely a whole number
-    /// of samples, and two octaves down the splices come often enough for the rounding to be
-    /// heard as a few cents.
-    [[nodiscard]] double Refine(std::int64_t from, std::int64_t coarse, std::int64_t low,
-                                std::int64_t high) const noexcept
+    /// Fades the chord path out over `fade` samples. Heard alone, the tap is moved first, to where in
+    /// [low, high] it is most nearly in phase with it, and this returns true; still fading in, the tap
+    /// it took over from is still playing and stays where it is.
+    bool LeaveChords(double low, double high, double fade) noexcept
     {
-        const std::int64_t newest = mHistory.Newest();
-        const int length = mHistory.FineLength();
-        const float* reference = mHistory.Fine(from);
-        const double energy = WaveformHistory::Energy(reference, length);
-        const std::int64_t reach = 2 * mHistory.Decimation();
-        const auto matchAt = [&](std::int64_t jump) {
-            return WaveformHistory::Correlate(reference, energy, mHistory.Fine(from + jump), length);
-        };
-        const std::int64_t first = std::max(low, coarse - reach);
-        const std::int64_t last = std::min({high, coarse + reach, newest - from});
-        std::int64_t best = std::min(coarse, last);
-        double bestMatch = -2.0;
+        const bool alone = mChords.IsHeardAlone();
+        mChords.FadeOut(fade);
 
-        for (std::int64_t jump = first; jump <= last; ++jump)
+        if (!alone)
         {
-            const double match = matchAt(jump);
-
-            if (match > bestMatch)
-            {
-                bestMatch = match;
-                best = jump;
-            }
+            return false;
         }
 
-        if (best <= first || best >= last)
-        {
-            return static_cast<double>(best);
-        }
-
-        const double before = matchAt(best - 1);
-        const double after = matchAt(best + 1);
-        const double curvature = before - 2.0 * bestMatch + after;
-        const double offset = curvature < -1.0e-12 ? 0.5 * (before - after) / curvature : 0.0;
-        return static_cast<double>(best) + std::clamp(offset, -0.5, 0.5);
+        double coherence = 0.0;
+        const double delay = mChords.Shifter().Align(mRate, low, high, coherence);
+        MoveTapForReturn(delay, coherence);
+        return true;
     }
 
-    /// The jump in [lowJump, highJump] whose waveform best matches the one ending at `from`,
-    /// searched at once. Leaves no search pending.
-    [[nodiscard]] double BestMatchJump(std::int64_t from, double lowJump, double highJump, double& match) noexcept
+    void MoveTapForReturn(double delay, double coherence) noexcept
     {
-        BeginSearch(from, lowJump, highJump, 0, 0.0);
-        StepSearch(mSearch.perSample);
-        match = mSearch.bestMatch;
-        const double jump = mSearch.jump;
+        mDelay = std::clamp(delay, 2.0, mMaxDelay);
+        mFading = false;
+        mOutgoingPair = false;
         mSearch = {};
-        return jump;
+        mChords.SetCorrelation(coherence);
+    }
+
+    /// Hands back without a pick, if the tap can be put nearly in phase with what is playing.
+    void ReturnFromChords() noexcept
+    {
+        const double fade = mChords.Fade(mFadeCeiling);
+        const double low = mLandLow + (mRate > 1.0 ? (mRate - 1.0) * fade : 0.0);
+        double coherence = 0.0;
+        const double delay = mChords.Shifter().Align(mRate, low, std::max(low, mLandHigh), coherence);
+
+        if (coherence >= ChordPath::kReturnCoherence)
+        {
+            MoveTapForReturn(delay, coherence);
+            mChords.FadeOut(fade);
+        }
     }
 
     double mSampleRate = 48000.0;
@@ -744,10 +743,12 @@ class SpliceTransposer
     double mOutgoingSecond = 96.0;
     float mOutgoingSecondGain = 0.0f;
 
-    Search mSearch;
+    SpliceSearch mSearch;
     bool mAttackPending = false;
     double mSinceAttack = 0.0;
     long long mSplices = 0;
     long long mAttackSplices = 0;
+
+    ChordPath mChords;
 };
 } // namespace guitarfx

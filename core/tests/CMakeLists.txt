@@ -23,6 +23,7 @@ set(TEST_SOURCES
     BlendEffectTests.cpp
     BoundaryNodeGainTests.cpp
     ChannelLayoutTests.cpp
+    ChordPathTests.cpp
     CompositeEditWorkflowTests.cpp
     CompressorEffectTests.cpp
     ContentHashTests.cpp

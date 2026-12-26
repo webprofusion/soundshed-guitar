@@ -3003,6 +3003,7 @@ Pitch shift, free or snapped to whole semitones, within a range an expression pe
 | `stepMode` (Snap to Semitone) | 0/1 toggle | 1 | — |
 | `minSemitones` (Range Min) | -12..+12 | -12.0 | st |
 | `maxSemitones` (Range Max) | -12..+12 | 12.0 | st |
+| `smoothChords` (Smooth Chords) | 0/1 toggle | 0 | — |
 
 The shift applied is `semitones` held inside `minSemitones`..`maxSemitones`, rounded to a
 whole semitone while `stepMode` is on (rounding first, so the range wins). The bounds are read
@@ -3065,6 +3066,7 @@ its parameter table and presets in `HarmonizerSupport.h`.
 | `tracking` (Tracking) | 0 Clean / 1 Fast | 0 | enum |
 | `glide` (Glide, advanced) | 0–500 | 0 | ms |
 | `lowestNote` (Lowest Note, advanced) | E2 / D2 / B1 / F#1 | 1 (D2) | enum |
+| `smoothChords` (Smooth Chords, advanced) | 0/1 toggle; for chords in Fixed mode, little change in Scale | 0 | — |
 | `voiceNOn` (N = 1–4) | 0/1 toggle | voice 1 on | — |
 | `voiceNInterval` (Interval) | -14..+14 scale steps (2 Octaves Down .. 2 Octaves Up) | 3rd Up, 5th Up, Octave Down, Octave Up | enum |
 | `voiceNSemitones` (Semitones) | -24..+24 | +4, +7, -12, +12 | st |
@@ -3157,7 +3159,9 @@ the audio thread (no allocation, no locks). The output is bit-identical in any b
 CPU at 48 kHz in 64-sample blocks, Release, on a picked line from E2 up: one voice 8 µs mean and
 30 µs p99, four voices 20 and 52 µs (the same in Fixed mode; Humanize adds about 2 µs), against a
 1333 µs deadline. Each voice is a whole SpliceTransposer with its own copy of the input history,
-written on every sample; one history shared by the four would save three of those writes.
+written on every sample; one history shared by the four would save three of those writes. Smooth
+Chords adds more while a chord rings: 8% of the deadline on average with four voices, and 0.42 ms in
+the worst block.
 
 **Factory presets** (`HarmonizerSupport.h`) leave Key alone, as it is the song's, and Lowest Note,
 the guitar's. 3rd Up (default), Twin Leads (a 3rd up in minor, right of centre and 12 ms late),
@@ -3184,6 +3188,13 @@ a shift never starts on stale audio.
 | `semitones` | -36..+12 | 0.0 | st |
 | `mix` | 0.0–1.0 | 1.0 | — |
 | `engine` | 0/1 (`High Quality`/`Low Latency`) | 0.0 | enum |
+| `smoothChords` | 0/1 toggle | 0.0 | — |
+
+**Smooth Chords** (Low Latency only) plays held chords through a second, spectral voice at shifts of
+3 semitones or more, where splices make them waver. Picks and single notes still use the splicer, so
+the latency is the same. It costs CPU while a chord rings (`docs/transpose-engine.md`, "Smooth
+Chords"). Pitch Shift, Octave and the Harmonizer have the same parameter, and the global transpose has
+it as `transpose.smoothChords` (Settings → DSP Performance → Processing).
 
 ### Transpose (Hybrid) (`transpose_hybrid`)
 Low-latency hybrid transpose path for down-tuning. Uses a dual-band STFT sustain path, switches medium and deeper downshifts to the more stable polyphonic analysis mode, and blends in a latency-aligned dry transient assist to keep pick attacks tighter without leaving the low fundamentals unshifted. Live semitone changes fade the reconfigured wet path back in to reduce clicks and STFT warmup artifacts.

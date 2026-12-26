@@ -24,6 +24,9 @@ namespace guitarfx
  *     tap's mean delay, 16 ms (docs/transpose-engine.md). A node stored before the switch has no
  *     `engine` key and loads on High Quality, the only engine it had (PitchEngineLegacyMigration.h).
  *
+ * Smooth Chords (`smoothChords`, off by default) lets the Low Latency engine hand held chords to
+ * its chord path (SpliceTransposer::SetChordPath), one for each octave.
+ *
  * Transparent (mix 0, or neither octave dialled in) bypasses both engines and reports 0 latency.
  * Both engines' input histories are recorded on every sample, idle or not, so re-engaging starts
  * them on real audio rather than replaying whatever they were left holding.
@@ -67,8 +70,10 @@ class OctaveEffect : public EffectProcessor
         // Fixed shifts, set before Prepare so its Reset starts each tap at its own.
         mLiveUp.SetSemitones(12.0, false);
         mLiveDown.SetSemitones(-12.0, false);
-        mLiveUp.Prepare(sampleRate);
-        mLiveDown.Prepare(sampleRate);
+        mLiveUp.Prepare(sampleRate, true);
+        mLiveDown.Prepare(sampleRate, true);
+        mLiveUp.SetChordPath(mSmoothChords);
+        mLiveDown.SetChordPath(mSmoothChords);
         mConfigured = true;
         ApplyStretchSettings();
         UpdateToneCoefficient();
@@ -290,6 +295,12 @@ class OctaveEffect : public EffectProcessor
             // Only a target: the paths crossfade in Process, so this is safe on the audio thread.
             mEngine = value >= 0.5 ? Engine::LowLatency : Engine::HighQuality;
         }
+        else if (key == "smoothChords" && IsFinite(value))
+        {
+            mSmoothChords = value >= 0.5;
+            mLiveUp.SetChordPath(mSmoothChords);
+            mLiveDown.SetChordPath(mSmoothChords);
+        }
     }
 
     void SetConfig(const std::string&, const std::string&) override
@@ -321,6 +332,11 @@ class OctaveEffect : public EffectProcessor
         if (key == "engine")
         {
             return mEngine == Engine::LowLatency ? 1.0 : 0.0;
+        }
+
+        if (key == "smoothChords")
+        {
+            return mSmoothChords ? 1.0 : 0.0;
         }
 
         return 0.0;
@@ -438,6 +454,7 @@ class OctaveEffect : public EffectProcessor
     bool mNeedsEngage = true;
     bool mLiveNeedsEngage = true;
     Engine mEngine = Engine::LowLatency;
+    bool mSmoothChords = false;
     float mPathFadeStep = 0.0f; ///< how far each path's gain moves per sample, over kPathFadeSeconds
     float mDryGain = 0.0f;
     float mHighQualityGain = 0.0f;
@@ -479,7 +496,8 @@ inline void RegisterOctaveEffect()
                        {"octaveDown", "Oct Down", 0.6, 0.0, 1.0, "amount"},
                        {"tone", "Tone", 0.5, 0.0, 1.0, "amount"},
                        {"mix", "Mix", 1.0, 0.0, 1.0, "amount"},
-                       {"engine", "Engine", 1.0, 0.0, 1.0, "enum", "", false, 1.0, {"High Quality", "Low Latency"}}};
+                       {"engine", "Engine", 1.0, 0.0, 1.0, "enum", "", false, 1.0, {"High Quality", "Low Latency"}},
+                       {"smoothChords", "Smooth Chords", 0.0, 0.0, 1.0, "toggle"}};
 
     EffectRegistry::Instance().Register(info.type, info, []() { return std::make_unique<OctaveEffect>(); });
 }

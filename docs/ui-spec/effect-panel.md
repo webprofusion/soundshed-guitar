@@ -885,8 +885,11 @@ The plot shared by the multi-band compressor and the multi-band distortion.
 
 Effects that shift notes, follow notes, or place the sound around the listener.
 
-- **Rules**: Harmonizer, Ring Modulator, Transpose, Octave, Synth Voice and Auto Arpeggiator have standard controls
-  only, and no display.
+- **Rules**:
+  - Harmonizer, Ring Modulator, Transpose, Octave, Synth Voice and Auto Arpeggiator have standard controls only, and
+    no display.
+  - **Smooth Chords**, off by default, is a switch on Transpose, Pitch Shift, Octave and Harmonizer. It plays held
+    chords more smoothly at 3 semitones or more, for more CPU. On the first three it needs the **Low Latency** engine.
 
 ### Pitch Shift
 

@@ -428,7 +428,8 @@ The **TRANSPOSE** knob shifts the guitar's pitch up or down for every preset.
 |---|---|---|
 | **TRANSPOSE** | Shifts the pitch in whole semitones | -12 to +12 st / 0 st |
 
-- **Rules**: 0 turns it off; any other value turns it on. There is no separate switch.
+- **Rules**: 0 turns it off; any other value turns it on. There is no separate switch. **Smooth Chords for Transpose**, in
+  the **Processing** tab in **Performance**, makes held chords steadier.
 
 ### Doubler
 

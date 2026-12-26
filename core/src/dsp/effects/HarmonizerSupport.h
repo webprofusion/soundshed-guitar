@@ -96,6 +96,7 @@ enum Param : std::size_t
     kTracking,
     kGlide,
     kLowestNote,
+    kSmoothChords,
     kVoiceFirst,
     kDry = kVoiceFirst + kVoiceFieldCount * kVoiceCount,
     kHarmonyLevel,
@@ -118,6 +119,7 @@ inline constexpr std::array<EffectParamSpec, kParamCount> kParams = {{
     {"tracking", "Tracking", 0.0, 0.0, 1.0, "enum", "Harmony", false, 1.0, kTrackingLabels},
     {"glide", "Glide", 0.0, 0.0, 500.0, "ms", "Harmony", true, 0.0, {}},
     {"lowestNote", "Lowest Note", 1.0, 0.0, 3.0, "enum", "Harmony", true, 1.0, pitch_tracker::kLowestNoteLabels},
+    {"smoothChords", "Smooth Chords", 0.0, 0.0, 1.0, "toggle", "Harmony", true, 1.0, {}},
     // Voice 1 a 3rd up; the others off until wanted, at the usual next choices.
     {"voice1On", "On", 1.0, 0.0, 1.0, "toggle", "Voice 1", false, 1.0, {}},
     {"voice1Interval", "Interval", 2.0, music::kMinScaleSteps, music::kMaxScaleSteps, "enum", "Voice 1", false, 1.0,

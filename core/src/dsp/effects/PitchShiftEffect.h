@@ -33,6 +33,9 @@ namespace guitarfx
  *     A node stored before it was the default has no `engine` key and loads on High Quality, as
  *     it played then (PitchEngineLegacyMigration.h).
  *
+ * Smooth Chords (`smoothChords`, off by default) lets the Low Latency engine hand held chords to
+ * its chord path at shifts of 3 st or more (SpliceTransposer::SetChordPath).
+ *
  * Latency contract:
  *   - When shifting: report the engine's latency and delay the dry signal by it before the
  *     wet/dry mix, so a partial mix does not comb.
@@ -74,7 +77,8 @@ class PitchShiftEffect : public EffectProcessor
         mZero.assign(static_cast<size_t>(maxBlockSize), 0.0f);
 
         ConfigureSignalsmithLive(mStretch, 2, sampleRate);
-        mLive.Prepare(sampleRate);
+        mLive.Prepare(sampleRate, true);
+        mLive.SetChordPath(mSmoothChords);
         // Mark configured before ApplyTranspose so preloaded semitones (SetParam
         // before Prepare) are applied to the stretch engine. Matches TransposeEffect.
         mConfigured = true;
@@ -280,6 +284,12 @@ class PitchShiftEffect : public EffectProcessor
             mEngine = value >= 0.5 ? Engine::LowLatency : Engine::HighQuality;
             return;
         }
+        else if (key == "smoothChords")
+        {
+            mSmoothChords = value >= 0.5;
+            mLive.SetChordPath(mSmoothChords);
+            return;
+        }
         else
         {
             return;
@@ -322,6 +332,11 @@ class PitchShiftEffect : public EffectProcessor
         if (key == "engine")
         {
             return mEngine == Engine::LowLatency ? 1.0 : 0.0;
+        }
+
+        if (key == "smoothChords")
+        {
+            return mSmoothChords ? 1.0 : 0.0;
         }
 
         return 0.0;
@@ -438,6 +453,7 @@ class PitchShiftEffect : public EffectProcessor
     double mAppliedSemitones = 0.0;
     double mMix = 1.0;
     Engine mEngine = Engine::LowLatency;
+    bool mSmoothChords = false;
     bool mConfigured = false;
     bool mNeedsEngage = true;
     bool mLiveNeedsEngage = true;
@@ -471,6 +487,7 @@ inline void RegisterPitchShiftEffect()
     info.parameters = {{"semitones", "Semitones", 0.0, -12.0, 12.0, "st", "", false, 1.0},
                        {"mix", "Mix", 1.0, 0.0, 1.0, "amount"},
                        {"engine", "Engine", 1.0, 0.0, 1.0, "enum", "", false, 1.0, {"High Quality", "Low Latency"}},
+                       {"smoothChords", "Smooth Chords", 0.0, 0.0, 1.0, "toggle"},
                        {"stepMode", "Snap to Semitone", 1.0, 0.0, 1.0, "toggle"},
                        {"minSemitones", "Range Min", -12.0, -12.0, 12.0, "st", "", false, 1.0},
                        {"maxSemitones", "Range Max", 12.0, -12.0, 12.0, "st", "", false, 1.0}};

@@ -4725,6 +4725,8 @@ extern const StringEntry kEnglishStrings[] = {
     {"settings.signalLevelsHeadroomAndClipping", nullptr, "Signal levels, headroom and clipping, reported continuously for the chain's input and output and for each effect."},
     {"settings.silencesTheInputToStop", nullptr, "Silences the input, to stop feedback when a microphone can hear the speakers."},
     {"settings.simplifyTheOptionsAvailableIn", nullptr, "Simplify the options available in the app depending on your preferences for trying online or advanced features."},
+    {"settings.smoothChordsForTranspose", nullptr, "Smooth Chords for Transpose"},
+    {"settings.smoothChordsForTransposeHint", nullptr, "When the control bar's Transpose moves you 3 semitones or more, held chords are played by a second, smoother engine. It adds no latency, but uses more CPU while a chord rings. The Transpose, Pitch Shift, Octave and Harmonizer effects each have their own Smooth Chords switch."},
     {"settings.softwareUpdateAvailable", nullptr, "Software Update Available"},
     {"settings.softwareUpdateVersionIsAvailable", nullptr, "Software Update Version {version} is available"},
     {"settings.softwareUpdates", nullptr, "Software Updates"},

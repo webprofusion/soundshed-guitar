@@ -4723,6 +4723,8 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "settings.signalLevelsHeadroomAndClipping", one: "", other: "Signal levels, headroom and clipping, reported continuously for the chain's input and output and for each effect." },
     StringEntry { key: "settings.silencesTheInputToStop", one: "", other: "Silences the input, to stop feedback when a microphone can hear the speakers." },
     StringEntry { key: "settings.simplifyTheOptionsAvailableIn", one: "", other: "Simplify the options available in the app depending on your preferences for trying online or advanced features." },
+    StringEntry { key: "settings.smoothChordsForTranspose", one: "", other: "Smooth Chords for Transpose" },
+    StringEntry { key: "settings.smoothChordsForTransposeHint", one: "", other: "When the control bar's Transpose moves you 3 semitones or more, held chords are played by a second, smoother engine. It adds no latency, but uses more CPU while a chord rings. The Transpose, Pitch Shift, Octave and Harmonizer effects each have their own Smooth Chords switch." },
     StringEntry { key: "settings.softwareUpdateAvailable", one: "", other: "Software Update Available" },
     StringEntry { key: "settings.softwareUpdateVersionIsAvailable", one: "", other: "Software Update Version {version} is available" },
     StringEntry { key: "settings.softwareUpdates", one: "", other: "Software Updates" },

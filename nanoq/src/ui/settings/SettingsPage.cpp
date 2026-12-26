@@ -612,6 +612,22 @@ Ptr Shell::BuildSettingsPage()
                 },
                 setBool(guitarfx::settings::kAudioNamFusedEngine));
             describe(Tr("settings.runsNamAmpAndEffect"));
+            // The global transpose's own parameter, kept with the global chain.
+            toggle(
+                Tr("settings.smoothChordsForTranspose"),
+                [this] {
+                    const auto* node = mState.globalChain.preChainGraph.FindNode("global_transpose");
+
+                    if (node == nullptr)
+                    {
+                        return false;
+                    }
+
+                    const auto value = node->params.find("smoothChords");
+                    return value != node->params.end() && value->second >= 0.5;
+                },
+                [&commands](bool on) { commands.SetGlobalChainToggle("transpose.smoothChords", on); });
+            describe(Tr("settings.smoothChordsForTransposeHint"));
             endCard();
 
             beginCard(Tr("settings.namProcessingQuality"));

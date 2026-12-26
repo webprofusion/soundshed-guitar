@@ -408,6 +408,10 @@ pub(super) fn parse_global_chain(v: &Value, gc: &mut GlobalChainConfig) {
                         if let Some(s) = pnum("semitones") {
                             gc.transpose_semitones = if en { s } else { 0.0 };
                         }
+
+                        if let Some(on) = pnum("smoothChords") {
+                            gc.transpose_smooth_chords = on >= 0.5;
+                        }
                     }
                     "global_eq" | "global-eq" | "eq" => {
                         gc.eq_enabled = en;

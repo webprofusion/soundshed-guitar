@@ -157,7 +157,51 @@ smearing the 40 ms measurement frames. The steps grow with the shift itself: at 
 moves twice as fast. The one cost is on a chord in a very fast sweep, where the quietest moment
 dips 2 dB deeper.
 
-Known limits:
+## Smooth Chords
+
+A held chord often has no common period inside the window, so every splice leaves a mark: the sound
+wavers a few times a second. `SetChordPath(true)` (the `smoothChords` parameter, off by default) gives
+the engine a second voice for that case, `ChordPath` over `ChordShifter`, for shifts of 3 semitones or
+more. Up to 2 semitones the splices are few and as clean, and the tap keeps everything.
+
+- **The tap still plays every pick and every single note**, so the latency, felt and reported, is
+  the same. The chord path takes over at a splice whose waveforms match worse than 0.94, once a pick
+  is 40 ms past (60 shifting up), if the sound has no repeat better than 0.88 within 10-24.6 ms. A
+  single string or a power chord has one, and stays with the tap.
+- **ChordShifter** is a spectral shifter for sustained sound only: an 8192-point transform at 48 kHz
+  over the last 128 ms, weighted to the newest, resynthesised in 20 ms windows, four to a window. Each
+  spectral peak and the bins around it move together with one phase. It starts about 20 ms ahead of
+  a splice that looks likely to need it, and is phase-aligned with the tap where they cross.
+- **ChordAnalyser** holds the input history and each frame's spectrum and partials, the half of the work
+  that does not depend on the shift. The Harmonizer's four voices share one. Only frames ending on the
+  same sample can be shared, so while one voice runs, the others start on its hops. A voice that starts
+  alone keeps its own time, and plays exactly as an engine with an analyser of its own.
+- **Back to the tap** takes 2 ms on a pick, and 2 ms on a softer accent that the tap's own detector
+  lets by. Without one, it takes two checks 15 ms apart that find a clean repeat (0.97) and a tap
+  position in phase with what is playing (0.90).
+- **Pedals.** A moving shift goes on being followed in either voice. A chord path that has started
+  but is not yet heard is dropped when the ratio moves by more than 0.2%.
+
+Measured against the splices on recorded major, minor and seventh chords, the spectral distance from
+an ideally shifted chord falls from 0.277 to 0.054 at -12 st, 0.119 to 0.039 at -5 and 0.082 to
+0.039 at +5. Its limits: two partials closer than about 30 Hz are not told apart, so a close voicing
+with a semitone in it gains less at 3 semitones, or nothing; and a chord loses about 1 dB.
+
+It costs nothing measurable while off. Held chords, both channels different, 48 kHz, 64-sample blocks
+(1333 us each):
+
+| | mean, off | mean, on | worst block, off | worst block, on |
+|---|---|---|---|---|
+| Transpose, -5 st | 0.26% | 1.9% | 29 us | 205 us |
+| Pitch Shift, +5 st | 0.24% | 2.0% | 40 us | 240 us |
+| Octave, both voices | 0.64% | 4.1% | 42 us | 295 us |
+| Harmonizer, one voice | 0.56% | 2.4% | 55 us | 206 us |
+| Harmonizer, four voices, Fixed | 1.5% | 5.3% | 95 us | 335 us |
+
+The memory for it (about 0.5 MB an engine at 48 kHz) is taken in `Prepare(sampleRate, true)`, on or off,
+because the parameter can be changed on the audio thread. Tests: `core/tests/ChordPathTests.cpp`.
+
+Known limits of the splices:
 
 - At +12 st every pick is repeated: the shortest jump back after a pick needs more fresh input
   than there is before the tap catches up, unless the pick lands 25 ms deep. The 16 ms cap keeps

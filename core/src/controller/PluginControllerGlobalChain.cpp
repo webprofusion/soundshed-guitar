@@ -187,6 +187,12 @@ void PluginController::HandleSetGlobalChainParamRequest(const nlohmann::json& pa
             latencyMayChange = true;
             persistGlobalFx = true;
         }
+        else if (path == "transpose.smoothChords")
+        {
+            mPresetMixer.SetGlobalTransposeSmoothChords(value.is_number() ? value.get<double>() >= 0.5
+                                                                          : value.get<bool>());
+            persistGlobalFx = true;
+        }
         else if (path == "eq.enabled")
         {
             mPresetMixer.SetGlobalEQEnabled(value.get<bool>());

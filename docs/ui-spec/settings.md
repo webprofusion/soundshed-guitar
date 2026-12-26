@@ -276,11 +276,14 @@ Two switches choose how the processing is done.
 |---|---|---|
 | **Use Multiple CPU Cores** | Spreads heavy chains over more than one core | On in standalone, off in a plugin |
 | **Fast NAM Engine** | Runs models on the faster of two engines. The sound is the same | On |
+| **Smooth Chords for Transpose** | Plays held chords more smoothly when the global transpose shifts 3 semitones or more, for more CPU | Off |
 
 - **Rules**:
   - The standalone app and the plugin keep separate choices for the number of cores. The plugin's applies to every
     instance.
   - Changing the engine loads the playing presets again, in every instance.
+  - Smooth Chords for Transpose is kept with the global effects, like the **TRANSPOSE** knob itself. It adds no latency
+    and changes nothing below 3 semitones.
 
 ### NAM processing quality
 These settings trade the quality of amp and pedal models against load.

@@ -40,6 +40,8 @@ class GlobalChainEditor
     void SetGateStereoLink(bool linked);
     void SetTransposeEnabled(bool enabled);
     void SetTranspose(int semitones);
+    /// The transpose engine's chord path (TransposeEffect's `smoothChords`), off by default.
+    void SetTransposeSmoothChords(bool enabled);
     void SetEQEnabled(bool enabled);
     /// One of the Global EQ's parameters, by its id. False for an id the effect does not have.
     bool SetEQParam(const std::string& key, double value);

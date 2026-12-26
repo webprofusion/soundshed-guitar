@@ -24,6 +24,9 @@ namespace guitarfx
  *     global transpose always runs this one (GlobalChainEditor). docs/transpose-engine.md has
  *     the measurements.
  *
+ * Smooth Chords (`smoothChords`, off by default) lets the Low Latency engine hand held chords to
+ * its chord path at shifts of 3 st or more (SpliceTransposer::SetChordPath).
+ *
  * Latency contract:
  *   - When shifting: report the engine's latency and delay the dry signal by it before the
  *     wet/dry mix, so a partial mix does not comb.
@@ -66,7 +69,8 @@ class TransposeEffect : public EffectProcessor
         mZero.assign(static_cast<size_t>(maxBlockSize), 0.0f);
 
         ConfigureSignalsmithLive(mStretch, 2, sampleRate);
-        mLive.Prepare(sampleRate);
+        mLive.Prepare(sampleRate, true);
+        mLive.SetChordPath(mSmoothChords);
         mConfigured = true;
         ApplyTranspose();
         mDry.Prepare(SignalsmithTotalLatencySamples(mStretch), mStretch.seekLength(), maxBlockSize);
@@ -253,6 +257,11 @@ class TransposeEffect : public EffectProcessor
             // Only a target: the paths crossfade in Process, so this is safe on the audio thread.
             mEngine = value >= 0.5 ? Engine::LowLatency : Engine::HighQuality;
         }
+        else if (key == "smoothChords")
+        {
+            mSmoothChords = value >= 0.5;
+            mLive.SetChordPath(mSmoothChords);
+        }
     }
 
     void SetConfig(const std::string&, const std::string&) override
@@ -274,6 +283,11 @@ class TransposeEffect : public EffectProcessor
         if (key == "engine")
         {
             return mEngine == Engine::LowLatency ? 1.0 : 0.0;
+        }
+
+        if (key == "smoothChords")
+        {
+            return mSmoothChords ? 1.0 : 0.0;
         }
 
         return 0.0;
@@ -350,6 +364,7 @@ class TransposeEffect : public EffectProcessor
     int mSemitones = 0;
     double mMix = 1.0;
     Engine mEngine = Engine::HighQuality;
+    bool mSmoothChords = false;
     bool mConfigured = false;
     bool mNeedsEngage = true;
     bool mLiveNeedsEngage = true;
@@ -378,7 +393,8 @@ inline void RegisterTransposeEffect()
     info.requiresResource = false;
     info.parameters = {{"semitones", "Semitones", 0.0, -36.0, 12.0, "st", "", false, 1.0},
                        {"mix", "Mix", 1.0, 0.0, 1.0, "amount"},
-                       {"engine", "Engine", 0.0, 0.0, 1.0, "enum", "", false, 1.0, {"High Quality", "Low Latency"}}};
+                       {"engine", "Engine", 0.0, 0.0, 1.0, "enum", "", false, 1.0, {"High Quality", "Low Latency"}},
+                       {"smoothChords", "Smooth Chords", 0.0, 0.0, 1.0, "toggle"}};
     EffectRegistry::Instance().Register(info.type, info, []() { return std::make_unique<TransposeEffect>(); });
 }
 } // namespace guitarfx

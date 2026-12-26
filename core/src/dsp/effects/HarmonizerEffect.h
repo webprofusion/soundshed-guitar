@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dsp/BiquadDesign.h"
+#include "dsp/ChordAnalyser.h"
 #include "dsp/EffectGuids.h"
 #include "dsp/EffectParamSpec.h"
 #include "dsp/EffectProcessor.h"
@@ -62,6 +63,11 @@ namespace guitarfx
  * smooths the harmony only. Mix brings the harmony in under the guitar: at full the two are equal
  * parts, at Dry and Harmony; at 0 the guitar plays alone. The guitar's own level never moves.
  *
+ * Smooth Chords (`smoothChords`, off by default) lets each voice hand held chords to its chord path
+ * when it moves by 3 st or more (SpliceTransposer::SetChordPath), which suits Fixed mode. A single
+ * note never needs it, so it changes little in Scale mode. The voices all shift the same input, so
+ * they share one analysis of it.
+ *
  * Every voice's history is written on every sample, on or off, so a voice that starts plays
  * what is coming in now. Nothing allocates or locks after Prepare(); SetParam only stores the
  * value, and Process takes it up at the start of the next block.
@@ -92,10 +98,12 @@ class HarmonizerEffect : public EffectProcessor
                 std::ceil((harmonizer::kMaxVoiceDelayMs + harmonizer::kHumanizeDelayMs) * 0.001 * sampleRate)) +
             8;
 
+        mChordAnalyser.Prepare(sampleRate, true);
+
         for (std::size_t v = 0; v < mVoices.size(); ++v)
         {
             Voice& voice = mVoices[v];
-            voice.shifter.Prepare(sampleRate);
+            voice.shifter.Prepare(sampleRate, true, &mChordAnalyser);
             voice.shifter.SetWindowSeconds(harmonizer::kVoiceWindowSeconds);
             voice.delayL.Resize(delayCapacity);
             voice.delayR.Resize(delayCapacity);
@@ -133,6 +141,7 @@ class HarmonizerEffect : public EffectProcessor
         mDucked = false;
         mToneState = {};
         mStarted = false;
+        mChordAnalyser.Reset();
 
         for (Voice& voice : mVoices)
         {
@@ -178,6 +187,7 @@ class HarmonizerEffect : public EffectProcessor
                 FollowNote(0.5f * (l + r));
             }
 
+            mChordAnalyser.Write(l, r);
             float wetL = 0.0f;
             float wetR = 0.0f;
 
@@ -360,6 +370,7 @@ class HarmonizerEffect : public EffectProcessor
         {
             Voice& voice = mVoices[static_cast<std::size_t>(v)];
             voice.on = Value(VoiceParam(v, kOn)) >= 0.5;
+            voice.shifter.SetChordPath(Value(kSmoothChords) >= 0.5);
             voice.detune = Value(VoiceParam(v, kDetune)) / 100.0;
             voice.levelTarget = static_cast<float>(std::pow(10.0, Value(VoiceParam(v, kLevel)) / 20.0));
             voice.delay.SetTarget(Value(VoiceParam(v, kDelay)) * samplesPerMs);
@@ -603,6 +614,7 @@ class HarmonizerEffect : public EffectProcessor
     }
 
     std::array<double, harmonizer::kParamCount> mValues{};
+    ChordAnalyser mChordAnalyser; ///< for every voice's chord path
     std::array<Voice, harmonizer::kVoiceCount> mVoices;
     ScaleNoteFollower mFollower;
 

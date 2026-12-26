@@ -265,6 +265,15 @@ void GlobalChainEditor::SetTranspose(int semitones)
     }
 }
 
+void GlobalChainEditor::SetTransposeSmoothChords(bool enabled)
+{
+    if (auto* node = FindPreNode("global_transpose", EffectGuids::kTranspose))
+    {
+        node->params["smoothChords"] = enabled ? 1.0 : 0.0;
+        mPre.SetNodeParam(node->id, "smoothChords", enabled ? 1.0 : 0.0);
+    }
+}
+
 void GlobalChainEditor::SetEQEnabled(bool enabled)
 {
     if (auto* node = FindPostNode("global_eq", EffectGuids::kEqParametric))
