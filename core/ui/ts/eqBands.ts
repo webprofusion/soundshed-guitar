@@ -52,6 +52,16 @@ export function eqBandTypeLabel(bandIndex: number, type: EqBandType): string {
   }
 }
 
+/** A type's curve, as the picture pickerIcons.ts has for it: the engine's own names. */
+export const EQ_BAND_TYPE_ICONS: Readonly<Record<EqBandType, string>> = {
+  bell: "eq-bell",
+  lowShelf: "eq-low-shelf",
+  highShelf: "eq-high-shelf",
+  lowCut: "eq-low-cut",
+  highCut: "eq-high-cut",
+  notch: "eq-notch",
+};
+
 /** Whether a type has a gain: a cut and a notch only take away. */
 export function eqTypeHasGain(type: EqBandType): boolean {
   return type === "bell" || type === "lowShelf" || type === "highShelf";

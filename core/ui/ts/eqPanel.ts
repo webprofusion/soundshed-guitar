@@ -28,6 +28,7 @@ import {
   EQ_BAND_LABELS,
   EQ_BAND_RANGES,
   EQ_BAND_TYPES,
+  EQ_BAND_TYPE_ICONS,
   EQ_FREQ_DEFAULTS,
   EQ_STANDARD_BANDS,
   eqBandCount,
@@ -40,6 +41,8 @@ import { EqCurveInteraction, buildEqBandConfigsFromParams, eqBandChangeToParams 
 import { EqSpectrumWatcher, type EqSpectrum, type EqSpectrumSource } from "./eqSpectrum.js";
 import { GenericKnob } from "./knob.js";
 import { appendLog } from "./logging.js";
+import type { ParameterDef } from "./presetV2.js";
+import { bindEnumPickerTriggers, buildEnumPickerButtonHtml, showEnumPickerChoice, type EnumPickerOwner } from "./signalPath/paramsPanel/enumPicker.js";
 import { escapeHtml } from "./utils.js";
 import { tr, trHtml } from "./i18n.js";
 
@@ -118,6 +121,8 @@ export class EqPanel {
   // handler, which would write straight back to the binding mid-render.
   private syncing = false;
   private selectedBand = 0;
+  /** Whether it was tapped, on its handle or its button, and so shows its Q handles. */
+  private bandTapped = false;
 
   constructor(options: EqPanelOptions, binding: EqPanelBinding) {
     this.options = options;
@@ -146,8 +151,6 @@ export class EqPanel {
         knobs.gain.setValue(this.valueFor(params, keys.gain, 0));
         knobs.freq.setValue(this.valueFor(params, keys.freq, EQ_FREQ_DEFAULTS[index]));
         knobs.q.setValue(this.valueFor(params, keys.q, EQ_BAND_RANGES[index].qDefault));
-        const select = this.options.bandsHost?.querySelector<HTMLSelectElement>(`[data-eq-shape="${keys.shape ?? ""}"]`);
-        if (select) select.value = `${eqBandTypeValue(params, index)}`;
       });
     } finally {
       this.syncing = false;
@@ -215,23 +218,46 @@ export class EqPanel {
   private syncBands(params: Record<string, number | undefined>): void {
     const count = this.options.bandPickerHost ? eqBandCount(params) : EQ_STANDARD_BANDS;
     const oneBand = eqShowsOneBand(count);
-    this.selectedBand = Math.min(this.selectedBand, count - 1);
+    if (this.selectedBand >= count) {
+      this.selectedBand = count - 1;
+      this.bandTapped = false;
+    }
     this.options.bandsHost?.querySelectorAll<HTMLElement>(".eq-band").forEach((band, index) => {
       band.hidden = index >= count || (oneBand && index !== this.selectedBand);
       const gain = band.querySelector<HTMLElement>(".eq-knob-control");
       if (gain) gain.hidden = !eqTypeHasGain(eqBandType(params, index));
+      const shape = band.querySelector<HTMLButtonElement>(".enum-picker-trigger");
+      if (shape) showEnumPickerChoice(shape, this.shapeParam(index), eqBandTypeValue(params, index));
     });
     const picker = this.options.bandPickerHost;
     const select = picker?.querySelector<HTMLSelectElement>(`[data-eq-bands]`);
     if (select) select.value = `${EQ_BAND_COUNTS.indexOf(count)}`;
     const strip = picker?.querySelector<HTMLElement>("[data-eq-band-strip]");
     if (strip) renderEqBandStrip(strip, count, this.selectedBand, (band) => this.selectBand(band));
-    this.curve?.setSelectedBand(oneBand ? this.selectedBand : -1);
+    this.curve?.setSelectedBand(oneBand || this.bandTapped ? this.selectedBand : -1, this.bandTapped);
   }
 
   private selectBand(bandIndex: number): void {
     this.selectedBand = bandIndex;
+    this.bandTapped = true;
     this.syncBands(this.binding.readParams());
+  }
+
+  /** A band's shape, as the flyout of shapes picks it. */
+  private shapeParam(bandIndex: number): ParameterDef {
+    const types = EQ_BAND_TYPES[bandIndex];
+    return {
+      key: EQ_BAND_KEYS[bandIndex].shape ?? "",
+      name: tr("app.bandShape", { index: EQ_BAND_LABELS[bandIndex] }),
+      default: 0,
+      min: 0,
+      max: types.length - 1,
+      step: 1,
+      unit: "enum",
+      labels: types.map((type) => eqBandTypeLabel(bandIndex, type)),
+      labelInfo: types.map((type) => ({ icon: EQ_BAND_TYPE_ICONS[type] })),
+      control: "picker",
+    };
   }
 
   private buildBandPicker(): void {
@@ -242,7 +268,7 @@ export class EqPanel {
     host.classList.add("eq-band-picker");
     host.innerHTML = `
       <label class="eq-band-count">${trHtml("effects.bands")}
-        <select class="eq-band-shape" data-eq-bands>
+        <select class="eq-band-count-select" data-eq-bands>
           ${EQ_BAND_COUNTS.map((count, index) => `<option value="${index}">${count}</option>`).join("")}
         </select>
       </label>
@@ -279,9 +305,7 @@ export class EqPanel {
       return `
         <div class="eq-band">
           <span class="eq-band-title">${EQ_BAND_LABELS[index].toUpperCase()}
-          ${keys.shape ? `<select class="eq-band-shape" data-eq-shape="${escapeHtml(keys.shape)}" aria-label="${trHtml("app.bandShape", { index: escapeHtml(EQ_BAND_LABELS[index]) })}">
-            ${EQ_BAND_TYPES[index].map((type, value) => `<option value="${value}">${escapeHtml(eqBandTypeLabel(index, type))}</option>`).join("")}
-          </select>` : ""}
+          ${keys.shape ? buildEnumPickerButtonHtml(this.options.idPrefix, this.shapeParam(index), eqBandTypeValue(params, index)) : ""}
           </span>
           <div class="eq-knob-group">
             ${knobHtml(`${prefix}_gain`, tr("common.gain"), this.valueFor(params, keys.gain, 0))}
@@ -291,12 +315,16 @@ export class EqPanel {
         </div>`;
     }).join("");
 
-    host.querySelectorAll<HTMLSelectElement>("[data-eq-shape]").forEach((select) => {
-      select.addEventListener("change", () => {
-        const key = select.dataset.eqShape;
-        if (key) this.onKnobChanged(key, Number(select.value), true);
-      });
-    });
+    // The flyout reads the EQ's values as a node's, whichever EQ this is.
+    const binding = this.binding;
+    const settings: EnumPickerOwner = {
+      id: this.options.idPrefix,
+      get params() {
+        return binding.readParams();
+      },
+    };
+    const shapes = this.bandKeys().flatMap((keys, index) => (keys.shape ? [this.shapeParam(index)] : []));
+    bindEnumPickerTriggers(host, settings, shapes, (def, value) => this.onKnobChanged(def.key, value, true));
 
     this.bandKnobs = this.bandKeys().map((keys, index) => {
       const range = EQ_BAND_RANGES[index];

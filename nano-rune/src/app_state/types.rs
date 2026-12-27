@@ -349,10 +349,14 @@ pub enum EqHandleKind {
 
 #[derive(Clone, Debug)]
 pub struct EqDragState {
+    /// Which EQ, as `eq_picked_bands` names them.
+    pub eq: String,
     pub band_idx: usize,
     pub kind: EqHandleKind,
     pub start_x: f32,
     pub start_y: f32,
+    /// Past a tap's wobble: a tap picks a band and changes nothing.
+    pub moved: bool,
     pub tooltip: String,
 }
 

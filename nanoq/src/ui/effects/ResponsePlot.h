@@ -6,7 +6,8 @@
 // copy of any filter design: the curve and each band's shading are the engine's.
 //
 // With bands set it is the parametric EQ's editor: a handle per band (frequency across, gain up
-// and down), Q wings either side of a bell to drag for Q, and a double click to put a band back.
+// and down), Q wings either side of the band last tapped to drag for its Q (none until one is), and
+// a double click to put a band back.
 // Changes are reported through onBandChange; the owner sets the parameters and asks for the new
 // curve.
 //
@@ -202,10 +203,12 @@ class ResponsePlot : public el::element, public Drawn, public Focusable
         return mDragBand >= 0;
     }
 
-    /// Rings the band whose controls are showing, and puts the keys on it; -1 for none.
-    void SetSelected(int band)
+    /// Rings the band last tapped, or whose controls are showing, and puts the keys on it; -1 for
+    /// none. `showsQ`: it was tapped, so it has the handles that set its Q.
+    void SetSelected(int band, bool showsQ)
     {
         mSelected = band;
+        mShowsQ = showsQ;
 
         if (band >= 0)
         {
@@ -243,6 +246,18 @@ class ResponsePlot : public el::element, public Drawn, public Focusable
         el::point at;
         float radius = 0.0f;
     };
+
+    /// The one band with a ring, and whether it has Q handles: the one being dragged, until its
+    /// owner hears of it when it is let go.
+    [[nodiscard]] int RingedBand() const
+    {
+        return mDragBand >= 0 ? mDragBand : mSelected;
+    }
+
+    [[nodiscard]] bool ShowsQ(int band) const
+    {
+        return band == RingedBand() && (mDragBand >= 0 || mShowsQ);
+    }
 
     [[nodiscard]] el::rect Plot(const el::rect& bounds) const;
     [[nodiscard]] float FreqToX(const el::rect& plot, double freq) const;
@@ -290,10 +305,13 @@ class ResponsePlot : public el::element, public Drawn, public Focusable
     std::vector<PlotBand> mBands;
     int mDragBand = -1;
     Grip mDragGrip = Grip::None;
+    el::point mPressed{0.0f, 0.0f}; // where the handle was pressed
+    bool mDragMoved = false;        // past a tap's wobble: a tap picks a band and changes nothing
     Hit mHover;
     bool mGrabCursor = false;
     int mFocusBand = 0; // the band the keys move
     int mSelected = -1;
+    bool mShowsQ = false;
     // The band the keys were last on, in whichever plot: a rebuild replaces the plot under the
     // keyboard (KeyRouter finds the new one), and the new one carries on from the same band.
     static inline int sLastFocusBand = 0;

@@ -149,6 +149,19 @@ export function bindNodeParamControls(node: GraphNode): void {
     });
   });
 
+  nodeParamsPanelElement?.querySelectorAll<HTMLSelectElement>(".node-param-select").forEach((select) => {
+    select.addEventListener("change", () => {
+      const { nodeId, paramKey } = select.dataset;
+      if (nodeId && paramKey) {
+        const value = Number(select.value);
+        node.params[paramKey] = value;
+        sendSignalPathNodeParamUpdate(nodeId, paramKey, value);
+        refreshNodeParamVisibility(node);
+        refreshNodeVisualizations(node);
+      }
+    });
+  });
+
   const toggles = nodeParamsPanelElement?.querySelectorAll(".node-param-toggle");
   toggles?.forEach((toggleEl) => {
     const input = toggleEl as HTMLInputElement;

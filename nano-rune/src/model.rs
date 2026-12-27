@@ -553,12 +553,6 @@ pub struct ContextMenuState {
     pub y: f32,
 }
 
-#[derive(Clone, Debug)]
-pub struct EnumMenuState {
-    pub node_id: String,
-    pub param_key: String,
-}
-
 // ── Parameter formatting & tapering (matching ParamFormat.cpp) ──────────────────
 
 pub fn boundary_gain_param() -> EffectParamInfo {
@@ -589,6 +583,11 @@ pub fn is_enum_param(p: &EffectParamInfo) -> bool {
 
 pub fn wants_picker(p: &EffectParamInfo) -> bool {
     p.control == "picker"
+}
+
+/// An enum of short choices with an order, such as a count: a plain dropdown and not a knob.
+pub fn wants_dropdown(p: &EffectParamInfo) -> bool {
+    p.control == "dropdown"
 }
 
 /// Whether a parameter's condition holds, and the condition of the parameter it follows: a control

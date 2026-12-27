@@ -53,7 +53,9 @@ struct ParameterDef
     // `labels` (empty, or one entry per label), and how to draw the parameter. Display only;
     // the value is still the label's index.
     std::vector<ParamLabelInfo> labelInfo;
-    std::string control; // "" = the unit's usual control; "picker" = a dropdown flyout
+    // "" = the unit's usual control; "picker" = a flyout of the labels with their pictures;
+    // "dropdown" = a plain list of the labels, where a knob would be.
+    std::string control;
     // Shown only while the enum `visibleWhenKey` holds one of `visibleWhenValues`: a control that
     // means nothing in the current mode, such as one reverb machine's knob under another. Display
     // only; the parameter is still set, saved and automated. Empty key means always shown.

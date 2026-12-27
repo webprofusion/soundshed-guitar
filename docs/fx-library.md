@@ -195,10 +195,15 @@ a `group`, a `subgroup`, an `icon` and a line of `detail`, one entry per label.
 The catalog sends both, and the value is still the label's index.
 - **Web UI** (`signalPath/paramsPanel/enumPicker.ts`): draws a trigger with the current choice's
   picture and name. Its flyout has a tile per group, a search box, and the choices under subgroup
-  headings. Pictures come from `pickerIcons.ts`, by name.
+  headings. Eight choices or fewer with no groups are shown without the search box. Pictures come
+  from `pickerIcons.ts`, by name.
 - **Custom layouts:** still draw a knob.
 
-Used by `pickup_match` `source`, `target` and the two design types.
+Used by `pickup_match` `source`, `target` and the two design types, `reverb_verbal`'s
+`machine`, and the parametric EQ's shapes and types.
+
+`control = "dropdown"` draws a plain list instead, for a short run of choices that need no pictures:
+the parametric EQ's `bands`. A custom layout draws a knob for it too.
 
 ### Effect presets
 Every effect's Presets menu draws on three lists:

@@ -241,6 +241,11 @@
   flex: 1 1 auto;
 }
 
+/* A dropdown is as wide as its choices: the block stays round it. */
+.node-param-group-block-untitled:has(> .node-param-group-items > .node-param-group:only-child > .node-param-select) {
+  flex: 0 0 auto;
+}
+
 .node-param-group-title {
   font-size: 10px;
   font-weight: 700;

@@ -1304,6 +1304,9 @@ void TestEqBands()
     Expect(last.freqKey == "band8Freq" && last.typeKey == "band8Type" && last.hasGain, "the extra bands have a type");
     Expect(EqBandTypeLabels(0).size() == 3 && EqBandTypeLabels(7).size() == 6 && EqBandTypeLabels(1).size() == 1,
            "each band lists its own types");
+    Expect(EqBandTypeIcons(0) == std::vector<std::string>{"eq-low-shelf", "eq-bell", "eq-low-cut"} &&
+               EqBandTypeIcons(7).size() == EqBandTypeLabels(7).size(),
+           "every type a band can be has its curve's picture");
     Expect(EqBandOfParam("highMidQ") == 2 && EqBandOfParam("band5Type") == 4 && EqBandOfParam("bands") == -1 &&
                EqBandOfParam("nothing") == -1,
            "a parameter knows its band");

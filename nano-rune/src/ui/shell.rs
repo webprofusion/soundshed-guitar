@@ -303,10 +303,6 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         app = app.child(layer(effect_panel::build_effect_presets_overlay(s, &theme)));
     }
 
-    if s.enum_menu.is_some() {
-        app = app.child(layer(effect_panel::build_enum_menu_overlay(s, &theme)));
-    }
-
     app = app.children(crate::ui::presets::build_menu_overlay(s, &theme).map(layer));
 
     if s.context_menu.is_some() {
@@ -396,6 +392,11 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     }
 
     // Last: a dropdown list opens over whatever modal holds its trigger.
+    // The EQ dialogs open it as well as the effect panel, so it is over both.
+    if s.enum_menu.is_some() {
+        app = app.child(layer(effect_panel::build_enum_menu_overlay(s, &theme)));
+    }
+
     if s.dropdown.is_some() {
         app = app.child(layer(widgets::build_dropdown_overlay(s, &theme)));
     }

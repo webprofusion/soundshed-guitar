@@ -37,6 +37,9 @@ struct EqBand
 /// What the band's type parameter picks from, in value order.
 [[nodiscard]] std::vector<std::string> EqBandTypeLabels(int band);
 
+/// And the picture beside each: its curve, as the engine names it for its own pickers.
+[[nodiscard]] std::vector<std::string> EqBandTypeIcons(int band);
+
 /// The band `key` belongs to, or -1 for a parameter that is no one band's.
 [[nodiscard]] int EqBandOfParam(const std::string& key);
 

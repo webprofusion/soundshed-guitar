@@ -605,7 +605,8 @@ std::string Shell::EffectPageSignature() const
     }
 
     // With more than four bands the parametric EQ shows the picked one's controls.
-    if (node->type == guitarfx::EffectGuids::kEqParametric)
+    if (node->type == guitarfx::EffectGuids::kEqParametric &&
+        guitarfx::uiclient::EqBandCount(node->params) > guitarfx::uiclient::kEqStandardBands)
     {
         s += "|eq" + std::to_string(mEqBandFor == node->id ? mEqBand : 0);
     }
@@ -835,15 +836,19 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
 
     // The parametric EQ shows one band's controls at a time once it has more than four, as the web
     // UI does (eqBandStrip.ts). A layout's own controls are all where the layout puts them.
-    const int eqBands = !boundary && !customControls && node->type == guitarfx::EffectGuids::kEqParametric
+    const int eqBands = !boundary && node->type == guitarfx::EffectGuids::kEqParametric
                             ? guitarfx::uiclient::EqBandCount(node->params)
                             : 0;
-    const bool oneEqBand = eqBands > guitarfx::uiclient::kEqStandardBands;
+    const bool oneEqBand = !customControls && eqBands > guitarfx::uiclient::kEqStandardBands;
 
-    if (oneEqBand)
+    if (eqBands > 0)
     {
-        mEqBand = mEqBandFor == node->id ? std::clamp(mEqBand, 0, eqBands - 1) : 0;
-        mEqBandFor = node->id;
+        if (mEqBandFor != node->id || mEqBand >= eqBands)
+        {
+            mEqBand = mEqBandFor == node->id ? eqBands - 1 : 0;
+            mEqBandTapped = false;
+            mEqBandFor = node->id;
+        }
     }
 
     if (boundary)
@@ -1031,6 +1036,44 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
                 OpenNodeParamMidiMenu(*n, key, at);
             }
         };
+
+        if (IsEnumParam(info) && info.control == "dropdown")
+        {
+            // A short run of choices (how many bands): a chip with the one chosen, opening the list.
+            constexpr float kDropdownWidth = 72.0f;
+            auto chip = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
+            chip->Size(kDropdownWidth, 28).Caret(true);
+            chip->AccessName(info.name);
+            const auto labelOf = [info](double value) {
+                const int index = EnumLabelIndex(info, value);
+                return index >= 0 ? info.labels[static_cast<std::size_t>(index)] : std::string();
+            };
+            chip->onClick = [this, nodeId, info, valueOf, c = chip.get()] {
+                std::vector<MenuItem> items;
+                const int current = EnumLabelIndex(info, valueOf(info));
+
+                for (std::size_t i = 0; i < info.labels.size(); ++i)
+                {
+                    items.push_back({info.labels[i], static_cast<int>(i) == current, false, [this, nodeId, info, i] {
+                                         mSession.Commands().SetNodeParam(nodeId, info.key, EnumLabelValue(info, i));
+                                         NoteChainEdit();
+                                         Mark(kValues | kPage);
+                                     }});
+                }
+
+                OpenDropdown(c->Bounds(), std::move(items), 100.0f);
+            };
+            chip->onMenu = menu;
+            mLive.Bind(
+                chip, [valueOf, labelOf, info] { return labelOf(valueOf(info)); },
+                [](IconButton& c, const std::string& text) { c.Label(text, 12.0f); });
+            auto label = std::make_shared<Text>(mTheme, Upper(shown), metrics::Readable(9.0f), Weight::SemiBold);
+            label->Colour(Theme::Argb(mTheme.Controls().label.colour)).Alignment(Text::Align::Centre);
+            const float cell = std::max(kDropdownWidth + 8.0f, cellFor(shown));
+            return {cell, Sized(cell, kCellHeight,
+                                Col({FixedHeight(12, label), VGap(14), FixedHeight(28, Centred(chip)),
+                                     std::make_shared<el::element>()}))};
+        }
 
         if (IsEnumParam(info) && WantsPicker(info))
         {
@@ -2490,12 +2533,31 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
     {
         addToSection(MakeEqPlot(NodeEqPlotSource(*node), false), ResponsePlot::CardHeight(mTheme, 140.0f));
 
+        // A tapped band is ringed and shows its Q handles; with more than four, its controls too.
+        const auto pick = [this, oneEqBand](int band) {
+            mEqBand = band;
+            mEqBandTapped = true;
+
+            if (mEffectPlot)
+            {
+                mEffectPlot->plot->SetSelected(band, true);
+                mSession.Repaint(*mEffectPlot->plot);
+            }
+
+            if (oneEqBand)
+            {
+                Mark(kPage);
+            }
+        };
+
+        if (eqBands > 0 && mEffectPlot)
+        {
+            mEffectPlot->plot->SetSelected(oneEqBand || mEqBandTapped ? mEqBand : -1, mEqBandTapped);
+            mEffectPlot->plot->onBandSelect = pick;
+        }
+
         if (oneEqBand)
         {
-            const auto pick = [this](int band) {
-                mEqBand = band;
-                Mark(kPage);
-            };
             std::vector<std::string> labels;
 
             for (int band = 0; band < eqBands; ++band)
@@ -2505,12 +2567,6 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
 
             const auto strip = BuildEqBandStrip(mTheme, labels, mEqBand, sectionInner, pick);
             addToSection(strip.element, strip.height);
-
-            if (mEffectPlot)
-            {
-                mEffectPlot->plot->SetSelected(mEqBand);
-                mEffectPlot->plot->onBandSelect = pick;
-            }
         }
     }
 

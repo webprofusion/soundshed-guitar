@@ -6,6 +6,7 @@
 // time, under the buttons that pick it. One dialog, two sources of parameters.
 
 #include "ui/dialogs/DialogChrome.h"
+#include "ui/effects/EnumPicker.h"
 #include "ui/effects/EqBandStrip.h"
 #include "ui/shell/Shell.h"
 
@@ -87,17 +88,23 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
     const float bandKnob = knobFor(columns);
     const float bandCard = 3.0f * bandKnob + kBandCardSlack;
 
-    // What a parameter's picker shows and does: `labels` in value order.
-    const auto picker = [this, read, write, resync, syncs](const std::string& key, std::vector<std::string> labels,
-                                                           float width, std::string accessName) {
-        auto chip = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
-        chip->Size(width, 24).Caret(true);
-        chip->AccessName(std::move(accessName));
-        const auto chosen = [read, key, last = static_cast<int>(labels.size()) - 1] {
+    // Which of a parameter's `count` choices is chosen.
+    const auto choiceOf = [read](const std::string& key, std::size_t count) {
+        return [read, key, last = static_cast<int>(count) - 1] {
             const auto params = read();
             const auto found = params.find(key);
             return found != params.end() ? std::clamp(static_cast<int>(std::lround(found->second)), 0, last) : 0;
         };
+    };
+
+    // How many bands: a drop-down list of `labels`, in value order.
+    const auto bandsPicker = [this, choiceOf, write, resync, syncs](const std::string& key,
+                                                                    std::vector<std::string> labels) {
+        const float width = ChipWidth(labels);
+        auto chip = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
+        chip->Size(width, 24).Caret(true);
+        chip->AccessName(Tr("effects.bands"));
+        const auto chosen = choiceOf(key, labels.size());
         chip->onClick = [this, key, labels, width, chosen, write, resync, c = chip.get()] {
             std::vector<MenuItem> items;
 
@@ -118,7 +125,39 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
         return chip;
     };
 
-    const auto makeCard = [this, effectType, read, write, resync, syncs, picker, bandKnob, bandCard](int index) -> Ptr {
+    // A band's shape: its curve and name, opening the flyout of shapes over the dialog.
+    const auto shapePicker = [this, choiceOf, write, resync, syncs](const std::string& key, int band, float room) {
+        guitarfx::uiclient::EffectParamInfo info;
+        info.key = key;
+        info.name = Tr("common.shape");
+        info.unit = "enum";
+        info.labels = guitarfx::uiclient::EqBandTypeLabels(band);
+        info.labelIcons = guitarfx::uiclient::EqBandTypeIcons(band);
+        info.maxValue = static_cast<double>(info.labels.size() - 1);
+        info.step = 1.0;
+        info.control = "picker";
+        auto trigger = std::make_shared<EnumPickerTrigger>(mTheme, mIcons, info);
+        trigger->Compact(std::min(room, EnumPickerTrigger::CompactWidthFor(info.labels)));
+        trigger->AccessName(info.name);
+        const auto chosen = choiceOf(key, info.labels.size());
+        trigger->onClick = [this, info, chosen, write, resync, t = trigger.get()] {
+            OpenEnumChooser(
+                info, t->Bounds(), chosen(),
+                [key = info.key, write, resync](std::size_t choice) {
+                    write(key, static_cast<double>(choice), true);
+                    resync();
+                },
+                true);
+        };
+        syncs->push_back([this, trigger, chosen] {
+            trigger->Set(chosen());
+            mSession.Repaint(*trigger);
+        });
+        return trigger;
+    };
+
+    const auto makeCard = [this, effectType, read, write, resync, syncs, shapePicker, bandKnob,
+                           bandCard](int index) -> Ptr {
         const auto* type = mState.FindEffectType(effectType);
         const auto band = guitarfx::uiclient::DescribeEqBand(read(), index);
         std::vector<Ptr> knobs{Stretch()};
@@ -170,9 +209,9 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
 
         if (!band.typeKey.empty())
         {
-            const auto labels = guitarfx::uiclient::EqBandTypeLabels(index);
+            const float named = MeasureTextWidth(Upper(band.label), Font(Weight::SemiBold).size(11.0f));
             heading.push_back(HGap(8));
-            heading.push_back(Middle(picker(band.typeKey, labels, ChipWidth(labels), band.label)));
+            heading.push_back(Middle(shapePicker(band.typeKey, index, bandCard - named - 14.0f)));
         }
 
         heading.push_back(Stretch());
@@ -211,14 +250,21 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
     // ── The Parametric EQ card (.eq-section) ──
     auto controls = MakeSlot();
     auto picked = std::make_shared<int>(0);       // the band whose controls show, with more than four
+    auto tapped = std::make_shared<bool>(false);  // whether it was tapped, and so shows its Q handles
     auto shape = std::make_shared<std::string>(); // what `controls` was built for
     auto refill = std::make_shared<std::function<void()>>();
-    const auto fill = [this, read, syncs, picker, makeCard, controls, picked, shape, columns, bandRoom, bandsHeight,
+    const auto fill = [this, read, syncs, bandsPicker, makeCard, controls, picked, tapped, shape, columns, bandRoom, bandsHeight,
                        bandChoice = spec.bandChoice, weakRefill = std::weak_ptr(refill)] {
         const auto params = read();
         const int count = bandChoice ? guitarfx::uiclient::EqBandCount(params) : guitarfx::uiclient::kEqStandardBands;
         const bool oneBand = count > guitarfx::uiclient::kEqStandardBands;
-        *picked = std::clamp(*picked, 0, count - 1);
+
+        if (*picked >= count)
+        {
+            *picked = count - 1;
+            *tapped = false;
+        }
+
         std::vector<std::string> labels;
         std::string wanted = std::to_string(count) + (oneBand ? ":" + std::to_string(*picked) : "") + ":";
 
@@ -231,7 +277,8 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
 
         if (mOverlayPlot)
         {
-            mOverlayPlot->plot->SetSelected(oneBand ? *picked : -1);
+            mOverlayPlot->plot->SetSelected(oneBand || *tapped ? *picked : -1, *tapped);
+            mSession.Repaint(*mOverlayPlot->plot);
         }
 
         if (wanted == *shape)
@@ -250,8 +297,9 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
         if (oneBand)
         {
             // Posted: the button that was pressed is in what this fills again.
-            const auto pick = [this, picked, weakRefill](int band) {
+            const auto pick = [this, picked, tapped, weakRefill](int band) {
                 *picked = band;
+                *tapped = true;
                 mSession.View().post([weakRefill] {
                     if (const auto run = weakRefill.lock())
                     {
@@ -318,8 +366,7 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
             label->Colour(mTheme.ModalTextSecondary()).Fixed(true);
             const auto counts = guitarfx::uiclient::EqBandChoices();
             titleRow = Row({title, FixedWidth(choice, Row({Stretch(), Middle(label), HGap(8),
-                                                           Middle(picker(guitarfx::uiclient::kEqBandsKey, counts,
-                                                                         ChipWidth(counts), Tr("effects.bands")))}))});
+                                                           Middle(bandsPicker(guitarfx::uiclient::kEqBandsKey, counts))}))});
         }
 
         Fill(*controls, Col({FixedHeight(kTitleRow, titleRow), VGap(kTitleGap), FixedHeight(bandsHeight, Col(rows))}));
@@ -336,8 +383,9 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
 
     if (mOverlayPlot)
     {
-        mOverlayPlot->plot->onBandSelect = [picked, refill](int band) {
+        mOverlayPlot->plot->onBandSelect = [picked, tapped, refill](int band) {
             *picked = band;
+            *tapped = true;
             (*refill)();
         };
     }

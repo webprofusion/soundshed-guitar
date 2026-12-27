@@ -22,6 +22,10 @@ using namespace guitarfx::uiclient;
 namespace
 {
 constexpr float kFlyoutWidth = 420.0f, kFlyoutPreferredHeight = 480.0f;
+/// Up to this many choices of one kind are all in view at once: they need no search box, which on a
+/// touch screen would bring the keyboard up over them.
+constexpr std::size_t kShortList = 8;
+constexpr float kShortWidth = 240.0f;
 
 std::string Lower(std::string text)
 {
@@ -275,8 +279,25 @@ AccessInfo EnumPickerTrigger::Describe() const
     return access;
 }
 
+float EnumPickerTrigger::CompactWidthFor(const std::vector<std::string>& labels)
+{
+    float width = 0.0f;
+
+    for (const auto& label : labels)
+    {
+        width = std::max(width, MeasureTextWidth(label, Font(Weight::SemiBold).size(11.0f)));
+    }
+
+    return std::ceil(width) + 38.0f + 22.0f;
+}
+
 el::view_limits EnumPickerTrigger::limits(const el::basic_context&) const
 {
+    if (mCompactWidth > 0.0f)
+    {
+        return {{mCompactWidth, kCompactHeight}, {mCompactWidth, kCompactHeight}};
+    }
+
     return {{180.0f, 40.0f}, {280.0f, 40.0f}};
 }
 
@@ -285,14 +306,30 @@ void EnumPickerTrigger::draw(const el::context& ctx)
     NoteDrawn(ctx);
     auto& cnv = ctx.canvas;
     const auto b = ctx.bounds;
+    const bool compact = mCompactWidth > 0.0f;
+    const float corner = compact ? 6.0f : 8.0f;
     cnv.fill_style(mTheme.Input());
-    cnv.fill_round_rect(b, 8.0f);
+    cnv.fill_round_rect(b, corner);
     cnv.stroke_style(mHover ? mTheme.Accent() : mTheme.Border());
     cnv.line_width(1.0f);
-    cnv.stroke_round_rect(b.inset(0.5f, 0.5f), 8.0f);
+    cnv.stroke_round_rect(b.inset(0.5f, 0.5f), corner);
 
     const auto index = static_cast<std::size_t>(std::max(0, mIndex));
     const float cy = b.top + b.height() * 0.5f;
+
+    if (compact)
+    {
+        DrawPickerIcon(cnv, mIcons, el::rect{b.left + 6.0f, cy - 8.0f, b.left + 32.0f, cy + 8.0f},
+                       At(mInfo.labelIcons, index), mTheme.Accent());
+        const auto small = Font(Weight::SemiBold).size(11.0f);
+        const float from = b.left + 38.0f, to = b.right - 20.0f;
+        FillText(cnv, Ellipsize(cnv, Label(), small, to - from), small, mTheme.Ink(),
+                 el::rect{from, b.top, to, b.bottom}, HAlign::Left);
+        mIcons.Draw(cnv, "ui-caret", el::rect{b.right - 16.0f, cy - 4.0f, b.right - 8.0f, cy + 4.0f},
+                    mTheme.TextSecondary());
+        return;
+    }
+
     DrawPickerIcon(cnv, mIcons, el::rect{b.left + 8.0f, cy - 12.5f, b.left + 48.0f, cy + 12.5f},
                    At(mInfo.labelIcons, index), mTheme.Accent());
 
@@ -374,6 +411,7 @@ void Shell::OpenEnumChooser(const EffectParamInfo& info, el::rect anchor, double
     const bool anyDetail =
         std::any_of(info.labelDetails.begin(), info.labelDetails.end(), [](const auto& d) { return !d.empty(); });
     const float rowHeight = anyDetail ? 36.0f : 30.0f;
+    const bool searched = info.labels.size() > kShortList || groups.size() > 1;
     constexpr float kTileHeight = 58.0f, kTileGap = 6.0f, kInner = kFlyoutWidth - 20.0f;
     // As the web's grid: tiles at least 54 px, as many as fit across.
     const int perRow = std::max(1, static_cast<int>((kInner + kTileGap) / (54.0f + kTileGap)));
@@ -514,7 +552,7 @@ void Shell::OpenEnumChooser(const EffectParamInfo& info, el::rect anchor, double
     };
     s->fill();
 
-    // The header (.enum-picker-header): the parameter's name and the search.
+    // The header (.enum-picker-header): the parameter's name and, over a long list, the search.
     auto title = std::make_shared<Text>(mTheme, Upper(info.name), 11.0f, Weight::SemiBold);
     title->AccessHeading(2); // a section title, to a screen reader
     title->Colour(mTheme.TextSecondary()).Tracking(0.06f).Fixed(true);
@@ -530,19 +568,33 @@ void Shell::OpenEnumChooser(const EffectParamInfo& info, el::rect anchor, double
     auto search = Over(PadXY(9, 0, Middle(el::share(std::move(searchElement)))),
                        el::share(Surface(mTheme.Input(), mTheme.Border(), 6.0f)));
     const float titleWidth = MeasureTextWidth(Upper(info.name), Font(Weight::SemiBold).size(11.0f)) * 1.1f + 4.0f;
-    auto header = Row({FixedWidth(titleWidth, Middle(FixedHeight(14, title))), HGap(10), search});
+    std::vector<Ptr> heading{FixedWidth(titleWidth, Middle(FixedHeight(14, title)))};
+
+    if (searched)
+    {
+        heading.push_back(HGap(10));
+        heading.push_back(search);
+    }
+    else
+    {
+        heading.push_back(Stretch());
+    }
+
+    const float headerHeight = searched ? 30.0f : 18.0f;
 
     // Under the trigger, or over it where there is more room above and too little below.
     const auto view = ViewSize();
     const float below = view.y - anchor.bottom - 6.0f - 8.0f;
     const float aboveRoom = anchor.top - 6.0f - 8.0f;
-    const bool above = below < kFlyoutPreferredHeight && aboveRoom > below;
     const float listRows = static_cast<float>(info.labels.size()) * (rowHeight + 1.0f);
-    const float natural = 10.0f + 30.0f + 8.0f + (tileRows > 0 ? groupsHeight + 8.0f : 0.0f) + listRows + 10.0f;
+    const float natural = 10.0f + headerHeight + 8.0f + (tileRows > 0 ? groupsHeight + 8.0f : 0.0f) + listRows + 10.0f;
+    const float wanted = searched ? kFlyoutPreferredHeight : natural;
+    const bool above = below < wanted && aboveRoom > below;
+    const float least = std::min(160.0f, natural);
     const float height =
-        std::clamp(std::min(natural, kFlyoutPreferredHeight), 160.0f, std::max(160.0f, above ? aboveRoom : below));
+        std::clamp(std::min(natural, kFlyoutPreferredHeight), least, std::max(least, above ? aboveRoom : below));
 
-    std::vector<Ptr> column{FixedHeight(30, header), VGap(8)};
+    std::vector<Ptr> column{FixedHeight(headerHeight, Row(heading)), VGap(8)};
 
     if (tileRows > 0)
     {
@@ -552,7 +604,7 @@ void Shell::OpenEnumChooser(const EffectParamInfo& info, el::rect anchor, double
 
     column.push_back(s->list);
 
-    const float flyoutWidth = std::min(kFlyoutWidth, std::max(200.0f, ViewSize().x - 16.0f));
+    const float flyoutWidth = std::min(searched ? kFlyoutWidth : kShortWidth, std::max(200.0f, ViewSize().x - 16.0f));
 
     // Over a flyout (Pickup Match's tab in the input flyout) it opens as its drop-down lists do,
     // over the flyout, which stays; the state lives as long as its layer.

@@ -464,9 +464,9 @@ A modal shows the EQ curve and the bands.
 - **Opens from**: the EQ button on the control bar.
 - **Shows**:
   - The title **Global EQ** and a switch, the same as the one on the bar, that reads **On** or **Off**.
-  - **EQ Curve**: the combined curve over -18 to +18 dB, with a handle for each band.
+  - **EQ Curve**: the combined curve over -18 to +18 dB, with a handle for each band. Tapping one shows its width handles.
   - A live spectrum of the sound going into the EQ, behind the curve.
-  - **PARAMETRIC EQ**: the knobs of each band, and **Bands**: **4** (default), **6** or **8**. With more than four, a row
+  - **PARAMETRIC EQ**: the knobs of each band, and a **Bands** dropdown: **4** (default), **6** or **8**. With more than four, a row
     of buttons picks the one band whose knobs show.
 - **Actions**:
   - Dragging a handle sets that band's frequency and gain.
@@ -495,6 +495,7 @@ Each band has gain, frequency and width.
 
 - **Rules**:
   - Each knob also resets on its own.
+  - A shape or type is picked in a flyout that shows each one's curve beside its name.
   - A cut and a notch have no **GAIN**.
 
 ## Output

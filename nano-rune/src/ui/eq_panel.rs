@@ -5,10 +5,11 @@
 use crate::app_state::{AppState, DropdownItem};
 use crate::eq_bands::{self, BandKind, EQ_BANDS, STANDARD_BANDS};
 use crate::i18n::{tr, tr_args, tr_upper};
-use crate::model::{GUID_PARAMETRIC_EQ, GlobalEqBand, GraphNode};
+use crate::model::{EffectParamInfo, GUID_PARAMETRIC_EQ, GlobalEqBand, GraphNode, ParamLabelInfo};
 use crate::theme::{Theme, argb};
 use crate::ui::dialog::close_button;
-use crate::ui::plots;
+use crate::ui::enum_picker::{EnumOwner, enum_picker_chip};
+use crate::ui::eq_plot;
 use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::widgets::{ButtonLook, dropdown, rotary_knob_editable, skinned_button, toggle_switch};
 use rune::{Cursor, El, col, el, row, spacer, text};
@@ -241,6 +242,38 @@ pub fn picked_band(s: &AppState, eq: &str, count: usize) -> Option<usize> {
     (count > STANDARD_BANDS).then(|| s.eq_picked_bands.get(eq).copied().unwrap_or(0).min(count - 1))
 }
 
+/// The band last tapped, on the plot or by its button: the one whose Q handles show.
+pub fn tapped_band(s: &AppState, eq: &str, count: usize) -> Option<usize> {
+    s.eq_picked_bands.get(eq).copied().filter(|&idx| idx < count)
+}
+
+/// What the shape flyout picks from for a band of a dialog's EQ.
+pub fn shape_param(idx: usize) -> EffectParamInfo {
+    let spec = &EQ_BANDS[idx];
+    EffectParamInfo {
+        key: spec.type_key.unwrap_or_default().to_string(),
+        name: tr("common.shape").to_string(),
+        unit: "enum".to_string(),
+        max_value: spec.kinds.len().saturating_sub(1) as f64,
+        step: 1.0,
+        labels: spec
+            .kinds
+            .iter()
+            .map(|&k| eq_bands::kind_label(idx, k).to_string())
+            .collect(),
+        label_info: spec
+            .kinds
+            .iter()
+            .map(|&k| ParamLabelInfo {
+                icon: eq_bands::kind_icon(k).to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        control: "picker".to_string(),
+        ..Default::default()
+    }
+}
+
 pub fn pick_band(s: &mut AppState, eq: &str, idx: usize) {
     s.eq_picked_bands.insert(eq.to_string(), idx);
 }
@@ -383,22 +416,13 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
         );
 
         if spec.type_key.is_some() {
-            head = head.child(
-                dropdown(
-                    &format!("{px}/shape/{idx}"),
-                    s,
-                    theme,
-                    eq_bands::kind_label(idx, kind),
-                    Some(if idx < STANDARD_BANDS { 90.0 } else { 110.0 }),
-                    26.0,
-                    spec.kinds
-                        .iter()
-                        .map(|&k| DropdownItem::new(eq_bands::kind_label(idx, k), k == kind))
-                        .collect(),
-                    move |s, pick| target.set_type(s, idx, pick),
-                )
-                .help(tr("common.shape")),
-            );
+            head = head.child(enum_picker_chip(
+                s,
+                EnumOwner::Eq(target, idx),
+                &shape_param(idx),
+                type_value,
+                theme,
+            ));
         }
 
         let band_col = col()
@@ -504,28 +528,7 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
                 ))
                 .child(close_button(s, theme, &format!("{px}/close"), move |s| target.close(s))),
         )
-        .child(
-            col()
-                .w_full()
-                .gap(6.0)
-                .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .child(
-                            text(tr_upper("common.eqCurve"))
-                                .font(theme.ui_font(11.0, 700.0).tracking(0.8))
-                                .color(theme.modal_text_secondary()),
-                        )
-                        .child(spacer())
-                        .child(
-                            text(tr("effects.18Db"))
-                                .font(theme.ui_font(11.0, 600.0))
-                                .color(theme.modal_text_muted()),
-                        ),
-                )
-                .child(plots::build_eq_dialog_plot(s, theme, target)),
-        )
+        .child(eq_plot::build_dialog_eq_plot(s, theme, target))
         .child(
             col()
                 .w_full()

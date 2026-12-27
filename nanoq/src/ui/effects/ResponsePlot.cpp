@@ -588,7 +588,7 @@ void ResponsePlot::DrawBands(canvas& cnv, const el::rect& plot) const
 
 std::vector<ResponsePlot::Handle> ResponsePlot::Handles(const el::rect& plot) const
 {
-    // Each band's main handle, then its Q wings when it has a Q (computeHandles).
+    // Each band's main handle, and the tapped one's Q wings when it has a Q (computeHandles).
     std::vector<Handle> handles;
 
     for (std::size_t i = 0; i < mBands.size(); ++i)
@@ -598,7 +598,7 @@ std::vector<ResponsePlot::Handle> ResponsePlot::Handles(const el::rect& plot) co
         const float y = DbToY(plot, band.hasGain ? band.gainDb : 0.0);
         handles.push_back({index, Grip::Main, {FreqToX(plot, band.freq), y}, kHandleRadius});
 
-        if (band.hasQ && band.q > 0.0)
+        if (ShowsQ(index) && band.hasQ && band.q > 0.0)
         {
             const double half = HalfBandwidthOctaves(band.q);
             handles.push_back({index,
@@ -664,7 +664,7 @@ void ResponsePlot::DrawHandles(canvas& cnv, const el::rect& plot) const
             cnv.line_width(dragged ? 2.0f : 1.5f);
             cnv.stroke();
 
-            if (handle.band == mSelected)
+            if (handle.band == RingedBand())
             {
                 cnv.add_circle(cycfi::artist::circle(handle.at, radius + 4.0f));
                 cnv.stroke_style(EqBandColour(handle.band, 0.9f));
@@ -799,7 +799,7 @@ void ResponsePlot::Report(int band, bool commit)
 
 void ResponsePlot::ReportSelect(int band)
 {
-    if (onBandSelect && band != mSelected)
+    if (onBandSelect && (band != mSelected || !mShowsQ))
     {
         const auto select = onBandSelect; // it may replace this plot
         select(band);
@@ -836,6 +836,8 @@ bool ResponsePlot::click(const el::context& ctx, el::mouse_button btn)
 
         mDragBand = hit.band;
         mDragGrip = hit.grip;
+        mPressed = btn.pos;
+        mDragMoved = false;
         // The keys carry on from the band last moved.
         mFocusBand = sLastFocusBand = hit.band;
         ShowCursor(true);
@@ -851,7 +853,12 @@ bool ResponsePlot::click(const el::context& ctx, el::mouse_button btn)
         // Hovering again whatever is under the pointer where the drag let go.
         mHover = HitTest(ctx.bounds, btn.pos);
         ShowCursor(mHover.band >= 0);
-        Report(band, true);
+
+        if (mDragMoved)
+        {
+            Report(band, true);
+        }
+
         ctx.view.refresh(ctx);
         ReportSelect(band);
     }
@@ -866,6 +873,14 @@ void ResponsePlot::drag(const el::context& ctx, el::mouse_button btn)
         return;
     }
 
+    constexpr float kTapWobble = 3.0f;
+
+    if (!mDragMoved && std::hypot(btn.pos.x - mPressed.x, btn.pos.y - mPressed.y) < kTapWobble)
+    {
+        return;
+    }
+
+    mDragMoved = true;
     const auto plot = Plot(ctx.bounds);
     auto& band = mBands[static_cast<std::size_t>(mDragBand)];
 

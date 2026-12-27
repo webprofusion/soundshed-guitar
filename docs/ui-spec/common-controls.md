@@ -384,7 +384,8 @@ Four bands, each with gain, frequency and width, and up to four more.
 | **High** | -12 to +12 dB, 0 | 2000 to 16000 Hz, 8000 | 0.1 to 10, 0.707 | **Shelf** (default), **Bell** or **High Cut** |
 | **Band 5** to **Band 8** | -12 to +12 dB, 0 | 20 to 20000 Hz; 200, 1000, 4000 and 12000 | 0.1 to 10, 1 | **Bell** (default), **Low Shelf**, **High Shelf**, **Low Cut**, **High Cut** or **Notch** |
 
-  - **Bands**: **4** (default), **6** or **8**. The backing-track EQ always has four.
+  - **Shape**: a button with the shape's curve and name, which opens a flyout of the shapes the band can have.
+  - **Bands**: a dropdown with **4** (default), **6** or **8**. The backing-track EQ always has four.
 
 - **Rules**:
   - Frequency and Q move by ratio. See [Travel](#travel).
@@ -403,8 +404,12 @@ A plot of the combined effect of the bands, with a handle for each.
 - **Shows**:
   - Frequency from 20 Hz to 20 kHz across, and gain from -18 to +18 dB up.
   - The combined curve, with each band's share shaded in its own colour.
-  - A round handle for each band, with a square handle on either side for its width. The picked band's has a ring.
+  - A round handle for each band.
+  - Once a band is tapped, a ring round its handle and a square handle on either side for its width. Only one band has
+    these at a time, and none has the square handles before one is tapped.
 - **Actions**:
+  - **Tap a round handle**: picks that band, and shows its square handles in place of any other band's.
+    A tap changes nothing in the sound or the preset.
   - **Drag a round handle**: sideways for frequency, up and down for gain. A cut or a notch stays on 0 dB.
   - **Drag a square handle**: sideways for Q.
   - **Double-press a round handle**: returns the band to its defaults.
@@ -412,6 +417,7 @@ A plot of the combined effect of the bands, with a handle for each.
 - **Rules**:
   - Gain moves in steps of 0.1 dB and catches on 0. Frequency moves in whole hertz, Q in steps of 0.1.
   - The knobs and the curve always agree.
+  - An EQ dialog and an EQ effect show the same curve.
 - **Keys**: the curve has none; the knobs do the same job.
 - **Small windows**: handles are easier to grab on touch. On short screens the curve shrinks so the bands fit in a row.
 

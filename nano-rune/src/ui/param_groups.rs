@@ -1,6 +1,6 @@
 //! An effect's standard parameter controls: which show, and how they are grouped.
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, DropdownItem};
 use crate::eq_bands::band_of_param;
 use crate::i18n::tr;
 use crate::model::*;
@@ -10,7 +10,7 @@ use crate::ui::enum_picker::enum_picker_trigger;
 use crate::ui::eq_panel::picked_node_band;
 use crate::ui::layout_controls::{Canvas, KNOB_SIZE, default_knob_art, default_toggle};
 use crate::ui::pitch_range::{set_param, shown_param};
-use crate::ui::widgets::{param_knob_drawn, toggle_switch, wheel_target, with_midi_learn};
+use crate::ui::widgets::{dropdown, param_knob_drawn, toggle_switch, wheel_target, with_midi_learn};
 use rune::{Cursor, Drag, El, Phase, Tx, col, el, row, text};
 
 /// The parameters shown on the Main or Advanced tab. An effect with no main ones has no tabs and
@@ -225,6 +225,24 @@ pub fn param_cell(
             midi_target,
             midi_label,
         )
+    } else if wants_dropdown(p) && !p.labels.is_empty() {
+        with_midi_learn(
+            col()
+                .items_center()
+                .gap(8.0)
+                .child(
+                    text(if theme.skin.label.upper {
+                        short_label.to_uppercase()
+                    } else {
+                        short_label
+                    })
+                    .font(theme.control_text_style(&theme.skin.label))
+                    .color(argb(theme.skin.label.colour)),
+                )
+                .child(param_dropdown(s, node, p, val, theme)),
+            midi_target,
+            midi_label,
+        )
     } else if p.unit.eq_ignore_ascii_case("blend") {
         // Horizontal A–B blend slider (matching WebView unit === "blend" slider rendering)
         let norm = norm_from_value(p, val).clamp(0.0, 1.0) as f32;
@@ -356,6 +374,28 @@ pub fn param_cell(
     }
 }
 
+/// An enum the engine asks to have as a plain dropdown (the parametric EQ's Bands).
+fn param_dropdown(s: &AppState, node: &GraphNode, p: &EffectParamInfo, value: f64, theme: &Theme) -> El {
+    let step = if p.step > 0.0 { p.step } else { 1.0 };
+    let chosen = ((value - p.min_value) / step).round().max(0.0) as usize;
+    let chosen = chosen.min(p.labels.len().saturating_sub(1));
+    let items = p.labels.iter().enumerate();
+    let (id, key, min) = (node.id.clone(), p.key.clone(), p.min_value);
+    dropdown(
+        &format!("param-dd/{}/{}", node.id, p.key),
+        s,
+        theme,
+        &p.labels[chosen],
+        Some(84.0),
+        28.0,
+        items
+            .map(|(i, label)| DropdownItem::new(label.as_str(), i == chosen))
+            .collect(),
+        move |s, pick| set_param(s, &id, &key, min + pick as f64 * step),
+    )
+    .help(p.name.as_str())
+}
+
 /// The effect's parameters in boxes by group, as many to a line as fit; an untitled one takes the
 /// rest of its line.
 pub fn build_parameter_groups(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, theme: &Theme) -> El {
@@ -397,10 +437,13 @@ pub fn build_parameter_groups(s: &AppState, node: &GraphNode, info: &EffectTypeI
                 Vec::new()
             };
             cells.extend(params.iter().map(|&p| param_cell(s, node, info, p, None, theme)));
-            (group_title(theme, &name, &params), cells)
+            let title = group_title(theme, &name, &params);
+            // A lone dropdown is as wide as its choices: its box stays round it.
+            let fills = title.is_none() && !(cells.len() == 1 && params.iter().any(|&p| wants_dropdown(p)));
+            (title, cells, fills)
         })
         .collect();
-    param_group_boxes(cards, theme)
+    param_group_cards(cards, theme)
 }
 
 /// Whether the effect's parameters are on two tabs.
@@ -410,11 +453,19 @@ pub fn has_tabs(info: &EffectTypeInfo) -> bool {
 
 /// Boxes of controls with their titles, side by side.
 pub fn param_group_boxes(groups: Vec<(Option<El>, Vec<El>)>, theme: &Theme) -> El {
-    let any_titled = groups.iter().any(|(title, _)| title.is_some());
-    let boxes = groups.into_iter().map(|(title, cells)| {
+    let cards = groups.into_iter().map(|(title, cells)| {
+        let fills = title.is_none();
+        (title, cells, fills)
+    });
+    param_group_cards(cards.collect(), theme)
+}
+
+/// The boxes, each saying whether it takes the rest of its line.
+fn param_group_cards(groups: Vec<(Option<El>, Vec<El>, bool)>, theme: &Theme) -> El {
+    let any_titled = groups.iter().any(|(title, ..)| title.is_some());
+    let boxes = groups.into_iter().map(|(title, cells, fills)| {
         // As wide as its cells before it takes its share of what is left.
         let basis = cells.len() as f32 * 78.0 + 28.0;
-        let untitled = title.is_none();
         let line = title.map(|t| row().w_full().justify_center().child(t)).or_else(|| {
             // Beside titled groups an untitled one keeps a title's line, so the knobs are level.
             any_titled.then(|| text(" ").font(theme.control_text_style(&theme.skin.group_title)))
@@ -436,11 +487,7 @@ pub fn param_group_boxes(groups: Vec<(Option<El>, Vec<El>)>, theme: &Theme) -> E
             );
         let card = apply_control_box(card, &theme.skin.group, Some(theme.corner(theme.skin.group.radius)));
 
-        if untitled {
-            card.grow(1.0).flex_basis(basis)
-        } else {
-            card
-        }
+        if fills { card.grow(1.0).flex_basis(basis) } else { card }
     });
     row().w_full().flex_wrap().gap(12.0).items_start().children(boxes)
 }

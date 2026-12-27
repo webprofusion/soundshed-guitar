@@ -6,6 +6,7 @@ use crate::i18n::{tr, tr_args};
 use crate::model::*;
 use crate::text_field::TextEdit;
 use crate::theme::{Theme, argb, set_alpha};
+use crate::ui::eq_panel::{EqTarget, shape_param};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::{icon_el, icon_rect_el};
 use rune::{Color, Cursor, El, GridTrack, Key, Tx, col, el, row, text, text_input};
@@ -13,8 +14,60 @@ use rune::{Color, Cursor, El, GridTrack, Key, Tx, col, el, row, text, text_input
 const FLYOUT_WIDTH: f32 = 420.0;
 /// With less room than this under the trigger, the flyout opens over it when there is more there.
 const PREFERRED_HEIGHT: f32 = 480.0;
+/// Up to this many choices of one kind are all in view at once: they need no search box, which on a touch
+/// screen would bring the keyboard up over them.
+const SHORT_LIST: usize = 8;
+const SHORT_WIDTH: f32 = 240.0;
+const SHORT_ROW_HEIGHT: f32 = 38.0;
 const SCROLL_KEY: &str = "enum/scroll";
 const SEARCH_KEY: &str = "enum/search";
+
+/// Whose setting the flyout sets: an effect's in the signal path, or the shape of a band in an EQ
+/// dialog.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EnumOwner {
+    Node(String),
+    Eq(EqTarget, usize),
+}
+
+impl EnumOwner {
+    fn anchor(&self, key: &str) -> String {
+        match self {
+            Self::Node(id) => format!("enum-trigger/{id}/{key}"),
+            Self::Eq(target, _) => format!("enum-trigger/{}/{key}", target.key_prefix()),
+        }
+    }
+
+    /// The setting and its value now, or none once what it belongs to has gone.
+    fn setting(&self, s: &AppState, key: &str) -> Option<(EffectParamInfo, f64)> {
+        match self {
+            Self::Node(id) => {
+                let node = s.client.active_preset.as_ref()?.graph.find_node(id)?;
+                let info = s.client.node_effect_info(node)?;
+                let param = info.find_param(key)?.clone();
+                let value = node.param(key, param.default_value);
+                Some((param, value))
+            }
+            Self::Eq(target, idx) => Some((shape_param(*idx), target.band(s, *idx).type_value)),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct EnumMenuState {
+    pub owner: EnumOwner,
+    pub param_key: String,
+}
+
+impl EnumMenuState {
+    fn is_for(&self, owner: &EnumOwner, key: &str) -> bool {
+        self.owner == *owner && self.param_key == key
+    }
+}
+
+fn is_open(s: &AppState, owner: &EnumOwner, key: &str) -> bool {
+    s.enum_menu.as_ref().is_some_and(|m| m.is_for(owner, key))
+}
 
 /// The picture an effect names for a choice, or a plain outline.
 pub fn picker_icon(name: &str) -> &'static str {
@@ -61,6 +114,11 @@ fn choice_groups(p: &EffectParamInfo) -> Vec<(String, String)> {
     groups
 }
 
+/// Whether there is more to choose from than the flyout shows at once.
+fn has_search(p: &EffectParamInfo) -> bool {
+    p.labels.len() > SHORT_LIST || choice_groups(p).len() > 1
+}
+
 /// The choices in `group` (every one, when it is empty) whose text has every word of `query`.
 fn filter_choices(p: &EffectParamInfo, group: &str, query: &str) -> Vec<usize> {
     let query = query.to_lowercase();
@@ -80,14 +138,9 @@ fn filter_choices(p: &EffectParamInfo, group: &str, query: &str) -> Vec<usize> {
 }
 
 /// Opens the flyout under its trigger, on the current choice's group.
-pub fn open_enum_picker(s: &mut AppState, node_id: &str, p: &EffectParamInfo, value: f64) {
-    let same = s
-        .enum_menu
-        .as_ref()
-        .is_some_and(|m| m.node_id == node_id && m.param_key == p.key);
-
+pub fn open_enum_picker(s: &mut AppState, owner: &EnumOwner, p: &EffectParamInfo, value: f64) {
     // The trigger that opened it closes it.
-    if same {
+    if is_open(s, owner, &p.key) {
         s.enum_menu = None;
         return;
     }
@@ -95,9 +148,13 @@ pub fn open_enum_picker(s: &mut AppState, node_id: &str, p: &EffectParamInfo, va
     s.enum_picker_search = TextEdit::new("");
     s.enum_picker_group = choice_info(p, choice_index(p, value)).group;
     s.enum_picker_scroll_due = true;
-    s.pending_focus_key = Some(SEARCH_KEY.to_string());
+    s.pending_focus_key = Some(if has_search(p) {
+        SEARCH_KEY.to_string()
+    } else {
+        option_key(choice_index(p, value))
+    });
     s.enum_menu = Some(EnumMenuState {
-        node_id: node_id.to_string(),
+        owner: owner.clone(),
         param_key: p.key.clone(),
     });
 }
@@ -113,12 +170,7 @@ pub fn enum_picker_trigger(s: &AppState, node: &GraphNode, p: &EffectParamInfo, 
     } else {
         info.group.as_str()
     };
-    let open = s
-        .enum_menu
-        .as_ref()
-        .is_some_and(|m| m.node_id == node.id && m.param_key == p.key);
-    let anchor = trigger_anchor(&node.id, &p.key);
-    let (nid, param) = (node.id.clone(), p.clone());
+    let owner = EnumOwner::Node(node.id.clone());
     let mut names = col().grow(1.0).min_w(0.0).child(
         text(label.as_str())
             .font(theme.ui_font(12.0, 600.0))
@@ -135,15 +187,8 @@ pub fn enum_picker_trigger(s: &AppState, node: &GraphNode, p: &EffectParamInfo, 
         );
     }
 
-    row()
-        .key(anchor.clone())
-        .role("button")
-        .label(format!("{}: {label}", p.name))
-        .help(if info.detail.is_empty() {
-            label.clone()
-        } else {
-            info.detail.clone()
-        })
+    trigger(s, owner, p, value, theme)
+        .help(if info.detail.is_empty() { label } else { info.detail })
         .w_full()
         .min_w(180.0)
         .max_w(280.0)
@@ -151,13 +196,7 @@ pub fn enum_picker_trigger(s: &AppState, node: &GraphNode, p: &EffectParamInfo, 
         .pr(10.0)
         .py(6.0)
         .gap(8.0)
-        .center_y()
         .radius(theme.corner(8.0))
-        .fill(theme.input())
-        .border(1.0, if open { theme.accent() } else { theme.border() })
-        .hover_border(theme.accent())
-        .focusable(true)
-        .cursor(Cursor::Pointer)
         .child(icon_rect_el(
             &s.assets,
             picker_icon(&info.icon),
@@ -167,25 +206,69 @@ pub fn enum_picker_trigger(s: &AppState, node: &GraphNode, p: &EffectParamInfo, 
         ))
         .child(names)
         .child(icon_el(&s.assets, "ui-chevron-down", 12.0, theme.text_secondary()))
-        .on_press(move |s: &mut AppState| open_enum_picker(s, &nid, &param, value))
+}
+
+/// The same button on one line, for a row of a dialog: the choice's picture and name.
+pub fn enum_picker_chip(s: &AppState, owner: EnumOwner, p: &EffectParamInfo, value: f64, theme: &Theme) -> El {
+    let idx = choice_index(p, value);
+    let label = p.labels.get(idx).cloned().unwrap_or_default();
+    let picture = picker_icon(&choice_info(p, idx).icon);
+    trigger(s, owner, p, value, theme)
+        .help(p.name.as_str())
+        .w(128.0)
+        .h(26.0)
+        .px(8.0)
+        .gap(7.0)
+        .radius(6.0)
+        .child(icon_rect_el(&s.assets, picture, 26.0, 16.0, theme.accent()))
+        .child(
+            text(label)
+                .font(theme.ui_font(12.0, 500.0))
+                .color(theme.text())
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .child(icon_el(&s.assets, "ui-chevron-down", 10.0, theme.text_muted()))
+}
+
+/// What opens the flyout, without its size and what is in it.
+fn trigger(s: &AppState, owner: EnumOwner, p: &EffectParamInfo, value: f64, theme: &Theme) -> El {
+    let anchor = owner.anchor(&p.key);
+    let open = is_open(s, &owner, &p.key);
+    let label = p.labels.get(choice_index(p, value)).map_or("", String::as_str);
+    let param = p.clone();
+    row()
+        .key(anchor.clone())
+        .role("button")
+        .label(format!("{}: {label}", p.name))
+        .center_y()
+        .fill(theme.input())
+        .border(1.0, if open { theme.accent() } else { theme.border() })
+        .hover_border(theme.accent())
+        .focusable(true)
+        .cursor(Cursor::Pointer)
+        .on_press(move |s: &mut AppState| open_enum_picker(s, &owner, &param, value))
         .on_drawn_layout_tx(move |s: &mut AppState, r, tx: &mut Tx| {
             s.anchor_rects.insert(anchor.clone(), r);
             tx.live_only();
         })
 }
 
-fn trigger_anchor(node_id: &str, key: &str) -> String {
-    format!("enum-trigger/{node_id}/{key}")
-}
-
 fn option_key(idx: usize) -> String {
     format!("enum/{idx}")
 }
 
-fn choose(s: &mut AppState, node_id: &str, key: &str, value: f64) {
+fn choose(s: &mut AppState, owner: &EnumOwner, key: &str, value: f64) {
     s.enum_menu = None;
-    s.proto.set_node_param(&mut s.client, node_id, key, value);
-    s.request_response_if_needed();
+
+    match owner {
+        EnumOwner::Node(id) => {
+            s.proto.set_node_param(&mut s.client, id, key, value);
+            s.request_response_if_needed();
+        }
+        EnumOwner::Eq(target, idx) => target.set_type(s, *idx, value.max(0.0) as usize),
+    }
 }
 
 fn group_tile(s: &AppState, name: &str, label: &str, icon: El, count: usize, theme: &Theme) -> El {
@@ -227,7 +310,7 @@ fn group_tile(s: &AppState, name: &str, label: &str, icon: El, count: usize, the
 
 struct Row<'a> {
     param: &'a EffectParamInfo,
-    node_id: &'a str,
+    owner: &'a EnumOwner,
     idx: usize,
     selected: bool,
     /// The choices the arrows go to, in the order shown.
@@ -239,7 +322,8 @@ fn option_row(s: &AppState, r: Row, theme: &Theme) -> El {
     let info = choice_info(r.param, r.idx);
     let label = r.param.labels[r.idx].as_str();
     let value = r.param.min_value + r.idx as f64 * step_of(r.param);
-    let (nid, key) = (r.node_id.to_string(), r.param.key.clone());
+    let (owner, key) = (r.owner.clone(), r.param.key.clone());
+    let searched = has_search(r.param);
     let (order, at) = (r.order, r.at);
     let mut names = col().grow(1.0).min_w(0.0).child(
         text(label)
@@ -284,18 +368,18 @@ fn option_row(s: &AppState, r: Row, theme: &Theme) -> El {
         .hover_fill(set_alpha(theme.modal_text(), 0.08))
         .focusable(true)
         .cursor(Cursor::Pointer)
-        .on_press(move |s: &mut AppState| choose(s, &nid, &key, value))
+        .on_press(move |s: &mut AppState| choose(s, &owner, &key, value))
         .on_key(move |_s: &mut AppState, ev, tx| {
             let last = order.len().saturating_sub(1);
 
             let to = match &ev.key {
                 Key::Down => (at + 1).min(last),
                 // Up from the first goes back to the search box.
-                Key::Up if at == 0 => {
+                Key::Up if at == 0 && searched => {
                     tx.focus(SEARCH_KEY, true);
                     return true;
                 }
-                Key::Up => at - 1,
+                Key::Up => at.saturating_sub(1),
                 Key::Home => 0,
                 Key::End => last,
                 _ => return false,
@@ -323,15 +407,12 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let Some(em) = &s.enum_menu else {
         return el();
     };
-    let preset = s.client.active_preset.as_ref();
-    let Some(node) = preset.and_then(|p| p.graph.find_node(&em.node_id)) else {
+    let Some((param, value)) = em.owner.setting(s, &em.param_key) else {
         return el();
     };
-    let info = s.client.node_effect_info(node);
-    let Some(param) = info.as_ref().and_then(|e| e.find_param(&em.param_key)) else {
-        return el();
-    };
-    let current = choice_index(param, node.param(&param.key, param.default_value));
+    let param = &param;
+    let searched = has_search(param);
+    let current = choice_index(param, value);
     let query = s.enum_picker_search.text.trim();
     let visible = std::rc::Rc::new(filter_choices(param, &s.enum_picker_group, query));
 
@@ -364,7 +445,7 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
         last_subgroup = sub;
         let shown = Row {
             param,
-            node_id: &node.id,
+            owner: &em.owner,
             idx,
             selected: idx == current,
             order: visible.clone(),
@@ -388,18 +469,16 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     let first = visible.first().copied();
-    let (nid, key) = (node.id.clone(), param.key.clone());
+    let (owner, key) = (em.owner.clone(), param.key.clone());
     let first_value = first.map(|i| param.min_value + i as f64 * step_of(param));
-    let header = row()
-        .w_full()
-        .gap(10.0)
-        .center_y()
-        .child(
-            text(param.name.to_uppercase())
-                .font(theme.ui_font(11.0, 700.0).tracking(0.88))
-                .color(theme.modal_text_secondary()),
-        )
-        .child(
+    let mut header = row().w_full().gap(10.0).center_y().child(
+        text(param.name.to_uppercase())
+            .font(theme.ui_font(11.0, 700.0).tracking(0.88))
+            .color(theme.modal_text_secondary()),
+    );
+
+    if searched {
+        header = header.child(
             row()
                 .grow(1.0)
                 .min_w(0.0)
@@ -426,7 +505,7 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
                         .on_edit(|s: &mut AppState| &mut s.enum_picker_search)
                         .on_submit(move |s: &mut AppState, _tx| {
                             if let Some(v) = first_value {
-                                choose(s, &nid, &key, v);
+                                choose(s, &owner, &key, v);
                             }
                         })
                         .on_input_key(move |_s: &mut AppState, ev, tx| match (&ev.key, first) {
@@ -438,6 +517,7 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
                         }),
                 ),
         );
+    }
 
     let groups = choice_groups(param);
     let tiles = (groups.len() > 1).then(|| {
@@ -457,16 +537,22 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
     });
 
     // Under the trigger, or over it when there is more room there.
-    let [ax, ay, _, ah] = s
-        .anchor_rects
-        .get(&trigger_anchor(&node.id, &param.key))
-        .copied()
-        .unwrap_or([s.viewport[0] * 0.5 - 200.0, 60.0, 0.0, 0.0]);
+    let [ax, ay, _, ah] = s.anchor_rects.get(&em.owner.anchor(&param.key)).copied().unwrap_or([
+        s.viewport[0] * 0.5 - 200.0,
+        60.0,
+        0.0,
+        0.0,
+    ]);
     let below = s.viewport[1] - (ay + ah) - 14.0;
     let above = ay - 14.0;
-    let opens_above = below < PREFERRED_HEIGHT && above > below;
+    let (flyout_w, wanted_h) = if searched {
+        (FLYOUT_WIDTH, PREFERRED_HEIGHT)
+    } else {
+        (SHORT_WIDTH, 50.0 + param.labels.len() as f32 * SHORT_ROW_HEIGHT)
+    };
+    let opens_above = below < wanted_h && above > below;
     let max_h = if opens_above { above } else { below }.max(160.0);
-    let width = s.fit_w(FLYOUT_WIDTH);
+    let width = s.fit_w(flyout_w);
     let x = ax.clamp(8.0, (s.viewport[0] - width - 8.0).max(8.0));
     let card = col()
         .key("enum-menu/card")
@@ -563,6 +649,13 @@ mod tests {
             names,
             [("Single coil", "pickup-single"), ("Humbucker", "pickup-humbucker")]
         );
+    }
+
+    #[test]
+    fn a_short_list_of_one_kind_has_no_search_box() {
+        assert!(!has_search(&shape_param(0)));
+        assert!(!has_search(&shape_param(7)));
+        assert!(has_search(&picker()), "two groups");
     }
 
     #[test]

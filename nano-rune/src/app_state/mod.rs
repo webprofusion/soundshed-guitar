@@ -194,7 +194,7 @@ pub struct AppState {
     pub resource_picker: Option<ResourcePickerState>,
     pub resource_search: TextEdit,
     pub context_menu: Option<ContextMenuState>,
-    pub enum_menu: Option<EnumMenuState>,
+    pub enum_menu: Option<crate::ui::enum_picker::EnumMenuState>,
     pub dropdown: Option<DropdownMenu>,
     /// Laid-out `[x, y, w, h]` of popup triggers (dropdowns, the Scale Guide setup), by key.
     pub anchor_rects: std::collections::HashMap<String, [f32; 4]>,
@@ -314,11 +314,9 @@ pub struct AppState {
     pub drag_hover_target: Option<String>,
     pub scene_drag_hover: Option<(usize, bool)>,
 
-    // EQ plot measured width & drag state
-    pub eq_plot_width: f32,
-    pub global_eq_plot_width: f32,
     pub eq_drag_state: Option<EqDragState>,
-    /// The band whose controls show while an EQ has more than four, by node id or `geq`.
+    /// The band last tapped in an EQ, by node id, `geq` or `pteq`: its Q handles show, and its
+    /// controls too while the EQ has more than four bands.
     pub eq_picked_bands: BTreeMap<String, usize>,
 
     // Performance: throttle telemetry-only repaints
@@ -336,7 +334,6 @@ pub struct AppState {
     pub last_ir_align_sig: String,
     pub lease_last_renew: Instant,
     pub gate_learn_applied_sig: String,
-    pub eq_drag_start: Option<(f32, f32)>,
     pub enum_picker_search: TextEdit,
     pub enum_picker_group: String,
     /// The flyout has just opened, and has yet to scroll to the current choice.

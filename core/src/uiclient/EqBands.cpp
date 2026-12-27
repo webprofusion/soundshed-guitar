@@ -100,6 +100,18 @@ std::vector<std::string> EqBandTypeLabels(int band)
     return labels;
 }
 
+std::vector<std::string> EqBandTypeIcons(int band)
+{
+    std::vector<std::string> icons;
+
+    for (const auto type : LayoutOf(band).types)
+    {
+        icons.emplace_back(eq::TypeIcon(type));
+    }
+
+    return icons;
+}
+
 int EqBandOfParam(const std::string& key)
 {
     const std::size_t param = FindParamSpec(eq::kParams, key);

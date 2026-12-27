@@ -10,6 +10,7 @@ pub(crate) mod effect_panel;
 pub(crate) mod effect_presets;
 pub(crate) mod enum_picker;
 pub(crate) mod eq_panel;
+pub(crate) mod eq_plot;
 pub(crate) mod fit_row;
 pub(crate) mod footer;
 pub(crate) mod jam;

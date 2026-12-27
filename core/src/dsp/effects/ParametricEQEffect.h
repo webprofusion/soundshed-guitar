@@ -33,10 +33,6 @@ inline constexpr std::array<const char*, 3> kHighShapeLabels = {"Shelf", "Bell",
 inline constexpr std::array<const char*, 6> kTypeLabels = {"Bell",    "Low Shelf", "High Shelf",
                                                            "Low Cut", "High Cut",  "Notch"};
 
-/// The picture beside each of kTypeLabels: its curve.
-inline constexpr std::array<const char*, kTypeLabels.size()> kTypeIcons = {
-    "eq-bell", "eq-low-shelf", "eq-high-shelf", "eq-low-cut", "eq-high-cut", "eq-notch"};
-
 // Where a control means something: the extra bands with enough Bands, a gain on a bell or shelf.
 inline constexpr std::array<int, 2> kSixBandsUp = {1, 2};
 inline constexpr std::array<int, 1> kEightBands = {2};
@@ -109,6 +105,28 @@ inline constexpr std::array<BandType, 1> kMidTypes = {BandType::Bell};
 inline constexpr std::array<BandType, 3> kHighShapes = {BandType::HighShelf, BandType::Bell, BandType::HighCut};
 inline constexpr std::array<BandType, 6> kExtraTypes = {BandType::Bell,   BandType::LowShelf, BandType::HighShelf,
                                                         BandType::LowCut, BandType::HighCut,  BandType::Notch};
+
+/// The picture beside a type where one is picked: its curve.
+[[nodiscard]] constexpr const char* TypeIcon(BandType type) noexcept
+{
+    switch (type)
+    {
+    case BandType::LowShelf:
+        return "eq-low-shelf";
+    case BandType::HighShelf:
+        return "eq-high-shelf";
+    case BandType::LowCut:
+        return "eq-low-cut";
+    case BandType::HighCut:
+        return "eq-high-cut";
+    case BandType::Notch:
+        return "eq-notch";
+    case BandType::Bell:
+        break;
+    }
+
+    return "eq-bell";
+}
 
 /// Where a band's settings are in kParams, and the filters its type picks from. `type` is
 /// kParams.size() for a band that has only the one.
@@ -525,17 +543,22 @@ inline void RegisterParametricEQEffect()
     info.parameters = BuildParameterDefs(parametric_eq::kParams);
     info.presets = parametric_eq::FactoryPresets(info.parameters);
 
-    // Six types are too many to turn through on a knob.
-    for (auto& parameter : info.parameters)
-    {
-        if (parameter.labels.size() == parametric_eq::kTypeLabels.size())
-        {
-            parameter.control = "picker";
+    // How many bands is a list of numbers; a band's type is picked by the look of its curve.
+    info.parameters[parametric_eq::kBandsParam].control = "dropdown";
 
-            for (const auto* icon : parametric_eq::kTypeIcons)
-            {
-                parameter.labelInfo.push_back({"", "", icon, ""});
-            }
+    for (const auto& band : parametric_eq::kBands)
+    {
+        if (band.type == parametric_eq::kParams.size())
+        {
+            continue;
+        }
+
+        auto& parameter = info.parameters[band.type];
+        parameter.control = "picker";
+
+        for (const auto type : band.types)
+        {
+            parameter.labelInfo.push_back({"", "", parametric_eq::TypeIcon(type), ""});
         }
     }
 

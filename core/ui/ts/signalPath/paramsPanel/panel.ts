@@ -47,7 +47,7 @@ import {
 } from "./splitBranches.js";
 import { bindBlendModeOverride, bindBypassButton, bindCustomEffectActionControls, bindNodeTitleEdit } from "./nodeActions.js";
 import { bindChannelModeControl, renderChannelModeControl } from "./channelMode.js";
-import { bindEnumPickerTriggers, buildEnumPickerTriggerHtml, isPickerParam } from "./enumPicker.js";
+import { bindEnumPickerTriggers, buildDropdownParamHtml, buildEnumPickerTriggerHtml, isDropdownParam, isPickerParam } from "./enumPicker.js";
 import { buildPickupDesignSectionHtml, buildPickupResponseSectionHtml, isPickupMatchNode, PICKUP_DESIGN_PARAM_KEYS } from "./pickupResponse.js";
 import { bindNodeParamControls, bindParamTabs, formatParamLabel, isToggleParam } from "./paramControls.js";
 import { paramGroupBlockHtml } from "../../parameterControlMarkup.js";
@@ -221,9 +221,12 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
     // neither is the range the taper was declared over.
     const taper = isBlendParam || pitchRange ? "linear" : effectiveTaper(paramDef.taper, min, max);
 
-    // An enum with too many choices for a knob, which the engine asked to have as a picker.
+    // An enum the engine asked to have as a flyout of its choices, or as a plain dropdown.
     if (isPickerParam(paramDef) && !isBlendParam) {
       return buildEnumPickerTriggerHtml(node.id, paramDef, value, label);
+    }
+    if (isDropdownParam(paramDef) && !isBlendParam) {
+      return buildDropdownParamHtml(node.id, paramDef, value, label);
     }
 
     if (isToggle) {

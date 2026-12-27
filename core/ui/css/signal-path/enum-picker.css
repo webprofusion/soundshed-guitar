@@ -112,6 +112,11 @@
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
 }
 
+/* A list with all its choices in view, and no search box. */
+.enum-picker-popover.is-short {
+  width: min(240px, calc(100vw - 16px));
+}
+
 .enum-picker-header {
   display: flex;
   align-items: center;

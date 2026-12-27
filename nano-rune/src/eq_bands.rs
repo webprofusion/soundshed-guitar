@@ -183,6 +183,18 @@ pub fn kind_label(idx: usize, kind: BandKind) -> &'static str {
     }
 }
 
+/// The name of a type's curve picture, as the engine names it for its own pickers.
+pub fn kind_icon(kind: BandKind) -> &'static str {
+    match kind {
+        BandKind::Bell => "eq-bell",
+        BandKind::LowShelf => "eq-low-shelf",
+        BandKind::HighShelf => "eq-high-shelf",
+        BandKind::LowCut => "eq-low-cut",
+        BandKind::HighCut => "eq-high-cut",
+        BandKind::Notch => "eq-notch",
+    }
+}
+
 /// The band a parameter belongs to, or none for one that is no band's.
 pub fn band_of_param(key: &str) -> Option<usize> {
     EQ_BANDS

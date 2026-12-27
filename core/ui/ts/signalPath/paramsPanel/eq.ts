@@ -43,7 +43,7 @@ function graphicEqSliderAxis(canvas: HTMLCanvasElement, node: GraphNode): EqFreq
   return anchoredFrequencyAxis(anchors);
 }
 
-/** The band whose controls show, for the node it was picked on. */
+/** The band last tapped, on its handle or its button, and the node it is on. */
 const pickedEqBand = { nodeId: "", band: 0 };
 
 /**
@@ -51,19 +51,20 @@ const pickedEqBand = { nodeId: "", band: 0 };
  * its handle. A custom layout places its own controls, so it has no strip.
  */
 function syncEqBandStrip(node: GraphNode): void {
+  const count = eqBandCount(node.params ?? {});
+  const tapped = pickedEqBand.nodeId === node.id && pickedEqBand.band < count;
+  const picked = pickedEqBand.nodeId === node.id ? Math.min(pickedEqBand.band, count - 1) : 0;
   const strip = nodeParamsPanelElement?.querySelector<HTMLElement>("[data-eq-band-strip]");
+  const oneBand = strip !== null && strip !== undefined && eqShowsOneBand(count);
+  paramsPanelInteractions.eq?.setSelectedBand(oneBand || tapped ? picked : -1, tapped);
   if (!strip) {
     return;
   }
-  const count = eqBandCount(node.params ?? {});
-  const oneBand = eqShowsOneBand(count);
-  const picked = pickedEqBand.nodeId === node.id ? Math.min(pickedEqBand.band, count - 1) : 0;
   EQ_BAND_KEYS.forEach((keys, index) => {
     nodeParamsPanelElement?.querySelector(`.node-param-knob[data-param-key="${keys.freq}"]`)
       ?.closest(".node-param-group-block")?.classList.toggle("is-other-eq-band", oneBand && index !== picked);
   });
   renderEqBandStrip(strip, count, picked, (band) => pickEqBand(node, band));
-  paramsPanelInteractions.eq?.setSelectedBand(oneBand ? picked : -1);
 }
 
 function pickEqBand(node: GraphNode, band: number): void {

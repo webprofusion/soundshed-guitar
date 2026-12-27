@@ -362,7 +362,7 @@ fn build_body(
         // A layout places every band's controls itself, so there is no band to pick.
         let picked = eq_panel::picked_node_band(s, node).filter(|_| layout.is_none());
         main = main
-            .children(plots::build_effect_visualisation(s, node, info, picked, theme))
+            .children(plots::build_effect_visualisation(s, node, info, theme))
             .children(
                 picked
                     .zip(eq_panel::node_band_count(node))

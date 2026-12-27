@@ -26,7 +26,7 @@ export interface ParameterDef {
   taper?: ParamTaper;
   /** Per-label detail for a picker, parallel to labels. See enumPicker.ts. */
   labelInfo?: ParamLabelInfo[];
-  /** "picker" draws an enum as a dropdown flyout instead of a knob. */
+  /** "picker" draws an enum as a flyout of its choices, "dropdown" as a plain list, not a knob. */
   control?: string;
   /** Shown only while another parameter holds one of these values. See paramVisibility.ts. */
   visibleWhen?: ParamVisibleWhen;

@@ -19,6 +19,7 @@
 #include <string>
 #include <iomanip>
 #include <limits>
+#include <map>
 
 #include "dsp/EffectRegistry.h"
 #include "dsp/EffectProcessor.h"
@@ -1286,11 +1287,23 @@ bool TestParametricEQCutsAndExtraBands()
     guitarfx::RegisterParametricEQEffect();
     const auto info = guitarfx::EffectRegistry::Instance().GetTypeInfo(guitarfx::EffectGuids::kEqParametric);
     int typePickers = 0;
+    bool bandsDropdown = false;
+    std::map<std::string, std::vector<std::string>> icons;
 
     if (info)
     {
         for (const auto& parameter : info->parameters)
         {
+            bandsDropdown = bandsDropdown || (parameter.id == "bands" && parameter.control == "dropdown");
+
+            if (parameter.control == "picker")
+            {
+                for (const auto& label : parameter.labelInfo)
+                {
+                    icons[parameter.id].push_back(label.icon);
+                }
+            }
+
             // The UIs take a label's picture by its index, and only when every label has one.
             if (parameter.control == "picker" && parameter.labelInfo.size() == parameter.labels.size() &&
                 parameter.labelInfo.front().icon == "eq-bell" && parameter.labelInfo.back().icon == "eq-notch")
@@ -1301,6 +1314,10 @@ bool TestParametricEQCutsAndExtraBands()
     }
 
     check("each extra band's type is a picker with a curve per type", typePickers == 4);
+    check("the outer bands' shapes are pickers with their own curves",
+          icons["lowShape"] == std::vector<std::string>{"eq-low-shelf", "eq-bell", "eq-low-cut"} &&
+              icons["highShape"] == std::vector<std::string>{"eq-high-shelf", "eq-bell", "eq-high-cut"});
+    check("how many bands is a dropdown", bandsDropdown);
     const auto responseDb = [](const guitarfx::ParametricEQEffect& effect, double frequency) {
         const std::array<double, 1> at = {frequency};
         std::array<double, 1> db = {};

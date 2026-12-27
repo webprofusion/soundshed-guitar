@@ -79,7 +79,7 @@
 
 .eq-bands {
   display: flex;
-  gap: 24px;
+  gap: 24px 12px;
   flex-wrap: wrap;
   justify-content: center;
   opacity: 0.5;
@@ -129,15 +129,34 @@
   justify-content: center;
 }
 
-.eq-band-shape {
+/* The band's shape, on the title's line: its curve and name, opening the flyout of shapes. */
+.eq-band-title .enum-picker-trigger {
+  grid-template-columns: 26px minmax(0, 1fr) 10px;
+  width: 120px;
+  min-width: 0;
+  gap: 6px;
+  padding: 4px 8px 4px 6px;
+  border-radius: var(--radius-md);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.eq-band-title .enum-picker-trigger-icon {
+  width: 26px;
+  height: 16px;
+}
+
+/* How many bands, in the EQ dialog and in the effect panel. */
+.eq-band-count-select,
+.node-param-select {
   font: inherit;
   font-size: 12px;
   letter-spacing: normal;
   color: var(--text-primary);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-light);
+  background: var(--bg-input);
+  border: 1px solid var(--border-medium);
   border-radius: var(--radius-md);
-  padding: 4px;
+  padding: 4px 8px;
 }
 
 .eq-band[hidden],

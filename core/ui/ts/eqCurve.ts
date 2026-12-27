@@ -78,11 +78,18 @@ export class EqCurveInteraction {
   private handles: HandleInfo[] = [];
   private hoveredHandle: HandleInfo | null = null;
   private dragHandle: HandleInfo | null = null;
+  /** Where the handle was pressed, and whether the pointer has gone further than a tap wobbles:
+   * a tap picks a band and changes nothing. */
+  private pressX = 0;
+  private pressY = 0;
+  private dragMoved = false;
+  private readonly TAP_WOBBLE = 3;
   private activePointerId: number | null = null;
   private isDragging = false;
   private destroyed = false;
   private spectrum: EqSpectrum | null = null;
   private selectedBand = -1;
+  private showsQ = false;
   private lastTouchTapTime = 0;
   private lastTouchTapBand = -1;
   private lastTouchTapX = 0;
@@ -162,10 +169,15 @@ export class EqCurveInteraction {
     this.draw();
   }
 
-  /** Rings the band whose controls are showing; -1 for none. */
-  setSelectedBand(bandIndex: number): void {
-    if (bandIndex === this.selectedBand) return;
+  /**
+   * Rings a band (the one last tapped, or whose controls are showing); -1 for none. `showsQ` gives
+   * it the pair of handles that set its Q: only one band has them at a time, and only once tapped,
+   * or eight bands' handles would cover each other.
+   */
+  setSelectedBand(bandIndex: number, showsQ: boolean): void {
+    if (bandIndex === this.selectedBand && showsQ === this.showsQ) return;
     this.selectedBand = bandIndex;
+    this.showsQ = showsQ;
     this.draw();
   }
 
@@ -289,7 +301,7 @@ export class EqCurveInteraction {
       this.handles.push({ bandIndex: i, type: "main", x, y, radius: this.HANDLE_RADIUS });
 
       // Q wing handles
-      if (band.q > 0) {
+      if (this.showsQ && i === this.selectedBand && band.q > 0) {
         const bw = 2 * Math.asinh(1 / (2 * band.q)) / Math.LN2;
         const fLow = band.freq / Math.pow(2, bw / 2);
         const fHigh = band.freq * Math.pow(2, bw / 2);
@@ -512,6 +524,9 @@ export class EqCurveInteraction {
       this.onSelect?.(hit.bandIndex);
       this.isDragging = true;
       this.dragHandle = hit;
+      this.pressX = coords.x;
+      this.pressY = coords.y;
+      this.dragMoved = false;
       this.activePointerId = typeof e.pointerId === "number" ? e.pointerId : null;
       if (this.usePointerEvents && this.activePointerId !== null && this.canvas.setPointerCapture) {
         try { this.canvas.setPointerCapture(this.activePointerId); } catch { /* ignore */ }
@@ -529,6 +544,10 @@ export class EqCurveInteraction {
     const coords = this.getCanvasCoords(e);
 
     if (this.isDragging && this.dragHandle) {
+      if (!this.dragMoved && Math.hypot(coords.x - this.pressX, coords.y - this.pressY) < this.TAP_WOBBLE) {
+        return;
+      }
+      this.dragMoved = true;
       const band = this.bands[this.dragHandle.bandIndex];
 
       if (this.dragHandle.type === "main") {
@@ -584,7 +603,7 @@ export class EqCurveInteraction {
         return;
       }
       const band = this.bands[this.dragHandle.bandIndex];
-      this.onCommit(this.dragHandle.bandIndex, band.freq, band.gainDb, band.q);
+      if (this.dragMoved) this.onCommit(this.dragHandle.bandIndex, band.freq, band.gainDb, band.q);
       this.isDragging = false;
       this.dragHandle = null;
       this.activePointerId = null;

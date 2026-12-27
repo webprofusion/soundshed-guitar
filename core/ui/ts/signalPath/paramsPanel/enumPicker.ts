@@ -4,7 +4,8 @@
  * (`labelInfo`: a group, a subgroup, a picture and a line of detail).
  *
  * The trigger shows the current choice's picture and name. The flyout has the groups as tiles
- * with their pictures, a search box, and the choices under subgroup headings, in index order.
+ * with their pictures, a search box, and the choices under subgroup headings, in index order; a
+ * short list (an EQ band's shapes) is only its choices.
  * The flyout hangs from the body (body-level popovers: zoom and the compact Controls sheet, see
  * positionFlyout and data-control-bar-popover), and closes before it applies a choice, so
  * nothing redraws the row that was clicked while its click is still bubbling.
@@ -27,6 +28,9 @@ const FLYOUT_GAP = 6;
 const ALL_GROUPS = "";
 /** Below this much room under the trigger, the flyout opens above it when there is more room there. */
 const PREFERRED_HEIGHT = 480;
+/** Up to this many choices of one kind are all in view at once: they need no search box, which on a touch
+ * screen would bring the keyboard up over them. */
+const SHORT_LIST = 8;
 
 export interface PickerChoice {
   index: number;
@@ -99,7 +103,38 @@ export function buildEnumPickerButtonHtml(nodeId: string, def: ParameterDef, val
   const choice = pickerChoices(def)[pickerChoiceIndex(def, value)];
   return `<button type="button" class="enum-picker-trigger" data-node-id="${escapeHtml(nodeId)}"
         data-param-key="${escapeHtml(def.key)}" aria-haspopup="dialog" aria-expanded="false"
+        aria-label="${escapeHtml(`${def.name}: ${choice?.label ?? ""}`)}"
         title="${escapeHtml(choice?.info.detail ?? choice?.label ?? "")}">${triggerInnerHtml(choice)}</button>`;
+}
+
+/** Shows a choice on a trigger already drawn, for an owner that follows its values in place. */
+export function showEnumPickerChoice(trigger: HTMLButtonElement, def: ParameterDef, value: number): void {
+  const index = pickerChoiceIndex(def, value);
+  if (trigger.dataset.choice === `${index}`) return;
+  const choice = pickerChoices(def)[index];
+  trigger.dataset.choice = `${index}`;
+  trigger.innerHTML = triggerInnerHtml(choice);
+  trigger.title = choice?.info.detail ?? choice?.label ?? "";
+  trigger.setAttribute("aria-label", `${def.name}: ${choice?.label ?? ""}`);
+}
+
+/** Whether the engine asks for an enum as a plain dropdown: a short run of numbers, say. */
+export function isDropdownParam(def: ParameterDef): boolean {
+  return def.control === "dropdown" && (def.labels?.length ?? 0) > 0;
+}
+
+/** The dropdown the params panel draws in place of a knob; bindNodeParamControls binds it. */
+export function buildDropdownParamHtml(nodeId: string, def: ParameterDef, value: number, label: string): string {
+  const selected = pickerChoiceIndex(def, value);
+  return `
+    <div class="node-param-group">
+      <span class="node-param-label">${escapeHtml(label)}</span>
+      <select class="node-param-select" data-node-id="${escapeHtml(nodeId)}" data-param-key="${escapeHtml(def.key)}"
+        aria-label="${escapeHtml(def.name)}">
+        ${pickerChoices(def).map((choice) => `<option value="${choice.value}"${choice.index === selected ? " selected" : ""}>${escapeHtml(choice.label)}</option>`).join("")}
+      </select>
+    </div>
+  `;
 }
 
 /** The control the params panel draws in place of a knob. */
@@ -118,6 +153,9 @@ export function buildEnumPickerTriggerHtml(nodeId: string, def: ParameterDef, va
  * Pickup Match) passes its own.
  */
 export type EnumPickerCommit = (def: ParameterDef, value: number) => void;
+
+/** What a picker needs of the node, or of an EQ dialog's settings, it sets. */
+export type EnumPickerOwner = { readonly id: string; readonly params: Record<string, number | undefined> };
 
 function commitNodeParam(node: GraphNode): EnumPickerCommit {
   return (def, value) => {
@@ -147,20 +185,27 @@ export function isEnumPickerOpen(): boolean {
   return openPicker !== null;
 }
 
-function findTrigger(nodeId: string, key: string): HTMLElement | null {
+function findTrigger(nodeId: string, key: string): HTMLButtonElement | null {
   return (
-    Array.from(document.querySelectorAll<HTMLElement>(".enum-picker-trigger")).find(
+    Array.from(document.querySelectorAll<HTMLButtonElement>(".enum-picker-trigger")).find(
       (trigger) => trigger.dataset.nodeId === nodeId && trigger.dataset.paramKey === key,
     ) ?? null
   );
 }
 
-/** Wires every picker trigger the panel just drew to `node`. */
+/** Wires every picker trigger the panel just drew to `node`; without a `commit`, to its parameters. */
+export function bindEnumPickerTriggers(root: ParentNode | null | undefined, node: GraphNode, defs: readonly ParameterDef[]): void;
 export function bindEnumPickerTriggers(
   root: ParentNode | null | undefined,
-  node: GraphNode,
+  node: EnumPickerOwner,
   defs: readonly ParameterDef[],
-  commit: EnumPickerCommit = commitNodeParam(node),
+  commit: EnumPickerCommit,
+): void;
+export function bindEnumPickerTriggers(
+  root: ParentNode | null | undefined,
+  node: EnumPickerOwner,
+  defs: readonly ParameterDef[],
+  commit: EnumPickerCommit = commitNodeParam(node as GraphNode),
 ): void {
   root?.querySelectorAll<HTMLButtonElement>(".enum-picker-trigger").forEach((trigger) => {
     const def = defs.find((candidate) => candidate.key === trigger.dataset.paramKey);
@@ -175,10 +220,10 @@ export function bindEnumPickerTriggers(
 }
 
 export function openEnumPicker(
-  initialAnchor: HTMLElement,
-  node: GraphNode,
+  initialAnchor: HTMLButtonElement,
+  node: EnumPickerOwner,
   def: ParameterDef,
-  commit: EnumPickerCommit = commitNodeParam(node),
+  commit: EnumPickerCommit,
 ): void {
   // Re-clicking the trigger that opened it closes it.
   if (openPicker) {
@@ -195,7 +240,8 @@ export function openEnumPicker(
   let query = "";
 
   const popover = document.createElement("div");
-  popover.className = "enum-picker-popover";
+  const short = choices.length <= SHORT_LIST && groups.length <= 1;
+  popover.className = `enum-picker-popover${short ? " is-short" : ""}`;
   popover.setAttribute("role", "dialog");
   popover.setAttribute("aria-label", def.name);
   // The compact Controls sheet must not take a click in here for a click outside it.
@@ -203,8 +249,8 @@ export function openEnumPicker(
   popover.innerHTML = `
     <div class="enum-picker-header">
       <span class="enum-picker-title">${escapeHtml(def.name)}</span>
-      <input class="enum-picker-search" type="search" placeholder="${trHtml("effects.searchChoices", { count: choices.length })}"
-        aria-label="${trHtml("effects.search", { name: escapeHtml(def.name) })}" autocomplete="off" spellcheck="false">
+      ${short ? "" : `<input class="enum-picker-search" type="search" placeholder="${trHtml("effects.searchChoices", { count: choices.length })}"
+        aria-label="${trHtml("effects.search", { name: escapeHtml(def.name) })}" autocomplete="off" spellcheck="false">`}
     </div>
     ${groups.length > 1 ? `<div class="enum-picker-groups" role="radiogroup" aria-label="${trHtml("common.kind")}"></div>` : ""}
     <div class="enum-picker-list" role="listbox" aria-label="${escapeHtml(def.name)}"></div>
@@ -283,7 +329,8 @@ export function openEnumPicker(
     const left = Math.min(Math.max(rect.left, VIEWPORT_MARGIN), Math.max(VIEWPORT_MARGIN, viewportWidth - VIEWPORT_MARGIN - width));
     const spaceBelow = viewportHeight - rect.bottom - FLYOUT_GAP - VIEWPORT_MARGIN;
     const spaceAbove = rect.top - FLYOUT_GAP - VIEWPORT_MARGIN;
-    const above = spaceBelow < PREFERRED_HEIGHT && spaceAbove > spaceBelow;
+    const wanted = short ? popover.scrollHeight : PREFERRED_HEIGHT;
+    const above = spaceBelow < wanted && spaceAbove > spaceBelow;
     const maxHeight = Math.max(160, Math.floor(above ? spaceAbove : spaceBelow));
     popover.style.maxHeight = `${maxHeight}px`;
     const height = Math.min(popover.offsetHeight, maxHeight);
@@ -303,8 +350,7 @@ export function openEnumPicker(
     close(true);
     selectedIndex = index;
     if (trigger.isConnected) {
-      trigger.innerHTML = triggerInnerHtml(choice);
-      trigger.title = choice.info.detail ?? choice.label;
+      showEnumPickerChoice(trigger, def, choice.value);
     }
     commit(def, choice.value);
   };
@@ -364,7 +410,7 @@ export function openEnumPicker(
     if (event.key === "ArrowDown") {
       move(current + 1);
     } else if (event.key === "ArrowUp" && current <= 0) {
-      // Up from the first choice goes back to the search box.
+      // Up from the first choice goes back to the search box, where there is one.
       event.preventDefault();
       search?.focus();
     } else if (event.key === "ArrowUp") {
@@ -402,7 +448,7 @@ export function openEnumPicker(
   if (current && list) {
     list.scrollTop = Math.max(0, current.offsetTop - list.offsetTop - list.clientHeight / 2);
   }
-  search?.focus();
+  (search ?? current)?.focus();
 
   document.addEventListener("pointerdown", onDocumentPointerDown, true);
   document.addEventListener("keydown", onKeyDown, true);

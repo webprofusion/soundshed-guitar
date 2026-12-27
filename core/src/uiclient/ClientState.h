@@ -76,7 +76,8 @@ struct EffectParamInfo
     // And each label's picture (a picker icon name, "pickup-humbucker") and line of detail.
     std::vector<std::string> labelIcons;
     std::vector<std::string> labelDetails;
-    // "picker" for an enum with too many labels to step through; empty for the default control.
+    // "picker" for an enum chosen in a flyout by its labels' pictures, "dropdown" for one chosen from
+    // a plain list; empty for the default control.
     std::string control;
     // Shown only while the parameter `visibleWhenKey` holds one of `visibleWhenValues` (rounded):
     // one reverb machine's knobs under Verbal's Machine. Empty key: always shown.

@@ -755,12 +755,13 @@ Four, six or eight bands set by dragging points on a curve or by turning knobs.
 | **High** | 2,000–16,000 Hz; 8,000 | ±12 dB; 0 | 0.1–10; 0.71 | Shelf (default), bell or high cut |
 | **Band 5** to **Band 8** | 20–20,000 Hz; 200, 1,000, 4,000 and 12,000 | ±12 dB; 0 | 0.1–10; 1 | Bell (default), low shelf, high shelf, low cut, high cut or notch |
 
-  - **Bands**: **4** (default), **6** or **8**.
-  - The type of bands 5 to 8 is a searchable picker, with each type's curve beside its name.
+  - **Bands**: a dropdown with **4** (default), **6** or **8**.
+  - A band's shape is picked in a flyout, with each shape's curve beside its name.
 
 - **Actions**:
   - Drag a point sideways for frequency and up or down for gain.
-  - Drag the small handles beside a point to set its Q.
+  - Tap a point to show the small handles beside it, and drag those to set its Q. One band has them at a time, and none
+    does until a point or its button is tapped.
   - Double-press a point to return the band to its frequency, gain and Q defaults.
 - **Rules**:
   - A tooltip on the point gives its frequency and gain, or its Q.

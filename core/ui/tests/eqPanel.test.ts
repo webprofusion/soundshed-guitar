@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EQ_BAND_KEYS, EQ_BAND_RANGES, EQ_FREQ_DEFAULTS, buildEqBandConfigsFromParams, graphicEqResponseQuery, parametricEqResponseQuery } from "../ts/eqCurve.js";
+import { EqCurveInteraction, EQ_BAND_KEYS, EQ_BAND_RANGES, EQ_FREQ_DEFAULTS, buildEqBandConfigsFromParams, graphicEqResponseQuery, parametricEqResponseQuery } from "../ts/eqCurve.js";
 import { EQ_STANDARD_BANDS, isEqShaping } from "../ts/eqBands.js";
 import { EqPanel, type EqPanelBinding } from "../ts/eqPanel.js";
 
@@ -103,17 +103,26 @@ describe("EqPanel wiring", () => {
     const { bandsHost } = mountHost();
     const backing = makeBinding({ lowShape: 1 });
     const panel = new EqPanel({ bandsHost, canvas: null, idPrefix: "test" }, backing.binding);
-    const low = bandsHost.querySelector<HTMLSelectElement>('[data-eq-shape="lowShape"]')!;
-    const high = bandsHost.querySelector<HTMLSelectElement>('[data-eq-shape="highShape"]')!;
-    expect(low.value).toBe("1");
-    expect(high.value).toBe("0");
-    high.value = "1";
-    high.dispatchEvent(new Event("change"));
+    const shape = (key: string) => bandsHost.querySelector<HTMLButtonElement>(`.enum-picker-trigger[data-param-key="${key}"]`)!;
+    const shown = (key: string) => shape(key).querySelector(".enum-picker-trigger-label")!.textContent;
+    expect(shown("lowShape")).toBe("Bell");
+    expect(shown("highShape")).toBe("Shelf");
+
+    shape("highShape").click();
+    const options = Array.from(document.querySelectorAll<HTMLButtonElement>(".enum-picker-option"));
+    expect(options.map((option) => option.querySelector(".enum-picker-option-label")!.textContent)).toEqual(["Shelf", "Bell", "High Cut"]);
+    expect(options.every((option) => option.querySelector(".enum-picker-option-icon svg"))).toBe(true);
+    // Three choices need no search box, which would bring up a tablet's keyboard.
+    expect(document.querySelector(".enum-picker-search")).toBeNull();
+    options[1].click();
+    expect(document.querySelector(".enum-picker-popover")).toBeNull();
     expect(backing.writes.at(-1)).toEqual({ changed: { highShape: 1 }, commit: true });
+    expect(shown("highShape")).toBe("Bell");
     expect(backing.params.lowShape).toBe(1);
+
     panel.resetToDefaults();
-    expect(low.value).toBe("0");
-    expect(high.value).toBe("0");
+    expect(shown("lowShape")).toBe("Shelf");
+    expect(shown("highShape")).toBe("Shelf");
   });
 
   it("uses whole-Hz steps in frequency inline editors", () => {
@@ -241,6 +250,57 @@ describe("EqPanel with a band picker", () => {
     const { backing } = mount({ bands: 2, band8Type: 5, band7Gain: 4 });
     document.getElementById("reset")!.dispatchEvent(new Event("click"));
     expect(backing.params).toMatchObject({ bands: 2, band8Type: 0, band7Gain: 0 });
+  });
+});
+
+describe("the curve's Q handles", () => {
+  const bands = buildEqBandConfigsFromParams({ bands: 2 });
+  const mountCurve = (onChange = () => {}, onCommit = () => {}) => {
+    const canvas = document.createElement("canvas");
+    Object.defineProperty(canvas, "clientWidth", { value: 600 });
+    Object.defineProperty(canvas, "clientHeight", { value: 160 });
+    const context = new Proxy({}, {
+      get: (_target, name) => (name === "measureText" ? () => ({ width: 10 }) : name === "createLinearGradient" ? () => ({ addColorStop: () => {} }) : () => {}),
+      set: () => true,
+    });
+    canvas.getContext = (() => context) as unknown as typeof canvas.getContext;
+    const curve = new EqCurveInteraction(canvas, bands, onChange, onCommit);
+    const handles = () => (curve as unknown as { handles: Array<{ bandIndex: number; type: string }> }).handles;
+    return { curve, qBands: () => handles().filter((handle) => handle.type !== "main").map((handle) => handle.bandIndex), handles };
+  };
+
+  it("are there for no band until one is tapped, and then for that band alone", () => {
+    const { curve, qBands, handles } = mountCurve();
+    expect(handles()).toHaveLength(8);
+    expect(qBands()).toEqual([]);
+    curve.setSelectedBand(0, false);
+    expect(qBands()).toEqual([]);
+    curve.setSelectedBand(2, true);
+    expect(qBands()).toEqual([2, 2]);
+    curve.setSelectedBand(5, true);
+    expect(qBands()).toEqual([5, 5]);
+    curve.destroy();
+  });
+
+  it("a tap that wobbles picks the band and changes nothing; a drag moves it", () => {
+    const onChange = vi.fn();
+    const onCommit = vi.fn();
+    const { curve, handles } = mountCurve(onChange, onCommit);
+    const internals = curve as unknown as Record<"handlePointerDown" | "handlePointerMove" | "handlePointerUp", (e: unknown) => void>;
+    const { x, y } = handles()[1] as unknown as { x: number; y: number };
+    const at = (dx: number) => ({ pointerType: "mouse", button: 0, pointerId: 1, clientX: x + dx, clientY: y, preventDefault() {}, stopPropagation() {} });
+    const gesture = (dx: number) => {
+      internals.handlePointerDown(at(0));
+      internals.handlePointerMove(at(dx));
+      internals.handlePointerUp(at(dx));
+    };
+    gesture(2);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onCommit).not.toHaveBeenCalled();
+    gesture(20);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    curve.destroy();
   });
 });
 

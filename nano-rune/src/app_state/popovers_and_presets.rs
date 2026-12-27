@@ -229,6 +229,8 @@ impl AppState {
             self.blend_editor.open && self.resource_picker.is_none(),
             crate::ui::designers::request_close_blend_editor(self)
         );
+        // Over the EQ dialogs, whose shapes it picks.
+        close!(self.enum_menu.is_some(), self.enum_menu = None);
         close!(self.practice_eq_modal_open, self.practice_eq_modal_open = false);
         close!(self.pt_mix_open, self.pt_mix_open = false);
         close!(self.client.ext.community_item_detail.is_some(), {
@@ -248,7 +250,6 @@ impl AppState {
         close!(self.layout_picker_open, self.layout_picker_open = false);
         close!(self.midi_learn_menu.is_some(), self.midi_learn_menu = None);
         close!(self.context_menu.is_some(), self.context_menu = None);
-        close!(self.enum_menu.is_some(), self.enum_menu = None);
         close!(self.effect_presets_menu_open, self.effect_presets_menu_open = false);
         close!(
             self.resource_picker.is_some(),
