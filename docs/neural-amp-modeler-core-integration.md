@@ -158,6 +158,10 @@ avx2 tier, two SSE halves on other x86-64 builds, and two NEON halves with fused
 arm64 (macOS, Windows on ARM, Linux, Android). A plain C++ version measured 0.3x the NAM core, so
 nothing else runs the fused pass.
 
+Each layer runs a tile of frames at a time: the conv, mixin, activation and head sum stay in registers, and
+the residual goes straight into the next layer's ring. A hand-written assembly kernel was only about 1-6%
+faster than that on AVX2, so it was dropped. See docs/reviews/nam-layer-data-flow-2026-12-26.md.
+
 **The NEON kernel is on by default.** The first timing, on a GitHub Apple silicon runner (Apple
 clang 17), measured 1.7-2.5x the NAM core on a standard and an A2 full model and 1.1-1.3x on A2 lite.
 The run on 2026-10-19 (`.github/workflows/fused-benchmark.yml`, run 39190932112) covered all three

@@ -184,9 +184,16 @@ class FusedWaveNet final : public ::nam::DSP
         int writePos = 0;
 
         void Allocate(int rows, int lookback, int paddedMax);
-        void Write(const float* source, int sourceStride, int rows, int frames, int paddedMax);
         void TapBases(const float** bases, int kernelSize, int dilation, int channels) const;
-        void Fill(const float* source, int sourceStride, int rows);
+        /// After frames were written from WriteRow() on: brings the mirror up to date.
+        void Mirror(int rows, int frames, int paddedMax);
+        void FillFromWritten(int rows);
+
+        /// Where the next frames go, padded to whole lanes, rows rowStride apart.
+        [[nodiscard]] float* WriteRow()
+        {
+            return history.data() + writePos;
+        }
 
         void Advance(int frames)
         {
@@ -206,18 +213,20 @@ class FusedWaveNet final : public ::nam::DSP
         std::vector<LayerState> layers;
         // Only when the head has more than one tap.
         Ring headRing;
-        // Rows of mPaddedMax frames: the residual stream, the head sum, the conv output and the
-        // head output.
-        std::vector<float> current, headSum, conv, headOut;
+        // Rows of mPaddedMax frames: the last layer's residual stream, the head sum and the head output.
+        std::vector<float> residual, headSum, headOut;
     };
 
     void UpdateDilations();
     void ProcessChunk(const NAM_SAMPLE* input, NAM_SAMPLE* output, int frames, bool prime);
+    void RunLayers(const LayerArray& weights, ArrayState& state, float* head, int headStride, int frames, bool prime,
+                   bool lastArray);
 
     std::shared_ptr<const Weights> mWeights;
     std::vector<ArrayState> mArrays;
     std::vector<float> mCondition;
     std::vector<const float*> mRows;
+    std::vector<float> mScratch; // one tile of activations
     int mMaxFrames = 0;
     int mPaddedMax = 0;
     int mPrewarmSamples = 0;

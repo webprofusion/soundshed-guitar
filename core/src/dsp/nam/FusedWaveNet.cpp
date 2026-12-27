@@ -1,13 +1,18 @@
 #include "dsp/nam/FusedWaveNet.h"
 
 #include <algorithm>
-#include <cmath>
-#include <cstring>
+#include <cstdint>
 #include <stdexcept>
-#include <string>
+#include <type_traits>
 #include <utility>
 
 #include "dsp/nam/FusedWaveNetSimd.h"
+
+// /fp:fast lets MSVC fuse the activation's d + x * x into one rounding, and it did so in some register
+// tiles and not in others. Every tile must round alike, or the output depends on the block size.
+#if defined(_MSC_VER) && !defined(__clang__)
+    #pragma fp_contract(off)
+#endif
 
 namespace guitarfx::fusedwavenet
 {
@@ -47,6 +52,25 @@ struct Rows
     std::ptrdiff_t channelStride = 0;
 };
 
+// Frames per channel and alignment in bytes of LayerRun::scratch: the widest tile's activations.
+constexpr int kScratchFrames = 24;
+constexpr std::size_t kScratchAlign = 32;
+
+// The buffers one layer runs over. Rows are channel-major; strides are in floats.
+struct LayerRun
+{
+    const float** taps = nullptr;      // from Ring::TapBases
+    std::ptrdiff_t ringStride = 0;     // between channel rows, in taps and in residualIn
+    const float* condition = nullptr;  // one row
+    float* head = nullptr;             // rows summed into
+    std::ptrdiff_t headStride = 0;     //
+    const float* residualIn = nullptr; // the residual stream
+    float* residualOut = nullptr;      // where it goes with this layer added, or null to skip that
+    std::ptrdiff_t residualOutStride = 0;
+    float* scratch = nullptr; // channels * kScratchFrames floats
+    int padded = 0;           // frames, a multiple of 8
+};
+
 // A tap of only a few channels makes too short an inner loop, so a GEMM over fewer channels than
 // this takes every row as a tap of its own.
 constexpr int kMinTapChannels = 4;
@@ -80,9 +104,10 @@ int NextPow2(int v)
     return p;
 }
 
-// out[o][f] (+)= bias[o] + sum_i W[i][o] * in[i][f], for one tile of OT outputs x FT 8-frame
-// vectors. W is input-major: the nout weights for input i are contiguous. Each output sums its
-// inputs in the same order whatever the tile, so every tile gives the same bits.
+// bias[o] + sum_i W[i][o] * in[i][f], plus a row of its own per output where Start adds one, for one
+// tile of OT outputs x FT 8-frame vectors. Finish takes each output's row from the registers. W is
+// input-major: the nout weights for input i are contiguous. Each output sums its inputs in the
+// same order whatever the tile, so every tile gives the same bits.
 //
 // The tile names its accumulators, one row of up to three vectors per output. Held in an array
 // under loops, they stay in registers only where the compiler unrolls the loops and promotes the
@@ -90,20 +115,19 @@ int NextPow2(int v)
 // accumulator around every multiply-add (2.5x slower). MSVC's ARM64 back end keeps them in
 // registers but also stores every one back to the stack on every input (12 stores per 24
 // multiply-adds). The arithmetic and its order are the array version's, so the bits are the same.
-template <int FT>
-GUITARFX_FWN_INLINE void RowInit(V8& a0, V8& a1, V8& a2, const float* bias, int o, const float* outRow, bool accumulate)
+template <int FT> GUITARFX_FWN_INLINE void RowInit(V8& a0, V8& a1, V8& a2, const float* bias, int o)
 {
     const V8 b = bias != nullptr ? Set1(bias[o]) : Set1(0.0f);
-    a0 = accumulate ? Add(Load(outRow), b) : b;
+    a0 = b;
 
     if constexpr (FT > 1)
     {
-        a1 = accumulate ? Add(Load(outRow + 8), b) : b;
+        a1 = b;
     }
 
     if constexpr (FT > 2)
     {
-        a2 = accumulate ? Add(Load(outRow + 16), b) : b;
+        a2 = b;
     }
 }
 
@@ -158,44 +182,126 @@ template <int FT> GUITARFX_FWN_INLINE void RowStore(float* outRow, V8 a0, V8 a1,
     }
 }
 
-template <int OT, int FT, bool Flat>
-GUITARFX_FWN_INLINE void GemmTile(const float* weights, int nout, const float* bias, const float* const* tapBase,
-                                  int taps, int channels, std::ptrdiff_t channelStride, float* out, int outStride,
-                                  int o0, int f0, bool accumulate)
+// An output's row starts at its bias.
+struct FromBias
+{
+    const float* bias; // null for none
+
+    template <int FT> GUITARFX_FWN_INLINE void Row(int o, V8& a0, V8& a1, V8& a2) const
+    {
+        RowInit<FT>(a0, a1, a2, bias, o);
+    }
+};
+
+// An output's row starts at its row of the residual stream, plus its bias.
+struct FromRows
+{
+    const float* bias;
+    const float* from; // output 0, at the tile's first frame
+    std::ptrdiff_t stride;
+
+    template <int FT> GUITARFX_FWN_INLINE void Row(int o, V8& a0, V8& a1, V8& a2) const
+    {
+        const V8 b = Set1(bias[o]);
+        const float* const row = from + o * stride;
+        a0 = Add(Load(row), b);
+
+        if constexpr (FT > 1)
+        {
+            a1 = Add(Load(row + 8), b);
+        }
+
+        if constexpr (FT > 2)
+        {
+            a2 = Add(Load(row + 16), b);
+        }
+    }
+};
+
+// A finished row goes to memory as it is.
+struct StoreRows
+{
+    float* out; // output 0, at the tile's first frame
+    std::ptrdiff_t stride;
+
+    template <int FT> GUITARFX_FWN_INLINE void Row(int o, V8 a0, V8 a1, V8 a2) const
+    {
+        RowStore<FT>(out + o * stride, a0, a1, a2);
+    }
+};
+
+// A finished conv row takes the mixin and the activation while it is still in registers, then goes to
+// the head sum and to z, where the layer1x1 reads it.
+template <Activation A> struct ActivateRows
+{
+    const float* mixin;
+    const float* condition; // the tile's first frame, as z and head are
+    V8 slope;
+    float* z;
+    float* head;
+    std::ptrdiff_t headStride;
+
+    template <int FT> GUITARFX_FWN_INLINE void Row(int o, V8 a0, V8 a1, V8 a2) const
+    {
+        const V8 mix = Set1(mixin[o]);
+        float* const zRow = z + o * static_cast<std::ptrdiff_t>(kScratchFrames);
+        float* const headRow = head + o * headStride;
+        Finish(mix, a0, 0, zRow, headRow);
+
+        if constexpr (FT > 1)
+        {
+            Finish(mix, a1, 8, zRow, headRow);
+        }
+
+        if constexpr (FT > 2)
+        {
+            Finish(mix, a2, 16, zRow, headRow);
+        }
+    }
+
+    GUITARFX_FWN_INLINE void Finish(V8 mix, V8 a, int f, float* zRow, float* headRow) const
+    {
+        a = Fma(mix, Load(condition + f), a);
+        a = A == Activation::Tanh ? FastTanh(a) : LeakyRelu(a, slope);
+        Store(zRow + f, a);
+        Store(headRow + f, Add(Load(headRow + f), a));
+    }
+};
+
+// inFrame: the tile's first frame in the input rows. Start and Finish begin at the tile's own.
+template <int OT, int FT, bool Flat, class Start, class Finish>
+GUITARFX_FWN_INLINE void GemmTile(const float* weights, int nout, Rows in, int inFrame, int o0, const Start& start,
+                                  const Finish& finish)
 {
     static_assert(OT >= 1 && OT <= 4 && FT >= 1 && FT <= 3, "the named rows cover 4 x 3");
-    float* const tile = out + o0 * outStride + f0;
     V8 a00, a01, a02, a10, a11, a12, a20, a21, a22, a30, a31, a32;
 
-    RowInit<FT>(a00, a01, a02, bias, o0, tile, accumulate);
+    start.template Row<FT>(o0, a00, a01, a02);
 
     if constexpr (OT > 1)
     {
-        RowInit<FT>(a10, a11, a12, bias, o0 + 1, tile + outStride, accumulate);
+        start.template Row<FT>(o0 + 1, a10, a11, a12);
     }
 
     if constexpr (OT > 2)
     {
-        RowInit<FT>(a20, a21, a22, bias, o0 + 2, tile + 2 * outStride, accumulate);
+        start.template Row<FT>(o0 + 2, a20, a21, a22);
     }
 
     if constexpr (OT > 3)
     {
-        RowInit<FT>(a30, a31, a32, bias, o0 + 3, tile + 3 * outStride, accumulate);
+        start.template Row<FT>(o0 + 3, a30, a31, a32);
     }
 
     const float* w = weights + o0;
 
-    if constexpr (Flat)
-    {
-        channels = 1;
-    }
+    const int channels = Flat ? 1 : in.channels;
 
-    for (int t = 0; t < taps; ++t)
+    for (int t = 0; t < in.taps; ++t)
     {
-        const float* x = tapBase[t] + f0;
+        const float* x = in.tapBase[t] + inFrame;
 
-        for (int c = 0; c < channels; ++c, x += channelStride, w += nout)
+        for (int c = 0; c < channels; ++c, x += in.channelStride, w += nout)
         {
             const V8 x0 = Load(x);
             V8 x1 = x0;
@@ -258,62 +364,56 @@ GUITARFX_FWN_INLINE void GemmTile(const float* weights, int nout, const float* b
         }
     }
 
-    RowStore<FT>(tile, a00, a01, a02);
+    finish.template Row<FT>(o0, a00, a01, a02);
 
     if constexpr (OT > 1)
     {
-        RowStore<FT>(tile + outStride, a10, a11, a12);
+        finish.template Row<FT>(o0 + 1, a10, a11, a12);
     }
 
     if constexpr (OT > 2)
     {
-        RowStore<FT>(tile + 2 * outStride, a20, a21, a22);
+        finish.template Row<FT>(o0 + 2, a20, a21, a22);
     }
 
     if constexpr (OT > 3)
     {
-        RowStore<FT>(tile + 3 * outStride, a30, a31, a32);
+        finish.template Row<FT>(o0 + 3, a30, a31, a32);
     }
 }
 
-template <int FT, bool Flat>
-GUITARFX_FWN_INLINE void GemmFrames(const float* weights, int nout, const float* bias, const float* const* tapBase,
-                                    int taps, int channels, std::ptrdiff_t channelStride, float* out, int outStride,
-                                    int f0, bool accumulate)
+// Every output of one tile of frames. The rows come by value: behind a reference, MSVC reloads them
+// from memory for every tap.
+template <int FT, bool Flat, class Start, class Finish>
+GUITARFX_FWN_INLINE void GemmFrames(const float* weights, int nout, Rows in, int inFrame, const Start& start,
+                                    const Finish& finish)
 {
     int o0 = 0;
 
     for (; o0 + kTileOutputs <= nout; o0 += kTileOutputs)
     {
-        GemmTile<kTileOutputs, FT, Flat>(weights, nout, bias, tapBase, taps, channels, channelStride, out, outStride,
-                                         o0, f0, accumulate);
+        GemmTile<kTileOutputs, FT, Flat>(weights, nout, in, inFrame, o0, start, finish);
     }
 
     // Three outputs left go as one tile: as 2 + 1 they read every input twice, and the 1-output
     // tile's three accumulators cover less than half of the multiply-add latency.
     if (nout - o0 == 3)
     {
-        GemmTile<3, FT, Flat>(weights, nout, bias, tapBase, taps, channels, channelStride, out, outStride, o0, f0,
-                              accumulate);
-        return;
+        GemmTile<3, FT, Flat>(weights, nout, in, inFrame, o0, start, finish);
     }
-
-    for (; o0 + 2 <= nout; o0 += 2)
+    else if (nout - o0 == 2)
     {
-        GemmTile<2, FT, Flat>(weights, nout, bias, tapBase, taps, channels, channelStride, out, outStride, o0, f0,
-                              accumulate);
+        GemmTile<2, FT, Flat>(weights, nout, in, inFrame, o0, start, finish);
     }
-
-    for (; o0 < nout; ++o0)
+    else if (nout - o0 == 1)
     {
-        GemmTile<1, FT, Flat>(weights, nout, bias, tapBase, taps, channels, channelStride, out, outStride, o0, f0,
-                              accumulate);
+        GemmTile<1, FT, Flat>(weights, nout, in, inFrame, o0, start, finish);
     }
 }
 
-template <int FTW, bool Flat>
-void GemmOver(const float* weights, int nout, const float* bias, const float* const* tapBase, int taps, int channels,
-              std::ptrdiff_t channelStride, float* out, int outStride, int padded, bool accumulate)
+// Splits padded frames (a multiple of 8) into tiles of FTW 8-frame vectors or fewer, and calls
+// tile(std::integral_constant<int, vectors>, first frame) for each.
+template <int FTW, class Tile> GUITARFX_FWN_INLINE void ForFrameTiles(int padded, const Tile& tile)
 {
     int f0 = 0;
     int wide = padded / (8 * FTW);
@@ -327,30 +427,36 @@ void GemmOver(const float* weights, int nout, const float* bias, const float* co
 
     for (; f0 < wide * 8 * FTW; f0 += 8 * FTW)
     {
-        GemmFrames<FTW, Flat>(weights, nout, bias, tapBase, taps, channels, channelStride, out, outStride, f0,
-                              accumulate);
+        tile(std::integral_constant<int, FTW>{}, f0);
     }
 
     if constexpr (FTW > 2)
     {
         for (; f0 + 16 <= padded; f0 += 16)
         {
-            GemmFrames<2, Flat>(weights, nout, bias, tapBase, taps, channels, channelStride, out, outStride, f0,
-                                accumulate);
+            tile(std::integral_constant<int, 2>{}, f0);
         }
     }
 
     for (; f0 < padded; f0 += 8)
     {
-        GemmFrames<1, Flat>(weights, nout, bias, tapBase, taps, channels, channelStride, out, outStride, f0,
-                            accumulate);
+        tile(std::integral_constant<int, 1>{}, f0);
     }
+}
+
+template <int FTW, bool Flat>
+void GemmOver(const float* weights, int nout, const float* bias, const Rows& in, float* out, std::ptrdiff_t outStride,
+              int padded)
+{
+    ForFrameTiles<FTW>(padded, [&](auto vectors, int f0) {
+        GemmFrames<decltype(vectors)::value, Flat>(weights, nout, in, f0, FromBias{bias},
+                                                   StoreRows{out + f0, outStride});
+    });
 }
 
 // A matrix times input rows (see Rows), over padded frames (a multiple of 8). A dilated conv
 // passes its taps' rows in a ring, from Ring::TapBases.
-void Gemm(const float* weights, int nout, const float* bias, Rows in, float* out, int outStride, int padded,
-          bool accumulate)
+void Gemm(const float* weights, int nout, const float* bias, Rows in, float* out, std::ptrdiff_t outStride, int padded)
 {
     // A single tap of a few channels (see kMinTapChannels): list its rows in place.
     if (in.taps == 1 && in.channels > 1 && in.channels < kMinTapChannels)
@@ -370,33 +476,74 @@ void Gemm(const float* weights, int nout, const float* bias, Rows in, float* out
     {
         if (nout < kTileOutputs)
         {
-            GemmOver<kNarrowVectors, true>(weights, nout, bias, in.tapBase, in.taps, 1, 0, out, outStride, padded,
-                                           accumulate);
+            GemmOver<kNarrowVectors, true>(weights, nout, bias, in, out, outStride, padded);
         }
         else
         {
-            GemmOver<kTileVectors, true>(weights, nout, bias, in.tapBase, in.taps, 1, 0, out, outStride, padded,
-                                         accumulate);
+            GemmOver<kTileVectors, true>(weights, nout, bias, in, out, outStride, padded);
         }
     }
     else if (nout < kTileOutputs)
     {
-        GemmOver<kNarrowVectors, false>(weights, nout, bias, in.tapBase, in.taps, in.channels, in.channelStride, out,
-                                        outStride, padded, accumulate);
+        GemmOver<kNarrowVectors, false>(weights, nout, bias, in, out, outStride, padded);
     }
     else
     {
-        GemmOver<kTileVectors, false>(weights, nout, bias, in.tapBase, in.taps, in.channels, in.channelStride, out,
-                                      outStride, padded, accumulate);
+        GemmOver<kTileVectors, false>(weights, nout, bias, in, out, outStride, padded);
+    }
+}
+
+// ---------------------------------------------------------------- layers
+// One layer, a tile of frames at a time: every channel's conv, mixin, activation and head sum, then
+// the layer1x1 residual from the tile's activations, which are still in L1. The residual comes from
+// this layer's ring and goes straight into the next one's.
+// Flat: few enough channels that every row is a tap of its own (see kMinTapChannels).
+template <int FTW, bool Flat, Activation A> void LayerOver(const Layer& layer, int channels, const LayerRun& run)
+{
+    const V8 slope = Set1(layer.slope);
+    const float* zRows[kMinTapChannels];
+
+    for (int c = 0; c < (Flat ? channels : 1); ++c)
+    {
+        zRows[c] = run.scratch + c * kScratchFrames;
+    }
+
+    ForFrameTiles<FTW>(run.padded, [&](auto vectors, int f0) {
+        constexpr int FT = decltype(vectors)::value;
+        const int n = channels; // inputs and outputs, a local so that MSVC sees both are the same
+        const Rows taps =
+            Flat ? Rows{run.taps, layer.kernelSize * n, 1, 0} : Rows{run.taps, layer.kernelSize, n, run.ringStride};
+        GemmFrames<FT, Flat>(
+            layer.conv.data(), n, taps, f0, FromBias{layer.convBias.data()},
+            ActivateRows<A>{layer.mixin.data(), run.condition + f0, slope, run.scratch, run.head + f0, run.headStride});
+
+        if (run.residualOut != nullptr)
+        {
+            const Rows z = Flat ? Rows{zRows, n, 1, 0} : Rows{zRows, 1, n, kScratchFrames};
+            GemmFrames<FT, Flat>(layer.layer1x1.data(), n, z, 0,
+                                 FromRows{layer.layer1x1Bias.data(), run.residualIn + f0, run.ringStride},
+                                 StoreRows{run.residualOut + f0, run.residualOutStride});
+        }
+    });
+}
+
+template <Activation A> void RunLayer(const Layer& layer, int channels, const LayerRun& run)
+{
+    if (channels < kMinTapChannels)
+    {
+        LayerOver<kNarrowVectors, true, A>(layer, channels, run);
+    }
+    else
+    {
+        LayerOver<kTileVectors, false, A>(layer, channels, run);
     }
 }
 
 // ---------------------------------------------------------------- narrow layers
-// A layer of an array with fewer channels than a full tile has outputs, taken whole: every
-// channel's activation stays in a register from the dilated conv through the mixin, the activation
-// and the head sum to the layer1x1 residual. As separate products over buffers, such a layer spent
-// about half its time outside the conv. Each value is computed by the same operations in the same
-// order as the products compute it, so the bits are the same.
+// A layer of an array with fewer channels than a full tile has outputs goes further: every channel's
+// activation stays in a register until the layer1x1 residual has read it too. As separate products
+// over buffers, such a layer spent about half its time outside the conv. Each value is computed by the same operations
+// in the same order as the products compute it, so the bits are the same.
 //
 // The conv takes a tap's C rows written out, one tap per pass, on clang and GCC. MSVC 19.5x then
 // loads all C rows' inputs and weights before the first multiply-add, which takes 27 registers,
@@ -467,14 +614,14 @@ GUITARFX_FWN_INLINE void NarrowActivate(V8& a0, V8& a1, V8& a2, float mixin, V8 
     }
 }
 
-// One channel of the residual stream += its layer1x1 bias and its weight for each activation.
+// One channel of the residual stream plus its layer1x1 bias and its weight for each activation.
 template <int C, int FT>
-GUITARFX_FWN_INLINE void NarrowResidual(const float* w, const float* bias, int o, float* row, const V8& a00,
-                                        const V8& a01, const V8& a02, const V8& a10, const V8& a11, const V8& a12,
-                                        const V8& a20, const V8& a21, const V8& a22)
+GUITARFX_FWN_INLINE void NarrowResidual(const float* w, const float* bias, int o, const float* from, float* to,
+                                        const V8& a00, const V8& a01, const V8& a02, const V8& a10, const V8& a11,
+                                        const V8& a12, const V8& a20, const V8& a21, const V8& a22)
 {
     V8 r0, r1, r2;
-    RowInit<FT>(r0, r1, r2, bias, o, row, true);
+    FromRows{bias, from, 0}.Row<FT>(o, r0, r1, r2);
     RowFmaAt<FT>(r0, r1, r2, w + o, a00, FT > 1 ? a01 : a00, FT > 2 ? a02 : a00);
 
     if constexpr (C > 1)
@@ -487,37 +634,35 @@ GUITARFX_FWN_INLINE void NarrowResidual(const float* w, const float* bias, int o
         RowFmaAt<FT>(r0, r1, r2, w + 2 * C + o, a20, FT > 1 ? a21 : a20, FT > 2 ? a22 : a20);
     }
 
-    RowStore<FT>(row, r0, r1, r2);
+    RowStore<FT>(to, r0, r1, r2);
 }
 
 // The accumulators are left uninitialised and go to NarrowResidual by reference: zeroed and passed
 // by value, MSVC 19.5x stored every one to the stack after every multiply-add of the conv.
 template <int C, int FT>
-GUITARFX_FWN_INLINE void NarrowLayerTile(const Layer& layer, const float* const* tap, std::ptrdiff_t ringStride,
-                                         const float* condition, V8 slope, float* headSum, float* current, int stride,
-                                         int f0)
+GUITARFX_FWN_INLINE void NarrowLayerTile(const Layer& layer, const LayerRun& run, V8 slope, int f0)
 {
     static_assert(C >= 1 && C <= 3 && FT >= 1 && FT <= 3, "the named rows cover 3 x 3");
     V8 a00, a01, a02, a10, a11, a12, a20, a21, a22;
     const float* const bias = layer.convBias.data();
-    RowInit<FT>(a00, a01, a02, bias, 0, nullptr, false);
+    RowInit<FT>(a00, a01, a02, bias, 0);
 
     if constexpr (C > 1)
     {
-        RowInit<FT>(a10, a11, a12, bias, 1, nullptr, false);
+        RowInit<FT>(a10, a11, a12, bias, 1);
     }
 
     if constexpr (C > 2)
     {
-        RowInit<FT>(a20, a21, a22, bias, 2, nullptr, false);
+        RowInit<FT>(a20, a21, a22, bias, 2);
     }
 
     const float* w = layer.conv.data();
+    const float* const* const tap = run.taps;
     const int taps = layer.kernelSize;
 
 #if defined(GUITARFX_FWN_NARROW_LISTED)
     // One row per pass, from a list of every tap's every channel.
-    (void)ringStride;
     const int rows = taps * C;
 
     for (int r = 0; r < rows; ++r, w += C)
@@ -534,92 +679,84 @@ GUITARFX_FWN_INLINE void NarrowLayerTile(const Layer& layer, const float* const*
 
         if constexpr (C > 1)
         {
-            NarrowConvRow<C, FT>(a00, a01, a02, a10, a11, a12, a20, a21, a22, w + C, x + ringStride);
+            NarrowConvRow<C, FT>(a00, a01, a02, a10, a11, a12, a20, a21, a22, w + C, x + run.ringStride);
         }
 
         if constexpr (C > 2)
         {
-            NarrowConvRow<C, FT>(a00, a01, a02, a10, a11, a12, a20, a21, a22, w + 2 * C, x + 2 * ringStride);
+            NarrowConvRow<C, FT>(a00, a01, a02, a10, a11, a12, a20, a21, a22, w + 2 * C, x + 2 * run.ringStride);
         }
     }
 
 #endif
 
-    const V8 c0 = Load(condition + f0);
+    const float* const condition = run.condition + f0;
+    const V8 c0 = Load(condition);
     V8 c1 = c0;
     V8 c2 = c0;
 
     if constexpr (FT > 1)
     {
-        c1 = Load(condition + f0 + 8);
+        c1 = Load(condition + 8);
     }
 
     if constexpr (FT > 2)
     {
-        c2 = Load(condition + f0 + 16);
+        c2 = Load(condition + 16);
     }
 
     const float* const mixin = layer.mixin.data();
-    NarrowActivate<FT>(a00, a01, a02, mixin[0], slope, c0, c1, c2, headSum + f0);
+    float* const head = run.head + f0;
+    NarrowActivate<FT>(a00, a01, a02, mixin[0], slope, c0, c1, c2, head);
 
     if constexpr (C > 1)
     {
-        NarrowActivate<FT>(a10, a11, a12, mixin[1], slope, c0, c1, c2, headSum + stride + f0);
+        NarrowActivate<FT>(a10, a11, a12, mixin[1], slope, c0, c1, c2, head + run.headStride);
     }
 
     if constexpr (C > 2)
     {
-        NarrowActivate<FT>(a20, a21, a22, mixin[2], slope, c0, c1, c2, headSum + 2 * stride + f0);
+        NarrowActivate<FT>(a20, a21, a22, mixin[2], slope, c0, c1, c2, head + 2 * run.headStride);
     }
 
+    if (run.residualOut == nullptr)
+    {
+        return;
+    }
+
+    const float* const from = run.residualIn + f0;
+    float* const to = run.residualOut + f0;
     const float* const w1 = layer.layer1x1.data();
     const float* const b1 = layer.layer1x1Bias.data();
-    NarrowResidual<C, FT>(w1, b1, 0, current + f0, a00, a01, a02, a10, a11, a12, a20, a21, a22);
+    NarrowResidual<C, FT>(w1, b1, 0, from, to, a00, a01, a02, a10, a11, a12, a20, a21, a22);
 
     if constexpr (C > 1)
     {
-        NarrowResidual<C, FT>(w1, b1, 1, current + stride + f0, a00, a01, a02, a10, a11, a12, a20, a21, a22);
+        NarrowResidual<C, FT>(w1, b1, 1, from + run.ringStride, to + run.residualOutStride, a00, a01, a02, a10, a11,
+                              a12, a20, a21, a22);
     }
 
     if constexpr (C > 2)
     {
-        NarrowResidual<C, FT>(w1, b1, 2, current + 2 * stride + f0, a00, a01, a02, a10, a11, a12, a20, a21, a22);
+        NarrowResidual<C, FT>(w1, b1, 2, from + 2 * run.ringStride, to + 2 * run.residualOutStride, a00, a01, a02, a10,
+                              a11, a12, a20, a21, a22);
     }
 }
 
-// tap: each tap's first row in the layer's ring (Ring::TapBases with one channel).
-template <int C>
-void NarrowLayer(const Layer& layer, const float* const* tap, std::ptrdiff_t ringStride, const float* condition,
-                 float* headSum, float* current, int stride, int padded)
+template <int C> void NarrowLayer(const Layer& layer, const LayerRun& run)
 {
     const V8 slope = Set1(layer.slope);
-    int f0 = 0;
-    int wide = padded / (8 * kNarrowVectors);
-
-    // As GemmOver: never end on a lone 8-frame vector.
-    if (kNarrowVectors > 2 && wide > 0 && padded - wide * 8 * kNarrowVectors == 8)
-    {
-        --wide;
-    }
-
-    for (; f0 < wide * 8 * kNarrowVectors; f0 += 8 * kNarrowVectors)
-    {
-        NarrowLayerTile<C, kNarrowVectors>(layer, tap, ringStride, condition, slope, headSum, current, stride, f0);
-    }
-
-    if constexpr (kNarrowVectors > 2)
-    {
-        for (; f0 + 16 <= padded; f0 += 16)
-        {
-            NarrowLayerTile<C, 2>(layer, tap, ringStride, condition, slope, headSum, current, stride, f0);
-        }
-    }
-
-    for (; f0 < padded; f0 += 8)
-    {
-        NarrowLayerTile<C, 1>(layer, tap, ringStride, condition, slope, headSum, current, stride, f0);
-    }
+    ForFrameTiles<kNarrowVectors>(
+        run.padded, [&](auto vectors, int f0) { NarrowLayerTile<C, decltype(vectors)::value>(layer, run, slope, f0); });
 }
+
+// How many rows of each tap a narrow layer's caller lists.
+constexpr int kNarrowListedChannels =
+#if defined(GUITARFX_FWN_NARROW_LISTED)
+    3;
+#else
+    1;
+#endif
 } // namespace
 
 bool IsAvailable() noexcept
@@ -657,28 +794,25 @@ void FusedWaveNet::Ring::Allocate(int rows, int lookback, int paddedMax)
     writePos = 0;
 }
 
-void FusedWaveNet::Ring::Write(const float* source, int sourceStride, int rows, int frames, int paddedMax)
+void FusedWaveNet::Ring::Mirror(int rows, int frames, int paddedMax)
 {
-    // All padded frames in one straight run of vector copies from writePos; the row's mirror tail
-    // makes room (rowStride = size + paddedMax). The columns past `frames` are the oldest history,
-    // which nothing reads again before the next write replaces it: a tap that reaches them is
-    // feeding a padded lane. Then the two copies are squared for the real frames only: frames that
-    // ran past size into the mirror go back to the front, and frames written in the first
-    // paddedMax columns go to the mirror.
-    const int padded = RoundUp8(frames);
+    // All padded frames were written in one straight run from writePos; the row's mirror tail makes
+    // room (rowStride = size + paddedMax). The columns past `frames` are the oldest history, which
+    // nothing reads again before the next write replaces it: a tap that reaches them is feeding a
+    // padded lane. Here the two copies are squared for the real frames only: frames that ran past
+    // size into the mirror go back to the front, and frames written in the first paddedMax columns go
+    // to the mirror.
     const int overflow = writePos + frames - size;
     const int mirrored = std::min(writePos + frames, paddedMax) - writePos;
+
+    if (overflow <= 0 && mirrored <= 0)
+    {
+        return;
+    }
 
     for (int c = 0; c < rows; ++c)
     {
         float* row = history.data() + static_cast<std::size_t>(c) * rowStride;
-        const float* s = source + static_cast<std::size_t>(c) * sourceStride;
-        float* d = row + writePos;
-
-        for (int f = 0; f < padded; f += 8)
-        {
-            Store(d + f, Load(s + f));
-        }
 
         if (overflow > 0)
         {
@@ -687,8 +821,18 @@ void FusedWaveNet::Ring::Write(const float* source, int sourceStride, int rows, 
 
         if (mirrored > 0)
         {
-            CopyFloats(row + size + writePos, s, mirrored);
+            CopyFloats(row + size + writePos, row + writePos, mirrored);
         }
+    }
+}
+
+// Every column of each row set to the first frame written: the history of a constant input.
+void FusedWaveNet::Ring::FillFromWritten(int rows)
+{
+    for (int c = 0; c < rows; ++c)
+    {
+        float* row = history.data() + static_cast<std::size_t>(c) * rowStride;
+        std::fill_n(row, rowStride, float(row[writePos]));
     }
 }
 
@@ -705,16 +849,6 @@ void FusedWaveNet::Ring::TapBases(const float** bases, int kernelSize, int dilat
         {
             *bases++ = base;
         }
-    }
-}
-
-// Every column of each row set to that row's first source frame: the history of a constant input.
-void FusedWaveNet::Ring::Fill(const float* source, int sourceStride, int rows)
-{
-    for (int c = 0; c < rows; ++c)
-    {
-        std::fill_n(history.data() + static_cast<std::size_t>(c) * rowStride, rowStride,
-                    source[static_cast<std::size_t>(c) * sourceStride]);
     }
 }
 
@@ -777,15 +911,15 @@ void FusedWaveNet::SetMaxBufferSize(const int maxBufferSize)
     const auto stride = static_cast<std::size_t>(mPaddedMax);
     mCondition.assign(stride, 0.0f);
     std::size_t maxRows = 1;
+    std::size_t maxChannels = 1;
 
     for (std::size_t a = 0; a < mArrays.size(); ++a)
     {
         const LayerArray& weights = mWeights->arrays[a];
         ArrayState& state = mArrays[a];
         const auto channels = static_cast<std::size_t>(weights.channels);
-        state.current.assign(channels * stride, 0.0f);
+        state.residual.assign(channels * stride, 0.0f);
         state.headSum.assign(channels * stride, 0.0f);
-        state.conv.assign(channels * stride, 0.0f);
         state.headOut.assign(static_cast<std::size_t>(weights.headSize) * stride, 0.0f);
 
         for (std::size_t l = 0; l < weights.layers.size(); ++l)
@@ -801,9 +935,11 @@ void FusedWaveNet::SetMaxBufferSize(const int maxBufferSize)
 
         maxRows = std::max(maxRows, static_cast<std::size_t>(weights.headKernelSize) * channels);
         maxRows = std::max(maxRows, std::max(channels, static_cast<std::size_t>(weights.inputSize)));
+        maxChannels = std::max(maxChannels, channels);
     }
 
     mRows.assign(maxRows, nullptr);
+    mScratch.assign(maxChannels * kScratchFrames + kScratchAlign / sizeof(float), 0.0f);
 }
 
 void FusedWaveNet::process(NAM_SAMPLE** input, NAM_SAMPLE** output, const int numFrames)
@@ -858,11 +994,75 @@ std::unique_ptr<::nam::DSP> FusedWaveNet::CloneForPhase() const
     return clone;
 }
 
+// One array's layers. The residual stream starts in the first layer's ring and goes from each layer's
+// ring straight into the next one's, so no layer copies it. The last layer's goes to state.residual for
+// the next array, and is not computed in the last array, where nothing reads it. The head sum is added
+// up in the rows at head.
+void FusedWaveNet::RunLayers(const LayerArray& weights, ArrayState& state, float* head, const int headStride,
+                             const int frames, const bool prime, const bool lastArray)
+{
+    const int channels = weights.channels;
+    const auto unaligned = reinterpret_cast<std::uintptr_t>(mScratch.data());
+
+    LayerRun run;
+    run.taps = mRows.data();
+    run.condition = mCondition.data();
+    run.head = head;
+    run.headStride = headStride;
+    run.padded = RoundUp8(frames);
+    run.scratch = reinterpret_cast<float*>((unaligned + kScratchAlign - 1) & ~(kScratchAlign - 1));
+
+    for (std::size_t l = 0; l < weights.layers.size(); ++l)
+    {
+        const Layer& layer = weights.layers[l];
+        Ring& ring = state.layers[l].ring;
+
+        if (prime)
+        {
+            ring.FillFromWritten(channels);
+        }
+
+        ring.Mirror(channels, frames, mPaddedMax);
+        run.ringStride = ring.rowStride;
+        run.residualIn = ring.WriteRow();
+
+        if (l + 1 < weights.layers.size())
+        {
+            Ring& next = state.layers[l + 1].ring;
+            run.residualOut = next.WriteRow();
+            run.residualOutStride = next.rowStride;
+        }
+        else
+        {
+            run.residualOut = lastArray ? nullptr : state.residual.data();
+            run.residualOutStride = mPaddedMax;
+        }
+
+        const bool narrow = channels == 3 && layer.activation == Activation::LeakyRelu;
+        const int listed = narrow ? kNarrowListedChannels : ListedChannels(channels);
+        ring.TapBases(run.taps, layer.kernelSize, state.layers[l].dilation, listed);
+
+        if (narrow)
+        {
+            NarrowLayer<3>(layer, run);
+        }
+        else if (layer.activation == Activation::Tanh)
+        {
+            RunLayer<Activation::Tanh>(layer, channels, run);
+        }
+        else
+        {
+            RunLayer<Activation::LeakyRelu>(layer, channels, run);
+        }
+
+        ring.Advance(frames);
+    }
+}
+
 void FusedWaveNet::ProcessChunk(const NAM_SAMPLE* input, NAM_SAMPLE* output, const int frames, const bool prime)
 {
     const int padded = RoundUp8(frames);
     const int stride = mPaddedMax;
-    const auto rowBytes = static_cast<std::size_t>(stride);
 
     for (int f = 0; f < frames; ++f)
     {
@@ -870,7 +1070,6 @@ void FusedWaveNet::ProcessChunk(const NAM_SAMPLE* input, NAM_SAMPLE* output, con
     }
 
     std::fill(mCondition.begin() + frames, mCondition.begin() + padded, 0.0f);
-    const float* condition = mCondition.data();
     const float** rows = mRows.data();
     const ArrayState* previous = nullptr;
 
@@ -880,119 +1079,56 @@ void FusedWaveNet::ProcessChunk(const NAM_SAMPLE* input, NAM_SAMPLE* output, con
         ArrayState& state = mArrays[a];
         const int channels = weights.channels;
 
-        // Rechannel the input, or the previous array's layer output, into the residual stream.
-        if (previous == nullptr)
-        {
-            rows[0] = condition;
-        }
-        else
-        {
-            rows[0] = previous->current.data();
-        }
-
+        // Rechannel the input, or the previous array's residual stream, into the first layer's ring.
+        Ring& firstRing = state.layers.front().ring;
+        rows[0] = previous == nullptr ? mCondition.data() : previous->residual.data();
         Gemm(weights.rechannel.data(), channels, nullptr, Rows{rows, 1, weights.inputSize, stride},
-             state.current.data(), stride, padded, false);
+             firstRing.WriteRow(), firstRing.rowStride, padded);
 
-        // The head accumulator starts at zero, or at the previous array's head output.
-        if (previous == nullptr)
+        // The head sum starts at zero, or at the previous array's head output. A head of more than one
+        // tap reads it from a ring, so it is added up there.
+        const bool headHistory = weights.headKernelSize > 1;
+        float* const head = headHistory ? state.headRing.WriteRow() : state.headSum.data();
+        const int headStride = headHistory ? state.headRing.rowStride : stride;
+
+        for (int c = 0; c < channels; ++c)
         {
-            std::fill_n(state.headSum.begin(), static_cast<std::size_t>(channels) * rowBytes, 0.0f);
-        }
-        else
-        {
-            std::memcpy(state.headSum.data(), previous->headOut.data(),
-                        sizeof(float) * static_cast<std::size_t>(channels) * rowBytes);
-        }
+            float* const row = head + static_cast<std::ptrdiff_t>(c) * headStride;
 
-        for (std::size_t l = 0; l < weights.layers.size(); ++l)
-        {
-            const Layer& layer = weights.layers[l];
-            LayerState& layerState = state.layers[l];
-
-            if (prime)
+            if (previous == nullptr)
             {
-                layerState.ring.Fill(state.current.data(), stride, channels);
+                std::fill_n(row, padded, 0.0f);
             }
-
-            layerState.ring.Write(state.current.data(), stride, channels, frames, stride);
-
-            if (channels == 3 && layer.activation == Activation::LeakyRelu)
+            else
             {
-#if defined(GUITARFX_FWN_NARROW_LISTED)
-                layerState.ring.TapBases(rows, layer.kernelSize, layerState.dilation, channels);
-#else
-                layerState.ring.TapBases(rows, layer.kernelSize, layerState.dilation, 1);
-#endif
-                NarrowLayer<3>(layer, rows, layerState.ring.rowStride, condition, state.headSum.data(),
-                               state.current.data(), stride, padded);
-                layerState.ring.Advance(frames);
-                continue;
+                CopyFloats(row, previous->headOut.data() + static_cast<std::ptrdiff_t>(c) * stride, padded);
             }
-
-            layerState.ring.TapBases(rows, layer.kernelSize, layerState.dilation, ListedChannels(channels));
-            float* conv = state.conv.data();
-            Gemm(layer.conv.data(), channels, layer.convBias.data(),
-                 ListedRows(rows, layer.kernelSize, channels, layerState.ring.rowStride), conv, stride, padded, false);
-
-            // Input mixin, activation and head sum, in one pass.
-            const V8 slope = Set1(layer.slope);
-
-            for (int o = 0; o < channels; ++o)
-            {
-                float* z = conv + static_cast<std::size_t>(o) * rowBytes;
-                float* h = state.headSum.data() + static_cast<std::size_t>(o) * rowBytes;
-                const V8 mix = Set1(layer.mixin[static_cast<std::size_t>(o)]);
-
-                if (layer.activation == Activation::Tanh)
-                {
-                    for (int f = 0; f < padded; f += 8)
-                    {
-                        const V8 t = FastTanh(Fma(mix, Load(condition + f), Load(z + f)));
-                        Store(z + f, t);
-                        Store(h + f, Add(Load(h + f), t));
-                    }
-                }
-                else
-                {
-                    for (int f = 0; f < padded; f += 8)
-                    {
-                        const V8 t = LeakyRelu(Fma(mix, Load(condition + f), Load(z + f)), slope);
-                        Store(z + f, t);
-                        Store(h + f, Add(Load(h + f), t));
-                    }
-                }
-            }
-
-            // layer1x1 residual, in place on the residual stream.
-            rows[0] = conv;
-            Gemm(layer.layer1x1.data(), channels, layer.layer1x1Bias.data(), Rows{rows, 1, channels, stride},
-                 state.current.data(), stride, padded, true);
-            layerState.ring.Advance(frames);
         }
+
+        RunLayers(weights, state, head, headStride, frames, prime, a + 1 == mArrays.size());
 
         // Head rechannel, channels -> head size: a causal conv when the head has more than one tap.
-        if (weights.headKernelSize > 1)
+        if (headHistory)
         {
             if (prime)
             {
-                state.headRing.Fill(state.headSum.data(), stride, channels);
+                state.headRing.FillFromWritten(channels);
             }
 
-            state.headRing.Write(state.headSum.data(), stride, channels, frames, stride);
+            state.headRing.Mirror(channels, frames, mPaddedMax);
             state.headRing.TapBases(rows, weights.headKernelSize, mTimeScale, ListedChannels(channels));
         }
         else
         {
-            rows[0] = state.headSum.data();
+            rows[0] = head;
         }
 
-        const Rows headRows = weights.headKernelSize > 1
-                                  ? ListedRows(rows, weights.headKernelSize, channels, state.headRing.rowStride)
-                                  : Rows{rows, 1, channels, stride};
+        const Rows headRows = headHistory ? ListedRows(rows, weights.headKernelSize, channels, headStride)
+                                          : Rows{rows, 1, channels, headStride};
         Gemm(weights.head.data(), weights.headSize, weights.hasHeadBias ? weights.headBias.data() : nullptr, headRows,
-             state.headOut.data(), stride, padded, false);
+             state.headOut.data(), stride, padded);
 
-        if (weights.headKernelSize > 1)
+        if (headHistory)
         {
             state.headRing.Advance(frames);
         }
