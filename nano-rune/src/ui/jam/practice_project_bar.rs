@@ -33,7 +33,8 @@ pub(super) fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
             let id = id.clone();
             s.recall_practice_project(&id);
         }
-    });
+    })
+    .help(tr("common.savedProjects"));
     let sel_id = s.pt_project_sel.clone();
     let sel_name = sel.map(|i| projects[i].name.clone()).unwrap_or_default();
     let sel_link_count = crate::practice_projects::selected_project_links(s).len();
@@ -106,6 +107,7 @@ pub(super) fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
                         text_input(&s.pt_project_name, theme.ui_font(11.0, 400.0))
                             .single_line()
                             .label(tr("common.projectName"))
+                            .help(tr("common.projectName"))
                             .placeholder(tr("common.projectName"), theme.text_muted())
                             .color(theme.text())
                             .grow(1.0)

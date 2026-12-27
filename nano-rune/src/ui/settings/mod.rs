@@ -282,7 +282,7 @@ where
         .child(setting_row(
             label,
             theme,
-            toggle_switch(key, theme, checked, true, on_toggle),
+            toggle_switch(key, theme, checked, true, on_toggle).help(label),
         ))
         .children(setting_hint(hint, theme))
 }

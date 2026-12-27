@@ -462,6 +462,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             text_input(&s.input_levelling_name, theme.ui_font(12.0, 500.0))
                                 .single_line()
                                 .label(tr("common.profileName"))
+                                .help(tr("common.profileName"))
                                 .placeholder(tr("audio.guitarXInterfaceGainAt"), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .grow(1.0)
@@ -489,6 +490,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .child(
                             text_input(&s.input_levelling_desc, theme.ui_font(11.5, 400.0))
                                 .label(tr("app.profileDescription"))
+                                .help(tr("app.profileDescription"))
                                 .placeholder(tr("audio.singleCoilsBridgePickupInterface"), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .w_full()

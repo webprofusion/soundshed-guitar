@@ -61,6 +61,7 @@ impl TagList {
                 .collect(),
             Self::Riffs => s.jam_riff_selected_tags.iter().cloned().collect(),
         };
+
         tags.sort_by(|a, b| compare_names(a, b).then_with(|| a.cmp(b)));
         tags
     }
@@ -251,11 +252,13 @@ pub fn menu(s: &AppState, theme: &Theme, of: TagList) -> El {
         }
 
         found += 1;
+
         // A preset's tags are told apart by their capitals, as its filter matches them.
         let picked = match of {
             TagList::PresetChooser | TagList::YourPresets => chosen.contains(&tag),
             _ => chosen.iter().any(|t| same_text(t, &tag)),
         };
+
         let label = tag.clone();
         rows = rows.child(
             row()
@@ -336,6 +339,7 @@ pub fn menu(s: &AppState, theme: &Theme, of: TagList) -> El {
                         .key("lib-pop/find")
                         .single_line()
                         .label(tr("library.findATag2"))
+                        .help(tr("library.findATag2"))
                         .placeholder(tr("library.findATag"), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .grow(1.0)

@@ -157,7 +157,7 @@ pub(super) fn build_input_group(s: &AppState, theme: &Theme, meter_col_w: f32, c
                         theme,
                         ((gc.input_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                         0.5,
-                        tr("common.in"),
+                        tr("common.inputLevel2"),
                         &fmt_signed_db(gc.input_gain_db),
                         format!("{:.1}", gc.input_gain_db),
                         Some(46.0),
@@ -204,7 +204,7 @@ pub(super) fn build_input_group(s: &AppState, theme: &Theme, meter_col_w: f32, c
 
                             s.input_mode_flyout_open = open;
                         })
-                        .help(mode_label)
+                        .help(tr("common.inputMode"))
                         .child(
                             text(mode_label)
                                 .min_w(49.0)
@@ -246,11 +246,14 @@ pub(super) fn build_input_group(s: &AppState, theme: &Theme, meter_col_w: f32, c
                 .center()
                 .gap(6.0)
                 .child(stack_label(tr("common.gate")))
-                .child(mini_toggle_switch("ctrl/gate-on", theme, gc.gate_enabled, |s| {
-                    s.client.global_chain.gate_enabled = !s.client.global_chain.gate_enabled;
-                    let on = s.client.global_chain.gate_enabled;
-                    s.proto.set_global_chain_param("gate.enabled", json!(on));
-                })),
+                .child(
+                    mini_toggle_switch("ctrl/gate-on", theme, gc.gate_enabled, |s| {
+                        s.client.global_chain.gate_enabled = !s.client.global_chain.gate_enabled;
+                        let on = s.client.global_chain.gate_enabled;
+                        s.proto.set_global_chain_param("gate.enabled", json!(on));
+                    })
+                    .help(tr("common.noiseGate")),
+                ),
         )
         .child(control_bar_knob_editable(
             s,
@@ -258,7 +261,7 @@ pub(super) fn build_input_group(s: &AppState, theme: &Theme, meter_col_w: f32, c
             theme,
             ((gc.gate_threshold_db + 80.0) / 80.0).clamp(0.0, 1.0) as f32,
             0.25,
-            tr("common.gate"),
+            tr("audio.gateThreshold"),
             &format!("{:.0} dB", gc.gate_threshold_db),
             format!("{:.0}", gc.gate_threshold_db),
             Some(37.0),
@@ -287,7 +290,7 @@ pub(super) fn build_input_group(s: &AppState, theme: &Theme, meter_col_w: f32, c
             theme,
             ((gc.transpose_semitones + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
             0.5,
-            tr("common.transpose"),
+            tr("common.transpose2"),
             &format!("{:+.0} st", gc.transpose_semitones),
             format!("{:.0}", gc.transpose_semitones),
             None,

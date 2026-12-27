@@ -72,6 +72,7 @@ pub(super) fn number_setting(
             text_input(shown, theme.ui_font(11.5, 600.0))
                 .single_line()
                 .label(tr(spec.label))
+                .help(tr(spec.label))
                 .placeholder(format!("{value:.*}", usize::from(spec.per_unit > 1.0)), theme.text())
                 .color(theme.text())
                 .grow(1.0)
@@ -122,6 +123,7 @@ fn choice_setting(
     let menu = dropdown(key, s, theme, &shown, None, 30.0, items, move |s, i| {
         s.proto.set_app_setting(&mut s.client, setting, json!(i));
     })
+    .help(tr(labels[0]))
     .w(0.0)
     .grow(1.0)
     .min_w(0.0)
@@ -203,18 +205,21 @@ pub(super) fn build_processing_subtab(s: &AppState, theme: &Theme) -> El {
         .center_y()
         .flex_wrap()
         .child(end(tr("common.min")))
-        .child(h_slider(
-            "set/slim-slider",
-            theme,
-            slider_w,
-            slim.clamp(0.0, 1.0) as f32,
-            1.0,
-            |s, n| {
-                let v = ((n as f64) * 100.0).round() / 100.0;
-                s.proto
-                    .set_app_setting(&mut s.client, app_config::AUDIO_NAM_SLIMMABLE_SIZE, json!(v));
-            },
-        ))
+        .child(
+            h_slider(
+                "set/slim-slider",
+                theme,
+                slider_w,
+                slim.clamp(0.0, 1.0) as f32,
+                1.0,
+                |s, n| {
+                    let v = ((n as f64) * 100.0).round() / 100.0;
+                    s.proto
+                        .set_app_setting(&mut s.client, app_config::AUDIO_NAM_SLIMMABLE_SIZE, json!(v));
+                },
+            )
+            .help(tr("common.quality")),
+        )
         .child(end(tr("common.max")))
         .child(
             text(format!("{:.0}%", slim * 100.0))
@@ -333,7 +338,8 @@ fn looper_card(s: &AppState, theme: &Theme) -> El {
                 s.proto.set_looper(json!({ "memoryBudgetMb": mb }));
             }
         },
-    );
+    )
+    .help(tr("looper.memoryLimit"));
     let in_use = tr_args(
         "looper.mbInUse",
         &[

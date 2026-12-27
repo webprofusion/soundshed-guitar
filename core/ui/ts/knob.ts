@@ -11,6 +11,7 @@
 import { appendLog } from "./logging.js";
 import { setParameter } from "./bridge.js";
 import { filmstripBackground, filmstripFrame, filmstripFrameCount, knobFaceAngle } from "./layoutKnobImages.js";
+import { tr } from "./i18n.js";
 import { effectiveTaper, taperPositionToValue, valueToTaperPosition, type ParamTaper } from "./paramTaper.js";
 import { clampValue, countStepDecimals, deriveRangeStep } from "./utils.js";
 import { isWheelAdjustEnabled } from "./wheelAdjust.js";
@@ -107,12 +108,22 @@ export class GenericKnob {
 
     this.knobElement.tabIndex = this.knobElement.tabIndex >= 0 ? this.knobElement.tabIndex : 0;
     this.knobElement.setAttribute("role", "slider");
-    this.knobElement.setAttribute("aria-label", this.labelElement?.textContent?.trim() || this.paramId);
+    const name = this.name();
+    this.knobElement.setAttribute("aria-label", name);
+    this.knobElement.title ||= tr("common.tipKnob", { name });
+    if (this.editableValueElement) this.editableValueElement.title ||= tr("common.tipTypeValue");
     this.knobElement.setAttribute("aria-valuemin", this.minValue.toString());
     this.knobElement.setAttribute("aria-valuemax", this.maxValue.toString());
 
     this.updateDisplay(this.currentValue);
     this.setupEventListeners();
+  }
+
+  /** The caption beside the knob, or where it has none the title its control group has. */
+  private name(): string {
+    return this.labelElement?.textContent?.trim()
+      || this.knobElement.closest<HTMLElement>(".knob-control[title]")?.title
+      || this.paramId;
   }
 
   private setupEventListeners(): void {

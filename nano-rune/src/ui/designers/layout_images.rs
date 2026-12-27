@@ -457,6 +457,7 @@ fn browse_image(s: &mut AppState) {
         "all" => "general",
         c => c,
     }
+
     .to_string();
     let picker = crate::layout_rules::new_id("picker");
     let layout = str_at(&s.layout_designer.doc, "/layoutId").to_string();
@@ -714,21 +715,24 @@ fn tile(s: &AppState, theme: &Theme, im: &LayoutImageRef, pick: &LayoutImagePick
         .collect();
     let shown = CATEGORIES.iter().find(|c| c.0 == category).map_or("", |c| tr(c.1));
     let id = im.id.clone();
-    out.child(dropdown(
-        &format!("ld/imgcat/{}", im.id),
-        s,
-        theme,
-        shown,
-        Some(100.0),
-        20.0,
-        items,
-        move |s, i| {
-            if let Some(im) = s.client.ext.layout_images.iter_mut().find(|im| im.id == id) {
-                im.category = CATEGORIES[i.min(3)].0.to_string();
-                s.proto.set_layout_image_category(&id, CATEGORIES[i.min(3)].0);
-            }
-        },
-    ))
+    out.child(
+        dropdown(
+            &format!("ld/imgcat/{}", im.id),
+            s,
+            theme,
+            shown,
+            Some(100.0),
+            20.0,
+            items,
+            move |s, i| {
+                if let Some(im) = s.client.ext.layout_images.iter_mut().find(|im| im.id == id) {
+                    im.category = CATEGORIES[i.min(3)].0.to_string();
+                    s.proto.set_layout_image_category(&id, CATEGORIES[i.min(3)].0);
+                }
+            },
+        )
+        .help(tr("common.category")),
+    )
 }
 
 #[cfg(test)]

@@ -372,7 +372,8 @@ fn build_demo_audio_controls(
                 }
             }
         },
-    );
+    )
+    .help(tr("presets.selectDemoAudio"));
 
     let playing = s.client.demo_playing;
     let repeat = s.client.demo_repeat;

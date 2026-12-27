@@ -7,6 +7,7 @@
 #include "ui/effects/LayoutGeometry.h"
 #include "ui/widgets/TextDraw.h"
 #include "ui/widgets/Widgets.h"
+#include "ui/widgets/HoverTip.h"
 #include "uiclient/ParamFormat.h"
 
 #include <algorithm>
@@ -722,6 +723,7 @@ void LayoutControlView::drag(const el::context& ctx, el::mouse_button btn)
 bool LayoutControlView::cursor(const el::context& ctx, el::point, el::cursor_tracking status)
 {
     const bool hover = status != el::cursor_tracking::leaving;
+    HoverTip(*this, ctx, status);
 
     if (hover != mHover)
     {

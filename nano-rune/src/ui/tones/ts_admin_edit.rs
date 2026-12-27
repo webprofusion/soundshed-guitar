@@ -27,11 +27,13 @@ fn details(s: &AppState, theme: &Theme, ui: &AdminUi) -> El {
     let title = text_input(&ui.title, theme.ui_font(12.0, 400.0))
         .key("tsad/title")
         .label(tr("common.title"))
+        .help(tr("common.title"))
         .color(theme.modal_text())
         .on_edit(|s: &mut AppState| admin_text(s, |ui| &mut ui.title));
     let description = text_input(&ui.description, theme.ui_font(12.0, 400.0))
         .key("tsad/description")
         .label(tr("common.description"))
+        .help(tr("common.description"))
         .color(theme.modal_text())
         .on_edit(|s: &mut AppState| admin_text(s, |ui| &mut ui.description));
     let mut fields = col()
@@ -106,6 +108,7 @@ fn moderation(s: &AppState, theme: &Theme, ui: &AdminUi) -> El {
     let note = text_input(&ui.note, theme.ui_font(12.0, 400.0))
         .key("tsad/note")
         .label(tr("app.noteToTheCreator"))
+        .help(tr("app.noteToTheCreator"))
         .placeholder(tr("app.forExampleThisIsntUp"), theme.modal_text_muted())
         .color(theme.modal_text())
         .on_edit(|s: &mut AppState| admin_text(s, |ui| &mut ui.note));

@@ -521,6 +521,7 @@ fn label_field(typed: &TextEdit, tl: &LayoutTextLabel, own: &Theme, theme: &Them
                 .key("ld/label-edit")
                 .single_line()
                 .label(tr("layouts.text"))
+                .help(tr("layouts.text"))
                 .color(layout_art::css_color(&tl.color).unwrap_or(own.text()))
                 .min_w(80.0)
                 .on_edit_opt(|s: &mut AppState| s.layout_designer.label_edit.as_mut().map(|e| &mut *e.1))

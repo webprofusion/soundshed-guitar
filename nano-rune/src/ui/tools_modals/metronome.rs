@@ -178,7 +178,8 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             m.beat_pattern = default_beat_pattern_for(num, den, grouping);
             s.proto.send_metronome(m);
         },
-    );
+    )
+    .help(tr("common.timeSignature2"));
 
     if !editable {
         ts_dd = ts_dd.opacity(0.45).disabled(true);
@@ -208,7 +209,8 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 s.proto.send_metronome(&s.client.ext.metronome);
             }
         },
-    );
+    )
+    .help(tr("metronome.sound"));
 
     if !editable {
         sound_dd = sound_dd.opacity(0.45).disabled(true);
@@ -232,7 +234,8 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 s.proto.send_metronome(&s.client.ext.metronome);
             }
         },
-    );
+    )
+    .help(tr("common.rhythm"));
 
     if !editable {
         sub_dd = sub_dd.opacity(0.45).disabled(true);

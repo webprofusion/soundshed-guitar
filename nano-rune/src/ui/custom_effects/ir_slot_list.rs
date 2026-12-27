@@ -151,6 +151,7 @@ pub(super) fn slot_list(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
             text_input(&s.ir_drawer_search, theme.ui_font(11.0, 400.0))
                 .single_line()
                 .label(tr("effects.filterTheIrList"))
+                .help(tr("effects.filterTheIrList"))
                 .placeholder(tr("common.filter"), theme.text_muted())
                 .color(theme.text())
                 .grow(1.0)

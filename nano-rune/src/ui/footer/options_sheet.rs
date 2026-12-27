@@ -36,102 +36,117 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .gap(6.0)
-                .child(skinned_button(
-                    "opt/undo",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    Some("ui-undo"),
-                    Some(tr("common.undo")),
-                    None,
-                    28.0,
-                    11.0,
-                    s.client.chain_history.undo_stack.is_empty(),
-                    |s| s.undo_chain(),
-                ))
-                .child(skinned_button(
-                    "opt/redo",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    Some("ui-redo"),
-                    Some(tr("common.redo")),
-                    None,
-                    28.0,
-                    11.0,
-                    s.client.chain_history.redo_stack.is_empty(),
-                    |s| s.redo_chain(),
-                ))
-                .child(skinned_button(
-                    "opt/ab",
-                    theme,
-                    &s.assets,
-                    if s.client.chain_history.active_slot_b {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    None,
-                    Some(if s.client.chain_history.active_slot_b {
-                        tr("app.slotB")
-                    } else {
-                        tr("app.slotA")
-                    }),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    |s| s.toggle_ab(),
-                )),
+                .child(
+                    skinned_button(
+                        "opt/undo",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        Some("ui-undo"),
+                        Some(tr("common.undo")),
+                        None,
+                        28.0,
+                        11.0,
+                        s.client.chain_history.undo_stack.is_empty(),
+                        |s| s.undo_chain(),
+                    )
+                    .help(s.undo_help()),
+                )
+                .child(
+                    skinned_button(
+                        "opt/redo",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        Some("ui-redo"),
+                        Some(tr("common.redo")),
+                        None,
+                        28.0,
+                        11.0,
+                        s.client.chain_history.redo_stack.is_empty(),
+                        |s| s.redo_chain(),
+                    )
+                    .help(s.redo_help()),
+                )
+                .child(
+                    skinned_button(
+                        "opt/ab",
+                        theme,
+                        &s.assets,
+                        if s.client.chain_history.active_slot_b {
+                            ButtonLook::Active
+                        } else {
+                            ButtonLook::Edged
+                        },
+                        None,
+                        Some(if s.client.chain_history.active_slot_b {
+                            tr("app.slotB")
+                        } else {
+                            tr("app.slotA")
+                        }),
+                        None,
+                        28.0,
+                        11.0,
+                        false,
+                        |s| s.toggle_ab(),
+                    )
+                    .help(s.chain_slot_help(s.client.chain_history.active_slot_b)),
+                ),
         )
         .child(
             row()
                 .w_full()
                 .gap(6.0)
-                .child(skinned_button(
-                    "opt/tuner",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    Some("ui-tuner"),
-                    Some(tr("common.tuner")),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    |s| {
-                        s.options_sheet_open = false;
-                        s.tuner_modal_open = true;
-                        s.proto.tuner_action(
-                            "start",
-                            json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }),
-                        );
-                        s.proto
-                            .tuner_action("setLiveMode", json!({ "liveMode": s.client.ext.tuner.live_mode }));
-                    },
-                ))
-                .child(skinned_button(
-                    "opt/midi",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("app.midi")),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    |s| {
-                        s.options_sheet_open = false;
-                        s.midi_modal_open = true;
-                        s.proto.get_automation();
+                .child(
+                    skinned_button(
+                        "opt/tuner",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        Some("ui-tuner"),
+                        Some(tr("common.tuner")),
+                        None,
+                        28.0,
+                        11.0,
+                        false,
+                        |s| {
+                            s.options_sheet_open = false;
+                            s.tuner_modal_open = true;
+                            s.proto.tuner_action(
+                                "start",
+                                json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }),
+                            );
+                            s.proto
+                                .tuner_action("setLiveMode", json!({ "liveMode": s.client.ext.tuner.live_mode }));
+                        },
+                    )
+                    .help(tr("app.tipTuner")),
+                )
+                .child(
+                    skinned_button(
+                        "opt/midi",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        None,
+                        Some(tr("app.midi")),
+                        None,
+                        28.0,
+                        11.0,
+                        false,
+                        |s| {
+                            s.options_sheet_open = false;
+                            s.midi_modal_open = true;
+                            s.proto.get_automation();
 
-                        if s.midi_modal_tab == crate::app_state::MidiModalTab::MidiLog {
-                            s.client.ext.automation.midi_log_enabled = true;
-                            s.proto.set_midi_log_enabled(true);
-                        }
-                    },
-                ))
+                            if s.midi_modal_tab == crate::app_state::MidiModalTab::MidiLog {
+                                s.client.ext.automation.midi_log_enabled = true;
+                                s.proto.set_midi_log_enabled(true);
+                            }
+                        },
+                    )
+                    .help(tr("app.midiAutomation")),
+                )
                 // Gated as the full footer's Loop button: the feature on and the host able to loop.
                 .child(if s.looper_available() {
                     skinned_button(
@@ -154,6 +169,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                             s.toggle_looper_strip();
                         },
                     )
+                    .help(tr("app.tipLooper"))
                 } else {
                     el()
                 }),
@@ -163,30 +179,33 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .gap(6.0)
                 .flex_wrap()
-                .child(skinned_button(
-                    "opt/setlists",
-                    theme,
-                    &s.assets,
-                    if s.page == Page::Setlist {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    Some("ui-pads"),
-                    Some(tr("app.setlists")),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    |s| {
-                        s.options_sheet_open = false;
-                        s.page = if s.page == Page::Setlist {
-                            Page::Chain
+                .child(
+                    skinned_button(
+                        "opt/setlists",
+                        theme,
+                        &s.assets,
+                        if s.page == Page::Setlist {
+                            ButtonLook::Active
                         } else {
-                            Page::Setlist
-                        };
-                    },
-                ))
+                            ButtonLook::Edged
+                        },
+                        Some("ui-pads"),
+                        Some(tr("app.setlists")),
+                        None,
+                        28.0,
+                        11.0,
+                        false,
+                        |s| {
+                            s.options_sheet_open = false;
+                            s.page = if s.page == Page::Setlist {
+                                Page::Chain
+                            } else {
+                                Page::Setlist
+                            };
+                        },
+                    )
+                    .help(tr("app.tipSetlists")),
+                )
                 .children(s.footer_tap_shown().then(|| {
                     skinned_button(
                         "opt/tap",
@@ -205,6 +224,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                             }
                         },
                     )
+                    .help(tr("app.tipTapTempo"))
                 }))
                 .child(skinned_button(
                     "opt/metro",
@@ -292,22 +312,25 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .gap(8.0)
-                .child(skinned_button(
-                    "opt/theme",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Primary,
-                    Some("ui-theme"),
-                    Some(&tr_args("app.theme", &[("label", &theme.label())])),
-                    None,
-                    30.0,
-                    11.5,
-                    false,
-                    |s| {
-                        s.options_sheet_open = false;
-                        s.theme_flyout_open = true;
-                    },
-                ))
+                .child(
+                    skinned_button(
+                        "opt/theme",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Primary,
+                        Some("ui-theme"),
+                        Some(&tr_args("app.theme", &[("label", &theme.label())])),
+                        None,
+                        30.0,
+                        11.5,
+                        false,
+                        |s| {
+                            s.options_sheet_open = false;
+                            s.theme_flyout_open = true;
+                        },
+                    )
+                    .help(tr("app.themeAndZoom")),
+                )
                 .child(skinned_button(
                     "opt/wrap",
                     theme,

@@ -82,6 +82,15 @@ fn demo_clip_choices(s: &AppState) -> Vec<(String, String)> {
     out
 }
 
+/// The demo play button's icon and tooltip.
+fn demo_play_face(s: &AppState) -> (&'static str, &'static str) {
+    if s.client.demo_playing {
+        ("ui-stop", tr("common.stopDemoAudio"))
+    } else {
+        ("ui-play", tr("audio.playDemoAudio"))
+    }
+}
+
 fn select_demo_clip(s: &mut AppState, id: String) {
     s.client.active_demo_clip_id = id.clone();
     s.proto
@@ -219,7 +228,8 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 select_demo_clip(s, id.clone());
             }
         },
-    );
+    )
+    .help(tr("presets.selectDemoAudio"));
     let mut demo_group = row()
         .center_y()
         .gap(6.0)
@@ -229,17 +239,13 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 "ft/demo-play",
                 s,
                 theme,
-                if s.client.demo_playing { "ui-stop" } else { "ui-play" },
+                demo_play_face(s).0,
                 s.client.demo_playing,
                 false,
                 None,
                 |s| s.proto.toggle_demo_play(&mut s.client),
             )
-            .help(if s.client.demo_playing {
-                tr("common.stopDemoAudio")
-            } else {
-                tr("audio.playDemoAudio")
-            }),
+            .help(demo_play_face(s).1),
         )
         .child(record_anchor(
             ft_icon_btn(
@@ -293,7 +299,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                     };
                 },
             )
-            .help(tr("app.setlists")),
+            .help(tr("app.tipSetlists")),
         )
         .child(crate::ui::widgets::with_midi_learn(
             ft_tool_btn(
@@ -308,7 +314,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                     s.toggle_tuner();
                 },
             )
-            .help(tr("common.tuner")),
+            .help(tr("app.tipTuner")),
             "global.tuner".to_string(),
             tr("common.tuner").to_string(),
         ))
@@ -367,7 +373,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 None,
                 |s| s.toggle_looper_strip(),
             )
-            .help(tr("app.looper")),
+            .help(tr("app.tipLooper")),
         );
     }
 
@@ -456,7 +462,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 }
             })
             .opacity(if metro_editable { 1.0 } else { 0.45 })
-            .help(tr("app.tapTempo"))
+            .help(tr("app.tipTapTempo"))
         }))
         .child(
             ft_icon_btn(

@@ -40,11 +40,14 @@ pub(super) fn append_pickup_match_tab(
                         .color(theme.modal_text()),
                 )
                 .child(spacer())
-                .child(toggle_switch("il/pm/on", theme, gc.pickup_enabled, true, |s| {
-                    let next = !s.client.global_chain.pickup_enabled;
-                    s.client.global_chain.pickup_enabled = next;
-                    s.proto.set_global_chain_param("pickup.enabled", json!(next));
-                })),
+                .child(
+                    toggle_switch("il/pm/on", theme, gc.pickup_enabled, true, |s| {
+                        let next = !s.client.global_chain.pickup_enabled;
+                        s.client.global_chain.pickup_enabled = next;
+                        s.proto.set_global_chain_param("pickup.enabled", json!(next));
+                    })
+                    .help(tr("app.globalPickupMatch")),
+                ),
         )
         .child(
             row()
@@ -500,6 +503,7 @@ pub(super) fn append_pickup_match_tab(
                         text_input(&s.pickup_guitar_name, theme.ui_font(10.5, 400.0))
                             .single_line()
                             .label(tr("app.guitarName"))
+                            .help(tr("app.guitarName"))
                             .placeholder(tr("pickup.guitarNameEGMy"), theme.modal_text_muted())
                             .color(theme.modal_text())
                             .grow(1.0)

@@ -142,6 +142,7 @@ pub(super) fn build_add_models(s: &AppState, theme: &Theme, e: &BlendEdit) -> Op
                 .key("be/am/search")
                 .single_line()
                 .label(tr("common.searchModels"))
+                .help(tr("common.searchModels"))
                 .placeholder(tr("common.searchModels"), theme.modal_text_muted())
                 .color(theme.modal_text())
                 .grow(1.0)
@@ -154,20 +155,23 @@ pub(super) fn build_add_models(s: &AppState, theme: &Theme, e: &BlendEdit) -> Op
         .center_y()
         .flex_wrap()
         .child(search)
-        .child(dropdown(
-            "be/am/pack",
-            s,
-            theme,
-            &pack_label,
-            Some(200.0),
-            28.0,
-            items,
-            move |s, i| {
-                if let (Some(p), Some(id)) = (pick(s), pack_ids.get(i)) {
-                    p.pack = id.clone();
-                }
-            },
-        ))
+        .child(
+            dropdown(
+                "be/am/pack",
+                s,
+                theme,
+                &pack_label,
+                Some(200.0),
+                28.0,
+                items,
+                move |s, i| {
+                    if let (Some(p), Some(id)) = (pick(s), pack_ids.get(i)) {
+                        p.pack = id.clone();
+                    }
+                },
+            )
+            .help(tr("common.pack")),
+        )
         .children(s.client.ext.feature_enabled("onlineTones").then(|| {
             skinned_button(
                 "be/am/t3k",

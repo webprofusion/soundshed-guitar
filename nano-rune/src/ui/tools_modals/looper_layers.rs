@@ -88,18 +88,21 @@ fn build_drums_row(s: &AppState, theme: &Theme) -> El {
                     .gap(4.0)
                     .center_y()
                     .child(caption(tr("common.level")))
-                    .child(h_slider(
-                        "loop/drums/level",
-                        theme,
-                        90.0,
-                        norm(m.volume_db),
-                        norm(DRUMS_DEFAULT_DB),
-                        |s, n| {
-                            let db = DRUMS_MIN_DB + n as f64 * (DRUMS_MAX_DB - DRUMS_MIN_DB);
-                            s.client.ext.metronome.volume_db = db.round();
-                            s.proto.send_metronome(&s.client.ext.metronome);
-                        },
-                    ))
+                    .child(
+                        h_slider(
+                            "loop/drums/level",
+                            theme,
+                            90.0,
+                            norm(m.volume_db),
+                            norm(DRUMS_DEFAULT_DB),
+                            |s, n| {
+                                let db = DRUMS_MIN_DB + n as f64 * (DRUMS_MAX_DB - DRUMS_MIN_DB);
+                                s.client.ext.metronome.volume_db = db.round();
+                                s.proto.send_metronome(&s.client.ext.metronome);
+                            },
+                        )
+                        .help(tr("common.level")),
+                    )
                     .child(value(format!("{:.0} dB", m.volume_db), 40.0)),
             )
             .child(
@@ -107,17 +110,20 @@ fn build_drums_row(s: &AppState, theme: &Theme) -> El {
                     .gap(4.0)
                     .center_y()
                     .child(caption(tr("common.pan")))
-                    .child(h_slider(
-                        "loop/drums/pan",
-                        theme,
-                        52.0,
-                        ((m.pan + 1.0) * 0.5) as f32,
-                        0.5,
-                        |s, n| {
-                            s.client.ext.metronome.pan = (n as f64 * 2.0 - 1.0).clamp(-1.0, 1.0);
-                            s.proto.send_metronome(&s.client.ext.metronome);
-                        },
-                    ))
+                    .child(
+                        h_slider(
+                            "loop/drums/pan",
+                            theme,
+                            52.0,
+                            ((m.pan + 1.0) * 0.5) as f32,
+                            0.5,
+                            |s, n| {
+                                s.client.ext.metronome.pan = (n as f64 * 2.0 - 1.0).clamp(-1.0, 1.0);
+                                s.proto.send_metronome(&s.client.ext.metronome);
+                            },
+                        )
+                        .help(tr("common.pan")),
+                    )
                     .child(value(crate::model::format_pan(m.pan), 24.0)),
             )
     })
@@ -266,6 +272,7 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                     text_input(&s.looper_layer_rename_edit, theme.ui_font(11.0, 600.0))
                         .single_line()
                         .label(tr("looper.layerName"))
+                        .help(tr("looper.layerName"))
                         .color(theme.text())
                         .grow(1.0)
                         .min_w(0.0)
@@ -421,17 +428,20 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                                 .font(theme.ui_font(11.0, 600.0))
                                 .color(theme.text_muted()),
                         )
-                        .child(h_slider(
-                            &format!("loop/lvl/{}", layer.id),
-                            theme,
-                            68.0,
-                            level_norm,
-                            0.5,
-                            move |s, n| {
-                                let v = (n as f64 * 2.0).clamp(0.0, 2.0);
-                                s.proto.set_looper_layer(json!({ "layerId": lid7, "level": v }));
-                            },
-                        ))
+                        .child(
+                            h_slider(
+                                &format!("loop/lvl/{}", layer.id),
+                                theme,
+                                68.0,
+                                level_norm,
+                                0.5,
+                                move |s, n| {
+                                    let v = (n as f64 * 2.0).clamp(0.0, 2.0);
+                                    s.proto.set_looper_layer(json!({ "layerId": lid7, "level": v }));
+                                },
+                            )
+                            .help(tr("common.level")),
+                        )
                         .child(
                             text(format!("{:.0}%", layer.level * 100.0))
                                 .font(theme.ui_font(11.0, 600.0))
@@ -448,17 +458,20 @@ pub(super) fn build_looper_layers_panel(s: &AppState, theme: &Theme, l: &LooperS
                                 .font(theme.ui_font(11.0, 600.0))
                                 .color(theme.text_muted()),
                         )
-                        .child(h_slider(
-                            &format!("loop/bal/{}", layer.id),
-                            theme,
-                            52.0,
-                            bal_norm,
-                            0.5,
-                            move |s, n| {
-                                let v = (n as f64 * 2.0 - 1.0).clamp(-1.0, 1.0);
-                                s.proto.set_looper_layer(json!({ "layerId": lid8, "balance": v }));
-                            },
-                        ))
+                        .child(
+                            h_slider(
+                                &format!("loop/bal/{}", layer.id),
+                                theme,
+                                52.0,
+                                bal_norm,
+                                0.5,
+                                move |s, n| {
+                                    let v = (n as f64 * 2.0 - 1.0).clamp(-1.0, 1.0);
+                                    s.proto.set_looper_layer(json!({ "layerId": lid8, "balance": v }));
+                                },
+                            )
+                            .help(tr("common.balance")),
+                        )
                         .child(
                             text(bal_lbl)
                                 .font(theme.ui_font(11.0, 600.0))

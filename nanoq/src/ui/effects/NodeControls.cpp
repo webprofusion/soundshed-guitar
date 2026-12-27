@@ -140,6 +140,12 @@ class IrListButton final : public Pressable
         return info;
     }
 
+    /// Its name, where nothing else was given: only its icon is printed.
+    [[nodiscard]] std::string TooltipText() const override
+    {
+        return mTooltip.empty() && mKind != Kind::Source && mKind != Kind::Assign ? Describe().name : mTooltip;
+    }
+
     el::view_limits limits(const el::basic_context&) const override
     {
         switch (mKind)

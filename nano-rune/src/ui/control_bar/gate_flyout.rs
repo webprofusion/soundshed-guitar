@@ -193,11 +193,14 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                             .grow(1.0)
                             .min_w(0.0),
                     )
-                    .child(toggle_switch("gf/mode", theme, is_swell, false, |s| {
-                        let m = if s.client.global_chain.gate_mode >= 1 { 0 } else { 1 };
-                        s.client.global_chain.gate_mode = m;
-                        s.proto.set_global_chain_param("gate.mode", json!(m));
-                    }))
+                    .child(
+                        toggle_switch("gf/mode", theme, is_swell, false, |s| {
+                            let m = if s.client.global_chain.gate_mode >= 1 { 0 } else { 1 };
+                            s.client.global_chain.gate_mode = m;
+                            s.proto.set_global_chain_param("gate.mode", json!(m));
+                        })
+                        .help(tr("common.mode")),
+                    )
                     .child(
                         text(if is_swell { tr("app.swell") } else { tr("common.gate2") })
                             .font(theme.ui_font(10.5, 600.0))
@@ -284,11 +287,14 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                             .grow(1.0)
                             .min_w(0.0),
                     )
-                    .child(toggle_switch("gf/slink", theme, gc.gate_stereo_link, false, |s| {
-                        let next = !s.client.global_chain.gate_stereo_link;
-                        s.client.global_chain.gate_stereo_link = next;
-                        s.proto.set_global_chain_param("gate.stereoLink", json!(next));
-                    }))
+                    .child(
+                        toggle_switch("gf/slink", theme, gc.gate_stereo_link, false, |s| {
+                            let next = !s.client.global_chain.gate_stereo_link;
+                            s.client.global_chain.gate_stereo_link = next;
+                            s.proto.set_global_chain_param("gate.stereoLink", json!(next));
+                        })
+                        .help(title_case(tr("app.stereoLink"))),
+                    )
                     .child(
                         text(slink_text)
                             .font(theme.ui_font(10.5, 600.0))
@@ -356,11 +362,14 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                         .color(theme.modal_text()),
                 )
                 .child(spacer())
-                .child(toggle_switch("gf/on", theme, gc.gate_enabled, true, |s| {
-                    s.client.global_chain.gate_enabled = !s.client.global_chain.gate_enabled;
-                    let on = s.client.global_chain.gate_enabled;
-                    s.proto.set_global_chain_param("gate.enabled", json!(on));
-                })),
+                .child(
+                    toggle_switch("gf/on", theme, gc.gate_enabled, true, |s| {
+                        s.client.global_chain.gate_enabled = !s.client.global_chain.gate_enabled;
+                        let on = s.client.global_chain.gate_enabled;
+                        s.proto.set_global_chain_param("gate.enabled", json!(on));
+                    })
+                    .help(tr("common.noiseGate")),
+                ),
         )
         .child(
             col()

@@ -86,6 +86,7 @@ pub(super) fn project_controls(s: &AppState, theme: &Theme, l: &LooperState) -> 
                 text_input(&s.looper_title_edit, theme.ui_font(11.0, 500.0))
                     .single_line()
                     .label(tr("common.loopName"))
+                    .help(tr("common.loopName"))
                     .placeholder(tr("common.untitledLoop"), theme.text_muted())
                     .color(theme.text())
                     .grow(1.0)
@@ -350,20 +351,16 @@ fn options(s: &AppState, theme: &Theme, l: &LooperState) -> El {
     let arm_row = row()
         .gap(6.0)
         .center_y()
-        .child(h_slider(
-            "loop/opt/arm-sl",
-            theme,
-            110.0,
-            arm_norm,
-            arm_def_norm,
-            move |s, n| {
+        .child(
+            h_slider("loop/opt/arm-sl", theme, 110.0, arm_norm, arm_def_norm, move |s, n| {
                 let db = (arm_min + (n as f64) * (arm_max - arm_min))
                     .round()
                     .clamp(arm_min, arm_max);
                 s.client.ext.looper.arm_threshold_db = db;
                 s.proto.set_looper(json!({ "armThresholdDb": db }));
-            },
-        ))
+            })
+            .help(tr("looper.armThreshold")),
+        )
         .child(
             text(format!("{:.0} dB", l.arm_threshold_db))
                 .font(theme.ui_font(10.0, 600.0))
@@ -410,11 +407,14 @@ fn options(s: &AppState, theme: &Theme, l: &LooperState) -> El {
                                 .font(theme.ui_font(10.0, 600.0))
                                 .color(theme.text_secondary()),
                         )
-                        .child(h_slider("loop/opt/lvl", theme, 100.0, level_norm, 0.5, |s, n| {
-                            let v = (n as f64 * 2.0).clamp(0.0, 2.0);
-                            s.client.ext.looper.level = v;
-                            s.proto.set_looper(json!({ "level": v }));
-                        }))
+                        .child(
+                            h_slider("loop/opt/lvl", theme, 100.0, level_norm, 0.5, |s, n| {
+                                let v = (n as f64 * 2.0).clamp(0.0, 2.0);
+                                s.client.ext.looper.level = v;
+                                s.proto.set_looper(json!({ "level": v }));
+                            })
+                            .help(tr("looper.loopLevel")),
+                        )
                         .child(
                             text(format!("{:.0}%", l.level * 100.0))
                                 .font(theme.ui_font(10.0, 600.0))
@@ -436,11 +436,14 @@ fn options(s: &AppState, theme: &Theme, l: &LooperState) -> El {
                     row()
                         .gap(6.0)
                         .center_y()
-                        .child(toggle_switch("loop/opt/click-rec", theme, click_rec, false, move |s| {
-                            let next = !click_rec;
-                            s.client.ext.looper.click_while_recording = next;
-                            s.proto.set_looper(json!({ "clickWhileRecording": next }));
-                        }))
+                        .child(
+                            toggle_switch("loop/opt/click-rec", theme, click_rec, false, move |s| {
+                                let next = !click_rec;
+                                s.client.ext.looper.click_while_recording = next;
+                                s.proto.set_looper(json!({ "clickWhileRecording": next }));
+                            })
+                            .help(tr("looper.clickWhileRecording2")),
+                        )
                         .child(
                             text(tr("looper.clickWhileRecording2"))
                                 .font(theme.ui_font(10.0, 600.0))

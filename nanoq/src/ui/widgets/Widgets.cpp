@@ -4,6 +4,7 @@
 #include "ui/widgets/ControlSkin.h"
 #include "ui/widgets/Graphics.h"
 #include "ui/widgets/Layout.h"
+#include "ui/widgets/HoverTip.h"
 #include "ui/widgets/Tooltip.h"
 
 #include <elements/support/text_utils.hpp>
@@ -464,18 +465,7 @@ bool Button::Activate(const el::rect&)
 bool Button::cursor(const el::context& ctx, el::point, el::cursor_tracking status)
 {
     const bool hover = status != el::cursor_tracking::leaving;
-
-    if (!mTooltip.empty())
-    {
-        if (hover)
-        {
-            Tooltips::Hover(this, ToView(ctx, ctx.bounds), mTooltip);
-        }
-        else
-        {
-            Tooltips::Leave(this);
-        }
-    }
+    HoverTip(*this, ctx, status);
 
     if (hover != mHover)
     {

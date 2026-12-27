@@ -91,11 +91,13 @@ pub fn build_ts_auth_modal_overlay(s: &AppState, theme: &Theme) -> El {
             let signed_in = tr_args("common.signedInAs", &[("email", &user.email)]);
             let name = text_input(&s.ts_profile_name, theme.ui_font(12.0, 400.0))
                 .label(tr("common.creatorName"))
+                .help(tr("common.creatorName"))
                 .placeholder(tr("app.howYourNameAppearsOn"), theme.modal_text_muted())
                 .color(theme.modal_text())
                 .on_edit(|s: &mut AppState| &mut s.ts_profile_name);
             let bio = text_input(&s.ts_profile_bio, theme.ui_font(12.0, 400.0))
                 .label(tr("common.bio"))
+                .help(tr("common.bio"))
                 .placeholder(tr("app.shortStyleOrGearBio"), theme.modal_text_muted())
                 .color(theme.modal_text())
                 .on_edit(|s: &mut AppState| &mut s.ts_profile_bio);
@@ -164,6 +166,7 @@ pub fn build_ts_auth_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 let code = text_input(&s.ts_auth_code, theme.ui_font(12.0, 400.0))
                     .key("tsa/code")
                     .label(tr("app.oneTimeCode"))
+                    .help(tr("app.oneTimeCode"))
                     .placeholder(tr("app.enterCodeFromEmail"), theme.modal_text_muted())
                     .color(theme.modal_text())
                     .autofocus()
@@ -191,6 +194,7 @@ pub fn build_ts_auth_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 let email = text_input(&s.ts_auth_email, theme.ui_font(12.0, 400.0))
                     .key("tsa/email")
                     .label(tr("common.email"))
+                    .help(tr("common.email"))
                     .placeholder(tr("app.youExampleCom"), theme.modal_text_muted())
                     .color(theme.modal_text())
                     .autofocus()

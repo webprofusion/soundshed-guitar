@@ -9,6 +9,7 @@
 #include "ui/input/Focus.h"
 #include "ui/widgets/Widgets.h"
 #include "ui/UiText.h"
+#include "ui/widgets/HoverTip.h"
 
 #include <algorithm>
 #include <functional>
@@ -41,6 +42,12 @@ class TempoArrow final : public Pressable
         AccessInfo info = Pressable::Describe();
         info.name = NameOr(mUp ? Tr("metronome.tempoUp") : Tr("metronome.tempoDown"));
         return info;
+    }
+
+    /// Its name, where nothing else was given: only its icon is printed.
+    [[nodiscard]] std::string TooltipText() const override
+    {
+        return mTooltip.empty() ? Describe().name : mTooltip;
     }
 
     el::view_limits limits(const el::basic_context&) const override
@@ -112,6 +119,12 @@ class RoundButton final : public Pressable
         info.name = NameOr(mLabel.empty() ? IconButton::IconMeaning(mIcon) : mLabel);
         info.selected = mActive;
         return info;
+    }
+
+    /// Its name, where nothing else was given: only its icon is printed.
+    [[nodiscard]] std::string TooltipText() const override
+    {
+        return mTooltip.empty() && mLabel.empty() ? Describe().name : mTooltip;
     }
 
     el::view_limits limits(const el::basic_context&) const override
@@ -299,6 +312,12 @@ class TempoReadout final : public el::element, public Drawn, public Focusable
 
         onWheel(dir.y > 0.0f ? 1 : -1, ShiftHeld());
         return true;
+    }
+
+    bool cursor(const el::context& ctx, el::point, el::cursor_tracking status) override
+    {
+        HoverTip(*this, ctx, status);
+        return false;
     }
 
     bool wants_control() const override

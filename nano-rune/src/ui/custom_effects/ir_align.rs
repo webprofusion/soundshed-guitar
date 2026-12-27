@@ -303,17 +303,14 @@ pub fn build_ir_alignment(s: &AppState, node: &GraphNode, with_inverts: bool, th
         row()
             .center_y()
             .gap(6.0)
-            .child(toggle_switch(
-                &format!("ira/{param}"),
-                theme,
-                on,
-                false,
-                move |s: &mut AppState| {
+            .child(
+                toggle_switch(&format!("ira/{param}"), theme, on, false, move |s: &mut AppState| {
                     let to = if on { 0.0 } else { 1.0 };
                     s.proto.set_node_param(&mut s.client, &nid, param, to);
                     s.request_response_if_needed();
-                },
-            ))
+                })
+                .help(tr(name)),
+            )
             .child(
                 text(tr(name))
                     .font(theme.ui_font(11.0, 700.0))
@@ -462,6 +459,7 @@ fn waves(s: &AppState, node: &GraphNode, offset: f64, inverted: [bool; 2], w: f3
         .focusable(true)
         .role("slider")
         .label(tr("effects.irBOffsetDragTo"))
+        .help(tr("effects.irBOffsetDragTo"))
         .on_key(move |s: &mut AppState, ev, tx: &mut Tx| {
             let step = if tx.mods().shift { 0.1 } else { 0.01 };
 

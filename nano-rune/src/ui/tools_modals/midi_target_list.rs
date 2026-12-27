@@ -89,6 +89,7 @@ pub(super) fn target_list(
                 .key(SEARCH)
                 .single_line()
                 .label(tr("midi.searchControls"))
+                .help(tr("midi.searchControls"))
                 .placeholder(tr("midi.searchControls"), theme.modal_text_muted())
                 .color(theme.modal_text())
                 .grow(1.0)

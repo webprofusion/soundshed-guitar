@@ -93,18 +93,19 @@ Ptr Shell::BuildRail()
     // The tuner and the looper, over the gear: tools rather than places, so squares like it, not
     // tabs. The looper lights while its strip is open. At the shortest window (400 px) the five
     // tabs, these two and the gear still fit.
-    auto tool = [this](const char* icon, const char* name, bool lit, std::function<void()> onClick,
+    auto tool = [this](const char* icon, const char* name, const char* tip, bool lit, std::function<void()> onClick,
                        std::function<void(el::point)> onMenu = {}) {
         auto b = std::make_shared<IconButton>(mTheme, mIcons, icon, IconButton::Look::Boxed);
         b->Size(42, 42).IconSize(20).Lit(lit);
         b->Ink(lit ? mTheme.Accent() : mTheme.TextSecondary());
         b->AccessName(name);
+        b->Tooltip(tip);
         b->onClick = std::move(onClick);
         b->onMenu = std::move(onMenu);
         return FixedHeight(42, Row({HGap(9), b, Stretch()}));
     };
     items.push_back(tool(
-        "ui-tuner", Tr("common.tuner"), false, [this] { OpenTuner(); },
+        "ui-tuner", Tr("common.tuner"), Tr("app.tipTuner"), false, [this] { OpenTuner(); },
         [this](el::point at) {
             if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "global.tuner"))
             {
@@ -115,7 +116,8 @@ Ptr Shell::BuildRail()
 
     if (LooperShown())
     {
-        items.push_back(tool("ui-loop", Tr("app.looper"), mLooperOpen, [this] { ToggleLooper(); }));
+        items.push_back(
+            tool("ui-loop", Tr("app.looper"), Tr("app.tipLooper"), mLooperOpen, [this] { ToggleLooper(); }));
         items.push_back(VGap(4));
     }
 
@@ -461,6 +463,30 @@ Ptr Shell::BuildHistoryControls()
         }
     }
 
+    // Each says what it would do: the edit undone or redone, a chain's edits, which way the copy goes.
+    using Tip = std::string;
+    const auto undoTip = [this]() -> Tip {
+        const auto edit = mHistory.UndoLabel();
+        return edit.empty() ? Tr("app.nothingToUndoCtrlZ") : Tr("effects.undoCtrlZ", {{"label", edit}});
+    };
+    const auto redoTip = [this]() -> Tip {
+        const auto edit = mHistory.RedoLabel();
+        return edit.empty() ? Tr("app.nothingToRedoCtrlShift") : Tr("effects.redoCtrlShiftZ", {{"label", edit}});
+    };
+    const auto slotTip = [this](Slot slot) -> Tip {
+        return Tr("effects.chain", {{"slotId", slot == Slot::A ? "A" : "B"},
+                                    {"slotId2", Tr("effects.editCount", {{"count", mHistory.EditCount(slot)}})}});
+    };
+    const auto copyTip = [this]() -> Tip {
+        return mHistory.ActiveSlot() == Slot::A ? Tr("app.copyChainAToB") : Tr("app.copyChainBToA");
+    };
+    const auto setTip = [](Focusable& w, const Tip& tip) { w.Tooltip(tip); };
+    mLive.Bind(undo, undoTip, setTip);
+    mLive.Bind(redo, redoTip, setTip);
+    mLive.Bind(copy, copyTip, setTip);
+    mLive.Bind(a, [slotTip] { return slotTip(Slot::A); }, setTip);
+    mLive.Bind(b, [slotTip] { return slotTip(Slot::B); }, setTip);
+
     // The footer is rebuilt when the history moves; the Options sheet is not, so its copies follow
     // through bindings.
     mLive.Bind(undo, [this] { return mHistory.CanUndo(); }, [](IconButton& w, bool can) { w.Disabled(!can); });
@@ -506,6 +532,7 @@ Ptr Shell::BuildTransport()
     const float width = StageWidth();
     auto pads = ToolButton(mTheme, mIcons, "ui-pads", [this] { TogglePads(); }, 26.0f, 16.0f);
     pads->Lit(mPage == Page::Pads).AccessName(Tr("app.setlists"));
+    pads->Tooltip(Tr("app.tipSetlists"));
 
     if (mPage != Page::Pads)
     {
@@ -514,6 +541,7 @@ Ptr Shell::BuildTransport()
 
     auto options = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
     options->Size(64, 26).Label(Tr("app.options"), 10.0f);
+    options->Tooltip(Tr("app.tipOptions"));
     options->onClick = [this, o = options.get()] { OpenOptions(o->Bounds()); };
 
     // Touch sizes: the buttons are hit over 44 px, which spaces them, and the demo clip needs a
@@ -590,6 +618,7 @@ void Shell::OpenOptions(el::rect anchor)
             OpenControls();
         },
         28.0f, 16.0f);
+    io->AccessName(Tr("common.controls"));
     const bool muted = mState.outputMuted;
     auto mute = ToolButton(
         mTheme, mIcons, muted ? "ui-mute" : "ui-speaker",
@@ -616,6 +645,7 @@ void Shell::OpenOptions(el::rect anchor)
     auto tap = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
     tap->Size(44, 28).Label(Tr("common.tap"), 10.0f).Ink(mTheme.TextSecondary());
     tap->AccessName(Tr("app.tapTempo"));
+    tap->Tooltip(Tr("app.tipTapTempo"));
     tap->onClick = [this] { TapTempo(); };
     auto metronome = ToolButton(
         mTheme, mIcons, "ui-metronome",
@@ -642,6 +672,7 @@ void Shell::OpenOptions(el::rect anchor)
         return d == "full" ? Tr("common.full") : d == "compact" ? Tr("common.compact") : Tr("common.autoLayout");
     };
     auto densityButton = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+    densityButton->Tooltip(Tr("app.layoutDensity"));
     densityButton->Size(110, 28)
         .Label(densityLabel(StringSetting(mState.appSettings, kDensitySetting, "auto")), 11.0f)
         .Caret(true);

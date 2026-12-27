@@ -9,6 +9,7 @@
 
 #include "dsp/EffectGuids.h"
 #include "ui/UiText.h"
+#include "ui/widgets/HoverTip.h"
 #include "uiclient/ParamFormat.h"
 
 #include <algorithm>
@@ -247,8 +248,10 @@ class GainSlider final : public el::element, public Drawn, public Focusable
         }
     }
 
-    bool cursor(const el::context&, el::point, el::cursor_tracking status) override
+    bool cursor(const el::context& ctx, el::point, el::cursor_tracking status) override
     {
+        HoverTip(*this, ctx, status);
+
         if (status != el::cursor_tracking::leaving)
         {
             el::set_cursor(el::cursor_type::v_resize);
@@ -478,6 +481,7 @@ class NumberField final : public el::element, public Drawn, public Focusable
     bool cursor(const el::context& ctx, el::point, el::cursor_tracking status) override
     {
         const bool hover = status != el::cursor_tracking::leaving;
+        HoverTip(*this, ctx, status);
 
         if (hover != mHover)
         {

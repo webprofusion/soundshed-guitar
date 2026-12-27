@@ -154,6 +154,7 @@ fn preset_list(s: &AppState, node_id: &str, effect_type: &str, info: &EffectType
             }
         },
     )
+    .help(tr("presets.loadAPresetForThis"))
     .w_full()
     .label(tr("presets.loadAPresetForThis"))
 }
@@ -195,6 +196,7 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
                         .key("ep/name")
                         .single_line()
                         .label(tr("presets.nameForTheSavedEffect"))
+                        .help(tr("presets.nameForTheSavedEffect"))
                         .placeholder(tr("presets.saveCurrentAs"), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .grow(1.0)

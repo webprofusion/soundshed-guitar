@@ -400,6 +400,7 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
                                     .key("lib-cat/input")
                                     .single_line()
                                     .label(tr("common.category"))
+                                    .help(tr("common.category"))
                                     .placeholder(tr("library.chooseOrTypeACategory"), theme.modal_text_muted())
                                     .color(theme.modal_text())
                                     .grow(1.0)

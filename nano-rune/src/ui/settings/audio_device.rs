@@ -259,7 +259,8 @@ pub(super) fn build_audio_device(s: &AppState, theme: &Theme) -> El {
                 |s, t| {
                     s.proto.audio_device_action("setDeviceType", json!({ "deviceType": t }));
                 },
-            ),
+            )
+            .help(tr("common.audioDriver")),
         ));
     }
 
@@ -281,7 +282,8 @@ pub(super) fn build_audio_device(s: &AppState, theme: &Theme) -> El {
                     s.proto
                         .audio_device_action("setDevice", json!({ "kind": "input", "name": name }));
                 },
-            ),
+            )
+            .help(tr("common.inputDevice")),
         ));
     }
 
@@ -297,20 +299,23 @@ pub(super) fn build_audio_device(s: &AppState, theme: &Theme) -> El {
             .w_full()
             .gap(8.0)
             .center_y()
-            .child(menu(
-                s,
-                theme,
-                "set/ad-out-dd",
-                Choices::new(
-                    device_options(&ad.output_devices, &ad.output_device, none),
-                    &ad.output_device,
-                ),
-                false,
-                move |s, name| {
-                    s.proto
-                        .audio_device_action("setDevice", json!({ "kind": kind, "name": name }));
-                },
-            ))
+            .child(
+                menu(
+                    s,
+                    theme,
+                    "set/ad-out-dd",
+                    Choices::new(
+                        device_options(&ad.output_devices, &ad.output_device, none),
+                        &ad.output_device,
+                    ),
+                    false,
+                    move |s, name| {
+                        s.proto
+                            .audio_device_action("setDevice", json!({ "kind": kind, "name": name }));
+                    },
+                )
+                .help(label),
+            )
             .child(small_button(
                 s,
                 theme,
@@ -329,20 +334,23 @@ pub(super) fn build_audio_device(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .gap(8.0)
                 .center_y()
-                .child(menu(
-                    s,
-                    theme,
-                    "set/ad-inch-dd",
-                    Choices::new(
-                        channel_options(&ad.input_channels),
-                        &active_channel_group(&ad.input_channels),
-                    ),
-                    false,
-                    |s, group| {
-                        s.proto
-                            .audio_device_action("setInputChannels", json!({ "group": group }));
-                    },
-                ))
+                .child(
+                    menu(
+                        s,
+                        theme,
+                        "set/ad-inch-dd",
+                        Choices::new(
+                            channel_options(&ad.input_channels),
+                            &active_channel_group(&ad.input_channels),
+                        ),
+                        false,
+                        |s, group| {
+                            s.proto
+                                .audio_device_action("setInputChannels", json!({ "group": group }));
+                        },
+                    )
+                    .help(tr("common.inputChannels")),
+                )
                 .child(input_meter(s, theme, ad)),
         ));
     }
@@ -364,7 +372,8 @@ pub(super) fn build_audio_device(s: &AppState, theme: &Theme) -> El {
                     s.proto
                         .audio_device_action("setOutputChannels", json!({ "group": group }));
                 },
-            ),
+            )
+            .help(tr("common.outputChannels")),
         ));
     }
 
@@ -387,7 +396,8 @@ pub(super) fn build_audio_device(s: &AppState, theme: &Theme) -> El {
                         s.proto
                             .audio_device_action("setSampleRate", json!({ "sampleRate": rate }));
                     },
-                ),
+                )
+                .help(tr("common.sampleRate")),
             ))
             .children(setting_hint(sample_rate_hint(ad), theme));
         let sizes = with_current(&ad.buffer_sizes, ad.buffer_size)
@@ -408,7 +418,8 @@ pub(super) fn build_audio_device(s: &AppState, theme: &Theme) -> El {
                         s.proto
                             .audio_device_action("setBufferSize", json!({ "bufferSize": size }));
                     },
-                ),
+                )
+                .help(tr("common.bufferSize")),
             ))
             .children(setting_hint(buffer_size_hint(ad), theme));
     }
@@ -505,18 +516,21 @@ pub(super) fn build_midi_devices(s: &AppState, theme: &Theme) -> El {
                         .min_w(0.0)
                         .truncate(),
                 )
-                .child(toggle_switch(
-                    &format!("set/midi-in/{}", port.identifier),
-                    theme,
-                    enabled,
-                    true,
-                    move |s| {
-                        s.proto.audio_device_action(
-                            "setMidiInputEnabled",
-                            json!({ "identifier": id, "enabled": !enabled }),
-                        );
-                    },
-                )),
+                .child(
+                    toggle_switch(
+                        &format!("set/midi-in/{}", port.identifier),
+                        theme,
+                        enabled,
+                        true,
+                        move |s| {
+                            s.proto.audio_device_action(
+                                "setMidiInputEnabled",
+                                json!({ "identifier": id, "enabled": !enabled }),
+                            );
+                        },
+                    )
+                    .help(port.name.as_str()),
+                ),
         );
     }
 
@@ -549,7 +563,8 @@ pub(super) fn build_midi_devices(s: &AppState, theme: &Theme) -> El {
                         s.proto
                             .audio_device_action("setMidiOutput", json!({ "identifier": id }));
                     },
-                ),
+                )
+                .help(tr("common.midiOutput")),
             ))
             .children(setting_hint(tr("midi.whereThePresetNameGoes"), theme));
     }

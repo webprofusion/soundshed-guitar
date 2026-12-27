@@ -6,6 +6,7 @@
 
 #include "ui/UiText.h"
 #include "ui/chain/NodeCard.h"
+#include "ui/widgets/HoverTip.h"
 
 #include <algorithm>
 #include <cmath>
@@ -280,6 +281,15 @@ class Connector final : public el::element, public Drawn, public Focusable, publ
         const bool inside = mOnAdd && status != el::cursor_tracking::leaving && !metrics::Touch();
         const bool hover = mOnAdd && status != el::cursor_tracking::leaving && HitsPlus(ctx, p);
         const bool cable = inside && ctx.bounds.includes(p);
+
+        if (hover)
+        {
+            Tooltips::Hover(this, ToView(ctx, PlusRect(ctx.bounds)), Describe().name);
+        }
+        else
+        {
+            Tooltips::Leave(this);
+        }
 
         if (hover != mHover || cable != mHoverCable)
         {

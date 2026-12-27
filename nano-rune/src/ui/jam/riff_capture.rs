@@ -192,6 +192,7 @@ fn preset_field(s: &AppState, theme: &Theme, w: Option<f32>) -> El {
             s.jam_riff_edit_preset_id = id.clone();
         }
     })
+    .help(tr("riffs.presetStoredWithRiff"))
     .label(tr("riffs.presetStoredWithRiff"))
 }
 

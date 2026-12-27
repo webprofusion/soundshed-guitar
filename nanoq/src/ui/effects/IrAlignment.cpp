@@ -23,6 +23,7 @@
 #include "ui/UiText.h"
 #include "ui/widgets/ControlSkin.h"
 #include "ui/widgets/TextDraw.h"
+#include "ui/widgets/HoverTip.h"
 #include "uiclient/Analysis.h"
 #include "uiclient/ParamFormat.h"
 #include "util/PathEncoding.h"
@@ -258,6 +259,7 @@ class OffsetField final : public el::element, public Drawn, public Focusable
     bool cursor(const el::context& ctx, el::point, el::cursor_tracking status) override
     {
         const bool hover = status != el::cursor_tracking::leaving;
+        HoverTip(*this, ctx, status);
 
         if (hover != mHover)
         {
@@ -524,8 +526,10 @@ class AlignmentWaves final : public el::element, public Drawn, public Focusable
         return true;
     }
 
-    bool cursor(const el::context&, el::point, el::cursor_tracking status) override
+    bool cursor(const el::context& ctx, el::point, el::cursor_tracking status) override
     {
+        HoverTip(*this, ctx, status);
+
         // The web UI's ew-resize, grabbing while dragged (Elements has no grabbing hand).
         if (status != el::cursor_tracking::leaving && mState->analysis)
         {

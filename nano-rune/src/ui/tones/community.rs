@@ -324,6 +324,7 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                         text_input(&s.tones_community_search, theme.ui_font(11.5, 400.0))
                             .single_line()
                             .label(tr("tones.searchCommunityPresets"))
+                            .help(tr("tones.searchCommunityPresets"))
                             .placeholder(tr("common.nameDescriptionCreatorOrTag"), theme.text_muted())
                             .color(theme.text())
                             .grow(1.0)

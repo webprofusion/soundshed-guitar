@@ -3,6 +3,8 @@ use super::*;
 pub(super) fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
     let collapse_btn = el()
         .key("chain/collapse")
+        .role("button")
+        .help(tr("app.collapseSignalChain"))
         .size(22.0, 22.0)
         .center()
         .radius(5.0)
@@ -106,6 +108,7 @@ pub(super) fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
                             .key(sc_key)
                             .single_line()
                             .label(tr("effects.sceneName"))
+                            .help(tr("effects.sceneName"))
                             .color(theme.text())
                             .w(88.0)
                             .autofocus()

@@ -116,12 +116,14 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let title_input = text_input(&s.ts_pack_title, theme.ui_font(12.0, 400.0))
         .label(tr("common.packTitle"))
+        .help(tr("common.packTitle"))
         .placeholder(tr("app.modernMetalEssentials"), theme.modal_text_muted())
         .color(theme.modal_text())
         .autofocus()
         .on_edit(|s: &mut AppState| &mut s.ts_pack_title);
     let description = text_input(&s.ts_pack_desc, theme.ui_font(12.0, 400.0))
         .label(tr("common.description"))
+        .help(tr("common.description"))
         .placeholder(tr("app.shortPackDescription"), theme.modal_text_muted())
         .color(theme.modal_text())
         .on_edit(|s: &mut AppState| &mut s.ts_pack_desc);

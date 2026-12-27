@@ -5,7 +5,6 @@ use crate::ui::scroll_bar::ScrollBar;
 /// Compact 36 px footer.
 pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
     let choices = demo_clip_choices(s);
-    let cur_id = s.client.active_demo_clip_id.clone();
     let ids: Vec<String> = choices.iter().map(|(id, _)| id.clone()).collect();
     let bpm_label = tr_args("common.bpm", &[("tempo", &fmt_bpm(s.client.ext.metronome.bpm))]);
     let fit = CompactFit::new(
@@ -23,14 +22,15 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
         24.0,
         choices
             .iter()
-            .map(|(id, l)| DropdownItem::new(l.as_str(), *id == cur_id))
+            .map(|(id, l)| DropdownItem::new(l.as_str(), *id == s.client.active_demo_clip_id))
             .collect(),
         move |s, i| {
             if let Some(id) = ids.get(i) {
                 select_demo_clip(s, id.clone());
             }
         },
-    );
+    )
+    .help(tr("presets.selectDemoAudio"));
 
     let bar = row()
         .w_full()
@@ -39,23 +39,26 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
         .gap(6.0)
         .center_y()
         .child(clip_dd)
-        .child(skinned_button(
-            "cft/play",
-            theme,
-            &s.assets,
-            if s.client.demo_playing {
-                ButtonLook::Active
-            } else {
-                ButtonLook::Tool
-            },
-            Some(if s.client.demo_playing { "ui-stop" } else { "ui-play" }),
-            None,
-            Some(24.0),
-            24.0,
-            11.5,
-            false,
-            |s| s.proto.toggle_demo_play(&mut s.client),
-        ))
+        .child(
+            skinned_button(
+                "cft/play",
+                theme,
+                &s.assets,
+                if s.client.demo_playing {
+                    ButtonLook::Active
+                } else {
+                    ButtonLook::Tool
+                },
+                Some(demo_play_face(s).0),
+                None,
+                Some(24.0),
+                24.0,
+                11.5,
+                false,
+                |s| s.proto.toggle_demo_play(&mut s.client),
+            )
+            .help(demo_play_face(s).1),
+        )
         .children(fit.has(CompactItem::Undo).then(|| {
             skinned_button(
                 "cft/undo",
@@ -70,7 +73,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                 s.client.chain_history.undo_stack.is_empty(),
                 |s| s.undo_chain(),
             )
-            .help(tr("common.undo"))
+            .help(s.undo_help())
         }))
         // Riff capture is part of the Riff Library, so it goes when that feature is off (as the full footer).
         .children(fit.has(CompactItem::Record).then(|| {
@@ -123,7 +126,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                     };
                 },
             )
-            .help(tr("app.setlists"))
+            .help(tr("app.tipSetlists"))
         }))
         .child(spacer())
         .children(fit.has(CompactItem::Tempo).then(|| {
@@ -211,7 +214,7 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                     s.options_sheet_open = open;
                 },
             )
-            .help(tr("app.options")),
+            .help(tr("app.tipOptions")),
             "anchor/options",
         ));
 
@@ -261,17 +264,20 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                         .font(theme.ui_font(11.0, 500.0))
                         .color(theme.modal_text_muted()),
                 )
-                .child(crate::ui::widgets::h_slider(
-                    "bpm/slider",
-                    theme,
-                    (s.fit_w(240.0) - 68.0).max(80.0),
-                    ((bpm - 30.0) / 270.0).clamp(0.0, 1.0) as f32,
-                    (120.0 - 30.0) / 270.0,
-                    |s, n| {
-                        let b = (30.0 + (n as f64) * 270.0).round().clamp(30.0, 300.0);
-                        s.proto.set_metronome_bpm(&mut s.client, b);
-                    },
-                ))
+                .child(
+                    crate::ui::widgets::h_slider(
+                        "bpm/slider",
+                        theme,
+                        (s.fit_w(240.0) - 68.0).max(80.0),
+                        ((bpm - 30.0) / 270.0).clamp(0.0, 1.0) as f32,
+                        (120.0 - 30.0) / 270.0,
+                        |s, n| {
+                            let b = (30.0 + (n as f64) * 270.0).round().clamp(30.0, 300.0);
+                            s.proto.set_metronome_bpm(&mut s.client, b);
+                        },
+                    )
+                    .help(tr("app.setBpm")),
+                )
                 .child(
                     text("300")
                         .font(theme.ui_font(11.0, 500.0))
@@ -365,6 +371,7 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                             text_input(&s.metronome_bpm_edit, theme.ui_font(11.5, 600.0))
                                 .single_line()
                                 .label(tr("common.tempo"))
+                                .help(tr("common.tempo"))
                                 .placeholder(format!("{:.0}", bpm.round()), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .w_full()
@@ -402,23 +409,26 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .gap(6.0)
-                .child(skinned_button(
-                    "bpm/tap",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some(tr("app.tapTempo")),
-                    None,
-                    26.0,
-                    11.0,
-                    !s.client.ext.metronome.editable,
-                    |s| {
-                        if let Some(bpm) = s.client.ext.metronome.record_tap() {
-                            s.proto.set_metronome_bpm(&mut s.client, bpm);
-                        }
-                    },
-                ))
+                .child(
+                    skinned_button(
+                        "bpm/tap",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        None,
+                        Some(tr("app.tapTempo")),
+                        None,
+                        26.0,
+                        11.0,
+                        !s.client.ext.metronome.editable,
+                        |s| {
+                            if let Some(bpm) = s.client.ext.metronome.record_tap() {
+                                s.proto.set_metronome_bpm(&mut s.client, bpm);
+                            }
+                        },
+                    )
+                    .help(tr("app.tipTapTempo")),
+                )
                 .child(skinned_button(
                     "bpm/open-metro",
                     theme,
@@ -539,7 +549,8 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 s.proto.set_ui_zoom(&mut s.client, z);
             }
         },
-    );
+    )
+    .help(tr("app.uiZoomLevel"));
     let densities = [
         (DensityMode::Auto, "auto"),
         (DensityMode::Full, "full"),
@@ -705,6 +716,7 @@ pub(super) fn render_rate(key: &str, s: &AppState, theme: &Theme, w: f32) -> El 
                 .set_app_setting(&mut s.client, app_config::DEMO_AUDIO_RENDER_SAMPLE_RATE, json!(sr));
         },
     )
+    .help(tr("audio.renderSampleRate"))
 }
 
 pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {

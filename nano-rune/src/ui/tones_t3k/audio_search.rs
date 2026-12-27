@@ -415,7 +415,8 @@ fn filters(s: &AppState, theme: &Theme) -> El {
             s.client.ext.t3k_audio_gear = gears.get(i).map_or("all", |g| g.0).to_string();
             rerun(s);
         },
-    );
+    )
+    .help(tr("common.gear"));
     let verified = row()
         .key("t3k/audio-verified")
         .role("checkbox")

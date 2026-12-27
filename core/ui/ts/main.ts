@@ -53,6 +53,7 @@ import { initializeCustomEffectDesignerModal } from "./customEffectDesigner.js";
 import { initializeDialogModals } from "./dialogs.js";
 import { initializeModalEscape, topOpenModal } from "./modalEscape.js";
 import { initializeModalFocus } from "./modalFocus.js";
+import { initializeControlTips } from "./controlTips.js";
 import { activateTab, initCompactStageDestinations, initCompactStagePersistence, initializeControlBarTabs, initializeIconBarTabs, initAudioDeviceNotice, initSettingsClose, initializePlayFooterPadsToggle, initializeTabButtons, switchMainPanel, initControlBarCollapse, initSignalPathCollapse } from "./navigation.js";
 // Loaded for its registration: navigation opens the Tones panel through tonesPanelLink.ts.
 import "./tonesPanel.js";
@@ -269,6 +270,7 @@ async function bootstrap(): Promise<void> {
   initializeDialogModals();
   initializeModalEscape();
   initializeModalFocus();
+  initializeControlTips();
   initializeSavePresetModal();
   initializeSaveAsButton();
   initializePresetActionButtons();

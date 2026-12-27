@@ -66,6 +66,7 @@ fn title_field(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
                 .single_line()
                 .max_len(NODE_TITLE_MAX_LENGTH)
                 .label(tr("common.effectName"))
+                .help(tr("common.effectName"))
                 .placeholder(s.client.node_automatic_name(node), theme.text_muted())
                 .color(theme.text())
                 .grow(1.0)

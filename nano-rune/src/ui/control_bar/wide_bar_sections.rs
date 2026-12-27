@@ -212,11 +212,14 @@ pub(super) fn build_output_group(s: &AppState, theme: &Theme, meter_col_w: f32, 
                 .center()
                 .gap(6.0)
                 .child(stack_label(tr("common.eq")))
-                .child(mini_toggle_switch("ctrl/eq-on", theme, gc.eq_enabled, |s| {
-                    s.client.global_chain.eq_enabled = !s.client.global_chain.eq_enabled;
-                    let on = s.client.global_chain.eq_enabled;
-                    s.proto.set_global_chain_param("eq.enabled", json!(on));
-                })),
+                .child(
+                    mini_toggle_switch("ctrl/eq-on", theme, gc.eq_enabled, |s| {
+                        s.client.global_chain.eq_enabled = !s.client.global_chain.eq_enabled;
+                        let on = s.client.global_chain.eq_enabled;
+                        s.proto.set_global_chain_param("eq.enabled", json!(on));
+                    })
+                    .help(tr("common.globalEq")),
+                ),
         )
         .child(eq_btn);
 
@@ -230,11 +233,14 @@ pub(super) fn build_output_group(s: &AppState, theme: &Theme, meter_col_w: f32, 
                 .center()
                 .gap(6.0)
                 .child(stack_label(tr("common.doubler")))
-                .child(mini_toggle_switch("ctrl/doubler-on", theme, gc.doubler_enabled, |s| {
-                    s.client.global_chain.doubler_enabled = !s.client.global_chain.doubler_enabled;
-                    let on = s.client.global_chain.doubler_enabled;
-                    s.proto.set_global_chain_param("doubler.enabled", json!(on));
-                })),
+                .child(
+                    mini_toggle_switch("ctrl/doubler-on", theme, gc.doubler_enabled, |s| {
+                        s.client.global_chain.doubler_enabled = !s.client.global_chain.doubler_enabled;
+                        let on = s.client.global_chain.doubler_enabled;
+                        s.proto.set_global_chain_param("doubler.enabled", json!(on));
+                    })
+                    .help(tr("common.doubler2")),
+                ),
         )
         .child(control_bar_knob_editable(
             s,
@@ -242,7 +248,7 @@ pub(super) fn build_output_group(s: &AppState, theme: &Theme, meter_col_w: f32, 
             theme,
             ((gc.doubler_delay_ms - 0.5) / 49.5).clamp(0.0, 1.0) as f32,
             ((6.0 - 0.5) / 49.5) as f32,
-            tr("common.doubler"),
+            tr("audio.doublerDelay"),
             &format!("{:.2} ms", gc.doubler_delay_ms),
             format!("{:.2}", gc.doubler_delay_ms),
             None,
@@ -272,7 +278,7 @@ pub(super) fn build_output_group(s: &AppState, theme: &Theme, meter_col_w: f32, 
                 theme,
                 ((gc.output_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                 0.5,
-                tr("common.out"),
+                tr("effects.outputLevel"),
                 &fmt_signed_db(gc.output_gain_db),
                 format!("{:.1}", gc.output_gain_db),
                 Some(46.0),

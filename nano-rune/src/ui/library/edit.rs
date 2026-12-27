@@ -183,6 +183,7 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
         text_input(edit, theme.ui_font(12.0, 400.0))
             .single_line()
             .label(label)
+            .help(label)
             .color(theme.modal_text())
             .grow(1.0)
             .min_w(0.0)

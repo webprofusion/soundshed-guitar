@@ -7,6 +7,8 @@
 #include "ui/widgets/Graphics.h"
 #include "ui/widgets/Layout.h"
 #include "ui/widgets/LongPress.h"
+#include "ui/UiText.h"
+#include "ui/widgets/HoverTip.h"
 
 #include <algorithm>
 #include <cctype>
@@ -224,6 +226,7 @@ void ParamSlider::drag(const el::context& ctx, el::mouse_button btn)
 bool ParamSlider::cursor(const el::context& ctx, el::point, el::cursor_tracking status)
 {
     const bool hover = status != el::cursor_tracking::leaving;
+    HoverTip(*this, ctx, status);
 
     if (hover != mHover)
     {
@@ -756,9 +759,24 @@ void ParamKnob::drag(const el::context& ctx, el::mouse_button btn)
     ctx.view.refresh(ctx);
 }
 
-bool ParamKnob::cursor(const el::context& ctx, el::point, el::cursor_tracking status)
+bool ParamKnob::cursor(const el::context& ctx, el::point p, el::cursor_tracking status)
 {
     const bool hover = status != el::cursor_tracking::leaving;
+
+    if (mEdit.Active())
+    {
+        Tooltips::Leave(this);
+    }
+    else if (editText && onTyped && mBare <= 0.0f && p.y >= ctx.bounds.bottom - Layout().value - 2.0f)
+    {
+        HoverTip(this, ctx, status, Tr("common.tipTypeValue"));
+    }
+    else
+    {
+        const auto name = HoverText();
+        const bool named = mTooltip.empty() && !name.empty();
+        HoverTip(this, ctx, status, named ? std::string(Tr("common.tipKnob", {{"name", name}})) : name);
+    }
 
     if (hover != mHover)
     {

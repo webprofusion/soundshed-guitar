@@ -436,6 +436,7 @@ fn build_effect_picker_inner(s: &AppState, theme: &Theme, target: PickerTarget, 
                 .key(FX_SEARCH_KEY)
                 .single_line()
                 .label(tr("effects.searchEffects"))
+                .help(tr("effects.searchEffects"))
                 .placeholder(tr("common.searchEffects"), theme.modal_text_muted())
                 .color(theme.modal_text())
                 .grow(1.0)

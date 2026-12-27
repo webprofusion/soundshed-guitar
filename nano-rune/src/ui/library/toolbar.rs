@@ -169,6 +169,7 @@ pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing
                 .key(k("search"))
                 .single_line()
                 .label(tr("common.searchModelsAndIrs"))
+                .help(tr("common.searchModelsAndIrs"))
                 .placeholder(placeholder, ink.muted)
                 .color(ink.text)
                 .grow(1.0)

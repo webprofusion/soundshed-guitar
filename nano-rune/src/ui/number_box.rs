@@ -56,6 +56,7 @@ pub(crate) fn number_box(
             text_input(&open.edit, font)
                 .single_line()
                 .label(b.label)
+                .help(b.label)
                 .color(ink)
                 .grow(1.0)
                 .min_w(0.0)
@@ -81,6 +82,7 @@ pub(crate) fn number_box(
             .focusable(true)
             .role("textbox")
             .label(format!("{} {}", b.label, b.value))
+            .help(format!("{} {}", b.label, b.value))
             .hover_fill(set_alpha(ink, 0.06))
             .on_press(move |s: &mut AppState| {
                 s.editing_knob = Some(KnobValueEdit {

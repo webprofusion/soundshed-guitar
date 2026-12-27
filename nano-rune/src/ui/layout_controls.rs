@@ -230,6 +230,7 @@ pub fn layout_toggle(
             .key(key)
             .role("switch")
             .label(label)
+            .help(label)
             .checked(on)
             .focusable(true)
             .size(w, h)
@@ -243,7 +244,9 @@ pub fn layout_toggle(
                 &theme.skin.switch_off
             };
             let (w, h) = (skin.width.max(34.0), skin.height.max(18.0));
-            let switch = toggle_switch(key, theme, on, false, move |s: &mut AppState| set(s, !on)).label(label);
+            let switch = toggle_switch(key, theme, on, false, move |s: &mut AppState| set(s, !on))
+                .help(label)
+                .label(label);
             shadowed(switch, light, w, h)
         }
     }
@@ -498,6 +501,7 @@ fn labelled(control: El, label: &str, value: Option<&str>, st: &LayoutControlSty
         "bottom" => out.child(control).children(label.map(|l| l.mt(4.0))),
         _ => out.children(label.map(|l| l.mb(4.0))).child(control),
     }
+
     .children(value.map(|v| if side { v.ml(6.0) } else { v }))
 }
 
@@ -589,17 +593,7 @@ fn placed_control(
             .as_ref()
             .filter(|_| st.cast_shadow != Some(false));
         let art = shadowed(placed_knob_art(s, theme, cv, st, b.norm, d), light, d, d);
-        knob_dial(
-            &key,
-            d,
-            art,
-            b.norm,
-            b.default_norm,
-            label,
-            &b.shown,
-            None,
-            b.set.clone(),
-        )
+        knob_dial(&key, d, art, b.norm, b.default_norm, label, None, b.set.clone())
     };
     let control = with_midi_learn(
         control,

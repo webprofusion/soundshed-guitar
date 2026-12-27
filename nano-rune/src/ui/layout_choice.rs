@@ -312,6 +312,7 @@ fn scope_section(s: &AppState, theme: &Theme, match_text: &str) -> El {
                     text_input(&s.layout_picker_keyword, theme.ui_font(11.5, 400.0))
                         .single_line()
                         .label(tr("layouts.makeOrModelKeyword"))
+                        .help(tr("layouts.makeOrModelKeyword"))
                         .placeholder(tr("layouts.eGTwinAc30Rectifier"), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .grow(1.0)

@@ -256,11 +256,14 @@ pub(super) fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                                                 .color(if muted { theme.error() } else { theme.text_muted() })
                                                 .w(32.0),
                                         )
-                                        .child(toggle_switch(&format!("mr/m/{pid}"), theme, muted, false, move |s| {
-                                            let next = !muted;
-                                            s.client.ext.mixer.slots.entry(pid3.clone()).or_default().muted = next;
-                                            s.proto.set_preset_mute(&pid3, next);
-                                        })),
+                                        .child(
+                                            toggle_switch(&format!("mr/m/{pid}"), theme, muted, false, move |s| {
+                                                let next = !muted;
+                                                s.client.ext.mixer.slots.entry(pid3.clone()).or_default().muted = next;
+                                                s.proto.set_preset_mute(&pid3, next);
+                                            })
+                                            .help(tr("common.mute")),
+                                        ),
                                 )
                                 .child(
                                     row()
@@ -272,11 +275,14 @@ pub(super) fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                                                 .color(if solo { theme.warning() } else { theme.text_muted() })
                                                 .w(32.0),
                                         )
-                                        .child(toggle_switch(&format!("mr/s/{pid}"), theme, solo, false, move |s| {
-                                            let next = !solo;
-                                            s.client.ext.mixer.slots.entry(pid4.clone()).or_default().solo = next;
-                                            s.proto.set_preset_solo(&pid4, next);
-                                        })),
+                                        .child(
+                                            toggle_switch(&format!("mr/s/{pid}"), theme, solo, false, move |s| {
+                                                let next = !solo;
+                                                s.client.ext.mixer.slots.entry(pid4.clone()).or_default().solo = next;
+                                                s.proto.set_preset_solo(&pid4, next);
+                                            })
+                                            .help(tr("common.solo")),
+                                        ),
                                 ),
                         )
                         .child(
@@ -287,27 +293,30 @@ pub(super) fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                                         .font(theme.ui_font(11.0, 700.0).tracking(0.6))
                                         .color(theme.text_muted()),
                                 )
-                                .child(dropdown(
-                                    &format!("mr/in/{pid}"),
-                                    s,
-                                    theme,
-                                    cur_lbl,
-                                    Some(96.0),
-                                    24.0,
-                                    in_opts
-                                        .iter()
-                                        .map(|(v, l)| DropdownItem::new(*l, *v == cur_in.as_str()))
-                                        .collect(),
-                                    move |s, idx| {
-                                        let next = in_opts.get(idx).map(|(v, _)| *v).unwrap_or("all");
-                                        s.client.ext.mixer.slots.entry(pid5.clone()).or_default().input_source =
-                                            next.to_string();
-                                        s.proto.send(
-                                            "setPresetInputSource",
-                                            json!({ "presetId": pid5, "inputSource": next }),
-                                        );
-                                    },
-                                )),
+                                .child(
+                                    dropdown(
+                                        &format!("mr/in/{pid}"),
+                                        s,
+                                        theme,
+                                        cur_lbl,
+                                        Some(96.0),
+                                        24.0,
+                                        in_opts
+                                            .iter()
+                                            .map(|(v, l)| DropdownItem::new(*l, *v == cur_in.as_str()))
+                                            .collect(),
+                                        move |s, idx| {
+                                            let next = in_opts.get(idx).map(|(v, _)| *v).unwrap_or("all");
+                                            s.client.ext.mixer.slots.entry(pid5.clone()).or_default().input_source =
+                                                next.to_string();
+                                            s.proto.send(
+                                                "setPresetInputSource",
+                                                json!({ "presetId": pid5, "inputSource": next }),
+                                            );
+                                        },
+                                    )
+                                    .help(tr("common.input")),
+                                ),
                         ),
                 ),
         );
@@ -482,6 +491,7 @@ pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             text_input(&s.multi_rig_save_name, theme.ui_font(12.0, 500.0))
                                 .single_line()
                                 .label(tr("app.multiRigMixName"))
+                                .help(tr("app.multiRigMixName"))
                                 .placeholder(tr("presets.myLiveMix"), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .grow(1.0)
@@ -514,6 +524,7 @@ pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             text_input(&s.multi_rig_save_desc, theme.ui_font(11.5, 400.0))
                                 .single_line()
                                 .label(tr("app.multiRigDescription"))
+                                .help(tr("app.multiRigDescription"))
                                 .placeholder(tr("app.descriptionOptional"), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .grow(1.0)
@@ -545,6 +556,7 @@ pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             text_input(&s.multi_rig_save_tags, theme.ui_font(11.0, 400.0))
                                 .single_line()
                                 .label(tr("app.multiRigTags"))
+                                .help(tr("app.multiRigTags"))
                                 .placeholder(tr("app.tagsCommaSep"), theme.modal_text_muted())
                                 .color(theme.modal_text())
                                 .grow(1.0)

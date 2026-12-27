@@ -271,6 +271,7 @@ pub(super) fn retarget(s: &mut AppState, index: usize, node_id: &str, key: Optio
         Some(key) => params.iter().find(|p| p.key == key),
         None => params.first(),
     }
+
     .cloned();
     let Some(p) = s.composite_editor.params.get_mut(index) else {
         return;
@@ -394,6 +395,7 @@ pub(super) fn cell(
                 .key(key)
                 .single_line()
                 .label(label)
+                .help(label)
                 .placeholder(placeholder, theme.modal_text_muted())
                 .color(theme.modal_text())
                 .grow(1.0)

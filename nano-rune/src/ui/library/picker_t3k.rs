@@ -170,6 +170,7 @@ fn choice(
     s: &AppState,
     theme: &Theme,
     key: &str,
+    tip: &str,
     options: Vec<(&'static str, &'static str)>,
     current: &str,
     set: fn(&mut AppState, &str),
@@ -186,6 +187,7 @@ fn choice(
             search(s);
         }
     })
+    .help(tip)
 }
 
 fn toolbar(s: &AppState, theme: &Theme, ir: bool) -> El {
@@ -210,6 +212,7 @@ fn toolbar(s: &AppState, theme: &Theme, ir: bool) -> El {
                 text_input(&s.resource_search, theme.ui_font(12.0, 400.0))
                     .single_line()
                     .label(tr("common.search"))
+                    .help(tr("common.search"))
                     .placeholder(
                         if ir {
                             tr("common.searchIrs")
@@ -268,17 +271,34 @@ fn toolbar(s: &AppState, theme: &Theme, ir: bool) -> El {
             .child(modes(s, theme, ir))
             .child(field)
             .child(go)
-            .child(choice(s, theme, "rp-t3k/cat", gears, &s.rp_t3k_category, |s, id| {
-                s.rp_t3k_category = id.to_string();
-            }))
-            .child(choice(s, theme, "rp-t3k/sort", sorts, &s.rp_t3k_sort, |s, id| {
-                s.rp_t3k_sort = id.to_string();
-            }))
+            .child(choice(
+                s,
+                theme,
+                "rp-t3k/cat",
+                tr("common.gear"),
+                gears,
+                &s.rp_t3k_category,
+                |s, id| {
+                    s.rp_t3k_category = id.to_string();
+                },
+            ))
+            .child(choice(
+                s,
+                theme,
+                "rp-t3k/sort",
+                tr("common.sort"),
+                sorts,
+                &s.rp_t3k_sort,
+                |s, id| {
+                    s.rp_t3k_sort = id.to_string();
+                },
+            ))
             .children((!ir).then(|| {
                 choice(
                     s,
                     theme,
                     "rp-t3k/arch",
+                    tr("common.architecture"),
                     architectures,
                     &s.client.ext.t3k_arch,
                     |s, id| s.client.ext.t3k_arch = id.to_string(),

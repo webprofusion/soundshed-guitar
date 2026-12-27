@@ -352,6 +352,11 @@ class SceneChip final : public Pressable
         return info;
     }
 
+    [[nodiscard]] std::string TooltipText() const override
+    {
+        return mHoverClose ? std::string(Tr("common.removeScene")) : mAdd ? Describe().name : mTooltip;
+    }
+
     // Delete removes the scene (as its x does), the Menu key opens its menu, F2 renames it and
     // Alt+Left/Right moves it.
     bool key(const el::context& ctx, el::key_info k) override
@@ -714,6 +719,12 @@ class CollapseToggle final : public Pressable
         return info;
     }
 
+    /// Its name, where nothing else was given: only its icon is printed.
+    [[nodiscard]] std::string TooltipText() const override
+    {
+        return mTooltip.empty() ? Describe().name : mTooltip;
+    }
+
     el::view_limits limits(const el::basic_context& ctx) const override
     {
         const float w = mCollapsed ? 26.0f + TrackedWidth(ctx.canvas, mLabel, LabelFont(), 0.08f) : 24.0f;
@@ -839,6 +850,12 @@ class RoundAdd final : public Pressable
         AccessInfo info = Pressable::Describe();
         info.name = NameOr(Tr("common.addEffect"));
         return info;
+    }
+
+    /// Its name, where nothing else was given: only its icon is printed.
+    [[nodiscard]] std::string TooltipText() const override
+    {
+        return mTooltip.empty() ? Describe().name : mTooltip;
     }
 
     el::view_limits limits(const el::basic_context&) const override
@@ -1044,6 +1061,7 @@ class SplitHandle final : public el::element, public Drawn, public Focusable
     bool cursor(const el::context& ctx, el::point, el::cursor_tracking status) override
     {
         const bool hover = status != el::cursor_tracking::leaving;
+        HoverTip(*this, ctx, status);
 
         if (hover != mHover)
         {

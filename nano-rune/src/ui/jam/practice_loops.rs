@@ -353,6 +353,7 @@ fn edit_field(theme: &Theme, edit: &crate::text_field::TextEdit, label: &str, ge
     text_input(edit, theme.ui_font(12.0, 500.0))
         .single_line()
         .label(label)
+        .help(label)
         .color(theme.text())
         .grow(1.0)
         .min_w(0.0)

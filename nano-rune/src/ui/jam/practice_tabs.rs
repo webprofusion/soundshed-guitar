@@ -35,16 +35,19 @@ pub(super) fn build_practice_tablature_tab(
             .enumerate()
             .map(|(i, name)| DropdownItem::new(name.clone(), i == pt.tab_track_idx))
             .collect();
-        toolbar = toolbar.child(dropdown(
-            "pt/tab-track",
-            s,
-            theme,
-            &track_label,
-            Some(170.0),
-            26.0,
-            items,
-            AppState::choose_practice_tab_track,
-        ));
+        toolbar = toolbar.child(
+            dropdown(
+                "pt/tab-track",
+                s,
+                theme,
+                &track_label,
+                Some(170.0),
+                26.0,
+                items,
+                AppState::choose_practice_tab_track,
+            )
+            .help(tr("common.track")),
+        );
     }
 
     let stave_btn = |key: &str, mode: &'static str, lbl: &'static str| {
@@ -200,6 +203,7 @@ pub(super) fn build_practice_links_tab(s: &AppState, theme: &Theme) -> El {
             text_input(edit, theme.ui_font(11.5, 400.0))
                 .single_line()
                 .label(label)
+                .help(label)
                 .placeholder(placeholder, theme.text_muted())
                 .color(theme.text())
                 .grow(1.0)

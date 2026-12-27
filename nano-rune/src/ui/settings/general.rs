@@ -202,7 +202,8 @@ fn export_card(s: &AppState, theme: &Theme) -> El {
             .map(|(i, l)| DropdownItem::new(*l, all == (i == 1)))
             .collect(),
         |s, i| s.library_export_all = i == 1,
-    );
+    )
+    .help(tr("settings.exportLibrary"));
     let export = row()
         .gap(8.0)
         .center_y()
@@ -280,6 +281,7 @@ fn riff_storage_card(s: &AppState, theme: &Theme) -> El {
         text_input(&s.riff_library_path_edit, theme.ui_font(11.0, 500.0))
             .single_line()
             .label(tr("settings.libraryPath"))
+            .help(tr("settings.libraryPath"))
             .color(theme.text())
             .grow(1.0)
             .min_w(0.0)

@@ -18,6 +18,7 @@ pub(crate) fn search_box(s: &AppState, theme: &Theme, on: Place) -> El {
                 .key(format!("{}/search", on.key))
                 .single_line()
                 .label(tr("app.searchPresets"))
+                .help(tr("app.searchPresets"))
                 .placeholder(tr("common.searchPresets"), on.muted)
                 .color(on.ink)
                 .grow(1.0)
@@ -73,6 +74,7 @@ pub(crate) fn tags_and_sort(s: &AppState, theme: &Theme, on: Place) -> El {
         ],
         |s, i| s.sort_presets_by_rating(i == 1),
     )
+    .help(tr("common.sortPresets"))
     .label(tr("common.sortPresets"));
     row()
         .w_full()

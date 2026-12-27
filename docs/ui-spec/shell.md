@@ -150,7 +150,8 @@ The footer's groups run left to right in a fixed order.
 - **Rules**:
   - The looper strip, when open, sits directly above the footer over every view. See [tools.md](tools.md).
   - Tool buttons show an icon and a name in windows about 1190 wide and up, the default size included. Narrower windows
-    show the icon alone. Tooltips always give the name.
+    show the icon alone.
+  - Every item has a tooltip, whether or not it shows its name.
 - **Small windows**: see [Compact footer](#compact-footer).
 
 ### Chain history buttons
@@ -177,11 +178,11 @@ Shortcuts to the tools used while playing.
 
 | Control | What it does | Shown |
 |---|---|---|
-| **Setlists** | Switches Play between the effect panel and the pads | Always |
-| **Tuner** | Opens the tuner | Always |
+| **Setlists** (tooltip **Show or hide the setlist pads**) | Switches Play between the effect panel and the pads | Always |
+| **Tuner** (tooltip **Open the tuner**) | Opens the tuner | Always |
 | **MIDI** (tooltip **MIDI & automation**) | Opens MIDI and automation | Always |
 | **Rec** (tooltip **Record riff**) | Opens the [Auto Record menu](#auto-record-menu) | Standalone, with **Recording and Looper** on |
-| **Loop** (tooltip **Looper**) | Opens or closes the looper strip | Standalone, with **Recording and Looper** on |
+| **Loop** (tooltip **Show or hide the looper**) | Opens or closes the looper strip | Standalone, with **Recording and Looper** on |
 
 - **See also**: [tools.md](tools.md), [practice.md](practice.md)
 
@@ -219,6 +220,7 @@ The tempo and the metronome's most used controls.
   - **BPM**: shows the tempo, such as **120 BPM**, tooltip **Set BPM**. It opens a flyout with a number field and a
     slider, 30 to 300 in steps of 1.
   - **TAP** (**Tap tempo** when there is room): press three times or more in time to set the tempo. Standalone only.
+    Tooltip **Tap in time to set the tempo**.
   - **Metronome**: opens or closes the metronome.
   - **Click**: starts or stops the metronome's click; lit while it runs.
 - **States**: in a plugin the host sets the tempo, so **TAP** is not shown, and BPM and **Click** are
@@ -399,7 +401,7 @@ The compact footer keeps the most used items on one line and puts the rest in an
 The footer controls that do not fit, as labelled rows above the footer.
 
 - **Available**: compact density, and full density at 680 wide or less.
-- **Opens from**: **OPTIONS** at the right of the footer.
+- **Opens from**: **OPTIONS** at the right of the footer (tooltip **More footer controls**).
 - **Shows**:
   - **Chain**: undo, redo, A and B, copy.
   - **Demo audio**: **Repeat**, **Rate** and **Render WAV**.

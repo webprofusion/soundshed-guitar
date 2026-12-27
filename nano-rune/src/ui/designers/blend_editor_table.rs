@@ -320,6 +320,7 @@ fn cell(
                 .key(key)
                 .single_line()
                 .label(label)
+                .help(label)
                 .placeholder(placeholder, theme.modal_text_muted())
                 .color(theme.modal_text())
                 .grow(1.0)

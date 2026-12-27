@@ -446,6 +446,12 @@ class BankStep final : public Pressable
         return info;
     }
 
+    /// Its name, where nothing else was given: only its icon is printed.
+    [[nodiscard]] std::string TooltipText() const override
+    {
+        return mTooltip.empty() ? Describe().name : mTooltip;
+    }
+
     el::view_limits limits(const el::basic_context&) const override
     {
         return {{40.0f, 52.0f}, {el::full_extent, el::full_extent}};

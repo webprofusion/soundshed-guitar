@@ -425,7 +425,8 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 13.5,
                 theme,
             )
-            .label(tr("app.a4ReferenceHz")),
+            .label(tr("app.a4ReferenceHz"))
+            .help(tr("app.a4ReferenceHz")),
         );
 
     let ref_step = |key: &str, sign: &str, by: f64| {

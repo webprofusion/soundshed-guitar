@@ -354,7 +354,8 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
                 sg_commit(s);
             }
         },
-    );
+    )
+    .help(tr("jam.tuning"));
     let capo_dd = dropdown(
         "sg/capo",
         s,
@@ -382,7 +383,8 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
             s.client.ext.scale_guide.capo = i as i32;
             sg_commit(s);
         },
-    );
+    )
+    .help(tr("common.capo"));
     let lh = sg.left_handed;
     let check = row()
         .key("sg/lh")

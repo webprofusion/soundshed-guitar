@@ -66,7 +66,8 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 sg_commit(s);
             }
         },
-    );
+    )
+    .help(tr(if single_chord { "common.root" } else { "common.key" }));
 
     // A catalog list as a dropdown that sets one field of the guide.
     let catalog_dd = |key: &str, list: Vec<(String, String)>, cur: &str, w: f32, set: fn(&mut AppState, String)| {
@@ -85,6 +86,7 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 sg_commit(s);
             }
         })
+        .help(tr("common.chord"))
     };
 
     // The page's width, as the fretboard measured it: rows that would not fit split in two
@@ -162,25 +164,15 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         }
 
         bar = bar.child(
-            row()
-                .gap(10.0)
-                .center_y()
-                .child(label(tr("common.scale")))
-                .child(dropdown(
-                    "sg/scale",
-                    s,
-                    theme,
-                    &cur_lbl,
-                    Some(244.0),
-                    32.0,
-                    items,
-                    move |s, i| {
-                        if let Some(Some(id)) = idx_to_id.get(i) {
-                            s.client.ext.scale_guide.scale = id.clone();
-                            sg_commit(s);
-                        }
-                    },
-                )),
+            row().gap(10.0).center_y().child(label(tr("common.scale"))).child(
+                dropdown("sg/scale", s, theme, &cur_lbl, Some(244.0), 32.0, items, move |s, i| {
+                    if let Some(Some(id)) = idx_to_id.get(i) {
+                        s.client.ext.scale_guide.scale = id.clone();
+                        sg_commit(s);
+                    }
+                })
+                .help(tr("common.scale")),
+            ),
         );
     } else {
         bar = bar
@@ -569,6 +561,7 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                         s.proto.save_scale_guide_settings(&mut s.client);
                     },
                 )
+                .help(tr("common.playVolume"))
             }))
             .child(
                 skinned_button(
@@ -721,6 +714,7 @@ fn progression_dropdown(s: &AppState, theme: &Theme) -> El {
             Some(ProgressionPick::None) | None => {}
         },
     )
+    .help(tr("scaleGuide.progression"))
 }
 
 /// Opens the chosen progression in the editor. The engine's own are never changed: editing one

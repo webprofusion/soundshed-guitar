@@ -203,6 +203,7 @@ std::shared_ptr<IconButton> Shell::BuildThemeButton()
         .IconSize(15)
         .Label(Tr("common.theme"), 11.0f)
         .AccessName(Tr("app.themeAndZoom"));
+    button->Tooltip(Tr("app.themeAndZoom"));
     button->onClick = [this, b = button.get()] { ToggleThemeFlyout(b->Bounds()); };
     return button;
 }

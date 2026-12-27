@@ -501,6 +501,7 @@ fn stem_row(
                                 .practice_cmd("setPracticeToolStem", json!({ "stem": gain_id, "gain": gain }));
                         },
                     )
+                    .help(tr("common.level"))
                     .label(tr_args("practice.volume", &[("label", &stem.name)])),
                 )
                 .child(

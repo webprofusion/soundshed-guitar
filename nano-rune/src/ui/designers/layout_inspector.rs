@@ -684,7 +684,8 @@ impl Props<'_> {
                     put(doc, &at, Some(super::layout_serialization::num(v)));
                 });
             },
-        );
+        )
+        .help(label);
         self.row(
             label,
             row().grow(1.0).gap(6.0).center_y().child(slider).child(

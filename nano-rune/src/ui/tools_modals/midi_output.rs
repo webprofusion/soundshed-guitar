@@ -138,6 +138,7 @@ fn output_options(s: &AppState, theme: &Theme) -> El {
                             );
                         },
                     )
+                    .help(tr("midi.channel"))
                 } else {
                     row()
                         .w(64.0)

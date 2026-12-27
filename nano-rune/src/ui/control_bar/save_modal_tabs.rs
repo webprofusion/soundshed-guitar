@@ -37,6 +37,7 @@ pub(super) fn description_field(s: &AppState, theme: &Theme) -> El {
                 .child(
                     text_input(&s.save_preset_desc, theme.ui_font(12.0, 400.0))
                         .label(tr("common.description"))
+                        .help(tr("common.description"))
                         .placeholder(tr("common.optionalDescription"), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .w_full()

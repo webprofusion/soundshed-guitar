@@ -524,12 +524,14 @@ Ptr Shell::BuildDemoControls(float chooserWidth)
     chooser->Size(chooserWidth, 26).Label(clip != nullptr ? clip->title : Tr("app.demo"), 11.0f).Caret(true);
     chooser->Disabled(clip == nullptr);
     chooser->onClick = [this] { OpenDemoClips(); };
+    chooser->Tooltip(Tr("presets.selectDemoAudio"));
     // A long clip name keeps to the chooser's width.
     auto chooserBox = FixedWidth(chooserWidth, chooser);
 
     auto play = ToolButton(mTheme, mIcons, playing ? "ui-stop" : "ui-play", [this] { PlayOrStopDemo(); }, 26.0f, 12.0f);
     play->Lit(playing).Disabled(clip == nullptr);
     play->AccessName(playing ? Tr("app.stopDemo") : Tr("app.playDemo"));
+    play->Tooltip(playing ? Tr("common.stopDemoAudio") : Tr("audio.playDemoAudio"));
 
     return Tight({chooserBox, HGap(4), play});
 }
@@ -549,6 +551,7 @@ Ptr Shell::BuildTempoControls(bool withTap)
     }
 
     tempo->onClick = [this] { OpenMetronome(); };
+    tempo->Tooltip(Tr("app.setBpm"));
 
     std::vector<Ptr> parts{tempo};
 
@@ -560,6 +563,7 @@ Ptr Shell::BuildTempoControls(bool withTap)
             auto tap = std::make_shared<IconButton>(mTheme, mIcons, "");
             tap->Size(40, 26).Label(Tr("common.tap"), 10.0f).Ink(mTheme.TextSecondary());
             tap->onClick = [this] { TapTempo(); };
+            tap->Tooltip(Tr("app.tipTapTempo"));
             parts.push_back(HGap(2));
             parts.push_back(tap);
         }
@@ -626,6 +630,7 @@ std::shared_ptr<IconButton> Shell::BuildLoopButton(float size)
 
     auto loop = ToolButton(mTheme, mIcons, "ui-loop", [this] { ToggleLooper(); }, size, 16.0f);
     loop->Lit(mLooperOpen).AccessName(Tr("app.looper"));
+    loop->Tooltip(Tr("app.tipLooper"));
 
     if (mWide)
     {
@@ -660,8 +665,10 @@ Ptr Shell::BuildWideFooter()
 
     auto pads = tool("ui-pads", [this] { TogglePads(); });
     pads->Lit(mPage == Page::Pads).AccessName(Tr("app.setlists"));
+    pads->Tooltip(Tr("app.tipSetlists"));
     auto tuner = tool("ui-tuner", [this] { OpenTuner(); });
     tuner->AccessName(Tr("common.tuner"));
+    tuner->Tooltip(Tr("app.tipTuner"));
     tuner->onMenu = [this](el::point at) {
         if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "global.tuner"))
         {
@@ -670,6 +677,7 @@ Ptr Shell::BuildWideFooter()
     };
     auto midi = tool("ui-midi", [this] { OpenMidiAutomation(); }); // MIDI & Automation
     midi->AccessName(Tr("common.midiAutomation"));
+    midi->Tooltip(Tr("app.midiAutomation"));
 
     // The tools in the web UI's order, Rec first as agreed: Rec, Setlists, Tuner, MIDI, Loop.
     std::vector<std::pair<std::shared_ptr<IconButton>, std::string>> tools;

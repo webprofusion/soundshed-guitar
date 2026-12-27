@@ -130,6 +130,7 @@ pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme) -> El {
                             text_input(&s.sg_custom_prog_name, theme.ui_font(11.0, 500.0))
                                 .single_line()
                                 .label(tr("jam.progressionName"))
+                                .help(tr("jam.progressionName"))
                                 .placeholder(tr("jam.progressionName2"), theme.text_muted())
                                 .color(theme.text())
                                 .grow(1.0)
@@ -142,34 +143,40 @@ pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme) -> El {
                         .font(theme.ui_font(11.0, 700.0).tracking(0.6))
                         .color(theme.text_muted()),
                 )
-                .child(dropdown(
-                    "sg/cp-deg",
-                    s,
-                    theme,
-                    deg_lbl,
-                    Some(66.0),
-                    26.0,
-                    DEGREES
-                        .iter()
-                        .enumerate()
-                        .map(|(i, d)| DropdownItem::new(*d, i == s.sg_custom_deg_idx))
-                        .collect(),
-                    |s, i| s.sg_custom_deg_idx = i,
-                ))
-                .child(dropdown(
-                    "sg/cp-qual",
-                    s,
-                    theme,
-                    qual_disp,
-                    Some(84.0),
-                    26.0,
-                    QUALS
-                        .iter()
-                        .enumerate()
-                        .map(|(i, (_, l))| DropdownItem::new(*l, i == s.sg_custom_qual_idx))
-                        .collect(),
-                    |s, i| s.sg_custom_qual_idx = i,
-                ))
+                .child(
+                    dropdown(
+                        "sg/cp-deg",
+                        s,
+                        theme,
+                        deg_lbl,
+                        Some(66.0),
+                        26.0,
+                        DEGREES
+                            .iter()
+                            .enumerate()
+                            .map(|(i, d)| DropdownItem::new(*d, i == s.sg_custom_deg_idx))
+                            .collect(),
+                        |s, i| s.sg_custom_deg_idx = i,
+                    )
+                    .help(tr("common.degree")),
+                )
+                .child(
+                    dropdown(
+                        "sg/cp-qual",
+                        s,
+                        theme,
+                        qual_disp,
+                        Some(84.0),
+                        26.0,
+                        QUALS
+                            .iter()
+                            .enumerate()
+                            .map(|(i, (_, l))| DropdownItem::new(*l, i == s.sg_custom_qual_idx))
+                            .collect(),
+                        |s, i| s.sg_custom_qual_idx = i,
+                    )
+                    .help(tr("common.quality")),
+                )
                 .child(skinned_button(
                     "sg/cp-add-chord",
                     theme,
@@ -211,6 +218,7 @@ pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme) -> El {
                             text_input(&s.sg_custom_prog_chords, theme.ui_font(10.5, 400.0))
                                 .single_line()
                                 .label(tr("jam.romanNumeralChords"))
+                                .help(tr("jam.romanNumeralChords"))
                                 .placeholder(tr("jam.chordsEGIV"), theme.text_muted())
                                 .color(theme.text())
                                 .grow(1.0)

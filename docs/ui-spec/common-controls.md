@@ -256,7 +256,11 @@ The actions for one item, opened at the item.
 A name or explanation shown when the pointer rests on a control.
 
 - **Rules**:
-  - Every button that shows only an icon has one with its name.
+  - Every control has one, except a button, tab or list row whose own text already says it all.
+  - Every item in the footer has one. Where the item shows its name, the tooltip says what it does.
+  - A button that shows only an icon has one with its name.
+  - A switch, slider, list or field has one with its name, also when its caption is beside it.
+  - A knob's gives its name and how to turn and reset it. The value under a knob says it can be typed.
   - A shortcut is given in brackets after the name.
   - Text cut short by lack of room is given in full.
 

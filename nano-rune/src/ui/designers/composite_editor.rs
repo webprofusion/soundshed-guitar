@@ -236,6 +236,7 @@ fn meta(s: &AppState, theme: &Theme) -> El {
                         .key(format!("ce/meta/{label}"))
                         .single_line()
                         .label(tr(label))
+                        .help(tr(label))
                         .placeholder(tr(placeholder), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .grow(1.0)
@@ -265,6 +266,7 @@ fn meta(s: &AppState, theme: &Theme) -> El {
             }
         },
     )
+    .help(tr("common.fxCategory"))
     .w_full();
     let line = || row().w_full().gap(10.0);
     col()

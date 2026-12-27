@@ -248,6 +248,7 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                                 text_input(&s.jam_riff_search, theme.ui_font(11.5, 400.0))
                                     .single_line()
                                     .label(tr("jam.searchRiffs"))
+                                    .help(tr("jam.searchRiffs"))
                                     .placeholder(tr("jam.searchRiffsTagsNotes"), theme.text_muted())
                                     .color(theme.text())
                                     .grow(1.0)

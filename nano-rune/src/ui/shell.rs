@@ -797,22 +797,25 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
 
     if !s.client.ext.app_info.update_available_version.is_empty() {
         let ver = s.client.ext.app_info.update_available_version.clone();
-        right_actions = right_actions.child(skinned_button(
-            "wide/update-pill",
-            theme,
-            &s.assets,
-            ButtonLook::Primary,
-            Some("ui-download"),
-            Some(&tr_args("app.update", &[("version", &ver)])),
-            None,
-            24.0,
-            10.5,
-            false,
-            |s| {
-                s.close_all_popovers();
-                s.update_modal_open = true;
-            },
-        ));
+        right_actions = right_actions.child(
+            skinned_button(
+                "wide/update-pill",
+                theme,
+                &s.assets,
+                ButtonLook::Primary,
+                Some("ui-download"),
+                Some(&tr_args("app.update", &[("version", &ver)])),
+                None,
+                24.0,
+                10.5,
+                false,
+                |s| {
+                    s.close_all_popovers();
+                    s.update_modal_open = true;
+                },
+            )
+            .help(tr_args("settings.soundshedGuitarIsAvailable", &[("version", &ver)])),
+        );
     }
 
     right_actions = right_actions.child(quick_jump_btn).child(settings_btn);
@@ -887,7 +890,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
         btn
     };
 
-    let tool_btn = |key: &str, icon_name: &str, active: bool, on_click: fn(&mut AppState)| {
+    let tool_btn = |key: &str, icon_name: &str, tip: &str, active: bool, on_click: fn(&mut AppState)| {
         let ink = if active { theme.accent() } else { theme.text_secondary() };
         el().key(key)
             .role("button")
@@ -910,6 +913,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
             )
             .hover_fill(set_alpha(theme.text(), 0.08))
             .cursor(Cursor::Pointer)
+            .help(tip)
             .on_press(on_click)
             .child(icon_el(&s.assets, icon_name, 17.0, ink))
     };
@@ -960,33 +964,48 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
         ));
     }
 
-    let mut bottom_items =
-        col()
-            .items_center()
-            .gap(gap)
-            .child(tool_btn("rail/tuner", "ui-tuner", s.tuner_modal_open, |s| {
-                s.toggle_tuner();
-            }));
+    let mut bottom_items = col().items_center().gap(gap).child(tool_btn(
+        "rail/tuner",
+        "ui-tuner",
+        tr("app.tipTuner"),
+        s.tuner_modal_open,
+        |s| {
+            s.toggle_tuner();
+        },
+    ));
 
     if s.looper_available() {
-        bottom_items = bottom_items.child(tool_btn("rail/looper", "ui-loop", s.looper_strip_open, |s| {
-            s.toggle_looper_strip()
-        }));
+        bottom_items = bottom_items.child(tool_btn(
+            "rail/looper",
+            "ui-loop",
+            tr("app.tipLooper"),
+            s.looper_strip_open,
+            |s| s.toggle_looper_strip(),
+        ));
     }
 
     if !s.client.ext.app_info.update_available_version.is_empty() {
-        bottom_items = bottom_items.child(
-            tool_btn("rail/update", "ui-download", s.update_modal_open, |s| {
+        bottom_items = bottom_items.child(tool_btn(
+            "rail/update",
+            "ui-download",
+            tr("app.updateAvailable"),
+            s.update_modal_open,
+            |s| {
                 s.close_all_popovers();
                 s.update_modal_open = true;
-            })
-            .help(tr("app.updateAvailable")),
-        );
+            },
+        ));
     }
 
-    bottom_items = bottom_items.child(tool_btn("rail/settings", "ui-gear", s.page == Page::Settings, |s| {
-        s.toggle_settings();
-    }));
+    bottom_items = bottom_items.child(tool_btn(
+        "rail/settings",
+        "ui-gear",
+        tr("common.settings"),
+        s.page == Page::Settings,
+        |s| {
+            s.toggle_settings();
+        },
+    ));
 
     let inner = col()
         .w(60.0)
@@ -1114,7 +1133,7 @@ fn build_portrait_nav_bar(s: &AppState, theme: &Theme) -> El {
                 false,
                 |s| s.toggle_tuner(),
             )
-            .help(tr("common.tuner")),
+            .help(tr("app.tipTuner")),
         )
         .child(
             skinned_button(
@@ -1337,6 +1356,7 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .key("confirm/prompt-input")
                         .single_line()
                         .label(ph.as_str())
+                        .help(ph.as_str())
                         .placeholder(ph.as_str(), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .w_full()
@@ -1815,6 +1835,7 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
                     text_input(&s.command_palette_query, theme.ui_font(13.0, 500.0))
                         .single_line()
                         .label(tr("app.jumpToPresetAddEffect"))
+                        .help(tr("app.jumpToPresetAddEffect"))
                         .placeholder(tr("app.jumpToPresetAddEffect"), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .grow(1.0)

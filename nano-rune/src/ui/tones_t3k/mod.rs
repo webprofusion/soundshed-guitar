@@ -434,7 +434,8 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
             s.tones_t3k_sort = val.to_string();
             search_from_first(s);
         },
-    );
+    )
+    .help(tr("common.sort"));
 
     let show_search_controls = in_detail || matches!(s.tones_t3k_mode, T3kMode::Discover | T3kMode::Search);
     let search_controls = if show_search_controls {
@@ -460,6 +461,7 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                         text_input(&s.tones_t3k_search, theme.ui_font(11.5, 400.0))
                             .single_line()
                             .label(tr("tone3000.searchTone3000"))
+                            .help(tr("tone3000.searchTone3000"))
                             .placeholder(tr("tone3000.searchTones"), theme.text_muted())
                             .color(theme.text())
                             .grow(1.0)

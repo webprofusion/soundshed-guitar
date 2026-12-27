@@ -259,11 +259,8 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         }
 
         tile_els.push(
-            el().w(tile_w)
-                .h(46.0)
-                .center_y()
-                .help(tr("app.add"))
-                .child(icon_dropdown(
+            el().w(tile_w).h(46.0).center_y().help(tr("app.add")).child(
+                icon_dropdown(
                     "out-stat/add",
                     s,
                     theme,
@@ -288,7 +285,9 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                             }
                         }
                     },
-                )),
+                )
+                .help(tr("app.add")),
+            ),
         );
     }
 

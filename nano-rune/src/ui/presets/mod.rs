@@ -74,6 +74,7 @@ fn more_button(s: &AppState, on: Place, id: &str, label: String, menu: ChooserMe
     let button = el()
         .key(anchor.clone())
         .role("button")
+        .help(label.as_str())
         .label(label)
         .focusable(true)
         .size(size, size)

@@ -5,6 +5,7 @@
 
 #include "ui/Drawn.h"
 #include "ui/input/Focus.h"
+#include "ui/widgets/HoverTip.h"
 #include "ui/widgets/Layout.h"
 #include "ui/widgets/LongPress.h"
 #include "ui/widgets/Tooltip.h"
@@ -152,15 +153,7 @@ class Pressable : public el::element, public Drawn, public Focusable, public Tap
     bool cursor(const el::context& ctx, el::point, el::cursor_tracking status) override
     {
         const bool hover = status != el::cursor_tracking::leaving;
-
-        if (hover)
-        {
-            Tooltips::Hover(this, ToView(ctx, ctx.bounds), TooltipText());
-        }
-        else
-        {
-            Tooltips::Leave(this);
-        }
+        HoverTip(*this, ctx, status);
 
         if (hover != mHover)
         {

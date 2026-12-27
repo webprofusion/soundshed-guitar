@@ -1,7 +1,7 @@
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu, KnobValueEdit};
 use crate::assets::Assets;
-use crate::i18n::tr;
+use crate::i18n::{tr, tr_args};
 use crate::model::{
     EffectParamInfo, LevelReading, TelemetryState, format_param_value, norm_from_value, value_from_norm,
 };
@@ -875,7 +875,6 @@ fn control_bar_knob_editable_core(
         norm,
         default_norm,
         access_label,
-        value_text,
         None,
         Some(&raw_numeric),
         on_change,
@@ -901,6 +900,7 @@ fn control_bar_knob_editable_core(
                 text_input(edit_state, theme.ui_font(10.0, 600.0))
                     .single_line()
                     .label(access_label)
+                    .help(access_label)
                     .color(theme.text())
                     .w(52.0)
                     .autofocus()
@@ -966,6 +966,7 @@ fn opens_value_editor(value: El, key: &str, raw: String) -> El {
     let on_tap = open.clone();
     value
         .key(format!("{key}/val"))
+        .help(tr("common.tipTypeValue"))
         .cursor(Cursor::Text)
         .on_press(move |s: &mut AppState, tx: &mut Tx| {
             if tx.touch_tap() {
@@ -1030,23 +1031,12 @@ fn rotary_knob_dial(
     norm: f32,
     default_norm: f32,
     label_text: &str,
-    value_text: &str,
     accent_override: Option<Color>,
     raw_numeric: Option<&str>,
     on_change: FloatChangeCb,
 ) -> El {
     let art = rotary_knob_art(theme, assets, size, norm, accent_override);
-    knob_dial(
-        key,
-        size,
-        art,
-        norm,
-        default_norm,
-        label_text,
-        value_text,
-        raw_numeric,
-        on_change,
-    )
+    knob_dial(key, size, art, norm, default_norm, label_text, raw_numeric, on_change)
 }
 
 /// The pixels a knob's whole range takes to drag through. The control bar's are the web UI's
@@ -1069,7 +1059,6 @@ pub fn knob_dial(
     norm: f32,
     default_norm: f32,
     label_text: &str,
-    value_text: &str,
     raw_numeric: Option<&str>,
     on_change: FloatChangeCb,
 ) -> El {
@@ -1091,14 +1080,7 @@ pub fn knob_dial(
     let drag_pixels = knob_drag_pixels(key);
     let dial = dial.child(art);
 
-    // The control bar's knobs show their name and value beside them, and no hint.
-    let dial = if key.starts_with("ctrl/") {
-        dial
-    } else {
-        dial.help(format!(
-            "{label_text}: {value_text} (Drag · Shift=fine · Double-click=reset)"
-        ))
-    };
+    let dial = dial.help(tr_args("common.tipKnob", &[("name", &label_text)]));
 
     dial.on_drag(move |s: &mut AppState, drag: &mut Drag, tx: &mut Tx| match drag.phase {
         Phase::Down => {
@@ -1188,7 +1170,6 @@ fn rotary_knob_core(
         norm,
         default_norm,
         label_text,
-        value_text,
         inline_edit.as_ref().map(|(_, r)| r.as_str()),
         on_change,
     );
@@ -1209,6 +1190,7 @@ fn rotary_knob_core(
                     text_input(edit_state, theme.ui_font(10.0, 600.0))
                         .single_line()
                         .label(label_text)
+                        .help(label_text)
                         .color(theme.text())
                         .w(58.0)
                         .autofocus()
@@ -1300,7 +1282,6 @@ where
         norm,
         default_norm,
         label_text,
-        value_text,
         None,
         Some(raw_numeric.as_str()),
         std::rc::Rc::new(on_change),
@@ -1321,6 +1302,7 @@ where
                 text_input(edit_state, theme.ui_font(10.0, 600.0))
                     .single_line()
                     .label(label_text)
+                    .help(label_text)
                     .color(theme.text())
                     .w(50.0)
                     .autofocus()
@@ -2137,6 +2119,7 @@ fn tag_pill_input_core(
                     text_input(input_state, theme.ui_font(11.5, 400.0))
                         .single_line()
                         .label(placeholder)
+                        .help(placeholder)
                         .placeholder(placeholder, theme.modal_text_muted())
                         .color(theme.modal_text())
                         .w_full()

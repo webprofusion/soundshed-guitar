@@ -81,7 +81,7 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                     .child(setting_row(
                         tr("settings.language"),
                         theme,
-                        menu("set/ui-language", &languages[current].1, items, pick),
+                        menu("set/ui-language", &languages[current].1, items, pick).help(tr("settings.language")),
                     ))
                     .children(setting_hint(tr("settings.languageTakesEffect"), theme)),
             ));
@@ -109,7 +109,8 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                     .child(setting_row(
                         tr("settings.layoutDensity"),
                         theme,
-                        menu("set/dens", dens_opts[dens_idx].2, dens_items, pick_density),
+                        menu("set/dens", dens_opts[dens_idx].2, dens_items, pick_density)
+                            .help(tr("settings.layoutDensity")),
                     ))
                     .children(setting_hint(tr("settings.autoAdaptsTheInterfaceTo"), theme))
                     .child(setting_toggle_row(
@@ -364,6 +365,7 @@ fn background_card(s: &AppState, theme: &Theme) -> El {
             );
         },
     )
+    .help(tr("settings.fade"))
     .label(tr("settings.fade"));
     section_card(
         tr_upper("settings.effectPanelBackground"),

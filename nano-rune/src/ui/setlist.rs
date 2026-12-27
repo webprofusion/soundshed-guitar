@@ -161,7 +161,8 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                     s.proto.set_pad_count(&mut s.client, count);
                 }
             },
-        );
+        )
+        .help(tr("setlist.pads"));
         let add_bank_pill = row()
             .key("sl/add-bank/builder")
             .role("button")
@@ -204,6 +205,7 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                     }
                 },
             )
+            .help(tr("setlist.selectBank"))
         } else {
             el()
         };
@@ -1223,6 +1225,7 @@ pub(super) fn bank_name_input(s: &AppState, theme: &Theme, bank_id: &str) -> El 
             text_input(&s.setlist_bank_name_edit, theme.ui_font(12.0, 600.0))
                 .single_line()
                 .label(tr("setlist.bankName"))
+                .help(tr("setlist.bankName"))
                 .color(theme.text())
                 .grow(1.0)
                 .min_w(0.0)

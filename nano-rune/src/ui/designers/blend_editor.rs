@@ -90,6 +90,7 @@ fn head(s: &AppState, theme: &Theme, e: &BlendEdit) -> El {
                 .key("be/name")
                 .single_line()
                 .label(tr("common.blendName"))
+                .help(tr("common.blendName"))
                 .placeholder(tr("common.blendName"), theme.modal_text_muted())
                 .color(theme.modal_text())
                 .grow(1.0)

@@ -216,6 +216,7 @@ fn toolbar(s: &AppState, theme: &Theme) -> El {
                         put(doc, "/useDefaultControls", Some(json!(!on)));
                     });
                 })
+                .help(tr("layouts.defaultControls"))
                 .label(tr("layouts.defaultControls")),
             )
             .child(words(tr("layouts.defaultControls")))

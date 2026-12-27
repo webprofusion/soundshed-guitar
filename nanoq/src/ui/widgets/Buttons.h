@@ -649,6 +649,11 @@ class PowerSwitch final : public Pressable
         return info;
     }
 
+    [[nodiscard]] std::string TooltipText() const override
+    {
+        return mTooltip.empty() ? std::string(mOn ? Tr("effects.bypassEffect") : Tr("effects.enableEffect")) : mTooltip;
+    }
+
     void Set(bool on)
     {
         mOn = on;
@@ -1028,6 +1033,12 @@ class PeakRail final : public Pressable
         }
 
         return info;
+    }
+
+    /// Its name, where nothing else was given: only its icon is printed.
+    [[nodiscard]] std::string TooltipText() const override
+    {
+        return mTooltip.empty() ? Describe().name : mTooltip;
     }
 
     el::view_limits limits(const el::basic_context&) const override

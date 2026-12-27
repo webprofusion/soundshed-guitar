@@ -74,6 +74,7 @@ pub(crate) fn flyout(s: &AppState, theme: &Theme) -> El {
         .key(FIELD)
         .single_line()
         .label(tr("common.name"))
+        .help(tr("common.name"))
         .placeholder(tr("app.folderName"), theme.modal_text_muted())
         .color(theme.modal_text())
         .grow(1.0)

@@ -146,6 +146,35 @@ class Focusable
         return mTooltip;
     }
 
+    /// What the pointer is told: the tooltip, else the name of a control that does not print it (a
+    /// knob, a switch or a picker, whose caption is beside it at best). A button whose text says
+    /// it all has none.
+    [[nodiscard]] std::string HoverText()
+    {
+        if (auto tip = TooltipText(); !tip.empty())
+        {
+            return tip;
+        }
+
+        // Without the given name, Describe() gives what the control prints.
+        const auto given = std::exchange(mAccessName, {});
+        const auto own = Describe();
+        mAccessName = given;
+
+        // A row's name reads out all that the row shows.
+        if (own.role == AccessRole::ListItem || own.role == AccessRole::MenuItem)
+        {
+            return {};
+        }
+
+        if (own.role == AccessRole::Slider)
+        {
+            return NameOr(own.name);
+        }
+
+        return given == own.name ? std::string() : given;
+    }
+
     /// Keyboard focus is showing: a key has moved focus since the last pointer press.
     [[nodiscard]] static bool FocusVisible()
     {
@@ -232,6 +261,9 @@ class AccessLabel final : public el::proxy_base
     {
         return mLabel;
     }
+
+    /// The field's tooltip too, where what is inside has none.
+    bool cursor(const el::context& ctx, el::point p, el::cursor_tracking status) override;
 
   private:
     std::string mLabel;

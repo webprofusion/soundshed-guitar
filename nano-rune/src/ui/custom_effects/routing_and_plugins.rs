@@ -168,16 +168,13 @@ pub(super) fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &T
                     .grow(1.0)
                     .min_w(0.0),
             )
-            .child(toggle_switch(
-                &format!("mx/m/{}/{port}", node.id),
-                theme,
-                !muted,
-                true,
-                move |s| {
+            .child(
+                toggle_switch(&format!("mx/m/{}/{port}", node.id), theme, !muted, true, move |s| {
                     s.proto
                         .set_node_param(&mut s.client, &nid3, &mk, if muted { 0.0 } else { 1.0 });
-                },
-            ))
+                })
+                .help(tr("common.mute")),
+            )
             .child(
                 el().w(44.0).child(
                     text(if muted { tr("common.muted") } else { tr("common.active") })
@@ -499,6 +496,7 @@ pub(super) fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &
                         .child(
                             rune::text_input(&s.hosted_plugin_search, theme.ui_font(11.5, 500.0))
                                 .label(tr("customEffects.filterHostedPlugins"))
+                                .help(tr("customEffects.filterHostedPlugins"))
                                 .placeholder(tr("customEffects.filterByPluginNameVendor"), theme.text_muted())
                                 .color(theme.text())
                                 .grow(1.0)

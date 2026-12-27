@@ -65,6 +65,7 @@ fn used_field(s: &AppState, theme: &Theme) -> El {
             toggle_switch("rcap/used-t", theme, s.jam_riff_edit_used, false, |s| {
                 s.jam_riff_edit_used = !s.jam_riff_edit_used;
             })
+            .help(tr("common.used"))
             .label(tr("common.used")),
         )
         .child(text_box(

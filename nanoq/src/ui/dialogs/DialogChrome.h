@@ -9,6 +9,7 @@
 #include "ui/UiText.h"
 #include "ui/widgets/Buttons.h"
 #include "ui/widgets/ControlSkin.h"
+#include "ui/widgets/HoverTip.h"
 
 #include <string>
 #include <vector>
@@ -92,6 +93,12 @@ class CloseCross final : public Pressable
         AccessInfo info = Pressable::Describe();
         info.name = NameOr(Tr("common.close"));
         return info;
+    }
+
+    /// Its name, where nothing else was given: only its icon is printed.
+    [[nodiscard]] std::string TooltipText() const override
+    {
+        return mTooltip.empty() ? Describe().name : mTooltip;
     }
 
     el::view_limits limits(const el::basic_context&) const override
@@ -681,7 +688,7 @@ class Segmented final : public el::element, public Drawn, public Focusable
         }
         else
         {
-            Tooltips::Leave(this);
+            HoverTip(this, ctx, status, mAccessName); // what they choose, for a pair with no caption
         }
 
         return false;
@@ -1019,6 +1026,7 @@ class Stepper final : public el::element, public Drawn, public Focusable
     bool cursor(const el::context& ctx, el::point p, el::cursor_tracking status) override
     {
         const int hover = status == el::cursor_tracking::leaving ? 0 : Arrow(ctx.bounds, p);
+        HoverTip(*this, ctx, status);
 
         if (hover != mHoverArrow)
         {

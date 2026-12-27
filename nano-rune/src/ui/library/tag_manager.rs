@@ -161,6 +161,7 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
                         .key("lib-tagman/search")
                         .single_line()
                         .label(tr("library.searchTags"))
+                        .help(tr("library.searchTags"))
                         .placeholder(tr("library.searchTags"), theme.modal_text_muted())
                         .color(theme.modal_text())
                         .grow(1.0)

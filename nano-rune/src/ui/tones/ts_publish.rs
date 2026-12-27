@@ -107,21 +107,15 @@ fn pack_choice(s: &AppState, theme: &Theme) -> El {
                 s.ts_publish_pack_id.clear();
             },
         ))
-        .child(dropdown(
-            "tsp/pack",
-            s,
-            theme,
-            shown,
-            Some(260.0),
-            30.0,
-            options,
-            move |s, i| {
+        .child(
+            dropdown("tsp/pack", s, theme, shown, Some(260.0), 30.0, options, move |s, i| {
                 if let Some(id) = ids.get(i) {
                     s.ts_publish_pack_id = id.clone();
                     s.sharing.publish.new_pack = false;
                 }
-            },
-        ))
+            })
+            .help(tr("common.pack")),
+        )
 }
 
 /// Publishes the active preset, or updates the item it already is.
@@ -134,11 +128,13 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let close = |s: &mut AppState| s.close_form(OpenForm::Publish);
     let title = text_input(&s.ts_publish_title, theme.ui_font(12.0, 400.0))
         .label(tr("common.title"))
+        .help(tr("common.title"))
         .placeholder(tr("toneSharing.myHeavyRhythm"), theme.modal_text_muted())
         .color(theme.modal_text())
         .on_edit(|s: &mut AppState| &mut s.ts_publish_title);
     let description = text_input(&s.ts_publish_desc, theme.ui_font(12.0, 400.0))
         .label(tr("common.description"))
+        .help(tr("common.description"))
         .placeholder(tr("toneSharing.describeTheToneGuitarAnd"), theme.modal_text_muted())
         .color(theme.modal_text())
         .on_edit(|s: &mut AppState| &mut s.ts_publish_desc);

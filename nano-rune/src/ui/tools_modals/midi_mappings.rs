@@ -403,6 +403,7 @@ fn target_editor(s: &AppState, theme: &Theme, slot: &AutomationSlot) -> El {
                 text_input(&s.midi_edit_label, theme.ui_font(11.5, 500.0))
                     .single_line()
                     .label(tr("common.label"))
+                    .help(tr("common.label"))
                     .color(theme.modal_text())
                     .grow(1.0)
                     .min_w(0.0)

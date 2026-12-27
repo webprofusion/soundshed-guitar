@@ -414,6 +414,7 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
                         .key(SEARCH_KEY)
                         .single_line()
                         .label(tr_args("effects.search", &[("name", &param.name)]))
+                        .help(tr_args("effects.search", &[("name", &param.name)]))
                         .placeholder(
                             tr_args("effects.searchChoices", &[("count", &param.labels.len())]),
                             theme.modal_text_muted(),

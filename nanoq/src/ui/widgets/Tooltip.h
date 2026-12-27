@@ -46,6 +46,15 @@ class Tooltips
         s.at = at;
     }
 
+    /// Hover(), unless another control has a tip up or waiting: for what is round a control.
+    static void HoverRound(const void* owner, const el::rect& at, const std::string& text)
+    {
+        if (State().owner == nullptr || State().owner == owner)
+        {
+            Hover(owner, at, text);
+        }
+    }
+
     static void Leave(const void* owner)
     {
         auto& s = State();

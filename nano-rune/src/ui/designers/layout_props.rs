@@ -153,6 +153,7 @@ impl<'a> Props<'a> {
                     .key(key)
                     .single_line()
                     .label(label)
+                    .help(label)
                     .placeholder(placeholder, theme.modal_text_muted())
                     .color(theme.modal_text())
                     .grow(1.0)
@@ -300,6 +301,7 @@ impl<'a> Props<'a> {
                     }
                 },
             )
+            .help(label)
             .grow(1.0)
             .w(0.0)
             .min_w(0.0),
@@ -328,6 +330,7 @@ impl<'a> Props<'a> {
                 commit_fields(s);
                 set(s, !on);
             })
+            .help(label)
             .label(label),
         )
     }
@@ -419,34 +422,37 @@ impl<'a> Props<'a> {
                 .gap(6.0)
                 .center_y()
                 .child(el().size(12.0, 12.0).radius(3.0).fill(shown))
-                .child(h_slider(
-                    &format!("{}/hsl{i}", field_key(ptr)),
-                    theme,
-                    PROPS_W - 40.0,
-                    hsl[i],
-                    hsl[i],
-                    move |s, v| {
-                        // Read again: the other two may have been moved since this was drawn.
-                        let now = parse_css_color(str_at(&s.layout_designer.doc, &at)).unwrap_or(colour);
-                        let mut next = to_hsl(color_to_argb(now));
+                .child(
+                    h_slider(
+                        &format!("{}/hsl{i}", field_key(ptr)),
+                        theme,
+                        PROPS_W - 40.0,
+                        hsl[i],
+                        hsl[i],
+                        move |s, v| {
+                            // Read again: the other two may have been moved since this was drawn.
+                            let now = parse_css_color(str_at(&s.layout_designer.doc, &at)).unwrap_or(colour);
+                            let mut next = to_hsl(color_to_argb(now));
 
-                        // A grey has no hue to keep, so the sliders' own is used.
-                        if next[1] < 0.02 {
-                            next[0] = hsl[0];
-                        }
+                            // A grey has no hue to keep, so the sliders' own is used.
+                            if next[1] < 0.02 {
+                                next[0] = hsl[0];
+                            }
 
-                        next[i] = v;
+                            next[i] = v;
 
-                        // Black, white and grey would hold on to no hue at all.
-                        if i == 0 {
-                            next[1] = next[1].max(0.02);
-                            next[2] = next[2].clamp(0.03, 0.97);
-                        }
+                            // Black, white and grey would hold on to no hue at all.
+                            if i == 0 {
+                                next[1] = next[1].max(0.02);
+                                next[2] = next[2].clamp(0.03, 0.97);
+                            }
 
-                        let hex = hex_of(hsl_to_color(next[0] * 360.0, next[1], next[2]));
-                        edit(s, &format!("colour{at}"), |doc| put(doc, &at, Some(json!(hex))));
-                    },
-                ))
+                            let hex = hex_of(hsl_to_color(next[0] * 360.0, next[1], next[2]));
+                            edit(s, &format!("colour{at}"), |doc| put(doc, &at, Some(json!(hex))));
+                        },
+                    )
+                    .help(tr(["layouts.hue", "layouts.saturation", "layouts.lightness"][i])),
+                )
         };
         col()
             .w_full()
@@ -502,6 +508,7 @@ impl<'a> Props<'a> {
             .key(field_key(key))
             .role("button")
             .label(label)
+            .help(label)
             .focusable(true)
             .grow(1.0)
             .w(0.0)

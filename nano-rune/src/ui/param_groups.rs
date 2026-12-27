@@ -179,7 +179,8 @@ pub fn param_cell(
                 move |s: &mut AppState| {
                     set_param(s, &nid, &pk, if on { 0.0 } else { 1.0 });
                 },
-            ),
+            )
+            .help(p.name.as_str()),
         };
 
         let lbl_str = if theme.skin.label.upper {

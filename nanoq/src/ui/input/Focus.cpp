@@ -10,6 +10,7 @@
 #include "ui/input/Focus.h"
 
 #include "ui/Drawn.h"
+#include "ui/widgets/Tooltip.h"
 #include "ui/widgets/VirtualList.h"
 
 #ifdef _WIN32
@@ -32,6 +33,22 @@
 
 namespace nanoq::ui
 {
+bool AccessLabel::cursor(const el::context& ctx, el::point p, el::cursor_tracking status)
+{
+    const bool used = proxy_base::cursor(ctx, p, status);
+
+    if (status == el::cursor_tracking::leaving)
+    {
+        Tooltips::Leave(this);
+    }
+    else
+    {
+        Tooltips::HoverRound(this, ToView(ctx, ctx.bounds), mLabel);
+    }
+
+    return used;
+}
+
 namespace
 {
 const char* RoleName(AccessRole role)

@@ -383,19 +383,22 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
         );
 
         if spec.type_key.is_some() {
-            head = head.child(dropdown(
-                &format!("{px}/shape/{idx}"),
-                s,
-                theme,
-                eq_bands::kind_label(idx, kind),
-                Some(if idx < STANDARD_BANDS { 90.0 } else { 110.0 }),
-                26.0,
-                spec.kinds
-                    .iter()
-                    .map(|&k| DropdownItem::new(eq_bands::kind_label(idx, k), k == kind))
-                    .collect(),
-                move |s, pick| target.set_type(s, idx, pick),
-            ));
+            head = head.child(
+                dropdown(
+                    &format!("{px}/shape/{idx}"),
+                    s,
+                    theme,
+                    eq_bands::kind_label(idx, kind),
+                    Some(if idx < STANDARD_BANDS { 90.0 } else { 110.0 }),
+                    26.0,
+                    spec.kinds
+                        .iter()
+                        .map(|&k| DropdownItem::new(eq_bands::kind_label(idx, k), k == kind))
+                        .collect(),
+                    move |s, pick| target.set_type(s, idx, pick),
+                )
+                .help(tr("common.shape")),
+            );
         }
 
         let band_col = col()
@@ -438,19 +441,22 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
                     .font(theme.ui_font(10.5, 600.0))
                     .color(theme.modal_text_secondary()),
             )
-            .child(dropdown(
-                &format!("{px}/bands"),
-                s,
-                theme,
-                &count.to_string(),
-                Some(60.0),
-                26.0,
-                eq_bands::BAND_COUNTS
-                    .iter()
-                    .map(|&n| DropdownItem::new(n.to_string(), n == count))
-                    .collect(),
-                move |s, pick| target.set_band_count(s, pick),
-            ))
+            .child(
+                dropdown(
+                    &format!("{px}/bands"),
+                    s,
+                    theme,
+                    &count.to_string(),
+                    Some(60.0),
+                    26.0,
+                    eq_bands::BAND_COUNTS
+                        .iter()
+                        .map(|&n| DropdownItem::new(n.to_string(), n == count))
+                        .collect(),
+                    move |s, pick| target.set_band_count(s, pick),
+                )
+                .help(tr("effects.bands")),
+            )
     });
 
     let title = match target {
@@ -477,9 +483,12 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
                 .gap(10.0)
                 .child(text(title).font(theme.title_font(14.5)).color(theme.modal_text()))
                 .child(spacer())
-                .child(toggle_switch(&format!("{px}/on"), theme, enabled, true, move |s| {
-                    target.toggle_enabled(s);
-                }))
+                .child(
+                    toggle_switch(&format!("{px}/on"), theme, enabled, true, move |s| {
+                        target.toggle_enabled(s);
+                    })
+                    .help(title),
+                )
                 .child(skinned_button(
                     &format!("{px}/reset"),
                     theme,
