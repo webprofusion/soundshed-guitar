@@ -13,6 +13,7 @@ use crate::app_config;
 use crate::app_state::AppState;
 use crate::i18n::tr;
 use crate::theme::{Theme, argb};
+use crate::ui::presets::new_folder;
 use crate::ui::tag_filter;
 use crate::ui::widgets::{anchored_popover_pos, icon_el};
 
@@ -29,6 +30,7 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
     let (anchor, w, h, body) = match s.lib_ui.popover? {
         Popover::Tags(of) => (of.anchor_key(), 260.0, 330.0, tag_filter::menu(s, theme, of)),
         Popover::Filters(on) => (filters_key(on), 300.0, 250.0, filters(s, theme, on)),
+        Popover::NewPresetFolder(list) => (new_folder::key(list), 260.0, 80.0, new_folder::flyout(s, theme)),
     };
 
     let (x, y) = anchored_popover_pos(s, &anchor, w, h, false, 200.0, 160.0);

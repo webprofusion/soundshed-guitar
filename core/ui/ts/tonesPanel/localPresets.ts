@@ -47,6 +47,7 @@ export function initLocalPresetsBrowser(): void {
     listView = {
       search: byId("tones-local-search"),
       source: byId("tones-local-source-filter"),
+      newFolder: byId("tones-local-new-folder-btn"),
       tags: byId("tones-local-tags-btn"),
       tagChips: byId("tones-local-tag-chips"),
       sort: byId("tones-local-sort"),

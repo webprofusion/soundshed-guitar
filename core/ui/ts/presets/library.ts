@@ -10,7 +10,7 @@ import { renderSignalPathBar } from "../signalPath.js";
 import type { Preset } from "../types.js";
 import { renderPresetDetails } from "../views.js";
 import { refilterPresets } from "./filter.js";
-import { presetFolderTreeElement, presetLibraryPopover, presetListElement, presetSearchElement, presetSortSelect, presetSourceFilter, presetTagChips, presetTagsButton } from "./dom.js";
+import { presetFolderTreeElement, presetLibraryPopover, presetListElement, presetNewFolderButton, presetSearchElement, presetSortSelect, presetSourceFilter, presetTagChips, presetTagsButton } from "./dom.js";
 import { syncPresetFolderPickerLabel } from "./folderPicker.js";
 import { bindPresetListView, renderPresetListView, type PresetListView } from "./listView.js";
 import { applyPresetFromLibrary, bindLoadButtons, requestSignalPathTest } from "./load.js";
@@ -51,6 +51,7 @@ export function renderPresetUI(preset: Preset | null): void {
 const listView: PresetListView = {
   search: presetSearchElement,
   source: presetSourceFilter,
+  newFolder: presetNewFolderButton,
   tags: presetTagsButton,
   tagChips: presetTagChips,
   sort: presetSortSelect,

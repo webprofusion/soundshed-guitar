@@ -311,7 +311,7 @@ impl AppState {
         );
     }
 
-    pub(super) fn create_folder_in(&mut self, name: &str, parent: &str) {
+    pub(crate) fn create_folder_in(&mut self, name: &str, parent: &str) {
         let name = name.trim();
 
         if name.is_empty() {
@@ -405,6 +405,7 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::text_field::TextEdit;
 
     fn library() -> AppState {
         let mut s = AppState::for_tests();
@@ -560,6 +561,36 @@ mod tests {
         let paths = s.preset_folder_paths();
         assert_eq!(paths["f2"], "TOP > SUB");
         assert!(!paths.contains_key("f1"));
+    }
+
+    #[test]
+    fn the_filter_row_makes_a_folder_in_the_one_on_show() {
+        let mut s = library();
+        s.toggle_preset_chooser();
+        s.open_chooser_folder("top");
+        s.viewport = [1200.0, 850.0];
+        let mut rt = rune::Runtime::new(s, crate::ui::shell::view, (1200.0, 850.0), rune::Env::new(true, 1.0));
+
+        for i in 0..60 {
+            rt.frame(i as f64 / 60.0);
+        }
+
+        rt.click("pc/new-folder-here");
+        rt.frame(1.1);
+        rt.frame(1.2);
+        assert!(rt.find("lib-pop/folder-name").is_some());
+
+        // Nothing typed: Create is off and the flyout stays.
+        rt.click("lib-pop/folder-create");
+        rt.frame(1.3);
+        assert!(rt.state.lib_ui.popover.is_some());
+        rt.state.lib_ui.folder_name = TextEdit::new(" Encores ");
+        rt.frame(1.4);
+        rt.click("lib-pop/folder-create");
+        rt.frame(1.5);
+        assert!(rt.state.lib_ui.popover.is_none());
+        assert!(rt.state.preset_chooser_open, "the library stays open");
+        assert!(rt.state.client.toast.as_ref().unwrap().contains("Encores"));
     }
 
     #[test]

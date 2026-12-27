@@ -4166,6 +4166,7 @@ extern const StringEntry kEnglishStrings[] = {
     {"presets.myPresets", nullptr, "My presets"},
     {"presets.nameForTheSavedEffect", nullptr, "Name for the saved effect preset"},
     {"presets.newFolder", nullptr, "New folder"},
+    {"presets.newFolderIn", nullptr, "New folder in {name}"},
     {"presets.newFolderInside", nullptr, "New folder inside\342\200\246"},
     {"presets.newPresetDraftSaveTo", nullptr, "New preset draft. Save to set the title and store it."},
     {"presets.noArchiveSession", nullptr, "No archive session"},

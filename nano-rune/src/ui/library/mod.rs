@@ -100,6 +100,8 @@ pub enum Popover {
     /// The tag filter, of this list or of any other.
     Tags(TagList),
     Filters(Surface),
+    /// The name of a new preset folder, under the button of the list with these keys.
+    NewPresetFolder(&'static str),
 }
 
 type CachedListing = Option<(u64, Rc<Listing>)>;
@@ -112,6 +114,8 @@ pub struct LibraryUi {
     pub picker_for: Option<(String, String, i32)>,
     pub popover: Option<Popover>,
     pub tag_find: TextEdit,
+    /// The name typed for a new preset folder.
+    pub folder_name: TextEdit,
     pub edit: Option<edit::EditDialog>,
     pub tag_manager: Option<tag_manager::TagManager>,
     pub bulk: Option<bulk::BulkDialog>,

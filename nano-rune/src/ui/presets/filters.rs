@@ -57,7 +57,7 @@ pub(crate) fn source_chips(s: &AppState, theme: &Theme, on: Place) -> El {
     )
 }
 
-/// The tag filter, the tags that are on, and the order of the list at the end of them.
+/// New folder, the tag filter, the tags that are on, and the order of the list at the end of them.
 pub(crate) fn tags_and_sort(s: &AppState, theme: &Theme, on: Place) -> El {
     let rated = s.presets_by_rating();
     let sort = dropdown(
@@ -78,6 +78,7 @@ pub(crate) fn tags_and_sort(s: &AppState, theme: &Theme, on: Place) -> El {
         .w_full()
         .gap(8.0)
         .center_y()
+        .child(new_folder::button(s, theme, on))
         .child(tag_filter::button(s, theme, on.tags))
         .child(
             row()

@@ -1,6 +1,6 @@
 /**
  * A list of the library's presets with what narrows it: the search box, the source filter, the tags,
- * the sort and the folder tree. The library under the preset name and Tones > Your Presets are both
+ * the sort and the folder tree, with New folder. The library under the preset name and Tones > Your Presets are both
  * one of these, over the same folder, search, tags, source and sort, so they always show the same.
  *
  * Changing any of them asks for the library's redraw (presets/refresh.ts), and each view draws
@@ -19,6 +19,7 @@ import {
   normalizePresetSourceFilter, setPresetSearch, setPresetSort, setPresetSourceFilter,
 } from "./filter.js";
 import { bindPresetFolderTree, renderPresetFolderTree } from "./folderTree.js";
+import { openNewFolderFlyout, syncNewFolderButton } from "./newFolderFlyout.js";
 import { bindPresetRows, renderPresetRows, type PresetRowActions } from "./presetRows.js";
 import { normalizePresetSort, PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID } from "./sorting.js";
 import { offeredPresetTags } from "./tagFilter.js";
@@ -26,6 +27,8 @@ import { offeredPresetTags } from "./tagFilter.js";
 export interface PresetListView {
   search: HTMLInputElement | null;
   source: HTMLElement | null;
+  /** Makes a folder inside the one on show. */
+  newFolder: HTMLElement | null;
   /** The Tags button, and the tags that are on beside it. */
   tags: HTMLElement | null;
   tagChips: HTMLElement | null;
@@ -83,6 +86,7 @@ export function renderPresetListView(view: PresetListView): number {
   if (view.search && view.search.value !== getPresetSearch()) view.search.value = getPresetSearch();
   if (view.source) renderSource(view.source);
   if (view.sort) view.sort.value = getPresetSort();
+  syncNewFolderButton(view.newFolder);
   renderTags(view);
   if (view.folders) renderPresetFolderTree(view.folders, folderId, createPresetFolderCounter());
   if (view.list) {
@@ -104,6 +108,8 @@ export function bindPresetListView(view: PresetListView, actions: PresetRowActio
   });
 
   view.sort?.addEventListener("change", () => setPresetSort(normalizePresetSort(view.sort?.value)));
+
+  view.newFolder?.addEventListener("click", () => openNewFolderFlyout(view.newFolder!));
 
   view.tags?.addEventListener("click", () => openTagFilterMenu(view.tags!, {
     tags: () => offeredPresetTags(getPresetsInFolder(), activeTagFilters)

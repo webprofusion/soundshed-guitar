@@ -1,5 +1,5 @@
 // PresetBrowser.cpp - the parts of a list of the library's presets: its search, All / User /
-// Factory, tag filter, folders and rows. The chooser (PresetChooser.cpp) and Tones > Your Presets
+// Factory, New folder, tag filter, folders and rows. The chooser (PresetChooser.cpp) and Tones > Your Presets
 // (library/TonesLocal.cpp) are made of them, over one folder, search, tags, source and order, so
 // both always show the same. Filtered and ordered by uiclient::FilterPresets, as the web UI's.
 
@@ -184,10 +184,61 @@ Ptr Shell::BuildPresetTags(PresetBrowser& browser)
     return Row(std::move(row));
 }
 
+Ptr Shell::BuildNewFolderButton()
+{
+    // Recents, Favourites and All Presets are lists, not folders: from them it goes at the top.
+    const auto* parent = FindPresetFolder(mState.presetFolders, PresetFolderShown());
+    const std::string title =
+        parent != nullptr ? Tr("presets.newFolderIn", {{"name", parent->name}}) : std::string(Tr("presets.newFolder"));
+    auto button = std::make_shared<IconButton>(mTheme, mIcons, "ui-folder-add", IconButton::Look::Boxed);
+    button->Size(32, 30).IconSize(15);
+    button->AccessName(title);
+    button->Tooltip(title);
+    button->onClick = [this, b = button.get(), id = parent != nullptr ? parent->id : std::string(), title] {
+        OpenNewFolderFlyout(b->Bounds(), id, title);
+    };
+    return button;
+}
+
+void Shell::OpenNewFolderFlyout(el::rect anchor, const std::string& parentId, const std::string& title)
+{
+    auto heading = std::make_shared<Text>(mTheme, title, 12.0f, Weight::Title);
+    heading->Colour(mTheme.ModalText());
+    auto [element, box] = el::input_box(Tr("app.folderName"), Font(Weight::Regular), 1.0f);
+    const auto create = [this, parentId, weak = std::weak_ptr<el::basic_input_box>(box)] {
+        const auto field = weak.lock();
+        const std::string typed = field ? field->get_utf8() : std::string();
+        const auto first = typed.find_first_not_of(" \t");
+
+        // Only spaces is no name.
+        if (first != std::string::npos)
+        {
+            CloseDropdown();
+            mSession.Commands().CreatePresetFolder(typed.substr(first, typed.find_last_not_of(" \t") - first + 1),
+                                                   parentId);
+        }
+    };
+    auto confirm = DialogButton(Tr("presets.create"), create, true);
+    NeedsName(box, confirm);
+    box->on_enter = [create](std::string_view) {
+        create();
+        return true;
+    };
+    auto field = FramedField(mTheme, Labelled(title, el::share(std::move(element))));
+
+    CloseDropdown();
+    mDropdown = KeyLayer(PlacePanel(
+        Pad(10, 8, 10, 10,
+            Col({FixedHeight(18, heading), VGap(6), FixedHeight(32, Row({field, HGap(8), Middle(confirm)}))})),
+        anchor, 280.0f, 74.0f, false, [this] { CloseDropdown(); }));
+    mSession.View().add(mDropdown);
+}
+
 Ptr Shell::BuildPresetFilterRow(PresetBrowser& browser)
 {
-    return FixedHeight(metrics::Hit(34.0f, 40.0f),
-                       Row({BuildPresetTags(browser), HGap(8), Middle(BuildPresetOrder())}));
+    return FixedHeight(
+        metrics::Hit(34.0f, 40.0f),
+        Row({Middle(BuildNewFolderButton()), HGap(8), BuildPresetTags(browser), HGap(8), Middle(BuildPresetOrder())}));
 }
 
 void Shell::ShowPresetFolder(const std::string& folderId)

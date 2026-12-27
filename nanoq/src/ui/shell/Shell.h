@@ -1138,7 +1138,11 @@ class Shell
     [[nodiscard]] Ptr BuildPresetOrder();
     /// The tag filter and the tags that are on, which scroll sideways.
     [[nodiscard]] Ptr BuildPresetTags(PresetBrowser& browser);
-    /// The tag filter with the order at the right.
+    /// Makes a folder inside the one on show, or at the top level from a list that is not one.
+    [[nodiscard]] Ptr BuildNewFolderButton();
+    /// The name of a new folder in `parentId` (none: the top level), asked for under the button.
+    void OpenNewFolderFlyout(el::rect anchor, const std::string& parentId, const std::string& title);
+    /// New folder and the tag filter, with the order at the right.
     [[nodiscard]] Ptr BuildPresetFilterRow(PresetBrowser& browser);
     [[nodiscard]] Ptr BuildFolderColumn(PresetBrowser& browser);
     void ShowPresetFolder(const std::string& folderId);

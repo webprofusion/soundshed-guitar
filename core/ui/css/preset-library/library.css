@@ -96,7 +96,7 @@ html:not([data-density="compact"]) .preset-library-popover.open {
   min-height: 140px;
 }
 
-/* The tags and the sort and, on a short screen, the folder picker before them
+/* New folder, the tags and the sort and, on a short screen, the folder picker before them
    (css/compact/overlays.css). */
 .preset-library-filter-row {
   display: flex;
@@ -106,8 +106,28 @@ html:not([data-density="compact"]) .preset-library-popover.open {
   min-width: 0;
 }
 
-.preset-library-filter-row > .models-menu-btn {
+.preset-library-filter-row > :is(.models-menu-btn, .preset-library-export-btn) {
   flex: none;
+}
+
+/* The flyout of New folder: where the folder goes, its name, and Create. */
+.preset-new-folder-title {
+  overflow: hidden;
+  color: var(--modal-text);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-new-folder-form {
+  display: flex;
+  gap: 8px;
+}
+
+.preset-new-folder-form > input {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .preset-library-filter-row > .preset-sort {

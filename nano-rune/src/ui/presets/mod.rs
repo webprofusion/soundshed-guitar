@@ -6,6 +6,7 @@ mod filters;
 mod folders;
 mod lists;
 mod menu;
+pub(crate) mod new_folder;
 mod rows;
 
 pub(crate) use filters::{search_box, source_chips, tags_and_sort};

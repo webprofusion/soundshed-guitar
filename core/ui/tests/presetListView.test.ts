@@ -10,7 +10,8 @@ vi.mock("../ts/notifications.js", () => ({ clearNotification: vi.fn(), showNotif
 vi.mock("../ts/presets/load.js", async (original) => ({ ...await original<object>(), applyPresetFromLibrary }));
 vi.mock("../ts/navigation.js", async (original) => ({ ...await original<object>(), switchMainPanel }));
 
-window.IPlugSendMsg = () => undefined;
+const sent: Array<Record<string, unknown>> = [];
+window.IPlugSendMsg = (message: string) => sent.push(JSON.parse(message) as Record<string, unknown>);
 // Both on screen: the library open over the Tones page.
 document.body.innerHTML = `${readPagePart("preset-library-popover.html")}<div id="panel-sharing" class="active">${readPagePart("panels/tones-local-presets.html")}</div>`;
 const openLibrary = () => document.getElementById("preset-library-popover")!.classList.add("open");
@@ -22,6 +23,7 @@ const { AppSetting } = await import("../ts/generated/appConfig.js");
 const { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID } = await import("../ts/presets/sorting.js");
 const { activeTagFilters } = await import("../ts/presets/filter.js");
 const { initializePresetLibraryList, renderPresetUI } = await import("../ts/presets/library.js");
+const { closePopupMenu } = await import("../ts/popupMenu.js");
 const { describePresetCount, initLocalPresetsBrowser } = await import("../ts/tonesPanel/localPresets.js");
 const { initializePresetControls } = await import("../ts/presets/controls.js");
 const { onPresetList, onPresetSaved } = await import("../ts/messages/presetHandlers.js");
@@ -30,8 +32,8 @@ initLocalPresetsBrowser();
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const views = [
-  { name: "the library", list: "preset-list", search: "preset-search", sort: "preset-sort", tags: "preset-tags-btn", chips: "preset-tag-chips", folders: "preset-folder-tree", source: "preset-source-filter" },
-  { name: "Your Presets", list: "tones-local-list", search: "tones-local-search", sort: "tones-local-sort", tags: "tones-local-tags-btn", chips: "tones-local-tag-chips", folders: "tones-local-folders", source: "tones-local-source-filter" },
+  { name: "the library", list: "preset-list", search: "preset-search", sort: "preset-sort", tags: "preset-tags-btn", newFolder: "preset-new-folder-btn", chips: "preset-tag-chips", folders: "preset-folder-tree", source: "preset-source-filter" },
+  { name: "Your Presets", list: "tones-local-list", search: "tones-local-search", sort: "tones-local-sort", tags: "tones-local-tags-btn", newFolder: "tones-local-new-folder-btn", chips: "tones-local-tag-chips", folders: "tones-local-folders", source: "tones-local-source-filter" },
 ];
 const listed = () => views.map((view) => Array.from(el(view.list).querySelectorAll<HTMLElement>(".preset-item"), (row) => row.dataset.id));
 const both = (ids: string[]) => [ids, ids];
@@ -92,6 +94,35 @@ describe.each([[views[0], views[1]], [views[1], views[0]]])("chosen in $name", (
     el(here.folders).querySelector<HTMLElement>('[data-folder-id="live"] .preset-folder-open')!.click();
     expect(listed()).toEqual(both(["b", "c"]));
     expect(el(there.folders).querySelector('[data-folder-id="live"]')?.classList.contains("active")).toBe(true);
+  });
+
+  const flyout = () => document.querySelector<HTMLElement>(".preset-new-folder-flyout");
+  const makeFolder = (name: string) => {
+    el(here.newFolder).click();
+    const field = flyout()!.querySelector("input")!;
+    expect(document.activeElement).toBe(field);
+    field.value = name;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    flyout()!.querySelector<HTMLButtonElement>("button")!.click();
+  };
+
+  it("makes a folder inside the one on show, or at the top level from a list", () => {
+    sent.length = 0;
+    const made = () => sent.filter((message) => message.type === "createPresetFolder");
+    expect(el(here.newFolder).title).toBe("New folder");
+    makeFolder("   ");
+    expect(made()).toEqual([]);
+    expect(flyout()).not.toBeNull();
+    closePopupMenu();
+    makeFolder(" Rehearsal ");
+    expect(flyout()).toBeNull();
+    el(here.folders).querySelector<HTMLElement>('[data-folder-id="sun"] .preset-folder-open')!.click();
+    expect([el(here.newFolder).title, el(there.newFolder).title]).toEqual(["New folder in Sunday", "New folder in Sunday"]);
+    makeFolder("Encores");
+    expect(made()).toEqual([
+      { type: "createPresetFolder", name: "Rehearsal", parentId: "" },
+      { type: "createPresetFolder", name: "Encores", parentId: "sun" },
+    ]);
   });
 
   it("loads the pressed preset", () => {

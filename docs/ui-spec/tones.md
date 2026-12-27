@@ -505,7 +505,7 @@ A modal lets a moderator correct a preset or pack, change its status and write t
 ## Your Presets
 Your Presets shows the preset library full size, with a setlist beside it.
 
-- **Shows**: a folder tree, a tool row, a row with the tag filter and the sort, the list of presets and the setlist panel.
+- **Shows**: a folder tree, a tool row, a row with New folder, the tag filter and the sort, the list of presets and the setlist panel.
 - **Actions**:
   - Everything that the preset library's own list and folders do. See [presets.md](presets.md#preset-library).
   - Press a preset: loads it.

@@ -226,7 +226,7 @@ A large flyout under the preset name lists every preset, by folder, for finding 
 - **Opens from**: the preset name. Other features also open it to pick a preset, and then it closes after the choice.
 - **Shows**:
   - A header with the search box, source filter, export button and **×**.
-  - A row with the tag filter and the sort, the folder tree, and the list of presets.
+  - A row with [New folder](#new-folder), the tag filter and the sort, the folder tree, and the list of presets.
   - The tabs **Presets** and **Multi-Rig** when the Multi-Rig feature switch is on.
 - **Rules**:
   - It opens with the loaded preset and its folder in view. If the current list does not hold that preset, the library
@@ -381,7 +381,19 @@ A menu on each of the user's folders holds what can be done to it.
 
 ### New folder
 
-A button at the foot of the tree makes a folder at the top level, after asking for its name, and selects it.
+A folder is made from the row over the list, from the foot of the tree, or from a folder's menu.
+
+- **Controls**:
+  - The folder button with a plus, at the start of the tag filter's row, makes a folder inside the selected one. Its
+    tooltip names that folder. With **Recents**, **Favourites** or **All Presets** selected, the folder goes at the top
+    level.
+  - **＋ New folder**, at the foot of the tree, makes a folder at the top level, after asking for its name.
+- **Actions**: the button in the row opens a flyout with a title that says where the folder goes, the name and
+  **Create**.
+- **States**: **Create** is disabled until there is a name.
+- **Rules**: the new folder is selected.
+- **Keys**: the name has the focus when the flyout opens. Enter creates the folder. Escape closes the flyout and leaves
+  the library open.
 
 ### Move a preset to a folder
 

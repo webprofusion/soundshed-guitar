@@ -307,7 +307,8 @@ Ptr Shell::BuildPresetChooser()
         more->onClick = [this, m = more.get(), id = current != nullptr ? current->id : std::string()] {
             OpenFolderMenu(id, m->Bounds());
         };
-        std::vector<Ptr> bar{FixedWidth(170, folders), HGap(6), Middle(more), HGap(8)};
+        std::vector<Ptr> bar{FixedWidth(170, folders),       HGap(6), Middle(more), HGap(6),
+                             Middle(BuildNewFolderButton()), HGap(8)};
 
         bar.push_back(BuildPresetTags(mChooser));
         bar.push_back(HGap(8));

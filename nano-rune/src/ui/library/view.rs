@@ -263,7 +263,7 @@ pub fn dialog_open(s: &AppState) -> bool {
 
 /// Whether one of its text fields has the keys.
 pub fn typing(s: &AppState) -> bool {
-    dialog_open(s) || s.lib_ui.tag_find.focused
+    dialog_open(s) || s.lib_ui.tag_find.focused || s.lib_ui.folder_name.focused
 }
 
 /// Closes the top one; whether there was one.

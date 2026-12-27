@@ -4164,6 +4164,7 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "presets.myPresets", one: "", other: "My presets" },
     StringEntry { key: "presets.nameForTheSavedEffect", one: "", other: "Name for the saved effect preset" },
     StringEntry { key: "presets.newFolder", one: "", other: "New folder" },
+    StringEntry { key: "presets.newFolderIn", one: "", other: "New folder in {name}" },
     StringEntry { key: "presets.newFolderInside", one: "", other: "New folder inside…" },
     StringEntry { key: "presets.newPresetDraftSaveTo", one: "", other: "New preset draft. Save to set the title and store it." },
     StringEntry { key: "presets.noArchiveSession", one: "", other: "No archive session" },

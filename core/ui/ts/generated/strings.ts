@@ -4161,6 +4161,7 @@ export const STRINGS = {
   "presets.myPresets": "My presets",
   "presets.nameForTheSavedEffect": "Name for the saved effect preset",
   "presets.newFolder": "New folder",
+  "presets.newFolderIn": "New folder in {name}",
   "presets.newFolderInside": "New folder inside…",
   "presets.newPresetDraftSaveTo": "New preset draft. Save to set the title and store it.",
   "presets.noArchiveSession": "No archive session",
