@@ -75,7 +75,7 @@ endfunction()
 function(guitarfx_disable_linux_gnu_unique target_name)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_compile_options(${target_name} PRIVATE
-            $<$<COMPILE_LANG_AND_ID:CXX,GNU,Clang,AppleClang>:-fno-gnu-unique>)
+            $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-fno-gnu-unique>)
     endif()
 endfunction()
 
