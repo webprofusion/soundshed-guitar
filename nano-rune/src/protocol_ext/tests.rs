@@ -392,7 +392,7 @@ mod phase1_wire_tests {
                 "heard": {
                     "key": { "name": "E minor", "tonic": 4, "minor": true, "scale": "minpent", "scaleName": "E Minor Pentatonic", "alternative": "G major" },
                     "chord": { "name": "Em", "root": 4, "id": "m", "ringing": true },
-                    "recent": [{ "name": "Em", "root": 4, "id": "m" }]
+                    "recent": ["G", "D", "C"]
                 }
             }),
             &mut st,
@@ -402,6 +402,7 @@ mod phase1_wire_tests {
         assert_eq!(st.ext.scale_guide.heard_key_scale, "minpent");
         assert_eq!(st.ext.scale_guide.heard_chord, "Em");
         assert!(st.ext.scale_guide.heard_chord_ringing);
+        assert_eq!(st.ext.scale_guide.heard_recent_chords, ["G", "D", "C"]);
     }
 
     #[test]

@@ -434,7 +434,6 @@ pub struct TunerState {
     pub level_db: f64,
     pub heard_key: String,
     pub heard_chord: String,
-    pub heard_recent: Vec<String>,
     pub chroma: Vec<f64>,
     pub intonation: IntonationTest,
 }
@@ -456,7 +455,6 @@ impl Default for TunerState {
             level_db: -120.0,
             heard_key: String::new(),
             heard_chord: String::new(),
-            heard_recent: Vec::new(),
             chroma: Vec::new(),
             intonation: IntonationTest::default(),
         }

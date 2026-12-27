@@ -292,45 +292,12 @@ pub fn build_heard_match_bar(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    for (idx, (cname, croot, cid)) in sg.heard_recent_chords.iter().take(4).enumerate() {
-        if cname == &sg.heard_chord {
-            continue;
-        }
-
-        let r = *croot;
-        let id = cid.clone();
+    // The engine names these and no more, so they are read, not pressed.
+    for name in &sg.heard_recent_chords {
         chord_pills = chord_pills.child(
-            row()
-                .key(format!("sg/heard-rec/{idx}"))
-                .role("button")
-                .focusable(true)
-                .px(8.0)
-                .h(22.0)
-                .center_y()
-                .radius(11.0)
-                .fill(theme.input())
-                .border(1.0, theme.border())
-                .hover_border(theme.accent())
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
-                    if !id.is_empty() {
-                        let g = &mut s.client.ext.scale_guide;
-                        g.mode = "chord".to_string();
-                        g.set_key_pitch_class(r);
-                        g.chord = id.clone();
-                        g.progression.clear();
-                        g.progression_step = 0;
-                        g.progression_anchor_step = 0;
-                        g.position = 1;
-                        g.view_position = 1;
-                        sg_commit(s);
-                    }
-                })
-                .child(
-                    text(cname.as_str())
-                        .font(theme.ui_font(10.0, 600.0))
-                        .color(theme.text_secondary()),
-                ),
+            text(name.as_str())
+                .font(theme.ui_font(12.0, 600.0))
+                .color(theme.text_muted()),
         );
     }
 

@@ -117,7 +117,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
             let mut hc_root = None;
             let mut hc_id = String::new();
             let mut hc_ringing = false;
-            let mut hc_recent: Vec<(String, i32, String)> = Vec::new();
+            let mut hc_recent: Vec<String> = Vec::new();
             let mut has_heard = false;
 
             if let Some(h) = m.get("heard").and_then(|v| v.as_object()) {
@@ -152,23 +152,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                 t.heard_chord = hc_out.clone();
 
                 if let Some(rec) = h.get("recent").and_then(|v| v.as_array()) {
-                    t.heard_recent = rec
-                        .iter()
-                        .filter_map(|x| {
-                            x.as_str()
-                                .or_else(|| x.get("name").and_then(|n| n.as_str()))
-                                .map(String::from)
-                        })
-                        .collect();
-                    hc_recent = rec
-                        .iter()
-                        .filter_map(|x| {
-                            let name = x.get("name").and_then(|n| n.as_str())?.to_string();
-                            let root = x.get("root").and_then(|r| r.as_i64()).unwrap_or(0) as i32;
-                            let id = x.get("id").and_then(|i| i.as_str()).unwrap_or("").to_string();
-                            Some((name, root, id))
-                        })
-                        .collect();
+                    hc_recent = rec.iter().filter_map(|name| name.as_str().map(String::from)).collect();
                 }
             }
 

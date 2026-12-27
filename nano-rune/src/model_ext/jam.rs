@@ -445,7 +445,8 @@ pub struct ScaleGuideState {
     pub heard_chord_root: Option<i32>,
     pub heard_chord_id: String,
     pub heard_chord_ringing: bool,
-    pub heard_recent_chords: Vec<(String, i32, String)>, // (name, root_pc, id)
+    /// The names of the chords before `heard_chord`, newest first.
+    pub heard_recent_chords: Vec<String>,
     pub heard_key: String,
     pub heard_key_tonic: Option<i32>,
     pub heard_key_minor: bool,
