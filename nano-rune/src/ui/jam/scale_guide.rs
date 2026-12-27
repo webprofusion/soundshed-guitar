@@ -463,20 +463,31 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         .gap(if tight_sg { 12.0 } else { 22.0 })
         .child(mode_tab("scale", tr_upper("common.scales")))
         .child(mode_tab("chord", tr_upper("common.chords")))
-        .child(mode_tab("arpeggio", tr_upper("common.arpeggios")))
-        .child(if live_lbl.is_empty() {
-            el()
-        } else {
-            el().px(8.0)
-                .py(3.0)
-                .radius(10.0)
-                .fill(set_alpha(theme.success(), 0.18))
-                .child(
-                    text(tr_args("jam.hearing", &[("liveLbl", &live_lbl)]))
-                        .font(theme.ui_font(10.5, 700.0))
-                        .color(theme.success()),
-                )
-        });
+        .child(mode_tab("arpeggio", tr_upper("common.arpeggios")));
+    // What is heard takes the room the tabs and actions leave and moves neither as it comes and goes.
+    // Too long for that, it wraps under the empty first item, out of sight: the bar below says it too.
+    let hearing = row()
+        .w(0.0)
+        .min_w(0.0)
+        .grow(1.0)
+        .h(22.0)
+        .flex_wrap()
+        .clip_rounded(0.0)
+        .child(el().w(0.0).h(22.0))
+        .children((!live_lbl.is_empty()).then(|| {
+            row().h(22.0).pl(if tight_sg { 6.0 } else { 16.0 }).center_y().child(
+                el().px(8.0)
+                    .py(3.0)
+                    .radius(10.0)
+                    .fill(set_alpha(theme.success(), 0.18))
+                    .child(
+                        text(tr_args("jam.hearing", &[("liveLbl", &live_lbl)]))
+                            .font(theme.ui_font(10.5, 700.0))
+                            .color(theme.success()),
+                    ),
+            )
+        }));
+    let tabs = row().center_y().gap(6.0).grow(1.0).child(tabs).child(hearing);
     let actions = || {
         // Keep PLAY button label steady ("PLAY" / "STOP") and show live "Play <chord>" readout beside it
         // in both One chord and Progression modes (A5-15).
@@ -589,13 +600,14 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             .child(setup_btn)
     };
     // Tabs and actions share a line when they fit (including landscape phones like 740x360), else stack tightly.
+    // A long tuning or chord name can still need more, and takes the actions to a line of their own.
     let header = if avail >= 620.0 {
         row()
             .w_full()
             .center_y()
             .gap(6.0)
+            .flex_wrap()
             .child(tabs)
-            .child(spacer())
             .child(actions())
     } else {
         col()
