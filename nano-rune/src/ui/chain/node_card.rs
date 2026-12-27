@@ -317,9 +317,9 @@ pub(crate) fn build_node_card(
     }
 
     let card_w = if is_boundary {
-        76.0
+        76.0 * theme.text_hold
     } else {
-        card_width_for(&title, &node_skin.name, &subtitle)
+        card_width_for(&title, &node_skin.name, &subtitle, theme.text_hold)
     };
     let has_thumb = equip_img.is_some();
     let card_h = if has_thumb { THUMB_CARD_H } else { PLAIN_CARD_H };

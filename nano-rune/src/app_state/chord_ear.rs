@@ -61,7 +61,8 @@ impl ChordEar {
 
     /// Takes one reading; true when it completes a clean strum of the chord.
     pub fn push(&mut self, level_db: f32, chroma: &[f32; 12], tones: &[ScaleGuideToneInfo]) -> bool {
-        let loud = level_db > QUIET_DB - 2.0;
+        // The engine sends an all-zero chroma while the guitar is silent (ListenAnalysis.h ListenGate).
+        let loud = chroma.iter().any(|v| *v > 0.0);
         let clean = loud && self.rings(chroma, tones);
         self.levels.push(level_db);
 

@@ -312,6 +312,35 @@ std::optional<HeardKey> EstimateKey(const std::array<double, 12>& weights)
     return key;
 }
 
+bool ListenGate::Push(double levelDb)
+{
+    const double low = mSteady > 0 ? std::min(mSteadyLowDb, levelDb) : levelDb;
+    const double high = mSteady > 0 ? std::max(mSteadyHighDb, levelDb) : levelDb;
+    const bool steady = high - low <= kSteadyRangeDb;
+    mSteadyLowDb = steady ? low : levelDb;
+    mSteadyHighDb = steady ? high : levelDb;
+    mSteady = steady ? std::min(mSteady + 1, kSteadyReadings) : 1;
+    mNoiseDb = std::min(mNoiseDb, levelDb);
+
+    if (mSteady >= kSteadyReadings)
+    {
+        mNoiseDb = std::min(kMaxNoiseDb, mSteadyHighDb);
+    }
+
+    if (levelDb >= std::max(kOpenDb, mNoiseDb + kOpenOverNoiseDb))
+    {
+        mOpen = true;
+        mQuiet = 0;
+    }
+    else if (mOpen)
+    {
+        mQuiet = levelDb < std::max(kCloseDb, mNoiseDb + kCloseOverNoiseDb) ? mQuiet + 1 : 0;
+        mOpen = mQuiet < kReleaseReadings;
+    }
+
+    return mOpen;
+}
+
 void ListenTracker::Reset()
 {
     *this = ListenTracker{};
@@ -434,7 +463,7 @@ void ListenTracker::PushChroma(const std::array<float, 12>& chroma, double level
         mChordCandidate.reset();
         mChordSeen = 0;
     }
-    else if (levelDb > kQuietDb)
+    else if (levelDb > kQuietDb && std::any_of(chroma.begin(), chroma.end(), [](float v) { return v > 0.0f; }))
     {
         mSilent = 0;
         now = IdentifyChord(chroma);

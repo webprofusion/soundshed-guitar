@@ -195,6 +195,7 @@ pub(super) fn build_scale_guide_page(
     };
     // With no room for its parts side by side, the card puts them on lines of their own.
     let roomy = avail >= if sg.listen_enabled { 870.0 } else { 590.0 } + info_w;
+    let reference_w = 250.0_f32.min((avail - 24.0).max(0.0));
     let divider = || roomy.then(|| el().w(1.0).h_full().min_h(56.0).fill(theme.border()));
 
     let mut summary_card = row()
@@ -294,10 +295,13 @@ pub(super) fn build_scale_guide_page(
                                     .color(theme.accent()),
                             )
                     } else {
-                        text(if heard.detected {
-                            tr_args("jam.note", &[("noteName", &heard.note_name), ("octave", &heard.octave)])
-                        } else {
-                            tr("jam.playGuitarToDetect").to_string()
+                        text(match crate::ui::scale_guide::active_heard_note(s) {
+                            Some((_, midi, note)) => {
+                                let octave = midi / 12 - 1;
+                                let name = note.trim_end_matches(&octave.to_string());
+                                tr_args("jam.note", &[("noteName", &name), ("octave", &octave)])
+                            }
+                            None => tr("jam.playGuitarToDetect").to_string(),
                         })
                         .font(theme.ui_font(11.5, 700.0))
                         .color(theme.text())
@@ -315,8 +319,10 @@ pub(super) fn build_scale_guide_page(
 
     summary_card = summary_card.children(divider()).child(
         row()
-            .w(250.0)
-            .grow(if roomy { 0.0 } else { 1.0 })
+            // Never narrower than it reads well: with less room it takes a line of its own.
+            .w(reference_w)
+            .min_w(reference_w)
+            .grow(1.0)
             .gap(12.0)
             .child(icon_el(&s.assets, "guitar", 22.0, theme.text_secondary()))
             .child(

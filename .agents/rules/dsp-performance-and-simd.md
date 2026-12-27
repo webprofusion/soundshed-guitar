@@ -9,6 +9,7 @@ description: "DSP performance, MSVC/NEON SIMD vectorisation, block-size invarian
 - **Inlining can de-vectorise hot loops:** MSVC lacks type-based alias analysis; inlining a vectorised helper into an outer loop that writes member arrays can silently turn it scalar while `/Qvec-report:1` still reports the out-of-line copy as vectorised. Verify with `cl /FAs` (count `mulps`/`subps` vs `mulss`/`subss` and inspect `call`s) and protect hot helpers with `__declspec(noinline)` / `__attribute__((noinline))` when needed.
 - **Patterns that block MSVC auto-vectorisation (`/O2 /fp:fast /arch:AVX2`):**
   - `std::clamp`, `std::min`, `std::max` (return references) and `std::abs(x) < c` prevent vectorisation; ternary clamps and `x * x < c * c` vectorise.
+  - Loops over several `std::array` members of one class: MSVC takes them to overlap (reason 1200). Take `__restrict` pointers to them first. For a denormal flush use `FlushDenormalLane`, and convert doubles to and from `std::int64_t`, not `std::size_t`.
   - Out-of-line helper calls inside loops keep loops scalar — mark small inner helpers `__forceinline`.
   - Keep only loop state in local variables and read coefficients from memory to avoid stack spills; split multi-nonlinear blends into two loops if MSVC refuses to vectorise them together.
   - Wrapping biquad recursions in `#pragma float_control(precise)` disables fast-math reassociation and can cost ~2x.

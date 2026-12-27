@@ -4,6 +4,9 @@
  *
  * !important because each of these is sized in several places (base, compact, rail, themes) and the
  * floor has to win over all of them. Custom layouts size their own text: layoutTextFloor.ts.
+ *
+ * In a small window the signal chain is drawn under its own size (--stage-zoom, ts/stageZoom.ts), so its
+ * text is set that much larger to come out at the floor.
  */
 
 html[data-density="compact"] .icon-bar .nav-tab,
@@ -22,7 +25,7 @@ html :is(.control-bar-tab, .footer-actions-toggle, .compact-stage-tab,
   .eq-band-title, .preset-item-folder, .gate-learn-band-label,
   .tone-sharing-card-btn, .tone-sharing-card-item-title, .tone-sharing-card-creator-handle,
   .tone-sharing-card-item-description, .tone-sharing-row-title) {
-  font-size: 11px !important;
+  font-size: max(11px, calc(11px / var(--stage-zoom, 1))) !important;
 }
 
 /* In a custom layout, which is drawn at a scale of its own (ts/layoutTextFloor.ts). */
@@ -53,7 +56,7 @@ html :is(.node-architecture-badge, .default-effect-shell-architecture-badge,
   .node-bypass-badge, .node-calibration-badge,
   .tone-sharing-card-item-meta, .tone-sharing-meta-chip, .jam-meta-chip, .vu-readout,
   .default-effect-shell-toggle, .default-effect-shell-toggle-label) {
-  font-size: 10px !important;
+  font-size: max(10px, calc(10px / var(--stage-zoom, 1))) !important;
 }
 
 /* The effect's ON/OFF switch: its state word at 10px needs a wider pill, and the thumb travels the

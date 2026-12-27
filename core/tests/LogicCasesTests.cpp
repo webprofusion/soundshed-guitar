@@ -8,6 +8,7 @@
 #include "dsp/EffectGuids.h"
 #include "presets/PresetTypes.h"
 #include "uiclient/BlendMix.h"
+#include "uiclient/EffectLayouts.h"
 #include "uiclient/Intonation.h"
 #include "uiclient/LibraryManager.h"
 #include "uiclient/NameOrder.h"
@@ -481,6 +482,34 @@ void TestStomps(const nlohmann::json& cases)
         Expect(found, item["stomps"], "stomps: " + item["name"].get<std::string>());
     }
 }
+
+void TestCustomLayout(const nlohmann::json& cases)
+{
+    for (const auto& item : cases)
+    {
+        ui::LayoutLibrary library;
+
+        for (const auto& [key, ids] : item["layouts"].items())
+        {
+            for (const auto& id : ids)
+            {
+                ui::LayoutLibraryEntry entry;
+                entry.layoutId = id.get<std::string>();
+                library.byEffectType[key].push_back(std::move(entry));
+            }
+        }
+
+        for (const auto& [key, id] : item["defaults"].items())
+        {
+            library.defaults[key] = id.get<std::string>();
+        }
+
+        const auto rules = ui::ParseLayoutPreferenceRules({{ui::kLayoutPreferencesSetting, item["rules"]}});
+        const auto* entry = ui::CustomLayoutEntryFor(library, rules, {"amp", "b1", "vox ac30 top boost", "p1"});
+        Expect(entry != nullptr ? nlohmann::json(entry->layoutId) : nlohmann::json(), item["uses"],
+               "custom layout: " + item["name"].get<std::string>());
+    }
+}
 } // namespace
 
 int main()
@@ -507,6 +536,7 @@ int main()
     TestSetlistPadCount(cases["setlistPadCount"]);
     TestChainOrder(cases["chainOrder"]);
     TestStomps(cases["stomps"]);
+    TestCustomLayout(cases["customLayout"]["cases"]);
 
     if (gFailures == 0)
     {

@@ -307,7 +307,7 @@ keeps the existing Library/Folder behavior.
 | `setInputMode` | `{mode?, monoMode?, inputChannel?, dualMono?}` | Choose what the chains are fed. `mode` is `mono1`, `mono2`, `monoSum` (mono from input 1, input 2, or both summed), `stereo` or `dualMono`; the older `monoMode` + `inputChannel` (0, 1, or 2 for summed) + `dualMono` still work. In a DAW the track's bus decides mono or stereo and only `dualMono` takes effect. An empty payload just asks for the state. Locked against the audio thread. Replies `inputModeChanged`: `{mode, monoMode, inputChannel, dualMono, effectiveMode, hostControlled, inputChannels, outputChannels, dualMonoShared}`, where `effectiveMode` (`mono`, `stereo`, `dualMono`) is what is in force after the bus, the device's channel counts and the fallbacks (one input is mono; dual mono on one output is the inputs summed). `dualMonoShared` counts the effects still hearing both sides in dual mono: hosted plugins, which cannot be doubled up. Also sent when a device or bus change moves the channel counts |
 | `setAmpCabState` | `{...}` | Set amp/cab enable state |
 | `setMetronome` | `{bpm?, enabled?, volumeDb?, pan?, clickType?, clickConfig?, beatPattern?, timeSigNum?, timeSigDen?, grouping?, subdivision?}` | Update metronome settings. The engine normalises before storing: a grouping that does not add up to the bar is dropped, and a meter change re-seeds `beatPattern` unless the same message carries one. |
-| `tuner` | `{action}` | Start/stop/configure tuner. `action: "listen"` with `{enabled, chroma?}` is the Scale Guide's LISTEN: readings without turning the tuner on, so a muting tuner setting never silences the player, and with `chroma` a chroma vector in each `tunerUpdate`. Not acknowledged |
+| `tuner` | `{action}` | Start/stop/configure tuner. `action: "listen"` with `{enabled, chroma?}` is the Scale Guide's LISTEN: readings without turning the tuner on, so a muting tuner setting never silences the player, and with `chroma` a chroma vector in each `tunerUpdate`: all zero while the guitar is silent, left out while its sound fades into the noise. Not acknowledged |
 | `scaleGuide` | `{action, request?, requestId?}` | The Scale Guide (docs/plans/scale-guide.md). `action: "catalog"` answers `scaleGuideCatalog`. `action: "play"` sounds `request`'s chosen position through the preset: `previewStarted` with id `scale-guide`, then `scaleGuidePlayback`, then `previewComplete` or `previewStopped`. `action: "playScale"` does the same for a one-octave example of `request`'s scale, from its first position when `position` is 0, and `action: "playChord"` with `frets` (one per string, -1 unplayed) strums that shape on `request`'s strings. `action: "playNote"` with `midi` sounds one note with no reports, and `action: "stop"` ends any of them. `action: "view"` (the default) answers `scaleGuideView` for `request`: `{mode: "scale"\|"chord"\|"arpeggio", key 0-11, scale, chord, progression?, progressionChords?: ["I", "bVII", …], step?, tuning, strings?, instrument? (for `tuning: "custom"`), frets?, capo?, position?, notesPerString?, allowInversions?, previousFrets?, arpeggioStyle?: "sweep"\|"two"\|"box", arpeggioStrings?}`; anything missing or bad keeps its default. The engine keeps no state for it: the UI saves its choices in the `scaleGuide.view` app setting |
 | `gateLearn` | `{action, scope, nodeId, presetId?}` | Noise gate or Multi-band Gate Learn. `action: "start"` listens to the gate's detector for about 2 s with the strings muted and answers with `gateLearnStatus`. `scope` is `global` (the global gate, `nodeId` `global_gate`) or `preset` (a node in the preset with mixer id `presetId`, else the active one). The chains are held awake while it listens. `action: "cancel"` stops the listen in progress. The engine never sets the threshold itself |
 | `runSignalPathTest` | `{}` | Run signal path diagnostic |
@@ -645,7 +645,8 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   Custom layouts scale their text with the rest, so `layoutTextFloor.ts` gives the CSS
   their scale to hold the floor against.
 - **The stage grows with the window** (`ts/stageZoom.ts`): at full density the chain and the
-  effect panel take a CSS zoom of their own, on top of the UI zoom on the body. Inside them,
+  effect panel take a CSS zoom of their own, on top of the UI zoom on the body: the panel from
+  1 to 2, the chain from 0.85 to 1.6 (under 1, `css/text-floor.css` holds its text to 11px). Inside them,
   divide client rects by `getEffectiveZoom(element)`, not `getUiZoom()`; flyouts hung from
   the body still use `getUiZoom()`.
 - **The one-line control bar** (`html[data-control-strip]`, `ts/controlStrip.ts`, `css/control-strip.css`) is the
@@ -1241,19 +1242,20 @@ way the EQ curve is (see `updateSpatialVisualization` in `signalPath.ts`).
 ### Effect layout selection (`core/ui/ts/layoutPreferences.ts`, `layoutPicker.ts`)
 
 Every effect renders either the **standard** auto-generated controls or a **custom
-layout** from the layout library. A split toggle (`.node-layout-split`) in the effect
-shell's meta rail shows which is on screen by lighting one half. Its left half
-(`.node-layout-standard-btn`) switches to the standard controls in one click:
-`selectStandardControls()` records `STANDARD_LAYOUT_ID` at the scope of the rule that
-chose the custom layout (that preset or keyword, else the effect type), since a broader
-rule would lose to it. Its right half (`.node-layout-switch-btn`) opens the layout picker
-popover, the single entry point for both choosing and designing layouts, so the control
-stays visible whenever the `EffectLayout` feature flag is on — even before the effect has
-any layouts — and otherwise only when the effect has layouts to switch between. (The
-separate gear button that used to open the designer was removed once the picker covered
-it.)
+layout** from the layout library. One button (`.node-layout-switch-btn`) in the effect
+shell's meta rail shows which is on screen by its icon and opens a menu
+(`signalPath/layoutSwitch.ts`) of **Standard controls**, **Custom layout** and **Choose…**.
+`selectStandardControls()` and `selectCustomLayout()` record the choice at the scope of the
+rule that decided what is showing (that preset or keyword, else the effect type), since a
+broader rule would lose to it. *Custom layout* is `customLayoutEntryFor()`: the first
+matching rule that names a layout the effect has, else the library default, else the first
+layout; the shared cases in `data/logic-cases.json` hold all three UIs to it. *Choose…* opens
+the layout picker popover, the entry point for picking among layouts, their rules and the
+designer, so the button stays visible whenever the `EffectLayout` feature flag is on — even
+before the effect has any layouts — and otherwise only when the effect has layouts to switch
+between.
 
-- **No global off switch** — the split toggle's standard half replaced the popover's
+- **No global off switch** — the layout menu's *Standard controls* replaced the popover's
   *Use Effect Layouts* checkbox (`ui.effectLayoutsEnabled`), which was added after 1.5.0
   and removed before it shipped. The setting is no longer read, so a profile that had it
   off shows its layouts again.

@@ -457,16 +457,15 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         .child(icon_el(&s.assets, "ui-chevron-down", 10.0, theme.text_muted()));
 
     let heard = &s.client.ext.tuner;
+
     // While Play runs, what is heard is the guide itself.
-    let live_lbl = if sg.listen_enabled && heard.detected && !sg.play_busy() {
-        if !heard.heard_chord.is_empty() {
-            heard.heard_chord.clone()
-        } else {
-            format!("{}{}", heard.note_name, heard.octave)
-        }
-    } else {
-        String::new()
+    let live_lbl = match crate::ui::scale_guide::active_heard_note(s) {
+        Some(_) if sg.play_busy() => String::new(),
+        Some(_) if !heard.heard_chord.is_empty() => heard.heard_chord.clone(),
+        Some((_, _, note)) => note,
+        None => String::new(),
     };
+
     let tabs = row()
         .center_y()
         .gap(if tight_sg { 12.0 } else { 22.0 })

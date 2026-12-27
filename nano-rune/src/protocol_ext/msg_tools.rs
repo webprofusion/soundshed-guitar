@@ -172,18 +172,32 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                 }
             }
 
-            if t.detected
-                && let Some(pc) = parse_pitch_class(&t.note_name)
+            // In Chords the engine sends an all-zero chroma while the guitar is silent, and none while the
+            // sound fades into the noise: a pitch then is noise.
+            let chords = has_chroma || state.ext.scale_guide.mode == "chord";
+            let silent = chords && chroma_copy.iter().all(|v| *v <= 0.0);
+            let note = parse_pitch_class(&t.note_name)
+                .filter(|_| t.detected && !silent)
+                .map(|pc| (pc, (t.octave + 1) * 12 + pc as i32));
+
+            // A note shows once it reads the same twice, so a pick's attack or an octave blip does not.
+            if let Some((pc, midi)) = note
+                && state.ext.scale_guide.last_note_reading == Some(midi)
             {
-                let midi = (t.octave + 1) * 12 + pc as i32;
                 let label = format!("{}{}", t.note_name.split('/').next().unwrap_or(&t.note_name), t.octave);
                 state.ext.scale_guide.last_heard_note = Some((pc, midi, label, std::time::Instant::now()));
             }
 
-            if has_chroma {
+            state.ext.scale_guide.last_note_reading = note.map(|(_, midi)| midi);
+
+            if chords {
                 let level_db = level_db.unwrap_or(-120.0) as f32;
                 let sg = &mut state.ext.scale_guide;
-                sg.live_chroma = chroma_copy;
+
+                // Without one, what was heard stands and only the level counts.
+                if has_chroma {
+                    sg.live_chroma = chroma_copy;
+                }
 
                 if sg.chroma_readings.len() < 64 {
                     sg.chroma_readings.push((level_db, chroma_copy));

@@ -18,6 +18,8 @@ import { offeredPresetTags } from "../ts/presets/tagFilter.js";
 import type { ParameterDef } from "../ts/presetV2.js";
 import { normaliseLicenceId } from "../ts/remoteResources.js";
 import { compareNames } from "../ts/resourceBrowser/nameOrder.js";
+import { LAYOUT_PREFERENCES_SETTING, customLayoutEntryFor } from "../ts/layoutPreferences.js";
+import { uiState } from "../ts/state.js";
 import { inputHeardBy } from "../ts/inputMode.js";
 import { suggestTags } from "../ts/resourceBrowser/tagSuggestions.js";
 import { formatTone3000CompactCount } from "../ts/tone3000DiscoverModel.js";
@@ -46,6 +48,17 @@ describe("shared logic cases", () => {
 
   it.each(cases.stomps)("stomps: $name", ({ nodes, stomps }) => {
     expect(stompPads(nodes)).toEqual(stomps);
+  });
+
+  it.each(cases.customLayout.cases)("custom layout: $name", ({ layouts, defaults, rules, uses }) => {
+    const byEffectType = Object.fromEntries(Object.entries(layouts).map(([key, ids]) => [
+      key,
+      ids.map((layoutId) => ({ layoutId, isDefault: false, layout: { name: layoutId } })),
+    ]));
+    uiState.layoutLibrary = { byEffectType, defaults, images: [] } as unknown as typeof uiState.layoutLibrary;
+    uiState.appSettings = { [LAYOUT_PREFERENCES_SETTING]: rules };
+    const context = { effectType: "amp", blendId: "b1", matchText: "vox ac30 top boost", presetId: "p1" };
+    expect(customLayoutEntryFor(context)?.layoutId ?? null).toBe(uses);
   });
 
   it.each(cases.names as Array<[string, string, number]>)("lists %j against %j", (a, b, order) => {

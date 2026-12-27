@@ -51,7 +51,7 @@ The line at the top that names the effect and holds the actions that apply to al
 | **Calibrated** | Marks a calibrated model; not a button | Shown when it applies |
 | Channels | How the effect takes a stereo input | **Follow** |
 | **On** / **Off** switch | Turns the effect on or bypasses it | On. Not on Input, Output, Splitter or Mixer |
-| Layout toggle | Standard controls or a custom layout | See [Layout toggle](#layout-toggle) |
+| Layout button | Standard controls or a custom layout | See [Layout menu](#layout-menu) |
 
 - **Rules**:
   - A splitter or mixer that a preset holds switched off does show the switch, so that it can be turned on again.
@@ -373,23 +373,29 @@ The choice between an effect's standard controls and a designed face.
   - Layout choices belong to the user and not to the preset. They are remembered.
 - **See also**: [designers.md](designers.md) for making a layout.
 
-### Layout toggle
+### Layout menu
 
-A two-part button in the header showing which kind of face is in use.
+One button in the header whose icon shows which kind of face is in use, opening a short menu.
 
 - **Available**: when the effect has a custom layout, or the Effect Layout Editor feature is on.
-- **Controls**:
-  - Left part: shows the standard controls in one press.
-  - Right part: opens the [Layout picker](#layout-picker).
-- **States**: the part in use is lit, and the tooltip names what is shown.
-- **Rules**: the left part records its choice where the current layout was chosen: for the same preset or keyword, or
-  else for the effect type.
+- **Actions**:
+  - **Standard controls**: shows the generated controls.
+  - **Custom layout**: shows the effect's custom layout, whose name is beside the choice.
+  - **Choose…**: opens the [Layout picker](#layout-picker).
+- **States**:
+  - The face in use is ticked, and the button's tooltip names it.
+  - **Custom layout** is disabled when the effect has none.
+- **Rules**:
+  - **Custom layout** uses the first [rule](#which-layout-is-used) that fits and names a layout, passing over rules for
+    the standard controls, then the layout library's default, then the first layout there is.
+  - A choice is recorded where the current one was made: for the same preset or keyword, or else for the effect type.
+  - Choosing what is already shown changes nothing.
 
 ### Layout picker
 
 A flyout that chooses a layout and says how widely the choice applies.
 
-- **Opens from**: the right part of the layout toggle.
+- **Opens from**: **Choose…** in the [Layout menu](#layout-menu).
 - **Shows**:
   - Title **Effect layout**, the effect's name, and a close button.
   - Tabs **Layout** (default) and **Rules**, the second with its count.

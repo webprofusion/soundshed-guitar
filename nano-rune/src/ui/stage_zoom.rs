@@ -1,12 +1,16 @@
 //! In a large window the signal chain and the effect panel are drawn larger, as the web UI's are
-//! (`stageZoom.ts`): 1 at the default window, about 1.35 at 1920x1080, 1.9 at 2560x1440, never more
-//! than 2. It comes on top of the UI zoom, and nothing is saved.
+//! (`stageZoom.ts`): 1 at the default window and about 1.35 at 1920x1080. The panel goes on to 2. The
+//! chain stops at 1.6, past which its cards are larger than they need to be, and goes down to 0.85 in a
+//! window smaller than the default, before the compact layout takes over; its text keeps its size
+//! there (`Theme::with_text_held`). It comes on top of the UI zoom, and nothing is saved.
 //!
 //! What is inside is laid out in a smaller window and drawn at the scale. There a rect from
 //! `on_layout` and a `Drag`'s `x` and `y` are in the smaller window's points, and a `Drag`'s `dx` and
 //! `dy` are not: divide those by [`StageZoom::drawn`]. `on_drawn_layout` gives a rect in the window.
 
 use crate::app_state::AppState;
+#[cfg(test)]
+use crate::theme::Theme;
 use rune::{El, Tx, el};
 use std::collections::HashMap;
 
@@ -14,7 +18,9 @@ use std::collections::HashMap;
 const BASE: [f32; 2] = [1200.0, 850.0];
 /// The header, the control bar and the footer, which do not grow.
 const FIXED_HEIGHT: f32 = 212.0;
-const MAX: f32 = 2.0;
+/// The least and the most each is drawn at.
+const PANEL: [f32; 2] = [1.0, 2.0];
+const CHAIN: [f32; 2] = [0.85, 1.6];
 /// A window being resized steps through few sizes.
 const STEP: f32 = 0.05;
 
@@ -44,19 +50,33 @@ impl StageZoom {
     }
 }
 
-fn snap(zoom: f32) -> f32 {
-    let steps = (zoom.min(MAX) / STEP + 1e-3).floor();
-    (steps * STEP).max(1.0)
+fn snap(zoom: f32, [min, max]: [f32; 2]) -> f32 {
+    let steps = (zoom.min(max) / STEP + 1e-3).floor();
+    (steps * STEP).max(min)
 }
 
-fn zoom_for(viewport: [f32; 2]) -> f32 {
-    snap((viewport[0] / BASE[0]).min((viewport[1] - FIXED_HEIGHT) / (BASE[1] - FIXED_HEIGHT)))
+fn zoom_for(viewport: [f32; 2], range: [f32; 2]) -> f32 {
+    let room = (viewport[0] / BASE[0]).min((viewport[1] - FIXED_HEIGHT) / (BASE[1] - FIXED_HEIGHT));
+    snap(room, range)
 }
 
 impl AppState {
-    /// How much larger than its own size the signal chain is drawn.
-    pub fn stage_zoom(&self) -> f32 {
-        if self.is_wide() { zoom_for(self.viewport) } else { 1.0 }
+    /// The scale the signal chain is drawn at.
+    pub fn chain_zoom(&self) -> f32 {
+        if self.is_wide() {
+            zoom_for(self.viewport, CHAIN)
+        } else {
+            1.0
+        }
+    }
+
+    /// The scale the window has room to draw the effect panel at.
+    fn stage_zoom(&self) -> f32 {
+        if self.is_wide() {
+            zoom_for(self.viewport, PANEL)
+        } else {
+            1.0
+        }
     }
 
     /// The panel's size. One that would need scrolling takes the largest size that fits.
@@ -71,7 +91,7 @@ impl AppState {
 
         match self.stage_zoom.fits.get(&panel_key(self)) {
             Some(fit) if fit.room == whole(room) => fit.zoom.min(zoom),
-            Some(fit) if room[1] > 0.0 => snap(room[1] / fit.height.max(1.0)).min(zoom),
+            Some(fit) if room[1] > 0.0 => snap(room[1] / fit.height.max(1.0), PANEL).min(zoom),
             _ => zoom,
         }
     }
@@ -88,9 +108,9 @@ fn panel_key(s: &AppState) -> String {
 
 /// The signal chain at its size for this window.
 pub fn zoomed_chain(s: &AppState, chain: El) -> El {
-    let zoom = s.stage_zoom();
+    let zoom = s.chain_zoom();
 
-    if zoom <= 1.0 {
+    if zoom == 1.0 {
         return chain;
     }
 
@@ -180,7 +200,7 @@ pub fn measure_content(s: &AppState, content: El, padding: f32) -> El {
 /// across, so it can come out lower than it was: for the same room the size only ever goes down.
 fn fitted(before: Option<Fit>, room: [f32; 2], height: f32, zoom: f32) -> Fit {
     let fits = if room[1] > 0.0 && height * zoom > room[1] + 0.5 {
-        snap(room[1] / height)
+        snap(room[1] / height, PANEL)
     } else {
         zoom
     };
@@ -200,7 +220,10 @@ mod tests {
 
     #[test]
     fn the_stage_grows_with_the_window_as_the_web_ui_does() {
-        let near = |viewport, wanted: f32| assert!((zoom_for(viewport) - wanted).abs() < 0.001, "{viewport:?}");
+        let near = |viewport, wanted: f32| {
+            let got = zoom_for(viewport, PANEL);
+            assert!((got - wanted).abs() < 0.001, "{viewport:?}: {got}");
+        };
         near([1200.0, 850.0], 1.0);
         near([1920.0, 1080.0], 1.35);
         near([2560.0, 1440.0], 1.9);
@@ -212,10 +235,32 @@ mod tests {
         let mut s = AppState::for_ui_tests();
         s.viewport = [900.0, 1400.0];
         assert_eq!(
-            (s.stage_zoom(), s.panel_zoom()),
+            (s.chain_zoom(), s.panel_zoom()),
             (1.0, 1.0),
             "a small window has its own layout"
         );
+    }
+
+    #[test]
+    fn the_chain_stops_growing_before_the_panel_and_shrinks_a_little() {
+        let near = |viewport, wanted: f32| {
+            let got = zoom_for(viewport, CHAIN);
+            assert!((got - wanted).abs() < 0.001, "{viewport:?}: {got}");
+        };
+        near([1200.0, 850.0], 1.0);
+        near([1920.0, 1080.0], 1.35);
+        near([2560.0, 1440.0], 1.6);
+        near([3840.0, 2160.0], 1.6);
+        near([1100.0, 850.0], 0.9);
+        near([1200.0, 790.0], 0.9);
+        near([981.0, 621.0], 0.85);
+
+        // Its text comes out as large as it is at the chain's own size.
+        let theme = Theme::by_name("dark");
+        let held = theme.with_text_held(0.85);
+        let size = |t: &Theme| t.ui_font(11.0, 600.0).size;
+        assert!((size(&held) * 0.85 - size(&theme)).abs() < 0.001);
+        assert_eq!(size(&theme.with_text_held(1.6)), size(&theme));
     }
 
     #[test]

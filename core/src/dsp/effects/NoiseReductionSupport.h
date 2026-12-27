@@ -205,8 +205,13 @@ inline constexpr std::array<PickupVoicing, 4> kPickupVoicings = {{
  * The harmonics are independent, so each weight pair converges on its own with a time constant
  * of 2 / mu samples. With the weights held, the bank is a fixed sum of sinusoids subtracted from
  * the input: it takes away the hum it learned and nothing else, whatever is played over it.
- * Each oscillator is a rotating phasor, renormalised once a block; arrays rather than structs,
- * so the per-sample loops vectorise.
+ * Each oscillator is a rotating phasor, renormalised once a block.
+ *
+ * The per-sample loops are written to vectorise: arrays rather than structs, `__restrict` pointers
+ * because MSVC otherwise takes the member arrays to overlap and runs one harmonic at a time, and
+ * a count rounded up to whole groups of kLanes so a small bank has no scalar remainder. The idle
+ * oscillators that rounding takes in are held at a zero phasor, so they add nothing and learn
+ * nothing.
  */
 template <std::size_t Capacity> class HarmonicBank
 {
@@ -238,14 +243,25 @@ template <std::size_t Capacity> class HarmonicBank
             ClearHarmonic(k);
         }
 
+        for (std::size_t k = active; k < mActive; ++k)
+        {
+            IdleHarmonic(k);
+        }
+
         mActive = active;
     }
 
     void ClearWeights() noexcept
     {
-        for (std::size_t k = 0; k < Capacity; ++k)
+        for (std::size_t k = 0; k < mActive; ++k)
         {
             ClearHarmonic(k);
+        }
+
+        // The idle ones too: a non-finite update poisons their weights as well (NaN x 0 is NaN).
+        for (std::size_t k = mActive; k < kStorage; ++k)
+        {
+            IdleHarmonic(k);
         }
     }
 
@@ -257,16 +273,22 @@ template <std::size_t Capacity> class HarmonicBank
     /// Advances every oscillator one sample and returns the bank's estimate for that sample.
     [[nodiscard]] float Step() noexcept
     {
-        const std::size_t n = mActive;
+        float* __restrict cosine = mCos.data();
+        float* __restrict sine = mSin.data();
+        const float* __restrict stepCos = mStepCos.data();
+        const float* __restrict stepSin = mStepSin.data();
+        const float* __restrict a = mA.data();
+        const float* __restrict b = mB.data();
+        const std::size_t n = LaneCount();
         float sum = 0.0f;
 
         for (std::size_t k = 0; k < n; ++k)
         {
-            const float c = mCos[k] * mStepCos[k] - mSin[k] * mStepSin[k];
-            const float s = mCos[k] * mStepSin[k] + mSin[k] * mStepCos[k];
-            mCos[k] = c;
-            mSin[k] = s;
-            sum += mA[k] * c + mB[k] * s;
+            const float c = cosine[k] * stepCos[k] - sine[k] * stepSin[k];
+            const float s = cosine[k] * stepSin[k] + sine[k] * stepCos[k];
+            cosine[k] = c;
+            sine[k] = s;
+            sum += a[k] * c + b[k] * s;
         }
 
         return sum;
@@ -275,12 +297,16 @@ template <std::size_t Capacity> class HarmonicBank
     /// The LMS update for the sample Step() just produced: `gain` is mu times the error.
     void Adapt(float gain) noexcept
     {
-        const std::size_t n = mActive;
+        const float* __restrict cosine = mCos.data();
+        const float* __restrict sine = mSin.data();
+        float* __restrict a = mA.data();
+        float* __restrict b = mB.data();
+        const std::size_t n = LaneCount();
 
         for (std::size_t k = 0; k < n; ++k)
         {
-            mA[k] += gain * mCos[k];
-            mB[k] += gain * mSin[k];
+            a[k] += gain * cosine[k];
+            b[k] += gain * sine[k];
         }
     }
 
@@ -371,6 +397,21 @@ template <std::size_t Capacity> class HarmonicBank
     }
 
   private:
+    static constexpr std::size_t kLanes = 8;
+    static constexpr std::size_t kStorage = (Capacity + kLanes - 1) / kLanes * kLanes;
+
+    /// The running harmonics rounded up to whole groups, idle ones included.
+    [[nodiscard]] std::size_t LaneCount() const noexcept
+    {
+        return (mActive + kLanes - 1) / kLanes * kLanes;
+    }
+
+    void IdleHarmonic(std::size_t k) noexcept
+    {
+        ClearHarmonic(k);
+        mCos[k] = 0.0f;
+    }
+
     void ClearHarmonic(std::size_t k) noexcept
     {
         mCos[k] = 1.0f;
@@ -381,15 +422,15 @@ template <std::size_t Capacity> class HarmonicBank
         mPrevB[k] = 0.0f;
     }
 
-    std::array<float, Capacity> mCos = {};
-    std::array<float, Capacity> mSin = {};
-    std::array<float, Capacity> mStepCos = {};
-    std::array<float, Capacity> mStepSin = {};
-    std::array<float, Capacity> mA = {};
-    std::array<float, Capacity> mB = {};
-    std::array<float, Capacity> mPrevA = {};
-    std::array<float, Capacity> mPrevB = {};
-    std::array<float, Capacity> mMultiple = {};
+    std::array<float, kStorage> mCos = {};
+    std::array<float, kStorage> mSin = {};
+    std::array<float, kStorage> mStepCos = {};
+    std::array<float, kStorage> mStepSin = {};
+    std::array<float, kStorage> mA = {};
+    std::array<float, kStorage> mB = {};
+    std::array<float, kStorage> mPrevA = {};
+    std::array<float, kStorage> mPrevB = {};
+    std::array<float, kStorage> mMultiple = {};
     std::size_t mActive = 0;
 };
 

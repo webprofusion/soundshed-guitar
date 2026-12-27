@@ -14,11 +14,12 @@ fn ems(line: &str) -> f32 {
         .sum()
 }
 
-/// A card's width: its longer line and 12 px each side, as the web UI's sizes itself.
-pub(super) fn card_width_for(name: &str, name_style: &ControlText, detail: &str) -> f32 {
+/// A card's width: its longer line and 12 px each side, as the web UI's sizes itself. `hold` is the
+/// theme's `text_hold`.
+pub(super) fn card_width_for(name: &str, name_style: &ControlText, detail: &str, hold: f32) -> f32 {
     let name_w = ems(name) * name_style.size + name.chars().count() as f32 * name_style.tracking * name_style.size;
-    let wanted = name_w.max(ems(detail) * 8.5).min(160.0) + 26.0;
-    wanted.clamp(76.0, 186.0)
+    let wanted = name_w.max(ems(detail) * 8.5).min(160.0) * hold + 26.0;
+    wanted.max(76.0)
 }
 
 /// Options for rendering a read-only signal chain diagram (e.g. inside Preset Details).
@@ -185,7 +186,7 @@ pub(crate) fn build_readonly_node_card(
     let card_w = if is_boundary {
         76.0
     } else {
-        card_width_for(&title, &node_skin.name, &subtitle)
+        card_width_for(&title, &node_skin.name, &subtitle, theme.text_hold)
     };
     let has_thumb = equip_img.is_some();
     let card_h = if has_thumb { THUMB_CARD_H } else { PLAIN_CARD_H };

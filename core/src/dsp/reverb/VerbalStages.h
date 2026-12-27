@@ -670,16 +670,29 @@ class ShapeGenerator
         mLfo.Advance();
         mModDepth += (mModTarget - mModDepth) * mEase;
         const auto time = static_cast<float>(mTime.Next());
+        // Even taps drift with the cosine, odd ones with the sine.
+        const float evenOffset = 2.0f + mModDepth * (1.0f + mLfo.Cos());
+        const float oddOffset = 2.0f + mModDepth * (1.0f + mLfo.Sin());
+        std::array<float, kTaps> delay;
+        std::array<float, kTaps> sample;
+
+        for (std::size_t i = 0; i < kTaps; ++i)
+        {
+            delay[i] = mFraction[i] * time + evenOffset + kOddTap[i] * (oddOffset - evenOffset);
+        }
+
+        line.ReadLinear(delay, sample);
+        // __restrict: MSVC takes member arrays to overlap, and would run this a tap at a time.
+        const float* __restrict gainL = mGainL.data();
+        const float* __restrict gainR = mGainR.data();
+        const float* __restrict tap = sample.data();
         float l = 0.0f;
         float r = 0.0f;
 
         for (std::size_t i = 0; i < kTaps; ++i)
         {
-            const float wobble = (i & 1u) ? mLfo.Sin() : mLfo.Cos();
-            const float tap = mFraction[i] * time + 2.0f + mModDepth * (1.0f + wobble);
-            const float sample = line.ReadLinear(static_cast<double>(tap));
-            l += mGainL[i] * sample;
-            r += mGainR[i] * sample;
+            l += gainL[i] * tap[i];
+            r += gainR[i] * tap[i];
         }
 
         outL = l;
@@ -726,6 +739,18 @@ class ShapeGenerator
             return 0.12 + 0.88 * (1.0 - std::exp(-((u - 0.5) * (u - 0.5)) / (2.0 * 0.2 * 0.2))); // Bounce
         }
     }
+
+    /// 1 for odd taps, 0 for even.
+    static constexpr std::array<float, kTaps> kOddTap = [] {
+        std::array<float, kTaps> odd{};
+
+        for (std::size_t i = 1; i < kTaps; i += 2)
+        {
+            odd[i] = 1.0f;
+        }
+
+        return odd;
+    }();
 
     std::array<float, kTaps> mFraction{};
     std::array<float, kTaps> mGainL{};

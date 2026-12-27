@@ -111,90 +111,111 @@ std::vector<std::string> LayoutLookupKeys(const std::string& effectType, const s
     return keys;
 }
 
+namespace
+{
+/// The rules that fit a node, in the order they are tried (matchingRules).
+std::vector<const LayoutPreferenceRule*> MatchingRules(const std::vector<LayoutPreferenceRule>& rules,
+                                                       const LayoutResolutionContext& context)
+{
+    const auto matchText = Lower(context.matchText);
+    std::vector<const LayoutPreferenceRule*> matching;
+
+    for (const auto& key : LayoutLookupKeys(context.effectType, context.blendId))
+    {
+        const auto add = [&](const std::string& scope, const auto& fits) {
+            for (const auto& rule : rules)
+            {
+                if (rule.lookupKey == key && rule.scope == scope && fits(rule))
+                {
+                    matching.push_back(&rule);
+                }
+            }
+        };
+
+        add("preset", [&context](const LayoutPreferenceRule& rule) {
+            return !context.presetId.empty() && rule.presetId == context.presetId;
+        });
+
+        // The longest keyword first, so "vox ac30" beats a broader "vox".
+        const auto keywords = static_cast<std::ptrdiff_t>(matching.size());
+        add("keyword", [&matchText](const LayoutPreferenceRule& rule) {
+            return !matchText.empty() && matchText.find(rule.keyword) != std::string::npos;
+        });
+        std::stable_sort(matching.begin() + keywords, matching.end(),
+                         [](const auto* a, const auto* b) { return a->keyword.size() > b->keyword.size(); });
+
+        add("effectType", [](const LayoutPreferenceRule&) { return true; });
+    }
+
+    return matching;
+}
+
+/// The library's own default for a node, when that layout exists; else empty.
+std::string LibraryDefaultLayoutId(const LayoutLibrary& library, const LayoutResolutionContext& context)
+{
+    for (const auto& key : LayoutLookupKeys(context.effectType, context.blendId))
+    {
+        const auto def = library.defaults.find(key);
+        const auto entries = library.byEffectType.find(key);
+
+        if (def != library.defaults.end() && !def->second.empty() && entries != library.byEffectType.end() &&
+            std::any_of(entries->second.begin(), entries->second.end(),
+                        [&def](const LayoutLibraryEntry& entry) { return entry.layoutId == def->second; }))
+        {
+            return def->second;
+        }
+    }
+
+    return {};
+}
+} // namespace
+
 LayoutSelection ResolveLayoutSelection(const LayoutLibrary* library, const std::vector<LayoutPreferenceRule>& rules,
                                        const LayoutResolutionContext& context)
 {
-    const auto keys = LayoutLookupKeys(context.effectType, context.blendId);
-    const auto matchText = Lower(context.matchText);
-
-    for (const auto& key : keys)
+    if (const auto matching = MatchingRules(rules, context); !matching.empty())
     {
-        std::vector<const LayoutPreferenceRule*> keyed;
-
-        for (const auto& rule : rules)
-        {
-            if (rule.lookupKey == key)
-            {
-                keyed.push_back(&rule);
-            }
-        }
-
-        if (keyed.empty())
-        {
-            continue;
-        }
-
-        if (!context.presetId.empty())
-        {
-            for (const auto* rule : keyed)
-            {
-                if (rule->scope == "preset" && rule->presetId == context.presetId)
-                {
-                    return {rule->layoutId, "preset", *rule};
-                }
-            }
-        }
-
-        // The longest keyword wins, so "vox ac30" beats a broader "vox".
-        const LayoutPreferenceRule* best = nullptr;
-
-        for (const auto* rule : keyed)
-        {
-            if (rule->scope == "keyword" && !matchText.empty() && matchText.find(rule->keyword) != std::string::npos &&
-                (best == nullptr || rule->keyword.size() > best->keyword.size()))
-            {
-                best = rule;
-            }
-        }
-
-        if (best != nullptr)
-        {
-            return {best->layoutId, "keyword", *best};
-        }
-
-        for (const auto* rule : keyed)
-        {
-            if (rule->scope == "effectType")
-            {
-                return {rule->layoutId, "effectType", *rule};
-            }
-        }
+        const auto& rule = *matching.front();
+        return {rule.layoutId, rule.scope, rule};
     }
 
     if (library != nullptr)
     {
-        for (const auto& key : keys)
+        if (const auto id = LibraryDefaultLayoutId(*library, context); !id.empty())
         {
-            const auto def = library->defaults.find(key);
-            const auto entries = library->byEffectType.find(key);
-
-            if (def == library->defaults.end() || def->second.empty() || entries == library->byEffectType.end())
-            {
-                continue;
-            }
-
-            const bool exists =
-                std::any_of(entries->second.begin(), entries->second.end(),
-                            [&def](const LayoutLibraryEntry& entry) { return entry.layoutId == def->second; });
-
-            if (exists)
-            {
-                return {def->second, "libraryDefault", std::nullopt};
-            }
+            return {id, "libraryDefault", std::nullopt};
         }
     }
 
     return {std::nullopt, "none", std::nullopt};
+}
+
+const LayoutLibraryEntry* CustomLayoutEntryFor(const LayoutLibrary& library,
+                                               const std::vector<LayoutPreferenceRule>& rules,
+                                               const LayoutResolutionContext& context)
+{
+    const auto entries = AvailableLayoutEntries(library, context.effectType, context.blendId);
+    std::vector<std::string> ids;
+
+    for (const auto* rule : MatchingRules(rules, context))
+    {
+        ids.push_back(rule->layoutId);
+    }
+
+    ids.push_back(LibraryDefaultLayoutId(library, context));
+
+    for (const auto& id : ids)
+    {
+        for (const auto* entry : entries)
+        {
+            if (entry->layoutId == id)
+            {
+                return entry;
+            }
+        }
+    }
+
+    return entries.empty() ? nullptr : entries.front();
 }
 
 std::vector<const LayoutLibraryEntry*> AvailableLayoutEntries(const LayoutLibrary& library,

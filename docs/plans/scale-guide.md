@@ -374,6 +374,16 @@ web do no music theory.
   pass 92 / 86 / 75 % at tightness 0 / 0.5 / 1; asked for the parallel major or minor instead, the
   chord is accepted 3.8 / 1.2 / 0.6 % of the time, and for the relative major or minor 10.6 / 6.9
   / 3.7 %. The relative pair is the hardest: the two chords share two of their three notes.
+- A chroma has no level, so a silent guitar's hum and hiss fill it as a chord does. `ListenGate`
+  (ListenAnalysis.h) decides from each reading's level whether the guitar sounds, and the engine sends
+  an all-zero chroma while it does not, which every UI draws as quiet. It opens 8 dB over the noise
+  (never under -50 dB) and closes after four readings under 4 dB over it (or -55 dB); those readings
+  carry no chroma, so what was heard stands and nothing counts (mains hum behind a damped chord spells
+  G). The noise is the lowest level heard, raised to a louder one that stays within 4 dB for 8 s, and is
+  never over -36 dB.
+  On 20 GuitarSet comping takes at three gains with five noise levels added (2026-12-27) it missed no
+  attack standing 12 dB over the noise, and never changed state on noise alone; the fixed -52 dB line
+  before it changed about 700 times a minute with noise at that level.
 - Not measured: LISTEN's single-note following, electric guitars through a DI, and a player
   following a progression from start to finish in the app.
 

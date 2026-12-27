@@ -144,9 +144,43 @@ pub struct LayoutChoice<'a> {
     pub entry: Option<&'a LayoutLibraryEntry>,
 }
 
-/// Decides what `node` shows. For its blend first, then its effect type: a rule for the open
-/// preset, the longest keyword found in `match_text`, then a rule for the effect. Without any rule,
-/// the library's default.
+/// The rules that fit `node`, in the order they are tried: for its blend first, then its effect
+/// type, a rule for the open preset, those whose keyword is in `match_text` (the longest first),
+/// then a rule for the effect.
+fn matching_rules<'a>(
+    rules: &'a [LayoutPreferenceRule],
+    node: &GraphNode,
+    match_text: &str,
+    preset_id: &str,
+) -> Vec<&'a LayoutPreferenceRule> {
+    let mut out = Vec::new();
+
+    for key in lookup_keys_for_node(node) {
+        let own = |scope: &'static str| {
+            let key = key.clone();
+            rules
+                .iter()
+                .filter(move |r| r.scope == scope && r.lookup_key.eq_ignore_ascii_case(&key))
+        };
+        let mut keywords: Vec<_> = own("keyword").filter(|r| match_text.contains(&r.keyword)).collect();
+        keywords.sort_by_key(|r| std::cmp::Reverse(r.keyword.len()));
+        out.extend(own("preset").filter(|r| !preset_id.is_empty() && r.preset_id == preset_id));
+        out.extend(keywords);
+        out.extend(own("effectType"));
+    }
+
+    out
+}
+
+/// The library's own default for `node`, when that layout exists.
+fn library_default<'a>(lib: &'a LayoutLibrary, node: &GraphNode) -> Option<&'a LayoutLibraryEntry> {
+    lookup_keys_for_node(node).iter().find_map(|key| {
+        let id = lib.defaults.get(key)?;
+        lib.by_effect_type.get(key)?.iter().find(|e| &e.layout_id == id)
+    })
+}
+
+/// Decides what `node` shows: the first rule that fits it, or without any the library's default.
 pub fn resolve_layout_choice<'a>(
     lib: &'a LayoutLibrary,
     rules: &'a [LayoutPreferenceRule],
@@ -154,62 +188,48 @@ pub fn resolve_layout_choice<'a>(
     match_text: &str,
     preset_id: &str,
 ) -> LayoutChoice<'a> {
-    let keys = lookup_keys_for_node(node);
-    let find = |id: &str| {
-        available_layouts_for_node(lib, node)
-            .into_iter()
-            .find(|e| e.layout_id == id && id != STANDARD_LAYOUT_ID)
-    };
-
-    for key in &keys {
-        let own = || rules.iter().filter(|r| r.lookup_key.eq_ignore_ascii_case(key));
-        let mut longest: Option<&LayoutPreferenceRule> = None;
-
-        for r in own().filter(|r| r.scope == "keyword" && match_text.contains(&r.keyword)) {
-            if longest.is_none_or(|b| r.keyword.len() > b.keyword.len()) {
-                longest = Some(r);
-            }
-        }
-
-        let decided = own()
-            .find(|r| !preset_id.is_empty() && r.scope == "preset" && r.preset_id == preset_id)
-            .map(|r| (LayoutSource::Preset, r))
-            .or(longest.map(|r| (LayoutSource::Keyword, r)))
-            .or_else(|| {
-                own()
-                    .find(|r| r.scope == "effectType")
-                    .map(|r| (LayoutSource::EffectType, r))
-            });
-
-        if let Some((source, rule)) = decided {
-            return LayoutChoice {
-                source,
-                rule: Some(rule),
-                entry: find(&rule.layout_id),
-            };
-        }
+    if let Some(&rule) = matching_rules(rules, node, match_text, preset_id).first() {
+        return LayoutChoice {
+            source: match rule.scope.as_str() {
+                "preset" => LayoutSource::Preset,
+                "keyword" => LayoutSource::Keyword,
+                _ => LayoutSource::EffectType,
+            },
+            rule: Some(rule),
+            entry: available_layouts_for_node(lib, node)
+                .into_iter()
+                .find(|e| e.layout_id == rule.layout_id && rule.layout_id != STANDARD_LAYOUT_ID),
+        };
     }
 
-    for key in &keys {
-        if let Some(id) = lib.defaults.get(key)
-            && let Some(entry) = lib
-                .by_effect_type
-                .get(key)
-                .and_then(|v| v.iter().find(|e| &e.layout_id == id))
-        {
-            return LayoutChoice {
-                source: LayoutSource::LibraryDefault,
-                rule: None,
-                entry: Some(entry),
-            };
-        }
-    }
-
+    let entry = library_default(lib, node);
     LayoutChoice {
-        source: LayoutSource::None,
+        source: if entry.is_some() {
+            LayoutSource::LibraryDefault
+        } else {
+            LayoutSource::None
+        },
         rule: None,
-        entry: None,
+        entry,
     }
+}
+
+/// The layout the effect header's "Custom layout" stands for: the first rule that fits `node` and
+/// names a layout it has, else the library's default, else the first layout there is. While a
+/// custom layout shows, that one (`customLayoutEntryFor`).
+pub fn custom_layout_for<'a>(
+    lib: &'a LayoutLibrary,
+    rules: &[LayoutPreferenceRule],
+    node: &GraphNode,
+    match_text: &str,
+    preset_id: &str,
+) -> Option<&'a LayoutLibraryEntry> {
+    let available = available_layouts_for_node(lib, node);
+    matching_rules(rules, node, match_text, preset_id)
+        .into_iter()
+        .find_map(|r| available.iter().find(|e| e.layout_id == r.layout_id).copied())
+        .or_else(|| library_default(lib, node))
+        .or_else(|| available.first().copied())
 }
 
 /// The layout `node` shows, or None for the standard controls.

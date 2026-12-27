@@ -62,6 +62,46 @@ struct HeardKey
 /// profiles. nullopt with fewer than four pitch classes heard.
 [[nodiscard]] std::optional<HeardKey> EstimateKey(const std::array<double, 12>& weights);
 
+/// Whether the guitar is sounding, from each reading's level, so a silent guitar's hum and hiss don't
+/// read as chords. It opens well above the noise and closes only once the level has stayed near it,
+/// so noise or a fading chord close to one level can't switch it back and forth. The noise is the
+/// lowest level heard, and rises to a louder one that holds steady for longer than a chord can.
+/// Checked on GuitarSet's strums with noise added (docs/plans/scale-guide.md, "LISTEN notes").
+class ListenGate
+{
+  public:
+    static constexpr double kOpenDb = -50.0;  ///< never opens below this, however quiet the noise
+    static constexpr double kCloseDb = -55.0; ///< nor stays open below this
+    static constexpr double kOpenOverNoiseDb = 8.0;
+    static constexpr double kCloseOverNoiseDb = 4.0;
+    static constexpr double kMaxNoiseDb = -36.0;  ///< anything louder is playing
+    static constexpr double kSteadyRangeDb = 4.0; ///< how little a steady noise moves
+    static constexpr int kSteadyReadings = 188;   ///< ~8 s
+    static constexpr int kReleaseReadings = 4;    ///< quiet readings running before it closes
+
+    void Reset()
+    {
+        *this = ListenGate{};
+    }
+
+    /// Takes one reading's level; whether the guitar is sounding.
+    bool Push(double levelDb);
+
+    /// Open, but the last reading was quiet: noise as likely as playing, so not one to analyse.
+    [[nodiscard]] bool Fading() const
+    {
+        return mOpen && mQuiet > 0;
+    }
+
+  private:
+    double mNoiseDb = kMaxNoiseDb;
+    double mSteadyLowDb = 0.0;
+    double mSteadyHighDb = 0.0;
+    int mSteady = 0;
+    int mQuiet = 0;
+    bool mOpen = false;
+};
+
 /// LISTEN's readings turned into what was heard: a chord once it reads the same for a moment (it
 /// stays shown after it stops ringing, until another replaces it) and the key of the recent notes,
 /// in Scales and Arpeggios, or of the recent chords, in Chords.
@@ -86,7 +126,7 @@ class ListenTracker
     /// A reading in Scales or Arpeggios: the tuner's note as MIDI, or nullopt. `held` while the guide's
     /// own sound may be what is heard: nothing counts.
     void PushNote(std::optional<int> midi, bool held);
-    /// A reading in Chords.
+    /// A reading in Chords. An all-zero chroma is silence, whatever the level.
     void PushChroma(const std::array<float, 12>& chroma, double levelDb, bool held);
 
     [[nodiscard]] const std::optional<HeardChord>& Chord() const

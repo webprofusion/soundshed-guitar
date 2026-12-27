@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { markLayoutText, setLayoutScale } from "../ts/layoutTextFloor.js";
 import { getEffectiveZoom } from "../ts/pointerDrag.js";
-import { fitStagePanel, stageZoomForViewport } from "../ts/stageZoom.js";
+import { chainZoomForViewport, fitStagePanel, panelZoomForViewport } from "../ts/stageZoom.js";
 
 const compact = vi.hoisted(() => ({ value: false }));
 vi.mock("../ts/compactMode.js", () => ({
@@ -10,19 +10,35 @@ vi.mock("../ts/compactMode.js", () => ({
   effectiveViewport: () => ({ width: 1920, height: 1080 }),
 }));
 
-describe("stageZoomForViewport", () => {
+describe("panelZoomForViewport", () => {
   it("leaves windows up to the default size alone", () => {
-    expect(stageZoomForViewport(1200, 850)).toBe(1);
-    expect(stageZoomForViewport(1024, 700)).toBe(1);
-    expect(stageZoomForViewport(300, 100)).toBe(1);
+    expect(panelZoomForViewport(1200, 850)).toBe(1);
+    expect(panelZoomForViewport(1024, 700)).toBe(1);
+    expect(panelZoomForViewport(300, 100)).toBe(1);
   });
 
   it("follows whichever of width and height has less room, in steps, up to twice the size", () => {
-    expect(stageZoomForViewport(1920, 1080)).toBe(1.35);
-    expect(stageZoomForViewport(2560, 1440)).toBe(1.9);
-    expect(stageZoomForViewport(1200, 2000)).toBe(1);
-    expect(stageZoomForViewport(4000, 850)).toBe(1);
-    expect(stageZoomForViewport(3840, 2160)).toBe(2);
+    expect(panelZoomForViewport(1920, 1080)).toBe(1.35);
+    expect(panelZoomForViewport(2560, 1440)).toBe(1.9);
+    expect(panelZoomForViewport(1200, 2000)).toBe(1);
+    expect(panelZoomForViewport(4000, 850)).toBe(1);
+    expect(panelZoomForViewport(3840, 2160)).toBe(2);
+  });
+});
+
+describe("chainZoomForViewport", () => {
+  it("grows with the panel, but stops at 1.6", () => {
+    expect(chainZoomForViewport(1200, 850)).toBe(1);
+    expect(chainZoomForViewport(1920, 1080)).toBe(1.35);
+    expect(chainZoomForViewport(2560, 1440)).toBe(1.6);
+    expect(chainZoomForViewport(3840, 2160)).toBe(1.6);
+  });
+
+  it("shrinks a little in a window under the default size", () => {
+    expect(chainZoomForViewport(1100, 850)).toBe(0.9);
+    expect(chainZoomForViewport(1200, 790)).toBe(0.9);
+    expect(chainZoomForViewport(981, 621)).toBe(0.85);
+    expect(chainZoomForViewport(300, 100)).toBe(0.85);
   });
 });
 

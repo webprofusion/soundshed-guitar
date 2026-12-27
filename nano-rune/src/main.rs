@@ -250,6 +250,14 @@ fn main() {
                 s.page = model::Page::Jam;
                 s.jam_section = JamSection::ScaleGuide;
             }),
+            ("jam-scales-heard", |s| {
+                // LISTEN hearing the open top E: lit in its own octave only. Held for 1.8 s.
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Auto;
+                s.page = model::Page::Jam;
+                s.jam_section = JamSection::ScaleGuide;
+                s.client.ext.scale_guide.last_heard_note = Some((4, 64, "E4".into(), std::time::Instant::now()));
+            }),
             ("jam-scales-playing", |s| {
                 // Play's note following: every dot on frets 0-24 lit, as if the run were sounding.
                 s.client.theme = "dark".to_string();

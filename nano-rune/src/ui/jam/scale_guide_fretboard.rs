@@ -1,6 +1,17 @@
 use super::*;
 use crate::ui::scroll_bar::ScrollBar;
 
+/// Which of the neck's dots light for the note heard (MIDI): that same note, in its octave, on every
+/// string that has it. As the WebView's `showNotes`: only its places inside the chosen position
+/// unless `everywhere`, or unless it has none there.
+fn heard_dots(dots: &[ScaleGuideDot], heard: Option<i32>, everywhere: bool) -> Vec<bool> {
+    let is_heard = |d: &ScaleGuideDot| heard == Some(d.midi);
+    let everywhere = everywhere || !dots.iter().any(|d| d.in_position && is_heard(d));
+    dots.iter()
+        .map(|d| is_heard(d) && (everywhere || d.in_position))
+        .collect()
+}
+
 pub(super) fn build_scale_fretboard(
     s: &AppState,
     theme: &Theme,
@@ -159,13 +170,12 @@ pub(super) fn build_scale_fretboard(
         );
     }
 
-    // Clickable Note Dots on Fretboard (with live heard-note glow highlight across all matching notes!)
+    // Clickable Note Dots on Fretboard (the heard note lit wherever that same note, in its octave, is)
     let dot_d = (fret_w * 0.62).clamp(16.0, 22.0);
-    let heard_live = crate::ui::scale_guide::active_heard_note(s);
-    let heard_note_pc = heard_live.as_ref().map(|(pc, _, _)| *pc);
-    let heard_note_midi = heard_live.as_ref().map(|(_, m, _)| *m);
+    let heard_midi = crate::ui::scale_guide::active_heard_note(s).map(|(_, midi, _)| midi);
+    let heard = heard_dots(&dots, heard_midi, sg.listen_all_positions || sg.view_position == 0);
 
-    for d in &dots {
+    for (d, is_heard) in dots.iter().zip(heard) {
         if d.fret < 0 || d.fret as usize > frets || d.string < 0 || d.string as usize >= num_strings {
             continue;
         }
@@ -178,21 +188,18 @@ pub(super) fn build_scale_fretboard(
         let x = fx(raw_x);
         let vis_row = (num_strings - 1).saturating_sub(d.string as usize);
         let y = pad_y + vis_row as f32 * str_gap;
-        let pc_match = heard_note_pc.is_some_and(|hpc| (d.midi.rem_euclid(12) as usize) == hpc);
-        let is_heard_live = pc_match && (sg.listen_all_positions || sg.view_position == 0 || d.in_position);
-        let is_heard_exact = is_heard_live && heard_note_midi == Some(d.midi);
         // The note Play is sounding now (scaleGuidePlayback), as the WebView's sg-dot-playing.
         let is_playing_note = sg.note_sounding(d.string, d.fret);
         // Outside the chosen position: dimmed, as the web UI's sg-dot-dim.
         // Non-root in-position dots match WebView's hollow dark circles ringed with theme text color.
-        let dim = sg.view_position > 0 && !d.in_position && !is_playing_note && !is_heard_live;
+        let dim = sg.view_position > 0 && !d.in_position && !is_playing_note && !is_heard;
         let fill = if dim && d.is_root {
             set_alpha(theme.accent(), 0.38)
         } else if dim {
             set_alpha(theme.text_muted(), 0.22)
         } else if is_playing_note {
             Color::WHITE
-        } else if is_heard_live {
+        } else if is_heard {
             theme.success()
         } else if d.is_root {
             theme.accent()
@@ -201,7 +208,7 @@ pub(super) fn build_scale_fretboard(
         };
         let label_col = if dim {
             set_alpha(theme.text_muted(), 0.72)
-        } else if is_playing_note || is_heard_live {
+        } else if is_playing_note || is_heard {
             argb(0xFF12141A)
         } else if d.is_root {
             theme.on_accent()
@@ -243,10 +250,8 @@ pub(super) fn build_scale_fretboard(
                 .border(
                     if dim {
                         0.0
-                    } else if is_playing_note || is_heard_exact {
+                    } else if is_playing_note || is_heard {
                         2.8
-                    } else if is_heard_live {
-                        2.0
                     } else if d.is_root {
                         1.4
                     } else {
@@ -254,7 +259,7 @@ pub(super) fn build_scale_fretboard(
                     },
                     if is_playing_note {
                         theme.accent()
-                    } else if is_heard_exact || d.is_root {
+                    } else if is_heard || d.is_root {
                         set_alpha(Color::WHITE, 0.85)
                     } else {
                         set_alpha(theme.text(), 0.82)
@@ -523,4 +528,39 @@ pub(super) fn compute_local_scale_dots(key: &str, scale: &str, mode: &str, chord
     }
 
     dots
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_heard_note_lights_only_in_its_own_octave() {
+        let mut dots = compute_local_scale_dots("E", "minor_pentatonic", "scale", "");
+        let lit = |dots: &[ScaleGuideDot], midi: i32, everywhere: bool| -> Vec<(i32, i32)> {
+            let on = heard_dots(dots, Some(midi), everywhere);
+            dots.iter()
+                .zip(on)
+                .filter(|(_, on)| *on)
+                .map(|(d, _)| (d.string, d.fret))
+                .collect()
+        };
+        // E4, the open top string: the same pitch on the others, no E2, E3 or E5.
+        let e4 = [(0, 24), (1, 19), (2, 14), (3, 9), (4, 5), (5, 0)];
+        assert_eq!(lit(&dots, 64, true), e4);
+
+        // A position with E4 in it marks it there alone; one without it marks it everywhere.
+        for d in &mut dots {
+            d.in_position = d.fret <= 3;
+        }
+
+        assert_eq!(lit(&dots, 64, false), [(5, 0)]);
+
+        for d in &mut dots {
+            d.in_position = d.string == 0 && d.fret <= 3;
+        }
+
+        assert_eq!(lit(&dots, 64, false), e4);
+        assert!(heard_dots(&dots, None, true).iter().all(|on| !on));
+    }
 }

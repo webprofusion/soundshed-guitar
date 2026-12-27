@@ -12,12 +12,15 @@
 #include "helpers/MessageThreadTestHost.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <filesystem>
+#include <initializer_list>
 #include <iostream>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace guitarfx;
@@ -232,31 +235,59 @@ void TestListenIgnoresSyntheticPlayback()
         Expect(!detectedDuringSilence,
                "LISTEN does not hear synthetic Scale Guide playback when guitar input is silent");
 
+        // Plays these tones on the guitar input, with the tuner's worker given the time to read each
+        // stretch (2048 samples) however busy the machine is; the readings it made.
+        std::size_t phase = 0;
+        const auto feed = [&](std::initializer_list<double> frequencies, double amplitude, int count) {
+            constexpr int kReadingBlocks = 2048 / kBlock;
+            std::vector<json> updates;
+
+            for (int b = 0; b < count; ++b)
+            {
+                for (int i = 0; i < kBlock; ++i, ++phase)
+                {
+                    double sample = 0.0;
+
+                    for (const double hz : frequencies)
+                    {
+                        sample += amplitude * std::sin(2.0 * kPi * hz * static_cast<double>(phase) / kSampleRate);
+                    }
+
+                    inL[static_cast<std::size_t>(i)] = inR[static_cast<std::size_t>(i)] = static_cast<float>(sample);
+                }
+
+                controller.ProcessAudio(ins, outs, kBlock);
+
+                if (b % kReadingBlocks != kReadingBlocks - 1)
+                {
+                    continue;
+                }
+
+                std::vector<json> read;
+                const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+
+                while (read.empty() && std::chrono::steady_clock::now() < deadline)
+                {
+                    controller.OnIdle();
+                    host.Pump();
+                    read = host.TakeTunerUpdates();
+
+                    if (read.empty())
+                    {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    }
+                }
+
+                updates.insert(updates.end(), read.begin(), read.end());
+            }
+
+            return updates;
+        };
+
         // Now play E4 (329.63 Hz) on the user's guitar input while A4 (MIDI 69, 440 Hz) plays synthetically.
         controller.HandleUIMessage(
             json{{"type", "scaleGuide"}, {"action", "playNote"}, {"midi", 69}, {"volume", 1.0}}.dump());
-        std::size_t phase = 0;
-
-        for (int b = 0; b < blocks; ++b)
-        {
-            for (int i = 0; i < kBlock; ++i, ++phase)
-            {
-                const float sample = static_cast<float>(
-                    0.25 * std::sin(2.0 * kPi * 329.6275569 * static_cast<double>(phase) / kSampleRate));
-                inL[static_cast<std::size_t>(i)] = sample;
-                inR[static_cast<std::size_t>(i)] = sample;
-            }
-
-            controller.ProcessAudio(ins, outs, kBlock);
-
-            if (b % 4 == 3)
-            {
-                controller.OnIdle();
-                host.Pump();
-            }
-        }
-
-        const auto guitarUpdates = host.TakeTunerUpdates();
+        const auto guitarUpdates = feed({329.6275569}, 0.25, blocks);
         bool sawUserE4 = false;
         bool sawSyntheticA4 = false;
 
@@ -281,6 +312,28 @@ void TestListenIgnoresSyntheticPlayback()
 
         Expect(sawUserE4, "LISTEN still hears the user's own guitar input (E4) while synthetic playback runs");
         Expect(!sawSyntheticA4, "LISTEN does not confuse synthetic A4 playback with the user's guitar input");
+
+        // In Chords, mains hum with the guitar silent reads as silence: an all-zero chroma, no chord.
+        controller.HandleUIMessage(
+            json{{"type", "tuner"}, {"action", "listen"}, {"enabled", true}, {"chroma", true}}.dump());
+        host.TakeTunerUpdates();
+        const auto sounding = [](const json& update) {
+            const auto chroma = update.value("chroma", std::vector<float>{});
+            return std::any_of(chroma.begin(), chroma.end(), [](float v) { return v > 0.0f; });
+        };
+        // The E4 above has just stopped dead: the hum behind it is not taken for a chord as it goes.
+        const std::initializer_list<double> humHz{100.0, 150.0, 200.0, 250.0};
+        const auto damped = feed(humHz, 0.0035, blocks / 2);
+        const auto hum = feed(humHz, 0.0035, blocks);
+        const auto noChord = [](const json& update) { return update["heard"]["chord"].is_null(); };
+        Expect(!hum.empty() && std::none_of(hum.begin(), hum.end(), sounding),
+               "a silent guitar's hum sends an all-zero chroma");
+        Expect(!hum.empty() && hum.back()["levelDb"] > -52.0 && std::all_of(damped.begin(), damped.end(), noChord) &&
+                   std::all_of(hum.begin(), hum.end(), noChord),
+               "and names no chord, right after a damped note either");
+        const auto strum = feed({130.81, 164.81, 196.0}, 0.08, blocks);
+        Expect(!strum.empty() && sounding(strum.back()) && strum.back()["heard"]["chord"].value("name", "") == "C",
+               "a C chord over the hum is heard");
     }
 
     fs::remove_all(tempRoot);

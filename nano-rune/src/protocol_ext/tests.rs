@@ -402,7 +402,43 @@ mod phase1_wire_tests {
         assert_eq!(st.ext.scale_guide.heard_key_scale, "minpent");
         assert_eq!(st.ext.scale_guide.heard_chord, "Em");
         assert!(st.ext.scale_guide.heard_chord_ringing);
-        assert_eq!(st.ext.scale_guide.last_heard_note.as_ref().map(|x| x.0), Some(6));
+    }
+
+    #[test]
+    fn a_heard_note_reads_twice_and_noise_in_chords_is_none() {
+        let mut st = ClientState::default();
+        let read = |st: &mut ClientState, note: &str, octave: i32, chroma: Option<f64>| {
+            let mut m = json!({ "detected": true, "noteName": note, "octave": octave, "levelDb": -45.0 });
+
+            if let Some(level) = chroma {
+                m["chroma"] = json!(vec![level; 12]);
+            }
+
+            apply_extended_message("tunerUpdate", &m, st);
+            st.ext.scale_guide.last_heard_note.as_ref().map(|n| (n.0, n.1))
+        };
+        assert_eq!(read(&mut st, "F#/Gb", 3, None), None);
+        assert_eq!(read(&mut st, "F#/Gb", 3, None), Some((6, 54)));
+        // An octave blip does not move it; the note an octave up, held, does.
+        assert_eq!(read(&mut st, "F#/Gb", 4, None), Some((6, 54)));
+        assert_eq!(read(&mut st, "F#/Gb", 3, None), Some((6, 54)));
+        read(&mut st, "F#/Gb", 4, None);
+        assert_eq!(read(&mut st, "F#/Gb", 4, None), Some((6, 66)));
+
+        // An all-zero chroma is a silent guitar, whatever pitch its hum has.
+        let mut st = ClientState::default();
+        read(&mut st, "G", 1, Some(0.0));
+        assert_eq!(read(&mut st, "G", 1, Some(0.0)), None);
+        read(&mut st, "G", 1, Some(0.1));
+        assert_eq!(read(&mut st, "G", 1, Some(0.1)), Some((7, 31)));
+
+        // One with no chroma is the sound fading: the wheel stands, and only the level is counted.
+        st.ext.scale_guide.mode = "chord".into();
+        st.ext.scale_guide.chroma_readings.clear();
+        read(&mut st, "A", 1, None);
+        assert_eq!(read(&mut st, "A", 1, None), Some((7, 31)));
+        assert_eq!(st.ext.scale_guide.live_chroma, [0.1; 12]);
+        assert_eq!(st.ext.scale_guide.chroma_readings, [(-45.0, [0.0; 12]); 2]);
     }
 
     #[test]

@@ -182,11 +182,14 @@ export function onListenReading(host: ListenHost, payload: IncomingPayload): boo
   const chroma = Array.isArray(payload.chroma) && payload.chroma.length === 12 ? (payload.chroma as number[]) : null;
   const level = typeof payload.levelDb === "number" ? payload.levelDb : -120;
 
+  // None while the sound fades into the noise: what was heard stands, and only the level counts.
   if (!chroma) {
+    strums.push(level, false);
     return true;
   }
 
-  const loud = level > StrumGate.QUIET_DB - 2;
+  // The engine sends an all-zero chroma while the guitar is silent (ListenGate, ListenAnalysis.h).
+  const loud = chroma.some((value) => value > 0);
   const match = loud ? matchChord(chroma, view.tones[0]?.pitchClass ?? 0, view.tones, ear.rule) : null;
 
   if (strums.push(level, Boolean(match?.ok))) {

@@ -2046,7 +2046,7 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
     const auto badgeText = boundary ? std::string() : NodeArchitectureBadge(mState, *node);
 
     // The controls at the right, in the web UI's order (.default-effect-shell-meta): the meter,
-    // Presets, the calibration badge, the channel mode, the power switch, then the layout toggle.
+    // Presets, the calibration badge, the channel mode, the power switch, then the layout button.
     // The effect menu, which the web UI has no button for, leads them.
     std::vector<Ptr> rightSide;
     float channelsWidth = 0.0f;

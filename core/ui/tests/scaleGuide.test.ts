@@ -459,6 +459,15 @@ describe("scale guide panel", () => {
     const ring = Number(document.querySelector("#sg-wheel .sg-wheel-target")?.getAttribute("r"));
     expect(fill).toBeGreaterThan(ring);
 
+    // No chroma: the sound is fading, and the wheel stands.
+    onScaleGuideReading({ type: "tunerUpdate", detected: false, levelDb: -56 });
+    expect(Number(document.querySelector("#sg-wheel .sg-wheel-fill")?.getAttribute("r"))).toBe(fill);
+    // The engine's all-zero chroma is a silent guitar, however loud its hum: the wheel is at rest.
+    onScaleGuideReading({ ...clean, levelDb: -40, chroma: new Array(12).fill(0) });
+    expect(document.querySelector("#sg-wheel .sg-wheel-fill")?.getAttribute("r")).toBe("0");
+    expect(document.querySelectorAll("#sg-wheel .missing, #sg-info .missing")).toHaveLength(0);
+    expect(document.getElementById("sg-live")?.className).toContain("sg-live-idle");
+
     for (let i = 1; i < 5; i += 1) {
       onScaleGuideReading({ ...clean, levelDb: -19 });
     }

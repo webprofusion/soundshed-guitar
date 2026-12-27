@@ -1,6 +1,6 @@
-// Choosing how an effect is presented: the header's split toggle between the standard controls
-// and the effect's custom layouts (signalPath/layoutSwitch.ts), and the Effect layout popover it
-// opens (layoutPicker.ts). Which layout shows is the shared client's decision
+// Choosing how an effect is presented: the header's menu of the standard controls and the effect's
+// custom layout (signalPath/layoutSwitch.ts), and the Effect layout popover its Choose… opens
+// (layoutPicker.ts). Which layout shows is the shared client's decision
 // (core/src/uiclient/EffectLayouts.h); a choice is the same app setting the web UI writes.
 
 #include "ui/shell/Shell.h"
@@ -103,7 +103,7 @@ Ptr Shell::BuildLayoutChooser(const guitarfx::GraphNode& node, bool usingLayout,
     const auto blendId = BlendIdOf(node);
     const auto entries = AvailableLayoutEntries(mState.layouts.library, node.type, blendId);
 
-    // With the layout editor on, the toggle is there for an effect with no layouts too, so a
+    // With the layout editor on, the button is there for an effect with no layouts too, so a
     // first one can be made (the web UI's switch shows whenever the feature is on).
     const bool editing = IsFeatureEnabled(mState, Feature::EffectLayouts);
 
@@ -112,64 +112,78 @@ Ptr Shell::BuildLayoutChooser(const guitarfx::GraphNode& node, bool usingLayout,
         return nullptr;
     }
 
-    const std::string nodeId = node.id;
-
-    // The left half shows the standard controls in one tap, recorded at the scope of the rule
-    // that chose the layout, as selectStandardControls does; lit while they show.
-    auto standard = std::make_shared<IconButton>(mTheme, mIcons, "sliders", IconButton::Look::Chip);
-    standard->Size(30, 26).IconSize(14).Lit(!usingLayout).Joined(IconButton::Join::Right);
-    standard->AccessName(Tr("common.standardControls"));
-    standard->Tooltip(usingLayout ? Tr("layouts.showTheStandardControls") : Tr("layouts.showingTheStandardControls"));
-    standard->onClick = [this, nodeId] {
-        const auto* target = SelectedNode();
-
-        if (target == nullptr || target->id != nodeId || ResolveLayoutForNode(mState, *target) == nullptr)
+    // Its icon is what is on screen: the standard controls or a layout.
+    auto button =
+        std::make_shared<IconButton>(mTheme, mIcons, usingLayout ? "ui-layout" : "sliders", IconButton::Look::Chip);
+    button->Size(38, 26).IconSize(14).Caret(true);
+    const auto label =
+        Tr("layouts.effectLayout",
+           {{"usingCustomLayout", Tr(usingLayout ? "layouts.customLayoutLower" : "layouts.standardControlsLower")}});
+    button->AccessName(label);
+    button->Tooltip(label);
+    button->onClick = [this, nodeId = node.id, weak = std::weak_ptr<IconButton>(button)] {
+        if (const auto self = weak.lock())
         {
-            return;
+            OpenLayoutMenu(nodeId, self->Bounds());
         }
-
-        CloseOverlay();
-        mSession.Commands().SetSetting(
-            kLayoutPreferencesSetting,
-            RulesWithLayoutChoice(mState.appSettings, mState, *target, std::string(kStandardLayoutId), NowIso()));
     };
 
-    // The right half opens the picker. From the standard controls it comes up with a layout
-    // already chosen, so going back to the layout is the picker's Apply away.
-    auto custom = std::make_shared<IconButton>(mTheme, mIcons, "ui-layout", IconButton::Look::Chip);
-    custom->Size(26, 26).IconSize(14).Caret(true).Lit(usingLayout).Joined(IconButton::Join::Left);
-    custom->AccessName(usingLayout ? Tr("layouts.effectLayoutCustomLayoutChoose")
-                                   : Tr("layouts.effectLayoutStandardControlsChoose"));
-    custom->Tooltip(Tr("layouts.chooseALayout"));
-    custom->onClick = [this, nodeId, usingLayout, weak = std::weak_ptr<IconButton>(custom)] {
-        const auto self = weak.lock();
+    width = metrics::Hit(38.0f);
+    return button;
+}
+
+void Shell::OpenLayoutMenu(const std::string& nodeId, el::rect anchor)
+{
+    const auto* node = SelectedNode();
+
+    if (node == nullptr || node->id != nodeId)
+    {
+        return;
+    }
+
+    const bool usingLayout = ResolveLayoutForNode(mState, *node) != nullptr;
+    const auto* custom = CustomLayoutEntryFor(mState.layouts.library, ParseLayoutPreferenceRules(mState.appSettings),
+                                              LayoutContextForNode(mState, *node));
+
+    // Choosing what already shows changes nothing, so it leaves the rules alone.
+    const auto show = [this, nodeId](const std::string& layoutId) {
         const auto* target = SelectedNode();
+        const bool standard = layoutId == kStandardLayoutId;
 
-        if (!self || target == nullptr || target->id != nodeId)
+        if (target != nullptr && target->id == nodeId && standard == (ResolveLayoutForNode(mState, *target) != nullptr))
         {
-            return;
+            mSession.Commands().SetSetting(
+                kLayoutPreferencesSetting,
+                RulesWithLayoutChoice(mState.appSettings, mState, *target, layoutId, NowIso()));
         }
+    };
 
+    std::vector<MenuItem> items(3);
+    items[0].label = Tr("common.standardControls");
+    items[0].selected = !usingLayout;
+    items[0].onChoose = [show] { show(kStandardLayoutId); };
+    items[1].label = Tr("common.customLayout");
+    items[1].selected = usingLayout;
+
+    if (custom != nullptr)
+    {
+        items[1].subtitle = EntryName(*custom);
+        items[1].onChoose = [show, id = custom->layoutId] { show(id); };
+    }
+    else
+    {
+        items[1].disabled = true;
+        items[1].tooltip = Tr("layouts.noCustomLayoutsForThis");
+    }
+
+    items[2].label = Tr("common.choose2");
+    items[2].onChoose = [this, nodeId, anchor] {
         LayoutPickerDraft draft;
         draft.nodeId = nodeId;
-        draft.anchor = self->Bounds();
-
-        if (!usingLayout)
-        {
-            const auto blend = BlendIdOf(*target);
-            const auto list = AvailableLayoutEntries(mState.layouts.library, target->type, blend);
-            const auto* fallback = DefaultLibraryLayout(mState.layouts.library, target->type, blend);
-            const auto it = std::find_if(list.begin(), list.end(),
-                                         [&](const auto* e) { return fallback != nullptr && &e->layout == fallback; });
-            draft.layoutId =
-                it != list.end() ? (*it)->layoutId : (list.empty() ? std::string() : list.front()->layoutId);
-        }
-
+        draft.anchor = anchor;
         OpenLayoutPicker(draft);
     };
-
-    width = metrics::Hit(30.0f) + metrics::Hit(38.0f);
-    return Tight({standard, custom});
+    OpenDropdown(anchor, std::move(items), 200.0f);
 }
 
 void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
@@ -185,8 +199,8 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
     const auto entries = AvailableLayoutEntries(mState.layouts.library, node->type, blendId);
     const auto context = LayoutContextForNode(mState, *node);
     const auto keys = LayoutLookupKeys(node->type, blendId);
-    const auto selection =
-        ResolveLayoutSelection(&mState.layouts.library, ParseLayoutPreferenceRules(mState.appSettings), context);
+    const auto allRules = ParseLayoutPreferenceRules(mState.appSettings);
+    const auto selection = ResolveLayoutSelection(&mState.layouts.library, allRules, context);
     const auto rules = LayoutRulesForKeys(mState.appSettings, keys);
     const auto suggestions = SuggestLayoutKeywords(context.matchText);
     const auto findEntry = [&entries](const std::string& id) -> const LayoutLibraryEntry* {
@@ -205,10 +219,11 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
         draft.keyword = suggestions.front();
     }
 
-    // The custom choice: the one chosen, else the one the drop-down shows (the first).
+    // The custom choice: the one chosen, else the one the menu's Custom layout stands for.
     const auto* chosenEntry = findEntry(draft.layoutId);
     const bool customChosen = chosenEntry != nullptr;
-    const auto* shownEntry = customChosen ? chosenEntry : (entries.empty() ? nullptr : entries.front());
+    const auto* shownEntry =
+        customChosen ? chosenEntry : CustomLayoutEntryFor(mState.layouts.library, allRules, context);
 
     const auto picture = [this](const EffectLayout& layout) -> std::shared_ptr<artist::image> {
         if (layout.thumbnailDataUrl.rfind("data:image/", 0) != 0)

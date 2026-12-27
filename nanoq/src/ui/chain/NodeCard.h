@@ -153,15 +153,16 @@ inline float CardBadgeSize()
 
 /// A card's width for its text, estimated from its length so the wrap can be worked out before
 /// anything is measured: the 11 px capitals, spaced .06em, run about 8 px a letter and the 10 px
-/// detail about 5.8, inside 12 px of padding each side (min-width 72, the text at most 160).
-inline float CardWidthFor(const std::string& name, const std::string& detail)
+/// detail about 5.8, inside 12 px of padding each side (min-width 72, the text at most 160). `hold` is
+/// the card's NodeCard::Look::textHold.
+inline float CardWidthFor(const std::string& name, const std::string& detail, float hold = 1.0f)
 {
     const auto chars = [](const std::string& s) {
         return static_cast<float>(
             std::count_if(s.begin(), s.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }));
     };
-    const float wanted = std::min(160.0f, std::max(chars(name) * 8.0f, chars(detail) * 5.8f)) + 24.0f;
-    return std::clamp(wanted, 72.0f, 185.0f);
+    const float wanted = std::min(160.0f, std::max(chars(name) * 8.0f, chars(detail) * 5.8f)) * hold + 24.0f;
+    return std::max(wanted, 72.0f);
 }
 
 /// The cable's colour (--signal-route-main: the secondary text with a fifth of green).
@@ -240,6 +241,7 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
         std::shared_ptr<artist::image> thumbnail;
         el::color tint;
         float width = 120.0f;
+        float textHold = 1.0f; // how much larger its text is set, on a chain that is then drawn smaller
         bool enabled = true;
         bool selected = false;
         bool missing = false;
@@ -618,7 +620,9 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
         else
         {
             const float cx = r.left + r.width() * 0.5f;
-            float y = r.top + 8.0f;
+            const float hold = mLook.textHold;
+            // Held larger, the two lines of text (23 px) take their extra height from over the icon.
+            float y = r.top + 8.0f - (mLook.thumbnail ? 0.0f : 23.0f * (hold - 1.0f));
 
             // The picture: the artwork alone over the top edge, or the icon in a round badge of the
             // category colour.
@@ -682,16 +686,16 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
             // The name, in capitals as the web UI's are, the effect under it, and the model's badge.
             // A skinned module's name in its theme's lettering (Studio 1973's Fraunces).
             const el::color ink = ghost(skinned ? Theme::Argb(nodeSkin.name.colour) : mTheme.Text());
-            const auto nameFont =
-                skinned ? ControlFont(nodeSkin.name, CardNameSize()) : Font(Weight::Medium).size(CardNameSize());
-            const auto detailFont = Font(Weight::Medium).size(CardDetailSize());
-            const float textWidth = std::min(160.0f, r.width() - 16.0f);
-            const float nameRow = metrics::Touch() ? 13.0f : 12.0f;
+            const float nameSize = CardNameSize() * hold;
+            const auto nameFont = skinned ? ControlFont(nodeSkin.name, nameSize) : Font(Weight::Medium).size(nameSize);
+            const auto detailFont = Font(Weight::Medium).size(CardDetailSize() * hold);
+            const float textWidth = std::min(160.0f * hold, r.width() - 16.0f);
+            const float nameRow = (metrics::Touch() ? 13.0f : 12.0f) * hold;
             // .node-name: spaced .06em.
             constexpr float kNameTracking = 0.06f;
             const auto upperName = Upper(mLook.name);
             const float nameTracking =
-                kNameTracking * CardNameSize() * static_cast<float>(std::min<std::size_t>(upperName.size(), 32));
+                kNameTracking * nameSize * static_cast<float>(std::min<std::size_t>(upperName.size(), 32));
             FillTrackedText(cnv, Ellipsize(cnv, upperName, nameFont, std::max(0.0f, textWidth - nameTracking)),
                             nameFont, ink, el::rect{r.left + 6.0f, y, r.right - 6.0f, y + nameRow}, HAlign::Centre,
                             kNameTracking);
@@ -701,15 +705,15 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
             {
                 FillText(cnv, Ellipsize(cnv, mLook.detail, detailFont, textWidth), detailFont,
                          ghost(skinned ? Theme::Argb(nodeSkin.detail) : Mix(tint, mTheme.TextMuted(), 0.26f)),
-                         el::rect{r.left + 6.0f, y, r.right - 6.0f, y + 11.0f}, HAlign::Centre);
-                y += 13.0f;
+                         el::rect{r.left + 6.0f, y, r.right - 6.0f, y + 11.0f * hold}, HAlign::Centre);
+                y += 11.0f * hold + 2.0f;
             }
 
             if (!mLook.badge.empty())
             {
-                const auto badgeFont = Font(Weight::SemiBold).size(CardBadgeSize());
+                const auto badgeFont = Font(Weight::SemiBold).size(CardBadgeSize() * hold);
                 const float w = el::measure_text(cnv, mLook.badge, badgeFont).x + 12.0f;
-                const el::rect pill{cx - w * 0.5f, y, cx + w * 0.5f, y + 13.0f};
+                const el::rect pill{cx - w * 0.5f, y, cx + w * 0.5f, y + 13.0f * hold};
                 cnv.fill_style(dim(el::rgba(56, 118, 98, 71)));
                 cnv.fill_round_rect(pill, 6.5f);
                 cnv.stroke_style(dim(el::rgba(128, 230, 188, 92)));

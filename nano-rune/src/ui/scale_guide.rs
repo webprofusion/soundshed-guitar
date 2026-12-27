@@ -7,7 +7,7 @@
 
 use crate::app_state::AppState;
 use crate::i18n::{tr, tr_args, tr_upper};
-use crate::model_ext::{ScaleGuideShape, parse_pitch_class};
+use crate::model_ext::ScaleGuideShape;
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::widgets::{ButtonLook, fill_circle, icon_el, skinned_button};
 use rune::{Align, Cursor, El, LineCap, Shape, canvas, col, el, row, spacer, text};
@@ -30,22 +30,12 @@ fn stroke_glyph(stroke: &str) -> &'static str {
     }
 }
 
-/// Returns the active heard pitch class (0..11) and MIDI note (if detected now or within 1.8s hold).
+/// The note being heard: its pitch class (0..11), MIDI note and name, held for 1.8 s after it stops.
 pub fn active_heard_note(s: &AppState) -> Option<(usize, i32, String)> {
     let sg = &s.client.ext.scale_guide;
 
     if !sg.listen_enabled {
         return None;
-    }
-
-    let heard = &s.client.ext.tuner;
-
-    if heard.detected
-        && let Some(pc) = parse_pitch_class(&heard.note_name)
-    {
-        let midi = (heard.octave + 1) * 12 + pc as i32;
-        let short = heard.note_name.split('/').next().unwrap_or(&heard.note_name);
-        return Some((pc, midi, format!("{short}{}", heard.octave)));
     }
 
     if let Some((pc, midi, ref lbl, at)) = sg.last_heard_note

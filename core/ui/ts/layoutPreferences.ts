@@ -18,7 +18,7 @@
  *   4. layout library default for the effect type
  *   5. standard controls
  *
- * There is no global off switch: the header's split toggle picks the standard
+ * There is no global off switch: the header's layout menu picks the standard
  * controls per effect. (A master `ui.effectLayoutsEnabled` setting was added after
  * the 1.5.0 release and removed before any other; it is no longer read.)
  */
@@ -237,18 +237,35 @@ export function findLayoutById(layoutId: string, effectType: string, blendId?: s
 // Resolution
 // ─────────────────────────────────────────────────────────────
 
-function findKeywordRule(rules: readonly LayoutPreferenceRule[], matchText: string): LayoutPreferenceRule | undefined {
-  if (!matchText) return undefined;
-  // Longest keyword wins so "vox ac30" beats a broader "vox" rule.
-  let best: LayoutPreferenceRule | undefined;
-  for (const rule of rules) {
-    const keyword = rule.keyword;
-    if (!keyword || !matchText.includes(keyword)) continue;
-    if (!best || keyword.length > (best.keyword?.length ?? 0)) {
-      best = rule;
+/** The rules that fit a node, in the order they are tried. */
+function matchingRules(context: LayoutResolutionContext): LayoutPreferenceRule[] {
+  const matchText = (context.matchText ?? "").toLowerCase();
+  const presetId = context.presetId ?? "";
+  const allRules = getLayoutPreferenceRules();
+  return layoutLookupKeysFor(context.effectType, context.blendId).flatMap((key) => {
+    const rules = allRules.filter((rule) => rule.lookupKey === key);
+    return [
+      ...rules.filter((rule) => rule.scope === "preset" && presetId && rule.presetId === presetId),
+      // Longest keyword first, so "vox ac30" beats a broader "vox" rule.
+      ...rules
+        .filter((rule) => rule.scope === "keyword" && rule.keyword && matchText.includes(rule.keyword))
+        .sort((a, b) => (b.keyword?.length ?? 0) - (a.keyword?.length ?? 0)),
+      ...rules.filter((rule) => rule.scope === "effectType"),
+    ];
+  });
+}
+
+/** The layout library's own default for a node, when that layout exists. */
+function libraryDefaultLayoutId(context: LayoutResolutionContext): string | null {
+  const library = uiState.layoutLibrary;
+  if (!library) return null;
+  for (const key of layoutLookupKeysFor(context.effectType, context.blendId)) {
+    const defaultId = library.defaults[key];
+    if (defaultId && (library.byEffectType[key] ?? []).some((entry) => entry.layoutId === defaultId)) {
+      return defaultId;
     }
   }
-  return best;
+  return null;
 }
 
 /**
@@ -256,70 +273,69 @@ function findKeywordRule(rules: readonly LayoutPreferenceRule[], matchText: stri
  * Returns `layoutId: null` when nothing is configured at all.
  */
 export function resolveLayoutSelection(context: LayoutResolutionContext): LayoutSelection {
-  const keys = layoutLookupKeysFor(context.effectType, context.blendId);
-  const matchText = (context.matchText ?? "").toLowerCase();
-  const presetId = context.presetId ?? "";
-  const allRules = getLayoutPreferenceRules();
-
-  for (const key of keys) {
-    const rules = allRules.filter((rule) => rule.lookupKey === key);
-    if (!rules.length) continue;
-
-    if (presetId) {
-      const presetRule = rules.find((rule) => rule.scope === "preset" && rule.presetId === presetId);
-      if (presetRule) {
-        return { layoutId: presetRule.layoutId, source: "preset", rule: presetRule };
-      }
-    }
-
-    const keywordRule = findKeywordRule(rules.filter((rule) => rule.scope === "keyword"), matchText);
-    if (keywordRule) {
-      return { layoutId: keywordRule.layoutId, source: "keyword", rule: keywordRule };
-    }
-
-    const typeRule = rules.find((rule) => rule.scope === "effectType");
-    if (typeRule) {
-      return { layoutId: typeRule.layoutId, source: "effectType", rule: typeRule };
-    }
+  const rule = matchingRules(context)[0];
+  if (rule) {
+    return { layoutId: rule.layoutId, source: rule.scope, rule };
   }
-
-  // No rules — fall back to the layout library's own default for this effect.
-  const library = uiState.layoutLibrary;
-  if (library) {
-    for (const key of keys) {
-      const defaultId = library.defaults[key];
-      if (!defaultId) continue;
-      const exists = (library.byEffectType[key] ?? []).some((entry) => entry.layoutId === defaultId);
-      if (exists) {
-        return { layoutId: defaultId, source: "libraryDefault" };
-      }
-    }
-  }
-
-  return { layoutId: null, source: "none" };
+  const defaultId = libraryDefaultLayoutId(context);
+  return defaultId ? { layoutId: defaultId, source: "libraryDefault" } : { layoutId: null, source: "none" };
 }
 
 /**
- * Switches a node that is showing a custom layout to the standard controls, for the
- * header's one-click toggle. The choice is recorded at the scope that picked the custom
- * layout (the same preset or keyword rule, else the effect type), since a broader rule
- * would lose to the one that decided it. Returns false when the node already shows the
- * standard controls.
+ * The layout the header menu's "Custom layout" stands for: the first rule that fits the node and
+ * names a layout it has, else the library's default, else the first layout there is. It is the
+ * one on screen while a custom layout shows. Null when the node has no layouts.
  */
-export function selectStandardControls(context: LayoutResolutionContext): boolean {
-  if (!resolveLayoutForNode(context)) {
-    return false;
+export function customLayoutEntryFor(context: LayoutResolutionContext): LayoutLibraryEntry | null {
+  const entries = getAvailableLayoutEntries(context.effectType, context.blendId);
+  const ids = [...matchingRules(context).map((rule) => rule.layoutId), libraryDefaultLayoutId(context)];
+  for (const id of ids) {
+    const entry = entries.find((candidate) => candidate.layoutId === id);
+    if (entry) return entry;
   }
+  return entries[0] ?? null;
+}
+
+/**
+ * Records `layoutId` at the scope that decided what the node shows now (the same preset or
+ * keyword rule, else the effect type), since a broader rule would lose to that one.
+ */
+function recordWhereDecided(context: LayoutResolutionContext, layoutId: string): void {
   const decidingRule = resolveLayoutSelection(context).rule;
   setLayoutPreference({
     // Blend-specific layouts are keyed on the blend, like the picker's Apply.
     lookupKey: layoutLookupKeysFor(context.effectType, context.blendId)[0],
     scope: decidingRule?.scope ?? "effectType",
-    layoutId: STANDARD_LAYOUT_ID,
+    layoutId,
     keyword: decidingRule?.keyword,
     presetId: decidingRule?.presetId,
     presetName: decidingRule?.presetName,
   });
+}
+
+/**
+ * Switches a node that is showing a custom layout to the standard controls, for the header's
+ * layout menu. Returns false when it already shows them.
+ */
+export function selectStandardControls(context: LayoutResolutionContext): boolean {
+  if (!resolveLayoutForNode(context)) {
+    return false;
+  }
+  recordWhereDecided(context, STANDARD_LAYOUT_ID);
+  return true;
+}
+
+/**
+ * Switches a node that is showing the standard controls to its custom layout
+ * (customLayoutEntryFor), for the header's layout menu. Returns false when it already shows a
+ * custom layout or has none.
+ */
+export function selectCustomLayout(context: LayoutResolutionContext): boolean {
+  const entry = customLayoutEntryFor(context);
+  if (!entry || resolveLayoutForNode(context)) {
+    return false;
+  }
+  recordWhereDecided(context, entry.layoutId);
   return true;
 }
 

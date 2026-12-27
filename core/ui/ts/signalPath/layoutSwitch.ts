@@ -8,10 +8,19 @@ import { escapeHtml } from "../utils.js";
 import { showNotification } from "../notifications.js";
 import { getNodeEffectInfo } from "../presetV2.js";
 import { renderIcon } from "../iconAssets.js";
-import { copyOfLayout, findLayoutById, selectStandardControls } from "../layoutPreferences.js";
+import {
+  copyOfLayout,
+  customLayoutEntryFor,
+  findLayoutById,
+  resolveLayoutForNode,
+  selectCustomLayout,
+  selectStandardControls,
+  type LayoutResolutionContext,
+} from "../layoutPreferences.js";
 import type { EffectLayout } from "../layoutTypes.js";
 import { closeLayoutPicker, hasSelectableLayouts, openLayoutPicker } from "../layoutPicker.js";
 import { layoutDesigner } from "../layoutDesigner.js";
+import { openPopupMenu, type PopupMenuItem } from "../popupMenu.js";
 import {
   BLEND_PARAM_SPECS,
   getBlendState,
@@ -21,14 +30,13 @@ import {
 } from "./state.js";
 import { buildNodeLayoutMatchText, getNodeDisplayName } from "./nodeLabels.js";
 import { requestNodeParamsRefresh, requestSignalPathRender } from "./render.js";
-import { tr, trHtml } from "../i18n.js";
+import { tr } from "../i18n.js";
 /**
- * Header control for choosing how this effect is presented, as a split toggle: the
- * left half selects the standard auto-generated controls in one click, the right half
- * opens the layout picker for the custom layouts available for it. Whichever is
- * showing is lit. The picker is also the only route into the layout designer, so the
- * control stays available while the layout feature is on even before the effect has
- * any layouts of its own.
+ * Header button for choosing how this effect is presented. Its icon shows which is on screen,
+ * the standard controls or a custom layout, and it opens a menu of the two and Choose…, the
+ * layout picker. The picker is also the only route into the layout designer, so the button
+ * stays available while the layout feature is on even before the effect has any layouts of
+ * its own.
  */
 export function renderLayoutSwitchButtonHtml(node: GraphNode, blendId: string, usingCustomLayout: boolean): string {
   const canDesign = isFeatureEnabled(Features.EffectLayouts);
@@ -36,79 +44,91 @@ export function renderLayoutSwitchButtonHtml(node: GraphNode, blendId: string, u
     return "";
   }
   const label = tr("layouts.effectLayout", { usingCustomLayout: usingCustomLayout ? tr("layouts.customLayoutLower") : tr("layouts.standardControlsLower") });
-  const standardTitle = usingCustomLayout ? trHtml("layouts.showTheStandardControls") : trHtml("layouts.showingTheStandardControls");
   return `
-    <div class="node-layout-split" role="group" aria-label="${escapeHtml(label)}">
-      <button
-        class="effect-visualization-toolbar-btn node-layout-split-btn node-layout-standard-btn${usingCustomLayout ? "" : " is-active"}"
-        type="button"
-        aria-pressed="${usingCustomLayout ? "false" : "true"}"
-        title="${standardTitle}"
-        aria-label="${trHtml("common.standardControls")}"
-      >
-        ${renderIcon("sliders", "effect-visualization-toolbar-icon")}
-      </button>
-      <button
-        class="effect-visualization-toolbar-btn node-layout-split-btn node-layout-switch-btn${usingCustomLayout ? " is-active" : ""}"
-        data-node-id="${escapeHtml(node.id)}"
-        data-effect-type="${escapeHtml(node.type)}"
-        data-blend-id="${escapeHtml(blendId)}"
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded="false"
-        title="${trHtml("layouts.chooseLayout", { label: escapeHtml(label) })}"
-        aria-label="${trHtml("layouts.chooseEffectLayout", { label: escapeHtml(label) })}"
-      >
-        ${renderIcon("ui-layout", "effect-visualization-toolbar-icon layout-switch-icon")}
-        ${renderIcon("ui-caret", "node-layout-split-caret")}
-      </button>
-    </div>
+    <button
+      class="effect-visualization-toolbar-btn node-layout-switch-btn"
+      data-node-id="${escapeHtml(node.id)}"
+      type="button"
+      aria-haspopup="menu"
+      aria-expanded="false"
+      title="${escapeHtml(label)}"
+      aria-label="${escapeHtml(label)}"
+    >
+      ${renderIcon(usingCustomLayout ? "ui-layout" : "sliders", "effect-visualization-toolbar-icon layout-switch-icon")}
+      ${renderIcon("ui-caret", "node-layout-switch-caret")}
+    </button>
   `;
 }
 
+function layoutSwitchButton(): HTMLButtonElement | null {
+  return nodeParamsPanelElement?.querySelector<HTMLButtonElement>(".node-layout-switch-btn") ?? null;
+}
+
+/** The menu's rows: the two presentations, the one on screen ticked, and the picker. */
+function layoutMenuItems(context: LayoutResolutionContext): PopupMenuItem[] {
+  const usingCustomLayout = resolveLayoutForNode(context) !== null;
+  const custom = customLayoutEntryFor(context);
+  return [
+    { id: "standard", label: tr("common.standardControls"), checked: !usingCustomLayout, radio: true },
+    {
+      id: "custom",
+      label: tr("common.customLayout"),
+      hint: custom ? custom.layout.name || tr("layouts.unnamedLayout") : undefined,
+      checked: usingCustomLayout,
+      radio: true,
+      disabled: !custom,
+      title: custom ? undefined : tr("layouts.noCustomLayoutsForThis"),
+    },
+    { id: "choose", label: tr("common.choose2"), separator: true },
+  ];
+}
+
 export function bindLayoutSwitchButton(node: GraphNode, preset: Preset): void {
-  const standardButton = nodeParamsPanelElement?.querySelector<HTMLButtonElement>(".node-layout-standard-btn");
-  standardButton?.addEventListener("click", (event) => {
+  layoutSwitchButton()?.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
-    closeLayoutPicker();
-    const blendId = getBlendState(node)?.blend?.id || "";
-    const changed = selectStandardControls({
-      effectType: node.type,
-      blendId: blendId || undefined,
-      matchText: buildNodeLayoutMatchText(node),
-      presetId: uiState.activePresetId,
-    });
-    if (changed) {
-      requestNodeParamsRefresh();
-      requestSignalPathRender();
-    }
+    // The button the picker hangs from closes it.
+    if (closeLayoutPicker()) return;
+    void openLayoutMenu(node, preset, event.currentTarget as HTMLButtonElement);
+  });
+}
+
+async function openLayoutMenu(node: GraphNode, preset: Preset, button: HTMLButtonElement): Promise<void> {
+  const blendId = getBlendState(node)?.blend?.id || "";
+  const context: LayoutResolutionContext = {
+    effectType: node.type,
+    blendId: blendId || undefined,
+    matchText: buildNodeLayoutMatchText(node),
+    presetId: uiState.activePresetId,
+  };
+  const refresh = () => {
+    requestNodeParamsRefresh();
+    requestSignalPathRender();
+  };
+  const choice = await openPopupMenu({
+    label: tr("common.effectLayout"),
+    anchor: button,
+    alignEnd: true,
+    items: layoutMenuItems(context),
   });
 
-  const button = nodeParamsPanelElement?.querySelector<HTMLButtonElement>(".node-layout-switch-btn");
-  if (!button) {
-    return;
+  if (choice === "standard" ? selectStandardControls(context) : choice === "custom" && selectCustomLayout(context)) {
+    refresh();
   }
-  button.addEventListener("click", (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    const effectType = button.dataset.effectType || node.type;
-    const blendId = button.dataset.blendId || "";
-    openLayoutPicker(button, {
-      effectType,
-      blendId: blendId || undefined,
-      nodeLabel: getNodeDisplayName(node),
-      matchText: buildNodeLayoutMatchText(node),
-      presetId: uiState.activePresetId,
-      presetName: preset.name || "",
-      onApplied: () => {
-        requestNodeParamsRefresh();
-        requestSignalPathRender();
-      },
-      onDesignLayout: isFeatureEnabled(Features.EffectLayouts)
-        ? (layoutId, asCopy) => openLayoutDesignerForNode(node, effectType, blendId, layoutId, asCopy)
-        : undefined,
-    });
+  if (choice !== "choose") return;
+
+  // The panel may have been drawn again while the menu was open.
+  openLayoutPicker(layoutSwitchButton() ?? button, {
+    effectType: node.type,
+    blendId: blendId || undefined,
+    nodeLabel: getNodeDisplayName(node),
+    matchText: context.matchText ?? "",
+    presetId: uiState.activePresetId,
+    presetName: preset.name || "",
+    onApplied: refresh,
+    onDesignLayout: isFeatureEnabled(Features.EffectLayouts)
+      ? (layoutId, asCopy) => openLayoutDesignerForNode(node, node.type, blendId, layoutId, asCopy)
+      : undefined,
   });
 }
 

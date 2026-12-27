@@ -152,7 +152,7 @@ const SHORT_STAGE: f32 = 480.0;
 /// The tallest the chain's stage may grow to show its lines, so the editor under it keeps its room.
 fn stage_height_cap(s: &AppState) -> f32 {
     // The bars round it keep their size when it is drawn larger.
-    let height = s.viewport[1] / s.stage_zoom();
+    let height = s.viewport[1] / s.chain_zoom();
     let cap = if s.is_wide() {
         (height * 0.36).min(height - 440.0)
     } else {
@@ -168,6 +168,8 @@ fn compact_stage_height(s: &AppState) -> f32 {
 }
 
 pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
+    let theme = &theme.with_text_held(s.chain_zoom());
+
     if s.client.ext.ui_settings.signal_path_collapsed && !full_height {
         let unfold = row()
             .key("chain/unfold")

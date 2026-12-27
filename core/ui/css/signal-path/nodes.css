@@ -463,7 +463,8 @@ body.signal-path-resizing * {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  max-width: 160px;
+  /* As wide on a chain drawn under its size, where the text keeps its own (text-floor.css). */
+  max-width: max(160px, calc(160px / var(--stage-zoom, 1)));
 }
 
 .node-name {
@@ -475,7 +476,7 @@ body.signal-path-resizing * {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 160px;
+  max-width: max(160px, calc(160px / var(--stage-zoom, 1)));
 }
 
 .node-type {

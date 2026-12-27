@@ -25,7 +25,7 @@ namespace guitarfx::reverb
 class FdnTank
 {
   public:
-    static constexpr std::size_t kLines = 16;
+    static constexpr std::size_t kLines = BandDamping::kLines;
 
     /// Allocates for lines up to `maxLineMs` plus modulation. Call from Prepare.
     void Prepare(double sampleRate, double maxLineMs)
@@ -65,11 +65,7 @@ class FdnTank
             line.Clear();
         }
 
-        for (auto& d : mDamping)
-        {
-            d.Reset();
-        }
-
+        mDamping.Reset();
         mLfo.Reset();
         mLfo2.Reset();
         SnapControls();
@@ -103,10 +99,7 @@ class FdnTank
 
     void SetCrossovers(double lowHz, double highHz) noexcept
     {
-        for (auto& d : mDamping)
-        {
-            d.SetCrossovers(lowHz, highHz, mSampleRate);
-        }
+        mDamping.SetCrossovers(lowHz, highHz, mSampleRate);
     }
 
     /// Mid-band decay in seconds, and the low and high bands' as multiples of it.
@@ -154,24 +147,47 @@ class FdnTank
         mLfo.Advance();
         mLfo2.Advance();
         mModDepth += (mModTarget - mModDepth) * mModCoeff;
-        std::array<float, kLines> y{};
+
+        // Everything but the reads is the same sum on every line, so it is done in passes over
+        // plain arrays that vectorise, not a line at a time. __restrict is for MSVC, which
+        // otherwise takes member arrays to overlap.
+        std::array<float, kLines> delay;
+        float* __restrict delays = delay.data();
+        float* __restrict lengths = mLength.data();
+        const float* __restrict targets = mLengthTarget.data();
+        const float* __restrict offsetSin = mOffsetSin.data();
+        const float* __restrict offsetCos = mOffsetCos.data();
+        const float* __restrict offset2Sin = mOffset2Sin.data();
+        const float* __restrict offset2Cos = mOffset2Cos.data();
+        const float glide = mGlideCoeff;
+        const float depth1 = 0.7f * mModDepth;
+        const float depth2 = 0.3f * mModDepth;
+        const float sin1 = mLfo.Sin();
+        const float cos1 = mLfo.Cos();
+        const float sin2 = mLfo2.Sin();
+        const float cos2 = mLfo2.Cos();
 
         for (std::size_t i = 0; i < kLines; ++i)
         {
-            mLength[i] += (mLengthTarget[i] - mLength[i]) * mGlideCoeff;
-            const float mod = mModDepth * (0.7f * mLfo.SinOffset(mOffsetSin[i], mOffsetCos[i]) +
-                                           0.3f * mLfo2.SinOffset(mOffset2Sin[i], mOffset2Cos[i]));
-            const double delay = static_cast<double>(mLength[i] + mod);
-            BandDamping::Gains& g = mGains[i];
-            const BandDamping::Gains& t = mGainsTarget[i];
-            g.low += (t.low - g.low) * mGainCoeff;
-            g.mid += (t.mid - g.mid) * mGainCoeff;
-            g.high += (t.high - g.high) * mGainCoeff;
-            const BandDamping::Gains held = {g.low + (1.0f - g.low) * mHold, g.mid + (1.0f - g.mid) * mHold,
-                                             g.high + (1.0f - g.high) * mHold};
-            y[i] = mDamping[i].Process(mLines[i].ReadHermite(delay), held);
+            const float length = lengths[i] + (targets[i] - lengths[i]) * glide;
+            lengths[i] = length;
+            // sin(phase + offset) for both LFOs, as RotatingPhasor::SinOffset.
+            delays[i] = length + depth1 * (sin1 * offsetCos[i] + cos1 * offsetSin[i]) +
+                        depth2 * (sin2 * offset2Cos[i] + cos2 * offset2Sin[i]);
         }
 
+        BandDamping::Gains held;
+        GlideGains(mGains.low, mGainsTarget.low, held.low);
+        GlideGains(mGains.mid, mGainsTarget.mid, held.mid);
+        GlideGains(mGains.high, mGainsTarget.high, held.high);
+        std::array<float, kLines> y;
+
+        for (std::size_t i = 0; i < kLines; ++i)
+        {
+            y[i] = mLines[i].ReadHermite(static_cast<double>(delay[i]));
+        }
+
+        mDamping.Process(y, held);
         float l = 0.0f;
         float r = 0.0f;
 
@@ -224,6 +240,20 @@ class FdnTank
     }
 
   private:
+    /// Steps one band's loop gains toward their targets; `held` is them with Hold applied.
+    void GlideGains(BandDamping::Bank& gains, const BandDamping::Bank& targets, BandDamping::Bank& held) const noexcept
+    {
+        const float ease = mGainCoeff;
+        const float hold = mHold;
+
+        for (std::size_t i = 0; i < kLines; ++i)
+        {
+            const float gain = gains[i] + (targets[i] - gains[i]) * ease;
+            gains[i] = gain;
+            held[i] = gain + (1.0f - gain) * hold;
+        }
+    }
+
     static constexpr double kMaxModMs = 6.0;
     /// Eight lines take each input, so this keeps the input's energy at about unity.
     static constexpr float kInjectGain = 0.35355339f;
@@ -237,20 +267,20 @@ class FdnTank
         for (std::size_t i = 0; i < kLines; ++i)
         {
             const double seconds = static_cast<double>(mLengthTarget[i]) / mSampleRate;
-            mGainsTarget[i].mid = static_cast<float>(Rt60LoopGain(seconds, mRt60));
-            mGainsTarget[i].low = static_cast<float>(Rt60LoopGain(seconds, mRt60 * mLowRatio));
-            mGainsTarget[i].high = static_cast<float>(Rt60LoopGain(seconds, mRt60 * mHighRatio));
+            mGainsTarget.mid[i] = static_cast<float>(Rt60LoopGain(seconds, mRt60));
+            mGainsTarget.low[i] = static_cast<float>(Rt60LoopGain(seconds, mRt60 * mLowRatio));
+            mGainsTarget.high[i] = static_cast<float>(Rt60LoopGain(seconds, mRt60 * mHighRatio));
         }
     }
 
     double mSampleRate = 48000.0;
     double mMaxLength = 1000.0;
     std::array<delay_line::FractionalDelayLine, kLines> mLines;
-    std::array<BandDamping, kLines> mDamping;
+    BandDamping mDamping;
     std::array<float, kLines> mLength{};
     std::array<float, kLines> mLengthTarget{};
-    std::array<BandDamping::Gains, kLines> mGains{};
-    std::array<BandDamping::Gains, kLines> mGainsTarget{};
+    BandDamping::Gains mGains;
+    BandDamping::Gains mGainsTarget;
     std::array<float, kLines> mOffsetSin{};
     std::array<float, kLines> mOffsetCos{};
     std::array<float, kLines> mOffset2Sin{};

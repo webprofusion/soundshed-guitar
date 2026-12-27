@@ -14,6 +14,7 @@
 #include "dsp/BiquadFrequency.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -34,6 +35,16 @@ inline constexpr std::size_t kHermiteTailGuard = 3;
 [[nodiscard]] inline float FlushDenormal(float value) noexcept
 {
     return (std::fabs(value) < 1.0e-25f) ? 0.0f : value;
+}
+
+/// FlushDenormal for a loop over an array: MSVC won't vectorise a loop that tests std::fabs.
+/// Unlike FlushDenormal it may turn a NaN into silence, so use it only where the NaN also
+/// reaches whatever checks for one by another path.
+[[nodiscard]] inline float FlushDenormalLane(float value) noexcept
+{
+    const float positive = (value >= 1.0e-25f) ? value : 0.0f;
+    const float negative = (value <= -1.0e-25f) ? value : 0.0f;
+    return positive + negative;
 }
 
 [[nodiscard]] inline std::size_t NextPowerOfTwo(std::size_t value) noexcept
@@ -148,6 +159,7 @@ class FractionalDelayLine
         const std::size_t capacity = NextPowerOfTwo(std::max<std::size_t>(16, minSamples + kHermiteTailGuard + 1));
         mBuffer.assign(capacity, 0.0f);
         mMask = capacity - 1;
+        mMaxDelay = static_cast<double>(capacity - kHermiteTailGuard - 1);
         mWrite = 0;
     }
 
@@ -165,13 +177,17 @@ class FractionalDelayLine
     /// The longest delay this line can serve, in samples.
     [[nodiscard]] double MaxDelay() const noexcept
     {
-        return mBuffer.empty() ? 0.0 : static_cast<double>(mBuffer.size() - kHermiteTailGuard - 1);
+        return mMaxDelay;
     }
 
     /// Clamps to what the line can actually read, so a caller never has to.
+    ///
+    /// Comparisons on values rather than std::clamp, which works through references: MSVC then
+    /// spills both to the stack and calls this out of line, once for every tap of every reverb.
     [[nodiscard]] double ClampDelay(double delaySamples) const noexcept
     {
-        return std::clamp(delaySamples, kMinHermiteDelay, MaxDelay());
+        const double atLeast = (delaySamples > kMinHermiteDelay) ? delaySamples : kMinHermiteDelay;
+        return (atLeast < mMaxDelay) ? atLeast : mMaxDelay;
     }
 
     void Write(float sample) noexcept
@@ -187,15 +203,13 @@ class FractionalDelayLine
     /// modulated by wow and flutter gets a shimmer riding on it that is not in the model.
     [[nodiscard]] float ReadHermite(double delaySamples) const noexcept
     {
-        const double clamped = ClampDelay(delaySamples);
-        const auto whole = static_cast<std::size_t>(clamped);
-        const auto fraction = static_cast<float>(clamped - static_cast<double>(whole));
-
-        const std::size_t base = (mWrite - whole) & mMask;
-        const float newer = mBuffer[(base + 1) & mMask];
-        const float here = mBuffer[base];
-        const float older = mBuffer[(base - 1) & mMask];
-        const float oldest = mBuffer[(base - 2) & mMask];
+        const Position at = Locate(delaySamples);
+        const float fraction = at.fraction;
+        const float* const buffer = mBuffer.data();
+        const float newer = buffer[(at.base + 1) & mMask];
+        const float here = buffer[at.base];
+        const float older = buffer[(at.base - 1) & mMask];
+        const float oldest = buffer[(at.base - 2) & mMask];
 
         const float c0 = here;
         const float c1 = 0.5f * (older - newer);
@@ -207,16 +221,69 @@ class FractionalDelayLine
 
     [[nodiscard]] float ReadLinear(double delaySamples) const noexcept
     {
-        const double clamped = ClampDelay(delaySamples);
-        const auto whole = static_cast<std::size_t>(clamped);
-        const auto fraction = static_cast<float>(clamped - static_cast<double>(whole));
+        const Position at = Locate(delaySamples);
+        const float* const buffer = mBuffer.data();
+        return buffer[at.base] * (1.0f - at.fraction) + buffer[(at.base - 1) & mMask] * at.fraction;
+    }
 
-        const std::size_t base = (mWrite - whole) & mMask;
-        return mBuffer[base] * (1.0f - fraction) + mBuffer[(base - 1) & mMask] * fraction;
+    /// ReadLinear for a fixed set of taps. The positions and the interpolation run as vectors,
+    /// with only the buffer reads between them one at a time, which is about twice as fast as a
+    /// call per tap. Single precision throughout loses nothing: a float's own fraction, and the
+    /// line's longest delay, are both exact in one.
+    template <std::size_t Taps>
+    void ReadLinear(const std::array<float, Taps>& delaySamples, std::array<float, Taps>& output) const noexcept
+    {
+        constexpr auto shortest = static_cast<float>(kMinHermiteDelay);
+        const auto longest = static_cast<float>(mMaxDelay);
+        const auto mask = static_cast<std::int32_t>(mMask);
+        const auto write = static_cast<std::int32_t>(mWrite);
+        std::array<std::int32_t, Taps> base;
+        std::array<float, Taps> fraction;
+
+        for (std::size_t i = 0; i < Taps; ++i)
+        {
+            const float atLeast = (delaySamples[i] > shortest) ? delaySamples[i] : shortest;
+            const float clamped = (atLeast < longest) ? atLeast : longest;
+            const auto whole = static_cast<std::int32_t>(clamped);
+            fraction[i] = clamped - static_cast<float>(whole);
+            base[i] = (write - whole) & mask;
+        }
+
+        const float* const buffer = mBuffer.data();
+        std::array<float, Taps> newer;
+        std::array<float, Taps> older;
+
+        for (std::size_t i = 0; i < Taps; ++i)
+        {
+            newer[i] = buffer[base[i]];
+            older[i] = buffer[(base[i] - 1) & mask];
+        }
+
+        for (std::size_t i = 0; i < Taps; ++i)
+        {
+            output[i] = newer[i] * (1.0f - fraction[i]) + older[i] * fraction[i];
+        }
     }
 
   private:
+    struct Position
+    {
+        std::size_t base;
+        float fraction;
+    };
+
+    /// Where a delay lands. The whole part goes through a signed integer because x86 has no
+    /// conversion between doubles and unsigned 64-bit ones: each way costs a test and a branch.
+    [[nodiscard]] Position Locate(double delaySamples) const noexcept
+    {
+        const double clamped = ClampDelay(delaySamples);
+        const auto whole = static_cast<std::int64_t>(clamped);
+        const auto fraction = static_cast<float>(clamped - static_cast<double>(whole));
+        return {(mWrite - static_cast<std::size_t>(whole)) & mMask, fraction};
+    }
+
     std::vector<float> mBuffer;
+    double mMaxDelay = 0.0;
     std::size_t mMask = 0;
     std::size_t mWrite = 0;
 };

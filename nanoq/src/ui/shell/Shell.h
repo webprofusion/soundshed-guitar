@@ -333,12 +333,26 @@ class Shell
     /// or more (BuildScenes). Touch sizes give the chips a 40 px row.
     [[nodiscard]] float SceneRowHeight() const
     {
-        return ((metrics::Touch() ? 40.0f : 24.0f) + (MultiRigShown() ? 26.0f : 0.0f)) * StageZoom();
+        return ((metrics::Touch() ? 40.0f : 24.0f) + (MultiRigShown() ? 26.0f : 0.0f)) * SceneZoom();
     }
 
-    /// The scale the scenes, the chain and the effect's panel are drawn at in the full layout. The
-    /// panel's may be less, to show all of it (BuildEffectPage). Heights kept between them, such as
+    /// The scale the chain is drawn at in the full layout. Under 1 its cards' text is held at its own
+    /// size (NodeCard::Look::textHold). Heights kept between it and the panel, such as
     /// mChainAreaHeight, are the view's.
+    [[nodiscard]] float ChainZoom() const
+    {
+        return mWide ? StageZoomFor(ViewSize().x, ViewSize().y, kChainZoom) : 1.0f;
+    }
+
+    /// The scale of what is read and pressed round the chain (the scenes, the rigs' mixer, a composite's
+    /// banner): the chain's, never under 1.
+    [[nodiscard]] float SceneZoom() const
+    {
+        return std::max(1.0f, ChainZoom());
+    }
+
+    /// The scale the window has room for the effect's panel at in the full layout. It may be drawn at
+    /// less, to show all of it (BuildEffectPage).
     [[nodiscard]] float StageZoom() const
     {
         return mWide ? StageZoomFor(ViewSize().x, ViewSize().y) : 1.0f;
@@ -685,9 +699,8 @@ class Shell
                                         float width, float availableHeight, Ptr defaultControls,
                                         el::extent controlsSize, float& height, float zoom, float controlsFit = 1.0f);
     // LayoutPicker.cpp: choosing between the standard controls and the effect's layouts.
-    /// The header's split toggle (signalPath/layoutSwitch.ts): the standard controls in one tap
-    /// on its left half, the layout picker from its right; whichever is showing is lit. Null when
-    /// the effect has no layouts to choose; `width` is what it takes.
+    /// The header's layout button (signalPath/layoutSwitch.ts): the icon of what is showing, opening
+    /// OpenLayoutMenu. Null when the effect has no layouts to choose; `width` is what it takes.
     [[nodiscard]] Ptr BuildLayoutChooser(const guitarfx::GraphNode& node, bool usingLayout, float& width);
 
     /// The web's Effect layout picker (layoutPicker.ts), a popover under the toggle: the layout,
@@ -696,7 +709,7 @@ class Shell
     struct LayoutPickerDraft
     {
         std::string nodeId;
-        el::rect anchor; // the toggle it hangs from
+        el::rect anchor; // the header button it hangs from
         bool rulesTab = false;
         std::string layoutId; // empty: the one in use
         std::string scope = "effectType";
@@ -705,6 +718,8 @@ class Shell
         bool listOpen = false;     // the custom layouts' list is dropped down
     };
 
+    /// The header button's menu: the standard controls, the custom layout, and Choose…, the picker.
+    void OpenLayoutMenu(const std::string& nodeId, el::rect anchor);
     void OpenLayoutPicker(LayoutPickerDraft draft);
 
     // EffectLayoutPage.cpp: what a layout's controls do on `nodeId`, and its model and IR slot

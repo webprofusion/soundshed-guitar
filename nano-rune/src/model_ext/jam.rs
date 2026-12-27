@@ -454,6 +454,8 @@ pub struct ScaleGuideState {
     pub heard_key_alt: String,
     /// Last heard single note (pitch class 0..11, midi, note label, timestamp) for stable neck highlighting.
     pub last_heard_note: Option<(usize, i32, String, std::time::Instant)>,
+    /// The last reading's note (MIDI), None when it had none: a note counts once it reads the same twice.
+    pub last_note_reading: Option<i32>,
     pub summary_text: String,
     /// The summary card's fields, as the WebView's renderSummary reads the view: the scale's
     /// steps ("3 2 2 3 2"), the scale or chord name with its quality, each tone's interval
@@ -659,6 +661,7 @@ impl Default for ScaleGuideState {
             heard_key_scale_name: String::new(),
             heard_key_alt: String::new(),
             last_heard_note: None,
+            last_note_reading: None,
             summary_text: String::new(),
             steps: String::new(),
             summary_name: String::new(),

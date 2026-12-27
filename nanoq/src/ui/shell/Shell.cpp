@@ -667,7 +667,7 @@ void Shell::Rebuild()
 
     if (mDirty & kScenes)
     {
-        Fill(*mSceneSlot, Zoomed(BuildScenes(), StageZoom()));
+        Fill(*mSceneSlot, Zoomed(BuildScenes(), SceneZoom()));
     }
 
     if ((mDirty & kPage) && playStage)
@@ -829,12 +829,12 @@ void Shell::OnTick()
         mShowingStarting = false;
     }
 
-    // A new size: the regions laid out for the old one are looked at again (the chain, the pages
-    // and the top bar only rebuild where their signatures see the change).
+    // A new size: the regions laid out for the old one are looked at again (the scenes, the chain, the
+    // pages and the top bar only rebuild where their signatures see the change).
     if (const auto size = ViewSize(); size.x != mLastSize.x || size.y != mLastSize.y)
     {
         mLastSize = size;
-        mDirty |= kTransport | kChain | kPage | kTopBar;
+        mDirty |= kTransport | kScenes | kChain | kPage | kTopBar;
     }
 
     if (mHistoryCommitAt > 0.0 && UiSession::Now() >= mHistoryCommitAt)
@@ -1193,7 +1193,7 @@ std::string Shell::SceneSignature() const
         return {};
     }
 
-    std::string s = mState.activeSceneId + "|" + MixerSignature();
+    std::string s = mState.activeSceneId + "|" + MixerSignature() + "|z" + std::to_string(SceneZoom());
 
     for (const auto& scene : mState.activePreset->scenes)
     {

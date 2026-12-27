@@ -11,6 +11,8 @@ use crate::app_state::preset_list::{preset_matches, search_words, sort_presets};
 use crate::app_state::{offered_preset_tags, save_folder_choices, stomp_pads};
 use crate::blend_mix::{select_blend_mix, sweep_position};
 use crate::chain_layout::chain_order;
+use crate::layout_rules::{custom_layout_for, parse_preference_rules};
+use crate::layouts::parse_layout_library;
 use crate::model::{
     EffectParamInfo, GUID_MIXER, GUID_SPLITTER, GraphEdge, GraphNode, INPUT_NODE_ID, OUTPUT_NODE_ID, PresetSummary,
     SignalGraph, format_param_value,
@@ -333,6 +335,40 @@ fn a_chain_has_the_same_stomps() {
             .map(|s| serde_json::json!({ "id": s.id, "name": s.name, "on": s.on, "nodeIds": s.node_ids }))
             .collect();
         assert_eq!(Value::Array(found), case["stomps"], "{}", case["name"]);
+    }
+}
+
+#[test]
+fn a_custom_layout_is_the_same_one() {
+    let node = GraphNode {
+        node_type: "amp".into(),
+        config: [("blendId".to_string(), "b1".to_string())].into_iter().collect(),
+        ..Default::default()
+    };
+
+    for case in cases("customLayout/cases") {
+        let layouts: serde_json::Map<String, Value> = case["layouts"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(key, ids)| {
+                let ids = ids.as_array().unwrap().iter();
+                (
+                    key.clone(),
+                    ids.map(|id| serde_json::json!({ "layoutId": id, "layout": {} }))
+                        .collect(),
+                )
+            })
+            .collect();
+        let lib = parse_layout_library(&serde_json::json!({ "byEffectType": layouts, "defaults": case["defaults"] }));
+        let rules = parse_preference_rules(Some(&case["rules"]));
+        let found = custom_layout_for(&lib, &rules, &node, "vox ac30 top boost", "p1");
+        assert_eq!(
+            serde_json::json!(found.map(|e| &e.layout_id)),
+            case["uses"],
+            "{}",
+            case["name"]
+        );
     }
 }
 

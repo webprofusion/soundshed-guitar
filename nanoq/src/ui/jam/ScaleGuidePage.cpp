@@ -1851,8 +1851,10 @@ void Shell::SyncScaleGuideListen()
         return;
     }
 
+    // None while the sound fades into the noise: what was heard stands, and only the level counts.
     if (!tuner.hasChroma)
     {
+        mScaleGuideStrums.Push(tuner.levelDb, false);
         return;
     }
 
@@ -1864,7 +1866,8 @@ void Shell::SyncScaleGuideListen()
     }
 
     const int root = chordTones.empty() ? 0 : chordTones.front().pitchClass;
-    const bool loud = tuner.levelDb > sg::StrumGate::kQuietDb - 2.0;
+    // The engine sends an all-zero chroma while the guitar is silent (music/ListenAnalysis.h ListenGate).
+    const bool loud = std::any_of(tuner.chroma.begin(), tuner.chroma.end(), [](float v) { return v > 0.0f; });
     const auto match = loud ? sg::MatchChord(tuner.chroma, root, chordTones, mScaleGuideEar.Rule()) : sg::ChordMatch{};
     const bool landed = mScaleGuideStrums.Push(tuner.levelDb, loud && match.ok);
 

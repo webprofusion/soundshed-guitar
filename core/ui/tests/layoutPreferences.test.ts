@@ -10,6 +10,7 @@ import {
   removeLayoutPreference,
   resolveLayoutForNode,
   resolveLayoutSelection,
+  selectCustomLayout,
   selectStandardControls,
   setLayoutPreference,
   suggestLayoutKeywords,
@@ -206,6 +207,34 @@ describe("selectStandardControls", () => {
     expect(getLayoutPreferenceRules()).toMatchObject([
       { lookupKey: "amp_nam_blend::blend-1", scope: "effectType", layoutId: STANDARD_LAYOUT_ID },
     ]);
+  });
+});
+
+describe("selectCustomLayout", () => {
+  it("does nothing when a custom layout shows or there is none", () => {
+    expect(selectCustomLayout({ effectType: "amp_nam" })).toBe(false);
+    expect(selectCustomLayout({ effectType: "delay_digital" })).toBe(false);
+    expect(getLayoutPreferenceRules()).toHaveLength(0);
+  });
+
+  it("takes back the choice of the standard controls, in place", () => {
+    selectStandardControls({ effectType: "amp_nam" });
+
+    expect(selectCustomLayout({ effectType: "amp_nam" })).toBe(true);
+    expect(resolveLayoutForNode({ effectType: "amp_nam" })?.name).toBe("Tweed Face");
+    expect(getLayoutPreferenceRules()).toMatchObject([
+      { lookupKey: "amp_nam", scope: "effectType", layoutId: "tweed" },
+    ]);
+  });
+
+  it("records it for the preset whose rule chose the standard controls", () => {
+    setLayoutPreference({ lookupKey: "amp_nam", scope: "effectType", layoutId: "modern" });
+    setLayoutPreference({ lookupKey: "amp_nam", scope: "preset", layoutId: STANDARD_LAYOUT_ID, presetId: "preset-7", presetName: "Lead" });
+
+    expect(selectCustomLayout({ effectType: "amp_nam", presetId: "preset-7" })).toBe(true);
+    expect(resolveLayoutSelection({ effectType: "amp_nam", presetId: "preset-7" }))
+      .toMatchObject({ layoutId: "modern", source: "preset", rule: { presetName: "Lead" } });
+    expect(getLayoutPreferenceRules()).toHaveLength(2);
   });
 });
 

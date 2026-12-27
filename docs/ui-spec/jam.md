@@ -494,7 +494,8 @@ Marks the notes the user plays on their guitar, without any setup.
 In Scales and Arpeggios, shows the note being played and where it is.
 
 - **Shows**:
-  - The current note marked on the neck, with the last two notes fading behind it.
+  - The current note marked on the neck, with the last two notes fading behind it. It is marked on every string that
+    has the same note in the same octave, not in other octaves.
   - A note outside the scale as an outlined ring.
   - A readout: "{note} {interval} of the scale", or "{note} outside the scale".
 - **States**:
@@ -514,6 +515,7 @@ In Chords, checks the strummed chord against the one shown.
   - A clean strum of the current chord moves a progression to its next step.
   - Each step needs a new strum. A chord left ringing does not move on twice.
   - The round number goes up after the last chord.
+  - While the guitar is silent everything here rests: its hum and hiss are not taken for playing.
 
 #### Chord wheel
 A circle of the twelve notes that shows how much of the chord is sounding.

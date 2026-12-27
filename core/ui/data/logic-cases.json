@@ -632,6 +632,51 @@
       "stomps": []
     }
   ],
+  "customLayout": {
+    "_about": "Which layout the effect header's Custom layout stands for. The node is an \"amp\" of blend \"b1\" named \"Vox AC30 Top Boost\" in preset \"p1\"; its own layout keys are \"amp::b1\" and \"amp\".",
+    "cases": [
+      { "name": "none without layouts", "layouts": {}, "defaults": {}, "rules": [], "uses": null },
+      { "name": "the first there is, with no rule or default", "layouts": { "amp": ["a", "b"] }, "defaults": {}, "rules": [], "uses": "a" },
+      { "name": "the blend's own before its effect's", "layouts": { "amp": ["a"], "amp::b1": ["c"] }, "defaults": {}, "rules": [], "uses": "c" },
+      { "name": "the library's default before the first", "layouts": { "amp": ["a", "b"] }, "defaults": { "amp": "b" }, "rules": [], "uses": "b" },
+      {
+        "name": "a rule before the default",
+        "layouts": { "amp": ["a", "b", "c"] }, "defaults": { "amp": "b" },
+        "rules": [{ "lookupKey": "amp", "scope": "effectType", "layoutId": "c" }],
+        "uses": "c"
+      },
+      {
+        "name": "the first rule that names a layout, past one for the standard controls",
+        "layouts": { "amp": ["a", "b", "c"] }, "defaults": { "amp": "a" },
+        "rules": [
+          { "lookupKey": "amp", "scope": "effectType", "layoutId": "c" },
+          { "lookupKey": "amp", "scope": "keyword", "keyword": "vox", "layoutId": "b" },
+          { "lookupKey": "amp", "scope": "preset", "presetId": "p1", "layoutId": "__standard__" }
+        ],
+        "uses": "b"
+      },
+      {
+        "name": "the longest keyword first",
+        "layouts": { "amp": ["a", "b", "c"] }, "defaults": {},
+        "rules": [
+          { "lookupKey": "amp", "scope": "keyword", "keyword": "vox", "layoutId": "b" },
+          { "lookupKey": "amp", "scope": "keyword", "keyword": "vox ac30", "layoutId": "c" }
+        ],
+        "uses": "c"
+      },
+      {
+        "name": "no rule that does not fit, nor one whose layout is gone",
+        "layouts": { "amp": ["a", "b"] }, "defaults": {},
+        "rules": [
+          { "lookupKey": "amp", "scope": "preset", "presetId": "p2", "layoutId": "b" },
+          { "lookupKey": "amp", "scope": "keyword", "keyword": "twin", "layoutId": "b" },
+          { "lookupKey": "delay", "scope": "effectType", "layoutId": "b" },
+          { "lookupKey": "amp", "scope": "effectType", "layoutId": "deleted" }
+        ],
+        "uses": "a"
+      }
+    ]
+  },
   "saveFolders": {
     "tree": [
       { "id": "f-live", "name": "Live", "presetIds": ["mine"], "children": [{ "id": "f-sunday", "name": "Sunday", "children": [], "presetIds": [] }] },

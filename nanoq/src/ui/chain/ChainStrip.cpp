@@ -116,7 +116,7 @@ std::string Shell::ChainSignature() const
     // (the looper strip's coming and going too) whether the chain scrolls, and the split its cap.
     std::string s = mSelectedNode + "|" + mState.activePresetId + "|" + mState.activeSceneId + "|" +
                     std::to_string(static_cast<int>(ViewSize().x / 16.0f)) + "x" +
-                    std::to_string(static_cast<int>(StageHeight() / 24.0f)) + "z" + std::to_string(StageZoom()) +
+                    std::to_string(static_cast<int>(StageHeight() / 24.0f)) + "z" + std::to_string(ChainZoom()) +
                     (Split() ? "s" : "t") + (mWide ? "w" : "") +
                     (mPage == Page::Pads ? "p" : ""); // which leaves the pads more room
 
@@ -197,10 +197,10 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
     {
         if (mWide || PlayStageShown())
         {
-            mChainAreaHeight = 260.0f * StageZoom() + SceneRowHeight();
+            mChainAreaHeight = 260.0f * SceneZoom() + SceneRowHeight();
         }
 
-        return Zoomed(BuildInlineMixer(), StageZoom());
+        return Zoomed(BuildInlineMixer(), SceneZoom());
     }
 
     Ptr compositeBanner;
@@ -261,6 +261,11 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
                                              Middle(saveAsBtn), HGap(6), Middle(cancelBtn)}))));
     }
 
+    const float zoom = dropStrip ? 1.0f : ChainZoom();
+    const float bannerHeight = compositeBanner ? 32.0f * SceneZoom() : 0.0f;
+    // Drawn smaller, the cards' text still comes out at its own size.
+    const float textHold = 1.0f / std::min(1.0f, zoom);
+
     // Each build starts from the cards and turns to tiles again only if they still do not fit.
     if (!dropStrip && !std::exchange(mChainAutoPass, false))
     {
@@ -297,9 +302,10 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
     std::map<std::string, float> cardHeights;
 
     // A card for a node of the graph; its width is returned too, for the wrap.
-    auto makeCard = [this, &graph, &isMissing, &inputId, &outputId, &cardHeights, icons, dropStrip,
+    auto makeCard = [this, &graph, &isMissing, &inputId, &outputId, &cardHeights, icons, dropStrip, textHold,
                      &activeHits](const std::string& nodeId, float& width) -> Ptr {
         NodeCard::Look look;
+        look.textHold = textHold;
         const auto* node = graph.FindNode(nodeId);
         const bool input =
             nodeId == inputId || (node != nullptr && IsBoundaryNode(*node) && node->type == guitarfx::kNodeTypeInput);
@@ -313,7 +319,7 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
             // output.svg (a cone and one wave), in --node-input and --node-output.
             look.icon = input ? "guitar" : "ui-out-speaker";
             look.tint = input ? el::rgba(104, 168, 104, 255) : el::rgba(104, 136, 168, 255);
-            look.width = kBoundaryWidth;
+            look.width = kBoundaryWidth * textHold;
             look.canBypass = false;
             look.boundary = input ? NodeCard::Boundary::Input : NodeCard::Boundary::Output;
         }
@@ -365,7 +371,7 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
 
             look.canRemove = true;
 
-            look.width = CardWidthFor(look.name, look.detail);
+            look.width = CardWidthFor(look.name, look.detail, textHold);
         }
         else
         {
@@ -718,7 +724,6 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
 
     // ── Lines: as many segments as fit the width, never fewer than one; one line, scrolling
     // sideways, with the wrap switched off ──
-    const float zoom = dropStrip ? 1.0f : StageZoom();
     const float viewWidth = StageWidth() / zoom;
     // Touch sizes (when the + is not in the scene row): keep the last node clear of the 40 px +
     // floated at the bottom right (touch.css).
@@ -860,7 +865,7 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
     // A touch screen's round + floats over the bottom right of the chain (.signal-path-add-menu)
     // without taking a vertical row of its own; the compact split puts it in the scene row instead.
     // With a mouse the + on every connector and the one after the scenes do both of its things.
-    const auto withFloatingAdd = [this, &compositeBanner, zoom](Ptr content) -> Ptr {
+    const auto withFloatingAdd = [this, &compositeBanner, bannerHeight, zoom](Ptr content) -> Ptr {
         Ptr wrapped = content;
 
         if (metrics::Touch() && !AddInSceneRow())
@@ -875,7 +880,8 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
 
         if (compositeBanner)
         {
-            return Zoomed(Col({compositeBanner, Stretch(std::move(wrapped), 1.0)}), zoom);
+            return Col({FixedHeight(bannerHeight, Zoomed(compositeBanner, SceneZoom())),
+                        Stretch(Zoomed(std::move(wrapped), zoom), 1.0)});
         }
 
         return Zoomed(std::move(wrapped), zoom);
@@ -911,7 +917,7 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
         // the scenes, the composite's banner and the bar between.
         if (mPage == Page::Pads)
         {
-            const float over = SceneRowHeight() + (compositeBanner ? 32.0f : 0.0f) + 10.0f;
+            const float over = SceneRowHeight() + bannerHeight + 10.0f;
             most = std::max(floor, std::min(most, stage - (196.0f + over) / zoom));
         }
 
@@ -928,8 +934,7 @@ Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& drop
 
         // Dragged, the chain gets that room whatever it holds (centred in it, or scrolling).
         const float area = limit > 0.0f ? most : std::min(wanted, most);
-        mChainAreaHeight =
-            (area + (compositeBanner ? 32.0f : 0.0f)) * zoom + SceneRowHeight(); // the scenes (and rig tabs)
+        mChainAreaHeight = area * zoom + bannerHeight + SceneRowHeight(); // the scenes (and rig tabs)
         const auto centred = [area](Ptr block, float height) -> Ptr {
             if (height >= area)
             {

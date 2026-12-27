@@ -113,6 +113,7 @@ void TunerService::HandleTunerRequest(const nlohmann::json& payload)
         if (enabled != mListening || chroma != mListenChroma)
         {
             mListen.Reset();
+            mListenGate.Reset();
         }
 
         mListening = enabled;
@@ -203,6 +204,20 @@ void TunerService::OnIdle()
     {
         std::lock_guard<std::mutex> lock(mMutex);
         reading = mReading;
+    }
+
+    // A chroma has no level: noise with the guitar silent fills it like a chord. It is silence then.
+    if (mListening && mListenChroma && reading.hasChroma)
+    {
+        if (!mListenGate.Push(reading.levelDb))
+        {
+            reading.chroma.fill(0.0f);
+        }
+        else if (mListenGate.Fading())
+        {
+            // No telling yet whether it has stopped: what was heard stands, and this counts for nothing.
+            reading.hasChroma = false;
+        }
     }
 
     nlohmann::json msg;

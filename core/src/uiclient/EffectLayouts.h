@@ -112,6 +112,13 @@ struct LayoutSelection
                                                                             const std::string& effectType,
                                                                             const std::string& blendId);
 
+/// The layout the effect header's "Custom layout" stands for: the first rule that fits the node and
+/// names a layout it has, else the library's default, else the first layout there is; null when it
+/// has none. While a custom layout shows, that one (customLayoutEntryFor).
+[[nodiscard]] const LayoutLibraryEntry* CustomLayoutEntryFor(const LayoutLibrary& library,
+                                                             const std::vector<LayoutPreferenceRule>& rules,
+                                                             const LayoutResolutionContext& context);
+
 /// The library's default layout for an effect (or one blend of it, falling back to the effect's),
 /// or null: what the FX Library's card pictures (layoutRenderer.ts getCustomLayout).
 [[nodiscard]] const EffectLayout* DefaultLibraryLayout(const LayoutLibrary& library, const std::string& effectType,
@@ -135,9 +142,9 @@ struct LayoutSelection
 [[nodiscard]] const EffectLayout* ResolveLayoutForNode(const ClientState& state, const GraphNode& node);
 
 /// The rules after choosing `layoutId` (or kStandardLayoutId) for the node, as the app setting
-/// holds them. The standard controls are recorded at the scope that picked the layout (a
-/// preset or keyword rule loses to nothing broader); a layout is recorded for the effect
-/// type. A rule for the same key, scope and keyword or preset is replaced (setLayoutPreference).
+/// holds them. It is recorded at the scope that decided what shows now (the same preset or
+/// keyword, else the effect type), since a broader rule would lose to that one. A rule for the same key, scope and
+/// keyword or preset is replaced (setLayoutPreference).
 [[nodiscard]] nlohmann::json RulesWithLayoutChoice(const nlohmann::json& appSettings, const ClientState& state,
                                                    const GraphNode& node, const std::string& layoutId,
                                                    const std::string& nowIso);

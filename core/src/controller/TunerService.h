@@ -100,6 +100,7 @@ class TunerService
     bool mListening = false;
     bool mListenChroma = false;
     music::ListenTracker mListen;
+    music::ListenGate mListenGate; ///< for Chords: a silent guitar's chroma is sent as all zero
     std::chrono::steady_clock::time_point mListenHeldUntil{};
     mutable std::mutex mMutex;
 };

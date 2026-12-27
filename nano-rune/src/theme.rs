@@ -135,12 +135,26 @@ pub fn find_theme(name: &str) -> (&'static ThemeInfo, &'static ControlSkin) {
 pub struct Theme {
     pub info: &'static ThemeInfo,
     pub skin: &'static ControlSkin,
+    /// How much larger text is set where it is then drawn smaller (`with_text_held`); 1 elsewhere.
+    pub text_hold: f32,
 }
 
 impl Theme {
     pub fn by_name(name: &str) -> Self {
         let (info, skin) = find_theme(name);
-        Self { info, skin }
+        Self {
+            info,
+            skin,
+            text_hold: 1.0,
+        }
+    }
+
+    /// The theme for what is drawn at `zoom`: under 1, its text still comes out at the size asked for.
+    pub fn with_text_held(self, zoom: f32) -> Self {
+        Self {
+            text_hold: 1.0 / zoom.min(1.0),
+            ..self
+        }
     }
 
     pub fn id(&self) -> &'static str {
@@ -363,7 +377,7 @@ impl Theme {
 
     /// The UI's own text is 11 or more, but for badges and units, given a size below 10, which are 10.
     pub fn ui_font(&self, size: f32, weight: f32) -> TextStyle {
-        self.exact_font(size.max(if size < 10.0 { 10.0 } else { 11.0 }), weight)
+        self.exact_font(size.max(if size < 10.0 { 10.0 } else { 11.0 }) * self.text_hold, weight)
     }
 
     /// `ui_font` at a size somebody else chose, such as a layout's author.
@@ -381,9 +395,10 @@ impl Theme {
     }
 
     pub fn control_text_style(&self, ct: &ControlText) -> TextStyle {
-        TextStyle::new(ct.size, ct.weight as f32)
+        let size = ct.size * self.text_hold;
+        TextStyle::new(size, ct.weight as f32)
             .family(font_family_for(ct.family))
-            .tracking(ct.tracking * ct.size)
+            .tracking(ct.tracking * size)
     }
 }
 

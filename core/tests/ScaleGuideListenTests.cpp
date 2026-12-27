@@ -193,6 +193,62 @@ void TestTrackerNotes()
     Expect(!guide.Key(), "notes heard while the guide sounds count for nothing");
 }
 
+void TestListenGate()
+{
+    // A hum's level, wavering by `spread` either side as a silent guitar's does.
+    const auto noise = [](double level, double spread, int i) { return level + (i % 2 == 0 ? spread : -spread); };
+
+    for (const double level : {-75.0, -52.0, -50.0, -45.0, -40.0})
+    {
+        music::ListenGate gate;
+        int open = 0;
+
+        for (int i = 0; i < 500; ++i)
+        {
+            open += gate.Push(noise(level, 1.0, i)) ? 1 : 0;
+        }
+
+        Expect(open == 0, "a silent guitar's noise at " + std::to_string(level) + " dB never opens the gate");
+        Expect(gate.Push(level + 20.0 > -45.0 ? level + 20.0 : -45.0), "a strum over it opens it at once");
+    }
+
+    // A strum dies away into the noise: one stretch of sound, however the level wavers as it goes.
+    music::ListenGate gate;
+    int changes = 0;
+    bool was = false;
+
+    for (int i = 0; i < 600; ++i)
+    {
+        const double ring = i < 20 ? -120.0 : -18.0 - 0.15 * (i - 20);
+        const bool open = gate.Push(std::max(noise(-52.0, 1.5, i), noise(ring, 1.5, i)));
+        changes += open != was ? 1 : 0;
+        was = open;
+    }
+
+    Expect(changes == 2 && !was, "a strum fading into noise opens once and closes once");
+
+    // Playing starts as the guide opens: there is no noise to compare it with yet.
+    gate.Reset();
+    Expect(gate.Push(-20.0), "a strum in the first reading opens it");
+
+    // Noise that comes up (the volume knob, another pickup) is taken for playing only for a while.
+    gate.Reset();
+
+    for (int i = 0; i < 50; ++i)
+    {
+        gate.Push(-90.0);
+    }
+
+    bool open = false;
+
+    for (int i = 0; i < music::ListenGate::kSteadyReadings + music::ListenGate::kReleaseReadings; ++i)
+    {
+        open = gate.Push(noise(-45.0, 1.0, i));
+    }
+
+    Expect(!open, "noise that comes up and holds steady closes it again");
+}
+
 void TestTrackerChords()
 {
     music::ListenTracker tracker;
@@ -226,6 +282,14 @@ void TestTrackerChords()
     Expect(json["chord"]["name"] == "C" && json["chord"]["id"] == "maj" && json["chord"]["root"] == 0 &&
                json["chord"]["ringing"] == true && json["recent"].size() == 3,
            "heard, in Chords, has the chord and its trail");
+
+    // An all-zero chroma is silence at any level: a hum too loud for the tracker's own floor.
+    for (int i = 0; i < music::ListenTracker::kChordRelease; ++i)
+    {
+        tracker.PushChroma(std::array<float, 12>{}, -40.0, false);
+    }
+
+    Expect(Named(tracker.Chord()) == "C" && !tracker.ChordRinging(), "a gated reading lets the chord stop ringing");
 
     // A chord the guide strums is not one the player did.
     music::ListenTracker guide;
@@ -422,6 +486,7 @@ int main(int argc, char** argv)
     TestEstimateKey();
     TestTrackerNotes();
     TestTrackerChords();
+    TestListenGate();
 
     if (gFailures > 0)
     {

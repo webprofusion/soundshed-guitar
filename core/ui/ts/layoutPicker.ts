@@ -9,8 +9,8 @@
  * The popover is appended to <body> with fixed positioning because the effect
  * shell clips its own overflow.
  *
- * It opens from the right half of the header's layout split toggle; the left half
- * switches straight to the standard controls without it.
+ * It opens from Choose… in the header's layout menu (signalPath/layoutSwitch.ts), whose other
+ * two choices switch between the standard controls and the custom layout without it.
  */
 
 import { escapeHtml } from "./utils.js";
@@ -18,6 +18,7 @@ import { showNotification } from "./notifications.js";
 import { getUiZoom } from "./pointerDrag.js";
 import {
   STANDARD_LAYOUT_ID,
+  customLayoutEntryFor,
   getAvailableLayoutEntries,
   getLayoutPreferenceRulesForKeys,
   layoutLookupKeysFor,
@@ -63,9 +64,11 @@ type LayoutPickerTab = "layout" | "rules";
 let openPopover: HTMLElement | null = null;
 let closeCurrentPopover: (() => void) | null = null;
 
-/** Closes the layout picker if it is open. Safe to call at any time. */
-export function closeLayoutPicker(): void {
+/** Closes the layout picker, and answers whether it was open. Safe to call at any time. */
+export function closeLayoutPicker(): boolean {
+  const wasOpen = openPopover !== null;
   closeCurrentPopover?.();
+  return wasOpen;
 }
 
 /** True when at least one custom layout exists for this effect (picker is useful). */
@@ -163,12 +166,8 @@ function renderPopoverInner(context: LayoutPickerContext, activeTab: LayoutPicke
   const { effectType, blendId } = context;
   const entries = getAvailableLayoutEntries(effectType, blendId);
   const lookupKeys = layoutLookupKeysFor(effectType, blendId);
-  const selection = resolveLayoutSelection({
-    effectType,
-    blendId,
-    matchText: context.matchText,
-    presetId: context.presetId,
-  });
+  const resolution = { effectType, blendId, matchText: context.matchText, presetId: context.presetId };
+  const selection = resolveLayoutSelection(resolution);
   const activeLayoutId = selection.layoutId ?? STANDARD_LAYOUT_ID;
   const rules = getLayoutPreferenceRulesForKeys(lookupKeys);
   const suggestions = suggestLayoutKeywords(context.matchText);
@@ -195,9 +194,7 @@ function renderPopoverInner(context: LayoutPickerContext, activeTab: LayoutPicke
   // decides *which* custom layout, and carries its id as the custom radio's value.
   const customIsActive = activeLayoutId !== STANDARD_LAYOUT_ID
     && entries.some((entry) => entry.layoutId === activeLayoutId);
-  const selectedEntry = (customIsActive
-    ? entries.find((entry) => entry.layoutId === activeLayoutId)
-    : entries[0]) ?? null;
+  const selectedEntry = customLayoutEntryFor(resolution);
 
   const standardOptionHtml = `
     <div class="layout-picker-option-row">

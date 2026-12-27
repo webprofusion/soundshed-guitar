@@ -263,18 +263,22 @@ class FractionalAllpass
 };
 
 /**
- * Frequency-dependent loss for one recirculating line: the signal split three ways by two
+ * Frequency-dependent loss for 16 recirculating lines: each signal split three ways by two
  * complementary one-pole crossovers, each band scaled by its own loop gain. The bands sum back
- * to the input exactly, so with three equal gains it is a plain gain and adds no colour.
+ * to the input exactly, so with three equal gains it is a plain gain and adds no colour. The
+ * lines are independent and share their crossovers, so they are filtered side by side.
  */
 class BandDamping
 {
   public:
+    static constexpr std::size_t kLines = 16;
+    using Bank = std::array<float, kLines>;
+
     struct Gains
     {
-        float low = 1.0f;
-        float mid = 1.0f;
-        float high = 1.0f;
+        Bank low{};
+        Bank mid{};
+        Bank high{};
     };
 
     void SetCrossovers(double lowHz, double highHz, double sampleRate) noexcept
@@ -285,17 +289,34 @@ class BandDamping
 
     void Reset() noexcept
     {
-        mLowState = 0.0f;
-        mHighState = 0.0f;
+        mLowState.fill(0.0f);
+        mHighState.fill(0.0f);
     }
 
-    [[nodiscard]] float Process(float x, const Gains& gains) noexcept
+    /// Filters one sample of every line in place. A NaN comes out in `lines`, whatever the
+    /// flush makes of it in the filter states.
+    void Process(Bank& lines, const Gains& gains) noexcept
     {
-        mLowState = delay_line::FlushDenormal(mLowState + mLowCoeff * (x - mLowState));
-        const float rest = x - mLowState;
-        mHighState = delay_line::FlushDenormal(mHighState + mHighCoeff * (rest - mHighState));
-        const float high = rest - mHighState;
-        return gains.low * mLowState + gains.mid * mHighState + gains.high * high;
+        const float lowCoeff = mLowCoeff;
+        const float highCoeff = mHighCoeff;
+        // __restrict: MSVC takes member arrays to overlap, and would run this a line at a time.
+        float* __restrict lowState = mLowState.data();
+        float* __restrict midState = mHighState.data();
+        float* __restrict line = lines.data();
+        const float* __restrict lowGain = gains.low.data();
+        const float* __restrict midGain = gains.mid.data();
+        const float* __restrict highGain = gains.high.data();
+
+        for (std::size_t i = 0; i < kLines; ++i)
+        {
+            const float x = line[i];
+            const float low = delay_line::FlushDenormalLane(lowState[i] + lowCoeff * (x - lowState[i]));
+            const float rest = x - low;
+            const float mid = delay_line::FlushDenormalLane(midState[i] + highCoeff * (rest - midState[i]));
+            lowState[i] = low;
+            midState[i] = mid;
+            line[i] = lowGain[i] * low + midGain[i] * mid + highGain[i] * (rest - mid);
+        }
     }
 
     [[nodiscard]] static float OnePoleCoeff(double hz, double sampleRate) noexcept
@@ -307,8 +328,8 @@ class BandDamping
   private:
     float mLowCoeff = 0.0f;
     float mHighCoeff = 1.0f;
-    float mLowState = 0.0f;
-    float mHighState = 0.0f;
+    Bank mLowState{};
+    Bank mHighState{};
 };
 
 /// In-place fast Walsh-Hadamard transform of 16 values, scaled by 1/4 so it is orthonormal and
