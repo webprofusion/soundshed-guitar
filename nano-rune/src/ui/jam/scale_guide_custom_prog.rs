@@ -286,22 +286,6 @@ pub(super) fn build_custom_progression_card(s: &AppState, theme: &Theme) -> El {
         )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn custom_chord_token_handles_flat_degrees_and_qualities() {
-        assert_eq!(format_custom_chord_token("I", ""), "I");
-        assert_eq!(format_custom_chord_token("♭VII", ""), "♭VII");
-        assert_eq!(format_custom_chord_token("♭III", "m"), "♭iii");
-        assert_eq!(format_custom_chord_token("II", "m7"), "ii7");
-        assert_eq!(format_custom_chord_token("VII", "m7b5"), "viiø7");
-        assert_eq!(format_custom_chord_token("♭V", "dim7"), "♭v°7");
-        assert_eq!(format_custom_chord_token("V", "7sus4"), "V7sus4");
-    }
-}
-
 pub fn save_custom_progression(s: &mut AppState) {
     let name = s.sg_custom_prog_name.text.trim().to_string();
     let chords: Vec<String> = if !s.sg_custom_prog_list.is_empty() {
@@ -380,4 +364,20 @@ pub fn save_custom_progression(s: &mut AppState) {
     s.sg_custom_prog_name = crate::text_field::TextEdit::new("");
     s.sg_custom_prog_chords = crate::text_field::TextEdit::new("");
     s.sg_custom_prog_open = false;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_chord_token_handles_flat_degrees_and_qualities() {
+        assert_eq!(format_custom_chord_token("I", ""), "I");
+        assert_eq!(format_custom_chord_token("♭VII", ""), "♭VII");
+        assert_eq!(format_custom_chord_token("♭III", "m"), "♭iii");
+        assert_eq!(format_custom_chord_token("II", "m7"), "ii7");
+        assert_eq!(format_custom_chord_token("VII", "m7b5"), "viiø7");
+        assert_eq!(format_custom_chord_token("♭V", "dim7"), "♭v°7");
+        assert_eq!(format_custom_chord_token("V", "7sus4"), "V7sus4");
+    }
 }

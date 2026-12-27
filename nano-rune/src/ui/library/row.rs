@@ -412,6 +412,7 @@ pub fn kind_name(category: &str) -> String {
             _ => text,
         },
     }
+
     .to_string()
 }
 

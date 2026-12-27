@@ -149,7 +149,7 @@ fn file_slot(
         let (nid, rt) = (node.id.clone(), resource_type.to_string());
         Rc::new(move |s: &mut AppState| s.proto.browse_node_resource(&nid, &rt, index))
     };
-    let controls = row()
+    row()
         .w_full()
         .gap(5.0)
         .center_y()
@@ -183,8 +183,7 @@ fn file_slot(
             !has_resource,
             clear,
         ))
-        .child(button("browse", "ui-folder", tr("common.browseForFile"), false, browse));
-    controls
+        .child(button("browse", "ui-folder", tr("common.browseForFile"), false, browse))
 }
 
 /// The effect's slots in order, the place of each being its index.

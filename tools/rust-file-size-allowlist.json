@@ -6,11 +6,11 @@
     "nano-rune/src/ui/widgets.rs": 2500,
     "nano-rune/src/ui/shell.rs": 2000,
     "nano-rune/src/ui/preset_details.rs": 2000,
-    "nano-rune/src/ui/setlist.rs": 1750,
-    "nano-rune/src/ui/scale_guide.rs": 1750,
     "nano-rune/src/model.rs": 1500,
+    "nano-rune/src/ui/setlist.rs": 1750,
+    "nano-rune/src/ui/scale_guide.rs": 1500,
     "nano-rune/src/ui/chain_strip.rs": 1500,
-    "nano-rune/src/lib.rs": 1250,
-    "nano-rune/src/theme.rs": 1000
+    "nano-rune/src/theme.rs": 1000,
+    "nano-rune/src/lib.rs": 1250
   }
 }

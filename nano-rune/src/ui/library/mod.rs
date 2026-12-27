@@ -409,6 +409,7 @@ pub fn known_tags(s: &AppState, only: Option<&str>) -> Vec<(String, usize)> {
             Some(_) => nam,
             None => all,
         }
+
         .clone();
         tags.sort_by(|a, b| crate::name_order::compare_names(&a.0, &b.0));
         return tags;

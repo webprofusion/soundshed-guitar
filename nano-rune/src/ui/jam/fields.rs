@@ -119,6 +119,7 @@ pub(super) fn unit(theme: &Theme, label: &str) -> El {
 }
 
 /// A one-line text box. The `first` of a window has the keyboard when it opens.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn text_box(
     key: &'static str,
     theme: &Theme,

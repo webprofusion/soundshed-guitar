@@ -268,6 +268,7 @@ pub fn band_db(freq_hz: f64, fc: f64, gain_db: f64, q: f64, kind: BandKind) -> f
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::FRAC_1_SQRT_2;
 
     fn close(got: f64, want: f64, tolerance: f64) {
         assert!((got - want).abs() <= tolerance, "{got} dB, wanted {want}");
@@ -279,10 +280,14 @@ mod tests {
         close(band_db(20.0, 400.0, 6.0, 0.707, BandKind::LowShelf), 6.0, 0.1);
         close(band_db(20_000.0, 2000.0, -6.0, 0.707, BandKind::HighShelf), -6.0, 0.1);
         // A cut is 3 dB down at its corner and falls 12 dB an octave; its Q lifts the corner.
-        close(band_db(100.0, 100.0, 0.0, 0.7071, BandKind::LowCut), -3.01, 0.05);
-        close(band_db(25.0, 100.0, 0.0, 0.7071, BandKind::LowCut), -24.1, 0.1);
+        close(band_db(100.0, 100.0, 0.0, FRAC_1_SQRT_2, BandKind::LowCut), -3.01, 0.05);
+        close(band_db(25.0, 100.0, 0.0, FRAC_1_SQRT_2, BandKind::LowCut), -24.1, 0.1);
         close(band_db(100.0, 100.0, 0.0, 2.0, BandKind::LowCut), 6.02, 0.05);
-        close(band_db(2000.0, 500.0, 0.0, 0.7071, BandKind::HighCut), -24.3, 0.3);
+        close(
+            band_db(2000.0, 500.0, 0.0, FRAC_1_SQRT_2, BandKind::HighCut),
+            -24.3,
+            0.3,
+        );
         assert!(band_db(1000.0, 1000.0, 0.0, 1.0, BandKind::Notch) < -60.0);
         close(band_db(50.0, 1000.0, 0.0, 1.0, BandKind::Notch), 0.0, 0.1);
     }

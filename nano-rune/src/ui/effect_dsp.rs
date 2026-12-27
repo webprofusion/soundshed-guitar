@@ -81,9 +81,9 @@ pub fn dsp_status_tiles(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
 
     let value_for = |id: &str| -> String {
         match id {
-            "peak" => crate::model_ext::fmt_level(reading.peak_db.into(), "dBFS"),
-            "rms" => crate::model_ext::fmt_level(reading.rms_db.into(), "dBFS"),
-            "headroom" => crate::model_ext::fmt_headroom(reading.peak_db.into()),
+            "peak" => crate::model_ext::fmt_level(reading.peak_db, "dBFS"),
+            "rms" => crate::model_ext::fmt_level(reading.rms_db, "dBFS"),
+            "headroom" => crate::model_ext::fmt_headroom(reading.peak_db),
             "momentary" => crate::model_ext::LoudnessReading::fmt_lufs(l.momentary),
             "shortTerm" => crate::model_ext::LoudnessReading::fmt_lufs(l.short_term),
             "integrated" => crate::model_ext::LoudnessReading::fmt_lufs(l.integrated),

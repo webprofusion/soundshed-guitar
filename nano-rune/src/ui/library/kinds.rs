@@ -139,5 +139,6 @@ pub fn kind_label_for(filter: &ModelsFilter, only: bool) -> String {
         "ir" => tr("common.irs"),
         _ => tr("common.allKinds"),
     }
+
     .to_string()
 }

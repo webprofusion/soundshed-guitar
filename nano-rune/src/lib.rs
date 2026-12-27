@@ -164,17 +164,19 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 
     // Key Learn capture when armed in MIDI & Automation modal
-    if !s.client.ext.automation.key_learn_slot_id.is_empty() {
-        if !key_name.is_empty() && key_name != " " && chord_char(ev).is_none() {
-            s.proto.send_automation_key(
-                &key_name,
-                false,
-                ev.mods.ctrl,
-                ev.mods.alt,
-                ev.mods.cmd && !ev.mods.ctrl,
-            );
-            return true;
-        }
+    if !s.client.ext.automation.key_learn_slot_id.is_empty()
+        && !key_name.is_empty()
+        && key_name != " "
+        && chord_char(ev).is_none()
+    {
+        s.proto.send_automation_key(
+            &key_name,
+            false,
+            ev.mods.ctrl,
+            ev.mods.alt,
+            ev.mods.cmd && !ev.mods.ctrl,
+        );
+        return true;
     }
 
     let in_text = s.has_active_text_input();

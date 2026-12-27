@@ -42,6 +42,7 @@ fn share_text(node: &GraphNode, slot: usize) -> String {
         } else {
             tr("common.right")
         }
+
         .to_string()
     } else {
         let blend = node.param("irBlend", 0.0).clamp(0.0, 1.0);

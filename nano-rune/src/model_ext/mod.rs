@@ -2,6 +2,7 @@ mod diagnostics;
 mod folder_checks;
 mod jam;
 mod resources;
+mod scale_guide;
 #[cfg(test)]
 mod tests;
 mod tools;
@@ -12,6 +13,7 @@ pub use diagnostics::*;
 pub use folder_checks::*;
 pub use jam::*;
 pub use resources::*;
+pub use scale_guide::*;
 pub use tools::*;
 pub use tuner::*;
 pub use ui_settings::*;

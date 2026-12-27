@@ -131,7 +131,7 @@ fn rows(
     } else {
         ROW_H
     };
-    let (theme, current) = (theme.clone(), current.to_string());
+    let (theme, current) = (*theme, current.to_string());
     let on_choose = Rc::new(on_choose);
     let keys: Vec<String> = lines
         .iter()

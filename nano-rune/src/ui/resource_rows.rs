@@ -393,7 +393,7 @@ pub fn build_inline_resource_slot(
     let nid_clear = node_id.to_string();
     let rt_clear = resource_type.to_string();
 
-    let controls = row()
+    row()
         .w_full()
         .gap(5.0)
         .center_y()
@@ -503,7 +503,5 @@ pub fn build_inline_resource_slot(
                 },
             )
             .help(tr("common.clear")),
-        );
-
-    controls
+        )
 }
