@@ -460,7 +460,7 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
                     && let Some(&[_, top, _, h]) = s.anchor_rects.get(SCROLL_KEY)
                 {
                     s.enum_picker_scroll_due = false;
-                    tx.scroll_to(SCROLL_KEY, 0.0, (r[1] - top - h * 0.5).max(0.0));
+                    tx.scroll_to_instant(SCROLL_KEY, 0.0, (r[1] - top - h * 0.5).max(0.0));
                 }
             });
         }

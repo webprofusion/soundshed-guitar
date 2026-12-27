@@ -41,7 +41,8 @@ pub(crate) fn folders_and_presets(s: &AppState, theme: &Theme, on: Place, width:
             tx.scroll_into_view(format!("{}/fld/{}", on.key, s.preset_chooser_folder));
             let playing = &s.client.active_preset_id;
             let at = s.chooser_presets().iter().position(|p| p.id == *playing);
-            tx.scroll_to(list_key.as_str(), 0.0, at.map_or(0.0, |at| reveal(s, at)));
+            // Not a glide: a row must not move under a click.
+            tx.scroll_to_instant(list_key.as_str(), 0.0, at.map_or(0.0, |at| reveal(s, at)));
         }
 
         tx.live_only();
