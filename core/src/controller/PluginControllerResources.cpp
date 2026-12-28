@@ -19,6 +19,7 @@
 #include "controller/internal/NamResourceMetadata.h"
 #include "controller/internal/PresetArchiveSupport.h"
 #include "controller/internal/ResourceTagSupport.h"
+#include "controller/internal/ZipEntry.h"
 #include "models/ContentHash.h"
 #include "presets/PresetStorage.h"
 #include "resources/PluginPathUtils.h"
@@ -202,16 +203,13 @@ void PluginController::HandleImportRemoteResourceRequest(const nlohmann::json& p
                         continue;
                     }
 
-                    std::size_t outSize = 0;
-                    void* extracted = mz_zip_reader_extract_to_heap(&zip, i, &outSize, 0);
+                    // One at a time, so a cap for each is enough.
+                    constexpr std::uint64_t kMaxModelBytes = 256ull << 20;
+                    const auto entryBytes = ExtractZipEntryAt(zip, i, kMaxModelBytes);
 
-                    if (extracted != nullptr && outSize > 0)
+                    if (entryBytes && !entryBytes->empty())
                     {
-                        std::vector<std::uint8_t> entryBytes(static_cast<std::uint8_t*>(extracted),
-                                                             static_cast<std::uint8_t*>(extracted) + outSize);
-                        mz_free(extracted);
-                        const std::string baseName = std::filesystem::path(fname).filename().string();
-                        const std::string stem = std::filesystem::path(fname).stem().string();
+                        const std::string stem = util::PathToUtf8(util::PathFromUtf8(fname).stem());
                         nlohmann::json itemMsg = originalPayload;
                         itemMsg.erase("url");
                         itemMsg["resourceId"] = baseResId + ":" + util::SanitizeFilename(stem);
@@ -222,13 +220,9 @@ void PluginController::HandleImportRemoteResourceRequest(const nlohmann::json& p
                             itemMsg["name"] = originalPayload.value("name", stem) + " — " + stem;
                         }
 
-                        itemMsg["data"] = util::EncodeBase64(entryBytes);
+                        itemMsg["data"] = util::EncodeBase64(*entryBytes);
                         HandleImportRemoteResourceRequest(itemMsg);
                         ++importedAny;
-                    }
-                    else if (extracted != nullptr)
-                    {
-                        mz_free(extracted);
                     }
                 }
 

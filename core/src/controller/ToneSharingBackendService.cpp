@@ -128,6 +128,13 @@ ToneSharingBackendService::~ToneSharingBackendService()
 void ToneSharingBackendService::Shutdown()
 {
     mAlive->store(false, std::memory_order_release);
+
+    // Before the member is cleared: a job still running reads it.
+    if (mWorkers)
+    {
+        mWorkers->Stop();
+    }
+
     mWorkers.reset();
 }
 

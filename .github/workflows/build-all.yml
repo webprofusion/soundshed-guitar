@@ -6,8 +6,7 @@ name: Build All Platforms
 # does not stop the others.
 #
 # Everything here belongs to this run, with each platform's build kept as its own
-# artifact. publish-release.yml looks for artifacts only in the individual build
-# workflows' runs, so it does not see builds made here.
+# artifact. publish-release.yml releases one successful run of this workflow, by its id.
 
 on:
   workflow_dispatch:

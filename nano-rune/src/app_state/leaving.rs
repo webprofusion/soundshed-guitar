@@ -335,6 +335,18 @@ mod tests {
     }
 
     #[test]
+    fn closing_the_app_asks_first() {
+        let mut s = with_two_changed("user");
+        s.client.pending_app_close = true;
+        s.poll_engine();
+        assert!(!s.client.pending_app_close);
+        let asked = s.confirm_modal.as_ref().expect("asks");
+        assert!(matches!(asked.action, ConfirmAction::CloseApp));
+        s.cancel_confirm();
+        assert!(s.leaving.is_none() && s.client.active_preset_dirty);
+    }
+
+    #[test]
     fn a_rig_saved_as_a_copy_is_the_one_taken_out() {
         let mut s = with_two_changed("factory");
         s.client.ext.mixer.active_preset_ids = vec!["mine".into(), "b".into()];

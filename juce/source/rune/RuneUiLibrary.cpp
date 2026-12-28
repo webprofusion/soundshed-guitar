@@ -193,7 +193,7 @@ void markRuneUnavailable()
 
 std::shared_ptr<guitarfx::net::HttpTransport> makeHttpTransport()
 {
-#if JUCE_WINDOWS || JUCE_MAC || JUCE_IOS
+#if JUCE_WINDOWS || JUCE_MAC || JUCE_IOS || JUCE_LINUX
     return guitarfx::net::MakePlatformTransport();
 #else
     return std::make_shared<JuceHttpTransport>();

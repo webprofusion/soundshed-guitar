@@ -478,9 +478,25 @@ HINSTANCE RuneUiEditor::Impl::moduleInstance()
 
 ATOM RuneUiEditor::Impl::ensureWindowClass()
 {
-    static ATOM atom = 0;
+    // Taken back when the plugin is unloaded: Windows keeps a DLL's classes, and one left behind stops
+    // the class being registered when the DLL is loaded again at the same address.
+    struct Registration
+    {
+        ATOM atom = 0;
+        HINSTANCE instance = nullptr;
 
-    if (atom == 0)
+        ~Registration()
+        {
+            if (atom != 0)
+            {
+                UnregisterClassW(MAKEINTRESOURCEW(atom), instance);
+            }
+        }
+    };
+
+    static Registration registration;
+
+    if (registration.atom == 0)
     {
         const HINSTANCE hInst = moduleInstance();
         wchar_t className[64]{};
@@ -493,10 +509,11 @@ ATOM RuneUiEditor::Impl::ensureWindowClass()
         wc.hInstance = hInst;
         wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
         wc.lpszClassName = className;
-        atom = RegisterClassExW(&wc);
+        registration.instance = hInst;
+        registration.atom = RegisterClassExW(&wc);
     }
 
-    return atom;
+    return registration.atom;
 }
 
 bool RuneUiEditor::keyPressed(const juce::KeyPress& key)

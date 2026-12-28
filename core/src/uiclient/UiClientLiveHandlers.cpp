@@ -154,6 +154,13 @@ void UiClient::RegisterLiveHandlers()
     });
 
     // ── Tuner ────────────────────────────────────────────────────────────────
+    On("confirmAppClose", [this](const nlohmann::json&) {
+        if (onConfirmAppClose)
+        {
+            onConfirmAppClose();
+        }
+    });
+
     On("tunerStarted", [this](const nlohmann::json& m) {
         auto& tuner = mState.tuner;
         tuner.active = true;

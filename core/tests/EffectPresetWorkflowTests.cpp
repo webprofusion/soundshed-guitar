@@ -326,6 +326,32 @@ void TestOlderEntriesLeaveTheModelAlone()
     Expect(node && HasFile(*node, ModelPath()), "the node keeps its own model");
 }
 
+void TestAnOlderEntryIsBroughtUpToDate()
+{
+    TestHost host(Sandbox("older-entry"));
+    guitarfx::PluginController controller(host);
+    controller.Initialize();
+
+    // Saved before the parameters it lacks existed: the Octave's engine choice, and the EQ's extra bands.
+    Send(controller, "saveEffectPreset", {{"effectType", "octave"}, {"name", "Sub"}, {"parameters", {{"mix", 0.5}}}});
+    Send(controller, "saveEffectPreset",
+         {{"effectType", "eq_parametric"}, {"name", "Flat"}, {"parameters", {{"outputGain", 0.0}}}});
+    const auto octave = Saved(host, "octave", "Sub");
+    const auto eq = Saved(host, "eq_parametric", "Flat");
+    Load(controller, Chain("p-older", {Node("oct_1", "octave", {{"engine", 1.0}}),
+                                       Node("eq_1", "eq_parametric", {{"bands", 1.0}, {"band5Gain", 9.0}})}));
+    Send(controller, "applyEffectPreset",
+         {{"nodeId", "oct_1"}, {"effectType", "octave"}, {"presetId", octave ? octave->value("id", "") : ""}});
+    Send(controller, "applyEffectPreset",
+         {{"nodeId", "eq_1"}, {"effectType", "eq_parametric"}, {"presetId", eq ? eq->value("id", "") : ""}});
+
+    const auto* octaveNode = LiveNode(controller, "oct_1");
+    Expect(octaveNode && octaveNode->params.at("engine") == 0.0, "an older entry keeps the engine it was saved with");
+    const auto* eqNode = LiveNode(controller, "eq_1");
+    Expect(eqNode && eqNode->params.at("band5Gain") == 0.0 && eqNode->params.at("bands") == 0.0,
+           "a band the entry does not know is put back to its default");
+}
+
 void TestConfigIsSavedWithoutTransientKeysAndScrubbedForTheUi()
 {
     TestHost host(Sandbox("config"));
@@ -572,6 +598,7 @@ int main()
 {
     TestModelAndIrComeBackInAnotherChain();
     TestOlderEntriesLeaveTheModelAlone();
+    TestAnOlderEntryIsBroughtUpToDate();
     TestConfigIsSavedWithoutTransientKeysAndScrubbedForTheUi();
     TestAPresetOnlyLoadsIntoItsOwnEffect();
     TestAFactoryArchiveShipsPresetsThatChooseItsIrsAndBlends();

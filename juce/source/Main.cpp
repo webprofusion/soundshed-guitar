@@ -384,6 +384,23 @@ class MainWindow : public juce::DocumentWindow
                                                         : R"({"type":"windowChromeState","customCaption":false})");
             });
 
+            // Later, not now: closing destroys the editor this is called from.
+            adapter->setAppCloseHandler([safe = juce::Component::SafePointer<MainWindow>(this)](bool close) {
+                juce::MessageManager::callAsync([safe, close] {
+                    if (safe == nullptr)
+                    {
+                        return;
+                    }
+
+                    safe->mCloseAsk = 0;
+
+                    if (close)
+                    {
+                        safe->closeNow();
+                    }
+                });
+            });
+
             // The theme flyout's App UI choice between the WebView and the native UI: the
             // editor is swapped in place, no relaunch. Later, not now: the change arrives from
             // inside the editor being replaced.
@@ -479,6 +496,7 @@ class MainWindow : public juce::DocumentWindow
             adapter->setAudioDeviceRequestHandler(nullptr);
             adapter->setDeviceLatencyQuery(nullptr);
             adapter->setWindowChromeHandler(nullptr);
+            adapter->setAppCloseHandler(nullptr);
             adapter->setEditorSwitchHandler(nullptr);
         }
 
@@ -551,6 +569,41 @@ class MainWindow : public juce::DocumentWindow
 #endif
 
     void closeButtonPressed() override
+    {
+        if (!askAboutUnsavedChanges())
+        {
+            closeNow();
+        }
+    }
+
+    // Has the UI ask to save changed presets, and answers whether it was asked to. It says at once that
+    // it is asking ("appClose"), so a UI that is not there or hangs only delays closing. Only for the
+    // window's own close: nothing may hold up the system shutting down.
+    bool askAboutUnsavedChanges()
+    {
+        auto* adapter = getAdapter();
+
+        if (adapter == nullptr || getContentComponent() == nullptr || !adapter->getController().HasUnsavedRigs())
+        {
+            return false;
+        }
+
+        static int asks = 0;
+        const int ask = ++asks;
+        mCloseAsk = ask;
+        adapter->SendMessageToUI(R"({"type":"confirmAppClose"})");
+
+        constexpr int kLongestSilenceMs = 2000;
+        juce::Timer::callAfterDelay(kLongestSilenceMs, [safe = juce::Component::SafePointer<MainWindow>(this), ask] {
+            if (safe != nullptr && safe->mCloseAsk == ask)
+            {
+                safe->closeNow();
+            }
+        });
+        return true;
+    }
+
+    void closeNow()
     {
         saveWindowState();
 
@@ -690,10 +743,10 @@ class MainWindow : public juce::DocumentWindow
         switch (mShownEditor)
         {
         case PluginProcessorAdapter::EditorKind::Rune:
-            setName(mAppName + " (Nano UI - Rune)");
+            setName(mAppName + " (Nano UI)");
             break;
         case PluginProcessorAdapter::EditorKind::NanoQ:
-            setName(mAppName + " (Nano UI)");
+            setName(mAppName + " (Nano Q UI)");
             break;
         case PluginProcessorAdapter::EditorKind::Compare:
             setName(mAppName + " (UI comparison)");
@@ -899,6 +952,9 @@ class MainWindow : public juce::DocumentWindow
 
     juce::Rectangle<int> mLastNonMaximizedBounds{0, 0, soundshed::product::defaultWindowWidth,
                                                  soundshed::product::defaultWindowHeight};
+
+    // The close question the UI has not answered yet; 0 for none.
+    int mCloseAsk = 0;
 
     // What the title bar was last given (setWindowChrome), kept in the window state file.
     std::optional<soundshed::WindowChromeColours> mWindowChrome;

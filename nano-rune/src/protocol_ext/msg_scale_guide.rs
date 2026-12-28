@@ -282,8 +282,8 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                     start: r.get("start").and_then(|v| v.as_str()).unwrap_or("").to_string(),
                     fret_from: r.get("fretFrom").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
                     fret_to: r.get("fretTo").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
-                    notes: r.get("notes").map(&parse_run_notes).unwrap_or_default(),
-                    steps: r.get("steps").map(&parse_run_steps).unwrap_or_default(),
+                    notes: r.get("notes").map(parse_run_notes).unwrap_or_default(),
+                    steps: r.get("steps").map(parse_run_steps).unwrap_or_default(),
                 });
 
                 sg.progression_run =
@@ -294,8 +294,8 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                             slides: r.get("slides").and_then(|v| v.as_bool()).unwrap_or(false),
                             fret_from: r.get("fretFrom").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
                             fret_to: r.get("fretTo").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
-                            notes: r.get("notes").map(&parse_run_notes).unwrap_or_default(),
-                            steps: r.get("steps").map(&parse_run_steps).unwrap_or_default(),
+                            notes: r.get("notes").map(parse_run_notes).unwrap_or_default(),
+                            steps: r.get("steps").map(parse_run_steps).unwrap_or_default(),
                             bars: r
                                 .get("bars")
                                 .and_then(|v| v.as_array())
@@ -405,7 +405,7 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                                     name,
                                     numeral: c.get("numeral").and_then(|s| s.as_str()).unwrap_or("").to_string(),
                                     root_pc: c.get("rootPitchClass").and_then(|s| s.as_i64()).unwrap_or(0) as i32,
-                                    shape: c.get("shape").and_then(&parse_shape),
+                                    shape: c.get("shape").and_then(parse_shape),
                                     position: c.get("position").and_then(|s| s.as_i64()).unwrap_or(0) as i32,
                                 })
                             })

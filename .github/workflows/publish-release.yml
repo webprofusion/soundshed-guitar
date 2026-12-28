@@ -3,6 +3,9 @@ name: Publish Release
 on:
   workflow_dispatch:
     inputs:
+      build_run_id:
+        description: 'Build All Platforms run to release (the number at the end of its URL)'
+        required: true
       tag:
         description: 'Release tag (example: v1.4.0)'
         required: true
@@ -16,6 +19,7 @@ on:
         default: true
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
@@ -23,48 +27,81 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download latest Windows x64 artifact
-        uses: dawidd6/action-download-artifact@v9
+      # Every file comes from this one run, so they are all built from the commit that is tagged.
+      - name: Check the build run
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.build_run_id }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")
+          path=$(jq -r '.path' <<< "$run")
+          conclusion=$(jq -r '.conclusion' <<< "$run")
+          sha=$(jq -r '.head_sha' <<< "$run")
+
+          if [ "${path%%@*}" != ".github/workflows/build-all.yml" ]; then
+            echo "::error::Run $RUN_ID is not a Build All Platforms run ($path)"
+            exit 1
+          fi
+
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::Run $RUN_ID did not succeed ($conclusion)"
+            exit 1
+          fi
+
+          # A release for a tag that exists keeps that tag's commit, whatever is asked for below.
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG" --jq '.[].ref')
+
+          if grep -qxF "refs/tags/$RELEASE_TAG" <<< "$tags"; then
+            tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$RELEASE_TAG" --jq '.sha')
+
+            if [ "$tagged" != "$sha" ]; then
+              echo "::error::$RELEASE_TAG is at $tagged, but run $RUN_ID built $sha"
+              exit 1
+            fi
+          fi
+
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Download Windows x64 artifact
+        uses: actions/download-artifact@v8
         with:
-          workflow: build-windows.yml
-          workflow_conclusion: success
-          branch: main
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
           name: windows-x64-installer
           path: release-assets/windows-x64
 
-      - name: Download latest Windows arm64 artifact
-        uses: dawidd6/action-download-artifact@v9
+      - name: Download Windows arm64 artifact
+        uses: actions/download-artifact@v8
         with:
-          workflow: build-windows.yml
-          workflow_conclusion: success
-          branch: main
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
           name: windows-arm64-installer
           path: release-assets/windows-arm64
 
-      - name: Download latest macOS artifact
-        uses: dawidd6/action-download-artifact@v9
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v8
         with:
-          workflow: build-macos.yml
-          workflow_conclusion: success
-          branch: main
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
           name: macos-universal-pkg
           path: release-assets/macos
 
-      - name: Download latest Linux x64 artifact
-        uses: dawidd6/action-download-artifact@v9
+      - name: Download Linux x64 artifact
+        uses: actions/download-artifact@v8
         with:
-          workflow: build-linux.yml
-          workflow_conclusion: success
-          branch: main
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
           name: linux-x64-zip
           path: release-assets/linux-x64
 
-      - name: Download latest Linux arm64 artifact
-        uses: dawidd6/action-download-artifact@v9
+      - name: Download Linux arm64 artifact
+        uses: actions/download-artifact@v8
         with:
-          workflow: build-linux.yml
-          workflow_conclusion: success
-          branch: main
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
           name: linux-arm64-zip
           path: release-assets/linux-arm64
 
@@ -77,8 +114,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag }}
+          target_commitish: ${{ steps.run.outputs.sha }}
           name: ${{ inputs.release_name }}
           prerelease: ${{ inputs.prerelease }}
+          fail_on_unmatched_files: true
           files: |
             release-assets/**/*.exe
             release-assets/**/*.pkg

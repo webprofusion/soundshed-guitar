@@ -340,6 +340,8 @@ class UiCommands
     /// from its header (core/ui/ts/windowChrome.ts). Soundshed Guitar's standalone window takes
     /// them; anywhere else nothing does.
     void SetWindowChrome(std::uint32_t caption, std::uint32_t text, std::uint32_t border);
+    /// Answers "confirmAppClose": the Standalone's window may close, or the question is on screen.
+    void AnswerAppClose(bool close);
 
     // ── Effect layouts ──────────────────────────────────────────────────────────
     /// Saves `layout` (its whole JSON) into the library as the default for its effect, answered

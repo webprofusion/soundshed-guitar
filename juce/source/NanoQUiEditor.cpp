@@ -122,8 +122,8 @@ class NanoQUiEditor::Link final : public nanoq::ui::UiLink
 
     std::shared_ptr<guitarfx::net::HttpTransport> MakeHttpTransport() override
     {
-#if JUCE_WINDOWS || JUCE_MAC || JUCE_IOS
-        return nullptr; // use core's native platform transport (WinHTTP / NSURLSession)
+#if JUCE_WINDOWS || JUCE_MAC || JUCE_IOS || JUCE_LINUX
+        return nullptr; // use core's native platform transport (WinHTTP / NSURLSession / libcurl)
 #else
         return std::make_shared<JuceHttpTransport>();
 #endif

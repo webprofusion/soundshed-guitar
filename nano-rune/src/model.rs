@@ -881,6 +881,8 @@ pub struct ClientState {
     pub toast_at: Option<std::time::Instant>,
     pub simple_cab_match_node_id: String,
     pub pending_open_settings: bool,
+    /// The window was closed over unsaved changes, and waits to hear whether it may.
+    pub pending_app_close: bool,
     /// The host's saved UI view (`uiViewState` in `state`), until the app has restored from it.
     pub pending_ui_view_state: Option<serde_json::Value>,
     pub pending_dropped_files: Vec<String>,
@@ -936,6 +938,7 @@ impl Default for ClientState {
             toast_at: None,
             simple_cab_match_node_id: String::new(),
             pending_open_settings: false,
+            pending_app_close: false,
             pending_ui_view_state: None,
             pending_dropped_files: Vec::new(),
             preset_saved_seq: 0,

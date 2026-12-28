@@ -135,6 +135,20 @@ void Shell::SyncKeptChanges()
     SaveActivePreset(false);
 }
 
+void Shell::ConfirmAppClose()
+{
+    mSession.Commands().AnswerAppClose(false);
+
+    // Closed again over the question: it is still the one to answer.
+    if (mOverlay && mCloseQuestion.lock() == mOverlay)
+    {
+        return;
+    }
+
+    KeepChangesThen([this] { mSession.Commands().AnswerAppClose(true); });
+    mCloseQuestion = mOverlay;
+}
+
 void Shell::RemoveRig(const std::string& presetId)
 {
     KeepChangesThen(

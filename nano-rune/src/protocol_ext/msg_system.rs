@@ -552,7 +552,14 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                 .unwrap_or(1);
             let missing = names_in(m, "missingRemote");
 
-            if missing.is_empty() {
+            let left_out = names_in(m, "missingItems");
+
+            if !left_out.is_empty() {
+                state.set_toast(tr_args(
+                    "toneSharing.installedWithoutThesePresets",
+                    &[("count", &n), ("names", &left_out.join(", "))],
+                ));
+            } else if missing.is_empty() {
                 state.set_toast(tr_args("app.installedPresetS", &[("value", &n)]));
             } else {
                 let summary = if n == 1 {

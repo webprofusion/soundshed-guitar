@@ -15,7 +15,28 @@ std::string Text(const nlohmann::json& object, const char* key)
     const auto it = object.find(key);
     return it != object.end() && it->is_string() ? it->get<std::string>() : std::string{};
 }
+
+std::string TextOr(const nlohmann::json& object, const char* key, const char* fallback)
+{
+    return object.contains(key) && object[key].is_string() ? object[key].get<std::string>() : std::string{fallback};
+}
 } // namespace
+
+void DropNonTextFields(nlohmann::json& object, std::initializer_list<const char*> keys)
+{
+    if (!object.is_object())
+    {
+        return;
+    }
+
+    for (const char* key : keys)
+    {
+        if (const auto it = object.find(key); it != object.end() && !it->is_string())
+        {
+            object.erase(it);
+        }
+    }
+}
 
 nlohmann::json ReadArchiveRemoteResources(const nlohmann::json& root)
 {
@@ -31,6 +52,7 @@ nlohmann::json ReadArchiveRemoteResources(const nlohmann::json& root)
             if (!id.empty() && !Text(reference, "provider").empty() && seen.insert(id).second)
             {
                 merged.push_back(reference);
+                DropNonTextFields(merged.back(), {"name", "type"});
             }
         }
     }
@@ -50,7 +72,7 @@ nlohmann::json ReadArchiveRemoteResources(const nlohmann::json& root)
             const auto modelId = Text(legacy, "modelId");
             nlohmann::json reference = {
                 {"id", id},
-                {"type", legacy.value("type", "nam")},
+                {"type", TextOr(legacy, "type", "nam")},
                 {"name", Text(legacy, "name")},
                 {"provider", "tone3000"},
                 {"providerKey", modelId},
@@ -72,7 +94,7 @@ nlohmann::json ReadArchiveRemoteResources(const nlohmann::json& root)
 std::string FindRemoteResource(const ResourceLibrary& library, const nlohmann::json& reference)
 {
     const auto id = Text(reference, "id");
-    const auto type = reference.value("type", "nam");
+    const auto type = TextOr(reference, "type", "nam");
     const auto provider = Text(reference, "provider");
     const auto providerKey = Text(reference, "providerKey");
     const auto hash = Text(reference, "hash");

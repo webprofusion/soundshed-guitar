@@ -417,6 +417,7 @@ void RemoteContentService::HandleInstallCommunityPack(const nlohmann::json& msg)
 
         nlohmann::json archives = nlohmann::json::array();
         nlohmann::json references = nlohmann::json::array();
+        nlohmann::json missingItems = nlohmann::json::array(); // titles of those that did not arrive
         const auto addReferences = [&references](const std::vector<std::uint8_t>& archive) {
             for (auto& reference : ReadRemoteReferences(archive))
             {
@@ -492,18 +493,17 @@ void RemoteContentService::HandleInstallCommunityPack(const nlohmann::json& msg)
                     }
 
                     const auto itemRes = doGet(std::string(kDefaultApiBaseUrl) + "/items/" + it.id + "/download");
+                    const bool arrived = itemRes.status >= 200 && itemRes.status < 300;
+                    const auto zb = arrived ? EnsureArchiveZipBytes(itemRes.body) : std::vector<std::uint8_t>{};
 
-                    if (itemRes.status >= 200 && itemRes.status < 300)
+                    if (zb.empty())
                     {
-                        const auto zb = EnsureArchiveZipBytes(itemRes.body);
-
-                        if (!zb.empty())
-                        {
-                            archives.push_back(
-                                {{"title", it.title}, {"data", util::EncodeBase64(zb)}, {"itemId", it.id}});
-                            addReferences(zb);
-                        }
+                        missingItems.push_back(it.title);
+                        continue;
                     }
+
+                    archives.push_back({{"title", it.title}, {"data", util::EncodeBase64(zb)}, {"itemId", it.id}});
+                    addReferences(zb);
                 }
             }
             catch (...)
@@ -537,6 +537,7 @@ void RemoteContentService::HandleInstallCommunityPack(const nlohmann::json& msg)
              }},
             {"folder", title},
             {"archives", std::move(archives)},
+            {"missingItems", std::move(missingItems)},
             {"allowMissingRemote", true},
             {"fetchedResources", nlohmann::json::array()},
         };

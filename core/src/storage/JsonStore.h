@@ -171,10 +171,10 @@ class JsonStore
 
   private:
     // Callers must already hold mMutex for the Locked helpers.
-    [[nodiscard]] std::vector<std::string> RunCheckLocked(const char* pragma) const;
+    [[nodiscard]] std::vector<std::string> RunCheckLocked(const char* pragma, int* result = nullptr) const;
     /// Cheaper than integrity_check — skips the index cross-check — so it can
     /// run on every open.
-    [[nodiscard]] std::vector<std::string> QuickCheckLocked() const;
+    [[nodiscard]] std::vector<std::string> QuickCheckLocked(int* result = nullptr) const;
     [[nodiscard]] bool ApplyPragmasLocked(std::string& error) const;
     [[nodiscard]] bool CreateSchemaLocked(std::string& error) const;
     [[nodiscard]] bool ExecLocked(const char* sql, std::string& error) const;

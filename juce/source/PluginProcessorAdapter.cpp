@@ -1386,11 +1386,8 @@ void PluginProcessorAdapter::SaveFileAsync(guitarfx::BrowseFileType type, const 
             dialog->SetDefaultExtension(defaultExtension.c_str());
         }
 
-        std::wstring wtitle(title.begin(), title.end());
-        dialog->SetTitle(wtitle.c_str());
-
-        std::wstring wname(defaultName.begin(), defaultName.end());
-        dialog->SetFileName(wname.c_str());
+        dialog->SetTitle(juce::String::fromUTF8(title.c_str()).toWideCharPointer());
+        dialog->SetFileName(juce::String::fromUTF8(defaultName.c_str()).toWideCharPointer());
 
         hr = dialog->Show(nullptr);
 
@@ -1603,6 +1600,11 @@ void PluginProcessorAdapter::setWindowChromeHandler(WindowChromeHandler handler)
     mWindowChromeHandler = std::move(handler);
 }
 
+void PluginProcessorAdapter::setAppCloseHandler(AppCloseHandler handler)
+{
+    mAppCloseHandler = std::move(handler);
+}
+
 bool PluginProcessorAdapter::SupportsNativeEditor() const
 {
 #if SOUNDSHED_NANOQ_UI
@@ -1751,7 +1753,7 @@ guitarfx::IPluginHost::AudioChannelCounts PluginProcessorAdapter::GetAudioChanne
 
 std::shared_ptr<guitarfx::net::HttpTransport> PluginProcessorAdapter::MakeHttpTransport() const
 {
-#if JUCE_WINDOWS || JUCE_MAC || JUCE_IOS
+#if JUCE_WINDOWS || JUCE_MAC || JUCE_IOS || JUCE_LINUX
     return guitarfx::net::MakePlatformTransport();
 #else
     return std::make_shared<JuceHttpTransport>();
@@ -1911,6 +1913,16 @@ void PluginProcessorAdapter::handleWebMessage(const juce::String& message)
 
             return;
         }
+
+        if (obj->getProperty(typeId).toString() == "appClose")
+        {
+            if (mAppCloseHandler)
+            {
+                mAppCloseHandler(obj->getProperty("state").toString() == "close");
+            }
+
+            return;
+        }
     }
 
     mController.HandleUIMessage(message.toStdString());
@@ -1971,14 +1983,6 @@ std::filesystem::path PluginProcessorAdapter::locateAssetsRoot() const
 
 #endif
 
-    const auto cwd = soundshed::toStdPath(juce::File::getCurrentWorkingDirectory());
-
-    if (!cwd.empty())
-    {
-        candidates.push_back(cwd / "resources");
-        candidates.push_back(cwd / "Resources");
-    }
-
     const auto exeDir =
         soundshed::toStdPath(juce::File::getSpecialLocation(juce::File::currentExecutableFile).getParentDirectory());
 
@@ -2017,6 +2021,16 @@ std::filesystem::path PluginProcessorAdapter::locateAssetsRoot() const
     }
 
 #endif
+
+    // Last: a development run from the source tree. The working directory is wherever the app or the
+    // host was started, and a UI found there must not replace the installed one.
+    const auto cwd = soundshed::toStdPath(juce::File::getCurrentWorkingDirectory());
+
+    if (!cwd.empty())
+    {
+        candidates.push_back(cwd / "resources");
+        candidates.push_back(cwd / "Resources");
+    }
 
     return guitarfx::ui::ResolveResourceRoot(candidates);
 }

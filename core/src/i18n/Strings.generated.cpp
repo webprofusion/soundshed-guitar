@@ -5244,6 +5244,7 @@ extern const StringEntry kEnglishStrings[] = {
     {"toneSharing.installFailed", nullptr, "Install failed"},
     {"toneSharing.installedPackDeletedRemovedPreset", nullptr, "Installed pack deleted. Removed {count} preset(s)."},
     {"toneSharing.installedPackNotFound", nullptr, "Installed pack not found"},
+    {"toneSharing.installedWithoutThesePresets", nullptr, "Installed {count} preset(s). These could not be downloaded and were left out: {names}"},
     {"toneSharing.invalidPackResponse", nullptr, "Invalid pack response"},
     {"toneSharing.isNotAPresetArchive", nullptr, "\"{title}\" is not a preset archive"},
     {"toneSharing.itIsNotListedIf", nullptr, "It is not listed. If they publish it again it waits in the Review Queue."},

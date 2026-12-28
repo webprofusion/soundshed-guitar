@@ -354,6 +354,13 @@ impl AppState {
             should_repaint = true;
         }
 
+        // The window was closed over unsaved changes (`confirmAppClose`)
+        if std::mem::take(&mut self.client.pending_app_close) {
+            self.proto.send("appClose", serde_json::json!({ "state": "asking" }));
+            self.settle_edits_then(None, ConfirmAction::CloseApp);
+            should_repaint = true;
+        }
+
         // Host/MIDI-triggered Tuner open/close (`tunerStarted` / `tunerStopped`)
         if let Some(open) = self.client.ext.pending_tuner_modal.take()
             && self.tuner_modal_open != open

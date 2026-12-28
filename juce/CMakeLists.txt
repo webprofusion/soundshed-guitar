@@ -204,6 +204,11 @@ include("${CMAKE_CURRENT_LIST_DIR}/../ios/cmake/IosFilesystemBackDeploy.cmake")
 
 # Shared core library (framework-agnostic DSP, presets, resources, controller)
 set(GUITARFX_CORE_FETCH_DEPS ON CACHE BOOL "" FORCE)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # JUCE's own Linux client speaks only plain http with JUCE_USE_CURL=0, so the engine and the
+    # native UIs use the core's libcurl transport there.
+    set(GUITARFX_UICLIENT_CURL ON CACHE BOOL "" FORCE)
+endif()
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../core
                  ${CMAKE_BINARY_DIR}/core)
 

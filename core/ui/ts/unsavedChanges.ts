@@ -5,6 +5,7 @@
  * slot carries its own (`unsaved`), so a rig edited and then left for another still counts.
  */
 
+import { postMessage } from "./bridge.js";
 import { askToSave } from "./dialogs.js";
 import { tr } from "./i18n.js";
 import { uiState } from "./state.js";
@@ -70,4 +71,23 @@ export async function settlePresetEdits(rigId?: string): Promise<{ rigId?: strin
 /** True when nothing would be lost, or the user has saved it or agrees to lose it. */
 export async function confirmDiscardPresetEdits(rigId?: string): Promise<boolean> {
   return (await settlePresetEdits(rigId)) !== null;
+}
+
+let askingToClose = false;
+
+/** The Standalone's window was closed over unsaved edits: it waits for the answer, or for word that one is coming. */
+export async function confirmAppClose(): Promise<void> {
+  postMessage({ type: "appClose", state: "asking" });
+  if (askingToClose) return;
+
+  askingToClose = true;
+  try {
+    if (await confirmDiscardPresetEdits()) postMessage({ type: "appClose", state: "close" });
+  } finally {
+    askingToClose = false;
+  }
+}
+
+export function onConfirmAppClose(): void {
+  void confirmAppClose();
 }

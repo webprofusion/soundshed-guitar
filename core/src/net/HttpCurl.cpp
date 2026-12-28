@@ -72,12 +72,37 @@ std::size_t OnHeader(char* data, std::size_t size, std::size_t count, void* user
     return length;
 }
 
+/// Where the body goes: to the request's onChunk when it has one, else into the response.
+struct BodySink
+{
+    CURL* easy = nullptr;
+    const HttpRequest& request;
+    HttpResponse& response;
+    bool stopped = false; // onChunk asked for no more
+};
+
 /// Bytes of the body. A redirect's own body is not delivered (curl skips it when following).
 std::size_t OnBody(char* data, std::size_t size, std::size_t count, void* user)
 {
-    auto& response = *static_cast<HttpResponse*>(user);
-    response.body.append(data, size * count);
-    return size * count;
+    auto& sink = *static_cast<BodySink*>(user);
+    const std::size_t length = size * count;
+
+    if (!sink.request.onChunk)
+    {
+        sink.response.body.append(data, length);
+        return length;
+    }
+
+    curl_off_t total = 0; // -1 when the server does not say
+    curl_easy_getinfo(sink.easy, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &total);
+
+    if (length > 0 && !sink.request.onChunk(data, length, total > 0 ? static_cast<std::uint64_t>(total) : 0))
+    {
+        sink.stopped = true;
+        return 0; // anything but `length` ends the transfer
+    }
+
+    return length;
 }
 
 /// What a cancel from another thread reaches. CancelToken may call an abort it copied just after
@@ -125,13 +150,14 @@ class CurlTransport final : public HttpTransport
         }
         else
         {
-            headers = Configure(easy, request, response);
+            BodySink sink{easy, request, response};
+            headers = Configure(easy, request, response, sink);
             curl_multi_add_handle(multi, easy);
             wake->multi = multi;
 
             if (cancel.SetAbort([wake] { wake->Poke(); }))
             {
-                Run(multi, easy, cancel, response, request);
+                Run(multi, easy, cancel, sink);
                 cancel.ClearAbort();
             }
             else
@@ -161,22 +187,35 @@ class CurlTransport final : public HttpTransport
 
   private:
     /// Sets the request up; the list it returns stays in use until the request is done.
-    static curl_slist* Configure(CURL* easy, const HttpRequest& request, HttpResponse& response)
+    static curl_slist* Configure(CURL* easy, const HttpRequest& request, HttpResponse& response, BodySink& sink)
     {
         const bool secure = request.url.rfind("https://", 0) == 0;
         curl_easy_setopt(easy, CURLOPT_URL, request.url.c_str());
         curl_easy_setopt(easy, CURLOPT_USERAGENT, "Soundshed");
-        curl_easy_setopt(easy, CURLOPT_PROTOCOLS_STR, "http,https");
         // As WinHTTP's default policy: a redirect never takes a secure request back to plain http.
+#if CURL_AT_LEAST_VERSION(7, 85, 0)
+        curl_easy_setopt(easy, CURLOPT_PROTOCOLS_STR, "http,https");
         curl_easy_setopt(easy, CURLOPT_REDIR_PROTOCOLS_STR, secure ? "https" : "http,https");
+#else
+        constexpr long kBoth = CURLPROTO_HTTP | CURLPROTO_HTTPS;
+        curl_easy_setopt(easy, CURLOPT_PROTOCOLS, kBoth);
+        curl_easy_setopt(easy, CURLOPT_REDIR_PROTOCOLS, secure ? static_cast<long>(CURLPROTO_HTTPS) : kBoth);
+#endif
         curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 1L);
         curl_easy_setopt(easy, CURLOPT_MAXREDIRS, 10L);
         curl_easy_setopt(easy, CURLOPT_SSLVERSION, static_cast<long>(CURL_SSLVERSION_TLSv1_2));
         // The workers are threads: no alarm() around name lookups.
         curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
+
         // Otherwise freeing the handle waits for a name lookup in progress, which is how a
         // cancelled request with the network down would hold up closing the UI for many seconds.
-        curl_easy_setopt(easy, CURLOPT_QUICK_EXIT, 1L);
+        // Decided by the library in use, not the headers: a release is built against 7.68, before the
+        // option, and runs with whatever the user's system has.
+        if (curl_version_info(CURLVERSION_NOW)->version_num >= 0x075700)
+        {
+            constexpr auto kQuickExit = static_cast<CURLoption>(CURLOPTTYPE_LONG + 322);
+            curl_easy_setopt(easy, kQuickExit, 1L);
+        }
 
         // As the header says: this long to connect, and again for the answer. A long download
         // is fine for as long as bytes keep coming, so there is no limit on the whole transfer,
@@ -189,7 +228,7 @@ class CurlTransport final : public HttpTransport
         curl_easy_setopt(easy, CURLOPT_HEADERFUNCTION, OnHeader);
         curl_easy_setopt(easy, CURLOPT_HEADERDATA, &response);
         curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, OnBody);
-        curl_easy_setopt(easy, CURLOPT_WRITEDATA, &response);
+        curl_easy_setopt(easy, CURLOPT_WRITEDATA, &sink);
 
         const std::string method = request.method.empty() ? std::string("GET") : request.method;
         bool hasContentType = false;
@@ -234,8 +273,9 @@ class CurlTransport final : public HttpTransport
         return headers;
     }
 
-    static void Run(CURLM* multi, CURL* easy, CancelToken& cancel, HttpResponse& response, const HttpRequest& request)
+    static void Run(CURLM* multi, CURL* easy, CancelToken& cancel, const BodySink& sink)
     {
+        auto& response = sink.response;
         int running = 1;
         CURLMcode problem = CURLM_OK;
 
@@ -264,9 +304,9 @@ class CurlTransport final : public HttpTransport
         {
             response.body.clear();
             response.headers.clear();
-            response.cancelled = cancel.IsCancelled();
+            response.cancelled = cancel.IsCancelled() || sink.stopped;
             response.error = response.cancelled              ? std::string(Tr("toneBuilder.cancelled"))
-                             : result == CURLE_URL_MALFORMAT ? Tr("engine.notAUrl", {{"url", request.url}})
+                             : result == CURLE_URL_MALFORMAT ? Tr("engine.notAUrl", {{"url", sink.request.url}})
                                                              : Describe(result);
             return;
         }

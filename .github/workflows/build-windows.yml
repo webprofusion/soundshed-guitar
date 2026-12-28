@@ -145,6 +145,20 @@ jobs:
       BUILD_AAX: ${{ matrix.arch == 'x64' && inputs.aax }}
 
     steps:
+      # An empty key still builds, but without Tone3000 sign-in or Jam search, so stop here instead.
+      # A fork has no keys and may build without them.
+      - name: Check bundled API keys
+        if: ${{ github.repository == 'webprofusion/soundshed-guitar' }}
+        shell: pwsh
+        env:
+          JAM_YOUTUBE_KEY: ${{ secrets.GUITARFX_JAM_YOUTUBE_API_KEY }}
+          TONE3000_KEY: ${{ secrets.GUITARFX_TONE3000_PUBLISHABLE_KEY }}
+        run: |
+          $missing = $false
+          if (-not $env:JAM_YOUTUBE_KEY) { Write-Host '::error::The secret GUITARFX_JAM_YOUTUBE_API_KEY is empty'; $missing = $true }
+          if (-not $env:TONE3000_KEY) { Write-Host '::error::The secret GUITARFX_TONE3000_PUBLISHABLE_KEY is empty'; $missing = $true }
+          if ($missing) { exit 1 }
+
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -157,11 +171,12 @@ jobs:
           cache: npm
           cache-dependency-path: core/ui/package-lock.json
 
-      # For the Rune UI (tools/build-rune-ui.mjs, which adds the targets it needs).
+      # For the Rune UI (tools/build-rune-ui.mjs, which adds the targets it needs). One version in every
+      # workflow, so a new Rust release cannot change or break a build: raise them together.
       - name: Update Rust
         run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup default 1.101.0
 
       # Cargo's downloads only: the build tree is several gigabytes.
       - name: Cache Rust dependencies
@@ -242,8 +257,8 @@ jobs:
         shell: pwsh
         env:
           # Bundled into the build at configure time; empty leaves the matching feature unavailable.
-          GUITARFX_JAM_YOUTUBE_API_KEY: ${{ secrets.JAM_YOUTUBE_API_KEY }}
-          GUITARFX_TONE3000_PUBLISHABLE_KEY: ${{ secrets.TONE3000_PUBLISHABLE_KEY }}
+          GUITARFX_JAM_YOUTUBE_API_KEY: ${{ secrets.GUITARFX_JAM_YOUTUBE_API_KEY }}
+          GUITARFX_TONE3000_PUBLISHABLE_KEY: ${{ secrets.GUITARFX_TONE3000_PUBLISHABLE_KEY }}
           # Used on the AAX legs only.
           PACE_CUSTOMER_NUMBER: ${{ secrets.PACE_CUSTOMER_NUMBER }}
           PACE_CUSTOMER_NAME: ${{ vars.PACE_CUSTOMER_NAME }}

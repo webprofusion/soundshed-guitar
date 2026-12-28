@@ -39,6 +39,7 @@ import { onDspPerformance, onSld, onSldA, onSldL, onSldRoster, onSldS } from "./
 import { onTunerLiveModeChanged, onTunerReferenceChanged, onTunerStarted, onTunerStopped, onTunerUpdate } from "./messages/tunerHandlers.js";
 import type { MessageHandler } from "./messages/types.js";
 import { onOpenSettings } from "./navigation.js";
+import { onConfirmAppClose } from "./unsavedChanges.js";
 import { onUpdateCheckResult } from "./updateCheck.js";
 import { onWindowChromeState } from "./windowChrome.js";
 
@@ -153,6 +154,7 @@ const MESSAGE_HANDLERS: Record<string, MessageHandler> = {
   "theme": onTheme,
   "windowChromeState": onWindowChromeState,
   "openSettings": onOpenSettings,
+  "confirmAppClose": onConfirmAppClose,
   "tunerUpdate": onTunerUpdate,
   "tunerStarted": onTunerStarted,
   "scaleGuideCatalog": onScaleGuideCatalog,

@@ -362,6 +362,10 @@ impl ProtocolClient {
                 state.pending_open_settings = true;
                 true
             }
+            "confirmAppClose" => {
+                state.pending_app_close = true;
+                true
+            }
             "runeFilesDropped" => {
                 if let Some(arr) = m.get("paths").and_then(|v| v.as_array()) {
                     for p in arr {

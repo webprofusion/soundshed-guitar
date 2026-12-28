@@ -82,6 +82,13 @@ void Tone3000OAuthService::Shutdown()
     }
 
     StopActiveSignIn();
+
+    // Before the member is cleared: a job still running reads it.
+    if (mWorkers)
+    {
+        mWorkers->Stop();
+    }
+
     mWorkers.reset();
     mRefreshInFlight = false;
     mPendingRefreshIds.clear();

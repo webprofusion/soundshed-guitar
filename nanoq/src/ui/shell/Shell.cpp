@@ -76,6 +76,8 @@ Shell::Shell(UiSession& session)
         });
     };
 
+    mSession.Client().onConfirmAppClose = [this] { ConfirmAppClose(); };
+
     // The Practice Tool's session lives as long as the window: its track plays on while other
     // pages are shown (JamPage.cpp).
     mPractice = std::make_unique<guitarfx::uiclient::PracticeTool>(mSession.Client(), mSession.Commands());
@@ -108,6 +110,7 @@ Shell::~Shell()
     mSession.onToast = nullptr;
     mSession.onNeedTone3000Key = nullptr;
     mSession.onOfferMissingModels = nullptr;
+    mSession.Client().onConfirmAppClose = nullptr;
 
     // A dialog still open goes with the window, and so must what it asked of the engine: the
     // tuner left on with the window closed kept the output muted, with nothing left to turn it

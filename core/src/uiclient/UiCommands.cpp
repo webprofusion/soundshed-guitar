@@ -1392,6 +1392,11 @@ void UiCommands::SetWindowChrome(std::uint32_t caption, std::uint32_t text, std:
     mClient.Send("setWindowChrome", {{"caption", hex(caption)}, {"text", hex(text)}, {"border", hex(border)}});
 }
 
+void UiCommands::AnswerAppClose(bool close)
+{
+    mClient.Send("appClose", {{"state", close ? "close" : "asking"}});
+}
+
 // ── Effect layouts ───────────────────────────────────────────────────────────
 
 void UiCommands::SaveEffectLayout(const std::string& effectType, const std::string& blendId,

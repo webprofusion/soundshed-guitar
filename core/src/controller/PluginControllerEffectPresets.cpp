@@ -27,6 +27,7 @@
 #include "presets/PresetStorage.h"
 #include "i18n/Strings.h"
 
+#include <map>
 #include <set>
 
 using namespace guitarfx::controller_detail;
@@ -61,6 +62,12 @@ bool IsTransientNodeConfigKey(const std::string& key)
            key == kHostedPluginStateLengthConfigKey;
 }
 
+/// Injected from the interface calibration each time a chain is built, never the node's own.
+bool IsCalibrationParam(const std::string& id)
+{
+    return id == "calibrationInputLevel" || id == "calibrationInputLevelEnabled" || id == "calibrationOutputLevel";
+}
+
 /// The node's settings as an effect preset entry, without its id or name.
 nlohmann::json CaptureNodeSettings(const GraphNode& node)
 {
@@ -69,8 +76,7 @@ nlohmann::json CaptureNodeSettings(const GraphNode& node)
 
     for (const auto& [key, value] : node.params)
     {
-        // Injected from the interface calibration each time a chain is built, never the node's own.
-        if (key == "calibrationInputLevel" || key == "calibrationInputLevelEnabled" || key == "calibrationOutputLevel")
+        if (IsCalibrationParam(key))
         {
             continue;
         }
@@ -96,6 +102,39 @@ nlohmann::json CaptureNodeSettings(const GraphNode& node)
     }
 
     return entry;
+}
+
+/// Every declared parameter as the entry has it: older ids and values brought up to date as a stored
+/// preset's are, and a parameter newer than the entry at its default, so that nothing of the node's
+/// own (an extra EQ band) plays on under the preset.
+std::map<std::string, double> CompleteSavedParams(const std::string& type, const nlohmann::json& saved)
+{
+    GraphNode node;
+    node.type = type;
+
+    for (const auto& [key, value] : saved.items())
+    {
+        if (value.is_number())
+        {
+            node.params[key] = value.get<double>();
+        }
+    }
+
+    CanonicalizeNodeParams(node);
+    MigrateLegacyNodeParams(node);
+
+    if (const auto info = EffectRegistry::Instance().GetTypeInfo(type))
+    {
+        for (const auto& def : info->parameters)
+        {
+            if (!IsCalibrationParam(def.id))
+            {
+                node.params.try_emplace(def.id, def.defaultValue);
+            }
+        }
+    }
+
+    return node.params;
 }
 
 /// The entry with `presetId` among `byEffectType[effectType]`, or nullptr.
@@ -313,10 +352,11 @@ void PluginController::HandleApplyEffectPresetRequest(const nlohmann::json& payl
     // not declare but the node already has: WASM and composite nodes carry their own.
     // A key neither knows is a parameter since renamed, and is left out.
     std::vector<std::pair<std::string, double>> params;
-    const auto savedParams = entry.value("parameters", nlohmann::json::object());
+    const auto storedParams = entry.value("parameters", nlohmann::json::object());
 
-    if (savedParams.is_object())
+    if (storedParams.is_object())
     {
+        const auto savedParams = CompleteSavedParams(node->type, storedParams);
         const auto typeInfo = registry.GetTypeInfo(node->type);
         std::set<std::string> declared;
 
@@ -326,20 +366,20 @@ void PluginController::HandleApplyEffectPresetRequest(const nlohmann::json& payl
             {
                 declared.insert(def.id);
 
-                if (const auto it = savedParams.find(def.id); it != savedParams.end() && it->is_number())
+                if (const auto it = savedParams.find(def.id); it != savedParams.end())
                 {
-                    params.emplace_back(def.id, it->get<double>());
+                    params.emplace_back(def.id, it->second);
                 }
             }
         }
 
         const bool declaresNone = !typeInfo || typeInfo->parameters.empty();
 
-        for (const auto& [key, value] : savedParams.items())
+        for (const auto& [key, value] : savedParams)
         {
-            if (value.is_number() && !declared.contains(key) && (declaresNone || node->params.contains(key)))
+            if (!declared.contains(key) && (declaresNone || node->params.contains(key)))
             {
-                params.emplace_back(key, value.get<double>());
+                params.emplace_back(key, value);
             }
         }
     }

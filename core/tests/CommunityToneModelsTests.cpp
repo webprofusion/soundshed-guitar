@@ -26,6 +26,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -54,16 +55,34 @@ struct FakeService final : net::HttpTransport
     std::condition_variable released;
     std::map<std::string, std::string> answers;
     std::vector<std::string> asked;
-    std::string held; // a request whose URL contains this waits until it is cleared
+    std::map<std::string, int> refusals; // the status for a URL containing the key, before `answers`
+    std::string held;                    // a request whose URL contains this waits until it is cleared, or cancelled
 
-    net::HttpResponse Perform(const net::HttpRequest& request, net::CancelToken&) override
+    net::HttpResponse Perform(const net::HttpRequest& request, net::CancelToken& token) override
     {
         std::unique_lock<std::mutex> lock(mutex);
         asked.push_back(request.url);
-        released.wait_for(lock, std::chrono::seconds(10),
-                          [&] { return held.empty() || request.url.find(held) == std::string::npos; });
+
+        // In short waits: nothing notifies when the token is cancelled.
+        for (int i = 0;
+             i < 1000 && !token.IsCancelled() && !held.empty() && request.url.find(held) != std::string::npos; ++i)
+        {
+            released.wait_for(lock, std::chrono::milliseconds(10));
+        }
+
         net::HttpResponse response;
+        response.cancelled = token.IsCancelled();
         response.status = 404;
+
+        for (const auto& [part, status] : refusals)
+        {
+            if (request.url.find(part) != std::string::npos)
+            {
+                response.status = status;
+                return response;
+            }
+        }
+
         std::size_t longest = 0;
 
         for (const auto& [part, body] : answers)
@@ -408,10 +427,47 @@ void TestAnInstallImportsTheModelsItNames()
     Expect(preview && preview->value("unavailable", nlohmann::json::array()).empty() && !f.service->Asked("/models"),
            "a model the library has is not fetched again");
 }
+
+void TestAPackNamesTheItemsThatDidNotArrive()
+{
+    Fixture f("pack");
+    const auto item = [](const char* id) {
+        return R"({"preset":{"id":")" + std::string(id) + R"(","name":"Tone","graph":{"nodes":[],"edges":[]}}})";
+    };
+    f.service->refusals = {{"/packs/p1/download", 409}, {"/items/bad/download", 500}};
+    f.service->answers = {
+        {"/packs/p1", R"({"data":{"items":[{"id":"good","title":"Good"},{"id":"bad","title":"Lost One"}]}})"},
+        {"/items/good/download", item("good")}};
+    f.Send("installCommunityPack", {{"packId", "p1"}, {"title", "Pack"}});
+    const auto reply = f.host.Reply("presetArchivesInstalled");
+    Expect(reply && reply->value("presetIds", nlohmann::json::array()).size() == 1 &&
+               reply->value("missingItems", nlohmann::json::array()) == nlohmann::json::array({"Lost One"}),
+           "the presets that arrived are installed, and the one that did not is named");
+}
+
+// The plugin window's controller can go while a request is on its way.
+void TestClosingWhileARequestRuns()
+{
+    for (const auto& [type, payload, url] :
+         {std::tuple{"installCommunityPack", nlohmann::json{{"packId", "p1"}}, "/packs/p1/download"},
+          std::tuple{"previewCommunityItem", nlohmann::json{{"itemId", "it-1"}}, "/items/it-1/download"}})
+    {
+        auto f = std::make_unique<Fixture>(std::string("closing-") + type);
+        const auto service = f->service;
+        service->refusals = {{"/packs/p1/download", 409}};
+        service->held = url;
+        f->Send(type, payload);
+        Expect(f->host.PumpUntil([&] { return service->Asked(url); }), "the request is on its way");
+        f.reset();
+        Expect(true, "closing waits for it");
+    }
+}
 } // namespace
 
 int main()
 {
+    TestAPackNamesTheItemsThatDidNotArrive();
+    TestClosingWhileARequestRuns();
     TestAPreviewPlaysTheModelsItNames();
     TestAModelInTheOtherListingIsFound();
     TestAMovedModelIsFoundByItsContent();

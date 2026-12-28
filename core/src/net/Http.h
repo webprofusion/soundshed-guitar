@@ -96,6 +96,10 @@ class HttpWorkers
     HttpWorkers(std::shared_ptr<HttpTransport> transport, int threads);
     ~HttpWorkers();
 
+    /// Cuts every request short and waits for the jobs to end; none runs after it. An owner whose
+    /// jobs reach the pool through a member calls this before clearing the member.
+    void Stop();
+
     HttpWorkers(const HttpWorkers&) = delete;
     HttpWorkers& operator=(const HttpWorkers&) = delete;
 

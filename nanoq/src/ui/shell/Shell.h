@@ -1183,6 +1183,9 @@ class Shell
     void RemoveRig(const std::string& presetId);
     /// The next step of a save KeepChangesThen started: the next rig to save, or going on.
     void SyncKeptChanges();
+    /// The Standalone's window was closed over unsaved changes: asks, then lets it close.
+    void ConfirmAppClose();
+    std::weak_ptr<Ptr::element_type> mCloseQuestion; // on screen while mOverlay is this
 
     /// Going on waits for changes that are being saved, one rig after another.
     struct KeptChanges

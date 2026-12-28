@@ -46,6 +46,20 @@ jobs:
       R2_BUCKET: ${{ inputs.upload_to_r2 && vars.CLOUDFLARE_R2_BUCKET || '' }}
 
     steps:
+      # An empty key still builds, but without Tone3000 sign-in or Jam search, so stop here instead.
+      # A fork has no keys and may build without them.
+      - name: Check bundled API keys
+        if: ${{ github.repository == 'webprofusion/soundshed-guitar' }}
+        shell: bash
+        env:
+          JAM_YOUTUBE_KEY: ${{ secrets.GUITARFX_JAM_YOUTUBE_API_KEY }}
+          TONE3000_KEY: ${{ secrets.GUITARFX_TONE3000_PUBLISHABLE_KEY }}
+        run: |
+          missing=0
+          [ -n "$JAM_YOUTUBE_KEY" ] || { echo "::error::The secret GUITARFX_JAM_YOUTUBE_API_KEY is empty"; missing=1; }
+          [ -n "$TONE3000_KEY" ] || { echo "::error::The secret GUITARFX_TONE3000_PUBLISHABLE_KEY is empty"; missing=1; }
+          exit "$missing"
+
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -93,11 +107,12 @@ jobs:
             libegl-dev \
             libglu1-mesa-dev
 
-      # For the Rune UI (tools/build-rune-ui.mjs, which adds the targets it needs).
+      # For the Rune UI (tools/build-rune-ui.mjs, which adds the targets it needs). One version in every
+      # workflow, so a new Rust release cannot change or break a build: raise them together.
       - name: Update Rust
         run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup default 1.101.0
 
       # Cargo's downloads only: the build tree is several gigabytes.
       - name: Cache Rust dependencies
@@ -123,8 +138,8 @@ jobs:
       - name: Build Linux distribution
         env:
           # Bundled into the build at configure time; empty leaves the matching feature unavailable.
-          GUITARFX_JAM_YOUTUBE_API_KEY: ${{ secrets.JAM_YOUTUBE_API_KEY }}
-          GUITARFX_TONE3000_PUBLISHABLE_KEY: ${{ secrets.TONE3000_PUBLISHABLE_KEY }}
+          GUITARFX_JAM_YOUTUBE_API_KEY: ${{ secrets.GUITARFX_JAM_YOUTUBE_API_KEY }}
+          GUITARFX_TONE3000_PUBLISHABLE_KEY: ${{ secrets.GUITARFX_TONE3000_PUBLISHABLE_KEY }}
         run: |
           set -euo pipefail
           chmod +x ./build_linux.sh

@@ -11,6 +11,7 @@ const askToSave = vi.fn<(message: string) => Promise<"save" | "discard" | "cance
 vi.mock("../ts/dialogs.js", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   askToSave: (message: string) => askToSave(message),
+  showConfirm: async () => true,
 }));
 vi.mock("../ts/notifications.js", () => ({ clearNotification: vi.fn(), showNotification: vi.fn() }));
 
@@ -32,6 +33,9 @@ const { openCompositeForEdit } = await import("../ts/compositeEditor.js");
 const { previewPreset } = await import("../ts/toneSharingPanel/preview.js");
 const { showImportedPreset } = await import("../ts/presets/showImportedPreset.js");
 const { renderCompositePresetList } = await import("../ts/multiPresetMixer.js");
+
+const { deleteCurrentPreset } = await import("../ts/presets/actions.js");
+const { confirmAppClose } = await import("../ts/unsavedChanges.js");
 
 const types = () => sent.map((message) => message.type);
 const slot = (id: string, unsaved = false) => ({ id, mix: 1, pan: 0, mute: false, solo: false, unsaved });
@@ -312,5 +316,60 @@ describe("Save", () => {
     await loading;
     expect(askToSave).toHaveBeenCalledTimes(1);
     expect(sent.at(-1)).toMatchObject({ type: "loadPreset", presetId: "c" });
+  });
+});
+
+describe("deleting the preset on screen", () => {
+  function playUserRig(otherEdited: boolean): void {
+    uiState.mixer = { activePresetIds: ["user-a", "b"], presets: { "user-a": slot("user-a", true), b: slot("b", otherEdited) }, masterGain: 1, mixGainDb: 0 };
+    uiState.activePresetId = uiState.focusedMixerPresetId = "user-a";
+    uiState.presetDirty = true;
+  }
+
+  beforeEach(() => {
+    setStoredPresetIds(["user-a", "b"]);
+    uiState.presets = [{ id: "user-a", name: "A" }, { id: "b", name: "B" }] as never;
+    uiState.presetCache = new Map([["user-a", { id: "user-a", name: "A" } as never]]);
+  });
+
+  it("does not ask about the deleted preset's own edits", async () => {
+    playUserRig(false);
+    await deleteCurrentPreset();
+    expect(types()).toContain("deletePreset");
+    expect(askToSave).not.toHaveBeenCalled();
+  });
+
+  it("asks about another rig's edits, and shows the next preset only when it may load", async () => {
+    playUserRig(true);
+    askToSave.mockResolvedValueOnce("cancel");
+    await deleteCurrentPreset();
+    await vi.waitFor(() => expect(askToSave).toHaveBeenCalledOnce());
+    expect(uiState.activePresetId).toBe("user-a");
+    expect(types()).not.toContain("loadPreset");
+  });
+});
+
+describe("closing the Standalone", () => {
+  const answers = () => sent.filter((message) => message.type === "appClose").map((message) => message.state);
+
+  it("says at once that it is asking, and lets the app close only when the edits are settled", async () => {
+    askToSave.mockResolvedValueOnce("cancel");
+    await confirmAppClose();
+    expect(answers()).toEqual(["asking"]);
+
+    askToSave.mockResolvedValueOnce("discard");
+    await confirmAppClose();
+    expect(answers()).toEqual(["asking", "asking", "close"]);
+  });
+
+  it("asks once when the window is closed again over the question", async () => {
+    let answer: (value: "discard") => void = () => {};
+    askToSave.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const first = confirmAppClose();
+    await confirmAppClose();
+    answer("discard");
+    await first;
+    expect(askToSave).toHaveBeenCalledOnce();
+    expect(answers()).toEqual(["asking", "asking", "close"]);
   });
 });

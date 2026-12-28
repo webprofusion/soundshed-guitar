@@ -253,8 +253,8 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
     auto tapped = std::make_shared<bool>(false);  // whether it was tapped, and so shows its Q handles
     auto shape = std::make_shared<std::string>(); // what `controls` was built for
     auto refill = std::make_shared<std::function<void()>>();
-    const auto fill = [this, read, syncs, bandsPicker, makeCard, controls, picked, tapped, shape, columns, bandRoom, bandsHeight,
-                       bandChoice = spec.bandChoice, weakRefill = std::weak_ptr(refill)] {
+    const auto fill = [this, read, syncs, bandsPicker, makeCard, controls, picked, tapped, shape, columns, bandRoom,
+                       bandsHeight, bandChoice = spec.bandChoice, weakRefill = std::weak_ptr(refill)] {
         const auto params = read();
         const int count = bandChoice ? guitarfx::uiclient::EqBandCount(params) : guitarfx::uiclient::kEqStandardBands;
         const bool oneBand = count > guitarfx::uiclient::kEqStandardBands;
@@ -365,8 +365,9 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
             auto label = std::make_shared<Text>(mTheme, Tr("effects.bands"), 11.0f, Weight::SemiBold);
             label->Colour(mTheme.ModalTextSecondary()).Fixed(true);
             const auto counts = guitarfx::uiclient::EqBandChoices();
-            titleRow = Row({title, FixedWidth(choice, Row({Stretch(), Middle(label), HGap(8),
-                                                           Middle(bandsPicker(guitarfx::uiclient::kEqBandsKey, counts))}))});
+            titleRow =
+                Row({title, FixedWidth(choice, Row({Stretch(), Middle(label), HGap(8),
+                                                    Middle(bandsPicker(guitarfx::uiclient::kEqBandsKey, counts))}))});
         }
 
         Fill(*controls, Col({FixedHeight(kTitleRow, titleRow), VGap(kTitleGap), FixedHeight(bandsHeight, Col(rows))}));

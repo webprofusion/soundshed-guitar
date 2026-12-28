@@ -353,6 +353,57 @@ bool TestConcurrentHandles()
     return ok;
 }
 
+// Several processes meeting a profile for the first time (a DAW that sandboxes each plugin) all open
+// it at the same moment, while one of them is still switching the new file to WAL.
+bool TestManyOpenANewDatabaseAtOnce()
+{
+    bool ok = true;
+
+    for (int round = 0; round < 20; ++round)
+    {
+        const auto dir = MakeTempDir();
+        const auto dbPath = dir / "soundshed.db";
+        constexpr int kOpeners = 8;
+        std::atomic<int> ready{0};
+        std::atomic<int> opened{0};
+        std::vector<std::thread> threads;
+
+        for (int i = 0; i < kOpeners; ++i)
+        {
+            threads.emplace_back([&] {
+                ++ready;
+
+                while (ready < kOpeners)
+                {
+                }
+
+                JsonStore store;
+                std::string error;
+
+                if (store.Open(dbPath, error))
+                {
+                    ++opened;
+                }
+                else
+                {
+                    std::cerr << "open: " + error + "\n";
+                }
+            });
+        }
+
+        for (auto& thread : threads)
+        {
+            thread.join();
+        }
+
+        ok &= Expect(opened == kOpeners, "every one of them opens it");
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+    }
+
+    return ok;
+}
+
 // A store that failed to open must degrade to no-ops rather than crashing, so a
 // permissions problem does not take the app down.
 bool TestClosedStoreIsSafe()
@@ -441,6 +492,22 @@ bool TestDamagedDatabaseIsRefused()
     ok &= Expect(damaged.OpenChecked(dbPath, damagedError) == JsonStore::OpenStatus::Damaged,
                  "a damaged file reports Damaged, not a generic failure");
 
+    // Damage to the first page is met before the integrity check can run.
+    {
+        const auto headless = dir / "headless.db";
+        fs::copy_file(dbPath, headless);
+        {
+            std::fstream file(headless, std::ios::binary | std::ios::in | std::ios::out);
+            const std::string zeros(4096, '\0');
+            file.write(zeros.data(), static_cast<std::streamsize>(zeros.size()));
+        }
+
+        JsonStore unreadable;
+        std::string unreadableError;
+        ok &= Expect(unreadable.OpenChecked(headless, unreadableError) == JsonStore::OpenStatus::Damaged,
+                     "a file whose header is gone reports Damaged: " + unreadableError);
+    }
+
     // A path whose "directory" is really a regular file cannot be opened, but is
     // not damaged — nothing there should be moved aside.
     {
@@ -485,6 +552,7 @@ int main()
     ok &= TestReplaceAllIsScopedAndAtomic();
     ok &= TestMaxUpdatedAtTracksWrites();
     ok &= TestConcurrentHandles();
+    ok &= TestManyOpenANewDatabaseAtOnce();
     ok &= TestClosedStoreIsSafe();
     ok &= TestUnparseableDocumentIsSurvivable();
     ok &= TestDamagedDatabaseIsRefused();

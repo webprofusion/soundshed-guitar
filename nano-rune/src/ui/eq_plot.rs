@@ -438,7 +438,7 @@ fn build_plot(
 
     for (idx, band) in bands.iter().enumerate().filter(|(_, b)| b.shapes()) {
         let own = match &shading {
-            Some(curves) => curves.get(idx).map(&points).unwrap_or_default(),
+            Some(curves) => curves.get(idx).map(points).unwrap_or_default(),
             None => points(&sampled(|hz| band.db_at(hz))),
         };
 

@@ -1,6 +1,7 @@
 #include "storage/LocalResourceIndex.h"
 
 #include "storage/LocalResourceIndexInternal.h"
+#include "storage/SqliteOpen.h"
 #include "util/FileSystem.h"
 #include "util/PathEncoding.h"
 
@@ -130,7 +131,7 @@ bool LocalResourceIndex::Open(const std::filesystem::path& dbPath, std::string& 
         return false;
     }
 
-    if (!InitSchema(error))
+    if (!EnterWalMode(mDb, 5000, error) || !InitSchema(error))
     {
         sqlite3_close(mDb);
         mDb = nullptr;
@@ -160,9 +161,7 @@ bool LocalResourceIndex::IsOpen() const
 bool LocalResourceIndex::InitSchema(std::string& error)
 {
     static constexpr const char* kSchemaSql = R"SQL(
-PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
-PRAGMA busy_timeout = 5000;
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS index_entries (

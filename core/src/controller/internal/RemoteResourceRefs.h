@@ -12,6 +12,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <initializer_list>
 #include <string>
 
 namespace guitarfx
@@ -24,6 +25,10 @@ namespace guitarfx::controller_detail
 /// The archive's remote references from `remoteResources` and the older `tone3000Resources`
 /// (each as provider "tone3000", its toneId and modelId in providerData), one per library id.
 [[nodiscard]] nlohmann::json ReadArchiveRemoteResources(const nlohmann::json& root);
+
+/// Takes out those of `keys` that hold something other than text: an archive is someone else's file,
+/// and json::value(key, "") throws on them.
+void DropNonTextFields(nlohmann::json& object, std::initializer_list<const char*> keys);
 
 /// The library id of the resource a reference names, or empty. Tried in turn: the same library
 /// id; the same provider and provider key (a Tone3000 model also by its tone and model ids, as

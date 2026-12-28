@@ -265,6 +265,8 @@ pub enum ConfirmAction {
     DropForm(super::OpenForm),
     /// Take a rig with unsaved edits out of the Multi-Rig mix.
     RemoveRig(String),
+    /// Close the Standalone, which asked first.
+    CloseApp,
     /// A dropped preset pack.
     ImportPresetPack(PathBuf),
     StartArchiveSession(PathBuf),
@@ -295,6 +297,7 @@ impl ConfirmAction {
                 | Self::DiscardRiffTake
                 | Self::DropForm(_)
                 | Self::RemoveRig(_)
+                | Self::CloseApp
                 | Self::ImportPresetPack(..)
                 | Self::StartArchiveSession(..)
                 | Self::SplitBlendVoicings

@@ -97,8 +97,11 @@ pub fn name_within_pack(name: &str, pack_title: &str) -> String {
         return n.to_string();
     }
 
-    if n.to_lowercase().starts_with(&p.to_lowercase()) {
-        let rest = n[p.len()..].trim_start_matches([' ', '-', '–', '—', ':', '_', '/', '|']);
+    // Lower case can change a character's length, so the title's length may not be a boundary in the name.
+    if n.to_lowercase().starts_with(&p.to_lowercase())
+        && let Some(tail) = n.get(p.len()..)
+    {
+        let rest = tail.trim_start_matches([' ', '-', '–', '—', ':', '_', '/', '|']);
 
         if !rest.is_empty() {
             return rest.to_string();
@@ -504,4 +507,17 @@ pub fn build_inline_resource_slot(
             )
             .help(tr("common.clear")),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::name_within_pack;
+
+    #[test]
+    fn a_pack_title_is_taken_off_whatever_letters_it_has() {
+        assert_eq!(name_within_pack("Plexi Pack - Bright", "plexi pack"), "Bright");
+        assert_eq!(name_within_pack("Clean", "Plexi Pack"), "Clean");
+        // The Kelvin sign is three bytes and lower-cases to a one-byte k: byte 1 is inside it.
+        assert_eq!(name_within_pack("\u{212A} amp", "k"), "\u{212A} amp");
+    }
 }

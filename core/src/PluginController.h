@@ -433,6 +433,9 @@ class PluginController
     /// if the host has no sample rate yet. See controller/SignalTestService.h.
     bool StartSignalPathTest(double frequencyHz = 440.0, double durationSeconds = 1.0);
 
+    /// Whether any preset playing has unsaved changes. The Standalone asks before it closes over them.
+    [[nodiscard]] bool HasUnsavedRigs();
+
   private:
     friend class MessageDispatcher;
 
@@ -1554,6 +1557,8 @@ class PluginController
     std::unique_ptr<AutoRecordService> mAutoRecord;
     std::unique_ptr<Tone3000OAuthService> mTone3000OAuth;
     void InitUiBackendServices();
+    /// Runs `fn` on the message thread, unless this is gone by then. An exception it lets out is logged.
+    void PostToMainThread(std::function<void()> fn);
     std::unique_ptr<RemoteContentService> mRemoteContent;
     std::unique_ptr<UiBackendService> mUiBackend;
     std::unique_ptr<UiBackendBlendLayoutService> mUiBackendBlendLayout;

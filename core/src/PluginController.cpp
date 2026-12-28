@@ -169,15 +169,7 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
                                  [this]() -> storage::JsonStore& { return Store(); }, sendToUI, onError});
     mTone3000OAuth = std::make_unique<Tone3000OAuthService>(
         Tone3000OAuthService::Callbacks{
-            [this](std::function<void()> fn) {
-                std::weak_ptr<const bool> alive = mAliveForPostedTasks;
-                mHost.RunOnMainThread([alive = std::move(alive), fn = std::move(fn)]() mutable {
-                    if (!alive.expired() && fn)
-                    {
-                        fn();
-                    }
-                });
-            },
+            [this](std::function<void()> fn) { PostToMainThread(std::move(fn)); },
             sendToUI,
             [this](const std::string& line) { AppendSessionLog(line); },
             [this](const std::string& key) -> std::optional<nlohmann::json> {
@@ -229,15 +221,7 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
     mTone3000OAuth->RegisterMessageHandlers(mMessageHandlers);
     mRemoteContent = std::make_unique<RemoteContentService>(
         RemoteContentService::Callbacks{
-            [this](std::function<void()> fn) {
-                std::weak_ptr<const bool> alive = mAliveForPostedTasks;
-                mHost.RunOnMainThread([alive = std::move(alive), fn = std::move(fn)]() mutable {
-                    if (!alive.expired() && fn)
-                    {
-                        fn();
-                    }
-                });
-            },
+            [this](std::function<void()> fn) { PostToMainThread(std::move(fn)); },
             sendToUI,
             [this](const std::string& key) -> std::optional<nlohmann::json> {
                 if (!mAppSettings.is_object())

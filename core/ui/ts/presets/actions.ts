@@ -94,11 +94,13 @@ export async function deleteCurrentPreset(): Promise<void> {
 
     // The deleted preset's unsaved changes went with it; loading the next one has nothing to confirm.
     setPresetDirty(false);
+    const deletedRig = uiState.mixer?.presets[activePresetId];
+    if (deletedRig) deletedRig.unsaved = false;
 
     // Select first preset if available
     if (uiState.presets.length > 0) {
       const nextPresetId = uiState.presets[0].id;
-      setActivePresetId(nextPresetId);
+      // It asks about other rigs with changes, and the player may stay: it moves the selection itself.
       void applyPresetFromLibrary(nextPresetId);
     } else {
       setActivePresetId(null);

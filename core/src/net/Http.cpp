@@ -101,6 +101,11 @@ HttpWorkers::HttpWorkers(std::shared_ptr<HttpTransport> transport, int threads) 
 
 HttpWorkers::~HttpWorkers()
 {
+    Stop();
+}
+
+void HttpWorkers::Stop()
+{
     std::set<std::shared_ptr<CancelToken>> inFlight;
     {
         std::lock_guard<std::mutex> lock(mImpl->mutex);

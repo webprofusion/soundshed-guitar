@@ -125,8 +125,18 @@ Root: HKA; Subkey: "Software\{#Publisher}\{#ProductName}\Installer"; ValueType: 
 Root: HKA; Subkey: "Software\{#Publisher}\{#ProductName}\Installer"; ValueType: dword; ValueName: "NativeUiOnly"; ValueData: "1"; Tasks: nativeuionly; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\{#Publisher}\{#ProductName}\Installer"; ValueType: dword; ValueName: "NativeUiOnly"; ValueData: "0"; Tasks: not nativeuionly; Flags: uninsdeletevalue
 
-#if IncludeRune != "1"
 [InstallDelete]
+; Up to 1.7 each binary had its own copy of the web UI beside it. The app and plugins look there before
+; the shared one below, so a copy left behind would run the old UI on the new engine. Only "ui" in the
+; CLAP folder: other vendors' plugins share its resources folder. Tied to the components: a plugin
+; left unticked stays the old version, and needs the UI it came with.
+Type: filesandordirs; Name: "{code:GetStandaloneDir}\resources\ui"; Components: standalone
+Type: filesandordirs; Name: "{code:GetVst3Dir}\Contents\x86_64-win\resources\ui"; Components: vst3
+Type: filesandordirs; Name: "{code:GetVst3Dir}\Contents\x86-win\resources\ui"; Components: vst3
+Type: filesandordirs; Name: "{code:GetVst3Dir}\Contents\arm64-win\resources\ui"; Components: vst3
+Type: filesandordirs; Name: "{code:GetVst3Dir}\Contents\arm64ec-win\resources\ui"; Components: vst3
+Type: filesandordirs; Name: "{code:GetClapDir}\resources\ui"; Components: clap
+#if IncludeRune != "1"
 ; One from an earlier version, which this version must not load.
 Type: files; Name: "{#RuneInstallDir}\soundshed_nano_rune_ui.dll"
 Type: files; Name: "{#RuneInstallDir}\x64\soundshed_nano_rune_ui.dll"

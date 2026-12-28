@@ -5,6 +5,7 @@
 #include "controller/internal/EffectPresetArchiveSupport.h"
 #include "controller/internal/NamResourceMetadata.h"
 #include "controller/internal/RemoteResourceRefs.h"
+#include "controller/internal/ZipEntry.h"
 #include "dsp/EffectGuids.h"
 #include "dsp/EffectRegistry.h"
 #include "presets/PresetStorage.h"
@@ -393,6 +394,48 @@ nlohmann::json BuildPresetArchiveSessionFolders(const std::string& archiveKey,
     return buildFolders(archivePresetFolders, std::string{});
 }
 
+namespace
+{
+// Far above any real pack, and low enough that a small zip cannot fill the memory.
+constexpr std::uint64_t kMaxArchiveJsonBytes = 64ull << 20;
+constexpr std::uint64_t kMaxArchiveFileBytes = 256ull << 20;
+constexpr std::uint64_t kMaxArchiveTotalBytes = 1024ull << 20;
+
+/// The archive's folders, blends and files come from whoever made it, and json::value() throws on
+/// a field of another type than its default. Such a field is taken out here, so that it reads as
+/// missing everywhere after.
+void DropMistypedArchiveFields(nlohmann::json& root)
+{
+    const auto forEach = [](nlohmann::json& parent, const char* key, const auto& fn) {
+        if (const auto it = parent.find(key); it != parent.end() && it->is_array())
+        {
+            for (auto& item : *it)
+            {
+                if (item.is_object())
+                {
+                    fn(item);
+                }
+            }
+        }
+    };
+
+    forEach(root, "resources", [](nlohmann::json& resource) {
+        DropNonTextFields(resource, {"id", "name", "category", "type", "fileName", "hash"});
+    });
+    forEach(root, "blends", [&](nlohmann::json& blend) {
+        DropNonTextFields(blend, {"id", "name", "blendMode"});
+        forEach(blend, "modelMappings",
+                [](nlohmann::json& mapping) { DropNonTextFields(mapping, {"id", "parameterId"}); });
+    });
+
+    const std::function<void(nlohmann::json&)> cleanFolder = [&](nlohmann::json& folder) {
+        DropNonTextFields(folder, {"id", "name"});
+        forEach(folder, "children", cleanFolder);
+    };
+    forEach(root, "presetFolders", cleanFolder);
+}
+} // namespace
+
 std::optional<std::vector<std::uint8_t>> ExtractZipEntry(const std::vector<std::uint8_t>& zipBytes,
                                                          const std::string& entryName)
 {
@@ -411,18 +454,7 @@ std::optional<std::vector<std::uint8_t>> ExtractZipEntry(const std::vector<std::
         return std::nullopt;
     }
 
-    size_t extractedSize = 0;
-    void* extracted = mz_zip_reader_extract_to_heap(&archive, static_cast<mz_uint>(fileIndex), &extractedSize, 0);
-
-    if (!extracted)
-    {
-        mz_zip_reader_end(&archive);
-        return std::nullopt;
-    }
-
-    std::vector<std::uint8_t> bytes(static_cast<std::uint8_t*>(extracted),
-                                    static_cast<std::uint8_t*>(extracted) + extractedSize);
-    mz_free(extracted);
+    auto bytes = ExtractZipEntryAt(archive, static_cast<mz_uint>(fileIndex), kMaxArchiveFileBytes);
     mz_zip_reader_end(&archive);
     return bytes;
 }
@@ -459,14 +491,9 @@ std::optional<ZipEntryContent> ExtractFirstZipEntryWithExtension(const std::vect
             continue;
         }
 
-        std::size_t extractedSize = 0;
-        void* extracted = mz_zip_reader_extract_to_heap(&archive, index, &extractedSize, 0);
-
-        if (extracted)
+        if (auto bytes = ExtractZipEntryAt(archive, index, kMaxArchiveFileBytes))
         {
-            const auto* data = static_cast<const std::uint8_t*>(extracted);
-            found = ZipEntryContent{stat.m_filename, std::vector<std::uint8_t>(data, data + extractedSize)};
-            mz_free(extracted);
+            found = ZipEntryContent{stat.m_filename, std::move(*bytes)};
         }
 
         break;
@@ -522,14 +549,9 @@ std::optional<nlohmann::json> ReadPresetArchiveJson(const std::string& bytes)
 
         if (isPresetFile)
         {
-            std::size_t outSize = 0;
-            void* raw = mz_zip_reader_extract_to_heap(&zip, i, &outSize, 0);
-
-            if (raw != nullptr)
+            if (const auto text = ExtractZipEntryAt(zip, i, kMaxArchiveJsonBytes))
             {
-                const std::string text(static_cast<const char*>(raw), outSize);
-                mz_free(raw);
-                auto parsed = nlohmann::json::parse(text, nullptr, false);
+                auto parsed = nlohmann::json::parse(*text, nullptr, false);
 
                 if (!parsed.is_discarded() && parsed.is_object())
                 {
@@ -577,20 +599,16 @@ std::optional<ParsedFactoryPresetArchive> ParseFactoryPresetArchive(const std::f
             return std::nullopt;
         }
 
-        size_t extractedSize = 0;
-        void* extracted = mz_zip_reader_extract_to_heap(&archive, static_cast<mz_uint>(index), &extractedSize, 0);
+        const auto text = ExtractZipEntryAt(archive, static_cast<mz_uint>(index), kMaxArchiveJsonBytes);
 
-        if (!extracted)
+        if (!text)
         {
             return std::nullopt;
         }
 
-        std::string text(static_cast<const char*>(extracted), extractedSize);
-        mz_free(extracted);
-
         try
         {
-            return nlohmann::json::parse(text);
+            return nlohmann::json::parse(*text);
         }
         catch (const std::exception& ex)
         {
@@ -600,14 +618,16 @@ std::optional<ParsedFactoryPresetArchive> ParseFactoryPresetArchive(const std::f
     };
 
     ParsedFactoryPresetArchive parsed;
-    const auto archiveJson = extractJsonEntry(presetIndex >= 0 ? presetIndex : presetsIndex);
+    auto archiveJson = extractJsonEntry(presetIndex >= 0 ? presetIndex : presetsIndex);
 
     if (!archiveJson || !archiveJson->is_object())
     {
         return finishWithError(error.empty() ? Tr("engine.archiveJsonIsInvalid") : error);
     }
 
+    DropMistypedArchiveFields(*archiveJson);
     const nlohmann::json& root = *archiveJson;
+    std::uint64_t unpackedBytes = 0;
 
     if (root.contains("resources") && root["resources"].is_array())
     {
@@ -648,18 +668,21 @@ std::optional<ParsedFactoryPresetArchive> ParseFactoryPresetArchive(const std::f
 
             if (withResourceBytes)
             {
-                size_t extractedSize = 0;
-                void* extracted =
-                    mz_zip_reader_extract_to_heap(&archive, static_cast<mz_uint>(entryIndex), &extractedSize, 0);
+                unpackedBytes += stat.m_uncomp_size;
 
-                if (!extracted)
+                if (stat.m_uncomp_size > kMaxArchiveFileBytes || unpackedBytes > kMaxArchiveTotalBytes)
+                {
+                    return finishWithError(Tr("engine.archiveFileIsEmptyOr"));
+                }
+
+                auto bytes = ExtractZipEntryAt(archive, static_cast<mz_uint>(entryIndex), kMaxArchiveFileBytes);
+
+                if (!bytes)
                 {
                     return finishWithError(Tr("engine.archiveResourceMissing", {{"entryName", entryName}}));
                 }
 
-                const auto* data = static_cast<const std::uint8_t*>(extracted);
-                resource.bytes.assign(data, data + extractedSize);
-                mz_free(extracted);
+                resource.bytes = std::move(*bytes);
             }
 
             parsed.resources.push_back(std::move(resource));

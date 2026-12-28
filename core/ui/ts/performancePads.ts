@@ -501,8 +501,16 @@ function renderPerformancePads(): void {
     return;
   }
   const focused = focusedControl();
+  const typing = rootElement.querySelector<HTMLInputElement>("#performance-setlist-name");
+  const typed = typing && document.activeElement === typing ? { value: typing.value, start: typing.selectionStart, end: typing.selectionEnd } : null;
   drawnMarkup = markup;
   rootElement.innerHTML = markup;
+  const nameInput = rootElement.querySelector<HTMLInputElement>("#performance-setlist-name");
+  if (nameInput && typed) {
+    nameInput.value = typed.value;
+    nameInput.focus();
+    nameInput.setSelectionRange(typed.start, typed.end);
+  }
   if (focused) {
     rootElement.querySelector<HTMLElement>(focused)?.focus({ preventScroll: true });
   }
@@ -723,7 +731,10 @@ export function applyPerformancePadAppSettings(settings = uiState.appSettings): 
     ? storedMode
     : "setlist";
   assignments = normalizeAssignments(settings?.[SETTINGS.assignments]);
-  editingSetlistId = null;
+  // Any setting changing comes here, also while a bank is being named: only a bank that is gone ends that.
+  if (editingSetlistId && editingSetlistId !== getActiveSetlist()?.id) {
+    editingSetlistId = null;
+  }
   renderPerformancePads();
 }
 

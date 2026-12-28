@@ -627,6 +627,12 @@ void PluginController::HandleInstallPresetArchivesRequest(const nlohmann::json& 
         installedReply["missingRemote"] = missingRemote;
     }
 
+    // A pack's presets that could not be downloaded, as whoever fetched it says.
+    if (const auto missingItems = payload.value("missingItems", nlohmann::json::array()); !missingItems.empty())
+    {
+        installedReply["missingItems"] = missingItems;
+    }
+
     SendMessageToUI(installedReply.dump());
     AppendSessionLog("Installed " + entryId + ": " + std::to_string(presetIds.size()) + " preset(s), " +
                      std::to_string(installedResources.size()) + " resource(s)");

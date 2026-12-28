@@ -1213,8 +1213,48 @@ void TestInstallRecordsEachPresetsItem()
     }
 }
 
+// Whoever made the archive wrote it: a number where the engine expects text must not throw out of the
+// install, and a small zip must not fill the memory.
+void TestMistypedFieldsAreReadAsMissing()
+{
+    TestHost host(Sandbox("mistyped"));
+    guitarfx::PluginController controller(host);
+    controller.Initialize();
+    const auto zip = SinglePresetArchive(
+        BuildPreset("shared-1", "Odd", "sha-a"), "sha-a", kModelA,
+        {{"blends",
+          {{{"id", "b1"}, {"name", 5}, {"blendMode", 1}, {"modelMappings", {{{"id", 3}, {"parameterId", 4}}}}}}},
+         {"presetFolders", {{{"id", 7}, {"name", 8}, {"children", {{{"id", 9}, {"name", nullptr}}}}}}},
+         {"remoteResources",
+          {{{"id", "acme:1"}, {"type", 5}, {"name", 6}, {"provider", "acme"}, {"providerKey", 7}}}}});
+    host.sent.clear();
+    Send(controller, "installPresetArchives",
+         {{"requestId", "r1"},
+          {"entry", {{"id", "x"}, {"title", "Odd"}}},
+          {"allowMissingRemote", true},
+          {"archives", {Archive(zip, "Odd")}}});
+    Expect(Latest(host, "presetArchivesInstalled").has_value(), "the archive installs without the fields it got wrong");
+}
+
+void TestAnArchiveThatUnpacksToTooMuchIsRefused()
+{
+    TestHost host(Sandbox("bomb"));
+    guitarfx::PluginController controller(host);
+    controller.Initialize();
+    const auto modelsBefore = LibraryCount(controller, "nam");
+    const auto zip = SinglePresetArchive(BuildPreset("shared-1", "Big", "sha-a"), "sha-a", Bytes(257u << 20, 0));
+    Expect(zip.size() < (2u << 20), "it is small as a zip");
+    host.sent.clear();
+    Send(controller, "installPresetArchives",
+         {{"requestId", "r1"}, {"entry", {{"id", "x"}, {"title", "Big"}}}, {"archives", {Archive(zip, "Big")}}});
+    Expect(Latest(host, "presetArchivesInstallFailed").has_value() && LibraryCount(controller, "nam") == modelsBefore,
+           "a file over the limit is refused");
+}
+
 int main()
 {
+    TestMistypedFieldsAreReadAsMissing();
+    TestAnArchiveThatUnpacksToTooMuchIsRefused();
     TestInstallOnePreset();
     TestCustomEffectModulesAreNotInstalled();
     TestHostileNodeIdsAndPathsAreCleaned();

@@ -1,5 +1,6 @@
 #include "storage/JsonStore.h"
 
+#include "storage/SqliteOpen.h"
 #include "util/PathEncoding.h"
 #include "util/SessionLog.h"
 
@@ -174,11 +175,13 @@ JsonStore::OpenStatus JsonStore::OpenChecked(const std::filesystem::path& dbPath
         return OpenStatus::Failed;
     }
 
+    // A damaged first page fails here, before the check below can run.
     if (!ApplyPragmasLocked(error))
     {
+        const auto status = IsDamage(sqlite3_errcode(mDb)) ? OpenStatus::Damaged : OpenStatus::Failed;
         sqlite3_close_v2(mDb);
         mDb = nullptr;
-        return OpenStatus::Failed;
+        return status;
     }
 
     // Verify before writing anything. A database can arrive here already
@@ -192,7 +195,17 @@ JsonStore::OpenStatus JsonStore::OpenChecked(const std::filesystem::path& dbPath
     // quick_check rather than integrity_check: it skips the (expensive)
     // index-vs-table cross-check but still catches structural damage, so it is
     // cheap enough to run on every launch.
-    if (const auto problems = QuickCheckLocked(); !problems.empty())
+    int checkResult = SQLITE_OK;
+
+    if (const auto problems = QuickCheckLocked(&checkResult); checkResult != SQLITE_OK && !IsDamage(checkResult))
+    {
+        // It could not run (a lock, the disk), which says nothing about the file.
+        error = "could not check the database: " + std::string{sqlite3_errstr(checkResult)};
+        sqlite3_close_v2(mDb);
+        mDb = nullptr;
+        return OpenStatus::Failed;
+    }
+    else if (!problems.empty())
     {
         error = "database failed its integrity check: " + problems.front();
         Log(dbPath, util::PathToUtf8(dbPath) + " is damaged and will not be opened:");
@@ -254,7 +267,8 @@ bool JsonStore::ApplyPragmasLocked(std::string& error) const
     // WAL lets readers run while a writer commits, and survives a process kill
     // without corrupting the database — the failure mode that motivated moving
     // off plain JSON files in the first place.
-    if (!ExecLocked("PRAGMA journal_mode=WAL;", error))
+    // Also sets the busy timeout: other instances of the app may hold the write lock briefly.
+    if (!EnterWalMode(mDb, kDefaultBusyTimeoutMs, error))
     {
         return false;
     }
@@ -266,14 +280,7 @@ bool JsonStore::ApplyPragmasLocked(std::string& error) const
         return false;
     }
 
-    if (!ExecLocked("PRAGMA foreign_keys=ON;", error))
-    {
-        return false;
-    }
-
-    // Other instances of the app may hold the write lock briefly.
-    sqlite3_busy_timeout(mDb, kDefaultBusyTimeoutMs);
-    return true;
+    return ExecLocked("PRAGMA foreign_keys=ON;", error);
 }
 
 void JsonStore::SetBusyTimeoutMs(int milliseconds)
@@ -857,18 +864,24 @@ bool JsonStore::Transact(const std::function<bool()>& work)
     return true;
 }
 
-std::vector<std::string> JsonStore::RunCheckLocked(const char* pragma) const
+std::vector<std::string> JsonStore::RunCheckLocked(const char* pragma, int* result) const
 {
     Stmt stmt(mDb, pragma);
 
     if (!stmt.Ok())
     {
+        if (result != nullptr)
+        {
+            *result = sqlite3_errcode(mDb);
+        }
+
         return {std::string{"could not run "} + pragma};
     }
 
     std::vector<std::string> problems;
+    int step = SQLITE_DONE;
 
-    while (stmt.Step() == SQLITE_ROW)
+    while ((step = stmt.Step()) == SQLITE_ROW)
     {
         // A healthy database reports the single row "ok".
         if (auto row = stmt.ColumnText(0); row != "ok")
@@ -877,12 +890,22 @@ std::vector<std::string> JsonStore::RunCheckLocked(const char* pragma) const
         }
     }
 
+    if (step != SQLITE_DONE)
+    {
+        problems.push_back(sqlite3_errmsg(mDb));
+
+        if (result != nullptr)
+        {
+            *result = step;
+        }
+    }
+
     return problems;
 }
 
-std::vector<std::string> JsonStore::QuickCheckLocked() const
+std::vector<std::string> JsonStore::QuickCheckLocked(int* result) const
 {
-    return RunCheckLocked("PRAGMA quick_check;");
+    return RunCheckLocked("PRAGMA quick_check;", result);
 }
 
 std::vector<std::string> JsonStore::IntegrityCheck() const

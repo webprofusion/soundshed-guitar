@@ -4,10 +4,11 @@
 
 #include <juce_core/juce_core.h>
 
+#include <memory>
+
 #if !JUCE_WINDOWS
-/// A native UI's HTTP through JUCE's URL, which the WebView build already relies on. Windows keeps
-/// WinHTTP; macOS and Linux would otherwise have none here (core/src/net, whose
-/// NSURLSession transport needs Objective-C++ enabled and whose libcurl one is opt-in).
+/// HTTP through JUCE's URL, for what has no transport of its own in core/src/net: Android, and BSD.
+/// Not for Linux, where JUCE without curl speaks only plain http.
 class JuceHttpTransport final : public guitarfx::net::HttpTransport
 {
   public:
@@ -32,13 +33,15 @@ class JuceHttpTransport final : public guitarfx::net::HttpTransport
             headers << juce::String::fromUTF8(name.c_str()) << ": " << juce::String::fromUTF8(value.c_str()) << "\r\n";
         }
 
-        juce::WebInputStream stream(url, sendsBody);
+        // Shared with the abort: CancelToken may call one it copied just after the request finished.
+        const auto shared = std::make_shared<juce::WebInputStream>(url, sendsBody);
+        auto& stream = *shared;
         stream.withExtraHeaders(headers)
             .withConnectionTimeout(request.timeoutMs)
             .withCustomRequestCommand(juce::String(method))
             .withNumRedirectsToFollow(5);
 
-        if (!cancel.SetAbort([&stream] { stream.cancel(); }))
+        if (!cancel.SetAbort([shared] { shared->cancel(); }))
         {
             response.cancelled = true;
             return response;

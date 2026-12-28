@@ -427,7 +427,7 @@ pub(super) fn parse_global_chain(v: &Value, gc: &mut GlobalChainConfig) {
                                 (Some(spec.q_key), &mut band.q),
                                 (spec.type_key, &mut band.type_value),
                             ] {
-                                if let Some(v) = key.and_then(&pnum) {
+                                if let Some(v) = key.and_then(pnum) {
                                     *field = v;
                                 }
                             }

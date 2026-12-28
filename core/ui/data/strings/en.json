@@ -5468,6 +5468,7 @@
   "toneSharing.installFailed": "Install failed",
   "toneSharing.installedPackDeletedRemovedPreset": "Installed pack deleted. Removed {count} preset(s).",
   "toneSharing.installedPackNotFound": "Installed pack not found",
+  "toneSharing.installedWithoutThesePresets": "Installed {count} preset(s). These could not be downloaded and were left out: {names}",
   "toneSharing.invalidPackResponse": "Invalid pack response",
   "toneSharing.isNotAPresetArchive": "\"{title}\" is not a preset archive",
   "toneSharing.itIsNotListedIf": "It is not listed. If they publish it again it waits in the Review Queue.",

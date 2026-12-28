@@ -69,8 +69,7 @@ void PluginController::ImportPresetArchiveFile(const std::filesystem::path& path
         requestId = "zip-" + std::to_string(now);
     }
 
-    if (bytes.empty())
-    {
+    const auto failToRead = [&] {
         ReportErrorToUI(Tr("common.importFailed"), Tr("app.couldNotRead", {{"title", fileName}}));
         SendMessageToUI(nlohmann::json{{"type", "presetArchivesInstallFailed"},
                                        {"requestId", requestId},
@@ -78,14 +77,29 @@ void PluginController::ImportPresetArchiveFile(const std::filesystem::path& path
                                        {"message", Tr("common.importFailed")},
                                        {"detail", Tr("app.couldNotRead", {{"title", fileName}})}}
                             .dump());
+    };
+
+    if (bytes.empty())
+    {
+        failToRead();
         return;
     }
 
     const std::string title = ArchiveTitle(fileName);
-    HandleInstallPresetArchivesRequest(
-        {{"requestId", requestId},
-         {"entry", {{"id", requestId}, {"title", title}, {"source", "zipImport"}, {"archiveFileName", fileName}}},
-         {"folder", title},
-         {"archives", nlohmann::json::array({{{"title", title}, {"data", util::EncodeBase64(bytes)}}})}});
+
+    // From the file chooser this runs in the host's own callback, where nothing else catches.
+    try
+    {
+        HandleInstallPresetArchivesRequest(
+            {{"requestId", requestId},
+             {"entry", {{"id", requestId}, {"title", title}, {"source", "zipImport"}, {"archiveFileName", fileName}}},
+             {"folder", title},
+             {"archives", nlohmann::json::array({{{"title", title}, {"data", util::EncodeBase64(bytes)}}})}});
+    }
+    catch (const std::exception& e)
+    {
+        AppendSessionLog("Importing " + fileName + " failed: " + e.what());
+        failToRead();
+    }
 }
 } // namespace guitarfx

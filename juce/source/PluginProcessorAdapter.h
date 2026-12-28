@@ -154,6 +154,13 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     using WindowChromeHandler = std::function<void(const juce::var& message)>;
     void setWindowChromeHandler(WindowChromeHandler handler);
 
+    // ── Closing the standalone ─────────────────────────────────────
+    /// Where "appClose" messages go: the UI's answer to "confirmAppClose", which the standalone's
+    /// window sends when it is closed over unsaved changes. True once the app may close, false
+    /// when the UI has the question on screen. Message thread only.
+    using AppCloseHandler = std::function<void(bool close)>;
+    void setAppCloseHandler(AppCloseHandler handler);
+
     // ── Editor switch (experimental) ───────────────────────────────
     enum class EditorKind
     {
@@ -232,6 +239,7 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     AudioDeviceRequestHandler mAudioDeviceRequestHandler;
     DeviceLatencyQuery mDeviceLatencyQuery;
     WindowChromeHandler mWindowChromeHandler;
+    AppCloseHandler mAppCloseHandler;
     EditorSwitchHandler mEditorSwitchHandler;
 
     std::filesystem::path mAssetRoot;

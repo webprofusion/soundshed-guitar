@@ -565,6 +565,14 @@ bool PluginController::IsRigDirty(const std::string& presetId) const
     return it != mUnfocusedRigBaselines.end() && it->second.dirty;
 }
 
+bool PluginController::HasUnsavedRigs()
+{
+    mNextDirtyCheckSeconds = 0.0; // an edit made just now counts
+    UpdateActivePresetDirty();
+    return mActivePresetDirty || std::any_of(mUnfocusedRigBaselines.begin(), mUnfocusedRigBaselines.end(),
+                                             [](const auto& rig) { return rig.second.dirty; });
+}
+
 void PluginController::FoldAutomationNodeChanges()
 {
     // The latest for each node parameter and each bypassed type, however long since the last call

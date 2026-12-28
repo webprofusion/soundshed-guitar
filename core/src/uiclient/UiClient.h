@@ -198,6 +198,8 @@ class UiClient
 
     /// Engine OAuth status / refresh replies (Tone3000OAuthService), consumed by ToneService.
     std::function<void(const nlohmann::json&)> onTone3000OAuthStatus;
+    /// The Standalone's window was closed over unsaved changes; answered with AnswerAppClose.
+    std::function<void()> onConfirmAppClose;
     std::function<void(const nlohmann::json&)> onTone3000OAuthRefreshed;
 
   private:

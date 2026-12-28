@@ -59,8 +59,8 @@ jobs:
 
       - name: Update Rust
         run: |
-          rustup toolchain install stable --profile minimal --component clippy
-          rustup default stable
+          rustup toolchain install 1.101.0 --profile minimal --component clippy
+          rustup default 1.101.0
 
       - name: Cache Rust dependencies
         uses: actions/cache@v4

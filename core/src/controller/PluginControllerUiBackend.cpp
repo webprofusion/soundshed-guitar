@@ -17,6 +17,28 @@
 
 namespace guitarfx
 {
+void PluginController::PostToMainThread(std::function<void()> fn)
+{
+    std::weak_ptr<const bool> alive = mAliveForPostedTasks;
+    mHost.RunOnMainThread([this, alive = std::move(alive), fn = std::move(fn)]() {
+        if (alive.expired() || !fn)
+        {
+            return;
+        }
+
+        // Outside MessageDispatcher's catch: what a task lets out would end the process, and in a
+        // plugin that is the DAW.
+        try
+        {
+            fn();
+        }
+        catch (const std::exception& e)
+        {
+            AppendSessionLog(std::string{"A posted task failed: "} + e.what());
+        }
+    });
+}
+
 void PluginController::InitUiBackendServices()
 {
     auto sendToUI = [this](const std::string& msg) { SendMessageToUI(msg); };
@@ -161,15 +183,7 @@ void PluginController::InitUiBackendServices()
     });
     mUiBackendBlendLayout->RegisterMessageHandlers(mMessageHandlers);
 
-    auto runOnMain = [this](std::function<void()> fn) {
-        std::weak_ptr<const bool> alive = mAliveForPostedTasks;
-        mHost.RunOnMainThread([alive = std::move(alive), fn = std::move(fn)]() mutable {
-            if (!alive.expired() && fn)
-            {
-                fn();
-            }
-        });
-    };
+    auto runOnMain = [this](std::function<void()> fn) { PostToMainThread(std::move(fn)); };
 
     auto httpTransport = mHost.MakeHttpTransport();
 

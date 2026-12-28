@@ -83,6 +83,10 @@ impl AppState {
             (String::new(), [0.0; 4], false)
         };
 
+        // The layout is in the zoomed view's points; the host places the player in the window's.
+        let zoom = self.client.zoom.max(0.25);
+        let rect = rect.map(|v| v * zoom);
+
         let sig = format!(
             "{}|{}|{}|{}|{}|{}",
             url,
@@ -469,5 +473,25 @@ impl AppState {
             history.other_steps.0.push(replaced);
             history.other_steps.1.clear();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_video_is_placed_where_the_zoomed_panel_is() {
+        let mut s = AppState::for_ui_tests();
+        s.client.zoom = 1.5;
+        s.client.ext.active_backing_track = Some(Default::default());
+        s.backing_player_open = true;
+        s.backing_player_viewport = Some([100.0, 40.0, 400.0, 200.0]);
+        s.sync_youtube_player();
+        assert!(
+            s.last_yt_player_sig.contains("|150|60|600|300|"),
+            "{}",
+            s.last_yt_player_sig
+        );
     }
 }

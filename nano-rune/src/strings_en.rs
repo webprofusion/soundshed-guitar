@@ -5242,6 +5242,7 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "toneSharing.installFailed", one: "", other: "Install failed" },
     StringEntry { key: "toneSharing.installedPackDeletedRemovedPreset", one: "", other: "Installed pack deleted. Removed {count} preset(s)." },
     StringEntry { key: "toneSharing.installedPackNotFound", one: "", other: "Installed pack not found" },
+    StringEntry { key: "toneSharing.installedWithoutThesePresets", one: "", other: "Installed {count} preset(s). These could not be downloaded and were left out: {names}" },
     StringEntry { key: "toneSharing.invalidPackResponse", one: "", other: "Invalid pack response" },
     StringEntry { key: "toneSharing.isNotAPresetArchive", one: "", other: "\"{title}\" is not a preset archive" },
     StringEntry { key: "toneSharing.itIsNotListedIf", one: "", other: "It is not listed. If they publish it again it waits in the Review Queue." },

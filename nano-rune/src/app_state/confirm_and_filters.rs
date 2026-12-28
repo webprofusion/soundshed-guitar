@@ -585,6 +585,7 @@ impl AppState {
             ConfirmAction::DiscardRiffTake => self.discard_riff_take(),
             ConfirmAction::DropForm(form) => self.drop_form(form),
             ConfirmAction::RemoveRig(preset_id) => self.remove_rig(&preset_id),
+            ConfirmAction::CloseApp => self.proto.send("appClose", serde_json::json!({ "state": "close" })),
             ConfirmAction::ImportPresetPack(path) => self.import_preset_pack(&path),
             ConfirmAction::StartArchiveSession(path) => {
                 self.request_preset_action(PendingPresetAction::StartArchiveSession(path));
