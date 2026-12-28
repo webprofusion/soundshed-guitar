@@ -348,6 +348,13 @@ class SignalGraphExecutor
     /// as Process() reads the nodes.
     [[nodiscard]] bool AllRingOutNodesBypassed() const noexcept;
 
+    /// Whether any node, or one in a composite, is a reverb.
+    [[nodiscard]] bool HoldsTail() const noexcept;
+
+    /// For a composite back from bypass: its reverbs, which stood still meanwhile, start clean.
+    /// Audio thread.
+    void MarkTailsHeld() noexcept;
+
     /// The mixer skipped this graph for a block of silence (SilenceSleepGate): its load is
     /// nothing, rather than whatever the last block it ran took.
     void NoteBlockSkipped() noexcept
@@ -546,6 +553,9 @@ class SignalGraphExecutor
         /// later level, after the level barrier.
         bool notesThisBlock = false;
         bool notesLastBlock = false;
+        /// Bypassed with a tail in it (PlannedNode::holdsTail): cleared before the node next runs,
+        /// or what was ringing when it was switched off would play on. Audio thread only.
+        bool tailHeld = false;
     };
 
     struct PlannedNode;
@@ -584,6 +594,8 @@ class SignalGraphExecutor
         bool isOutput = false;
         bool isSplitter = false;
         bool isMixer = false;
+        /// A reverb, or a composite with one inside: it stops where it is while bypassed.
+        bool holdsTail = false;
         /// Its input is mono (or folded to mono by its channel mode), it has a mono path, and its
         /// type cannot widen: it runs ProcessMono on the left channel and the result is copied to
         /// the right. Set by the layout pass.

@@ -303,7 +303,8 @@ class PracticeTool
     bool SaveProject(const std::string& name, bool includePreset);
     /// Applies a project: at once when its track is loaded, else after loading it. False when
     /// its track cannot be reopened (it was dropped in).
-    bool LoadProject(const std::string& projectId);
+    /// `byItself`: nobody picked it, so the track keeps the loops marked since the project was saved.
+    bool LoadProject(const std::string& projectId, bool byItself = false);
     /// Auto-loads the last loaded/saved project the first time Practice Tool is opened this session,
     /// when no track is already loaded and the saved project's track can be reopened.
     bool TryAutoLoadLastProject();
@@ -322,7 +323,7 @@ class PracticeTool
     void ActivateLoop(practice::Loop& loop);
     void Deactivate();
     void PersistLoops();
-    void ApplyProject(const practice::Project& project);
+    void ApplyProject(const practice::Project& project, bool keepLoops = false);
     void ApplyProjectTab(const practice::Project& project);
     /// The tab last used with the track just loaded, or none in place of one synced to another track.
     void RestoreTabForTrack();
@@ -357,6 +358,7 @@ class PracticeTool
     std::optional<practice::Loop> mDeleted;
     std::size_t mDeletedIndex = 0;
     std::optional<practice::Project> mPendingRecall;
+    bool mPendingRecallByItself = false;
     std::string mSelectedProject;
 
     /// A project's score on its way from the engine, and the part to show of it.

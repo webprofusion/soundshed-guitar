@@ -136,11 +136,10 @@ jobs:
 
     env:
       # Empty, so the R2 steps are skipped, unless upload_to_r2 is ticked.
-      R2_BUCKET: ${{ inputs.upload_to_r2 && vars.CLOUDFLARE_R2_BUCKET || '' }}
+      R2_BUCKET: ${{ inputs.upload_to_r2 && (vars.CLOUDFLARE_R2_BUCKET || secrets.CLOUDFLARE_R2_BUCKET) || '' }}
       HAS_GCP_AUTH: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && secrets.GCP_SERVICE_ACCOUNT != '' }}
       HAS_WINDOWS_SIGNING_CERT: ${{ secrets.WINDOWS_SIGNING_CERT_CHAIN_PEM_B64 != '' }}
       HAS_KMS_CONFIG: ${{ secrets.GCP_KMS_KEY_ID != '' }}
-      HAS_R2_CREDENTIALS: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.CLOUDFLARE_API_TOKEN != '' }}
       # 'true' on the legs that build and sign the AAX.
       BUILD_AAX: ${{ matrix.arch == 'x64' && inputs.aax }}
 
@@ -158,6 +157,20 @@ jobs:
           if (-not $env:JAM_YOUTUBE_KEY) { Write-Host '::error::The secret GUITARFX_JAM_YOUTUBE_API_KEY is empty'; $missing = $true }
           if (-not $env:TONE3000_KEY) { Write-Host '::error::The secret GUITARFX_TONE3000_PUBLISHABLE_KEY is empty'; $missing = $true }
           if ($missing) { exit 1 }
+
+      # Ticked but not set up would build for an hour, then upload nothing.
+      - name: Check Cloudflare R2 settings
+        if: ${{ inputs.upload_to_r2 }}
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          missing=0
+          [ -n "$R2_BUCKET" ] || { echo "::error::CLOUDFLARE_R2_BUCKET is not set, as a variable or a secret"; missing=1; }
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "::error::The secret CLOUDFLARE_ACCOUNT_ID is empty"; missing=1; }
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::The secret CLOUDFLARE_API_TOKEN is empty"; missing=1; }
+          exit "$missing"
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -408,7 +421,7 @@ jobs:
         run: npm install -g wrangler@4
 
       - name: Upload artifact to Cloudflare R2
-        if: ${{ env.R2_BUCKET != '' && env.HAS_R2_CREDENTIALS == 'true' }}
+        if: ${{ env.R2_BUCKET != '' }}
         shell: pwsh
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

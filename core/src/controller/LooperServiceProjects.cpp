@@ -12,6 +12,7 @@
 #include "controller/LooperProjectFiles.h"
 #include "controller/LooperWorker.h"
 #include "controller/MetronomeService.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -103,7 +104,8 @@ void LooperService::PrepareSession()
 {
     const fs::path root = LoopsRoot();
 
-    if (mSessionPrepared || root.empty())
+    // A plugin shares the riff library but has no looper: the session in it is the app's.
+    if (mSessionPrepared || root.empty() || !mHost.IsStandalone())
     {
         return;
     }
@@ -358,6 +360,8 @@ void LooperService::ProjectsOnIdle(const LooperSnapshot& snapshot)
     {
         mSessionKey = key;
         const bool empty = SavedLayerKeys().empty();
+        // A loop lost to a new sample rate, not to the player, is kept to be recovered.
+        const bool keep = mRateChanged.exchange(false, std::memory_order_acq_rel) && empty && mUnsavedSession;
         nlohmann::json project = ProjectJson(mProjectId, mProjectTitle);
 
         if (empty)
@@ -368,10 +372,26 @@ void LooperService::ProjectsOnIdle(const LooperSnapshot& snapshot)
             }
         }
 
-        mWorker->Post([session, empty, project = std::move(project)] {
+        mUnsavedSession = !empty && ProjectKey() != mSavedKey;
+        mWorker->Post([this, worker = mWorker.get(), session, recover = root / lf::kRecoverFolder, empty, keep,
+                       project = std::move(project)] {
             std::error_code ec;
 
-            if (empty)
+            if (keep && fs::exists(session / lf::kProjectFile, ec))
+            {
+                fs::remove_all(recover, ec);
+                fs::rename(session, recover, ec);
+
+                if (!ec)
+                {
+                    worker->Deliver([this] {
+                        mRecoverable = true;
+                        mLastState.clear();
+                        SendProjectList();
+                    });
+                }
+            }
+            else if (empty)
             {
                 fs::remove_all(session, ec);
             }
@@ -538,7 +558,7 @@ void LooperService::HandleSaveProject(const nlohmann::json& payload)
 
     const std::string previousProjectId = mProjectId;
     id = !id.empty() ? id : (!mProjectId.empty() ? mProjectId : lf::NewKey());
-    title = !title.empty() ? title.substr(0, 120)
+    title = !title.empty() ? TruncateUtf8(title, 120)
                            : (!mProjectTitle.empty() ? mProjectTitle : "Loop " + lf::NowIso().substr(0, 10));
 
     nlohmann::json project = ProjectJson(id, title, false);
@@ -869,7 +889,7 @@ void LooperService::HandleRenameProject(const std::string& projectId, const std:
         return;
     }
 
-    const std::string name = title.substr(0, 120);
+    const std::string name = TruncateUtf8(title, 120);
     nlohmann::json index = mHooks.loadIndex ? mHooks.loadIndex() : nlohmann::json::object();
 
     for (const auto& project : index.value(kIndexProjects, nlohmann::json::array()))

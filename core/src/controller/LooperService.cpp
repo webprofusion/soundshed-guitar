@@ -81,7 +81,13 @@ void LooperService::Prepare(double sampleRate, int maxBlockSize)
     (void)maxBlockSize;
     // The mixer's Prepare() has prepared the engine. A new rate wants a capture buffer sized for it,
     // which OnIdle() sees by its length.
-    mSampleRate.store(sampleRate, std::memory_order_relaxed);
+    const double previous = mSampleRate.exchange(sampleRate, std::memory_order_relaxed);
+
+    // The engine has let go of a loop at the old rate.
+    if (previous > 0.0 && previous != sampleRate)
+    {
+        mRateChanged.store(true, std::memory_order_release);
+    }
 }
 
 std::size_t LooperService::HeldBytes() const noexcept

@@ -343,6 +343,15 @@ bool LooperEngine::IsReferenced(int slotIndex) const
     return false;
 }
 
+void LooperEngine::ResetMix(int slot) noexcept
+{
+    LayerMix& mix = Mix(slot);
+    mix.level.store(1.0f, std::memory_order_relaxed);
+    mix.balance.store(0.0f, std::memory_order_relaxed);
+    mix.muted.store(false, std::memory_order_relaxed);
+    mix.solo.store(false, std::memory_order_relaxed);
+}
+
 int LooperEngine::FindFreeSlot() const
 {
     for (int s = 0; s < kMaxLayers; ++s)

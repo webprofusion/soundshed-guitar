@@ -2488,6 +2488,7 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "jam.scalesChordsOrArpeggios", one: "", other: "Scales, chords or arpeggios" },
     StringEntry { key: "jam.score", one: "", other: "Score" },
     StringEntry { key: "jam.scoreTab", one: "", other: "Score + Tab" },
+    StringEntry { key: "jam.scoresNotOnLinuxYet", one: "", other: "Scores can't be shown on Linux yet. The file stays with your project." },
     StringEntry { key: "jam.searchBackingTracks", one: "", other: "Search backing tracks" },
     StringEntry { key: "jam.searchByArtistSongKey", one: "", other: "Search by artist, song, key, or style…" },
     StringEntry { key: "jam.searchDidNotWork", one: "", other: "The search did not work. Check your connection and try again." },

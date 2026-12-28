@@ -98,10 +98,13 @@ UninstallFilesDir="{commonappdata}\{#ProductName}\uninstall"
 
 [UninstallDelete]
 ; Inno Setup already removes every file it installed via the [Files] section.
-Type: filesandordirs; Name: "{code:GetVst3Dir}"
+; Only what is in the bundles, never the folders themselves: they can be the user's own choice.
+Type: filesandordirs; Name: "{code:GetVst3Dir}\Contents"
+Type: dirifempty; Name: "{code:GetVst3Dir}"
 Type: filesandordirs; Name: "{code:GetClapBinaryPath}"
 #if IncludeAAX == "1"
-Type: filesandordirs; Name: "{code:GetAaxDir}"
+Type: filesandordirs; Name: "{code:GetAaxDir}\Contents"
+Type: dirifempty; Name: "{code:GetAaxDir}"
 #endif
 #if TargetArch == "ARM64"
 Type: filesandordirs; Name: "{code:GetClapDir}\{#ProductName} (ARM64EC).clap"
@@ -129,12 +132,13 @@ Root: HKA; Subkey: "Software\{#Publisher}\{#ProductName}\Installer"; ValueType: 
 ; Up to 1.7 each binary had its own copy of the web UI beside it. The app and plugins look there before
 ; the shared one below, so a copy left behind would run the old UI on the new engine. Only "ui" in the
 ; CLAP folder: other vendors' plugins share its resources folder. Tied to the components: a plugin
-; left unticked stays the old version, and needs the UI it came with.
+; left unticked stays the old version, and needs the UI it came with. So does a library for another
+; architecture, which this installer does not replace.
 Type: filesandordirs; Name: "{code:GetStandaloneDir}\resources\ui"; Components: standalone
-Type: filesandordirs; Name: "{code:GetVst3Dir}\Contents\x86_64-win\resources\ui"; Components: vst3
-Type: filesandordirs; Name: "{code:GetVst3Dir}\Contents\x86-win\resources\ui"; Components: vst3
-Type: filesandordirs; Name: "{code:GetVst3Dir}\Contents\arm64-win\resources\ui"; Components: vst3
+Type: filesandordirs; Name: "{code:GetVst3Dir}\Contents\{#Vst3ArchDir}\resources\ui"; Components: vst3
+#if TargetArch == "ARM64"
 Type: filesandordirs; Name: "{code:GetVst3Dir}\Contents\arm64ec-win\resources\ui"; Components: vst3
+#endif
 Type: filesandordirs; Name: "{code:GetClapDir}\resources\ui"; Components: clap
 #if IncludeRune != "1"
 ; One from an earlier version, which this version must not load.
@@ -350,6 +354,17 @@ begin
         mbConfirmation, MB_YESNO, IDYES) <> IDYES;
 end;
 
+// A plain folder (C:\MyPlugins) gets the bundle's own folder inside it, as a host looks for one named so.
+procedure EnsureBundleFolder(const Index: Integer; const BundleName: string);
+var
+    Path: string;
+begin
+    Path := TrimmedPath(InstallPathsPage.Values[Index]);
+
+    if (Path <> '') and (CompareText(ExtractFileExt(Path), ExtractFileExt(BundleName)) <> 0) then
+        InstallPathsPage.Values[Index] := AddBackslash(Path) + BundleName;
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
     Result := True;
@@ -408,6 +423,11 @@ begin
         Result := False;
         Exit;
     end;
+#endif
+
+    EnsureBundleFolder(1, '{#ProductName}.vst3');
+#if IncludeAAX == "1"
+    EnsureBundleFolder(3, '{#ProductName}.aaxplugin');
 #endif
 end;
 

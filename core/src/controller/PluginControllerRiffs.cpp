@@ -1153,9 +1153,8 @@ void PluginController::HandlePreviewRiffTakeRequest(const nlohmann::json& payloa
     preview["region"] = {{"startSec", regionStartSec}, {"endSec", regionEndSec}, {"looping", repeat}};
 
     RiffCaptureConfig guideConfig;
-    guideConfig.tempoBpm =
-        std::round(ClampValue(payload.value("tempoBpm", take->value("tempoBpm", GetEffectiveTempoBpm())),
-                              kMetronomeMinBpm, kMetronomeMaxBpm));
+    guideConfig.tempoBpm = ClampValue(payload.value("tempoBpm", take->value("tempoBpm", GetEffectiveTempoBpm())),
+                                      kMetronomeMinBpm, kMetronomeMaxBpm);
     guideConfig.timeSigNum = std::max(1, payload.value("timeSigNum", take->value("timeSigNum", 4)));
     guideConfig.timeSigDen = std::max(1, payload.value("timeSigDen", take->value("timeSigDen", 4)));
     guideConfig.metronomeClickEnabled =

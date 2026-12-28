@@ -82,8 +82,16 @@ class TestHost final : public guitarfx::IPluginHost
 
     [[nodiscard]] bool IsStandalone() const override
     {
-        return true;
+        return standalone;
     }
+
+    [[nodiscard]] double GetHostTempo() const override
+    {
+        return hostTempo;
+    }
+
+    bool standalone = true;
+    double hostTempo = 0.0;
 };
 
 struct Fixture
@@ -469,6 +477,16 @@ bool TestTempoRounding()
     return ok;
 }
 
+bool TestHostTempoIsNotRounded()
+{
+    std::cout << "Host tempo\n";
+    Fixture fixture;
+    fixture.host.standalone = false;
+    fixture.host.hostTempo = 92.5;
+    return Report("A plugin follows the host's own 92.5", fixture.svc->EffectiveTempoBpm() == 92.5,
+                  std::to_string(fixture.svc->EffectiveTempoBpm()));
+}
+
 bool TestLegacySettingsMigration()
 {
     std::cout << "Legacy settings migration\n";
@@ -505,7 +523,7 @@ int main()
     for (const auto& test :
          {TestDefaultPatterns, TestGroupingValidation, TestPatternNormalisation, TestBarPlan, TestBeatPlacement,
           TestSubdivisionAndMeter, TestAccentGains, TestBeatPulses, TestMeterChangeReseedsPattern,
-          TestSettingsRoundTrip, TestTempoRounding, TestLegacySettingsMigration})
+          TestSettingsRoundTrip, TestTempoRounding, TestHostTempoIsNotRounded, TestLegacySettingsMigration})
     {
         if (!test())
         {

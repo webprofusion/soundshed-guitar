@@ -27,8 +27,8 @@ void LooperEngine::Prepare(double sampleRate, int maxBlockSize)
 {
     const double rate = sampleRate > 0.0 ? sampleRate : 48000.0;
 
-    // A loop recorded at another rate would play at the wrong pitch; the service saves or drops
-    // it before a rate change, and whatever is left goes.
+    // A loop recorded at another rate would play at the wrong pitch; so it goes. The
+    // service keeps an unsaved one's session files, to be recovered at the new rate.
     if (rate != mSampleRate)
     {
         FinishClear();

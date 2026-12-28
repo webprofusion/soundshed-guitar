@@ -349,6 +349,24 @@ fn only_web_addresses_become_links() {
 }
 
 #[test]
+fn the_first_visit_keeps_loops_marked_since_the_project_was_saved() {
+    let loop_item = |id: &str| PracticeLoopItem {
+        id: id.into(),
+        name: id.into(),
+        start_sec: 1.0,
+        end_sec: 2.0,
+        settings: None,
+    };
+    let mut s = seeded();
+    loaded(&mut s, "C:/Music/song.wav");
+    s.client.ext.practice.saved_loops = vec![loop_item("new-1"), loop_item("new-2")];
+    s.reopen_practice_project("p1");
+    assert_eq!(s.client.ext.practice.saved_loops.len(), 2, "opened by itself");
+    s.recall_practice_project("p1");
+    assert!(s.client.ext.practice.saved_loops.is_empty(), "picked by the player");
+}
+
+#[test]
 fn the_first_visit_leaves_the_preset_alone_and_saving_keeps_the_projects_own() {
     let mut s = seeded();
     loaded(&mut s, "C:/Music/song.wav");

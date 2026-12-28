@@ -2490,6 +2490,7 @@ extern const StringEntry kEnglishStrings[] = {
     {"jam.scalesChordsOrArpeggios", nullptr, "Scales, chords or arpeggios"},
     {"jam.score", nullptr, "Score"},
     {"jam.scoreTab", nullptr, "Score + Tab"},
+    {"jam.scoresNotOnLinuxYet", nullptr, "Scores can't be shown on Linux yet. The file stays with your project."},
     {"jam.searchBackingTracks", nullptr, "Search backing tracks"},
     {"jam.searchByArtistSongKey", nullptr, "Search by artist, song, key, or style\342\200\246"},
     {"jam.searchDidNotWork", nullptr, "The search did not work. Check your connection and try again."},

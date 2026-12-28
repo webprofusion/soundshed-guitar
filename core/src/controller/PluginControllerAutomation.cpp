@@ -966,14 +966,14 @@ void PluginController::StepPresetDirect(int delta)
 
     // Scope to the active folder or favorites when one is selected, falling back to all presets
     // if the scope is empty.
-    const auto foldersData = LoadUiStorageJson("presetFolders.json", nlohmann::json::object());
-    const std::string activeFolderId = foldersData.value("activeFolderId", "__all__");
+    const auto foldersData = LoadPresetFoldersDocument();
+    const std::string activeFolderId = foldersData.at("activeFolderId").get<std::string>();
     std::unordered_set<std::string> allowedIds;
     bool hasScope = false;
 
     if (activeFolderId == "__favorites__")
     {
-        const auto favData = LoadUiStorageJson("presetFavorites.json", nlohmann::json::object());
+        const auto favData = LoadUiStorageJson("preset-favorites.json", nlohmann::json::object());
 
         if (const auto it = favData.find("favorites"); it != favData.end() && it->is_array())
         {
@@ -990,7 +990,7 @@ void PluginController::StepPresetDirect(int delta)
     }
     else if (!activeFolderId.empty() && activeFolderId != "__all__" && activeFolderId != "__recents__")
     {
-        if (const auto* folder = FindFolderById(foldersData.value("folders", nlohmann::json::array()), activeFolderId))
+        if (const auto* folder = FindFolderById(foldersData.at("folders"), activeFolderId))
         {
             CollectFolderPresetIds(*folder, allowedIds);
             hasScope = !allowedIds.empty();

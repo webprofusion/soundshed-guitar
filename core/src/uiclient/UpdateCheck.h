@@ -8,6 +8,9 @@
  */
 
 #include "config/AppConfig.generated.h"
+
+#include <nlohmann/json.hpp>
+
 #include <array>
 #include <optional>
 #include <string>
@@ -24,6 +27,14 @@ struct AvailableUpdate
     std::string downloadUrl; // http(s) only; empty otherwise
     std::string releaseNotes;
 };
+
+/// A field of the service's answer, or "": it sends null for one with nothing in it, such as a
+/// release without notes, which json::value() throws on.
+[[nodiscard]] inline std::string TextField(const nlohmann::json& data, const char* key)
+{
+    const auto it = data.find(key);
+    return it != data.end() && it->is_string() ? it->get<std::string>() : std::string();
+}
 
 /// "v1.7.2-beta" as {1, 7, 2}; nothing for text that is not a version.
 [[nodiscard]] std::optional<std::array<int, 3>> ParseVersion(const std::string& version);

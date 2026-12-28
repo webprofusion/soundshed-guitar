@@ -201,7 +201,7 @@ void ToneService::CheckForUpdate(const std::string& currentVersion, const std::s
                 }
 
                 const auto& data = response.data;
-                const auto latest = data.value("latest_version", std::string());
+                const auto latest = TextField(data, "latest_version");
 
                 if (!IsVersionNewer(latest, currentVersion))
                 {
@@ -211,10 +211,10 @@ void ToneService::CheckForUpdate(const std::string& currentVersion, const std::s
 
                 AvailableUpdate update;
                 update.version = latest;
-                const auto url = data.value("download_url", std::string());
+                const auto url = TextField(data, "download_url");
                 update.downloadUrl =
                     url.rfind("https://", 0) == 0 || url.rfind("http://", 0) == 0 ? url : std::string();
-                update.releaseNotes = data.value("release_notes", std::string());
+                update.releaseNotes = TextField(data, "release_notes");
                 callback(update);
             });
 }

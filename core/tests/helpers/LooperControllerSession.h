@@ -45,8 +45,10 @@ class LooperHost : public test::PumpedTestHost
 
     [[nodiscard]] bool IsStandalone() const override
     {
-        return true;
+        return standalone;
     }
+
+    bool standalone = true;
 
     void SendMessageToUI(const std::string& message) override
     {

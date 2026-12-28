@@ -554,20 +554,24 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
 
             let left_out = names_in(m, "missingItems");
 
+            let mut lines = Vec::new();
+
             if !left_out.is_empty() {
-                state.set_toast(tr_args(
+                lines.push(tr_args(
                     "toneSharing.installedWithoutThesePresets",
                     &[("count", &n), ("names", &left_out.join(", "))],
                 ));
             } else if missing.is_empty() {
-                state.set_toast(tr_args("app.installedPresetS", &[("value", &n)]));
-            } else {
+                lines.push(tr_args("app.installedPresetS", &[("value", &n)]));
+            }
+
+            if !missing.is_empty() {
                 let summary = if n == 1 {
                     tr("toneSharing.thePresetWasImported").to_string()
                 } else {
                     tr_args("common.presetsImported", &[("count", &n)])
                 };
-                state.set_toast(tr_args(
+                lines.push(tr_args(
                     "presets.butTheseModelsCouldNot",
                     &[
                         ("importedSummary", &summary),
@@ -576,6 +580,8 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                     ],
                 ));
             }
+
+            state.set_toast(lines.join("\n"));
 
             true
         }

@@ -19,6 +19,13 @@ import { isActivePresetComposite, uiState } from "../state.js";
 import { isToneSharingSignedIn } from "../toneSharingPanel.js";
 import { presetExitSessionButton, presetExportFolderButton, presetExportSessionButton, presetSelector, presetSelectorStatus } from "./dom.js";
 import { tr } from "../i18n.js";
+import { EffectGuids, resolveEffectType } from "../effectGuids.js";
+import type { Preset } from "../types.js";
+
+function hasHostedPlugin(preset: Preset | null): boolean {
+  return [preset?.graph, ...(preset?.scenes ?? []).map((scene) => scene.graph)]
+    .some((graph) => graph?.nodes?.some((node) => resolveEffectType(node.type) === EffectGuids.kPluginHost) ?? false);
+}
 
 // Check if preset is a user preset (can be edited/deleted)
 export function isUserPreset(presetId: string | null): boolean {
@@ -74,7 +81,10 @@ export function updatePresetActionButtons(): void {
   }
   if (saveBtn) {
     // Save always has a way to keep what changed, so only an unchanged preset turns it off.
-    const canSave = hasActivePreset && (Boolean(uiState.presetDirty) || isNewPresetDraft || isActivePresetComposite());
+    // A hosted plugin's own settings don't count as a change, since plugins move them unasked, so Save
+    // stays on for a preset with one.
+    const canSave = hasActivePreset && (Boolean(uiState.presetDirty) || isNewPresetDraft || isActivePresetComposite()
+      || hasHostedPlugin(activePreset));
     saveBtn.disabled = !canSave;
     saveBtn.title = !canSave
       ? tr("presets.noChangesToSave")

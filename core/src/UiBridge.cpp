@@ -81,20 +81,21 @@ std::filesystem::path ResolveResourceRoot(const std::vector<std::filesystem::pat
         return envPath;
     }
 
+    for (const auto& candidate : extraCandidates)
+    {
+        if (const auto normalized = NormalizeResourceRoot(candidate); !normalized.empty())
+        {
+            return normalized;
+        }
+    }
+
+    // Last: a UI found where the app was started from must not replace the installed one.
     std::error_code ec;
     const auto cwd = std::filesystem::current_path(ec);
 
     if (!ec)
     {
         if (const auto normalized = NormalizeResourceRoot(cwd); !normalized.empty())
-        {
-            return normalized;
-        }
-    }
-
-    for (const auto& candidate : extraCandidates)
-    {
-        if (const auto normalized = NormalizeResourceRoot(candidate); !normalized.empty())
         {
             return normalized;
         }

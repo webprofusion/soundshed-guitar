@@ -2839,6 +2839,10 @@ void TestUpdateCheckVersions()
     Expect(!ParseVersion("") && !ParseVersion("latest") && !ParseVersion("1.2.3 extra"), "text that is not a version");
     Expect(IsVersionNewer("1.10.0", "1.9.9") && !IsVersionNewer("1.6.0", "1.6.0") && !IsVersionNewer("1.5.9", "1.6.0"),
            "compared part by part, numerically");
+    const nlohmann::json release = {{"latest_version", "2.0.1"}, {"release_notes", nullptr}};
+    Expect(TextField(release, "latest_version") == "2.0.1" && TextField(release, "release_notes").empty() &&
+               TextField(release, "download_url").empty(),
+           "a release without notes is still an update");
     Expect(!IsVersionNewer("garbage", "1.0.0") && !IsVersionNewer("2.0.0", ""), "an unreadable side is never newer");
 
     // Release notes as the update dialog draws them.

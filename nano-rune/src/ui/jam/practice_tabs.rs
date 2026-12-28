@@ -121,7 +121,12 @@ pub(super) fn build_practice_tablature_tab(
     if has_tab {
         let tab_h = (s.viewport[1] - 430.0).clamp(340.0, 540.0);
         let fallback_msg = if pt.tab_webview_unavailable {
-            tr("jam.theScoreItsPlaybackCursor").to_string()
+            // Linux has no web UI to open it in either.
+            if cfg!(target_os = "linux") {
+                tr("jam.scoresNotOnLinuxYet").to_string()
+            } else {
+                tr("jam.theScoreItsPlaybackCursor").to_string()
+            }
         } else {
             tr_args("practice.loading", &[("fileName", &pt.tab_file_name)])
         };

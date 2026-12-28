@@ -257,7 +257,7 @@ describe("consumePendingProjectRecall", () => {
   it("hands back the parked project when its own file load lands", () => {
     const project = capturePracticeToolProject("Song A", { includePreset: false })!;
     setPendingProjectRecall(project);
-    expect(consumePendingProjectRecall("c:\\music\\backing.wav")?.id).toBe(project.id);
+    expect(consumePendingProjectRecall("c:\\music\\backing.wav")?.project.id).toBe(project.id);
   });
 
   it("drops the recall when the user loads some other file first", () => {

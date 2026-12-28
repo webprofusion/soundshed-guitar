@@ -8,7 +8,9 @@
 
 #include <condition_variable>
 #include <deque>
+#include <exception>
 #include <functional>
+#include <iostream>
 #include <mutex>
 #include <thread>
 #include <utility>
@@ -110,7 +112,16 @@ class LooperWorker
                 mRunning = true;
             }
 
-            job();
+            try
+            {
+                job();
+            }
+            catch (const std::exception& e)
+            {
+                // Nothing above this thread would catch it: a failed job must not end the app.
+                std::cerr << "[Looper] a background job failed: " << e.what() << std::endl;
+            }
+
             std::lock_guard<std::mutex> lock(mMutex);
             mRunning = false;
         }

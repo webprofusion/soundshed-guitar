@@ -250,6 +250,8 @@ class PitchTrackingEqEffect : public EffectProcessor
         mControlGlide = SmoothingCoefficient(pitch_eq::kControlSmoothingMs, pitch_eq::kControlInterval);
         mEngageGlide = SmoothingCoefficient(pitch_eq::kEngageMs, pitch_eq::kControlInterval);
         mMaxHz = pitch_eq::kMaxFraction * mSampleRate;
+        // The glide's coefficient is worked out when its time changes: have it worked out again.
+        mGlideMs = -1.0;
     }
 
     /// `multiple` of the fundamental the EQ is following, in Hz.

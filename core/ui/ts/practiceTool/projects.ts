@@ -492,10 +492,11 @@ export function getProjectTrackAvailability(project: PracticeToolProject): Proje
 // the load is requested here, and `applyPracticeToolFileLoaded` cashes this in
 // once the engine answers. Only one can be outstanding — a second recall
 // before the first lands supersedes it, which is what the user just asked for.
-let pendingRecall: PracticeToolProject | null = null;
+let pendingRecall: { project: PracticeToolProject; byItself: boolean } | null = null;
 
-export function setPendingProjectRecall(project: PracticeToolProject | null): void {
-  pendingRecall = project;
+/** `byItself`: nobody picked the project, so the track keeps the loops marked since it was saved. */
+export function setPendingProjectRecall(project: PracticeToolProject | null, byItself = false): void {
+  pendingRecall = project ? { project, byItself } : null;
 }
 
 /**
@@ -503,8 +504,8 @@ export function setPendingProjectRecall(project: PracticeToolProject | null): vo
  * A file the user opened by other means (Browse, drag-and-drop) while a recall
  * was outstanding clears it rather than being silently reconfigured.
  */
-export function consumePendingProjectRecall(filePath: string): PracticeToolProject | null {
-  const project = pendingRecall;
+export function consumePendingProjectRecall(filePath: string): { project: PracticeToolProject; byItself: boolean } | null {
+  const recall = pendingRecall;
   pendingRecall = null;
-  return project && isSameTrackPath(project.filePath, filePath) ? project : null;
+  return recall && isSameTrackPath(recall.project.filePath, filePath) ? recall : null;
 }

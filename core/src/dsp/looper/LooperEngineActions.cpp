@@ -374,6 +374,7 @@ void LooperEngine::StartFirstWriter(int at, std::int64_t recAbs)
 
     Slot& slot = mSlots[static_cast<std::size_t>(slotIndex)];
     slot = Slot{};
+    ResetMix(slotIndex);
     slot.status = SlotStatus::Recording;
     slot.audio = mCapture;
     slot.capacity = mCapture->capacity;
@@ -589,6 +590,7 @@ bool LooperEngine::OpenOverdub(int at, std::int64_t recordPos, bool fadeIn, bool
 
     Slot& slot = mSlots[static_cast<std::size_t>(slotIndex)];
     slot = Slot{};
+    ResetMix(slotIndex);
     slot.status = SlotStatus::Recording;
     slot.audio = mSpare;
     slot.capacity = mLength;

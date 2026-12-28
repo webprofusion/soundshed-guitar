@@ -900,7 +900,7 @@ void PracticeTool::OnTrack()
 
     if (recalled && IsSameTrackPath(recalled->filePath, t.filePath))
     {
-        ApplyProject(*recalled);
+        ApplyProject(*recalled, mPendingRecallByItself);
     }
     else
     {
@@ -1814,7 +1814,7 @@ bool PracticeTool::SaveProject(const std::string& name, bool includePreset)
     return true;
 }
 
-bool PracticeTool::LoadProject(const std::string& projectId)
+bool PracticeTool::LoadProject(const std::string& projectId, bool byItself)
 {
     const auto projects = Projects();
     const auto it =
@@ -1859,6 +1859,7 @@ bool PracticeTool::LoadProject(const std::string& projectId)
     mCommands.SetSetting(settings::kPracticeToolLastProjectId, projectId);
     // Applied once the engine reports the track loaded (OnTrack).
     mPendingRecall = *it;
+    mPendingRecallByItself = byItself;
     mCommands.LoadPracticeToolFile(it->filePath);
     Changed();
     return true;
@@ -1902,15 +1903,20 @@ bool PracticeTool::TryAutoLoadLastProject()
         return false;
     }
 
-    return LoadProject(lastId);
+    return LoadProject(lastId, true);
 }
 
-void PracticeTool::ApplyProject(const Project& project)
+void PracticeTool::ApplyProject(const Project& project, bool keepLoops)
 {
-    mLoops = project.loops;
     mActiveLoopId.clear();
-    // The recalled set becomes the track's working set.
-    PersistLoops();
+
+    if (!keepLoops || mLoops.empty())
+    {
+        // The recalled set becomes the track's working set.
+        mLoops = project.loops;
+        PersistLoops();
+    }
+
     ApplyFaders(project.faders);
     mEq = project.eq ? *project.eq : DefaultEq();
     PushEq();

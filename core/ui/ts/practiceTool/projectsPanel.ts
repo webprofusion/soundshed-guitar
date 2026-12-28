@@ -269,7 +269,7 @@ function loadSelectedProject(withPreset = true): void {
   } else {
     // The settings can only be applied once the engine has the audio; parked
     // here and cashed in by applyPracticeToolFileLoaded.
-    setPendingProjectRecall(project);
+    setPendingProjectRecall(project, !withPreset);
     loadPracticeToolFile(project.filePath);
   }
   appendLog(`practice tool project loaded → ${project.name} (${availability === "loaded" ? "track already open" : project.filePath})`);

@@ -393,6 +393,21 @@ void TestSession()
     h.Receive(FileLoaded("C:\\Music\\Song.wav", 60.0));
     Expect(tool.Loops().size() == 1 && Near(tool.Faders().speed, 0.5), "then its loops and faders apply");
 
+    // One that opens by itself keeps the loops marked since it was saved; picking it brings back its own.
+    const auto projectId = tool.Projects()[0].id;
+    tool.SelectLoop(tool.Loops()[0].id);
+    tool.SelectLoop(tool.Loops()[0].id);
+    tool.SetRange(20.0, 25.0, true);
+    Expect(!tool.AddLoop("Newer").empty() && tool.Loops().size() == 2, "another loop is marked");
+    h.Receive(FileLoaded("C:\\Music\\Other.wav", 30.0));
+    Expect(tool.LoadProject(projectId, true), "the project opens by itself");
+    h.Receive(FileLoaded("C:\\Music\\Song.wav", 60.0));
+    Expect(tool.Loops().size() == 2 && Near(tool.Faders().speed, 0.5), "with the newer loop kept");
+    h.Receive(FileLoaded("C:\\Music\\Other.wav", 30.0));
+    Expect(tool.LoadProject(projectId), "the project is picked");
+    h.Receive(FileLoaded("C:\\Music\\Song.wav", 60.0));
+    Expect(tool.Loops().size() == 1, "with the loops it was saved with");
+
     // A project the web UI saved (a tab, a video) survives every edit made here.
     auto settings = h.client.State().appSettings;
     auto webProject = practice::ProjectJson(tool.Projects()[0]);

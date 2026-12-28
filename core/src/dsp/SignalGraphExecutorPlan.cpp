@@ -13,6 +13,7 @@
 #include "dsp/SignalGraphExecutorInternal.h"
 #include "dsp/EffectProcessor.h"
 #include "dsp/EffectRegistry.h"
+#include "dsp/effects/CompositeEffectProcessor.h"
 #include "dsp/effects/MixerEffect.h"
 #include "dsp/effects/SplitterEffect.h"
 
@@ -101,6 +102,16 @@ void SignalGraphExecutor::BuildExecutionPlan()
         {
             planned.noteOutput = state.processor->GetNoteOutput();
             planned.acceptsNotes = state.processor->AcceptsNoteInput();
+
+            if (const auto* composite = dynamic_cast<const CompositeEffectProcessor*>(state.processor.get()))
+            {
+                planned.holdsTail = composite->GetInnerExecutor().HoldsTail();
+            }
+            else
+            {
+                const auto info = EffectRegistry::Instance().GetTypeInfo(state.canonicalType);
+                planned.holdsTail = info && info->category == "reverb";
+            }
         }
 
         // Resolved here rather than in SetTempo(), which the host callback drives once
@@ -610,6 +621,23 @@ void SignalGraphExecutor::ProcessPlannedNode(PlannedNode& planned, int numSample
         }
     };
 
+    // What was ringing in a reverb when it was bypassed is long gone when it comes back.
+    const auto clearHeldTail = [&]() {
+        for (auto* instance : {state->processor.get(), planned.twin})
+        {
+            if (auto* composite = dynamic_cast<CompositeEffectProcessor*>(instance))
+            {
+                composite->MarkTailsHeld();
+            }
+            else if (instance)
+            {
+                instance->Reset();
+            }
+        }
+
+        state->tailHeld = false;
+    };
+
     // The node runs from its buffers into its scratch pair, which then becomes its buffers: no
     // effect is asked to process in place, and nothing is copied back.
     EffectProcessor* processor = state->processor.get();
@@ -666,6 +694,11 @@ void SignalGraphExecutor::ProcessPlannedNode(PlannedNode& planned, int numSample
             // changes it.
             routeNotes();
 
+            if (state->tailHeld)
+            {
+                clearHeldTail();
+            }
+
             if (planned.twin)
             {
                 // Dual mono: each side through its own instance, each on its own input. The
@@ -720,7 +753,11 @@ void SignalGraphExecutor::ProcessPlannedNode(PlannedNode& planned, int numSample
             }
         }
 
-        // A bypassed effect passes its gathered input on as it arrived.
+        else
+        {
+            // A bypassed effect passes its gathered input on as it arrived.
+            state->tailHeld = planned.holdsTail;
+        }
     }
 
     state->channelCount.store(state->outputStereo ? 2 : 1, std::memory_order_relaxed);

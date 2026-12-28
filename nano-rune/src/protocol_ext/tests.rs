@@ -61,6 +61,14 @@ mod phase1_wire_tests {
             &mut st,
         );
         assert!(st.toast.as_deref().unwrap().contains("Old Amp, Old Cab"));
+
+        apply_extended_message(
+            "presetArchivesInstalled",
+            &json!({ "presetIds": ["a"], "missingRemote": gone, "missingItems": ["Rhythm"] }),
+            &mut st,
+        );
+        let both = st.toast.as_deref().unwrap();
+        assert!(both.contains("Rhythm") && both.contains("Old Amp, Old Cab"), "{both}");
     }
 
     #[test]

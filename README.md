@@ -38,7 +38,7 @@ Soundshed Guitar is a fast, modern guitar and bass effects app and plugin powere
 - **Formats:** Standalone app, VST3, AU (macOS), and CLAP.
 - **Windows:** 64-bit Windows with an AVX2-capable CPU (Intel Haswell 2013+ / AMD Excavator 2015+). Older x64 CPUs (AVX or SSE2) and Windows ARM64 are supported when building from source—see [BUILD.md](BUILD.md).
 - **macOS:** Apple Silicon (M1 or later).
-- **Linux:** 64-bit Linux with an AVX2-capable CPU.
+- **Linux:** 64-bit Linux with an AVX2-capable CPU and glibc 2.31 or later (Ubuntu 20.04, Debian 11 or newer), with ALSA, X11, Cairo, FreeType, Fontconfig, HarfBuzz and libcurl installed, as most desktops have.
 
 ## Building from Source & Developer Docs
 

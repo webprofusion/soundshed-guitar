@@ -4,6 +4,7 @@
 #include "util/PathEncoding.h"
 
 #include <cmath>
+#include <utility>
 
 #include <nlohmann/json.hpp>
 
@@ -415,6 +416,13 @@ inline ExposedParameter DeserializeExposedParameter(const nlohmann::json& j)
     ep.nodeParamKey = j.value("nodeParamKey", "");
     ep.minValue = j.value("minValue", 0.0);
     ep.maxValue = j.value("maxValue", 1.0);
+
+    // Every reader clamps to the pair, which needs them in order.
+    if (ep.minValue > ep.maxValue)
+    {
+        std::swap(ep.minValue, ep.maxValue);
+    }
+
     ep.defaultValue = j.value("defaultValue", 0.0);
     ep.unit = j.value("unit", "");
     ep.curve = j.value("curve", "linear");

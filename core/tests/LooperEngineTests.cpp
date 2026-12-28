@@ -615,6 +615,13 @@ void TestStopAndClear()
 
     Check(allFree, "and lets go of every buffer");
     Check(snap.capture == &rig.capture->audio, "the capture buffer stays");
+
+    rig.engine.Mix(0).muted.store(true);
+    rig.engine.Mix(0).level.store(0.0f);
+    rig.Press(LooperAction::Record);
+    rig.Run(length);
+    Check(!rig.engine.Mix(0).muted.load() && rig.engine.Mix(0).level.load() == 1.0f,
+          "a new recording does not inherit the mute and level of the layer last in its slot");
 }
 
 /// A free take played to a running click: the loop starts where the player heard the bar, D before

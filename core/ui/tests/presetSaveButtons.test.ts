@@ -67,6 +67,14 @@ describe("the preset bar's Save and the menu's Save As", () => {
     expect(button("preset-save-btn").disabled).toBe(true);
   });
 
+  it("leave Save on for a preset with a hosted plugin, whose own settings count as no change", () => {
+    activate("user-my-preset");
+    const held = uiState.presetCache.get("user-my-preset")!;
+    held.scenes = [{ id: "s1", title: "", graph: { nodes: [{ id: "p", type: "plugin_host" }], edges: [] } }] as unknown as Preset["scenes"];
+    updatePresetActionButtons();
+    expect(button("preset-save-btn").disabled).toBe(false);
+  });
+
   it("keep the changes to a factory preset in a copy: Save opens the save dialog", () => {
     document.body.innerHTML += '<div id="save-preset-modal" style="display:none"><h3 id="save-preset-modal-title"></h3><input id="preset-name-input" /></div>';
     activate("factory-clean", false, true);

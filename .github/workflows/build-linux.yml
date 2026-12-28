@@ -45,14 +45,14 @@ jobs:
     env:
       DEBIAN_FRONTEND: noninteractive
       # Empty, so the R2 steps are skipped, unless upload_to_r2 is ticked.
-      R2_BUCKET: ${{ inputs.upload_to_r2 && vars.CLOUDFLARE_R2_BUCKET || '' }}
+      R2_BUCKET: ${{ inputs.upload_to_r2 && (vars.CLOUDFLARE_R2_BUCKET || secrets.CLOUDFLARE_R2_BUCKET) || '' }}
       # 20.04's own GCC 9 lacks the C++20 the code uses, so build with GCC 13 from
       # the toolchain PPA. Its libstdc++ is newer than any 20.04 system has, so link
       # it statically, and keep its symbols out of the plugins' exports so they
       # never bind to a host's copy.
       CC: gcc-13
       CXX: g++-13
-      LDFLAGS: -static-libstdc++ -static-libgcc -Wl,--exclude-libs,libstdc++.a:libgcc.a:libgcc_eh.a
+      LDFLAGS: -static-libstdc++ -static-libgcc -Wl,--exclude-libs,libstdc++.a:libgcc.a:libgcc_eh.a:libwebp.a:libsharpyuv.a
 
     steps:
       # Without git, checkout falls back to a REST download that cannot fetch submodules.
@@ -74,6 +74,20 @@ jobs:
           missing=0
           [ -n "$JAM_YOUTUBE_KEY" ] || { echo "::error::The secret GUITARFX_JAM_YOUTUBE_API_KEY is empty"; missing=1; }
           [ -n "$TONE3000_KEY" ] || { echo "::error::The secret GUITARFX_TONE3000_PUBLISHABLE_KEY is empty"; missing=1; }
+          exit "$missing"
+
+      # Ticked but not set up would build for an hour, then upload nothing.
+      - name: Check Cloudflare R2 settings
+        if: ${{ inputs.upload_to_r2 }}
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          missing=0
+          [ -n "$R2_BUCKET" ] || { echo "::error::CLOUDFLARE_R2_BUCKET is not set, as a variable or a secret"; missing=1; }
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "::error::The secret CLOUDFLARE_ACCOUNT_ID is empty"; missing=1; }
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::The secret CLOUDFLARE_API_TOKEN is empty"; missing=1; }
           exit "$missing"
 
       - name: Checkout
@@ -107,7 +121,6 @@ jobs:
             libxcursor-dev \
             libcairo2-dev \
             libharfbuzz-dev \
-            libwebp-dev \
             libfreetype6-dev \
             libfontconfig1-dev \
             libcurl4-openssl-dev \
@@ -148,6 +161,29 @@ jobs:
           echo "${cmake_sha256}  /tmp/${cmake_tar}" | sha256sum -c -
           tar -xzf "/tmp/${cmake_tar}" -C /opt
           echo "/opt/cmake-${cmake_version}-linux-${cmake_arch}/bin" >> "$GITHUB_PATH"
+
+      # 20.04's libwebp is libwebp.so.6, and 22.04 and later have only libwebp.so.7: an app that needs
+      # it does not start there. Link it statically, at the version Artist builds elsewhere.
+      - name: Build static libwebp
+        run: |
+          set -euo pipefail
+          webp_commit=4fa21912338357f89e4fd51cf2368325b59e9bd9 # v1.6.0
+          prefix=/opt/webp-static
+          git init -q /tmp/libwebp
+          git -C /tmp/libwebp fetch -q --depth 1 https://github.com/webmproject/libwebp.git "$webp_commit"
+          git -C /tmp/libwebp checkout -q FETCH_HEAD
+          tools_off=()
+          for tool in ANIM_UTILS CWEBP DWEBP GIF2WEBP IMG2WEBP VWEBP WEBPINFO WEBPMUX EXTRAS; do
+            tools_off+=("-DWEBP_BUILD_${tool}=OFF")
+          done
+          cmake -S /tmp/libwebp -B /tmp/libwebp-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib "${tools_off[@]}"
+          cmake --build /tmp/libwebp-build --target install
+          # CMake asks pkg-config for the shared link line, which leaves out what a static libwebp needs.
+          sed -i 's/^Requires.private:/Requires:/; s/^Libs.private:.*//; s/^\(Libs:.*\)$/\1 -lm -lpthread/' "$prefix/lib/pkgconfig/libwebp.pc"
+          PKG_CONFIG_PATH="$prefix/lib/pkgconfig" pkg-config --libs libwebp
+          echo "PKG_CONFIG_PATH=$prefix/lib/pkgconfig" >> "$GITHUB_ENV"
 
       # For the Rune UI (tools/build-rune-ui.mjs). The container has no Rust; rustup's own installer,
       # checked against its published SHA-256.
@@ -200,7 +236,8 @@ jobs:
           ./build_linux.sh --arch "${{ matrix.arch }}" --zip
 
       # The point of building on 20.04: nothing shipped may need a newer glibc, or
-      # the libstdc++ that GCC 13 would otherwise pull in.
+      # the libstdc++ that GCC 13 would otherwise pull in. Nor a library whose soname
+      # differs between distributions, as the app would not start on the others.
       - name: Check binaries run on glibc 2.31
         run: |
           set -euo pipefail
@@ -218,6 +255,11 @@ jobs:
             fi
             if [[ "$needed" == *libstdc++* ]]; then
               echo "::error file=${f}::links libstdc++ dynamically"
+              status=1
+            fi
+            unportable="$(grep -E '^lib(webp|sharpyuv|ssl|crypto|icu|jpeg|tiff|ffi)' <<< "$needed" || true)"
+            if [[ -n "$unportable" ]]; then
+              echo "::error file=${f}::needs $(echo $unportable), which other distributions have under another name"
               status=1
             fi
           done < <(find "linux-dist-${{ matrix.arch }}" -type f -print0)

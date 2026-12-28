@@ -481,6 +481,8 @@ class LooperEngine
     void ReleaseUnreferenced();
     [[nodiscard]] bool IsReferenced(int slot) const;
     [[nodiscard]] int FindFreeSlot() const;
+    /// A new recording starts at the defaults, whatever its slot's last layer was set to.
+    void ResetMix(int slot) noexcept;
     [[nodiscard]] int VisibleCount() const;
     Writer* RecordingWriter();
     Writer* NewWriter();

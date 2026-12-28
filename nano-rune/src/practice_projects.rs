@@ -401,11 +401,12 @@ impl AppState {
         if path.is_empty() {
             self.open_project_tab(&proj);
         } else if loaded {
-            self.apply_practice_project(&proj);
+            self.apply_practice_project(&proj, !with_preset);
         } else {
             self.client.ext.practice_load_failed = false;
             self.proto.send("loadPracticeToolFile", json!({ "path": path }));
             self.pt_pending_project = Some(proj);
+            self.pt_pending_by_itself = !with_preset;
         }
     }
 
@@ -445,7 +446,7 @@ impl AppState {
             .is_some_and(|p| same_path(str_of(p, "filePath"), &self.client.ext.practice.file_path));
 
         if ready && let Some(proj) = self.pt_pending_project.take() {
-            self.apply_practice_project(&proj);
+            self.apply_practice_project(&proj, self.pt_pending_by_itself);
         }
 
         if std::mem::take(&mut self.client.ext.practice.tab_opened) {
@@ -454,7 +455,9 @@ impl AppState {
         }
     }
 
-    fn apply_practice_project(&mut self, proj: &Value) {
+    /// `by_itself`: nobody picked the project, so the track keeps the loops marked since it was
+    /// saved, if it has any.
+    fn apply_practice_project(&mut self, proj: &Value, by_itself: bool) {
         let n = |k: &str, d: f64| {
             proj.get(k)
                 .and_then(|x| x.as_f64())
@@ -462,9 +465,15 @@ impl AppState {
                 .unwrap_or(d)
         };
         let pt = &mut self.client.ext.practice;
-        pt.saved_loops.clear();
+        let keep_loops = by_itself && !pt.saved_loops.is_empty();
 
-        for lv in proj.get("loops").and_then(|v| v.as_array()).into_iter().flatten() {
+        if !keep_loops {
+            pt.saved_loops.clear();
+        }
+
+        let loops = proj.get("loops").and_then(|v| v.as_array()).filter(|_| !keep_loops);
+
+        for lv in loops.into_iter().flatten() {
             let start = lv.get("startSec").and_then(|x| x.as_f64()).unwrap_or(0.0);
             let end = lv.get("endSec").and_then(|x| x.as_f64()).unwrap_or(0.0);
 
@@ -515,8 +524,12 @@ impl AppState {
             .iter()
             .position(|l| !active_id.is_empty() && l.id == active_id);
         self.proto.send_practice_eq(&self.client.ext.practice);
+
         // The recalled set becomes this track's working set (persistLoopsForCurrentFile).
-        self.proto.save_practice_loops(&mut self.client);
+        if !keep_loops {
+            self.proto.save_practice_loops(&mut self.client);
+        }
+
         self.clear_practice_marks();
         self.apply_practice_faders(&PracticeLoopSettings {
             gain: n("gain", 1.0),

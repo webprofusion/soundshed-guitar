@@ -24,9 +24,14 @@ describe("the Help page", () => {
   };
 
   it("shows the shared topics meant for the web, in order, with their links", () => {
-    document.body.innerHTML = new DOMParser().parseFromString(assembleHtml().html, "text/html")
-      .getElementById("equipment-tab-help")?.outerHTML ?? "";
-    const sections = [...document.querySelectorAll(".help-section")].map((section) => ({
+    // Only this panel: parsing the whole page takes seconds on a busy machine.
+    const panel = '<div class="equipment-tab-panel"';
+    const { html } = assembleHtml();
+    const start = html.indexOf(`${panel} id="equipment-tab-help"`);
+    const end = html.indexOf(panel, start + 1);
+    expect(start).toBeGreaterThan(-1);
+    document.body.innerHTML = html.slice(start, end < 0 ? undefined : end);
+    const sections = [...document.querySelectorAll("#equipment-tab-help .help-section")].map((section) => ({
       title: section.querySelector("h3")?.textContent,
       body: section.querySelector("p")?.textContent,
       link: section.querySelector("a")?.getAttribute("href") ?? undefined,

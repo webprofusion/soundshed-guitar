@@ -251,7 +251,7 @@ export function applyPracticeToolFileLoaded(data: { path?: string; title?: strin
   // loops and fader settings replace both of the above.
   const recalled = consumePendingProjectRecall(filePath);
   if (recalled) {
-    applyPracticeToolProject(recalled, { rerender: false });
+    applyPracticeToolProject(recalled.project, { rerender: false, keepLoops: recalled.byItself });
   } else {
     applyFaderSettings(player, null, onFaderChange);
     player.eq = createDefaultPracticeToolEq();
@@ -265,7 +265,7 @@ export function applyPracticeToolFileLoaded(data: { path?: string; title?: strin
   finalizePendingDelete(); // restoring into a different file's context wouldn't make sense
   setPlayheadBase(0, player.speed);
   stopPlayheadAnim();
-  onPracticeToolTabTrackLoaded(recalled);
+  onPracticeToolTabTrackLoaded(recalled?.project ?? null);
 
   appendLog(`practice tool file loaded ← ${player.title} (${durationSec.toFixed(1)}s)`);
   renderPracticeToolPanel();
@@ -404,17 +404,18 @@ function deactivateActiveLoop(): void {
  * settings). Getting the *track* loaded is the caller's job: either it is
  * already open, or this runs off the back of the load it asked for (see the
  * recall branch in applyPracticeToolFileLoaded, which renders once at the end
- * and so passes `rerender: false`).
+ * and so passes `rerender: false`). `keepLoops`, for one that opened by itself,
+ * leaves the track's autosaved loops, which may be newer than the project's.
  */
-function applyPracticeToolProject(project: PracticeToolProject, options: { rerender?: boolean } = {}): void {
+function applyPracticeToolProject(project: PracticeToolProject, options: { rerender?: boolean; keepLoops?: boolean } = {}): void {
   const player = ensurePracticeToolState();
 
-  player.loops = project.loops.map((loop) => ({ ...loop }));
   player.activeLoopId = null;
-  // The recalled set becomes this track's working set, so the per-file
-  // autosave follows it rather than resurrecting the pre-recall loops the
-  // next time the track is opened without a project.
-  persistLoopsForCurrentFile();
+  if (!options.keepLoops || !player.loops.length) {
+    player.loops = project.loops.map((loop) => ({ ...loop }));
+    // This track's working set now, so the pre-recall loops don't come back without a project.
+    persistLoopsForCurrentFile();
+  }
 
   applyFaderSettings(player, project, onFaderChange);
 

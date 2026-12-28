@@ -7,6 +7,7 @@
 #include "MessageHandlerRegistry.h"
 #include "controller/MetronomeService.h"
 #include "dsp/FiniteCheck.h"
+#include "i18n/Strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -305,7 +306,7 @@ void LooperService::HandleSetLayer(const nlohmann::json& payload)
 
         if (auto meta = mLayers.find(serial); meta != mLayers.end())
         {
-            meta->second.title = it->get<std::string>().substr(0, 80);
+            meta->second.title = TruncateUtf8(it->get<std::string>(), 80);
         }
     }
 

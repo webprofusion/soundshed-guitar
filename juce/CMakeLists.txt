@@ -637,6 +637,15 @@ set(_soundshed_nanoq_ui_default ON)
 if(SSG_MOBILE)
     set(_soundshed_nanoq_ui_default OFF)
 endif()
+if(APPLE AND NOT IOS)
+    target_sources(SharedCode INTERFACE
+        "${CMAKE_CURRENT_SOURCE_DIR}/source/MacQuitReason.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source/MacQuitReason.mm"
+    )
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/source/MacQuitReason.mm" PROPERTIES
+        SKIP_PRECOMPILE_HEADERS ON)
+endif()
+
 option(SOUNDSHED_NANOQ_UI "Build Nano Q's native UI as a second editor (desktop; the only UI on Linux)"
     ${_soundshed_nanoq_ui_default})
 if(LINUX AND NOT SOUNDSHED_NANOQ_UI)

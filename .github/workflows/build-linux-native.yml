@@ -43,7 +43,7 @@ jobs:
     env:
       DEBIAN_FRONTEND: noninteractive
       # Empty, so the R2 steps are skipped, unless upload_to_r2 is ticked.
-      R2_BUCKET: ${{ inputs.upload_to_r2 && vars.CLOUDFLARE_R2_BUCKET || '' }}
+      R2_BUCKET: ${{ inputs.upload_to_r2 && (vars.CLOUDFLARE_R2_BUCKET || secrets.CLOUDFLARE_R2_BUCKET) || '' }}
 
     steps:
       # An empty key still builds, but without Tone3000 sign-in or Jam search, so stop here instead.
@@ -58,6 +58,20 @@ jobs:
           missing=0
           [ -n "$JAM_YOUTUBE_KEY" ] || { echo "::error::The secret GUITARFX_JAM_YOUTUBE_API_KEY is empty"; missing=1; }
           [ -n "$TONE3000_KEY" ] || { echo "::error::The secret GUITARFX_TONE3000_PUBLISHABLE_KEY is empty"; missing=1; }
+          exit "$missing"
+
+      # Ticked but not set up would build for an hour, then upload nothing.
+      - name: Check Cloudflare R2 settings
+        if: ${{ inputs.upload_to_r2 }}
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          missing=0
+          [ -n "$R2_BUCKET" ] || { echo "::error::CLOUDFLARE_R2_BUCKET is not set, as a variable or a secret"; missing=1; }
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "::error::The secret CLOUDFLARE_ACCOUNT_ID is empty"; missing=1; }
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::The secret CLOUDFLARE_API_TOKEN is empty"; missing=1; }
           exit "$missing"
 
       - name: Checkout

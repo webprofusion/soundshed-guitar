@@ -43,6 +43,7 @@ constexpr double kSampleRate = 48000.0;
 constexpr int kBlock = 128;
 constexpr const char* kPresetA = "control-surface-drain-a"; // two scenes
 constexpr const char* kPresetB = "control-surface-drain-b"; // one
+constexpr const char* kPresetBetween = "control-surface-drain-ab";
 
 // Footswitches, as CC numbers.
 constexpr int kSceneOneCc = 20;
@@ -201,7 +202,7 @@ bool Run(const fs::path& sandbox)
     controller.Prepare(kSampleRate, kBlock);
     host.Pump();
 
-    for (const auto& preset : {BuildPreset(kPresetA, 2), BuildPreset(kPresetB, 1)})
+    for (const auto& preset : {BuildPreset(kPresetA, 2), BuildPreset(kPresetBetween, 1), BuildPreset(kPresetB, 1)})
     {
         Send(controller, {{"type", "savePreset"},
                           {"saveMode", "import"},
@@ -327,9 +328,10 @@ bool Run(const fs::path& sandbox)
     controller.OnIdle();
     passed = Check(controller.GetSetlistBankNumber() == 1, "OnIdle still drains them") && passed;
 
-    // MIDI Next / Previous preset stepping (with wrap-around and folder scope).
+    // MIDI Next / Previous preset stepping (with wrap-around and folder scope). A third preset, by
+    // name between the two and outside the folder, is what a step that ignored the folder would hit.
     Send(controller,
-         {{"type", "savePresetFolders"},
+         {{"type", "setPresetFolders"},
           {"folders", nlohmann::json::array({{{"id", "test-folder"},
                                               {"name", "Test"},
                                               {"presetIds", nlohmann::json::array({kPresetA, kPresetB})}}})},
@@ -350,6 +352,17 @@ bool Run(const fs::path& sandbox)
     Drain(controller);
     passed = Check(ActivePresetId(controller) == kPresetB,
                    "MIDI previous preset: wraps A -> B (" + ActivePresetId(controller) + ")") &&
+             passed;
+
+    // Favourites scope it too.
+    Send(controller,
+         {{"type", "setPresetFavorites"}, {"favorites", nlohmann::json::array({kPresetBetween, kPresetB})}});
+    Send(controller,
+         {{"type", "setPresetFolders"}, {"folders", nlohmann::json::array()}, {"activeFolderId", "__favorites__"}});
+    PressFootswitch(controller, kNextPresetCc);
+    Drain(controller);
+    passed = Check(ActivePresetId(controller) == kPresetBetween,
+                   "MIDI next preset: wraps within Favourites (" + ActivePresetId(controller) + ")") &&
              passed;
 
     return passed;

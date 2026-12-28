@@ -208,6 +208,15 @@ void PracticeToolService::FollowSampleRate(double sampleRate)
     mLoopEndFrame.store(loop ? loop->endFrame : 0, std::memory_order_release);
     // Drop rate-mismatched stems (if cached on disk, user can re-load instantly).
     std::atomic_store_explicit(&mStems, std::shared_ptr<SeparatedStems>{}, std::memory_order_release);
+
+    // A separation still running sets the status itself when it finds the track replaced.
+    if (int ready = static_cast<int>(StemStatus::Ready);
+        mStemStatus.compare_exchange_strong(ready, static_cast<int>(StemStatus::Idle), std::memory_order_acq_rel))
+    {
+        mStemPeaksPending.store(false, std::memory_order_release);
+        mStemStateDirty.store(true, std::memory_order_release);
+    }
+
     mEq.Reset();
 
     // The render thread takes the new buffer as a jump to where playback was, at the new rate.
@@ -909,6 +918,11 @@ void PracticeToolService::StartStemSeparation()
 
         if (!current || current.get() != buffer.get())
         {
+            // Separated at the old sample rate: on disk now, to load again.
+            mStemCachedAvailable.store(StemSeparator::HasCachedStems(userDataRoot, buffer->contentHashHex),
+                                       std::memory_order_release);
+            mStemStatus.store(static_cast<int>(StemStatus::Idle), std::memory_order_release);
+            mStemStateDirty.store(true, std::memory_order_release);
             return;
         }
 

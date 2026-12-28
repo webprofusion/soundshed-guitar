@@ -385,6 +385,7 @@ impl AppState {
             pt_project_include_preset: false,
             pt_opened_without_preset: None,
             pt_pending_project: None,
+            pt_pending_by_itself: false,
             pt_last_file: 0,
             jam_riff_repeat: true,
             setlist_effects_edit_mode: false,

@@ -52,21 +52,21 @@ pub(super) fn parse_effect_type(v: &Value) -> Option<EffectTypeInfo> {
             } else {
                 (String::new(), Vec::new())
             };
+            let bound = |short: &str, long: &str, default: f64| {
+                p.get(short)
+                    .or_else(|| p.get(long))
+                    .and_then(|x| x.as_f64())
+                    .unwrap_or(default)
+            };
+            // In order whatever a custom effect says: clamping to a reversed pair panics.
+            let (a, b) = (bound("min", "minValue", 0.0), bound("max", "maxValue", 1.0));
             parameters.push(EffectParamInfo {
                 name: p.get("name").and_then(|x| x.as_str()).unwrap_or(&key).to_string(),
                 key,
                 unit: p.get("unit").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                 group: p.get("group").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                min_value: p
-                    .get("min")
-                    .or_else(|| p.get("minValue"))
-                    .and_then(|x| x.as_f64())
-                    .unwrap_or(0.0),
-                max_value: p
-                    .get("max")
-                    .or_else(|| p.get("maxValue"))
-                    .and_then(|x| x.as_f64())
-                    .unwrap_or(1.0),
+                min_value: a.min(b),
+                max_value: a.max(b),
                 default_value: p
                     .get("default")
                     .or_else(|| p.get("defaultValue"))

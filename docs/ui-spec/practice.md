@@ -550,6 +550,8 @@ Brings back everything the project holds.
     about as usual.
   - On the first visit in a session, with nothing loaded, the last used project loads by itself. The current preset stays,
     and saving the project keeps the project's own preset until another preset is chosen or **Preset** is pressed.
+  - A project that loads by itself keeps the loops last left on its track, which can be newer than the project's.
+    Choosing it brings back the loops it was saved with.
 
 ### Deleting a project
 Removes the project and leaves its track alone.

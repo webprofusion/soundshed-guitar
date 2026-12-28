@@ -4,6 +4,7 @@
 
 #include "uiclient/PresetBrowse.h"
 
+#include "dsp/EffectGuids.h"
 #include "i18n/Strings.h"
 #include "uiclient/FeatureFlags.h"
 
@@ -394,10 +395,26 @@ bool CanModifyActivePreset(const ClientState& state)
     return IsFeatureEnabled(state, Feature::FactoryPresetArchives);
 }
 
+namespace
+{
+/// Settings changed in a hosted plugin's own window do not count as unsaved, since plugins change them
+/// on their own too, so Save stays on for a preset with one.
+bool HasHostedPlugin(const Preset& preset)
+{
+    const auto has = [](const SignalGraph& graph) {
+        return std::any_of(graph.nodes.begin(), graph.nodes.end(),
+                           [](const GraphNode& node) { return node.type == EffectGuids::kPluginHost; });
+    };
+    return has(preset.graph) || std::any_of(preset.scenes.begin(), preset.scenes.end(),
+                                            [&has](const PresetScene& scene) { return has(scene.graph); });
+}
+} // namespace
+
 bool CanSaveActivePreset(const ClientState& state)
 {
     return state.activePreset.has_value() &&
-           (state.activePresetDirty || state.FindPresetSummary(state.activePresetId) == nullptr);
+           (state.activePresetDirty || state.FindPresetSummary(state.activePresetId) == nullptr ||
+            HasHostedPlugin(*state.activePreset));
 }
 
 bool SavesActivePresetAsCopy(const ClientState& state)

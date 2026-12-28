@@ -540,6 +540,9 @@ if [[ "$BUILD_PKG" == true ]]; then
         AAX_PKG_REF='<pkg-ref id="com.soundshed.guitar.aax">#aax.pkg</pkg-ref>'
     fi
 
+    # Without hostArchitectures, Installer asks for Rosetta on an Apple Silicon Mac.
+    PKG_HOST_ARCHITECTURES="${TARGET_ARCHITECTURES//;/,}"
+
     # ── Distribution XML ──────────────────────────────────────────────────────
     DIST_XML="${PKG_STAGING}/distribution.xml"
     cat > "$DIST_XML" <<DISTXML
@@ -548,7 +551,11 @@ if [[ "$BUILD_PKG" == true ]]; then
     <title>Soundshed Guitar ${VERSION}</title>
     <organization>com.soundshed</organization>
     <domains enable_localSystem="true"/>
-    <options customize="always" require-scripts="true" rootVolumeOnly="true"/>
+    <options customize="always" require-scripts="true" rootVolumeOnly="true" hostArchitectures="${PKG_HOST_ARCHITECTURES}"/>
+    <!-- The same minimum as CMAKE_OSX_DEPLOYMENT_TARGET in juce/CMakeLists.txt. -->
+    <allowed-os-versions>
+        <os-version min="11.0"/>
+    </allowed-os-versions>
 
     <choices-outline>
         <line choice="choice-resources"/>

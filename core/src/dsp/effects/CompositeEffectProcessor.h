@@ -131,6 +131,12 @@ class CompositeEffectProcessor : public EffectProcessor
         return mInnerExecutor;
     }
 
+    /// See SignalGraphExecutor::MarkTailsHeld().
+    void MarkTailsHeld() noexcept
+    {
+        mInnerExecutor.MarkTailsHeld();
+    }
+
     /// Forward a per-instance node-type config default into the wrapped graph.
     /// SetConfig() does not route into inner nodes, so settings that apply to a node
     /// *type* (NAM quality) need this explicit path to reach nodes inside a composite.

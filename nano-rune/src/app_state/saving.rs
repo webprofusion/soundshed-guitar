@@ -25,7 +25,23 @@ impl AppState {
         self.client.active_preset.is_some()
             && (self.client.active_preset_dirty
                 || self.client.active_preset_created
-                || self.client.ext.composite_edit.active)
+                || self.client.ext.composite_edit.active
+                || self.has_hosted_plugin())
+    }
+
+    /// Settings changed in a hosted plugin's own window don't count as unsaved, since plugins
+    /// change them on their own too, so Save stays on for a preset with one.
+    fn has_hosted_plugin(&self) -> bool {
+        let hosted = |graph: &crate::model::SignalGraph| {
+            graph
+                .nodes
+                .iter()
+                .any(|n| n.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_PLUGIN_HOST))
+        };
+        self.client
+            .active_preset
+            .as_ref()
+            .is_some_and(|p| hosted(&p.graph) || p.scenes.iter().any(|scene| hosted(&scene.graph)))
     }
 
     /// Whether Save shows as wanted.
@@ -141,6 +157,16 @@ mod tests {
 
         s.client.active_preset_created = true;
         assert!(s.can_save_preset(), "a new preset can be saved as it is");
+    }
+
+    #[test]
+    fn save_stays_on_for_a_preset_with_a_hosted_plugin() {
+        let mut s = with_preset("user");
+        s.client.active_preset_dirty = false;
+        assert!(!s.can_save_preset());
+        s.client.active_preset.as_mut().unwrap().graph.nodes[0].node_type = crate::model_ext::GUID_PLUGIN_HOST.into();
+        assert!(s.can_save_preset() && !s.save_wanted());
+        assert_eq!(s.save_hint(), tr("presets.saveChangesToThisPreset"));
     }
 
     #[test]

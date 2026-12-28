@@ -20,6 +20,10 @@
     #include <optional>
 #endif
 
+#if JUCE_MAC
+    #include "MacQuitReason.h"
+#endif
+
 //==============================================================================
 namespace
 {
@@ -578,9 +582,14 @@ class MainWindow : public juce::DocumentWindow
 
     // Has the UI ask to save changed presets, and answers whether it was asked to. It says at once that
     // it is asking ("appClose"), so a UI that is not there or hangs only delays closing. Only for the
-    // window's own close: nothing may hold up the system shutting down.
+    // user closing the window or quitting: nothing may hold up the system shutting down.
     bool askAboutUnsavedChanges()
     {
+        if (mClosing)
+        {
+            return false;
+        }
+
         auto* adapter = getAdapter();
 
         if (adapter == nullptr || getContentComponent() == nullptr || !adapter->getController().HasUnsavedRigs())
@@ -591,6 +600,16 @@ class MainWindow : public juce::DocumentWindow
         static int asks = 0;
         const int ask = ++asks;
         mCloseAsk = ask;
+#if !SOUNDSHED_MOBILE
+
+        // The question is in the window, which can be closed from the taskbar or the Dock unseen.
+        if (isMinimised())
+        {
+            setMinimised(false);
+        }
+
+        toFront(true);
+#endif
         adapter->SendMessageToUI(R"({"type":"confirmAppClose"})");
 
         constexpr int kLongestSilenceMs = 2000;
@@ -603,8 +622,15 @@ class MainWindow : public juce::DocumentWindow
         return true;
     }
 
+    // Closing for certain, so nothing asks again.
+    void setClosing()
+    {
+        mClosing = true;
+    }
+
     void closeNow()
     {
+        setClosing();
         saveWindowState();
 
         if (mPluginHolder != nullptr)
@@ -955,6 +981,7 @@ class MainWindow : public juce::DocumentWindow
 
     // The close question the UI has not answered yet; 0 for none.
     int mCloseAsk = 0;
+    bool mClosing = false;
 
     // What the title bar was last given (setWindowChrome), kept in the window state file.
     std::optional<soundshed::WindowChromeColours> mWindowChrome;
@@ -1075,6 +1102,23 @@ class SoundshedGuitarApplication : public juce::JUCEApplication
 
     void systemRequestedQuit() override
     {
+#if JUCE_MAC
+
+        // Cmd+Q and the Dock's Quit come here without closing the window first.
+        if (mMainWindow != nullptr)
+        {
+            if (soundshed::macQuitIsFromSystem())
+            {
+                mMainWindow->setClosing();
+            }
+            else if (mMainWindow->askAboutUnsavedChanges())
+            {
+                return;
+            }
+        }
+
+#endif
+
         if (mMainWindow != nullptr)
         {
             if (auto* holder = mMainWindow->getPluginHolder())

@@ -56,7 +56,7 @@ bool WriteJson(const fs::path& file, const nlohmann::json& json)
 {
     std::error_code ec;
     fs::create_directories(file.parent_path(), ec);
-    return util::WriteTextFileAtomic(file, json.dump(2));
+    return util::WriteTextFileAtomic(file, json.dump(2, ' ', false, nlohmann::json::error_handler_t::replace));
 }
 
 std::optional<nlohmann::json> ReadJson(const fs::path& file)

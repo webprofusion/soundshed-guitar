@@ -92,6 +92,7 @@ A small menu starts a new preset from nothing or from a basic chain.
 - **Actions**: overwrites the user's preset at once, without asking.
 - **States**:
   - **Nothing changed**: disabled. The tooltip says that there are no changes to save.
+  - **Hosted plugin in the preset**: always enabled, as changes made in the plugin's own window are not seen.
   - **New draft**: opens the save dialog to ask for the details first.
   - **Factory preset**: opens the save dialog to keep the changes in a new copy, as **Save As** does.
   - **Composite effect open for editing**: saves the composite effect. See [designers.md](designers.md).

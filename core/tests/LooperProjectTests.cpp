@@ -20,9 +20,10 @@ struct App
     PluginController controller;
     Session session;
 
-    explicit App(const fs::path& sandbox)
+    explicit App(const fs::path& sandbox, bool standalone = true)
         : host(sandbox, std::this_thread::get_id(), kSampleRate, kBlock), controller(host), session{host, controller}
     {
+        host.standalone = standalone;
         controller.Initialize();
         controller.Prepare(kSampleRate, kBlock);
         host.Pump();
@@ -150,6 +151,57 @@ void TestRecovery(const fs::path& sandbox)
     Check(state.value("dirty", false) && state.value("projectId", std::string{"x"}).empty(), "as an unsaved loop");
     Check(!state.value("recoverable", true), "once, not again");
 }
+
+/// Changing the device's rate drops the loop from memory, but not from disk.
+void TestRateChangeKeepsTheLoopToRecover(const fs::path& sandbox)
+{
+    App app(sandbox);
+    Session& s = app.session;
+    s.Send({{"type", "dismissLooperRecovery"}});
+    s.Command("clear");
+    s.Run(0.2);
+    app.RecordTwoLayers();
+    Check(s.State().value("layerCount", 0) == 2, "two layers before the rate change");
+    app.controller.Prepare(44100.0, kBlock);
+    s.Settle();
+    const auto state = s.State();
+    Check(state.value("layerCount", -1) == 0 && state.value("recoverable", false),
+          "a loop lost to a new sample rate is offered back: " + state.dump());
+    s.Send({{"type", "recoverLooperSession"}});
+    s.Settle();
+    Check(s.State().value("layerCount", 0) == 2, "and recovered at the new rate");
+
+    // Cleared by the player, it is gone.
+    s.Command("clear");
+    s.Settle();
+    Check(!s.State().value("recoverable", true), "a cleared loop is not offered back");
+}
+
+/// A plugin on the same riff library leaves the app's session where it is.
+void TestAPluginLeavesTheSessionAlone(const fs::path& sandbox)
+{
+    App app(sandbox);
+    app.session.Command("clear");
+    app.session.Run(0.2);
+    const fs::path project = app.Loops() / ".session" / "project.json";
+    app.RecordTwoLayers();
+    Check(fs::exists(project), "the app's session is on disk");
+    App plugin(sandbox, false);
+    plugin.session.Settle(200);
+    Check(fs::exists(project), "and still there with a plugin open");
+
+    // 120 bytes end inside a character here.
+    std::string title = "a";
+
+    for (int i = 0; i < 60; ++i)
+    {
+        title += "\xE3\x81\x82";
+    }
+
+    app.session.Send({{"type", "saveLooperProject"}, {"title", title}});
+    app.session.Settle();
+    Check(app.host.Last("looperProjectSaved").value("title", std::string{}) == title, "a long Japanese name is kept");
+}
 } // namespace
 
 int main()
@@ -163,6 +215,8 @@ int main()
 
     TestSaveLoadAndTheIndex(sandbox);
     TestRecovery(sandbox);
+    TestRateChangeKeepsTheLoopToRecover(sandbox);
+    TestAPluginLeavesTheSessionAlone(sandbox);
     fs::remove_all(sandbox, ec);
 
     if (gFailures > 0)

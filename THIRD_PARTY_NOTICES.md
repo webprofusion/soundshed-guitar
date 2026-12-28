@@ -8,7 +8,8 @@ The full licence text of every library compiled into the app and plugins is in
 `third-party-licenses/`, which the installers ship beside this file:
 
 - `native-libraries.txt`: the C and C++ libraries, among them JUCE and the
-  libraries it includes, Eigen, Wasmtime, Signalsmith Stretch and CLAP.
+  libraries it includes, Eigen, Wasmtime, Signalsmith Stretch and CLAP, and the
+  web UI's JSZip.
 - `rust-crates.txt`: Rune and the other Rust libraries in the Native (Nano) UI.
 
 The sections below say more about the ones that need it.
@@ -173,6 +174,19 @@ Public License, v. 2.0 (https://mozilla.org/MPL/2.0/). The full licence text,
 including the licences of the libraries alphaTab integrates, ships beside the
 script as `dist/vendor/alphatab/LICENSE`. The "alphaTab.net" attribution in
 rendered scores must stay visible (https://alphatab.net/docs/attribution).
+
+## JSZip
+
+Reads and writes preset archives in the web UI (`core/ui`, version pinned in
+`core/ui/package.json`). Used unmodified.
+
+Source: https://github.com/Stuk/jszip
+
+Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger,
+António Afonso. JSZip is dual licensed under the MIT License or the GPLv3, and
+is used here under the MIT License. The full text, and those of the libraries it
+includes (pako, lie, immediate, setimmediate), are in
+`third-party-licenses/native-libraries.txt`.
 
 ## Bravura
 

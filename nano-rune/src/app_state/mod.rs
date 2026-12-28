@@ -422,6 +422,8 @@ pub struct AppState {
     pub pt_project_name: crate::text_field::TextEdit,
     pub pt_project_include_preset: bool,
     pub pt_pending_project: Option<serde_json::Value>,
+    /// Whether it opened by itself, as the last project does on the first visit.
+    pub pt_pending_by_itself: bool,
     /// The project opened without its preset, and the preset there was then: while that one is
     /// played, saving the project keeps its own.
     pub pt_opened_without_preset: Option<(String, String)>,

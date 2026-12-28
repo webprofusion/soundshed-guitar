@@ -116,7 +116,8 @@ double MetronomeService::EffectiveTempoBpm() const
 
     if (hostTempo > 0.0)
     {
-        return RoundBpm(hostTempo);
+        // As the host has it: rounded, synced effects would drift against the song.
+        return ClampValue(hostTempo, kMetronomeMinBpm, kMetronomeMaxBpm);
     }
 
     return kMetronomeDefaultBpm;
@@ -601,7 +602,9 @@ void MetronomeService::ActivateGuidance(const GuidanceConfig& config, bool enabl
     mGuidanceActive = true;
     mGuidanceForPreview = forPreview;
     mGuidancePreviewWasActive = false;
-    mGuidanceBpm = RoundBpm(config.tempoBpm > 0.0 ? config.tempoBpm : EffectiveTempoBpm());
+    // Not rounded: a take from before tempos were whole numbers keeps its own.
+    mGuidanceBpm =
+        ClampValue(config.tempoBpm > 0.0 ? config.tempoBpm : EffectiveTempoBpm(), kMetronomeMinBpm, kMetronomeMaxBpm);
 
     // A take counts plain beats: the accents come from the capture's own
     // pattern, and subdivisions would only fight the player's timing.

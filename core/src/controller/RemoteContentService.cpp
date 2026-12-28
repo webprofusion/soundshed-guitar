@@ -4,6 +4,7 @@
 #include "MessageHandlerRegistry.h"
 #include "controller/internal/RemoteContentSupport.h"
 #include "controller/internal/SettingsKeys.h"
+#include "uiclient/UpdateCheck.h"
 #include "util/Base64.h"
 #include "i18n/Strings.h"
 
@@ -364,12 +365,12 @@ void RemoteContentService::HandleCheckForUpdates(const nlohmann::json& msg)
                 if (body.value("ok", false) && body.contains("data") && body["data"].is_object())
                 {
                     const auto& d = body["data"];
-                    const std::string latest = d.value("latest_version", "");
+                    const std::string latest = uiclient::TextField(d, "latest_version");
                     const bool newer = !latest.empty() && IsVersionNewer(latest, currentVersion);
                     out["available"] = newer;
                     out["latestVersion"] = latest;
-                    out["downloadUrl"] = d.value("download_url", "");
-                    out["releaseNotes"] = d.value("release_notes", "");
+                    out["downloadUrl"] = uiclient::TextField(d, "download_url");
+                    out["releaseNotes"] = uiclient::TextField(d, "release_notes");
                 }
             }
             catch (...)

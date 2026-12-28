@@ -287,6 +287,8 @@ class LooperService
     std::shared_ptr<bool> mAlive = std::make_shared<bool>(true);
     bool mSessionPrepared = false;
     bool mRecoverable = false;
+    std::atomic<bool> mRateChanged{false}; ///< Since OnIdle() last looked at the session
+    bool mUnsavedSession = false;          ///< The session folder holds a loop with unsaved changes
     std::string mProjectId;
     std::string mProjectTitle;
     std::string mSavedKey;   ///< ProjectKey() when last saved or loaded

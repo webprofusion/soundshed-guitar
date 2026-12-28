@@ -267,6 +267,19 @@ bool SignalGraphExecutor::AllRingOutNodesBypassed() const noexcept
     return true;
 }
 
+bool SignalGraphExecutor::HoldsTail() const noexcept
+{
+    return std::any_of(mPlan.begin(), mPlan.end(), [](const PlannedNode& planned) { return planned.holdsTail; });
+}
+
+void SignalGraphExecutor::MarkTailsHeld() noexcept
+{
+    for (auto& planned : mPlan)
+    {
+        planned.state->tailHeld = planned.holdsTail;
+    }
+}
+
 GraphSleepTraits ClassifyGraphForSleep(const std::vector<std::string>& nodeTypes)
 {
     const auto& registry = EffectRegistry::Instance();

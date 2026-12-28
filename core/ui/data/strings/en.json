@@ -2543,6 +2543,7 @@
   "jam.scalesChordsOrArpeggios": "Scales, chords or arpeggios",
   "jam.score": "Score",
   "jam.scoreTab": "Score + Tab",
+  "jam.scoresNotOnLinuxYet": "Scores can't be shown on Linux yet. The file stays with your project.",
   "jam.searchBackingTracks": "Search backing tracks",
   "jam.searchByArtistSongKey": "Search by artist, song, key, or style…",
   "jam.searchDidNotWork": "The search did not work. Check your connection and try again.",

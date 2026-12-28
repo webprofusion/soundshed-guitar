@@ -476,7 +476,8 @@ impl AppState {
     }
 }
 
-#[cfg(test)]
+// Elsewhere the video opens in the browser, so nothing is placed.
+#[cfg(all(test, not(any(target_os = "macos", target_os = "linux"))))]
 mod tests {
     use super::*;
 

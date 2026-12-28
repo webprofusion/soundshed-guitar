@@ -11,6 +11,7 @@
 
 #include "presets/PresetTypes.h"
 #include "dsp/SignalGraphExecutor.h"
+#include "dsp/EffectGuids.h"
 #include "dsp/EffectRegistry.h"
 #include "dsp/effects/BuiltinEffects.h"
 #include "dsp/effects/IRCabEffect.h"
@@ -755,6 +756,80 @@ bool TestBypassedMixerKeepsItsPan()
 
     return true;
 }
+
+/// A reverb switched off while it rings and on again later starts clean, alone or in a composite,
+/// but not a reverb that was never bypassed.
+bool TestBypassedReverbLosesItsTail()
+{
+    using namespace guitarfx;
+    RegisterAllEffects();
+
+    SignalGraph reverbOnly;
+    reverbOnly.nodes.push_back({"in", kNodeTypeInput, "", "Input", true});
+    GraphNode reverb{"verb", EffectGuids::kReverbHall, "", "Reverb", true};
+    reverb.params["mix"] = 1.0;
+    reverbOnly.nodes.push_back(reverb);
+    reverbOnly.nodes.push_back({"out", kNodeTypeOutput, "", "Output", true});
+    reverbOnly.edges = {{"in", "verb"}, {"verb", "out"}};
+
+    CompositeEffectDefinition def;
+    def.id = "test-composite-tail";
+    def.name = "Reverb Composite";
+    def.category = "fx";
+    def.innerGraph = reverbOnly;
+    CompositeEffectLibrary library;
+    library.AddDefinition(def);
+    SignalGraph wrapped = reverbOnly;
+    wrapped.nodes[1].type = def.GetEffectTypeId();
+    wrapped.nodes[1].params.clear();
+
+    for (const auto& graph : {reverbOnly, wrapped})
+    {
+        for (const bool bypass : {false, true})
+        {
+            SignalGraphExecutor exec;
+            exec.SetGraph(graph);
+            exec.Prepare(kSR, kBlock);
+            const auto run = [&exec](int blocks, double amp) {
+                std::vector<float> inL(kBlock), inR(kBlock), outL(kBlock), outR(kBlock);
+                GenerateSine(inL, inR, 440.0, amp);
+                float* inputs[2] = {inL.data(), inR.data()};
+                float* outputs[2] = {outL.data(), outR.data()};
+                double peak = 0.0;
+
+                for (int b = 0; b < blocks; ++b)
+                {
+                    exec.Process(inputs, outputs, kBlock);
+
+                    for (const float sample : outL)
+                    {
+                        peak = std::max(peak, static_cast<double>(std::abs(sample)));
+                    }
+                }
+
+                return peak;
+            };
+            run(40, 0.5);
+
+            if (bypass)
+            {
+                exec.SetNodeEnabled("verb", false);
+                run(4, 0.0);
+                exec.SetNodeEnabled("verb", true);
+            }
+
+            const double tail = run(20, 0.0);
+            std::cout << "    tail " << tail << (bypass ? " after a bypass\n" : " without one\n");
+
+            if (bypass ? tail > 1e-6 : tail < 1e-4)
+            {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
 } // namespace
 
 int main()
@@ -1441,6 +1516,21 @@ int main()
     {
         const bool ok = TestBypassedMixerKeepsItsPan();
         std::cout << "Bypassed mixer keeps its pan:" << (ok ? "  PASS" : "  FAIL") << "\n";
+
+        if (ok)
+        {
+            ++passed;
+        }
+        else
+        {
+            ++failed;
+        }
+    }
+
+    // Case 17: A reverb bypassed while it rings comes back silent
+    {
+        const bool ok = TestBypassedReverbLosesItsTail();
+        std::cout << "Bypassed reverb loses its tail:" << (ok ? "  PASS" : "  FAIL") << "\n";
 
         if (ok)
         {
