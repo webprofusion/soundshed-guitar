@@ -26,7 +26,8 @@ A vertical list of buttons at the side that selects which section is shown.
   - **Backing Tracks** is the first section shown.
   - The section last used is remembered for the session.
   - Sounds keep playing when the user changes section or leaves Jam, except where a section says otherwise.
-- **Small windows**: the rail is a strip of chips above the section that scrolls sideways. The hint is not shown.
+- **Small windows**: the rail is a strip of chips above the section that scrolls sideways. The hint is not shown. On a phone the
+  sections are the menu of the [page bar](common-controls.md#page-bar-on-a-phone), with **Scales**, **Chords** and **Arpeggios** as entries of their own.
 
 ### Section availability
 The sections follow two feature switches, both on by default.
@@ -83,7 +84,8 @@ A search field over one list: the results of a search, and otherwise the player'
   - A failure is shown in the page only, once, without the service's own message.
   - The answer to an older search never replaces a newer one.
 - **Keys**: Enter in the field searches. Escape empties it.
-- **Small windows**: the field and the button stay on one line and the cards are smaller.
+- **Small windows**: the field and the button stay on one line and the cards are smaller. On a phone they are on the
+  page bar.
 
 ### Result card
 One video, shown the same way as a search result and as a favourite.
@@ -157,6 +159,10 @@ A fretboard that shows scales, chords and arpeggios, plays them, and marks what 
   - The fretboard is sized so the whole neck is visible. On a portrait phone it scrolls sideways.
   - The section scrolls as one page.
   - On narrow windows **Play** shows only its icon. On a phone so does the instrument button.
+  - On a phone the [page bar](common-controls.md#page-bar-on-a-phone) has the key, the scale or chord, the position, **Play** and, where
+    listening is switched on by hand, **Listen**. The instrument button also opens the dot labels, the arpeggio's style and strings, the progression editor and the volume.
+  - On a phone on its side the strings are closer together, so that the whole neck shows without scrolling.
+  - On a phone what is heard is shown below the neck or over its corner, so that the neck does not move.
 
 ### Guide modes
 Three tabs that choose between scales, chords and arpeggios.

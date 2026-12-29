@@ -10,12 +10,9 @@ pub(super) fn build_scale_guide_page(
     chord_mode: bool,
     arp_mode: bool,
     avail: f32,
-    header: El,
-    bar: El,
-    arp_own_row: bool,
-    arp_bar: El,
+    // The lines of controls; the last stands on the neck.
+    mut over: Vec<El>,
     steps_row: El,
-    neck_bar: El,
     fretboard: El,
 ) -> El {
     let label = |t: &str| {
@@ -342,20 +339,17 @@ pub(super) fn build_scale_guide_page(
             ),
     );
 
+    let phone = s.is_phone();
+    let neck_bar = over.pop();
     let mut page = col()
         .w_full()
-        .h_full()
+        .grow(1.0)
         .min_h(0.0)
-        .padding(14.0)
-        .gap(10.0)
+        .padding(if phone { 8.0 } else { 14.0 })
+        .gap(if phone { 8.0 } else { 10.0 })
         .key("sg/scroll")
         .scroll_with_bar(theme)
-        .child(header)
-        .child(bar);
-
-    if arp_own_row {
-        page = page.child(arp_bar);
-    }
+        .children(over);
 
     if !sg.progression_chords.is_empty() {
         page = page.child(steps_row);
@@ -383,11 +377,19 @@ pub(super) fn build_scale_guide_page(
         col().w_full().gap(10.0).child(chord_boxes).child(chord_tab)
     };
 
-    page.child(heard_bar)
-        .child(neck_bar)
+    // What is heard comes and goes, which on a phone would push the neck off its foot.
+    let (over_neck, under_neck) = if phone {
+        (None, Some(heard_bar))
+    } else {
+        (Some(heard_bar), None)
+    };
+    page.children(over_neck)
+        .children(neck_bar)
         .child(fretboard)
-        .child(chord_row_or_stack)
-        .child(run_tab)
-        .child(prog_tab)
+        .children(under_neck)
+        // An empty part would still take a gap of a phone's height.
+        .children((!phone || chord_mode).then_some(chord_row_or_stack))
+        .children((!phone || sg.run.is_some()).then_some(run_tab))
+        .children((!phone || sg.progression_run.is_some()).then_some(prog_tab))
         .child(summary_card)
 }

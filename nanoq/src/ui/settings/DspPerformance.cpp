@@ -181,7 +181,9 @@ Ptr Shell::BuildDspFigures()
                         tile(Tr("settings.peakLoadCaps"), &DspSnapshot::peakLoad, 120.0f), HGap(8),
                         tile(TrUpper("settings.chainLatency"), &DspSnapshot::latency, 190.0f), Stretch()});
     mDspFiguresShown = figures;
-    return FixedHeight(46, figures);
+    // Wider than a phone held upright: dragged sideways there.
+    return FixedHeight(46,
+                       PhoneUpright() ? Expand(MakeScroller(figures, el::no_vscroll | el::no_scrollbars)) : figures);
 }
 
 Ptr Shell::BuildDspDiagnostics(float width)

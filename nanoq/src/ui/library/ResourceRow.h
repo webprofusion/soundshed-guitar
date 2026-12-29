@@ -638,7 +638,9 @@ class DropButton final : public Pressable
     {
     }
 
-    int count = 0; // drawn as a badge (the tags on)
+    int count = 0;       // drawn as a badge (the tags on)
+    float face = 26.0f;  // how tall it is drawn
+    bool yields = false; // may be given less than its width, and cuts its words short
 
     [[nodiscard]] AccessInfo Describe() const override
     {
@@ -658,14 +660,15 @@ class DropButton final : public Pressable
     el::view_limits limits(const el::basic_context&) const override
     {
         const float w = Width();
-        return {{w, 26.0f}, {w, metrics::Hit(26.0f, 36.0f)}};
+        return {{yields ? 40.0f : w, face}, {w, metrics::Hit(face, face + 10.0f)}};
     }
 
     void draw(const el::context& ctx) override
     {
         NoteDrawn(ctx);
         auto& cnv = ctx.canvas;
-        const auto b = metrics::Touch() ? metrics::Face(ctx.bounds, ctx.bounds.width(), 26.0f) : ctx.bounds;
+        const bool centred = metrics::Touch() || face != 26.0f;
+        const auto b = centred ? metrics::Face(ctx.bounds, ctx.bounds.width(), face) : ctx.bounds;
         cnv.fill_style(mChosen ? mTheme.Accent().opacity(mHover ? 0.3f : 0.22f).level(0.75f)
                                : (mHover ? mTheme.Elevated() : mTheme.Input()));
         cnv.fill_round_rect(b, 6.0f);
@@ -685,7 +688,8 @@ class DropButton final : public Pressable
             right = badge.left - 2.0f;
         }
 
-        FillText(cnv, mText, TextFont(), mChosen ? mTheme.Ink() : mTheme.TextSecondary(),
+        const auto text = yields ? Ellipsize(cnv, mText, TextFont(), right - b.left - 9.0f) : mText;
+        FillText(cnv, text, TextFont(), mChosen ? mTheme.Ink() : mTheme.TextSecondary(),
                  el::rect{b.left + 9.0f, b.top, right, b.bottom}, HAlign::Left);
         mIcons.Draw(cnv, "ui-caret", el::rect{b.right - 18.0f, cy - 5.0f, b.right - 8.0f, cy + 5.0f},
                     mTheme.TextSecondary());

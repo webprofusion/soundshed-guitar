@@ -21,6 +21,11 @@ export interface FiltersPopoverHost {
   setGroupPacks(on: boolean): void;
   save(): void;
   reset(): void;
+  /** On a phone the toolbar has no room for these, so they are in here. */
+  phone?: {
+    sorts(): Array<[value: string, label: string]>;
+    openTags(): void;
+  };
 }
 
 function choiceGroup(legend: string, name: string, choices: Array<[value: string, label: string]>, current: string): string {
@@ -45,6 +50,14 @@ export function openFiltersPopover(anchor: HTMLElement, host: FiltersPopoverHost
         const filter = host.filter();
         const library = host.group() === "library";
         const parts: string[] = [];
+        if (host.phone) {
+          parts.push(
+            `<div><button class="btn btn-secondary models-menu-btn${filter.tags.length ? " is-set" : ""}" type="button" data-popover="tags">${trHtml("common.tags")}`
+              + `${filter.tags.length ? `<span class="models-count-badge">${filter.tags.length}</span>` : ""}</button></div>`,
+            `<label class="models-popover-check"><input${htmlAttrs({ type: "checkbox", "data-popover": "favourites", checked: filter.favouritesOnly })} />${trHtml("common.favouritesOnly")}</label>`,
+            choiceGroup(tr("common.sort"), "sort", host.phone.sorts(), filter.sort),
+          );
+        }
         if (library) {
           if (filter.type !== "ir") {
             parts.push(choiceGroup(tr("common.architecture"), "architecture", [["all", tr("common.any")], ["A1", "A1"], ["A2", "A2"]], filter.architecture));
@@ -78,6 +91,9 @@ export function openFiltersPopover(anchor: HTMLElement, host: FiltersPopoverHost
         if (action === "save") {
           closePopupMenu();
           host.save();
+        } else if (action === "tags") {
+          closePopupMenu();
+          host.phone?.openTags();
         } else if (action === "reset") {
           host.reset();
           draw();
@@ -87,6 +103,9 @@ export function openFiltersPopover(anchor: HTMLElement, host: FiltersPopoverHost
       panel.addEventListener("change", (event) => {
         const box = event.target instanceof HTMLInputElement && event.target.dataset.popover === "group-packs" ? event.target : null;
         if (box) host.setGroupPacks(box.checked);
+        if (event.target instanceof HTMLInputElement && event.target.dataset.popover === "favourites") {
+          host.change({ favouritesOnly: event.target.checked });
+        }
       });
       draw();
     },

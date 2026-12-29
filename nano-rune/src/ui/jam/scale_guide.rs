@@ -2,6 +2,7 @@ use super::*;
 
 pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     let sg = &s.client.ext.scale_guide;
+    let phone = s.is_phone();
     let scale_mode = sg.mode == "scale";
     let chord_mode = sg.mode == "chord";
     let arp_mode = sg.mode == "arpeggio";
@@ -22,18 +23,7 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             .focusable(true)
             .gap(7.0)
             .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut AppState| {
-                s.client.ext.scale_guide.mode = id.to_string();
-                s.client.ext.scale_guide.progression_step = 0;
-                s.client.ext.scale_guide.progression_anchor_step = 0;
-
-                if matches!(id, "arpeggio" | "chord") && s.client.ext.scale_guide.position == 0 {
-                    s.client.ext.scale_guide.position = 1;
-                    s.client.ext.scale_guide.view_position = 1;
-                }
-
-                sg_commit(s);
-            })
+            .on_press(move |s: &mut AppState| set_guide_mode(s, id))
             .child(text(lbl).font(theme.ui_font(15.0, 700.0).tracking(1.0)).color(if on {
                 theme.text()
             } else {
@@ -45,48 +35,6 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                     .radius(1.0)
                     .fill(if on { theme.accent() } else { Color::TRANSPARENT }),
             )
-    };
-
-    // Key (Root for a single chord) — the 12 keys as one dropdown.
-    let keys = sg.keys.clone();
-    let key_dd = dropdown(
-        "sg/key",
-        s,
-        theme,
-        &sg.key,
-        Some(88.0),
-        32.0,
-        sg.keys
-            .iter()
-            .map(|k| DropdownItem::new(k.clone(), *k == sg.key))
-            .collect(),
-        move |s, i| {
-            if let Some(k) = keys.get(i) {
-                s.client.ext.scale_guide.key = k.clone();
-                sg_commit(s);
-            }
-        },
-    )
-    .help(tr(if single_chord { "common.root" } else { "common.key" }));
-
-    // A catalog list as a dropdown that sets one field of the guide.
-    let catalog_dd = |key: &str, list: Vec<(String, String)>, cur: &str, w: f32, set: fn(&mut AppState, String)| {
-        let cur_lbl = list
-            .iter()
-            .find(|(id, _)| id == cur)
-            .map(|(_, n)| n.clone())
-            .unwrap_or_else(|| cur.to_string());
-        let items = list
-            .iter()
-            .map(|(id, n)| DropdownItem::new(n.clone(), id == cur))
-            .collect();
-        dropdown(key, s, theme, &cur_lbl, Some(w), 32.0, items, move |s, i| {
-            if let Some((id, _)) = list.get(i) {
-                set(s, id.clone());
-                sg_commit(s);
-            }
-        })
-        .help(tr("common.chord"))
     };
 
     // The page's width, as the fretboard measured it: rows that would not fit split in two
@@ -102,77 +50,15 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         } else {
             tr("common.key")
         }))
-        .child(key_dd);
+        .child(key_dropdown(s, theme, 88.0));
 
     if scale_mode {
-        let scales: Vec<(String, String)> = sg.scales.clone();
-        let cur_lbl = scales
-            .iter()
-            .find(|(id, _)| id == &sg.scale)
-            .map(|(_, n)| n.clone())
-            .unwrap_or_else(|| sg.scale.clone());
-        // Which of `groups` a scale is in, by the engine's name for it.
-        let scale_group = |name: &str| -> usize {
-            let l = name.to_lowercase();
-
-            if l.contains("arpeggio") {
-                5
-            } else if l.contains("pentatonic") || l.contains("blues") {
-                1
-            } else if l.contains("ionian")
-                || l.contains("dorian")
-                || l.contains("phrygian")
-                || l.contains("lydian")
-                || l.contains("mixolydian")
-                || l.contains("aeolian")
-                || l.contains("locrian")
-            {
-                2
-            } else if l.contains("harmonic") || l.contains("melodic") {
-                3
-            } else if l == "major" || l == "natural minor" || l == "minor" {
-                0
-            } else {
-                4
-            }
-        };
-        let groups = [
-            tr("jam.common"),
-            tr("jam.pentatonicBlues"),
-            tr("jam.modes"),
-            tr("jam.harmonicMelodic"),
-            tr("jam.otherScales"),
-            tr("common.arpeggios"),
-        ];
-        let mut items: Vec<DropdownItem> = Vec::new();
-        let mut idx_to_id: Vec<Option<String>> = Vec::new();
-
-        for (i, g) in groups.into_iter().enumerate() {
-            let members: Vec<&(String, String)> = scales.iter().filter(|(_, n)| scale_group(n) == i).collect();
-
-            if members.is_empty() {
-                continue;
-            }
-
-            items.push(DropdownItem::header(g));
-            idx_to_id.push(None);
-
-            for (id, n) in members {
-                items.push(DropdownItem::new(n.clone(), id == &sg.scale));
-                idx_to_id.push(Some(id.clone()));
-            }
-        }
-
         bar = bar.child(
-            row().gap(10.0).center_y().child(label(tr("common.scale"))).child(
-                dropdown("sg/scale", s, theme, &cur_lbl, Some(244.0), 32.0, items, move |s, i| {
-                    if let Some(Some(id)) = idx_to_id.get(i) {
-                        s.client.ext.scale_guide.scale = id.clone();
-                        sg_commit(s);
-                    }
-                })
-                .help(tr("common.scale")),
-            ),
+            row()
+                .gap(10.0)
+                .center_y()
+                .child(label(tr("common.scale")))
+                .child(scale_dropdown(s, theme, 244.0)),
         );
     } else {
         bar = bar
@@ -181,15 +67,9 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             .children(edit_progression_button(s, theme, ctrl_h));
 
         if single_chord {
-            bar = bar.child(label(tr("common.chord"))).child(catalog_dd(
-                "sg/chord",
-                sg.chords.clone(),
-                &sg.chord,
-                200.0,
-                |s, id| {
-                    s.client.ext.scale_guide.chord = id;
-                },
-            ));
+            bar = bar
+                .child(label(tr("common.chord")))
+                .child(chord_dropdown(s, theme, 200.0));
         }
     }
 
@@ -197,45 +77,23 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     let mut arp_bar = row().w_full().center_y().gap(10.0).flex_wrap();
 
     if arp_mode {
-        let styles = ["sweep", "two", "box"];
         arp_bar = arp_bar.child(label(tr("common.style"))).child(segmented(
             "sg/arp",
             theme,
-            &[
-                tr("common.sweep").to_string(),
-                "2 per string".to_string(),
-                tr("common.box").to_string(),
-            ],
-            styles.iter().position(|x| *x == sg.arpeggio_style),
+            &arpeggio_style_names(),
+            arpeggio_style(sg),
             32.0,
-            move |s, i| {
-                if let Some(&style) = styles.get(i) {
-                    s.client.ext.scale_guide.arpeggio_style = style.to_string();
-                    sg_commit(s);
-                }
-            },
+            set_arpeggio_style,
         ));
 
-        if sg.arpeggio_style != "box" && !sg.arpeggio_string_choices.is_empty() {
-            let choices = sg.arpeggio_string_choices.clone();
-            let active_strings = if sg.arpeggio_view_strings > 0 {
-                sg.arpeggio_view_strings
-            } else {
-                sg.arpeggio_strings
-            };
+        if let Some((choices, active)) = arpeggio_strings(sg) {
             arp_bar = arp_bar.child(label(tr("common.strings"))).child(segmented(
                 "sg/as",
                 theme,
                 &choices.iter().map(|c| c.to_string()).collect::<Vec<_>>(),
-                choices.iter().position(|c| *c == active_strings),
+                active,
                 ctrl_h,
-                move |s, i| {
-                    if let Some(&ch) = choices.get(i) {
-                        s.client.ext.scale_guide.arpeggio_strings = ch;
-                        s.client.ext.scale_guide.arpeggio_view_strings = ch;
-                        sg_commit(s);
-                    }
-                },
+                move |s, i| set_arpeggio_strings(s, choices[i]),
             ));
         }
 
@@ -342,52 +200,18 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         el()
     };
 
-    // Position (Shape for chords): All and each one the engine found, with CAGED / start interval hints.
-    let pos_count = sg.position_titles.len();
-    let mut pos_labels = vec![tr("common.all").to_string()];
-    pos_labels.extend((1..=pos_count).map(|i| {
-        match sg
-            .position_hints
-            .get(i - 1)
-            .map(|h| h.as_str())
-            .filter(|h| !h.is_empty())
-        {
-            Some(h) => format!("{i} {h}"),
-            None => i.to_string(),
-        }
-    }));
     let pos_seg = segmented(
         "sg/pos",
         theme,
-        &pos_labels,
-        Some(sg.view_position.clamp(0, pos_count as i32) as usize),
+        &position_names(sg),
+        Some(shown_position(sg)),
         32.0,
-        |s, i| {
-            s.client.ext.scale_guide.progression_anchor_step = s.client.ext.scale_guide.progression_step;
-            s.client.ext.scale_guide.position = i as i32;
-            s.client.ext.scale_guide.view_position = i as i32;
-            sg_commit(s);
-        },
+        set_position,
     );
-    let mut dot_ids: Vec<&'static str> = vec!["notes", "intervals", "degrees"];
-    let mut dot_lbls: Vec<String> = vec![
-        tr("common.notes").into(),
-        tr("common.intervals").into(),
-        tr("common.degrees").into(),
-    ];
-
-    if arp_mode {
-        dot_ids.extend(["order", "fingers"]);
-        dot_lbls.extend([tr("common.order").to_string(), tr("common.fingers").to_string()]);
-    }
-
+    let (dot_ids, dot_names) = dot_labels(sg);
     let dots_active = dot_ids.iter().position(|d| *d == sg.dots_mode).or(Some(0));
-    let ids_c = dot_ids.clone();
-    let dots_seg = segmented("sg/d", theme, &dot_lbls, dots_active, 32.0, move |s, i| {
-        if let Some(&id) = ids_c.get(i) {
-            s.client.ext.scale_guide.dots_mode = id.to_string();
-            s.proto.save_scale_guide_settings(&mut s.client);
-        }
+    let dots_seg = segmented("sg/d", theme, &dot_names, dots_active, 32.0, move |s, i| {
+        set_dots(s, dot_ids[i])
     });
     let labelled = |name: &str, choices: El| row().center_y().gap(10.0).child(label(name)).child(choices);
     let neck_bar = row()
@@ -489,13 +313,6 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         }));
     let tabs = row().center_y().gap(6.0).grow(1.0).child(tabs).child(hearing);
     let actions = || {
-        // Keep PLAY button label steady ("PLAY" / "STOP") and show live "Play <chord>" readout beside it
-        // in both One chord and Progression modes (A5-15).
-        let play_btn_lbl = if sg.play_busy() {
-            tr_upper("common.stop")
-        } else {
-            tr("common.playCaps")
-        };
         let target_chord = if !chord_mode {
             None
         } else if !sg.progression_chords.is_empty() {
@@ -533,70 +350,11 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                     )
                     .child(text(ch).font(theme.ui_font(11.5, 700.0)).color(theme.accent()))
             }))
-            .child(skinned_button(
-                "sg/play",
-                theme,
-                &s.assets,
-                if sg.play_busy() {
-                    ButtonLook::Active
-                } else {
-                    ButtonLook::Edged
-                },
-                Some(if sg.play_busy() { "ui-stop" } else { "ui-play" }),
-                Some(play_btn_lbl),
-                None,
-                ctrl_h,
-                10.0,
-                !sg.play_busy() && sg.position == 0 && sg.progression_chords.is_empty(),
-                |s| {
-                    if s.client.ext.scale_guide.play_busy() {
-                        s.client.ext.scale_guide.play_requested_at = None;
-                        s.proto.stop_scale_guide();
-                    } else {
-                        s.client.ext.scale_guide.play_requested_at = Some(std::time::Instant::now());
-                        s.proto.scale_guide_play(&s.client.ext.scale_guide);
-                    }
-                },
-            ))
-            .children((!tight_sg || avail >= 560.0).then(|| {
-                h_slider(
-                    "sg/vol",
-                    theme,
-                    if tight_sg { 56.0 } else { 72.0 },
-                    sg.play_volume as f32,
-                    0.75,
-                    |s, n| {
-                        let vol = (n as f64).clamp(0.0, 1.0);
-                        s.client.ext.scale_guide.play_volume = vol;
-                        s.proto.scale_guide_set_volume(vol);
-                        s.proto.save_scale_guide_settings(&mut s.client);
-                    },
-                )
-                .help(tr("common.playVolume"))
-            }))
-            .child(
-                skinned_button(
-                    "sg/listen",
-                    theme,
-                    &s.assets,
-                    if sg.listen_enabled {
-                        ButtonLook::Active
-                    } else {
-                        ButtonLook::Edged
-                    },
-                    Some("ui-tuner"),
-                    (!tight_sg).then_some(tr("jam.listen")),
-                    tight_sg.then_some(ctrl_h),
-                    ctrl_h,
-                    11.0,
-                    false,
-                    |s| {
-                        // AppState::sync_scale_guide_listen sends it, only while the guide is on screen.
-                        s.client.ext.scale_guide.listen_enabled = !s.client.ext.scale_guide.listen_enabled;
-                    },
-                )
-                .help(tr("jam.listen")),
+            .child(play_button(s, theme, ctrl_h, true))
+            .children(
+                (!tight_sg || avail >= 560.0).then(|| volume_slider(s, theme, if tight_sg { 56.0 } else { 72.0 })),
             )
+            .child(listen_button(s, theme, ctrl_h, !tight_sg))
             .child(setup_btn)
     };
     // Tabs and actions share a line when they fit (including landscape phones like 740x360), else stack tightly.
@@ -618,21 +376,37 @@ pub(super) fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     };
 
     let fretboard = scale_guide_fretboard::build_scale_fretboard(s, theme, sg, arp_mode);
+
+    if phone {
+        let page = scale_guide_summary::build_scale_guide_page(
+            s,
+            theme,
+            sg,
+            scale_mode,
+            chord_mode,
+            arp_mode,
+            avail,
+            Vec::new(),
+            steps_row,
+            fretboard,
+        );
+        return col()
+            .w_full()
+            .h_full()
+            .min_h(0.0)
+            .child(phone_guide_bar(s, theme, single_chord))
+            .child(page);
+    }
+
+    let mut over = vec![header, bar];
+
+    if arp_own_row {
+        over.push(arp_bar);
+    }
+
+    over.push(neck_bar);
     scale_guide_summary::build_scale_guide_page(
-        s,
-        theme,
-        sg,
-        scale_mode,
-        chord_mode,
-        arp_mode,
-        avail,
-        header,
-        bar,
-        arp_own_row,
-        arp_bar,
-        steps_row,
-        neck_bar,
-        fretboard,
+        s, theme, sg, scale_mode, chord_mode, arp_mode, avail, over, steps_row, fretboard,
     )
 }
 
@@ -663,7 +437,7 @@ fn progression_label(name: &str, numerals: &[String]) -> String {
 }
 
 /// One chord, the engine's progressions, the player's own, and writing one.
-fn progression_dropdown(s: &AppState, theme: &Theme) -> El {
+pub(super) fn progression_dropdown(s: &AppState, theme: &Theme) -> El {
     let sg = &s.client.ext.scale_guide;
     let writing = s.sg_custom_prog_open && s.sg_custom_prog_edit_id.is_none();
     let chosen = |id: &str| !writing && sg.progression == id;
@@ -731,7 +505,7 @@ fn progression_dropdown(s: &AppState, theme: &Theme) -> El {
 
 /// Opens the chosen progression in the editor. The engine's own are never changed: editing one
 /// makes the player a copy.
-fn edit_progression_button(s: &AppState, theme: &Theme, h: f32) -> Option<El> {
+pub(super) fn edit_progression_button(s: &AppState, theme: &Theme, h: f32) -> Option<El> {
     let sg = &s.client.ext.scale_guide;
 
     if s.sg_custom_prog_open {

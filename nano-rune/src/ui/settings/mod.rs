@@ -153,15 +153,45 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
         el()
     };
 
-    col()
-        .w_full()
-        .h_full()
-        .min_h(0.0)
-        .px(if narrow { 10.0 } else { 24.0 })
-        .pt(if above { 8.0 } else { 18.0 })
-        .pb(12.0)
-        .gap(if above { 8.0 } else { 14.0 })
-        .child(
+    let phone = s.is_phone();
+    let close = skinned_button(
+        "set/close",
+        theme,
+        &s.assets,
+        ButtonLook::Edged,
+        Some("ui-close"),
+        (!phone).then_some(tr("common.close")),
+        phone.then_some(30.0),
+        28.0,
+        11.5,
+        false,
+        |s| {
+            if s.settings_tab == SettingsTab::AudioMidi && s.client.ext.environment.audio_device_settings {
+                s.proto.audio_device_action("watchLevels", json!({ "enabled": false }));
+            }
+
+            s.page = s.page_before_settings;
+        },
+    )
+    .help(tr("common.close"));
+    let strip = above.then(|| {
+        tab_strip(
+            "set/tabs",
+            format!("set/tab/{}", s.settings_tab.as_usize()),
+            std::mem::take(&mut tabs),
+        )
+    });
+    // The tab that is on says where a phone is: no title over it.
+    let (title, strip) = if phone {
+        let line = row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .children(strip.map(|t| t.w(0.0).grow(1.0)))
+            .child(close);
+        (line, None)
+    } else {
+        (
             row()
                 .w_full()
                 .center_y()
@@ -172,34 +202,26 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                         .color(theme.text()),
                 )
                 .child(spacer())
-                .child(skinned_button(
-                    "set/close",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    Some("ui-close"),
-                    Some(tr("common.close")),
-                    None,
-                    28.0,
-                    11.5,
-                    false,
-                    |s| {
-                        if s.settings_tab == SettingsTab::AudioMidi && s.client.ext.environment.audio_device_settings {
-                            s.proto.audio_device_action("watchLevels", json!({ "enabled": false }));
-                        }
-
-                        s.page = s.page_before_settings;
-                    },
-                )),
+                .child(close),
+            strip,
         )
+    };
+
+    col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .px(if phone || narrow { 10.0 } else { 24.0 })
+        .pt(match (phone, above) {
+            (true, _) => 5.0,
+            (_, true) => 8.0,
+            _ => 18.0,
+        })
+        .pb(if phone { 0.0 } else { 12.0 })
+        .gap(if above { 8.0 } else { 14.0 })
+        .child(title)
         .child(update_banner)
-        .children(above.then(|| {
-            tab_strip(
-                "set/tabs",
-                format!("set/tab/{}", s.settings_tab.as_usize()),
-                std::mem::take(&mut tabs),
-            )
-        }))
+        .children(strip)
         .child(
             row()
                 .w_full()

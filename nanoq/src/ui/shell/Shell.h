@@ -160,6 +160,9 @@ struct ShellDetailsHooks
     bool usageTab = false;            // show the Details / Used by tabs (Models & IRs page)
 };
 
+/// How tall the controls on a page bar are drawn (Shell::PageBar).
+inline constexpr float kBarControl = 32.0f;
+
 class WebViewSlot;     // JamPage.cpp
 class PracticeTabSlot; // PracticeToolPage.cpp
 class ScaleNeck;       // ScaleGuideDraw.h
@@ -288,6 +291,59 @@ class Shell
         return mWide || mSplit;
     }
 
+    // PageBar.cpp: a window the size of a phone. One bar goes over each page, and what has a row or a
+    // pane of its own in a larger window opens from it.
+
+    [[nodiscard]] bool Phone() const;
+    /// Held upright: a bar's search is on a line of its own.
+    [[nodiscard]] bool PhoneUpright() const;
+
+    /// A bar's parts, in the order they stand: the page and which part of it is on show, what the list
+    /// is searched and narrowed with, and what goes at the end of the line.
+    struct PageBar
+    {
+        std::vector<Ptr> lead, find, tail;
+    };
+
+    [[nodiscard]] Ptr BuildPageBar(PageBar bar);
+    /// How tall a bar is, with its rule; `search`: it has something in `find`.
+    [[nodiscard]] float PageBarHeight(bool search) const;
+    /// The name of the page on show (or the icon `wordmark` in place of it), over a menu of the others.
+    [[nodiscard]] Ptr PageMenu(const std::string& name, const std::string& wordmark, const std::string& help,
+                               std::function<std::vector<MenuItem>()> items);
+    /// A drop-down on a bar, with how much is set in it. With `least` it gives way down to that width.
+    [[nodiscard]] Ptr BarSelect(const std::string& label, std::function<void(el::rect anchor)> onOpen,
+                                const std::string& help, int count = 0, float least = 0.0f);
+    [[nodiscard]] std::shared_ptr<IconButton> BarIcon(const std::string& icon, const std::string& name);
+    /// The "..." at the end of a bar.
+    [[nodiscard]] Ptr BarMore(std::function<std::vector<MenuItem>()> items);
+    /// A search field on a bar; `clear`, where there is something to clear, empties it.
+    [[nodiscard]] Ptr BarField(Ptr input, std::function<void()> clear = {});
+
+    /// Something in a panel, and how tall it is.
+    struct PanelPart
+    {
+        Ptr content;
+        float height = 0.0f;
+    };
+
+    /// What is in a panel `width` across.
+    using PanelBuilder = std::function<std::vector<PanelPart>(float width)>;
+    struct BarPanel;
+    std::shared_ptr<BarPanel> mPanel;
+    /// Opens a panel under a bar's button. It is built again after a choice in it and with the page,
+    /// unless `refills` is off (a field in it would lose the caret).
+    void ShowPanel(el::rect anchor, float width, PanelBuilder build, bool refills = true);
+    void FillPanel(BarPanel& panel);
+    void RefillPanel();
+    [[nodiscard]] PanelPart PanelLegend(const std::string& legend);
+    /// One of a few to choose from, under its name; `picked` is -1 for none.
+    [[nodiscard]] PanelPart PanelChoices(float width, const std::string& legend, const std::vector<std::string>& labels,
+                                         int picked, std::function<void(int index)> pick);
+    [[nodiscard]] PanelPart PanelCheck(const std::string& label, bool on, const std::string& help,
+                                       std::function<void()> toggle);
+    [[nodiscard]] static PanelPart PanelRow(Ptr control);
+
     /// Where the stage starts and how wide it is: right of the rail when compact.
     [[nodiscard]] float StageLeft() const
     {
@@ -368,7 +424,9 @@ class Shell
     /// scrolling: where an empty state centres its message.
     [[nodiscard]] float PageRoom() const
     {
-        const float nav = mWide ? 0.0f : (metrics::Touch() ? 50.0f : 46.0f) + 1.0f;
+        const float nav = mWide     ? 0.0f
+                          : Phone() ? PageBarHeight(false)
+                                    : (metrics::Touch() ? 50.0f : 46.0f) + 1.0f;
         return std::max(120.0f, StageHeight() - nav - metrics::kPagePadTop - 16.0f);
     }
 
@@ -1222,6 +1280,8 @@ class Shell
     [[nodiscard]] Ptr BuildPresetOrder();
     /// The tag filter and the tags that are on, which scroll sideways.
     [[nodiscard]] Ptr BuildPresetTags(PresetBrowser& browser);
+    /// Turns a tag of the presets' filter on or off, and the list it is chosen from.
+    void TogglePresetTag(const std::string& tag);
     /// Makes a folder inside the one on show, or at the top level from a list that is not one.
     [[nodiscard]] Ptr BuildNewFolderButton();
     /// The name of a new folder in `parentId` (none: the top level), asked for under the button.
@@ -1229,6 +1289,8 @@ class Shell
     /// New folder and the tag filter, with the order at the right.
     [[nodiscard]] Ptr BuildPresetFilterRow(PresetBrowser& browser);
     [[nodiscard]] Ptr BuildFolderColumn(PresetBrowser& browser);
+    /// Its rows alone. `picked`, where given, comes before a folder is shown or made.
+    [[nodiscard]] std::vector<Ptr> BuildFolderRows(PresetBrowser& browser, std::function<void()> picked = {});
     void ShowPresetFolder(const std::string& folderId);
     [[nodiscard]] Ptr BuildPresetListContent(PresetBrowser& browser);
     [[nodiscard]] Ptr BuildNoPresets();
@@ -1382,6 +1444,8 @@ class Shell
         std::size_t rows = 0;         // room for this many, where turning tags off can offer more
     };
 
+    /// The presets' own (PresetBrowser.cpp).
+    [[nodiscard]] TagFilter PresetTagFilter();
     /// Its button, with how many are on as a badge.
     [[nodiscard]] Ptr TagFilterButton(TagFilter filter);
     /// The searchable list the button opens, which stays open while tags are turned on and off.
@@ -1399,6 +1463,19 @@ class Shell
     /// Opens the Tones page on Community Presets' `tab` (a link to tone sharing).
     void OpenTonesCommunity(TonesTab tab);
     Ptr BuildTonesCommunity();
+    /// Shows a tab of Community Presets, and cards or a list on it.
+    void PickTonesTab(TonesTab tab);
+    void LayOutTones(bool asList);
+    // TonesPhone.cpp: the Tones pages' bars in a phone-sized window, and Your Presets under its own.
+    /// The bar with its menu of the Tones pages.
+    [[nodiscard]] PageBar TonesBar();
+    [[nodiscard]] Ptr BuildTonesCommunityBar(std::vector<Ptr> find);
+    [[nodiscard]] Ptr BuildTonesLocalPhone(Ptr search);
+    [[nodiscard]] Ptr BuildTone3000Bar(std::vector<Ptr> find);
+    void OpenPresetFoldersPanel(el::rect anchor);
+    void OpenPresetFiltersPanel(el::rect anchor);
+    void OpenTone3000FiltersPanel(el::rect anchor);
+    bool mPhoneSetlistOpen = false; // the setlist beside or under Your Presets on a phone
     // TonesLocal.cpp: Your Presets, the presets on this machine with the folders down the side
     // (tonesPanel/localPresets.ts).
     Ptr BuildTonesLocal();
@@ -1499,8 +1576,9 @@ class Shell
     [[nodiscard]] std::string JamPageSignature() const;
     /// Every tick: the Practice Tool's playhead and readouts, its sends that wait on a pause.
     void SyncJam();
-    [[nodiscard]] Ptr BuildRiffSection();
-    [[nodiscard]] Ptr BuildPracticeTool(float width);
+    // On a phone these put what sets them in `bar`, and give back what is under it.
+    [[nodiscard]] Ptr BuildRiffSection(PageBar* bar);
+    [[nodiscard]] Ptr BuildPracticeTool(float width, PageBar* bar);
     [[nodiscard]] std::string PracticeToolSignature() const;
     void OpenPracticeProjects(el::rect anchor);
     /// The song sections a loop being named can take (the web's name datalist).
@@ -1528,15 +1606,30 @@ class Shell
     /// A file dragged over the window (`leaving`: gone, or dropped): lights the Practice Tool's
     /// waveform while it is a track it would take.
     void TrackPracticeDrop(const std::vector<std::string>& paths, bool leaving);
-    [[nodiscard]] Ptr BuildBackingTracks(float width);
+    [[nodiscard]] Ptr BuildBackingTracks(float width, PageBar* bar);
     /// Before the first search: ready-made ones to press.
     [[nodiscard]] Ptr BuildJamStart(float width);
     // ScaleGuidePage.cpp: the Scales section, the Scale Guide drawn from the engine's view model
     // with the web UI's own settings (uiclient/ScaleGuide.h), and its LISTEN.
-    [[nodiscard]] Ptr BuildScaleGuide(float width);
+    [[nodiscard]] Ptr BuildScaleGuide(float width, PageBar* bar);
     [[nodiscard]] std::string ScaleGuideSignature() const;
     const nlohmann::json& ScaleGuideView();
     void ChangeScaleGuide(const std::function<void(guitarfx::uiclient::scaleguide::Settings&)>& edit);
+    /// A choice that changes nothing about what is sounding: saved, and the page drawn again.
+    void KeepScaleGuide(const std::function<void(guitarfx::uiclient::scaleguide::Settings&)>& edit);
+    void SetScaleGuideVolume(int percent);
+    /// Opens the progression chosen in the editor; a built-in as a copy of it.
+    void EditScaleGuideProgression();
+    // JamPhone.cpp: what the Jam sections open from their bars in a phone-sized window.
+    /// The bar with its menu of the sections, the Scale Guide's three guides among them.
+    [[nodiscard]] PageBar JamBar();
+    void OpenScaleGuideNeckPanel(el::rect anchor);
+    void OpenRiffFiltersPanel(el::rect anchor);
+    void OpenPracticeProjectPanel(el::rect anchor);
+    [[nodiscard]] TagFilter RiffTagFilter();
+    void ToggleRiffUsePreset();
+    /// What the project picked holds, or what there is to do about one.
+    [[nodiscard]] std::string PracticeProjectHint() const;
     /// Steps a progression, the next chord led from the shape showing (or `fromFrets`).
     void ScaleGuideStep(int index, std::vector<int> fromFrets = {});
     /// Left or Right on the page: a progression showing steps back or on (the web's arrow keys).

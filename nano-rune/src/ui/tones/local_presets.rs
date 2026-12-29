@@ -1,15 +1,17 @@
 use super::*;
-use crate::ui::presets::{Place, folders_and_presets, search_box, source_chips, tags_and_sort};
+use crate::ui::presets::{Place, folders_and_presets, preset_list, search_box, source_chips, tags_and_sort};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 
 /// Your Presets: the library under the preset name at the size of the page, with the setlist beside it.
 pub(super) fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
+    if s.is_phone() {
+        return on_a_phone(s, theme);
+    }
+
     let on = Place::page(theme);
     let narrow = s.is_narrow();
-    // A short window has no height for the setlist under the list.
-    let short = !narrow && s.viewport[1] < 480.0 && s.viewport[0] >= 600.0;
-    let beside = s.viewport[0] >= 900.0 || short;
-    let setlist_w = if short { 240.0 } else { 310.0 };
+    let beside = s.viewport[0] >= 900.0;
+    let setlist_w = 310.0;
     let in_folder = s.chooser_folder_presets().len();
     let found = s.chooser_presets().len();
     let count = if found == in_folder {
@@ -24,11 +26,11 @@ pub(super) fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
             .child(search_box(s, theme, on).w(0.0).grow(1.0).min_w(140.0).max_w(300.0))
             .child(source_chips(s, theme, on))
             .child(spacer())
-            .children((!short).then(|| {
+            .child(
                 text(count)
                     .font(theme.ui_font(11.0, 500.0))
-                    .color(theme.text_secondary())
-            }))
+                    .color(theme.text_secondary()),
+            )
             .child(setlist_toggle(s, theme))
     });
     let taken = if s.is_wide() || s.is_portrait_stack() {
@@ -105,6 +107,47 @@ pub(super) fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
     }
 
     root_row
+}
+
+/// The list alone under its bar: the folders and the filters open from there. The setlist comes up
+/// beside it, or under it in a window held upright.
+fn on_a_phone(s: &AppState, theme: &Theme) -> El {
+    let upright = s.is_narrow();
+    let width = s.compact_strip_width() - 20.0;
+    let setlist_w = if s.phone_setlist_open && !upright { 250.0 } else { 0.0 };
+    let list = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .min_h(0.0)
+        .pl(10.0)
+        .pr(4.0)
+        .py(4.0)
+        .child(preset_list(s, theme, Place::page(theme), width - setlist_w));
+    let setlist = s.phone_setlist_open.then(|| {
+        col()
+            .key("tl/sl-scroll")
+            .min_h(0.0)
+            .padding(8.0)
+            .pr(SCROLL_BAR_W)
+            .fill(theme.surface())
+            .scroll_with_bar(theme)
+            .child(setlist::build_setlist_bank_view(s, theme, true))
+    });
+    let both = if upright {
+        col()
+            .child(list.w_full())
+            .children(setlist.map(|p| p.w_full().h((s.viewport[1] * 0.4).min(260.0))))
+    } else {
+        row()
+            .child(list.h_full())
+            .children(setlist.map(|p| p.w(setlist_w).h_full()))
+    };
+    col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(phone::presets_bar(s, theme))
+        .child(both.w_full().grow(1.0).min_h(0.0))
 }
 
 fn setlist_toggle(s: &AppState, theme: &Theme) -> El {

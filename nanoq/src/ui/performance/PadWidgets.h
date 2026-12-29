@@ -567,10 +567,11 @@ class BankCurrent final : public el::element, public Drawn, public Focusable
     /// A right click anywhere on it: the bank select MIDI Learn menu, at the click.
     std::function<void(el::point)> onMenu;
     bool compact = false; // the setlist builder's: smaller type, the text clear of Edit at the left
+    bool brief = false;   // on a phone: without the line under the name
 
     el::view_limits limits(const el::basic_context&) const override
     {
-        return {{160.0f, 60.0f}, {el::full_extent, el::full_extent}};
+        return {brief ? el::point{90.0f, 40.0f} : el::point{160.0f, 60.0f}, {el::full_extent, el::full_extent}};
     }
 
     void draw(const el::context& ctx) override
@@ -608,15 +609,19 @@ class BankCurrent final : public el::element, public Drawn, public Focusable
             }
         }
 
-        const float cy = b.top + b.height() * 0.5f - (second.empty() ? 0.0f : 8.0f);
+        const float cy = b.top + b.height() * 0.5f - (second.empty() ? 0.0f : 8.0f) + (brief ? 9.0f : 0.0f);
         FillText(cnv, ToUpper(mBank), Font(Weight::SemiBold).size(12.0f * k), mTheme.Accent(),
                  el::rect{line.left, cy - 31.0f * k, line.right, cy - 15.0f * k}, align);
         const auto nameFont = Font(Weight::SemiBold).size(20.0f * k);
         FillText(cnv, Ellipsize(cnv, mName, nameFont, line.width()), nameFont, mTheme.Text(),
                  el::rect{line.left, cy - 15.0f * k, line.right, cy + 9.0f * k}, align);
         const el::rect detail{line.left, cy + 12.0f * k, compact ? b.right - 12.0f : line.right, cy + 30.0f * k};
-        FillText(cnv, compact ? Ellipsize(cnv, mDetail, detailFont, detail.width()) : first, detailFont,
-                 mTheme.TextSecondary(), detail, align);
+
+        if (!brief)
+        {
+            FillText(cnv, compact ? Ellipsize(cnv, mDetail, detailFont, detail.width()) : first, detailFont,
+                     mTheme.TextSecondary(), detail, align);
+        }
 
         if (!second.empty())
         {

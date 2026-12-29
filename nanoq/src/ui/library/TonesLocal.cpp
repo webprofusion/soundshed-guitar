@@ -79,6 +79,26 @@ Ptr Shell::BuildTonesLocal()
         });
     }
 
+    // Another folder or filter starts at the top.
+    std::string key = PresetFolderShown() + "|" + PresetSourceFilterValue(ActivePresetSourceFilter(mState)) + "|" +
+                      PresetSortValue(ActivePresetSort(mState));
+
+    for (const auto& tag : mPresetTags)
+    {
+        key += "|" + tag;
+    }
+
+    if (key != mLocalScrollKey)
+    {
+        mLocal.listScroll.reset();
+        mLocalScrollKey = std::move(key);
+    }
+
+    if (Phone())
+    {
+        return BuildTonesLocalPhone(std::move(search));
+    }
+
     // The folders stay at the left down to 480 px wide; narrower, they go above the list.
     const bool foldersBeside = mWide || StageWidth() >= 480.0f;
     const float foldersWidth = !foldersBeside ? 0.0f : mWide ? 230.0f : StageWidth() >= 760.0f ? 190.0f : 170.0f;
@@ -122,21 +142,6 @@ Ptr Shell::BuildTonesLocal()
     column.push_back(VGap(6));
 
     column.push_back(BuildPresetFilterRow(mLocal));
-
-    // A heart or a load rebuilds the page where it was; another folder or filter starts at the top.
-    std::string key = PresetFolderShown() + "|" + PresetSourceFilterValue(ActivePresetSourceFilter(mState)) + "|" +
-                      PresetSortValue(ActivePresetSort(mState));
-
-    for (const auto& tag : mPresetTags)
-    {
-        key += "|" + tag;
-    }
-
-    if (key != mLocalScrollKey)
-    {
-        mLocal.listScroll.reset();
-        mLocalScrollKey = std::move(key);
-    }
 
     mLocal.list = MakeSlot();
     Fill(*mLocal.list, BuildPresetListContent(mLocal));

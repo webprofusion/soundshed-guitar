@@ -31,7 +31,8 @@ Five tabs split the settings by subject.
   - Settings opens on the first tab until the player has used another.
   - The last tab used is remembered.
   - The tabs inside **Performance** and **User Interface** open on their first tab each session.
-- **Small windows**: the tabs become one row that scrolls sideways, and each label moves above its control.
+- **Small windows**: the tabs become one row that scrolls sideways, and each label moves above its control. On
+  a phone the page has no title, and the close button is at the end of the tabs.
 
 ### Update banner
 A banner above the tabs says that a newer version is available.

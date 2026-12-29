@@ -573,15 +573,15 @@ std::string Shell::EffectPageSignature() const
     }
 
     const float width = ViewSize().x;
-    std::string s = node->id + "|" + node->type + "|" + NodeDisplayName(mState, *node) + "|" +
-                    (node->enabled ? "1" : "0") + "|" + (mShowAdvanced ? "adv" : "main") + "|" +
-                    std::to_string(static_cast<int>(width / 24.0f)) + "x" +
-                    std::to_string(static_cast<int>(StageHeight() / 24.0f)) + "z" + std::to_string(StageZoom()) + "|" +
-                    NodeArchitectureBadge(mState, *node) + "|cm" + node->channelMode +
-                    (mState.appSettings.value(guitarfx::settings::kAudioSignalPathChannelModeControl,
-                                              guitarfx::settings::kAudioSignalPathChannelModeControlDefault)
-                         ? "+"
-                         : "-");
+    std::string s =
+        node->id + "|" + node->type + "|" + NodeDisplayName(mState, *node) + "|" + (node->enabled ? "1" : "0") + "|" +
+        (mShowAdvanced ? "adv" : "main") + "|" + std::to_string(static_cast<int>(width / 24.0f)) + "x" +
+        std::to_string(static_cast<int>(StageHeight() / 24.0f)) + (Phone() ? "p" : "") + "z" +
+        std::to_string(StageZoom()) + "|" + NodeArchitectureBadge(mState, *node) + "|cm" + node->channelMode +
+        (mState.appSettings.value(guitarfx::settings::kAudioSignalPathChannelModeControl,
+                                  guitarfx::settings::kAudioSignalPathChannelModeControlDefault)
+             ? "+"
+             : "-");
 
     // Split, the editor has what the chain leaves (Rebuild builds the chain first).
     if (PlayStageShown())
@@ -2046,8 +2046,11 @@ Ptr Shell::BuildEffectPage(float zoom, float& height, LayoutStandardRequest* sta
     // them beside the narrowest panel (the web UI drops them at compact density).
     const float cheekSkin = mTheme.Controls().cheekWidth;
     const float cheek = cheekSkin > 0.0f && stageWidth - 20.0f - 2.0f * cheekSkin >= kPanelMinWidth ? cheekSkin : 0.0f;
-    const float maxPanel = std::max(kPanelMinWidth, stageWidth - 20.0f - 2.0f * cheek);
-    const float minPanel = split ? std::clamp((stageWidth - 20.0f) * 0.5f, kPanelMinWidth, maxPanel) : kPanelMinWidth;
+    // A phone held upright is narrower than the narrowest panel, which then takes what there is.
+    const bool tight = PhoneUpright() && stageWidth - 20.0f < kPanelMinWidth;
+    const float leastPanel = tight ? std::max(280.0f, stageWidth - 20.0f) : kPanelMinWidth;
+    const float maxPanel = std::max(leastPanel, stageWidth - 20.0f - 2.0f * cheek);
+    const float minPanel = split ? std::clamp((stageWidth - 20.0f) * 0.5f, leastPanel, maxPanel) : leastPanel;
     // The spatial panner and the multi-band plots want the room too. The analyzer and the
     // graphic EQ size as any other panel, as the web UI's do (params-panel.css: as wide as its
     // content, at least half the stage): the analyzer's tiles wrap to the width they get.
@@ -2164,9 +2167,14 @@ Ptr Shell::BuildEffectPage(float zoom, float& height, LayoutStandardRequest* sta
             mEffectSignature.clear();
             Mark(kPage);
         };
-        rightSide.push_back(dsp);
-        rightSide.push_back(HGap(8));
-        channelsWidth += metrics::Hit(28.0f) + 8.0f;
+
+        // With no room for both, the name comes before the meter.
+        if (!tight)
+        {
+            rightSide.push_back(dsp);
+            rightSide.push_back(HGap(8));
+            channelsWidth += metrics::Hit(28.0f) + 8.0f;
+        }
     }
 
     // Whenever the type has params, the splitter and mixer too, as the web UI's panel has it. The
@@ -2251,7 +2259,7 @@ Ptr Shell::BuildEffectPage(float zoom, float& height, LayoutStandardRequest* sta
     // With touch sizes the pencil is hit over 36 px, more than the title's row has: it goes to
     // the head of the controls at the right, hit over 44 by 36.
     const bool touchPencil = metrics::Touch() && !boundary;
-    const float pencilWidth = boundary ? 0.0f : touchPencil ? metrics::Hit(20.0f) + 8.0f : 22.0f;
+    const float pencilWidth = boundary || tight ? 0.0f : touchPencil ? metrics::Hit(20.0f) + 8.0f : 22.0f;
     const float roomForTitle = panelWidth - 2.0f * kPanelPad - 14.0f - 8.0f - pencilWidth - rightWidth - 16.0f -
                                (artThumb ? kThumbWidth + 10.0f : 0.0f);
     const float titleWidth =
@@ -2261,12 +2269,13 @@ Ptr Shell::BuildEffectPage(float zoom, float& height, LayoutStandardRequest* sta
     auto title = std::make_shared<Text>(mTheme, titleText, kTitleSize, Weight::Title);
     title->Colour(mTheme.EffectTitleInk());
     auto subtitle = std::make_shared<Text>(mTheme, subtitleText, 10.0f, Weight::SemiBold);
-    subtitle->Colour(mTheme.TextMuted()).Fixed(true).Tracking(0.12f);
+    subtitle->Colour(mTheme.TextMuted()).Fixed(!tight).Tracking(0.12f);
 
     // The titles (.default-effect-shell-titles): the name, and under it the kind and the badge.
     std::vector<Ptr> titleRow{FixedWidth(titleWidth, title)};
 
-    if (!boundary)
+    // Without the room for it, renaming is in the menu alone.
+    if (!boundary && !tight)
     {
         auto pencil = std::make_shared<IconButton>(mTheme, mIcons, "ui-pencil");
         pencil->Size(20, 20).IconSize(11).Ink(mTheme.TextMuted());
@@ -2286,7 +2295,7 @@ Ptr Shell::BuildEffectPage(float zoom, float& height, LayoutStandardRequest* sta
     titleRow.push_back(Stretch());
     std::vector<Ptr> subtitleRow{Middle(subtitle)};
 
-    if (!badgeText.empty())
+    if (!badgeText.empty() && !tight)
     {
         subtitleRow.push_back(HGap(6));
         subtitleRow.push_back(std::make_shared<ArchBadge>(badgeText));
@@ -2387,11 +2396,15 @@ Ptr Shell::BuildEffectPage(float zoom, float& height, LayoutStandardRequest* sta
     // ── The controls section ──
     std::vector<Ptr> section;
     float sectionHeight = 0.0f;
+    const float sectionGap = Phone() ? 8.0f : 12.0f;
+    // A phone on its side has no height for a slot's caption, nor for the tabs on a line of their own.
+    const bool slotLine = Phone() && !PhoneUpright() && layout == nullptr;
+    bool tabsWithSlot = false;
     auto addToSection = [&](Ptr element, float height) {
         if (!section.empty())
         {
-            section.push_back(VGap(12));
-            sectionHeight += 12.0f;
+            section.push_back(VGap(sectionGap));
+            sectionHeight += sectionGap;
         }
 
         section.push_back(FixedHeight(height, std::move(element)));
@@ -2468,9 +2481,10 @@ Ptr Shell::BuildEffectPage(float zoom, float& height, LayoutStandardRequest* sta
         else
         {
             auto slot = BuildResourceSlot(*node, rt, -1,
-                                          rt == "nam"  ? Tr("common.model")
-                                          : rt == "ir" ? Tr("common.ir")
-                                                       : Tr("common.resource"),
+                                          slotLine      ? ""
+                                          : rt == "nam" ? Tr("common.model")
+                                          : rt == "ir"  ? Tr("common.ir")
+                                                        : Tr("common.resource"),
                                           false, true);
 
             // A neural model's slot is the first of its default controls (panel.ts
@@ -2479,6 +2493,20 @@ Ptr Shell::BuildEffectPage(float zoom, float& height, LayoutStandardRequest* sta
             {
                 backdropSlot = std::move(slot);
                 backdropSlotsHeight = StackedSlot() + 8.0f;
+            }
+            else if (slotLine)
+            {
+                const float height = metrics::Touch() ? 36.0f : 26.0f;
+                std::vector<Ptr> line{Middle(FixedHeight(height, slot))};
+
+                if (auto t = tabs())
+                {
+                    tabsWithSlot = true;
+                    line.push_back(HGap(16));
+                    line.push_back(Middle(t));
+                }
+
+                addToSection(Row(std::move(line)), height + 2.0f);
             }
             else
             {
@@ -2768,7 +2796,7 @@ Ptr Shell::BuildEffectPage(float zoom, float& height, LayoutStandardRequest* sta
                  : nullptr;
     };
 
-    if (!backdrop)
+    if (!backdrop && !tabsWithSlot)
     {
         if (auto line = tabLine())
         {
@@ -2840,7 +2868,7 @@ Ptr Shell::BuildEffectPage(float zoom, float& height, LayoutStandardRequest* sta
     {
         // The layout may fill the height left under the header and the sections above it ("fit").
         const float above = 2.0f * kPanelPad + kHeaderHeight + 10.0f + 2.0f * kSectionPad + sectionHeight +
-                            (section.empty() ? 0.0f : 12.0f);
+                            (section.empty() ? 0.0f : sectionGap);
         const float roomBelow = std::max(0.0f, stageHeight - above - 8.0f);
         Ptr standard;
         el::extent standardSize{0.0f, 0.0f};

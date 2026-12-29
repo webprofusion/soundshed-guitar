@@ -156,6 +156,21 @@ export function compactShortForViewport(height: number): boolean {
   return height <= COMPACT_SHORT_MAX_HEIGHT;
 }
 
+/**
+ * A phone-sized compact viewport: a phone held sideways, one held upright, or a plugin window no
+ * bigger than one. There each Tones and Jam page has one bar of controls (pageBar.ts) in place of
+ * its tabs, rail and toolbars.
+ *
+ * Stamped on the root as `data-compact-phone`; the pre-paint bootstrap in `index.template.html`
+ * applies the same test, and Nano Q and Rune the same numbers.
+ */
+export const COMPACT_PHONE_BELOW_HEIGHT = 520;
+export const COMPACT_PHONE_MAX_WIDTH = 600;
+
+export function compactPhoneForViewport(width: number, height: number): boolean {
+  return height < COMPACT_PHONE_BELOW_HEIGHT || width <= COMPACT_PHONE_MAX_WIDTH;
+}
+
 const DENSITY_PREFERENCES: readonly DensityPreference[] = ["auto", "compact", "full"];
 
 let preference: DensityPreference = "auto";
@@ -163,6 +178,7 @@ let density: Density = "full";
 let layout: CompactLayout | null = null;
 let split = false;
 let short = false;
+let phone = false;
 let initialized = false;
 let evaluateRaf = 0;
 
@@ -229,6 +245,11 @@ export function isCompactShort(): boolean {
   return short;
 }
 
+/** At compact density, whether the viewport is phone-sized (see {@link compactPhoneForViewport}). */
+export function isCompactPhone(): boolean {
+  return phone;
+}
+
 /** At compact density, whether the chain and the effect take turns on the stage. */
 export function isCompactStaged(): boolean {
   return density === "compact" && !split;
@@ -244,13 +265,15 @@ function applyResolvedDensity(): void {
   const nextLayout = next === "compact" ? compactLayoutForViewport(width, height) : null;
   const nextSplit = next === "compact" && compactSplitForViewport(width, height);
   const nextShort = next === "compact" && compactShortForViewport(height);
+  const nextPhone = next === "compact" && compactPhoneForViewport(width, height);
   const root = document.documentElement;
   root.dataset.densityPref = preference;
 
   const unchanged = next === density && root.dataset.density === next
     && nextLayout === layout && (root.dataset.compactLayout ?? null) === nextLayout
     && nextSplit === split && ("compactSplit" in root.dataset) === nextSplit
-    && nextShort === short && ("compactShort" in root.dataset) === nextShort;
+    && nextShort === short && ("compactShort" in root.dataset) === nextShort
+    && nextPhone === phone && ("compactPhone" in root.dataset) === nextPhone;
   if (unchanged) {
     return;
   }
@@ -259,6 +282,8 @@ function applyResolvedDensity(): void {
   layout = nextLayout;
   split = nextSplit;
   short = nextShort;
+  phone = nextPhone;
+  root.toggleAttribute("data-compact-phone", nextPhone);
   if (nextShort) {
     root.dataset.compactShort = "";
   } else {

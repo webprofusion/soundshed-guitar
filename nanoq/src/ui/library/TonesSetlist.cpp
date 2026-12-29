@@ -33,6 +33,12 @@ constexpr const char* kSetlistPanelSetting = guitarfx::settings::kTonesLocalSetl
 
 bool Shell::TonesSetlistShown() const
 {
+    // Kept from the setting: a phone's list has no room to give it by default.
+    if (Phone())
+    {
+        return mPhoneSetlistOpen;
+    }
+
     const auto it = mState.appSettings.find(kSetlistPanelSetting);
     return it == mState.appSettings.end() || !it->is_boolean() || it->get<bool>();
 }
@@ -108,7 +114,15 @@ Ptr Shell::BuildTonesSetlist(float width)
         std::make_shared<Button>(mTheme, Tr("setlist.addBank"), [this] { AddSetlistBank(); }, Button::Style::Plain);
     add->TextSize(11.0f).MinWidth(88);
 
+    // On a phone all of it is one line, and the page's bar says what it is.
+    const bool phone = Phone();
     std::vector<Ptr> controls;
+
+    if (phone)
+    {
+        controls.push_back(FixedWidth(88, Middle(FixedHeight(28, add))));
+        controls.push_back(HGap(6));
+    }
 
     if (mState.setlists.size() > 1 && setlist != nullptr)
     {
@@ -148,8 +162,13 @@ Ptr Shell::BuildTonesSetlist(float width)
 
     auto padsLabel = std::make_shared<Text>(mTheme, TrUpper("setlist.pads"), 10.0f, Weight::SemiBold);
     padsLabel->Colour(mTheme.TextSecondary());
-    controls.push_back(FixedWidth(30, Middle(padsLabel)));
-    controls.push_back(HGap(6));
+
+    if (!phone)
+    {
+        controls.push_back(FixedWidth(30, Middle(padsLabel)));
+        controls.push_back(HGap(6));
+    }
+
     auto count = std::make_shared<PickerField>(mTheme, mIcons);
     count->AccessName(Tr("setlist.padsPerBank"));
     count->Set(std::to_string(padCount));
@@ -207,15 +226,24 @@ Ptr Shell::BuildTonesSetlist(float width)
                                             std::max(120.0f, width - 6.0f), 11.0f);
     hint->Colour(mTheme.TextSecondary());
 
-    std::vector<Ptr> column{FixedHeight(30, Row({Middle(title), Stretch(), Middle(FixedHeight(28, add))})),
-                            VGap(8),
-                            FixedHeight(30, Row(controls)),
-                            VGap(8),
-                            hint,
-                            VGap(10),
-                            FixedHeight(editing ? 136.0f : 64.0f, strip),
-                            VGap(10),
-                            pads};
+    std::vector<Ptr> column;
+
+    if (phone)
+    {
+        column = {FixedHeight(32, Row(controls)), VGap(8), FixedHeight(editing ? 136.0f : 50.0f, strip), VGap(8), pads};
+    }
+    else
+    {
+        column = {FixedHeight(30, Row({Middle(title), Stretch(), Middle(FixedHeight(28, add))})),
+                  VGap(8),
+                  FixedHeight(30, Row(controls)),
+                  VGap(8),
+                  hint,
+                  VGap(10),
+                  FixedHeight(editing ? 136.0f : 64.0f, strip),
+                  VGap(10),
+                  pads};
+    }
 
     // A card dropped on the column but not on a pad goes on the first empty pad.
     DropSpot spot;

@@ -1,4 +1,6 @@
 use super::*;
+use crate::ui::library::Surface;
+use crate::ui::library::chrome::{Ink, icon_button};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::tag_filter::{self, TagList};
 
@@ -10,6 +12,86 @@ pub(crate) fn refetch_community(s: &mut AppState) {
     s.tones_community_search_last_seen = q.clone();
     s.tones_community_search_changed_at = None;
     s.proto.fetch_community(&mut s.client, sec, &q);
+}
+
+/// The sections there are, with their names: the review queue only for a moderator.
+pub(super) fn sections(s: &AppState) -> Vec<(CommunitySection, &'static str)> {
+    let mut all = vec![
+        (CommunitySection::Presets, tr("common.presets")),
+        (CommunitySection::Packs, tr("common.packs")),
+    ];
+
+    if s.is_sharing_moderator() {
+        all.push((CommunitySection::Review, tr("app.reviewQueue")));
+    }
+
+    all.extend([
+        (CommunitySection::Installed, tr("common.installed")),
+        (CommunitySection::MyContent, tr("common.myContent")),
+    ]);
+    all
+}
+
+pub(super) fn show_section(s: &mut AppState, sec: CommunitySection) {
+    s.tones_community_section = sec;
+    s.client.ext.community_page = 1;
+    let q = s.tones_community_search.text.clone();
+    s.proto.fetch_community(&mut s.client, sec.wire_key(), &q);
+}
+
+/// Shows the presets as cards or as a list.
+pub(super) fn lay_out(s: &mut AppState, as_list: bool) {
+    s.tones_community_list_view = as_list;
+    s.proto.set_app_setting(
+        &mut s.client,
+        app_config::TONE_SHARING_FEED_LAYOUT,
+        json!(if as_list { "list" } else { "cards" }),
+    );
+}
+
+/// The search over the community's presets.
+pub(super) fn search_field(s: &AppState, theme: &Theme, height: f32, placeholder: &str) -> El {
+    row()
+        .w(0.0)
+        .grow(1.0)
+        .min_w(if s.is_phone() { 90.0 } else { 160.0 })
+        .h(height)
+        .px(10.0)
+        .center_y()
+        .radius(6.0)
+        .fill(theme.input())
+        .border(1.0, theme.border())
+        .child(
+            text_input(&s.tones_community_search, theme.ui_font(11.5, 400.0))
+                .single_line()
+                .label(tr("tones.searchCommunityPresets"))
+                .help(tr("tones.searchCommunityPresets"))
+                .placeholder(placeholder, theme.text_muted())
+                .color(theme.text())
+                .grow(1.0)
+                .min_w(0.0)
+                .on_edit(|s: &mut AppState| &mut s.tones_community_search)
+                .on_submit(move |s: &mut AppState, _tx| refetch_community(s)),
+        )
+        // The toolbar has Clear beside the field; a phone's bar has no room for it.
+        .children((s.is_phone() && !s.tones_community_search.text.is_empty()).then(|| {
+            let ink = Ink::on(theme, Surface::Page);
+            let clear = tr("common.clear");
+            icon_button(
+                s,
+                "com/search-clear",
+                "ui-close",
+                11.0,
+                ink.muted,
+                ink.hover(),
+                clear,
+                |s| {
+                    s.tones_community_search = crate::text_field::TextEdit::new("");
+                    refetch_community(s);
+                },
+            )
+            .size(26.0, 26.0)
+        }))
 }
 
 pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
@@ -37,12 +119,7 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
             )
             .hover_fill(set_alpha(theme.text(), 0.06))
             .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut AppState| {
-                s.tones_community_section = sec;
-                s.client.ext.community_page = 1;
-                let q = s.tones_community_search.text.clone();
-                s.proto.fetch_community(&mut s.client, sec.wire_key(), &q);
-            })
+            .on_press(move |s: &mut AppState| show_section(s, sec))
             .child(
                 text(label)
                     .font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 }))
@@ -180,14 +257,7 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                 },
             )
             .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut AppState| {
-                s.tones_community_list_view = list;
-                s.proto.set_app_setting(
-                    &mut s.client,
-                    app_config::TONE_SHARING_FEED_LAYOUT,
-                    json!(if list { "list" } else { "cards" }),
-                );
-            })
+            .on_press(move |s: &mut AppState| lay_out(s, list))
             .child(icon_el(
                 &s.assets,
                 icon,
@@ -215,19 +285,10 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.border())
         .child(layout_btn("com/view-cards", "ui-grid", tr("common.cards"), false))
         .child(layout_btn("com/view-list", "ui-list", tr("common.list"), true));
-    let mut tabs = vec![
-        nav_item(CommunitySection::Presets, tr("common.presets")),
-        nav_item(CommunitySection::Packs, tr("common.packs")),
-    ];
-
-    if s.is_sharing_moderator() {
-        tabs.push(nav_item(CommunitySection::Review, tr("app.reviewQueue")));
-    }
-
-    tabs.extend([
-        nav_item(CommunitySection::Installed, tr("common.installed")),
-        nav_item(CommunitySection::MyContent, tr("common.myContent")),
-    ]);
+    let tabs: Vec<El> = sections(s)
+        .into_iter()
+        .map(|(sec, label)| nav_item(sec, label))
+        .collect();
     let sidebar = if above {
         let strip = tab_strip(
             "com/tabs",
@@ -236,30 +297,17 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         );
         let menu = col().w_full().px(10.0).py(6.0).gap(6.0);
 
-        if s.is_narrow() {
-            menu.child(
-                row()
-                    .w_full()
-                    .gap(6.0)
-                    .center_y()
-                    .child(account)
-                    .child(spacer())
-                    .child(layouts),
-            )
-            .child(strip)
-        } else {
-            let strip = col().w(0.0).grow(1.0).min_w(0.0).child(strip);
-            menu.child(
-                row()
-                    .w_full()
-                    .gap(8.0)
-                    .center_y()
-                    .child(account)
-                    .child(strip)
-                    .child(create_pack_btn)
-                    .child(layouts),
-            )
-        }
+        let strip = col().w(0.0).grow(1.0).min_w(0.0).child(strip);
+        menu.child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(account)
+                .child(strip)
+                .child(create_pack_btn)
+                .child(layouts),
+        )
     } else {
         col()
             .w(220.0)
@@ -294,6 +342,7 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
     };
 
     let refetch = refetch_community;
+    let phone = s.is_phone();
     let show_search_toolbar =
         s.tones_community_section == CommunitySection::Presets && s.client.ext.community_deep_link_filter.is_empty();
     let is_searching =
@@ -309,30 +358,7 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                     .font(theme.ui_font(10.0, 700.0).tracking(0.6))
                     .color(theme.text_secondary()),
             )
-            .child(
-                row()
-                    .w(0.0)
-                    .grow(1.0)
-                    .min_w(160.0)
-                    .h(30.0)
-                    .px(10.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(theme.input())
-                    .border(1.0, theme.border())
-                    .child(
-                        text_input(&s.tones_community_search, theme.ui_font(11.5, 400.0))
-                            .single_line()
-                            .label(tr("tones.searchCommunityPresets"))
-                            .help(tr("tones.searchCommunityPresets"))
-                            .placeholder(tr("common.nameDescriptionCreatorOrTag"), theme.text_muted())
-                            .color(theme.text())
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .on_edit(|s: &mut AppState| &mut s.tones_community_search)
-                            .on_submit(move |s: &mut AppState, _tx| refetch(s)),
-                    ),
-            )
+            .child(search_field(s, theme, 30.0, tr("common.nameDescriptionCreatorOrTag")))
             .child(tag_filter::button(s, theme, TagList::Community))
             .children(tag_filter::chips(s, theme, TagList::Community))
             .child(skinned_button(
@@ -435,7 +461,7 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                 .key(format!("com/strip/{i}"))
                 .w_full()
                 .gap(10.0)
-                .pb(6.0)
+                .pb(if phone { 0.0 } else { 6.0 })
                 .scroll_x();
 
             for pack in packs {
@@ -486,8 +512,9 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                                     .color(theme.text_muted()),
                             )
                             .child(spacer())
-                            .child(step("ui-prev", tr("common.previous"), false))
-                            .child(step("ui-next", tr("common.next"), true)),
+                            // A phone's is moved by hand.
+                            .children((!phone).then(|| step("ui-prev", tr("common.previous"), false)))
+                            .children((!phone).then(|| step("ui-next", tr("common.next"), true))),
                     )
                     .child(strip),
             );
@@ -496,6 +523,25 @@ pub(super) fn build_community_tab(s: &AppState, theme: &Theme) -> El {
 
     feed = community_feed::append_community_feed(s, theme, above, show_search_toolbar, is_searching, feed);
     let load_more_bar = community_feed::build_community_load_more_footer(s, theme);
+
+    if phone {
+        let scroll = col()
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .px(10.0)
+            .py(8.0)
+            .key("com/scroll")
+            .scroll_with_bar(theme)
+            .child(feed.children(load_more_bar));
+        return col()
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(phone::community_bar(s, theme, show_search_toolbar))
+            .child(scroll);
+    }
+
     let page = col()
         .grow(1.0)
         .min_w(0.0)

@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::model_ext::BackingTrackVideo;
+use crate::ui::page_bar::BAR_H;
 use crate::ui::scroll_bar::ScrollBar;
 
 /// The player's width (`PLAYER_WIDTH` in `jam/state.ts`).
@@ -97,49 +98,53 @@ fn search(s: &mut AppState) {
     s.proto.fetch_backing_tracks(&mut s.client, &query);
 }
 
+/// The search, as tall as the row it is in.
+fn search_field(s: &AppState, theme: &Theme, height: f32) -> El {
+    row()
+        .w(0.0)
+        .grow(1.0)
+        .min_w(0.0)
+        .h(height)
+        .px(if height < 40.0 { 10.0 } else { 14.0 })
+        .center_y()
+        .radius(theme.corner(if height < 40.0 { 6.0 } else { 12.0 }))
+        .fill(theme.input())
+        .border(1.0, theme.border_medium())
+        .child(
+            text_input(&s.jam_backing_search, theme.ui_font(12.5, 400.0))
+                .single_line()
+                .label(tr("jam.searchBackingTracks"))
+                .help(tr("jam.searchBackingTracks"))
+                .placeholder(tr("jam.searchByArtistSongKey"), theme.text_muted())
+                .color(theme.text())
+                .grow(1.0)
+                .min_w(0.0)
+                .on_edit(|s: &mut AppState| &mut s.jam_backing_search)
+                .on_submit(|s: &mut AppState, _tx| search(s)),
+        )
+        .children((!s.jam_backing_search.text.is_empty()).then(|| {
+            let tip = tr("common.clear");
+            el().key("jam/bt-clear")
+                .role("button")
+                .focusable(true)
+                .label(tip)
+                .help(tip)
+                .size(28.0, 28.0)
+                .center()
+                .radius(6.0)
+                .hover_fill(set_alpha(theme.text(), 0.08))
+                .cursor(Cursor::Pointer)
+                .on_press(|s: &mut AppState| s.jam_backing_search = crate::text_field::TextEdit::new(""))
+                .child(icon_el(&s.assets, "ui-close", 12.0, theme.text_secondary()))
+        }))
+}
+
 fn search_row(s: &AppState, theme: &Theme) -> El {
     row()
         .w_full()
         .gap(GAP)
         .center_y()
-        .child(
-            row()
-                .grow(1.0)
-                .min_w(0.0)
-                .h(40.0)
-                .px(14.0)
-                .center_y()
-                .radius(theme.corner(12.0))
-                .fill(theme.input())
-                .border(1.0, theme.border_medium())
-                .child(
-                    text_input(&s.jam_backing_search, theme.ui_font(12.5, 400.0))
-                        .single_line()
-                        .label(tr("jam.searchBackingTracks"))
-                        .help(tr("jam.searchBackingTracks"))
-                        .placeholder(tr("jam.searchByArtistSongKey"), theme.text_muted())
-                        .color(theme.text())
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.jam_backing_search)
-                        .on_submit(|s: &mut AppState, _tx| search(s)),
-                )
-                .children((!s.jam_backing_search.text.is_empty()).then(|| {
-                    let tip = tr("common.clear");
-                    el().key("jam/bt-clear")
-                        .role("button")
-                        .focusable(true)
-                        .label(tip)
-                        .help(tip)
-                        .size(28.0, 28.0)
-                        .center()
-                        .radius(6.0)
-                        .hover_fill(set_alpha(theme.text(), 0.08))
-                        .cursor(Cursor::Pointer)
-                        .on_press(|s: &mut AppState| s.jam_backing_search = crate::text_field::TextEdit::new(""))
-                        .child(icon_el(&s.assets, "ui-close", 12.0, theme.text_secondary()))
-                })),
-        )
+        .child(search_field(s, theme, 40.0))
         .child(skinned_button(
             "jam/bt-go",
             theme,
@@ -259,7 +264,7 @@ fn start_card(s: &AppState, theme: &Theme) -> El {
     };
     col()
         .w_full()
-        .padding(24.0)
+        .padding(if s.is_phone() { 12.0 } else { 24.0 })
         .gap(10.0)
         .radius(theme.corner(16.0))
         .fill(theme.card())
@@ -289,7 +294,8 @@ fn start_card(s: &AppState, theme: &Theme) -> El {
 }
 
 pub(super) fn build_backing_tracks_section(s: &AppState, theme: &Theme) -> El {
-    let mut content = col().w_full().gap(GAP).child(search_row(s, theme));
+    let phone = s.is_phone();
+    let mut content = col().w_full().gap(GAP).children((!phone).then(|| search_row(s, theme)));
 
     if s.client
         .ext
@@ -342,14 +348,37 @@ pub(super) fn build_backing_tracks_section(s: &AppState, theme: &Theme) -> El {
         content = content.child(start_card(s, theme));
     }
 
-    col()
+    let list = col()
         .w_full()
-        .h_full()
         .min_h(0.0)
-        .padding(16.0)
+        .padding(if phone { 10.0 } else { 16.0 })
         .key("bt/scroll")
         .scroll_with_bar(theme)
-        .child(content)
+        .child(content);
+
+    if !phone {
+        return list.h_full();
+    }
+
+    let go = skinned_button(
+        "jam/bt-go",
+        theme,
+        &s.assets,
+        ButtonLook::Primary,
+        Some("ui-search"),
+        None,
+        Some(BAR_H),
+        BAR_H,
+        13.0,
+        false,
+        search,
+    )
+    .label(tr("common.search"))
+    .help(tr("common.search"));
+    let bar = phone::jam_bar(s, theme, JamSection::BackingTracks)
+        .find([search_field(s, theme, BAR_H), go])
+        .build(s, theme);
+    col().w_full().h_full().min_h(0.0).child(bar).child(list.grow(1.0))
 }
 
 /// As many equal columns as fit without a card getting too narrow.

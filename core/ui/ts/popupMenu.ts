@@ -50,6 +50,12 @@ let opener: HTMLElement | null = null;
 let listenersBound = false;
 /** The button whose own press has just closed its menu: the click that follows must not open it again. */
 let closedByOpener: HTMLElement | null = null;
+let openedAtWidth = 0;
+
+/** A button in the open panel goes with it: what it opens hangs from where the panel did. */
+function anchorOutsidePanel<T extends HTMLElement | null | undefined>(anchor: T): T | HTMLElement {
+  return anchor && opener && menuElement?.contains(anchor) ? opener : anchor;
+}
 
 function bindDismissListeners(): void {
   if (listenersBound) return;
@@ -74,7 +80,12 @@ function bindDismissListeners(): void {
     event.stopPropagation();
     closePopupMenu();
   });
-  window.addEventListener("resize", () => closePopupMenu());
+  window.addEventListener("resize", () => {
+    // A phone's keyboard, coming up for a field in the panel, takes height and leaves the width.
+    if (window.innerWidth === openedAtWidth && menuElement?.contains(document.activeElement)
+      && document.activeElement instanceof HTMLInputElement) return;
+    closePopupMenu();
+  });
   window.addEventListener("blur", () => closePopupMenu());
 }
 
@@ -152,12 +163,17 @@ export function openPopupPanel(options: {
   label: string;
   className?: string;
   alignEnd?: boolean;
+  /** Leaves the first field unfocused, which on a phone would bring the keyboard up. */
+  quiet?: boolean;
   build(panel: HTMLElement): void;
+  /** Runs as the panel closes, before anything else does. */
+  onClose?(): void;
 }): Promise<void> {
   if (closedByOpener === options.anchor) {
     closedByOpener = null;
     return Promise.resolve();
   }
+  const anchor = anchorOutsidePanel(options.anchor);
   closePopupMenu();
   bindDismissListeners();
 
@@ -176,14 +192,23 @@ export function openPopupPanel(options: {
   });
 
   document.body.appendChild(panel);
-  place(panel, { items: [], label: options.label, anchor: options.anchor, point: options.point, alignEnd: options.alignEnd });
+  place(panel, { items: [], label: options.label, anchor, point: options.point, alignEnd: options.alignEnd });
   menuElement = panel;
-  opener = options.anchor;
+  openedAtWidth = window.innerWidth;
+  opener = anchor;
   opener.setAttribute("aria-expanded", "true");
-  panel.querySelector<HTMLElement>("input, button, select")?.focus({ preventScroll: true });
+  if (options.quiet) {
+    panel.tabIndex = -1;
+    panel.focus({ preventScroll: true });
+  } else {
+    panel.querySelector<HTMLElement>("input, button, select")?.focus({ preventScroll: true });
+  }
 
   return new Promise((resolve) => {
-    settle = () => resolve();
+    settle = () => {
+      options.onClose?.();
+      resolve();
+    };
   });
 }
 
@@ -217,6 +242,7 @@ export function openPopupMenu(
     closedByOpener = null;
     return Promise.resolve(null);
   }
+  const anchor = anchorOutsidePanel(options.anchor);
   closePopupMenu();
   bindDismissListeners();
 
@@ -263,9 +289,10 @@ export function openPopupMenu(
   });
 
   document.body.appendChild(menu);
-  place(menu, options);
+  place(menu, { ...options, anchor });
   menuElement = menu;
-  opener = options.anchor ?? null;
+  openedAtWidth = window.innerWidth;
+  opener = anchor ?? null;
   opener?.setAttribute("aria-expanded", "true");
   const items = focusable(menu);
   (items.find((item) => item.classList.contains("is-checked")) ?? items[0])?.focus({ preventScroll: true });

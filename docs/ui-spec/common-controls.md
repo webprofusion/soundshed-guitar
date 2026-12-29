@@ -650,3 +650,17 @@ Some lists let several items be chosen for one action.
   - Shift with a press chooses everything from the last item to this one.
 - **States**: a bar with the count and the actions shows while anything is chosen.
 - **See also**: [resources.md](resources.md)
+
+### Page bar on a phone
+
+One line over each Tones and Jam page, in place of its tabs, tool rows, footer and side panes.
+
+- **Shows**: from the left, the page's name with a menu of the pages beside it, what the list is searched and filtered
+  with, and "..." for the rest.
+- **Actions**: a button with an arrow opens its choices in a panel over the page. A press outside closes the panel.
+- **Rules**:
+  - A phone here is a compact window under 520 high, or one at most 600 wide.
+  - Headings that repeat the page's name, and tips, are left out.
+  - Nothing is kept in view under the list.
+- **Small windows**: held upright, the search and the filters go on a second line.
+- **See also**: [tones.md](tones.md), [jam.md](jam.md), [tone3000.md](tone3000.md)

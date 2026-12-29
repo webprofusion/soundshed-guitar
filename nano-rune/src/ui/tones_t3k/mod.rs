@@ -7,12 +7,14 @@ mod discover;
 mod footer;
 mod hero;
 pub(crate) mod import;
+mod phone;
 mod search;
 
 use detail::*;
 use discover::*;
 use footer::{fetch_list, search_from_first};
 pub(crate) use footer::{page_text, updated_text};
+pub(crate) use phone::filter_panel;
 use search::*;
 
 use crate::app_config;
@@ -306,7 +308,100 @@ fn compat_node_id(s: &AppState, rt: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The parts of the tab, with their names.
+fn modes() -> [(T3kMode, &'static str); 4] {
+    [
+        (T3kMode::Discover, tr("tone3000.discover")),
+        (T3kMode::Search, tr("common.search")),
+        (T3kMode::Audio, tr("common.byAudio")),
+        (T3kMode::Favorites, tr("common.favourites")),
+    ]
+}
+
+fn show_mode(s: &mut AppState, mode: T3kMode) {
+    s.client.ext.t3k_selected_tone = None;
+    s.client.ext.t3k_tone_stack.clear();
+    s.tones_t3k_mode = mode;
+
+    match mode {
+        T3kMode::Discover => s.proto.fetch_tone3000_discover(&mut s.client, false),
+        T3kMode::Search => fetch_list(s),
+        T3kMode::Audio => {}
+        T3kMode::Favorites => {
+            s.client.ext.t3k_page = 1;
+            s.client.ext.t3k_fav_refresh_attempted = false;
+            fetch_list(s);
+        }
+    }
+}
+
+/// The orders a search can come in, with their names.
+fn sorts() -> [(&'static str, &'static str); 4] {
+    [
+        ("downloads-all-time", tr("common.mostPopular")),
+        ("newest", tr("common.mostRecent")),
+        ("downloads-weekly", tr("common.trending")),
+        ("name-az", tr("common.nameAZ2")),
+    ]
+}
+
+/// The one chosen, by its place in [`sorts`].
+fn sort_index(s: &AppState) -> usize {
+    sorts().iter().position(|(v, _)| *v == s.tones_t3k_sort).unwrap_or(0)
+}
+
+fn sort_by(s: &mut AppState, index: usize) {
+    s.tones_t3k_sort = sorts().get(index).map_or("downloads-all-time", |(v, _)| v).to_string();
+    search_from_first(s);
+}
+
+/// The search over TONE3000.
+fn search_field(s: &AppState, theme: &Theme, height: f32) -> El {
+    row()
+        .w(0.0)
+        .grow(1.0)
+        .min_w(if s.is_phone() { 90.0 } else { 130.0 })
+        .h(height)
+        .px(10.0)
+        .gap(6.0)
+        .center_y()
+        .radius(6.0)
+        .fill(theme.input())
+        .border(1.0, theme.border())
+        .child(icon_el(&s.assets, "ui-search", 12.0, theme.text_muted()))
+        .child(
+            text_input(&s.tones_t3k_search, theme.ui_font(11.5, 400.0))
+                .single_line()
+                .label(tr("tone3000.searchTone3000"))
+                .help(tr("tone3000.searchTone3000"))
+                .placeholder(tr("tone3000.searchTones"), theme.text_muted())
+                .color(theme.text())
+                .grow(1.0)
+                .min_w(0.0)
+                .on_edit(|s: &mut AppState| &mut s.tones_t3k_search)
+                .on_submit(|s: &mut AppState, _tx| search_from_first(s)),
+        )
+}
+
+/// What is under the controls: a tone's page, or the list of the mode that is on.
+fn build_mode(s: &AppState, theme: &Theme) -> El {
+    if let Some(tone) = &s.client.ext.t3k_selected_tone {
+        return build_tone_detail_page(s, theme, tone);
+    }
+
+    match s.tones_t3k_mode {
+        T3kMode::Discover => build_discover_view(s, theme),
+        T3kMode::Audio => audio_search::build_audio_search_view(s, theme),
+        T3kMode::Search => build_search_view(s, theme, false),
+        T3kMode::Favorites => build_search_view(s, theme, true),
+    }
+}
+
 pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
+    if s.is_phone() {
+        return phone::build(s, theme);
+    }
+
     let in_detail = s.client.ext.t3k_selected_tone.is_some();
 
     // 1. Brand header row (tones-tone3000.html:5-11)
@@ -379,22 +474,7 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
             )
             .hover_border(theme.accent())
             .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut AppState| {
-                s.client.ext.t3k_selected_tone = None;
-                s.client.ext.t3k_tone_stack.clear();
-                s.tones_t3k_mode = mode;
-
-                match mode {
-                    T3kMode::Discover => s.proto.fetch_tone3000_discover(&mut s.client, false),
-                    T3kMode::Search => fetch_list(s),
-                    T3kMode::Audio => {}
-                    T3kMode::Favorites => {
-                        s.client.ext.t3k_page = 1;
-                        s.client.ext.t3k_fav_refresh_attempted = false;
-                        fetch_list(s);
-                    }
-                }
-            })
+            .on_press(move |s: &mut AppState| show_mode(s, mode))
             .child(
                 text(lbl)
                     .font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 }))
@@ -402,38 +482,19 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
             )
     };
 
-    let sort_options = [
-        ("downloads-all-time", tr("common.mostPopular")),
-        ("newest", tr("common.mostRecent")),
-        ("downloads-weekly", tr("common.trending")),
-        ("name-az", tr("common.nameAZ2")),
-    ];
-    let cur_sort_val = if s.tones_t3k_sort == "popular" {
-        "downloads-all-time"
-    } else {
-        s.tones_t3k_sort.as_str()
-    };
-    let cur_sort_label = sort_options
-        .iter()
-        .find(|(v, _)| *v == cur_sort_val)
-        .map(|(_, l)| *l)
-        .unwrap_or(tr("common.mostPopular"));
     let sort_dd = dropdown(
         "t3k/sort-dd",
         s,
         theme,
-        cur_sort_label,
+        sorts()[sort_index(s)].1,
         Some(132.0),
         30.0,
-        sort_options
+        sorts()
             .iter()
-            .map(|(v, l)| DropdownItem::new(*l, *v == cur_sort_val))
+            .enumerate()
+            .map(|(i, (_, l))| DropdownItem::new(*l, i == sort_index(s)))
             .collect(),
-        move |s, i| {
-            let val = sort_options.get(i).map(|(v, _)| *v).unwrap_or("downloads-all-time");
-            s.tones_t3k_sort = val.to_string();
-            search_from_first(s);
-        },
+        sort_by,
     )
     .help(tr("common.sort"));
 
@@ -444,32 +505,7 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
             .min_w(240.0)
             .gap(6.0)
             .center_y()
-            .child(
-                row()
-                    .w(0.0)
-                    .grow(1.0)
-                    .min_w(130.0)
-                    .h(30.0)
-                    .px(10.0)
-                    .gap(6.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(theme.input())
-                    .border(1.0, theme.border())
-                    .child(icon_el(&s.assets, "ui-search", 12.0, theme.text_muted()))
-                    .child(
-                        text_input(&s.tones_t3k_search, theme.ui_font(11.5, 400.0))
-                            .single_line()
-                            .label(tr("tone3000.searchTone3000"))
-                            .help(tr("tone3000.searchTone3000"))
-                            .placeholder(tr("tone3000.searchTones"), theme.text_muted())
-                            .color(theme.text())
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .on_edit(|s: &mut AppState| &mut s.tones_t3k_search)
-                            .on_submit(|s: &mut AppState, _tx| search_from_first(s)),
-                    ),
-            )
+            .child(search_field(s, theme, 30.0))
             .child(sort_dd)
             .child(skinned_button(
                 "t3k/go",
@@ -499,24 +535,10 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
             row()
                 .gap(5.0)
                 .center_y()
-                .child(mode_btn(T3kMode::Discover, tr("tone3000.discover")))
-                .child(mode_btn(T3kMode::Search, tr("common.search")))
-                .child(mode_btn(T3kMode::Audio, tr("common.byAudio")))
-                .child(mode_btn(T3kMode::Favorites, tr("common.favourites"))),
+                .children(modes().map(|(mode, name)| mode_btn(mode, name))),
         )
         .child(search_controls)
         .children(creator_chip(s, theme).filter(|_| !in_detail));
-
-    let mode_body = if let Some(tone) = &s.client.ext.t3k_selected_tone {
-        build_tone_detail_page(s, theme, tone)
-    } else {
-        match s.tones_t3k_mode {
-            T3kMode::Discover => build_discover_view(s, theme),
-            T3kMode::Audio => audio_search::build_audio_search_view(s, theme),
-            T3kMode::Search => build_search_view(s, theme, false),
-            T3kMode::Favorites => build_search_view(s, theme, true),
-        }
-    };
 
     col()
         .w_full()
@@ -525,7 +547,7 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
         .child(brand_row)
         .child(controls_bar)
         .child(el().w_full().h(1.0).fill(theme.border()))
-        .child(mode_body)
+        .child(build_mode(s, theme))
         .children((!in_detail && s.tones_t3k_mode != T3kMode::Audio).then(|| el().w_full().h(1.0).fill(theme.border())))
         .children((!in_detail && s.tones_t3k_mode != T3kMode::Audio).then(|| footer::build_footer(s, theme)))
 }

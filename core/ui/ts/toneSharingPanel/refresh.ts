@@ -11,11 +11,11 @@
  * module load. Same pattern as presets/refresh.ts and signalPath/render.ts.
  */
 
-let reload: (() => Promise<void>) | null = null;
+let reload: ((options?: { force?: boolean }) => Promise<void>) | null = null;
 let refreshAfterInstall: (() => Promise<void>) | null = null;
 
 /** Called once by browse.ts to supply the real loaders. */
-export function setBrowseLoaders(loaders: { reload: () => Promise<void>; refreshAfterInstall: () => Promise<void> }): void {
+export function setBrowseLoaders(loaders: { reload: (options?: { force?: boolean }) => Promise<void>; refreshAfterInstall: () => Promise<void> }): void {
   reload = loaders.reload;
   refreshAfterInstall = loaders.refreshAfterInstall;
 }
@@ -23,6 +23,11 @@ export function setBrowseLoaders(loaders: { reload: () => Promise<void>; refresh
 /** Reloads the feed for the current browse mode. */
 export function requestBrowseReload(): Promise<void> {
   return reload ? reload() : Promise.resolve();
+}
+
+/** Asks the service again for what the feed shows, past what is cached. */
+export function requestBrowseRefresh(): Promise<void> {
+  return reload ? reload({ force: true }) : Promise.resolve();
 }
 
 /** Redraws whichever view an install can have changed: the feed, the installed list, an open pack. */

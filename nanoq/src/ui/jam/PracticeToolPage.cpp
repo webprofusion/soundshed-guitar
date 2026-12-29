@@ -1002,7 +1002,46 @@ std::string Shell::PracticeToolSignature() const
     return s;
 }
 
-Ptr Shell::BuildPracticeTool(float width)
+std::string Shell::PracticeProjectHint() const
+{
+    const auto projects = mPractice->Projects();
+    const auto selected = std::find_if(projects.begin(), projects.end(), [this](const practice::Project& p) {
+        return p.id == mPractice->SelectedProjectId();
+    });
+
+    if (selected == projects.end())
+    {
+        return !projects.empty()       ? Tr("practice.pickASavedProjectTo")
+               : mPractice->HasAudio() ? Tr("practice.saveTheLoadedTrackIts")
+                                       : Tr("practice.loadATrackToSave");
+    }
+
+    const auto& p = *selected;
+    std::string hint = Tr("practice.loops", {{"fileTitle", p.fileTitle}, {"count", p.loops.size()}});
+
+    if (!p.youtubeVideoId.empty() && p.filePath.empty())
+    {
+        hint = Tr("practice.youtube", {{"videoId", (p.youtubeTitle.empty() ? p.youtubeVideoId : p.youtubeTitle)}});
+    }
+
+    if (p.kept.contains("tab") && p.kept["tab"].is_object())
+    {
+        hint += Tr("practice.tab2", {{"kept", p.kept["tab"].value("fileName", std::string("tab"))}});
+    }
+
+    if (!p.presetName.empty())
+    {
+        hint += Tr("practice.preset2", {{"presetName", p.presetName}});
+    }
+    else if (!p.presetId.empty())
+    {
+        hint += " \xC2\xB7 a saved preset";
+    }
+
+    return hint;
+}
+
+Ptr Shell::BuildPracticeTool(float width, PageBar* bar)
 {
     auto& tool = *mPractice;
     tool.TryAutoLoadLastProject();
@@ -1083,17 +1122,31 @@ Ptr Shell::BuildPracticeTool(float width)
         [](IconButton& b, bool ready) { b.Disabled(!ready); });
     save->onClick = [this] { SavePracticeProject(); };
     const float nameWidth = std::clamp(width - 520.0f, 140.0f, 260.0f);
-    std::vector<Ptr> bar{FixedWidth(200, projectButton),
-                         HGap(6),
-                         remove,
-                         HGap(12),
-                         FixedWidth(nameWidth, FixedHeight(30, nameField)),
-                         HGap(8),
-                         Middle(withPreset),
-                         HGap(8),
-                         save};
+    std::vector<Ptr> projectBar{FixedWidth(200, projectButton),
+                                HGap(6),
+                                remove,
+                                HGap(12),
+                                FixedWidth(nameWidth, FixedHeight(30, nameField)),
+                                HGap(8),
+                                Middle(withPreset),
+                                HGap(8),
+                                save};
 
-    if (nothingOpen)
+    if (bar != nullptr)
+    {
+        if (!nothingOpen || !projects.empty())
+        {
+            bar->lead.push_back(WidthRange(80.0f, 200.0f, Middle(projectButton)));
+        }
+
+        if (!nothingOpen)
+        {
+            bar->tail.push_back(BarSelect(
+                Tr("common.save"), [this](el::rect anchor) { OpenPracticeProjectPanel(anchor); },
+                Tr("common.savedProjects")));
+        }
+    }
+    else if (nothingOpen)
     {
         std::vector<Ptr> row{Middle(title), Stretch()};
 
@@ -1106,58 +1159,26 @@ Ptr Shell::BuildPracticeTool(float width)
     }
     else if (width >= 820.0f)
     {
-        body.push_back(FixedHeight(30, Row({Middle(title), Stretch(), Tight(bar)})));
+        body.push_back(FixedHeight(30, Row({Middle(title), Stretch(), Tight(projectBar)})));
     }
     else
     {
         body.push_back(FixedHeight(24, title));
         body.push_back(VGap(6));
-        body.push_back(FixedHeight(30, Row({Row(bar), Stretch()})));
+        body.push_back(FixedHeight(30, Row({Row(projectBar), Stretch()})));
     }
 
     // The hint under the bar (projectsPanel.ts buildHintText).
-    std::string hint;
-
-    if (selected != projects.end())
+    if (bar == nullptr)
     {
-        const auto& p = *selected;
-        hint = Tr("practice.loops", {{"fileTitle", p.fileTitle}, {"count", p.loops.size()}});
-
-        if (!p.youtubeVideoId.empty() && p.filePath.empty())
+        if (!nothingOpen || !projects.empty())
         {
-            hint = Tr("practice.youtube", {{"videoId", (p.youtubeTitle.empty() ? p.youtubeVideoId : p.youtubeTitle)}});
+            body.push_back(VGap(6));
+            body.push_back(FixedHeight(18, hintText(PracticeProjectHint())));
         }
 
-        if (p.kept.contains("tab") && p.kept["tab"].is_object())
-        {
-            hint += Tr("practice.tab2", {{"kept", p.kept["tab"].value("fileName", std::string("tab"))}});
-        }
-
-        if (!p.presetName.empty())
-        {
-            hint += Tr("practice.preset2", {{"presetName", p.presetName}});
-        }
-        else if (!p.presetId.empty())
-        {
-            hint += " \xC2\xB7 a saved preset";
-        }
+        body.push_back(VGap(10));
     }
-    else if (projects.empty())
-    {
-        hint = hasAudio ? Tr("practice.saveTheLoadedTrackIts") : Tr("practice.loadATrackToSave");
-    }
-    else
-    {
-        hint = Tr("practice.pickASavedProjectTo");
-    }
-
-    if (!nothingOpen || !projects.empty())
-    {
-        body.push_back(VGap(6));
-        body.push_back(FixedHeight(18, hintText(hint)));
-    }
-
-    body.push_back(VGap(10));
 
     // ── The waveform, with the file, + Add Loop and Browse over its top corners ──
     auto wave = std::make_shared<PracticeWave>(mTheme);
@@ -1254,6 +1275,13 @@ Ptr Shell::BuildPracticeTool(float width)
     }
 
     body.push_back(VGap(10));
+
+    // A line of buttons. A phone held upright has not the width for all of them, so there it is dragged
+    // sideways; with no bar, which would be drawn over them.
+    const auto buttonLine = [upright = PhoneUpright()](std::vector<Ptr> buttons) {
+        const auto line = Row(std::move(buttons));
+        return FixedHeight(28, upright ? Expand(MakeScroller(line, el::no_vscroll | el::no_scrollbars)) : line);
+    };
 
     // ── Unified Transport & Quick Practice Bar (matches web UI's .practice-tool-transport-bar) ──
     {
@@ -1475,7 +1503,7 @@ Ptr Shell::BuildPracticeTool(float width)
         tabs.push_back(makeTab(PracticeSubTab::Links, linksLabel, linkCount > 0 ? 92.0f : 72.0f));
         tabs.push_back(Stretch());
 
-        body.push_back(FixedHeight(28, Row(tabs)));
+        body.push_back(buttonLine(std::move(tabs)));
         body.push_back(VGap(10));
     }
 
@@ -1722,7 +1750,7 @@ Ptr Shell::BuildPracticeTool(float width)
             toolbar.push_back(Stretch());
         }
 
-        body.push_back(FixedHeight(28, Row(toolbar)));
+        body.push_back(buttonLine(std::move(toolbar)));
         body.push_back(VGap(8));
 
         if (!track.tab.error.empty())
@@ -1802,7 +1830,16 @@ Ptr Shell::BuildPracticeTool(float width)
 
         auto readoutTxt = std::make_shared<Text>(mTheme, readout, 12.0f, Weight::Medium);
         readoutTxt->Colour(hasAudio && sm.valid ? mTheme.Text() : mTheme.TextSecondary());
-        std::vector<Ptr> smRow{Middle(readoutTxt), Stretch()};
+        std::vector<Ptr> smRow;
+
+        if (PhoneUpright())
+        {
+            body.push_back(FixedHeight(20, readoutTxt));
+        }
+        else
+        {
+            smRow = {Middle(readoutTxt), Stretch()};
+        }
 
         if (hasAudio && sm.valid)
         {
@@ -1860,7 +1897,10 @@ Ptr Shell::BuildPracticeTool(float width)
             }));
         }
 
-        body.push_back(FixedHeight(28, Row(smRow)));
+        if (!smRow.empty())
+        {
+            body.push_back(buttonLine(std::move(smRow)));
+        }
 
         // Stem Separation & Multitrack Mixer block
         body.push_back(VGap(14));
@@ -1922,39 +1962,38 @@ Ptr Shell::BuildPracticeTool(float width)
             };
             auto qmLbl = std::make_shared<Text>(mTheme, Tr("common.quickMix"), 11.0f, Weight::SemiBold);
             qmLbl->Colour(mTheme.TextSecondary()).Fixed(true);
-            body.push_back(FixedHeight(
-                28, Row({Middle(qmLbl), HGap(8),
-                         presetBtn("no-guitar", Tr("jam.playAlongNoGuitar"), 148,
-                                   [this] {
-                                       for (const char* id : kOrder)
-                                       {
-                                           mSession.Commands().SetPracticeToolStem(id, std::nullopt,
-                                                                                   std::string(id) == "guitar", false);
-                                       }
-                                   }),
-                         HGap(6),
-                         presetBtn("guitar-only", Tr("common.isolateGuitar"), 98,
-                                   [this] {
-                                       for (const char* id : kOrder)
-                                       {
-                                           mSession.Commands().SetPracticeToolStem(id, std::nullopt, false,
-                                                                                   std::string(id) == "guitar");
-                                       }
-                                   }),
-                         HGap(6),
-                         presetBtn("rhythm", Tr("common.drumsBass"), 96,
-                                   [this] {
-                                       for (const char* id : kOrder)
-                                       {
-                                           const std::string sid(id);
-                                           mSession.Commands().SetPracticeToolStem(
-                                               id, std::nullopt, sid != "drums" && sid != "bass", false);
-                                       }
-                                   }),
-                         HGap(6),
-                         presetBtn("full", Tr("common.fullMix"), 70,
-                                   [this] { mSession.Commands().ResetPracticeToolStems(); }),
-                         Stretch()})));
+            body.push_back(buttonLine(
+                {Middle(qmLbl), HGap(8),
+                 presetBtn("no-guitar", Tr("jam.playAlongNoGuitar"), 148,
+                           [this] {
+                               for (const char* id : kOrder)
+                               {
+                                   mSession.Commands().SetPracticeToolStem(id, std::nullopt,
+                                                                           std::string(id) == "guitar", false);
+                               }
+                           }),
+                 HGap(6),
+                 presetBtn("guitar-only", Tr("common.isolateGuitar"), 98,
+                           [this] {
+                               for (const char* id : kOrder)
+                               {
+                                   mSession.Commands().SetPracticeToolStem(id, std::nullopt, false,
+                                                                           std::string(id) == "guitar");
+                               }
+                           }),
+                 HGap(6),
+                 presetBtn("rhythm", Tr("common.drumsBass"), 96,
+                           [this] {
+                               for (const char* id : kOrder)
+                               {
+                                   const std::string sid(id);
+                                   mSession.Commands().SetPracticeToolStem(id, std::nullopt,
+                                                                           sid != "drums" && sid != "bass", false);
+                               }
+                           }),
+                 HGap(6),
+                 presetBtn("full", Tr("common.fullMix"), 70, [this] { mSession.Commands().ResetPracticeToolStems(); }),
+                 Stretch()}));
             body.push_back(VGap(8));
 
             const bool anySolo = std::any_of(st.stems.begin(), st.stems.end(), [](const auto& c) { return c.solo; });

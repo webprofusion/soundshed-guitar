@@ -186,7 +186,7 @@ function change(patch: Partial<ScaleGuideSettings>): void {
 
   // Show the chosen position at once; the engine's answer then dims the rest of the neck.
   if ("position" in patch) {
-    document.querySelectorAll<HTMLElement>("#scale-guide [data-sg-position]").forEach((button) => {
+    document.querySelectorAll<HTMLElement>("[data-sg-position]").forEach((button) => {
       const chosen = Number(button.dataset.sgPosition) === next.position;
       button.classList.toggle("active", chosen);
       button.setAttribute("aria-pressed", String(chosen));
@@ -248,75 +248,76 @@ function playShape(frets: number[] | undefined): void {
   playScaleGuideChord(viewRequest(current(), progressionRequest()), frets);
 }
 
+/**
+ * A press on one of the guide's controls, by its data attribute. A phone has some of them outside the
+ * guide, in the page's bar and its panel (pageBar/jam.ts), which hand their presses here too.
+ */
+export function onScaleGuideClick(event: Event): void {
+  const dot = (event.target as Element | null)?.closest(".sg-dot");
+
+  if (dot) {
+    playScaleGuideNote(Number(dot.getAttribute("data-midi")));
+    return;
+  }
+
+  const target = (event.target as HTMLElement | null)?.closest<HTMLElement>(
+    "[data-sg-mode],[data-sg-labels],[data-sg-position],[data-sg-chord-root],[data-sg-goto],[data-sg-step],[data-sg-remove],[data-sg-arp-style],[data-sg-arp-strings],[data-sg-arp-slides],[data-sg-play],[data-sg-play-scale]",
+  );
+
+  if (!target) {
+    return;
+  }
+
+  const data = target.dataset;
+
+  if (data.sgPlay !== undefined || data.sgPlayScale !== undefined) {
+    togglePlay(data.sgPlay !== undefined ? "play" : "playScale");
+    return;
+  }
+
+  if (isArpeggioStyle(data.sgArpStyle)) {
+    change({ arpeggioStyle: data.sgArpStyle });
+  } else if (data.sgArpStrings !== undefined) {
+    change({ arpeggioStrings: Number(data.sgArpStrings) });
+  } else if (data.sgArpSlides !== undefined) {
+    change({ arpeggioSlides: !current().arpeggioSlides });
+  } else if (data.sgMode) {
+    change({ mode: data.sgMode as ScaleGuideMode });
+  } else if (data.sgLabels) {
+    change({ labels: data.sgLabels as ScaleGuideLabels });
+  } else if (data.sgPosition !== undefined) {
+    const shape = target.classList.contains("sg-box") ? view?.shapes?.[Number(data.sgPosition) - 1] : undefined;
+    anchorStep = step;
+    change({ position: Number(data.sgPosition) });
+    playShape(shape?.frets);
+  } else if (data.sgChordRoot !== undefined) {
+    // A chord of the scale: open it in Chords mode.
+    change({ mode: "chord", key: Number(data.sgChordRoot), chord: DIATONIC_CHORDS[data.sgChordQuality ?? ""] ?? "maj", progression: "" });
+  } else if (data.sgGoto !== undefined) {
+    const index = Number(data.sgGoto);
+    const frets = target.classList.contains("sg-strip-box") ? (view?.progression?.chords[index]?.shape?.frets ?? undefined) : undefined;
+    goStep(index, frets);
+    playShape(frets);
+
+    if (target.classList.contains("sg-tab-bar")) {
+      playScaleGuideBar(viewRequest(current(), progressionRequest()), index);
+    }
+  } else if (data.sgStep) {
+    if (data.sgStep === "first") {
+      resetRound();
+    }
+
+    goStep(data.sgStep === "first" ? 0 : step + (data.sgStep === "next" ? 1 : -1));
+  } else if (data.sgRemove !== undefined && draft) {
+    draft.chords.splice(Number(data.sgRemove), 1);
+    step = Math.min(step, Math.max(0, draft.chords.length - 1));
+    renderControls();
+    requestView();
+  }
+}
+
 function bindEvents(root: HTMLElement): void {
-  root.addEventListener("click", (event) => {
-    const dot = (event.target as Element | null)?.closest(".sg-dot");
-
-    if (dot) {
-      playScaleGuideNote(Number(dot.getAttribute("data-midi")));
-      return;
-    }
-
-    const target = (event.target as HTMLElement | null)?.closest<HTMLElement>(
-      "[data-sg-mode],[data-sg-labels],[data-sg-position],[data-sg-chord-root],[data-sg-goto],[data-sg-step],[data-sg-remove],[data-sg-arp-style],[data-sg-arp-strings],[data-sg-arp-slides],[data-sg-play],[data-sg-play-scale]",
-    );
-
-    if (!target || !root.contains(target)) {
-      return;
-    }
-
-    const data = target.dataset;
-
-    if (data.sgPlay !== undefined) {
-      togglePlay("play");
-      return;
-    }
-
-    if (data.sgPlayScale !== undefined) {
-      togglePlay("playScale");
-      return;
-    }
-
-    if (isArpeggioStyle(data.sgArpStyle)) {
-      change({ arpeggioStyle: data.sgArpStyle });
-    } else if (data.sgArpStrings !== undefined) {
-      change({ arpeggioStrings: Number(data.sgArpStrings) });
-    } else if (data.sgArpSlides !== undefined) {
-      change({ arpeggioSlides: !current().arpeggioSlides });
-    } else if (data.sgMode) {
-      change({ mode: data.sgMode as ScaleGuideMode });
-    } else if (data.sgLabels) {
-      change({ labels: data.sgLabels as ScaleGuideLabels });
-    } else if (data.sgPosition !== undefined) {
-      const shape = target.classList.contains("sg-box") ? view?.shapes?.[Number(data.sgPosition) - 1] : undefined;
-      anchorStep = step;
-      change({ position: Number(data.sgPosition) });
-      playShape(shape?.frets);
-    } else if (data.sgChordRoot !== undefined) {
-      // A chord of the scale: open it in Chords mode.
-      change({ mode: "chord", key: Number(data.sgChordRoot), chord: DIATONIC_CHORDS[data.sgChordQuality ?? ""] ?? "maj", progression: "" });
-    } else if (data.sgGoto !== undefined) {
-      const index = Number(data.sgGoto);
-      const frets = target.classList.contains("sg-strip-box") ? (view?.progression?.chords[index]?.shape?.frets ?? undefined) : undefined;
-      goStep(index, frets);
-      playShape(frets);
-
-      if (target.classList.contains("sg-tab-bar")) {
-        playScaleGuideBar(viewRequest(current(), progressionRequest()), index);
-      }
-    } else if (data.sgStep) {
-      if (data.sgStep === "first") {
-        resetRound();
-      }
-
-      goStep(data.sgStep === "first" ? 0 : step + (data.sgStep === "next" ? 1 : -1));
-    } else if (data.sgRemove !== undefined && draft) {
-      draft.chords.splice(Number(data.sgRemove), 1);
-      step = Math.min(step, Math.max(0, draft.chords.length - 1));
-      renderControls();
-      requestView();
-    }
-  });
+  root.addEventListener("click", onScaleGuideClick);
 
   // The scale's summary plays like a button from the keyboard too.
   element<HTMLElement>("sg-summary-main")?.addEventListener("keydown", (event) => {
@@ -543,11 +544,11 @@ function renderControls(): void {
   const labels = effectiveLabels(state);
   buildPickers();
 
-  document.querySelectorAll<HTMLElement>("#scale-guide [data-sg-mode]").forEach((button) => {
+  document.querySelectorAll<HTMLElement>("[data-sg-mode]").forEach((button) => {
     button.classList.toggle("active", button.dataset.sgMode === state.mode);
     button.setAttribute("aria-pressed", String(button.dataset.sgMode === state.mode));
   });
-  document.querySelectorAll<HTMLElement>("#scale-guide [data-sg-labels]").forEach((button) => {
+  document.querySelectorAll<HTMLElement>("[data-sg-labels]").forEach((button) => {
     button.classList.toggle("active", button.dataset.sgLabels === labels);
     button.setAttribute("aria-pressed", String(button.dataset.sgLabels === labels));
   });

@@ -142,7 +142,17 @@ Ptr Shell::BuildPresetOrder()
     return FixedWidth(kPresetOrderWidth, button);
 }
 
-Ptr Shell::BuildPresetTags(PresetBrowser& browser)
+void Shell::TogglePresetTag(const std::string& tag)
+{
+    if (std::erase(mPresetTags, tag) == 0)
+    {
+        mPresetTags.push_back(tag);
+    }
+
+    RebuildPresetBrowsers();
+}
+
+Shell::TagFilter Shell::PresetTagFilter()
 {
     const auto inFolder = [this] {
         PresetQuery query;
@@ -150,21 +160,18 @@ Ptr Shell::BuildPresetTags(PresetBrowser& browser)
         query.source = ActivePresetSourceFilter(mState);
         return FilterPresets(mState, query);
     };
-    const auto toggle = [this](const std::string& tag) {
-        if (std::erase(mPresetTags, tag) == 0)
-        {
-            mPresetTags.push_back(tag);
-        }
-
-        RebuildPresetBrowsers();
-    };
     TagFilter filter;
     filter.tags = [this, inFolder] { return OfferedPresetTags(inFolder(), mPresetTags); };
     filter.chosen = [this] { return mPresetTags; };
-    filter.toggle = toggle;
+    filter.toggle = [this](const std::string& tag) { TogglePresetTag(tag); };
     filter.exact = true;
     filter.rows = OfferedPresetTags(inFolder()).size();
-    std::vector<Ptr> row{Middle(TagFilterButton(std::move(filter))), HGap(8)};
+    return filter;
+}
+
+Ptr Shell::BuildPresetTags(PresetBrowser& browser)
+{
+    std::vector<Ptr> row{Middle(TagFilterButton(PresetTagFilter())), HGap(8)};
 
     if (mPresetTags.empty())
     {
@@ -173,11 +180,12 @@ Ptr Shell::BuildPresetTags(PresetBrowser& browser)
     }
     else
     {
-        row.push_back(KeptHScroll(TagFilterChips(mPresetTags, toggle,
-                                                 [this] {
-                                                     mPresetTags.clear();
-                                                     RebuildPresetBrowsers();
-                                                 }),
+        row.push_back(KeptHScroll(TagFilterChips(
+                                      mPresetTags, [this](const std::string& tag) { TogglePresetTag(tag); },
+                                      [this] {
+                                          mPresetTags.clear();
+                                          RebuildPresetBrowsers();
+                                      }),
                                   browser.tagScroll));
     }
 
@@ -251,6 +259,11 @@ void Shell::ShowPresetFolder(const std::string& folderId)
 
 Ptr Shell::BuildFolderColumn(PresetBrowser& browser)
 {
+    return AnchoredVScroll(Pad(0, 0, 8, 0, Col(BuildFolderRows(browser))), browser.folderScroll);
+}
+
+std::vector<Ptr> Shell::BuildFolderRows(PresetBrowser& browser, std::function<void()> picked)
+{
     const bool chooser = &browser == &mChooser;
     const std::string shown = PresetFolderShown();
     // The virtual folders first, then the user's as a plain tree indented 12 px a level, as the
@@ -263,7 +276,14 @@ Ptr Shell::BuildFolderColumn(PresetBrowser& browser)
     const auto add = [&](const std::string& id, const std::string& label, std::size_t count, int depth, bool editable) {
         const bool chosen = shown == id;
         auto row = std::make_shared<PresetFolderRow>(mTheme, label, std::to_string(count), chosen);
-        row->onClick = [this, id] { ShowPresetFolder(id); };
+        row->onClick = [this, id, picked] {
+            if (picked)
+            {
+                picked();
+            }
+
+            ShowPresetFolder(id);
+        };
         Ptr content = row;
 
         if (editable)
@@ -303,10 +323,17 @@ Ptr Shell::BuildFolderColumn(PresetBrowser& browser)
     }
 
     auto create = std::make_shared<PresetFolderRow>(mTheme, std::string("+ ") + Tr("presets.newFolder"), "", false);
-    create->onClick = [this] { OpenNewFolderPrompt({}); };
+    create->onClick = [this, picked] {
+        if (picked)
+        {
+            picked();
+        }
+
+        OpenNewFolderPrompt({});
+    };
     rows.push_back(VGap(4));
     rows.push_back(FixedHeight(PresetFolderRow::Height(), create));
-    return AnchoredVScroll(Pad(0, 0, 8, 0, Col(rows)), browser.folderScroll);
+    return rows;
 }
 
 Ptr Shell::BuildPresetListContent(PresetBrowser& browser)

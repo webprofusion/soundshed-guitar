@@ -95,6 +95,11 @@ Ptr ModelsIrsPage::BuildToolbar()
         mSearchBox->on_text = [this](std::string_view typed) { SetSearch(std::string(typed)); };
     }
 
+    if (s.Phone())
+    {
+        return BuildPhoneBar();
+    }
+
     auto search = Over(PadXY(10, 0, Middle(mSearchElement)), el::share(Surface(theme.Input(), theme.Border(), 6.0f)));
     std::vector<Ptr> tools;
     const auto add = [&tools](Ptr tool) {
@@ -183,6 +188,32 @@ Ptr ModelsIrsPage::BuildToolbar()
     top.push_back(count);
     tools.push_back(Stretch());
     return Col({FixedHeight(32, Row(top)), VGap(6), FixedHeight(30, Row(tools))});
+}
+
+Ptr ModelsIrsPage::BuildPhoneBar()
+{
+    auto bar = s.TonesBar();
+    bar.lead.push_back(
+        s.BarSelect(SourceLabel(), [this](el::rect anchor) { OpenSourceMenu(anchor); }, Tr("common.source"), 0, 80.0f));
+
+    if (!ShowsCollection())
+    {
+        // Tags, the heart and the order have no button of their own here, so they count with the filters.
+        const int filters = FiltersSet() + static_cast<int>(mFilter.tags.size()) +
+                            (mFilter.favoritesOnly && mSource != Source::Favourites ? 1 : 0);
+        bar.find = {s.BarField(mSearchElement),
+                    s.BarSelect(
+                        mi::KindButtonLabel(mFilter.type, mFilter.category),
+                        [this](el::rect anchor) { OpenKindMenu(anchor); }, Tr("common.kind"), 0, 60.0f),
+                    s.BarSelect(
+                        Tr("common.filters"), [this](el::rect anchor) { OpenFiltersMenu(anchor); },
+                        Tr("common.filters"), filters)};
+        auto more = s.BarIcon("ui-more", Tr("common.tools"));
+        more->onClick = [this, button = more.get()] { OpenToolsMenu(button->Bounds()); };
+        bar.tail = {more};
+    }
+
+    return s.BuildPageBar(std::move(bar));
 }
 
 Ptr ModelsIrsPage::BuildCount()
@@ -283,7 +314,7 @@ void ModelsIrsPage::OpenKindMenu(el::rect anchor)
     s.OpenDropdown(anchor, std::move(items), 200.0f);
 }
 
-void ModelsIrsPage::OpenSortMenu(el::rect anchor)
+std::vector<MenuItem> ModelsIrsPage::SortItems()
 {
     const bool library = LibrarySource();
     std::vector<MenuItem> items;
@@ -308,7 +339,12 @@ void ModelsIrsPage::OpenSortMenu(el::rect anchor)
                          }});
     }
 
-    s.OpenDropdown(anchor, std::move(items), 170.0f);
+    return items;
+}
+
+void ModelsIrsPage::OpenSortMenu(el::rect anchor)
+{
+    s.OpenDropdown(anchor, SortItems(), 170.0f);
 }
 
 void ModelsIrsPage::OpenFiltersMenu(el::rect anchor)
@@ -391,8 +427,38 @@ void ModelsIrsPage::OpenFiltersMenu(el::rect anchor)
     reset.disabled = !AnythingFiltered();
     third.push_back(std::move(reset));
 
+    if (s.Phone())
+    {
+        // The bar has no room for the heart, Tags and the order.
+        std::vector<MenuItem> common;
+        MenuItem tags{Tr("common.tags"), !mFilter.tags.empty(), false,
+                      [this, anchor] { s.OpenTagFilter(anchor, Tags()); }};
+        tags.tooltip = Tr("library.filterByTag");
+        common.push_back(std::move(tags));
+
+        if (mSource != Source::Favourites)
+        {
+            common.push_back(choice(Tr("common.favouritesOnly"), mFilter.favoritesOnly,
+                                    [this] { mFilter.favoritesOnly = !mFilter.favoritesOnly; }));
+        }
+
+        common.push_back({Tr("common.sort"), false, true, {}});
+        auto sorts = SortItems();
+        common.insert(common.end(), sorts.begin(), sorts.end());
+
+        if (library && s.ViewSize().x >= 660.0f)
+        {
+            s.OpenDropdownColumns(
+                el::rect{anchor.right - 4.0f * 150.0f - 20.0f, anchor.top, anchor.right, anchor.bottom},
+                {std::move(common), std::move(first), std::move(second), std::move(third)}, 150.0f);
+            return;
+        }
+
+        first.insert(first.begin(), common.begin(), common.end());
+    }
+
     // Side by side where there is room; one list (which scrolls) where there is not.
-    if (library && s.ViewSize().x >= 560.0f)
+    if (!s.Phone() && library && s.ViewSize().x >= 560.0f)
     {
         s.OpenDropdownColumns(el::rect{anchor.right - 3.0f * 150.0f - 20.0f, anchor.top, anchor.right, anchor.bottom},
                               {std::move(first), std::move(second), std::move(third)}, 150.0f);

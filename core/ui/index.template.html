@@ -67,7 +67,8 @@
       COMPACT_MAX_HEIGHT with a mouse, COMPACT_TOUCH_MAX_WIDTH /
       COMPACT_TOUCH_MAX_HEIGHT with a finger), the landscape test must match
       compactLayoutForViewport, and the split test must match
-      compactSplitForViewport and the short test compactShortForViewport: a wrong
+      compactSplitForViewport, the short test compactShortForViewport and the
+      phone test compactPhoneForViewport: a wrong
       guess at the layout paints the navigation on the wrong edge for a frame,
       which is the reflow this is here to prevent.
     */
@@ -87,6 +88,9 @@
         }
         if (height <= 500) {
           root.dataset.compactShort = "";
+        }
+        if (height < 520 || width <= 600) {
+          root.dataset.compactPhone = "";
         }
       }
     })();
@@ -229,6 +233,7 @@
   <link rel="stylesheet" href="css/compact/rail.css" />
   <link rel="stylesheet" href="css/compact/panels.css" />
   <link rel="stylesheet" href="css/compact/effect-panel.css" />
+  <link rel="stylesheet" href="css/compact/page-bar.css" />
   <link rel="stylesheet" href="css/compact/modals.css" />
   <link rel="stylesheet" href="css/compact/overlays.css" />
   <!-- Touch hit areas and the text floor: after the compact sheets, whose controls

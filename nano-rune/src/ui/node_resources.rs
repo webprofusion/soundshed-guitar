@@ -222,16 +222,22 @@ pub fn build_resource_slots(
         return None;
     }
 
+    // The only one there is names itself by what is in it, where a phone on its side needs the line.
+    let named = slots.len() > 1 || !s.is_phone() || s.is_narrow();
     let rows = (0..).zip(slots).map(|(index, slot)| {
         let card = col()
             .min_w(if s.is_wide() { 260.0 } else { 0.0 })
-            .padding(if s.is_wide() { 14.0 } else { 8.0 })
+            .padding(match (s.is_wide(), named) {
+                (true, _) => 14.0,
+                (_, true) => 8.0,
+                _ => 5.0,
+            })
             .gap(8.0)
-            .child(
+            .children(named.then(|| {
                 text(slot.name.to_uppercase())
                     .font(theme.control_text_style(&theme.skin.group_title))
-                    .color(argb(theme.skin.group_title.colour)),
-            )
+                    .color(argb(theme.skin.group_title.colour))
+            }))
             .child(resource_slot_control(s, node, info, &slot.resource_type, index, theme));
         let card = if compact { card } else { card.w_full() };
         let card = apply_control_box(card, &theme.skin.group, Some(theme.corner(theme.skin.group.radius)));

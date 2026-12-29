@@ -5,7 +5,7 @@ use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::side_menu::{tab_strip, with_menu};
 
 /// The categories, as `tone3000ResultCards.ts` orders them.
-fn categories() -> [(&'static str, &'static str); 6] {
+pub(super) fn categories() -> [(&'static str, &'static str); 6] {
     [
         ("pedal", tr("common.pedalsFx")),
         ("outboard", tr("common.preamps")),
@@ -216,10 +216,21 @@ pub(super) fn build_search_view(s: &AppState, theme: &Theme, favourites: bool) -
         .min_h(0.0)
         .key(format!("t3k/list/{}", ext.t3k_request))
         .scroll_with_bar(theme)
-        .padding(14.0)
-        .child(content);
+        .padding(if s.is_phone() { 10.0 } else { 14.0 })
+        .gap(10.0)
+        // Under the controls and over the pages' own footer, but for a phone, which has neither.
+        .children(
+            creator_chip(s, theme)
+                .filter(|_| s.is_phone())
+                .map(|chip| row().child(chip)),
+        )
+        .child(content)
+        .children(
+            (s.is_phone() && !ext.t3k_tones.is_empty())
+                .then(|| row().w_full().justify_center().child(footer::page_steps(s, theme))),
+        );
 
-    if !menu_shown {
+    if !menu_shown || s.is_phone() {
         return row().w_full().grow(1.0).min_h(0.0).child(page);
     }
 

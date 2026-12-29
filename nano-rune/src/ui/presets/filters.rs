@@ -1,5 +1,6 @@
 use super::*;
 use crate::app_state::{DropdownItem, PresetFilter};
+use crate::ui::page_bar::panel_choices;
 use crate::ui::tag_filter;
 use crate::ui::widgets::{ButtonLook, dropdown, skinned_button};
 
@@ -93,4 +94,37 @@ pub(crate) fn tags_and_sort(s: &AppState, theme: &Theme, on: Place) -> El {
                 .children(tag_filter::chips(s, theme, on.tags)),
         )
         .child(sort)
+}
+
+/// How many of the filters in a phone's panel are on.
+pub(crate) fn filters_set(s: &AppState) -> usize {
+    s.preset_chooser_tags.len() + usize::from(s.preset_source() != PresetFilter::All)
+}
+
+/// The filters and the order as a phone has them, in one panel.
+pub(crate) fn filter_panel(s: &AppState, theme: &Theme) -> El {
+    let sources = [PresetFilter::All, PresetFilter::User, PresetFilter::Factory];
+    let picked = sources.iter().position(|source| *source == s.preset_source());
+    col()
+        .w_full()
+        .gap(10.0)
+        .child(panel_choices(
+            s,
+            theme,
+            "tl/f",
+            tr("common.source"),
+            &[tr("common.all"), tr("common.user"), tr("common.factory")],
+            picked,
+            move |s, i| s.choose_preset_source(sources[i]),
+        ))
+        .child(panel_choices(
+            s,
+            theme,
+            "tl/sort",
+            tr("common.sort"),
+            &[tr("common.nameAZ2"), tr("common.topRated")],
+            Some(usize::from(s.presets_by_rating())),
+            |s, i| s.sort_presets_by_rating(i == 1),
+        ))
+        .child(row().child(tag_filter::button(s, theme, TagList::YourPresets)))
 }

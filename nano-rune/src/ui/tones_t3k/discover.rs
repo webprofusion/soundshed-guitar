@@ -87,12 +87,14 @@ pub(super) fn build_discover_view(s: &AppState, theme: &Theme) -> El {
             ));
     }
 
+    // The showcase is taller than a phone on its side: the list is enough, and a press opens a tone.
+    let phone = s.is_phone();
     let hero_idx = s.t3k_discover_hero_idx.min(trending.len().saturating_sub(1));
     // Left: Top-10 Popular Captures Chart
     let mut chart_list = col().w_full().gap(2.0);
 
     for (idx, tone) in trending.iter().take(10).enumerate() {
-        let active = idx == hero_idx;
+        let active = !phone && idx == hero_idx;
         let thumb_px = s.assets.remote_image(&tone.thumbnail_url, 96.0);
         let thumb = if let Some(px) = thumb_px {
             el().size(34.0, 34.0)
@@ -137,7 +139,7 @@ pub(super) fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                 .hover_fill(set_alpha(theme.text(), 0.06))
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
-                    if s.t3k_discover_hero_idx == idx {
+                    if phone || s.t3k_discover_hero_idx == idx {
                         open_tone_detail(s, tone_open.clone(), false);
                     } else {
                         s.t3k_discover_hero_idx = idx;
@@ -180,7 +182,7 @@ pub(super) fn build_discover_view(s: &AppState, theme: &Theme) -> El {
 
     let stack_discover = s.viewport[0] < 900.0;
     let chart_card = col()
-        .w(if stack_discover { f32::INFINITY } else { 400.0 })
+        .w(400.0)
         .padding(12.0)
         .gap(8.0)
         .radius(12.0)
@@ -195,11 +197,11 @@ pub(super) fn build_discover_view(s: &AppState, theme: &Theme) -> El {
                         .font(theme.title_font(14.5))
                         .color(theme.text()),
                 )
-                .child(
+                .children((!phone).then(|| {
                     text(tr("tone3000.theMostDownloadedCapturesRight"))
                         .font(theme.ui_font(10.5, 400.0))
-                        .color(theme.text_muted()),
-                ),
+                        .color(theme.text_muted())
+                })),
         )
         .child(chart_list)
         .child(
@@ -226,8 +228,7 @@ pub(super) fn build_discover_view(s: &AppState, theme: &Theme) -> El {
 
     // Right: the showcase, as tall as the chart beside it.
     let hero_h = if stack_discover { 330.0 } else { HERO_H };
-    let hero_card = el()
-        .w(if stack_discover { f32::INFINITY } else { 0.0 })
+    let hero_card = if stack_discover { el().w_full() } else { el().w(0.0) }
         .grow(if stack_discover { 0.0 } else { 1.0 })
         .min_w(0.0)
         .child(hero::build_hero(
@@ -330,8 +331,10 @@ pub(super) fn build_discover_view(s: &AppState, theme: &Theme) -> El {
         creators_section = creators_section.child(cr_row);
     }
 
-    let top_stage = if stack_discover {
-        col().w_full().gap(14.0).child(hero_card).child(chart_card)
+    let top_stage = if phone {
+        chart_card.w_full()
+    } else if stack_discover {
+        col().w_full().gap(14.0).child(hero_card).child(chart_card.w_full())
     } else {
         row()
             .w_full()
@@ -385,8 +388,8 @@ pub(super) fn build_discover_view(s: &AppState, theme: &Theme) -> El {
         .min_h(0.0)
         .key("t3k/discover-scroll")
         .scroll_with_bar(theme)
-        .padding(16.0)
-        .gap(18.0)
+        .padding(if phone { 10.0 } else { 16.0 })
+        .gap(if phone { 12.0 } else { 18.0 })
         .children(stale_error_banner)
         .child(top_stage)
         .child(creators_section)

@@ -6,6 +6,7 @@
 
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
+#include "ui/widgets/TextDraw.h"
 
 #include "ui/UiText.h"
 #include "uiclient/FeatureFlags.h"
@@ -233,9 +234,21 @@ Ptr Shell::EmptyState(const std::string& title, const std::string& hint, float h
 {
     auto t = std::make_shared<Text>(mTheme, title, 16.0f, Weight::SemiBold);
     t->Alignment(Text::Align::Centre);
-    auto h = std::make_shared<Text>(mTheme, hint, metrics::kSmallText);
-    h->Colour(mTheme.TextMuted()).Alignment(Text::Align::Centre);
-    auto block = Col({Stretch(), FixedHeight(24, t), VGap(6), FixedHeight(20, h), Stretch()});
+    std::vector<Ptr> column{Stretch(), FixedHeight(24, t), VGap(6)};
+    // A phone's width has not room for every hint on one line.
+    const auto lines = Phone() ? WrapLines(MeasureCanvas(), hint, Font(Weight::Regular).size(metrics::kSmallText),
+                                           StageWidth() - 40.0f, 3)
+                               : std::vector<std::string>{hint};
+
+    for (const auto& line : lines)
+    {
+        auto h = std::make_shared<Text>(mTheme, line, metrics::kSmallText);
+        h->Colour(mTheme.TextMuted()).Alignment(Text::Align::Centre);
+        column.push_back(FixedHeight(20, h));
+    }
+
+    column.push_back(Stretch());
+    auto block = Col(column);
     return height > 0.0f ? FixedHeight(height, block) : block;
 }
 

@@ -327,7 +327,8 @@ fn section_padding(s: &AppState, info: &EffectTypeInfo) -> f32 {
 /// The card around the tabs and the controls (`.default-effect-section`).
 fn section_card(s: &AppState, info: &EffectTypeInfo, theme: &Theme) -> El {
     let skin = &theme.skin.section;
-    let card = col().min_w(0.0).padding(section_padding(s, info)).gap(14.0);
+    let gap = if s.is_phone() { 8.0 } else { 14.0 };
+    let card = col().min_w(0.0).padding(section_padding(s, info)).gap(gap);
     apply_control_box(card, skin, Some(theme.corner(skin.radius)))
 }
 
@@ -365,8 +366,20 @@ fn build_body(
         .gap(14.0)
         .children(custom_effects::full_rig_note(s, node, theme));
     let mut card = section_card(s, info, theme);
+    // A phone on its side has no height for the tabs on a line of their own.
+    let with_slot = slot_in_card && slots.is_some() && s.is_phone() && !s.is_narrow() && layout.is_none();
+    let tabs_with_slot = with_slot && !special.replaces_params && has_tabs(info);
 
-    if slot_in_card {
+    if tabs_with_slot {
+        card = card.child(
+            row()
+                .w_full()
+                .gap(16.0)
+                .center_y()
+                .children(slots.map(|slots| slots.w(0.0).grow(1.0).min_w(0.0)))
+                .child(main_advanced(s, theme)),
+        );
+    } else if slot_in_card {
         card = card.children(slots);
     } else {
         main = main.children(slots);
@@ -401,7 +414,7 @@ fn build_body(
     } else if special.replaces_params {
         return main;
     } else {
-        if has_tabs(info) {
+        if has_tabs(info) && !tabs_with_slot {
             card = card.child(build_main_advanced_tabs(s, theme));
         }
 
@@ -425,6 +438,15 @@ fn shell_max_width(s: &AppState, layout: Option<&EffectLayout>) -> f32 {
 }
 
 pub(crate) fn build_main_advanced_tabs(s: &AppState, theme: &Theme) -> El {
+    let rule = theme.skin.tabs.rule;
+    col()
+        .w_full()
+        .child(main_advanced(s, theme))
+        .child(el().w_full().h(1.0).fill(argb(rule)))
+}
+
+/// Main and Advanced, without the line under them.
+fn main_advanced(s: &AppState, theme: &Theme) -> El {
     let ts = &theme.skin.tabs;
     let tab = |label: &'static str, active: bool, adv: bool| {
         let ct = if active { &ts.active } else { &ts.text };
@@ -442,13 +464,8 @@ pub(crate) fn build_main_advanced_tabs(s: &AppState, theme: &Theme) -> El {
             }))
     };
 
-    col()
-        .w_full()
-        .child(
-            row()
-                .gap(16.0)
-                .child(tab(tr_upper("common.main"), !s.effect_tab_advanced, false))
-                .child(tab(tr_upper("common.advanced"), s.effect_tab_advanced, true)),
-        )
-        .child(el().w_full().h(1.0).fill(argb(ts.rule)))
+    row()
+        .gap(16.0)
+        .child(tab(tr_upper("common.main"), !s.effect_tab_advanced, false))
+        .child(tab(tr_upper("common.advanced"), s.effect_tab_advanced, true))
 }

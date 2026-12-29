@@ -75,7 +75,7 @@ function neckDot(note: TimedNote): Element | null {
 
 /** Every play control, the one beside the tabs and the tab's, shows Stop while anything plays. */
 export function showScaleGuidePlaying(): void {
-  document.querySelectorAll<HTMLElement>("#scale-guide [data-sg-play]").forEach((button) => {
+  document.querySelectorAll<HTMLElement>("[data-sg-play]").forEach((button) => {
     button.classList.toggle("active", playing);
     button.setAttribute("aria-pressed", String(playing));
     button.textContent = playing ? tr("common.stop") : tr("common.play");

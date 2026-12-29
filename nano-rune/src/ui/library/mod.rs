@@ -100,6 +100,8 @@ pub enum Popover {
     /// The tag filter, of this list or of any other.
     Tags(TagList),
     Filters(Surface),
+    /// What a button of a phone's page bar opens.
+    Panel(crate::ui::page_bar::Panel),
     /// The name of a new preset folder, under the button of the list with these keys.
     NewPresetFolder(&'static str),
 }

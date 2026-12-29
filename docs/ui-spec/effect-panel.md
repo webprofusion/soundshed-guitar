@@ -223,7 +223,8 @@ Splits an effect's controls into everyday ones and the rest.
 - **Rules**:
   - The panel returns to **Main** when another effect is selected.
   - The model or IR slot, displays and alignment section stay in view under both tabs.
-- **Small windows**: the tabs share a line with the model or IR slot when it fits.
+- **Small windows**: the tabs share a line with the model or IR slot when it fits. On a phone on its side an effect's
+  only slot has no caption.
 
 ### Controls that depend on another setting
 

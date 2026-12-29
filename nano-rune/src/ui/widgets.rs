@@ -1654,7 +1654,7 @@ where
     dropdown_core(key, s, theme, label, w, h, items, Rc::new(on_pick))
 }
 
-fn attach_dropdown_trigger(
+pub(crate) fn attach_dropdown_trigger(
     trig: El,
     key: &str,
     fallback_size: [f32; 2],
@@ -1814,10 +1814,12 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
         .max(160.0)
         .max(est_label_w.min(420.0))
         .min((s.viewport[0] - 16.0).max(160.0));
+    // Fingers need taller lines than a mouse.
+    let line_h = if s.client.ext.touch_controls() { 38.0 } else { 28.0 };
     let content_h: f32 = dd
         .items
         .iter()
-        .map(|it| if it.header { 24.0 } else { 28.0 })
+        .map(|it| if it.header { 24.0 } else { line_h })
         .sum::<f32>()
         + 10.0;
     let below = (s.viewport[1] - (ay + ah) - 10.0).max(0.0);
@@ -1872,7 +1874,7 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
             .key(format!("dd/{}/{idx}", dd.key))
             .role("option")
             .w_full()
-            .h(28.0)
+            .h(line_h)
             .px(10.0)
             .gap(8.0)
             .center_y()

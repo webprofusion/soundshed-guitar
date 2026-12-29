@@ -167,7 +167,7 @@ std::string ModelsIrsPage::Signature(const Shell& shell)
 {
     // What the whole page is laid out again for. Its content refills its own regions.
     return std::to_string(static_cast<int>(shell.StageWidth())) + (shell.mWide ? "w" : "n") +
-           (IsFeatureEnabled(shell.mState, Feature::OnlineTones) ? "T" : "") +
+           (shell.Phone() ? "p" : "") + (IsFeatureEnabled(shell.mState, Feature::OnlineTones) ? "T" : "") +
            (IsFeatureEnabled(shell.mState, Feature::ResourceCleanup) ? "C" : "") + "|" +
            std::to_string(shell.Collections().size()) +
            (shell.mModelsIrs && shell.mModelsIrs->ShowsCollection()
@@ -399,9 +399,22 @@ Ptr ModelsIrsPage::Build()
     // Each region stretches across: none is of a fixed width, which would narrow the column.
     auto main = Col({mToolbarSlot, mChipsSlot, mPathSlot, VGap(6), mListSlot, mBulkSlot});
 
+    const bool phone = s.Phone();
+
     if (ShowsCollection())
     {
-        main = s.BuildCollection(mCollection, s.mWide ? Ptr() : SourceButton());
+        main = s.BuildCollection(mCollection, s.mWide || phone ? Ptr() : SourceButton());
+    }
+
+    if (phone)
+    {
+        // The bar goes from edge to edge.
+        if (ShowsCollection())
+        {
+            return Col({BuildPhoneBar(), Pad(10, 6, 10, 8, main)});
+        }
+
+        return Col({mToolbarSlot, Pad(10, 6, 10, 8, Col({mChipsSlot, mPathSlot, mListSlot, mBulkSlot}))});
     }
 
     const float padX = s.mWide ? 24.0f : 10.0f;

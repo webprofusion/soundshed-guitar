@@ -9,6 +9,7 @@
 
 import { getAppSetting, updateAppSetting } from "../../appSettingsStore.js";
 import { postMessage } from "../../bridge.js";
+import { isCompactPhone } from "../../compactMode.js";
 import { createDeferredView } from "../../deferredView.js";
 import { showConfirm, showPrompt } from "../../dialogs.js";
 import { showNotification } from "../../notifications.js";
@@ -265,7 +266,7 @@ function drawToolbar(listing: Listing): void {
   els.favBtn.setAttribute("aria-pressed", String(filter.favouritesOnly));
   syncTagFilterButton(els.tagsBtn, filter.tags.length);
   els.sortLabel.textContent = SORT_LABELS[filter.sort];
-  const behind = popoverFilterCount(filter);
+  const behind = popoverFilterCount(filter) + (isCompactPhone() ? filter.tags.length + Number(filter.favouritesOnly) : 0);
   els.filtersCount.hidden = behind === 0;
   els.filtersCount.textContent = String(behind);
   els.filtersBtn.classList.toggle("is-set", behind > 0);
@@ -626,11 +627,12 @@ function bindToolbar(elements: Elements): void {
   elements.favBtn.addEventListener("click", () => setFilter({ favouritesOnly: !state.filter.favouritesOnly }));
   elements.sortBtn.addEventListener("click", () => void openSortMenu());
   elements.toolsBtn.addEventListener("click", () => void openToolsMenu());
-  elements.tagsBtn.addEventListener("click", () => openTagFilterMenu(elements.tagsBtn, {
+  const openTags = (anchor: HTMLElement): void => openTagFilterMenu(anchor, {
     tags: () => markChosenTags(state.tagCounts, state.filter.tags),
     toggle: (tag) => setFilter({ tags: toggleTag(state.filter.tags, tag) }),
     manage: manageTags,
-  }));
+  });
+  elements.tagsBtn.addEventListener("click", () => openTags(elements.tagsBtn));
   elements.filtersBtn.addEventListener("click", () => openFiltersPopover(elements.filtersBtn, {
     filter: () => state.filter,
     group: () => state.source.group,
@@ -643,6 +645,12 @@ function bindToolbar(elements: Elements): void {
     },
     save: () => void saveFilters(),
     reset: clearFilters,
+    phone: isCompactPhone()
+      ? {
+        sorts: () => sortsFor(state.source.group).map((sort) => [sort, SORT_LABELS[sort]]),
+        openTags: () => openTags(elements.filtersBtn),
+      }
+      : undefined,
   }));
   elements.chips.addEventListener("click", (event) => {
     const chip = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-chip]")?.dataset.chip : undefined;
@@ -705,6 +713,7 @@ function start(): boolean {
     nextPage: () => { if (state.mode === "index" || state.mode === "all") requestNextIndexPage(); },
   });
   bindModelsData(onData);
+  window.addEventListener("densityChanged", () => view.request());
   document.addEventListener("resource-browser:folder-picked", onFolderPicked);
   const onLibraryChanged = (): void => { if (isShown() && state.source.group === "all") load(false); else view.request(); };
   document.addEventListener("resource-browser:resource-imported", onLibraryChanged);

@@ -457,7 +457,50 @@ void Shell::ScaleGuideStep(int index, std::vector<int> fromFrets)
     Mark(kPage);
 }
 
-Ptr Shell::BuildScaleGuide(float width)
+void Shell::KeepScaleGuide(const std::function<void(sg::Settings&)>& edit)
+{
+    auto next = sg::LoadSettings(mState.appSettings);
+    edit(next);
+    mSession.Commands().SetSetting(sg::kViewSetting, sg::SettingsJson(next));
+    Mark(kPage);
+}
+
+void Shell::SetScaleGuideVolume(int percent)
+{
+    mSession.Commands().SetScaleGuideVolume(percent / 100.0);
+    KeepScaleGuide([percent](sg::Settings& s) { s.playVolume = percent; });
+}
+
+void Shell::EditScaleGuideProgression()
+{
+    const auto chosen = sg::LoadSettings(mState.appSettings).progression;
+
+    // A built-in is never changed, so editing one writes the player a copy.
+    if (chosen.rfind("b:", 0) == 0)
+    {
+        for (const auto& p : Catalog()["progressions"])
+        {
+            if (p.value("id", "") == chosen.substr(2))
+            {
+                StartScaleGuideDraft({"", Tr("scaleGuide.copyOf", {{"name", p.value("name", "")}}),
+                                      sg::NumeralTokens(p.value("numerals", std::vector<std::string>{}))});
+            }
+        }
+
+        return;
+    }
+
+    for (const auto& p : sg::LoadProgressions(mState.appSettings))
+    {
+        if ("u:" + p.id == chosen)
+        {
+            StartScaleGuideDraft(p);
+            return;
+        }
+    }
+}
+
+Ptr Shell::BuildScaleGuide(float width, PageBar* bar)
 {
     const auto settings = sg::LoadSettings(mState.appSettings);
     const auto progressions = sg::LoadProgressions(mState.appSettings);
@@ -474,6 +517,8 @@ Ptr Shell::BuildScaleGuide(float width)
     // The compact frame: the pickers say what they are by what they show, as the web UI's do (their
     // names stay for a screen reader), and the controls flow as one wrapping row (`flow`).
     const bool compact = !mWide;
+    // Upright, what goes side by side elsewhere goes one under the other.
+    const bool stacked = bar != nullptr && width < 480.0f;
     std::vector<std::pair<Ptr, float>> flow;
 
     // ── Tabs, LISTEN's readout, then Play, its volume and the instrument ──
@@ -512,13 +557,7 @@ Ptr Shell::BuildScaleGuide(float width)
     const auto fieldWidth = [labelWidth, compact](const std::string& label, float width) {
         return compact ? width : labelWidth(label) + 8.0f + width;
     };
-    // A choice that changes nothing about what is sounding: saved, and the page drawn again.
-    const auto keep = [this](const std::function<void(sg::Settings&)>& edit) {
-        auto next = sg::LoadSettings(mState.appSettings);
-        edit(next);
-        mSession.Commands().SetSetting(sg::kViewSetting, sg::SettingsJson(next));
-        Mark(kPage);
-    };
+    const auto keep = [this](const std::function<void(sg::Settings&)>& edit) { KeepScaleGuide(edit); };
     const auto keys = catalog["keys"];
     auto key = picker(keys[static_cast<std::size_t>(settings.key)].get<std::string>(),
                       rootKey ? Tr("common.root") : Tr("common.key"));
@@ -542,6 +581,11 @@ Ptr Shell::BuildScaleGuide(float width)
         OpenDropdown(key->Bounds(), std::move(items), 160.0f);
     };
 
+    if (bar != nullptr)
+    {
+        bar->find.push_back(FixedWidth(62, Middle(key)));
+    }
+
     const auto chordPicker = [&] {
         auto chord = picker(NameOf(catalog["chords"], settings.chord), Tr("common.chord"));
         chord->onClick = [this, weak = std::weak_ptr<PickerField>(chord)] {
@@ -564,6 +608,12 @@ Ptr Shell::BuildScaleGuide(float width)
 
             OpenDropdown(chord->Bounds(), std::move(items), 200.0f);
         };
+
+        if (bar != nullptr)
+        {
+            bar->find.push_back(WidthRange(64.0f, 150.0f, Middle(chord)));
+        }
+
         return field(Tr("common.chord"), chord, 150.0f);
     };
 
@@ -607,8 +657,28 @@ Ptr Shell::BuildScaleGuide(float width)
                                           [this, id] { ChangeScaleGuide([id](sg::Settings& st) { st.scale = id; }); }});
             }
 
+            if (PhoneUpright())
+            {
+                // No room for them side by side.
+                std::vector<MenuItem> all;
+
+                for (auto& column : columns)
+                {
+                    all.insert(all.end(), std::make_move_iterator(column.begin()),
+                               std::make_move_iterator(column.end()));
+                }
+
+                OpenDropdown(scale->Bounds(), std::move(all), 210.0f);
+                return;
+            }
+
             OpenDropdownColumns(scale->Bounds(), std::move(columns), 210.0f);
         };
+        if (bar != nullptr)
+        {
+            bar->find.push_back(WidthRange(90.0f, el::full_extent, Middle(scale)));
+        }
+
         auto scaleField = field(Tr("common.scale"), scale, compact ? 200.0f : 220.0f);
         what.push_back(scaleField);
         flow.push_back({scaleField, fieldWidth(Tr("common.scale"), 200.0f)});
@@ -681,39 +751,21 @@ Ptr Shell::BuildScaleGuide(float width)
             items.push_back({Tr("scaleGuide.writeAProgression"), false, false, [this] { StartScaleGuideDraft({}); }});
             OpenDropdown(play->Bounds(), std::move(items), 300.0f);
         };
+        if (bar != nullptr)
+        {
+            bar->find.push_back(WidthRange(70.0f, el::full_extent, Middle(play)));
+        }
+
         auto playField = field(Tr("common.play"), play, compact ? 200.0f : 220.0f);
         what.push_back(playField);
         flow.push_back({playField, fieldWidth(Tr("common.play"), 200.0f)});
 
-        // Edit: a built-in is never changed, so editing one writes the player a copy.
         if (!settings.progression.empty() && !mScaleGuideDraft)
         {
             auto edit = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
             edit->Size(56, 30).Label(Tr("common.edit"), 11.0f);
             edit->AccessName(Tr("scaleGuide.editTheProgression"));
-            edit->onClick = [this, chosen = settings.progression] {
-                if (chosen.rfind("b:", 0) == 0)
-                {
-                    for (const auto& p : Catalog()["progressions"])
-                    {
-                        if (p.value("id", "") == chosen.substr(2))
-                        {
-                            StartScaleGuideDraft({"", Tr("scaleGuide.copyOf", {{"name", p.value("name", "")}}),
-                                                  sg::NumeralTokens(p.value("numerals", std::vector<std::string>{}))});
-                        }
-                    }
-                }
-                else
-                {
-                    for (const auto& p : sg::LoadProgressions(mState.appSettings))
-                    {
-                        if ("u:" + p.id == chosen)
-                        {
-                            StartScaleGuideDraft(p);
-                        }
-                    }
-                }
-            };
+            edit->onClick = [this] { EditScaleGuideProgression(); };
             what.push_back(HGap(6));
             what.push_back(Middle(edit));
             flow.push_back({Middle(edit), 56.0f});
@@ -825,6 +877,37 @@ Ptr Shell::BuildScaleGuide(float width)
         positionNames.push_back(std::to_string(i) + (hint.empty() ? "" : " " + hint));
     }
 
+    if (bar != nullptr)
+    {
+        const std::string what = chordMode ? Tr("common.shape") : Tr("common.position");
+        const auto shown = static_cast<std::size_t>(std::clamp(model.position, 0, static_cast<int>(count)));
+        // "All" alone would not say of what.
+        std::string text = what + (shown == 0 ? ": " + positionNames[0] : " " + positionNames[shown]);
+
+        if (const auto space = shown == 0 ? std::string::npos : text.find(' ', what.size() + 1);
+            space != std::string::npos)
+        {
+            text.replace(space, 1, " \xC2\xB7 "); // "1 5" as "1 · 5"
+        }
+
+        bar->find.push_back(BarSelect(
+            text,
+            [this, positionNames, shown](el::rect anchor) {
+                std::vector<MenuItem> items;
+
+                for (std::size_t i = 0; i < positionNames.size(); ++i)
+                {
+                    items.push_back({positionNames[i], i == shown, false, [this, i] {
+                                         mScaleGuideAnchor = mScaleGuideStep;
+                                         ChangeScaleGuide([i](sg::Settings& s) { s.position = static_cast<int>(i); });
+                                     }});
+                }
+
+                OpenDropdown(anchor, std::move(items), 130.0f);
+            },
+            what));
+    }
+
     const float positionSegment = chordMode || arpeggioMode ? 44.0f : compact ? 32.0f : 36.0f;
     auto positions = std::make_shared<Segmented>(mTheme, positionNames, positionSegment);
     positions->AccessName(chordMode ? Tr("common.shape") : Tr("common.position"));
@@ -881,12 +964,21 @@ Ptr Shell::BuildScaleGuide(float width)
 
     // How loud Play's guitar is going into the preset, like its volume knob: the web's range.
     auto level = std::make_shared<LevelSlider>(mTheme, settings.playVolume);
-    level->onCommit = [this, keep](int percent) {
-        mSession.Commands().SetScaleGuideVolume(percent / 100.0);
-        keep([percent](sg::Settings& s) { s.playVolume = percent; });
-    };
+    level->onCommit = [this](int percent) { SetScaleGuideVolume(percent); };
     auto instrumentTip = instrument;
     instrumentTip->Tooltip(Tr("jam.instrumentTuningCapoAndHand"));
+
+    if (bar != nullptr)
+    {
+        auto sound = BarIcon(playing ? "ui-stop" : "ui-play", playing ? Tr("common.stop") : Tr("common.play"));
+        const bool nothingChosen = model.position == 0 && !wholeRun;
+        sound->Lit(playing).Disabled(nothingChosen);
+        sound->Tooltip(nothingChosen ? Tr("scaleGuide.pickAPositionToHear") : Tr("scaleGuide.hearItPlayedThroughThe"));
+        sound->onClick = [togglePlay] { togglePlay(false); };
+        auto guitar = BarIcon("guitar", Tr("jam.instrumentTuningCapoAndHand"));
+        guitar->onClick = [this, b = guitar.get()] { OpenScaleGuideNeckPanel(b->Bounds()); };
+        bar->tail = {sound, guitar};
+    }
 
     const float playWidth = compact ? 40.0f : 84.0f;
     const float levelWidth = compact ? 72.0f : 96.0f;
@@ -1029,7 +1121,16 @@ Ptr Shell::BuildScaleGuide(float width)
                            })),
              HGap(10), Middle(FixedWidth(70, round)), Stretch()});
 
-        if (compact)
+        if (stacked)
+        {
+            row.resize(row.size() - 3); // no room for the round
+        }
+
+        if (bar != nullptr)
+        {
+            controls.push_back(FixedHeight(metrics::Hit(34.0f), Row(row)));
+        }
+        else if (compact)
         {
             // A line of its own: a progression can be long.
             flow.push_back({Row(row), width});
@@ -1044,7 +1145,12 @@ Ptr Shell::BuildScaleGuide(float width)
     const auto positionLabel = chordMode ? Tr("common.shape") : Tr("common.position");
     float controlsHeight = 0.0f; // compact: the lines of controls together
 
-    if (!compact)
+    if (bar != nullptr)
+    {
+        // The rest is on the bar, and behind its guitar.
+        controlsHeight = controls.empty() ? 0.0f : metrics::Hit(34.0f) + 8.0f;
+    }
+    else if (!compact)
     {
         controls.push_back(VGap(10));
         controls.push_back(Row({FixedWidth(labelWidth(positionLabel), Middle(Label(mTheme, positionLabel))), HGap(8),
@@ -1131,11 +1237,12 @@ Ptr Shell::BuildScaleGuide(float width)
     // the section chips (and their rule), the page's top margin, the controls and the gap under them.
     if (compact && model.openMidi.size() > 1)
     {
-        const float room =
-            StageHeight() - (metrics::Touch() ? 50.0f : 46.0f) - 1.0f - 10.0f - controlsHeight - 10.0f - 4.0f;
+        const float room = bar != nullptr ? StageHeight() - PageBarHeight(true) - 8.0f - controlsHeight - 4.0f
+                                          : StageHeight() - (metrics::Touch() ? 50.0f : 46.0f) - 1.0f - 10.0f -
+                                                controlsHeight - 10.0f - 4.0f;
         const float strings = static_cast<float>(model.openMidi.size());
-        neck->StringGap(
-            std::clamp((room - ScaleNeck::HeightFor(model.openMidi.size(), 0.0f)) / (strings - 1.0f), 24.0f, 30.0f));
+        neck->StringGap(std::clamp((room - ScaleNeck::HeightFor(model.openMidi.size(), 0.0f)) / (strings - 1.0f), 24.0f,
+                                   bar != nullptr ? 34.0f : 30.0f));
     }
 
     mScaleRunTab.reset();
@@ -1326,11 +1433,12 @@ Ptr Shell::BuildScaleGuide(float width)
                     mScaleGuideAnchor, mScaleGuideDraft ? &*mScaleGuideDraft : nullptr);
                 mSession.Commands().PlayScaleGuide(request, volume(), mScaleGuideStep);
             };
-            tabCard = face(
-                Pad(16, 10, 16, 10,
-                    Col({FixedHeight(30, Row({Middle(FixedWidth(200, name)), HGap(10), Middle(FixedWidth(120, frets)),
-                                              Stretch(), Middle(slides), HGap(8), Middle(playButton())})),
-                         VGap(4), HScroll(tab), VGap(4), note(view["arpeggio"].value("advice", ""))})));
+            const auto head = stacked ? Row({Middle(name), HGap(8), Middle(slides), HGap(8), Middle(playButton())})
+                                      : Row({Middle(FixedWidth(200, name)), HGap(10), Middle(FixedWidth(120, frets)),
+                                             Stretch(), Middle(slides), HGap(8), Middle(playButton())});
+            tabCard = face(Pad(16, 10, 16, 10,
+                               Col({FixedHeight(30, head), VGap(4), HScroll(tab), VGap(4),
+                                    note(view["arpeggio"].value("advice", ""))})));
         }
         else if (run != nullptr)
         {
@@ -1346,12 +1454,13 @@ Ptr Shell::BuildScaleGuide(float width)
             auto tab = std::make_shared<RunTabView>(mTheme, *run, model.stringNames);
             tab->SetPlaying(mScaleGuideMoment.steps);
             mScaleRunTab = tab;
-            tabCard =
-                face(Pad(16, 10, 16, 10,
-                         Col({FixedHeight(30, Row({Middle(FixedWidth(180, name)), HGap(10),
-                                                   Middle(FixedWidth(120, frets)), Stretch(), Middle(playButton())})),
-                              VGap(4), HScroll(tab), VGap(4),
-                              arpeggioMode ? Ptr(note(view["arpeggio"].value("advice", ""))) : Ptr(VGap(0))})));
+            const auto head =
+                stacked ? Row({Middle(name), HGap(8), Middle(FixedWidth(84, frets)), HGap(4), Middle(playButton())})
+                        : Row({Middle(FixedWidth(180, name)), HGap(10), Middle(FixedWidth(120, frets)), Stretch(),
+                               Middle(playButton())});
+            tabCard = face(Pad(16, 10, 16, 10,
+                               Col({FixedHeight(30, head), VGap(4), HScroll(tab), VGap(4),
+                                    arpeggioMode ? Ptr(note(view["arpeggio"].value("advice", ""))) : Ptr(VGap(0))})));
         }
         else
         {
@@ -1450,8 +1559,19 @@ Ptr Shell::BuildScaleGuide(float width)
         identity = Over(area, identity);
     }
 
-    std::vector<Ptr> summaryColumns = {Stretch(identity), HGap(18),
-                                       Stretch(Col({Label(mTheme, middleLabel), VGap(6), Row(pills)}), 1.6)};
+    // A scroller has no height of its own; this leaves the pills clear of its bar.
+    const Ptr pillRow = stacked && settings.mode != "scale" ? FixedHeight(50, HScroll(Row(pills))) : Row(pills);
+    const Ptr middle = Col({Label(mTheme, middleLabel), VGap(6), pillRow});
+    std::vector<Ptr> summaryColumns;
+
+    if (stacked)
+    {
+        identity = Col({identity, VGap(10), middle});
+    }
+    else
+    {
+        summaryColumns = {Stretch(identity), HGap(18), Stretch(middle, 1.6)};
+    }
 
     // Chords: the wheel LISTEN draws what it hears on, and the ring a strum must fill.
     if (chordMode && !tones.empty())
@@ -1468,7 +1588,7 @@ Ptr Shell::BuildScaleGuide(float width)
         mScaleGuideWheel = wheel;
         auto hint = std::make_shared<Paragraph>(mTheme, Tr("jam.fillTheRingWithThe"), 150.0f, 11.0f);
         hint->Colour(mTheme.TextMuted());
-        summaryColumns.push_back(HGap(18));
+        summaryColumns.push_back(HGap(stacked ? 0.0f : 18.0f));
         summaryColumns.push_back(Middle(wheel));
         summaryColumns.push_back(HGap(10));
         summaryColumns.push_back(FixedWidth(150, Middle(hint)));
@@ -1489,6 +1609,14 @@ Ptr Shell::BuildScaleGuide(float width)
     }
 
     Ptr summary = Row(summaryColumns);
+
+    if (stacked)
+    {
+        // The wheel and what was heard under the name, where there are any.
+        const bool more = !summaryColumns.empty();
+        summaryColumns.push_back(Stretch());
+        summary = more ? Col({identity, VGap(12), Row(summaryColumns)}) : identity;
+    }
 
     if (heard && !heardBeside)
     {
@@ -1523,15 +1651,22 @@ Ptr Shell::BuildScaleGuide(float width)
 
     if (!reference.empty())
     {
-        auto text = std::make_shared<Paragraph>(mTheme, reference, std::max(200.0f, width - 160.0f), 12.0f);
+        auto text =
+            std::make_shared<Paragraph>(mTheme, reference, std::max(200.0f, width - (stacked ? 34.0f : 160.0f)), 12.0f);
         text->Colour(mTheme.TextSecondary());
+        const auto title = Label(mTheme, Tr("common.quickReference"));
         summary = Col({summary, VGap(12),
-                       Row({FixedWidth(130, Label(mTheme, Tr("common.quickReference"))), HGap(8), Stretch(text)})});
+                       stacked ? Col({title, VGap(4), text}) : Row({FixedWidth(130, title), HGap(8), Stretch(text)})});
     }
 
     // The cards' faces only: a Rounded draws, it never takes a click from what is on it.
     const auto& card = face;
-    std::vector<Ptr> page = {Col(controls), VGap(10)};
+    std::vector<Ptr> page;
+
+    if (!controls.empty())
+    {
+        page = {Col(controls), VGap(bar != nullptr ? 8.0f : 10.0f)};
+    }
 
     if (mScaleGuideDraft)
     {
@@ -1541,6 +1676,12 @@ Ptr Shell::BuildScaleGuide(float width)
 
     page.insert(page.end(), {// The neck fills the page; only a page narrower than its least width scrolls it.
                              width >= 600.0f ? Ptr(neck) : HScroll(neck)});
+
+    if (bar != nullptr)
+    {
+        // What LISTEN heard, which the page's first line has room for elsewhere.
+        page.push_back(FixedHeight(20, live));
+    }
 
     if (!boxes.empty())
     {
@@ -1801,6 +1942,12 @@ void Shell::SyncScaleGuideListen()
     SyncScaleGuideHeard(tuner.heard, chroma);
     using Readout = ScaleGuideReadoutState;
     const auto setReadout = [this](std::string text, Readout state = Readout::Right) {
+        // A phone has only what was heard under its neck, not the prompt to play.
+        if (state == Readout::Prompt && Phone())
+        {
+            text.clear();
+        }
+
         if (text == mScaleGuideReadout && state == mScaleGuideReadoutState)
         {
             return;

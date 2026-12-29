@@ -1,6 +1,9 @@
 use super::*;
 use crate::ui::scroll_bar::ScrollBar;
 
+/// The preset bar, the guide's own bar, the footer and the margins round the neck.
+const PHONE_BARS_H: f32 = 140.0;
+
 /// Which of the neck's dots light for the note heard (MIDI): that same note, in its octave, on every
 /// string that has it. As the WebView's `showNotes`: only its places inside the chosen position
 /// unless `everywhere`, or unless it has none there.
@@ -29,10 +32,18 @@ pub(super) fn build_scale_fretboard(
     let lh = sg.left_handed;
     let num_strings = sg.string_labels.len().clamp(4, 8);
     // Fitted to a phone the dots are too small to read: the neck keeps this width and scrolls.
-    let neck_w = s.dynamic_widths.get("sg_neck").copied().unwrap_or(920.0).max(680.0);
+    let phone = s.is_phone();
+    let least = if phone { 640.0 } else { 680.0 };
+    let neck_w = s.dynamic_widths.get("sg_neck").copied().unwrap_or(920.0).max(least);
     // More strings make it taller: they keep their distance.
-    let str_gap = 34.0_f32;
-    let neck_h = 52.0 + (num_strings - 1) as f32 * str_gap;
+    let gaps = (num_strings - 1) as f32;
+    // A phone on its side shows the whole neck: the strings share what its bars leave of the height.
+    let str_gap = if phone && !s.is_narrow() {
+        ((s.viewport[1] - PHONE_BARS_H - 52.0) / gaps).clamp(24.0, 34.0)
+    } else {
+        34.0
+    };
+    let neck_h = 52.0 + gaps * str_gap;
     let pad_l = 52.0_f32;
     let pad_r = 16.0_f32;
     let pad_y = 20.0_f32;
@@ -298,7 +309,6 @@ pub(super) fn sg_commit(s: &mut AppState) {
 
 /// The Scale Guide's instrument setup (tuning, capo, hand), under its button.
 pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
-    let sg = &s.client.ext.scale_guide;
     let card_w = 280.0_f32;
     let [ax, ay, aw, ah] =
         s.anchor_rects
@@ -307,7 +317,36 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
             .unwrap_or([s.viewport[0] - 300.0, 200.0, 160.0, 34.0]);
     let x = (ax + aw - card_w).clamp(8.0, (s.viewport[0] - card_w - 8.0).max(8.0));
     let y = (ay + ah + 6.0).min(s.viewport[1] - 220.0).max(8.0);
+    let card = col()
+        .key("sg-setup/card")
+        .w(s.fit_w(card_w))
+        .max_h(s.dialog_room())
+        .scroll_with_bar(theme)
+        .padding(14.0)
+        .gap(8.0)
+        .radius(10.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.modal_border())
+        .shadow(10.0, 26.0, argb(0x88000000))
+        .on_press(|_: &mut AppState| {})
+        .children(setup_fields(s, theme, card_w - 28.0));
+
+    el().key("sg-setup/backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .on_press(|s: &mut AppState| s.sg_setup_open = false)
+        .child(card.absolute(x, y))
+}
+
+/// The tuning, the capo and the hand, `w` wide.
+pub(super) fn setup_fields(s: &AppState, theme: &Theme, w: f32) -> Vec<El> {
+    let sg = &s.client.ext.scale_guide;
     let label = |t: &str| {
+        if s.is_phone() {
+            return crate::ui::page_bar::panel_legend(theme, t);
+        }
+
         text(t.to_uppercase())
             .font(theme.ui_font(11.0, 700.0).tracking(0.9))
             .color(theme.modal_text_muted())
@@ -345,7 +384,7 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
         s,
         theme,
         &tun_lbl,
-        Some(card_w - 28.0),
+        Some(w),
         32.0,
         tun_items,
         move |s, i| {
@@ -365,7 +404,7 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
         } else {
             sg.capo.to_string()
         },
-        Some(card_w - 28.0),
+        Some(w),
         32.0,
         (0..=12)
             .map(|f| {
@@ -447,32 +486,15 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
                 .color(theme.modal_text()),
         );
 
-    let card = col()
-        .key("sg-setup/card")
-        .w(s.fit_w(card_w))
-        .max_h(s.dialog_room())
-        .scroll_with_bar(theme)
-        .padding(14.0)
-        .gap(8.0)
-        .radius(10.0)
-        .fill(theme.modal_bg())
-        .border(1.0, theme.modal_border())
-        .shadow(10.0, 26.0, argb(0x88000000))
-        .on_press(|_: &mut AppState| {})
-        .child(label(tr("jam.tuning")))
-        .child(tun_dd)
-        .child(label(tr("common.capo")))
-        .child(capo_dd)
-        .child(el().h(2.0))
-        .child(check)
-        .child(listen_all_check);
-
-    el().key("sg-setup/backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .on_press(|s: &mut AppState| s.sg_setup_open = false)
-        .child(card.absolute(x, y))
+    vec![
+        label(tr("jam.tuning")),
+        tun_dd,
+        label(tr("common.capo")),
+        capo_dd,
+        el().h(2.0),
+        check,
+        listen_all_check,
+    ]
 }
 
 pub(super) fn compute_local_scale_dots(key: &str, scale: &str, mode: &str, chord: &str) -> Vec<ScaleGuideDot> {

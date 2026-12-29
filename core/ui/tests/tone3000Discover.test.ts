@@ -15,6 +15,8 @@ import { TONE3000_RESULTS_MAX_AGE_MS, tone3000ResultsKey } from "../ts/tone3000B
 import { buildTone3000TrendingUrl, buildTone3000UsersUrl } from "../ts/tone3000Api.js";
 import type { Tone3000Tone } from "../ts/tone3000ApiTypes.js";
 
+const viewport = vi.hoisted(() => ({ phone: false }));
+vi.mock("../ts/compactMode.js", () => ({ isCompactPhone: () => viewport.phone }));
 vi.mock("../ts/tone3000.js", () => ({
   ensureTone3000Session: vi.fn(async () => undefined),
   getTone3000SignedInUsername: () => "",
@@ -118,8 +120,9 @@ describe("Discover layout", () => {
   it("places Popular Captures before the hero and omits the hot-list eyebrow and rank number on the hero", async () => {
     document.body.innerHTML = `<div id="discover"></div>`;
     const root = document.getElementById("discover") as HTMLElement;
+    const openDetails = vi.fn();
     discoverView.initTone3000Discover(root, {
-      openDetails: vi.fn(),
+      openDetails,
       importTone: vi.fn(),
       importStatus: () => "none",
       browseCreator: vi.fn(),
@@ -134,5 +137,14 @@ describe("Discover layout", () => {
     expect(root.querySelector(".t3k-hero .t3k-eyebrow")).toBeNull();
     expect(root.querySelector(".t3k-hero .t3k-hero-rank")).toBeNull();
     expect(root.querySelector(".t3k-hero-title")?.textContent).toBe("Tone 1");
+
+    // A row of the chart turns the hero to its tone; a phone has no hero, and opens the tone.
+    const chartRow = root.querySelector<HTMLElement>(".t3k-chart-row");
+    chartRow?.click();
+    expect(openDetails).not.toHaveBeenCalled();
+    viewport.phone = true;
+    chartRow?.click();
+    viewport.phone = false;
+    expect(openDetails).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
   });
 });

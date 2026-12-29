@@ -1,0 +1,590 @@
+/* ===== Phone-sized windows: one bar over each Tones and Jam page =====
+ *
+ * ts/pageBar.ts puts the bar there and moves the page's own search, menus and buttons into it while
+ * the root carries data-compact-phone; what it stands in for is hidden here. Held upright, the bar
+ * has two lines: the menus and the buttons, then the search and what narrows it.
+ *
+ * Settings and the effect panel save their lines at the end of the sheet.
+ */
+
+/* ── The bar ── */
+
+.page-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border-medium);
+}
+
+.page-bar[hidden],
+.page-bar > [hidden] {
+  display: none;
+}
+
+.page-bar-lead,
+.page-bar-find,
+.page-bar-tail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.page-bar-lead,
+.page-bar-tail {
+  flex: none;
+}
+
+.page-bar-find {
+  flex: 1 1 0;
+}
+
+.page-bar-tail {
+  margin-left: auto;
+}
+
+@media (max-width: 600px) {
+  .page-bar-lead {
+    flex: 0 1 auto;
+  }
+
+  .page-bar-tail {
+    order: 2;
+  }
+
+  .page-bar-find {
+    order: 3;
+    flex: 1 1 100%;
+  }
+}
+
+/* 32px on a touch screen too, where a panel's fields are 40: outranks css/touch.css. */
+html[data-compact-phone] .tone-sharing-panel .page-bar :is(.btn, .models-menu-btn, .riff-header-btn, .sg-play, .sg-select, select, .page-bar-search > input) {
+  box-sizing: border-box;
+  height: 32px;
+  min-height: 32px;
+  margin: 0;
+  font-size: 12px;
+}
+
+html .page-bar :is(.btn, .riff-header-btn) {
+  flex: none;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+html .page-bar .models-menu-btn {
+  min-width: 0;
+  max-width: 170px;
+  flex: 0 1 auto;
+}
+
+/* The page's name, as a heading that opens the others. */
+html[data-compact-phone] .tone-sharing-panel .page-bar .page-bar-page {
+  max-width: 220px;
+  padding: 0 6px 0 2px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.page-bar-page .tone3000-tab-logo {
+  display: block;
+  height: 13px;
+}
+
+html .page-bar .page-bar-icon,
+html .page-bar .models-tools-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+
+.page-bar-icon[aria-pressed="true"] {
+  border-color: var(--accent-primary);
+  box-shadow: inset 0 0 0 1px var(--accent-primary);
+  color: var(--text-primary);
+}
+
+.page-bar-search {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 90px;
+}
+
+html .page-bar-search input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  padding: 0 28px 0 10px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
+  background: var(--bg-input);
+  color: var(--text-primary);
+}
+
+.page-bar-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.page-bar-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.page-bar-search input:placeholder-shown ~ .page-bar-clear {
+  display: none;
+}
+
+/* ── The panels under it ── */
+
+.popup-menu.page-panel {
+  width: 280px;
+  max-width: calc(100vw - 8px);
+  max-height: calc(100vh - 8px);
+  gap: 10px;
+}
+
+.page-panel:focus {
+  outline: none;
+}
+
+.page-panel > .btn,
+.page-panel > .sg-button {
+  align-self: flex-start;
+}
+
+.page-panel-legend {
+  margin-bottom: -4px;
+  color: var(--modal-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.page-panel .models-popover-group > legend {
+  margin-bottom: 5px;
+}
+
+.page-panel-buttons {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* The page styles these by its header, which they have left. */
+.page-panel-buttons button {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.page-panel-buttons button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.page-panel .preset-folder-tree {
+  flex: none;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+}
+
+html .page-panel .practice-tool-project-name {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 32px;
+}
+
+html[data-density="compact"] .page-panel .practice-tool-project-hint {
+  display: block;
+  margin: 0;
+}
+
+.page-panel-neck .sg-inline {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 0;
+}
+
+.page-panel-neck [hidden] {
+  display: none;
+}
+
+.page-panel-neck .sg-inline .sg-segmented {
+  flex-wrap: wrap;
+}
+
+.page-panel-neck .sg-segment {
+  display: inline-flex;
+  align-items: center;
+}
+
+.page-panel-neck .sg-volume {
+  flex: none;
+  width: 200px;
+  margin: 0;
+}
+
+.page-panel-neck .sg-setup-panel {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+@media (pointer: coarse) {
+  html[data-compact-phone] .popup-menu-item {
+    min-height: 38px;
+  }
+
+  html[data-compact-phone] :is(.models-choice, .page-panel .sg-segment, .page-panel .btn) {
+    min-height: 34px;
+  }
+}
+
+/* ── What the bar stands in for ── */
+
+html[data-compact-phone] :is(#panel-sharing, #panel-jam) > .tone-sharing-panel {
+  padding: 0;
+}
+
+html[data-compact-phone] :is(
+  .tones-tabs,
+  .tone-sharing-panel .tone-sharing-sidebar,
+  .tone-sharing-community-search,
+  .tones-local-toolbar,
+  .tones-local-shell .preset-library-filter-row,
+  .tones-tone3000-brand,
+  .tones-tone3000-controls:not(:has(.tone3000-creator-chip:not([hidden]))),
+  .tones-tone3000-controls .tone3000-mode-tabs,
+  .tones-tone3000-controls .tone3000-search,
+  .tones-tone3000 .tone3000-categories,
+  .tones-tone3000 .tone3000-results-age,
+  .tones-tone3000 .tone3000-refresh-btn,
+  .tones-tone3000 .tone3000-pagination--discover,
+  .models-shell .models-toolbar,
+  .models-shell .models-chips,
+  .jam-search-row,
+  .riff-library-header,
+  .riff-library-toolbar,
+  .riff-library-chips,
+  .riff-library-hint,
+  .practice-tool-header,
+  .sg-tab,
+  .sg-actions,
+  .sg-bar-neck
+) {
+  display: none;
+}
+
+html[data-density="compact"][data-compact-phone] .tone-sharing-panel .tone-sharing-shell {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+html[data-density="compact"][data-compact-phone] .tone-sharing-panel .tone-sharing-main {
+  padding: 8px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+html[data-compact-phone] #panel-sharing .tone-sharing-feed {
+  padding-top: 0;
+}
+
+html[data-compact-phone] :is(.tones-tone3000, .models-shell) {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 10px;
+}
+
+/* ── TONE3000 ── */
+
+/* Discover is its chart, and a row of it opens the tone. A hero with only a message in it stays. */
+html[data-compact-phone] .t3k-hero:has(.t3k-hero-slide) {
+  display: none;
+}
+
+html[data-compact-phone] .t3k-chart-row.is-active:not(:hover) {
+  border-color: transparent;
+  background: none;
+}
+
+html[data-compact-phone] .t3k-chart-row.is-active :is(.t3k-chart-rank, .t3k-chart-downloads) {
+  color: var(--text-secondary);
+}
+
+/* ── Models & IRs: a collection has its own search and buttons, on one line ── */
+
+html[data-compact-phone] .models-collection .advanced-search-input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+html[data-compact-phone] .models-collection .advanced-action-btn {
+  flex: none;
+  padding-inline: 9px;
+}
+
+/* ── Your Presets: the setlist, beside the list or under it ── */
+
+html[data-density="compact"][data-compact-phone] .tones-local-shell.has-setlist {
+  grid-template-columns: minmax(0, 1fr) 250px;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+html[data-density="compact"][data-compact-phone] .tones-local-shell.has-setlist .tones-setlist-builder {
+  grid-column: auto;
+  max-height: none;
+  gap: 6px;
+  padding: 8px;
+  border-top: 0;
+  border-left: 1px solid var(--border-medium);
+  --performance-bank-height: 50px;
+}
+
+@media (max-width: 600px) {
+  html[data-density="compact"][data-compact-phone] .tones-local-shell.has-setlist {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  html[data-density="compact"][data-compact-phone] .tones-local-shell.has-setlist .tones-setlist-builder {
+    max-height: min(40vh, 260px);
+    border-top: 1px solid var(--border-medium);
+    border-left: 0;
+  }
+}
+
+html[data-compact-phone] .tones-setlist-header {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+
+html[data-compact-phone] .tones-setlist-header :is(h3, .tones-setlist-hint) {
+  display: none;
+}
+
+html[data-compact-phone] .tones-setlist-header .tones-setlist-controls {
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+html[data-compact-phone] .tones-setlist-header .performance-pad-count {
+  margin-left: auto;
+}
+
+/* Its bank is a line: the arrows, the name and Edit. */
+html[data-compact-phone] .tones-setlist-builder .performance-bank-strip {
+  grid-template-columns: 30px minmax(0, 1fr) 30px;
+  gap: 6px;
+}
+
+html[data-compact-phone] .tones-setlist-builder .performance-bank-current {
+  align-items: flex-start;
+  padding: 6px 50px 6px 10px;
+  text-align: left;
+}
+
+html[data-compact-phone] .tones-setlist-builder .performance-bank-current strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Community: a phone on its side is no taller than a pack's card, so the strip is of lines ── */
+
+@media (min-width: 601px) {
+  html[data-compact-phone] #tone-sharing-feed .tone-sharing-row--strip .tone-sharing-row-track {
+    grid-auto-columns: minmax(240px, 300px);
+  }
+
+  html[data-compact-phone] #tone-sharing-feed .tone-sharing-row--strip .tone-sharing-card-item {
+    flex-direction: row;
+    align-items: center;
+    min-height: 0;
+    border-radius: var(--radius-lg);
+  }
+
+  html[data-compact-phone] #tone-sharing-feed .tone-sharing-row--strip .tone-sharing-card-item-content {
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+    padding: 6px 10px;
+  }
+
+  html[data-compact-phone] #tone-sharing-feed .tone-sharing-row--strip .tone-sharing-card-item-header {
+    min-width: 0;
+  }
+
+  html[data-compact-phone] #tone-sharing-feed .tone-sharing-row--strip .tone-sharing-card-item-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  html[data-compact-phone] #tone-sharing-feed .tone-sharing-row--strip :is(.tone-sharing-card-item-meta, .tone-sharing-card-bottom-meta, .tone-sharing-card-item-description, .tone-sharing-card-tags, .tone-sharing-card-item-stats) {
+    display: none;
+  }
+
+  html[data-compact-phone] #tone-sharing-feed .tone-sharing-row--strip .tone-sharing-card-item-actions {
+    flex: none;
+    flex-wrap: nowrap;
+    margin: 0;
+    padding: 4px 8px;
+    border-top: 0;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ── Jam ── */
+
+/* Its bars name what is on the neck, so the pickers' own labels go. */
+.page-bar .sg-inline {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.page-bar .sg-inline[hidden],
+.page-bar #sg-progression-edit {
+  display: none;
+}
+
+.page-bar .sg-field-key {
+  flex: none;
+}
+
+.page-bar .sg-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+html[data-compact-phone] .page-bar .sg-inline .sg-select {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  padding: 0 24px 0 10px;
+  background-position: right 8px center;
+}
+
+html[data-compact-phone] .page-bar .sg-field-key .sg-select {
+  width: 62px;
+  min-width: 62px;
+}
+
+/* Play is its triangle, still named for a screen reader. */
+html[data-compact-phone] .tone-sharing-panel .page-bar .sg-listen.sg-play {
+  gap: 0;
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+  font-size: 0;
+  letter-spacing: 0;
+}
+
+html .page-bar .practice-tool-project-select {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 280px;
+}
+
+html[data-compact-phone] .scale-guide {
+  gap: 4px 10px;
+}
+
+/* "Play" and the chord the pickers name already would cover the top strings' last frets. */
+html[data-compact-phone] .scale-guide .sg-live-idle {
+  display: none;
+}
+
+/* ── Settings: no title of its own; the close button ends the line of tabs ── */
+
+html[data-compact-phone] .settings-panel {
+  position: relative;
+  padding-top: 5px;
+}
+
+html[data-compact-phone] .settings-header {
+  position: absolute;
+  top: 5px;
+  right: 10px;
+  z-index: 2;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+html[data-compact-phone] .settings-header .settings-title,
+html[data-compact-phone] .settings-close-btn span {
+  display: none;
+}
+
+html[data-compact-phone] .settings-panel .equipment-tabs {
+  margin-right: 42px;
+  overflow-y: hidden;
+}
+
+/* ── Effect: a phone on its side needs the line, and the only slot is named by what is in it ── */
+
+@media (min-width: 601px) {
+  html[data-compact-phone]:not([data-compact-split]) .default-effect-shell .neural-model-resource-selector > .node-resource-selector:only-child > label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

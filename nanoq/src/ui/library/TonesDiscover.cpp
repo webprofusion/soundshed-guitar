@@ -634,6 +634,8 @@ Ptr Shell::BuildTone3000Discover(float width)
     // the phone layout at 640.
     const bool sideBySide = ViewSize().x > 980.0f;
     const bool narrow = ViewSize().x <= 640.0f;
+    // A phone has the hot list without the hero, which would be the whole screen.
+    const bool phone = Phone();
     const auto image = [this](const std::string& url) { return RemoteImage(url); };
 
     const auto retryLink = [this] {
@@ -743,7 +745,7 @@ Ptr Shell::BuildTone3000Discover(float width)
     const auto layout = HeroLayout::For(narrow);
     const float chartWidth = sideBySide ? std::max(250.0f, (width - 14.0f) / 2.85f) : width;
     const float heroWidth = sideBySide ? width - 14.0f - chartWidth : width;
-    const int chartColumns = sideBySide || narrow ? 1 : 2;
+    const int chartColumns = sideBySide || narrow || phone ? 1 : 2;
 
     if (data.trending.empty())
     {
@@ -765,7 +767,7 @@ Ptr Shell::BuildTone3000Discover(float width)
 
         const auto chartRows = static_cast<int>((data.trending.size() + chartColumns - 1) / chartColumns);
         const float chartHeight =
-            14.0f + 40.0f + static_cast<float>(chartRows) * (kChartRow + 1.0f) - 1.0f + 23.0f + 10.0f;
+            14.0f + (phone ? 27.0f : 40.0f) + static_cast<float>(chartRows) * (kChartRow + 1.0f) - 1.0f + 23.0f + 10.0f;
         float heroHeight = layout.HeightFor(titleLines);
         heroHeight = sideBySide ? std::max(heroHeight, chartHeight) : heroHeight;
 
@@ -942,10 +944,10 @@ Ptr Shell::BuildTone3000Discover(float width)
                 const int i = static_cast<int>(index);
                 auto row = std::make_shared<t3k::PaintedButton>(
                     0.0f, kChartRow, "#" + std::to_string(i + 1) + " " + TitleOf(tone),
-                    [this, view, i, tone](const el::context& ctx, bool hover) {
+                    [this, view, i, tone, phone](const el::context& ctx, bool hover) {
                         auto& cnv = ctx.canvas;
                         const auto v = view.lock();
-                        const bool active = v && v->hero == i;
+                        const bool active = !phone && v && v->hero == i;
                         const auto r = ctx.bounds.inset(0.5f, 0.5f);
 
                         if (active)
@@ -999,10 +1001,19 @@ Ptr Shell::BuildTone3000Discover(float width)
                                  HAlign::Left);
                     });
                 row->Tooltip(Tr("common.downloads", {{"count", t3k::Count(tone.downloads)}}));
-                row->onClick = [view, i] {
-                    if (const auto v = view.lock())
+                row->onClick = [this, view, i, phone] {
+                    const auto v = view.lock();
+
+                    if (!v)
                     {
-                        SelectSlide(*v, i);
+                        return;
+                    }
+
+                    SelectSlide(*v, i);
+
+                    if (const auto* picked = phone ? SlideOf(*v) : nullptr)
+                    {
+                        OpenTone3000TonePage(t3::Tone(*picked));
                     }
                 };
                 mLive.Bind(
@@ -1021,13 +1032,18 @@ Ptr Shell::BuildTone3000Discover(float width)
         auto more =
             std::make_shared<t3k::TextLink>(mTheme, Tr("tone3000.popularInEachCategory"), 11.0f, mTheme.Accent());
         more->onClick = [this] { BrowseTone3000Trending(); };
+        std::vector<Ptr> chartHead{
+            Line(mTheme, Tr("common.popularCaptures"), 15.0f, Weight::Title, mTheme.Text(), 19.0f)};
+
+        if (!phone)
+        {
+            chartHead.push_back(Line(mTheme, Tr("tone3000.theMostDownloadedCapturesRight"), 11.0f, Weight::Regular,
+                                     mTheme.TextMuted(), 13.0f));
+        }
+
         auto chartBody =
             Pad(10, 14, 10, 10,
-                Col({Pad(6, 0, 6, 8,
-                         Col({Line(mTheme, Tr("common.popularCaptures"), 15.0f, Weight::Title, mTheme.Text(), 19.0f),
-                              Line(mTheme, Tr("tone3000.theMostDownloadedCapturesRight"), 11.0f, Weight::Regular,
-                                   mTheme.TextMuted(), 13.0f)})),
-                     Col(rows), std::make_shared<el::element>(),
+                Col({Pad(6, 0, 6, 8, Col(std::move(chartHead))), Col(rows), std::make_shared<el::element>(),
                      FixedHeight(23, Pad(6, 6, 0, 0, Row({FixedWidth(more->Width(), more), Stretch()})))}));
         Ptr chart = Over(chartBody, CardBackground(mTheme));
 
@@ -1038,8 +1054,12 @@ Ptr Shell::BuildTone3000Discover(float width)
         else
         {
             sections.push_back(FixedHeight(chartHeight, chart));
-            sections.push_back(VGap(14));
-            sections.push_back(heroElement);
+
+            if (!phone)
+            {
+                sections.push_back(VGap(14));
+                sections.push_back(heroElement);
+            }
         }
     }
 

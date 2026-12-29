@@ -16,6 +16,7 @@
  */
 
 import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
+import { isCompactPhone } from "../compactMode.js";
 import { TOUCH_DRAG_HOLD_MS, beginPointerDrag, type PointerDragTarget } from "../pointerDrag.js";
 import { registerPresetDropZone } from "../presets/drag.js";
 import {
@@ -57,7 +58,11 @@ function byId<T extends HTMLElement>(id: string): T | null {
   return document.getElementById(id) as T | null;
 }
 
+/** A phone has no room for it beside the list, so there it starts closed and is not remembered. */
+let shownOnPhone = false;
+
 export function isSetlistPanelShown(): boolean {
+  if (isCompactPhone()) return shownOnPhone;
   return getAppSetting(SETLIST_PANEL_SETTING) !== false;
 }
 
@@ -291,7 +296,11 @@ function handlePointerDown(event: PointerEvent): void {
 }
 
 function toggleSetlistPanel(): void {
-  updateAppSetting(SETLIST_PANEL_SETTING, !isSetlistPanelShown());
+  if (isCompactPhone()) {
+    shownOnPhone = !shownOnPhone;
+  } else {
+    updateAppSetting(SETLIST_PANEL_SETTING, !isSetlistPanelShown());
+  }
   renderSetlistBuilder();
 }
 
@@ -311,6 +320,7 @@ export function initSetlistBuilder(): void {
     root.addEventListener("keydown", handleKeydown);
     root.addEventListener("pointerdown", handlePointerDown);
     byId("tones-local-setlist-toggle")?.addEventListener("click", toggleSetlistPanel);
+    window.addEventListener("densityChanged", syncPanelVisibility);
 
     // A card dropped on a pad goes there; anywhere else on the panel, on the first empty pad.
     // The pads first: where zones overlap, the first registered wins.

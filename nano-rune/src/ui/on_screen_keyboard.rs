@@ -53,24 +53,24 @@ mod tests {
     #[test]
     fn the_field_being_typed_in_stays_above_the_keyboard() {
         let mut rt = phone(|s| s.page = Page::Tones);
-        // The field is beside Clear.
-        let (x, y) = (425.0, rt.find("com/search-clear").unwrap().1);
-        assert!(y > 160.0, "{y}");
+        // The search is on the page's bar, which only a keyboard as tall as this one covers.
+        let (x, y) = (425.0, rt.find("com/section").unwrap().1);
+        assert!(y > 70.0, "{y}");
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
-        rt.set_keyboard_inset(200.0);
+        rt.set_keyboard_inset(290.0);
 
         // It settles there, rather than going back and forth.
         for i in 0..6 {
             rt.frame(1.0 / 60.0);
-            let (_, y) = rt.find("com/search-clear").unwrap();
-            assert!(i < 3 || (24.0..160.0).contains(&y), "frame {i}: {y}");
+            let (_, y) = rt.find("com/section").unwrap();
+            assert!(i < 3 || (24.0..70.0).contains(&y), "frame {i}: {y}");
         }
 
         rt.set_keyboard_inset(0.0);
         rt.frame(1.0 / 60.0);
         rt.frame(1.0 / 60.0);
-        assert_eq!(rt.find("com/search-clear").unwrap().1, y);
+        assert_eq!(rt.find("com/section").unwrap().1, y);
     }
 
     #[test]

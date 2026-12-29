@@ -576,6 +576,8 @@ Search, filters and tools above the page's list.
   - The kind menu has all kinds, then models with their categories, then IRs with theirs.
   - Choosing an IR kind clears the architecture filter.
 - **Keys**: Down in the search box moves to the list.
+- **Small windows**: on a phone it is the [page bar](common-controls.md#page-bar-on-a-phone), with the sources in a menu.
+  **Filters** there also has **Favourites only**, **Tags** and the sort, and the count is left out.
 
 ### Sort orders
 The orders a list can be put in, from the Sort menu.

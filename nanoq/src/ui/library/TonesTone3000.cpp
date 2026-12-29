@@ -880,103 +880,124 @@ Ptr Shell::BuildTonesTone3000()
         });
     }
 
+    const bool phone = Phone();
     const float padX = mWide ? 24.0f : 10.0f;
     // The width the view under the controls has: the stage less the margins and the scroll bar.
-    const float contentWidth = StageWidth() - 2.0f * padX - 14.0f;
+    const float contentWidth = StageWidth() - (phone ? 1.0f : 2.0f) * padX - 14.0f;
     std::vector<Ptr> column;
+    const auto paged = [this, phone, padX, &b, &column]() -> Ptr {
+        if (!phone)
+        {
+            return Pad(padX, 0, padX, 0, Col(column));
+        }
 
-    // Tone3000 brand header ("Powered by [TONE3000]") + hint (.tones-tone3000-brand).
+        std::vector<Ptr> find;
+
+        if (b.mode == Tone3000Mode::Discover || b.mode == Tone3000Mode::Search)
+        {
+            find.push_back(BarField(b.boxElement));
+        }
+
+        return Col({BuildTone3000Bar(std::move(find)), Pad(padX, 8, 0, 0, Col(column))});
+    };
+
+    if (!phone)
     {
-        auto brandLabel = std::make_shared<Text>(mTheme, Tr("common.poweredBy"), 11.0f);
-        brandLabel->Colour(mTheme.TextMuted());
-        auto logoClick = std::make_shared<BrandLogo>(mTheme, mIcons, "tone3000-logo", 118.0f, 18.0f, [this] {
-            mSession.Commands().OpenUrl(guitarfx::links::kTone3000);
-        });
-        column.push_back(VGap(10));
-        column.push_back(
-            FixedHeight(22, Row({Middle(FixedWidth(68, brandLabel)), HGap(6), Middle(logoClick), Stretch()})));
-    }
+        // Tone3000 brand header ("Powered by [TONE3000]") + hint (.tones-tone3000-brand).
+        {
+            auto brandLabel = std::make_shared<Text>(mTheme, Tr("common.poweredBy"), 11.0f);
+            brandLabel->Colour(mTheme.TextMuted());
+            auto logoClick = std::make_shared<BrandLogo>(mTheme, mIcons, "tone3000-logo", 118.0f, 18.0f, [this] {
+                mSession.Commands().OpenUrl(guitarfx::links::kTone3000);
+            });
+            column.push_back(VGap(10));
+            column.push_back(
+                FixedHeight(22, Row({Middle(FixedWidth(68, brandLabel)), HGap(6), Middle(logoClick), Stretch()})));
+        }
 
-    // The hint (.tones-tone3000-hint), left out at the compact size as the web's.
-    if (mWide)
-    {
-        auto hint = std::make_shared<Paragraph>(mTheme, Tr("tone3000.browseCommunityNamModelsAnd"),
-                                                StageWidth() - 2.0f * padX, 12.0f);
-        hint->Colour(mTheme.TextSecondary());
-        column.push_back(VGap(6));
-        column.push_back(hint);
-        column.push_back(VGap(10));
-    }
-    else
-    {
-        column.push_back(VGap(8));
-    }
+        // The hint (.tones-tone3000-hint), left out at the compact size as the web's.
+        if (mWide)
+        {
+            auto hint = std::make_shared<Paragraph>(mTheme, Tr("tone3000.browseCommunityNamModelsAnd"),
+                                                    StageWidth() - 2.0f * padX, 12.0f);
+            hint->Colour(mTheme.TextSecondary());
+            column.push_back(VGap(6));
+            column.push_back(hint);
+            column.push_back(VGap(10));
+        }
+        else
+        {
+            column.push_back(VGap(8));
+        }
 
-    // Discover | Search | By Audio | Favourites, then the search, the sort and Search (hidden for audio/favourites).
-    auto mode = std::make_shared<Segmented>(mTheme,
-                                            std::vector<std::string>{Tr("tone3000.discover"), Tr("common.search"),
-                                                                     Tr("common.byAudio"), Tr("common.favourites")},
-                                            84.0f);
-    mode->AccessName(Tr("common.browse"));
-    mode->Select(static_cast<int>(b.mode));
-    mode->Tooltip(2, Tr("library.matchAGuitarAudioSnippet"));
-    mode->Tooltip(3, OwnKey(service) ? Tr("tone3000.showYourTone3000Favourites") : Tr("common.signInWithTone3000To"));
-    mode->onSelect = [this](int index) { SetTone3000Mode(static_cast<Tone3000Mode>(index)); };
-    std::vector<Ptr> controls{FixedWidth(340, Middle(mode))};
+        // Discover | Search | By Audio | Favourites, then the search, the sort and Search (hidden for
+        // audio/favourites).
+        auto mode = std::make_shared<Segmented>(mTheme,
+                                                std::vector<std::string>{Tr("tone3000.discover"), Tr("common.search"),
+                                                                         Tr("common.byAudio"), Tr("common.favourites")},
+                                                84.0f);
+        mode->AccessName(Tr("common.browse"));
+        mode->Select(static_cast<int>(b.mode));
+        mode->Tooltip(2, Tr("library.matchAGuitarAudioSnippet"));
+        mode->Tooltip(3,
+                      OwnKey(service) ? Tr("tone3000.showYourTone3000Favourites") : Tr("common.signInWithTone3000To"));
+        mode->onSelect = [this](int index) { SetTone3000Mode(static_cast<Tone3000Mode>(index)); };
+        std::vector<Ptr> controls{FixedWidth(340, Middle(mode))};
 
-    if (!b.Favourites() && !audioMode)
-    {
-        auto sort = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        sort->Size(132, 30).Label(Tone3000SortById(b.sort).label, 11.0f).Caret(true);
-        sort->AccessName(Tr("common.sort"));
-        sort->onClick = [this, s = sort.get()] {
-            std::vector<MenuItem> items;
+        if (!b.Favourites() && !audioMode)
+        {
+            auto sort = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+            sort->Size(132, 30).Label(Tone3000SortById(b.sort).label, 11.0f).Caret(true);
+            sort->AccessName(Tr("common.sort"));
+            sort->onClick = [this, s = sort.get()] {
+                std::vector<MenuItem> items;
 
-            for (const auto& option : Tone3000SortOptions())
-            {
-                items.push_back(
-                    {option.label, mT3 && mT3->sort == option.id, false, [this, id = std::string(option.id)] {
-                         if (mT3 && mT3->sort != id)
-                         {
-                             mT3->sort = id;
-                             ++mT3->version;
-                             Mark(kPage);
-
-                             // Discover keeps the sort for the next search.
-                             if (mT3->mode == Tone3000Mode::Search && mT3->pages.empty())
+                for (const auto& option : Tone3000SortOptions())
+                {
+                    items.push_back(
+                        {option.label, mT3 && mT3->sort == option.id, false, [this, id = std::string(option.id)] {
+                             if (mT3 && mT3->sort != id)
                              {
-                                 BrowseTone3000(1, false);
+                                 mT3->sort = id;
+                                 ++mT3->version;
+                                 Mark(kPage);
+
+                                 // Discover keeps the sort for the next search.
+                                 if (mT3->mode == Tone3000Mode::Search && mT3->pages.empty())
+                                 {
+                                     BrowseTone3000(1, false);
+                                 }
                              }
-                         }
-                     }});
-            }
+                         }});
+                }
 
-            OpenDropdown(s->Bounds(), std::move(items), 160.0f);
-        };
-        auto search = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
-        search->Size(72, 30).Label(Tr("common.search"), 11.5f);
-        // The field keeps `typed` as it changes (on_text).
-        search->onClick = searchFromField;
-        controls.push_back(HGap(14));
-        controls.push_back(WidthRange(120.0f, el::full_extent, FramedField(mTheme, b.boxElement)));
-        controls.push_back(HGap(8));
-        controls.push_back(sort);
-        controls.push_back(HGap(8));
-        controls.push_back(search);
-    }
-    else
-    {
-        controls.push_back(Stretch());
-    }
+                OpenDropdown(s->Bounds(), std::move(items), 160.0f);
+            };
+            auto search = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
+            search->Size(72, 30).Label(Tr("common.search"), 11.5f);
+            // The field keeps `typed` as it changes (on_text).
+            search->onClick = searchFromField;
+            controls.push_back(HGap(14));
+            controls.push_back(WidthRange(120.0f, el::full_extent, FramedField(mTheme, b.boxElement)));
+            controls.push_back(HGap(8));
+            controls.push_back(sort);
+            controls.push_back(HGap(8));
+            controls.push_back(search);
+        }
+        else
+        {
+            controls.push_back(Stretch());
+        }
 
-    column.push_back(FixedHeight(30, Row(controls)));
-    column.push_back(VGap(12));
+        column.push_back(FixedHeight(30, Row(controls)));
+        column.push_back(VGap(12));
+    }
 
     // A tone's page covers the list it was opened from, and its pages row, until Back.
     if (!b.pages.empty())
     {
         column.push_back(BuildTone3000TonePage(contentWidth));
-        return Pad(padX, 0, padX, 0, Col(column));
+        return paged();
     }
 
     const auto pageButton = [this](const std::string& label, float w, bool disabled, std::function<void()> onClick) {
@@ -996,6 +1017,12 @@ Ptr Shell::BuildTonesTone3000()
     if (discover)
     {
         column.push_back(BuildTone3000Discover(contentWidth));
+
+        if (phone)
+        {
+            return paged(); // its age and Refresh are in the bar's menu
+        }
+
         std::vector<Ptr> pager;
 
         if (b.discover.data)
@@ -1049,10 +1076,22 @@ Ptr Shell::BuildTonesTone3000()
                 mSession.View().refresh();
             },
         };
-        column.push_back(FixedHeight(Tone3000AudioPanelHeight(*b.audio), BuildTone3000AudioPanel(b.audio, audioHost)));
-        column.push_back(VGap(10));
+        const auto panel = FixedHeight(Tone3000AudioPanelHeight(*b.audio), BuildTone3000AudioPanel(b.audio, audioHost));
 
-        const auto message = [this](const std::string& text) {
+        if (!phone)
+        {
+            column.push_back(panel);
+            column.push_back(VGap(10));
+        }
+
+        const auto message = [this, phone, contentWidth](const std::string& text) {
+            if (phone)
+            {
+                auto p = std::make_shared<Paragraph>(mTheme, text, contentWidth - 8.0f, 12.0f);
+                p->Colour(mTheme.TextSecondary());
+                return Pad(4, 10, 4, 0, Row({el::share(el::hold_any(p)), Stretch()}));
+            }
+
             auto t = std::make_shared<Text>(mTheme, text, 12.0f);
             t->Colour(mTheme.TextSecondary());
             return FixedHeight(56, Pad(4, 20, 4, 0, t));
@@ -1173,9 +1212,18 @@ Ptr Shell::BuildTonesTone3000()
         }
 
         audioCards.push_back(VGap(8));
+
+        if (phone)
+        {
+            // The panel is most of a phone's height, so it scrolls with what it finds.
+            audioCards.insert(audioCards.begin(), {panel, VGap(10)});
+            column.push_back(AnchoredVScroll(Pad(0, 0, 14, 0, Col(audioCards)), b.audioScroll));
+            return paged();
+        }
+
         column.push_back(VScroll(Pad(0, 0, 14, 0, Col(audioCards))));
         column.push_back(VGap(12));
-        return Pad(padX, 0, padX, 0, Col(column));
+        return paged();
     }
 
     // The categories: a column at the left, or a row of chips over the results at the compact size
@@ -1221,7 +1269,7 @@ Ptr Shell::BuildTonesTone3000()
         column.push_back(FixedHeight(28, Row({FixedWidth(chipWidth, chip), Stretch()})));
         column.push_back(VGap(10));
     }
-    else if (!b.Favourites())
+    else if (!b.Favourites() && !phone)
     {
         for (const auto& category : Tone3000Categories())
         {
@@ -1394,6 +1442,56 @@ Ptr Shell::BuildTonesTone3000()
         }
     }
 
+    // The row under the results (.tone3000-pagination): how old they are and Refresh at the left,
+    // the pages at the right. A phone's comes at the end of them, with the pages alone.
+    std::vector<Ptr> pager;
+
+    if (!phone)
+    {
+        if (b.fetchedAt)
+        {
+            pager.push_back(ageText(*b.fetchedAt));
+            pager.push_back(HGap(10));
+        }
+
+        auto refresh = pageButton(Tr("common.refresh"), 72, b.loading, [this] {
+            if (mT3)
+            {
+                BrowseTone3000(mT3->page, true);
+            }
+        });
+        refresh->Tooltip(Tr("tone3000.fetchTheseResultsFromTone3000"));
+        pager.push_back(refresh);
+    }
+
+    pager.push_back(Stretch());
+    pager.push_back(pageButton(Tr("common.previous"), 76, b.loading || b.page <= 1, [this] {
+        if (mT3)
+        {
+            BrowseTone3000(mT3->page - 1, false);
+        }
+    }));
+    pager.push_back(HGap(10));
+    auto label = std::make_shared<Text>(
+        mTheme, Tr("common.pageOf", {{"page", b.page}, {"total", std::max(b.page, b.totalPages)}}), 11.0f);
+    label->Colour(mTheme.TextSecondary().opacity(b.loading ? 0.6f : 1.0f));
+    pager.push_back(Middle(label));
+    pager.push_back(HGap(10));
+    pager.push_back(pageButton(Tr("common.next"), 60, b.loading || b.page >= b.totalPages, [this] {
+        if (mT3)
+        {
+            BrowseTone3000(mT3->page + 1, false);
+        }
+    }));
+
+    if (phone && !b.tones.empty())
+    {
+        label->Fixed(true);
+        pager.push_back(Stretch());
+        results.push_back(VGap(10));
+        results.push_back(FixedHeight(30, Row(pager)));
+    }
+
     results.push_back(VGap(8));
     // A Preview, an Install, a heart or a finished import rebuilds the page where it was.
     Ptr resultsView = AnchoredVScroll(Pad(0, 0, 14, 0, Col(results)), b.resultsScroll);
@@ -1423,47 +1521,13 @@ Ptr Shell::BuildTonesTone3000()
         column.push_back(resultsView);
     }
 
-    // The row under the results (.tone3000-pagination): how old they are and Refresh at the left,
-    // the pages at the right.
-    std::vector<Ptr> pager;
-
-    if (b.fetchedAt)
+    if (!phone)
     {
-        pager.push_back(ageText(*b.fetchedAt));
-        pager.push_back(HGap(10));
+        column.push_back(VGap(10));
+        column.push_back(FixedHeight(30, Row(pager)));
+        column.push_back(VGap(12));
     }
 
-    auto refresh = pageButton(Tr("common.refresh"), 72, b.loading, [this] {
-        if (mT3)
-        {
-            BrowseTone3000(mT3->page, true);
-        }
-    });
-    refresh->Tooltip(Tr("tone3000.fetchTheseResultsFromTone3000"));
-    pager.push_back(refresh);
-    pager.push_back(Stretch());
-    pager.push_back(pageButton(Tr("common.previous"), 76, b.loading || b.page <= 1, [this] {
-        if (mT3)
-        {
-            BrowseTone3000(mT3->page - 1, false);
-        }
-    }));
-    pager.push_back(HGap(10));
-    auto label = std::make_shared<Text>(
-        mTheme, Tr("common.pageOf", {{"page", b.page}, {"total", std::max(b.page, b.totalPages)}}), 11.0f);
-    label->Colour(mTheme.TextSecondary().opacity(b.loading ? 0.6f : 1.0f));
-    pager.push_back(Middle(label));
-    pager.push_back(HGap(10));
-    pager.push_back(pageButton(Tr("common.next"), 60, b.loading || b.page >= b.totalPages, [this] {
-        if (mT3)
-        {
-            BrowseTone3000(mT3->page + 1, false);
-        }
-    }));
-    column.push_back(VGap(10));
-    column.push_back(FixedHeight(30, Row(pager)));
-    column.push_back(VGap(12));
-
-    return Pad(padX, 0, padX, 0, Col(column));
+    return paged();
 }
 } // namespace nanoq::ui

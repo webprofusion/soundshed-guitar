@@ -56,7 +56,8 @@ std::string Shell::TonesPageSignature() const
     const auto section = ResolveTonesSection(mTonesSection);
     const std::string head = std::to_string(static_cast<int>(section)) +
                              (TonesSectionOn(TonesSection::Community) ? "c" : "") +
-                             (TonesSectionOn(TonesSection::Tone3000) ? "t" : "") + (mWide ? "w" : "n") + "#";
+                             (TonesSectionOn(TonesSection::Tone3000) ? "t" : "") + (mWide ? "w" : "n") +
+                             (Phone() ? "p" + std::to_string(static_cast<int>(ViewSize().y / 16.0f)) : "") + "#";
 
     if (section == TonesSection::Local)
     {
@@ -326,22 +327,14 @@ Ptr Shell::BuildTonesCommunity()
     SectionNav nav;
     nav.account = account ? account->Label() : std::string(service.HasSession() ? "Soundshed" : Tr("common.signIn"));
     nav.onAccount = [this](el::rect) { OpenToneAccount(); };
+    const bool phone = Phone();
+    std::vector<Ptr> find; // what goes on a phone's bar
 
     for (const auto& [label, which] :
          {std::pair{Tr("common.presets"), TonesTab::Presets}, std::pair{Tr("common.packs"), TonesTab::Packs},
           std::pair{Tr("common.installed"), TonesTab::Installed}, std::pair{Tr("common.myContent"), TonesTab::Mine}})
     {
-        nav.items.push_back({label, mTonesTab == which, [this, which] {
-                                 if (mTonesTab == which)
-                                 {
-                                     return;
-                                 }
-
-                                 mTonesTab = which;
-                                 mTonesPage = 1;
-                                 LoadTones(false);
-                                 Mark(kPage);
-                             }});
+        nav.items.push_back({label, mTonesTab == which, [this, which] { PickTonesTab(which); }});
     }
 
     const auto createPack = [this](float width) {
@@ -356,13 +349,7 @@ Ptr Shell::BuildTonesCommunity()
                                              segment);
         s->AccessName(Tr("library.view2"));
         s->Select(mTonesList ? 1 : 0);
-        s->onSelect = [this](int index) {
-            mTonesList = index == 1;
-            mTonesListRead = true;
-            mSession.Commands().SetSetting(guitarfx::settings::kToneSharingFeedLayout, mTonesList ? "list" : "cards");
-            mEffectSignature.clear();
-            Mark(kPage);
-        };
+        s->onSelect = [this](int index) { LayOutTones(index == 1); };
         return s;
     };
     nav.tools = {FixedHeight(26, createPack(208.0f)), layout(104.0f)};
@@ -378,7 +365,10 @@ Ptr Shell::BuildTonesCommunity()
     {
         if (!mTonesSearchBox)
         {
-            auto [element, box] = el::input_box(Tr("common.nameDescriptionCreatorOrTag"), Font(Weight::Regular), 1.0f);
+            // A phone's bar has no heading to say what the field searches.
+            auto [element, box] =
+                el::input_box(phone ? Tr("tones.searchCommunityPresets") : Tr("common.nameDescriptionCreatorOrTag"),
+                              Font(Weight::Regular), 1.0f);
             mTonesSearchBox = box;
             mTonesSearchElement = el::share(std::move(element));
             mTonesSearchBox->on_enter = [this](std::string_view text) {
@@ -418,38 +408,58 @@ Ptr Shell::BuildTonesCommunity()
             return mTonesTag.empty() ? std::vector<std::string>() : std::vector<std::string>{mTonesTag};
         };
         tags.toggle = toggle;
-        auto clear = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        clear->Size(56, 30).Label(Tr("common.clear"), 11.0f).Disabled(mTonesQuery.empty() && mTonesTag.empty());
-        clear->onClick = [this] {
-            mTonesQuery.clear();
-            mTonesTyped.clear();
-            mTonesSearchPending = false;
-            mTonesTag.clear();
 
-            if (mTonesSearchBox)
-            {
+        if (phone)
+        {
+            const auto clearSearch = [this] {
+                mTonesQuery.clear();
+                mTonesTyped.clear();
+                mTonesSearchPending = false;
                 mTonesSearchBox->set_text("");
+                LoadTones(false);
+                Mark(kPage);
+            };
+            find = {BarField(mTonesSearchElement, mTonesQuery.empty() ? std::function<void()>() : clearSearch),
+                    BarSelect(
+                        Tr("common.tags"),
+                        [this, tags = std::move(tags)](el::rect anchor) { OpenTagFilter(anchor, tags); },
+                        Tr("library.filterByTag"), mTonesTag.empty() ? 0 : 1)};
+        }
+        else
+        {
+            auto clear = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+            clear->Size(56, 30).Label(Tr("common.clear"), 11.0f).Disabled(mTonesQuery.empty() && mTonesTag.empty());
+            clear->onClick = [this] {
+                mTonesQuery.clear();
+                mTonesTyped.clear();
+                mTonesSearchPending = false;
+                mTonesTag.clear();
+
+                if (mTonesSearchBox)
+                {
+                    mTonesSearchBox->set_text("");
+                }
+
+                LoadTones(false);
+                Mark(kPage);
+            };
+            // The field gives way down to 120 px so Tags and Clear stay in view at 640 wide (its
+            // own minimum is its hint's width).
+            std::vector<Ptr> line{WidthRange(120.0f, el::full_extent, FramedField(mTheme, mTonesSearchElement)),
+                                  HGap(8), Middle(TagFilterButton(std::move(tags))), HGap(6)};
+
+            if (!mTonesTag.empty())
+            {
+                auto chip = std::make_shared<resource_browser::FilterChip>(mTheme, mIcons, mTonesTag, true);
+                chip->onClick = [toggle, tag = mTonesTag] { toggle(tag); };
+                line.push_back(Middle(chip));
+                line.push_back(HGap(6));
             }
 
-            LoadTones(false);
-            Mark(kPage);
-        };
-        // The field gives way down to 120 px so Tags and Clear stay in view at 640 wide (its
-        // own minimum is its hint's width).
-        std::vector<Ptr> line{WidthRange(120.0f, el::full_extent, FramedField(mTheme, mTonesSearchElement)), HGap(8),
-                              Middle(TagFilterButton(std::move(tags))), HGap(6)};
-
-        if (!mTonesTag.empty())
-        {
-            auto chip = std::make_shared<resource_browser::FilterChip>(mTheme, mIcons, mTonesTag, true);
-            chip->onClick = [toggle, tag = mTonesTag] { toggle(tag); };
-            line.push_back(Middle(chip));
-            line.push_back(HGap(6));
+            line.push_back(clear);
+            body.push_back(FixedHeight(metrics::Hit(30.0f, 36.0f), Row(std::move(line))));
+            body.push_back(VGap(4));
         }
-
-        line.push_back(clear);
-        body.push_back(FixedHeight(metrics::Hit(30.0f, 36.0f), Row(std::move(line))));
-        body.push_back(VGap(4));
     }
 
     // A card's actions: Open (a pack) or Preview (Stop while it plays), Install (Installed once it
@@ -620,14 +630,16 @@ Ptr Shell::BuildTonesCommunity()
                 SectionTitle(mTheme, homeRow.title.empty() ? std::string(Tr("common.latestPacks")) : homeRow.title));
             std::vector<Ptr> strip;
 
-            // As rows, the strip is a line of wide bars.
-            const float packWidth = mTonesList ? 320.0f : kPackCardWidth;
-            const float packHeight = mTonesList ? 32.0f : compactPackHeight;
+            // As rows, the strip is a line of wide bars. A phone on its side is hardly taller than a
+            // card, so it always has them.
+            const bool stripRows = mTonesList || (phone && !PhoneUpright());
+            const float packWidth = stripRows ? 320.0f : kPackCardWidth;
+            const float packHeight = stripRows ? 32.0f : compactPackHeight;
 
             for (const auto& pack : homeRow.tones)
             {
                 auto card = std::make_shared<ToneCard>(mTheme, mIcons, pack, image, packWidth, packHeight);
-                card->row = mTonesList;
+                card->row = stripRows;
                 card->actions = actionsFor(pack);
 
                 if (!strip.empty())
@@ -827,8 +839,37 @@ Ptr Shell::BuildTonesCommunity()
 
     body.push_back(VGap(16));
     auto content = AnchoredVScroll(
-        Pad(mWide ? 14.0f : metrics::kPagePad, mWide ? 12.0f : metrics::kPagePadTop, 14, 0, Col(body)), mTonesScroll);
+        Pad(mWide ? 14.0f : metrics::kPagePad, mWide ? 12.0f : (phone ? 2.0f : metrics::kPagePadTop), 14, 0, Col(body)),
+        mTonesScroll);
+
+    if (phone)
+    {
+        return Col({BuildTonesCommunityBar(std::move(find)), content});
+    }
+
     return WithSectionNav(std::move(nav), content);
+}
+
+void Shell::PickTonesTab(TonesTab tab)
+{
+    if (mTonesTab == tab)
+    {
+        return;
+    }
+
+    mTonesTab = tab;
+    mTonesPage = 1;
+    LoadTones(false);
+    Mark(kPage);
+}
+
+void Shell::LayOutTones(bool asList)
+{
+    mTonesList = asList;
+    mTonesListRead = true;
+    mSession.Commands().SetSetting(guitarfx::settings::kToneSharingFeedLayout, asList ? "list" : "cards");
+    mEffectSignature.clear();
+    Mark(kPage);
 }
 
 void Shell::OpenToneAccount()
@@ -1179,6 +1220,12 @@ Ptr Shell::BuildTonesPage()
     default:
         content = BuildTonesCommunity();
         break;
+    }
+
+    if (Phone())
+    {
+        // Each page has a bar of its own there, with a menu of these.
+        return Over(content, std::make_shared<StageBackdrop>(mTheme));
     }
 
     // The page's padding (.panel-content, 24 px; 10 at the compact size), the strip, its rule, and

@@ -713,6 +713,13 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
     const auto& theme = host.theme;
     auto& icons = host.icons;
     std::vector<Ptr> rows;
+    // A phone held upright: what goes along a line elsewhere takes two, and the notes wrap.
+    const bool narrow = host.width < 440.0f;
+    const auto wrapped = [&](const char* text) {
+        auto p = std::make_shared<Paragraph>(theme, text, host.width - 24.0f, 11.0f);
+        p->Colour(theme.TextMuted());
+        return Row({el::share(el::hold_any(p)), Stretch()});
+    };
 
     const auto chooseFile = [state, host] {
         if (!host.pickAudioFile)
@@ -812,7 +819,16 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
             }
         };
 
-        rows.push_back(FixedHeight(32, Row({Middle(eyebrow), HGap(8), Middle(desc), HGap(8), Middle(clearBtn)})));
+        if (narrow)
+        {
+            rows.push_back(FixedHeight(18, eyebrow));
+            rows.push_back(FixedHeight(20, desc));
+            rows.push_back(FixedHeight(32, Row({Middle(clearBtn), Stretch()})));
+        }
+        else
+        {
+            rows.push_back(FixedHeight(32, Row({Middle(eyebrow), HGap(8), Middle(desc), HGap(8), Middle(clearBtn)})));
+        }
     }
     else if (state->source)
     {
@@ -847,7 +863,16 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
         readout->Colour(validSpan ? theme.Text() : theme.Error()).Fixed(true);
         auto privacy = std::make_shared<Text>(theme, Tr("tone3000.dragHandles260S"), 11.0f);
         privacy->Colour(theme.TextMuted());
-        rows.push_back(FixedHeight(18, Row({Middle(readout), HGap(12), Middle(privacy)})));
+
+        if (narrow)
+        {
+            rows.push_back(FixedHeight(18, readout));
+            rows.push_back(wrapped(Tr("tone3000.dragHandles260S")));
+        }
+        else
+        {
+            rows.push_back(FixedHeight(18, Row({Middle(readout), HGap(12), Middle(privacy)})));
+        }
     }
     else
     {
@@ -856,11 +881,23 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
         browseBtn->onClick = chooseFile;
         auto hint = std::make_shared<Text>(theme, Tr("tone3000.wavAiffOrMp3Select"), 11.0f);
         hint->Colour(theme.TextMuted());
-        rows.push_back(FixedHeight(32, Row({Middle(browseBtn), HGap(10), Middle(hint)})));
-        rows.push_back(VGap(4));
-        auto note = std::make_shared<Text>(theme, Tr("tone3000.tone3000StoresUploadedSnippetsTo"), 11.0f);
-        note->Colour(theme.TextMuted());
-        rows.push_back(FixedHeight(16, note));
+
+        if (narrow)
+        {
+            rows.push_back(FixedHeight(32, Row({Middle(browseBtn), Stretch()})));
+            rows.push_back(VGap(6));
+            rows.push_back(wrapped(Tr("tone3000.wavAiffOrMp3Select")));
+            rows.push_back(VGap(4));
+            rows.push_back(wrapped(Tr("tone3000.tone3000StoresUploadedSnippetsTo")));
+        }
+        else
+        {
+            rows.push_back(FixedHeight(32, Row({Middle(browseBtn), HGap(10), Middle(hint)})));
+            rows.push_back(VGap(4));
+            auto note = std::make_shared<Text>(theme, Tr("tone3000.tone3000StoresUploadedSnippetsTo"), 11.0f);
+            note->Colour(theme.TextMuted());
+            rows.push_back(FixedHeight(16, note));
+        }
     }
 
     rows.push_back(VGap(8));
@@ -943,7 +980,17 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
         }
     };
 
-    rows.push_back(FixedHeight(30, Row({Middle(gearBtn), HGap(8), Middle(verifiedBtn), Stretch(), Middle(searchBtn)})));
+    if (narrow)
+    {
+        rows.push_back(FixedHeight(30, Row({Middle(gearBtn), HGap(8), Middle(verifiedBtn), Stretch()})));
+        rows.push_back(VGap(8));
+        rows.push_back(FixedHeight(30, Row({Middle(searchBtn), Stretch()})));
+    }
+    else
+    {
+        rows.push_back(
+            FixedHeight(30, Row({Middle(gearBtn), HGap(8), Middle(verifiedBtn), Stretch(), Middle(searchBtn)})));
+    }
 
     if (!state->status.empty())
     {

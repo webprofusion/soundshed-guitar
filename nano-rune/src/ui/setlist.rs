@@ -130,7 +130,8 @@ pub fn build_setlist_bank_view_with_close(s: &AppState, theme: &Theme, close_btn
 
 fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, close_btn: Option<El>) -> El {
     // Under the list, in a small window, the panel scrolls as a whole: its pads alone would have no room.
-    let whole = close_btn.is_some();
+    let phone = s.is_phone();
+    let whole = close_btn.is_some() || (builder && phone);
     let sl = &s.client.ext.setlists;
     let pad_count = sl.pads_shown();
 
@@ -209,43 +210,52 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
         } else {
             el()
         };
+        let title = (!phone).then(|| {
+            row()
+                .w_full()
+                .center_y()
+                .gap(6.0)
+                .child(
+                    text(tr("common.setlist"))
+                        .font(theme.title_font(13.0))
+                        .color(theme.text()),
+                )
+                .child(spacer())
+                .children(close_btn)
+        });
+        let hint = (!phone).then(|| {
+            text(tr("setlist.dragPresetsFromTheList"))
+                .font(theme.ui_font(11.0, 400.0))
+                .color(theme.text_secondary())
+                .wrap()
+        });
+        // On a phone the panel is one line of these over the setlist: its button in the page's bar
+        // names it, and closes it.
+        let (beside_title, beside_pads) = if phone {
+            (None, Some(add_bank_pill))
+        } else {
+            (Some(add_bank_pill), None)
+        };
         col()
             .w_full()
             .gap(8.0)
+            .children(title.map(|t| t.children(beside_title)))
             .child(
                 row()
                     .w_full()
                     .center_y()
                     .gap(6.0)
-                    .child(
-                        text(tr("common.setlist"))
-                            .font(theme.title_font(13.0))
-                            .color(theme.text()),
-                    )
-                    .child(spacer())
-                    .child(add_bank_pill)
-                    .children(close_btn),
-            )
-            .child(
-                row()
-                    .w_full()
-                    .center_y()
-                    .gap(6.0)
+                    .children(beside_pads)
                     .child(bank_jump_dd)
                     .child(spacer())
-                    .child(
+                    .children((!phone).then(|| {
                         text(tr_upper("setlist.pads"))
                             .font(theme.ui_font(9.5, 700.0).tracking(0.6))
-                            .color(theme.text()),
-                    )
+                            .color(theme.text())
+                    }))
                     .child(pads_dd),
             )
-            .child(
-                text(tr("setlist.dragPresetsFromTheList"))
-                    .font(theme.ui_font(11.0, 400.0))
-                    .color(theme.text_secondary())
-                    .wrap(),
-            )
+            .children(hint)
     } else {
         // performancePads.ts renderHeader: the setlist | Setlist/Effects | the options menu.
         let mode_btn = |key: &str, label: &'static str, active: bool, fx: bool| {
@@ -684,7 +694,7 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
         .as_ref()
         .map(|_| sl.banks[bank_idx + 1].name.clone())
         .unwrap_or_else(|| tr("setlist.last").to_string());
-    let strip_h = 64.0;
+    let strip_h = if phone { 50.0 } else { 64.0 };
     let nav_btn = |key: String, down: bool, label: String, target: Option<String>| {
         let enabled = target.is_some();
         let (tw, th) = (18.0_f32, 12.0_f32);
@@ -843,12 +853,12 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                     .color(theme.text())
                     .truncate(),
             )
-            .child(
+            .children((!phone).then(|| {
                 text(summary)
                     .font(theme.ui_font(10.5, 500.0))
                     .color(theme.text_muted())
-                    .truncate(),
-            )
+                    .truncate()
+            }))
         }
     } else {
         col()

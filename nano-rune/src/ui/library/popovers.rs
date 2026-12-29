@@ -7,13 +7,15 @@ use rune::{Color, Cursor, El, col, el, row, spacer, text};
 use super::actions::ask_save_filter;
 use super::chrome::link;
 use super::listing::group_packs;
-use super::model::{Group, ModelsFilter, origin_label, status_label};
+use super::model::{Group, ModelsFilter, Source, origin_label, sort_label, status_label};
 use super::{Popover, Surface, clear_filters, effective_filter, list, query_text, set_filter};
 use crate::app_config;
 use crate::app_state::AppState;
 use crate::i18n::tr;
 use crate::theme::{Theme, argb};
+use crate::ui::page_bar::{self, panel_check, panel_choices};
 use crate::ui::presets::new_folder;
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::tag_filter;
 use crate::ui::widgets::{anchored_popover_pos, icon_el};
 
@@ -30,6 +32,10 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
     let (anchor, w, h, body) = match s.lib_ui.popover? {
         Popover::Tags(of) => (of.anchor_key(), 260.0, 330.0, tag_filter::menu(s, theme, of)),
         Popover::Filters(on) => (filters_key(on), 300.0, 250.0, filters(s, theme, on)),
+        Popover::Panel(panel) => {
+            let (w, h) = panel.size();
+            (panel.key().to_string(), w, h, page_bar::panel_body(s, theme, panel))
+        }
         Popover::NewPresetFolder(list) => (new_folder::key(list), 260.0, 80.0, new_folder::flyout(s, theme)),
     };
 
@@ -52,9 +58,24 @@ pub fn build(s: &AppState, theme: &Theme) -> Option<El> {
                     .border(1.0, theme.modal_border())
                     .shadow(8.0, 24.0, argb(0x88000000))
                     .on_press(|_: &mut AppState| {})
-                    .child(body),
+                    .child(in_reach(s, theme, y, body)),
             ),
     )
+}
+
+/// A panel taller than the room under its top scrolls; the tag list does so by itself.
+fn in_reach(s: &AppState, theme: &Theme, y: f32, body: El) -> El {
+    if !s.is_phone() || matches!(s.lib_ui.popover, Some(Popover::Tags(_))) {
+        return body;
+    }
+
+    col()
+        .key("lib-pop/scroll")
+        .w_full()
+        .max_h((s.bottom_edge() - y - 30.0).max(80.0))
+        .pr(SCROLL_BAR_W)
+        .scroll_with_bar(theme)
+        .child(body)
 }
 
 fn choices(
@@ -108,6 +129,10 @@ fn filters(s: &AppState, theme: &Theme, on: Surface) -> El {
     let library = group == Group::Library;
     let any = tr("common.any");
     let mut body = col().w_full().gap(10.0);
+
+    if on == Surface::Page && s.is_phone() {
+        body = body.children(from_the_toolbar(s, theme, on));
+    }
 
     if library && f.kind != "ir" {
         body = body.child(choices(
@@ -195,6 +220,46 @@ fn filters(s: &AppState, theme: &Theme, on: Surface) -> El {
                 clear_filters(s, on)
             })),
     )
+}
+
+/// What the toolbar has beside Filters in a window with the room.
+fn from_the_toolbar(s: &AppState, theme: &Theme, on: Surface) -> Vec<El> {
+    let l = list(s, on);
+    let sorts = ModelsFilter::sorts_for(l.source.group());
+    let labels: Vec<_> = sorts.iter().map(|sort| sort_label(sort)).collect();
+    let picked = sorts.iter().position(|sort| *sort == l.filter.sort);
+    let mut top =
+        row()
+            .w_full()
+            .gap(12.0)
+            .center_y()
+            .child(tag_filter::button(s, theme, tag_filter::TagList::Library(on)));
+
+    if l.source != Source::Favourites {
+        top = top.child(
+            panel_check(
+                s,
+                theme,
+                "lib-pop/favs",
+                tr("common.favouritesOnly"),
+                l.filter.favourites_only,
+                move |s| set_filter(s, on, |f| f.favourites_only = !f.favourites_only),
+            )
+            .w(0.0)
+            .grow(1.0),
+        );
+    }
+
+    let sort = panel_choices(
+        s,
+        theme,
+        "lib-pop/sort",
+        tr("common.sort"),
+        &labels,
+        picked,
+        move |s, i| set_filter(s, on, |f| f.sort = sorts[i].to_string()),
+    );
+    vec![top, sort]
 }
 
 pub fn check_box(s: &AppState, theme: &Theme, on: bool, border: Color) -> El {

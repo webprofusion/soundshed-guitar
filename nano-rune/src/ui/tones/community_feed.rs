@@ -156,7 +156,7 @@ pub(super) fn append_community_feed(
                 )
                 .child(spacer());
 
-            if with_refresh && !show_search_toolbar {
+            if with_refresh && !show_search_toolbar && !s.is_phone() {
                 hdr = hdr.child(
                     skinned_button(
                         "com/sec-refresh",

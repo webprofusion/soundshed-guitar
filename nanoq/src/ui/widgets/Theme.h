@@ -466,6 +466,9 @@ inline constexpr float kStackTabBarHeight = 36.0f;
 /// sideways, an 800 x 480 panel): the preset library puts its list first, its folders in a
 /// drop-down, and its cards closer. 1024 x 600 is not short.
 inline constexpr float kCompactShortMaxHeight = 500.0f;
+/// A compact window this wide or narrower, or too low to split, is a phone's (Shell::Phone): one bar
+/// over each page.
+inline constexpr float kPhoneMaxWidth = 600.0f;
 inline constexpr float kStackSplitMinWidth = 600.0f;
 inline constexpr float kStackSplitMinHeight = 800.0f;
 /// The compact split's stage (chain and editor, between the preset bar and the footer) shorter
@@ -484,6 +487,10 @@ inline constexpr float kPagePadTop = 10.0f;
 /// The smallest window the compact layout still fits.
 inline constexpr float kMinWidth = 640.0f;
 inline constexpr float kMinHeight = 400.0f;
+/// The same where the screen decides the size, not the player: laid out wider than the screen, a page
+/// would run off it.
+inline constexpr float kTouchMinWidth = 320.0f;
+inline constexpr float kTouchMinHeight = 300.0f;
 
 // Touch sizes (Shell::TouchSizes): every control a finger taps is hit over at least 44 px where
 // its bar allows, never under 40, while it is drawn the size it always was, centred in that room.

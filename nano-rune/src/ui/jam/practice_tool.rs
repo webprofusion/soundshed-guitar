@@ -1,4 +1,6 @@
+use super::practice_project_bar::project_picker;
 use super::*;
+use crate::ui::page_bar::{Panel, panel_button};
 use crate::ui::scroll_bar::ScrollBar;
 
 pub(super) fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
@@ -46,30 +48,32 @@ pub(super) fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
     };
 
     let empty = s.practice_empty();
+    let phone = s.is_phone();
+    let has_projects = !empty || !crate::practice_projects::list(s).is_empty();
     let section = || {
         col()
             .w_full()
-            .padding(12.0)
+            .padding(if phone { 8.0 } else { 12.0 })
             .gap(10.0)
             .radius(10.0)
             .fill(theme.card())
             .border(1.0, theme.border())
     };
 
-    col()
+    let page = col()
         .key("pt/scroll")
         .w_full()
-        .h_full()
+        .grow(1.0)
         .min_h(0.0)
-        .padding(16.0)
-        .gap(12.0)
+        .padding(if phone { 8.0 } else { 16.0 })
+        .gap(if phone { 8.0 } else { 12.0 })
         .scroll_with_bar(theme)
         .on_layout_tx(|s: &mut AppState, r, tx: &mut Tx| {
             s.practice_tab_sync.scroll_viewport = Some(r);
             s.sync_practice_tab_bounds();
             tx.live_only();
         })
-        .children((!empty || !crate::practice_projects::list(s).is_empty()).then(|| practice_project_bar(s, theme)))
+        .children((has_projects && !phone).then(|| practice_project_bar(s, theme)))
         .child(
             section()
                 .child(practice_wave::practice_waveform(s, theme))
@@ -106,5 +110,22 @@ pub(super) fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                 })
                 .child(el().w_full().h(1.0).fill(theme.border()))
                 .child(sub_body)
-        }))
+        }));
+    let bar = phone.then(|| {
+        let save = (!empty).then(|| {
+            panel_button(
+                s,
+                theme,
+                Panel::PracticeProject,
+                tr("common.save"),
+                0,
+                tr("common.savedProjects"),
+            )
+        });
+        phone::jam_bar(s, theme, JamSection::PracticeTool)
+            .lead(has_projects.then(|| project_picker(s, theme)))
+            .tail(save)
+            .build(s, theme)
+    });
+    col().w_full().h_full().min_h(0.0).children(bar).child(page)
 }

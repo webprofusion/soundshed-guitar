@@ -149,7 +149,8 @@ Ptr Shell::BuildSettingsPage()
 
     // The width a card's text wraps to: the page, less the side list, its margins and the card's.
     const float pageWidth = StageWidth() - (mWide ? 245.0f : 0.0f);
-    const float pageSides = mWide ? 2.0f * 24.0f : metrics::kPagePad + 14.0f;
+    const bool phone = Phone();
+    const float pageSides = mWide ? 2.0f * 24.0f : (phone ? 10.0f : metrics::kPagePad) + 14.0f;
     const float textWidth = std::max(240.0f, pageWidth - pageSides - 2.0f * 16.0f - 14.0f);
     // Below this, a row's label sits over its control instead of beside it: at 640 wide the
     // 230 px labels left the controls about 260.
@@ -1057,8 +1058,9 @@ Ptr Shell::BuildSettingsPage()
         mSettingsScrollKey = shown;
     }
 
-    auto content = AnchoredVScroll(mWide ? Pad(24, 20, 24, 12, Col(page))
-                                         : Pad(metrics::kPagePad, metrics::kPagePadTop, 14, 12, Col(page)),
+    auto content = AnchoredVScroll(mWide   ? Pad(24, 20, 24, 12, Col(page))
+                                   : phone ? Pad(10, 5, 14, 0, Col(page))
+                                           : Pad(metrics::kPagePad, metrics::kPagePadTop, 14, 12, Col(page)),
                                    mSettingsScroll);
     auto title = std::make_shared<Text>(mTheme, Tr("common.settings"), 16.0f, Weight::SemiBold);
     title->AccessHeading(1);
@@ -1067,6 +1069,17 @@ Ptr Shell::BuildSettingsPage()
     closeBtn->AccessName(Tr("settings.closeSettings"));
     closeBtn->Tooltip(Tr("settings.closeSettingsEsc"));
     closeBtn->onClick = [this] { CloseSettings(); };
+
+    if (phone)
+    {
+        // The section that is on says where this is, so the cross goes at the end of their line.
+        closeBtn->Label("").Size(30.0f, 30.0f);
+        nav.compactTools = {FixedWidth(30, Middle(closeBtn))};
+        nav.compactToolsWidth = 30.0f;
+        return Dressed(mTheme, mTheme.Background(), &Backdrops::main,
+                       WithSectionNav(std::move(nav), Yielding(content)));
+    }
+
     const float headerPadX = mWide ? 24.0f : metrics::kPagePad;
     auto header = FixedHeight(44, Pad(headerPadX, 8, headerPadX, 6, Row({Middle(title), Stretch(), Middle(closeBtn)})));
     auto headerRule = FixedHeight(1, Fill(mTheme.Text().opacity(0.06f), std::make_shared<el::element>()));

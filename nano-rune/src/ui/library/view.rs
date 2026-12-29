@@ -33,18 +33,28 @@ pub fn build_page(s: &AppState, theme: &Theme) -> El {
 
 pub fn build(s: &AppState, theme: &Theme, on: Surface) -> El {
     let page = on == Surface::Page;
+    let phone = page && s.is_phone();
     let frame = col()
         .grow(1.0)
         .w_full()
         .min_w(0.0)
         .min_h(0.0)
         .h_full()
-        .px(if page { 14.0 } else { 12.0 })
-        .pt(if page { 12.0 } else { 10.0 })
+        .px(if page && !phone { 14.0 } else { 10.0 })
+        .pt(match (phone, page) {
+            (true, _) => 6.0,
+            (_, true) => 12.0,
+            _ => 10.0,
+        })
         .pb(8.0)
         .gap(8.0);
 
     if let Some(collection) = collections::shown(s, on) {
+        if phone {
+            let main = frame.child(collections::build(s, theme, collection, None));
+            return under_bar(toolbar::phone_bar(s, theme, false), main);
+        }
+
         let places = toolbar::places_button(s, theme, on);
         let main = frame.child(collections::build(s, theme, collection, places));
         return if s.is_wide() {
@@ -56,7 +66,7 @@ pub fn build(s: &AppState, theme: &Theme, on: Surface) -> El {
 
     let all = listing(s, on);
     let mut main = frame
-        .child(toolbar::build_toolbar(s, theme, on, &all))
+        .children((!phone).then(|| toolbar::build_toolbar(s, theme, on, &all)))
         .children(toolbar::build_chips(s, theme, on))
         .children(toolbar::build_path(s, theme, on, &all));
 
@@ -70,11 +80,19 @@ pub fn build(s: &AppState, theme: &Theme, on: Surface) -> El {
         main = main.children(bulk::build_bar(s, theme));
     }
 
+    if phone {
+        return under_bar(toolbar::phone_bar(s, theme, true), main);
+    }
+
     if s.is_wide() {
         with_menu(theme, false, super::rail::build_rail(s, theme, on), main)
     } else {
         main
     }
+}
+
+fn under_bar(bar: El, main: El) -> El {
+    col().w_full().grow(1.0).min_h(0.0).child(bar).child(main)
 }
 
 fn build_line(s: &AppState, theme: &Theme, on: Surface, all: &Listing, line: &Line) -> El {

@@ -268,16 +268,19 @@ Ptr Shell::BuildDeviceContent(bool midi)
     // capitals while the device lists (at least 200) and Test fit beside them; narrower, they
     // close to 120 to leave the lists room.
     const float room = StageWidth() - (mWide ? 245.0f : 0.0f) - (mWide ? 48.0f : metrics::kPagePad + 14.0f) - 46.0f;
-    const float labelWidth = room >= 242.0f + 200.0f + 104.0f ? 242.0f : 132.0f;
-    const float wideWidth = std::clamp(room - labelWidth - 104.0f, 200.0f, 340.0f);
+    // Narrower still, a phone held upright, they go over what they name.
+    const bool stacked = room < 132.0f + 200.0f;
+    const float labelWidth = stacked ? 0.0f : room >= 242.0f + 200.0f + 104.0f ? 242.0f : 132.0f;
+    const float wideWidth = std::clamp(room - labelWidth - 104.0f, stacked ? 150.0f : 200.0f, 340.0f);
     const float narrowWidth = std::min(220.0f, wideWidth);
 
     // The label in capitals at the left, as every Settings row has it.
-    auto label = [&](const std::string& text) {
+    auto caption = [&](const std::string& text) -> Ptr {
         auto l = std::make_shared<Text>(mTheme, Upper(text), 11.0f, Weight::SemiBold);
         l->Colour(mTheme.TextSecondary());
-        return FixedWidth(labelWidth, Middle(l));
+        return l;
     };
+    auto label = [&](const std::string& text) { return FixedWidth(labelWidth, Middle(caption(text))); };
     // A muted line under a control, indented to the controls' column; it wraps.
     auto hint = [&](const std::string& text, bool warning = false) {
         auto p = std::make_shared<Paragraph>(mTheme, text, std::max(160.0f, room - labelWidth), 11.5f);
@@ -313,7 +316,16 @@ Ptr Shell::BuildDeviceContent(bool midi)
         return Middle(box);
     };
     auto row = [&](const std::string& title, std::vector<Ptr> controls) {
-        std::vector<Ptr> parts{label(title)};
+        std::vector<Ptr> parts;
+
+        if (stacked)
+        {
+            rows.push_back(FixedHeight(18, FixedWidth(room, Middle(caption(title)))));
+        }
+        else
+        {
+            parts.push_back(label(title));
+        }
 
         for (auto& c : controls)
         {

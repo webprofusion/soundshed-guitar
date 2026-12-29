@@ -55,6 +55,7 @@ import { initializeModalEscape, topOpenModal } from "./modalEscape.js";
 import { initializeModalFocus } from "./modalFocus.js";
 import { initializeControlTips } from "./controlTips.js";
 import { activateTab, initCompactStageDestinations, initCompactStagePersistence, initializeControlBarTabs, initializeIconBarTabs, initAudioDeviceNotice, initSettingsClose, initializePlayFooterPadsToggle, initializeTabButtons, switchMainPanel, initControlBarCollapse, initSignalPathCollapse } from "./navigation.js";
+import { initPageBars } from "./pageBar.js";
 // Loaded for its registration: navigation opens the Tones panel through tonesPanelLink.ts.
 import "./tonesPanel.js";
 import { handleDroppedRiffAudioFiles, initializeRiffLibraryPanel } from "./riffLibrary.js";
@@ -258,6 +259,7 @@ async function bootstrap(): Promise<void> {
   initNativeEditorToggle();
   initZoomControls();
   initDensitySelect();
+  initPageBars();
   
   // Add theme switcher UI to icon bar
 

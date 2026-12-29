@@ -235,6 +235,8 @@ pub struct AppState {
     pub dsp_cal_edit: TextEdit,
     pub looper_offset_edit: TextEdit,
     pub tones_local_setlist_open: bool,
+    /// The same on a phone, where it is closed until asked for.
+    pub phone_setlist_open: bool,
     pub tones_t3k_mode: T3kMode,
     pub tones_t3k_search: TextEdit,
     pub tones_t3k_category: String,

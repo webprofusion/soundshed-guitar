@@ -242,6 +242,7 @@ impl AppState {
             dsp_cal_edit: TextEdit::new(""),
             looper_offset_edit: TextEdit::new(""),
             tones_local_setlist_open: false,
+            phone_setlist_open: false,
             tones_t3k_mode: T3kMode::Discover,
             tones_t3k_search: TextEdit::new(""),
             tones_t3k_category: "pedal".to_string(),
@@ -479,6 +480,12 @@ impl AppState {
     /// A phone held upright, or a window as narrow: the WebView's `max-width: 600px` in compact.
     pub fn is_narrow(&self) -> bool {
         !self.is_wide() && self.viewport[0] <= 600.0
+    }
+
+    /// A window the size of a phone, held either way: each page has one bar over it
+    /// (`ui/page_bar.rs`) in place of its tabs, toolbars and panes.
+    pub fn is_phone(&self) -> bool {
+        self.is_narrow() || (!self.is_wide() && self.viewport[1] < 520.0)
     }
 
     /// How wide a dialog of width `w` is in this window: all but a margin of a smaller one.

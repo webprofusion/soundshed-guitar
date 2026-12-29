@@ -2,41 +2,80 @@ use super::*;
 use crate::app_state::{PresetFilter, TonesTab};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::{ButtonLook, skinned_button};
+use std::collections::HashSet;
 
 /// The folders and the presets of the open one, `width` wide in all: side by side, or with the
 /// folders over the list where `narrow`. Also says how tall the longer of them is.
 pub(crate) fn folders_and_presets(s: &AppState, theme: &Theme, on: Place, width: f32, narrow: bool) -> (El, f32) {
-    let presets = s.chooser_presets();
+    let (tree, tree_h) = folder_tree(s, theme, on, &of_the_source(s));
+    let folders_w = if width < 520.0 { 150.0 } else { 196.0 };
+    let list_w = if narrow { width } else { width - folders_w - 10.0 };
+    let folders = col()
+        .min_h(0.0)
+        .child(scroller(theme, format!("{}/scroll-folders", on.key), tree));
+    let list = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .min_h(0.0)
+        .child(preset_list(s, theme, on, list_w));
+    let needs = tree_h.max(reveal(s, s.chooser_presets().len() + 3) + 8.0);
+
+    // A phone held upright has the folders over the list, a few of them in view.
+    let both = if narrow {
+        let folders_h = (s.viewport[1] * 0.28).min(180.0);
+        col().gap(8.0).child(folders.w_full().h(folders_h)).child(list.w_full())
+    } else {
+        row()
+            .gap(10.0)
+            .child(folders.w(folders_w).h_full())
+            .child(list.h_full())
+    };
+    (both.w_full().grow(1.0).min_h(0.0), needs)
+}
+
+/// The presets the source filter leaves.
+fn of_the_source(s: &AppState) -> HashSet<&str> {
     let source = s.preset_source();
-    let shown = s
-        .client
+    s.client
         .preset_list
         .iter()
         .filter(|p| source == PresetFilter::All || (p.source == "factory") == (source == PresetFilter::Factory))
         .map(|p| p.id.as_str())
-        .collect();
-    let (tree, tree_h) = folder_tree(s, theme, on, &shown);
-    let folders_w = if width < 520.0 { 150.0 } else { 196.0 };
-    let list_w = if narrow { width } else { width - folders_w - 10.0 };
+        .collect()
+}
+
+/// The folders as a phone has them, in a panel under the one on show.
+pub(crate) fn folder_panel(s: &AppState, theme: &Theme) -> El {
+    let on = Place {
+        key: "tl",
+        ..Place::chooser(theme)
+    };
+    folder_tree(s, theme, on, &of_the_source(s)).0
+}
+
+fn scroller(theme: &Theme, key: String, inner: El) -> El {
+    col()
+        .key(key)
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .pr(SCROLL_BAR_W)
+        .scroll_with_bar(theme)
+        .child(inner)
+}
+
+/// The presets of the open folder, `list_w` wide.
+pub(crate) fn preset_list(s: &AppState, theme: &Theme, on: Place, list_w: f32) -> El {
+    let presets = s.chooser_presets();
     let mut list = col().w_full().child(preset_rows(s, theme, on, &presets, list_w));
 
     if presets.is_empty() {
         list = list.child(nothing_here(s, theme, on));
     }
 
-    let scroller = |key: String, inner: El| {
-        col()
-            .key(key)
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .pr(SCROLL_BAR_W)
-            .scroll_with_bar(theme)
-            .child(inner)
-    };
     // Another folder starts at its top.
     let list_key = format!("{}/scroll-presets/{}", on.key, s.preset_chooser_folder);
-    let list = scroller(list_key.clone(), list).on_layout_tx(move |s: &mut AppState, _r, tx| {
+    scroller(theme, list_key.clone(), list).on_layout_tx(move |s: &mut AppState, _r, tx| {
         if std::mem::take(&mut s.preset_chooser_reveal) {
             tx.scroll_into_view(format!("{}/fld/{}", on.key, s.preset_chooser_folder));
             let playing = &s.client.active_preset_id;
@@ -46,29 +85,7 @@ pub(crate) fn folders_and_presets(s: &AppState, theme: &Theme, on: Place, width:
         }
 
         tx.live_only();
-    });
-    let folders = col()
-        .min_h(0.0)
-        .child(scroller(format!("{}/scroll-folders", on.key), tree));
-    let list = col().grow(1.0).min_w(0.0).min_h(0.0).child(list);
-    let needs = tree_h.max(reveal(s, presets.len() + 3) + 8.0);
-
-    // A phone held upright has the folders over the list, a few of them in view: fewer where the
-    // setlist is under the list too.
-    let folders_h = if on.key == "tl" && s.tones_local_setlist_open {
-        100.0
-    } else {
-        (s.viewport[1] * 0.28).min(180.0)
-    };
-    let both = if narrow {
-        col().gap(8.0).child(folders.w_full().h(folders_h)).child(list.w_full())
-    } else {
-        row()
-            .gap(10.0)
-            .child(folders.w(folders_w).h_full())
-            .child(list.h_full())
-    };
-    (both.w_full().grow(1.0).min_h(0.0), needs)
+    })
 }
 
 /// Why the list is empty, and where to find presets when there are none at all.

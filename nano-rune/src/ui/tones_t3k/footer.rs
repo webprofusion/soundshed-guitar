@@ -90,7 +90,7 @@ fn go_to(s: &mut AppState, page: i32) {
 }
 
 /// Asks TONE3000 for what is on screen again.
-fn refresh(s: &mut AppState) {
+pub(super) fn refresh(s: &mut AppState) {
     if s.tones_t3k_mode == T3kMode::Discover {
         s.proto.fetch_tone3000_discover(&mut s.client, true);
         return;
@@ -101,77 +101,90 @@ fn refresh(s: &mut AppState) {
     fetch_list(s);
 }
 
-pub(super) fn build_footer(s: &AppState, theme: &Theme) -> El {
+/// When what is on screen was fetched.
+pub(super) fn fetched_at(s: &AppState) -> Option<Instant> {
     let ext = &s.client.ext;
-    let discover = s.tones_t3k_mode == T3kMode::Discover;
-    let fetched = if discover {
+
+    if s.tones_t3k_mode == T3kMode::Discover {
         ext.t3k_discover_fetched_at
     } else {
         ext.t3k_query_cache.get(&ext.t3k_request).map(|(at, _, _)| *at)
-    };
+    }
+}
+
+fn button(s: &AppState, theme: &Theme, key: &str, label: &str, off: bool, act: fn(&mut AppState)) -> El {
+    skinned_button(
+        key,
+        theme,
+        &s.assets,
+        ButtonLook::Edged,
+        None,
+        Some(label),
+        None,
+        if s.is_phone() { 32.0 } else { 26.0 },
+        11.0,
+        off,
+        act,
+    )
+}
+
+/// Previous, the page shown, and Next.
+pub(super) fn page_steps(s: &AppState, theme: &Theme) -> El {
+    let ext = &s.client.ext;
     let page = ext.t3k_page.max(1);
     let pages = ext.t3k_total_pages.max(1);
     let open = s.tones_t3k_mode != T3kMode::Favorites || favourites_open(s);
-    let button = |key: &str, label: &str, off: bool, act: fn(&mut AppState)| {
-        skinned_button(
-            key,
+    row()
+        .gap(10.0)
+        .center_y()
+        .child(button(
+            s,
             theme,
-            &s.assets,
-            ButtonLook::Edged,
-            None,
-            Some(label),
-            None,
-            26.0,
-            11.0,
-            off,
-            act,
+            "t3k/prev-p",
+            tr("common.previous"),
+            !open || ext.t3k_loading || page <= 1,
+            |s| go_to(s, s.client.ext.t3k_page - 1),
+        ))
+        .child(
+            text(page_text(page, pages))
+                .key("t3k/page")
+                .font(theme.ui_font(11.0, 400.0))
+                .color(if ext.t3k_loading {
+                    theme.text_muted()
+                } else {
+                    theme.text_secondary()
+                }),
         )
-    };
-    let mut line = row()
+        .child(button(
+            s,
+            theme,
+            "t3k/next-p",
+            tr("common.next"),
+            !open || ext.t3k_loading || page >= pages,
+            |s| go_to(s, s.client.ext.t3k_page + 1),
+        ))
+}
+
+pub(super) fn build_footer(s: &AppState, theme: &Theme) -> El {
+    let discover = s.tones_t3k_mode == T3kMode::Discover;
+    row()
         .w_full()
         .px(16.0)
         .py(7.0)
         .gap(10.0)
         .center_y()
         .child(
-            text(updated_text(fetched))
+            text(updated_text(fetched_at(s)))
                 .key("t3k/age")
                 .font(theme.ui_font(11.0, 400.0))
                 .color(theme.text_muted()),
         )
         .child(
-            button("t3k/refresh", tr("common.refresh"), false, refresh)
+            button(s, theme, "t3k/refresh", tr("common.refresh"), false, refresh)
                 .help(tr("tone3000.fetchTheseResultsFromTone3000")),
         )
-        .child(spacer());
-
-    if !discover {
-        line = line
-            .child(button(
-                "t3k/prev-p",
-                tr("common.previous"),
-                !open || ext.t3k_loading || page <= 1,
-                |s| go_to(s, s.client.ext.t3k_page - 1),
-            ))
-            .child(
-                text(page_text(page, pages))
-                    .key("t3k/page")
-                    .font(theme.ui_font(11.0, 400.0))
-                    .color(if ext.t3k_loading {
-                        theme.text_muted()
-                    } else {
-                        theme.text_secondary()
-                    }),
-            )
-            .child(button(
-                "t3k/next-p",
-                tr("common.next"),
-                !open || ext.t3k_loading || page >= pages,
-                |s| go_to(s, s.client.ext.t3k_page + 1),
-            ));
-    }
-
-    line
+        .child(spacer())
+        .children((!discover).then(|| page_steps(s, theme)))
 }
 
 #[cfg(test)]

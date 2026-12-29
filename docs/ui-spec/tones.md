@@ -19,7 +19,8 @@ A strip of tabs across the top switches between the four sections of the Tones v
   - A section asks its service for content only once it is on screen.
 - **Keys**: Left and Right move to the previous and next tab and select it, wrapping at the ends and skipping hidden
   tabs.
-- **Small windows**: the tabs stay on one line that scrolls sideways.
+- **Small windows**: the tabs stay on one line that scrolls sideways. On a phone they are the menu of the
+  [page bar](common-controls.md#page-bar-on-a-phone).
 - **See also**: [settings.md](settings.md) for feature switches.
 
 ### Tones tab contents
@@ -42,6 +43,9 @@ Community Presets lists what players have shared, with a side bar of sections an
   - The side bar becomes a row of buttons above the list, with the sections scrolling sideways.
   - On a narrow phone held upright, the sections take a line of their own below the account button.
   - The sharing hint is hidden, and the whole section scrolls as one, so the search row moves out of the way.
+  - On a phone the [page bar](common-controls.md#page-bar-on-a-phone) has a menu of the sections, the search and the tags. Its "..." has refresh, the layout
+    switch, the account, Publish and Create Pack.
+  - On a phone the button for more results is at the end of the list, not under it.
 
 ### Community sections
 The sections choose which shared content the list shows.
@@ -118,7 +122,8 @@ A switch shows every section's entries either as cards or as one line each.
 - **Rules**:
   - The choice applies to all sections and is remembered.
   - Featured packs stay in a sideways strip in both layouts.
-- **Small windows**: on a phone held upright, the list leaves out the creator.
+- **Small windows**: on a phone held upright, the list leaves out the creator. On a phone on its side, featured packs
+  are lines in both layouts.
 
 ### Community preset card
 A card sums up one shared preset and offers what can be done with it.
@@ -517,7 +522,9 @@ Your Presets shows the preset library full size, with a setlist beside it.
 - **Small windows**:
   - The folders, list and setlist get narrower first; then the setlist moves below the list.
   - On a short screen the setlist stays beside the list.
-  - On a phone held upright, the folders move above the list.
+  - On a phone the list has the page to itself. The [page bar](common-controls.md#page-bar-on-a-phone) has the folder on show, which opens the folders over
+    the list, the search, **Filter** with the source, the sort and the tags, and the setlist's button.
+  - On a phone the setlist is closed until asked for, each session. It opens beside the list, or under it upright.
 - **See also**: [presets.md](presets.md)
 
 ### Your Presets tool row

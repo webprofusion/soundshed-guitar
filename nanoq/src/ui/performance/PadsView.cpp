@@ -400,7 +400,7 @@ Ptr Shell::BuildSetlistBankStrip()
             };
         }
 
-        return FixedWidth(44, b);
+        return FixedWidth(Phone() ? 34.0f : 44.0f, b);
     };
 
     std::shared_ptr<BankCurrent> current;
@@ -427,6 +427,7 @@ Ptr Shell::BuildSetlistBankStrip()
     }
 
     current->compact = true;
+    current->brief = Phone();
     // Bank select: a controller's value picks the setlist by number.
     current->onMenu = [this](el::point at) {
         if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "setlist.bankSelect"))

@@ -45,6 +45,8 @@ Narrows the list by words, by tag and by state.
   - Categories and tags are one list, sorted by name. Upper and lower case count as the same tag.
   - The search, the filter and the tags are kept for the session only.
   - The order is that of the library. There is no sort control.
+- **Small windows**: on a phone these are on the [page bar](common-controls.md#page-bar-on-a-phone). **Filter** has the
+  three choices, **Tags** and **Use Riff Preset**; "..." has importing and refreshing. The tip is left out.
 
 ### Riff card
 One riff in the list, with its details and actions.
@@ -317,7 +319,8 @@ Plays an audio file at any speed and pitch, with loops, tablature, stems and sav
 - **Rules**:
   - The track keeps playing when the user leaves the section or the Jam view.
   - The track's settings never change the sound of the guitar.
-- **Small windows**: the title and the explaining hint line are hidden and the waveform is lower.
+- **Small windows**: the title and the explaining hint line are hidden and the waveform is lower. On a phone the saved
+  projects are on the page bar, and its **Save** opens the name, **Preset**, **Delete** and **Save**.
 - **See also**: [Practice Tool keys](#practice-tool-keys).
 
 ### Backing track file

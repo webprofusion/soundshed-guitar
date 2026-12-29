@@ -9,8 +9,9 @@ mod menu;
 pub(crate) mod new_folder;
 mod rows;
 
-pub(crate) use filters::{search_box, source_chips, tags_and_sort};
-pub(crate) use lists::folders_and_presets;
+pub(crate) use filters::{filter_panel, filters_set, search_box, source_chips, tags_and_sort};
+pub(crate) use folders::folder_name;
+pub(crate) use lists::{folder_panel, folders_and_presets, preset_list};
 pub(crate) use menu::{build_menu_overlay, menu_row};
 
 use folders::folder_tree;
@@ -86,6 +87,7 @@ fn more_button(s: &AppState, on: Place, id: &str, label: String, menu: ChooserMe
             let anchor = anchor.clone();
             move |s: &mut AppState| {
                 let [x, y, w, h] = s.anchor_rects.get(&anchor).copied().unwrap_or_default();
+                s.lib_ui.popover = None;
                 s.preset_chooser_menu = Some((menu.clone(), x + w - menu::WIDTH, y + h + 2.0));
             }
         })

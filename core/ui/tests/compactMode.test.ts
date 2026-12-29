@@ -36,6 +36,23 @@ describe("compactLayoutForViewport", () => {
   });
 });
 
+describe("compactPhoneForViewport", () => {
+  it("is a phone held either way, and a window no bigger than one", async () => {
+    const { compactPhoneForViewport } = await loadCompactMode();
+    expect(compactPhoneForViewport(740, 336)).toBe(true);
+    expect(compactPhoneForViewport(390, 844)).toBe(true);
+    expect(compactPhoneForViewport(600, 800)).toBe(true);
+    expect(compactPhoneForViewport(1000, 519)).toBe(true);
+  });
+
+  it("leaves tablets and desktop windows their tabs and toolbars", async () => {
+    const { compactPhoneForViewport } = await loadCompactMode();
+    expect(compactPhoneForViewport(601, 520)).toBe(false);
+    expect(compactPhoneForViewport(768, 1024)).toBe(false);
+    expect(compactPhoneForViewport(1024, 600)).toBe(false);
+  });
+});
+
 describe("compactSplitForViewport", () => {
   it("shows the chain and the effect together in a tall, wide enough stacked window", async () => {
     const { compactSplitForViewport } = await loadCompactMode();

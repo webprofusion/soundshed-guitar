@@ -44,7 +44,10 @@ pub(super) fn folder_tree(s: &AppState, theme: &Theme, on: Place, shown: &HashSe
         .radius(5.0)
         .hover_fill(set_alpha(on.ink, 0.07))
         .cursor(Cursor::Pointer)
-        .on_press(|s: &mut AppState| s.ask_new_preset_folder(""))
+        .on_press(|s: &mut AppState| {
+            s.lib_ui.popover = None;
+            s.ask_new_preset_folder("");
+        })
         .child(icon_el(&s.assets, "ui-plus", 10.0, on.soft))
         .child(
             text(tr("presets.newFolder"))
@@ -53,6 +56,16 @@ pub(super) fn folder_tree(s: &AppState, theme: &Theme, on: Place, shown: &HashSe
                 .truncate(),
         );
     (tree.child(new_folder), rows as f32 * (height + 2.0))
+}
+
+/// What the folder on show is called.
+pub(crate) fn folder_name(s: &AppState) -> String {
+    match s.preset_chooser_folder.as_str() {
+        "__recents__" => tr("common.recents").to_string(),
+        "__favorites__" => tr("common.favourites").to_string(),
+        id => crate::ui::tones::find_folder_recursive(&s.client.ext.preset_folders, id)
+            .map_or_else(|| tr("common.allPresets").to_string(), |f| f.name.clone()),
+    }
 }
 
 /// The folders by name, the last first, so that they come off the end in order.
@@ -119,7 +132,10 @@ fn folder_row(
         )
         .hover_fill(set_alpha(on.ink, 0.07))
         .cursor(Cursor::Pointer)
-        .on_press(move |s: &mut AppState| s.open_chooser_folder(&opened))
+        .on_press(move |s: &mut AppState| {
+            s.lib_ui.popover = None;
+            s.open_chooser_folder(&opened);
+        })
         .child(
             text(name)
                 .font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 }))
@@ -187,6 +203,8 @@ fn with_moves(s: &AppState, theme: &Theme, on: Place, line: El, id: &str, name: 
     })
     .drag_preview_label(name.to_string())
     .on_secondary_press(move |s: &mut AppState, p, _tx| {
+        // It is drawn under a phone's panel of folders.
+        s.lib_ui.popover = None;
         s.preset_chooser_menu = Some((menu.clone(), p.x, p.y));
     })
 }

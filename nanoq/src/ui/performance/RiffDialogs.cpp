@@ -774,8 +774,13 @@ Ptr Shell::BuildRiffRows()
         const el::color cardBg = playing ? mTheme.Accent().opacity(0.10f) : mTheme.Card();
         // As wide as its buttons: left to stretch, it took half the row from the names.
         const float actionsWidth = looperOn ? 158.0f : 126.0f;
-        auto cardBody = Row({Middle(play), HGap(12), Middle(Col(std::move(infoLines))), HGap(8),
-                             FixedWidth(actionsWidth, Row(std::move(actions)))});
+        // A phone held upright has no width for both: its buttons go under the name.
+        auto cardBody = PhoneUpright()
+                            ? Col({Row({Middle(play), HGap(12), Middle(Col(std::move(infoLines)))}), VGap(4),
+                                   FixedHeight(metrics::Hit(30.0f, 36.0f),
+                                               Row({Stretch(), FixedWidth(actionsWidth, Row(std::move(actions)))}))})
+                            : Row({Middle(play), HGap(12), Middle(Col(std::move(infoLines))), HGap(8),
+                                   FixedWidth(actionsWidth, Row(std::move(actions)))});
         rows.push_back(Rounded(cardBg, 8.0f, Pad(12, 10, 12, 10, std::move(cardBody))));
         rows.push_back(VGap(8));
     }

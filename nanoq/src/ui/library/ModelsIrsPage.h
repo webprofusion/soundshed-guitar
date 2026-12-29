@@ -139,6 +139,10 @@ class ModelsIrsPage
 
     // ── ModelsIrsToolbar.cpp ──
     [[nodiscard]] Ptr BuildToolbar();
+    /// The bar over the page in a phone-sized window: the pages and the sources, the search and what
+    /// narrows it. A collection has the first two alone.
+    [[nodiscard]] Ptr BuildPhoneBar();
+    [[nodiscard]] std::vector<MenuItem> SortItems();
     [[nodiscard]] Ptr BuildCount();
     [[nodiscard]] Ptr BuildChips();
     [[nodiscard]] Ptr BuildPath();

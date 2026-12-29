@@ -341,7 +341,7 @@ std::string Shell::JamPageSignature() const
     const auto sections = JamSections();
     std::string s = std::string(mTheme.Name()) + "|" + std::to_string(static_cast<int>(mJamSection)) + "|" +
                     std::to_string(sections.size()) + "|" + std::to_string(static_cast<int>(ViewSize().x / 16.0f)) +
-                    "x" + std::to_string(static_cast<int>(ViewSize().y / 16.0f)) +
+                    "x" + std::to_string(static_cast<int>(ViewSize().y / 16.0f)) + (Phone() ? "p" : "") +
                     (mJamWebViewUnavailable ? "|nw" : "");
 
     switch (mJamSection)
@@ -711,7 +711,7 @@ Ptr Shell::BuildJamStart(float width)
     return Col(std::move(rows));
 }
 
-Ptr Shell::BuildBackingTracks(float width)
+Ptr Shell::BuildBackingTracks(float width, PageBar* bar)
 {
     // A search field over one list: the answer to a search while there is one, and otherwise the
     // player's favourites, or ready-made searches until there are any. A search that found nothing
@@ -744,11 +744,25 @@ Ptr Shell::BuildBackingTracks(float width)
         mJamSearchBox->set_text(mJamQuery);
     }
 
-    auto go = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Accent);
-    go->Size(80, 30).Label(mJamLoading ? Tr("common.searching2") : Tr("common.search"), 11.0f).Disabled(mJamLoading);
-    go->onClick = [this] { RunJamSearch(); }; // the box keeps mJamQuery current
-    body.push_back(FixedHeight(30, Row({FramedField(mTheme, mJamSearchElement), HGap(8), go})));
-    body.push_back(VGap(10));
+    if (bar != nullptr)
+    {
+        auto go = std::make_shared<IconButton>(mTheme, mIcons, "ui-search", IconButton::Look::Accent);
+        go->Size(kBarControl, kBarControl).IconSize(14).Disabled(mJamLoading);
+        go->Tooltip(Tr("common.search"));
+        go->AccessName(Tr("common.search"));
+        go->onClick = [this] { RunJamSearch(); };
+        bar->find = {BarField(mJamSearchElement), go};
+    }
+    else
+    {
+        auto go = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Accent);
+        go->Size(80, 30)
+            .Label(mJamLoading ? Tr("common.searching2") : Tr("common.search"), 11.0f)
+            .Disabled(mJamLoading);
+        go->onClick = [this] { RunJamSearch(); }; // the box keeps mJamQuery current
+        body.push_back(FixedHeight(30, Row({FramedField(mTheme, mJamSearchElement), HGap(8), go})));
+        body.push_back(VGap(10));
+    }
 
     const auto favorites = jam::Favorites(mState.appSettings);
     const auto& list = mJamResults.empty() ? favorites : mJamResults;
@@ -820,7 +834,26 @@ Ptr Shell::BuildBackingTracks(float width)
     return Col(body);
 }
 
-Ptr Shell::BuildRiffSection()
+Shell::TagFilter Shell::RiffTagFilter()
+{
+    TagFilter tags;
+    tags.tags = [this] { return riff_edit_detail::CollectRiffTagCounts(mState.riffs); };
+    tags.chosen = [this] { return mRiffTags; };
+    tags.toggle = [this](const std::string& tag) {
+        mRiffTags = riff_edit_detail::ToggleRiffTag(mRiffTags, tag);
+        Mark(kPage);
+    };
+    return tags;
+}
+
+void Shell::ToggleRiffUsePreset()
+{
+    mSession.Commands().SetSetting(frame::kRiffUsePresetSetting,
+                                   !frame::BoolSetting(mState.appSettings, frame::kRiffUsePresetSetting, false));
+    Mark(kPage);
+}
+
+Ptr Shell::BuildRiffSection(PageBar* bar)
 {
     // The web's Riff Library section (jam-panel.html): header bar with New Riff / Import /
     // Refresh, search & filter pills, then the saved riffs as clean cards. Storage lives in
@@ -830,7 +863,37 @@ Ptr Shell::BuildRiffSection()
         mSession.Commands().GetRiffLibrary();
     }
 
-    const float width = std::min(820.0f, StageWidth() - (mWide ? 245.0f : 0.0f) - 40.0f);
+    const float width = std::min(820.0f, StageWidth() - (mWide ? 245.0f : 0.0f) - (bar != nullptr ? 24.0f : 40.0f));
+
+    if (!mRiffSearchBox)
+    {
+        auto [element, box] = el::input_box(Tr("jam.searchRiffsTagsNotes"), Font(Weight::Regular), 1.0f);
+        mRiffSearchBox = box;
+        mRiffSearchField = el::share(std::move(element));
+        mRiffSearchBox->on_text = [this](std::string_view text) {
+            mRiffQuery = std::string(text);
+            Mark(kPage);
+        };
+    }
+
+    if (bar != nullptr)
+    {
+        auto capture = std::make_shared<IconButton>(mTheme, mIcons, "ui-record", IconButton::Look::Accent);
+        capture->Size(kBarControl, kBarControl).IconSize(14);
+        capture->Tooltip(Tr("jam.recordANewRiff"));
+        capture->AccessName(Tr("common.newRiff"));
+        capture->onClick = [this] { OpenRiffCapture(false); };
+        bar->find = {BarField(mRiffSearchField),
+                     BarSelect(
+                         Tr("common.filter"), [this](el::rect anchor) { OpenRiffFiltersPanel(anchor); },
+                         Tr("common.filter"), static_cast<int>(mRiffTags.size()) + (mRiffFilter != 0 ? 1 : 0))};
+        bar->tail = {capture, BarMore([this] {
+                         return std::vector<MenuItem>{
+                             {Tr("common.import2"), false, false, [this] { ImportRiffAudio(); }},
+                             {Tr("common.refresh"), false, false, [this] { mSession.Commands().GetRiffLibrary(); }}};
+                     })};
+        return KeptVScroll(FixedWidth(width, Col({BuildRiffRows(), VGap(16)})), mJamScroll);
+    }
 
     // ── Header: title, count, and primary action buttons ──
     auto title = std::make_shared<Text>(mTheme, Tr("jam.riffLibrary"), 16.0f, Weight::SemiBold);
@@ -901,25 +964,8 @@ Ptr Shell::BuildRiffSection()
                                        Middle(import), HGap(8), Middle(refresh)}));
 
     // ── Toolbar: search input + filter pills (All / Favourites / Unused) ──
-    if (!mRiffSearchBox)
-    {
-        auto [element, box] = el::input_box(Tr("jam.searchRiffsTagsNotes"), Font(Weight::Regular), 1.0f);
-        mRiffSearchBox = box;
-        mRiffSearchField = el::share(std::move(element));
-        mRiffSearchBox->on_text = [this](std::string_view text) {
-            mRiffQuery = std::string(text);
-            Mark(kPage);
-        };
-    }
-
-    const auto toggleTag = [this](const std::string& tag) {
-        mRiffTags = riff_edit_detail::ToggleRiffTag(mRiffTags, tag);
-        Mark(kPage);
-    };
-    TagFilter tags;
-    tags.tags = [this] { return riff_edit_detail::CollectRiffTagCounts(mState.riffs); };
-    tags.chosen = [this] { return mRiffTags; };
-    tags.toggle = toggleTag;
+    auto tags = RiffTagFilter();
+    const auto toggleTag = tags.toggle;
     std::vector<Ptr> toolbarItems{Middle(FixedHeight(32, FramedField(mTheme, mRiffSearchField))), HGap(8),
                                   Middle(TagFilterButton(std::move(tags))), HGap(8)};
     const char* filterLabels[] = {Tr("common.all"), Tr("common.favourites"), Tr("common.unused")};
@@ -950,10 +996,7 @@ Ptr Shell::BuildRiffSection()
     auto usePresetBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
     usePresetBtn->Size(108.0f, 30.0f).Label(Tr("jam.useRiffPreset"), 11.0f).Lit(useRiffPreset);
     usePresetBtn->AccessName(Tr("jam.switchToTheRiffsSaved"));
-    usePresetBtn->onClick = [this, useRiffPreset] {
-        mSession.Commands().SetSetting(frame::kRiffUsePresetSetting, !useRiffPreset);
-        Mark(kPage);
-    };
+    usePresetBtn->onClick = [this] { ToggleRiffUsePreset(); };
     toolbarItems.push_back(HGap(8));
     toolbarItems.push_back(Middle(usePresetBtn));
 
@@ -999,7 +1042,11 @@ Ptr Shell::BuildJamPage()
 
     // The side list takes 245 px in the full layout.
     const float stageWidth = StageWidth() - (mWide ? 245.0f : 0.0f);
-    const float contentWidth = stageWidth - 2.0f * 12.0f - 14.0f; // margins, scroll bar
+    const bool phone = Phone();
+    PageBar bar = phone ? JamBar() : PageBar{};
+    PageBar* const onBar = phone ? &bar : nullptr;
+    const float left = phone ? 10.0f : 12.0f, top = phone ? 8.0f : 10.0f;
+    const float contentWidth = stageWidth - (phone ? left : 2.0f * left) - 14.0f; // margins, scroll bar
 
     // ── The sections: the web UI's side list, chips along the top at the compact size ──
     SectionNav nav;
@@ -1058,30 +1105,37 @@ Ptr Shell::BuildJamPage()
                 // which would ride up over the section tabs.
                 const float videoWidth =
                     std::floor(std::min(contentWidth * 0.55f, StageHeight() * 0.36f * 16.0f / 9.0f));
-                content = Col({Pad(12, 10, 14, 0, BuildJamPlayer(videoWidth, contentWidth - videoWidth - 12.0f)),
-                               KeptVScroll(Pad(12, 10, 14, 0, BuildBackingTracks(contentWidth)), mJamScroll)});
+                content =
+                    Col({Pad(left, top, 14, 0, BuildJamPlayer(videoWidth, contentWidth - videoWidth - 12.0f)),
+                         KeptVScroll(Pad(left, top, 14, 0, BuildBackingTracks(contentWidth, onBar)), mJamScroll)});
             }
             else
             {
-                content = Row({KeptVScroll(Pad(12, 10, 14, 0, BuildBackingTracks(resultsWidth)), mJamScroll),
-                               FixedWidth(playerWidth + 12.0f, Pad(0, 10, 12, 0, BuildJamPlayer(playerWidth)))});
+                content = Row({KeptVScroll(Pad(left, top, 14, 0, BuildBackingTracks(resultsWidth, onBar)), mJamScroll),
+                               FixedWidth(playerWidth + 12.0f, Pad(0, top, 12, 0, BuildJamPlayer(playerWidth)))});
             }
         }
         else
         {
-            content = KeptVScroll(Pad(12, 10, 14, 0, BuildBackingTracks(contentWidth)), mJamScroll);
+            content = KeptVScroll(Pad(left, top, 14, 0, BuildBackingTracks(contentWidth, onBar)), mJamScroll);
         }
 
         break;
     case JamSection::Scales:
-        content = KeptVScroll(Pad(12, 10, 14, 0, BuildScaleGuide(contentWidth)), mJamScroll);
+        content = KeptVScroll(Pad(left, top, 14, 0, BuildScaleGuide(contentWidth, onBar)), mJamScroll);
         break;
     case JamSection::Riffs:
-        content = Pad(12, 10, 14, 0, BuildRiffSection());
+        content = Pad(left, top, 14, 0, BuildRiffSection(onBar));
         break;
     case JamSection::Practice:
-        content = KeptVScroll(Pad(12, 10, 14, 0, BuildPracticeTool(contentWidth)), mJamScroll);
+        content = KeptVScroll(Pad(left, top, 14, 0, BuildPracticeTool(contentWidth, onBar)), mJamScroll);
         break;
+    }
+
+    if (phone)
+    {
+        // Yielding: a line too wide for the page is cut there, and does not push the bar's end off.
+        return Over(Col({BuildPageBar(std::move(bar)), Yielding(content)}), std::make_shared<StageBackdrop>(mTheme));
     }
 
     return Over(WithSectionNav(std::move(nav), content), std::make_shared<StageBackdrop>(mTheme));

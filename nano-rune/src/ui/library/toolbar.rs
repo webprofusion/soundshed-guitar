@@ -137,10 +137,27 @@ pub fn places_button(s: &AppState, theme: &Theme, on: Surface) -> Option<El> {
     })
 }
 
-pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing) -> El {
+/// The bar over the page in a phone-sized window. The order, the tags and Favourites only are in
+/// Filters there; a collection has nothing to filter.
+pub fn phone_bar(s: &AppState, theme: &Theme, filters: bool) -> El {
+    let on = Surface::Page;
+    let find = filters.then(|| {
+        [
+            search_field(s, theme, on).w(0.0).grow(1.0).min_w(90.0),
+            kind_button(s, theme, on),
+            filters_button(s, theme, on),
+        ]
+    });
+    crate::ui::tones::tones_bar(s, theme)
+        .lead(places_button(s, theme, on))
+        .find(find.into_iter().flatten())
+        .tail(filters.then(|| more_button(s, theme, on)))
+        .build(s, theme)
+}
+
+fn search_field(s: &AppState, theme: &Theme, on: Surface) -> El {
     let ink = Ink::on(theme, on);
     let prefix = on.prefix();
-    let l = list(s, on);
     let k = |name: &str| format!("{prefix}/{name}");
 
     let placeholder = match only_type(s, on) {
@@ -155,7 +172,7 @@ pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing
     };
 
     let has_text = !edit.text.is_empty();
-    let search = row()
+    row()
         .h(30.0)
         .px(9.0)
         .gap(7.0)
@@ -191,9 +208,14 @@ pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing
                 move |s| set_query(s, on, ""),
             )
             .size(20.0, 20.0)
-        }));
-    let kind_key = k("kind");
-    let kind = tool(
+        }))
+}
+
+fn kind_button(s: &AppState, theme: &Theme, on: Surface) -> El {
+    let ink = Ink::on(theme, on);
+    let l = list(s, on);
+    let kind_key = format!("{}/kind", on.prefix());
+    tool(
         s,
         theme,
         ink,
@@ -211,7 +233,63 @@ pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing
             let key = kind_key.clone();
             move |s| open_kinds(s, on, &key)
         },
-    );
+    )
+}
+
+fn filters_button(s: &AppState, theme: &Theme, on: Surface) -> El {
+    let ink = Ink::on(theme, on);
+    let filter = &list(s, on).filter;
+    // What has a button of its own beside it in a window with the room.
+    let in_filters = if on == Surface::Page && s.is_phone() {
+        filter.tags.len() + usize::from(filter.favourites_only)
+    } else {
+        0
+    };
+    tool(
+        s,
+        theme,
+        ink,
+        &popovers::filters_key(on),
+        tr("common.filters"),
+        list(s, on).filter.popover_count() + in_filters,
+        false,
+        true,
+        tr("library.moreFilters"),
+        move |s| popovers::open_filters(s, on),
+    )
+}
+
+fn more_button(s: &AppState, theme: &Theme, on: Surface) -> El {
+    let ink = Ink::on(theme, on);
+    let more_key = format!("{}/more", on.prefix());
+    anchored(
+        icon_button(
+            s,
+            &more_key,
+            "ui-more",
+            14.0,
+            ink.secondary,
+            ink.hover(),
+            tr("common.tools"),
+            {
+                let key = more_key.clone();
+                move |s| {
+                    let at = anchor_of(s, &key);
+                    tools_menu(s, on).open(s, &key, at);
+                }
+            },
+        )
+        .size(30.0, 30.0)
+        .border(1.0, ink.border),
+        &more_key,
+    )
+}
+
+pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing) -> El {
+    let ink = Ink::on(theme, on);
+    let prefix = on.prefix();
+    let l = list(s, on);
+    let k = |name: &str| format!("{prefix}/{name}");
     let fav = (l.source != Source::Favourites).then(|| {
         let lit = l.filter.favourites_only;
         el().key(k("favs"))
@@ -233,18 +311,6 @@ pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing
                 if lit { theme.accent() } else { ink.muted },
             ))
     });
-    let filters = tool(
-        s,
-        theme,
-        ink,
-        &popovers::filters_key(on),
-        tr("common.filters"),
-        l.filter.popover_count(),
-        false,
-        true,
-        tr("library.moreFilters"),
-        move |s| popovers::open_filters(s, on),
-    );
     let sort_key = k("sort");
     let sort = tool(
         s,
@@ -260,28 +326,6 @@ pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing
             let key = sort_key.clone();
             move |s| open_sorts(s, on, &key)
         },
-    );
-    let more_key = k("more");
-    let more = anchored(
-        icon_button(
-            s,
-            &more_key,
-            "ui-more",
-            14.0,
-            ink.secondary,
-            ink.hover(),
-            tr("common.tools"),
-            {
-                let key = more_key.clone();
-                move |s| {
-                    let at = anchor_of(s, &key);
-                    tools_menu(s, on).open(s, &key, at);
-                }
-            },
-        )
-        .size(30.0, 30.0)
-        .border(1.0, ink.border),
-        &more_key,
     );
     let count = text(if listing.empty == Some(Empty::Loading) {
         String::new()
@@ -317,12 +361,12 @@ pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing
                 .gap(6.0)
                 .center_y()
                 .child(steps)
-                .child(more)
+                .child(more_button(s, theme, on))
                 .child(spacer())
                 .child(count);
             (Vec::new(), Some(below))
         }
-        None => (vec![more, count], None),
+        None => (vec![more_button(s, theme, on), count], None),
     };
 
     let first = fit_row(s, &k("tools"), || {
@@ -331,12 +375,12 @@ pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing
             .gap(6.0)
             .center_y()
             .children(places)
-            .child(search.grow(1.0).w(0.0).min_w(140.0))
-            .child(kind)
+            .child(search_field(s, theme, on).grow(1.0).w(0.0).min_w(140.0))
+            .child(kind_button(s, theme, on))
             .children(fav)
             .child(tag_filter::button(s, theme, TagList::Library(on)))
             .child(sort)
-            .child(filters)
+            .child(filters_button(s, theme, on))
             .children(tail)
     });
     col().w_full().gap(6.0).child(first).children(below)

@@ -39,6 +39,7 @@ import { avatarMarkup, creatorButtonMarkup, verifiedMarkup } from "./tone3000Mar
 import type { Tone3000ImportState } from "./tone3000LibraryStatus.js";
 import { favouriteIcon } from "./uiIcon.js";
 import { tr, trHtml } from "./i18n.js";
+import { isCompactPhone } from "./compactMode.js";
 
 export interface Tone3000DiscoverHooks {
   openDetails(tone: Tone3000Tone): void;
@@ -268,7 +269,8 @@ function stopHeroTimer(): void {
 }
 
 function isHeroHeld(): boolean {
-  if (!root || document.hidden || root.offsetParent === null) {
+  // A phone leaves the hero out (css/compact/page-bar.css).
+  if (!root || document.hidden || root.offsetParent === null || isCompactPhone()) {
     return true;
   }
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
@@ -474,7 +476,11 @@ function handleClick(event: MouseEvent): void {
     return;
   }
   if (target.dataset.t3kHeroIndex !== undefined) {
-    setHero(Number(target.dataset.t3kHeroIndex));
+    const index = Number(target.dataset.t3kHeroIndex);
+    const pressed = data?.trending[index];
+    // With no hero beside the chart, a row of it opens its tone.
+    if (isCompactPhone() && pressed) hooks.openDetails(pressed);
+    else setHero(index);
     return;
   }
   const tone = toneById(target.dataset.toneId);

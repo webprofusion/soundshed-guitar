@@ -1,4 +1,6 @@
 use super::*;
+use crate::ui::library::chrome::Menu;
+use crate::ui::page_bar::{BAR_H, Panel, more_menu, panel_button, panel_check, panel_choices};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::tag_filter::{self, TagList};
 
@@ -35,6 +37,125 @@ pub(super) fn riff_matches_filter(
         || r.categories.iter().any(|c| c.to_lowercase().contains(query_lower))
         || r.preferred_take()
             .is_some_and(|t| t.preset_name.to_lowercase().contains(query_lower))
+}
+
+fn toggle_riff_preset(s: &mut AppState) {
+    let next = !s.client.ext.riffs.use_preset_on_playback;
+    s.client.ext.riffs.use_preset_on_playback = next;
+    s.proto.set_app_setting(
+        &mut s.client,
+        app_config::RIFF_LIBRARY_USE_PRESET_ON_PLAYBACK,
+        json!(next),
+    );
+}
+
+fn browse_import(s: &mut AppState) {
+    s.proto.send(
+        "browseRiffImportFile",
+        json!({ "tempoBpm": s.client.ext.metronome.bpm, "timeSigNum": 4, "timeSigDen": 4 }),
+    );
+}
+
+fn more_items(_: &AppState) -> Menu {
+    let mut m = Menu::default();
+    m.item(tr("common.import2"), browse_import);
+    m.item(tr("common.refresh"), |s| s.proto.get_riff_library());
+    m
+}
+
+const FILTERS: [RiffFilter; 3] = [RiffFilter::All, RiffFilter::Favorites, RiffFilter::Unused];
+
+/// The filters as a phone has them, in one panel.
+pub(crate) fn riff_filter_panel(s: &AppState, theme: &Theme) -> El {
+    col()
+        .w_full()
+        .gap(8.0)
+        .child(panel_choices(
+            s,
+            theme,
+            "riff/show",
+            tr("jam.show"),
+            &[tr("common.all"), tr("common.favourites"), tr("common.unused")],
+            FILTERS.iter().position(|f| *f == s.jam_riff_filter),
+            |s, i| s.jam_riff_filter = FILTERS[i],
+        ))
+        .child(row().child(tag_filter::button(s, theme, TagList::Riffs)))
+        .child(
+            panel_check(
+                s,
+                theme,
+                "riff/use-preset",
+                tr("jam.useRiffPreset"),
+                s.client.ext.riffs.use_preset_on_playback,
+                toggle_riff_preset,
+            )
+            .help(tr("jam.playRiffsBackThroughThe")),
+        )
+}
+
+/// The riffs under one bar: the filters, importing and refreshing open from it.
+fn on_a_phone(s: &AppState, theme: &Theme, list: El) -> El {
+    let set = s.jam_riff_selected_tags.len() + usize::from(s.jam_riff_filter != RiffFilter::All);
+    let new_riff = skinned_button(
+        "riff/new",
+        theme,
+        &s.assets,
+        ButtonLook::Primary,
+        None,
+        Some(tr("common.newRiff")),
+        None,
+        BAR_H,
+        11.5,
+        false,
+        AppState::open_new_riff,
+    )
+    .help(tr("jam.recordANewRiff"));
+    let filter = tr("common.filter");
+    let bar = phone::jam_bar(s, theme, JamSection::RiffLibrary)
+        .find([
+            search_field(s, theme, BAR_H).min_w(90.0),
+            panel_button(s, theme, Panel::RiffFilters, filter, set, filter),
+        ])
+        .tail([
+            new_riff,
+            more_menu(s, theme, "riff/more", tr("common.options"), more_items),
+        ])
+        .build(s, theme);
+    col().w_full().h_full().min_h(0.0).child(bar).child(
+        col()
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .px(10.0)
+            .py(8.0)
+            .key("riffs/scroll")
+            .scroll_with_bar(theme)
+            .child(list),
+    )
+}
+
+fn search_field(s: &AppState, theme: &Theme, height: f32) -> El {
+    row()
+        .w(0.0)
+        .grow(1.0)
+        .h(height)
+        .px(10.0)
+        .gap(6.0)
+        .center_y()
+        .radius(6.0)
+        .fill(theme.input())
+        .border(1.0, theme.border())
+        .child(
+            text_input(&s.jam_riff_search, theme.ui_font(11.5, 400.0))
+                .single_line()
+                .label(tr("jam.searchRiffs"))
+                .help(tr("jam.searchRiffs"))
+                .placeholder(tr("jam.searchRiffsTagsNotes"), theme.text_muted())
+                .color(theme.text())
+                .grow(1.0)
+                .min_w(0.0)
+                .on_edit(|s: &mut AppState| &mut s.jam_riff_search),
+        )
 }
 
 pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
@@ -127,6 +248,10 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
         );
     }
 
+    if s.is_phone() {
+        return on_a_phone(s, theme, list);
+    }
+
     let total_riffs = s.client.ext.riffs.riffs.len();
     let is_filtered = s.jam_riff_filter != RiffFilter::All || !q.is_empty() || !sel_tags.is_empty();
     let count_badge = if is_filtered {
@@ -196,12 +321,7 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         30.0,
                         11.5,
                         false,
-                        |s| {
-                            s.proto.send(
-                                "browseRiffImportFile",
-                                json!({ "tempoBpm": s.client.ext.metronome.bpm, "timeSigNum": 4, "timeSigDen": 4 }),
-                            );
-                        },
+                        browse_import,
                     )
                     .help(tr("jam.importAWavAiffOr")),
                 )
@@ -231,31 +351,7 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                     .gap(8.0)
                     .center_y()
                     .flex_wrap()
-                    .child(
-                        row()
-                            .w(0.0)
-                            .grow(1.0)
-                            .min_w(150.0)
-                            .max_w(400.0)
-                            .h(28.0)
-                            .px(10.0)
-                            .gap(6.0)
-                            .center_y()
-                            .radius(6.0)
-                            .fill(theme.input())
-                            .border(1.0, theme.border())
-                            .child(
-                                text_input(&s.jam_riff_search, theme.ui_font(11.5, 400.0))
-                                    .single_line()
-                                    .label(tr("jam.searchRiffs"))
-                                    .help(tr("jam.searchRiffs"))
-                                    .placeholder(tr("jam.searchRiffsTagsNotes"), theme.text_muted())
-                                    .color(theme.text())
-                                    .grow(1.0)
-                                    .min_w(0.0)
-                                    .on_edit(|s: &mut AppState| &mut s.jam_riff_search),
-                            ),
-                    )
+                    .child(search_field(s, theme, 28.0).min_w(150.0).max_w(400.0))
                     .child(tag_filter::button(s, theme, TagList::Riffs))
                     .child(fbtn(RiffFilter::All, tr("common.all")))
                     .child(fbtn(RiffFilter::Favorites, tr("common.favourites")))
@@ -273,15 +369,7 @@ pub(super) fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                             .border(1.0, theme.border())
                             .cursor(Cursor::Pointer)
                             .help(tr("jam.playRiffsBackThroughThe"))
-                            .on_press(move |s: &mut AppState| {
-                                let next = !use_riff_preset;
-                                s.client.ext.riffs.use_preset_on_playback = next;
-                                s.proto.set_app_setting(
-                                    &mut s.client,
-                                    app_config::RIFF_LIBRARY_USE_PRESET_ON_PLAYBACK,
-                                    json!(next),
-                                );
-                            })
+                            .on_press(toggle_riff_preset)
                             .child(
                                 el().size(14.0, 14.0)
                                     .radius(3.0)

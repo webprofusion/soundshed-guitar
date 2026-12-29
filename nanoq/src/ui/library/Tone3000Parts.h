@@ -93,6 +93,7 @@ struct Shell::Tone3000Browse
 
     Tone3000DiscoverView discover;
     std::shared_ptr<Tone3000AudioSearchState> audio;
+    std::weak_ptr<ScrollAnchor> audioScroll;
     /// The tone pages open, the one showing last; Back pops one.
     std::vector<std::shared_ptr<Tone3000TonePage>> pages;
     std::weak_ptr<el::port_base> pageScroll;

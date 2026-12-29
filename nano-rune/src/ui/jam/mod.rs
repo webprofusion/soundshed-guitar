@@ -1,5 +1,6 @@
 mod backing_tracks;
 mod fields;
+mod phone;
 mod practice_loops;
 mod practice_project_bar;
 mod practice_stems;
@@ -14,6 +15,7 @@ mod riff_row;
 mod riff_take;
 mod riff_wave;
 mod scale_guide;
+mod scale_guide_controls;
 mod scale_guide_custom_prog;
 mod scale_guide_fretboard;
 mod scale_guide_summary;
@@ -23,12 +25,16 @@ mod youtube_overlay;
 pub(crate) use backing_tracks::toggle_backing_favorite;
 use backing_tracks::*;
 use practice_project_bar::practice_project_bar;
+pub(crate) use practice_project_bar::project_panel;
 use practice_tool::*;
 pub use practice_transport::build_practice_mix_overlay;
 pub use riff_capture::{build_riff_capture_modal_overlay, save_new_riff, save_riff_window};
+pub(crate) use riff_library::riff_filter_panel;
 use riff_library::*;
 pub use riff_take::riff_fields;
 use scale_guide::*;
+pub(crate) use scale_guide_controls::neck_panel;
+use scale_guide_controls::*;
 pub use scale_guide_custom_prog::save_custom_progression;
 pub use scale_guide_fretboard::build_scale_setup_overlay;
 use scale_guide_fretboard::*;
@@ -58,6 +64,16 @@ fn fmt_mm_ss(sec: f64) -> String {
 
 const CHROMATIC: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
+fn show_section(s: &mut AppState, sec: JamSection) {
+    s.jam_section = sec;
+
+    if sec == JamSection::ScaleGuide {
+        s.proto.scale_guide_view_if_changed(&s.client.ext.scale_guide);
+    } else if sec == JamSection::RiffLibrary {
+        s.proto.get_riff_library();
+    }
+}
+
 /// The Jam view (`jam-panel.html`): Backing Tracks, Scales, Riff Library, Practice Tool.
 pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
     // The WebView's Jam rail (`.jam-section-btn`): a flat list, the open entry ringed, then a hint.
@@ -65,6 +81,16 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
     let jam = s.client.ext.feature_enabled("jamPage");
     let riffs = s.client.ext.feature_enabled("recording");
     let eff_sec = open_section(s.jam_section, jam, riffs);
+
+    // There, each section has its own bar with a menu of these.
+    if s.is_phone() {
+        return col()
+            .w_full()
+            .h_full()
+            .min_h(0.0)
+            .child(build_section(s, theme, eff_sec));
+    }
+
     let nav = |sec: JamSection, label: &'static str| {
         let active = eff_sec == sec;
         let tab = text(label)
@@ -92,15 +118,7 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
             )
             .hover_fill(set_alpha(theme.text(), 0.06))
             .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut AppState| {
-                s.jam_section = sec;
-
-                if sec == JamSection::ScaleGuide {
-                    s.proto.scale_guide_view_if_changed(&s.client.ext.scale_guide);
-                } else if sec == JamSection::RiffLibrary {
-                    s.proto.get_riff_library();
-                }
-            });
+            .on_press(move |s: &mut AppState| show_section(s, sec));
 
         if above { tab } else { tab.w_full() }
     };
@@ -152,18 +170,22 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
             .border(1.0, theme.border())
     }));
 
-    let main_view = match eff_sec {
-        JamSection::BackingTracks => build_backing_tracks_section(s, theme),
-        JamSection::ScaleGuide => build_scale_guide_section(s, theme),
-        JamSection::RiffLibrary => build_riff_library_section(s, theme),
-        JamSection::PracticeTool => build_practice_tool_section(s, theme),
-    };
+    let main_view = build_section(s, theme, eff_sec);
 
     col()
         .w_full()
         .h_full()
         .min_h(0.0)
         .child(with_menu(theme, above, sidebar, main_view))
+}
+
+fn build_section(s: &AppState, theme: &Theme, section: JamSection) -> El {
+    match section {
+        JamSection::BackingTracks => build_backing_tracks_section(s, theme),
+        JamSection::ScaleGuide => build_scale_guide_section(s, theme),
+        JamSection::RiffLibrary => build_riff_library_section(s, theme),
+        JamSection::PracticeTool => build_practice_tool_section(s, theme),
+    }
 }
 
 /// The section asked for, or the first there is with its feature off: `riffs` for the Riff Library,

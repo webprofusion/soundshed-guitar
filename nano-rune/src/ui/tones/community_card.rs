@@ -322,7 +322,8 @@ pub(super) fn build_strip_card(
 ) -> El {
     let installed = installed_lookup.contains(&item.kind, &item.id);
 
-    if s.tones_community_list_view {
+    // A phone on its side is no taller than one of these cards.
+    if s.tones_community_list_view || (s.is_phone() && !s.is_narrow()) {
         list_row(s, theme, item, installed, true).w(STRIP_ROW_W)
     } else {
         card(s, theme, item, installed).w(CARD_MIN_W)

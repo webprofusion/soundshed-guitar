@@ -394,8 +394,10 @@ void Shell::BuildRoot()
             mTheme, [this](std::function<void()> fn) { mSession.PostToUi(std::move(fn)); });
     }
 
-    mKeys = std::make_shared<KeyRouter>(Over(Over(mJamBarSlot, mPreviewBarSlot),
-                                             Over(MinSize(metrics::kMinWidth, metrics::kMinHeight, frame), mBgSlot)));
+    const float leastWidth = TouchFirst() ? metrics::kTouchMinWidth : metrics::kMinWidth;
+    const float leastHeight = TouchFirst() ? metrics::kTouchMinHeight : metrics::kMinHeight;
+    mKeys = std::make_shared<KeyRouter>(
+        Over(Over(mJamBarSlot, mPreviewBarSlot), Over(MinSize(leastWidth, leastHeight, frame), mBgSlot)));
     mKeys->keyboard = mKeyboard;
     mKeys->onKey = [this](const el::key_info& k) { return HandleKey(k); };
     mKeys->onPageArrow = [this](const el::key_info& k) { return ScaleGuideArrow(k.key == el::key_code::right); };
@@ -706,6 +708,12 @@ void Shell::Rebuild()
             Fill(*mPageSlot, BuildSettingsPage());
             break;
         }
+    }
+
+    // What an open panel shows can have changed with its page.
+    if ((mDirty & kPage) && mPanel)
+    {
+        RefillPanel();
     }
 
     if (mDirty & kTransport)
