@@ -1049,8 +1049,17 @@ Ptr Shell::BuildSettingsPage()
     }
     }
 
-    auto content = VScroll(mWide ? Pad(24, 20, 24, 12, Col(page))
-                                 : Pad(metrics::kPagePad, metrics::kPagePadTop, 14, 12, Col(page)));
+    if (const auto shown =
+            std::format("{}/{}/{}", static_cast<int>(*mSettingsSection), mDspSettingsTab, mUiSettingsTab);
+        shown != mSettingsScrollKey)
+    {
+        mSettingsScroll.reset();
+        mSettingsScrollKey = shown;
+    }
+
+    auto content = AnchoredVScroll(mWide ? Pad(24, 20, 24, 12, Col(page))
+                                         : Pad(metrics::kPagePad, metrics::kPagePadTop, 14, 12, Col(page)),
+                                   mSettingsScroll);
     auto title = std::make_shared<Text>(mTheme, Tr("common.settings"), 16.0f, Weight::SemiBold);
     title->AccessHeading(1);
     auto closeBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-close", IconButton::Look::Boxed);

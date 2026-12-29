@@ -1739,6 +1739,8 @@ class Shell
     std::optional<SettingsSection> mSettingsSection; // the section Settings shows; none until it opens
     int mDspSettingsTab = 0;                         // Performance: Processing, Diagnostics
     int mUiSettingsTab = 0;                          // UI: Interface, Features
+    std::weak_ptr<ScrollAnchor> mSettingsScroll;     // kept across a rebuild (a device chosen or plugged in)
+    std::string mSettingsScrollKey;                  // in this section and tab; another starts at the top
     Ptr BuildSettingsPage();
     /// A row of tabs inside a section; `tab` is the one shown, and a click shows another.
     [[nodiscard]] Ptr BuildSettingsTabs(std::initializer_list<const char*> labels, int& tab);
