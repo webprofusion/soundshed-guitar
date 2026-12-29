@@ -2,7 +2,7 @@
 //! picker, and the stored rules behind them (`signalPath/layoutSwitch.ts`).
 
 use crate::app_config;
-use crate::app_state::{AppState, DropdownItem, DropdownMenu};
+use crate::app_state::{AppState, ConfirmAction, DropdownItem, DropdownMenu};
 use crate::i18n::{tr, tr_args};
 use crate::layout_rules::*;
 use crate::layouts::{LayoutLibraryEntry, rule_key_for_node};
@@ -54,8 +54,23 @@ pub fn show_saved_layout(s: &mut AppState, layout_id: &str) {
     }
 }
 
+/// Asks before a layout is deleted, saying how many saved choices go with it.
+pub fn ask_delete_layout(s: &mut AppState, effect_type: &str, layout_id: &str, blend_id: &str, name: &str) {
+    let question = match choices_of(s, layout_id) {
+        0 => tr_args("common.deleteLayoutThisCannotBe", &[("name", &name)]),
+        count => tr_args("layouts.savedChoicesGoWithIt", &[("name", &name), ("count", &count)]),
+    };
+
+    s.ask_confirm(
+        tr("common.deleteLayout"),
+        question,
+        tr("common.delete"),
+        ConfirmAction::DeleteLayout(effect_type.into(), layout_id.into(), blend_id.into()),
+    );
+}
+
 /// How many saved choices name a layout.
-pub fn choices_of(s: &AppState, layout_id: &str) -> usize {
+fn choices_of(s: &AppState, layout_id: &str) -> usize {
     stored_rules(s).iter().filter(|r| r.layout_id == layout_id).count()
 }
 

@@ -740,12 +740,11 @@ The list of custom effect layouts, with buttons to edit, copy and delete them.
   - **Edit**: opens the [layout designer](designers.md#layout-designer). A blend's layout opens with that blend's controls
     and name.
   - **Duplicate**: opens a copy in the layout designer.
-  - **Delete**: asks "Delete layout "{name}"?", then says that it is deleted.
+  - **Delete**: [deletes the layout](designers.md#deleting-a-layout) as the designer does, also one that is in use.
 - **States**:
   - **Empty**: "No effect layouts defined yet. Use the layout designer on an effect to create one."
   - **No match**: "No layouts match your search."
   - **Not loaded**: "Layout library not loaded."
-  - **In use**: **Delete** is disabled, with the reason.
 - **Rules**: a factory layout has no **Delete**. A new layout is made from an effect, and not from this list.
 
 ## Model and IR rows

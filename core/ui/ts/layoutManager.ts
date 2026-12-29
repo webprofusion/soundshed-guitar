@@ -9,10 +9,9 @@
 import { uiState } from "./state.js";
 import { EffectTypeRegistry } from "./presetV2.js";
 import { layoutDesigner } from "./layoutDesigner.js";
-import { postMessage } from "./bridge.js";
+import { askToDeleteLayout } from "./layoutDesigner/deleteLayout.js";
 import { showNotification } from "./notifications.js";
 import { appendLog } from "./logging.js";
-import { showConfirm } from "./dialogs.js";
 import { ensureLayoutImagesLoaded } from "./layoutImages.js";
 import { blendLayoutParamDefs } from "./blendUtils.js";
 import { copyOfLayout, getLayoutPreferenceRules } from "./layoutPreferences.js";
@@ -179,11 +178,9 @@ export function renderLayoutList(): void {
       const blendLabel = layout.blendId ? tr("common.blend2", { blendId: blendNameOf(layout.blendId) }) : "";
       const controlCount = layout.controls.length;
       const dims = layout.dimensions;
-      const deleteTitle = inUse ? tr("layouts.inUseRemoveLayoutRules") : tr("layouts.deleteLayout");
-      const deleteDisabledAttr = inUse ? " disabled" : "";
       const deleteBtn = isFactory
         ? ""
-        : `<button class="layout-delete-btn advanced-action-btn danger" data-layout-key="${escapeHtml(key)}" data-layout-id="${escapeHtml(entry.layoutId)}" title="${escapeHtml(deleteTitle)}"${deleteDisabledAttr}>${trHtml("common.delete")}</button>`;
+        : `<button class="layout-delete-btn advanced-action-btn danger" data-layout-key="${escapeHtml(key)}" data-layout-id="${escapeHtml(entry.layoutId)}" title="${trHtml("layouts.deleteLayout")}">${trHtml("common.delete")}</button>`;
 
       return `
       <div class="layout-list-item" data-layout-key="${escapeHtml(key)}" data-layout-id="${escapeHtml(entry.layoutId)}">
@@ -222,7 +219,6 @@ export function renderLayoutList(): void {
   layoutList.querySelectorAll(".layout-delete-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const el = btn as HTMLButtonElement;
-      if (el.disabled) return;
       const key = el.dataset.layoutKey ?? "";
       const layoutId = el.dataset.layoutId ?? "";
       void confirmDeleteLayout(key, layoutId);
@@ -266,53 +262,8 @@ function blendNameOf(blendId: string): string {
 }
 
 async function confirmDeleteLayout(key: string, layoutId: string): Promise<void> {
-  const library = uiState.layoutLibrary;
-  if (!library) return;
-
-  const entries = library.byEffectType[key] ?? [];
-  const entry = entries.find((e) => e.layoutId === layoutId);
-  if (!entry) return;
-  if (entry.isFactory) return; // factory layouts are read-only
-  if (isLayoutInUse(entry)) {
-    showNotification(tr("common.deleteBlocked"), tr("composites.isCurrentlyInUse", { name: entry.layout.name || entry.layout.effectType }));
-    return;
-  }
-
-  const name = entry.layout.name || entry.layout.effectType;
-  const confirmed = await showConfirm(tr("common.deleteLayout2", { name }), tr("common.deleteLayout"), { ok: tr("common.delete"), danger: true });
-  if (!confirmed) return;
-
-  // Send delete request to engine
-  postMessage({
-    type: "deleteLayout",
-    effectType: entry.layout.effectType,
-    blendId: entry.layout.blendId ?? "",
-    layoutId,
-  });
-
-  // Optimistically remove from local state
-  library.byEffectType[key] = entries.filter((e) => e.layoutId !== layoutId);
-  if (library.defaults[key] === layoutId) {
-    // Prefer a non-factory entry as the new default
-    const nextDefault =
-      library.byEffectType[key]?.find((e) => !e.isFactory)?.layoutId ??
-      library.byEffectType[key]?.[0]?.layoutId;
-    if (nextDefault) {
-      library.defaults[key] = nextDefault;
-      library.byEffectType[key].forEach((e) => {
-        e.isDefault = e.layoutId === nextDefault;
-      });
-    } else {
-      delete library.defaults[key];
-    }
-  }
-  if (library.byEffectType[key].length === 0) {
-    delete library.byEffectType[key];
-  }
-
-  appendLog(`Layout deleted: ${layoutId}`);
-  showNotification(tr("layouts.layoutDeleted", { layoutName: name }));
-  renderLayoutList();
+  const entry = uiState.layoutLibrary?.byEffectType[key]?.find((candidate) => candidate.layoutId === layoutId);
+  if (entry && await askToDeleteLayout(key, entry)) appendLog(`Layout deleted: ${layoutId}`);
 }
 
 // ─────────────────────────────────────────────────────────────

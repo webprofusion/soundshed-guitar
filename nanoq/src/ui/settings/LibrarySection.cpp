@@ -485,11 +485,8 @@ Ptr Shell::BuildCollectionResults()
                 const std::string effectType = l.effectType;
                 const std::string blendId = l.blendId;
                 const std::string layoutId = entry->layoutId;
-                auto del = deleteButton(used, [this, effectType, blendId, layoutId, layoutName] {
-                    OpenDelete(Tr("common.deleteLayout"), Tr("common.deleteLayoutThisCannotBe", {{"name", layoutName}}),
-                               [this, effectType, blendId, layoutId] {
-                                   mSession.Commands().DeleteEffectLayout(effectType, blendId, layoutId);
-                               });
+                auto del = deleteButton(false, [this, effectType, blendId, layoutId, layoutName] {
+                    AskDeleteLayout(effectType, blendId, layoutId, layoutName);
                 });
                 rowCells.push_back(HGap(12));
                 rowCells.push_back(Middle(del));

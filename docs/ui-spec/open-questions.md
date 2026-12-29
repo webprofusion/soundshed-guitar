@@ -109,9 +109,6 @@ Remove a point when it is settled, and update the area document if the behaviour
 
 All three UIs were brought to the [specification](designers.md#layout-designer) on one design. What is still open:
 
-- **To decide: should the layout list delete a layout that is in use?** It refuses in all three UIs, while Delete in the
-  designer asks and then drops the choices that name the layout. `isLayoutInUse` in `layoutManager.ts` and
-  `LibrarySection.cpp`, `is_in_use` in `nano-rune/src/ui/library/collections/layouts.rs`.
 - **Cut and duplicate by key may not reach Rune's designer inside a host.** Ctrl/Cmd+X and D are not among the keys it
   asks the host for, though C and V are. Read in the code, not tried. `takes_key` in `nano-rune/src/lib.rs`.
 - **Rune's preview at panel size does not say which smaller image copies are used**, because it draws the original pictures.

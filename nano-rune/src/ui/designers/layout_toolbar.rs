@@ -84,18 +84,7 @@ fn ask_delete(s: &mut AppState) {
     let doc = &s.layout_designer.doc;
     let [effect_type, id, blend] = ["/effectType", "/layoutId", "/blendId"].map(|key| str_at(doc, key).to_string());
     let name = draft_name(&s.layout_designer);
-
-    let question = match crate::ui::layout_switch::choices_of(s, &id) {
-        0 => tr_args("common.deleteLayoutThisCannotBe", &[("name", &name)]),
-        count => tr_args("layouts.savedChoicesGoWithIt", &[("name", &name), ("count", &count)]),
-    };
-
-    s.ask_confirm(
-        tr("app.deleteCustomLayout"),
-        question,
-        tr("common.delete"),
-        crate::app_state::ConfirmAction::DeleteLayout(effect_type, id, blend),
-    );
+    crate::ui::layout_switch::ask_delete_layout(s, &effect_type, &id, &blend, &name);
 }
 
 pub(super) fn build_toolbar(s: &AppState, theme: &Theme) -> El {

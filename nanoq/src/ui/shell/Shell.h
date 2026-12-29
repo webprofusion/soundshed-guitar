@@ -791,6 +791,9 @@ class Shell
     void StepLayoutHistory(bool redo);
     void SaveLayoutDraft();
     void DeleteLayoutDraft();
+    /// Asks, saying how many saved choices go with it, then deletes a saved layout and those choices.
+    void AskDeleteLayout(const std::string& effectType, const std::string& blendId, const std::string& layoutId,
+                         const std::string& name, std::function<void()> onDeleted = {});
     void ResetLayoutDraft();
     void DuplicateLayoutDraft();
     void ExportLayoutDraft();

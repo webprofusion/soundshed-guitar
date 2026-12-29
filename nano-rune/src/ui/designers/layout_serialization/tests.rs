@@ -1,6 +1,6 @@
 use super::*;
 use crate::layout_rules::{LayoutPreferenceRule, STANDARD_LAYOUT_ID};
-use crate::ui::layout_switch::{forget_layout, show_saved_layout, store_rules, stored_rules};
+use crate::ui::layout_switch::{ask_delete_layout, forget_layout, show_saved_layout, store_rules, stored_rules};
 
 /// A layout as the WebView saves one, with fields the designer does not show.
 fn stored() -> Value {
@@ -245,6 +245,26 @@ fn an_effect_shows_the_layout_saved_from_it_until_that_is_deleted() {
     assert_eq!(stored_rules(&s).len(), 1);
     forget_layout(&mut s, &id);
     assert!(stored_rules(&s).is_empty());
+}
+
+#[test]
+fn deleting_a_layout_in_use_says_so_and_drops_the_choices_that_name_it() {
+    let (mut s, _) = with_effect();
+    let mut rules = stored_rules(&s);
+    rules.push(LayoutPreferenceRule::new("fx", "effectType", "l1"));
+    store_rules(&mut s, &rules);
+
+    ask_delete_layout(&mut s, "fx", "l2", "", "Other");
+    assert!(!s.confirm_modal.as_ref().unwrap().message.contains("saved choice"));
+
+    ask_delete_layout(&mut s, "fx", "l1", "", "Pedal");
+    let question = s.confirm_modal.take().unwrap();
+    assert!(question.message.contains("1 saved choice that names it"));
+    assert_eq!(stored_rules(&s).len(), 2);
+
+    s.execute_confirm_action(question.action);
+    let left = stored_rules(&s);
+    assert_eq!((left.len(), left[0].layout_id.as_str()), (1, STANDARD_LAYOUT_ID));
 }
 
 #[test]

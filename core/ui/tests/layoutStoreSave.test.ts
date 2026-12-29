@@ -160,20 +160,6 @@ describe("LayoutStore.save", () => {
   });
 });
 
-describe("LayoutStore.deleteCurrentLayout", () => {
-  it("drops the choices that name the layout, so the effect goes on to the next one", () => {
-    const entry = (layoutId: string, isDefault: boolean) => ({ layout: makeLayout(layoutId), layoutId, isDefault });
-    const entries = [entry("layout-1", true), entry("layout-2", false)];
-    uiState.appSettings = {};
-    uiState.layoutLibrary = { byEffectType: { delay_digital: entries }, defaults: { delay_digital: "layout-1" }, images: [] };
-    setLayoutPreference({ lookupKey: "delay_digital", scope: "effectType", layoutId: "layout-1" });
-
-    new LayoutStore(makeHost(makeLayout("layout-1"))).deleteCurrentLayout("delay_digital", entries, entries[0]);
-    expect(getLayoutPreferenceRules()).toEqual([]);
-    expect(resolveLayoutForNode({ effectType: "delay_digital" })?.layoutId).toBe("layout-2");
-  });
-});
-
 describe("a blend's layout", () => {
   it("offers every blend knob and the effect's own parameters, but not the sweep", () => {
     const param = (key: string) => ({ key, name: key, default: 0, min: 0, max: 1, unit: "amount" });

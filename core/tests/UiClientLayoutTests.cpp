@@ -577,6 +577,11 @@ void TestClient()
                ui::LayoutRuleScopeLabel(forNode[0]) == "This effect type",
            "three rules, one per scope");
     Expect(ui::LayoutRulesForKeys(state.appSettings, {"delay_digital"}).empty(), "none for another effect");
+    nlohmann::json afterDelete;
+    afterDelete[ui::kLayoutPreferencesSetting] = ui::RulesWithoutLayout(state.appSettings, "factory::chaos");
+    const auto kept = ui::ParseLayoutPreferenceRules(afterDelete);
+    Expect(kept.size() == 1 && kept[0].layoutId == ui::kStandardLayoutId,
+           "a deleted layout takes the rules that name it, and no other");
     mutableState.appSettings[ui::kLayoutPreferencesSetting] =
         ui::RulesWithoutLayoutPreference(state.appSettings, forNode[1].id);
     Expect(ui::LayoutRulesForKeys(state.appSettings, {type}).size() == 2, "a rule removed by its id");

@@ -1157,7 +1157,8 @@ Stores the layout and goes on editing.
 
 ### Deleting a layout
 
-**Delete** removes a saved layout and closes the designer.
+**Delete** removes a saved layout and closes the designer. The
+[list of layouts](resources.md#effect-layouts-list) asks and deletes in the same way.
 
 - **Available**: for a saved layout of the user's own. Disabled for new layouts and copies not yet saved.
 - **Actions**: asks 'Delete "{name}"? This cannot be undone.', then shows 'Layout "{name}" deleted'.

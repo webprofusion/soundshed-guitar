@@ -499,37 +499,43 @@ void Shell::DeleteLayoutDraft()
         return;
     }
 
-    const auto name = st->draft.value("name", std::string(Tr("layouts.thisLayout")));
-    const auto id = st->draft.value("layoutId", std::string());
+    AskDeleteLayout(st->effectType, st->blendId, st->draft.value("layoutId", std::string()),
+                    st->draft.value("name", std::string(Tr("layouts.thisLayout"))), [this] {
+                        if (mLayoutEditor)
+                        {
+                            CloseLayoutEditor(false);
+                        }
+                    });
+}
 
-    // The saved choices that name it go with it, so the question says how many there are.
+void Shell::AskDeleteLayout(const std::string& effectType, const std::string& blendId, const std::string& layoutId,
+                            const std::string& name, std::function<void()> onDeleted)
+{
+    const auto namesIt = [layoutId](const auto& rule) { return rule.layoutId == layoutId; };
     const auto rules = ParseLayoutPreferenceRules(mState.appSettings);
-    const auto count = std::count_if(rules.begin(), rules.end(), [&id](const auto& r) { return r.layoutId == id; });
-    const std::string title = count > 0 ? Tr("layouts.deleteLayout") : Tr("common.delete4", {{"name", name}});
+    const auto count = std::count_if(rules.begin(), rules.end(), namesIt);
     const std::string question = count > 0 ? Tr("layouts.savedChoicesGoWithIt", {{"name", name}, {"count", count}})
-                                           : Tr("layouts.theLayoutIsRemovedFrom");
-    OpenDelete(title, question, [this] {
-        const auto st = mLayoutEditor;
+                                           : Tr("common.deleteLayoutThisCannotBe", {{"name", name}});
+    OpenDelete(Tr("common.deleteLayout"), question,
+               [this, effectType, blendId, layoutId, name, namesIt, onDeleted = std::move(onDeleted)] {
+                   mSession.Commands().DeleteEffectLayout(effectType, blendId, layoutId);
 
-        if (!st)
-        {
-            return;
-        }
+                   // The rules that chose it would name a layout that is gone.
+                   const auto rules = ParseLayoutPreferenceRules(mState.appSettings);
 
-        const auto id = st->draft.value("layoutId", std::string());
-        mSession.Commands().DeleteEffectLayout(st->effectType, st->blendId, id);
+                   if (std::any_of(rules.begin(), rules.end(), namesIt))
+                   {
+                       mSession.Commands().SetSetting(kLayoutPreferencesSetting,
+                                                      RulesWithoutLayout(mState.appSettings, layoutId));
+                   }
 
-        // The rules that chose it would name a layout that is gone.
-        const auto rules = ParseLayoutPreferenceRules(mState.appSettings);
+                   ShowToast(Tr("layouts.layoutDeleted", {{"layoutName", name}}), "", false);
 
-        if (std::any_of(rules.begin(), rules.end(), [&id](const auto& r) { return r.layoutId == id; }))
-        {
-            mSession.Commands().SetSetting(kLayoutPreferencesSetting, RulesWithoutLayout(mState.appSettings, id));
-        }
-
-        ShowToast(Tr("layouts.layoutDeleted", {{"layoutName", st->draft.value("name", std::string())}}), "", false);
-        CloseLayoutEditor(false);
-    });
+                   if (onDeleted)
+                   {
+                       onDeleted();
+                   }
+               });
 }
 
 void Shell::ResetLayoutDraft()

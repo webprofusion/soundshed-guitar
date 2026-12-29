@@ -6,7 +6,7 @@
  * the layers, the properties panels, the undo steps (editHistory), and saving (layoutStore).
  */
 
-import { askToSave, isDialogOpen, showConfirm } from "./dialogs.js";
+import { askToSave, isDialogOpen } from "./dialogs.js";
 import { topOpenModal } from "./modalEscape.js";
 import { tr, trHtml } from "./i18n.js";
 import {
@@ -28,6 +28,7 @@ import { keepPointInside, type Point } from "./layoutDesigner/geometry.js";
 import { imageOptionsHtml } from "./layoutDesigner/images.js";
 import { bindLayersList, renderLayersList, type LayersListHost } from "./layoutDesigner/layersList.js";
 import { LayoutCanvas } from "./layoutDesigner/layoutCanvas.js";
+import { askToDeleteLayout } from "./layoutDesigner/deleteLayout.js";
 import { LayoutStore } from "./layoutDesigner/layoutStore.js";
 import { findLiveEffect, liveResourcesKey, showPlayedValues, toggleLiveBypass, type LiveEffect } from "./layoutDesigner/livePreview.js";
 import type { LayoutPropertiesHost } from "./layoutDesigner/propertiesHost.js";
@@ -40,7 +41,7 @@ import { SurfaceInput } from "./layoutDesigner/surfaceInput.js";
 import { SurfaceView } from "./layoutDesigner/surfaceView.js";
 import type { LayoutResourceCandidate, SelectedElement } from "./layoutDesigner/types.js";
 import { ensureLayoutImagesLoaded } from "./layoutImages.js";
-import { copyOfLayout, getAvailableLayoutEntries, getLayoutPreferenceRules, showSavedLayout, type LayoutResolutionContext } from "./layoutPreferences.js";
+import { copyOfLayout, getAvailableLayoutEntries, showSavedLayout, type LayoutResolutionContext } from "./layoutPreferences.js";
 import { generateLayoutId, layoutGridSize, layoutLookupKey, normalizeBackgroundLayers } from "./layoutTypes.js";
 import type { EffectLayout, LayoutLibraryEntry } from "./layoutTypes.js";
 import { showNotification } from "./notifications.js";
@@ -534,7 +535,7 @@ export class LayoutDesignerModal {
   }
 
   /** The layout's place in the library, under the blend's key or the effect's. */
-  private libraryEntry(layout: EffectLayout): { key: string; entries: LayoutLibraryEntry[]; entry: LayoutLibraryEntry } | null {
+  private libraryEntry(layout: EffectLayout): { key: string; entry: LayoutLibraryEntry } | null {
     const keys = new Set([
       layoutLookupKey(this.effectType, this.blendId || layout.blendId || undefined),
       this.effectType,
@@ -544,7 +545,7 @@ export class LayoutDesignerModal {
     for (const key of keys) {
       const entries = uiState.layoutLibrary?.byEffectType[key] ?? [];
       const entry = layout.layoutId ? entries.find((candidate) => candidate.layoutId === layout.layoutId) : undefined;
-      if (entry) return { key, entries, entry };
+      if (entry) return { key, entry };
     }
     return null;
   }
@@ -556,12 +557,7 @@ export class LayoutDesignerModal {
   private async confirmDelete(): Promise<void> {
     const current = this.layout && this.libraryEntry(this.layout);
     if (!current || current.entry.isFactory || !this.canDelete()) return;
-    const name = current.entry.layout.name || current.entry.layout.effectType;
-    const count = getLayoutPreferenceRules().filter((rule) => rule.layoutId === current.entry.layoutId).length;
-    const question = count ? tr("layouts.savedChoicesGoWithIt", { name, count }) : tr("common.deleteLayoutThisCannotBe", { name });
-    if (await showConfirm(question, tr("common.deleteLayout"), { ok: tr("common.delete"), danger: true })) {
-      this.store.deleteCurrentLayout(current.key, current.entries, current.entry);
-    }
+    if (await askToDeleteLayout(current.key, current.entry)) this.close();
   }
 
   // === The selected element ===

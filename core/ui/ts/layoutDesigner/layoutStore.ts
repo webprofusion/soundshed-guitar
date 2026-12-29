@@ -1,6 +1,6 @@
 /**
- * Getting a layout in and out of the app: saving it, deleting it, exporting it
- * as a file, and importing one back.
+ * Getting a layout in and out of the app: saving it, exporting it as a file, and
+ * importing one back. Deleting one is deleteLayout.ts.
  *
  * A layout is addressed by the effect type it belongs to, plus the blend id
  * when it is a blend's own layout — so every path through here has to carry
@@ -14,7 +14,6 @@ import { stampLayoutRequirements } from "../layoutRequirements.js";
 import { showNotification } from "../notifications.js";
 import { uiState } from "../state.js";
 import { arrayBufferToBase64 } from "../utils.js";
-import { removeLayoutPreferencesForLayout } from "../layoutPreferences.js";
 import { LAYOUT_LIBRARY_CHANGED_EVENT } from "./events.js";
 import { getLayoutImageUrl } from "./images.js";
 import { prepareLayoutImport } from "./layoutImport.js";
@@ -110,46 +109,6 @@ export class LayoutStore {
       isDefault: entry.layoutId === layoutId,
     }));
     window.dispatchEvent(new CustomEvent(LAYOUT_LIBRARY_CHANGED_EVENT));
-  }
-
-  deleteCurrentLayout(key: string, entries: LayoutLibraryEntry[], entry: LayoutLibraryEntry): void {
-    const library = uiState.layoutLibrary;
-    if (!library) {
-      return;
-    }
-    const layoutName = entry.layout.name || entry.layout.effectType;
-
-    postMessage({
-      type: "deleteLayout",
-      effectType: entry.layout.effectType,
-      blendId: entry.layout.blendId ?? "",
-      layoutId: entry.layoutId,
-    });
-
-    library.byEffectType[key] = entries.filter((candidate) => candidate.layoutId !== entry.layoutId);
-    if (library.defaults[key] === entry.layoutId) {
-      const nextDefault =
-        library.byEffectType[key]?.find((candidate) => !candidate.isFactory)?.layoutId ??
-        library.byEffectType[key]?.[0]?.layoutId;
-      if (nextDefault) {
-        library.defaults[key] = nextDefault;
-        library.byEffectType[key] = library.byEffectType[key].map((candidate) => ({
-          ...candidate,
-          isDefault: candidate.layoutId === nextDefault,
-        }));
-      } else {
-        delete library.defaults[key];
-      }
-    }
-
-    if ((library.byEffectType[key] ?? []).length === 0) {
-      delete library.byEffectType[key];
-    }
-
-    removeLayoutPreferencesForLayout(entry.layoutId);
-    window.dispatchEvent(new CustomEvent(LAYOUT_LIBRARY_CHANGED_EVENT));
-    showNotification(tr("layouts.layoutDeleted", { layoutName }));
-    this.host.closeModal();
   }
 
   /** Whether a save has been asked for and not yet answered. */

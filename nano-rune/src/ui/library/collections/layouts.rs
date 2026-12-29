@@ -101,30 +101,15 @@ pub(super) fn layouts(s: &AppState, theme: &Theme, col_q: &str) -> (El, El) {
         ];
 
         if !entry.is_factory {
-            let action = crate::app_state::ConfirmAction::DeleteLayout(
-                layout.effect_type.clone(),
-                id.to_string(),
-                layout.blend_id.clone(),
-            );
+            let (et, bid, lid) = (layout.effect_type.clone(), layout.blend_id.clone(), id.to_string());
             let name = name.clone();
             actions.push(delete_button(
                 s,
                 theme,
                 format!("col/ldel/{key}/{id}"),
-                in_use,
-                if in_use {
-                    tr("layouts.inUseRemoveLayoutRules")
-                } else {
-                    tr("layouts.deleteLayout")
-                },
-                move |s| {
-                    s.ask_confirm(
-                        tr("common.deleteLayout"),
-                        tr_args("common.deleteLayoutThisCannotBe", &[("name", &name)]),
-                        tr("common.delete"),
-                        action.clone(),
-                    );
-                },
+                false,
+                tr("layouts.deleteLayout"),
+                move |s| crate::ui::layout_switch::ask_delete_layout(s, &et, &lid, &bid, &name),
             ));
         }
 
