@@ -37,6 +37,9 @@ add_library(soundshed_rune_bridge SHARED
     "${CMAKE_CURRENT_SOURCE_DIR}/native/AndroidHttp.cpp"
     # Shared with Nano Q's Android app: the full-duplex Oboe streams.
     "${REPO_ROOT}/nanoq/android/native/AudioIO.cpp"
+    # Shared with it too: the MIDI devices, and Settings > MIDI Devices' requests.
+    "${REPO_ROOT}/nanoq/android/native/MidiDevices.cpp"
+    "${REPO_ROOT}/nanoq/src/StandaloneDevices.cpp"
     # Shared with both other Android apps: the callback's cores, and USB interfaces whose only
     # format AAudio's MMAP path mangles.
     "${REPO_ROOT}/juce/source/AndroidAudioThread.cpp"

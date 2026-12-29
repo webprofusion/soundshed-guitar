@@ -242,6 +242,7 @@ mod tests {
         let open = |standalone: bool, view: Value| {
             let mut s = opened(view);
             s.client.ext.environment.audio_device_settings = standalone;
+            s.client.ext.environment.midi_device_settings = standalone;
             s.toggle_settings();
             s.settings_tab
         };

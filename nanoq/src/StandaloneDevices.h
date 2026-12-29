@@ -60,6 +60,19 @@ class DeviceBackend
   public:
     virtual ~DeviceBackend() = default;
 
+    /// False where the app has MIDI ports to choose but no audio devices (Android).
+    [[nodiscard]] virtual bool ControlsAudio() const
+    {
+        return true;
+    }
+
+    /// Whether the devices have changed by themselves (one plugged in or out) since this was last
+    /// asked, for a system that says so. Asked on every Pump, which then sends the new state.
+    [[nodiscard]] virtual bool TakeDevicesChanged()
+    {
+        return false;
+    }
+
     [[nodiscard]] virtual DeviceSnapshot Snapshot(bool rescan) = 0;
     virtual std::string SetApi(const std::string& displayName) = 0;
     /// `input` false for the output side; `name` "" for no device.
@@ -80,7 +93,8 @@ class DeviceBackend
 
     /// Opens the MIDI output port called `name`, closing the one open; "" closes it. Unlike the
     /// setters above it saves nothing: StandaloneDevices keeps the choice, since a port that is
-    /// unplugged stays wanted.
+    /// unplugged stays wanted. One that opens in its own time returns "" with MidiOutputOpen still
+    /// false, and is asked again.
     virtual std::string SetMidiOutput(const std::string& name) = 0;
     /// Whether a MIDI output port is open. False again after a send to it failed.
     [[nodiscard]] virtual bool MidiOutputOpen() const = 0;
@@ -104,8 +118,10 @@ class StandaloneDevices
 
     explicit StandaloneDevices(Send send);
 
-    /// True in the standalone app, where a backend is linked in.
+    /// True in the standalone app, where a backend is linked in that controls the audio devices.
     [[nodiscard]] bool Supported() const;
+    /// True wherever a backend is linked in: each has MIDI ports.
+    [[nodiscard]] bool SupportsMidi() const;
 
     /// One `audioDevice` request's JSON. Any thread; it runs at the next Pump.
     void Queue(const std::string& requestJson);

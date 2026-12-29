@@ -45,6 +45,8 @@ pub const GUID_WASM_HOST: &str = app_config::effect_guids::WASM_HOST;
 pub struct EnvironmentState {
     pub standalone: bool,
     pub audio_device_settings: bool,
+    /// The app has MIDI ports of its own to choose; on Android, without audio devices to choose.
+    pub midi_device_settings: bool,
     pub native_editor: bool,
     pub native_editor_only: bool,
     /// The host can show its editors in tabs (`ui.compareEditors`, a debug setting).

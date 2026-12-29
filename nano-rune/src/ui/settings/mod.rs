@@ -57,8 +57,11 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                 let prev = s.settings_tab;
                 s.settings_tab = t;
 
-                if t == SettingsTab::AudioMidi && s.client.ext.environment.audio_device_settings {
+                if t == SettingsTab::AudioMidi && s.client.ext.environment.midi_device_settings {
                     s.proto.audio_device_action("getState", json!({}));
+                }
+
+                if t == SettingsTab::AudioMidi && s.client.ext.environment.audio_device_settings {
                     s.proto.audio_device_action("watchLevels", json!({ "enabled": true }));
                 } else if prev == SettingsTab::AudioMidi
                     && t != SettingsTab::AudioMidi

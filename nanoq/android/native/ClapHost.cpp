@@ -1,6 +1,7 @@
 #include "ClapHost.h"
 
 #include "AppLog.h"
+#include "MidiDevices.h"
 
 #include <android/log.h>
 #include <unistd.h>
@@ -74,18 +75,8 @@ bool IsAudioThread(const clap_host_t*)
 const clap_host_thread_check_t kThreadCheck = {IsMainThread, IsAudioThread};
 
 // ── Events ─────────────────────────────────────────────────────────────────────
-// Nothing arrives from a host here (no automation, no MIDI yet), and what the plugin sends
-// back, the GUI's parameter gestures, has nowhere to go.
-
-uint32_t NoEventsSize(const clap_input_events_t*)
-{
-    return 0;
-}
-const clap_event_header_t* NoEventsGet(const clap_input_events_t*, uint32_t)
-{
-    return nullptr;
-}
-const clap_input_events_t kNoEvents = {nullptr, NoEventsSize, NoEventsGet};
+// MIDI is all that arrives from a host here (no automation), and what the plugin sends back, the
+// GUI's parameter gestures, has nowhere to go.
 
 bool DropEvent(const clap_output_events_t*, const clap_event_header_t*)
 {
@@ -220,6 +211,8 @@ bool ClapHost::Activate(double sampleRate, uint32_t maxFrames)
     if (mActive)
         Deactivate();
     mProcessing = false;
+    // Nothing pressed while the sound was off should happen now.
+    DropMidiInput();
     mActive = mPlugin->activate(mPlugin, sampleRate, 1, maxFrames);
     return mActive;
 }
@@ -235,6 +228,23 @@ void ClapHost::Deactivate()
     mProcessing = false;
     mPlugin->deactivate(mPlugin);
     mActive = false;
+}
+
+void ClapHost::TakeMidiInput()
+{
+    MidiMessage message;
+    for (mMidiCount = 0; mMidiCount < mMidi.size() && PopMidiInput(message); ++mMidiCount)
+    {
+        auto& event = mMidi[mMidiCount];
+        event = {};
+        event.header.size = sizeof(event);
+        event.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+        event.header.type = CLAP_EVENT_MIDI;
+        event.header.flags = CLAP_EVENT_IS_LIVE;
+        event.data[0] = message.status;
+        event.data[1] = message.data1;
+        event.data[2] = message.data2;
+    }
 }
 
 void ClapHost::Process(const float* const* in, float* const* out, uint32_t frames)
@@ -265,6 +275,15 @@ void ClapHost::Process(const float* const* in, float* const* out, uint32_t frame
     output.data32 = const_cast<float**>(out);
     output.channel_count = kChannels;
 
+    TakeMidiInput();
+    clap_input_events_t events{};
+    events.ctx = this;
+    events.size = [](const clap_input_events_t* list) { return static_cast<const ClapHost*>(list->ctx)->mMidiCount; };
+    events.get = [](const clap_input_events_t* list, uint32_t index) -> const clap_event_header_t* {
+        const auto& self = *static_cast<const ClapHost*>(list->ctx);
+        return index < self.mMidiCount ? &self.mMidi[index].header : nullptr;
+    };
+
     clap_process_t process{};
     process.steady_time = int64_t(mSteadyTime);
     process.frames_count = frames;
@@ -273,7 +292,7 @@ void ClapHost::Process(const float* const* in, float* const* out, uint32_t frame
     process.audio_outputs = &output;
     process.audio_inputs_count = 1;
     process.audio_outputs_count = 1;
-    process.in_events = &kNoEvents;
+    process.in_events = &events;
     process.out_events = &kDropEvents;
 
     mPlugin->process(mPlugin, &process);

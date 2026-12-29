@@ -190,6 +190,10 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
             e.audio_device_settings = b;
         }
 
+        if let Some(b) = env.get("midiDeviceSettings").and_then(|x| x.as_bool()) {
+            e.midi_device_settings = b;
+        }
+
         if let Some(b) = env.get("nativeEditor").and_then(|x| x.as_bool()) {
             e.native_editor = b;
         }

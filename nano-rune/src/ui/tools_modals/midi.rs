@@ -70,7 +70,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             text(if e.channel < 0 {
                                 tr("app.chAny").to_string()
                             } else {
-                                tr_args("midi.ch", &[("channel", &(e.channel + 1))])
+                                tr_args("midi.ch", &[("channel", &e.channel)])
                             })
                             .font(theme.ui_font(11.0, 500.0))
                             .color(theme.modal_text()),

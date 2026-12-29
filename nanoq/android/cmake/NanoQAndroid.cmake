@@ -14,6 +14,8 @@ add_library(nanoq SHARED
     "${_nanoq_android}/native/ClapHost.cpp"
     "${_nanoq_android}/native/AudioIO.cpp"
     "${_nanoq_android}/native/AppLog.cpp"
+    # MIDI devices (its Java half is android/shared/java, compiled by app/build.gradle.kts).
+    "${_nanoq_android}/native/MidiDevices.cpp"
     # Moves the audio callback off the little cores (ADPF, else affinity): shared with Soundshed
     # Guitar's Android app, plain C++ with no JUCE in it.
     "${CMAKE_CURRENT_SOURCE_DIR}/../juce/source/AndroidAudioThread.cpp"
@@ -26,7 +28,7 @@ add_library(nanoq SHARED
 target_include_directories(nanoq PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}/../juce/source")
 target_compile_definitions(nanoq PRIVATE NANOQ_VERSION="${PROJECT_VERSION}")
-target_link_libraries(nanoq PRIVATE nanoq_impl oboe::oboe android log)
+target_link_libraries(nanoq PRIVATE nanoq_impl SoundshedGuitarCore oboe::oboe android log)
 # A 16 KB page size, which Android 15 devices may use and Play requires of new apps.
 target_link_options(nanoq PRIVATE "-Wl,-z,max-page-size=16384")
 

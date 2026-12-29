@@ -11,6 +11,7 @@ the Android app that ships is Nano Q's ([nano-q-android.md](nano-q-android.md)).
 | UI | `libsoundshed_nano_rune_ui.so`, the crate's library; `src/android.rs` is its entry point |
 | Engine | `libsoundshed_rune_bridge.so`: the core and `nano-rune/bridge`, as on the desktop and iOS. WASM effects are off, as in every Android build |
 | Audio | Nano Q's Oboe streams (`nanoq/android/native/AudioIO`), with the engine behind `AudioProcessor`. The core placement and USB rules are the ones all the Android apps share |
+| MIDI | Nano Q's too (`nanoq/android/native/MidiDevices`, `MidiDevices.java`); [android-build.md](../android-build.md), "MIDI devices in Nano Q and Rune" |
 | Network | `HttpCall.java` (HttpURLConnection) behind the engine's `HttpTransport` (`native/AndroidHttp.cpp`) |
 | Activity | `SoundshedRuneActivity`: unpacks `core/ui`'s runtime files to `files/ui` once per install, sets the folders the UI and the engine read, asks for the microphone, and opens the audio device while the app is on screen |
 
@@ -66,7 +67,7 @@ Metal Rhythm" and the preset next to it. Load is the share of the time budget th
 ## Not there yet
 
 - Importing files: the bridge has no file picker on Android.
-- MIDI, WASM effects and a choice of audio device.
+- WASM effects and a choice of audio device. Scanning for Bluetooth MIDI devices.
 - YouTube backing tracks and links open in the browser.
 - The community preset list has little height on a phone held sideways.
 - Two things pass in the tests but have not been seen on a phone: the app moving up for the keyboard

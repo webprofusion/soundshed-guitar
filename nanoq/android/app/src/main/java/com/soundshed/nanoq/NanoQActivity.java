@@ -25,6 +25,7 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 
+import com.soundshed.audio.MidiDevices;
 import com.soundshed.audio.UsbAudioPath;
 
 import java.io.File;
@@ -84,6 +85,7 @@ public class NanoQActivity extends Activity
     private boolean frameScheduled;
     private boolean audioStarted;
     private UsbAudioPath usbAudioPath;
+    private MidiDevices midiDevices;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -113,6 +115,8 @@ public class NanoQActivity extends Activity
         // Before audio opens: whether a USB interface rules out AAudio's MMAP path.
         usbAudioPath = new UsbAudioPath(this);
         usbAudioPath.start();
+        midiDevices = new MidiDevices(this);
+        midiDevices.start();
 
         surfaceView = new SurfaceView(this);
         surfaceView.getHolder().addCallback(this);
@@ -191,6 +195,7 @@ public class NanoQActivity extends Activity
     @Override
     protected void onDestroy() {
         nativeAttachClipboard(null);
+        if (midiDevices != null) midiDevices.stop();
         if (usbAudioPath != null) usbAudioPath.stop();
         if (handle != 0) {
             nativeDestroy(handle);

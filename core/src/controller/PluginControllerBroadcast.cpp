@@ -413,6 +413,7 @@ void PluginController::BroadcastState(StateScope scope)
         state["environment"] = {
             {"standalone", mHost.IsStandalone()},
             {"audioDeviceSettings", mHost.SupportsAudioDeviceSettings()},
+            {"midiDeviceSettings", mHost.SupportsMidiDeviceSettings()},
             {"nativeEditor", mHost.SupportsNativeEditor()},
             {"nativeEditorOnly", mHost.NativeEditorOnly()},
             {"compareEditors", mHost.SupportsEditorComparison()},

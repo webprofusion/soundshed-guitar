@@ -143,6 +143,14 @@ class IPluginHost
         return false;
     }
 
+    /// True where HandleAudioDeviceRequest() does the MIDI half: ports to listen to, and one to send
+    /// to. The standalone app has both halves; the Android apps that play through Oboe directly have
+    /// MIDI alone, as Android chooses their audio devices.
+    [[nodiscard]] virtual bool SupportsMidiDeviceSettings() const
+    {
+        return SupportsAudioDeviceSettings();
+    }
+
     /// One request from those controls: the JSON text of an "audioDevice" message, whose
     /// "action" says what to do. The host answers with an "audioDeviceState" message.
     /// Message thread. See docs/user-interface.md for the actions.

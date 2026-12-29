@@ -34,6 +34,9 @@
 
 #if defined(__ANDROID__)
 #include "AndroidHost.h"
+using PluginHostBase = soundshed::rune_bridge::android::PluginHost;
+#else
+using PluginHostBase = guitarfx::IPluginHost;
 #endif
 
 namespace
@@ -93,7 +96,7 @@ struct TaskQueue
 };
 } // namespace
 
-struct SsgRuneBridge final : public guitarfx::IPluginHost
+struct SsgRuneBridge final : public PluginHostBase
 {
     SsgRuneBridge(std::string profileDir, std::string assetRoot)
         : mAssetRoot(std::move(assetRoot)),
@@ -131,8 +134,8 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
         soundshed::rune_bridge::android::AttachEngine({
             .prepare = [this](double sampleRate, int maxFrames) { PrepareForDevice(sampleRate, maxFrames); },
             .reset = [this] { RunOnEngineAndWait([this] { mController->Reset(); }); },
-            .process = [this](float** inputs, float** outputs, int frames)
-            { return mController->ProcessAudio(inputs, outputs, frames); },
+            .controller = mController.get(),
+            .devices = &mDevices,
         });
 #else
         mAudioThread = std::thread([this] { RunAudioPump(); });
@@ -386,6 +389,7 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
         }
     }
 
+#if !defined(__ANDROID__)
     void HandleAudioDeviceRequest(const std::string& /*requestJson*/) override
     {
         SendMessageToUI(nlohmann::json{
@@ -394,6 +398,7 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
             {"error", "Audio device configuration is managed by the host or Standalone audio backend."},
         }.dump());
     }
+#endif
 
     void RunOnMainThread(std::function<void()> fn) override
     {

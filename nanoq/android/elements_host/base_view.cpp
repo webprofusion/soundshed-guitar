@@ -960,7 +960,7 @@ namespace cycfi::elements
 
          if (!text.empty())
          {
-            data["text/plain"] = std::vector<char>(text.begin(), text.end());
+            data["text/plain"] = text;
             return data;
          }
       }
@@ -976,9 +976,9 @@ namespace cycfi::elements
    {
       the_clipboard() = data;
 
-      if (const auto it = data.find("text/plain"); it != data.end() && clipboard_setter())
+      if (contains_plain_text(data) && clipboard_setter())
       {
-         clipboard_setter()(std::string(it->second.begin(), it->second.end()));
+         clipboard_setter()(get_plain_text(data));
       }
    }
 

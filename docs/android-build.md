@@ -515,6 +515,28 @@ when the app starts (`OboeAudioIODeviceType::scanForDevices` is empty). A USB
 interface plugged in later is not listed until the app is restarted, so connect
 it before launching.
 
+### MIDI devices in Nano Q and Rune
+
+This app's MIDI is JUCE's. The two Android apps that play through Oboe directly, Nano Q's and the
+Rust Rune UI's, share their own over `android.media.midi`:
+
+- **Java**: `android/shared/java/com/soundshed/audio/MidiDevices.java` lists the ports, opens the
+  wanted ones and follows devices as they come and go. No permission is needed.
+- **Native**: `nanoq/android/native/MidiDevices.cpp` parses each port's bytes into channel messages
+  (`nanoq/src/MidiStreamParser.h`) and queues them for the audio thread, which hands them to the
+  engine at the start of its next block.
+- **Settings**: the native half is also a `DeviceBackend` with no audio controls, so
+  `StandaloneDevices` answers the usual `audioDevice` requests and the state says
+  `environment.midiDeviceSettings` without `audioDeviceSettings`: Settings → Audio & MIDI shows
+  **MIDI Devices** and no audio device card.
+
+USB and Bluetooth inputs are on as soon as they are connected, unless turned off. A port that
+belongs to another app starts off, since opening one starts that app. The choices are kept by port
+name in the app's `midi_devices` preferences, as Android numbers devices afresh each time. A
+Bluetooth device has to be connected by another app first: these do not scan for them.
+
+Follow it with `adb logcat -s SoundshedMidi`.
+
 ### Parallel DSP is off
 
 The core can spread stereo work and parallel graph branches over helper

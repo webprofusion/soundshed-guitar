@@ -20,6 +20,7 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 
 import com.soundshed.audio.ClockFloor;
+import com.soundshed.audio.MidiDevices;
 import com.soundshed.audio.UsbAudioPath;
 
 import dev.rune.RuneActivity;
@@ -67,6 +68,7 @@ public final class SoundshedRuneActivity extends RuneActivity {
         }
     };
     private UsbAudioPath usbAudioPath;
+    private MidiDevices midiDevices;
     private ClockFloor clockFloor;
 
     @Override
@@ -96,6 +98,8 @@ public final class SoundshedRuneActivity extends RuneActivity {
         // Before audio opens: whether a USB interface rules out AAudio's MMAP path.
         usbAudioPath = new UsbAudioPath(this);
         usbAudioPath.start();
+        midiDevices = new MidiDevices(this);
+        midiDevices.start();
     }
 
     @Override
@@ -140,6 +144,7 @@ public final class SoundshedRuneActivity extends RuneActivity {
 
     @Override
     protected void onDestroy() {
+        if (midiDevices != null) midiDevices.stop();
         if (usbAudioPath != null) usbAudioPath.stop();
         if (clockFloor != null) clockFloor.close();
         super.onDestroy();

@@ -136,6 +136,7 @@ class Engine final : public guitarfx::IPluginHost, public ui::UiLink
     [[nodiscard]] bool IsHostPlaying() const override;
     [[nodiscard]] AudioChannelCounts GetAudioChannelCounts() const override;
     [[nodiscard]] bool SupportsAudioDeviceSettings() const override;
+    [[nodiscard]] bool SupportsMidiDeviceSettings() const override;
     void HandleAudioDeviceRequest(const std::string& requestJson) override;
 
     /// The standalone's device round trip, cached on the main thread (StandaloneDevices::Pump);

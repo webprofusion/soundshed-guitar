@@ -84,6 +84,11 @@ class TestHost final : public guitarfx::IPluginHost
         return mSupportsAudioDeviceSettings;
     }
 
+    [[nodiscard]] bool SupportsMidiDeviceSettings() const override
+    {
+        return midiOnly || IPluginHost::SupportsMidiDeviceSettings();
+    }
+
     void HandleAudioDeviceRequest(const std::string& requestJson) override
     {
         audioDeviceRequests.push_back(requestJson);
@@ -91,6 +96,7 @@ class TestHost final : public guitarfx::IPluginHost
 
     std::vector<std::string> sentMessages;
     std::vector<std::string> audioDeviceRequests;
+    bool midiOnly = false; // MIDI ports to choose, but no audio devices, as on Android
 
   private:
     fs::path mRoot;
@@ -132,7 +138,8 @@ std::optional<nlohmann::json> LatestOfType(const std::vector<std::string>& messa
 }
 
 /// What a full state broadcast says about the host's device settings, if it says anything.
-std::optional<bool> ReportedAudioDeviceSettings(TestHost& host, guitarfx::PluginController& controller)
+std::optional<bool> ReportedDeviceSettings(TestHost& host, guitarfx::PluginController& controller,
+                                           const std::string& flag = "audioDeviceSettings")
 {
     // Nothing is broadcast until the page has loaded, which is also what queues the full state.
     host.sentMessages.clear();
@@ -141,12 +148,12 @@ std::optional<bool> ReportedAudioDeviceSettings(TestHost& host, guitarfx::Plugin
 
     const auto state = LatestOfType(host.sentMessages, "state");
 
-    if (!state || !state->contains("environment") || !(*state)["environment"].contains("audioDeviceSettings"))
+    if (!state || !state->contains("environment") || !(*state)["environment"].contains(flag))
     {
         return std::nullopt;
     }
 
-    return (*state)["environment"]["audioDeviceSettings"].get<bool>();
+    return (*state)["environment"][flag].get<bool>();
 }
 } // namespace
 
@@ -183,8 +190,10 @@ int main()
             allPassed &= Expect(buffer.value("bufferSize", 0) == 128, "Numeric arguments should arrive as numbers");
         }
 
-        allPassed &= Expect(ReportedAudioDeviceSettings(host, controller) == std::optional<bool>(true),
+        allPassed &= Expect(ReportedDeviceSettings(host, controller) == std::optional<bool>(true),
                             "The standalone app's full state should offer the device settings");
+        allPassed &= Expect(ReportedDeviceSettings(host, controller, "midiDeviceSettings") == std::optional<bool>(true),
+                            "The standalone app's full state should offer the MIDI device settings");
     }
 
     {
@@ -192,8 +201,17 @@ int main()
         guitarfx::PluginController controller(host);
         controller.Initialize();
 
-        allPassed &= Expect(ReportedAudioDeviceSettings(host, controller) == std::optional<bool>(false),
+        allPassed &= Expect(ReportedDeviceSettings(host, controller) == std::optional<bool>(false),
                             "A plugin format's full state should not offer the device settings");
+        allPassed &=
+            Expect(ReportedDeviceSettings(host, controller, "midiDeviceSettings") == std::optional<bool>(false),
+                   "A plugin format's full state should not offer the MIDI device settings");
+
+        host.midiOnly = true;
+        allPassed &= Expect(ReportedDeviceSettings(host, controller) == std::optional<bool>(false),
+                            "A host with only MIDI devices should not offer audio device settings");
+        allPassed &= Expect(ReportedDeviceSettings(host, controller, "midiDeviceSettings") == std::optional<bool>(true),
+                            "A host with only MIDI devices should offer the MIDI device settings");
     }
 
     if (allPassed)

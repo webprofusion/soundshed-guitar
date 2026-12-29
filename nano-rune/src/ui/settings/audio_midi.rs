@@ -62,14 +62,6 @@ pub(super) fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                 .child(build_audio_device(s, theme))
                 .child(signal_test),
         ));
-
-        if s.client.ext.audio_device.known {
-            page = page.child(section_card(
-                tr_upper("common.midiDevices"),
-                theme,
-                build_midi_devices(s, theme),
-            ));
-        }
     } else {
         page = page.child(section_card(
             tr_upper("common.audioDevice"),
@@ -95,6 +87,14 @@ pub(super) fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                 )
                 .children(setting_hint(tr("settings.theHostChoosesTheAudio"), theme))
                 .child(signal_test),
+        ));
+    }
+
+    if s.client.ext.environment.midi_device_settings && s.client.ext.audio_device.known {
+        page = page.child(section_card(
+            tr_upper("common.midiDevices"),
+            theme,
+            build_midi_devices(s, theme),
         ));
     }
 
@@ -144,7 +144,10 @@ pub(super) fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                         28.0,
                         11.0,
                         false,
-                        |s| s.midi_modal_open = true,
+                        |s| {
+                            s.midi_modal_open = true;
+                            s.proto.get_automation();
+                        },
                     ))
             }),
         ))

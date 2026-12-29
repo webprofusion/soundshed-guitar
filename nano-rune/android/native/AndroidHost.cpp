@@ -9,6 +9,9 @@
 #include "AppLog.h"
 #include "AudioIO.h"
 #include "AudioProcessor.h"
+#include "EngineMidiOutput.h"
+#include "Log.h"
+#include "MidiDevices.h"
 #include "NoDenormals.h"
 
 #include <android/log.h>
@@ -35,6 +38,15 @@ void AppLog(const char* format, ...)
 }
 } // namespace nanoq::android
 
+namespace nanoq
+{
+// StandaloneDevices' lines, likewise.
+void Log(const std::string& line)
+{
+    android::AppLog("%s", line.c_str());
+}
+} // namespace nanoq
+
 namespace soundshed::rune_bridge::android
 {
 using nanoq::android::AppLog;
@@ -58,6 +70,8 @@ public:
             channel.assign(maxFrames, 0.0f);
         }
 
+        // Nothing pressed while the sound was off should happen now.
+        nanoq::android::DropMidiInput();
         mEngine.prepare(sampleRate, static_cast<int>(maxFrames));
         mActive = true;
         return true;
@@ -100,13 +114,30 @@ public:
             std::fill_n(outputs[ch], frames, 0.0f);
         }
 
-        if (!mActive.load(std::memory_order_acquire) || !mEngine.process(inputs, outputs, static_cast<int>(frames)))
+        const bool active = mActive.load(std::memory_order_acquire);
+
+        for (nanoq::MidiMessage message; active && nanoq::android::PopMidiInput(message);)
+        {
+            mEngine.controller->EnqueueMidi({message.status, message.data1, message.data2, 0});
+        }
+
+        if (!active || !mEngine.controller->ProcessAudio(inputs, outputs, static_cast<int>(frames)))
         {
             for (float* output : outputs)
             {
                 std::fill_n(output, frames, 0.0f);
             }
         }
+
+        if (active)
+        {
+            nanoq::QueueEngineMidiOutput(*mEngine.controller, *mEngine.devices);
+        }
+    }
+
+    void PumpDevices()
+    {
+        mEngine.devices->Pump();
     }
 
 private:
@@ -300,6 +331,11 @@ JNIEXPORT void JNICALL Java_com_soundshed_rune_SoundshedRuneActivity_nativePollA
 {
     auto& audio = TheAudio();
     const std::lock_guard lock(audio.mutex);
+
+    if (audio.processor)
+    {
+        audio.processor->PumpDevices();
+    }
 
     if (!audio.io || !audio.wanted)
     {

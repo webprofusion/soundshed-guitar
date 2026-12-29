@@ -11,7 +11,7 @@ impl AppState {
         if !self.deferred_startup_sent && self.client.have_state {
             self.deferred_startup_sent = true;
             self.proto
-                .start_deferred(self.client.ext.environment.audio_device_settings);
+                .start_deferred(self.client.ext.environment.midi_device_settings);
         }
 
         let ext = &mut self.client.ext;

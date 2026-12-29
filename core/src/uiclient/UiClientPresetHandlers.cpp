@@ -449,6 +449,7 @@ void UiClient::RegisterPresetHandlers()
                 const auto& env = m["environment"];
                 s.environment.standalone = env.value("standalone", true);
                 s.environment.audioDeviceSettings = env.value("audioDeviceSettings", false);
+                s.environment.midiDeviceSettings = env.value("midiDeviceSettings", s.environment.audioDeviceSettings);
                 s.environment.nativeEditor = env.value("nativeEditor", false);
                 s.environment.nativeEditorOnly = env.value("nativeEditorOnly", false);
                 s.environment.compareEditors = env.value("compareEditors", false);

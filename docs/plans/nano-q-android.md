@@ -106,11 +106,14 @@ Android build), Docker for Skia. arm64-v8a only.
   callbacks 164-221% (dropouts); with placement on (no ADPF on this phone, so pinned to cores
   4-7) 34-37%, worst 64-67%. The UI thread is ~4%.
 
+- 2026-12-29: MIDI devices, in and out, shared with the Rust Rune UI's app
+  ([android-build.md](../android-build.md), "MIDI devices in Nano Q and Rune").
+
 ## Not done yet
 
 - Network: no HTTP transport on Android (`HttpNone`), so the Tones page cannot sign in or download.
 - WASM effects are off (as on iOS).
-- MIDI (USB MIDI through `android.media.midi`).
+- Scanning for Bluetooth MIDI devices: one that another app has connected is used.
 - Audio device choice and buffer size in the app's settings.
 - x86_64 and 32-bit ARM.
 - A soft keyboard from the system IME (Nano Q's on-screen keyboard is used instead).

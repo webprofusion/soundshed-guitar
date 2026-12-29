@@ -237,17 +237,18 @@ Ptr Shell::BuildDeviceSection(bool midi)
 
     auto& page = *mDevicePage;
 
+    if (midi && mState.environment.midiDeviceSettings)
+    {
+        page.signature = mState.device.state.dump() + "\n" + page.error + (mState.device.known ? "1" : "0");
+        return BuildDeviceContent(true);
+    }
+
     if (!mState.environment.audioDeviceSettings)
     {
         // A plugin: the host owns the devices. SyncDevicePage rebuilds the page if the engine
         // says otherwise once Settings is up.
         page.slot.reset();
         return VGap(0);
-    }
-
-    if (midi)
-    {
-        return BuildDeviceContent(true);
     }
 
     page.slot = MakeSlot();
@@ -691,19 +692,21 @@ void Shell::SyncDevicePage()
 
     // What is chosen, for the line that says when nothing is (DeviceNotice): asked for once, as
     // each change after that is told.
-    if (mState.environment.audioDeviceSettings && !std::exchange(page.asked, true))
+    if (mState.environment.midiDeviceSettings && !std::exchange(page.asked, true))
     {
         mSession.Commands().AudioDevice("getState");
     }
 
     // The level lease is held while the devices show (Settings > Audio & MIDI); uiclient renews it.
+    // On Android there are MIDI devices to show, but no audio ones to meter.
+    const bool audio = mState.environment.audioDeviceSettings;
     const bool shown =
-        mPage == Page::Settings && mSettingsSection == SettingsSection::Audio && mState.environment.audioDeviceSettings;
+        mPage == Page::Settings && mSettingsSection == SettingsSection::Audio && mState.environment.midiDeviceSettings;
 
     if (shown != page.watching)
     {
         page.watching = shown;
-        mSession.Client().SetDeviceLevelWatch(shown);
+        mSession.Client().SetDeviceLevelWatch(shown && audio);
 
         if (shown)
         {
@@ -716,7 +719,7 @@ void Shell::SyncDevicePage()
         return;
     }
 
-    if (!page.slot)
+    if (audio && !page.slot)
     {
         // Settings was built before the engine said this app has device controls.
         Mark(kPage);

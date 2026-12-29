@@ -860,7 +860,10 @@ tone3000 plugin's `StandaloneAudioSettings`: the engine owns every device decisi
 the whole setup back as one snapshot, and the UI keeps no device state of its own.
 
 The section shows only when `environment.audioDeviceSettings` is true (the standalone app).
-In a DAW the host owns the devices.
+In a DAW the host owns the devices. The Android apps of Nano Q and the Rust Rune UI set only
+`environment.midiDeviceSettings`: they have the MIDI half (`setMidiInputEnabled`, `setMidiOutput`)
+and Android chooses the audio devices, so their native UIs show the MIDI Devices card alone. It is
+true wherever `audioDeviceSettings` is.
 
 **Same semantics as JUCE's dialog**, so a setup made in one reads back unchanged in the other:
 driver type; input and output device, or one "Device" for drivers such as ASIO that open both

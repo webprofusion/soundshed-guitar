@@ -609,6 +609,14 @@ add_executable(NanoQStandaloneDeviceTests "${CMAKE_CURRENT_SOURCE_DIR}/tests/Sta
 target_include_directories(NanoQStandaloneDeviceTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 add_test(NAME NanoQStandaloneDeviceTests COMMAND NanoQStandaloneDeviceTests)
 
+# The Android apps' MIDI: a port's bytes as messages, and the device controls with no audio half.
+add_executable(NanoQMidiDeviceTests
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/MidiDeviceTests.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/StandaloneDevices.cpp")
+target_include_directories(NanoQMidiDeviceTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(NanoQMidiDeviceTests PRIVATE SoundshedGuitarCore)
+add_test(NAME NanoQMidiDeviceTests COMMAND NanoQMidiDeviceTests)
+
 # What the in-app file picker knows, and Linux's HTTP transport against a server on loopback.
 add_executable(NanoQFileBrowsingTests
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/FileBrowsingTests.cpp"

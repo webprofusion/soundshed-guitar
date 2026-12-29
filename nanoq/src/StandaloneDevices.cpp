@@ -137,6 +137,11 @@ StandaloneDevices::StandaloneDevices(Send send) : mSend(std::move(send)), mBacke
 
 bool StandaloneDevices::Supported() const
 {
+    return mBackend != nullptr && mBackend->ControlsAudio();
+}
+
+bool StandaloneDevices::SupportsMidi() const
+{
     return mBackend != nullptr;
 }
 
@@ -184,6 +189,11 @@ void StandaloneDevices::Pump()
         Handle(request);
     }
 
+    if (mBackend->TakeDevicesChanged())
+    {
+        SendState({}, false);
+    }
+
     // After the requests, so a device change shows in the latency the same pump.
     RefreshDeviceLatency();
 
@@ -195,11 +205,11 @@ void StandaloneDevices::Pump()
         const bool first = mNextMidiOutputRetry == 0.0;
         mNextMidiOutputRetry = now + kMidiOutputRetrySeconds;
 
-        if (const auto error = OpenWantedMidiOutput(); error.empty())
+        if (const auto error = OpenWantedMidiOutput(); mMidiOutOpen.load())
         {
             Log("[audio] MIDI output open: " + mWantedMidiOutput);
         }
-        else if (first)
+        else if (first && !error.empty())
         {
             Log("[audio] MIDI output: " + error);
         }

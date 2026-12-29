@@ -557,7 +557,7 @@ Ptr Shell::BuildSettingsPage()
         describe(Tr("settings.referenceLevelOfYourAudio"));
         endCard();
 
-        if (standalone && mState.device.known)
+        if (mState.environment.midiDeviceSettings && mState.device.known)
         {
             beginCard(Tr("common.midiDevices"));
             card.push_back(BuildDeviceSection(true));

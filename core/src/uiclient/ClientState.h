@@ -916,6 +916,8 @@ struct Environment
 {
     bool standalone = true;
     bool audioDeviceSettings = false;
+    /// The app has MIDI ports of its own to choose, which it can without audio devices to choose.
+    bool midiDeviceSettings = false;
     /// The host can build either editor and picks one by guitarfx::kNativeEditorSettingKey.
     bool nativeEditor = false;
     /// It builds only the native UI (IPluginHost::NativeEditorOnly): no way back to the web UI.

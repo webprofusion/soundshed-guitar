@@ -16,6 +16,7 @@
 
 #include <clap/clap.h>
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 
@@ -72,6 +73,8 @@ private:
     static void RequestRestart(const clap_host_t* host);
     static void RequestProcess(const clap_host_t* host);
     static void RequestCallback(const clap_host_t* host);
+    /// Audio thread: this block's events, what the MIDI devices have sent since the last.
+    void TakeMidiInput();
 
     clap_host_t mHost{};
     const clap_plugin_entry_t* mEntry = nullptr;
@@ -84,6 +87,10 @@ private:
     // Whether start_processing has been called on the audio thread since activation.
     bool mProcessing = false;
     uint64_t mSteadyTime = 0;
+
+    // Audio thread. What does not fit waits for the next block.
+    std::array<clap_event_midi_t, 64> mMidi{};
+    uint32_t mMidiCount = 0;
 
     // Set when a main-thread callback is asked for (from any thread), cleared when it runs.
     std::atomic<bool> mCallbackQueued{false};

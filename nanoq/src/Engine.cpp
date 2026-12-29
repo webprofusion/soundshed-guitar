@@ -344,6 +344,11 @@ bool Engine::SupportsAudioDeviceSettings() const
     return mDevices.Supported();
 }
 
+bool Engine::SupportsMidiDeviceSettings() const
+{
+    return mDevices.SupportsMidi();
+}
+
 void Engine::HandleAudioDeviceRequest(const std::string& requestJson)
 {
     // The engine thread; the devices are driven from the main thread, at the editor's next tick.
