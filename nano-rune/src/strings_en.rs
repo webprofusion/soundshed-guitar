@@ -2575,7 +2575,6 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "layouts.baseImage", one: "", other: "Base Image" },
     StringEntry { key: "layouts.binding", one: "", other: "Binding" },
     StringEntry { key: "layouts.blend", one: "", other: "{effectType} (blend: {blendId})" },
-    StringEntry { key: "layouts.blend2", one: "", other: "blend {blendId}" },
     StringEntry { key: "layouts.bold", one: "", other: "Bold" },
     StringEntry { key: "layouts.border", one: "", other: "Border" },
     StringEntry { key: "layouts.borderW", one: "", other: "Border W" },

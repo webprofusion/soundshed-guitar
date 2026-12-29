@@ -26,7 +26,8 @@ code structure, storage, processing or sound; those belong to the backend docume
 | [settings.md](settings.md) | Every settings section, feature switches |
 
 [open-questions.md](open-questions.md) lists behaviour that is inconsistent, or that may not be intended, and needs a
-decision.
+decision. It also names the entries that describe an agreed design no UI follows in full yet. So far that is only the
+[layout designer](designers.md#layout-designer).
 
 ## How to read an entry
 

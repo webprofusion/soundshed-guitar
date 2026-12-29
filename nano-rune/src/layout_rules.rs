@@ -2,7 +2,9 @@
 //! library's defaults (`core/ui/ts/layoutPreferences.ts`). Both UIs read and write the same rules,
 //! so they are stored exactly as the WebView stores them.
 
-use crate::layouts::{LayoutLibrary, LayoutLibraryEntry, available_layouts_for_node, lookup_keys_for_node};
+use crate::layouts::{
+    LayoutLibrary, LayoutLibraryEntry, available_layouts_for_node, lookup_keys_for_node, rule_key_for_node,
+};
 use crate::model::{ClientState, GraphNode};
 use serde_json::{Value, json};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -57,6 +59,16 @@ impl LayoutPreferenceRule {
         }
 
         obj
+    }
+
+    /// A rule for `layout_id` of this one's scope, as a wider one would lose to it.
+    pub fn in_place(&self, lookup_key: &str, layout_id: &str) -> Self {
+        Self {
+            keyword: self.keyword.clone(),
+            preset_id: self.preset_id.clone(),
+            preset_name: self.preset_name.clone(),
+            ..Self::new(lookup_key, &self.scope, layout_id)
+        }
     }
 
     /// True when the two rules answer the same question, so only one of them can stand.
@@ -119,6 +131,19 @@ pub fn with_rule(mut rules: Vec<LayoutPreferenceRule>, rule: LayoutPreferenceRul
     rules.retain(|r| !r.same_target(&rule));
     rules.push(rule);
     rules
+}
+
+/// The rule that makes `node` show `layout_id`, which was just saved for it. Saving makes it the
+/// library's default, which any rule that fits still beats. None when no rule hides it.
+pub fn rule_for_saved(
+    rules: &[LayoutPreferenceRule],
+    node: &GraphNode,
+    match_text: &str,
+    preset_id: &str,
+    layout_id: &str,
+) -> Option<LayoutPreferenceRule> {
+    let &decided = matching_rules(rules, node, match_text, preset_id).first()?;
+    (decided.layout_id != layout_id).then(|| decided.in_place(&rule_key_for_node(node), layout_id))
 }
 
 pub fn rules_to_json(rules: &[LayoutPreferenceRule]) -> Value {
@@ -453,6 +478,37 @@ mod tests {
 
         let replaced = with_rule(rules.clone(), rule("keyword", "base", "vox", ""));
         assert_eq!(replaced.len(), rules.len());
+    }
+
+    #[test]
+    fn a_saved_layout_takes_the_place_of_the_rule_that_hides_it() {
+        let saved = |rules: &[LayoutPreferenceRule], preset: &str| {
+            rule_for_saved(rules, &node(), "vox ac30", preset, "new").map(|r| (r.scope, r.keyword, r.preset_id))
+        };
+        // The library's default shows it already.
+        assert_eq!(saved(&[], "p1"), None);
+        assert_eq!(saved(&[rule("effectType", "new", "", "")], "p1"), None);
+
+        let rules = vec![
+            rule("effectType", "base", "", ""),
+            rule("keyword", STANDARD_LAYOUT_ID, "vox", ""),
+            rule("preset", "other", "", "p1"),
+        ];
+        assert_eq!(saved(&rules, "p1"), Some(("preset".into(), "".into(), "p1".into())));
+        assert_eq!(saved(&rules, "p2"), Some(("keyword".into(), "vox".into(), "".into())));
+
+        let after = with_rule(
+            rules.clone(),
+            rule_for_saved(&rules, &node(), "vox ac30", "p1", "new").unwrap(),
+        );
+        assert_eq!(after.len(), rules.len());
+        assert_eq!(saved(&after, "p1"), None);
+
+        // A rule for the effect hides a blend's layout; the blend gets one of its own.
+        let mut blend = node();
+        blend.config.insert("blendId".into(), "Twin".into());
+        let own = rule_for_saved(&rules[..1], &blend, "", "", "new").unwrap();
+        assert_eq!(own.lookup_key, "amp::Twin");
     }
 
     #[test]

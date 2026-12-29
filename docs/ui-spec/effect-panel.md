@@ -463,6 +463,8 @@ The order in which layout choices are tried.
   - A keyword fits when it is contained, ignoring case, in the effect's name, its automatic name, the names of its
     models and IRs or the effect's name.
   - For a blend, rules made for that blend come before rules for blends in general.
+  - Saving a layout in the designer makes the effect it was opened from show it, and deleting one removes the rules that
+    name it.
 
 ### Custom layout on the panel
 

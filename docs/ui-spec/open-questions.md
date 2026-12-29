@@ -104,6 +104,36 @@ Remove a point when it is settled, and update the area document if the behaviour
   `core/src/controller/PluginControllerCustomEffects.cpp`.
 - **The composite editor offers an Exp taper that behaves as Linear.** Checked. `compositeEditor.ts`,
   `compositeEffects.ts`.
+
+## Layout designer
+
+The specification of the layout designer is one design made from the best of the three UIs, so **no UI follows it in full
+yet**. What each one lacks, and why each choice was made, is in the
+[comparison of 2026-12-29](../reviews/layout-designer-comparison-2026-12-29.md). These are the faults found on the way.
+They need fixing whichever design is kept. None has been tried in a running app.
+
+- **To decide: should the layout list delete a layout that is in use?** It refuses, while Delete in the designer asks and
+  then drops the choices that name the layout. `isLayoutInUse` in `layoutManager.ts`.
+- **The standard controls are always drawn at the layout's width in the designer.** Checked: the code looks for an
+  element by id, and the page has that name only as a class. `renderDefaultControlsPreview` in `layoutDesigner.ts`.
+- **The grid and preview buttons can show the wrong state when the designer is opened again.** Both settings are reset,
+  but the buttons and the surface are not. `open` in `layoutDesigner.ts`.
+- **Preview does not stop editing.** Backgrounds can still be selected, and the layers list and add tools still work.
+  Escape closes the designer in place of leaving preview. `layoutDesigner.ts`.
+- **Elements can hang off the edge.** Dragging takes every control and label to be 60 pixels in size, and the arrow keys
+  20. The arrow keys are checked. Rune does the same. `layoutDesigner.ts`,
+  `nano-rune/src/ui/designers/layout_stage.rs`, `nudge_selected` in `nano-rune/src/ui/designers/layout_serialization.rs`.
+- **Sizing a rectangle at its smallest, or at the edge, can move its opposite corner.** Rune holds it.
+  `layoutDesigner.ts`.
+- **A typed position snaps to the grid**, so an exact one cannot be entered, though the arrow keys can reach it. Rune does
+  the same. `layoutDesigner/elementProperties.ts`, `nano-rune/src/ui/designers/layout_props.rs`.
+- **Several property edits are undone together**, when they were made without selecting anything else in between.
+  `layoutDesigner.ts`.
+- **The preview at panel size leaves out the model and IR selectors.** `layoutDesigner/sizePreview.ts`.
+- **Rune takes a scale of up to 100 for the standard controls**, where the others stop at 3.
+  `nano-rune/src/ui/designers/layout_inspector.rs`.
+- **Nano Q draws the standard controls as an empty block** in the designer, so what they cover cannot be seen.
+  `nanoq/src/ui/effects/LayoutEditor.cpp`.
 - **Layout thumbnails leave out gradients, size mode and offsets.** `layoutDesigner/layoutStore.ts`.
 
 ## Tones and TONE3000

@@ -655,6 +655,9 @@ pub struct LayoutDesignerState {
     pub save_error: String,
     /// The effect's model and IR slots, for the controls that place one.
     pub resource_slots: Vec<crate::layouts::LayoutResourceSlot>,
+    /// The effect the designer was opened from, which shows the layout once it is saved, and the
+    /// preset that was open.
+    pub shown_on: Option<(crate::model::GraphNode, String)>,
 }
 
 impl Default for LayoutDesignerState {
@@ -691,6 +694,7 @@ impl Default for LayoutDesignerState {
             saving: false,
             save_error: String::new(),
             resource_slots: Vec::new(),
+            shown_on: None,
         }
     }
 }

@@ -222,7 +222,8 @@ impl AppState {
             self.layout_designer.save_sent = None;
 
             match res {
-                Ok(_) => {
+                Ok(layout_id) => {
+                    crate::ui::layout_switch::show_saved_layout(self, &layout_id);
                     self.layout_designer.save_error.clear();
                     self.layout_designer.open = false;
                 }

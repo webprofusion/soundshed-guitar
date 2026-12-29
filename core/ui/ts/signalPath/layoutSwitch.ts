@@ -21,10 +21,8 @@ import type { EffectLayout } from "../layoutTypes.js";
 import { closeLayoutPicker, hasSelectableLayouts, openLayoutPicker } from "../layoutPicker.js";
 import { layoutDesigner } from "../layoutDesigner.js";
 import { openPopupMenu, type PopupMenuItem } from "../popupMenu.js";
-import {
-  BLEND_PARAM_SPECS,
-  getBlendState,
-} from "../signalPathBlend.js";
+import { blendLayoutParamDefs } from "../blendUtils.js";
+import { getBlendState } from "../signalPathBlend.js";
 import {
   nodeParamsPanelElement,
 } from "./state.js";
@@ -127,7 +125,7 @@ async function openLayoutMenu(node: GraphNode, preset: Preset, button: HTMLButto
     presetName: preset.name || "",
     onApplied: refresh,
     onDesignLayout: isFeatureEnabled(Features.EffectLayouts)
-      ? (layoutId, asCopy) => openLayoutDesignerForNode(node, node.type, blendId, layoutId, asCopy)
+      ? (layoutId, asCopy) => openLayoutDesignerForNode(node, context, layoutId, asCopy)
       : undefined,
   });
 }
@@ -136,53 +134,35 @@ async function openLayoutMenu(node: GraphNode, preset: Preset, button: HTMLButto
  * Opens the layout designer for a node, from the layout picker.
  * `layoutId` is null to start a fresh auto-generated layout (so an effect type can
  * hold several), or an existing layout id to edit that one, or with `asCopy` to start a
- * new layout from a copy of it.
+ * new layout from a copy of it. `shownOn` is where the node looks for its layout, and shows
+ * the saved one.
  */
 export function openLayoutDesignerForNode(
   node: GraphNode,
-  effectType: string,
-  blendId: string,
+  shownOn: LayoutResolutionContext,
   layoutId: string | null,
   asCopy = false,
 ): void {
+  const { effectType, blendId } = shownOn;
   let existingLayout: EffectLayout | null = null;
   if (layoutId) {
-    existingLayout = findLayoutById(layoutId, effectType, blendId || undefined);
+    existingLayout = findLayoutById(layoutId, effectType, blendId);
     if (!existingLayout) {
       showNotification(tr("layouts.thatLayoutIsNoLonger"));
       return;
     }
     if (asCopy) {
-      existingLayout = copyOfLayout(existingLayout, effectType, blendId || undefined);
+      existingLayout = copyOfLayout(existingLayout, effectType, blendId);
     }
   }
 
-  // Resolve blend params so the designer shows all available controls
-  let blendName = "";
-  let blendParamDefs: Array<{ key: string; name: string; default: number; min: number; max: number; unit: string; step?: number }> | undefined;
-  if (blendId) {
-    const blendState = getBlendState(node);
-    if (blendState) {
-      blendName = blendState.blend?.name || blendId;
-      // Include ALL blend param specs so every possible knob is available in the designer
-      const allBlendParams = BLEND_PARAM_SPECS.map((spec) => ({
-        key: spec.id,
-        name: spec.label,
-        default: 0,
-        min: spec.min,
-        max: spec.max,
-        unit: "amount",
-        step: 0.1,
-      }));
-      const typeInfo = getNodeEffectInfo(node);
-      const baseParams = (typeInfo?.parameters || []).filter((p) => p.key !== "blend");
-      blendParamDefs = [...allBlendParams, ...baseParams];
-    }
-  }
+  // Every blend knob, so the designer offers what any of the blend's models could need.
+  const blendState = blendId ? getBlendState(node) : null;
 
   layoutDesigner.open(effectType, existingLayout ?? undefined, {
-    blendId: blendId || undefined,
-    blendName: blendName || undefined,
-    blendParamDefs,
+    blendId,
+    blendName: blendState ? blendState.blend?.name || blendId : undefined,
+    blendParamDefs: blendState ? blendLayoutParamDefs(getNodeEffectInfo(node)?.parameters ?? []) : undefined,
+    shownOn,
   });
 }

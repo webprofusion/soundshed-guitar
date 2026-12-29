@@ -76,6 +76,20 @@ export function getBlendParamSpec(paramId: string): BlendParamSpec | null {
   return BLEND_PARAM_SPECS.find((spec) => spec.id === paramId) ?? null;
 }
 
+/** What a blend's layout can place: every blend knob, then the effect's own parameters but its sweep. */
+export function blendLayoutParamDefs(effectParams: readonly ParameterDef[]): ParameterDef[] {
+  const knobs = BLEND_PARAM_SPECS.map((spec) => ({
+    key: spec.id,
+    name: spec.label,
+    default: 0,
+    min: spec.min,
+    max: spec.max,
+    unit: "amount",
+    step: 0.1,
+  }));
+  return [...knobs, ...effectParams.filter((param) => param.key !== "blend")];
+}
+
 // ---------------------------------------------------------------------------
 // Normalisation: knobs show a parameter's own scale, the engine takes 0..1
 // ---------------------------------------------------------------------------

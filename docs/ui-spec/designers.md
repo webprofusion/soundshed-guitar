@@ -490,96 +490,182 @@ Saved custom effects can be added like any built-in effect.
 
 ## Layout designer
 
-A full-size modal for drawing a custom face for an effect.
+A view that fills the window, for drawing a custom face for an effect.
 
 - **Available**: when **Effect Layout Editor** is on.
 - **Opens from**:
   - The layout picker in the effect panel: edit a layout, start from a copy, or **New layout…**.
-  - **Edit** and **Duplicate** in the layout list in Settings.
+  - **Edit** and **Duplicate** in the layout list in Collections.
   - **Design** in a composite's properties.
-- **Shows**: a toolbar at the top, the add tools on the left, the layout on a drawing surface in the middle, the layers
-  and properties on the right, and a footer.
+- **Shows**: a toolbar at the top, the [Add list](#adding-elements) on the left, the layout on a drawing surface in the
+  middle, the layers above the properties on the right, and a status line at the bottom.
 - **Rules**:
-  - The title is "Layout Designer - {effect}", followed by the blend's name for a blend. A blend can have a layout of
-    its own.
-  - Which layout an effect shows is chosen in the layout picker.
-- **Small windows**: the add tools become a row above the surface, and the layers and properties move below it.
-- **See also**: [effect-panel.md](effect-panel.md), [settings.md](settings.md)
+  - The surface takes all the room the panels leave. Each panel scrolls on its own, so the surface never scrolls away.
+  - A blend can have a layout of its own. The designer then offers the blend's own controls and names the blend by name.
+  - Which layout an effect shows is chosen in the layout picker. [Saving](#saving-a-layout) also chooses it.
+- **Small windows**:
+  - Narrower: the Add list becomes an **Add** button in the toolbar that opens the same list as a flyout, and the file
+    actions move into a **More** menu.
+  - Smallest: the surface stays at the top, with the tabs **Properties**, **Layers** and **Add** below it. Selecting an
+    element opens **Properties**.
+- **See also**: [effect-panel.md](effect-panel.md), [resources.md](resources.md), [open-questions.md](open-questions.md)
+  for where a UI does not yet follow this
 
 ### New and factory layouts
 
 What the designer starts from.
 
 - **Rules**:
-  - A new layout is named after the effect and has all its parameters in rows of four: toggles for on/off parameters,
-    knobs for the rest.
-  - A factory layout opens as a copy named "{name} (copy)". Saving makes a layout of the user's own. The factory one
-    never changes.
+  - A new layout is named after the effect, with a number added when the effect already has a layout of that name.
+  - It has the effect's main parameters in rows of four: toggles for on/off parameters, knobs for the rest. Advanced
+    parameters and model and IR selectors are left out, and wait in the Add list.
+  - A factory layout opens as a copy named "{name} (copy)", and says so. Saving makes a layout of the user's own. The
+    factory one never changes.
   - An existing layout of the user's own is edited in place.
 
 ### Designer toolbar
 
-The layout's name and size, and the tools that act on the whole design.
+The layout's name, and the tools that act on the whole design.
 
-- **Controls**:
+- **Controls**, from left to right:
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Name:** | The name shown in the layout picker | Up to 60 characters. Empty uses the effect's name |
-| **Size:** W × H | The layout's own size | W 200 to 4096, H 150 to 4096. At least 400 × 280 for a new layout |
+| × | [Closes the designer](#closing-the-designer) | |
+| **Name** | The name shown in the layout picker | Up to 60 characters. Empty uses the effect's name |
+| Effect | The effect, and the blend for a blend | Read only |
+| **Unsaved** | Shown while there are changes that have not been saved | |
 | **Undo**, **Redo** | Step through changes. The tooltip gives the number of steps | Disabled when there are none |
-| **Grid** | Shows or hides the grid | On each time the designer opens |
-| **Preview** | Shows the layout as the effect panel draws it | Off |
-| **Default Controls** | Makes the layout a backdrop behind the effect's standard controls | Off |
-| **Reset** | Replaces the design with the starting one | |
-| Zoom out, zoom in | Changes the zoom by 25% | 25% to 300%, starts at 100% |
-| **1:1** | Returns the zoom to 100% | |
+| **Grid** | Shows the grid and turns snapping to it on | On each time the designer opens |
+| **Preview** | Shows the layout as the effect panel draws it, and lets it be played | Off each time the designer opens |
+| Zoom out, zoom in | Changes the zoom by 25%, with the zoom shown between them | 25% to 300% |
+| **Fit** | Shows the whole layout | |
+| **1:1** | Sets the zoom to 100% | |
+| **Import…**, **Export…** | [Reads or writes a layout file](#exporting-and-importing-layouts) | |
+| **Reset** | Replaces the design with a new layout's | |
+| **Duplicate** | [Goes on with a copy](#duplicating-a-layout) | |
+| **Delete** | [Deletes the layout](#deleting-a-layout) | Disabled for a layout that has never been saved |
+| **Save** | [Saves the layout](#saving-a-layout). The main button | |
 
 - **Rules**:
-  - A size is applied on Enter or on leaving the field, and snaps to the grid step.
-  - **Reset** keeps the name, can be undone, and shows "Layout reset to default".
+  - Every button that has a key names it in its tooltip.
+  - **Reset** keeps the name and does not ask, as it can be undone. It shows "Layout reset to default".
+  - When room is short, the actions from **Import…** to **Delete** move into the **More** menu. **Save** always stays.
 
 ### Adding elements
 
-The add tools put new things on the layout and select them.
+The Add list has everything that can be put on the layout.
 
+- **Opens from**: the left of the designer, the **Add** button in a narrower window, and **Add…** in the surface's
+  [menu](#element-menu).
+- **Shows**: the controls not yet on the layout, under **Controls**. Each is marked **Knob**, **Switch**, **Advanced** or
+  **Slot**.
 - **Controls**:
 
 | Control | What it does |
 |---|---|
-| **Add Text Label** | Adds "New Label" near the top centre, in white |
-| **Add Parameter Control** | Lists the parameters, and the model and IR selectors, not yet on the layout. Selecting one adds it in the centre |
-| **Add Rectangle Overlay** | Adds a see-through black rectangle with a white border in the centre |
-| **Add Background Image** | Lists the images to use as the next background, with a browse button |
-| **Add Color/Gradient Background** | Adds a dark solid colour as the next background |
+| **Text Label** | Adds "New Label" in white |
+| **Rectangle** | Adds a see-through black rectangle with a white border |
+| **Bypass Footswitch** | Adds a round red rectangle that already switches the effect on and off |
+| **Background Image** | Opens the [Image picker](#image-picker), and adds the image chosen there as the next background |
+| **Background** | Adds a dark solid colour as the next background, which can be changed to a gradient |
+| **All remaining controls** and their number | Places every control in the list as one step. Shown when there is more than one |
+| A parameter | Adds its control |
+| A model or IR selector | Adds the selector |
 
 - **States**:
-  - Every control is placed: "All controls are already in the layout".
-  - Two backgrounds already used: "Maximum 2 background layers".
-  - With **Default Controls** on, **Add Parameter Control** is dimmed.
-- **Rules**: each parameter, model selector and IR selector can be placed once.
+  - Every control is placed: "Every control is placed".
+  - Two backgrounds already used: both background rows are disabled with "Both layers used".
+  - The layout uses the [standard controls](#standard-controls-on-the-layout): the controls are replaced by a line that
+    says so.
+- **Rules**:
+  - Each parameter, model selector and IR selector can be placed once.
+  - Controls and text go to the first free place, so that nothing lands on top of another element. Rectangles go to the
+    middle of what is in view.
+  - What is added is selected. Adding never replaces the properties panel.
 
 ### Drawing surface
 
 The layout itself, where elements are selected, moved and sized.
 
 - **Shows**:
-  - Controls as the effect panel draws them, at their default values.
+  - Controls, and the standard controls, as the effect panel draws them, at their default values.
+  - An outline round the element under the pointer, and a stronger one round the selected element.
+  - An outline where a rectangle is hidden just now by its **Visible** setting.
   - "Not shown in the panel: this effect has no such parameter" on a control the effect does not have.
   - A **PWR** badge on a rectangle that switches the effect on and off.
 - **Actions**:
-  - Press an element to select it. Press an empty area to select nothing.
+  - Press an element to select it. Press a background to select it when nothing is in front. Press outside the layout to
+    select the layout itself.
   - Drag an element to move it.
-  - Drag a corner of the selected rectangle to size it.
+  - Drag a corner of a selected rectangle, or of the standard controls, to size it. The opposite corner stays put.
   - Drag the right edge of a selected model or IR selector to set its width.
   - Double-press a text label to edit it in place. Enter or leaving it accepts, Escape cancels, and empty text is
     ignored.
 - **Rules**:
   - Only one element is selected at a time.
-  - Moves and sizes snap to the grid step, whether or not the grid is shown. Hold Alt while dragging to place freely.
-  - Elements stay inside the layout. A rectangle is at least 16 by 16.
+  - A press that moves less than a few pixels selects and does not move.
+  - Elements stay inside the layout, measured by the size they are drawn at. A rectangle is at least 16 by 16.
   - From back to front: backgrounds, rectangles, controls, text labels. A rectangle that switches the effect on and off
     is in front of everything in the effect panel.
+  - Colours, sliders and sizes change the drawing while they are being changed, not only afterwards.
+
+#### Snapping and guides
+
+What a dragged element lines up with.
+
+- **Shows**: a line across the surface wherever the dragged element lines up with something.
+- **Rules**:
+  - An element lines up with the edges and centres of the other elements and of the layout when it comes within a few
+    pixels of them. This comes before the grid.
+  - It snaps to the grid step only while the grid is on.
+  - Escape during a drag puts the element back.
+- **Keys**: hold Alt while dragging to place freely, without guides or grid.
+
+#### Moving around the surface
+
+Panning and zooming a layout that is larger than the room for it.
+
+- **Actions**: drag an empty area or a background to pan.
+- **Rules**:
+  - The designer opens with the whole layout in view, at no more than 100%.
+  - Zooming with the wheel or by pinching keeps the point under the pointer in place.
+  - The grid's lines thin out when zoomed far out.
+- **Keys**: the wheel pans up and down, with Shift sideways, and with Ctrl/Cmd it zooms.
+- **Small windows**: pinch to zoom, and drag with two fingers to pan from anywhere.
+
+#### Element menu
+
+The menu of what can be done with the element under the pointer.
+
+- **Opens from**: the secondary button, or a long press on touch.
+- **Actions**:
+  - On an element: **Cut**, **Copy**, **Paste**, **Duplicate**, **Bring forward**, **Send backward**, **Delete**.
+  - On an empty area: **Paste** and **Add…**.
+- **Rules**:
+  - It selects the element first, and names each action's key.
+  - An action that does not apply is left out: a control cannot be duplicated, and the standard controls cannot be
+    copied.
+- **See also**: [Copying elements](#copying-elements), [Stacking order](#stacking-order)
+
+### Copying elements
+
+Cut, copy, paste and duplicate for what is on the layout.
+
+- **Available**: for controls, text labels and rectangles.
+- **Rules**:
+  - A copy lands two grid steps from the last one, and is selected. What was cut goes back to where it was.
+  - A control can be on the layout once. Pasting one that is already there does nothing but say "That control is already
+    on the layout".
+
+### Stacking order
+
+**Bring forward** and **Send backward** change what is in front.
+
+- **Rules**:
+  - An element moves one place among those of its own kind. Text is always in front of controls, controls in front of
+    rectangles, and rectangles in front of backgrounds.
+  - The two backgrounds change places.
 
 ### Layers list
 
@@ -587,9 +673,24 @@ A list of everything on the layout, for selecting what is hard to press on the s
 
 - **Shows**: **Layout** first, then **Labels**, **Controls**, **Rectangles** and **Backgrounds**, front-most first in
   each. Every row has a name and a kind. Empty groups are left out.
-- **Actions**: select a row to select that element. **Layout** shows the settings of the whole layout.
-- **Rules**: with **Default Controls** on, **Controls** has one row, **Default controls**, which also shows the layout's
-  settings.
+- **Actions**:
+  - Select a row to select that element. **Layout** shows the settings of the whole layout.
+  - Open the [menu](#element-menu) on a row.
+- **Rules**:
+  - The row of the element selected on the surface is marked and scrolled into view.
+  - With the standard controls in use, **Controls** has one row, **Standard controls**, which selects their block.
+  - A control that the effect does not have is marked.
+
+### Status line
+
+One line at the bottom that says what is selected and what can be done with it.
+
+- **Shows**:
+  - With an element selected: its kind and name, its position, its size, and the keys that act on it.
+  - With nothing selected: the layout's size, and how to add, pan and zoom.
+  - In preview: that the controls play the effect, and how to go back to editing.
+- **Rules**: the position and size follow a drag as it happens.
+- **Small windows**: it leaves out the keys.
 
 ### Properties list
 
@@ -599,20 +700,35 @@ Shows the settings of whatever is selected, in groups that fold.
 - **Rules**:
   - With nothing selected, it shows the settings of the whole layout.
   - Folded groups are remembered and apply to every element that has the same group.
-  - Clearing an optional number returns it to its default.
+  - A number is applied on Enter or on leaving the field, and is brought into its range. Clearing an optional number
+    returns it to its default.
+  - A typed position or size is used as typed. It does not snap to the grid.
+  - Opacity and scale have a slider with the number beside it.
+  - What is still being typed is kept when another element is selected, or the layout is saved, copied or exported.
+
+#### Colour field
+
+The way every colour in the designer is chosen.
+
+- **Shows**: a swatch of the colour, its hex code, and **Default** or **Theme** where the colour can be handed back.
+- **Actions**:
+  - Press the swatch to open a picker with hue, saturation and lightness and a row of ready-made colours.
+  - Type a hex code, with or without the #.
+- **Rules**: the layout follows while a colour is being chosen, and the whole choice is one undo step.
 
 ### Aligning elements
 
 **Align to Canvas** lines the selected element up with the edges or middle of the layout.
 
-- **Available**: for a control, a text label or a rectangle.
+- **Available**: for a control, a text label, a rectangle or the standard controls.
 - **Actions**: align left, centre horizontally, align right, align top, middle vertically, align bottom.
+- **Rules**: the six buttons are pictures with tooltips, and use the size the element is drawn at.
 
 ### Control properties
 
 The settings of one placed knob, toggle, slider, model selector or IR selector.
 
-- **Actions**: **Remove from Layout** takes the control off the layout. It can be added again.
+- **Actions**: **Remove from Layout** takes the control off the layout. It goes back to the Add list.
 
 #### Control basics
 
@@ -624,13 +740,16 @@ What the control is and where it sits.
 |---|---|---|
 | **Binding** | The parameter, model or IR it controls | Read only |
 | **Type** | How it is drawn | **Knob**, **Toggle**, **Slider**. A model or IR is always a dropdown |
-| Position X, Y | Where it sits | Snaps to the grid step |
+| Position X, Y | Where it sits | In the layout's own pixels |
 | **Width** | The room for the name of the model or IR. A longer name ends in "…" | Model or IR only, 120 or more. Empty fits the name |
+
+- **States**: the effect has no such parameter: the control says that it is left out where the layout is shown.
 
 #### Control labels
 
 How the control's name and value are written.
 
+- **Available**: for every control, model and IR selectors included. A selector has no value settings.
 - **Controls**:
 
 | Control | What it does | Range / default |
@@ -718,10 +837,10 @@ The settings of one piece of text.
 | Control | What it does | Range / default |
 |---|---|---|
 | **Text** | The words | Empty becomes "Label" |
-| Position X, Y | Where it sits | Snaps to the grid step |
-| **Font** | The typeface | Default, or one of eight common typefaces |
-| **Font Size** | The text size | 8 to 48, default 14 |
-| **Weight** | **Normal** or **Bold** | **Normal** |
+| Position X, Y | Where it sits | In the layout's own pixels |
+| **Font** | The typeface | Default, one of eight common typefaces, or a name typed in |
+| **Font Size** | The text size | 4 to 200, default 14 |
+| **Weight** | How heavy the text is | **Normal** (default), **Semibold**, **Bold** |
 | **Color** | The text colour | White |
 | **Align** | **Left**, **Center** or **Right** | **Center** |
 
@@ -737,13 +856,13 @@ The settings of one rectangle, used as a panel, a light, a picture or a footswit
 |---|---|---|
 | **Visible** | When it is shown | **Always**, **When Enabled**, **When Bypassed** |
 | **On Click**: **Toggle Bypass** | Pressing it switches the effect on or off | Off |
-| Position X, Y | Where it sits | Snaps to the grid step |
+| Position X, Y | Where it sits | In the layout's own pixels |
 | Size W, H | Its size | 16 or more, starts at 160 × 100 |
 | **Fill** | The fill colour | Black |
 | **Fill Opacity** | How solid the fill is | 0 to 100%, starts at 25% |
 | **Border** | The border colour | White |
-| Border width | The border's thickness | 0 to 24, starts at 1 |
-| **Radius** | How round the corners are | 0 to 64, default 0 |
+| Border width | The border's thickness | 0 to 40, starts at 1 |
+| **Radius** | How round the corners are | 0 to 500, default 0 |
 | **Image** | A picture inside it | None |
 | **Fit** | How the picture fills it | **Contain** (default), **Cover**, **Stretch** |
 
@@ -758,23 +877,43 @@ The settings of one of the layout's two background layers.
 
 | Control | What it does | Range / default |
 |---|---|---|
-| **Type** | **Solid Color** or **Gradient** | An image layer stays an image |
+| **Type** | What the layer is | **Solid Color**, **Gradient** or **Image** |
 | **Color** | The solid colour | Dark blue-grey |
 | **Gradient** | The gradient, written as text | Dark, top to bottom |
-| **Use Existing** | The picture, for an image layer, with a browse button | |
+| **Image** | The picture, for an image layer | |
 | **Size Mode** | How the picture fills the layout | **Contain** (default), **Cover**, **Stretch**, **Tile**, **Custom Scale** |
 | Scale | The picture's scale, for **Custom Scale** | 10 to 300%, default 100% |
 | **Offset X**, **Offset Y** | Moves the picture | 0 |
 | **Opacity** | How solid the layer is | 0 to 100%, default 100% |
 
 - **Actions**: **Remove Background** removes the layer.
+- **Rules**: changing the type and back again keeps the colour, gradient or picture it had.
 
 ### Layout properties
 
 The settings of the whole layout, shown when nothing is selected.
 
+- **Actions**: **Preview at panel size…** opens the [preview](#preview-at-panel-size).
 - **See also**: [Image knobs](#image-knobs) for the **Knobs** group, which sets the picture for every knob without its
   own.
+
+#### Canvas
+
+The layout's size, its grid, and which controls it shows.
+
+- **Controls**:
+
+| Control | What it does | Range / default |
+|---|---|---|
+| **Width**, **Height** | The layout's own size | 200 to 4096 by 150 to 4096. At least 400 × 280 for a new layout |
+| **Snap (px)** | The step that dragging and sizing snap to | 1 to 64, default 8 |
+| **Controls** | Whether the layout has its own controls or is a backdrop behind the effect's | **Placed on the layout** (default), **Standard, on a backdrop** |
+
+- **Rules**:
+  - A smaller size moves nothing. Elements left outside can still be selected in the layers list.
+  - The grid step is kept with the layout.
+  - Changing to the standard controls keeps the controls already placed. They are not shown, and come back when it is
+    changed back.
 
 #### Layout theme and text
 
@@ -808,7 +947,7 @@ The picture used for every toggle that has none of its own.
 | **Width** | The switch's width | 8 to 512, default 36 |
 | **Height** | The switch's height | 8 to 512. **Auto** keeps the picture's shape |
 
-- **Rules**: this applies to the standard controls too when **Default Controls** is on.
+- **Rules**: this applies to the standard controls too when the layout uses the standard controls.
 
 #### Layout shadows
 
@@ -837,19 +976,18 @@ How the layout is sized in the effect panel.
 | **Min Scale** | The smallest it is drawn. Below that the panel scrolls sideways | 0 to 8, default 0 |
 | **Align** | Where a layout narrower than the panel sits: **Centre** or **Left** | **Centre** |
 
-#### Grid step
+#### Compatibility
 
-**Snap (px)** sets the step that dragging, sizing and positions snap to.
+Names the features in use that older versions of the app cannot draw.
 
-- **Rules**:
-  - From 1 to 64, default 8.
-  - It is kept with the layout.
+- **Available**: when the layout uses any.
+- **Rules**: those versions show the standard controls instead.
 
-#### Default controls backdrop
+### Standard controls on the layout
 
-Places the effect's standard controls on the layout.
+The effect's own controls, drawn on the layout as one block that can be moved and sized.
 
-- **Available**: when **Default Controls** is on in the toolbar.
+- **Available**: when **Controls** is **Standard, on a backdrop** in the layout's properties.
 - **Controls**:
 
 | Control | What it does | Range / default |
@@ -864,7 +1002,9 @@ Places the effect's standard controls on the layout.
 | **Scale X**, **Scale Y** | Stretches the controls | 0.1 to 3, default 1 |
 | **Reset to 1:1** | Returns both scales to 1 | |
 
+- **Actions**: drag the block on the surface to move it, or its corners to set its box.
 - **Rules**:
+  - Selecting the block shows these settings.
   - Setting only one side of the box takes the other from the space left on the layout.
   - The controls never shrink below 20%.
 
@@ -888,7 +1028,7 @@ A list of thumbnails for choosing an image wherever a property needs one.
 - **Actions**:
   - Select an image to use it, or **No image** to clear the choice.
   - Browse at the foot of the list: adds an image file to the library, files it under the open tab, and uses it.
-  - Drag one of the user's own images onto a tab: files it in that category.
+  - Choose a category for one of the user's own images: files it there. Dragging it onto a tab does the same.
 - **States**: a tab with nothing in it: "No {category} images yet. Drag one onto this tab from All to file it here."
 - **Rules**:
   - It opens on the chosen image's category, or the one the property is for, or **All** when that is empty.
@@ -921,10 +1061,18 @@ Lists the images the layout uses, with their sizes, problems and credits.
 
 ### Designer preview
 
-Shows the layout as it will look, without editing marks.
+Shows the layout as it will look, without editing marks, and lets it be played.
 
-- **Actions**: **Preview** turns it on and off.
-- **Rules**: nothing can be selected or moved while it is on.
+- **Actions**:
+  - **Preview** turns it on and off.
+  - Turn a control: it changes the effect, as it would in the effect panel.
+- **States**: the effect is not in the active chain: "Add this effect to the active chain to interact with live
+  preview.", and the controls do not move.
+- **Rules**:
+  - The Add list, layers and properties are hidden, which gives the surface their room.
+  - Nothing can be selected, added or moved while it is on. The selection comes back afterwards.
+  - What is played changes the effect's settings, not the design, and is no undo step of the designer.
+- **Keys**: P or Escape goes back to editing.
 
 #### Preview at panel size
 
@@ -935,7 +1083,9 @@ Shows the layout in effect panels of different sizes.
 - **Actions**:
   - **Narrow** 360 × 480, **Laptop** 760 × 520, **Desktop** 1200 × 700 and **Large** 1800 × 1000 set the panel's size.
   - **Close** or Escape returns to the designer.
-- **Rules**: it opens on **Laptop**.
+- **Rules**:
+  - It opens on **Laptop**.
+  - Model and IR selectors, and the standard controls, are drawn as the effect panel draws them.
 
 ### Undo in the designer
 
@@ -943,9 +1093,11 @@ Every change to the design can be undone until the designer closes.
 
 - **Rules**:
   - Up to 50 steps are kept.
-  - A drag is one step. So is a run of arrow-key moves, and a run of property changes to one selection.
+  - A drag is one step. So is a run of arrow-key moves, and a run of changes to one property.
+  - Changes to two properties are two steps, even on one element.
   - The name, **Reset** and importing are included.
-  - Undoing or redoing clears the selection.
+  - Undoing or redoing keeps the selection while the element is still there.
+  - Saving keeps the steps.
 
 ### Designer shortcuts
 
@@ -955,33 +1107,44 @@ Keys that work in the designer while no text field has focus.
 
 | Key | Action |
 |---|---|
+| Ctrl/Cmd+S | Save. Works in a text field too |
 | Ctrl/Cmd+Z | Undo |
 | Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y | Redo |
-| Ctrl/Cmd+C, Ctrl/Cmd+V | Copy and paste a text label. The copy lands two grid steps away |
+| Ctrl/Cmd+X, Ctrl/Cmd+C, Ctrl/Cmd+V | Cut, copy and paste the selected element |
+| Ctrl/Cmd+D | Duplicate the selected element |
 | Delete, Backspace | Remove the selected element |
 | Arrow keys | Move the selected element by 1 |
 | Shift + arrow keys | Move it by one grid step |
+| ], [ | Bring forward, send backward |
 | Alt while dragging | Place freely, without snapping |
-| G | Show or hide the grid |
+| G | Turn the grid on or off |
 | P | Turn preview on or off |
 | +, - | Zoom in or out |
+| F | Show the whole layout |
 | 0 | Zoom to 100% |
-| Escape | Clear the selection, or close the designer when nothing is selected |
+| Escape | Goes back one step: an open picker or menu, the preview at panel size, a drag or text being edited, preview, the selection, then closes the designer |
 
 ### Saving a layout
 
-Stores the layout and closes the designer.
+Stores the layout and goes on editing.
 
-- **Actions**: **Save Layout** saves. The button is disabled until the save is confirmed.
+- **Actions**: **Save** saves. It reads "Saving…" until the save is confirmed.
 - **States**:
-  - Saved: "Layout saved", and the designer closes.
-  - Failed: "Layout not saved: {reason}", and the designer stays open.
+  - Saved: "Layout saved", and **Unsaved** goes.
+  - Failed: "Layout not saved: {reason}", which stays in the designer until the next save.
   - No answer after 15 seconds: "The layout may not have saved: the engine did not answer. Save again to be sure."
 - **Rules**:
+  - The designer stays open, so the result can be seen and corrected. It closes only when the save was asked for by
+    closing.
+  - Changes made while a save is under way are kept, and stay unsaved.
   - The saved layout becomes the effect's default layout.
-  - A small picture of the layout is made for the layout picker.
+  - The effect the designer was opened from shows the saved layout from then on. If a saved choice named another face,
+    that choice is changed where it was made, as in the [layout menu](effect-panel.md#layout-menu). Saving a layout
+    opened from a list changes no saved choice.
+  - A small picture of the layout is made for the layout picker, with its backgrounds, pictures and text as they are
+    drawn.
   - A layout that uses features older versions of the app cannot draw is marked, and those versions show the standard
-    controls instead.
+    controls instead. **Compatibility** in the layout's properties names those features.
 
 ### Duplicating a layout
 
@@ -996,8 +1159,12 @@ Stores the layout and closes the designer.
 
 **Delete** removes a saved layout and closes the designer.
 
-- **Available**: for a saved layout of the user's own. Hidden for new and factory layouts.
+- **Available**: for a saved layout of the user's own. Disabled for new layouts and copies not yet saved.
 - **Actions**: asks 'Delete "{name}"? This cannot be undone.', then shows 'Layout "{name}" deleted'.
+- **Rules**:
+  - Saved choices that name the layout are removed with it, so no effect is left pointing at a missing layout. The
+    question says when there are any.
+  - Those effects then show the [next layout that applies](effect-panel.md#which-layout-is-used).
 
 ### Exporting and importing layouts
 
@@ -1005,7 +1172,7 @@ Layouts can be saved to a file with their images and opened again.
 
 - **Actions**:
   - **Export…**: saves the open design with its images, licences and credits as a .sgfxlayout.zip file.
-  - **Import**: replaces the open design with one from a file.
+  - **Import…**: replaces the open design with one from a file.
 - **States**:
   - Done: "Layout imported", with notes such as "2 images could not be used" or "1 control doesn't match this effect".
   - Failed: "Import failed: {reason}".
@@ -1018,7 +1185,9 @@ Layouts can be saved to a file with their images and opened again.
 
 Leaves the designer, asking first if there are changes to lose.
 
-- **Actions**: **Cancel**, **×**, Escape with nothing selected, or a press outside closes the designer.
+- **Actions**: × or Escape with nothing selected closes the designer.
 - **States**: with unsaved changes it [asks whether to save](shell.md#save-question) first. A save that fails keeps the
   designer open.
-- **Rules**: a name still being typed counts as a change.
+- **Rules**:
+  - A name or a value still being typed counts as a change.
+  - It returns to where it was opened from.

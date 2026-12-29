@@ -2577,7 +2577,6 @@ extern const StringEntry kEnglishStrings[] = {
     {"layouts.baseImage", nullptr, "Base Image"},
     {"layouts.binding", nullptr, "Binding"},
     {"layouts.blend", nullptr, "{effectType} (blend: {blendId})"},
-    {"layouts.blend2", nullptr, "blend {blendId}"},
     {"layouts.bold", nullptr, "Bold"},
     {"layouts.border", nullptr, "Border"},
     {"layouts.borderW", nullptr, "Border W"},

@@ -20,7 +20,7 @@ import { appendWidthHandle, clampControlWidth, measuredMinWidth, previewControlW
 import { bindPreviewKnobs, controlPreviewElement, designerPreviewNode, designerResourceDefs, renderDefaultControlsPreview } from "./layoutDesigner/controlPreview.js";
 import { overlayImageStyle } from "./layoutControlImages.js";
 import { colorWithAlpha, imageResolverFor, renderCustomLayoutPreviewLayers, safeCssValue } from "./layoutRenderer.js";
-import { copyOfLayout } from "./layoutPreferences.js";
+import { copyOfLayout, showSavedLayout, type LayoutResolutionContext } from "./layoutPreferences.js";
 import { DEFAULT_LAYOUT_DIMENSIONS, LAYOUT_DIMENSION_LIMITS, MAX_BACKGROUND_LAYERS, generateLabelId, generateLayoutId, generateOverlayId, layoutLookupKey, nextFreeBackgroundLayer, normalizeBackgroundLayers, layoutGridSize, snapToGrid } from "./layoutTypes.js";
 import type { EffectLayout, LayoutBackground, LayoutControl, LayoutLibraryEntry, LayoutRectangleOverlay, LayoutTextLabel } from "./layoutTypes.js";
 import { showNotification } from "./notifications.js";
@@ -66,7 +66,9 @@ export class LayoutDesignerModal {
       return file;
     },
     closeModal: (didSave) => this.close(didSave),
-    notifySaved: (layout) => this.onSaveCallback?.(layout),
+    notifySaved: (layout) => {
+      if (this.shownOn && layout.layoutId) showSavedLayout(this.shownOn, layout.layoutId);
+    },
     pushUndoState: () => this.pushUndoState(),
     refreshEditorChrome: () => this.refreshEditorChrome(),
     setSaving: (saving) => {
@@ -115,6 +117,8 @@ export class LayoutDesignerModal {
   private initialized = false;
   private effectType = "";
   private blendId = "";
+  /** The effect the designer was opened from, which shows the layout once it is saved. */
+  private shownOn: LayoutResolutionContext | null = null;
   private layout: EffectLayout | null = null;
   private isFactoryLayout = false;
   private isNewLayout = false;  // true for layouts never persisted to disk yet
@@ -199,7 +203,6 @@ export class LayoutDesignerModal {
   private fallbackLayoutName = "";
 
   // Callbacks
-  private onSaveCallback?: (layout: EffectLayout) => void;
   private onCloseCallback?: (didSave: boolean) => void;
 
   initialize(): void {
@@ -333,11 +336,12 @@ export class LayoutDesignerModal {
    * @param options.blendId Optional blend definition ID (for per-blend layouts)
    * @param options.blendName Optional blend display name for the title
    * @param options.blendParamDefs Optional override parameter definitions (blend params + base params)
+   * @param options.shownOn The effect it is opened from, left out when opened from a list
    */
   open(
     effectType: string,
     existingLayout?: EffectLayout,
-    options?: { blendId?: string; blendName?: string; blendParamDefs?: ParameterDef[] },
+    options?: { blendId?: string; blendName?: string; blendParamDefs?: ParameterDef[]; shownOn?: LayoutResolutionContext },
   ): void {
     this.initialize();
 
@@ -349,6 +353,7 @@ export class LayoutDesignerModal {
 
     this.effectType = effectType;
     this.blendId = options?.blendId || "";
+    this.shownOn = options?.shownOn ?? null;
     const typeInfo = EffectTypeRegistry.get(effectType);
 
     // Use blend-specific params if provided, otherwise fall back to registry
@@ -450,6 +455,7 @@ export class LayoutDesignerModal {
     this.layout = null;
     this.effectType = "";
     this.blendId = "";
+    this.shownOn = null;
     this.selectedElement = null;
     this.cleanSnapshot = "";
     this.onCloseCallback?.(didSave);
@@ -501,10 +507,6 @@ export class LayoutDesignerModal {
         ? tr("layouts.addControlDisabledDefaultControls")
         : tr("layouts.addParameterControl");
     }
-  }
-
-  onSave(callback: (layout: EffectLayout) => void): void {
-    this.onSaveCallback = callback;
   }
 
   /** The engine's answer to a save; false when no save of that layout is waiting here. */

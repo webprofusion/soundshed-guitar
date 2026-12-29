@@ -84,6 +84,14 @@ pub fn open_layout_designer_for(
     open_layout_designer(s, effect_type, blend_id, layout_id, default_name, false);
 }
 
+/// Opens the layout designer from an effect, on one of its layouts, a copy of one, or a new one when
+/// `layout_id` is empty. The effect shows what is saved there.
+pub fn open_layout_designer_from(s: &mut AppState, node: &crate::model::GraphNode, layout_id: &str, as_copy: bool) {
+    let blend = crate::layouts::node_blend_id(node);
+    open_layout_designer(s, &node.node_type, &blend, layout_id, "", as_copy);
+    s.layout_designer.shown_on = Some((node.clone(), s.client.active_preset_id.clone()));
+}
+
 /// Opens the layout designer on a copy of a layout.
 pub fn open_layout_copy(s: &mut AppState, effect_type: &str, blend_id: &str, layout_id: &str) {
     open_layout_designer(s, effect_type, blend_id, layout_id, "", true);

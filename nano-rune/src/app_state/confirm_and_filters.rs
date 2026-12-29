@@ -503,6 +503,7 @@ impl AppState {
                 }
 
                 self.proto.send("deleteLayout", payload);
+                crate::ui::layout_switch::forget_layout(self, &lid);
 
                 if self.layout_designer.doc["layoutId"].as_str() == Some(lid.as_str()) {
                     self.layout_designer.open = false;

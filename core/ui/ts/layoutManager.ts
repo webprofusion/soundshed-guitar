@@ -14,6 +14,7 @@ import { showNotification } from "./notifications.js";
 import { appendLog } from "./logging.js";
 import { showConfirm } from "./dialogs.js";
 import { ensureLayoutImagesLoaded } from "./layoutImages.js";
+import { blendLayoutParamDefs } from "./blendUtils.js";
 import { copyOfLayout, getLayoutPreferenceRules } from "./layoutPreferences.js";
 import { getCompositeLibrary } from "./compositeEffects.js";
 import type { LayoutLibraryEntry } from "./layoutTypes.js";
@@ -175,7 +176,7 @@ export function renderLayoutList(): void {
       const isDefault = entry.isDefault;
       const isFactory = entry.isFactory === true;
       const inUse = isLayoutInUse(entry);
-      const blendLabel = layout.blendId ? tr("common.blend2", { blendId: layout.blendId }) : "";
+      const blendLabel = layout.blendId ? tr("common.blend2", { blendId: blendNameOf(layout.blendId) }) : "";
       const controlCount = layout.controls.length;
       const dims = layout.dimensions;
       const deleteTitle = inUse ? tr("layouts.inUseRemoveLayoutRules") : tr("layouts.deleteLayout");
@@ -254,8 +255,14 @@ function openLayoutInDesigner(
   const layout = asCopy ? copyOfLayout(entry.layout, effectType, blendId) : entry.layout;
   layoutDesigner.open(effectType, layout, {
     blendId,
-    blendName: blendId ? tr("layouts.blend2", { blendId }) : undefined,
+    blendName: blendId ? blendNameOf(blendId) : undefined,
+    blendParamDefs: blendId ? blendLayoutParamDefs(EffectTypeRegistry.get(effectType)?.parameters ?? []) : undefined,
   });
+}
+
+/** A blend's name, or its id when the library no longer has it. */
+function blendNameOf(blendId: string): string {
+  return uiState.blendLibrary?.find((blend) => blend.id === blendId)?.name || blendId;
 }
 
 async function confirmDeleteLayout(key: string, layoutId: string): Promise<void> {

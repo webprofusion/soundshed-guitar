@@ -179,6 +179,14 @@ export function removeLayoutPreference(ruleId: string): void {
   persistRules(next);
 }
 
+/** Removes the rules that name a layout, at every scope: it has been deleted. */
+export function removeLayoutPreferencesForLayout(layoutId: string): void {
+  const rules = getLayoutPreferenceRules();
+  const next = rules.filter((rule) => rule.layoutId !== layoutId);
+  if (next.length === rules.length) return;
+  persistRules(next);
+}
+
 /** Removes every rule for the given lookup keys (the picker's "reset" action). */
 export function clearLayoutPreferencesForKeys(lookupKeys: readonly string[]): void {
   const keys = new Set(lookupKeys);
@@ -336,6 +344,18 @@ export function selectCustomLayout(context: LayoutResolutionContext): boolean {
     return false;
   }
   recordWhereDecided(context, entry.layoutId);
+  return true;
+}
+
+/**
+ * Makes a node show the layout just saved for it. Saving makes that the library's default, which
+ * any rule that fits the node still beats. Returns false when the node shows it already.
+ */
+export function showSavedLayout(context: LayoutResolutionContext, layoutId: string): boolean {
+  if (resolveLayoutSelection(context).layoutId === layoutId) {
+    return false;
+  }
+  recordWhereDecided(context, layoutId);
   return true;
 }
 

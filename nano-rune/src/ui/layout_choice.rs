@@ -3,13 +3,11 @@
 use crate::app_state::AppState;
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::layout_rules::*;
-use crate::layouts::{
-    LayoutLibraryEntry, available_layouts_for_node, lookup_keys_for_node, node_blend_id, rule_key_for_node,
-};
+use crate::layouts::{LayoutLibraryEntry, available_layouts_for_node, lookup_keys_for_node, rule_key_for_node};
 use crate::model::*;
 use crate::text_field::TextEdit;
 use crate::theme::{Theme, argb, set_alpha};
-use crate::ui::designers::{open_layout_copy, open_layout_designer_for};
+use crate::ui::designers::open_layout_designer_from;
 use crate::ui::dialog::close_button;
 use crate::ui::layout_switch::{shown_name, store_rules, stored_rules};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
@@ -179,7 +177,7 @@ fn layout_row(s: &AppState, theme: &Theme, node: &GraphNode, entry: &LayoutLibra
 
     if s.client.ext.feature_enabled("effectLayouts") {
         let tool = |key: String, icon: &str, help: String, copy: bool| {
-            let (kind, blend, id) = (node.node_type.clone(), node_blend_id(node), entry.layout_id.clone());
+            let (node, id) = (node.clone(), entry.layout_id.clone());
             skinned_button(
                 &key,
                 theme,
@@ -193,12 +191,7 @@ fn layout_row(s: &AppState, theme: &Theme, node: &GraphNode, entry: &LayoutLibra
                 false,
                 move |s| {
                     s.layout_picker_open = false;
-
-                    if copy {
-                        open_layout_copy(s, &kind, &blend, &id);
-                    } else {
-                        open_layout_designer_for(s, &kind, &blend, &id, "");
-                    }
+                    open_layout_designer_from(s, &node, &id, copy);
                 },
             )
             .help(help)
@@ -601,7 +594,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let mut footer = row().w_full().pt(4.0).gap(6.0).center_y();
 
     if s.client.ext.feature_enabled("effectLayouts") {
-        let (kind, blend) = (node.node_type.clone(), node_blend_id(node));
+        let node = node.clone();
         footer = footer
             .child(
                 skinned_button(
@@ -617,7 +610,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     false,
                     move |s| {
                         s.layout_picker_open = false;
-                        open_layout_designer_for(s, &kind, &blend, "", "");
+                        open_layout_designer_from(s, &node, "", false);
                     },
                 )
                 .help(tr("layouts.designANewLayoutFor")),

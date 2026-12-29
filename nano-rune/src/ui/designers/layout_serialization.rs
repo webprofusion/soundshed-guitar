@@ -63,8 +63,19 @@ pub fn load_imported_layout_into_designer(s: &mut AppState, effect_type: &str, l
     let mut doc = lv;
     put(&mut doc, "/effectType", Some(json!(et)));
     put(&mut doc, "/layoutId", Some(json!(id)));
+    // Imported from the effect's layout picker, it is that effect's, as a new one from there is.
+    let node = s
+        .client
+        .active_preset
+        .as_ref()
+        .filter(|_| s.layout_picker_open)
+        .and_then(|p| p.graph.find_node(&s.selected_node_id))
+        .filter(|n| n.node_type.eq_ignore_ascii_case(&et))
+        .filter(|n| blend.is_empty() || crate::layouts::node_blend_id(n).eq_ignore_ascii_case(&blend))
+        .cloned();
     s.layout_picker_open = false;
     open_draft(s, doc, &blend, true);
+    s.layout_designer.shown_on = node.map(|n| (n, s.client.active_preset_id.clone()));
 }
 
 /// An imported layout as the next state of the draft `now`, which stays the layout it is.

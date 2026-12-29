@@ -2572,7 +2572,6 @@ export const STRINGS = {
   "layouts.baseImage": "Base Image",
   "layouts.binding": "Binding",
   "layouts.blend": "{effectType} (blend: {blendId})",
-  "layouts.blend2": "blend {blendId}",
   "layouts.bold": "Bold",
   "layouts.border": "Border",
   "layouts.borderW": "Border W",

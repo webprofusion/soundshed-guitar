@@ -17,6 +17,7 @@ import { stampLayoutRequirements } from "../layoutRequirements.js";
 import { showNotification } from "../notifications.js";
 import { uiState } from "../state.js";
 import { arrayBufferToBase64 } from "../utils.js";
+import { removeLayoutPreferencesForLayout } from "../layoutPreferences.js";
 import { LAYOUT_LIBRARY_CHANGED_EVENT } from "./events.js";
 import { getLayoutImageUrl, loadThumbnailImage } from "./images.js";
 import { prepareLayoutImport } from "./layoutImport.js";
@@ -48,7 +49,7 @@ export interface LayoutStoreHost {
   /** Read the name field back into the layout before saving. */
   applyLayoutName(pushUndo?: boolean): void;
   updateDeleteButtonVisibility(): void;
-  /** Told after a successful save, for a caller that asked to be. */
+  /** Told after a successful save, once the layout is in the library. */
   notifySaved(layout: EffectLayout): void;
   /** Snapshot for undo, before an import replaces what is open. */
   pushUndoState(): void;
@@ -152,6 +153,7 @@ export class LayoutStore {
       delete library.byEffectType[key];
     }
 
+    removeLayoutPreferencesForLayout(entry.layoutId);
     window.dispatchEvent(new CustomEvent(LAYOUT_LIBRARY_CHANGED_EVENT));
     showNotification(tr("layouts.layoutDeleted", { layoutName }));
     this.host.closeModal();

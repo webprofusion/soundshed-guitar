@@ -8,11 +8,13 @@ import {
   getLayoutPreferenceRules,
   layoutLookupKeysFor,
   removeLayoutPreference,
+  removeLayoutPreferencesForLayout,
   resolveLayoutForNode,
   resolveLayoutSelection,
   selectCustomLayout,
   selectStandardControls,
   setLayoutPreference,
+  showSavedLayout,
   suggestLayoutKeywords,
 } from "../ts/layoutPreferences.js";
 import { uiState } from "../ts/state.js";
@@ -300,5 +302,41 @@ describe("keyword helpers", () => {
     expect(suggestions).not.toContain("amp");
     expect(suggestions).not.toContain("model");
     expect(suggestions).not.toContain("1959");
+  });
+});
+
+describe("showSavedLayout", () => {
+  const context = { effectType: "amp_nam", matchText: "vox ac30", presetId: "p1" };
+
+  it("leaves the choice alone when the library's default shows the layout already", () => {
+    uiState.layoutLibrary!.defaults.amp_nam = "modern";
+    expect(showSavedLayout(context, "modern")).toBe(false);
+    expect(getLayoutPreferenceRules()).toEqual([]);
+  });
+
+  it("replaces the rule that hides the layout, where that rule was made", () => {
+    setLayoutPreference({ lookupKey: "amp_nam", scope: "effectType", layoutId: "tweed" });
+    setLayoutPreference({ lookupKey: "amp_nam", scope: "keyword", keyword: "vox", layoutId: "tweed" });
+    setLayoutPreference({ lookupKey: "amp_nam", scope: "preset", presetId: "p1", presetName: "Lead", layoutId: STANDARD_LAYOUT_ID });
+
+    expect(showSavedLayout(context, "modern")).toBe(true);
+    expect(resolveLayoutForNode(context)?.name).toBe("Modern Face");
+    // Another preset keeps what it showed.
+    expect(resolveLayoutForNode({ ...context, presetId: "p2" })?.name).toBe("Tweed Face");
+
+    showSavedLayout({ ...context, presetId: "p2" }, "modern");
+    expect(resolveLayoutSelection({ ...context, presetId: "p2" }).rule?.keyword).toBe("vox");
+    expect(getLayoutPreferenceRules()).toHaveLength(3);
+  });
+});
+
+describe("removeLayoutPreferencesForLayout", () => {
+  it("drops the rules that name the layout, at every scope, and no others", () => {
+    setLayoutPreference({ lookupKey: "amp_nam", scope: "effectType", layoutId: "modern" });
+    setLayoutPreference({ lookupKey: "amp_nam", scope: "preset", presetId: "p1", layoutId: "modern" });
+    setLayoutPreference({ lookupKey: "amp_nam", scope: "keyword", keyword: "vox", layoutId: "tweed" });
+
+    removeLayoutPreferencesForLayout("modern");
+    expect(getLayoutPreferenceRules().map((rule) => rule.layoutId)).toEqual(["tweed"]);
   });
 });

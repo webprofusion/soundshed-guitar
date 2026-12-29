@@ -737,7 +737,8 @@ The list of custom effect layouts, with buttons to edit, copy and delete them.
   author, and **In use**, **Default** or **Factory** where they apply.
 - **Actions**:
   - **Search layouts…**: searches the name, effect and author.
-  - **Edit**: opens the layout designer.
+  - **Edit**: opens the [layout designer](designers.md#layout-designer). A blend's layout opens with that blend's controls
+    and name.
   - **Duplicate**: opens a copy in the layout designer.
   - **Delete**: asks "Delete layout "{name}"?", then says that it is deleted.
 - **States**:

@@ -35,16 +35,34 @@ fn rule_in_place(choice: &LayoutChoice, lookup_key: &str, layout_id: &str) -> Op
         return None;
     }
 
-    let mut rule = LayoutPreferenceRule::new(lookup_key, "effectType", layout_id);
+    Some(match choice.rule {
+        Some(decided) => decided.in_place(lookup_key, layout_id),
+        None => LayoutPreferenceRule::new(lookup_key, "effectType", layout_id),
+    })
+}
 
-    if let Some(decided) = choice.rule {
-        rule.scope = decided.scope.clone();
-        rule.keyword = decided.keyword.clone();
-        rule.preset_id = decided.preset_id.clone();
-        rule.preset_name = decided.preset_name.clone();
+/// Makes the effect the designer was opened from show the layout just saved there.
+pub fn show_saved_layout(s: &mut AppState, layout_id: &str) {
+    let Some((node, preset)) = &s.layout_designer.shown_on else {
+        return;
+    };
+    let rules = stored_rules(s);
+    let words = layout_match_text(&s.client, node);
+
+    if let Some(rule) = rule_for_saved(&rules, node, &words, preset, layout_id) {
+        store_rules(s, &with_rule(rules, rule));
     }
+}
 
-    Some(rule)
+/// Drops the rules that name a layout that has been deleted.
+pub fn forget_layout(s: &mut AppState, layout_id: &str) {
+    let mut rules = stored_rules(s);
+    let before = rules.len();
+    rules.retain(|r| r.layout_id != layout_id);
+
+    if rules.len() != before {
+        store_rules(s, &rules);
+    }
 }
 
 /// Shows the standard controls, or the custom layout the menu names.

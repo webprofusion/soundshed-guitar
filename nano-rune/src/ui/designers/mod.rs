@@ -41,7 +41,7 @@ pub use layout_serialization::load_imported_layout_into_designer;
 use layout_serialization::*;
 use open_actions::*;
 pub use open_actions::{
-    export_blend, open_layout_copy, open_layout_designer_for, request_close_layout_designer,
+    export_blend, open_layout_copy, open_layout_designer_for, open_layout_designer_from, request_close_layout_designer,
     reset_layout_designer_in_place,
 };
 pub use wasm_designer::{build_wasm_designer_modal_overlay, save_custom_effect};

@@ -1,4 +1,6 @@
 use super::*;
+use crate::layout_rules::{LayoutPreferenceRule, STANDARD_LAYOUT_ID};
+use crate::ui::layout_switch::{forget_layout, show_saved_layout, store_rules, stored_rules};
 
 /// A layout as the WebView saves one, with fields the designer does not show.
 fn stored() -> Value {
@@ -287,4 +289,67 @@ fn a_typed_size_is_kept_to_the_grid_and_the_range() {
     assert_eq!(doc["dimensions"]["height"], 152);
     set_dimension(&mut doc, "width", None);
     assert_eq!(doc["dimensions"]["width"], 400);
+}
+
+/// An app whose open preset has one effect, `fx`, and a rule that gives it the standard controls.
+fn with_effect() -> (AppState, crate::model::GraphNode) {
+    let mut s = AppState::for_tests();
+    let node = crate::model::GraphNode {
+        id: "n1".into(),
+        node_type: "fx".into(),
+        ..Default::default()
+    };
+    let mut preset = crate::model::Preset::default();
+    preset.graph.nodes.push(node.clone());
+    s.client.active_preset = Some(preset);
+    s.client.active_preset_id = "p1".into();
+    s.selected_node_id = "n1".into();
+    let hides = LayoutPreferenceRule {
+        preset_id: "p1".into(),
+        ..LayoutPreferenceRule::new("fx", "preset", STANDARD_LAYOUT_ID)
+    };
+    store_rules(&mut s, &[hides]);
+    (s, node)
+}
+
+#[test]
+fn an_effect_shows_the_layout_saved_from_it_until_that_is_deleted() {
+    let (mut s, node) = with_effect();
+    crate::ui::designers::open_layout_designer_from(&mut s, &node, "", false);
+    let id = str_at(&s.layout_designer.doc, "/layoutId").to_string();
+    show_saved_layout(&mut s, &id);
+    let rules = stored_rules(&s);
+    assert_eq!(rules.len(), 1);
+    assert_eq!(
+        (rules[0].scope.as_str(), rules[0].layout_id.as_str()),
+        ("preset", id.as_str())
+    );
+
+    forget_layout(&mut s, "another");
+    assert_eq!(stored_rules(&s).len(), 1);
+    forget_layout(&mut s, &id);
+    assert!(stored_rules(&s).is_empty());
+}
+
+#[test]
+fn a_layout_saved_from_a_list_changes_no_choice() {
+    let (mut s, node) = with_effect();
+    // What an earlier opening left is not kept.
+    crate::ui::designers::open_layout_designer_from(&mut s, &node, "", false);
+    crate::ui::designers::open_layout_designer_for(&mut s, "fx", "", "", "");
+    show_saved_layout(&mut s, "new");
+    assert_eq!(stored_rules(&s)[0].layout_id, STANDARD_LAYOUT_ID);
+}
+
+#[test]
+fn an_import_from_the_picker_is_for_the_effect_it_was_opened_on() {
+    let imported = |kind: &str| json!({ "effectType": kind, "layoutId": "x", "name": "In", "controls": [] });
+
+    for (kind, picker, shown) in [("fx", true, true), ("other", true, false), ("fx", false, false)] {
+        let (mut s, _) = with_effect();
+        s.layout_picker_open = picker;
+        load_imported_layout_into_designer(&mut s, "", "", imported(kind));
+        assert!(s.layout_designer.open);
+        assert_eq!(s.layout_designer.shown_on.is_some(), shown, "{kind} {picker}");
+    }
 }
