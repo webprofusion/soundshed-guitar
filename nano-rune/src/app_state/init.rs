@@ -302,6 +302,8 @@ impl AppState {
             last_telemetry_paint: Instant::now(),
             control_bar_sides: [322.0, 300.0],
             compact_strip_inset: 0.0,
+            app_top: 0.0,
+            safe_area: Default::default(),
             last_response_node_id: String::new(),
             last_response_sig: 0,
             missing_check_due: true,
@@ -469,6 +471,11 @@ impl AppState {
         !self.is_wide() && self.viewport[0] <= self.viewport[1]
     }
 
+    /// The compact layout with the navigation down the left side.
+    pub fn has_nav_rail(&self) -> bool {
+        !self.is_wide() && !self.is_portrait_stack()
+    }
+
     /// A phone held upright, or a window as narrow: the WebView's `max-width: 600px` in compact.
     pub fn is_narrow(&self) -> bool {
         !self.is_wide() && self.viewport[0] <= 600.0
@@ -477,6 +484,16 @@ impl AppState {
     /// How wide a dialog of width `w` is in this window: all but a margin of a smaller one.
     pub fn fit_w(&self, w: f32) -> f32 {
         w.min((self.viewport[0] - 16.0).max(1.0)).max(1.0)
+    }
+
+    /// Where a menu has to end on the right: clear of the system's buttons.
+    pub fn right_edge(&self) -> f32 {
+        self.viewport[0] - self.safe_area.get()[1]
+    }
+
+    /// Where a menu has to end at the bottom.
+    pub fn bottom_edge(&self) -> f32 {
+        self.viewport[1] - self.safe_area.get()[2]
     }
 
     /// Whether the bank name editor is showing: it shows on the bank it was opened for, once that

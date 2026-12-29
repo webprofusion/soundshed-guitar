@@ -327,6 +327,12 @@ pub struct AppState {
     pub control_bar_sides: [f32; 2],
     /// The window's width less the compact top bar's, as last laid out.
     pub compact_strip_inset: f32,
+    /// How far down the app was last laid out: above the window while it makes room for the
+    /// on-screen keyboard.
+    pub app_top: f32,
+    /// What the system's bars, buttons and cut-outs cover at the window's edges, as of the last view:
+    /// top, right, bottom, left.
+    pub safe_area: std::cell::Cell<[f32; 4]>,
 
     // Last node for which we requested a frequency response / IR alignment
     pub last_response_node_id: String,

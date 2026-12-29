@@ -58,6 +58,8 @@ function updateUiViewState(update: UiViewState): void {
 
 function applyPlayViewMode(mode: "visualizer" | "pads", persistState = true): void {
   playViewMode = mode;
+  // Which of the rail's Effect (or Play) and Setlist buttons is lit (css/compact/rail.css).
+  document.documentElement.dataset.playView = mode;
   const playPanel = getPlayPanel();
   const performancePanel = getPerformancePanel();
   const padsFooterButtons = getPadsFooterButtons();
@@ -293,10 +295,22 @@ export function initCompactStagePersistence(): void {
       updateUiViewState({ compactStage: stage });
     }
   });
+  // The rail has a button for the effect and one for the pads, so an effect picked in the chain
+  // opens the effect whichever of them was up last.
+  window.addEventListener("compactNodeDetailRevealed", () => {
+    if (isNavigationRail()) {
+      applyPlayViewMode("visualizer");
+    }
+  });
+}
+
+/** Whether navigation is the compact landscape rail, which has a Setlist button (css/compact/rail.css). */
+function isNavigationRail(): boolean {
+  return document.documentElement.dataset.compactLayout === "rail";
 }
 
 /**
- * The landscape rail's Chain and Effect buttons: each opens Play on that half.
+ * The landscape rail's Chain, Effect and Setlist buttons: each opens Play on that part of it.
  *
  * Bound here rather than in compactStage.ts because they switch the main panel as
  * well, and that leaf cannot import this module back. Which one is lit is read
@@ -309,13 +323,16 @@ export function initCompactStageDestinations(): void {
     }
     button.dataset.bound = "true";
     button.addEventListener("click", () => {
-      const stage = button.dataset.compactDestination;
+      const destination = button.dataset.compactDestination;
+      const pads = destination === "setlist";
+      const stage = pads ? "detail" : destination;
       if (!isCompactStage(stage)) {
         return;
       }
       if (document.documentElement.dataset.mainPanel !== "visualizer") {
         switchMainPanel("visualizer");
       }
+      applyPlayViewMode(pads ? "pads" : "visualizer");
       setCompactStage(stage);
     });
   });
@@ -347,6 +364,10 @@ export function initializeIconBarTabs(options?: { onEq?: () => void; onMetronome
         return;
       }
       switchMainPanel(panelId);
+      // On a split rail Play is the chain over the effect, beside a Setlist button for the pads.
+      if (panelId === "visualizer" && isNavigationRail()) {
+        applyPlayViewMode("visualizer");
+      }
     });
   });
 }

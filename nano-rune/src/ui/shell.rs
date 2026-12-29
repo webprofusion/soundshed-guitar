@@ -4,6 +4,7 @@ use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model::Page;
 use crate::theme::{THEMES, Theme, argb, set_alpha};
 use crate::ui::dialog::{APP, layer, title_bar};
+use crate::ui::on_screen_keyboard::keyboard_shift;
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::stage_zoom::{zoomed_chain, zoomed_panel};
 use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
@@ -39,6 +40,10 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let portrait = s.is_portrait_stack();
 
     let stage_content = build_page_content(s, &theme, wide, split);
+    // Keep the frame clear of the iOS status bar, home indicator and rounded corners (zero on the
+    // desktop); the root's background still runs to the screen edges.
+    let [safe_top, safe_right, safe_bottom, safe_left] = cx.safe_area();
+    s.safe_area.set([safe_top, safe_right, safe_bottom, safe_left]);
 
     let frame = if wide {
         let hairline = || el().w_full().h(1.0).fill(set_alpha(theme.text(), 0.08));
@@ -118,14 +123,16 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         row()
             .w_full()
             .h_full()
-            .child(build_compact_rail(s, &theme, split))
+            .child(build_compact_rail(
+                s,
+                &theme,
+                split,
+                s.viewport[1] - safe_top - safe_bottom,
+            ))
             .child(vline())
             .child(right_col)
     };
 
-    // Keep the frame clear of the iOS status bar, home indicator and rounded corners (zero on the
-    // desktop); the root's background still runs to the screen edges.
-    let [safe_top, safe_right, safe_bottom, safe_left] = cx.safe_area();
     let frame = el()
         .w_full()
         .h_full()
@@ -179,7 +186,19 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 
     // What is open keeps the keyboard and the pointer from the rest of this; the messages over it
     // stay in reach.
-    let mut app = el().key(APP).absolute(0.0, 0.0).w_full().h_full().child(frame);
+    let mut app = el()
+        .key(APP)
+        .absolute(0.0, -keyboard_shift(s, cx, safe_top))
+        .w_full()
+        .h_full()
+        .on_layout_tx(|s: &mut AppState, r, tx| {
+            if s.app_top != r[1] {
+                s.app_top = r[1];
+            } else {
+                tx.live_only();
+            }
+        })
+        .child(frame);
 
     // Popovers, flyouts, modals & context menus
     if s.preset_chooser_open {
@@ -842,13 +861,30 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
         .h(36.0)
 }
 
+/// How tall each view's button is on the compact rail: `full`, or as much less as keeps the rail's
+/// last button, Settings, on a rail `height` tall. `tools` are the buttons below the views.
+fn rail_item_height(height: f32, full: f32, items: usize, tools: usize, tool_h: f32, pad: f32, gap: f32) -> f32 {
+    // The spacer between the two groups has a gap on both sides.
+    let gaps = gap * (items + tools) as f32;
+    let room = height - 2.0 * pad - gaps - tools as f32 * tool_h;
+    (room / items as f32).floor().clamp(34.0, full)
+}
+
 /// 60 px compact left rail (identical to Nano Q `ShellFrame.cpp` and `nq-ref-dark.png`).
-fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
+fn build_compact_rail(s: &AppState, theme: &Theme, split: bool, height: f32) -> El {
     let play_active = matches!(s.page, Page::Chain | Page::Effect);
 
     // A phone held sideways: the rail closes up so Settings, its last button, stays on it.
     let short = s.viewport[1] < 440.0;
-    let (item_h, tool_h, gap) = if short { (42.0, 32.0, 2.0) } else { (48.0, 38.0, 6.0) };
+    let (item_h, tool_h, gap, pad) = if short {
+        (42.0, 32.0, 2.0, 4.0)
+    } else {
+        (48.0, 38.0, 6.0, 8.0)
+    };
+    let update = !s.client.ext.app_info.update_available_version.is_empty();
+    let items = if split { 3 } else { 4 } + usize::from(s.client.ext.is_jam_experience_enabled());
+    let tools = 2 + usize::from(s.looper_available()) + usize::from(update);
+    let item_h = rail_item_height(height, item_h, items, tools, tool_h, pad, gap);
     let rail_item = |key: &str, icon_name: &str, label_str: &str, active: bool, target: Page| {
         let ink = if active { theme.accent() } else { theme.text_secondary() };
         let mut btn = col()
@@ -936,6 +972,13 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
     }
 
     top_items = top_items.child(rail_item(
+        "rail/setlist",
+        "ui-pads",
+        tr_upper("common.setlist"),
+        s.page == Page::Setlist,
+        Page::Setlist,
+    ));
+    top_items = top_items.child(rail_item(
         "rail/tones",
         "ui-tones",
         tr("app.tonesCaps"),
@@ -973,7 +1016,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
         ));
     }
 
-    if !s.client.ext.app_info.update_available_version.is_empty() {
+    if update {
         bottom_items = bottom_items.child(tool_btn(
             "rail/update",
             "ui-download",
@@ -1000,7 +1043,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
         .w(60.0)
         .h_full()
         .min_h(0.0)
-        .py(if short { 4.0 } else { 8.0 })
+        .py(pad)
         .gap(gap)
         .items_center()
         .scroll(ScrollSpec::default())
@@ -1864,4 +1907,23 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
         .pt(76.0)
         .on_press(|s: &mut AppState| s.command_palette_open = false)
         .child(card)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rail_item_height;
+
+    #[test]
+    fn the_rail_keeps_settings_on_a_phone_held_sideways() {
+        // Android at 360 tall less its status bar, then an iPhone less its home indicator, each
+        // with every view and tool there is.
+        for height in [336.0, 354.0] {
+            let h = rail_item_height(height, 42.0, 5, 4, 32.0, 4.0, 2.0);
+            let used = 8.0 + 5.0 * h + 4.0 * 32.0 + 9.0 * 2.0;
+            assert!(h >= 34.0 && used <= height, "{height}: {h}");
+        }
+
+        // Nothing closes up where there is room.
+        assert_eq!(rail_item_height(500.0, 48.0, 5, 3, 38.0, 8.0, 6.0), 48.0);
+    }
 }

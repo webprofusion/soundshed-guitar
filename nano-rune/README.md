@@ -188,6 +188,10 @@ Scenes that wait on the network (Community feed, TONE3000, Backing Tracks) need 
 & $exe --scene tones-community --size 1280x820 --realtime --script D:\t\load.json --at 8 --snap D:\t\feed.png
 ```
 
+## Building & Running on Android
+
+`nano-rune\android\deploy.bat build` builds the app, installs it on the connected phone and starts it. See [docs/plans/rune-android.md](../docs/plans/rune-android.md).
+
 ## Building & Running on iOS / iPadOS (macOS host with Xcode)
 
 ```bash

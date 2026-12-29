@@ -26,6 +26,11 @@ guitarfx::BrowseFileResult RunPlatformSaveDialog(guitarfx::BrowseFileType type, 
 /// True when RunPlatformOpenDialog / RunPlatformSaveDialog are implemented for this platform.
 bool HasNativeFileDialogs();
 
+/// Runs blocks of silence through `processBlock` in real time, their output unheard, until `stopping`
+/// is set.
+void RunSilentPump(double sampleRate, int blockSize, const std::atomic<bool>& stopping,
+                   const std::function<void(float**, float**, int)>& processBlock);
+
 #ifdef _WIN32
 /// Finds the main top-level visible window belonging to the current process (for WebView2 parenting).
 HWND FindMainVisibleWindow();

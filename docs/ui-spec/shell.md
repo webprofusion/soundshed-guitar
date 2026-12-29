@@ -78,7 +78,7 @@ Settings is a full view opened from the gear at the right of the header.
 
 The lower half of Play shows either the selected effect or the setlist pads.
 
-- **Opens from**: **Setlists** in the footer.
+- **Opens from**: **Setlists** in the footer, or **Setlist** on the [navigation rail](#navigation-rail).
 - **Actions**: **Setlists** switches between the two. From another view it goes to Play first.
 - **States**: the button is lit while the pads show.
 - **Rules**: the choice is remembered. Opening a composite effect for editing always brings the effect panel back.
@@ -357,14 +357,15 @@ On small screens the chain and the effect panel take turns on the same area.
 - **Available**: compact density without split.
 - **Controls**:
   - **Chain**: shows the signal chain.
-  - **Effect**: shows the effect panel. It reads **Setlist** while the pads are chosen.
+  - **Effect**: shows the effect panel. In the stack arrangement it reads **Setlist** while the pads are chosen.
+  - **Setlist**: shows the setlist pads. On the rail only.
 - **Rules**:
-  - Selecting an effect in the chain moves to **Effect** by itself.
+  - Selecting an effect in the chain moves to **Effect** by itself. On the rail that puts the pads away.
   - Changes that did not come from the player, such as MIDI or automation, never switch the view.
   - It starts on **Chain**, and the choice is remembered.
   - A folded signal chain is shown open here.
 - **Keys**: Left and Right move between the two.
-- **Small windows**: in the stack arrangement these are tabs under the header. On the rail they are its first two
+- **Small windows**: in the stack arrangement these are tabs under the header. On the rail they are its first three
   buttons.
 
 ### Navigation rail
@@ -373,15 +374,16 @@ A column of labelled icons down the left edge that replaces the header on wide, 
 
 - **Available**: compact density in the rail arrangement.
 - **Shows**:
-  - At the top: **Chain** and **Effect** (or **Setlist**), then **Tones** and **Jam**. In split, **Play** takes the
-    place of the first two.
+  - At the top: **Chain**, **Effect** and **Setlist**, then **Tones** and **Jam**. In split, **Play** takes the place of
+    the first two.
   - At the bottom: **Tuner**, **Looper**, the update button and the Settings gear.
-- **Actions**: **Chain** and **Effect** open Play on that half from any view.
+- **Actions**: **Chain**, **Effect** and **Setlist** open that part of Play from any view. In split, **Setlist** puts the
+  pads under the chain and **Play** puts the effect panel back.
 - **States**: **Looper** is lit while its strip is open and hidden while the feature is off.
 - **Rules**:
-  - The footer leaves out Tuner and Loop while the rail has them.
+  - The footer leaves out Setlists, Tuner and Loop while the rail has them, and the options sheet leaves out Setlists.
   - The backing-track player floats instead of docking.
-  - The rail scrolls when the window is too short for it.
+  - In a short window the buttons get smaller so Settings stays in view. The rail scrolls when that is not enough.
 
 ### Compact footer
 
@@ -389,7 +391,7 @@ The compact footer keeps the most used items on one line and puts the rest in an
 
 - **Shows**:
   - At the left: the demo clip and its play button, **Setlists**, **Tuner**, then **Rec** and **Loop** (standalone only) if
-    they fit.
+    they fit. The [navigation rail](#navigation-rail) has Setlists, Tuner and Loop instead where there is one.
   - At the right: BPM, **Metronome** and **Click** if they fit, then **OPTIONS**.
 - **Rules**:
   - When room runs out, the clip list narrows first. Then items leave in this order: Click, Metronome, BPM, Loop, Rec.

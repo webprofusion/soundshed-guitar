@@ -738,7 +738,7 @@ Pedals, MIDI and the host can step through pads and setlists.
 Large pads for playing live take the place of the effect panel on the Play view. The setlist chooses the preset, the
 stomps switch its effects, and the scene pads choose its scene.
 
-- **Opens from**: **Setlists** in the footer.
+- **Opens from**: **Setlists** in the footer, or **Setlist** on the compact navigation rail.
 - **Shows**: one line with the setlist and its controls, then the setlist's pads, the [stomps](#stomps) and the
   [scene pads](#scene-pads).
 - **Rules**:

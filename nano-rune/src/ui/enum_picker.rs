@@ -543,7 +543,7 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
         0.0,
         0.0,
     ]);
-    let below = s.viewport[1] - (ay + ah) - 14.0;
+    let below = s.bottom_edge() - (ay + ah) - 14.0;
     let above = ay - 14.0;
     let (flyout_w, wanted_h) = if searched {
         (FLYOUT_WIDTH, PREFERRED_HEIGHT)
@@ -553,7 +553,7 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let opens_above = below < wanted_h && above > below;
     let max_h = if opens_above { above } else { below }.max(160.0);
     let width = s.fit_w(flyout_w);
-    let x = ax.clamp(8.0, (s.viewport[0] - width - 8.0).max(8.0));
+    let x = ax.clamp(8.0, (s.right_edge() - width - 8.0).max(8.0));
     let card = col()
         .key("enum-menu/card")
         .w(width)

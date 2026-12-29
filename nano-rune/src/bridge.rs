@@ -462,6 +462,11 @@ fn find_bridge_dll() -> Option<PathBuf> {
         }
     }
 
+    // An Android app loads its libraries from inside the APK, by name: there is no file to look for.
+    if cfg!(target_os = "android") {
+        return Some(PathBuf::from("libsoundshed_rune_bridge.so"));
+    }
+
     let dll_name = if cfg!(target_os = "windows") {
         "soundshed_rune_bridge.dll"
     } else if cfg!(target_vendor = "apple") {

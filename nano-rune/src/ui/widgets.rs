@@ -1997,12 +1997,12 @@ pub fn anchored_popover_pos(
     fallback_x: f32,
     fallback_y: f32,
 ) -> (f32, f32) {
-    let max_x = (s.viewport[0] - card_w - 8.0).max(8.0);
-    let max_y = (s.viewport[1] - card_h - 8.0).max(8.0);
+    let max_x = (s.right_edge() - card_w - 8.0).max(8.0);
+    let max_y = (s.bottom_edge() - card_h - 8.0).max(8.0);
     let Some(&[ax, ay, aw, ah]) = s.anchor_rects.get(anchor_key) else {
         return (fallback_x.clamp(8.0, max_x), fallback_y.clamp(8.0, max_y));
     };
-    let x = if ax + card_w <= s.viewport[0] - 8.0 {
+    let x = if ax + card_w <= s.right_edge() - 8.0 {
         ax.max(8.0)
     } else {
         (ax + aw - card_w).clamp(8.0, max_x)
@@ -2015,7 +2015,7 @@ pub fn anchored_popover_pos(
         } else {
             below_y.clamp(8.0, max_y)
         }
-    } else if below_y + card_h <= s.viewport[1] - 8.0 {
+    } else if below_y + card_h <= s.bottom_edge() - 8.0 {
         below_y
     } else if above_y >= 8.0 {
         above_y

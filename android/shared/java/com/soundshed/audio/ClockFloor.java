@@ -1,4 +1,4 @@
-package com.soundshed.guitar;
+package com.soundshed.audio;
 
 import android.content.Context;
 import android.os.Handler;
@@ -38,8 +38,10 @@ import dalvik.system.PathClassLoader;
  *
  * <p>On a Galaxy S21 the levels are 1248, 1456, 1768, 1768 and 1768 MHz on the A78 and X1
  * cores, with the A55s held at 1170 MHz.
+ *
+ * <p>Shared by Soundshed Guitar's Android apps; Nano Q's compiles this directory but holds no floor.
  */
-final class ClockFloor
+public final class ClockFloor
 {
     private static final String TAG = "SoundshedGuitar";
     private static final String PROPERTY = "debug.soundshed.audio.clock";
@@ -63,7 +65,7 @@ final class ClockFloor
     private boolean holding;
     private int bindAttempts;
 
-    ClockFloor (Context context)
+    public ClockFloor (Context context)
     {
         this.context = context.getApplicationContext();
         thread.start();
@@ -71,7 +73,7 @@ final class ClockFloor
     }
 
     /** From onResume: starts the floor, unless the property turns it off. */
-    void hold()
+    public void hold()
     {
         handler.post (() -> {
             if (level == -1)
@@ -85,7 +87,7 @@ final class ClockFloor
     }
 
     /** From onPause: drops the floor at once. */
-    void release()
+    public void release()
     {
         handler.post (() -> {
             holding = false;
@@ -101,7 +103,7 @@ final class ClockFloor
     }
 
     /** From onDestroy. */
-    void close()
+    public void close()
     {
         release();
         thread.quitSafely();

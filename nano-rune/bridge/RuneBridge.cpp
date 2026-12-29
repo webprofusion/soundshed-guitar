@@ -32,12 +32,27 @@
 #include "Win32YouTubeWebView.h"
 #endif
 
+#if defined(__ANDROID__)
+#include "AndroidHost.h"
+#endif
+
 namespace
 {
 constexpr auto kEngineTick = std::chrono::milliseconds(33);
 constexpr size_t kMaxOutbox = 4096;
+// Until there is an audio device, and for good where the pump below stands in for one.
 constexpr double kSampleRate = 48000.0;
 constexpr int kBlockSize = 512;
+
+/// The app's own HTTP where the core has none for the platform.
+std::shared_ptr<guitarfx::net::HttpTransport> MakeTransport()
+{
+#if defined(__ANDROID__)
+    return soundshed::rune_bridge::android::MakeHttpTransport();
+#else
+    return guitarfx::net::MakePlatformTransport();
+#endif
+}
 
 char* DupString(const std::string& s)
 {
@@ -82,7 +97,7 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
 {
     SsgRuneBridge(std::string profileDir, std::string assetRoot)
         : mAssetRoot(std::move(assetRoot)),
-          mHttpWorkers(std::make_unique<guitarfx::net::HttpWorkers>(guitarfx::net::MakePlatformTransport(), 4))
+          mHttpWorkers(std::make_unique<guitarfx::net::HttpWorkers>(MakeTransport(), 4))
     {
         if (!profileDir.empty())
         {
@@ -111,11 +126,25 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
         mEngineThread = std::thread([this, ready = std::move(ready)]() mutable { RunEngine(std::move(ready)); });
         future.wait();
 
+#if defined(__ANDROID__)
+        // The app plays the engine through the phone's audio device (nano-rune/android/native).
+        soundshed::rune_bridge::android::AttachEngine({
+            .prepare = [this](double sampleRate, int maxFrames) { PrepareForDevice(sampleRate, maxFrames); },
+            .reset = [this] { RunOnEngineAndWait([this] { mController->Reset(); }); },
+            .process = [this](float** inputs, float** outputs, int frames)
+            { return mController->ProcessAudio(inputs, outputs, frames); },
+        });
+#else
         mAudioThread = std::thread([this] { RunAudioPump(); });
+#endif
     }
 
     ~SsgRuneBridge() override
     {
+#if defined(__ANDROID__)
+        // First, while the engine thread is still there to reset the audio path.
+        soundshed::rune_bridge::android::DetachEngine();
+#endif
         mAudioStopping.store(true, std::memory_order_release);
         mAlive->store(false, std::memory_order_release);
 #if defined(_WIN32) && defined(SOUNDSHED_RUNE_WEBVIEW2)
@@ -388,12 +417,12 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
 
     [[nodiscard]] double GetSampleRate() const override
     {
-        return kSampleRate;
+        return mSampleRate.load(std::memory_order_acquire);
     }
 
     [[nodiscard]] int GetBlockSize() const override
     {
-        return kBlockSize;
+        return mBlockSize.load(std::memory_order_acquire);
     }
 
     [[nodiscard]] bool IsStandalone() const override
@@ -416,7 +445,37 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
         return {2, 2};
     }
 
+#if defined(__ANDROID__)
+    [[nodiscard]] std::shared_ptr<guitarfx::net::HttpTransport> MakeHttpTransport() const override
+    {
+        return MakeTransport();
+    }
+#endif
+
   private:
+#if defined(__ANDROID__)
+    /// Runs `fn` on the engine thread and waits for it. Not from the engine thread, nor from one the
+    /// engine thread waits for.
+    void RunOnEngineAndWait(const std::function<void()>& fn)
+    {
+        std::promise<void> done;
+        Post([&] {
+            fn();
+            done.set_value();
+        });
+        done.get_future().wait();
+    }
+
+    void PrepareForDevice(double sampleRate, int maxFrames)
+    {
+        RunOnEngineAndWait([&] {
+            mSampleRate.store(sampleRate, std::memory_order_release);
+            mBlockSize.store(maxFrames, std::memory_order_release);
+            mController->Prepare(sampleRate, maxFrames);
+        });
+    }
+#endif
+
     void RunEngine(std::promise<void> ready)
     {
         mEngineThreadId = std::this_thread::get_id();
@@ -463,49 +522,19 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
 
     void RunAudioPump()
     {
+        const auto play = [this](float** inputs, float** outputs, int numSamples) {
+            if (mReady.load(std::memory_order_acquire) && mController)
+            {
+                mController->ProcessAudio(inputs, outputs, numSamples);
+            }
+        };
 #ifdef _WIN32
-        if (soundshed::rune_bridge::RunWin32WaveOutPump(
-                kSampleRate, kBlockSize, mAudioStopping,
-                [this](float** inputs, float** outputs, int numSamples) {
-                    if (mReady.load(std::memory_order_acquire) && mController)
-                    {
-                        mController->ProcessAudio(inputs, outputs, numSamples);
-                    }
-                }))
+        if (soundshed::rune_bridge::RunWin32WaveOutPump(kSampleRate, kBlockSize, mAudioStopping, play))
         {
             return;
         }
 #endif
-
-        std::vector<float> inL(kBlockSize, 0.0f);
-        std::vector<float> inR(kBlockSize, 0.0f);
-        std::vector<float> outL(kBlockSize, 0.0f);
-        std::vector<float> outR(kBlockSize, 0.0f);
-        float* inputs[2] = {inL.data(), inR.data()};
-        float* outputs[2] = {outL.data(), outR.data()};
-
-        const auto blockDuration = std::chrono::microseconds(
-            static_cast<int64_t>((static_cast<double>(kBlockSize) / kSampleRate) * 1'000'000.0));
-        auto nextTick = std::chrono::steady_clock::now();
-
-        while (!mAudioStopping.load(std::memory_order_acquire))
-        {
-            if (mReady.load(std::memory_order_acquire) && mController)
-            {
-                std::fill(inL.begin(), inL.end(), 0.0f);
-                std::fill(inR.begin(), inR.end(), 0.0f);
-                std::fill(outL.begin(), outL.end(), 0.0f);
-                std::fill(outR.begin(), outR.end(), 0.0f);
-                mController->ProcessAudio(inputs, outputs, kBlockSize);
-            }
-            nextTick += blockDuration;
-            const auto now = std::chrono::steady_clock::now();
-            if (nextTick < now)
-            {
-                nextTick = now;
-            }
-            std::this_thread::sleep_until(nextTick);
-        }
+        soundshed::rune_bridge::RunSilentPump(kSampleRate, kBlockSize, mAudioStopping, play);
     }
 
     std::string mAssetRoot;
@@ -518,6 +547,8 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
     std::thread::id mEngineThreadId;
     std::atomic<bool> mReady{false};
     std::atomic<bool> mAudioStopping{false};
+    std::atomic<double> mSampleRate{kSampleRate};
+    std::atomic<int> mBlockSize{kBlockSize};
     std::shared_ptr<std::atomic<bool>> mAlive = std::make_shared<std::atomic<bool>>(true);
     std::shared_ptr<TaskQueue> mQueue = std::make_shared<TaskQueue>();
 

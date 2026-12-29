@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+mod android;
 pub mod app_config;
 pub mod app_state;
 pub mod assets;
@@ -8,8 +10,8 @@ pub(crate) mod chain_layout;
 pub(crate) mod eq_bands;
 pub mod i18n;
 pub(crate) mod strings_en;
-// The JUCE-embedding C ABI (a desktop editor inside the plugin window). Not on iOS, which runs the
-// UI as its own app.
+// The JUCE-embedding C ABI (a desktop editor inside the plugin window). Not on iOS or Android, which
+// run the UI as its own app.
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 pub mod embed_ffi;
 pub(crate) mod layout_parse;

@@ -9,6 +9,7 @@ import android.os.PowerManager;
 import android.util.Log;
 import android.view.View;
 
+import com.soundshed.audio.ClockFloor;
 import com.soundshed.audio.UsbAudioPath;
 
 /**

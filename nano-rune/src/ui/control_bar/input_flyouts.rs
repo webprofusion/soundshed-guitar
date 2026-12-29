@@ -160,7 +160,7 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let (ax, ay) = if let Some(r) = s.anchor_rects.get("anchor/input-mode").copied() {
         // record_anchor reports [x, y, width, height]: open under the trigger's bottom edge.
         (
-            r[0].clamp(8.0, (s.viewport[0] - s.fit_w(316.0) - 8.0).max(8.0)),
+            r[0].clamp(8.0, (s.right_edge() - s.fit_w(316.0) - 8.0).max(8.0)),
             (r[1] + r[3] + 6.0).clamp(8.0, (s.viewport[1] - 260.0).max(8.0)),
         )
     } else {
@@ -267,7 +267,7 @@ pub fn build_other_input_hint_overlay(s: &AppState, theme: &Theme) -> El {
     let (ax, ay) = if let Some(r) = s.anchor_rects.get("anchor/input-mode").copied() {
         let cx = r[0] + r[2] * 0.5 - 129.0;
         (
-            cx.clamp(8.0, (s.viewport[0] - s.fit_w(258.0) - 8.0).max(8.0)),
+            cx.clamp(8.0, (s.right_edge() - s.fit_w(258.0) - 8.0).max(8.0)),
             (r[1] + r[3] + 6.0).clamp(8.0, (s.viewport[1] - 110.0).max(8.0)),
         )
     } else {

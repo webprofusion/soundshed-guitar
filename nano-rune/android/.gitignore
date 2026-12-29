@@ -1,0 +1,9 @@
+# Gradle build output and machine-local config
+local.properties
+.gradle/
+.kotlin/
+build/
+app/build/
+.cxx/
+*.iml
+.idea/

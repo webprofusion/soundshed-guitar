@@ -2,7 +2,7 @@
 
 // The Android app's audio: Oboe (AAudio on the API levels the app supports), a low-latency
 // output stream in Float stereo and an input stream at its rate, run as one full-duplex pair.
-// Each data callback hands the input and output to the ClapHost on Oboe's real-time thread, in
+// Each data callback hands the input and output to the AudioProcessor on Oboe's real-time thread, in
 // blocks of at most the size the plugin was activated for.
 //
 // The plugin's activation follows the streams: Start activates it at the output's rate, and a
@@ -26,12 +26,12 @@
 
 namespace nanoq::android
 {
-class ClapHost;
+class AudioProcessor;
 
 class AudioIO : public oboe::FullDuplexStream, public oboe::AudioStreamErrorCallback
 {
 public:
-    explicit AudioIO(ClapHost& host);
+    explicit AudioIO(AudioProcessor& host);
     ~AudioIO() override;
 
     AudioIO(const AudioIO&) = delete;
@@ -61,7 +61,7 @@ public:
 private:
     void CloseStreams();
 
-    ClapHost& mHost;
+    AudioProcessor& mHost;
     std::shared_ptr<oboe::AudioStream> mOutput;
     std::shared_ptr<oboe::AudioStream> mInput;
     bool mRunning = false;

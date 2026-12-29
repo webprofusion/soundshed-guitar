@@ -8,9 +8,9 @@ import { getUiZoom } from "./pointerDrag.js";
  * full bar's order for what it shows: the demo clip and its play button at the
  * left, then the tools (Setlists, Tuner, Record, Loop), then the tempo, the
  * metronome and its play by OPTIONS at the right. The chain's history and A/B are
- * always in the sheet, under its "Chain" row. On the landscape rail the Tuner and
- * Loop are rail buttons (css/compact/rail.css), so Loop stays in the sheet, where
- * the rail's CSS hides it.
+ * always in the sheet, under its "Chain" row. On the landscape rail Setlists,
+ * the Tuner and Loop are rail buttons (css/compact/rail.css): the first two are hidden
+ * on the bar, and Loop stays in the sheet, where the rail's CSS hides it.
  *
  * Each fitted item has a place on the bar and a place in the sheet, and goes to
  * the bar in priority order:

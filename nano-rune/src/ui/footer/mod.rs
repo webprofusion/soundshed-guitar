@@ -570,7 +570,8 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
 }
 
 /// What the compact footer shows besides the demo clip, its play button and OPTIONS, the last to go
-/// first. What doesn't fit is in the OPTIONS sheet (`footerFit.ts`).
+/// first. What doesn't fit is in the OPTIONS sheet (`footerFit.ts`). Setlists is on the navigation
+/// rail instead where there is one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum CompactItem {
     Setlists,
@@ -594,18 +595,25 @@ impl CompactFit {
     const KEY: f32 = 24.0;
     const CLIP: std::ops::RangeInclusive<f32> = 76.0..=124.0;
 
-    fn new(strip: f32, riffs: bool, tempo_w: f32, options_w: f32) -> Self {
-        let all = if riffs { 5 } else { 4 };
-        let labelled = Self::with_options(strip, riffs, tempo_w, options_w, true);
+    fn new(strip: f32, setlists: bool, riffs: bool, tempo_w: f32, options_w: f32) -> Self {
+        let all = 3 + usize::from(setlists) + usize::from(riffs);
+        let labelled = Self::with_options(strip, setlists, riffs, tempo_w, options_w, true);
 
         if labelled.shown.len() == all {
             labelled
         } else {
-            Self::with_options(strip, riffs, tempo_w, Self::KEY, false)
+            Self::with_options(strip, setlists, riffs, tempo_w, Self::KEY, false)
         }
     }
 
-    fn with_options(strip: f32, riffs: bool, tempo_w: f32, options_w: f32, options_label: bool) -> Self {
+    fn with_options(
+        strip: f32,
+        setlists: bool,
+        riffs: bool,
+        tempo_w: f32,
+        options_w: f32,
+        options_label: bool,
+    ) -> Self {
         use CompactItem::*;
         // The chooser, play, the space before the tempo and OPTIONS are always there.
         let fixed = 2.0 * Self::PAD + Self::KEY + options_w + 3.0 * Self::GAP;
@@ -613,7 +621,7 @@ impl CompactFit {
         let mut shown = Vec::new();
 
         for item in [Setlists, Record, Tempo, Metronome, Undo] {
-            if item == Record && !riffs {
+            if (item == Setlists && !setlists) || (item == Record && !riffs) {
                 continue;
             }
 
@@ -652,7 +660,7 @@ mod tests {
     #[test]
     fn the_compact_footer_fits_every_phone() {
         for strip in 290..980 {
-            let fit = CompactFit::new(strip as f32, true, 80.0, 80.0);
+            let fit = CompactFit::new(strip as f32, true, true, 80.0, 80.0);
             let items: f32 = fit
                 .shown
                 .iter()
@@ -666,21 +674,29 @@ mod tests {
             );
         }
 
-        assert_eq!(CompactFit::new(600.0, true, 80.0, 80.0).shown.len(), 5);
+        assert_eq!(CompactFit::new(600.0, true, true, 80.0, 80.0).shown.len(), 5);
     }
 
     #[test]
     fn undo_leaves_the_compact_footer_first_and_setlists_last() {
         use CompactItem::*;
-        let shown = |strip| CompactFit::new(strip, true, 80.0, 80.0).shown;
+        let shown = |strip| CompactFit::new(strip, true, true, 80.0, 80.0).shown;
         assert_eq!(shown(420.0), [Setlists, Record, Tempo, Metronome, Undo]);
         assert_eq!(shown(350.0), [Setlists, Record, Tempo, Metronome]);
         assert_eq!(shown(320.0), [Setlists, Record, Tempo]);
     }
 
     #[test]
+    fn setlists_leaves_its_place_to_the_others_where_the_rail_has_it() {
+        use CompactItem::*;
+        let shown = |strip| CompactFit::new(strip, false, true, 80.0, 80.0).shown;
+        assert_eq!(shown(420.0), [Record, Tempo, Metronome, Undo]);
+        assert_eq!(shown(320.0), [Record, Tempo, Metronome]);
+    }
+
+    #[test]
     fn options_is_an_icon_before_anything_leaves_the_bar() {
-        let fit = |strip| CompactFit::new(strip, true, 80.0, 80.0);
+        let fit = |strip| CompactFit::new(strip, true, true, 80.0, 80.0);
         assert!(fit(472.0).options_label);
         assert!(!fit(471.0).options_label);
         assert_eq!(fit(471.0).shown.len(), 5);

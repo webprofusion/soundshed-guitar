@@ -15,9 +15,9 @@
  * Inert at full density, in a compact window tall enough to show both halves
  * (`isCompactSplit`), and on every panel but Play — `navigation.ts` stamps
  * `data-main-panel` on the root, and the CSS only shows the tabs for `visualizer`.
- * On the landscape rail the tabs are hidden and the rail's Chain and Effect
- * buttons stand in for them; `navigation.ts` binds those, because they switch
- * the main panel as well.
+ * On the landscape rail the tabs are hidden and the rail's Chain, Effect and
+ * Setlist buttons stand in for them; `navigation.ts` binds those, because they
+ * switch the main panel as well.
  *
  * This is a leaf: it imports nothing but `compactMode`. Persisting the choice
  * happens the other way round — it announces `compactStageChanged` and
@@ -88,13 +88,15 @@ export function revealCompactNodeDetail(): void {
   if (!isCompactStaged()) {
     return;
   }
+  // Before the stage: on the rail `navigation.ts` puts the pads away, which share it.
+  window.dispatchEvent(new CustomEvent("compactNodeDetailRevealed"));
   setCompactStage("detail");
 }
 
 /**
  * The detail stage is the params panel most of the time and the performance pads
- * when the Play view is switched to them, so whatever names it says which: the
- * stage tab, and the Effect button on the landscape rail.
+ * when the Play view is switched to them, so the stage tab that names it says which.
+ * (The landscape rail has a button for each.)
  */
 export function setCompactStageDetailLabel(label: string): void {
   document.querySelectorAll<HTMLElement>("[data-compact-stage-detail-label]").forEach((element) => {

@@ -528,17 +528,9 @@ Ptr Shell::BuildTransport()
     // The compact footer keeps the everyday tools in reach rather than behind Options, in the full
     // footer's order: the demo clip and its play button at the left, then the setlists and Rec,
     // then the tempo and the metronome, then Options for the rest. The chain's history and A/B
-    // are in Options; the tuner and the looper are on the rail.
+    // are in Options; the setlists, the tuner and the looper are on the rail, and the stacked
+    // frame, which has no rail, keeps the setlists here.
     const float width = StageWidth();
-    auto pads = ToolButton(mTheme, mIcons, "ui-pads", [this] { TogglePads(); }, 26.0f, 16.0f);
-    pads->Lit(mPage == Page::Pads).AccessName(Tr("app.setlists"));
-    pads->Tooltip(Tr("app.tipSetlists"));
-
-    if (mPage != Page::Pads)
-    {
-        pads->Ink(mTheme.TextSecondary());
-    }
-
     auto options = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
     options->Size(64, 26).Label(Tr("app.options"), 10.0f);
     options->Tooltip(Tr("app.tipOptions"));
@@ -554,12 +546,37 @@ Ptr Shell::BuildTransport()
                    FixedWidth(1, Fill(mTheme.Text().opacity(0.08f), std::make_shared<el::element>())));
     };
 
-    std::vector<Ptr> row{HGap(8), BuildDemoControls(width >= (touch ? 820.0f : 720.0f) ? 150.0f : 112.0f), divider(),
-                         pads};
+    std::vector<Ptr> row{HGap(8), BuildDemoControls(width >= (touch ? 820.0f : 720.0f) ? 150.0f : 112.0f)};
+    std::vector<Ptr> tools;
+
+    if (mStack)
+    {
+        auto pads = ToolButton(mTheme, mIcons, "ui-pads", [this] { TogglePads(); }, 26.0f, 16.0f);
+        pads->Lit(mPage == Page::Pads).AccessName(Tr("app.setlists"));
+        pads->Tooltip(Tr("app.tipSetlists"));
+
+        if (mPage != Page::Pads)
+        {
+            pads->Ink(mTheme.TextSecondary());
+        }
+
+        tools.push_back(pads);
+    }
 
     if (auto rec = BuildRecordButton(26.0f))
     {
-        row.insert(row.end(), {HGap(gap), rec});
+        if (!tools.empty())
+        {
+            tools.push_back(HGap(gap));
+        }
+
+        tools.push_back(rec);
+    }
+
+    if (!tools.empty())
+    {
+        row.push_back(divider());
+        row.insert(row.end(), tools.begin(), tools.end());
     }
 
     row.push_back(Stretch());
@@ -583,14 +600,7 @@ void Shell::OpenOptions(el::rect anchor)
     mLive.Bind(loop, repeating,
                [this](IconButton& b, bool on) { b.Lit(on).Ink(on ? mTheme.Accent() : mTheme.TextSecondary()); });
 
-    // The tools: setlists, tuner, input and output, mute.
-    auto pads = ToolButton(
-        mTheme, mIcons, "ui-pads",
-        [this] {
-            CloseOverlay();
-            ShowPage(Page::Pads);
-        },
-        28.0f, 16.0f);
+    // The tools: setlists (unless the rail has them), tuner, input and output, mute.
     auto tuner = ToolButton(
         mTheme, mIcons, "ui-tuner",
         [this] {
@@ -715,12 +725,26 @@ void Shell::OpenOptions(el::rect anchor)
     }
 
     tempoRow.insert(tempoRow.end(), {metronome, HGap(touch ? 0 : 6), tick, Stretch()});
+    std::vector<Ptr> toolRow;
+
+    if (mStack)
+    {
+        auto pads = ToolButton(
+            mTheme, mIcons, "ui-pads",
+            [this] {
+                CloseOverlay();
+                ShowPage(Page::Pads);
+            },
+            28.0f, 16.0f);
+        toolRow.insert(toolRow.end(), {pads, HGap(space)});
+    }
+
+    toolRow.insert(toolRow.end(), {tuner, HGap(space), midi, HGap(space), io, HGap(space), mute, Stretch()});
     std::vector<Ptr> rows{FixedHeight(rowHeight, Row({BuildHistoryControls(), Stretch(), loop})),
                           VGap(8),
                           rule(),
                           VGap(8),
-                          FixedHeight(rowHeight, Row({pads, HGap(space), tuner, HGap(space), midi, HGap(space), io,
-                                                      HGap(space), mute, Stretch()})),
+                          FixedHeight(rowHeight, Row(toolRow)),
                           VGap(8),
                           rule(),
                           VGap(8),

@@ -193,6 +193,9 @@ cargo build --release --lib --manifest-path nano-rune/Cargo.toml
 - **JUCE WebView mobile builds** *(kept for development, not shipped)*:
   - iOS: [docs/ios-build.md](docs/ios-build.md)
   - Android: [docs/android-build.md](docs/android-build.md)
+- **Rust Rune UI mobile builds** *(for development, not shipped)*:
+  - iOS: [nano-rune/README.md](nano-rune/README.md)
+  - Android: [docs/plans/rune-android.md](docs/plans/rune-android.md)
 
 ---
 

@@ -275,7 +275,7 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
     let (x, y) = match s.anchor_rects.get("eff/presets") {
         Some(&[ax, ay, aw, ah]) => {
             let under = ay + ah + 6.0;
-            let fits = under + height <= s.viewport[1] - 8.0;
+            let fits = under + height <= s.bottom_edge() - 8.0;
             (ax + aw - width, if fits { under } else { ay - height - 6.0 })
         }
         None => ((s.viewport[0] - width) * 0.5, 160.0),
@@ -286,7 +286,7 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .on_press(|s: &mut AppState| s.effect_presets_menu_open = false)
-        .child(card.absolute(x.clamp(8.0, (s.viewport[0] - width - 8.0).max(8.0)), y.max(8.0)))
+        .child(card.absolute(x.clamp(8.0, (s.right_edge() - width - 8.0).max(8.0)), y.max(8.0)))
 }
 
 #[cfg(test)]

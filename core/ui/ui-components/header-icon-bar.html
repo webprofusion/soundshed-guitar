@@ -3,11 +3,11 @@
       <span class="icon-bar-spacer"></span>
       <nav class="nav-tabs" aria-label="{{app.mainNavigation}}">
         <!--
-          Chain and Effect exist for the compact landscape rail alone
-          (html[data-compact-layout="rail"]), where they stand in for Play: the two
-          halves of Play take turns at that size, and a button for each puts either
-          one tap from anywhere. navigation.ts binds them; css/compact/rail.css
-          shows them. The icons on Tones and Jam are the rail's too — the bars
+          Chain, Effect and Setlist exist for the compact landscape rail alone
+          (html[data-compact-layout="rail"]), where they stand in for Play and the
+          footer's Setlists: the chain takes turns with the effect or the pads at that
+          size, and a button for each puts any of them one tap from anywhere.
+          navigation.ts binds them; css/compact/rail.css shows them. The icons on Tones and Jam are the rail's too — the bars
           show only the words.
         -->
         <button class="nav-tab nav-rail-stage" type="button" data-compact-destination="chain" title="{{app.signalChain}}">
@@ -15,9 +15,8 @@
           <span class="nav-tab-label">{{app.chain}}</span>
         </button>
         <button class="nav-tab nav-rail-stage" type="button" data-compact-destination="detail" title="{{app.effectControls}}">
-          <ssg-icon name="ui-effect" class="nav-tab-icon nav-tab-icon-effect"></ssg-icon>
-          <ssg-icon name="ui-pads" class="nav-tab-icon nav-tab-icon-setlist"></ssg-icon>
-          <span class="nav-tab-label" data-compact-stage-detail-label>{{common.effect}}</span>
+          <ssg-icon name="ui-effect" class="nav-tab-icon"></ssg-icon>
+          <span class="nav-tab-label">{{common.effect}}</span>
         </button>
         <!-- On the rail Play is shown only when the chain and the effect share the
              stage (data-compact-split): with nothing to take turns between, Chain
@@ -25,6 +24,10 @@
         <button class="icon-btn nav-tab" data-panel="visualizer" title="{{common.play}}">
           <ssg-icon name="ui-chain" class="nav-tab-icon"></ssg-icon>
           <span class="nav-tab-label">{{common.playCaps}}</span>
+        </button>
+        <button class="nav-tab nav-rail-setlist" type="button" data-compact-destination="setlist" title="{{app.setlists}}">
+          <ssg-icon name="ui-pads" class="nav-tab-icon"></ssg-icon>
+          <span class="nav-tab-label">{{common.setlist}}</span>
         </button>
         <button class="icon-btn nav-tab" data-panel="sharing" title="{{app.tones}}">
           <ssg-icon name="ui-tones" class="nav-tab-icon"></ssg-icon>

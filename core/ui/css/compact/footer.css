@@ -4,8 +4,8 @@
  * the sheet, keeping the full bar's order: the demo clip and its play button at
  * the left, then Setlists and Tuner with Record and Loop as they fit, then the
  * tempo, the metronome and its play by OPTIONS at the right. The chain's history
- * and A/B are always in the sheet. On the landscape rail the Tuner and Loop are
- * rail buttons (css/compact/rail.css), so the bar has neither. These rules lay the
+ * and A/B are always in the sheet. On the landscape rail Setlists, the Tuner and Loop
+ * are rail buttons (css/compact/rail.css), so the bar has none of them. These rules lay the
  * bar out for that and turn the sheet into labelled rows. The bar's base rules are
  * in css/compact/shell.css; the full bar in css/footer.css never shows the pieces
  * added here.
@@ -63,15 +63,15 @@ html[data-density="compact"] .footer-compact-tempo .bpm-display {
   padding-inline: 8px;
 }
 
-/* The rail has its own Tuner and Looper over the gear. */
-html[data-density="compact"][data-compact-layout="rail"] #footer-compact-tuner-btn,
+/* The rail has its own Setlist among the views, and Tuner and Looper over the gear. */
+html[data-density="compact"][data-compact-layout="rail"] :is(#footer-compact-pads-btn, #footer-compact-tuner-btn),
 html[data-density="compact"][data-compact-layout="rail"] .footer-actions-panel #footer-looper-btn {
   display: none;
 }
 
 /* ── The sheet ───────────────────────────────────────────────────────────── */
 
-/* Setlists and Tuner are always on the bar: the sheet does not repeat them. */
+/* Setlists and Tuner are always on the bar, or the rail: the sheet does not repeat them. */
 html[data-density="compact"] .footer-actions-panel :is(#footer-pads-btn, #footer-tuner-btn) {
   display: none;
 }

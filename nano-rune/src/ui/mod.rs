@@ -24,6 +24,7 @@ pub(crate) mod layout_view;
 pub(crate) mod library;
 pub(crate) mod node_resources;
 mod number_box;
+mod on_screen_keyboard;
 pub(crate) mod param_groups;
 pub(crate) mod pitch_range;
 pub(crate) mod plots;

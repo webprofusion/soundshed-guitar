@@ -179,7 +179,8 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .gap(6.0)
                 .flex_wrap()
-                .child(
+                // The navigation rail has it where there is one.
+                .children((!s.has_nav_rail()).then(|| {
                     skinned_button(
                         "opt/setlists",
                         theme,
@@ -204,8 +205,8 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                             };
                         },
                     )
-                    .help(tr("app.tipSetlists")),
-                )
+                    .help(tr("app.tipSetlists"))
+                }))
                 .children(s.footer_tap_shown().then(|| {
                     skinned_button(
                         "opt/tap",

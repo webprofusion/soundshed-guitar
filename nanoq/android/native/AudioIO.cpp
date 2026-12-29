@@ -1,7 +1,7 @@
 #include "AudioIO.h"
 
 #include "AppLog.h"
-#include "ClapHost.h"
+#include "AudioProcessor.h"
 
 #include <oboe/OboeExtensions.h>
 
@@ -40,7 +40,7 @@ void RaisePeak(std::atomic<float>& peak, float value)
 }
 } // namespace
 
-AudioIO::AudioIO(ClapHost& host)
+AudioIO::AudioIO(AudioProcessor& host)
     : mHost(host)
 {
 }
@@ -73,7 +73,7 @@ bool AudioIO::Start(bool withInput)
     auto result = out.openStream(mOutput);
     if (result != oboe::Result::OK)
     {
-        AppLog("Nano Q audio: the output did not open (%s)", oboe::convertToText(result));
+        AppLog("Audio: the output did not open (%s)", oboe::convertToText(result));
         mOutput.reset();
         return false;
     }
@@ -102,7 +102,7 @@ bool AudioIO::Start(bool withInput)
         result = in.openStream(mInput);
         if (result != oboe::Result::OK)
         {
-            AppLog("Nano Q audio: the input did not open (%s); playing without it", oboe::convertToText(result));
+            AppLog("Audio: the input did not open (%s); playing without it", oboe::convertToText(result));
             mInput.reset();
         }
         else
@@ -122,7 +122,7 @@ bool AudioIO::Start(bool withInput)
 
     if (!mHost.Activate(mSampleRate, mBlock))
     {
-        AppLog("Nano Q audio: the plugin did not activate at %.0f Hz, %u frames", mSampleRate, mBlock);
+        AppLog("Audio: the plugin did not activate at %.0f Hz, %u frames", mSampleRate, mBlock);
         CloseStreams();
         return false;
     }
@@ -146,7 +146,7 @@ bool AudioIO::Start(bool withInput)
         result = mOutput->requestStart();
     if (result != oboe::Result::OK)
     {
-        AppLog("Nano Q audio: the streams did not start (%s)", oboe::convertToText(result));
+        AppLog("Audio: the streams did not start (%s)", oboe::convertToText(result));
         mHost.Deactivate();
         CloseStreams();
         return false;
@@ -155,12 +155,12 @@ bool AudioIO::Start(bool withInput)
     mRunning = true;
     mStartedAt = -1;
     mChecked = false;
-    AppLog("Nano Q audio: started at %.0f Hz, burst %d, block %u, output %s, input %s (%d ch)", mSampleRate,
+    AppLog("Audio: started at %.0f Hz, burst %d, block %u, output %s, input %s (%d ch)", mSampleRate,
            mOutput->getFramesPerBurst(), mBlock,
            mOutput->getSharingMode() == oboe::SharingMode::Exclusive ? "exclusive" : "shared",
            mInput ? (mInput->getSharingMode() == oboe::SharingMode::Exclusive ? "exclusive" : "shared") : "none",
            mInputChannels);
-    AppLog("Nano Q audio: output device %d%s, input device %d%s", mOutput->getDeviceId(),
+    AppLog("Audio: output device %d%s, input device %d%s", mOutput->getDeviceId(),
            oboe::OboeExtensions::isMMapUsed(mOutput.get()) ? " (MMAP)" : "", mInput ? mInput->getDeviceId() : -1,
            mInput && oboe::OboeExtensions::isMMapUsed(mInput.get()) ? " (MMAP)" : "");
     return true;
@@ -205,7 +205,7 @@ void AudioIO::Poll(double now)
 {
     if (mRestart.exchange(false))
     {
-        AppLog("Nano Q audio: a stream was disconnected; reopening");
+        AppLog("Audio: a stream was disconnected; reopening");
         const bool withInput = mWithInput;
         Stop();
         Start(withInput);
@@ -226,7 +226,7 @@ void AudioIO::Poll(double now)
         if (frames > 0 && mSampleRate > 0)
         {
             const double average = double(busy) * 1e-9 / (double(frames) / mSampleRate);
-            AppLog("Nano Q audio: DSP load %.0f%% average, %.0f%% worst callback", average * 100.0, worst * 100.0);
+            AppLog("Audio: DSP load %.0f%% average, %.0f%% worst callback", average * 100.0, worst * 100.0);
         }
     }
 
@@ -240,7 +240,7 @@ void AudioIO::Poll(double now)
     if (now - mStartedAt < 3.0)
         return;
     mChecked = true;
-    AppLog("Nano Q audio: %llu callbacks in the first 3 s, plugin %s, input peak %.4f, output peak %.4f",
+    AppLog("Audio: %llu callbacks in the first 3 s, plugin %s, input peak %.4f, output peak %.4f",
            (unsigned long long)mCallbacks.load(), mHost.IsActive() ? "active" : "inactive", mInPeak.load(),
            mOutPeak.load());
 }
@@ -320,7 +320,7 @@ oboe::DataCallbackResult AudioIO::onBothStreamsReady(const void* inputData, int 
 // Oboe's own thread, once it has closed a stream that failed (ErrorDisconnected, as a rule).
 void AudioIO::onErrorAfterClose(oboe::AudioStream*, oboe::Result error)
 {
-    AppLog("Nano Q audio: stream closed (%s)", oboe::convertToText(error));
+    AppLog("Audio: stream closed (%s)", oboe::convertToText(error));
     mRestart = true;
 }
 } // namespace nanoq::android

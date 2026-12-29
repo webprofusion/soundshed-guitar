@@ -240,6 +240,7 @@ merging, and verification of both saved data and the audio path.
 - Android APK: `cd android && ./gradlew assembleDebug` — see `docs/android-build.md`
   for the toolchain versions, the `-Pssg.abis` switch, and what the Android build
   leaves out (WASM effects, plugin hosting, ASIO).
+- Rust Rune UI on Android: `nano-rune\android\deploy.bat build` — see `docs/plans/rune-android.md`.
 - iOS / iPadOS app (macOS host with Xcode): `ios/build.sh [sim|device] [debug|release] [run]`
   — see `docs/ios-build.md`. `ios/build.sh run` builds for the Simulator, boots an
   iPad and launches it. Mobile-only C++ goes behind `SOUNDSHED_MOBILE` (Android or iOS);

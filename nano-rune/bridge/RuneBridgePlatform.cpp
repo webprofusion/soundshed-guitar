@@ -3,8 +3,10 @@
 #include "util/PathEncoding.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <thread>
 #include <vector>
 
 #ifdef _WIN32
@@ -15,6 +17,9 @@
 #else
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
+#endif
+#if defined(__ANDROID__)
+#include "AndroidHost.h"
 #endif
 #include <sys/wait.h>
 #include <unistd.h>
@@ -434,6 +439,8 @@ void OpenExternalUrl(const std::string& url)
     }
 #if defined(__APPLE__) && TARGET_OS_IPHONE
     (void)url;
+#elif defined(__ANDROID__)
+    android::OpenUrl(url);
 #else
     // Double-fork and reap the immediate child so the launched helper never leaves a zombie process.
     const pid_t pid = fork();
@@ -460,5 +467,33 @@ void OpenExternalUrl(const std::string& url)
 }
 
 #endif
+
+void RunSilentPump(double sampleRate, int blockSize, const std::atomic<bool>& stopping,
+                   const std::function<void(float**, float**, int)>& processBlock)
+{
+    const auto samples = static_cast<size_t>(blockSize);
+    std::vector<float> inL(samples);
+    std::vector<float> inR(samples);
+    std::vector<float> outL(samples);
+    std::vector<float> outR(samples);
+    float* inputs[2] = {inL.data(), inR.data()};
+    float* outputs[2] = {outL.data(), outR.data()};
+
+    const auto blockDuration =
+        std::chrono::microseconds(static_cast<int64_t>(static_cast<double>(blockSize) / sampleRate * 1'000'000.0));
+    auto nextTick = std::chrono::steady_clock::now();
+
+    while (!stopping.load(std::memory_order_acquire))
+    {
+        for (auto* channel : {&inL, &inR, &outL, &outR})
+        {
+            std::fill(channel->begin(), channel->end(), 0.0f);
+        }
+
+        processBlock(inputs, outputs, blockSize);
+        nextTick = std::max(nextTick + blockDuration, std::chrono::steady_clock::now());
+        std::this_thread::sleep_until(nextTick);
+    }
+}
 
 } // namespace soundshed::rune_bridge
