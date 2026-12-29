@@ -1,29 +1,63 @@
-//! The layout designer's draft: the layout's own JSON, edited in place, with undo.
+//! The layout designer's draft: the layout's own JSON, how it is opened, and how it is written to.
 //!
 //! An edit writes just the field it is for, so everything the designer does not show, known or
 //! not, is saved as it came.
 
 use super::*;
-use crate::app_state::{LayoutDesignerState, LayoutPick, LayoutTextCommit};
+use crate::app_state::{LayoutDesignerState, LayoutPick};
 use crate::layout_parse::parse_layout;
 use crate::layouts::{EffectLayout, LAYOUT_HEIGHT_RANGE, LAYOUT_WIDTH_RANGE, LayoutResourceSlot, RESOURCE_KEY};
+use crate::model_ext::ImportedLayout;
 use serde_json::{Map, Value};
-use std::time::{Duration, Instant};
 
-/// `MAX_UNDO` and `MAX_BACKGROUND_LAYERS` of the WebView's designer.
-const MAX_UNDO: usize = 50;
 pub(super) const MAX_BACKGROUNDS: usize = 2;
-/// Edits of one field closer together than this are one undo step.
-const SAME_EDIT: Duration = Duration::from_millis(800);
 const DEFAULT_SIZE: (f64, f64) = (400.0, 280.0);
 pub(super) const DEFAULT_COLOUR: &str = "#1a1a2e";
 pub(super) const DEFAULT_GRADIENT: &str = "linear-gradient(180deg, #2a2a3a 0%, #1a1a2e 100%)";
 
 /// Loads an imported archive's layout. In the open designer it replaces the draft, which keeps its
 /// own id, name and effect; otherwise the designer opens on it. Either way it waits to be saved.
-pub fn load_imported_layout_into_designer(s: &mut AppState, effect_type: &str, layout_id: &str, lv: Value) {
+pub fn load_imported_layout_into_designer(s: &mut AppState, imported: ImportedLayout) {
+    let skipped = imported.skipped_images;
+    load_imported(s, imported);
+
+    if !s.layout_designer.open {
+        return;
+    }
+
+    let unmatched = (0..list_len(&s.layout_designer.doc, "controls"))
+        .filter(|i| !layout_stage::panel_draws(s, str_at(&s.layout_designer.doc["controls"][*i], "/paramKey")))
+        .count();
+    let notes: Vec<String> = [
+        ("layouts.imagesCouldNotBeUsed", skipped),
+        // Of an effect that is not installed, nothing is known.
+        (
+            "layouts.controlsDontMatchThisEffect",
+            if draft_params(s).is_empty() { 0 } else { unmatched },
+        ),
+    ]
+    .iter()
+    .filter(|(_, count)| *count > 0)
+    .map(|(words, count)| tr_args(words, &[("count", count)]))
+    .collect();
+
+    if !notes.is_empty() {
+        s.client
+            .set_toast(tr_args("layouts.importedWithNotes", &[("notes", &notes.join(", "))]));
+    }
+}
+
+fn load_imported(s: &mut AppState, imported: ImportedLayout) {
+    let ImportedLayout {
+        effect_type,
+        layout_id,
+        layout: lv,
+        ..
+    } = imported;
+
     if s.layout_designer.open {
         commit_fields(s);
+        s.layout_designer.fitted = true;
         let imported = imported_over(&s.layout_designer.doc, lv);
         edit(s, "", |doc| *doc = imported);
         s.layout_designer.selected = LayoutPick::Layout;
@@ -33,7 +67,7 @@ pub fn load_imported_layout_into_designer(s: &mut AppState, effect_type: &str, l
     let et = if effect_type.is_empty() {
         str_at(&lv, "/effectType").to_string()
     } else {
-        effect_type.to_string()
+        effect_type
     };
 
     if et.is_empty() || !lv.is_object() {
@@ -44,7 +78,7 @@ pub fn load_imported_layout_into_designer(s: &mut AppState, effect_type: &str, l
     let mut id = if layout_id.is_empty() {
         str_at(&lv, "/layoutId").to_string()
     } else {
-        layout_id.to_string()
+        layout_id
     };
     let taken = s
         .client
@@ -189,7 +223,7 @@ pub(super) fn list_len(doc: &Value, key: &str) -> usize {
 /// Where an element is in the document.
 pub(super) fn pick_ptr(pick: LayoutPick) -> String {
     match pick {
-        LayoutPick::Layout => String::new(),
+        LayoutPick::Layout | LayoutPick::StandardControls => String::new(),
         LayoutPick::Control(i) => format!("/controls/{i}"),
         LayoutPick::Label(i) => format!("/textLabels/{i}"),
         LayoutPick::Overlay(i) => format!("/overlays/{i}"),
@@ -212,11 +246,6 @@ pub(super) fn grid_size(doc: &Value) -> f64 {
         .unwrap_or(8.0)
 }
 
-pub(super) fn snap(doc: &Value, v: f64) -> f64 {
-    let g = grid_size(doc);
-    (v / g).round() * g
-}
-
 pub(super) fn is_resource_control(control: &Value) -> bool {
     str_at(control, "/bindingType") == "resource" || str_at(control, "/paramKey").starts_with(RESOURCE_KEY)
 }
@@ -225,190 +254,17 @@ pub(super) fn parsed(ld: &LayoutDesignerState) -> EffectLayout {
     parse_layout(&ld.doc, str_at(&ld.doc, "/layoutId"))
 }
 
-// ── Edits and undo ──────────────────────────────────────────────────────────────
-
-/// Changes the document. Edits with the same non-empty `run` in quick succession are one undo step,
-/// and an edit that changes nothing is none.
-pub(super) fn edit(s: &mut AppState, run: &str, change: impl FnOnce(&mut Value)) {
-    let ld = &mut *s.layout_designer;
-    let before = ld.doc.clone();
-    change(&mut ld.doc);
-
-    if ld.doc != before {
-        remember(ld, run, before);
-    }
-}
-
-fn remember(ld: &mut LayoutDesignerState, run: &str, before: Value) {
-    let now = Instant::now();
-    let goes_on = !run.is_empty()
-        && ld
-            .last_edit
-            .as_ref()
-            .is_some_and(|(r, at)| r == run && now.duration_since(*at) < SAME_EDIT);
-
-    if !goes_on {
-        ld.undo.push(before);
-
-        if ld.undo.len() > MAX_UNDO {
-            ld.undo.remove(0);
-        }
-    }
-
-    ld.redo.clear();
-    ld.last_edit = Some((run.to_string(), now));
-}
-
-/// Starts a drag, which becomes one undo step if it moves anything.
-pub(super) fn begin_drag(s: &mut AppState, pick: LayoutPick) {
-    select(s, pick);
-    s.layout_designer.drag_from = Some(s.layout_designer.doc.clone());
-}
-
-pub(super) fn end_drag(ld: &mut LayoutDesignerState, cancelled: bool) {
-    let Some(from) = ld.drag_from.take() else { return };
-
-    if cancelled {
-        ld.doc = from;
-    } else if ld.doc != from {
-        remember(ld, "", from);
-    }
-}
-
-/// Steps back, or forward again.
-pub(super) fn step_ld_undo(s: &mut AppState, forward: bool) {
-    commit_fields(s);
-    let ld = &mut *s.layout_designer;
-    let step = if forward { ld.redo.pop() } else { ld.undo.pop() };
-    let Some(step) = step else { return };
-    let now = std::mem::replace(&mut ld.doc, step);
-
-    if forward {
-        ld.undo.push(now);
-    } else {
-        ld.redo.push(now);
-    }
-
-    ld.selected = LayoutPick::Layout;
-    ld.last_edit = None;
-    ld.label_edit = None;
-}
-
-pub(super) fn select(s: &mut AppState, pick: LayoutPick) {
-    commit_fields(s);
-    s.layout_designer.selected = pick;
-    s.layout_designer.colour_open.clear();
-}
-
-/// Takes what is typed in every open field.
-pub(super) fn commit_fields(s: &mut AppState) {
-    let open: Vec<String> = s.layout_designer.fields.keys().cloned().collect();
-
-    for key in open {
-        commit_field(s, &key);
-    }
-
-    commit_label_edit(s);
-}
-
-pub(super) fn commit_field(s: &mut AppState, key: &str) {
-    if let Some(f) = s.layout_designer.fields.remove(key)
-        && *f.edit.text != *f.was
-    {
-        let commit: LayoutTextCommit = f.commit.clone();
-        commit(s, &f.edit.text);
-    }
-}
-
-/// Takes the text typed on the canvas; an empty one leaves the label as it was.
-pub(super) fn commit_label_edit(s: &mut AppState) {
-    if let Some((i, typed)) = s.layout_designer.label_edit.take() {
-        let text = typed.text.trim().to_string();
-
-        if !text.is_empty() {
-            edit(s, "", |doc| {
-                put(doc, &format!("/textLabels/{i}/text"), Some(json!(text)));
-            });
-        }
-    }
-}
-
-/// True when the draft differs from the layout as it was opened or last saved, counting what is
-/// still being typed.
-pub(super) fn draft_changed(ld: &LayoutDesignerState) -> bool {
-    ld.doc != ld.saved_doc
-        || ld.fields.values().any(|f| f.edit.text != f.was)
-        || ld
-            .label_edit
-            .as_ref()
-            .is_some_and(|(i, t)| t.text.trim() != str_at(&ld.doc, &format!("/textLabels/{i}/text")))
-}
-
-pub(super) fn remove_selected(s: &mut AppState) {
-    let pick = s.layout_designer.selected;
-
-    let (key, i) = match pick {
-        LayoutPick::Layout => return,
-        LayoutPick::Control(i) => ("controls", i),
-        LayoutPick::Label(i) => ("textLabels", i),
-        LayoutPick::Overlay(i) => ("overlays", i),
-        LayoutPick::Background(i) => ("backgrounds", i),
-    };
-
-    // What is typed in the element's fields goes with it.
-    s.layout_designer.fields.clear();
-    s.layout_designer.label_edit = None;
-    edit(s, "", |doc| {
-        if let Some(items) = list_mut(doc, key)
-            && i < items.len()
-        {
-            items.remove(i);
-        }
-    });
-    select(s, LayoutPick::Layout);
-}
-
-/// Moves the element an arrow key's step, inside the canvas.
-pub(super) fn nudge_selected(s: &mut AppState, dx: f64, dy: f64) {
-    let pick = s.layout_designer.selected;
-
-    if matches!(pick, LayoutPick::Layout | LayoutPick::Background(_)) {
-        return;
-    }
-
-    commit_fields(s);
-    let at = format!("{}/position", pick_ptr(pick));
-    edit(s, &format!("nudge{at}"), |doc| {
-        let [w, h] = canvas_size(doc);
-        let (x, y) = position(doc, pick);
-        let moved = |v: f64, by: f64, size: f64| {
-            if by < 0.0 {
-                (v + by).max(0.0)
-            } else {
-                (v + by).min(size - 20.0).max(v.min(size - 20.0))
-            }
-        };
-
-        if dx != 0.0 {
-            put(doc, &format!("{at}/x"), Some(num(moved(x, dx, w))));
-        }
-
-        if dy != 0.0 {
-            put(doc, &format!("{at}/y"), Some(num(moved(y, dy, h))));
-        }
-    });
-}
-
-pub(super) fn position(doc: &Value, pick: LayoutPick) -> (f64, f64) {
-    let at = pick_ptr(pick);
-    (
-        num_at(doc, &format!("{at}/position/x")).unwrap_or(0.0),
-        num_at(doc, &format!("{at}/position/y")).unwrap_or(0.0),
-    )
-}
-
 pub(super) fn point(x: f64, y: f64) -> Value {
     json!({ "x": num(x), "y": num(y) })
+}
+
+pub(super) fn size_json([w, h]: [f64; 2]) -> Value {
+    json!({ "width": num(w), "height": num(h) })
+}
+
+/// Whether the layout has a control for `key`.
+pub(super) fn is_placed(doc: &Value, key: &str) -> bool {
+    (0..list_len(doc, "controls")).any(|i| str_at(&doc["controls"][i], "/paramKey") == key)
 }
 
 // ── Opening, and new elements ───────────────────────────────────────────────────
@@ -472,16 +328,17 @@ pub(super) fn open_draft(s: &mut AppState, mut doc: Value, blend_id: &str, unsav
         .unwrap_or_else(|| effect_type.clone());
     let suffix = blend_name.map(|n| format!(" — {n}")).unwrap_or_default();
 
-    let copied_label = s.layout_designer.copied_label.take();
+    // A control of one effect is none of another's.
+    let clip = s
+        .layout_designer
+        .clip
+        .take()
+        .filter(|c| c.list != "controls" || c.effect_type == effect_type);
     *s.layout_designer = LayoutDesignerState {
         open: true,
-        title: tr_args(
-            "layouts.layoutDesigner2",
-            &[("baseName", &base), ("blendSuffix", &suffix)],
-        ),
         fallback_name: format!("{base}{suffix}"),
         saved_doc: if unsaved { Value::Null } else { doc.clone() },
-        copied_label,
+        clip,
         resource_slots: s
             .client
             .find_effect_type(&effect_type)
@@ -491,11 +348,20 @@ pub(super) fn open_draft(s: &mut AppState, mut doc: Value, blend_id: &str, unsav
         ..Default::default()
     };
 
-    s.layout_designer.zoom = layout_stage::zoom_to_fit(s);
+    s.layout_designer.room = layout_designer::surface_guess(s);
     s.proto.request_layout_images();
 }
 
-/// A new layout for the effect (`createDefaultLayout`): every parameter, four in a row.
+/// What a new layout starts with: the effect's main parameters, or all of them when it has no others.
+pub(super) fn main_params(params: Vec<LayoutParam>) -> Vec<LayoutParam> {
+    if params.iter().all(|p| p.advanced) {
+        return params;
+    }
+
+    params.into_iter().filter(|p| !p.advanced).collect()
+}
+
+/// A new layout for the effect with `params` on it, four in a row.
 pub(super) fn default_layout(params: &[LayoutParam], effect_type: &str) -> Value {
     let rows = params.len().div_ceil(4);
     let on_grid = |v: f64| (v / 8.0).round() * 8.0;
@@ -504,7 +370,7 @@ pub(super) fn default_layout(params: &[LayoutParam], effect_type: &str) -> Value
         .enumerate()
         .map(|(i, p)| {
             let (col, row) = ((i % 4) as f64, (i / 4) as f64);
-            new_control(p, on_grid(40.0 + col * 80.0), on_grid(60.0 + row * 80.0))
+            new_control(p, [on_grid(40.0 + col * 80.0), on_grid(60.0 + row * 80.0)])
         })
         .collect();
     let now = crate::layout_rules::iso_now();
@@ -528,6 +394,7 @@ pub(super) struct LayoutParam {
     pub key: String,
     pub name: String,
     pub unit: String,
+    pub advanced: bool,
 }
 
 /// The parameters of an effect: a blend's own knobs come before the amp's (`blendParamDefs`).
@@ -540,6 +407,7 @@ pub(super) fn layout_params(s: &AppState, effect_type: &str, blend_id: &str) -> 
             key: k.key.to_string(),
             name: k.label.to_string(),
             unit: String::new(),
+            advanced: false,
         })
         .collect();
 
@@ -555,6 +423,7 @@ pub(super) fn layout_params(s: &AppState, effect_type: &str, blend_id: &str) -> 
                         p.name.clone()
                     },
                     unit: p.unit.clone(),
+                    advanced: p.advanced,
                 });
             }
         }
@@ -568,17 +437,17 @@ pub(super) fn draft_params(s: &AppState) -> Vec<LayoutParam> {
     layout_params(s, str_at(doc, "/effectType"), str_at(doc, "/blendId"))
 }
 
-pub(super) fn new_control(p: &LayoutParam, x: f64, y: f64) -> Value {
+pub(super) fn new_control(p: &LayoutParam, at: [f64; 2]) -> Value {
     json!({
         "paramKey": p.key,
         "bindingType": "parameter",
         "type": if p.unit == "toggle" { "toggle" } else { "knob" },
-        "position": point(x, y),
+        "position": point(at[0], at[1]),
         "style": { "labelPosition": "top", "showValue": true, "valuePosition": "bottom", "knobStyle": "default" },
     })
 }
 
-pub(super) fn new_resource_control(slot: &LayoutResourceSlot, x: f64, y: f64) -> Value {
+pub(super) fn new_resource_control(slot: &LayoutResourceSlot, at: [f64; 2]) -> Value {
     let mut c = json!({
         "paramKey": slot.key,
         "bindingType": "resource",
@@ -586,7 +455,7 @@ pub(super) fn new_resource_control(slot: &LayoutResourceSlot, x: f64, y: f64) ->
         "resourceType": slot.resource_type,
         "resourceIndex": slot.index,
         "allowBrowseFile": true,
-        "position": point(x, y),
+        "position": point(at[0], at[1]),
         "size": { "width": 180, "height": 36 },
         "style": { "labelPosition": "top", "showValue": false, "valuePosition": "bottom" },
         "labelOverride": slot.name,
@@ -597,26 +466,6 @@ pub(super) fn new_resource_control(slot: &LayoutResourceSlot, x: f64, y: f64) ->
     }
 
     c
-}
-
-/// Adds an element to the end of its list, in front of the others, and picks it.
-pub(super) fn add_element(s: &mut AppState, key: &str, element: Value) {
-    commit_fields(s);
-    edit(s, "", |doc| {
-        if let Some(items) = list_mut(doc, key) {
-            items.push(element);
-        }
-    });
-    let last = list_len(&s.layout_designer.doc, key).saturating_sub(1);
-
-    let pick = match key {
-        "controls" => LayoutPick::Control(last),
-        "textLabels" => LayoutPick::Label(last),
-        "overlays" => LayoutPick::Overlay(last),
-        _ => LayoutPick::Background(last),
-    };
-
-    select(s, pick);
 }
 
 /// The lowest background layer not in use, or none when both are.
@@ -639,7 +488,6 @@ pub(super) fn set_dimension(doc: &mut Value, axis: &str, typed: Option<f64>) {
         (LAYOUT_HEIGHT_RANGE, DEFAULT_SIZE.1)
     };
     let v = typed.unwrap_or(plain).clamp(f64::from(range.0), f64::from(range.1));
-    let v = snap(doc, v);
     let [w, h] = canvas_size(doc);
     put(
         doc,

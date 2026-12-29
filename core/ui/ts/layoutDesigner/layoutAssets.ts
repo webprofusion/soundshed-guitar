@@ -163,11 +163,10 @@ export function bindLayoutAssetsGroup(layout: EffectLayout, host: LayoutProperti
       const from = select.dataset.imageId;
       const to = select.value;
       if (!from || !to || to === from) return;
-      host.pushUndoState();
       visitLayoutImageRefs(layout, (imageId, set) => {
         if (imageId === from) set(to);
       });
-      host.renderCanvas();
+      host.changed();
       host.renderSidebar();
     });
   });

@@ -42,6 +42,8 @@ inline constexpr double kLegacyMaxHeight = 768.0;
 inline constexpr int kMaxBackgroundLayers = 2;
 /// The smallest a rectangle may be dragged to.
 inline constexpr double kMinOverlaySize = 16.0;
+/// The narrowest a model or IR selector may be.
+inline constexpr double kMinSlotWidth = 120.0;
 
 /// The layout's snap step: its gridSize when that is a whole number from 1 to 64, else 8.
 [[nodiscard]] int GridSize(const nlohmann::json& layout);
@@ -57,6 +59,11 @@ inline constexpr double kMinOverlaySize = 16.0;
 [[nodiscard]] nlohmann::json NewLayout(const std::string& effectType, const std::string& blendId,
                                        const std::string& name, const std::vector<EffectParamInfo>& params,
                                        const std::string& nowIso);
+
+/// The effect's first layout in place of this one (Reset): the same layout by id, name, author and
+/// creation time, with what is on it laid out afresh. Fields this client does not know go with it.
+[[nodiscard]] nlohmann::json ResetLayout(const nlohmann::json& layout, const std::vector<EffectParamInfo>& params,
+                                         const std::string& nowIso);
 
 /// A copy to build a new layout from (duplicateLayout): its own id, a name that says it is a copy
 /// and is none of `takenNames` ("Amp (copy)", then "Amp (copy 2)"), created now, never modified.
@@ -141,23 +148,61 @@ struct Ref
 /// controls (a backdrop) or the controls, then the text.
 [[nodiscard]] std::vector<Ref> Elements(const nlohmann::json& layout);
 
+/// The layers list's groups, in its order.
+enum class LayerGroup
+{
+    Labels,
+    Controls,
+    Rectangles,
+    Backgrounds,
+};
+
+struct LayerRows
+{
+    LayerGroup group = LayerGroup::Labels;
+    std::vector<Ref> refs;
+};
+
+/// Every element as the layers list shows them: grouped, the front-most first in each. A group
+/// with nothing in it is left out.
+[[nodiscard]] std::vector<LayerRows> LayerGroups(const nlohmann::json& layout);
+
+/// `next`, held so that something `size` long stays between 0 and `room`. One that is already
+/// outside, or is longer than the room, is not thrown in: it can come back, and goes no further
+/// out than `from` (geometry.ts keepInside).
+[[nodiscard]] double KeepInside(double next, double size, double room, double from);
+
 /// Where the element's top-left corner is; nullopt for a background or a missing element.
 [[nodiscard]] std::optional<LayoutPoint> PositionOf(const nlohmann::json& layout, const Ref& ref);
-/// Moves it there (rounded), keeping it on the canvas. False when it cannot move.
-bool SetPosition(nlohmann::json& layout, const Ref& ref, double x, double y);
+/// Moves it there (rounded), keeping it on the canvas by the size it is `drawn` at; without one, a
+/// rectangle by its own size and anything else by a little of it. False when it cannot move.
+bool SetPosition(nlohmann::json& layout, const Ref& ref, double x, double y,
+                 std::optional<LayoutSize> drawn = std::nullopt);
 /// A rectangle's size, a slot control's width, the standard controls' area; nullopt for others.
 [[nodiscard]] std::optional<LayoutSize> SizeOf(const nlohmann::json& layout, const Ref& ref);
-/// Sets one of those (rounded, a rectangle no smaller than kMinOverlaySize). False otherwise.
+/// Sets one of those (rounded, a rectangle no smaller than kMinOverlaySize, a slot no narrower
+/// than kMinSlotWidth). False otherwise.
 bool SetSize(nlohmann::json& layout, const Ref& ref, double width, double height);
+/// A slot control as wide as the name it shows; the standard controls with no area to stay in.
+void ClearSize(nlohmann::json& layout, const Ref& ref);
+/// One side of the area the standard controls stay in; the other, when there is no area yet, is
+/// the room left on the canvas. No value takes the area away.
+void SetControlsAreaSide(nlohmann::json& layout, bool isWidth, std::optional<double> value);
+/// That area out to the canvas's right and bottom edges, with the margins it has on the left and top.
+void FitControlsArea(nlohmann::json& layout);
 
 bool Remove(nlohmann::json& layout, const Ref& ref);
 
 /// The new label's or rectangle's ref; `at` is its top-left corner.
 Ref AddLabel(nlohmann::json& layout, LayoutPoint at, const std::string& text = Tr("layouts.newLabel"));
 Ref AddOverlay(nlohmann::json& layout, LayoutPoint at);
+/// A round red rectangle that switches the effect on and off, kFootswitchSize across.
+inline constexpr double kFootswitchSize = 64.0;
+Ref AddFootswitch(nlohmann::json& layout, LayoutPoint at);
 /// A colour layer on the next free layer; an empty ref when both are taken.
 Ref AddColourBackground(nlohmann::json& layout, const std::string& colour = "#1a1a2e");
-/// The picture on `layer`, replacing what was there (applyImageBackground: contain, opaque).
+/// The picture on `layer`, over what was there: how it is sized, moved and faded stays, and a new
+/// layer starts contained and opaque.
 Ref SetImageBackground(nlohmann::json& layout, int layer, const std::string& imageId);
 
 /// A resource slot the layout can place (buildResourceCandidates): an exposed slot, else the
@@ -193,6 +238,7 @@ Ref Paste(nlohmann::json& layout, const nlohmann::json& clipboard, double dx, do
 /// Moves the element up (+1, drawn later) or down (-1) among its own kind; two backgrounds swap
 /// layers. False when it is already at that end.
 bool Restack(nlohmann::json& layout, const Ref& ref, int delta);
+[[nodiscard]] bool CanRestack(const nlohmann::json& layout, const Ref& ref, int delta);
 
 /// A rectangle on the canvas, in design pixels from its top-left corner.
 struct Box
@@ -206,7 +252,8 @@ struct Box
 };
 
 /// Where something `width` x `height` fits on the canvas without covering `taken`: the first
-/// grid position scanning rows from the top left (after a margin), else the canvas centre.
+/// grid position scanning rows from the top left (after a margin, which is given up only when
+/// nothing fits inside it), else the canvas centre, a little further on for each one already there.
 [[nodiscard]] LayoutPoint FreeSpot(const nlohmann::json& layout, double width, double height,
                                    const std::vector<Box>& taken);
 
@@ -218,6 +265,25 @@ struct ElementName
 };
 
 [[nodiscard]] ElementName NameOf(const nlohmann::json& layout, const Ref& ref, const EffectTypeInfo* type);
+
+/// Whether the element is a control for a parameter or a model or IR slot the effect does not have;
+/// the effect panel leaves it out.
+[[nodiscard]] bool IsMissingControl(const nlohmann::json& layout, const Ref& ref, const EffectTypeInfo* type,
+                                    const std::vector<ResourceCandidate>& slots);
+
+// ── Colours ─────────────────────────────────────────────────────────────────────────────
+
+/// `text` as "#rrggbb": three or six hex digits, with or without the "#". Nullopt for anything else.
+[[nodiscard]] std::optional<std::string> ParseHexColour(const std::string& text);
+
+/// A colour as the picker's sliders show it: hue 0 to 360, saturation and lightness 0 to 1.
+struct Hsl
+{
+    double hue = 0.0, saturation = 0.0, lightness = 0.0;
+};
+
+[[nodiscard]] Hsl HexToHsl(const std::string& hex);
+[[nodiscard]] std::string HslToHex(const Hsl& colour);
 
 // ── Align, shadows, image controls, assets & import ────────────────────────────────────
 
@@ -231,7 +297,8 @@ enum class AlignEdge
     Bottom,
 };
 
-/// Aligns a control, label or rectangle to the canvas using its rendered size (alignTools.ts).
+/// Aligns a control, label, rectangle or the standard controls to the canvas using its rendered
+/// size (alignTools.ts).
 bool AlignElement(nlohmann::json& layout, const Ref& ref, LayoutSize elementSize, AlignEdge edge);
 
 /// Default light for layout.controlShadow (layoutShadows.ts).
@@ -332,6 +399,20 @@ class EditHistory
         mLastKey.clear();
     }
 
+    /// From now to Release, edits with this key are one step however long they take: a drag, or a
+    /// colour picker that is open.
+    void Hold(const std::string& key)
+    {
+        mHeldKey = key;
+        mLastKey.clear();
+    }
+
+    void Release()
+    {
+        mHeldKey.clear();
+        mLastKey.clear();
+    }
+
     [[nodiscard]] std::size_t UndoCount() const
     {
         return mUndo.size();
@@ -344,7 +425,7 @@ class EditHistory
 
   private:
     std::vector<std::string> mUndo, mRedo;
-    std::string mLastKey;
+    std::string mLastKey, mHeldKey;
     double mLastTime = -1.0e9;
 };
 } // namespace guitarfx::uiclient::layout_edit

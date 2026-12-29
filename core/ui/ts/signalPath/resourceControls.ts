@@ -56,7 +56,8 @@ export function bindEquipmentImageFallback(): void {
   });
 }
 
-export function bindResourceControls(node: GraphNode, preset: Preset): void {
+/** Works the model and IR selectors drawn in `root`: the effect panel, or the layout designer's preview. */
+export function bindResourceControls(node: GraphNode, preset: Preset, root: HTMLElement | null = nodeParamsPanelElement): void {
   const syncResourceNavigationButtons = (
     nodeId: string,
     resourceType: "nam" | "ir",
@@ -65,10 +66,10 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
     currentResourceId: string,
     currentFilePath: string,
   ): void => {
-    const prevButton = nodeParamsPanelElement?.querySelector<HTMLButtonElement>(
+    const prevButton = root?.querySelector<HTMLButtonElement>(
       `.resource-nav-btn[data-node-id="${nodeId}"][data-resource-type="${resourceType}"][data-resource-index="${resourceIndex}"][data-nav-direction="prev"]`,
     );
-    const nextButton = nodeParamsPanelElement?.querySelector<HTMLButtonElement>(
+    const nextButton = root?.querySelector<HTMLButtonElement>(
       `.resource-nav-btn[data-node-id="${nodeId}"][data-resource-type="${resourceType}"][data-resource-index="${resourceIndex}"][data-nav-direction="next"]`,
     );
 
@@ -90,7 +91,7 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
       nextButton.setAttribute("aria-disabled", next ? "false" : "true");
     }
 
-    const clearButtons = nodeParamsPanelElement?.querySelectorAll<HTMLButtonElement>(
+    const clearButtons = root?.querySelectorAll<HTMLButtonElement>(
       `.resource-clear-btn[data-node-id="${nodeId}"][data-resource-type="${resourceType}"]`,
     ) ?? [];
     clearButtons.forEach((clearBtn) => {
@@ -103,7 +104,7 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
   };
 
   // Bind resource dropdowns
-  const dropdowns = nodeParamsPanelElement?.querySelectorAll(".resource-dropdown") as NodeListOf<HTMLSelectElement> | null;
+  const dropdowns = root?.querySelectorAll(".resource-dropdown") as NodeListOf<HTMLSelectElement> | null;
   dropdowns?.forEach((dropdown) => {
     dropdown.addEventListener("change", () => {
       const nodeId = dropdown.dataset.nodeId;
@@ -139,7 +140,7 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
     });
   });
 
-  const resourcePickers = nodeParamsPanelElement?.querySelectorAll(".resource-picker-btn, .resource-picker-label") as NodeListOf<HTMLElement> | null;
+  const resourcePickers = root?.querySelectorAll(".resource-picker-btn, .resource-picker-label") as NodeListOf<HTMLElement> | null;
   resourcePickers?.forEach((picker) => {
     picker.addEventListener("click", () => {
       const nodeId = picker.dataset.nodeId;
@@ -176,7 +177,7 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
           );
           sendNodeResourceUpdate(nodeId, resourceType, resourceId, "", resourceIndex, undefined, exposedResourceId);
           const label = getLibraryResourceName(resourceType, resourceId) || resourceId || "";
-          const labelCandidates = nodeParamsPanelElement?.querySelectorAll(
+          const labelCandidates = root?.querySelectorAll(
             `.resource-picker-label[data-node-id="${nodeId}"]`,
           ) as NodeListOf<HTMLElement> | null;
           const labelEl = findMatchingResourcePickerLabel(
@@ -197,7 +198,7 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
     });
   });
 
-  const resourceNavButtons = nodeParamsPanelElement?.querySelectorAll(".resource-nav-btn") as NodeListOf<HTMLButtonElement> | null;
+  const resourceNavButtons = root?.querySelectorAll(".resource-nav-btn") as NodeListOf<HTMLButtonElement> | null;
   resourceNavButtons?.forEach((navBtn) => {
     // This runs on every panel render, i.e. whenever the graph state we render
     // from has moved: retire the in-flight selection once it has landed.
@@ -253,7 +254,7 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
         || (next.resourceId ?? "")
         || (next.filePath?.split(/[\\/]/).pop() ?? "");
 
-      const labelCandidates = nodeParamsPanelElement?.querySelectorAll(
+      const labelCandidates = root?.querySelectorAll(
         `.resource-picker-label[data-node-id="${nodeId}"]`,
       ) as NodeListOf<HTMLElement> | null;
       const labelEl = findMatchingResourcePickerLabel(
@@ -339,7 +340,7 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
   });
   
   // Bind browse buttons
-  const browseBtns = nodeParamsPanelElement?.querySelectorAll(".resource-browse-btn") as NodeListOf<HTMLButtonElement> | null;
+  const browseBtns = root?.querySelectorAll(".resource-browse-btn") as NodeListOf<HTMLButtonElement> | null;
   browseBtns?.forEach((browseBtn) => {
     browseBtn.addEventListener("click", () => {
       const nodeId = browseBtn.dataset.nodeId;
@@ -368,7 +369,7 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
   });
 
   // Bind clear buttons
-  const clearBtns = nodeParamsPanelElement?.querySelectorAll(".resource-clear-btn") as NodeListOf<HTMLButtonElement> | null;
+  const clearBtns = root?.querySelectorAll(".resource-clear-btn") as NodeListOf<HTMLButtonElement> | null;
   clearBtns?.forEach((clearBtn) => {
     clearBtn.addEventListener("click", () => {
       void (async () => {
@@ -408,11 +409,11 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
           hostedPluginLoadFailures.delete(nodeId);
           clearInlineHostedPluginLoadError(clearBtn);
           clearHostedPluginLoadPending(nodeId);
-          const listItems = nodeParamsPanelElement?.querySelectorAll<HTMLElement>(
+          const listItems = root?.querySelectorAll<HTMLElement>(
             `.plugin-host-list[data-node-id="${nodeId}"] .plugin-host-item`,
           );
           listItems?.forEach((item) => item.classList.remove("is-selected"));
-          const openButtons = nodeParamsPanelElement?.querySelectorAll<HTMLButtonElement>(
+          const openButtons = root?.querySelectorAll<HTMLButtonElement>(
             `.plugin-host-open-btn[data-node-id="${nodeId}"]`,
           );
           openButtons?.forEach((button) => {
@@ -431,7 +432,7 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
           });
         }
 
-        const dropdowns = nodeParamsPanelElement?.querySelectorAll<HTMLSelectElement>(
+        const dropdowns = root?.querySelectorAll<HTMLSelectElement>(
           `.resource-dropdown[data-node-id="${nodeId}"][data-resource-type="${resourceType}"]`,
         ) ?? [];
         dropdowns.forEach((dropdown) => {
@@ -443,7 +444,7 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
           }
         });
 
-        const labelCandidates = nodeParamsPanelElement?.querySelectorAll<HTMLElement>(
+        const labelCandidates = root?.querySelectorAll<HTMLElement>(
           `.resource-picker-label[data-node-id="${nodeId}"]`,
         ) as NodeListOf<HTMLElement> | null;
         const pickerResourceType = resourceType === "nam" || resourceType === "ir" ? resourceType : null;
@@ -471,7 +472,7 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
   });
 
   // Bind parameter value inputs for blend models
-  const valueInputs = nodeParamsPanelElement?.querySelectorAll(".resource-param-value") as NodeListOf<HTMLInputElement> | null;
+  const valueInputs = root?.querySelectorAll(".resource-param-value") as NodeListOf<HTMLInputElement> | null;
   valueInputs?.forEach((input) => {
     input.addEventListener("change", () => {
       const nodeId = input.dataset.nodeId;
@@ -484,7 +485,7 @@ export function bindResourceControls(node: GraphNode, preset: Preset): void {
   });
 
   // Bind per-slot file drop on NAM/IR resource selector rows
-  const resourceSelectorEls = nodeParamsPanelElement?.querySelectorAll<HTMLElement>(
+  const resourceSelectorEls = root?.querySelectorAll<HTMLElement>(
     ".node-resource-selector[data-resource-index][data-resource-type]",
   ) ?? [];
   resourceSelectorEls.forEach((selectorEl) => {

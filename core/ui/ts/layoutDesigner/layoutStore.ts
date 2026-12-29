@@ -1,7 +1,6 @@
 /**
  * Getting a layout in and out of the app: saving it, deleting it, exporting it
- * as a file, importing one back, and the thumbnail that represents it in the
- * library.
+ * as a file, and importing one back.
  *
  * A layout is addressed by the effect type it belongs to, plus the blend id
  * when it is a blend's own layout — so every path through here has to carry
@@ -10,57 +9,44 @@
 
 import { postMessage } from "../bridge.js";
 import type { EffectLayout, LayoutLibraryEntry } from "../layoutTypes.js";
-import type { ParameterDef } from "../presetV2.js";
-import type { SelectedElement } from "./types.js";
-import { DEFAULT_LAYOUT_DIMENSIONS, createEmptyLayout, generateLayoutId, layoutImageIds, layoutLookupKey, snapToGrid } from "../layoutTypes.js";
+import { generateLayoutId, layoutImageIds, layoutLookupKey } from "../layoutTypes.js";
 import { stampLayoutRequirements } from "../layoutRequirements.js";
 import { showNotification } from "../notifications.js";
 import { uiState } from "../state.js";
 import { arrayBufferToBase64 } from "../utils.js";
 import { removeLayoutPreferencesForLayout } from "../layoutPreferences.js";
 import { LAYOUT_LIBRARY_CHANGED_EVENT } from "./events.js";
-import { getLayoutImageUrl, loadThumbnailImage } from "./images.js";
+import { getLayoutImageUrl } from "./images.js";
 import { prepareLayoutImport } from "./layoutImport.js";
+import { layoutThumbnail } from "./thumbnail.js";
 import { tr } from "../i18n.js";
 
 /**
  * What the store needs from the designer around it: which layout is open, what
- * it belongs to, and the few pieces of designer state a save changes.
+ * it belongs to, and where to show how a save went.
  */
 export interface LayoutStoreHost {
   getLayout(): EffectLayout | null;
-  setLayout(layout: EffectLayout | null): void;
   /** The effect type this layout is for. */
   getEffectType(): string;
   /** Set when the layout belongs to a blend rather than a plain effect type. */
   getBlendId(): string;
-  /** The name to fall back on when the layout has none of its own. */
-  getFallbackLayoutName(): string;
-  /** Factory layouts are saved as a user copy rather than overwritten. */
-  isFactoryLayout(): boolean;
-  setFactoryLayout(value: boolean): void;
-  /** True until the layout has been persisted for the first time. */
-  isNewLayout(): boolean;
-  setNewLayout(value: boolean): void;
-  /** The parameters a default layout should lay out controls for. */
-  getParamDefs(): ParameterDef[];
   /** Parameter and resource keys the open effect has, so an import can say what does not match. */
   getKnownControlKeys(): ReadonlySet<string>;
-  /** Read the name field back into the layout before saving. */
-  applyLayoutName(pushUndo?: boolean): void;
-  updateDeleteButtonVisibility(): void;
-  /** Told after a successful save, once the layout is in the library. */
-  notifySaved(layout: EffectLayout): void;
-  /** Snapshot for undo, before an import replaces what is open. */
-  pushUndoState(): void;
-  /** Redraw the toolbar fields (name, size, default-controls toggle) after an import changed them. */
-  refreshEditorChrome(): void;
-  /** Disable Save while the engine is writing the layout. */
+  /** Take in what is still being typed, and give a layout without a name the effect's. */
+  commitPendingEdit(): void;
+  /** Show that a save is under way. */
   setSaving(saving: boolean): void;
-  renderCanvas(): void;
-  selectElement(element: SelectedElement): void;
+  /** Show why the last save failed, until the next one; null takes it away. */
+  showSaveProblem(message: string | null): void;
+  /** The engine has the layout. `savedAs` is the design as it was when it was sent. */
+  notifySaved(layout: EffectLayout, savedAs: string): void;
+  /** An imported design takes the place of the open one, as one undo step. */
+  importLayout(layout: EffectLayout): void;
   /** The file input behind Import — read it, then clear it for the next pick. */
   takeImportFile(): File | null;
+  /** Whether the design has changes that no save has taken in. */
+  isDirty(): boolean;
   closeModal(didSave?: boolean): void;
 }
 
@@ -69,7 +55,12 @@ const SAVE_ANSWER_TIMEOUT_MS = 15000;
 
 interface PendingSave {
   layoutId: string;
+  /** What was sent. */
   layout: EffectLayout;
+  /** The open design at that moment, to tell what has changed since. */
+  savedAs: string;
+  /** The save was asked for by closing. */
+  thenClose: boolean;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -78,6 +69,8 @@ export class LayoutStore {
   private pendingSave: PendingSave | null = null;
   /** Set from the click until the save is sent, so a double click cannot send two. */
   private preparingSave = false;
+  /** Closing was asked for while the save was still being prepared. */
+  private closeWhenSaved = false;
 
   constructor(private readonly host: LayoutStoreHost) {}
 
@@ -159,60 +152,65 @@ export class LayoutStore {
     this.host.closeModal();
   }
 
+  /** Whether a save has been asked for and not yet answered. */
+  get isSaving(): boolean {
+    return this.preparingSave || this.pendingSave !== null;
+  }
+
   /**
-   * Send the layout to the engine. The designer stays open until the engine answers
-   * (`layoutSaved` or `layoutSaveFailed`, through handleSaveResult), so a save that fails
-   * keeps the work on screen instead of closing over it with "Layout saved".
+   * Sends the layout to the engine, which answers through handleSaveResult. The designer goes on
+   * meanwhile, and closes afterwards only with `thenClose`, when the save worked.
    */
-  async save(): Promise<void> {
-    const layout = this.host.getLayout();
-    if (!layout || this.pendingSave || this.preparingSave) return;
+  async save({ thenClose = false }: { thenClose?: boolean } = {}): Promise<void> {
+    this.closeWhenSaved ||= thenClose;
+    if (!this.host.getLayout() || this.preparingSave) return;
+    if (this.pendingSave) {
+      this.pendingSave.thenClose ||= thenClose;
+      return;
+    }
     this.preparingSave = true;
+    this.host.setSaving(true);
+    this.host.showSaveProblem(null);
     try {
-      await this.sendSave(layout);
+      await this.sendSave();
     } finally {
       this.preparingSave = false;
+      this.closeWhenSaved = false;
+      if (!this.pendingSave) this.host.setSaving(false);
     }
   }
 
-  private async sendSave(layout: EffectLayout): Promise<void> {
-    // Pick up any name edit that has not been committed by a blur yet
-    this.host.applyLayoutName();
-    if (!layout.name) {
-      layout.name = this.host.getFallbackLayoutName();
-    }
-
+  private async sendSave(): Promise<void> {
+    this.host.commitPendingEdit();
+    const layout = this.host.getLayout();
+    if (!layout) return;
     // The engine mints an id for a layout without one, and the library cache here would
     // then hold the layout under a different one until the next reload.
-    if (!layout.layoutId) {
-      layout.layoutId = generateLayoutId();
-    }
-
-    layout.modifiedAt = new Date().toISOString();
-    // Version 1 unless the layout uses something an older app cannot draw.
-    stampLayoutRequirements(layout);
-
-    // Ensure blendId is stored in the layout itself
-    if (this.host.getBlendId()) {
-      layout.blendId = this.host.getBlendId();
-    }
-
-    // Capture a thumbnail of the current design state before persisting
-    try {
-      const thumbnail = await this.captureLayoutThumbnail();
-      if (thumbnail) layout.thumbnailDataUrl = thumbnail;
-    } catch { /* thumbnail failure must not block save */ }
-
-    // The designer may have closed while the thumbnail rendered.
-    if (this.host.getLayout() !== layout) return;
-
+    layout.layoutId ??= generateLayoutId();
     const layoutId = layout.layoutId;
+
+    // A copy is stamped and sent: the design may go on changing before the engine answers.
+    const savedAs = JSON.stringify(layout);
+    const sent = JSON.parse(savedAs) as EffectLayout;
+    sent.modifiedAt = new Date().toISOString();
+    if (this.host.getBlendId()) sent.blendId = this.host.getBlendId();
+    // Version 1 unless the layout uses something an older app cannot draw.
+    stampLayoutRequirements(sent);
+    try {
+      const thumbnail = await layoutThumbnail(sent);
+      if (thumbnail) sent.thumbnailDataUrl = thumbnail;
+    } catch { /* A picture that cannot be drawn must not block the save. */ }
+
+    // The designer may have closed while the thumbnail was drawn.
+    if (this.host.getLayout()?.layoutId !== layoutId) return;
+
     this.pendingSave = {
       layoutId,
-      layout: JSON.parse(JSON.stringify(layout)) as EffectLayout,
+      layout: sent,
+      savedAs,
+      thenClose: this.closeWhenSaved,
       timer: setTimeout(() => this.handleSaveTimeout(layoutId), SAVE_ANSWER_TIMEOUT_MS),
     };
-    this.host.setSaving(true);
 
     // The engine copies every image the layout draws on into the layout's own folder.
     postMessage({
@@ -220,7 +218,7 @@ export class LayoutStore {
       effectType: this.host.getEffectType(),
       blendId: this.host.getBlendId() || undefined,
       layoutId,
-      layout,
+      layout: sent,
     });
   }
 
@@ -237,18 +235,15 @@ export class LayoutStore {
     this.host.setSaving(false);
 
     if (!result.ok) {
-      showNotification(tr("layouts.layoutNotSaved", { message: result.message || tr("layouts.engineCouldNotWriteIt") }));
+      this.host.showSaveProblem(tr("layouts.layoutNotSaved", { message: result.message || tr("layouts.engineCouldNotWriteIt") }));
       return true;
     }
 
-    // After first save the layout is no longer new/factory
-    this.host.setNewLayout(false);
-    this.host.setFactoryLayout(false);
-    this.host.updateDeleteButtonVisibility();
     this.persistLayoutLocally(pending.layout);
-    this.host.notifySaved(pending.layout);
+    this.host.notifySaved(pending.layout, pending.savedAs);
     showNotification(tr("common.layoutSaved"));
-    this.host.closeModal(true);
+    // Not over changes made since it was sent.
+    if (pending.thenClose && !this.host.isDirty()) this.host.closeModal(true);
     return true;
   }
 
@@ -265,98 +260,11 @@ export class LayoutStore {
     if (this.pendingSave?.layoutId !== layoutId) return;
     this.pendingSave = null;
     this.host.setSaving(false);
-    showNotification(tr("layouts.theLayoutMayNotHave"));
-  }
-
-  /** Render a compact thumbnail of the current layout onto an offscreen canvas and return a JPEG data URL. */
-  private async captureLayoutThumbnail(): Promise<string | null> {
-    const layout = this.host.getLayout();
-    if (!layout) return null;
-
-    const THUMB_W = 280;
-    const layoutW = layout.dimensions.width;
-    const layoutH = layout.dimensions.height;
-    const scale = Math.min(THUMB_W / layoutW, 1);
-    const scaledW = Math.ceil(layoutW * scale);
-    const scaledH = Math.ceil(layoutH * scale);
-
-    const canvasEl = document.createElement("canvas");
-    canvasEl.width = scaledW;
-    canvasEl.height = scaledH;
-    const ctx = canvasEl.getContext("2d");
-    if (!ctx) return null;
-
-    // Base fill for transparent/unset areas
-    ctx.fillStyle = "#1c1c1c";
-    ctx.fillRect(0, 0, scaledW, scaledH);
-
-    // Backgrounds
-    const sortedBgs = [...layout.backgrounds].sort((a, b) => a.layerIndex - b.layerIndex);
-    for (const bg of sortedBgs) {
-      ctx.globalAlpha = bg.opacity ?? 1;
-      if (bg.type === "color") {
-        ctx.fillStyle = bg.value;
-        ctx.fillRect(0, 0, scaledW, scaledH);
-      } else if (bg.type === "image") {
-        const imageUrl = getLayoutImageUrl(bg.value);
-        if (imageUrl) {
-          try {
-            const imgEl = await loadThumbnailImage(imageUrl);
-            ctx.drawImage(imgEl, 0, 0, scaledW, scaledH);
-          } catch { /* ignore failed image */ }
-        }
-      }
-      ctx.globalAlpha = 1;
-    }
-
-    // Rectangle overlays
-    for (const overlay of layout.overlays ?? []) {
-      const ox = overlay.position.x * scale;
-      const oy = overlay.position.y * scale;
-      const ow = overlay.size.width * scale;
-      const oh = overlay.size.height * scale;
-      const style = overlay.style ?? {};
-      if (style.backgroundColor) {
-        ctx.globalAlpha = style.backgroundOpacity ?? 1;
-        ctx.fillStyle = style.backgroundColor;
-        ctx.fillRect(ox, oy, ow, oh);
-        ctx.globalAlpha = 1;
-      }
-      if (style.borderColor && (style.borderWidth ?? 0) > 0) {
-        ctx.strokeStyle = style.borderColor;
-        ctx.lineWidth = Math.max(0.5, (style.borderWidth ?? 1) * scale);
-        ctx.strokeRect(ox, oy, ow, oh);
-      }
-    }
-
-    // Control indicator dots
-    if (!layout.useDefaultControls) {
-      ctx.fillStyle = "rgba(90, 159, 212, 0.55)";
-      const r = Math.max(4, 7 * scale);
-      for (const control of layout.controls) {
-        const cx = control.position.x * scale + r;
-        const cy = control.position.y * scale + r;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    // Text labels
-    for (const label of layout.textLabels) {
-      const fontSize = Math.max(5, Math.round((label.fontSize || 11) * scale));
-      ctx.font = `${label.fontWeight ?? "normal"} ${fontSize}px ${label.fontFamily ?? "sans-serif"}`;
-      ctx.fillStyle = label.color ?? "#dddddd";
-      ctx.globalAlpha = 0.9;
-      ctx.textAlign = (label.textAlign as CanvasTextAlign) ?? "left";
-      ctx.fillText(label.text, label.position.x * scale, label.position.y * scale + fontSize);
-      ctx.globalAlpha = 1;
-    }
-
-    return canvasEl.toDataURL("image/jpeg", 0.82);
+    this.host.showSaveProblem(tr("layouts.theLayoutMayNotHave"));
   }
 
   async exportLayout(): Promise<void> {
+    this.host.commitPendingEdit();
     const layout = this.host.getLayout();
     if (!layout) return;
 
@@ -408,17 +316,11 @@ export class LayoutStore {
       }
     }
 
-    // Build layout JSON for export (includes image manifest for reimport).
-    // When useDefaultControls is true the controls array is redundant — strip it
-    // to keep the exported file clean.
-    const exportLayout = layout.useDefaultControls
-      ? { ...layout, controls: [] }
-      : layout;
-
+    // The whole design, with the placed controls that wait behind the standard ones.
     const exportData = {
       formatVersion: 1,
       createdAt: new Date().toISOString(),
-      layout: exportLayout,
+      layout,
       images: imageManifest,
     };
 
@@ -513,11 +415,7 @@ export class LayoutStore {
         });
       }
 
-      this.host.pushUndoState();
-      this.host.setLayout(prepared.layout);
-      this.host.refreshEditorChrome();
-      this.host.renderCanvas();
-      this.host.selectElement(null);
+      this.host.importLayout(prepared.layout);
 
       const notes: string[] = [];
       if (prepared.skippedImages.length) {
@@ -531,45 +429,5 @@ export class LayoutStore {
       console.error("[LayoutDesigner] Import failed:", err);
       showNotification(tr("common.importFailed2", { error: err instanceof Error ? err.message : tr("common.unknownErrorLower") }));
     }
-  }
-
-  createDefaultLayout(effectType: string): EffectLayout {
-    const paramDefs = this.host.getParamDefs();
-    const layout = createEmptyLayout(effectType);
-
-    // Auto-populate controls from param definitions
-    const controlsPerRow = 4;
-    const controlSpacing = 80;
-    const startX = 40;
-    const startY = 60;
-
-    paramDefs.forEach((param, index) => {
-      const row = Math.floor(index / controlsPerRow);
-      const col = index % controlsPerRow;
-
-      layout.controls.push({
-        paramKey: param.key,
-        type: param.unit === "toggle" ? "toggle" : "knob",
-        position: {
-          x: snapToGrid(startX + col * controlSpacing),
-          y: snapToGrid(startY + row * controlSpacing),
-        },
-        style: {
-          labelPosition: "top",
-          showValue: true,
-          valuePosition: "bottom",
-          knobStyle: "default",
-        },
-      });
-    });
-
-    // Adjust dimensions to fit controls
-    const rows = Math.ceil(paramDefs.length / controlsPerRow);
-    layout.dimensions.height = Math.max(
-      DEFAULT_LAYOUT_DIMENSIONS.height,
-      snapToGrid(startY + rows * controlSpacing + 40)
-    );
-
-    return layout;
   }
 }

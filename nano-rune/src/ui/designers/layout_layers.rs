@@ -1,8 +1,9 @@
 //! The list of what is on a layout, front to back, to pick any of it from (`layersList.ts`).
 
-use super::layout_serialization::*;
+use super::layout_drag::pick_key;
 use super::*;
 use crate::app_state::LayoutPick;
+use rune::PointerPress;
 use serde_json::Value;
 
 struct Layer {
@@ -25,16 +26,17 @@ fn layers(s: &AppState) -> Vec<(&'static str, Vec<Layer>)> {
     });
     let controls: Vec<Layer> = if bool_at(doc, "/useDefaultControls") == Some(true) {
         vec![layer(
-            LayoutPick::Layout,
-            tr("layouts.defaultControls2").to_string(),
-            tr("common.layout"),
+            LayoutPick::StandardControls,
+            tr("common.standardControls").to_string(),
+            tr("common.controls"),
         )]
     } else {
         let params = draft_params(s);
         let kind = |c: &Value| match str_at(c, "/type") {
-            _ if is_resource_control(c) => tr("common.dropdown"),
+            _ if !layout_stage::panel_draws(s, str_at(c, "/paramKey")) => tr("common.missing"),
+            _ if is_resource_control(c) => tr("common.slot"),
             "slider" => tr("common.slider"),
-            "toggle" => tr("common.toggle"),
+            "toggle" => tr("layouts.switch"),
             _ => tr("common.knob"),
         };
         items("controls")
@@ -82,24 +84,27 @@ fn layers(s: &AppState) -> Vec<(&'static str, Vec<Layer>)> {
     ]
 }
 
-fn layer_key(pick: LayoutPick, group: usize) -> String {
-    match pick {
-        LayoutPick::Layout => format!("ld/layer/layout/{group}"),
-        LayoutPick::Control(i) => format!("ld/layer/c/{i}"),
-        LayoutPick::Label(i) => format!("ld/layer/l/{i}"),
-        LayoutPick::Overlay(i) => format!("ld/layer/o/{i}"),
-        LayoutPick::Background(i) => format!("ld/layer/b/{i}"),
-    }
+pub(super) fn layer_key(pick: LayoutPick) -> String {
+    format!("ld/layer/{}", pick_key(pick))
+}
+
+/// What is picked in words: its name and its kind.
+pub(super) fn picked_name(s: &AppState, pick: LayoutPick) -> Option<(String, &'static str)> {
+    layers(s)
+        .into_iter()
+        .flat_map(|(_, layers)| layers)
+        .find(|l| l.pick == pick)
+        .map(|l| (l.name, l.kind))
 }
 
 pub(super) fn build_layers(s: &AppState, theme: &Theme) -> El {
     let selected = s.layout_designer.selected;
-    let line = |layer: &Layer, group: usize| {
+    let line = |layer: &Layer| {
         let pick = layer.pick;
-        // "Default controls" stands for the layout but is not the row that shows it picked.
-        let sel = pick == selected && (pick != LayoutPick::Layout || group == 0);
-        row()
-            .key(layer_key(pick, group))
+        let sel = pick == selected;
+        let missing = layer.kind == tr("common.missing");
+        let out = row()
+            .key(layer_key(pick))
             .role("button")
             .label(format!("{} {}", layer.name, layer.kind))
             .focusable(true)
@@ -113,6 +118,9 @@ pub(super) fn build_layers(s: &AppState, theme: &Theme) -> El {
             .border(1.0, if sel { theme.accent() } else { theme.modal_border() })
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| select(s, pick))
+            .on_secondary_press(move |s: &mut AppState, at: PointerPress, _: &mut Tx| {
+                open_element_menu(s, pick, [at.x, at.y]);
+            })
             .child(
                 text(layer.name.as_str())
                     .font(theme.ui_font(10.5, if sel { 700.0 } else { 500.0 }))
@@ -122,20 +130,26 @@ pub(super) fn build_layers(s: &AppState, theme: &Theme) -> El {
                     .min_w(0.0)
                     .truncate(),
             )
-            .child(
-                text(layer.kind)
-                    .font(theme.ui_font(11.0, 500.0))
-                    .color(theme.modal_text_muted()),
-            )
+            .child(text(layer.kind).font(theme.ui_font(11.0, 500.0)).color(if missing {
+                theme.warning()
+            } else {
+                theme.modal_text_muted()
+            }));
+
+        if missing {
+            out.help(tr("layouts.thisEffectHasNoSuch"))
+        } else {
+            out
+        }
     };
     let layout = Layer {
         pick: LayoutPick::Layout,
         name: tr("common.layout").to_string(),
         kind: tr("layouts.sizeTextFit"),
     };
-    let mut out = col().w_full().gap(3.0).child(line(&layout, 0));
+    let mut out = col().w_full().gap(3.0).child(line(&layout));
 
-    for (g, (title, layers)) in layers(s).iter().enumerate() {
+    for (title, layers) in &layers(s) {
         if layers.is_empty() {
             continue;
         }
@@ -147,7 +161,7 @@ pub(super) fn build_layers(s: &AppState, theme: &Theme) -> El {
                     .color(theme.modal_text_muted())
                     .mt(3.0),
             )
-            .children(layers.iter().map(|l| line(l, g + 1)));
+            .children(layers.iter().map(line));
     }
 
     out

@@ -1,6 +1,7 @@
 //! What a layout is stamped with as it is saved (`layoutRequirements.ts`): the time, and the newer
 //! features it uses that an older app cannot draw.
 
+use crate::i18n::tr;
 use crate::layout_parse::parse_layout;
 use crate::layouts::EffectLayout;
 use serde_json::{Value, json};
@@ -59,6 +60,29 @@ fn newer_features(l: &EffectLayout) -> Vec<&'static str> {
     features
         .into_iter()
         .filter_map(|(name, used)| used.then_some(name))
+        .collect()
+}
+
+/// The newer features the layout uses, in the words of the properties that set them.
+pub(super) fn newer_feature_names(layout: &Value) -> Vec<&'static str> {
+    newer_features(&parse_layout(layout, ""))
+        .into_iter()
+        .map(|feature| {
+            tr(match feature {
+                "large-canvas" => "layouts.canvas",
+                "scaling" => "layouts.fitToPanel",
+                "text-style" => "layouts.controlText",
+                "control-size" => "common.size",
+                "knob-image" => "layouts.imageKnob",
+                "image-toggle" => "layouts.switch",
+                "image-slider" => "common.slider",
+                "image-overlay" => "layouts.rectangleImage",
+                "control-shadow" => "layouts.shadows",
+                "default-controls-style" => "common.standardControls",
+                "switch-image" => "layouts.switches",
+                other => other,
+            })
+        })
         .collect()
 }
 

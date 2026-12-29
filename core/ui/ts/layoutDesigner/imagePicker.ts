@@ -37,6 +37,9 @@ const DRAG_THRESHOLD_PX = 5;
 const BOUND = "imagePickerBound";
 
 /** Asks the engine for an image file filed under `purpose`; set by the designer, which knows the layout. */
+/** The picker behind the Add list's Background Image, a flyout that the file dialog closes. */
+export const ADD_BACKGROUND_SELECT_ID = "layout-add-bg-image-select";
+
 let browseForImage: ((purpose: LayoutImageCategory, pickerId: string) => void) | null = null;
 /** Browse requests awaiting their image, by pickerId: the list that asked, by id where it has one. */
 const pendingBrowses = new Map<string, { selectId: string; select: HTMLSelectElement }>();
@@ -56,7 +59,8 @@ export function completeImagePickerBrowse(pickerId: string, imageId: string): bo
   pendingBrowses.delete(pickerId);
   const byId = pending.selectId ? document.getElementById(pending.selectId) : null;
   const select = byId instanceof HTMLSelectElement ? byId : pending.select.isConnected ? pending.select : null;
-  if (!select) return true;
+  // The Add list's own picker is gone by now, and the designer adds the background itself.
+  if (!select) return pending.selectId !== ADD_BACKGROUND_SELECT_ID;
   // The list was built before the image existed.
   if (!Array.from(select.options).some((option) => option.value === imageId)) {
     const option = document.createElement("option");

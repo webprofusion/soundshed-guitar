@@ -586,6 +586,91 @@ std::shared_ptr<artist::image> LayoutImages::Load(const std::optional<std::files
 
 // ── Building ───────────────────────────────────────────────────────────────────────────
 
+/// How a control's label is written: its text, ink, size and side, as the control and the layout
+/// have them.
+void SetLabelLook(LayoutControlView::Look& look, const EffectLayout& layout, const LayoutControl& control,
+                  std::string label, const Inks& inks, double drawnScale)
+{
+    const auto& side = control.style.labelPosition;
+    const bool shown = !control.style.hideLabel;
+    look.label = std::move(label);
+    look.labelTop = shown && side == "top";
+    look.labelBottom = shown && side == "bottom";
+    look.labelLeft = shown && side == "left";
+    look.labelRight = shown && side == "right";
+    look.labelSize = LayoutTextSize(LayoutLabelFontSize(layout, control), drawnScale);
+    look.labelMaxWidth = static_cast<float>(LayoutLabelMaxWidth(layout));
+    look.fontFamily = layout.controlFontFamily;
+    const auto colour = LayoutLabelColour(layout, control);
+    look.labelInk = colour ? ToColour(*colour) : inks.label;
+}
+
+/// The label's width as it is drawn.
+float LabelWidth(const LayoutControlView::Look& look)
+{
+    return std::min(look.labelMaxWidth,
+                    std::ceil(MeasureTextWidth(look.label, LayoutFont(look.fontFamily, 600).size(look.labelSize))));
+}
+
+/// The label of a model or IR slot, which has no LayoutControlView to write it.
+class SlotLabelView final : public el::element
+{
+  public:
+    explicit SlotLabelView(LayoutControlView::Look look) : mLook(std::move(look))
+    {
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        const auto font = LayoutFont(mLook.fontFamily, 600).size(mLook.labelSize);
+        FillText(ctx.canvas, Ellipsize(ctx.canvas, mLook.label, font, ctx.bounds.width() + 0.5f), font, mLook.labelInk,
+                 ctx.bounds, HAlign::Centre);
+    }
+
+    el::element* hit_test(const el::context&, el::point, bool, bool) override
+    {
+        return nullptr;
+    }
+
+  private:
+    LayoutControlView::Look mLook;
+};
+
+/// Places a slot's row and its label; answers with the room they take together.
+el::rect PlaceSlot(PlacedLayer& placed, const EffectLayout& layout, const LayoutControl& control, LayoutSlotRow made,
+                   const Inks& inks, double drawnScale)
+{
+    constexpr float kRow = 26.0f, kNarrowest = 160.0f; // the arrows, Clear and a few letters
+    LayoutControlView::Look look;
+    SetLabelLook(look, layout, control, control.labelOverride.empty() ? made.name : control.labelOverride, inks,
+                 drawnScale);
+    const float x = std::round(static_cast<float>(control.position.x));
+    const float y = std::round(static_cast<float>(control.position.y));
+    const bool beside = look.labelLeft || look.labelRight;
+    const float label = beside || look.labelTop || look.labelBottom ? LabelWidth(look) : 0.0f;
+    const float side = beside ? label + layout_geometry::kSideLabelGap : 0.0f;
+    const float line = layout_geometry::LabelLine(look.labelSize);
+    const float room = std::round(static_cast<float>(layout.dimensions.width)) - x;
+
+    // As wide as the layout says, else as the name is; held to the layout's right edge.
+    const float wanted = control.size && control.size->width > 0.0 ? std::round(static_cast<float>(control.size->width))
+                                                                   : made.width + side;
+    const float width = std::max(std::min(wanted, room), kNarrowest + side);
+    const float top = look.labelTop ? y + line + 4.0f : y;
+    const float left = look.labelLeft ? x + side : x;
+    placed.Add(std::move(made.row), el::rect{left, top, left + width - side, top + kRow});
+    const float bottom = top + kRow + (look.labelBottom ? 4.0f + line : 0.0f);
+
+    if (label > 0.0f)
+    {
+        const float at = look.labelLeft ? x : look.labelRight ? x + width - label : x + (width - label) * 0.5f;
+        const float from = look.labelBottom ? bottom - line : beside ? y + (kRow - line) * 0.5f : y;
+        placed.Add(std::make_shared<SlotLabelView>(look), el::rect{at, from, at + label, from + line});
+    }
+
+    return {x, y, x + width, bottom};
+}
+
 namespace
 {
 LayoutControlView::Look MakeLook(const Theme& theme, const EffectLayout& layout, const LayoutControl& control,
@@ -594,16 +679,9 @@ LayoutControlView::Look MakeLook(const Theme& theme, const EffectLayout& layout,
     LayoutControlView::Look look;
     look.kind = ClassifyLayoutControl(control, &param);
     look.style = control.style;
-    look.label = LayoutControlLabel(control, &param);
-    look.labelTop = !control.style.hideLabel && control.style.labelPosition == "top";
-    look.labelBottom = !control.style.hideLabel && control.style.labelPosition == "bottom";
-    look.labelSize = LayoutTextSize(LayoutLabelFontSize(layout, control), drawnScale);
+    SetLabelLook(look, layout, control, LayoutControlLabel(control, &param), inks, drawnScale);
     look.valueSize = LayoutTextSize(LayoutValueFontSize(layout, control), drawnScale);
-    look.labelMaxWidth = static_cast<float>(LayoutLabelMaxWidth(layout));
-    look.fontFamily = layout.controlFontFamily;
-    const auto labelColour = LayoutLabelColour(layout, control);
     const auto valueColour = LayoutValueColour(layout, control);
-    look.labelInk = labelColour ? ToColour(*labelColour) : inks.label;
     look.valueInk = valueColour ? ToColour(*valueColour) : inks.value;
     look.accent = theme.Accent();
 
@@ -626,29 +704,27 @@ LayoutControlView::Look MakeLook(const Theme& theme, const EffectLayout& layout,
     }
 
     // The wrapper: its own width when the layout gives one, else at least 80 and as wide as
-    // what it holds (the web UI's column of centred items).
+    // what it holds (the web UI's column of centred items, or its row).
+    const bool beside = look.labelLeft || look.labelRight;
+    const float value = control.style.showValue
+                            ? std::ceil(MeasureTextWidth(FormatParamValue(param, param.maxValue),
+                                                         LayoutFont(look.fontFamily, 600).size(look.valueSize)))
+                            : 0.0f;
+    look.sideValueWidth = beside && value > 0.0f ? value + layout_geometry::kSideLabelGap : 0.0f;
+
     if (control.size && control.size->width > 0.0)
     {
         look.width = std::round(static_cast<float>(control.size->width));
     }
+    else if (beside)
+    {
+        look.width =
+            std::max(80.0f, LabelWidth(look) + layout_geometry::kSideLabelGap + look.control.x + look.sideValueWidth);
+    }
     else
     {
-        float content = look.control.x;
-
-        if (look.labelTop || look.labelBottom)
-        {
-            content = std::max(
-                content, std::min(look.labelMaxWidth,
-                                  MeasureTextWidth(look.label, LayoutFont(look.fontFamily, 600).size(look.labelSize))));
-        }
-
-        if (control.style.showValue)
-        {
-            content = std::max(content, MeasureTextWidth(FormatParamValue(param, param.maxValue),
-                                                         LayoutFont(look.fontFamily, 600).size(look.valueSize)));
-        }
-
-        look.width = std::max(80.0f, std::ceil(content));
+        look.width = std::max(
+            {80.0f, std::ceil(look.control.x), value, look.labelTop || look.labelBottom ? LabelWidth(look) : 0.0f});
     }
 
     return look;
@@ -706,15 +782,10 @@ LayoutViewParts BuildLayoutView(const Theme& theme, LayoutImages& images, const 
                     continue;
                 }
 
-                // A slot as wide as the layout gives it, else to the layout's right edge.
-                const float width = control.size && control.size->width > 0.0 ? static_cast<float>(control.size->width)
-                                                                              : std::min(360.0f, w - x);
-                const std::string label = control.labelOverride.empty() ? std::string() : control.labelOverride;
-
-                if (auto row = input.resourceSlot(*slot, label, width))
+                if (auto made = input.resourceSlot(*slot); made.row)
                 {
-                    placed->Add(row, el::rect{x, y, x + width, y + 26.0f});
-                    parts.placed[control.paramKey] = el::rect{x, y, x + width, y + 26.0f};
+                    parts.placed[control.paramKey] =
+                        PlaceSlot(*placed, *layout, control, std::move(made), inks, input.drawnScale);
                 }
 
                 continue;

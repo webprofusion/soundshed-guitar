@@ -1,916 +1,467 @@
-// The layout designer's media and shadow property sections (core/ui/ts/layoutDesigner/:
-// controlImageProperties.ts, switchProperties.ts, shadowProperties.ts, layoutAssets.ts).
+// The layout designer's pictures and shadows (LayoutEditor.h): the ones every knob, switch and
+// slider of the layout is drawn from, the ones a control sets for itself, and the list of every
+// image the layout uses, as the web UI's layoutDesigner/controlImageProperties.ts,
+// switchProperties.ts, shadowProperties.ts and layoutAssets.ts.
+
+#include "ui/effects/LayoutEditorForm.h"
 
 #include "config/AppConfig.generated.h"
-#include "ui/effects/LayoutEditor.h"
-
 #include "ui/UiText.h"
-#include "ui/shell/Shell.h"
 #include "uiclient/EffectLayouts.h"
-
-#include <algorithm>
-#include <cmath>
-#include <cstdio>
-#include <cstdlib>
 
 namespace nanoq::ui
 {
 using namespace guitarfx::uiclient;
 using layout_edit::Ref;
 using json = nlohmann::json;
+using LibraryImages = std::map<std::string, LayoutImageRef>;
 
 namespace
 {
-constexpr float kRow = 30.0f;
-constexpr float kLabelWidth = 96.0f;
-
-std::optional<double> ParseNumber(std::string_view text)
+/// Edits `owner`'s object with one of the shared client's functions for pictures.
+WriteText EditImages(const LayoutFieldOwner& owner, std::function<void(json& object, const std::string& value)> edit)
 {
-    const std::string s(text);
-    char* end = nullptr;
-    const double v = std::strtod(s.c_str(), &end);
-    return end != s.c_str() && std::isfinite(v) ? std::optional<double>(v) : std::nullopt;
-}
+    return [owner, edit = std::move(edit)](json& layout, const std::string& value) {
+        auto* object = owner.Edit(layout);
 
-std::string NumberText(double v)
-{
-    char text[32];
-    std::snprintf(text, sizeof(text), "%g", std::round(v * 100.0) / 100.0);
-    return text;
-}
-
-std::string StringAt(const json& obj, const char* key, const std::string& fallback = {})
-{
-    return obj.is_object() && obj.contains(key) && obj[key].is_string() ? obj[key].get<std::string>() : fallback;
-}
-
-std::optional<double> OptNumberAt(const json& obj, const char* key)
-{
-    return obj.is_object() && obj.contains(key) && obj[key].is_number() ? std::optional<double>(obj[key].get<double>())
-                                                                        : std::nullopt;
-}
-
-json& StyleOf(json& control)
-{
-    auto& style = control["style"];
-
-    if (!style.is_object())
-    {
-        style = json::object();
-    }
-
-    return style;
-}
-
-/// Shared panel row builders wired through Shell callbacks (keeps Shell's internals private).
-struct MediaForm
-{
-    const Theme& theme;
-    Icons& icons;
-    std::vector<Ptr>& rows;
-    float innerWidth;
-    std::function<void(const std::string& key, const std::function<bool(json&)>& edit, bool structural)> editDraft;
-    std::function<void(el::rect anchor, std::vector<MenuItem> items, float width)> openDropdown;
-    std::function<Ptr(const std::string& label, const std::string& purpose, const std::string& currentId,
-                      std::function<void(const std::string&)> onPick, bool allowClear)>
-        buildImageRow;
-
-    void Heading(const std::string& title, float top = 12.0f)
-    {
-        auto t = std::make_shared<Text>(theme, Upper(title), 11.0f, Weight::SemiBold);
-        t->Colour(theme.ModalTextSecondary()).Tracking(0.1f).AccessHeading(3);
-        rows.push_back(VGap(top));
-        rows.push_back(FixedHeight(16, Middle(t)));
-        rows.push_back(VGap(4));
-    }
-
-    void Line(const std::string& label, Ptr control)
-    {
-        auto l = std::make_shared<Text>(theme, label, 11.0f);
-        l->Colour(theme.ModalTextSecondary());
-        rows.push_back(FixedHeight(kRow, Row({FixedWidth(kLabelWidth, Middle(l)), Stretch(Middle(control))})));
-        rows.push_back(VGap(4));
-    }
-
-    Ptr Boxed(Ptr field)
-    {
-        return FixedHeight(26,
-                           Over(PadXY(8, 0, Middle(field)), el::share(Surface(theme.Input(), theme.Border(), 5.0f))));
-    }
-
-    void Number(const std::string& label, std::optional<double> value, const std::string& key,
-                std::function<bool(json&, std::optional<double>)> apply, const std::string& hint = {})
-    {
-        auto [element, box] = el::input_box(hint, Font(Weight::Regular).size(12.0f), 1.0f);
-        box->set_text(value ? NumberText(*value) : std::string());
-        box->on_text = [editDraft = editDraft, key, apply](std::string_view typed) {
-            const std::string s(typed);
-            const auto v = ParseNumber(s);
-
-            if (!v && s.find_first_not_of(" ") != std::string::npos)
-            {
-                return;
-            }
-
-            editDraft(key, [&](json& draft) { return apply(draft, v); }, false);
-        };
-        Line(label, Boxed(Labelled(label, el::share(std::move(element)))));
-    }
-
-    void Choice(const std::string& label, const std::vector<std::pair<std::string, std::string>>& options,
-                const std::string& current, std::function<bool(json&, const std::string&)> apply)
-    {
-        std::string shown = current;
-
-        for (const auto& [val, name] : options)
+        if (object != nullptr)
         {
-            if (val == current)
-            {
-                shown = name;
-            }
+            edit(*object, value);
         }
 
-        auto field = std::make_shared<SelectField>(theme, icons, shown, false, false);
-        field->AccessName(label);
-        field->onClick = [editDraft = editDraft, openDropdown = openDropdown, options, current, apply,
-                          weak = std::weak_ptr<SelectField>(field)] {
-            const auto self = weak.lock();
+        return object != nullptr;
+    };
+}
 
-            if (!self)
-            {
-                return;
-            }
-
-            std::vector<MenuItem> items;
-
-            for (const auto& [val, name] : options)
-            {
-                MenuItem item;
-                item.label = name;
-                item.selected = (val == current);
-                item.onChoose = [editDraft, apply, val] {
-                    editDraft({}, [&](json& draft) { return apply(draft, val); }, true);
-                };
-                items.push_back(std::move(item));
-            }
-
-            openDropdown(self->Bounds(), std::move(items), std::max(180.0f, self->Bounds().width()));
-        };
-        Line(label, FixedHeight(26, field));
-    }
-
-    void Toggle(const std::string& label, bool on, std::function<bool(json&, bool)> apply)
-    {
-        auto sw = std::make_shared<MiniSwitch>(theme, on);
-        sw->AccessName(label);
-        sw->onClick = [editDraft = editDraft, on, apply] {
-            editDraft({}, [&](json& draft) { return apply(draft, !on); }, true);
-        };
-        Line(label, Row({Middle(sw), Stretch()}));
-    }
-
-    void ImageRow(const std::string& label, const std::string& purpose, const std::string& currentId,
-                  std::function<void(const std::string&)> onPick, bool allowClear = true)
-    {
-        rows.push_back(buildImageRow(label, purpose, currentId, std::move(onPick), allowClear));
-        rows.push_back(VGap(4));
-    }
-};
-
-/// Renders the shared knobImage rows for either layout.knobImage or control.style.knobImage.
-void AppendKnobImageRows(MediaForm& form, const json& owner, const std::string& keyPrefix, const std::string& noneLabel,
-                         const std::map<std::string, LayoutImageRef>& images, std::function<json*(json&)> resolveOwner)
+/// How many pictures a strip holds; `unset` when the layout does not say.
+LayoutForm::NumberField StripFrames(const LayoutFieldOwner& strip, int unset, const std::string& tooltip,
+                                    std::function<void(json& layout, int frames)> set)
 {
-    const bool hasKnob = owner.is_object() && owner.contains("knobImage") && owner["knobImage"].is_object();
-    const json& ki = hasKnob ? owner["knobImage"] : json::object();
-    const std::string mode = hasKnob ? StringAt(ki, "mode") : std::string();
+    auto field = NumberFieldOf(Tr("layouts.stripFrames"), strip, "frames", {2.0, 1024.0, std::nullopt},
+                               std::to_string(unset), tooltip);
+    field.write = [set = std::move(set), unset](json& layout, std::optional<double> v) {
+        set(layout, v ? static_cast<int>(std::clamp(std::round(*v), 2.0, 1024.0)) : unset);
+        return true;
+    };
+    return field;
+}
 
-    form.Choice(Tr("layouts.imageKnob"),
-                {{"", noneLabel}, {"rotate", Tr("layouts.turningFace")}, {"filmstrip", Tr("layouts.filmstrip")}}, mode,
-                [resolveOwner, &images](json& draft, const std::string& v) {
-                    auto* target = resolveOwner(draft);
+/// The rows of a `knobImage`, the whole layout's or one knob's.
+void AddKnobImageRows(LayoutForm& form, const LayoutFieldOwner& owner, const std::string& none,
+                      const LibraryImages& images)
+{
+    const auto& layout = form.Host().layout();
+    const auto knob = owner.Inner("knobImage");
+    const auto& now = knob.In(layout);
+    const auto mode = JsonText(now, "mode");
+    form.Choice(
+        Tr("layouts.imageKnob"),
+        {{"", none}, {"rotate", Tr("layouts.turningFace")}, {"filmstrip", Tr("layouts.filmstrip")}}, mode,
+        EditImages(owner, [&images](json& o, const std::string& v) { layout_edit::SetKnobImageMode(o, v, images); }),
+        Tr("layouts.drawTheKnobFromImages"));
 
-                    if (target == nullptr)
-                    {
-                        return false;
-                    }
-
-                    layout_edit::SetKnobImageMode(*target, v, images);
-                    return true;
-                });
-
-    if (!hasKnob)
+    if (mode.empty())
     {
         return;
     }
 
-    form.ImageRow(mode == "filmstrip" ? Tr("layouts.framesImage") : Tr("layouts.faceImage"), "knob",
-                  StringAt(ki, "imageId"),
-                  [editDraft = form.editDraft, resolveOwner, &images](const std::string& picked) {
-                      editDraft(
-                          {},
-                          [&](json& draft) {
-                              auto* target = resolveOwner(draft);
+    const bool strip = mode == "filmstrip";
+    form.Image(
+        strip ? Tr("layouts.framesImage") : Tr("layouts.faceImage"), "knob", JsonText(now, "imageId"),
+        EditImages(owner, [&images](json& o, const std::string& v) { layout_edit::SetKnobImageId(o, v, images); }));
 
-                              if (target == nullptr)
-                              {
-                                  return false;
-                              }
-
-                              layout_edit::SetKnobImageId(*target, picked, images);
-                              return true;
-                          },
-                          true);
-                  });
-
-    const auto setKnobInt = [resolveOwner](const char* field, double minV, double maxV) {
-        return [resolveOwner, field, minV, maxV](json& draft, std::optional<double> v) {
-            auto* target = resolveOwner(draft);
-
-            if (target == nullptr || !target->contains("knobImage") || !(*target)["knobImage"].is_object())
-            {
-                return false;
-            }
-
-            auto& k = (*target)["knobImage"];
-
-            if (v)
-            {
-                k[field] = static_cast<int>(std::round(std::clamp(*v, minV, maxV)));
-            }
-            else
-            {
-                k.erase(field);
-            }
-
-            return true;
-        };
-    };
-
-    if (mode == "filmstrip")
+    if (strip)
     {
-        form.Number(Tr("layouts.frames"), OptNumberAt(ki, "frames"), keyPrefix + "frames",
-                    setKnobInt("frames", 2.0, 1024.0), "64");
-        form.Number(Tr("layouts.columns"), OptNumberAt(ki, "columns"), keyPrefix + "cols",
-                    setKnobInt("columns", 1.0, 1024.0), "1");
+        form.Number(NumberFieldOf(Tr("layouts.frames"), knob, "frames", {2.0, 1024.0, std::nullopt}, "64"));
+        form.Number(NumberFieldOf(Tr("layouts.columns"), knob, "columns", {1.0, 1024.0, std::nullopt}, "1"));
     }
     else
     {
-        form.Number(Tr("layouts.minAngle"), OptNumberAt(ki, "minAngle"), keyPrefix + "minA",
-                    setKnobInt("minAngle", -360.0, 360.0), "-135");
-        form.Number(Tr("layouts.maxAngle"), OptNumberAt(ki, "maxAngle"), keyPrefix + "maxA",
-                    setKnobInt("maxAngle", -360.0, 360.0), "135");
-        form.Toggle(Tr("layouts.clipCircle"), ki.value("clip", true), [resolveOwner](json& draft, bool on) {
-            auto* target = resolveOwner(draft);
-
-            if (target == nullptr || !target->contains("knobImage") || !(*target)["knobImage"].is_object())
-            {
-                return false;
-            }
-
-            if (on)
-            {
-                (*target)["knobImage"].erase("clip");
-            }
-            else
-            {
-                (*target)["knobImage"]["clip"] = false;
-            }
-
-            return true;
-        });
+        form.Number(NumberFieldOf(Tr("layouts.minAngle"), knob, "minAngle", {-360.0, 360.0, std::nullopt}, "-135"));
+        form.Number(NumberFieldOf(Tr("layouts.maxAngle"), knob, "maxAngle", {-360.0, 360.0, std::nullopt}, "135"));
+        form.Toggle(Tr("layouts.clipCircle"), JsonFlag(now, "clip", true), SetFlagOf(knob, "clip", true));
     }
 
-    const auto setExtraImage = [editDraft = form.editDraft, resolveOwner](const char* field) {
-        return [editDraft, resolveOwner, field](const std::string& picked) {
-            editDraft(
-                {},
-                [&](json& draft) {
-                    auto* target = resolveOwner(draft);
+    form.Image(Tr("layouts.baseImage"), "knob", JsonText(now, "baseImageId"), SetTextOf(knob, "baseImageId"));
+    form.Image(Tr("layouts.glareImage"), "knob", JsonText(now, "glareImageId"), SetTextOf(knob, "glareImageId"));
+}
 
-                    if (target == nullptr || !target->contains("knobImage") || !(*target)["knobImage"].is_object())
-                    {
-                        return false;
-                    }
-
-                    if (picked.empty())
-                    {
-                        (*target)["knobImage"].erase(field);
-                    }
-                    else
-                    {
-                        (*target)["knobImage"][field] = picked;
-                    }
-
-                    return true;
-                },
-                true);
-        };
+/// The off and on pictures of a switch and its strip: the layout's `switchImage`, or a toggle's own
+/// `toggleImage`.
+void AddSwitchImageRows(LayoutForm& form, const LayoutFieldOwner& owner, const char* key, const LibraryImages& images)
+{
+    const auto image = owner.Inner(key);
+    const auto strip = image.Inner("strip");
+    const auto& layout = form.Host().layout();
+    const auto pick = [&](const char* field) {
+        return EditImages(owner, [&images, key, field](json& o, const std::string& v) {
+            layout_edit::SetSwitchImageField(o, key, field, v, images, 2);
+        });
     };
+    form.Image(Tr("layouts.offImage"), "switch", JsonText(image.In(layout), "offImageId"), pick("offImageId"));
+    form.Image(Tr("layouts.onImage"), "switch", JsonText(image.In(layout), "onImageId"), pick("onImageId"));
+    form.Image(Tr("layouts.switchStrip"), "switch", JsonText(strip.In(layout), "imageId"), pick("strip"));
 
-    form.ImageRow(Tr("layouts.baseImage"), "knob", StringAt(ki, "baseImageId"), setExtraImage("baseImageId"));
-    form.ImageRow(Tr("layouts.glareImage"), "knob", StringAt(ki, "glareImageId"), setExtraImage("glareImageId"));
+    if (!strip.In(layout).empty())
+    {
+        form.Number(
+            StripFrames(strip, 2, Tr("layouts.framesInTheStripOff"), [&images, owner, key](json& d, int frames) {
+                if (auto* o = owner.Edit(d))
+                {
+                    layout_edit::SetSwitchStripFrames(*o, key, frames, images);
+                }
+            }));
+    }
+}
+
+void AddSliderImageRows(LayoutForm& form, const LayoutFieldOwner& style, const LibraryImages& images)
+{
+    const auto image = style.Inner("sliderImage");
+    const auto strip = image.Inner("strip");
+    const auto& layout = form.Host().layout();
+    const auto pick = [&](const char* field) {
+        return EditImages(style, [&images, field](json& o, const std::string& v) {
+            layout_edit::SetSliderImageField(o, field, v, images, 64);
+        });
+    };
+    form.Image(Tr("layouts.trackImage"), "general", JsonText(image.In(layout), "trackImageId"), pick("trackImageId"));
+    form.Image(Tr("layouts.thumbImage"), "general", JsonText(image.In(layout), "thumbImageId"), pick("thumbImageId"));
+    form.Image(Tr("layouts.sliderStrip"), "general", JsonText(strip.In(layout), "imageId"), pick("strip"));
+
+    if (!strip.In(layout).empty())
+    {
+        form.Number(StripFrames(strip, 64, Tr("layouts.framesInTheStripFirst"), [&images, style](json& d, int frames) {
+            if (auto* o = style.Edit(d))
+            {
+                layout_edit::SetSliderStripFrames(*o, frames, images);
+            }
+        }));
+    }
+}
+
+/// Where the shadows' light comes from: the eight ways round, and the layout's own if it is none.
+LayoutForm::Options LightDirections(const std::string& now)
+{
+    LayoutForm::Options ways = {{"0", Tr("layouts.top")},      {"45", Tr("layouts.topRight")},
+                                {"90", Tr("common.right")},    {"135", Tr("layouts.bottomRight")},
+                                {"180", Tr("layouts.bottom")}, {"225", Tr("layouts.bottomLeft")},
+                                {"270", Tr("common.left")},    {"315", Tr("layouts.topLeft")}};
+
+    if (std::none_of(ways.begin(), ways.end(), [&](const auto& way) { return way.first == now; }))
+    {
+        ways.push_back({now, now + "\xC2\xB0"});
+    }
+
+    return ways;
+}
+
+void AddShadowRows(LayoutForm& form)
+{
+    const auto& layout = form.Host().layout();
+    const LayoutFieldOwner light{{}, {"controlShadow"}};
+    const auto& now = JsonObject(layout, "controlShadow");
+    form.Toggle(
+        Tr("layouts.castShadows"), !now.empty(),
+        [](json& d, bool on) {
+            layout_edit::SetControlShadowEnabled(d, on);
+            return true;
+        },
+        Tr("layouts.knobsAndTogglesCastShadows"));
+
+    if (now.empty())
+    {
+        return;
+    }
+
+    const int angle = static_cast<int>(std::round(JsonNumber(now, "angle", 315.0)));
+    const auto direction = std::to_string(((angle % 360) + 360) % 360);
+    form.Choice(
+        Tr("layouts.lightFrom"), LightDirections(direction), direction,
+        [](json& d, const std::string& v) {
+            layout_edit::SetControlShadowField(d, "angle", std::atof(v.c_str()));
+            return true;
+        },
+        Tr("layouts.whereTheLightComesFrom"));
+    form.Number(NumberFieldOf(Tr("layouts.lightHeight"), light, "elevation", {15.0, 80.0, 45.0}, {},
+                              Tr("layouts.howHighTheLightIs")));
+    form.Number(NumberFieldOf(Tr("layouts.softness"), light, "softness", {0.0, 100.0, 40.0, 100.0}, {},
+                              Tr("layouts.howBlurredTheShadowsAre")));
+    form.Number(NumberFieldOf(Tr("layouts.darkness"), light, "opacity", {0.0, 100.0, 50.0, 100.0}, {},
+                              Tr("layouts.howDarkTheShadowsAre")));
+    form.Note(Tr("layouts.eachKnobAndToggleStands"));
+}
+
+/// What an image is: its size in pixels, on disk and in memory, and its smaller copies.
+std::string ImageFacts(const LayoutImageRef& image, std::int64_t decodedBytes)
+{
+    std::string facts;
+    const auto add = [&facts](const std::string& fact) { facts += (facts.empty() ? "" : " \xC2\xB7 ") + fact; };
+
+    if (image.width > 0 && image.height > 0)
+    {
+        add(std::to_string(image.width) + "\xC3\x97" + std::to_string(image.height));
+    }
+
+    if (image.bytes > 0)
+    {
+        add(layout_edit::FormatByteSize(image.bytes));
+    }
+
+    if (decodedBytes > 0)
+    {
+        add(Tr("layouts.decoded", {{"size", layout_edit::FormatByteSize(decodedBytes)}}));
+    }
+
+    if (!image.renditions.empty())
+    {
+        facts += Tr("layouts.copies2", {{"count", image.renditions.size()}});
+    }
+
+    return facts;
 }
 } // namespace
 
-void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
+void Shell::BuildLayoutCanvasMediaSections(LayoutForm& form)
 {
-    const auto st = mLayoutEditor;
-
-    if (!st)
-    {
-        return;
-    }
-
-    const auto& d = st->draft;
-    const float inner = std::max(120.0f, st->panelWidth - 24.0f);
-    MediaForm form{mTheme,
-                   mIcons,
-                   rows,
-                   inner,
-                   [this](const std::string& key, const std::function<bool(json&)>& edit, bool structural) {
-                       EditLayoutDraft(key, edit, structural);
-                   },
-                   [this](el::rect anchor, std::vector<MenuItem> items, float width) {
-                       OpenDropdown(anchor, std::move(items), width);
-                   },
-                   [this](const std::string& label, const std::string& purpose, const std::string& currentId,
-                          std::function<void(const std::string&)> onPick, bool allowClear) {
-                       return BuildLayoutImagePickerRow(label, purpose, currentId, std::move(onPick), allowClear);
-                   }};
     const auto& images = mState.layouts.images;
+    const LayoutFieldOwner whole;
+    const auto standard = JsonFlag(form.Host().layout(), "useDefaultControls", false)
+                              ? std::string(Tr("layouts.theStandardControlsIncluded"))
+                              : std::string();
 
-    // ── Knobs (layout-wide default knobImage) ──
-    form.Heading(Tr("layouts.knobs"));
-    AppendKnobImageRows(form, d, "layout:knob:", Tr("common.standard"), images, [](json& draft) { return &draft; });
-
-    // ── Switches (layout-wide switchImage) ──
-    form.Heading(Tr("layouts.switches"));
-    const bool hasSw = d.contains("switchImage") && d["switchImage"].is_object();
-    const json& sw = hasSw ? d["switchImage"] : json::object();
-    const bool hasSwStrip = sw.contains("strip") && sw["strip"].is_object();
-    const json& swStrip = hasSwStrip ? sw["strip"] : json::object();
-
-    const auto pickSwitchField = [this](const std::string& field) {
-        return [this, field](const std::string& picked) {
-            EditLayoutDraft(
-                {},
-                [&](json& draft) {
-                    layout_edit::SetSwitchImageField(draft, "switchImage", field, picked, mState.layouts.images, 2);
-                    return true;
-                },
-                true);
-        };
-    };
-
-    form.ImageRow(Tr("layouts.offImage"), "switch", StringAt(sw, "offImageId"), pickSwitchField("offImageId"));
-    form.ImageRow(Tr("layouts.onImage"), "switch", StringAt(sw, "onImageId"), pickSwitchField("onImageId"));
-    form.ImageRow(Tr("layouts.switchStrip"), "switch", StringAt(swStrip, "imageId"), pickSwitchField("strip"));
-
-    if (hasSwStrip)
+    if (form.Group(Tr("layouts.knobs")))
     {
-        form.Number(
-            Tr("layouts.stripFrames"), OptNumberAt(swStrip, "frames"), "layout:sw:frames",
-            [this](json& draft, std::optional<double> v) {
-                layout_edit::SetSwitchStripFrames(draft, "switchImage", v ? static_cast<int>(std::round(*v)) : 2,
-                                                  mState.layouts.images);
-                return true;
-            },
-            "2");
+        form.Note(Tr("layouts.theImageEveryKnobIs", {{"isBackdrop", standard}}));
+        AddKnobImageRows(form, whole, Tr("common.standard"), images);
     }
 
-    if (hasSw)
+    if (form.Group(Tr("layouts.switches")))
     {
-        const auto setSwDim = [](const char* field) {
-            return [field](json& draft, std::optional<double> v) {
-                if (!draft.contains("switchImage") || !draft["switchImage"].is_object())
-                {
-                    return false;
-                }
+        form.Note(Tr("layouts.theSwitchEveryToggleIs", {{"isBackdrop", standard}}));
+        AddSwitchImageRows(form, whole, "switchImage", images);
 
-                if (v)
-                {
-                    draft["switchImage"][field] = std::round(std::clamp(*v, 8.0, 512.0));
-                }
-                else
-                {
-                    draft["switchImage"].erase(field);
-                }
-
-                return true;
-            };
-        };
-        form.Number(Tr("layouts.width"), OptNumberAt(sw, "width"), "layout:sw:w", setSwDim("width"), "36");
-        form.Number(Tr("layouts.height"), OptNumberAt(sw, "height"), "layout:sw:h", setSwDim("height"),
-                    Tr("common.auto"));
-    }
-
-    // ── Shadows (layout.controlShadow) ──
-    form.Heading(Tr("layouts.shadows"));
-    const bool hasShadow = d.contains("controlShadow") && d["controlShadow"].is_object();
-    form.Toggle(Tr("layouts.castShadows"), hasShadow, [](json& draft, bool on) {
-        layout_edit::SetControlShadowEnabled(draft, on);
-        return true;
-    });
-
-    if (hasShadow)
-    {
-        const json& sh = d["controlShadow"];
-        const int angle = static_cast<int>(std::round(sh.value("angle", 315.0)));
-        std::vector<std::pair<std::string, std::string>> directions = {
-            {"0", Tr("layouts.top")},           {"45", Tr("layouts.topRight")}, {"90", Tr("common.right")},
-            {"135", Tr("layouts.bottomRight")}, {"180", Tr("layouts.bottom")},  {"225", Tr("layouts.bottomLeft")},
-            {"270", Tr("common.left")},         {"315", Tr("layouts.topLeft")},
-        };
-        const std::string angleKey = std::to_string(((angle % 360) + 360) % 360);
-        const bool knownAngle =
-            std::any_of(directions.begin(), directions.end(), [&](const auto& p) { return p.first == angleKey; });
-
-        if (!knownAngle)
+        if (const auto image = whole.Inner("switchImage"); !image.In(form.Host().layout()).empty())
         {
-            directions.push_back({angleKey, angleKey + "\xC2\xB0"});
+            form.Number(NumberFieldOf(Tr("layouts.width"), image, "width", {8.0, 512.0, std::nullopt}, "36",
+                                      Tr("layouts.theSwitchsDrawnWidthPx")));
+            form.Number(NumberFieldOf(Tr("layouts.height"), image, "height", {8.0, 512.0, std::nullopt},
+                                      Tr("common.auto"), Tr("layouts.theSwitchsDrawnHeightPx")));
         }
-
-        form.Choice(Tr("layouts.lightFrom"), directions, angleKey, [](json& draft, const std::string& v) {
-            if (const auto n = ParseNumber(v))
-            {
-                layout_edit::SetControlShadowField(draft, "angle", *n);
-                return true;
-            }
-
-            return false;
-        });
-        form.Number(
-            Tr("layouts.lightHeight2"), sh.value("elevation", 45.0), "layout:sh:elev",
-            [](json& draft, std::optional<double> v) {
-                if (!v)
-                {
-                    return false;
-                }
-
-                layout_edit::SetControlShadowField(draft, "elevation", *v);
-                return true;
-            },
-            "45");
-        form.Number(
-            Tr("layouts.softness2"), sh.value("softness", 0.4) * 100.0, "layout:sh:soft",
-            [](json& draft, std::optional<double> v) {
-                if (!v)
-                {
-                    return false;
-                }
-
-                layout_edit::SetControlShadowField(draft, "softness", *v / 100.0);
-                return true;
-            },
-            "40");
-        form.Number(
-            Tr("layouts.darkness2"), sh.value("opacity", 0.5) * 100.0, "layout:sh:opac",
-            [](json& draft, std::optional<double> v) {
-                if (!v)
-                {
-                    return false;
-                }
-
-                layout_edit::SetControlShadowField(draft, "opacity", *v / 100.0);
-                return true;
-            },
-            "50");
     }
 
-    // ── Images in this Layout (layoutAssets.ts) ──
-    const auto assets = layout_edit::CollectLayoutAssets(d, images);
-
-    if (!assets.empty())
+    if (form.Group(Tr("layouts.shadows")))
     {
-        form.Heading(Tr("layouts.imagesInThisLayout"));
-
-        for (const auto& asset : assets)
-        {
-            const auto imgIt = images.find(asset.imageId);
-            const LayoutImageRef* img = imgIt != images.end() ? &imgIt->second : nullptr;
-            const std::string title = (img != nullptr && !img->fileName.empty()) ? img->fileName : asset.imageId;
-
-            auto nameLbl = std::make_shared<Text>(mTheme, title, 11.5f, Weight::Medium);
-            rows.push_back(FixedHeight(18.0f, Middle(nameLbl)));
-
-            if (img != nullptr)
-            {
-                std::string facts;
-
-                if (img->width > 0 && img->height > 0)
-                {
-                    char dims[32];
-                    std::snprintf(dims, sizeof(dims), "%d\xC3\x97%d", img->width, img->height);
-                    facts = dims;
-                }
-
-                if (img->bytes > 0)
-                {
-                    facts += (facts.empty() ? "" : " \xC2\xB7 ") + layout_edit::FormatByteSize(img->bytes);
-                }
-
-                if (asset.decodedBytes > 0)
-                {
-                    facts += (facts.empty() ? "" : " \xC2\xB7 ") +
-                             Tr("layouts.decoded", {{"size", layout_edit::FormatByteSize(asset.decodedBytes)}});
-                }
-
-                if (!img->renditions.empty())
-                {
-                    facts += Tr("layouts.copies2", {{"count", img->renditions.size()}});
-                }
-
-                if (!facts.empty())
-                {
-                    auto fl = std::make_shared<Text>(mTheme, facts, 11.0f);
-                    fl->Colour(mTheme.ModalTextMuted());
-                    rows.push_back(FixedHeight(15.0f, Middle(fl)));
-                }
-            }
-
-            std::string usesLine;
-
-            for (std::size_t i = 0; i < asset.uses.size(); ++i)
-            {
-                if (i > 0)
-                {
-                    usesLine += ", ";
-                }
-
-                usesLine += asset.uses[i];
-            }
-
-            if (!usesLine.empty())
-            {
-                auto ul = std::make_shared<Paragraph>(mTheme, usesLine, inner, 11.0f);
-                ul->Colour(mTheme.ModalTextSecondary());
-                rows.push_back(FixedHeight(std::max(14.0f, ul->Height()), ul));
-            }
-
-            for (const auto& warn : asset.warnings)
-            {
-                auto wl = std::make_shared<Paragraph>(mTheme, warn, inner, 11.0f);
-                wl->Colour(mTheme.Warning());
-                rows.push_back(VGap(2));
-                rows.push_back(FixedHeight(std::max(14.0f, wl->Height()), wl));
-            }
-
-            rows.push_back(VGap(4));
-            form.ImageRow(
-                Tr("common.replace2"), "background", asset.imageId,
-                [this, fromId = asset.imageId](const std::string& toId) {
-                    if (toId.empty() || toId == fromId)
-                    {
-                        return;
-                    }
-
-                    EditLayoutDraft(
-                        {}, [&](json& draft) { return layout_edit::ReplaceImageId(draft, fromId, toId) > 0; }, true);
-                },
-                false);
-
-            if (img != nullptr && !img->factory)
-            {
-                std::vector<std::pair<std::string, std::string>> licOptions = {{"", Tr("layouts.notSet")}};
-
-                for (const auto& opt : guitarfx::licences::kImageLicences)
-                {
-                    licOptions.emplace_back(opt.id, TrText(opt.label));
-                }
-
-                std::string licShown = Tr("layouts.notSet");
-
-                for (const auto& [id, lbl] : licOptions)
-                {
-                    if (id == img->license)
-                    {
-                        licShown = lbl;
-                    }
-                }
-
-                auto licField = std::make_shared<SelectField>(mTheme, mIcons, licShown, false, false);
-                licField->AccessName(Tr("layouts.licenceFor", {{"title", title}}));
-                licField->onClick = [this, imageId = asset.imageId, licOptions, currentLic = img->license,
-                                     weak = std::weak_ptr<SelectField>(licField)] {
-                    const auto self = weak.lock();
-
-                    if (!self)
-                    {
-                        return;
-                    }
-
-                    std::vector<MenuItem> items;
-
-                    for (const auto& [val, name] : licOptions)
-                    {
-                        MenuItem mi;
-                        mi.label = name;
-                        mi.selected = (val == currentLic);
-                        mi.onChoose = [this, imageId, val] {
-                            const auto it = mState.layouts.images.find(imageId);
-                            const std::string curCredit = it != mState.layouts.images.end() ? it->second.credit : "";
-                            mSession.Commands().SetLayoutImageCredit(imageId, val, curCredit);
-
-                            if (mLayoutEditor)
-                            {
-                                mLayoutEditor->panelDirty = true;
-                            }
-                        };
-                        items.push_back(std::move(mi));
-                    }
-
-                    OpenDropdown(self->Bounds(), std::move(items), std::max(180.0f, self->Bounds().width()));
-                };
-                form.Line(Tr("layouts.licence"), FixedHeight(26, licField));
-
-                auto [creditEl, creditBox] =
-                    el::input_box(Tr("layouts.authorSource"), Font(Weight::Regular).size(12.0f), 1.0f);
-                creditBox->set_text(img->credit);
-                creditBox->on_enter = [this, imageId = asset.imageId](std::string_view typed) {
-                    const auto it = mState.layouts.images.find(imageId);
-                    const std::string curLic = it != mState.layouts.images.end() ? it->second.license : "";
-                    mSession.Commands().SetLayoutImageCredit(imageId, curLic,
-                                                             layout_edit::CleanCredit(std::string(typed)));
-                    return true;
-                };
-                creditBox->on_text = [this, imageId = asset.imageId](std::string_view typed) {
-                    const auto it = mState.layouts.images.find(imageId);
-                    const std::string curLic = it != mState.layouts.images.end() ? it->second.license : "";
-                    mSession.Commands().SetLayoutImageCredit(imageId, curLic,
-                                                             layout_edit::CleanCredit(std::string(typed)));
-                };
-                form.Line(Tr("layouts.credit"),
-                          form.Boxed(Labelled(Tr("layouts.credit"), el::share(std::move(creditEl)))));
-            }
-
-            rows.push_back(VGap(6));
-        }
+        AddShadowRows(form);
     }
 }
 
-void Shell::BuildLayoutControlMediaSections(const json& control, std::vector<Ptr>& rows)
+void Shell::BuildLayoutAssetsSection(LayoutForm& form)
 {
-    const auto st = mLayoutEditor;
-
-    if (!st)
-    {
-        return;
-    }
-
-    const std::string key = StringAt(control, "paramKey");
-    const bool slot = StringAt(control, "bindingType") == "resource" || key.rfind("__resource__:", 0) == 0;
-
-    if (slot)
-    {
-        return;
-    }
-
-    const auto& style = control.contains("style") && control["style"].is_object() ? control["style"] : json::object();
-    const std::string type = StringAt(control, "type", "knob");
-    const std::string fieldKey = "ctrl:" + key + ":";
-    const float inner = std::max(120.0f, st->panelWidth - 24.0f);
-    MediaForm form{mTheme,
-                   mIcons,
-                   rows,
-                   inner,
-                   [this](const std::string& k, const std::function<bool(json&)>& edit, bool structural) {
-                       EditLayoutDraft(k, edit, structural);
-                   },
-                   [this](el::rect anchor, std::vector<MenuItem> items, float width) {
-                       OpenDropdown(anchor, std::move(items), width);
-                   },
-                   [this](const std::string& label, const std::string& purpose, const std::string& currentId,
-                          std::function<void(const std::string&)> onPick, bool allowClear) {
-                       return BuildLayoutImagePickerRow(label, purpose, currentId, std::move(onPick), allowClear);
-                   }};
     const auto& images = mState.layouts.images;
+    const auto assets = layout_edit::CollectLayoutAssets(form.Host().layout(), images);
 
-    const auto resolveStyle = [key](json& draft) -> json* {
-        auto* target = layout_edit::Find(draft, Ref::Control(key));
-        return target != nullptr ? &StyleOf(*target) : nullptr;
+    if (assets.empty() || !form.Group(Tr("layouts.imagesInThisLayout")))
+    {
+        return;
+    }
+
+    constexpr float kThumb = 40.0f;
+
+    for (const auto& asset : assets)
+    {
+        const auto found = images.find(asset.imageId);
+        const auto* image = found != images.end() ? &found->second : nullptr;
+        const auto title = image != nullptr && !image->fileName.empty() ? image->fileName : asset.imageId;
+        auto name = std::make_shared<Text>(mTheme, title, 11.5f, Weight::Medium);
+        name->Colour(mTheme.ModalText());
+        auto facts = std::make_shared<Text>(
+            mTheme, image != nullptr ? ImageFacts(*image, asset.decodedBytes) : std::string(), 10.5f);
+        facts->Colour(mTheme.ModalTextMuted());
+        form.Gap(4);
+        form.Add(Row({Middle(LayoutImageThumb(asset.imageId, kThumb)), HGap(8),
+                      Stretch(Middle(Col({FixedHeight(18, Middle(name)), FixedHeight(16, Middle(facts))})))}),
+                 kThumb);
+        form.Gap(4);
+
+        std::string uses;
+
+        for (const auto& use : asset.uses)
+        {
+            uses += (uses.empty() ? "" : ", ") + use;
+        }
+
+        form.Note(uses);
+
+        for (const auto& warning : asset.warnings)
+        {
+            form.Note(warning, true);
+        }
+
+        form.Action(
+            Tr("common.replace2"),
+            [this, from = asset.imageId] {
+                OpenLayoutImagePicker(
+                    Tr("common.choose", {{"label", Tr("common.image")}}), "background", from,
+                    [this, from](const std::string& to) {
+                        if (!to.empty() && to != from)
+                        {
+                            EditLayoutDraft(
+                                {}, [&](json& d) { return layout_edit::ReplaceImageId(d, from, to) > 0; }, true);
+                        }
+                    },
+                    false);
+            },
+            false, Tr("layouts.useAnotherLibraryImageEverywhere"));
+
+        if (image == nullptr || image->factory)
+        {
+            continue;
+        }
+
+        AddLayoutCreditRows(form, *image, title);
+    }
+}
+
+/// The licence and credit of an image of the user's own, which are the library's, not the layout's.
+void Shell::AddLayoutCreditRows(LayoutForm& form, const LayoutImageRef& image, const std::string& title)
+{
+    const auto set = [this, id = image.imageId](const std::string* licence, const std::string* credit) {
+        const auto it = mState.layouts.images.find(id);
+
+        if (it != mState.layouts.images.end())
+        {
+            mSession.Commands().SetLayoutImageCredit(id, licence != nullptr ? *licence : it->second.license,
+                                                     credit != nullptr ? *credit : it->second.credit);
+        }
     };
+    std::string shown = Tr("layouts.notSet");
 
-    form.Heading(Tr("layouts.imageSize"));
-
-    if (type == "toggle")
+    for (const auto& licence : guitarfx::licences::kImageLicences)
     {
-        const auto setToggleDim = [resolveStyle](const char* field) {
-            return [resolveStyle, field](json& draft, std::optional<double> v) {
-                auto* s = resolveStyle(draft);
-
-                if (s == nullptr)
-                {
-                    return false;
-                }
-
-                if (v)
-                {
-                    (*s)[field] = std::round(std::clamp(*v, 8.0, 512.0));
-                }
-                else
-                {
-                    s->erase(field);
-                }
-
-                return true;
-            };
-        };
-        form.Number(Tr("layouts.width"), OptNumberAt(style, "toggleWidth"), fieldKey + "tw",
-                    setToggleDim("toggleWidth"), "36");
-        form.Number(Tr("layouts.height"), OptNumberAt(style, "toggleHeight"), fieldKey + "th",
-                    setToggleDim("toggleHeight"), "20");
-
-        const json& ti =
-            style.contains("toggleImage") && style["toggleImage"].is_object() ? style["toggleImage"] : json::object();
-        const bool hasStrip = ti.contains("strip") && ti["strip"].is_object();
-        const json& strip = hasStrip ? ti["strip"] : json::object();
-
-        const auto pickToggleField = [this, resolveStyle](const std::string& field) {
-            return [this, resolveStyle, field](const std::string& picked) {
-                EditLayoutDraft(
-                    {},
-                    [&](json& draft) {
-                        auto* s = resolveStyle(draft);
-
-                        if (s == nullptr)
-                        {
-                            return false;
-                        }
-
-                        layout_edit::SetSwitchImageField(*s, "toggleImage", field, picked, mState.layouts.images, 2);
-                        return true;
-                    },
-                    true);
-            };
-        };
-
-        form.ImageRow(Tr("layouts.offImage"), "switch", StringAt(ti, "offImageId"), pickToggleField("offImageId"));
-        form.ImageRow(Tr("layouts.onImage"), "switch", StringAt(ti, "onImageId"), pickToggleField("onImageId"));
-        form.ImageRow(Tr("layouts.switchStrip"), "switch", StringAt(strip, "imageId"), pickToggleField("strip"));
-
-        if (hasStrip)
+        if (licence.id == image.license)
         {
-            form.Number(
-                Tr("layouts.stripFrames"), OptNumberAt(strip, "frames"), fieldKey + "tframes",
-                [this, resolveStyle](json& draft, std::optional<double> v) {
-                    auto* s = resolveStyle(draft);
-
-                    if (s == nullptr)
-                    {
-                        return false;
-                    }
-
-                    layout_edit::SetSwitchStripFrames(*s, "toggleImage", v ? static_cast<int>(std::round(*v)) : 2,
-                                                      mState.layouts.images);
-                    return true;
-                },
-                "2");
+            shown = TrText(licence.label);
         }
     }
-    else if (type == "slider")
-    {
-        form.Number(
-            Tr("common.length"), OptNumberAt(style, "sliderLength"), fieldKey + "slen",
-            [resolveStyle](json& draft, std::optional<double> v) {
-                auto* s = resolveStyle(draft);
 
-                if (s == nullptr)
-                {
-                    return false;
-                }
+    auto field = std::make_shared<SelectField>(mTheme, mIcons, shown, false, false);
+    field->AccessName(Tr("layouts.licenceFor", {{"title", title}}));
+    field->Tooltip(Tr("layouts.theLicenceTheImageWas"));
+    field->onClick = [this, set, now = image.license, weak = std::weak_ptr<SelectField>(field)] {
+        const auto self = weak.lock();
 
-                if (v)
-                {
-                    (*s)["sliderLength"] = std::round(std::clamp(*v, 24.0, 2048.0));
-                }
-                else
-                {
-                    s->erase("sliderLength");
-                }
-
-                return true;
-            },
-            "80");
-
-        const json& si =
-            style.contains("sliderImage") && style["sliderImage"].is_object() ? style["sliderImage"] : json::object();
-        const bool hasStrip = si.contains("strip") && si["strip"].is_object();
-        const json& strip = hasStrip ? si["strip"] : json::object();
-
-        const auto pickSliderField = [this, resolveStyle](const std::string& field) {
-            return [this, resolveStyle, field](const std::string& picked) {
-                EditLayoutDraft(
-                    {},
-                    [&](json& draft) {
-                        auto* s = resolveStyle(draft);
-
-                        if (s == nullptr)
-                        {
-                            return false;
-                        }
-
-                        layout_edit::SetSliderImageField(*s, field, picked, mState.layouts.images, 64);
-                        return true;
-                    },
-                    true);
-            };
-        };
-
-        form.ImageRow(Tr("layouts.trackImage"), "general", StringAt(si, "trackImageId"),
-                      pickSliderField("trackImageId"));
-        form.ImageRow(Tr("layouts.thumbImage"), "general", StringAt(si, "thumbImageId"),
-                      pickSliderField("thumbImageId"));
-        form.ImageRow(Tr("layouts.sliderStrip"), "general", StringAt(strip, "imageId"), pickSliderField("strip"));
-
-        if (hasStrip)
+        if (!self)
         {
-            form.Number(
-                Tr("layouts.stripFrames"), OptNumberAt(strip, "frames"), fieldKey + "sframes",
-                [this, resolveStyle](json& draft, std::optional<double> v) {
-                    auto* s = resolveStyle(draft);
+            return;
+        }
 
-                    if (s == nullptr)
-                    {
-                        return false;
-                    }
+        std::vector<MenuItem> items;
+        const auto add = [&](const std::string& id, const std::string& name) {
+            MenuItem item;
+            item.label = name;
+            item.selected = id == now;
+            item.onChoose = [this, set, id] {
+                set(&id, nullptr);
 
-                    layout_edit::SetSliderStripFrames(*s, v ? static_cast<int>(std::round(*v)) : 64,
-                                                      mState.layouts.images);
-                    return true;
-                },
-                "64");
+                if (mLayoutEditor)
+                {
+                    mLayoutEditor->panelDirty = true;
+                }
+            };
+            items.push_back(std::move(item));
+        };
+        add({}, Tr("layouts.notSet"));
+
+        for (const auto& licence : guitarfx::licences::kImageLicences)
+        {
+            add(licence.id, TrText(licence.label));
+        }
+
+        OpenDropdown(self->Bounds(), std::move(items), std::max(180.0f, self->Bounds().width()));
+    };
+    form.Line(Tr("layouts.licence"), field);
+
+    LayoutForm::Typed credit;
+    credit.label = Tr("layouts.credit");
+    credit.hint = Tr("layouts.authorSource");
+    credit.shown = [this, id = image.imageId] {
+        const auto it = mState.layouts.images.find(id);
+        return it != mState.layouts.images.end() ? it->second.credit : std::string();
+    };
+    credit.enter = [this, set, id = image.imageId](const std::string& text) {
+        const auto clean = layout_edit::CleanCredit(text);
+        set(nullptr, &clean);
+
+        // Shown at once; the library says the same when the engine has it.
+        if (const auto it = mState.layouts.images.find(id); it != mState.layouts.images.end())
+        {
+            it->second.credit = clean;
+        }
+    };
+    form.Line(Tr("layouts.credit"), form.TypedBox(std::move(credit), nullptr, Tr("layouts.theCreditTheImagesLicence")));
+}
+
+void Shell::BuildLayoutControlMediaSections(LayoutForm& form, const Ref& ref, const std::string& kind)
+{
+    const auto& images = mState.layouts.images;
+    const auto& layout = form.Host().layout();
+    const auto style = LayoutFieldOwner{ref, {}}.Inner("style");
+    const auto& now = style.In(layout);
+    const bool toggle = kind == "toggle", slider = kind == "slider", knob = !toggle && !slider;
+
+    if (knob && form.Group(Tr("common.style")))
+    {
+        const auto look = JsonText(now, "knobStyle", "default");
+        form.Choice(Tr("layouts.knobStyle"),
+                    {{"default", Tr("common.default")},
+                     {"pedal", Tr("common.pedal")},
+                     {"amp", Tr("common.amp")},
+                     {"minimal", Tr("layouts.minimal")},
+                     {"custom", Tr("layouts.customImage")}},
+                    look, PutTextOf(style, "knobStyle"));
+
+        if (look == "custom")
+        {
+            form.Image(Tr("common.image"), "knob", JsonText(now, "knobImageId"), SetTextOf(style, "knobImageId"));
         }
     }
-    else
+
+    if (form.Group(Tr("layouts.imageSize")))
     {
-        form.Number(
-            Tr("layouts.diameter"), OptNumberAt(style, "knobDiameter"), fieldKey + "diam",
-            [resolveStyle](json& draft, std::optional<double> v) {
-                auto* s = resolveStyle(draft);
+        const auto size = [&](const char* label, const char* field, double lo, double hi, const char* unset) {
+            form.Number(NumberFieldOf(Tr(label), style, field, {lo, hi, std::nullopt}, unset));
+        };
 
-                if (s == nullptr)
-                {
-                    return false;
-                }
+        if (toggle)
+        {
+            size("layouts.width", "toggleWidth", 8.0, 512.0, "36");
+            size("layouts.height", "toggleHeight", 8.0, 512.0, "20");
+            AddSwitchImageRows(form, style, "toggleImage", images);
+        }
+        else if (slider)
+        {
+            size("common.length", "sliderLength", 24.0, 2048.0, "80");
+            AddSliderImageRows(form, style, images);
+        }
+        else
+        {
+            form.Number(NumberFieldOf(Tr("layouts.diameter"), style, "knobDiameter", {16.0, 512.0, std::nullopt}, "38",
+                                      Tr("layouts.knobSizeInPxEmpty")));
+            const bool layoutHasOne = !JsonObject(layout, "knobImage").empty();
+            AddKnobImageRows(form, style, layoutHasOne ? Tr("layouts.layoutsKnob") : Tr("common.none"), images);
+        }
+    }
 
-                if (v)
-                {
-                    (*s)["knobDiameter"] = std::round(std::clamp(*v, 16.0, 512.0));
-                }
-                else
-                {
-                    s->erase("knobDiameter");
-                }
-
+    // Only where the layout has a light to cast one from.
+    if (!slider && !JsonObject(layout, "controlShadow").empty() && form.Group(Tr("common.shadow")))
+    {
+        form.Toggle(
+            Tr("layouts.castShadow"), JsonFlag(now, "castShadow", true),
+            [key = ref.id](json& d, bool on) {
+                layout_edit::SetControlCastShadow(d, key, on);
                 return true;
             },
-            "38");
-
-        if (StringAt(style, "knobStyle") == "custom")
-        {
-            form.ImageRow(Tr("layouts.customFace"), "knob", StringAt(style, "knobImageId"),
-                          [this, resolveStyle](const std::string& picked) {
-                              EditLayoutDraft(
-                                  {},
-                                  [&](json& draft) {
-                                      auto* s = resolveStyle(draft);
-
-                                      if (s == nullptr)
-                                      {
-                                          return false;
-                                      }
-
-                                      if (picked.empty())
-                                      {
-                                          s->erase("knobImageId");
-                                      }
-                                      else
-                                      {
-                                          (*s)["knobImageId"] = picked;
-                                      }
-
-                                      return true;
-                                  },
-                                  true);
-                          });
-        }
-
-        const bool layoutHasKnob = st->draft.contains("knobImage") && st->draft["knobImage"].is_object();
-        AppendKnobImageRows(form, style,
-                            fieldKey + "ki:", layoutHasKnob ? Tr("layouts.layoutsKnob") : Tr("common.none"), images,
-                            resolveStyle);
-    }
-
-    // ── Per-control shadow opt-out (knobs & toggles when layout.controlShadow is enabled) ──
-    if ((type == "knob" || type == "toggle") && st->draft.contains("controlShadow") &&
-        st->draft["controlShadow"].is_object())
-    {
-        form.Heading(Tr("common.shadow"));
-        form.Toggle(Tr("layouts.castShadow"), style.value("castShadow", true), [key](json& draft, bool on) {
-            layout_edit::SetControlCastShadow(draft, key, on);
-            return true;
-        });
+            Tr("layouts.castAShadowFromThe"));
     }
 }
 } // namespace nanoq::ui

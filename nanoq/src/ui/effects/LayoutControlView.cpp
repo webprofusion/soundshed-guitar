@@ -29,6 +29,12 @@ LayoutControlView::LayoutControlView(const Theme& theme, LayoutImages& images, E
 
 el::extent LayoutControlView::Size() const
 {
+    if (mLook.labelLeft || mLook.labelRight)
+    {
+        return {mLook.width, std::max({mLook.control.y, LabelLine(mLook.labelSize),
+                                       mLook.style.showValue ? ValueLine(mLook.valueSize) : 0.0f})};
+    }
+
     float h = mLook.control.y;
 
     if (mLook.labelTop)
@@ -55,8 +61,22 @@ el::view_limits LayoutControlView::limits(const el::basic_context&) const
     return {{s.x, s.y}, {s.x, s.y}};
 }
 
+el::rect LayoutControlView::SideLabelBox(el::rect b) const
+{
+    const float w = std::max(0.0f, b.width() - mLook.control.x - kSideLabelGap - mLook.sideValueWidth);
+    const float left = mLook.labelLeft ? b.left : b.left + mLook.control.x + kSideLabelGap;
+    return {left, b.top, left + w, b.bottom};
+}
+
 el::rect LayoutControlView::ControlBox(el::rect b) const
 {
+    if (mLook.labelLeft || mLook.labelRight)
+    {
+        const float left = mLook.labelLeft ? SideLabelBox(b).right + kSideLabelGap : b.left;
+        const float top = b.top + (b.height() - mLook.control.y) * 0.5f;
+        return {left, top, left + mLook.control.x, top + mLook.control.y};
+    }
+
     const float top = b.top + (mLook.labelTop ? LabelLine(mLook.labelSize) + 4.0f : 0.0f);
     const float cx = (b.left + b.right) * 0.5f;
     return {cx - mLook.control.x * 0.5f, top, cx + mLook.control.x * 0.5f, top + mLook.control.y};
@@ -67,6 +87,11 @@ el::rect LayoutControlView::ValueBox(el::rect b) const
     if (!mLook.style.showValue)
     {
         return {};
+    }
+
+    if (mLook.labelLeft || mLook.labelRight)
+    {
+        return {b.right - mLook.sideValueWidth, b.top, b.right, b.bottom};
     }
 
     return {b.left, b.bottom - ValueLine(mLook.valueSize), b.right, b.bottom};
@@ -94,6 +119,13 @@ void LayoutControlView::draw(const el::context& ctx)
         FillText(cnv, Ellipsize(cnv, mLook.label, labelFont, labelWidth), labelFont, mLook.labelInk,
                  el::rect{cx - labelWidth * 0.5f, b.top, cx + labelWidth * 0.5f, b.top + LabelLine(mLook.labelSize)},
                  HAlign::Centre);
+    }
+
+    if (mLook.labelLeft || mLook.labelRight)
+    {
+        const auto at = SideLabelBox(b);
+        FillText(cnv, Ellipsize(cnv, mLook.label, labelFont, std::min(at.width(), mLook.labelMaxWidth)), labelFont,
+                 mLook.labelInk, at, mLook.labelLeft ? HAlign::Right : HAlign::Left);
     }
 
     if (mLook.shadow)

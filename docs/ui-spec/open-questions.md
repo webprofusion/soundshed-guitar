@@ -107,34 +107,22 @@ Remove a point when it is settled, and update the area document if the behaviour
 
 ## Layout designer
 
-The specification of the layout designer is one design made from the best of the three UIs, so **no UI follows it in full
-yet**. What each one lacks, and why each choice was made, is in the
-[comparison of 2026-12-29](../reviews/layout-designer-comparison-2026-12-29.md). These are the faults found on the way.
-They need fixing whichever design is kept. None has been tried in a running app.
+All three UIs were brought to the [specification](designers.md#layout-designer) on one design. What is still open:
 
-- **To decide: should the layout list delete a layout that is in use?** It refuses, while Delete in the designer asks and
-  then drops the choices that name the layout. `isLayoutInUse` in `layoutManager.ts`.
-- **The standard controls are always drawn at the layout's width in the designer.** Checked: the code looks for an
-  element by id, and the page has that name only as a class. `renderDefaultControlsPreview` in `layoutDesigner.ts`.
-- **The grid and preview buttons can show the wrong state when the designer is opened again.** Both settings are reset,
-  but the buttons and the surface are not. `open` in `layoutDesigner.ts`.
-- **Preview does not stop editing.** Backgrounds can still be selected, and the layers list and add tools still work.
-  Escape closes the designer in place of leaving preview. `layoutDesigner.ts`.
-- **Elements can hang off the edge.** Dragging takes every control and label to be 60 pixels in size, and the arrow keys
-  20. The arrow keys are checked. Rune does the same. `layoutDesigner.ts`,
-  `nano-rune/src/ui/designers/layout_stage.rs`, `nudge_selected` in `nano-rune/src/ui/designers/layout_serialization.rs`.
-- **Sizing a rectangle at its smallest, or at the edge, can move its opposite corner.** Rune holds it.
-  `layoutDesigner.ts`.
-- **A typed position snaps to the grid**, so an exact one cannot be entered, though the arrow keys can reach it. Rune does
-  the same. `layoutDesigner/elementProperties.ts`, `nano-rune/src/ui/designers/layout_props.rs`.
-- **Several property edits are undone together**, when they were made without selecting anything else in between.
-  `layoutDesigner.ts`.
-- **The preview at panel size leaves out the model and IR selectors.** `layoutDesigner/sizePreview.ts`.
-- **Rune takes a scale of up to 100 for the standard controls**, where the others stop at 3.
-  `nano-rune/src/ui/designers/layout_inspector.rs`.
-- **Nano Q draws the standard controls as an empty block** in the designer, so what they cover cannot be seen.
-  `nanoq/src/ui/effects/LayoutEditor.cpp`.
-- **Layout thumbnails leave out gradients, size mode and offsets.** `layoutDesigner/layoutStore.ts`.
+- **To decide: should the layout list delete a layout that is in use?** It refuses in all three UIs, while Delete in the
+  designer asks and then drops the choices that name the layout. `isLayoutInUse` in `layoutManager.ts` and
+  `LibrarySection.cpp`, `is_in_use` in `nano-rune/src/ui/library/collections/layouts.rs`.
+- **Cut and duplicate by key may not reach Rune's designer inside a host.** Ctrl/Cmd+X and D are not among the keys it
+  asks the host for, though C and V are. Read in the code, not tried. `takes_key` in `nano-rune/src/lib.rs`.
+- **Rune's preview at panel size does not say which smaller image copies are used**, because it draws the original pictures.
+  `nano-rune/src/ui/designers/layout_size_preview.rs`.
+- **Nano Q draws no SVG image on a layout**, so the factory backgrounds in that format show nothing there. The toolkit has
+  no reader for them.
+- **Nano Q cannot pinch to zoom or pan with two fingers.** The toolkit does not report either.
+- **A model or IR selector is never narrower than 160 pixels in Nano Q**, though 120 can be typed. `LayoutView.cpp`.
+- **A save that is confirmed after the 15 seconds still counts in Rune only.** The other two keep **Unsaved** on, so nothing
+  is lost. `layoutStore.ts`, `LayoutEditorActions.cpp`, `layout_save.rs`.
+- **Touch has not been tried on a device**: the long press for the menu, pinching, and panning with two fingers.
 
 ## Tones and TONE3000
 

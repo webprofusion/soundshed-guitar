@@ -9,6 +9,10 @@ anything about looks or feel still has to be seen in use. Faults found on the wa
 [open-questions.md](../ui-spec/open-questions.md#layout-designer). The three in step 1 of the
 [order of work](#order-of-work) were fixed the same day, and are marked "fixed" below.
 
+**Status: built.** All nine steps of the [order of work](#order-of-work) were done in all three UIs the same day. The
+tables below show how each UI was before that, and are kept for the reasons behind the design. What is still open is in
+[open-questions.md](../ui-spec/open-questions.md#layout-designer).
+
 ## The short version
 
 - **The web UI has the best properties**: every setting, folding groups, a picker with thumbnails, a full colour picker,
@@ -20,9 +24,9 @@ anything about looks or feel still has to be seen in use. Faults found on the wa
 - The agreed design is therefore Nano Q's surface and commands, the web UI's properties, and Rune's Add list and preview.
 - No UI is far from it. The web UI and Rune mostly need the surface and commands. Nano Q mostly needs the properties.
 
-## What each UI has
+## What each UI had
 
-**Yes**, **no**, or what differs. "Specification" is what the design now asks for.
+**Yes**, **no**, or what differs. "Specification" is what the design asks for, and what all three now do.
 
 ### Window and tools
 
@@ -109,11 +113,13 @@ anything about looks or feel still has to be seen in use. Faults found on the wa
 - **New layouts leave out advanced parameters.** A reverb with forty parameters otherwise opens as a wall of knobs. **All
   remaining controls** puts them back in one press.
 - **Small windows get tabs below the surface.** In one scrolling column the drawing scrolls away while its settings are
-  changed. This is the one part with no UI to copy, so try it before building it three times.
+  changed.
+- **Models and IRs can be chosen in preview.** Turning a knob there already changes the real effect, and a face with a
+  model selector cannot be judged without a real name in it.
 
 ## Order of work
 
-Sizes are for one UI: **S** up to half a day, **M** a few days, **L** more.
+All done. Sizes were for one UI: **S** up to half a day, **M** a few days, **L** more.
 
 1. **Faults that lose or hide work**: the saved layout that does not appear, rules left after deleting, a blend's layout
    without its controls. Fixed in the web UI and Rune the same day. The blend fault was in the web UI only.

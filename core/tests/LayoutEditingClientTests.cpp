@@ -186,7 +186,7 @@ void TestResources()
            "a slot control names its slot");
     Expect(le::NameOf(layout, ref, &amp).kind == "Slot" && le::NameOf(layout, ref, &amp).name == "Cab A",
            "a slot is listed by its name");
-    Expect(le::SetSize(layout, ref, 30, 99) && le::SizeOf(layout, ref)->width == 60 &&
+    Expect(le::SetSize(layout, ref, 30, 99) && le::SizeOf(layout, ref)->width == 120 &&
                le::SizeOf(layout, ref)->height == 36,
            "a slot's width changes, its height does not");
 }
@@ -200,6 +200,15 @@ void TestFreeSpot()
     Expect(next.y == 16 && next.x >= 72, "beside what is there");
     const auto full = le::FreeSpot(layout, 48, 48, {{0, 0, 400, 280}});
     Expect(full.x == 176 && full.y == 120, "the centre when nothing is free");
+    const auto onward = le::FreeSpot(layout, 48, 48, {{0, 0, 400, 280}, {176, 120, 48, 48}});
+    Expect(onward.x == 192 && onward.y == 136, "two grid steps on from one already in the centre");
+
+    // Rows of knobs leave a strip above them too low for the whole margin.
+    const std::vector<le::Box> knobs{{40, 64, 320, 148}};
+    const auto near = le::FreeSpot(layout, 180, 48, knobs);
+    Expect(near.x == 8 && near.y == 8, "nearer to the edge before the centre");
+    const auto edge = le::FreeSpot(layout, 180, 64, knobs);
+    Expect(edge.x == 0 && edge.y == 0, "against the edge and what is there before the centre");
 }
 
 void TestHistory()
@@ -226,6 +235,128 @@ void TestHistory()
     }
 
     Expect(history.UndoCount() == le::EditHistory::kMaxSteps, "at most fifty steps");
+
+    history.Clear();
+    history.Record(layout, "colour", 100.0);
+    history.Hold("colour");
+    history.Record(layout, "colour", 100.1);
+    history.Record(layout, "colour", 130.0);
+    Expect(history.UndoCount() == 2, "an open colour picker is one step of its own, however long it is open");
+    history.Release();
+    history.Record(layout, "colour", 130.1);
+    Expect(history.UndoCount() == 3, "and what follows it is another");
+}
+
+void TestLayers()
+{
+    json layout = le::NewLayout("Fuzz", "", "Fuzz", {Param("drive"), Param("level")}, "");
+    Expect(le::LayerGroups(layout).size() == 1, "an empty group is left out");
+    le::AddColourBackground(layout);
+    le::AddColourBackground(layout);
+    const auto rectangle = le::AddOverlay(layout, {0, 0});
+    const auto label = le::AddLabel(layout, {0, 0});
+    const auto groups = le::LayerGroups(layout);
+    Expect(groups.size() == 4 && groups[0].group == le::LayerGroup::Labels && groups[0].refs.front() == label &&
+               groups[1].refs.size() == 2 && groups[2].refs.front() == rectangle &&
+               groups[3].group == le::LayerGroup::Backgrounds,
+           "labels, controls, rectangles, backgrounds");
+    Expect(groups[1].refs.front() == le::Ref::Control("level") && groups[3].refs.front() == le::Ref::Background(1),
+           "the front-most first in each");
+    Expect(le::CanRestack(layout, le::Ref::Control("drive"), +1) &&
+               !le::CanRestack(layout, le::Ref::Control("drive"), -1) && !le::CanRestack(layout, label, +1),
+           "what can be moved up or down");
+
+    ui::EffectTypeInfo fuzz;
+    fuzz.parameters = {Param("drive")};
+    Expect(!le::IsMissingControl(layout, le::Ref::Control("drive"), &fuzz, {}) &&
+               le::IsMissingControl(layout, le::Ref::Control("level"), &fuzz, {}),
+           "a control the effect has no parameter for");
+
+    layout["useDefaultControls"] = true;
+    const auto standard = le::LayerGroups(layout);
+    Expect(standard[1].refs.size() == 1 && standard[1].refs.front() == le::Ref::Controls(),
+           "the standard controls are one row");
+
+    le::Remove(layout, le::Ref::Background(1));
+    Expect(!le::CanRestack(layout, le::Ref::Background(0), +1), "one background has nothing to go in front of");
+}
+
+void TestStandardControlsArea()
+{
+    json layout = le::NewLayout("Fuzz", "", "Fuzz", {}, "");
+    layout["useDefaultControls"] = true;
+    const auto controls = le::Ref::Controls();
+    le::SetPosition(layout, controls, 30, 40);
+    le::SetControlsAreaSide(layout, true, 200.0);
+    Expect(le::SizeOf(layout, controls)->width == 200 && le::SizeOf(layout, controls)->height == 240,
+           "one side takes the other from the room left");
+    le::FitControlsArea(layout);
+    Expect(le::SizeOf(layout, controls)->width == 340 && le::SizeOf(layout, controls)->height == 200,
+           "fitted with even margins");
+    Expect(le::AlignElement(layout, controls, {100, 50}, le::AlignEdge::Right) &&
+               le::PositionOf(layout, controls)->x == 300,
+           "aligned by the size it is drawn at");
+    le::SetControlsAreaSide(layout, false, std::nullopt);
+    Expect(!le::SizeOf(layout, controls), "and taken away");
+}
+
+void TestStayingInside()
+{
+    Expect(le::KeepInside(390, 50, 400, 100) == 350 && le::KeepInside(-5, 50, 400, 100) == 0, "held inside");
+    Expect(le::KeepInside(420, 50, 400, 410) == 410 && le::KeepInside(380, 50, 400, 410) == 380,
+           "one already outside comes back, and goes no further out");
+    Expect(le::KeepInside(-150, 500, 400, 0) == -100, "one larger than the layout moves over it");
+
+    json layout = le::NewLayout("Fuzz", "", "Fuzz", {Param("drive")}, "");
+    const auto drive = le::Ref::Control("drive");
+    le::SetPosition(layout, drive, 1000, 1000, ui::LayoutSize{80, 72});
+    Expect(le::PositionOf(layout, drive)->x == 320 && le::PositionOf(layout, drive)->y == 208,
+           "a control stays inside by the size it is drawn at");
+}
+
+void TestResetFootswitchAndBackground()
+{
+    json layout = le::NewLayout("Fuzz", "b1", "Mine", {Param("drive"), Param("level")}, "then");
+    layout["author"] = "Alice";
+    const auto footswitch = le::AddFootswitch(layout, {100, 100});
+    const auto& style = (*le::Find(layout, footswitch))["style"];
+    Expect(style["toggleBypassOnClick"] == true && style["borderRadius"] == 32 &&
+               le::NameOf(layout, footswitch, nullptr).kind == "Footswitch",
+           "a round rectangle that switches the effect");
+
+    const auto reset = le::ResetLayout(layout, {Param("drive")}, "now");
+    Expect(reset["layoutId"] == layout["layoutId"] && reset["name"] == "Mine" && reset["author"] == "Alice" &&
+               reset["createdAt"] == "then" && reset["blendId"] == "b1",
+           "a reset layout is still the same layout");
+    Expect(reset["controls"].size() == 1 && reset["overlays"].empty(), "laid out afresh");
+
+    le::AddColourBackground(layout);
+    auto& bg = *le::Find(layout, le::Ref::Background(0));
+    bg["size"] = "tile";
+    bg["offsetX"] = 12;
+    bg["opacity"] = 0.5;
+    le::SetImageBackground(layout, 0, "img");
+    const auto& picture = *le::Find(layout, le::Ref::Background(0));
+    Expect(picture["value"] == "img" && picture["size"] == "tile" && picture["offsetX"] == 12 &&
+               picture["opacity"] == 0.5,
+           "another picture keeps how the last one was placed");
+}
+
+void TestColours()
+{
+    Expect(le::ParseHexColour("#FFAA00") == "#ffaa00" && le::ParseHexColour("ffaa00") == "#ffaa00" &&
+               le::ParseHexColour(" fa0 ") == "#ffaa00",
+           "hex with or without the #");
+    Expect(!le::ParseHexColour("") && !le::ParseHexColour("#12") && !le::ParseHexColour("orange"), "not a hex colour");
+
+    for (const char* hex : {"#000000", "#ffffff", "#ff0000", "#1a1a2e", "#f59e0b", "#3b82f6", "#808080"})
+    {
+        Expect(le::HslToHex(le::HexToHsl(hex)) == hex, std::string("there and back: ") + hex);
+    }
+
+    const auto orange = le::HexToHsl("#ff8000");
+    Expect(std::abs(orange.hue - 30.1) < 0.2 && orange.saturation == 1.0 && std::abs(orange.lightness - 0.5) < 0.01,
+           "an orange's hue");
 }
 
 void TestNormalize()
@@ -444,6 +575,11 @@ int main()
     TestResources();
     TestFreeSpot();
     TestHistory();
+    TestLayers();
+    TestStandardControlsArea();
+    TestStayingInside();
+    TestResetFootswitchAndBackground();
+    TestColours();
     TestNormalize();
     TestClientReplies();
     TestMediaShadowsAndAlign();

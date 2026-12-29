@@ -18,6 +18,8 @@ pub struct UiSettings {
     /// Wrapping the chain at full density, and in a compact window.
     pub signal_path_wrap: bool,
     pub signal_path_wrap_compact: bool,
+    /// The layout designer's groups of properties that are folded, by title in lower case.
+    pub layout_groups_folded: Vec<String>,
 }
 
 impl Default for UiSettings {
@@ -28,17 +30,19 @@ impl Default for UiSettings {
             signal_path_height: SIGNAL_PATH_CARDS as f64,
             signal_path_wrap: false,
             signal_path_wrap_compact: true,
+            layout_groups_folded: Vec::new(),
         }
     }
 }
 
 impl UiSettings {
-    pub const KEYS: [&'static str; 5] = [
+    pub const KEYS: [&'static str; 6] = [
         "controlBarCollapsed",
         "signalPathCollapsed",
         "signalPathHeight",
         "signalPathWrap",
         "signalPathWrapCompact",
+        "layoutDesignerCollapsedGroups",
     ];
 
     /// Takes one key's value; one of the wrong type is ignored.
@@ -51,6 +55,8 @@ impl UiSettings {
             _ => {
                 if let ("signalPathHeight", Some(height)) = (key, value.as_f64()) {
                     self.signal_path_height = height;
+                } else if let ("layoutDesignerCollapsedGroups", Some(titles)) = (key, value.as_array()) {
+                    self.layout_groups_folded = titles.iter().filter_map(|t| t.as_str().map(String::from)).collect();
                 }
 
                 return;

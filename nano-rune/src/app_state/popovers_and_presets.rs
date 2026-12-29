@@ -134,9 +134,15 @@ impl AppState {
         self.sharing.admin = None;
         self.practice_eq_modal_open = false;
         self.pt_mix_open = false;
-        self.blend_editor.open = false;
-        self.composite_editor.open = false;
-        self.layout_designer.open = false;
+
+        // The layout designer asks before it closes, and stays over what its preview opens. What it
+        // was opened from stays under it.
+        if !crate::ui::designers::layout_designer_in_use(&self.layout_designer) {
+            self.blend_editor.open = false;
+            self.composite_editor.open = false;
+            self.layout_designer.open = false;
+        }
+
         self.wasm_designer.open = false;
         self.midi_add_target_open = false;
         self.client.ext.community_pack_detail = None;
@@ -216,17 +222,19 @@ impl AppState {
             self.dismiss_other_input_hint()
         );
         close!(self.wasm_designer.open, self.close_form(OpenForm::CustomEffect));
+        // What the layout designer's preview opened is over it and what it came from, and closes first.
+        let over_designer = self.layout_designer.open && self.panel_overlay_open();
         close!(
-            self.layout_designer.open,
+            self.layout_designer.open && !over_designer,
             crate::ui::designers::request_close_layout_designer(self)
         );
         close!(
-            self.composite_editor.open,
+            self.composite_editor.open && !over_designer,
             crate::ui::designers::request_close_composite_editor(self)
         );
         close!(
             // The model browser it opened is over it, and closes first.
-            self.blend_editor.open && self.resource_picker.is_none(),
+            self.blend_editor.open && self.resource_picker.is_none() && !over_designer,
             crate::ui::designers::request_close_blend_editor(self)
         );
         // Over the EQ dialogs, whose shapes it picks.
@@ -504,6 +512,16 @@ impl AppState {
             || node_type.eq_ignore_ascii_case(crate::model_ext::GUID_PICKUP_MATCH)
             || node_type.eq_ignore_ascii_case(crate::model_ext::GUID_MULTIBAND_COMP)
             || node_type.eq_ignore_ascii_case(crate::model_ext::GUID_MULTIBAND_DIST)
+    }
+
+    /// Whether something the effect panel's controls open is open. The layout designer's preview opens
+    /// it too, over the designer.
+    pub fn panel_overlay_open(&self) -> bool {
+        self.resource_picker.is_some()
+            || self.effect_presets_menu_open
+            || self.context_menu.is_some()
+            || self.midi_learn_menu.is_some()
+            || self.enum_menu.is_some()
     }
 
     pub fn is_heavy_modal_open(&self) -> bool {

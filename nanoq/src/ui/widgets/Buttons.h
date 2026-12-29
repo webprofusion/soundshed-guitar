@@ -860,7 +860,7 @@ class SelectField final : public Pressable
 
     el::view_limits limits(const el::basic_context&) const override
     {
-        return {{120.0f, 26.0f}, {el::full_extent, metrics::Hit(26.0f, 36.0f)}};
+        return {{64.0f, 26.0f}, {el::full_extent, metrics::Hit(26.0f, 36.0f)}};
     }
 
     void draw(const el::context& ctx) override
@@ -913,7 +913,7 @@ class EmptySlotField final : public Pressable
 
     el::view_limits limits(const el::basic_context&) const override
     {
-        return {{120.0f, 26.0f}, {el::full_extent, el::full_extent}};
+        return {{64.0f, 26.0f}, {el::full_extent, el::full_extent}};
     }
 
     void draw(const el::context& ctx) override

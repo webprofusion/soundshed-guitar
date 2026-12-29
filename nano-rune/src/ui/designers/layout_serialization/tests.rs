@@ -32,20 +32,6 @@ fn opened(doc: &Value) -> AppState {
     s
 }
 
-fn typed(s: &mut AppState, key: &str, was: &str, now: &str, ptr: &'static str) {
-    s.layout_designer.fields.insert(
-        key.to_string(),
-        crate::app_state::LayoutField {
-            edit: TextEdit::new(now),
-            was: was.to_string(),
-            commit: std::rc::Rc::new(move |s, text| {
-                let text = json!(text);
-                edit(s, "", move |doc| put(doc, ptr, Some(text)));
-            }),
-        },
-    );
-}
-
 #[test]
 fn opening_changes_nothing() {
     let v = stored();
@@ -119,89 +105,18 @@ fn an_edit_writes_only_itself() {
     assert!(s.layout_designer.doc.get("switchImage").is_none());
 }
 
-#[test]
-fn undo_and_the_unsaved_check_cover_every_edit() {
-    let v = stored();
-    let mut s = opened(&v);
-    let edits: [(&str, Value); 6] = [
-        ("/name", json!("Other")),
-        ("/dimensions", json!({ "width": 400, "height": 300 })),
-        ("/backgrounds/0/opacity", json!(0.5)),
-        ("/controls/0/style/hideLabel", json!(true)),
-        ("/gridSize", json!(16)),
-        ("/textLabels/0/text", json!("Bye")),
-    ];
-
-    for (ptr, value) in &edits {
-        edit(&mut s, "", |doc| put(doc, ptr, Some(value.clone())));
-        assert!(draft_changed(&s.layout_designer), "{ptr}");
-        step_ld_undo(&mut s, false);
-        assert!(!draft_changed(&s.layout_designer), "{ptr}");
-        step_ld_undo(&mut s, true);
-        assert_eq!(s.layout_designer.doc.pointer(ptr), Some(value));
-        step_ld_undo(&mut s, false);
+fn archive(layout: Value) -> ImportedLayout {
+    ImportedLayout {
+        layout,
+        ..Default::default()
     }
-
-    assert_eq!(s.layout_designer.doc, v);
-    // An edit that changes nothing is no step.
-    edit(&mut s, "", |doc| put(doc, "/name", Some(json!("Pedal"))));
-    assert!(s.layout_designer.undo.is_empty());
-}
-
-#[test]
-fn what_is_still_being_typed_counts_and_is_saved() {
-    let mut s = opened(&stored());
-    typed(&mut s, "name", "Pedal", "Pedal 2", "/name");
-    assert!(draft_changed(&s.layout_designer));
-    commit_fields(&mut s);
-    assert_eq!(s.layout_designer.doc["name"], "Pedal 2");
-    typed(&mut s, "name", "Pedal 2", "Pedal 2", "/name");
-    commit_fields(&mut s);
-    assert_eq!(s.layout_designer.undo.len(), 1);
-}
-
-#[test]
-fn a_run_of_one_edit_is_one_step_and_so_is_a_drag() {
-    let mut s = opened(&stored());
-    select(&mut s, LayoutPick::Overlay(0));
-
-    for _ in 0..5 {
-        nudge_selected(&mut s, 1.0, 0.0);
-    }
-
-    assert_eq!(
-        s.layout_designer.doc["overlays"][0]["position"],
-        json!({ "x": 6, "y": 2 })
-    );
-    assert_eq!(s.layout_designer.undo.len(), 1);
-    // A press that goes nowhere is a click, and must not cost the redo steps.
-    step_ld_undo(&mut s, false);
-    begin_drag(&mut s, LayoutPick::Overlay(0));
-    end_drag(&mut s.layout_designer, false);
-    assert_eq!(s.layout_designer.redo.len(), 1);
-    begin_drag(&mut s, LayoutPick::Overlay(0));
-    put(&mut s.layout_designer.doc, "/overlays/0/position/x", Some(json!(64)));
-    end_drag(&mut s.layout_designer, true);
-    assert!(!draft_changed(&s.layout_designer));
-}
-
-#[test]
-fn removed_elements_stay_removed_and_undo_brings_them_back() {
-    let v = stored();
-    let mut s = opened(&v);
-    select(&mut s, LayoutPick::Control(1));
-    remove_selected(&mut s);
-    assert_eq!(list_len(&s.layout_designer.doc, "controls"), 1);
-    assert_eq!(s.layout_designer.selected, LayoutPick::Layout);
-    step_ld_undo(&mut s, false);
-    assert_eq!(s.layout_designer.doc, v);
 }
 
 #[test]
 fn an_import_is_a_draft_and_never_saves_itself() {
     let mut s = opened(&stored());
     let imported = json!({ "effectType": "other", "layoutId": "x", "name": "In", "controls": [], "gridSize": 4 });
-    load_imported_layout_into_designer(&mut s, "", "", imported.clone());
+    load_imported_layout_into_designer(&mut s, archive(imported.clone()));
     let doc = &s.layout_designer.doc;
     assert_eq!(
         (&doc["effectType"], &doc["layoutId"], &doc["name"]),
@@ -213,7 +128,7 @@ fn an_import_is_a_draft_and_never_saves_itself() {
     assert_eq!(s.layout_designer.doc, stored());
 
     let mut s = AppState::for_tests();
-    load_imported_layout_into_designer(&mut s, "", "", imported);
+    load_imported_layout_into_designer(&mut s, archive(imported));
     let ld = &s.layout_designer;
     assert!(ld.open && !ld.saving && draft_changed(ld));
     assert_eq!(ld.doc["name"], "In");
@@ -243,6 +158,7 @@ fn a_new_layout_is_laid_out_as_the_web_view_lays_one_out() {
             key: k.to_string(),
             name: k.to_uppercase(),
             unit: if *k == "e" { "toggle" } else { "dB" }.into(),
+            advanced: false,
         })
         .collect();
     let doc = default_layout(&params, "fx");
@@ -271,7 +187,7 @@ fn a_slot_is_written_as_the_web_view_writes_one() {
         index: 1,
         exposed_id: "cab b".into(),
     };
-    let c = new_resource_control(&slot, 8.0, 16.0);
+    let c = new_resource_control(&slot, [8.0, 16.0]);
     assert!(is_resource_control(&c));
     assert_eq!(
         (&c["exposedResourceId"], &c["resourceIndex"]),
@@ -281,12 +197,12 @@ fn a_slot_is_written_as_the_web_view_writes_one() {
 }
 
 #[test]
-fn a_typed_size_is_kept_to_the_grid_and_the_range() {
+fn a_typed_size_is_kept_as_typed_and_in_range() {
     let mut doc = stored();
     set_dimension(&mut doc, "width", Some(501.0));
-    assert_eq!(doc["dimensions"], json!({ "width": 504, "height": 768 }));
+    assert_eq!(doc["dimensions"], json!({ "width": 501, "height": 768 }));
     set_dimension(&mut doc, "height", Some(9.0));
-    assert_eq!(doc["dimensions"]["height"], 152);
+    assert_eq!(doc["dimensions"]["height"], 150);
     set_dimension(&mut doc, "width", None);
     assert_eq!(doc["dimensions"]["width"], 400);
 }
@@ -336,7 +252,7 @@ fn a_layout_saved_from_a_list_changes_no_choice() {
     let (mut s, node) = with_effect();
     // What an earlier opening left is not kept.
     crate::ui::designers::open_layout_designer_from(&mut s, &node, "", false);
-    crate::ui::designers::open_layout_designer_for(&mut s, "fx", "", "", "");
+    crate::ui::designers::open_layout_designer_for(&mut s, "fx", "", "");
     show_saved_layout(&mut s, "new");
     assert_eq!(stored_rules(&s)[0].layout_id, STANDARD_LAYOUT_ID);
 }
@@ -348,7 +264,7 @@ fn an_import_from_the_picker_is_for_the_effect_it_was_opened_on() {
     for (kind, picker, shown) in [("fx", true, true), ("other", true, false), ("fx", false, false)] {
         let (mut s, _) = with_effect();
         s.layout_picker_open = picker;
-        load_imported_layout_into_designer(&mut s, "", "", imported(kind));
+        load_imported_layout_into_designer(&mut s, archive(imported(kind)));
         assert!(s.layout_designer.open);
         assert_eq!(s.layout_designer.shown_on.is_some(), shown, "{kind} {picker}");
     }

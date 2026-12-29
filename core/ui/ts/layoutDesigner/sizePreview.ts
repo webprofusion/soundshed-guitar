@@ -5,7 +5,6 @@
  * shows what someone with a narrow window, a large one or a high-DPI screen gets.
  */
 
-import type { BlendParamDef } from "../blendUtils.js";
 import { renderCustomLayout, renderCustomLayoutBackdrop } from "../layoutRenderer.js";
 import type { EffectLayout } from "../layoutTypes.js";
 import type { ParameterDef } from "../presetV2.js";
@@ -13,6 +12,8 @@ import { applyCustomLayoutScaling } from "../signalPath/paramsPanel/layoutOverla
 import type { GraphNode } from "../types.js";
 import { escapeHtml } from "../utils.js";
 import { tr, trHtml } from "../i18n.js";
+import { bindPreviewKnobs, designerResourceDefs, standardControlsHtml } from "./controlPreview.js";
+import type { LayoutResourceCandidate } from "./types.js";
 
 /** Panel sizes worth checking: a narrow window, a laptop, a desktop, a large screen. */
 export const PREVIEW_PANELS = [
@@ -22,8 +23,6 @@ export const PREVIEW_PANELS = [
   { label: tr("layouts.large"), width: 1800, height: 1000 },
 ] as const;
 
-const DEFAULT_CONTROLS_STUB = `<div class="layout-size-preview-stub">${trHtml("common.standardControls")}</div>`;
-
 /** What the preview reports for one panel size. */
 export interface SizePreviewReport {
   scale: number;
@@ -31,14 +30,15 @@ export interface SizePreviewReport {
 }
 
 /** Draws `layout` into `container` as the params panel would, and reports how it landed. */
-export function renderSizePreview(container: HTMLElement, layout: EffectLayout, paramDefs: ParameterDef[]): SizePreviewReport {
+export function renderSizePreview(container: HTMLElement, layout: EffectLayout, paramDefs: ParameterDef[], resources: LayoutResourceCandidate[] = []): SizePreviewReport {
   const params = Object.fromEntries(paramDefs.map((def) => [def.key, def.default]));
   const node = { id: "layout-size-preview", type: layout.effectType, params } as unknown as GraphNode;
   const html = layout.useDefaultControls
-    ? renderCustomLayoutBackdrop(node, structuredClone(layout), DEFAULT_CONTROLS_STUB)
-    : renderCustomLayout(node, structuredClone(layout), paramDefs as BlendParamDef[], []);
+    ? renderCustomLayoutBackdrop(node, structuredClone(layout), standardControlsHtml(paramDefs))
+    : renderCustomLayout(node, structuredClone(layout), paramDefs, designerResourceDefs(resources));
   container.innerHTML = `<section class="default-effect-shell has-custom-layout"><div class="default-effect-shell-main">`
     + `<div class="default-effect-section default-effect-section-controls default-effect-section-custom-layout">${html}</div></div></section>`;
+  bindPreviewKnobs(container);
   applyCustomLayoutScaling(container);
   const transform = container.querySelector<HTMLElement>(".custom-layout-container")?.style.transform ?? "";
   const scale = Number(transform.match(/scale\(([\d.]+)\)/)?.[1] ?? 1);
@@ -51,12 +51,16 @@ export function renderSizePreview(container: HTMLElement, layout: EffectLayout, 
 
 let activePreviewClose: (() => void) | null = null;
 
+export function isLayoutSizePreviewOpen(): boolean {
+  return activePreviewClose !== null;
+}
+
 export function closeLayoutSizePreview(): void {
   activePreviewClose?.();
 }
 
 /** Opens the preview over the designer; closing it puts the live panel's scaling back. */
-export function openLayoutSizePreview(layout: EffectLayout, paramDefs: ParameterDef[]): void {
+export function openLayoutSizePreview(layout: EffectLayout, paramDefs: ParameterDef[], resources: LayoutResourceCandidate[]): void {
   closeLayoutSizePreview();
   document.getElementById("layout-size-preview")?.remove();
   const dialog = document.createElement("div");
@@ -83,7 +87,7 @@ export function openLayoutSizePreview(layout: EffectLayout, paramDefs: Parameter
     dialog.querySelectorAll<HTMLButtonElement>("[data-preview-panel]").forEach((button) => {
       button.classList.toggle("active", Number(button.dataset.previewPanel) === index);
     });
-    const result = renderSizePreview(panel, layout, paramDefs);
+    const result = renderSizePreview(panel, layout, paramDefs, resources);
     const pixelRatio = Math.round((window.devicePixelRatio || 1) * 100) / 100;
     report.textContent = tr("layouts.drawnAtOnAScreen", { scale: Math.round(result.scale * 100), pixelRatio, count: (result.copies.length ? tr("layouts.copies", { copies: result.copies.join(", ") }) : "") });
   };
@@ -108,6 +112,8 @@ export function openLayoutSizePreview(layout: EffectLayout, paramDefs: Parameter
   };
   activePreviewClose = close;
   document.addEventListener("keydown", onKey, true);
-  dialog.querySelector(".layout-size-preview-close")!.addEventListener("click", close);
+  const closeButton = dialog.querySelector<HTMLButtonElement>(".layout-size-preview-close")!;
+  closeButton.addEventListener("click", close);
   show(1);
+  closeButton.focus();
 }

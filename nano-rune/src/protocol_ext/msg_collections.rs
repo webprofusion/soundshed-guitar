@@ -371,7 +371,13 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                     .and_then(|v| v.as_str())
                     .unwrap_or("")
                     .to_string();
-                state.ext.pending_imported_layout = Some((et, lid, lv.clone()));
+                let skipped = m.get("skippedImages").and_then(|v| v.as_u64()).unwrap_or(0);
+                state.ext.pending_imported_layout = Some(ImportedLayout {
+                    effect_type: et,
+                    layout_id: lid,
+                    layout: lv.clone(),
+                    skipped_images: skipped as usize,
+                });
             }
 
             state.set_toast(tr("common.layoutImported"));
@@ -524,5 +530,6 @@ fn layout_image(v: &Value, category_key: &str) -> Option<LayoutImageRef> {
         width: count("width") as u32,
         height: count("height") as u32,
         bytes: count("bytes"),
+        copies: v.get("renditions").and_then(|x| x.as_array()).map_or(0, Vec::len),
     })
 }

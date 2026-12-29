@@ -215,23 +215,7 @@ impl AppState {
                 .set_app_setting(&mut self.client, app_config::JAM_SEARCH_CACHE, cache_val);
         }
 
-        if self.layout_designer.saving
-            && let Some(res) = self.client.ext.layout_save_status.take()
-        {
-            self.layout_designer.saving = false;
-            self.layout_designer.save_sent = None;
-
-            match res {
-                Ok(layout_id) => {
-                    crate::ui::layout_switch::show_saved_layout(self, &layout_id);
-                    self.layout_designer.save_error.clear();
-                    self.layout_designer.open = false;
-                }
-                Err(err) => {
-                    self.layout_designer.save_error = err;
-                }
-            }
-        }
+        crate::ui::designers::take_save_answer(self);
 
         self.sync_scale_guide_listen();
         self.sync_looper_enabled();
@@ -376,8 +360,8 @@ impl AppState {
         }
 
         // Imported custom layout (`layoutImported`)
-        if let Some((et, lid, lv)) = self.client.ext.pending_imported_layout.take() {
-            crate::ui::designers::load_imported_layout_into_designer(self, &et, &lid, lv);
+        if let Some(imported) = self.client.ext.pending_imported_layout.take() {
+            crate::ui::designers::load_imported_layout_into_designer(self, imported);
             should_repaint = true;
         }
 

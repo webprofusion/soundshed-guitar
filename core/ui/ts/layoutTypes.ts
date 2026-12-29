@@ -172,7 +172,7 @@ export interface LayoutTextLabel {
   /** Font size in pixels */
   fontSize: number;
   /** Font weight */
-  fontWeight?: "normal" | "bold";
+  fontWeight?: "normal" | "600" | "bold";
   /** Font family (CSS) */
   fontFamily?: string;
   /** Text color (CSS) */

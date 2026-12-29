@@ -637,7 +637,8 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
             footerRow.push_back(HGap(4));
         }
 
-        footerRow.push_back(key(Tr("common.new"), Tr("layouts.designANewLayoutFor"), open(LayoutEditorStart::New, {})));
+        footerRow.push_back(
+            key(Tr("layouts.newLayout"), Tr("layouts.designANewLayoutFor"), open(LayoutEditorStart::New, {})));
         footerRow.push_back(Stretch());
     }
     else

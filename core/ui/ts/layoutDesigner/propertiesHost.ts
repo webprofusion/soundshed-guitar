@@ -4,17 +4,16 @@
  * The designer builds this as an object of closures rather than passing itself,
  * so the members the panels use stay private to `LayoutDesignerModal`.
  *
- * Two things are worth knowing about the undo hooks. `pushUndoState` takes a
- * full snapshot, and is what a discrete action uses. `pushSidebarUndoOnce`
- * takes one snapshot for a whole run of sidebar edits — dragging a slider
- * fires a change per pixel, and each of those must not become its own undo
- * step.
+ * A panel changes the layout and then calls `changed()`, which records the undo step and draws
+ * the layout again. The step is named after the selected element and the field being used, so a
+ * run of changes to one property is one step and two properties are two.
  */
 
 import type { LayoutImageCategory } from "../layoutImageCategories.js";
 import type { EffectLayout, LayoutControl } from "../layoutTypes.js";
 import type { ParameterDef } from "../presetV2.js";
-import type { LayoutResourceCandidate, SelectedElement } from "./types.js";
+import type { Size } from "./geometry.js";
+import type { LayoutResourceCandidate } from "./types.js";
 
 export interface LayoutPropertiesHost {
   /** The layout being edited. Null before one is opened. */
@@ -26,19 +25,20 @@ export interface LayoutPropertiesHost {
   /** The panel these render into. */
   getSidebarContent(): HTMLElement | null;
 
-  /** Snapshot for undo — one discrete edit. */
-  pushUndoState(): void;
-  /** Snapshot for undo — once per run of sidebar edits, not once per event. */
-  pushSidebarUndoOnce(): void;
-
-  renderCanvas(): void;
+  /** The layout was changed: records the step and draws it again. */
+  changed(): void;
+  /** Draws the panel again, for a change that adds or removes fields. */
   renderSidebar(): void;
-  selectElement(element: SelectedElement): void;
+  /** Keeps what follows one undo step until `releaseStep`: a colour picker that stays open. */
+  holdStep(): void;
+  releaseStep(): void;
+  /** Takes the selected element off the layout. */
+  removeSelected(): void;
+  /** The size the selected element is drawn at. */
+  getDrawnSize(): Size;
 
   /** The <option> list of images already in this layout's library. */
   renderImageOptionsHtml(purpose: LayoutImageCategory, selectedImageId?: string): string;
-  browseBackgroundImage(layerIndex?: number): void;
-  browseKnobImage(control: LayoutControl): void;
   /** Whether this control picks a resource rather than driving a parameter. */
   isResourceControl(control: LayoutControl): boolean;
 }

@@ -193,6 +193,12 @@ class KeyRouter final : public cycfi::elements::proxy_base
             return true;
         }
 
+        // A command that works from a text box as well (the layout designer's Save).
+        if (press && onTypingKey && Typing() && onTypingKey(k))
+        {
+            return true;
+        }
+
         if (proxy_base::key(ctx, k))
         {
             return true;
@@ -613,6 +619,8 @@ class KeyRouter final : public cycfi::elements::proxy_base
     std::shared_ptr<OnScreenKeyboard> keyboard;
     /// A key no focused element took. Returns whether it was used.
     std::function<bool(const cycfi::elements::key_info&)> onKey;
+    /// A key pressed while a text box is typed in, before the box has it. Returns whether used.
+    std::function<bool(const cycfi::elements::key_info&)> onTypingKey;
     /// Left or Right that no focused control took, before they move focus. Returns whether used.
     std::function<bool(const cycfi::elements::key_info&)> onPageArrow;
     /// Any press of a mouse button, before the element under it hears it.

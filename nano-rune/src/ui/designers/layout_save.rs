@@ -3,7 +3,7 @@
 
 use super::layout_serialization::*;
 use super::*;
-use crate::app_state::LayoutPick;
+use crate::app_state::LayoutDesignerState;
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
@@ -24,27 +24,78 @@ fn finished(s: &mut AppState) -> Value {
     let ld = &mut *s.layout_designer;
 
     if str_at(&ld.doc, "/name").trim().is_empty() {
-        put(&mut ld.doc, "/name", Some(json!(ld.fallback_name)));
+        let name = json!(ld.fallback_name);
+        put(&mut ld.doc, "/name", Some(name));
     }
 
     ld.doc.clone()
 }
 
-/// Saves the draft once its thumbnail is drawn; `poll_layout_designer` does the rest.
-pub fn save_layout(s: &mut AppState) {
+/// Saves the draft once its thumbnail is drawn; `poll_layout_designer` does the rest. The designer
+/// stays open, and can be worked in meanwhile.
+pub(super) fn save_layout(s: &mut AppState) {
+    finished(s);
+
     if s.layout_designer.saving {
+        // What changed since the one under way went is saved after it.
+        s.layout_designer.save_again = !is_as_sent(&s.layout_designer);
         return;
     }
 
-    finished(s);
     s.client.ext.layout_save_status = None;
     let ld = &mut *s.layout_designer;
     ld.save_error.clear();
     ld.saving = true;
     ld.save_sent = None;
+    ld.sent_doc = None;
     ld.thumbnail_since = Some(Instant::now());
     ld.thumbnail_read = None;
     ld.thumbnail_asked = false;
+}
+
+/// Saves the draft, then closes the designer; a save that fails keeps it open.
+pub fn save_layout_and_close(s: &mut AppState) {
+    s.layout_designer.close_after_save = true;
+    save_layout(s);
+}
+
+/// The engine's answer to a save, when there is one.
+pub fn take_save_answer(s: &mut AppState) {
+    if s.layout_designer.sent_doc.is_none() {
+        return;
+    }
+
+    let Some(answer) = s.client.ext.layout_save_status.take() else {
+        return;
+    };
+    let ld = &mut *s.layout_designer;
+    let sent = ld.sent_doc.take();
+    let (close, again) = (ld.close_after_save, ld.save_again);
+    stop_saving(ld);
+
+    match answer {
+        Ok(layout_id) => {
+            ld.save_error.clear();
+            ld.saved_doc = sent.unwrap_or_default();
+            crate::ui::layout_switch::show_saved_layout(s, &layout_id);
+
+            if again && draft_changed(&s.layout_designer) {
+                s.layout_designer.close_after_save = close;
+                save_layout(s);
+            } else if close && !draft_changed(&s.layout_designer) {
+                s.layout_designer.open = false;
+            }
+        }
+        Err(message) => ld.save_error = tr_args("layouts.layoutNotSaved", &[("message", &message)]),
+    }
+}
+
+/// Forgets the save under way, and what was to come after it.
+fn stop_saving(ld: &mut LayoutDesignerState) {
+    ld.saving = false;
+    ld.save_sent = None;
+    ld.save_again = false;
+    ld.close_after_save = false;
 }
 
 /// The layout drawn small behind the designer, for its thumbnail, while a save is under way.
@@ -65,6 +116,13 @@ pub(super) fn build_thumbnail(s: &AppState, theme: &Theme) -> Option<El> {
 /// Runs a save's steps: its thumbnail, then the wait for the engine.
 pub fn poll_layout_designer(s: &mut AppState, tx: &mut Tx) {
     let ld = &mut *s.layout_designer;
+
+    if ld.open && std::mem::take(&mut ld.reveal) {
+        tx.scroll_into_view(match &ld.image_pick {
+            Some(pick) => layout_image_library::image_key(&pick.focused),
+            None => layout_layers::layer_key(ld.selected),
+        });
+    }
 
     if !ld.saving {
         return;
@@ -89,9 +147,9 @@ pub fn poll_layout_designer(s: &mut AppState, tx: &mut Tx) {
 
         tx.wake_after_key(THUMB_WAKE, Duration::from_millis(60));
     } else if ld.save_sent.is_some_and(|at| at.elapsed() > SAVE_ANSWER_TIMEOUT) {
-        ld.saving = false;
-        ld.save_sent = None;
-        s.client.set_toast(tr("layouts.theLayoutMayNotHave").to_string());
+        // Its answer still counts if it comes after all.
+        stop_saving(ld);
+        ld.save_error = tr("layouts.theLayoutMayNotHave").to_string();
     }
 }
 
@@ -109,7 +167,9 @@ fn send_save(s: &mut AppState, thumbnail: Option<String>) {
         put(&mut ld.doc, "/thumbnailDataUrl", Some(json!(url)));
     }
 
+    ld.sent_doc = Some(ld.doc.clone());
     ld.save_sent = Some(Instant::now());
+    s.client.ext.layout_save_status = None;
     // Saved whole: a patch would keep what was removed from the layout.
     s.proto.save_effect_layout(
         str_at(&ld.doc, "/effectType"),
@@ -198,8 +258,7 @@ pub(super) fn duplicate_layout(s: &mut AppState) {
     as_copy(&mut ld.doc, &name);
     ld.undo.clear();
     ld.redo.clear();
-    ld.last_edit = None;
-    ld.selected = LayoutPick::Layout;
+    end_run(ld);
     // Nothing has been saved under its id.
     ld.saved_doc = Value::Null;
     s.client

@@ -177,7 +177,6 @@ export function renderControlImageGroup(control: LayoutControl, isResource: bool
     rows += stripRows("prop-ci-slider-strip", tr("layouts.sliderStrip"), style.sliderImage?.strip, options, "general",
       tr("layouts.framesInTheStripFirst"));
   } else {
-    rows += numberRow("prop-ci-knob-diameter", tr("layouts.diameter"), style.knobDiameter, "38", 16, 512, 1, tr("layouts.knobSizeInPxEmpty"));
     rows += renderKnobImageRows(style.knobImage, options, "prop-ci-knob", layoutHasKnobImage ? tr("layouts.layoutsKnob") : tr("common.none"));
   }
 
@@ -190,10 +189,9 @@ export function renderControlImageGroup(control: LayoutControl, isResource: bool
 /** Wires the group's fields to `control`. */
 export function bindControlImageGroup(control: LayoutControl, host: LayoutPropertiesHost): void {
   const edit = (change: (style: NonNullable<LayoutControl["style"]>) => void, rerenderSidebar = false) => {
-    host.pushSidebarUndoOnce();
     control.style ??= {};
     change(control.style);
-    host.renderCanvas();
+    host.changed();
     if (rerenderSidebar) host.renderSidebar();
   };
   const onNumber = (id: string, min: number, max: number, apply: (style: NonNullable<LayoutControl["style"]>, value: number | undefined) => void) => {
@@ -219,7 +217,6 @@ export function bindControlImageGroup(control: LayoutControl, host: LayoutProper
     else delete style[key];
   };
 
-  onNumber("prop-ci-knob-diameter", 16, 512, (style, value) => setOrDelete(style, "knobDiameter", value));
   onNumber("prop-ci-toggle-width", 8, 512, (style, value) => setOrDelete(style, "toggleWidth", value));
   onNumber("prop-ci-toggle-height", 8, 512, (style, value) => setOrDelete(style, "toggleHeight", value));
   onNumber("prop-ci-slider-length", 24, 2048, (style, value) => setOrDelete(style, "sliderLength", value));
@@ -290,7 +287,6 @@ export function renderOverlayImageGroup(overlay: LayoutRectangleOverlay, options
 export function bindOverlayImageGroup(overlay: LayoutRectangleOverlay, host: LayoutPropertiesHost): void {
   const image = document.getElementById("prop-ci-overlay-image") as HTMLSelectElement | null;
   image?.addEventListener("change", () => {
-    host.pushSidebarUndoOnce();
     overlay.style ??= {};
     if (image.value) {
       if (!overlay.style.imageId) {
@@ -302,15 +298,14 @@ export function bindOverlayImageGroup(overlay: LayoutRectangleOverlay, host: Lay
       delete overlay.style.imageId;
       delete overlay.style.imageFit;
     }
-    host.renderCanvas();
+    host.changed();
     host.renderSidebar();
   });
   const fit = document.getElementById("prop-ci-overlay-fit") as HTMLSelectElement | null;
   fit?.addEventListener("change", () => {
-    host.pushSidebarUndoOnce();
     overlay.style ??= {};
     if (fit.value === "cover" || fit.value === "stretch") overlay.style.imageFit = fit.value;
     else delete overlay.style.imageFit;
-    host.renderCanvas();
+    host.changed();
   });
 }

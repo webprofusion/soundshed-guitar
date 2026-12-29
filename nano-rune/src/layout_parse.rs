@@ -227,13 +227,25 @@ pub fn parse_text_label(l: &Value) -> LayoutTextLabel {
         x,
         y,
         font_size: num(l, "fontSize").unwrap_or(12.0),
-        bold: matches!(
-            text(l, "fontWeight").as_str(),
-            "bold" | "bolder" | "600" | "700" | "800" | "900"
-        ),
+        weight: text_weight(l.and_then(|l| l.get("fontWeight"))),
         color: text(l, "color"),
         align: text_or(l, "textAlign", "left"),
         font_family: text(l, "fontFamily"),
+    }
+}
+
+/// A label's weight, by name or by number: regular, semibold or bold.
+fn text_weight(v: Option<&Value>) -> f32 {
+    let number = |v: &Value| v.as_f64().or_else(|| v.as_str()?.trim().parse().ok());
+
+    match v {
+        Some(v) if matches!(v.as_str(), Some("bold" | "bolder")) => 700.0,
+        Some(v) => match number(v) {
+            Some(n) if n >= 700.0 => 700.0,
+            Some(n) if n >= 600.0 => 600.0,
+            _ => 400.0,
+        },
+        None => 400.0,
     }
 }
 

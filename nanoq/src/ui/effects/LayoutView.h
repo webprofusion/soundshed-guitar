@@ -111,8 +111,10 @@ class LayoutControlView final : public el::element, public Drawn, public Focusab
         guitarfx::uiclient::LayoutControlStyle style;
         std::string label;
         bool labelTop = false, labelBottom = false;
+        bool labelLeft = false, labelRight = false; // beside the control, with the value after them
         float labelSize = 10.0f, valueSize = 9.0f, labelMaxWidth = 80.0f;
-        std::string fontFamily; // the layout's controlFontFamily (CSS), empty for the theme's face
+        float sideValueWidth = 0.0f; // the value's room, with a label beside the control
+        std::string fontFamily;      // the layout's controlFontFamily (CSS), empty for the theme's face
         el::color labelInk, valueInk, accent;
         float width = 80.0f;              // the wrapper's
         el::extent control{38.0f, 38.0f}; // the knob, switch or slider itself
@@ -123,7 +125,8 @@ class LayoutControlView final : public el::element, public Drawn, public Focusab
     LayoutControlView(const Theme& theme, LayoutImages& images, guitarfx::uiclient::EffectParamInfo param, Look look,
                       const LayoutActions& actions);
 
-    /// The wrapper's size: label, control, label, value, each centred.
+    /// The wrapper's size: label, control, label, value, each centred, or in a row with a label
+    /// beside the control.
     [[nodiscard]] el::extent Size() const;
 
     el::view_limits limits(const el::basic_context& ctx) const override;
@@ -161,6 +164,8 @@ class LayoutControlView final : public el::element, public Drawn, public Focusab
     }
 
   private:
+    /// Where a label beside the control goes, in the row of label, control and value.
+    [[nodiscard]] el::rect SideLabelBox(el::rect bounds) const;
     [[nodiscard]] el::rect ControlBox(el::rect bounds) const;
     [[nodiscard]] el::rect ValueBox(el::rect bounds) const;
     void SetPosition(double position, const el::context& ctx);
@@ -205,6 +210,14 @@ struct LayoutViewParts
     std::map<std::string, el::rect> placed;
 };
 
+/// A model or IR slot's row as the effect panel has it, without its label.
+struct LayoutSlotRow
+{
+    Ptr row;
+    std::string name;   // what it is called, when the layout does not say
+    float width = 0.0f; // with the whole name of the model or IR on it
+};
+
 struct LayoutViewInput
 {
     const guitarfx::uiclient::EffectLayout* layout = nullptr;
@@ -219,9 +232,8 @@ struct LayoutViewInput
     el::extent defaultControlsSize{0.0f, 0.0f};
     /// How far they shrink to fit the layout's defaultControlsArea, on top of its scale.
     float defaultControlsFit = 1.0f;
-    /// A model or IR slot placed by the layout: the slot's row, `width` wide, or null to leave it out.
-    std::function<Ptr(const guitarfx::uiclient::LayoutResourceSlot& slot, const std::string& label, float width)>
-        resourceSlot;
+    /// A model or IR slot placed by the layout; one with no row is left out.
+    std::function<LayoutSlotRow(const guitarfx::uiclient::LayoutResourceSlot& slot)> resourceSlot;
 };
 
 [[nodiscard]] LayoutViewParts BuildLayoutView(const Theme& theme, LayoutImages& images, const LayoutViewInput& input,

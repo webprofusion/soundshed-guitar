@@ -4,7 +4,10 @@
 #include "ui/effects/LayoutEditor.h"
 
 #include "ui/UiText.h"
+#include "ui/effects/LayoutFonts.h"
 #include "ui/widgets/Graphics.h"
+#include "ui/widgets/HoverTip.h"
+#include "ui/widgets/LongPress.h"
 #include "ui/widgets/TextDraw.h"
 
 #include <algorithm>
@@ -48,6 +51,58 @@ void LayoutEditorCanvas::SetSubject(Ptr subject, el::extent size)
     mSubject = std::move(subject);
     mSubjectSize = size;
     mLaidOut = false;
+}
+
+bool LayoutEditorCanvas::CancelGesture()
+{
+    if (mLabelEdit.Active())
+    {
+        mLabelEdit.End();
+        return true;
+    }
+
+    const auto st = mState.lock();
+    const auto gesture = std::exchange(mGesture, Gesture::None);
+
+    if (!st || !std::exchange(mMoved, false) ||
+        (gesture != Gesture::Move && gesture != Gesture::Resize && gesture != Gesture::Pan))
+    {
+        return false;
+    }
+
+    mGuides.clear();
+
+    if (gesture == Gesture::Pan)
+    {
+        mPan = mStartPan;
+        return true;
+    }
+
+    st->draft = std::exchange(mBefore, nullptr);
+
+    if (mHooks.changed)
+    {
+        mHooks.changed();
+    }
+
+    return true;
+}
+
+void LayoutEditorCanvas::CommitLabel()
+{
+    if (!mLabelEdit.Active())
+    {
+        return;
+    }
+
+    const auto text = mLabelEdit.Value();
+    mLabelEdit.End();
+
+    // Left empty, the text stays as it was.
+    if (mHooks.label && text.find_first_not_of(" \t") != std::string::npos)
+    {
+        mHooks.label(mLabel, text);
+    }
 }
 
 double LayoutEditorCanvas::FitZoom() const
@@ -148,6 +203,22 @@ const LayoutEditorItem* LayoutEditorCanvas::ItemAt(const LayoutEditorState& stat
     return nullptr;
 }
 
+Ref LayoutEditorCanvas::BackgroundAt(const LayoutEditorState& state, el::point p)
+{
+    if (p.x >= 0.0f && p.y >= 0.0f && p.x <= DesignWidth(state.draft) && p.y <= DesignHeight(state.draft))
+    {
+        for (const auto& rows : layout_edit::LayerGroups(state.draft))
+        {
+            if (rows.group == layout_edit::LayerGroup::Backgrounds && !rows.refs.empty())
+            {
+                return rows.refs.front();
+            }
+        }
+    }
+
+    return {};
+}
+
 LayoutEditorCanvas::HandleKind LayoutEditorCanvas::HitHandle(const LayoutEditorState& state, el::rect bounds,
                                                              el::point p) const
 {
@@ -207,12 +278,12 @@ void LayoutEditorCanvas::draw(const el::context& ctx)
         mLaidOut = false;
     }
 
-    mLastBounds = b;
+    const bool resized = b != std::exchange(mLastBounds, b);
 
-    if (st->fitPending && mHooks.zoom)
+    // Fitted, it stays so as the room for it changes, until it is zoomed.
+    if (st->fitted && resized && mHooks.zoom)
     {
-        st->fitPending = false;
-        mHooks.zoom(FitZoom(), true);
+        mHooks.zoom(std::min(st->fitLimit, FitZoom()), true);
     }
 
     ClampPan(b);
@@ -247,6 +318,22 @@ void LayoutEditorCanvas::draw(const el::context& ctx)
 
     if (st->preview)
     {
+        // With no effect to play, the controls stay where they are.
+        if (!st->inChain)
+        {
+            const auto font = Font(Weight::Medium).size(12.0f);
+            const auto text = Ellipsize(cnv, Tr("app.addThisEffectToThe"), font, b.width() - 48.0f);
+            const float half = 0.5f * el::measure_text(cnv, text, font).x + 12.0f;
+            const float mid = b.left + b.width() * 0.5f;
+            const el::rect pill{mid - half, b.bottom - 40.0f, mid + half, b.bottom - 12.0f};
+            cnv.fill_style(mTheme.ModalBg());
+            cnv.fill_round_rect(pill, 6.0f);
+            cnv.stroke_style(mTheme.BorderStrong());
+            cnv.line_width(1.0f);
+            cnv.stroke_round_rect(pill.inset(0.5f, 0.5f), 6.0f);
+            FillText(cnv, text, font, mTheme.ModalText(), pill, HAlign::Centre);
+        }
+
         return;
     }
 
@@ -284,10 +371,9 @@ void LayoutEditorCanvas::draw(const el::context& ctx)
         if (item.placeholder)
         {
             // What the effect cannot draw here, so it can still be found, moved and deleted.
-            const bool standard = item.ref.kind == Kind::DefaultControls;
-            cnv.fill_style((standard ? accent : mTheme.Warning()).opacity(standard ? 0.08f : 0.12f));
+            cnv.fill_style(mTheme.Warning().opacity(0.12f));
             cnv.fill_round_rect(box, 4.0f);
-            cnv.stroke_style((standard ? accent : mTheme.Warning()).opacity(0.7f));
+            cnv.stroke_style(mTheme.Warning().opacity(0.7f));
             cnv.line_width(1.0f);
             cnv.stroke_round_rect(box.inset(0.5f, 0.5f), 4.0f);
             FillText(cnv, item.caption, Font(Weight::Medium).size(std::clamp(11.0f * zoom, 8.0f, 13.0f)),
@@ -383,6 +469,22 @@ void LayoutEditorCanvas::draw(const el::context& ctx)
 
         cnv.stroke();
     }
+
+    // The text being typed, over the one it changes.
+    if (const auto* item = mLabelEdit.Active() ? st->FindItem(mLabel) : nullptr)
+    {
+        for (const auto& label : st->parsed.textLabels)
+        {
+            if (label.id == mLabel.id)
+            {
+                const auto font = LayoutFont(label.fontFamily, label.fontWeight)
+                                      .size(std::clamp(static_cast<float>(label.fontSize) * zoom, 8.0f, 200.0f));
+                auto box = ToView(b, item->box).inset(-6.0f, -4.0f);
+                box.right = std::max(box.right, box.left + el::measure_text(cnv, mLabelEdit.Value(), font).x + 14.0f);
+                mLabelEdit.Draw(cnv, box, mTheme, font);
+            }
+        }
+    }
 }
 
 el::element* LayoutEditorCanvas::hit_test(const el::context& ctx, el::point p, bool, bool)
@@ -402,7 +504,7 @@ bool LayoutEditorCanvas::click(const el::context& ctx, el::mouse_button btn)
     // Preview: the draft's controls play the effect.
     if (st->preview)
     {
-        if (!mSubject)
+        if (!mSubject || !st->inChain)
         {
             return true;
         }
@@ -428,24 +530,27 @@ bool LayoutEditorCanvas::click(const el::context& ctx, el::mouse_button btn)
         return true;
     }
 
+    if (btn.down)
+    {
+        CommitLabel();
+    }
+
     const auto at = ToLayout(ctx.bounds, btn.pos);
+    // The menu of what is under the pointer, which it selects first.
+    const auto menu = [&] {
+        const auto* item = ItemAt(*st, at);
+        return [hooks = mHooks, ref = item != nullptr ? item->ref : BackgroundAt(*st, at),
+                where = nanoq::ui::ToView(ctx, btn.pos)] {
+            hooks.select(ref);
+            hooks.menu(ref, where);
+        };
+    };
 
     if (btn.state == el::mouse_button::right)
     {
         if (btn.down)
         {
-            const auto* item = ItemAt(*st, at);
-            const Ref ref = item != nullptr ? item->ref : Ref{};
-
-            if (mHooks.select && !(ref == st->selected))
-            {
-                mHooks.select(ref);
-            }
-
-            if (mHooks.menu)
-            {
-                mHooks.menu(ref, btn.pos);
-            }
+            menu()();
         }
 
         return true;
@@ -462,6 +567,7 @@ bool LayoutEditorCanvas::click(const el::context& ctx, el::mouse_button btn)
         mMoved = false;
         mGuides.clear();
         mBefore = st->draft;
+        LongPress::Press(nanoq::ui::ToView(ctx, btn.pos), menu());
 
         if (const auto handle = HitHandle(*st, ctx.bounds, btn.pos); handle != HandleKind::None)
         {
@@ -479,6 +585,16 @@ bool LayoutEditorCanvas::click(const el::context& ctx, el::mouse_button btn)
                 mHooks.select(ref);
             }
 
+            if (ref.kind == Kind::Label && btn.num_clicks >= 2)
+            {
+                const auto* label = layout_edit::Find(st->draft, ref);
+                mLabel = ref;
+                mLabelEdit.Begin(label != nullptr ? label->value("text", std::string()) : std::string());
+                mGesture = Gesture::None;
+                ctx.view.refresh(ctx);
+                return true;
+            }
+
             const auto corner = layout_edit::PositionOf(st->draft, ref);
             mStartCorner = corner ? el::point{static_cast<float>(corner->x), static_cast<float>(corner->y)}
                                   : el::point{static_cast<float>(mStartBox.x), static_cast<float>(mStartBox.y)};
@@ -486,11 +602,6 @@ bool LayoutEditorCanvas::click(const el::context& ctx, el::mouse_button btn)
         }
         else
         {
-            if (mHooks.select && !st->selected.Empty())
-            {
-                mHooks.select(Ref{});
-            }
-
             mStartPan = mPan;
             mGesture = Gesture::Pan;
         }
@@ -508,12 +619,19 @@ bool LayoutEditorCanvas::click(const el::context& ctx, el::mouse_button btn)
         mHooks.committed(mBefore);
     }
 
+    // A background, or nothing, is picked by a press that did not pan.
+    if (ended == Gesture::Pan && !mMoved && !LongPress::Fired() && mHooks.select)
+    {
+        mHooks.select(BackgroundAt(*st, at));
+    }
+
     mBefore = nullptr;
     ctx.view.refresh(ctx);
     return true;
 }
 
-el::point LayoutEditorCanvas::Snap(const LayoutEditorState& state, layout_edit::Box moving)
+std::pair<std::optional<double>, std::optional<double>> LayoutEditorCanvas::Snap(const LayoutEditorState& state,
+                                                                                 const layout_edit::Box& moving)
 {
     mGuides.clear();
     const double reach = kGuideReach / std::max(0.05, state.zoom);
@@ -533,8 +651,9 @@ el::point LayoutEditorCanvas::Snap(const LayoutEditorState& state, layout_edit::
     }
 
     // The nearest of the box's three lines to any guide, if within reach.
-    const auto best = [reach](double start, double size, const std::vector<double>& guides, double& met) {
-        double shift = 0.0, nearest = reach + 1.0;
+    const auto best = [this, reach](double start, double size, const std::vector<double>& guides, bool vertical) {
+        std::optional<double> at;
+        double nearest = reach, met = 0.0;
 
         for (const double edge : {start, start + size * 0.5, start + size})
         {
@@ -543,30 +662,85 @@ el::point LayoutEditorCanvas::Snap(const LayoutEditorState& state, layout_edit::
                 if (std::abs(guide - edge) < nearest)
                 {
                     nearest = std::abs(guide - edge);
-                    shift = guide - edge;
+                    at = start + guide - edge;
                     met = guide;
                 }
             }
         }
 
-        return nearest <= reach ? std::optional<double>(shift) : std::nullopt;
+        if (at)
+        {
+            mGuides.push_back({vertical, met});
+        }
+
+        return at;
     };
 
-    double metX = 0.0, metY = 0.0;
+    const auto x = best(moving.x, moving.width, xs, true);
+    const auto y = best(moving.y, moving.height, ys, false);
+    return {x, y};
+}
 
-    if (const auto dx = best(moving.x, moving.width, xs, metX))
+void LayoutEditorCanvas::Move(LayoutEditorState& state, double dx, double dy, bool free)
+{
+    double x = mStartCorner.x + dx, y = mStartCorner.y + dy;
+    mGuides.clear();
+
+    // Measured from where the pointer has it: a guide comes before the grid, each way by itself.
+    if (!free)
     {
-        moving.x += *dx;
-        mGuides.push_back({true, metX});
+        const double ox = mStartBox.x - mStartCorner.x, oy = mStartBox.y - mStartCorner.y;
+        const int grid = layout_edit::GridSize(state.draft);
+        const auto [guideX, guideY] = Snap(state, {x + ox, y + oy, mStartBox.width, mStartBox.height});
+        x = guideX ? *guideX - ox : state.grid ? layout_edit::Snap(x, grid) : x;
+        y = guideY ? *guideY - oy : state.grid ? layout_edit::Snap(y, grid) : y;
     }
 
-    if (const auto dy = best(moving.y, moving.height, ys, metY))
+    if (layout_edit::SetPosition(state.draft, state.selected, x, y,
+                                 guitarfx::uiclient::LayoutSize{mStartBox.width, mStartBox.height}) &&
+        mHooks.changed)
     {
-        moving.y += *dy;
-        mGuides.push_back({false, metY});
+        mHooks.changed();
+    }
+}
+
+void LayoutEditorCanvas::Resize(LayoutEditorState& state, double dx, double dy, bool free)
+{
+    const bool widthOnly = mResizeHandle == HandleKind::RightEdge;
+    const bool fromLeft = mResizeHandle == HandleKind::TopLeft || mResizeHandle == HandleKind::BottomLeft;
+    const bool fromTop = mResizeHandle == HandleKind::TopLeft || mResizeHandle == HandleKind::TopRight;
+    double left = mStartBox.x, top = mStartBox.y;
+    double right = left + mStartBox.width, bottom = top + mStartBox.height;
+    const int grid = layout_edit::GridSize(state.draft);
+    const auto snapped = [&](double v) { return !free && state.grid ? layout_edit::Snap(v, grid) : v; };
+
+    if (fromLeft)
+    {
+        left = std::min(std::max(snapped(left + dx), std::min(0.0, left)), right - layout_edit::kMinOverlaySize);
+    }
+    else
+    {
+        right = std::max(snapped(right + dx), left + layout_edit::kMinOverlaySize);
     }
 
-    return {static_cast<float>(moving.x), static_cast<float>(moving.y)};
+    if (fromTop)
+    {
+        top = std::min(std::max(snapped(top + dy), std::min(0.0, top)), bottom - layout_edit::kMinOverlaySize);
+    }
+    else if (!widthOnly)
+    {
+        bottom = std::max(snapped(bottom + dy), top + layout_edit::kMinOverlaySize);
+    }
+
+    // The corner first, for the size to be held to the room it leaves: the opposite one stays put.
+    const guitarfx::uiclient::LayoutSize size{right - left, bottom - top};
+    const bool moved = (fromLeft || fromTop) && layout_edit::SetPosition(state.draft, state.selected, left, top, size);
+    const bool resized = layout_edit::SetSize(state.draft, state.selected, size.width, size.height);
+
+    if ((moved || resized) && mHooks.changed)
+    {
+        mHooks.changed();
+    }
 }
 
 void LayoutEditorCanvas::drag(const el::context& ctx, el::mouse_button btn)
@@ -586,7 +760,7 @@ void LayoutEditorCanvas::drag(const el::context& ctx, el::mouse_button btn)
         return;
     }
 
-    if (mGesture == Gesture::None)
+    if (mGesture == Gesture::None || LongPress::Fired())
     {
         return;
     }
@@ -601,88 +775,19 @@ void LayoutEditorCanvas::drag(const el::context& ctx, el::mouse_button btn)
     const double dx = (btn.pos.x - mPressAt.x) / zoom;
     const double dy = (btn.pos.y - mPressAt.y) / zoom;
     const bool free = (btn.modifiers & el::mod_alt) != 0;
-    const int grid = layout_edit::GridSize(st->draft);
 
     if (mGesture == Gesture::Pan)
     {
         mPan = {mStartPan.x - (btn.pos.x - mPressAt.x), mStartPan.y - (btn.pos.y - mPressAt.y)};
         ClampPan(ctx.bounds);
-        ctx.view.refresh(ctx);
-        return;
     }
-
-    if (mGesture == Gesture::Move)
+    else if (mGesture == Gesture::Move)
     {
-        double x = mStartCorner.x + dx, y = mStartCorner.y + dy;
-        mGuides.clear();
-
-        if (!free)
-        {
-            if (st->grid)
-            {
-                x = layout_edit::Snap(x, grid);
-                y = layout_edit::Snap(y, grid);
-            }
-
-            // The box keeps its offset from the stored corner (a label's is the same; a guide
-            // lines up what is drawn).
-            const double ox = mStartBox.x - mStartCorner.x, oy = mStartBox.y - mStartCorner.y;
-            const auto snapped = Snap(*st, {x + ox, y + oy, mStartBox.width, mStartBox.height});
-            x = snapped.x - ox;
-            y = snapped.y - oy;
-        }
-
-        if (layout_edit::SetPosition(st->draft, st->selected, x, y) && mHooks.changed)
-        {
-            mHooks.changed();
-        }
+        Move(*st, dx, dy, free);
     }
     else if (mGesture == Gesture::Resize)
     {
-        const auto* item = st->FindItem(st->selected);
-        const bool widthOnly = item != nullptr && item->resize == LayoutEditorItem::Resize::Width;
-        double left = mStartBox.x;
-        double top = mStartBox.y;
-        double right = mStartBox.x + mStartBox.width;
-        double bottom = mStartBox.y + mStartBox.height;
-        const auto maybeSnap = [&](double v) { return (!free && st->grid) ? layout_edit::Snap(v, grid) : v; };
-
-        if (mResizeHandle == HandleKind::TopLeft || mResizeHandle == HandleKind::BottomLeft)
-        {
-            left = std::clamp(maybeSnap(left + dx), 0.0, right - layout_edit::kMinOverlaySize);
-        }
-        else
-        {
-            right = maybeSnap(right + dx);
-        }
-
-        if (!widthOnly)
-        {
-            if (mResizeHandle == HandleKind::TopLeft || mResizeHandle == HandleKind::TopRight)
-            {
-                top = std::clamp(maybeSnap(top + dy), 0.0, bottom - layout_edit::kMinOverlaySize);
-            }
-            else
-            {
-                bottom = maybeSnap(bottom + dy);
-            }
-        }
-
-        bool moved = false;
-
-        if (mResizeHandle == HandleKind::TopLeft || mResizeHandle == HandleKind::TopRight ||
-            mResizeHandle == HandleKind::BottomLeft)
-        {
-            moved = layout_edit::SetPosition(st->draft, st->selected, left, top);
-        }
-
-        const bool resized =
-            layout_edit::SetSize(st->draft, st->selected, right - left, widthOnly ? mStartBox.height : bottom - top);
-
-        if ((moved || resized) && mHooks.changed)
-        {
-            mHooks.changed();
-        }
+        Resize(*st, dx, dy, free);
     }
 
     ctx.view.refresh(ctx);
@@ -699,7 +804,7 @@ bool LayoutEditorCanvas::cursor(const el::context& ctx, el::point p, el::cursor_
 
     if (st->preview)
     {
-        if (mSubject)
+        if (mSubject && st->inChain)
         {
             auto sctx = SubjectContext(ctx);
             mSubject->cursor(sctx, p, status);
@@ -721,6 +826,7 @@ bool LayoutEditorCanvas::cursor(const el::context& ctx, el::point p, el::cursor_
     }
 
     const auto* now = mHover ? ItemAt(*st, *mHover) : nullptr;
+    HoverTip(this, ctx, status, now != nullptr && now->placeholder ? Tr("layouts.notShownInThePanel") : std::string());
 
     if (OnHandle(*st, ctx.bounds, p))
     {
@@ -789,7 +895,7 @@ bool LayoutEditorCanvas::scroll(const el::context& ctx, el::point dir, el::point
         return true;
     }
 
-    if (st->preview && mSubject && LayoutRect(ctx.bounds).includes(p))
+    if (st->preview && st->inChain && mSubject && LayoutRect(ctx.bounds).includes(p))
     {
         auto sctx = SubjectContext(ctx);
 
@@ -812,7 +918,24 @@ bool LayoutEditorCanvas::key(const el::context& ctx, el::key_info k)
 {
     const auto st = mState.lock();
 
-    if (st && st->preview && mSubject && mSubject->key(ctx, k))
+    if (mLabelEdit.Active())
+    {
+        const auto outcome = mLabelEdit.Key(k);
+
+        if (outcome == InlineEdit::Outcome::Commit)
+        {
+            CommitLabel();
+        }
+        else if (outcome == InlineEdit::Outcome::Cancel)
+        {
+            mLabelEdit.End();
+        }
+
+        ctx.view.refresh(ctx);
+        return outcome != InlineEdit::Outcome::Unused;
+    }
+
+    if (st && st->preview && st->inChain && mSubject && mSubject->key(ctx, k))
     {
         return true;
     }
@@ -827,6 +950,17 @@ bool LayoutEditorCanvas::key(const el::context& ctx, el::key_info k)
     return handled;
 }
 
+bool LayoutEditorCanvas::text(const el::context& ctx, el::text_info info)
+{
+    if (!mLabelEdit.Char(info))
+    {
+        return false;
+    }
+
+    ctx.view.refresh(ctx);
+    return true;
+}
+
 AccessInfo LayoutEditorCanvas::Describe() const
 {
     AccessInfo info;
@@ -836,7 +970,7 @@ AccessInfo LayoutEditorCanvas::Describe() const
     if (const auto st = mState.lock())
     {
         const auto name = layout_edit::NameOf(st->draft, st->selected, nullptr);
-        info.value = st->selected.Empty() ? std::string(Tr("layouts.canvas")) : name.kind + " " + name.name;
+        info.value = st->selected.Empty() ? std::string(Tr("common.layout")) : name.kind + " " + name.name;
     }
 
     return info;

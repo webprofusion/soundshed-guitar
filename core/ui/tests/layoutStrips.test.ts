@@ -42,9 +42,8 @@ function mount(html: string): HTMLElement {
 function hostFor(): LayoutPropertiesHost {
   return {
     getLayout: () => null, getParamDefs: () => [], getResourceCandidates: () => [], getSidebarContent: () => null,
-    pushUndoState: () => {}, pushSidebarUndoOnce: () => {}, renderCanvas: () => {}, selectElement: () => {},
-    renderSidebar: () => {}, renderImageOptionsHtml: () => "",
-    browseBackgroundImage: () => {}, browseKnobImage: () => {}, isResourceControl: () => false,
+    changed: () => {}, holdStep: () => {}, releaseStep: () => {}, removeSelected: () => {}, getDrawnSize: () => ({ width: 0, height: 0 }),
+    renderSidebar: () => {}, renderImageOptionsHtml: () => "", isResourceControl: () => false,
   } as unknown as LayoutPropertiesHost;
 }
 

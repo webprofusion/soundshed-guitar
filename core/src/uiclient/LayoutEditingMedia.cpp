@@ -223,11 +223,6 @@ void VisitImageRefs(json& layout,
 
 bool AlignElement(json& layout, const Ref& ref, LayoutSize elementSize, AlignEdge edge)
 {
-    if (ref.kind != Kind::Control && ref.kind != Kind::Label && ref.kind != Kind::Overlay)
-    {
-        return false;
-    }
-
     const auto current = PositionOf(layout, ref);
 
     if (!current)
@@ -264,9 +259,7 @@ bool AlignElement(json& layout, const Ref& ref, LayoutSize elementSize, AlignEdg
         break;
     }
 
-    x = std::max(0.0, x);
-    y = std::max(0.0, y);
-    return SetPosition(layout, ref, x, y);
+    return SetPosition(layout, ref, std::max(0.0, x), std::max(0.0, y), LayoutSize{elemW, elemH});
 }
 
 // ── Shadows ─────────────────────────────────────────────────────────────────────────────

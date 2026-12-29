@@ -79,7 +79,7 @@ class MenuRow final : public Pressable
         AccessInfo info = Pressable::Describe();
         info.role = AccessRole::MenuItem;
         info.name = NameOr(mLabel);
-        info.value = mSubtitle;
+        info.value = mSubtitle.empty() ? mDetail : mSubtitle;
         info.selected = mSelected;
         return info;
     }
@@ -95,6 +95,12 @@ class MenuRow final : public Pressable
     void Subtitle(std::string subtitle)
     {
         mSubtitle = std::move(subtitle);
+    }
+
+    /// Muted, at the row's right: the key that does the same, or what kind of thing it is.
+    void Detail(std::string detail)
+    {
+        mDetail = std::move(detail);
     }
 
     /// A heading's badge at its right (.input-mode-flyout-running): a warning pill.
@@ -175,8 +181,20 @@ class MenuRow final : public Pressable
 
         if (mSubtitle.empty())
         {
-            FillText(cnv, Ellipsize(cnv, mLabel, font, b.right - 22.0f - left), font, labelInk,
-                     el::rect{left, b.top, b.right - 22.0f, b.bottom}, HAlign::Left);
+            float right = b.right - 22.0f;
+
+            if (!mDetail.empty())
+            {
+                const auto small = Font(Weight::Regular).size(11.0f);
+                const float end = mSelected ? right - 6.0f : b.right - 12.0f;
+                const auto detail = Ellipsize(cnv, mDetail, small, (end - left) * 0.5f);
+                FillText(cnv, detail, small, mTheme.TextMuted().opacity(fade), el::rect{left, b.top, end, b.bottom},
+                         HAlign::Right);
+                right = end - cycfi::elements::measure_text(cnv, detail, small).x - 10.0f;
+            }
+
+            FillText(cnv, Ellipsize(cnv, mLabel, font, right - left), font, labelInk,
+                     el::rect{left, b.top, right, b.bottom}, HAlign::Left);
         }
         else
         {
@@ -209,6 +227,7 @@ class MenuRow final : public Pressable
     Icons* mIcons = nullptr;
     std::string mIcon;
     std::string mSubtitle;
+    std::string mDetail;
     std::string mBadge;
 };
 
@@ -387,6 +406,10 @@ void Shell::OpenDropdownColumns(el::rect anchor, std::vector<std::vector<MenuIte
             if (heading)
             {
                 row->Badge(item.detail);
+            }
+            else
+            {
+                row->Detail(item.detail);
             }
 
             if (item.disabled)

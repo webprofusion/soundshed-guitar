@@ -1,11 +1,11 @@
 /**
  * Shared, render-only parameter control markup. The layout designer uses this
- * for previews without importing the live signal-path panel.
+ * for the standard controls without importing the live signal-path panel.
  */
 
+import { blendKnobDataAttributes, denormalizeBlendValue, type BlendParamDef } from "./blendUtils.js";
 import { formatParamValue } from "./layoutRenderer.js";
 import { effectiveTaper } from "./paramTaper.js";
-import type { ParameterDef } from "./presetV2.js";
 import { escapeHtml } from "./utils.js";
 import { trHtml } from "./i18n.js";
 
@@ -54,12 +54,17 @@ export function isToggleParam(paramDef: { key: string; min?: number; max?: numbe
 
 /**
  * Build default parameter controls using only definitions and default values.
- * The DOM structure matches the live panel; nodeId is used for knob attributes.
+ * The DOM structure matches the live panel; nodeId is used for knob attributes. With `values`,
+ * the node's own, the controls show those and can be worked.
  */
-export function buildDefaultParamControlsHtml(paramDefs: ParameterDef[], nodeId = "preview"): string {
-  const renderOne = (p: ParameterDef): string => {
+export function buildDefaultParamControlsHtml(paramDefs: BlendParamDef[], nodeId = "preview", values?: Record<string, number>): string {
+  const renderOne = (p: BlendParamDef): string => {
     const label = p.name || formatParamLabel(p.key);
-    const value = p.default ?? 0;
+    const fallback = p.default ?? 0;
+    const stored = values?.[p.key];
+    // A blend knob is stored as 0..1 and shown on its parameter's own scale.
+    const value = stored === undefined ? fallback
+      : p.blend ? denormalizeBlendValue(stored, { min: p.blend.specMin, max: p.blend.specMax }) : stored;
     const min = p.min ?? 0;
     const max = p.max ?? 1;
     const unit = p.unit || "amount";
@@ -74,7 +79,7 @@ export function buildDefaultParamControlsHtml(paramDefs: ParameterDef[], nodeId 
         <div class="node-param-group">
           <span class="node-param-label">${label}</span>
           <label class="toggle-switch">
-            <input class="node-param-toggle" type="checkbox" data-node-id="${escapeHtml(nodeId)}" data-param-key="${escapeHtml(p.key)}" ${checked ? "checked" : ""} disabled>
+            <input class="node-param-toggle" type="checkbox" data-node-id="${escapeHtml(nodeId)}" data-param-key="${escapeHtml(p.key)}" ${checked ? "checked" : ""} ${values ? "" : "disabled"}>
             <span class="toggle-slider"></span>
           </label>
           <span class="node-param-value">${checked ? trHtml("common.on2") : trHtml("common.off")}</span>
@@ -88,13 +93,14 @@ export function buildDefaultParamControlsHtml(paramDefs: ParameterDef[], nodeId 
           data-node-id="${escapeHtml(nodeId)}"
           data-param-key="${escapeHtml(p.key)}"
           data-value="${value}"
-          data-default="${value}"
+          data-default="${fallback}"
           data-min="${min}"
           data-max="${max}"
           data-unit="${escapeHtml(unit)}"
           ${p.step !== undefined ? `data-step="${p.step}"` : ""}
           ${isEnum ? `data-labels="${escapeHtml(enumLabels.join("|"))}"` : ""}
           ${taper === "log" ? `data-taper="log"` : ""}
+          ${p.blend ? blendKnobDataAttributes(p.blend) : ""}
         >
           <div class="knob-indicator"></div>
         </div>

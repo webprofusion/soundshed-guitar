@@ -7,7 +7,8 @@
 
 import type { EffectLayout, LayoutControl } from "../layoutTypes.js";
 import type { LayoutPropertiesHost } from "./propertiesHost.js";
-import { tr, trHtml } from "../i18n.js";
+import { bindOptionalNumber, input, numberRow, showValue } from "./fields.js";
+import { tr } from "../i18n.js";
 
 /** The narrowest a selector can be when its buttons cannot be measured. */
 export const MIN_RESOURCE_WIDTH = 120;
@@ -60,35 +61,25 @@ export function previewControlWidth(placeholder: HTMLElement, width: number): vo
   if (!drawn) return;
   drawn.style.width = `${width}px`;
   drawn.classList.add("has-width");
-  placeholder.dataset.dragWidth = String(width);
 }
 
-export function renderWidthGroup(control: LayoutControl): string {
-  return `
-      <div class="layout-property-group">
-        <div class="layout-property-group-title">${trHtml("layouts.width")}</div>
-        <div class="layout-property-row">
-          <span class="layout-property-label">${trHtml("layouts.width")}</span>
-          <div class="layout-property-input">
-            <input type="number" id="prop-control-width" min="${MIN_RESOURCE_WIDTH}" step="8" placeholder="${trHtml("layouts.fitName")}" value="${control.size ? Math.round(control.size.width) : ""}" title="${trHtml("layouts.theRoomTheNameCan")}">
-          </div>
-        </div>
-        <div class="layout-property-hint">${trHtml("layouts.theRoomTheBackgroundLeaves")}</div>
-      </div>`;
+export function renderWidthRow(control: LayoutControl): string {
+  return numberRow({
+    id: "prop-control-width",
+    label: tr("layouts.width"),
+    value: control.size ? Math.round(control.size.width) : undefined,
+    min: MIN_RESOURCE_WIDTH,
+    placeholder: tr("layouts.fitName"),
+    title: tr("layouts.theRoomTheBackgroundLeaves"),
+  });
 }
 
-/** `placeholder` finds the selector on the designer canvas, to measure its narrowest width. */
-export function bindWidthGroup(host: LayoutPropertiesHost, control: LayoutControl, placeholder: () => Element | null): void {
-  const input = document.getElementById("prop-control-width") as HTMLInputElement | null;
-  if (input) input.min = String(measuredMinWidth(placeholder()));
-  input?.addEventListener("change", () => {
+export function bindWidthRow(host: LayoutPropertiesHost, control: LayoutControl): void {
+  bindOptionalNumber("prop-control-width", (value) => {
     const layout = host.getLayout();
     if (!layout) return;
-    host.pushSidebarUndoOnce();
-    const value = parseFloat(input.value);
-    const width = input.value.trim() === "" || !Number.isFinite(value) ? null : clampControlWidth(layout, control, value, measuredMinWidth(placeholder()));
-    setControlWidth(control, width);
-    input.value = width === null ? "" : String(width);
-    host.renderCanvas();
+    setControlWidth(control, value === undefined ? null : clampControlWidth(layout, control, value));
+    showValue(input("prop-control-width")!, control.size ? String(control.size.width) : "");
+    host.changed();
   });
 }

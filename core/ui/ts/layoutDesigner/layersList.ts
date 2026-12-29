@@ -1,105 +1,81 @@
 /**
- * The designer's layers list: everything in the layout as a short list above the properties,
- * front-most first, so any of it can be picked to edit, including the layout itself. Without it,
- * a background layer covering the canvas took every click, and the layout's own settings (the
- * default controls' position and scale among them) could not be reached.
+ * The designer's layers list: everything on the layout as a short list above the properties,
+ * front-most first in each group, so any of it can be picked to edit, the layout itself included.
  */
 
-import type { ParameterDef } from "../presetV2.js";
 import type { EffectLayout } from "../layoutTypes.js";
-import { escapeHtml } from "../utils.js";
-import type { LayoutResourceCandidate, SelectedElement } from "./types.js";
 import { tr } from "../i18n.js";
+import { escapeHtml } from "../utils.js";
+import { elementName, findControl, isMissingControl, sameElement, type ElementNames } from "./elements.js";
+import type { Point } from "./geometry.js";
+import type { SelectedElement } from "./types.js";
 
 export interface LayersListHost {
   getLayout(): EffectLayout | null;
-  getParamDefs(): ParameterDef[];
-  getResourceCandidates(): LayoutResourceCandidate[];
+  getNames(): ElementNames;
   getSelected(): SelectedElement;
   select(element: SelectedElement): void;
+  openMenu(element: SelectedElement, at: Point): void;
 }
 
-interface LayerItem {
-  element: SelectedElement;
-  name: string;
-  kind: string;
-}
-
-const CONTROL_KINDS: Record<string, string> = { knob: tr("common.knob"), slider: tr("common.slider"), toggle: tr("common.toggle"), dropdown: "Selector" };
-const BACKGROUND_KINDS: Record<string, string> = { image: tr("common.image"), color: tr("layouts.colour"), gradient: tr("common.gradient") };
-
-function layerGroups(host: LayersListHost, layout: EffectLayout): { title: string; items: LayerItem[] }[] {
-  const paramDefs = host.getParamDefs();
-  const resources = host.getResourceCandidates();
-  // The default controls are placed by the layout's own settings, so they pick the layout.
-  const controls: LayerItem[] = layout.useDefaultControls
-    ? [{ element: null, name: tr("layouts.defaultControls2"), kind: tr("common.layout") }]
-    : layout.controls.map((control) => ({
-      element: { type: "control" as const, paramKey: control.paramKey },
-      name: control.labelOverride
-        || resources.find((candidate) => candidate.controlKey === control.paramKey)?.displayName
-        || paramDefs.find((def) => def.key === control.paramKey)?.name
-        || control.paramKey,
-      kind: CONTROL_KINDS[control.type] ?? control.type,
-    })).reverse();
-  const labels = layout.textLabels.map((label) => ({
-    element: { type: "label" as const, id: label.id },
-    name: label.text.trim() || tr("common.label"),
-    kind: tr("layouts.text"),
-  })).reverse();
-  const rectangles = (layout.overlays ?? []).map((overlay, index) => ({
-    element: { type: "overlay" as const, id: overlay.id },
-    name: tr("layouts.rectangle", { index: index + 1 }),
-    kind: overlay.style?.toggleBypassOnClick ? tr("layouts.power") : overlay.style?.imageId ? tr("common.image") : tr("common.shape"),
-  })).reverse();
-  const backgrounds = [...layout.backgrounds].sort((a, b) => b.layerIndex - a.layerIndex).map((bg) => ({
-    element: { type: "background" as const, layerIndex: bg.layerIndex },
-    name: tr("layouts.background2", { layerIndex: bg.layerIndex + 1 }),
-    kind: BACKGROUND_KINDS[bg.type] ?? bg.type,
-  }));
+function layerGroups(layout: EffectLayout): { title: string; items: SelectedElement[] }[] {
+  const controls: SelectedElement[] = layout.useDefaultControls
+    ? [{ type: "defaultControls" }]
+    : layout.controls.map((control) => ({ type: "control" as const, paramKey: control.paramKey })).reverse();
   return [
-    { title: "", items: [{ element: null, name: tr("common.layout"), kind: tr("layouts.sizeTextFit") }] },
-    { title: tr("layouts.labels"), items: labels },
+    { title: "", items: [null] },
+    { title: tr("layouts.labels"), items: layout.textLabels.map((label) => ({ type: "label" as const, id: label.id })).reverse() },
     { title: tr("common.controls"), items: controls },
-    { title: tr("layouts.rectangles"), items: rectangles },
-    { title: tr("layouts.backgrounds"), items: backgrounds },
+    { title: tr("layouts.rectangles"), items: (layout.overlays ?? []).map((overlay) => ({ type: "overlay" as const, id: overlay.id })).reverse() },
+    {
+      title: tr("layouts.backgrounds"),
+      items: [...layout.backgrounds].sort((a, b) => b.layerIndex - a.layerIndex).map((bg) => ({ type: "background" as const, layerIndex: bg.layerIndex })),
+    },
   ].filter((group) => group.items.length > 0);
 }
 
-function sameElement(a: SelectedElement, b: SelectedElement): boolean {
-  if (a === null || b === null) return a === b;
-  if (a.type !== b.type) return false;
-  switch (a.type) {
-    case "control": return a.paramKey === (b as typeof a).paramKey;
-    case "background": return a.layerIndex === (b as typeof a).layerIndex;
-    default: return a.id === (b as typeof a).id;
-  }
-}
+const listedElements = new WeakMap<HTMLElement, SelectedElement[]>();
 
-/** Redraws the list into `container`, the current selection marked. */
+/** Draws the list into `container`, with the selected element's row marked and in view. */
 export function renderLayersList(container: HTMLElement | null, host: LayersListHost): void {
   const layout = host.getLayout();
   if (!container || !layout) return;
   const selected = host.getSelected();
-  const items: LayerItem[] = [];
-  container.innerHTML = layerGroups(host, layout).map((group) => `
+  const names = host.getNames();
+  const items: SelectedElement[] = [];
+  const hadFocus = container.contains(document.activeElement);
+  container.innerHTML = layerGroups(layout).map((group) => `
     ${group.title ? `<div class="layout-layer-heading">${escapeHtml(group.title)}</div>` : ""}
-    ${group.items.map((item) => {
-      const index = items.push(item) - 1;
-      const isSelected = sameElement(item.element, selected);
-      return `<button type="button" class="layout-layer-item${isSelected ? " is-selected" : ""}" data-layer-index="${index}"${isSelected ? ` aria-current="true"` : ""}><span class="layout-layer-name">${escapeHtml(item.name)}</span><span class="layout-layer-kind">${escapeHtml(item.kind)}</span></button>`;
+    ${group.items.map((element) => {
+      const index = items.push(element) - 1;
+      const isSelected = sameElement(element, selected);
+      const control = findControl(layout, element);
+      const missing = control && isMissingControl(control, names);
+      const { name, kind } = elementName(layout, element, names);
+      return `<button type="button" class="layout-layer-item${isSelected ? " is-selected" : ""}${missing ? " is-missing" : ""}" data-layer-index="${index}"${isSelected ? ` aria-current="true"` : ""}${missing ? ` title="${escapeHtml(tr("layouts.thisEffectHasNoSuch"))}"` : ""}><span class="layout-layer-name">${escapeHtml(name)}</span><span class="layout-layer-kind">${escapeHtml(kind)}</span></button>`;
     }).join("")}
   `).join("");
-  layerItemsByContainer.set(container, items);
+  listedElements.set(container, items);
+  const row = container.querySelector<HTMLElement>(".is-selected");
+  row?.scrollIntoView?.({ block: "nearest" });
+  if (hadFocus) row?.focus({ preventScroll: true });
 }
 
-const layerItemsByContainer = new WeakMap<HTMLElement, LayerItem[]>();
-
-/** Wires the list once: a click picks that layer to edit. */
+/** Wires the list once: a press picks that layer to edit, the secondary button opens its menu. */
 export function bindLayersList(container: HTMLElement | null, host: LayersListHost): void {
+  const elementOf = (event: Event): SelectedElement | undefined => {
+    const row = event.target instanceof Element ? event.target.closest<HTMLElement>(".layout-layer-item") : null;
+    return row && container ? listedElements.get(container)?.[Number(row.dataset.layerIndex)] : undefined;
+  };
   container?.addEventListener("click", (event) => {
-    const button = (event.target as HTMLElement).closest<HTMLElement>(".layout-layer-item");
-    const item = button ? layerItemsByContainer.get(container)?.[Number(button.dataset.layerIndex)] : undefined;
-    if (item) host.select(item.element);
+    const element = elementOf(event);
+    if (element !== undefined) host.select(element);
+  });
+  container?.addEventListener("contextmenu", (event) => {
+    const element = elementOf(event);
+    if (element === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    host.openMenu(element, { x: event.clientX, y: event.clientY });
   });
 }

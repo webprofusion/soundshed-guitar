@@ -516,6 +516,16 @@ pub struct CustomEffectEntry {
     pub thumbnail_data_url: String,
 }
 
+/// A layout from an imported archive, for the designer to open.
+#[derive(Clone, Debug, Default)]
+pub struct ImportedLayout {
+    pub effect_type: String,
+    pub layout_id: String,
+    pub layout: serde_json::Value,
+    /// Pictures of the archive the engine could not use.
+    pub skipped_images: usize,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct LayoutImageRef {
     pub id: String,
@@ -528,6 +538,8 @@ pub struct LayoutImageRef {
     pub width: u32,
     pub height: u32,
     pub bytes: u64,
+    /// How many smaller copies of it the engine has made.
+    pub copies: usize,
 }
 
 #[derive(Clone, Debug, Default)]

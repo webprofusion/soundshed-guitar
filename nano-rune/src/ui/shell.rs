@@ -295,22 +295,8 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         app = app.child(layer(designers::build_blend_editor_modal_overlay(s, &theme)));
     }
 
-    if s.resource_picker.is_some() {
-        app = app.child(layer(effect_panel::build_resource_picker_overlay(s, &theme)));
-    }
-
-    if s.effect_presets_menu_open {
-        app = app.child(layer(effect_panel::build_effect_presets_overlay(s, &theme)));
-    }
-
-    app = app.children(crate::ui::presets::build_menu_overlay(s, &theme).map(layer));
-
-    if s.context_menu.is_some() {
-        app = app.child(layer(chain::build_node_context_menu_overlay(s, &theme)));
-    }
-
-    if s.midi_learn_menu.is_some() {
-        app = app.child(layer(tools_modals::build_midi_learn_menu_overlay(s, &theme)));
+    if !s.layout_designer.open {
+        app = app.children(effect_panel::panel_overlays(s, &theme).into_iter().map(layer));
     }
 
     if s.layout_picker_open {
@@ -363,6 +349,8 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 
     if s.layout_designer.open {
         app = app.child(layer(designers::build_layout_designer_modal_overlay(s, &theme)));
+        // Its preview opens them as the effect panel does.
+        app = app.children(effect_panel::panel_overlays(s, &theme).into_iter().map(layer));
     }
 
     if s.wasm_designer.open {

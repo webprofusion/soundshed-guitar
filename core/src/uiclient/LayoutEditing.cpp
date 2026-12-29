@@ -164,6 +164,22 @@ json NewLayout(const std::string& effectType, const std::string& blendId, const 
     return layout;
 }
 
+json ResetLayout(const json& layout, const std::vector<EffectParamInfo>& params, const std::string& nowIso)
+{
+    json reset = NewLayout(StringOr(layout, "effectType"), StringOr(layout, "blendId"), StringOr(layout, "name"),
+                           params, nowIso);
+
+    for (const char* key : {"layoutId", "author", "createdAt"})
+    {
+        if (layout.is_object() && layout.contains(key))
+        {
+            reset[key] = layout[key];
+        }
+    }
+
+    return reset;
+}
+
 json CopyOfLayout(const json& layout, const std::vector<std::string>& takenNames, const std::string& nowIso)
 {
     json copy = layout.is_object() ? layout : json::object();
@@ -550,7 +566,7 @@ std::vector<Ref> Elements(const json& layout)
 
 void EditHistory::Record(const json& before, const std::string& key, double now)
 {
-    if (!key.empty() && key == mLastKey && now - mLastTime < 1.0)
+    if (!key.empty() && key == mLastKey && (key == mHeldKey || now - mLastTime < 1.0))
     {
         mLastTime = now;
         return;
@@ -601,6 +617,7 @@ void EditHistory::Clear()
     mUndo.clear();
     mRedo.clear();
     mLastKey.clear();
+    mHeldKey.clear();
     mLastTime = -1.0e9;
 }
 } // namespace guitarfx::uiclient::layout_edit

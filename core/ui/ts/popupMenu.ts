@@ -143,11 +143,12 @@ function place(menu: HTMLElement, options: PopupMenuOptions): void {
 
 /**
  * Opens a small panel of the caller's own controls (a tag list with a search box, a few filter
- * switches) under `anchor`, with the menu's placing and dismissal. `build` fills it; the promise
- * settles when it closes.
+ * switches) under `anchor`, or at `point`, with the menu's placing and dismissal. `build` fills
+ * it; the promise settles when it closes.
  */
 export function openPopupPanel(options: {
   anchor: HTMLElement;
+  point?: { x: number; y: number };
   label: string;
   className?: string;
   alignEnd?: boolean;
@@ -175,7 +176,7 @@ export function openPopupPanel(options: {
   });
 
   document.body.appendChild(panel);
-  place(panel, { items: [], label: options.label, anchor: options.anchor, alignEnd: options.alignEnd });
+  place(panel, { items: [], label: options.label, anchor: options.anchor, point: options.point, alignEnd: options.alignEnd });
   menuElement = panel;
   opener = options.anchor;
   opener.setAttribute("aria-expanded", "true");

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { CanvasProperties } from "../ts/layoutDesigner/canvasProperties.js";
-import { defaultControlsPreviewHtml, renderDefaultControlsPreview } from "../ts/layoutDesigner/controlPreview.js";
+import { defaultControlsBox, renderDefaultControlsPreview } from "../ts/layoutDesigner/controlPreview.js";
+import { renderDefaultControlsProperties } from "../ts/layoutDesigner/defaultControlsProperties.js";
 import { normalizeImportedLayout } from "../ts/layoutDesigner/layoutImport.js";
 import type { LayoutPropertiesHost } from "../ts/layoutDesigner/propertiesHost.js";
 import { fitDefaultControls, usableControlsArea } from "../ts/layoutControlsArea.js";
@@ -111,29 +111,25 @@ describe("fitting", () => {
 });
 
 describe("in the designer", () => {
-  it("outlines the area and fits the preview into it", () => {
+  it("fits the preview into the area, which is the box that is dragged and sized", () => {
     const layer = document.createElement("div");
     document.body.replaceChildren(layer);
     const l = layout({ defaultControlsOffset: { x: 16, y: 24 }, defaultControlsArea: { width: 368, height: 200 } });
-    renderDefaultControlsPreview(layer, l, [], 2000);
-    const outline = layer.querySelector<HTMLElement>(".layout-default-controls-area")!;
-    expect([outline.style.left, outline.style.top, outline.style.width, outline.style.height]).toEqual(["16px", "24px", "368px", "200px"]);
+    renderDefaultControlsPreview(layer, l, []);
+    expect(defaultControlsBox(layer, l)).toEqual({ x: 16, y: 24, width: 368, height: 200 });
     expect(layer.querySelector<HTMLElement>(".layout-default-controls-preview")!.style.transform).toBe("scale(1, 1)");
-    expect(mount(defaultControlsPreviewHtml(layout(), [], 2000)).querySelector(".layout-default-controls-area")).toBeNull();
   });
 
-  it("the canvas panel sets it, takes the other size from the canvas, fills the canvas and clears", () => {
+  it("their panel sets it, takes the other size from the canvas, fills the canvas and clears", () => {
     const l = layout({ defaultControlsOffset: { x: 20, y: 40 } });
     const sidebar = document.createElement("div");
     document.body.replaceChildren(sidebar);
     const host: LayoutPropertiesHost = {
       getLayout: () => l, getParamDefs: () => [], getResourceCandidates: () => [], getSidebarContent: () => sidebar,
-      pushUndoState: () => {}, pushSidebarUndoOnce: () => {}, renderCanvas: () => {}, selectElement: () => {},
-      renderSidebar: () => properties.renderCanvasProperties(), renderImageOptionsHtml: () => "",
-      browseBackgroundImage: () => {}, browseKnobImage: () => {}, isResourceControl: () => false,
+      changed: () => {}, holdStep: () => {}, releaseStep: () => {}, removeSelected: () => {}, getDrawnSize: () => ({ width: 0, height: 0 }),
+      renderSidebar: () => renderDefaultControlsProperties(host), renderImageOptionsHtml: () => "", isResourceControl: () => false,
     };
-    const properties = new CanvasProperties(host);
-    properties.renderCanvasProperties();
+    renderDefaultControlsProperties(host);
     const set = (id: string, value: string) => {
       const input = document.getElementById(id) as HTMLInputElement;
       input.value = value;

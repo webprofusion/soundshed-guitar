@@ -23,6 +23,26 @@ pub use crate::ui::enum_picker::build_enum_menu_overlay;
 pub use crate::ui::resource_picker::build_resource_picker_overlay;
 
 /// Full Effect Editor stage (`.default-effect-shell` + optional Studio 1973 walnut cheeks + equipment artwork + resource slots + Main/Advanced tabs + plots + grouped skinned controls).
+/// What the effect panel's controls open, the one opened last on top.
+pub fn panel_overlays(s: &AppState, theme: &Theme) -> Vec<El> {
+    let picker = s.resource_picker.is_some();
+    [
+        picker.then(|| build_resource_picker_overlay(s, theme)),
+        s.effect_presets_menu_open
+            .then(|| build_effect_presets_overlay(s, theme)),
+        crate::ui::presets::build_menu_overlay(s, theme),
+        s.context_menu
+            .is_some()
+            .then(|| crate::ui::chain::build_node_context_menu_overlay(s, theme)),
+        s.midi_learn_menu
+            .is_some()
+            .then(|| crate::ui::tools_modals::build_midi_learn_menu_overlay(s, theme)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
 pub fn build_effect_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
     let stage_inner = build_effect_shell(s, theme, wide);
 

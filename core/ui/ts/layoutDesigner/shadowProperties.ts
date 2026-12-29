@@ -61,17 +61,15 @@ export function renderShadowGroup(layout: EffectLayout): string {
 
 export function bindShadowGroup(layout: EffectLayout, host: LayoutPropertiesHost): void {
   const edit = (change: (light: LayoutControlShadow) => void) => {
-    host.pushSidebarUndoOnce();
     layout.controlShadow ??= {};
     change(layout.controlShadow);
-    host.renderCanvas();
+    host.changed();
   };
   const toggle = document.getElementById("prop-shadow-on") as HTMLInputElement | null;
   toggle?.addEventListener("change", () => {
-    host.pushSidebarUndoOnce();
     if (toggle.checked) layout.controlShadow = { ...CONTROL_SHADOW_DEFAULTS };
     else delete layout.controlShadow;
-    host.renderCanvas();
+    host.changed();
     host.renderSidebar();
   });
   const angle = document.getElementById("prop-shadow-angle") as HTMLSelectElement | null;
@@ -112,10 +110,9 @@ export function renderControlShadowRow(control: LayoutControl, layout: EffectLay
 export function bindControlShadowRow(control: LayoutControl, host: LayoutPropertiesHost): void {
   const check = document.getElementById("prop-cast-shadow") as HTMLInputElement | null;
   check?.addEventListener("change", () => {
-    host.pushSidebarUndoOnce();
     control.style ??= {};
     if (check.checked) delete control.style.castShadow;
     else control.style.castShadow = false;
-    host.renderCanvas();
+    host.changed();
   });
 }

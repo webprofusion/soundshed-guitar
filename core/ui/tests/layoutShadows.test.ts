@@ -137,9 +137,8 @@ describe("as stored and edited", () => {
   function hostFor(l: EffectLayout, sidebar: HTMLElement, rerender: () => void): LayoutPropertiesHost {
     return {
       getLayout: () => l, getParamDefs: () => [], getResourceCandidates: () => [], getSidebarContent: () => sidebar,
-      pushUndoState: () => {}, pushSidebarUndoOnce: () => {}, renderCanvas: () => {}, selectElement: () => {},
-      renderSidebar: rerender, renderImageOptionsHtml: () => "",
-      browseBackgroundImage: () => {}, browseKnobImage: () => {}, isResourceControl: () => false,
+      changed: () => {}, holdStep: () => {}, releaseStep: () => {}, removeSelected: () => {}, getDrawnSize: () => ({ width: 0, height: 0 }),
+      renderSidebar: rerender, renderImageOptionsHtml: () => "", isResourceControl: () => false,
     };
   }
   const change = (id: string, value: string | boolean) => {

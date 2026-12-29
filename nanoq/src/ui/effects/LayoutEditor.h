@@ -5,12 +5,19 @@
 // a panel beside it. What an edit does to the layout's JSON is the shared client's
 // (core/src/uiclient/LayoutEditing.h); this is the state the editor's parts share and the canvas.
 //
-//   LayoutEditor.cpp       opening, closing, saving, the toolbar and the keys (Shell methods)
-//   LayoutEditorCanvas.cpp the canvas: the draft drawn, selection, dragging, guides, zoom and pan
-//   LayoutEditorPanel.cpp  adding elements, the layers list, and the selection's properties
+//   LayoutEditor.cpp         opening, closing, the engine's answers, and the draft: drawn and edited
+//   LayoutEditorActions.cpp  the clipboard, the element menu, the keys, saving and the files
+//   LayoutEditorFrame.cpp    how the window is shared out at each width, the toolbar, the status line
+//   LayoutEditorCanvas.cpp   the canvas: the draft drawn, selection, dragging, guides, zoom and pan
+//   LayoutEditorLists.cpp    the Add list and the layers list
+//   LayoutEditorForm.cpp     the rows properties are made of, and LayoutEditorColours.cpp the picker
+//   LayoutEditorPanel.cpp    the layout's, a background's and the standard controls' properties
+//   LayoutEditorElementPanel.cpp  a control's, a text's and a rectangle's
+//   LayoutEditorMediaPanel.cpp    pictures and shadows, for both
 
 #include "ui/effects/LayoutView.h"
 #include "ui/input/Focus.h"
+#include "ui/widgets/InlineEdit.h"
 #include "ui/widgets/Layout.h"
 #include "ui/widgets/Theme.h"
 #include "uiclient/EffectLayoutTypes.h"
@@ -23,8 +30,9 @@
 #include <cstdio>
 #include <ctime>
 #include <functional>
+#include <map>
 #include <memory>
-#include <set>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -61,9 +69,6 @@ namespace layout_edit = guitarfx::uiclient::layout_edit;
 [[nodiscard]] std::vector<std::string> LayoutLibraryNames(const guitarfx::uiclient::LayoutLibrary& library,
                                                           const std::string& effectType, const std::string& blendId);
 
-/// A node standing in for one the preset no longer has, so the draft can still be drawn.
-[[nodiscard]] const guitarfx::GraphNode& LayoutStandIn(const std::string& effectType);
-
 /// One element as the canvas finds it: where it is in the layout's pixels, and how it resizes.
 struct LayoutEditorItem
 {
@@ -85,6 +90,48 @@ struct LayoutEditorItem
     std::string caption;
 };
 
+/// How the designer shares out the window, by its width in the window's own pixels.
+enum class LayoutEditorWidth
+{
+    Wide,   // the Add list, the canvas, the layers over the properties
+    Narrow, // the Add list opens from a button, and the file actions are in a menu
+    Small,  // the canvas on top, and the lists and properties as tabs under it
+};
+
+[[nodiscard]] inline LayoutEditorWidth LayoutEditorWidthFor(float width)
+{
+    return width < 720.0f    ? LayoutEditorWidth::Small
+           : width < 1100.0f ? LayoutEditorWidth::Narrow
+                             : LayoutEditorWidth::Wide;
+}
+
+/// A field being typed in: how to keep what was typed, and how to drop it. Nothing: none is.
+struct LayoutTyping
+{
+    std::function<void()> keep;
+    std::function<void()> drop;
+};
+
+/// A backdrop layout's standard controls as the effect's panel builds them, for it to draw.
+struct LayoutStandardControls
+{
+    Ptr element;
+    el::extent size{0.0f, 0.0f};
+    float fit = 1.0f; // how far they shrink to fit the box the layout keeps them in
+};
+
+/// Asks the effect page's builder (Shell::BuildEffectPage) for those alone: `node`'s, on `layout`.
+struct LayoutStandardRequest
+{
+    const guitarfx::GraphNode& node;
+    const guitarfx::uiclient::EffectLayout& layout;
+    LayoutStandardControls made;
+};
+
+/// The id of the node that stands in for the effect in the designer: no node of any preset has it,
+/// so nothing it is drawn with reads or changes the preset.
+inline constexpr const char* kLayoutStandInId = "__layout-editor__";
+
 /// What the editor's parts share; owned by the shell while the editor is open.
 struct LayoutEditorState
 {
@@ -93,6 +140,7 @@ struct LayoutEditorState
     std::string effectType;
     std::string blendId;
     std::string effectName;
+    bool fromEffect = false;  // opened on an effect of the chain, which then shows what is saved
     nlohmann::json draft;     // the layout as edited
     std::string savedDump;    // the draft as last opened or saved, to tell unsaved changes
     std::string savingDump;   // the draft snapshot sent in the in-flight save, so later edits stay unsaved
@@ -104,20 +152,40 @@ struct LayoutEditorState
     layout_edit::Ref selected;
     nlohmann::json clipboard;
     bool pasteInPlace = false; // the clipboard was cut: its first paste goes back where it was
-    bool preview = false;      // the controls play the effect; nothing is picked out or moved
-    bool grid = true;          // the grid drawn, and moves snapped to it
-    double zoom = 1.0;         // design pixels to view pixels: 0.25 to 3
-    bool fitPending = true;    // zoom to fit once the canvas's size is known
+    LayoutTyping typing;       // a field of the properties with something typed and not yet taken
+    /// What a background had before its type was changed, by layer and type, to have back.
+    std::map<std::pair<int, std::string>, std::string> backgroundsBefore;
+    bool preview = false;  // the controls play the effect; nothing is picked out or moved
+    bool grid = true;      // the grid drawn, and moves snapped to it
+    double zoom = 1.0;     // design pixels to view pixels: 0.25 to 3
+    bool fitted = true;    // the whole layout is kept in view as the room for it changes
+    double fitLimit = 1.0; // and how big that may draw it: opening, never past its own size
+
+    // How it is laid out.
+    enum class Tab
+    {
+        Properties,
+        Layers,
+        Add,
+    };
+    LayoutEditorWidth width = LayoutEditorWidth::Wide;
+    Tab tab = Tab::Properties; // the one shown under a small window's canvas
     float panelWidth = 300.0f;
+    std::string frameSignature; // what the frame was last built for
 
     // What the canvas draws (rebuilt from the draft, LayoutEditor.cpp SyncLayoutEditor).
     guitarfx::uiclient::EffectLayout parsed;
     std::vector<LayoutEditorItem> items; // drawing order: bottom first
+    guitarfx::GraphNode standIn;         // the effect at its default values, which editing draws
+    LayoutStandardControls standard;     // as last built, and for what
+    std::string standardFor;
+    std::string playsFor; // what the preview last showed of the effect beyond its values
 
     // Saving, importing, exporting & browsing.
     int saveSerial = -1;         // the lastSave serial before the save sent; -1: none waiting
     bool closeOnceSaved = false; // Save was the answer to closing with changes
     double saveDeadline = 0.0;   // give up waiting for the engine's answer then
+    std::string saveError;       // why the last save failed, said until the next
     std::string savedLayoutId;   // the save answered: once it is in the library, show it on the node
     int imageSerial = 0;         // the lastImagePick serial last taken
     int exportSerial = 0;        // the lastExport serial last taken
@@ -125,17 +193,22 @@ struct LayoutEditorState
     std::string pendingPickerId;
     std::function<void(const std::string& imageId)> onImagePicked;
     bool lastNodeEnabled = true;
+    bool inChain = false; // the effect is in the active chain, for preview to play
 
-    // Collapsible sidebar sections, kept scroll positions, and panel-size preview dialog.
-    std::set<std::string> collapsedGroups;
-    std::weak_ptr<el::port_base> layersScroll;
-    std::weak_ptr<el::port_base> panelScroll;
+    // Where the lists are scrolled to, and the panel-size preview dialog.
+    std::weak_ptr<ScrollAnchor> layersScroll;
+    std::weak_ptr<ScrollAnchor> panelScroll;
+    std::weak_ptr<el::port_base> addScroll;
+    bool revealLayer = false; // the row just selected is brought into view
+    Ptr nameField;            // the layout's name, in the toolbar: kept as the bars are built again
+    std::weak_ptr<el::basic_input_box> nameBox;
     bool sizePreviewOpen = false;
     int sizePreviewPreset = 1; // Laptop (760x520), matching sizePreview.ts
 
     // What needs building again on the next tick.
     bool canvasDirty = true;
-    bool panelDirty = true;
+    bool panelDirty = true;  // the Add list and the properties
+    bool layersDirty = true; // the layers list
     bool chromeDirty = true; // the toolbar and the status line
     int layoutsRevision = -1;
 
@@ -162,7 +235,8 @@ struct LayoutEditorState
 /// across it, with the grid, the elements' outlines, the selection and its handles over it. A
 /// press picks the element under it (top first) and a drag moves it, snapped to the grid and to
 /// guides along the other elements' edges and centres (Alt places it freely); a press on nothing
-/// picks the canvas, and a drag from there pans. In preview the draft's controls take the events.
+/// picks the canvas, and a drag from there or from a background pans. A double press on a text
+/// edits it in place. In preview the draft's controls take the events.
 class LayoutEditorCanvas final : public el::element, public Focusable
 {
   public:
@@ -173,7 +247,8 @@ class LayoutEditorCanvas final : public el::element, public Focusable
         std::function<void()> changed;
         /// A gesture that changed the draft has ended; `before` is the layout before it began.
         std::function<void(const nlohmann::json& before)> committed;
-        std::function<void(const layout_edit::Ref&, el::point at)> menu; // a right click, view coordinates
+        std::function<void(const layout_edit::Ref&, el::point at)> menu;             // a right click, view coordinates
+        std::function<void(const layout_edit::Ref&, const std::string& text)> label; // a text edited in place
         std::function<bool(const el::key_info&)> key;
         std::function<void(double zoom, bool fitted)> zoom;
     };
@@ -182,6 +257,12 @@ class LayoutEditorCanvas final : public el::element, public Focusable
 
     /// The draft drawn at the state's zoom, `size` big (BuildLayoutView's element).
     void SetSubject(Ptr subject, el::extent size);
+
+    /// Puts back what a drag still going on has changed, or drops a text being edited in place.
+    /// False when neither is.
+    bool CancelGesture();
+    /// Takes what has been typed into a text being edited in place.
+    void CommitLabel();
 
     /// The zoom that shows the whole canvas in the space the canvas had when last drawn.
     [[nodiscard]] double FitZoom() const;
@@ -197,6 +278,12 @@ class LayoutEditorCanvas final : public el::element, public Focusable
     bool cursor(const el::context& ctx, el::point p, el::cursor_tracking status) override;
     bool scroll(const el::context& ctx, el::point dir, el::point p) override;
     bool key(const el::context& ctx, el::key_info k) override;
+    bool text(const el::context& ctx, el::text_info info) override;
+
+    [[nodiscard]] bool Editing() const override
+    {
+        return mLabelEdit.Active();
+    }
 
     bool wants_control() const override
     {
@@ -215,6 +302,7 @@ class LayoutEditorCanvas final : public el::element, public Focusable
 
     bool end_focus() override
     {
+        CommitLabel();
         NoteFocus(false);
         return true;
     }
@@ -251,6 +339,8 @@ class LayoutEditorCanvas final : public el::element, public Focusable
     [[nodiscard]] el::point ToLayout(el::rect bounds, el::point p) const;
     [[nodiscard]] el::rect ToView(el::rect bounds, const layout_edit::Box& box) const;
     [[nodiscard]] const LayoutEditorItem* ItemAt(const LayoutEditorState& state, el::point layoutPoint) const;
+    /// The background in front at a point of the layout, or nothing outside it.
+    [[nodiscard]] static layout_edit::Ref BackgroundAt(const LayoutEditorState& state, el::point layoutPoint);
     [[nodiscard]] HandleKind HitHandle(const LayoutEditorState& state, el::rect bounds, el::point p) const;
 
     [[nodiscard]] bool OnHandle(const LayoutEditorState& state, el::rect bounds, el::point p) const
@@ -260,9 +350,13 @@ class LayoutEditorCanvas final : public el::element, public Focusable
 
     void ClampPan(el::rect bounds);
     void SetZoom(double zoom, el::rect bounds, el::point anchor);
-    /// Snaps a box being moved to the other elements' edges and centres and the canvas's, within
-    /// a few screen pixels, recording the guides it met; returns the snapped corner.
-    [[nodiscard]] el::point Snap(const LayoutEditorState& state, layout_edit::Box moving);
+    /// Where a box being moved lines up with the other elements' edges and centres and the
+    /// canvas's, within a few screen pixels: its corner each way, and nothing where it meets none.
+    /// The guides it met are recorded.
+    [[nodiscard]] std::pair<std::optional<double>, std::optional<double>> Snap(const LayoutEditorState& state,
+                                                                               const layout_edit::Box& moving);
+    void Move(LayoutEditorState& state, double dx, double dy, bool free);
+    void Resize(LayoutEditorState& state, double dx, double dy, bool free);
     [[nodiscard]] el::context SubjectContext(const el::context& ctx) const;
 
     const Theme& mTheme;
@@ -284,5 +378,7 @@ class LayoutEditorCanvas final : public el::element, public Focusable
     bool mMoved = false;
     std::vector<Guide> mGuides;
     std::optional<el::point> mHover; // in the layout's pixels
+    layout_edit::Ref mLabel;         // the text being edited in place
+    InlineEdit mLabelEdit;
 };
 } // namespace nanoq::ui

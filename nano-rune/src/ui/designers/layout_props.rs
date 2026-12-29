@@ -1,18 +1,17 @@
 //! The rows the layout designer's properties panel is built from. Each edits one field of the
 //! layout's JSON: a typed one when it is left, a picked one at once.
 
+use super::layout_geometry::held;
 use super::*;
-use crate::app_state::{DropdownItem, LayoutField, LayoutImagePick, LayoutTextCommit};
-use crate::theme::{color_to_argb, hsl_to_color, parse_css_color};
+use crate::app_state::{DropdownItem, LayoutField, LayoutPick, LayoutTextCommit};
 use crate::ui::widgets::dropdown;
 use rune::SurfaceFit;
 use serde_json::Value;
 use std::rc::Rc;
 
-/// The panel's width inside its padding.
-pub(super) const PROPS_W: f32 = 264.0;
 const LABEL_W: f32 = 92.0;
-const ROW_H: f32 = 26.0;
+pub(super) const ROW_H: f32 = 26.0;
+const FOLDED: &str = "layoutDesignerCollapsedGroups";
 
 pub(super) struct Props<'a> {
     pub s: &'a AppState,
@@ -29,8 +28,6 @@ pub(super) struct Num {
     /// Shown as this many times what is stored: 100 for a percentage.
     pub shown: f64,
     pub whole: bool,
-    /// Placed on the layout's grid.
-    pub snap: bool,
     /// Emptying it removes the field; else it goes back to what it was.
     pub optional: bool,
 }
@@ -42,16 +39,11 @@ impl Num {
             max,
             shown: 1.0,
             whole: false,
-            snap: false,
             optional: false,
         }
     }
     pub fn whole(mut self) -> Self {
         self.whole = true;
-        self
-    }
-    pub fn snap(mut self) -> Self {
-        self.snap = true;
         self
     }
     pub fn optional(mut self) -> Self {
@@ -65,7 +57,7 @@ impl Num {
     }
 
     /// What typing `text` stores: `Err` leaves the field, `Ok(None)` removes it.
-    pub fn read(&self, doc: &Value, text: &str) -> Result<Option<f64>, ()> {
+    pub fn read(&self, text: &str) -> Result<Option<f64>, ()> {
         let text = text.trim();
 
         if text.is_empty() && self.optional {
@@ -74,7 +66,6 @@ impl Num {
 
         let v = crate::ui::widgets::parse_typed_number(text).ok_or(())?;
         let v = if self.whole { v.round() } else { v }.clamp(self.min, self.max);
-        let v = if self.snap { snap(doc, v).max(self.min) } else { v };
         Ok(Some(v / self.shown))
     }
 
@@ -93,17 +84,35 @@ impl<'a> Props<'a> {
         }
     }
 
+    /// Rows under a title that folds them away. A group stays folded for every element that has it.
     pub fn group(&self, title: &str, rows: impl IntoIterator<Item = El>) -> El {
-        col()
+        let name = group_name(title);
+        let folded = self.s.client.ext.ui_settings.layout_groups_folded.contains(&name);
+        let icon = if folded { "ui-chevron-right" } else { "ui-chevron-down" };
+        let heading = row()
+            .key(format!("ld/group/{name}"))
+            .role("button")
+            .label(title)
+            .focusable(true)
             .w_full()
+            .min_h(20.0)
             .gap(5.0)
-            .pb(8.0)
+            .center_y()
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| fold(s, &name))
+            .child(icon_el(&self.s.assets, icon, 9.0, self.theme.modal_text_muted()))
             .child(
                 text(title.to_uppercase())
                     .font(self.theme.ui_font(11.0, 700.0).tracking(0.6))
-                    .color(self.theme.modal_text_muted()),
-            )
-            .children(rows)
+                    .color(self.theme.modal_text_muted())
+                    .grow(1.0)
+                    .w(0.0)
+                    .min_w(0.0)
+                    .truncate(),
+            );
+        let out = col().w_full().gap(5.0).child(heading);
+
+        if folded { out } else { out.pb(8.0).children(rows) }
     }
 
     pub fn hint(&self, words: impl Into<String>) -> El {
@@ -186,7 +195,7 @@ impl<'a> Props<'a> {
         let commit: LayoutTextCommit = Rc::new(move |s, typed| {
             let typed = typed.trim().to_string();
             let value = (!typed.is_empty()).then(|| json!(typed));
-            edit(s, "", |doc| put(doc, &at, value));
+            edit(s, &at, |doc| put(doc, &at, value));
         });
         self.row(
             label,
@@ -205,14 +214,15 @@ impl<'a> Props<'a> {
         set: impl Fn(&mut Value, Option<f64>) + 'static,
     ) -> El {
         let shown = now.map(|v| num.show(v)).unwrap_or_default();
+        let run = key.to_string();
         self.field(
             &field_key(key),
             label,
             &shown,
             placeholder,
             Rc::new(move |s, typed| {
-                if let Ok(v) = num.read(&s.layout_designer.doc, typed) {
-                    edit(s, "", |doc| set(doc, v));
+                if let Ok(v) = num.read(typed) {
+                    edit(s, &run, |doc| set(doc, v));
                 }
             }),
         )
@@ -251,18 +261,27 @@ impl<'a> Props<'a> {
     }
 
     /// The position group of a control, label or rectangle.
-    pub fn position(&self, at: &str) -> El {
-        let place = |axis: &str| {
-            let ptr = format!("{at}/position/{axis}");
-            self.number(
-                &axis.to_uppercase(),
-                &ptr,
-                Num::range(0.0, 4096.0).snap(),
-                Some(0.0),
-                "",
-            )
-        };
-        self.group(tr("common.position"), [self.pair(("X", place("x")), ("Y", place("y")))])
+    pub fn position(&self) -> El {
+        let place = |i: usize, name: &'static str| (name, self.place(i, name));
+        self.group(tr("common.position"), [self.pair(place(0, "X"), place(1, "Y"))])
+    }
+
+    /// Where what is picked is on one axis: just as it is typed, but on the layout.
+    pub fn place(&self, axis: usize, label: &str) -> El {
+        let ld = &*self.s.layout_designer;
+        let pick = ld.selected;
+        let num = Num::range(-8192.0, 8192.0);
+        self.field(
+            &field_key(&format!("place{axis}/{pick:?}")),
+            label,
+            &num.show(position(self.doc, pick)[axis]),
+            "",
+            Rc::new(move |s, typed| {
+                if let Ok(Some(v)) = num.read(typed) {
+                    place_typed(s, pick, axis, v);
+                }
+            }),
+        )
     }
 
     /// A choice; `pick` gets the chosen value.
@@ -319,7 +338,7 @@ impl<'a> Props<'a> {
 
         self.select(ptr, label, choices, now, move |s, v| {
             let v = json!(v);
-            edit(s, "", |doc| put(doc, &at, Some(v)));
+            edit(s, &at, |doc| put(doc, &at, Some(v)));
         })
     }
 
@@ -339,7 +358,7 @@ impl<'a> Props<'a> {
     pub fn switch_at(&self, label: &str, ptr: &str, plain: bool) -> El {
         let at = ptr.to_string();
         self.switch(ptr, label, bool_at(self.doc, ptr).unwrap_or(plain), move |s, on| {
-            edit(s, "", |doc| put(doc, &at, Some(json!(on))));
+            edit(s, &at, |doc| put(doc, &at, Some(json!(on))));
         })
     }
 
@@ -347,122 +366,8 @@ impl<'a> Props<'a> {
     pub fn switch_unless(&self, label: &str, ptr: &str, plain: bool) -> El {
         let at = ptr.to_string();
         self.switch(ptr, label, bool_at(self.doc, ptr).unwrap_or(plain), move |s, on| {
-            edit(s, "", |doc| put(doc, &at, (on != plain).then(|| json!(on))));
+            edit(s, &at, |doc| put(doc, &at, (on != plain).then(|| json!(on))));
         })
-    }
-
-    /// A colour at `ptr`: a swatch that opens sliders, and its hex. `reset` is a button that
-    /// removes the colour, shown while there is one.
-    pub fn colour(&self, label: &str, ptr: &str, plain: &str, reset: Option<&str>) -> El {
-        let theme = self.theme;
-        let stored = str_at(self.doc, ptr);
-        let now = if stored.is_empty() { plain } else { stored };
-        let shown = parse_css_color(now).unwrap_or(Color::BLACK);
-        let open = self.s.layout_designer.colour_open == ptr;
-        let (at, toggle) = (ptr.to_string(), ptr.to_string());
-        let commit: LayoutTextCommit = Rc::new(move |s, typed| {
-            if let Some(v) = colour_text(typed) {
-                edit(s, "", |doc| put(doc, &at, Some(json!(v))));
-            }
-        });
-        let swatch = el()
-            .key(format!("{}/swatch", field_key(ptr)))
-            .role("button")
-            .label(tr("layouts.pickAColour"))
-            .help(tr("layouts.pickAColour"))
-            .focusable(true)
-            .size(ROW_H, ROW_H)
-            .radius(5.0)
-            .fill(shown)
-            .border(
-                if open { 2.0 } else { 1.0 },
-                if open { theme.accent() } else { theme.modal_border() },
-            )
-            .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut AppState| {
-                commit_fields(s);
-                let ld = &mut s.layout_designer;
-                ld.colour_open = if ld.colour_open == toggle {
-                    String::new()
-                } else {
-                    toggle.clone()
-                };
-            });
-        let mut line = row()
-            .grow(1.0)
-            .min_w(0.0)
-            .gap(5.0)
-            .center_y()
-            .child(swatch)
-            .child(self.field(&field_key(ptr), label, now, "", commit));
-
-        if let Some(words) = reset.filter(|_| !stored.is_empty()) {
-            let at = ptr.to_string();
-            line = line.child(self.button(&format!("{ptr}/reset"), words, move |s| {
-                edit(s, "", |doc| put(doc, &at, None));
-            }));
-        }
-
-        let mut out = col().w_full().gap(4.0).child(self.row(label, line));
-
-        if open {
-            out = out.child(self.colour_sliders(ptr, now));
-        }
-
-        out
-    }
-
-    fn colour_sliders(&self, ptr: &str, now: &str) -> El {
-        let (theme, colour) = (self.theme, parse_css_color(now).unwrap_or(Color::BLACK));
-        let hsl = to_hsl(color_to_argb(colour));
-        let part = |i: usize, shown: Color| {
-            let at = ptr.to_string();
-            row()
-                .w_full()
-                .gap(6.0)
-                .center_y()
-                .child(el().size(12.0, 12.0).radius(3.0).fill(shown))
-                .child(
-                    h_slider(
-                        &format!("{}/hsl{i}", field_key(ptr)),
-                        theme,
-                        PROPS_W - 40.0,
-                        hsl[i],
-                        hsl[i],
-                        move |s, v| {
-                            // Read again: the other two may have been moved since this was drawn.
-                            let now = parse_css_color(str_at(&s.layout_designer.doc, &at)).unwrap_or(colour);
-                            let mut next = to_hsl(color_to_argb(now));
-
-                            // A grey has no hue to keep, so the sliders' own is used.
-                            if next[1] < 0.02 {
-                                next[0] = hsl[0];
-                            }
-
-                            next[i] = v;
-
-                            // Black, white and grey would hold on to no hue at all.
-                            if i == 0 {
-                                next[1] = next[1].max(0.02);
-                                next[2] = next[2].clamp(0.03, 0.97);
-                            }
-
-                            let hex = hex_of(hsl_to_color(next[0] * 360.0, next[1], next[2]));
-                            edit(s, &format!("colour{at}"), |doc| put(doc, &at, Some(json!(hex))));
-                        },
-                    )
-                    .help(tr(["layouts.hue", "layouts.saturation", "layouts.lightness"][i])),
-                )
-        };
-        col()
-            .w_full()
-            .padding(6.0)
-            .gap(5.0)
-            .radius(5.0)
-            .fill(theme.input())
-            .child(part(0, hsl_to_color(hsl[0] * 360.0, 1.0, 0.5)))
-            .child(part(1, hsl_to_color(hsl[0] * 360.0, hsl[1], 0.5)))
-            .child(part(2, hsl_to_color(0.0, 0.0, hsl[2])))
     }
 
     pub fn button(&self, key: &str, words: &str, press: impl Fn(&mut AppState) + 'static) -> El {
@@ -523,12 +428,7 @@ impl<'a> Props<'a> {
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
                 commit_fields(s);
-                s.layout_designer.image_category = super::layout_images::opening_category(s, &current, category);
-                s.layout_designer.image_pick = Some(LayoutImagePick {
-                    current: current.clone(),
-                    apply: apply.clone(),
-                });
-                s.proto.request_layout_images();
+                super::layout_image_library::open_library(s, &current, category, apply.clone());
             });
 
         if let Some(px) = image_thumb(self.s, now) {
@@ -582,24 +482,71 @@ impl<'a> Props<'a> {
     /// Buttons that move the element to an edge or the middle of the canvas, by its drawn size.
     pub fn align(&self) -> El {
         let edges = [
-            ("left", tr("common.left")),
-            ("center", tr("layouts.centre")),
-            ("right", tr("common.right")),
-            ("top", tr("layouts.top")),
-            ("middle", tr("layouts.middle")),
-            ("bottom", tr("layouts.bottom")),
+            ("left", "ui-align-left", tr("layouts.alignLeft")),
+            ("center", "ui-align-centre", tr("layouts.alignCentreHorizontally")),
+            ("right", "ui-align-right", tr("layouts.alignRight")),
+            ("top", "ui-align-top", tr("layouts.alignTop")),
+            ("middle", "ui-align-middle", tr("layouts.alignMiddleVertically")),
+            ("bottom", "ui-align-bottom", tr("layouts.alignBottom")),
         ];
-        let buttons = edges.map(|(edge, words)| {
-            self.button(&format!("align/{edge}"), words, move |s| {
-                layout_stage::align_selected(s, edge)
-            })
-            .help(tr_args("layouts.alignToTheCanvas", &[("label", &words.to_lowercase())]))
+        let buttons = edges.map(|(edge, icon, words)| {
+            skinned_button(
+                &field_key(&format!("align/{edge}")),
+                self.theme,
+                &self.s.assets,
+                ButtonLook::Edged,
+                Some(icon),
+                None,
+                Some(30.0),
+                26.0,
+                14.0,
+                false,
+                move |s| {
+                    commit_fields(s);
+                    align_selected(s, edge);
+                },
+            )
+            .label(words)
+            .help(words)
         });
         self.group(
             tr("layouts.alignToCanvas"),
-            [row().w_full().gap(4.0).flex_wrap().children(buttons)],
+            [row().w_full().gap(5.0).flex_wrap().children(buttons)],
         )
     }
+}
+
+/// What a group is remembered by: its title without the number of the element it is for.
+fn group_name(title: &str) -> String {
+    title
+        .trim()
+        .trim_end_matches(|c: char| c.is_ascii_digit())
+        .trim_end()
+        .to_lowercase()
+}
+
+/// Folds a group of properties away, or opens it again.
+fn fold(s: &mut AppState, name: &str) {
+    commit_fields(s);
+    let mut folded = s.client.ext.ui_settings.layout_groups_folded.clone();
+
+    match folded.iter().position(|g| g == name) {
+        Some(i) => {
+            folded.remove(i);
+        }
+        None => folded.push(name.to_string()),
+    }
+
+    s.proto.set_ui_setting(&mut s.client, FOLDED, json!(folded));
+}
+
+/// Puts an element where it was typed on one axis, and no further than the layout goes.
+fn place_typed(s: &mut AppState, pick: LayoutPick, axis: usize, v: f64) {
+    let ld = &*s.layout_designer;
+    let mut at = position(&ld.doc, pick);
+    let size = drawn_size(ld, &ld.doc, pick)[axis];
+    at[axis] = held(v, at[axis], size, canvas_size(&ld.doc)[axis]);
+    edit(s, &format!("place{axis}/{pick:?}"), |doc| set_position(doc, pick, at));
 }
 
 pub(super) fn field_key(ptr: &str) -> String {
@@ -627,69 +574,44 @@ pub(super) fn image_name(s: &AppState, id: &str) -> String {
         .unwrap_or_else(|| id.to_string())
 }
 
-/// What was typed as a colour the layout can store: `#rgb`, `#rrggbb`, or another CSS form.
-fn colour_text(typed: &str) -> Option<String> {
-    let typed = typed.trim();
-    let bare_hex = matches!(typed.len(), 3 | 6 | 8) && typed.bytes().all(|b| b.is_ascii_hexdigit());
-    let text = if bare_hex {
-        format!("#{typed}")
-    } else {
-        typed.to_string()
-    };
-    layout_art::css_color(&text).map(|_| text)
-}
-
-fn hex_of(c: Color) -> String {
-    format!("#{:06x}", color_to_argb(c) & 0x00ff_ffff)
-}
-
-/// Hue, saturation and lightness, each 0 to 1.
-fn to_hsl(argb: u32) -> [f32; 3] {
-    let part = |shift: u32| ((argb >> shift) & 0xff) as f32 / 255.0;
-    let (r, g, b) = (part(16), part(8), part(0));
-    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
-    let (l, d) = ((max + min) * 0.5, max - min);
-
-    if d < 1.0e-4 {
-        return [0.0, 0.0, l];
-    }
-
-    let s = d / (1.0 - (2.0 * l - 1.0).abs()).max(1.0e-4);
-    let h = if max == r {
-        ((g - b) / d).rem_euclid(6.0)
-    } else if max == g {
-        (b - r) / d + 2.0
-    } else {
-        (r - g) / d + 4.0
-    };
-    [h / 6.0, s.min(1.0), l]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn a_typed_number_is_kept_in_range_on_the_grid_and_in_its_unit() {
-        let doc = json!({ "gridSize": 10 });
+    fn a_typed_number_is_kept_in_range_and_in_its_unit() {
         let n = Num::range(6.0, 96.0);
-        assert_eq!(n.read(&doc, "200"), Ok(Some(96.0)));
-        assert_eq!(n.read(&doc, ""), Err(()));
-        assert_eq!(n.optional().read(&doc, " "), Ok(None));
-        assert_eq!(Num::range(0.0, 100.0).percent().read(&doc, "42.4"), Ok(Some(0.42)));
+        assert_eq!(n.read("200"), Ok(Some(96.0)));
+        assert_eq!(n.read(""), Err(()));
+        assert_eq!(n.optional().read(" "), Ok(None));
+        assert_eq!(Num::range(0.0, 100.0).percent().read("42.4"), Ok(Some(0.42)));
         assert_eq!(Num::range(0.0, 100.0).percent().show(0.29), "29");
-        assert_eq!(Num::range(0.0, 4096.0).snap().read(&doc, "123"), Ok(Some(120.0)));
+        assert_eq!(Num::range(0.0, 4096.0).read("123.5"), Ok(Some(123.5)));
     }
 
     #[test]
-    fn colours_go_to_sliders_and_back() {
-        for hex in ["#ff8000", "#1a1a2e", "#336699", "#ffffff", "#000000", "#808080"] {
-            let [h, s, l] = to_hsl(color_to_argb(parse_css_color(hex).unwrap()));
-            assert_eq!(hex_of(hsl_to_color(h * 360.0, s, l)), hex);
-        }
+    fn a_typed_place_is_exact_and_on_the_layout() {
+        let mut s = AppState::for_tests();
+        s.layout_designer.doc = json!({
+            "dimensions": { "width": 400, "height": 300 },
+            "controls": [{ "paramKey": "gain", "position": { "x": 40, "y": 40 } }]
+        });
+        let pick = LayoutPick::Control(0);
+        s.layout_designer.sizes.insert(pick, [60.0, 70.0]);
+        place_typed(&mut s, pick, 0, 101.0);
+        assert_eq!(position(&s.layout_designer.doc, pick), [101.0, 40.0]);
+        place_typed(&mut s, pick, 0, 999.0);
+        place_typed(&mut s, pick, 1, -5.0);
+        assert_eq!(position(&s.layout_designer.doc, pick), [340.0, 0.0]);
+    }
 
-        assert_eq!(colour_text(" 1a1a2e "), Some("#1a1a2e".into()));
-        assert_eq!(colour_text("rgba(1, 2, 3, 0.5)"), Some("rgba(1, 2, 3, 0.5)".into()));
-        assert_eq!(colour_text("url(x)"), None);
+    #[test]
+    fn a_group_folds_for_every_element_that_has_it() {
+        assert_eq!(group_name("Background Layer 2"), "background layer");
+        let mut s = AppState::for_tests();
+        fold(&mut s, "position");
+        assert_eq!(s.client.ext.ui_settings.layout_groups_folded, ["position"]);
+        fold(&mut s, "position");
+        assert!(s.client.ext.ui_settings.layout_groups_folded.is_empty());
     }
 }

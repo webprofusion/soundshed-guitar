@@ -54,6 +54,11 @@ pub fn show_saved_layout(s: &mut AppState, layout_id: &str) {
     }
 }
 
+/// How many saved choices name a layout.
+pub fn choices_of(s: &AppState, layout_id: &str) -> usize {
+    stored_rules(s).iter().filter(|r| r.layout_id == layout_id).count()
+}
+
 /// Drops the rules that name a layout that has been deleted.
 pub fn forget_layout(s: &mut AppState, layout_id: &str) {
     let mut rules = stored_rules(s);

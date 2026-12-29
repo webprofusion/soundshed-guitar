@@ -478,6 +478,7 @@ function applyOptimisticNodeReplacement(
 }
 
 function selectNodeForPreset(preset: Preset, presetChanged: boolean, sceneChanged: boolean): void {
+  layoutDesigner.chainChanged();
   const nodes = preset.graph?.nodes ?? [];
   if (!nodes.length) {
     setSelectedNodeId(null);

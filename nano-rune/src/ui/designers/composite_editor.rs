@@ -378,5 +378,5 @@ fn design_layout(s: &mut AppState) {
         .map(|e| e.layout_id.clone())
         .unwrap_or_default();
     s.composite_editor.open = false;
-    open_layout_designer_for(s, &kind, "", &layout_id, "");
+    open_layout_designer_for(s, &kind, "", &layout_id);
 }

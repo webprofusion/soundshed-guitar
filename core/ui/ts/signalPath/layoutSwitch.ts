@@ -164,5 +164,6 @@ export function openLayoutDesignerForNode(
     blendName: blendState ? blendState.blend?.name || blendId : undefined,
     blendParamDefs: blendState ? blendLayoutParamDefs(getNodeEffectInfo(node)?.parameters ?? []) : undefined,
     shownOn,
+    nodeId: node.id,
   });
 }

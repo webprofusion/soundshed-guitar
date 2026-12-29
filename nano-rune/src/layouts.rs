@@ -139,7 +139,7 @@ pub struct LayoutTextLabel {
     pub x: f32,
     pub y: f32,
     pub font_size: f32,
-    pub bold: bool,
+    pub weight: f32,
     pub color: String,
     pub align: String,
     pub font_family: String,

@@ -1,12 +1,15 @@
 //! The designer's properties panel for a control, a text label and a rectangle
 //! (`elementProperties.ts`, `controlImageProperties.ts`, `controlWidth.ts`).
 
+use super::layout_drag::MIN_OVERLAY;
 use super::*;
 use serde_json::Value;
 use std::rc::Rc;
 
 /// The narrowest a resource selector is made.
 pub(super) const MIN_RESOURCE_WIDTH: f64 = 120.0;
+
+const SIDES: [&str; 2] = ["width", "height"];
 
 const FONTS: [(&str, &str, &str); 8] = [
     ("Arial, sans-serif", "Arial", "arial"),
@@ -81,14 +84,14 @@ impl Props<'_> {
                 },
             ]
             .into_iter()
-            .chain((!known).then(|| self.hint(tr("layouts.notShownInThePanel")))),
+            .chain((!known).then(|| self.hint(tr("layouts.thisEffectHasNoSuch")))),
         );
         let mut out = col()
             .w_full()
             .gap(6.0)
             .child(first)
-            .child(self.position(at))
-            .child(self.control_label(at, &style, &binding));
+            .child(self.position())
+            .child(self.control_label(at, &style, &binding, resource));
 
         if resource {
             out = out.child(self.control_width(at));
@@ -97,9 +100,11 @@ impl Props<'_> {
         out = out.child(self.align());
 
         if !resource {
-            out = out
-                .child(self.control_style(&style))
-                .child(self.control_images(&style, kind));
+            if kind == "knob" {
+                out = out.child(self.control_style(&style));
+            }
+
+            out = out.child(self.control_images(&style, kind));
 
             if kind != "slider" && self.doc.pointer("/controlShadow").is_some_and(Value::is_object) {
                 out = out.child(
@@ -116,7 +121,8 @@ impl Props<'_> {
         out.child(self.remove_button(tr("layouts.removeFromLayout")))
     }
 
-    fn control_label(&self, at: &str, style: &str, binding: &str) -> El {
+    /// The label's settings, and the value's for a control that has one.
+    fn control_label(&self, at: &str, style: &str, binding: &str, resource: bool) -> El {
         let sides = [
             ("top", tr("layouts.top")),
             ("bottom", tr("layouts.bottom")),
@@ -132,26 +138,32 @@ impl Props<'_> {
             all => all,
         };
 
-        self.group(
-            tr("common.label"),
+        let value_ink = match str_at(self.doc, "/controlValueColor") {
+            "" => "#a0a0a0",
+            all => all,
+        };
+
+        let label = [
+            self.switch_at(tr("layouts.hideLabel"), &format!("{style}/hideLabel"), false),
+            self.text_row(tr("layouts.override"), &format!("{at}/labelOverride"), binding),
+            self.select_at(tr("common.position"), &format!("{style}/labelPosition"), &sides, "top"),
+            self.colour(
+                tr("layouts.color"),
+                &format!("{style}/labelColor"),
+                all,
+                Some(tr("common.default")),
+            ),
+            self.number_row(
+                tr("common.size"),
+                &format!("{style}/labelFontSize"),
+                size,
+                None,
+                &of_layout("/controlLabelFontSize", 10.0),
+            )
+            .help(tr("layouts.labelTextSizePxEmpty")),
+        ];
+        let value = || {
             [
-                self.switch_at(tr("layouts.hideLabel"), &format!("{style}/hideLabel"), false),
-                self.text_row(tr("layouts.override"), &format!("{at}/labelOverride"), binding),
-                self.select_at(tr("common.position"), &format!("{style}/labelPosition"), &sides, "top"),
-                self.colour(
-                    tr("layouts.color"),
-                    &format!("{style}/labelColor"),
-                    all,
-                    Some(tr("common.default")),
-                ),
-                self.number_row(
-                    tr("common.size"),
-                    &format!("{style}/labelFontSize"),
-                    size,
-                    None,
-                    &of_layout("/controlLabelFontSize", 10.0),
-                )
-                .help(tr("layouts.labelTextSizePxEmpty")),
                 self.number_row(
                     tr("layouts.valueSize"),
                     &format!("{style}/valueFontSize"),
@@ -160,7 +172,18 @@ impl Props<'_> {
                     &of_layout("/controlValueFontSize", 9.0),
                 )
                 .help(tr("layouts.valueTextSizePxEmpty")),
-            ],
+                self.switch_at(tr("layouts.showValue"), &format!("{style}/showValue"), true),
+                self.colour(
+                    tr("layouts.valueColor"),
+                    &format!("{style}/valueColor"),
+                    value_ink,
+                    Some(tr("common.default")),
+                ),
+            ]
+        };
+        self.group(
+            tr("common.label"),
+            label.into_iter().chain((!resource).then(value).into_iter().flatten()),
         )
     }
 
@@ -194,25 +217,12 @@ impl Props<'_> {
             ("custom", tr("layouts.customImage")),
         ];
         let look = format!("{style}/knobStyle");
-
-        let all = match str_at(self.doc, "/controlValueColor") {
-            "" => "#a0a0a0",
-            all => all,
-        };
-
         let mut rows = vec![self.select_at(tr("layouts.knobStyle"), &look, &looks, "default")];
 
         if str_at(self.doc, &look) == "custom" {
             rows.push(self.image_at(tr("common.image"), &format!("{style}/knobImageId"), "knob"));
         }
 
-        rows.push(self.switch_at(tr("layouts.showValue"), &format!("{style}/showValue"), true));
-        rows.push(self.colour(
-            tr("layouts.valueColor"),
-            &format!("{style}/valueColor"),
-            all,
-            Some(tr("common.default")),
-        ));
         self.group(tr("common.style"), rows)
     }
 
@@ -338,7 +348,43 @@ impl Props<'_> {
             let value = (!v.is_empty()).then(|| json!(v));
             edit(s, "", |doc| put(doc, &own, value));
         });
-        let weights = [("normal", tr("layouts.normal")), ("bold", tr("layouts.bold"))];
+        let own = family.clone();
+        let own_font = self
+            .row(
+                "",
+                self.field(
+                    &field_key(&format!("{family}/typed")),
+                    tr("layouts.font"),
+                    stored,
+                    tr("layouts.themeFont"),
+                    Rc::new(move |s, typed| {
+                        let value = (!typed.trim().is_empty()).then(|| json!(typed.trim()));
+                        edit(s, "", |doc| put(doc, &own, value));
+                    }),
+                ),
+            )
+            .help(tr("layouts.theAppsInterOswaldSerif"));
+        let weights = [
+            ("normal", tr("layouts.normal")),
+            ("600", tr("layouts.semibold")),
+            ("bold", tr("layouts.bold")),
+        ];
+        // Written as a name or as a number.
+        let weight = format!("{at}/fontWeight");
+        let heavy = match self
+            .doc
+            .pointer(at)
+            .map(|l| crate::layout_parse::parse_text_label(l).weight)
+        {
+            Some(w) if w >= 700.0 => "bold",
+            Some(w) if w >= 600.0 => "600",
+            _ => "normal",
+        };
+        let own = weight.clone();
+        let weight = self.select(&weight, tr("layouts.weight"), &weights, heavy, move |s, v| {
+            let v = json!(v);
+            edit(s, "", |doc| put(doc, &own, Some(v)));
+        });
         let sides = [
             ("left", tr("common.left")),
             ("center", tr("layouts.center")),
@@ -348,21 +394,22 @@ impl Props<'_> {
             .w_full()
             .gap(6.0)
             .child(self.group(tr("common.textLabel"), [self.row(tr("layouts.text"), content)]))
-            .child(self.position(at))
+            .child(self.position())
             .child(self.group(
                 tr("common.style"),
                 [
                     font,
+                    own_font,
                     self.number_row(
                         tr("layouts.fontSize"),
                         &format!("{at}/fontSize"),
-                        Num::range(8.0, 48.0).whole(),
+                        Num::range(4.0, 200.0),
                         Some(14.0),
                         "",
                     ),
-                    self.select_at(tr("layouts.weight"), &format!("{at}/fontWeight"), &weights, "normal"),
+                    weight,
                     self.colour(tr("layouts.color"), &format!("{at}/color"), "#ffffff", None),
-                    self.select_at(tr("layouts.align"), &format!("{at}/textAlign"), &sides, "left"),
+                    self.select_at(tr("layouts.align"), &format!("{at}/textAlign"), &sides, "center"),
                 ],
             ))
             .child(self.align())
@@ -376,16 +423,19 @@ impl Props<'_> {
             ("enabled", tr("layouts.whenEnabled")),
             ("bypassed", tr("layouts.whenBypassed")),
         ];
-        let side = |label: &str, key: &str| {
-            self.number(
+        let side = |label: &str, axis: usize| {
+            let own = at.to_string();
+            let key = SIDES[axis];
+            let ptr = format!("{at}/size/{key}");
+            self.number_with(
+                &ptr,
                 label,
-                &format!("{at}/size/{key}"),
-                Num::range(16.0, 4096.0).snap(),
-                Some(16.0),
+                Some(num_at(self.doc, &ptr).unwrap_or(MIN_OVERLAY)),
+                Num::range(MIN_OVERLAY, 4096.0),
                 "",
+                move |doc, v| set_overlay_side(doc, &own, axis, v.unwrap_or(MIN_OVERLAY)),
             )
         };
-        let whole = |max: f64| Num::range(0.0, max).whole();
         col()
             .w_full()
             .gap(6.0)
@@ -398,18 +448,11 @@ impl Props<'_> {
                         &shows,
                         "always",
                     ),
-                    self.switch_at(
-                        tr("layouts.toggleBypass"),
-                        &format!("{style}/toggleBypassOnClick"),
-                        false,
-                    ),
+                    self.toggles_bypass(&style),
                 ],
             ))
-            .child(self.position(at))
-            .child(self.group(
-                tr("common.size"),
-                [self.pair(("W", side("W", "width")), ("H", side("H", "height")))],
-            ))
+            .child(self.position())
+            .child(self.group(tr("common.size"), [self.pair(("W", side("W", 0)), ("H", side("H", 1)))]))
             .child(self.group(
                 tr("layouts.appearance"),
                 [
@@ -424,14 +467,14 @@ impl Props<'_> {
                     self.number_row(
                         tr("layouts.borderW"),
                         &format!("{style}/borderWidth"),
-                        whole(24.0),
+                        Num::range(0.0, 40.0),
                         Some(1.0),
                         "",
                     ),
                     self.number_row(
                         tr("layouts.radius"),
                         &format!("{style}/borderRadius"),
-                        whole(64.0),
+                        Num::range(0.0, 500.0),
                         Some(0.0),
                         "",
                     ),
@@ -440,6 +483,25 @@ impl Props<'_> {
             .child(self.align())
             .child(self.overlay_image(&style))
             .child(self.remove_button(tr("layouts.deleteRectangle")))
+    }
+
+    fn toggles_bypass(&self, style: &str) -> El {
+        let ptr = format!("{style}/toggleBypassOnClick");
+        let label = tr("layouts.toggleBypass");
+        let on = bool_at(self.doc, &ptr).unwrap_or(false);
+        let at = ptr.clone();
+        let switch = toggle_switch(&field_key(&ptr), self.theme, on, false, move |s: &mut AppState| {
+            commit_fields(s);
+            edit(s, &at, |doc| put(doc, &at, Some(json!(!on))));
+        });
+        self.row(
+            tr("layouts.onClick"),
+            row().gap(7.0).center_y().child(switch.help(label).label(label)).child(
+                text(label)
+                    .font(self.theme.ui_font(10.5, 500.0))
+                    .color(self.theme.modal_text()),
+            ),
+        )
     }
 
     fn overlay_image(&self, style: &str) -> El {
@@ -470,6 +532,17 @@ impl Props<'_> {
         });
         self.group(tr("common.image"), [picture, fill])
     }
+}
+
+/// Gives a rectangle a side as long as it was typed, but no longer than reaches the canvas's edge.
+fn set_overlay_side(doc: &mut Value, at: &str, axis: usize, v: f64) {
+    let ptr = format!("{at}/size/{}", SIDES[axis]);
+    let was = num_at(doc, &ptr).unwrap_or(MIN_OVERLAY);
+    let from = num_at(doc, &format!("{at}/position/{}", ["x", "y"][axis])).unwrap_or(0.0);
+    let room = (canvas_size(doc)[axis] - from).max(MIN_OVERLAY);
+    // One that reaches past the edge already may stay so.
+    let v = v.min(room.max(was));
+    put(doc, &ptr, Some(super::layout_serialization::num(v)));
 }
 
 /// The first picture a rectangle gets clears its fill and border: an older app draws no picture,
@@ -507,6 +580,20 @@ mod tests {
         assert_eq!(doc["controls"][0]["size"]["width"], 120);
         set_control_width(&mut doc, "/controls/0", None);
         assert!(doc["controls"][0].get("size").is_none());
+    }
+
+    #[test]
+    fn a_rectangles_typed_side_is_exact_and_stops_at_the_edge() {
+        let mut doc = json!({
+            "dimensions": { "width": 400, "height": 300 },
+            "overlays": [{ "position": { "x": 100, "y": 0 }, "size": { "width": 50, "height": 500 } }]
+        });
+        set_overlay_side(&mut doc, "/overlays/0", 0, 77.0);
+        assert_eq!(doc["overlays"][0]["size"]["width"], 77);
+        set_overlay_side(&mut doc, "/overlays/0", 0, 900.0);
+        assert_eq!(doc["overlays"][0]["size"]["width"], 300);
+        set_overlay_side(&mut doc, "/overlays/0", 1, 450.0);
+        assert_eq!(doc["overlays"][0]["size"]["height"], 450);
     }
 
     #[test]

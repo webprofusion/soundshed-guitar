@@ -80,8 +80,7 @@ html[data-density="compact"] .modal-close {
 
 /* A dialog whose body is already its own flex column keeps that; it just must not
    double-scroll, so the inner region owns the overflow and this one does not. */
-html[data-density="compact"] .resource-browser-modal-content .modal-body,
-html[data-density="compact"] .layout-designer-body {
+html[data-density="compact"] .resource-browser-modal-content .modal-body {
   overflow: hidden;
 }
 
@@ -91,7 +90,6 @@ html[data-density="compact"] .dialog-modal .dialog-content,
 html[data-density="compact"] .custom-effect-designer-content,
 html[data-density="compact"] .input-calibration-content,
 html[data-density="compact"] .resource-browser-modal-content,
-html[data-density="compact"] .layout-designer-content,
 html[data-density="compact"] .tuner-modal .tuner-content {
   width: 100%;
   max-width: 100%;
@@ -234,43 +232,6 @@ html[data-compact-short] .resource-browser-modal {
   --rb-group-indent: 14px;
   --rb-details-inset: 12px;
   --rb-nested-details-inset: 10px;
-}
-
-/* ── Layout designer ──────────────────────────────────────────────────────────
- *
- * A canvas beside a 240px inspector rail does not fit in 640px. The rail moves
- * under the canvas and takes its height from the content instead of the window.
- */
-
-html[data-density="compact"] .layout-designer-body {
-  flex-direction: column;
-}
-
-html[data-density="compact"] .layout-designer-sidebar {
-  width: 100%;
-  min-width: 0;
-  max-height: 40%;
-  border-left: none;
-  border-top: 1px solid var(--border-dark-medium);
-}
-
-/* With the canvas over the inspector, the add tools lie in a row above the canvas. */
-html[data-density="compact"] .layout-designer-tool-rail {
-  flex-direction: row;
-  padding: 4px 6px;
-  border-right: none;
-  border-bottom: 1px solid var(--border-dark-medium);
-}
-
-html[data-density="compact"] .layout-designer-tool-divider {
-  width: 1px;
-  height: 20px;
-  margin: 0 4px;
-}
-
-html[data-density="compact"] .layout-designer-toolbar {
-  gap: 4px 6px;
-  padding: 6px;
 }
 
 /* ── Tuner ────────────────────────────────────────────────────────────────────

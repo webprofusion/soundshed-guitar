@@ -22,9 +22,9 @@ import { tr } from "../../i18n.js";
 
 export { buildDefaultParamControlsHtml, formatParamLabel, isToggleParam } from "../../parameterControlMarkup.js";
 
-export function bindParamTabs(): void {
-  const tabButtons = nodeParamsPanelElement?.querySelectorAll(".node-param-tab");
-  const tabPanels = nodeParamsPanelElement?.querySelectorAll(".node-param-tab-panel");
+export function bindParamTabs(root: HTMLElement | null = nodeParamsPanelElement): void {
+  const tabButtons = root?.querySelectorAll(".node-param-tab");
+  const tabPanels = root?.querySelectorAll(".node-param-tab-panel");
   if (!tabButtons || !tabPanels || tabButtons.length === 0 || tabPanels.length === 0) {
     return;
   }
@@ -52,7 +52,7 @@ export function bindParamTabs(): void {
  * points the Semitones knob at the new range. Works in place rather than rebuilding
  * the panel, so a Range knob being dragged keeps its drag.
  */
-function syncPitchShiftRange(node: GraphNode, nodeId: string, changedKey: string): void {
+function syncPitchShiftRange(node: GraphNode, nodeId: string, changedKey: string, shownKnobs: Map<string, GenericKnob>): void {
   if (!isPitchShiftType(node.type) || !isPitchShiftRangeSetting(changedKey)) {
     return;
   }
@@ -60,16 +60,19 @@ function syncPitchShiftRange(node: GraphNode, nodeId: string, changedKey: string
   for (const [key, value] of Object.entries(reconcilePitchShiftParams(node.params, changedKey))) {
     node.params[key] = value;
     sendSignalPathNodeParamUpdate(nodeId, key, value);
-    nodeParamKnobs.get(key)?.setValue(value);
+    shownKnobs.get(key)?.setValue(value);
   }
 
   const range = semitoneKnobRange(node.params);
-  nodeParamKnobs.get("semitones")?.setRange(range.min, range.max, range.step);
+  shownKnobs.get("semitones")?.setRange(range.min, range.max, range.step);
 }
 
-export function bindNodeParamControls(node: GraphNode): void {
+/** Binds the controls drawn in `root`: the params panel, or the layout designer's live preview. */
+export function bindNodeParamControls(node: GraphNode, root: HTMLElement | null = nodeParamsPanelElement): void {
+  // Only the panel's own knobs are the ones other modules move.
+  const shownKnobs = root === nodeParamsPanelElement ? nodeParamKnobs : new Map<string, GenericKnob>();
   // Bind slider inputs from custom layouts
-  const sliders = nodeParamsPanelElement?.querySelectorAll(".node-param-slider");
+  const sliders = root?.querySelectorAll(".node-param-slider");
   sliders?.forEach((sliderEl) => {
     const input = sliderEl as HTMLInputElement;
     enhanceRangeInput(input);
@@ -97,7 +100,7 @@ export function bindNodeParamControls(node: GraphNode): void {
 
         const sliderBlendState = blendSpec ? getBlendState(node) : null;
         if (sliderBlendState) {
-          updateBlendMatchSummary(nodeParamsPanelElement, node, sliderBlendState);
+          updateBlendMatchSummary(root, node, sliderBlendState);
         }
 
         // Update associated value display
@@ -128,7 +131,7 @@ export function bindNodeParamControls(node: GraphNode): void {
   });
 
   // Bind blend slider inputs (irBlend-style A/B range controls)
-  const blendSliders = nodeParamsPanelElement?.querySelectorAll(".node-param-blend-slider");
+  const blendSliders = root?.querySelectorAll(".node-param-blend-slider");
   blendSliders?.forEach((sliderEl) => {
     const input = sliderEl as HTMLInputElement;
     enhanceRangeInput(input);
@@ -149,7 +152,7 @@ export function bindNodeParamControls(node: GraphNode): void {
     });
   });
 
-  nodeParamsPanelElement?.querySelectorAll<HTMLSelectElement>(".node-param-select").forEach((select) => {
+  root?.querySelectorAll<HTMLSelectElement>(".node-param-select").forEach((select) => {
     select.addEventListener("change", () => {
       const { nodeId, paramKey } = select.dataset;
       if (nodeId && paramKey) {
@@ -162,7 +165,7 @@ export function bindNodeParamControls(node: GraphNode): void {
     });
   });
 
-  const toggles = nodeParamsPanelElement?.querySelectorAll(".node-param-toggle");
+  const toggles = root?.querySelectorAll(".node-param-toggle");
   toggles?.forEach((toggleEl) => {
     const input = toggleEl as HTMLInputElement;
     input.addEventListener("change", () => {
@@ -172,7 +175,7 @@ export function bindNodeParamControls(node: GraphNode): void {
         const value = input.checked ? 1 : 0;
         node.params[paramKey] = value;
         sendSignalPathNodeParamUpdate(nodeId, paramKey, value);
-        syncPitchShiftRange(node, nodeId, paramKey);
+        syncPitchShiftRange(node, nodeId, paramKey, shownKnobs);
         refreshNodeParamVisibility(node);
 
         // Handle standard toggle labels
@@ -192,7 +195,7 @@ export function bindNodeParamControls(node: GraphNode): void {
     });
   });
 
-  const knobs = nodeParamsPanelElement?.querySelectorAll(".node-param-knob");
+  const knobs = root?.querySelectorAll(".node-param-knob");
   if (!knobs) {
     return;
   }
@@ -319,37 +322,37 @@ export function bindNodeParamControls(node: GraphNode): void {
                 node.params[paramId] = mappedValue;
                 sendSignalPathNodeParamUpdate(nodeId, paramId, mappedValue);
               }
-              nodeParamKnobs.get(paramId)?.setValue(denormalizeBlendValue(mappedValue, getBlendParamSpec(paramId)));
+              shownKnobs.get(paramId)?.setValue(denormalizeBlendValue(mappedValue, getBlendParamSpec(paramId)));
             });
-            updateBlendParamIndicators(nodeParamsPanelElement, node, blendState);
-            updateBlendMatchSummary(nodeParamsPanelElement, node, blendState);
+            updateBlendParamIndicators(root, node, blendState);
+            updateBlendMatchSummary(root, node, blendState);
             return;
           }
         }
 
         node.params[paramKey] = normalizedValue;
         sendSignalPathNodeParamUpdate(nodeId, paramKey, normalizedValue);
-        syncPitchShiftRange(node, nodeId, paramKey);
+        syncPitchShiftRange(node, nodeId, paramKey, shownKnobs);
         refreshNodeParamVisibility(node);
 
         refreshNodeVisualizations(node);
 
         if (isBlendParam && blendState) {
-          updateBlendParamIndicators(nodeParamsPanelElement, node, blendState);
-          updateBlendMatchSummary(nodeParamsPanelElement, node, blendState);
+          updateBlendParamIndicators(root, node, blendState);
+          updateBlendMatchSummary(root, node, blendState);
         }
       },
     });
 
     // Store knob instance for live EQ curve sync
     if (paramKey) {
-      nodeParamKnobs.set(paramKey, knobInstance);
+      shownKnobs.set(paramKey, knobInstance);
     }
   });
 
   if (blendState) {
-    updateBlendParamIndicators(nodeParamsPanelElement, node, blendState);
-    updateBlendMatchSummary(nodeParamsPanelElement, node, blendState);
+    updateBlendParamIndicators(root, node, blendState);
+    updateBlendMatchSummary(root, node, blendState);
   }
 }
 

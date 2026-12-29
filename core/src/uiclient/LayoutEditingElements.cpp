@@ -29,7 +29,14 @@ std::optional<LayoutPoint> PositionOf(const json& layout, const Ref& ref)
     return LayoutPoint{NumberOr(at, "x", 0.0), NumberOr(at, "y", 0.0)};
 }
 
-bool SetPosition(json& layout, const Ref& ref, double x, double y)
+double KeepInside(double next, double size, double room, double from)
+{
+    const double low = std::min({0.0, room - size, from});
+    const double high = std::max({0.0, room - size, from});
+    return std::clamp(next, low, high);
+}
+
+bool SetPosition(json& layout, const Ref& ref, double x, double y, std::optional<LayoutSize> drawn)
 {
     auto* element = Find(layout, ref);
 
@@ -38,18 +45,20 @@ bool SetPosition(json& layout, const Ref& ref, double x, double y)
         return false;
     }
 
-    // On the canvas: a rectangle wholly, anything else by its corner and a little more.
-    double maxX = Width(layout) - 8.0, maxY = Height(layout) - 8.0;
+    LayoutSize size{8.0, 8.0};
 
     if (ref.kind == Kind::Overlay)
     {
-        const auto& size = ObjectAt(*element, "size");
-        maxX = Width(layout) - NumberOr(size, "width", kMinOverlaySize);
-        maxY = Height(layout) - NumberOr(size, "height", kMinOverlaySize);
+        size = SizeOf(layout, ref).value_or(size);
+    }
+    else if (drawn)
+    {
+        size = *drawn;
     }
 
-    x = std::round(std::clamp(x, 0.0, std::max(0.0, maxX)));
-    y = std::round(std::clamp(y, 0.0, std::max(0.0, maxY)));
+    const auto from = PositionOf(layout, ref).value_or(LayoutPoint{0.0, 0.0});
+    x = std::round(KeepInside(x, size.width, Width(layout), from.x));
+    y = std::round(KeepInside(y, size.height, Height(layout), from.y));
     (*element)[ref.kind == Kind::DefaultControls ? "defaultControlsOffset" : "position"] = Point(x, y);
     return true;
 }
@@ -107,7 +116,8 @@ bool SetSize(json& layout, const Ref& ref, double width, double height)
     if (ref.kind == Kind::Control)
     {
         const double h = SizeOf(layout, ref).value_or(LayoutSize{180.0, 36.0}).height;
-        (*element)["size"] = {{"width", std::round(std::clamp(width, 60.0, Width(layout)))}, {"height", h}};
+        const double room = std::max(kMinSlotWidth, Width(layout) - NumberOr(ObjectAt(*element, "position"), "x", 0.0));
+        (*element)["size"] = {{"width", std::round(std::clamp(width, kMinSlotWidth, room))}, {"height", h}};
         return true;
     }
 
@@ -119,6 +129,37 @@ bool SetSize(json& layout, const Ref& ref, double width, double height)
     }
 
     return false;
+}
+
+void ClearSize(json& layout, const Ref& ref)
+{
+    auto* element = Find(layout, ref);
+
+    if (element != nullptr && (ref.kind == Kind::Control || ref.kind == Kind::DefaultControls))
+    {
+        element->erase(ref.kind == Kind::Control ? "size" : "defaultControlsArea");
+    }
+}
+
+void SetControlsAreaSide(json& layout, bool isWidth, std::optional<double> value)
+{
+    if (!value)
+    {
+        ClearSize(layout, Ref::Controls());
+        return;
+    }
+
+    const auto at = PositionOf(layout, Ref::Controls()).value_or(LayoutPoint{0.0, 0.0});
+    auto size = SizeOf(layout, Ref::Controls())
+                    .value_or(LayoutSize{std::max(1.0, Width(layout) - at.x), std::max(1.0, Height(layout) - at.y)});
+    (isWidth ? size.width : size.height) = *value;
+    SetSize(layout, Ref::Controls(), size.width, size.height);
+}
+
+void FitControlsArea(json& layout)
+{
+    const auto at = PositionOf(layout, Ref::Controls()).value_or(LayoutPoint{0.0, 0.0});
+    SetSize(layout, Ref::Controls(), Width(layout) - 2.0 * at.x, Height(layout) - 2.0 * at.y);
 }
 
 bool Remove(json& layout, const Ref& ref)
@@ -161,23 +202,43 @@ Ref AddLabel(json& layout, LayoutPoint at, const std::string& text)
     return Ref::Label(id);
 }
 
-Ref AddOverlay(json& layout, LayoutPoint at)
+namespace
+{
+Ref PushOverlay(json& layout, LayoutPoint at, double width, double height, json style)
 {
     const int grid = GridSize(layout);
     const auto id = NewId("overlay");
     ArrayAt(layout, "overlays")
         .push_back({{"id", id},
                     {"position", Point(std::max(0.0, Snap(at.x, grid)), std::max(0.0, Snap(at.y, grid)))},
-                    {"size", {{"width", 160}, {"height", 100}}},
-                    {"style",
-                     {{"visibilityMode", "always"},
-                      {"toggleBypassOnClick", false},
-                      {"backgroundColor", "#000000"},
-                      {"backgroundOpacity", 0.25},
-                      {"borderColor", "#ffffff"},
-                      {"borderWidth", 1},
-                      {"borderRadius", 0}}}});
+                    {"size", {{"width", width}, {"height", height}}},
+                    {"style", std::move(style)}});
     return Ref::Overlay(id);
+}
+} // namespace
+
+Ref AddOverlay(json& layout, LayoutPoint at)
+{
+    return PushOverlay(layout, at, 160, 100,
+                       {{"visibilityMode", "always"},
+                        {"toggleBypassOnClick", false},
+                        {"backgroundColor", "#000000"},
+                        {"backgroundOpacity", 0.25},
+                        {"borderColor", "#ffffff"},
+                        {"borderWidth", 1},
+                        {"borderRadius", 0}});
+}
+
+Ref AddFootswitch(json& layout, LayoutPoint at)
+{
+    return PushOverlay(layout, at, kFootswitchSize, kFootswitchSize,
+                       {{"visibilityMode", "always"},
+                        {"toggleBypassOnClick", true},
+                        {"backgroundColor", "#ef4444"},
+                        {"backgroundOpacity", 0.25},
+                        {"borderColor", "#ef4444"},
+                        {"borderWidth", 1.5},
+                        {"borderRadius", kFootswitchSize / 2.0}});
 }
 
 Ref AddColourBackground(json& layout, const std::string& colour)
@@ -201,15 +262,21 @@ Ref SetImageBackground(json& layout, int layer, const std::string& imageId)
         return {};
     }
 
-    const json bg = {{"layerIndex", layer}, {"type", "image"}, {"value", imageId}, {"opacity", 1}, {"size", "contain"}};
+    auto* existing = Find(layout, Ref::Background(layer));
 
-    if (auto* existing = Find(layout, Ref::Background(layer)))
+    if (existing == nullptr)
     {
-        *existing = bg;
+        auto& backgrounds = ArrayAt(layout, "backgrounds");
+        backgrounds.push_back({{"layerIndex", layer}, {"opacity", 1}});
+        existing = &backgrounds.back();
     }
-    else
+
+    (*existing)["type"] = "image";
+    (*existing)["value"] = imageId;
+
+    if (StringOr(*existing, "size").empty())
     {
-        ArrayAt(layout, "backgrounds").push_back(bg);
+        (*existing)["size"] = "contain";
     }
 
     return Ref::Background(layer);
@@ -372,16 +439,15 @@ bool Restack(json& layout, const Ref& ref, int delta)
         const int target = ref.layer + (delta > 0 ? 1 : -1);
         auto* element = Find(layout, ref);
 
-        if (element == nullptr || target < 0 || target >= kMaxBackgroundLayers)
+        auto* other = Find(layout, Ref::Background(target));
+
+        // Alone, it has nothing to go in front of or behind.
+        if (element == nullptr || other == nullptr)
         {
             return false;
         }
 
-        if (auto* other = Find(layout, Ref::Background(target)))
-        {
-            (*other)["layerIndex"] = ref.layer;
-        }
-
+        (*other)["layerIndex"] = ref.layer;
         (*element)["layerIndex"] = target;
         return true;
     }
@@ -416,27 +482,61 @@ bool Restack(json& layout, const Ref& ref, int delta)
     return false;
 }
 
+bool CanRestack(const json& layout, const Ref& ref, int delta)
+{
+    json tried = layout;
+    return Restack(tried, ref, delta);
+}
+
 LayoutPoint FreeSpot(const json& layout, double width, double height, const std::vector<Box>& taken)
 {
+    struct Pass
+    {
+        double margin, clearance;
+    };
+
+    // Nearer to the edges, then to the others, only when there is no room further off.
+    static constexpr Pass kPasses[] = {{16.0, 8.0}, {8.0, 8.0}, {0.0, 8.0}, {0.0, 0.0}};
     const int grid = GridSize(layout);
     const double w = Width(layout), h = Height(layout);
-    const double margin = Snap(16.0, grid);
-    constexpr double kClearance = 8.0;
 
-    for (double y = margin; y + height <= h - margin + 0.5; y += grid)
+    for (const auto& pass : kPasses)
     {
-        for (double x = margin; x + width <= w - margin + 0.5; x += grid)
-        {
-            const Box spot{x - kClearance, y - kClearance, width + 2.0 * kClearance, height + 2.0 * kClearance};
+        const double margin = Snap(pass.margin, grid), clear = pass.clearance;
 
-            if (std::none_of(taken.begin(), taken.end(), [&spot](const Box& b) { return b.Overlaps(spot); }))
+        for (double y = margin; y + height <= h - margin + 0.5; y += grid)
+        {
+            for (double x = margin; x + width <= w - margin + 0.5; x += grid)
             {
-                return {x, y};
+                const Box spot{x - clear, y - clear, width + 2.0 * clear, height + 2.0 * clear};
+
+                if (std::none_of(taken.begin(), taken.end(), [&spot](const Box& b) { return b.Overlaps(spot); }))
+                {
+                    return {x, y};
+                }
             }
         }
     }
 
-    return {std::max(0.0, Snap(w / 2.0 - width / 2.0, grid)), std::max(0.0, Snap(h / 2.0 - height / 2.0, grid))};
+    const auto middle = [&](int step) {
+        const auto along = [&](double whole, double size) {
+            const double last = std::max(0.0, std::floor(whole - size));
+            return std::clamp(Snap((whole - size) / 2.0, grid) + step * 2.0 * grid, 0.0, last);
+        };
+        return LayoutPoint{along(w, width), along(h, height)};
+    };
+
+    for (int step = 0; step < 16; ++step)
+    {
+        const auto at = middle(step);
+
+        if (std::none_of(taken.begin(), taken.end(), [&at](const Box& b) { return b.x == at.x && b.y == at.y; }))
+        {
+            return at;
+        }
+    }
+
+    return middle(0);
 }
 
 ElementName NameOf(const json& layout, const Ref& ref, const EffectTypeInfo* type)
@@ -468,31 +568,36 @@ ElementName NameOf(const json& layout, const Ref& ref, const EffectTypeInfo* typ
                                                      : Tr("common.knob");
         return {kind, name};
     }
-    case Kind::Label:
-        return {Tr("layouts.text"), StringOr(*element, "text")};
+    case Kind::Label: {
+        const auto text = StringOr(*element, "text");
+        const bool blank = text.find_first_not_of(" \t") == std::string::npos;
+        return {Tr("layouts.text"), blank ? Tr("common.label") : text};
+    }
     case Kind::Overlay: {
         const auto& style = ObjectAt(*element, "style");
         const auto mode = StringOr(style, "visibilityMode", "always");
-        const auto& size = ObjectAt(*element, "size");
-        const auto dims = std::to_string(static_cast<int>(std::round(NumberOr(size, "width", 0.0)))) + "\xC3\x97" +
-                          std::to_string(static_cast<int>(std::round(NumberOr(size, "height", 0.0))));
+        const auto& overlays = ArrayAt(layout, "overlays");
+        int index = 1;
 
-        if (style.value("toggleBypassOnClick", false) == true)
+        while (index < static_cast<int>(overlays.size()) &&
+               !Matches(overlays[static_cast<std::size_t>(index - 1)], ref))
         {
-            return {Tr("layouts.footswitch"), dims};
+            ++index;
         }
 
-        return {mode == "enabled"    ? Tr("layouts.lightOn")
-                : mode == "bypassed" ? Tr("layouts.lightOff")
-                                     : Tr("layouts.rectangle2"),
-                dims};
+        const char* kind = style.value("toggleBypassOnClick", false) == true ? Tr("layouts.footswitch")
+                           : mode == "enabled"                               ? Tr("layouts.lightOn")
+                           : mode == "bypassed"                              ? Tr("layouts.lightOff")
+                           : HasText(style, "imageId")                       ? Tr("common.image")
+                                                                             : Tr("common.shape");
+        return {kind, Tr("layouts.rectangle", {{"index", index}})};
     }
     case Kind::Background: {
         const auto bgType = StringOr(*element, "type");
-        const std::string what = bgType == "image"      ? Tr("common.image")
-                                 : bgType == "gradient" ? Tr("common.gradient")
-                                                        : Tr("layouts.colour");
-        return {Tr("layouts.background"), Tr("layouts.layer", {{"layer", ref.layer + 1}, {"what", what}})};
+        return {bgType == "image"      ? Tr("common.image")
+                : bgType == "gradient" ? Tr("common.gradient")
+                                       : Tr("layouts.colour"),
+                Tr("layouts.background2", {{"layerIndex", ref.layer + 1}})};
     }
     case Kind::DefaultControls:
         return {Tr("common.controls"), Tr("common.standardControls")};

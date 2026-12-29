@@ -1,17 +1,22 @@
 use super::*;
 
+/// The draft's name, or its effect's when it has none.
+pub(super) fn draft_name(ld: &crate::app_state::LayoutDesignerState) -> String {
+    match str_at(&ld.doc, "/name").trim() {
+        "" => ld.fallback_name.clone(),
+        name => name.to_string(),
+    }
+}
+
 pub fn request_close_layout_designer(s: &mut AppState) {
-    if s.layout_designer.saving {
+    // A save under way that has all of it is waited for.
+    if s.layout_designer.saving && is_as_sent(&s.layout_designer) {
+        s.layout_designer.close_after_save = true;
         return;
     }
 
     if draft_changed(&s.layout_designer) {
-        let name = str_at(&s.layout_designer.doc, "/name").trim().to_string();
-        let name = if name.is_empty() {
-            s.layout_designer.fallback_name.clone()
-        } else {
-            name
-        };
+        let name = draft_name(&s.layout_designer);
         s.ask_to_save(
             tr_args("presets.saveTheChangesTo", &[("name", &name)]),
             crate::app_state::SaveFirst::Layout,
@@ -25,9 +30,9 @@ pub fn request_close_layout_designer(s: &mut AppState) {
 /// Empties the draft and lays it out afresh, which can be undone.
 pub fn reset_layout_designer_in_place(s: &mut AppState) {
     select(s, crate::app_state::LayoutPick::Layout);
-    let params = draft_params(s);
+    let params = main_params(draft_params(s));
     edit(s, "", |doc| *doc = reset_draft(doc, &params));
-    s.layout_designer.sizes.clear();
+    s.layout_designer.fitted = true;
     s.client.set_toast(tr("layouts.layoutResetToDefault").to_string());
 }
 
@@ -72,39 +77,35 @@ fn names_taken(s: &AppState, effect_type: &str) -> Vec<String> {
         .collect()
 }
 
+/// `name` for a new layout, with a number after it when a layout in `taken` has it already.
+fn new_name(name: &str, taken: &[String]) -> String {
+    let free = |out: &String| !taken.iter().any(|t| t.trim().eq_ignore_ascii_case(out));
+    std::iter::once(name.to_string())
+        .chain((2..).map(|n| format!("{name} {n}")))
+        .find(free)
+        .unwrap_or_default()
+}
+
 /// Opens the layout designer on an effect's layout, or on a new one when `layout_id` is empty or
 /// unknown. A factory layout opens as a copy, as it cannot be changed.
-pub fn open_layout_designer_for(
-    s: &mut AppState,
-    effect_type: &str,
-    blend_id: &str,
-    layout_id: &str,
-    default_name: &str,
-) {
-    open_layout_designer(s, effect_type, blend_id, layout_id, default_name, false);
+pub fn open_layout_designer_for(s: &mut AppState, effect_type: &str, blend_id: &str, layout_id: &str) {
+    open_layout_designer(s, effect_type, blend_id, layout_id, false);
 }
 
 /// Opens the layout designer from an effect, on one of its layouts, a copy of one, or a new one when
 /// `layout_id` is empty. The effect shows what is saved there.
 pub fn open_layout_designer_from(s: &mut AppState, node: &crate::model::GraphNode, layout_id: &str, as_copy: bool) {
     let blend = crate::layouts::node_blend_id(node);
-    open_layout_designer(s, &node.node_type, &blend, layout_id, "", as_copy);
+    open_layout_designer(s, &node.node_type, &blend, layout_id, as_copy);
     s.layout_designer.shown_on = Some((node.clone(), s.client.active_preset_id.clone()));
 }
 
 /// Opens the layout designer on a copy of a layout.
 pub fn open_layout_copy(s: &mut AppState, effect_type: &str, blend_id: &str, layout_id: &str) {
-    open_layout_designer(s, effect_type, blend_id, layout_id, "", true);
+    open_layout_designer(s, effect_type, blend_id, layout_id, true);
 }
 
-fn open_layout_designer(
-    s: &mut AppState,
-    effect_type: &str,
-    blend_id: &str,
-    layout_id: &str,
-    default_name: &str,
-    as_copy: bool,
-) {
+fn open_layout_designer(s: &mut AppState, effect_type: &str, blend_id: &str, layout_id: &str, as_copy: bool) {
     // Under the blend first, then the effect: a blend can show either's layouts.
     let et = effect_type.to_lowercase();
     let keys = [format!("{et}::{}", blend_id.to_lowercase()), et];
@@ -116,7 +117,7 @@ fn open_layout_designer(
         .find(|e| e.layout_id == layout_id)
         .cloned();
 
-    let doc = match entry {
+    match entry {
         Some(entry) => {
             let mut doc = entry.layout.raw_json.clone();
 
@@ -135,26 +136,28 @@ fn open_layout_designer(
                 super::layout_save::as_copy(&mut doc, &name);
             }
 
-            doc
+            open_draft(s, doc, blend_id, false);
+
+            if entry.is_factory && !as_copy {
+                s.client.set_toast(tr("layouts.factoryLayoutsStayAsThey").to_string());
+            }
         }
         None => {
-            let mut doc = default_layout(&layout_params(s, effect_type, blend_id), effect_type);
+            let params = main_params(layout_params(s, effect_type, blend_id));
+            let mut doc = default_layout(&params, effect_type);
             put(
                 &mut doc,
                 "/layoutId",
                 Some(json!(crate::layout_rules::new_id("layout"))),
             );
-
-            // With none, it is named after its effect, and its blend.
-            if !default_name.is_empty() {
-                put(&mut doc, "/name", Some(json!(default_name)));
-            }
-
-            doc
+            open_draft(s, doc, blend_id, false);
+            // Named after its effect, and its blend.
+            let name = json!(new_name(&s.layout_designer.fallback_name, &names_taken(s, effect_type)));
+            let ld = &mut *s.layout_designer;
+            put(&mut ld.doc, "/name", Some(name.clone()));
+            put(&mut ld.saved_doc, "/name", Some(name));
         }
-    };
-
-    open_draft(s, doc, blend_id, false);
+    }
 }
 
 /// Saves the blend being edited, with its models, as a .namz (`blendArchive.ts`).
@@ -238,7 +241,14 @@ fn write_blend_archive(s: &mut AppState, mut blend: serde_json::Value) {
 
 #[cfg(test)]
 mod tests {
-    use super::copy_name;
+    use super::{copy_name, new_name};
+
+    #[test]
+    fn a_new_layout_is_named_after_its_effect_and_counted_up() {
+        assert_eq!(new_name("Delay", &[]), "Delay");
+        assert_eq!(new_name("Delay", &["Delay".into()]), "Delay 2");
+        assert_eq!(new_name("Delay", &["delay ".into(), "Delay 2".into()]), "Delay 3");
+    }
 
     #[test]
     fn a_copy_of_a_copy_counts_up_instead_of_nesting() {

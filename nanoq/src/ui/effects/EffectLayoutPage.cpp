@@ -58,50 +58,51 @@ LayoutActions Shell::LayoutActionsFor(const std::string& nodeId)
     return actions;
 }
 
-std::function<Ptr(const LayoutResourceSlot&, const std::string&, float)> Shell::LayoutSlotRows(
-    const guitarfx::GraphNode& node)
+std::function<LayoutSlotRow(const LayoutResourceSlot&)> Shell::LayoutSlotRows(const guitarfx::GraphNode& node)
 {
     // A model or IR slot the layout places is the editor's own slot row, put where the layout
     // says: the effect's slots by index ("__resource__:primary:<index>"), two for the IR Cabinet,
     // or a composite's or Custom Effect's by the slot's id ("__resource__:<id>:<index>").
-    return [this, &node](const LayoutResourceSlot& slot, const std::string& label, float) -> Ptr {
+    return [this, &node](const LayoutResourceSlot& slot) -> LayoutSlotRow {
+        LayoutSlotRow made;
         const auto* type = mState.FindEffectType(node.type);
 
         for (const auto& exposed : NodeExposedResources(mState, node))
         {
             if (exposed.resourceId == slot.resourceType && exposed.resourceType != "plugin")
             {
-                return BuildResourceSlot(
-                    node, exposed.resourceType, exposed.resourceIndex,
-                    label.empty() ? (exposed.displayName.empty() ? exposed.resourceId : exposed.displayName) : label,
-                    false, false, exposed.allowBrowseFile);
+                made.name = exposed.displayName.empty() ? exposed.resourceId : exposed.displayName;
+                made.row = BuildResourceSlot(node, exposed.resourceType, exposed.resourceIndex, made.name, false, false,
+                                             exposed.allowBrowseFile, &made.width);
+                return made;
             }
         }
 
         if (type == nullptr || type->resourceType.empty() || type->resourceType == "plugin")
         {
-            return nullptr;
+            return made;
         }
 
         if (slot.resourceType != "primary" && slot.resourceType != type->resourceType)
         {
-            return nullptr;
+            return made;
         }
 
         const bool cab = node.type == guitarfx::EffectGuids::kCabIr;
 
         if (slot.resourceIndex >= (cab ? 2 : 1))
         {
-            return nullptr;
+            return made;
         }
 
         const auto& rt = type->resourceType;
-        const std::string fallback =
-            rt == "nam"  ? Tr("common.model")
-            : rt == "ir" ? (cab ? (slot.resourceIndex == 0 ? Tr("common.irA") : Tr("common.irB")) : Tr("common.ir"))
-                         : Tr("common.resource");
-        return BuildResourceSlot(node, rt, cab ? slot.resourceIndex : -1, label.empty() ? fallback : label,
-                                 cab && slot.resourceIndex == 1);
+        made.name = rt == "nam" ? Tr("common.model")
+                    : rt == "ir"
+                        ? (cab ? (slot.resourceIndex == 0 ? Tr("common.irA") : Tr("common.irB")) : Tr("common.ir"))
+                        : Tr("common.resource");
+        made.row = BuildResourceSlot(node, rt, cab ? slot.resourceIndex : -1, made.name, cab && slot.resourceIndex == 1,
+                                     false, true, &made.width);
+        return made;
     };
 }
 

@@ -1,33 +1,72 @@
-use super::layout_images::build_image_library;
-use super::layout_keys::toggle_preview;
-use super::layout_layers::build_layers;
+//! The layout designer's window. It fills the app: the toolbar, what can be added on the left, the
+//! surface, and the layers above the properties on the right. A narrower window opens the Add list
+//! from the toolbar, and the smallest has one panel at a time below the surface.
+
+use super::layout_image_library::build_image_library;
+use super::layout_layers::{build_layers, picked_name};
 use super::layout_picker::build_layout_add;
-use super::layout_save::{build_thumbnail, duplicate_layout, export_layout, save_layout};
+use super::layout_save::build_thumbnail;
+use super::layout_size_preview::build_size_preview;
+use super::layout_toolbar::build_toolbar;
 use super::*;
-use crate::app_state::LayoutPick;
-use crate::ui::dialog::close_button;
+use crate::app_state::{LayoutPick, LayoutTab};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
-use std::rc::Rc;
 
-const RAIL_W: f32 = 184.0;
-const PANEL_W: f32 = 284.0;
-const PADDING: f32 = 14.0;
-/// The narrowest card with its tools, canvas and properties side by side.
-const THREE_PANE_W: f32 = 860.0;
+const ADD_W: f32 = 200.0;
+const PANEL_W: f32 = 292.0;
+const ADD_CARD_W: f32 = 240.0;
+const ADD_CARD_H: f32 = 420.0;
+const PADDING: f32 = 10.0;
+const GAP: f32 = 8.0;
+/// The toolbar and the status line, for the room the surface has before it is first laid out.
+const BARS_H: f32 = 76.0;
 
-fn card_size(s: &AppState) -> [f32; 2] {
-    [s.fit_w(1400.0), s.fit_h((s.viewport[1] - 32.0).clamp(520.0, 1000.0))]
+/// How the window is arranged for its width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Room {
+    /// The Add list and the file actions are always there.
+    Wide,
+    Narrow,
+    /// The surface, and one panel below it.
+    Small,
 }
 
-/// The room the canvas has, for the zoom a layout opens at.
-pub(super) fn canvas_room(s: &AppState) -> [f32; 2] {
-    let [w, h] = card_size(s);
-
-    if w >= THREE_PANE_W {
-        [w - PADDING * 2.0 - RAIL_W - PANEL_W - 44.0, h - 190.0]
+fn room_of(width: f32) -> Room {
+    if width >= 1100.0 {
+        Room::Wide
+    } else if width >= 720.0 {
+        Room::Narrow
     } else {
-        [w - PADDING * 2.0 - 8.0, h * 0.6]
+        Room::Small
     }
+}
+
+pub(super) fn room_for(s: &AppState) -> Room {
+    room_of(s.viewport[0])
+}
+
+pub(super) fn is_small(s: &AppState) -> bool {
+    room_for(s) == Room::Small
+}
+
+/// Where the surface is about to be, so that a layout opens whole in its first frame.
+pub(super) fn surface_guess(s: &AppState) -> [f32; 4] {
+    let [w, h] = s.viewport;
+
+    let (left, right) = match room_for(s) {
+        Room::Wide => (ADD_W + GAP, PANEL_W + GAP),
+        Room::Narrow => (0.0, PANEL_W + GAP),
+        Room::Small => (0.0, 0.0),
+    };
+
+    let tall = h - PADDING * 2.0 - BARS_H;
+    let tall = if is_small(s) { tall * 0.5 } else { tall };
+    [
+        PADDING + left,
+        PADDING + 36.0,
+        (w - PADDING * 2.0 - left - right).max(1.0),
+        tall.max(1.0),
+    ]
 }
 
 pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
@@ -36,429 +75,265 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     let ld = &*s.layout_designer;
-    let [modal_w, modal_h] = card_size(s);
-    let three_pane = modal_w >= THREE_PANE_W;
-    let title = text(ld.title.as_str())
-        .font(theme.title_font(14.5))
-        .color(theme.modal_text())
-        .min_w(0.0)
-        .truncate();
-    let close = close_button(s, theme, "ld/x", request_close_layout_designer);
-    let card = col()
-        .key("ld/card")
-        .w(modal_w)
-        .h(modal_h)
+    let page = col()
+        .key("ld/page")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
         .padding(PADDING)
-        .gap(8.0)
-        .radius(12.0)
+        .gap(GAP)
         .fill(theme.modal_bg())
-        .border(1.0, theme.modal_border())
-        .shadow(14.0, 36.0, argb(0x99000000))
-        .on_press(|_: &mut AppState| {})
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(8.0)
-                .child(title)
-                .child(spacer())
-                .child(close),
-        )
-        .child(toolbar(s, theme))
-        .child(body(s, theme, three_pane))
-        .children((!ld.save_error.is_empty()).then(|| {
-            el().w_full()
-                .px(8.0)
-                .py(5.0)
-                .radius(6.0)
-                .fill(set_alpha(theme.error(), 0.14))
-                .border(1.0, theme.error())
-                .child(
-                    text(tr_args("layouts.layoutNotSaved", &[("message", &ld.save_error)]))
-                        .font(theme.ui_font(10.5, 600.0))
-                        .color(theme.error()),
-                )
-        }))
-        .child(footer(s, theme));
+        .child(build_toolbar(s, theme))
+        .children((!ld.save_error.is_empty()).then(|| save_error(theme, &ld.save_error)))
+        .child(body(s, theme))
+        .child(status_line(s, theme));
 
     el().key("ld/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
-        .fill(argb(0xB3000000))
-        .on_press(request_close_layout_designer)
+        .fill(theme.modal_bg())
+        // Nothing under the designer is pressed through it.
+        .on_press(|_: &mut AppState| {})
         .children(build_thumbnail(s, theme))
-        .child(card)
-        .children(layout_stage::build_size_preview(s, theme))
+        .child(page)
+        .children(add_flyout(s, theme))
+        .children(build_size_preview(s, theme))
         .children(build_image_library(s, theme))
 }
 
-fn toolbar(s: &AppState, theme: &Theme) -> El {
-    let ld = &*s.layout_designer;
-    let props = Props::new(s, theme);
-    let words = |label: &str| {
-        text(label)
-            .font(theme.ui_font(10.5, 500.0))
-            .color(theme.modal_text_secondary())
-    };
-    let tool =
-        |key: &str, look: ButtonLook, icon: Option<&str>, label: Option<&str>, off: bool, press: fn(&mut AppState)| {
-            let w = label.is_none().then_some(26.0);
-            skinned_button(key, theme, &s.assets, look, icon, label, w, 26.0, 10.5, off, press)
-        };
-    let lit = |on: bool| if on { ButtonLook::Active } else { ButtonLook::Edged };
-    let steps = |count: usize, none: &str, some: &str| {
-        if count == 0 {
-            tr(none).to_string()
-        } else {
-            tr_args(some, &[("count", &count)])
-        }
-    };
-    let name = || {
-        props
-            .field(
-                "ld/name",
-                tr("layouts.name"),
-                // One never named has its effect's name, which its next save writes.
-                match str_at(&ld.doc, "/name") {
-                    "" => ld.fallback_name.as_str(),
-                    name => name,
-                },
-                tr("layouts.untitledLayout"),
-                Rc::new(|s, typed| {
-                    let name = match typed.trim() {
-                        "" => s.layout_designer.fallback_name.clone(),
-                        name => name.to_string(),
-                    };
-
-                    edit(s, "", |doc| put(doc, "/name", Some(json!(name))));
-                }),
-            )
-            .help(tr("layouts.layoutNameShownInThe"))
-    };
-    let side = |axis: &'static str, at: usize| {
-        let range = if at == 0 {
-            crate::layouts::LAYOUT_WIDTH_RANGE
-        } else {
-            crate::layouts::LAYOUT_HEIGHT_RANGE
-        };
-        let field = props.number_with(
-            &format!("/dimensions/{axis}"),
-            axis,
-            Some(canvas_size(&ld.doc)[at]),
-            Num::range(f64::from(range.0), f64::from(range.1)),
-            "",
-            move |doc, v| set_dimension(doc, axis, v),
-        );
-        el().w(58.0).child(field)
-    };
-    let default_controls = bool_at(&ld.doc, "/useDefaultControls") == Some(true);
-    fit_row(s, "ld/head", || {
-        row()
-            .gap(6.0)
-            .center_y()
-            .child(words(tr("layouts.name")))
-            .child(el().w(190.0).child(name()))
-            .child(words(tr("layouts.size")))
-            .child(side("width", 0))
-            .child(words("×"))
-            .child(side("height", 1))
-            .child(
-                tool(
-                    "ld/h-undo",
-                    ButtonLook::Tool,
-                    Some("ui-undo"),
-                    None,
-                    ld.undo.is_empty(),
-                    |s| step_ld_undo(s, false),
-                )
-                .help(steps(ld.undo.len(), "layouts.undoCtrlZ", "layouts.undoCtrlZSteps")),
-            )
-            .child(
-                tool(
-                    "ld/h-redo",
-                    ButtonLook::Tool,
-                    Some("ui-redo"),
-                    None,
-                    ld.redo.is_empty(),
-                    |s| step_ld_undo(s, true),
-                )
-                .help(steps(ld.redo.len(), "layouts.redoCtrlY", "layouts.redoCtrlYSteps")),
-            )
-            .child(
-                tool(
-                    "ld/snap",
-                    lit(ld.show_grid),
-                    Some("ui-grid"),
-                    Some(tr("layouts.grid")),
-                    false,
-                    |s| s.layout_designer.show_grid = !s.layout_designer.show_grid,
-                )
-                .help(tr("layouts.toggleGridG")),
-            )
-            .child(
-                tool(
-                    "ld/mode-prev",
-                    lit(ld.preview),
-                    Some("ui-eye"),
-                    Some(tr("common.preview")),
-                    false,
-                    toggle_preview,
-                )
-                .help(tr("layouts.previewModeP")),
-            )
-            .child(
-                toggle_switch("ld/def-ctrl", theme, default_controls, false, |s| {
-                    select(s, LayoutPick::Layout);
-                    edit(s, "", |doc| {
-                        let on = bool_at(doc, "/useDefaultControls") == Some(true);
-                        put(doc, "/useDefaultControls", Some(json!(!on)));
-                    });
-                })
-                .help(tr("layouts.defaultControls"))
-                .label(tr("layouts.defaultControls")),
-            )
-            .child(words(tr("layouts.defaultControls")))
-            .child(tool(
-                "ld/reset",
-                ButtonLook::Edged,
-                Some("ui-reset"),
-                Some(tr("common.reset")),
-                false,
-                reset_layout_designer_in_place,
-            ))
-            .child(
-                tool("ld/z-", ButtonLook::Tool, Some("ui-zoom-out"), None, false, |s| {
-                    layout_stage::step_zoom(s, false)
-                })
-                .help(tr("layouts.zoomOut")),
-            )
-            .child(
-                tool(
-                    "ld/z1",
-                    ButtonLook::Tool,
-                    None,
-                    Some(&format!("{:.0}%", ld.zoom * 100.0)),
-                    false,
-                    |s| layout_stage::set_zoom(s, 1.0),
-                )
-                .help(tr("layouts.resetZoomTo100")),
-            )
-            .child(
-                tool("ld/z+", ButtonLook::Tool, Some("ui-zoom-in"), None, false, |s| {
-                    layout_stage::step_zoom(s, true)
-                })
-                .help(tr("layouts.zoomIn")),
-            )
-    })
-}
-
-fn body(s: &AppState, theme: &Theme, three_pane: bool) -> El {
-    let ld = &*s.layout_designer;
-    let heading = |words: &str| {
-        text(words.to_uppercase())
-            .font(theme.ui_font(11.0, 700.0).tracking(0.8))
-            .color(theme.modal_text_muted())
-    };
-    let panel = |w: f32| {
-        col()
-            .w(w)
-            .min_w(w)
-            .h_full()
-            .min_h(0.0)
-            .padding(8.0)
-            .gap(6.0)
-            .radius(8.0)
-            .fill(theme.modal_bg_raised())
-            .border(1.0, theme.modal_border())
-    };
-    let stage = layout_stage::build_layout_stage(s, theme);
-    let hidden = ld.preview && s.client.active_preset.is_some() && !layout_stage::previews_live(s);
-    let note = hidden.then(|| {
-        text(tr("app.addThisEffectToThe"))
-            .font(theme.ui_font(10.5, 500.0))
-            .color(theme.modal_text_muted())
-    });
-    let room = canvas_room(s);
-    let wide = canvas_size(&ld.doc)[0] as f32 * ld.zoom > room[0];
-    let line = row().w_full().min_w(0.0);
-    let line = if wide {
-        line.key("ld/stage-wide").scroll_x().child(stage)
-    } else {
-        line.justify_center().child(stage)
-    };
-    let canvas = col()
+fn save_error(theme: &Theme, words: &str) -> El {
+    el().key("ld/save-error")
         .w_full()
-        .padding(8.0)
-        .gap(6.0)
-        .items_center()
-        .child(line)
-        .children(note);
-
-    if !three_pane {
-        return col()
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .gap(8.0)
-            .key("ld/scroll")
-            .scroll_with_bar(theme)
-            .child(canvas)
-            .children((!ld.preview).then(|| {
-                col()
-                    .w_full()
-                    .gap(8.0)
-                    .child(heading(tr("common.properties")))
-                    .child(layout_inspector::build_layout_inspector(s, theme))
-                    .child(heading(tr("common.layers")))
-                    .child(build_layers(s, theme))
-                    .child(build_layout_add(s, theme))
-            }));
-    }
-
-    let canvas = col()
-        .key("ld/stage")
-        .grow(1.0)
-        .w(0.0)
-        .min_w(0.0)
-        .h_full()
-        .min_h(0.0)
-        .radius(8.0)
-        .fill(theme.surface())
-        .border(1.0, theme.modal_border())
-        .scroll(ScrollSpec::default())
-        .child(canvas);
-    let out = row().w_full().grow(1.0).min_h(0.0).gap(10.0);
-
-    if ld.preview {
-        return out.child(canvas);
-    }
-
-    let scrolled = |key: &str, child: El| {
-        col()
-            .key(key)
-            .w_full()
-            .min_h(0.0)
-            .pr(SCROLL_BAR_W)
-            .scroll_with_bar(theme)
-            .child(child)
-    };
-    out.child(panel(RAIL_W).child(scrolled("ld/rail", build_layout_add(s, theme)).grow(1.0)))
-        .child(canvas)
+        .px(8.0)
+        .py(5.0)
+        .radius(6.0)
+        .fill(set_alpha(theme.error(), 0.14))
+        .border(1.0, theme.error())
         .child(
-            panel(PANEL_W)
-                .child(heading(tr("common.layers")))
-                .child(scrolled("ld/layers", build_layers(s, theme)).max_h(card_size(s)[1] * 0.3))
-                .child(el().w_full().h(1.0).fill(theme.modal_border()))
-                .child(heading(tr("common.properties")))
-                .child(scrolled("ld/props", layout_inspector::build_layout_inspector(s, theme)).grow(1.0)),
+            text(words)
+                .font(theme.ui_font(11.0, 600.0))
+                .color(theme.error())
+                .w_full()
+                .wrap(),
         )
 }
 
-fn footer(s: &AppState, theme: &Theme) -> El {
+fn heading(theme: &Theme, words: &str) -> El {
+    text(words.to_uppercase())
+        .font(theme.ui_font(11.0, 700.0).tracking(0.8))
+        .color(theme.modal_text_muted())
+}
+
+fn panel(theme: &Theme) -> El {
+    col()
+        .min_h(0.0)
+        .padding(8.0)
+        .gap(6.0)
+        .radius(8.0)
+        .fill(theme.modal_bg_raised())
+        .border(1.0, theme.modal_border())
+}
+
+/// Something that scrolls on its own, so that the surface never moves with it.
+fn scrolled(theme: &Theme, key: &str, child: El) -> El {
+    col()
+        .key(key)
+        .w_full()
+        .min_h(0.0)
+        .pr(SCROLL_BAR_W)
+        .scroll_with_bar(theme)
+        .child(child)
+}
+
+fn body(s: &AppState, theme: &Theme) -> El {
     let ld = &*s.layout_designer;
-    let own = str_at(&ld.doc, "/layoutId");
-    let saved = !own.is_empty()
-        && s.client
-            .ext
-            .layout_library
-            .by_effect_type
-            .values()
-            .flatten()
-            .any(|e| !e.is_factory && e.layout.layout_id == own);
-    let button = |key: &str, look: ButtonLook, icon: Option<&str>, label: &str, off: bool, press: fn(&mut AppState)| {
+    let surface = layout_viewport::build_surface(s, theme, layout_stage::build_layout_stage(s, theme));
+
+    if is_small(s) {
+        let out = col().w_full().grow(1.0).min_h(0.0).gap(GAP).child(surface);
+
+        if ld.preview {
+            return out;
+        }
+
+        // The tabs stay where they are, whatever is under them.
+        return out.child(tabs(s, theme)).child(
+            panel(theme).w_full().h((s.viewport[1] * 0.4).max(120.0)).child(
+                match ld.tab {
+                    LayoutTab::Properties => {
+                        scrolled(theme, "ld/props", layout_inspector::build_layout_inspector(s, theme))
+                    }
+                    LayoutTab::Layers => scrolled(theme, "ld/layers", build_layers(s, theme)),
+                    LayoutTab::Add => scrolled(theme, "ld/rail", build_layout_add(s, theme)),
+                }
+                .grow(1.0),
+            ),
+        );
+    }
+
+    let surface = col().grow(1.0).w(0.0).min_w(0.0).h_full().min_h(0.0).child(surface);
+    let out = row().w_full().grow(1.0).min_h(0.0).gap(GAP);
+
+    if ld.preview {
+        return out.child(surface);
+    }
+
+    let add = (room_for(s) == Room::Wide).then(|| {
+        panel(theme)
+            .w(ADD_W)
+            .min_w(ADD_W)
+            .h_full()
+            .child(heading(theme, tr("layouts.decoration")))
+            .child(scrolled(theme, "ld/rail", build_layout_add(s, theme)).grow(1.0))
+    });
+    out.children(add).child(surface).child(
+        panel(theme)
+            .w(PANEL_W)
+            .min_w(PANEL_W)
+            .h_full()
+            .child(heading(theme, tr("common.layers")))
+            .child(scrolled(theme, "ld/layers", build_layers(s, theme)).max_h(s.viewport[1] * 0.28))
+            .child(el().w_full().h(1.0).fill(theme.modal_border()))
+            .child(heading(theme, tr("common.properties")))
+            .child(scrolled(theme, "ld/props", layout_inspector::build_layout_inspector(s, theme)).grow(1.0)),
+    )
+}
+
+fn tabs(s: &AppState, theme: &Theme) -> El {
+    let all = [
+        (LayoutTab::Properties, "ld/tab/props", tr("common.properties")),
+        (LayoutTab::Layers, "ld/tab/layers", tr("common.layers")),
+        (LayoutTab::Add, "ld/tab/add", tr("common.add")),
+    ];
+    row().w_full().gap(6.0).children(all.map(|(tab, key, words)| {
+        let look = if s.layout_designer.tab == tab {
+            ButtonLook::Active
+        } else {
+            ButtonLook::Edged
+        };
         skinned_button(
             key,
             theme,
             &s.assets,
             look,
-            icon,
-            Some(label),
             None,
-            28.0,
+            Some(words),
+            None,
+            30.0,
             11.0,
-            off,
-            press,
+            false,
+            move |s| {
+                commit_fields(s);
+                s.layout_designer.tab = tab;
+                s.layout_designer.reveal = true;
+            },
         )
-    };
-    fit_row(s, "ld/foot", || {
-        row()
-            .gap(8.0)
-            .child(button(
-                "ld/export",
-                ButtonLook::Edged,
-                Some("ui-upload"),
-                tr("layouts.export"),
-                false,
-                export_layout,
-            ))
-            .child(button(
-                "ld/import",
-                ButtonLook::Edged,
-                Some("ui-folder"),
-                tr("common.import"),
-                false,
-                |s| {
-                    commit_fields(s);
-                    s.proto.import_effect_layout(&crate::layout_rules::new_id("layout"));
-                },
-            ))
-            .child(button(
-                "ld/dup",
-                ButtonLook::Edged,
-                Some("ui-copy"),
-                tr("common.duplicate"),
-                false,
-                duplicate_layout,
-            ))
-            .child(spacer())
-            .child(button(
-                "ld/del-lay",
-                ButtonLook::Danger,
-                Some("ui-trash"),
-                tr("common.delete"),
-                !saved || ld.saving,
-                ask_delete,
-            ))
-            .child(button(
-                "ld/cancel",
-                ButtonLook::Edged,
-                None,
-                tr("common.cancel"),
-                false,
-                request_close_layout_designer,
-            ))
-            .child(button(
-                "ld/save",
-                ButtonLook::Primary,
-                Some("ui-save"),
-                tr(if ld.saving {
-                    "common.saving"
-                } else {
-                    "common.saveLayout"
-                }),
-                ld.saving,
-                save_layout,
-            ))
-    })
+        .grow(1.0)
+    }))
 }
 
-fn ask_delete(s: &mut AppState) {
+/// The Add list over the designer, where the toolbar or a menu opened it.
+fn add_flyout(s: &AppState, theme: &Theme) -> Option<El> {
+    let [x, y] = s.layout_designer.add_at?;
+    let h = ADD_CARD_H.min(s.viewport[1] - 16.0);
+    let place = |at: f32, size: f32, whole: f32| at.min(whole - size - 8.0).max(8.0);
+    let card = panel(theme)
+        .key("ld/add-card")
+        .absolute(place(x, ADD_CARD_W, s.viewport[0]), place(y, h, s.viewport[1]))
+        .w(ADD_CARD_W)
+        .max_h(h)
+        .shadow(14.0, 36.0, argb(0x99000000))
+        .on_press(|_: &mut AppState| {})
+        .child(heading(theme, tr("layouts.decoration")))
+        .child(scrolled(theme, "ld/add-list", build_layout_add(s, theme)));
+    Some(
+        el().key("ld/add-backdrop")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .on_press(|s: &mut AppState| s.layout_designer.add_at = None)
+            .child(card),
+    )
+}
+
+/// What is picked and what can be done with it, in a line.
+fn status_words(s: &AppState) -> String {
     let ld = &*s.layout_designer;
-    let at = |key: &str| str_at(&ld.doc, key).to_string();
-    let (name, action) = (
-        if at("/name").is_empty() {
-            ld.fallback_name.clone()
+    let keys = !is_small(s);
+
+    if ld.preview {
+        return tr(if layout_stage::previews_live(s) {
+            "layouts.previewTheControlsPlayTheEffect"
         } else {
-            at("/name")
-        },
-        crate::app_state::ConfirmAction::DeleteLayout(at("/effectType"), at("/layoutId"), at("/blendId")),
-    );
-    s.ask_confirm(
-        tr("app.deleteCustomLayout"),
-        tr_args("common.deleteLayoutThisCannotBe", &[("name", &name)]),
-        tr("common.delete"),
-        action,
-    );
+            "app.addThisEffectToThe"
+        })
+        .to_string();
+    }
+
+    let pick = ld.selected;
+    let Some((name, kind)) = picked_name(s, pick) else {
+        let [w, h] = canvas_size(&ld.doc);
+        let size = tr_args("layouts.layoutSizeIs", &[("width", &w), ("height", &h)]);
+        return if keys {
+            tr_args("layouts.rightClickToAddDrag", &[("size", &size)])
+        } else {
+            size
+        };
+    };
+    let mut out = format!("{kind}: {name}");
+
+    if is_movable(pick) {
+        let ([x, y], [w, h]) = (position(&ld.doc, pick), drawn_size(ld, &ld.doc, pick));
+        out += &format!("  ·  x {x:.0}  y {y:.0}  ·  {w:.0}×{h:.0}");
+
+        if keys {
+            out += tr("layouts.arrowsNudgeShiftAGrid");
+            out += match pick {
+                LayoutPick::Control(_) => tr("layouts.deleteReturnsItToAdd"),
+                LayoutPick::StandardControls => "",
+                _ => tr("layouts.ctrlDDuplicates"),
+            };
+        }
+    }
+
+    out
+}
+
+fn status_line(s: &AppState, theme: &Theme) -> El {
+    text(status_words(s))
+        .key("ld/status")
+        .font(theme.ui_font(11.0, 500.0))
+        .color(theme.modal_text_muted())
+        .w_full()
+        .truncate()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_is_arranged_by_its_width() {
+        assert_eq!(room_of(1280.0), Room::Wide);
+        assert_eq!(room_of(1099.0), Room::Narrow);
+        assert_eq!(room_of(719.0), Room::Small);
+    }
+
+    #[test]
+    fn the_status_line_says_what_is_picked_and_where() {
+        let mut s = AppState::for_tests();
+        s.viewport = [1280.0, 820.0];
+        let doc = json!({
+            "effectType": "fx", "dimensions": { "width": 400, "height": 300 },
+            "overlays": [{ "id": "o", "position": { "x": 12, "y": 8 }, "size": { "width": 90, "height": 40 } }]
+        });
+        open_draft(&mut s, doc, "", false);
+        assert!(status_words(&s).contains("400"));
+        select(&mut s, LayoutPick::Overlay(0));
+        let words = status_words(&s);
+        assert!(words.contains("x 12  y 8") && words.contains("90×40"));
+        s.viewport = [390.0, 844.0];
+        assert!(!status_words(&s).contains(tr("layouts.ctrlDDuplicates")));
+    }
 }

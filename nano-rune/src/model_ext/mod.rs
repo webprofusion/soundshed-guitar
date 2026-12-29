@@ -280,7 +280,7 @@ pub struct ExtendedState {
     pub tuner_freq_history: Vec<f64>,
     pub tuner_conf_history: Vec<f64>,
     pub pending_tuner_modal: Option<bool>,
-    pub pending_imported_layout: Option<(String, String, serde_json::Value)>,
+    pub pending_imported_layout: Option<ImportedLayout>,
     pub raw_input_peak_hold: Option<(f64, Instant)>,
     pub preset_validation: Option<(bool, Vec<String>, String)>,
     pub preset_cleanup_report: Vec<String>,

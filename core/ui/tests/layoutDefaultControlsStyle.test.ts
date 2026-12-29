@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { CanvasProperties } from "../ts/layoutDesigner/canvasProperties.js";
 import { defaultControlsPreviewHtml } from "../ts/layoutDesigner/controlPreview.js";
+import { renderDefaultControlsProperties } from "../ts/layoutDesigner/defaultControlsProperties.js";
 import type { LayoutPropertiesHost } from "../ts/layoutDesigner/propertiesHost.js";
 import { mainTabOnly } from "../ts/layoutDefaultControls.js";
 import { renderCustomLayoutBackdrop } from "../ts/layoutRenderer.js";
@@ -62,7 +62,7 @@ describe("Main tab only", () => {
       { key: "gain", name: "Gain", default: 0.5, min: 0, max: 1, unit: "amount" },
       { key: "bias", name: "Bias", default: 0.5, min: 0, max: 1, unit: "amount", advanced: true },
     ] as ParameterDef[];
-    const host = mount(defaultControlsPreviewHtml(layout({ defaultControlsMainOnly: true }), defs, 800));
+    const host = mount(defaultControlsPreviewHtml(layout({ defaultControlsMainOnly: true }), defs));
     expect(host.querySelector(".node-param-tabs")).toBeNull();
     expect([...host.querySelectorAll<HTMLElement>(".node-param-knob")].map((knob) => knob.dataset.paramKey)).toEqual(["gain"]);
   });
@@ -74,7 +74,7 @@ describe("group panels", () => {
     expect(panel.querySelector(".custom-layout-default-controls")!.classList.contains("no-group-panels")).toBe(true);
     const plain = mount(renderCustomLayoutBackdrop(node, layout(), TABBED));
     expect(plain.querySelector(".no-group-panels")).toBeNull();
-    const preview = mount(defaultControlsPreviewHtml(layout({ defaultControlsPanels: false }), [], 800));
+    const preview = mount(defaultControlsPreviewHtml(layout({ defaultControlsPanels: false }), []));
     expect(preview.querySelector(".layout-default-controls-preview")!.classList.contains("no-group-panels")).toBe(true);
   });
 });
@@ -87,17 +87,16 @@ describe("as stored and edited", () => {
     expect(layoutRequirements(layout({ useDefaultControls: false, defaultControlsMainOnly: true }))).toEqual([]);
   });
 
-  it("the canvas panel's Default Controls group sets both, storing only what differs", () => {
+  it("the standard controls' panel sets both, storing only what differs", () => {
     const l = layout();
     const sidebar = document.createElement("div");
     document.body.replaceChildren(sidebar);
     const host: LayoutPropertiesHost = {
       getLayout: () => l, getParamDefs: () => [], getResourceCandidates: () => [], getSidebarContent: () => sidebar,
-      pushUndoState: () => {}, pushSidebarUndoOnce: () => {}, renderCanvas: () => {}, selectElement: () => {},
-      renderSidebar: () => {}, renderImageOptionsHtml: () => "",
-      browseBackgroundImage: () => {}, browseKnobImage: () => {}, isResourceControl: () => false,
+      changed: () => {}, holdStep: () => {}, releaseStep: () => {}, removeSelected: () => {}, getDrawnSize: () => ({ width: 0, height: 0 }),
+      renderSidebar: () => {}, renderImageOptionsHtml: () => "", isResourceControl: () => false,
     };
-    new CanvasProperties(host).renderCanvasProperties();
+    renderDefaultControlsProperties(host);
     const check = (id: string, checked: boolean) => {
       const input = document.getElementById(id) as HTMLInputElement;
       input.checked = checked;

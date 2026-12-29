@@ -246,7 +246,7 @@ constexpr std::size_t kIrListMaxRows = 300;
 } // namespace
 
 Ptr Shell::BuildResourceSlot(const guitarfx::GraphNode& node, const std::string& resourceType, int resourceIndex,
-                             const std::string& label, bool optional, bool stacked, bool allowBrowse)
+                             const std::string& label, bool optional, bool stacked, bool allowBrowse, float* bareWidth)
 {
     auto& commands = mSession.Commands();
     const std::string nodeId = node.id;
@@ -410,6 +410,15 @@ Ptr Shell::BuildResourceSlot(const guitarfx::GraphNode& node, const std::string&
 
     auto controls = empty && !missing ? Row({previous, HGap(6), field, HGap(6), next})
                                       : Row({previous, HGap(6), field, HGap(6), next, HGap(6), clear});
+
+    if (bareWidth != nullptr)
+    {
+        const std::string shown = missing ? std::string(Tr("effects.fileMissing", {{"name", name}})) : name;
+        *bareWidth = empty && !missing ? 360.0f
+                                       : std::ceil(MeasureTextWidth(shown, Font(Weight::Medium).size(12.0f))) + 34.0f +
+                                             3.0f * (26.0f + 6.0f);
+        return controls;
+    }
 
     // On a card that names the slot itself (the IR Cabinet's A and B), the row alone.
     if (stacked && label.empty())

@@ -195,6 +195,11 @@ struct RowSpec;    // library/ResourceRow.h
 class Connector;          // ChainWires.h
 struct LayoutEditorState; // LayoutEditor.h
 class LayoutEditorCanvas; // LayoutEditor.h
+struct LayoutStandardControls;
+struct LayoutStandardRequest;
+class LayoutForm;       // LayoutEditorForm.h
+struct LayoutFormHost;  // LayoutEditorForm.h
+struct LayoutImagePick; // LayoutEditorImagePicker.cpp
 
 namespace chain
 {
@@ -254,8 +259,9 @@ class Shell
     /// Space with no effect picked out: a tap on the tempo.
     void TapTempo();
     /// A layer of the view's own (a dialog, a drop-down), which takes keys while it has focus,
-    /// wrapped so the shortcuts (Esc above all) still reach HandleKey.
-    Ptr KeyLayer(Ptr layer);
+    /// wrapped so the shortcuts (Esc above all) still reach HandleKey. A page's (not
+    /// `focusContent`) puts no caret in its first text box.
+    Ptr KeyLayer(Ptr layer, bool focusContent = true);
     /// A layer at the foot of the view that gives way to the on-screen keyboard.
     Ptr AvoidKeyboard(Ptr layer);
     void TickKeyboard();
@@ -668,7 +674,9 @@ class Shell
     [[nodiscard]] std::string EffectPageSignature() const;
     Ptr BuildEffectPage();
     /// The page at a scale, and how much of the stage's height it would take there.
-    Ptr BuildEffectPage(float zoom, float& height);
+    /// With `standard`, it is not the page that is made but the standard controls its request asks
+    /// for, and null is returned.
+    Ptr BuildEffectPage(float zoom, float& height, LayoutStandardRequest* standard = nullptr);
     void SyncEffectValues();
     void OpenEffectPresets();
     /// An enum's flyout (EnumPicker.cpp): search, its groups as tiles, its choices; hung from `anchor`.
@@ -677,9 +685,11 @@ class Shell
     /// a flyout already up, as a drop-down list does, and only it closes.
     void OpenEnumChooser(const guitarfx::uiclient::EffectParamInfo& info, el::rect anchor, double value,
                          std::function<void(std::size_t index)> onChoose, bool overOverlay);
+    /// With `bareWidth`, the row alone, its label left to the caller (a custom layout's): it is told
+    /// how wide the row is with the whole name on it.
     [[nodiscard]] Ptr BuildResourceSlot(const guitarfx::GraphNode& node, const std::string& resourceType,
                                         int resourceIndex, const std::string& label, bool optional,
-                                        bool stacked = false, bool allowBrowse = true);
+                                        bool stacked = false, bool allowBrowse = true, float* bareWidth = nullptr);
     [[nodiscard]] Ptr BuildSplitBranches(const guitarfx::GraphNode& splitter);
     /// A third-party plugin node's list, Open Plugin and Browse (NodeControls.cpp).
     [[nodiscard]] Ptr BuildPluginHost(const guitarfx::GraphNode& node);
@@ -725,8 +735,8 @@ class Shell
     // EffectLayoutPage.cpp: what a layout's controls do on `nodeId`, and its model and IR slot
     // rows (called while the layout is built: the node is held by reference).
     [[nodiscard]] LayoutActions LayoutActionsFor(const std::string& nodeId);
-    [[nodiscard]] std::function<Ptr(const guitarfx::uiclient::LayoutResourceSlot&, const std::string&, float)>
-    LayoutSlotRows(const guitarfx::GraphNode& node);
+    [[nodiscard]] std::function<LayoutSlotRow(const guitarfx::uiclient::LayoutResourceSlot&)> LayoutSlotRows(
+        const guitarfx::GraphNode& node);
 
     // LayoutEditor*.cpp: the layout designer (layoutDesigner.ts), over the whole window.
     enum class LayoutEditorStart
@@ -742,10 +752,36 @@ class Shell
     void CloseLayoutEditor(bool ask);
     /// Per tick: the engine's answers, and the parts an edit left to build again.
     void SyncLayoutEditor();
+    /// The engine's answers to a save, an import, an export and a picture chosen from a file.
+    void TakeLayoutImagePick();
+    void TakeLayoutExport();
+    void TakeLayoutImport();
+    void TakeLayoutSave();
     bool LayoutEditorKey(const el::key_info& k);
     void RebuildLayoutEditorCanvas();
+    /// What draws `layout` at `scale`: the effect as it is in preview, else a stand-in for it at
+    /// its default values, with the standard controls of a backdrop.
+    [[nodiscard]] LayoutViewInput LayoutEditorView(const guitarfx::uiclient::EffectLayout& layout, double scale);
+    /// The draft's standard controls as the effect's panel draws them, built again when what they
+    /// are drawn from changes.
+    const LayoutStandardControls& LayoutEditorStandardControls(const guitarfx::uiclient::EffectLayout& layout);
+    [[nodiscard]] std::string LayoutStandardFor() const;
+    /// The size an element is drawn at, once the canvas has drawn it.
+    [[nodiscard]] std::optional<guitarfx::uiclient::LayoutSize> DrawnLayoutSize(
+        const guitarfx::uiclient::layout_edit::Ref& ref) const;
+    /// Takes what is typed in the designer's fields and not yet entered.
+    void CommitLayoutField();
+    // LayoutEditorFrame.cpp
+    /// Shares out the window again when its size, the preview, the tab or an error changes that.
+    void SyncLayoutEditorFrame();
+    [[nodiscard]] Ptr BuildLayoutNameField();
+    [[nodiscard]] Ptr BuildLayoutEditorTitle();
     [[nodiscard]] Ptr BuildLayoutEditorToolbar();
+    [[nodiscard]] Ptr LayoutSaveButton();
     [[nodiscard]] Ptr BuildLayoutEditorStatus();
+    void SetLayoutEditorPreview(bool on);
+    void StepLayoutEditorZoom(int step);
+    void FitLayoutEditor();
     /// One edit of the draft: `edit` changes it and says whether it did. Recorded for undo under
     /// `key` (an edit with the key of the last within a second joins its step); `structural`: the
     /// panel is built again (an element added or gone), else it keeps its fields as typed in.
@@ -768,19 +804,49 @@ class Shell
     void OpenLayoutElementMenu(const guitarfx::uiclient::layout_edit::Ref& ref, el::point at);
     /// A small picture of the layout for the library's lists, as a PNG data URL ("" if it cannot).
     [[nodiscard]] std::string LayoutThumbnail(const nlohmann::json& layout);
-    // LayoutEditorPanel.cpp, LayoutEditorMediaPanel.cpp, LayoutEditorImagePicker.cpp, LayoutEditorSizePreview.cpp
-    [[nodiscard]] Ptr BuildLayoutEditorPanel();
+    // LayoutEditorLists.cpp
+    [[nodiscard]] std::vector<guitarfx::uiclient::layout_edit::ResourceCandidate> LayoutEditorSlots() const;
+    [[nodiscard]] std::vector<MenuItem> LayoutAddRows();
+    [[nodiscard]] Ptr BuildLayoutAddList(float width);
+    /// The layers, and how tall they all are in `height`.
+    [[nodiscard]] Ptr BuildLayoutLayersList(float& height);
     void OpenLayoutAddMenu(el::rect anchor);
     void AddLayoutControls(bool all, const std::string& key = {});
+    void AddToLayout(const std::function<guitarfx::uiclient::layout_edit::Ref(nlohmann::json&)>& add);
+    // LayoutEditorPanel.cpp, LayoutEditorElementPanel.cpp, LayoutEditorMediaPanel.cpp, LayoutEditorColours.cpp
+    [[nodiscard]] LayoutFormHost LayoutEditorFormHost();
+    [[nodiscard]] Ptr BuildLayoutEditorPanel();
+    void BuildLayoutCanvasProperties(LayoutForm& form);
+    void BuildLayoutBackgroundProperties(LayoutForm& form, const nlohmann::json& background);
+    void ChangeLayoutBackgroundType(int layer, const std::string& type);
+    void BuildLayoutStandardControlsProperties(LayoutForm& form);
+    void BuildLayoutControlProperties(LayoutForm& form, const nlohmann::json& control);
+    void BuildLayoutLabelProperties(LayoutForm& form, const nlohmann::json& label);
+    void BuildLayoutOverlayProperties(LayoutForm& form, const nlohmann::json& overlay);
+    void AddLayoutPositionRows(LayoutForm& form, const guitarfx::uiclient::layout_edit::Ref& ref);
+    void BuildLayoutCanvasMediaSections(LayoutForm& form);
+    void BuildLayoutAssetsSection(LayoutForm& form);
+    void AddLayoutCreditRows(LayoutForm& form, const guitarfx::uiclient::LayoutImageRef& image,
+                             const std::string& title);
+    void BuildLayoutControlMediaSections(LayoutForm& form, const guitarfx::uiclient::layout_edit::Ref& ref,
+                                         const std::string& kind);
+    void OpenLayoutColours(el::rect anchor, const std::string& label, const std::string& key,
+                           const std::function<std::string(const nlohmann::json&)>& read,
+                           const std::function<bool(nlohmann::json&, const std::string&)>& write);
+    // LayoutEditorImagePicker.cpp, LayoutEditorSizePreview.cpp
     void OpenLayoutImagePicker(const std::string& title, const std::string& purpose, const std::string& currentImageId,
                                std::function<void(const std::string& imageId)> onPick, bool allowClear = true);
+    void ShowLayoutImagePicker(const std::shared_ptr<LayoutImagePick>& pick);
+    [[nodiscard]] Ptr LayoutImagePickerRow(const std::shared_ptr<LayoutImagePick>& pick,
+                                           const guitarfx::uiclient::LayoutImageRef& ref, const std::string& category);
+    void FileLayoutImage(const std::shared_ptr<LayoutImagePick>& pick, const std::string& imageId,
+                         const std::string& category);
+    [[nodiscard]] Ptr LayoutImageThumb(const std::string& imageId, float side);
     void BrowseLayoutImageFor(const std::string& purpose, std::function<void(const std::string& imageId)> onPick);
     [[nodiscard]] Ptr BuildLayoutImagePickerRow(const std::string& label, const std::string& purpose,
                                                 const std::string& currentImageId,
                                                 std::function<void(const std::string& imageId)> onPick,
                                                 bool allowClear = true);
-    void BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows);
-    void BuildLayoutControlMediaSections(const nlohmann::json& control, std::vector<Ptr>& rows);
     void OpenLayoutSizePreview();
     void CloseLayoutSizePreview();
 
@@ -2094,7 +2160,9 @@ class Shell
     std::shared_ptr<LayoutEditorState> mLayoutEditor;
     std::shared_ptr<LayoutEditorCanvas> mLayoutCanvas;
     Ptr mLayoutEditorLayer;
-    SlotPtr mLayoutToolbarSlot, mLayoutPanelSlot, mLayoutStatusSlot;
+    SlotPtr mLayoutFrameSlot; // how the rest is shared out, built again as the window changes
+    SlotPtr mLayoutTitleSlot, mLayoutToolbarSlot, mLayoutAddSlot, mLayoutLayersSlot, mLayoutPanelSlot,
+        mLayoutStatusSlot;
     std::shared_ptr<FilePickerState> mFilePicker;
     std::filesystem::path mLastPickedFolder; // where the next picker opens
     std::shared_ptr<bool> mAlive = std::make_shared<bool>(true);

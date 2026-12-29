@@ -613,7 +613,7 @@ pub const SCENES: &[Scene] = &[
             .as_ref()
             .and_then(|p| p.graph.find_node(&s.selected_node_id))
             .map(|n| n.node_type.clone());
-        ui::open_layout_designer_for(s, &node_type.unwrap_or_default(), "", "", tr("common.layout"));
+        ui::open_layout_designer_for(s, &node_type.unwrap_or_default(), "", "");
     }),
     ("dialog-effect-designer", |s| {
         dialog_scene(s);

@@ -5,7 +5,8 @@
   bottom: 52px;
   left: 50%;
   transform: translateX(-50%) translateY(8px);
-  z-index: 200;
+  /* Over a dialog, and over the layout designer, which fills the window. */
+  z-index: calc(var(--z-modal, 1000) + 20);
   background: var(--toast-bg, var(--bg-elevated, #2a2a2a));
   color: var(--toast-ink, var(--text-dark-primary, #ddd));
   font-size: 11px;

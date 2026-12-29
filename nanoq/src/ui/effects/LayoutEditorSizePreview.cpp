@@ -8,7 +8,6 @@
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 #include "uiclient/EffectLayouts.h"
-#include "uiclient/ExposedResources.h"
 
 #include <algorithm>
 #include <cmath>
@@ -90,37 +89,6 @@ class SizePreviewFrame final : public el::element
     float mPanelW, mPanelH, mDrawnW, mDrawnH;
     bool mAlignStart;
 };
-
-/// Simple stub box rendered inside a backdrop layout when previewing at panel size.
-class BackdropStubBox final : public el::element
-{
-  public:
-    BackdropStubBox(const Theme& theme, float w, float h) : mTheme(theme), mW(w), mH(h)
-    {
-    }
-
-    el::view_limits limits(const el::basic_context&) const override
-    {
-        return {{mW, mH}, {mW, mH}};
-    }
-
-    void draw(const el::context& ctx) override
-    {
-        auto& cnv = ctx.canvas;
-        const auto b = ctx.bounds;
-        cnv.fill_style(mTheme.Panel().opacity(0.75f));
-        cnv.fill_round_rect(b, 6.0f);
-        cnv.stroke_style(mTheme.Accent().opacity(0.6f));
-        cnv.line_width(1.0f);
-        cnv.stroke_round_rect(b.inset(0.5f, 0.5f), 6.0f);
-        FillText(cnv, Tr("common.standardControls"), Font(Weight::Medium).size(12.0f), mTheme.TextMuted(), b,
-                 HAlign::Centre);
-    }
-
-  private:
-    const Theme& mTheme;
-    float mW, mH;
-};
 } // namespace
 
 void Shell::CloseLayoutSizePreview()
@@ -141,6 +109,7 @@ void Shell::OpenLayoutSizePreview()
         return;
     }
 
+    CommitLayoutField();
     st->sizePreviewOpen = true;
     const int idx = std::clamp(st->sizePreviewPreset, 0, 3);
     const auto& preset = PreviewPanels()[idx];
@@ -154,42 +123,15 @@ void Shell::OpenLayoutSizePreview()
     const float drawnH = static_cast<float>(std::max(1.0, std::round(layout.dimensions.height * scale)));
     const bool alignStart = layout.scaling && layout.scaling->align == "start";
 
-    const auto* liveNode = mState.activePreset ? mState.activePreset->graph.FindNode(st->nodeId) : nullptr;
-    const auto& node = liveNode != nullptr ? *liveNode : LayoutStandIn(st->effectType);
-    const auto* type = mState.FindEffectType(st->effectType);
-
-    LayoutViewInput input;
-    input.layout = &layout;
-    input.node = &node;
-    input.type = type;
-    input.scale = scale;
-    input.resourceSlot = LayoutSlotRows(node);
-
-    if (layout.useDefaultControls)
-    {
-        const float stubW =
-            layout.defaultControlsArea
-                ? static_cast<float>(layout.defaultControlsArea->width)
-                : std::max(80.0f, static_cast<float>(layout.dimensions.width - layout.defaultControlsOffset.x - 16.0));
-        const float stubH =
-            layout.defaultControlsArea
-                ? static_cast<float>(layout.defaultControlsArea->height)
-                : std::clamp(static_cast<float>(layout.dimensions.height - layout.defaultControlsOffset.y - 16.0),
-                             48.0f, 160.0f);
-        input.defaultControls = std::make_shared<BackdropStubBox>(mTheme, stubW, stubH);
-        input.defaultControlsSize = {stubW, stubH};
-    }
-
+    auto input = LayoutEditorView(layout, scale);
+    input.drawnScale = scale; // small text held to a readable size, as the panel holds it
     auto parts = BuildLayoutView(mTheme, *mLayoutImages, input, LayoutActions{});
 
     // Report scale + which smaller rendition copies would be chosen at this panel size.
     const double dpr = std::max(1.0, static_cast<double>(mLayoutImages ? mLayoutImages->PixelRatio() : 1.0f));
-    char reportBuf[128];
-    std::snprintf(reportBuf, sizeof(reportBuf), "Drawn at %d%% on a %.2g\xC3\x97 screen",
-                  static_cast<int>(std::round(scale * 100.0)), dpr);
-    std::string report = reportBuf;
-
-    std::vector<std::string> copyNotes;
+    char ratio[16];
+    std::snprintf(ratio, sizeof(ratio), "%.2g", dpr);
+    std::string copies;
 
     for (const auto& imageId : LayoutImageIds(layout))
     {
@@ -198,25 +140,17 @@ void Shell::OpenLayoutSizePreview()
             if (const int edge = ChooseLayoutRendition(it->second, drawnW, dpr); edge > 0)
             {
                 const std::string name = it->second.fileName.empty() ? imageId : it->second.fileName;
-                copyNotes.push_back(Tr("layouts.atPx", {{"name", name}, {"edge", edge}}));
+                copies +=
+                    (copies.empty() ? "" : ", ") + std::string(Tr("layouts.atPx", {{"name", name}, {"edge", edge}}));
             }
         }
     }
 
-    if (!copyNotes.empty())
-    {
-        report += " \xC2\xB7 copies: ";
-
-        for (std::size_t i = 0; i < copyNotes.size(); ++i)
-        {
-            if (i > 0)
-            {
-                report += ", ";
-            }
-
-            report += copyNotes[i];
-        }
-    }
+    const std::string report =
+        Tr("layouts.drawnAtOnAScreen",
+           {{"scale", static_cast<int>(std::round(scale * 100.0))},
+            {"pixelRatio", std::string(ratio)},
+            {"count", copies.empty() ? std::string() : std::string(Tr("layouts.copies", {{"copies", copies}}))}});
 
     // Preset bar.
     std::vector<Ptr> presetRow;

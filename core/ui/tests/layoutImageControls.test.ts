@@ -177,9 +177,8 @@ describe("the Image & Size panel", () => {
   function host(): LayoutPropertiesHost {
     return {
       getLayout: () => null, getParamDefs: () => [], getResourceCandidates: () => [], getSidebarContent: () => null,
-      pushUndoState: () => {}, pushSidebarUndoOnce: () => {}, renderCanvas: () => {}, renderSidebar: () => {}, selectElement: () => {},
-      renderImageOptionsHtml: () => `<option value="">-</option><option value="strip">strip</option><option value="logo">logo</option>`,
-      browseBackgroundImage: () => {}, browseKnobImage: () => {}, isResourceControl: () => false,
+      changed: () => {}, holdStep: () => {}, releaseStep: () => {}, removeSelected: () => {}, getDrawnSize: () => ({ width: 0, height: 0 }), renderSidebar: () => {},
+      renderImageOptionsHtml: () => `<option value="">-</option><option value="strip">strip</option><option value="logo">logo</option>`, isResourceControl: () => false,
     };
   }
   const change = (id: string, value: string) => {
@@ -201,12 +200,9 @@ describe("the Image & Size panel", () => {
     bindControlImageGroup(control, h);
     change("prop-ci-knob-frames", "128");
     change("prop-ci-knob-columns", "8");
-    change("prop-ci-knob-diameter", "96");
-    expect(control.style).toMatchObject({ knobDiameter: 96, knobImage: { frames: 128, columns: 8 } });
+    expect(control.style).toMatchObject({ knobImage: { frames: 128, columns: 8 } });
 
-    change("prop-ci-knob-diameter", "");
     change("prop-ci-knob-mode", "");
-    expect(control.style?.knobDiameter).toBeUndefined();
     expect(control.style?.knobImage).toBeUndefined();
   });
 

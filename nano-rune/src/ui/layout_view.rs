@@ -266,7 +266,7 @@ pub fn readable_size(size: f32, drawn: f32) -> f32 {
 /// Drawn at `drawn` times its size, it is held to one that can be read.
 pub fn text_label(tl: &LayoutTextLabel, theme: &Theme, drawn: f32) -> El {
     let size = readable_size(tl.font_size.max(1.0), drawn);
-    let font = theme.exact_font(size, if tl.bold { 700.0 } else { 400.0 });
+    let font = theme.exact_font(size, tl.weight);
     text(tl.text.as_str())
         .font(with_font_family(font, &tl.font_family))
         .color(css_color(&tl.color).unwrap_or(theme.text_on_dark()))
@@ -296,6 +296,26 @@ fn coloured_theme(theme: &Theme, label: Option<Color>, value: Option<Color>) -> 
 /// The effect's standard controls on a layout's backdrop: moved and scaled as the layout asks, in
 /// its colours, and shrunk to its area for them when it has one.
 fn default_controls(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, cv: Canvas, theme: &Theme) -> El {
+    default_controls_in(s, node, info, cv, theme, |_, controls| controls)
+}
+
+/// The parts of the standard controls that can be told apart as they are drawn.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ControlsPart {
+    All,
+    /// The groups, for controls that have nothing wider.
+    Groups,
+}
+
+/// `default_controls` with what `part` makes of each part of them, inside their scale.
+pub fn default_controls_in(
+    s: &AppState,
+    node: &GraphNode,
+    info: &EffectTypeInfo,
+    cv: Canvas,
+    theme: &Theme,
+    part: impl Fn(ControlsPart, El) -> El,
+) -> El {
     let layout = cv.layout;
     let own = coloured_theme(
         theme,
@@ -324,12 +344,11 @@ fn default_controls(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, cv: C
         .map_or(layout.width, |(w, _)| w / (sx * fit));
     let mut inner = col().w(width).gap(12.0);
 
-    if info.resource_type == "nam"
-        && node_blend_id(node).is_empty()
-        && let Some(slot) = build_resource_slots(s, node, info, false, theme)
-    {
-        inner = inner.child(slot);
-    }
+    let slot = (info.resource_type == "nam" && node_blend_id(node).is_empty())
+        .then(|| build_resource_slots(s, node, info, false, theme))
+        .flatten();
+    let has_slot = slot.is_some();
+    inner = inner.children(slot);
 
     let has_tabs = info.parameters.iter().any(|p| p.advanced) && info.parameters.iter().any(|p| !p.advanced);
 
@@ -337,9 +356,17 @@ fn default_controls(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, cv: C
         inner = inner.child(build_main_advanced_tabs(s, theme));
     }
 
-    inner = inner.child(default_groups(s, node, info, cv, shown, advanced, width, theme));
+    let groups = default_groups(s, node, info, cv, shown, advanced, width, theme);
+    let groups = if has_slot {
+        groups
+    } else {
+        part(ControlsPart::Groups, groups)
+    };
+    inner = inner.child(row().w_full().child(groups));
 
     if let Some((_, area_h)) = layout.default_controls_area {
+        // Keyed by its area, since a measure is only told again when it differs from the last one.
+        inner = inner.key(format!("cl-std/{fit_for}"));
         inner = inner.on_layout_tx(move |s: &mut AppState, r, tx: &mut Tx| {
             // The rect may or may not include the scales around it, but its shape always tells.
             let tall = r[3] / r[2].max(1.0) * width * sy * fit;
@@ -357,7 +384,7 @@ fn default_controls(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, cv: C
     el().absolute(x.round(), y.round())
         .origin(0.0, 0.0)
         .scale_xy(sx * fit, sy * fit)
-        .child(inner)
+        .child(part(ControlsPart::All, inner))
 }
 
 /// The next size to try for controls that came out `tall` at `fit`, in an area `area_h` high.
@@ -388,14 +415,16 @@ fn default_groups(
     }
 
     let items = || row().flex_wrap().gap(16.0).justify_center().items_start();
-    let mut boxes = row().w_full().flex_wrap().gap(18.0).items_stretch();
+    let mut boxes = row().max_w(width).flex_wrap().gap(18.0).items_stretch();
 
     if !blend.is_empty() {
         let knobs = blend.iter().map(|k| {
             let art = default_knob_art(s, theme, cv, k.norm);
             k.knob(s, node, KNOB_SIZE, art, theme).min_w(86.0)
         });
-        boxes = boxes.child(group_box(cv.layout, None, items().children(knobs), width, theme).grow(1.0));
+        boxes = boxes
+            .w_full()
+            .child(group_box(cv.layout, None, items().children(knobs), width, theme).grow(1.0));
     }
 
     for (name, params) in group_params(shown) {
@@ -407,6 +436,7 @@ fn default_groups(
 
         if name.is_empty() {
             card = card.grow(1.0);
+            boxes = boxes.w_full();
         }
 
         boxes = boxes.child(card);

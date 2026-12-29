@@ -1,14 +1,14 @@
 {
   "budget": 800,
   "allowed": {
-    "ts/layoutDesigner.ts": 1982,
     "ts/practiceTool.ts": 1260,
-    "css/tone-sharing.css": 1209,
-    "ts/presets/archive.ts": 1209,
+    "css/tone-sharing.css": 1207,
+    "ts/presets/archive.ts": 1198,
+    "ts/signalPath.ts": 1105,
     "ts/riffLibrary.ts": 970,
-    "ts/signalPath.ts": 1112,
+    "ts/layoutDesigner.ts": 959,
     "css/controls.css": 912,
     "ts/resourceBrowser.ts": 906,
-    "css/themes/studio-1973-skin.css": 886
+    "css/themes/studio-1973-skin.css": 880
   }
 }

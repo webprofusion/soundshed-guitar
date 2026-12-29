@@ -73,12 +73,11 @@ pub(super) fn layouts(s: &AppState, theme: &Theme, col_q: &str) -> (El, El) {
 
         let open = |copy: bool| {
             let (et, bid, lid) = (layout.effect_type.clone(), layout.blend_id.clone(), id.to_string());
-            let name = layout.name.clone();
             move |s: &mut AppState| {
                 if copy {
                     crate::ui::designers::open_layout_copy(s, &et, &bid, &lid);
                 } else {
-                    crate::ui::designers::open_layout_designer_for(s, &et, &bid, &lid, &name);
+                    crate::ui::designers::open_layout_designer_for(s, &et, &bid, &lid);
                 }
             }
         };
@@ -174,7 +173,7 @@ pub(super) fn layouts(s: &AppState, theme: &Theme, col_q: &str) -> (El, El) {
                         )
                     })
                     .unwrap_or_else(|| (crate::model::GUID_PARAMETRIC_EQ.to_string(), String::new()));
-                crate::ui::designers::open_layout_designer_for(s, &et, &bid, "", "");
+                crate::ui::designers::open_layout_designer_for(s, &et, &bid, "");
             },
         ))
         .child(skinned_button(

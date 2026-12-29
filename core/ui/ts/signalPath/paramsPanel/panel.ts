@@ -17,8 +17,7 @@ import { formatParamValue, renderCustomLayout, renderCustomLayoutBackdrop } from
 import { effectiveTaper } from "../../paramTaper.js";
 import { EffectTypeRegistry, getNodeEffectInfo } from "../../presetV2.js";
 import { blendKnobDataAttributes, type BlendParamDef } from "../../blendUtils.js";
-import { bindBlendEditorControls, computeBlendParamRange, denormalizeBlendValue, getBlendKnobBinding, getBlendState, normalizeBlendValue } from "../../signalPathBlend.js";
-import type { BlendParamRange } from "../../signalPathBlend.js";
+import { bindBlendEditorControls, denormalizeBlendValue, getBlendState, normalizeBlendValue } from "../../signalPathBlend.js";
 import { uiState } from "../../state.js";
 import type { GraphNode, Preset } from "../../types.js";
 import { clampValue, escapeHtml } from "../../utils.js";
@@ -49,6 +48,7 @@ import { bindBlendModeOverride, bindBypassButton, bindCustomEffectActionControls
 import { bindChannelModeControl, renderChannelModeControl } from "./channelMode.js";
 import { bindEnumPickerTriggers, buildDropdownParamHtml, buildEnumPickerTriggerHtml, isDropdownParam, isPickerParam } from "./enumPicker.js";
 import { buildPickupDesignSectionHtml, buildPickupResponseSectionHtml, isPickupMatchNode, PICKUP_DESIGN_PARAM_KEYS } from "./pickupResponse.js";
+import { nodeParamDefs } from "./nodeParamDefs.js";
 import { bindNodeParamControls, bindParamTabs, formatParamLabel, isToggleParam } from "./paramControls.js";
 import { paramGroupBlockHtml } from "../../parameterControlMarkup.js";
 import { applyParamVisibility, isParamVisible, withParamVisibility } from "./paramVisibility.js";
@@ -135,42 +135,11 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
   
   // Get parameter definitions from registry
   const typeInfo = getNodeEffectInfo(node);
-  let paramDefs: BlendParamDef[] = typeInfo?.parameters || [];
-  if (EffectTypeRegistry.resolve(node.type) === EffectGuids.kEqGraphic) {
-    paramDefs = [];
-  }
-
+  const nodeParams = nodeParamDefs(node);
+  let paramDefs: BlendParamDef[] = nodeParams.paramDefs;
+  const { blendParamRanges } = nodeParams;
   const blendState = getBlendState(node);
-  const blendParamRanges = new Map<string, BlendParamRange>();
-  if (blendState) {
-    blendState.paramIds.forEach((paramId) => {
-      const currentValue = node.params[paramId];
-      const range = computeBlendParamRange(paramId, blendState.mappings, currentValue);
-      blendParamRanges.set(paramId, range);
-    });
 
-    const blendParamDefs = blendState.paramIds.map((paramId) => {
-      const range = blendParamRanges.get(paramId);
-      return {
-        key: paramId,
-        name: range?.spec?.label ?? formatParamLabel(paramId),
-        default: range?.defaultValue ?? 0,
-        min: range?.min ?? -1,
-        max: range?.max ?? 1,
-        unit: "amount",
-        step: 0.1,
-        blend: getBlendKnobBinding(paramId, blendState),
-      };
-    });
-
-    // With no model captured at any setting there are no mapped knobs, and the Blend sweep
-    // is what picks the model, so it stays.
-    const nonBlendParams = blendParamDefs.length
-      ? paramDefs.filter((paramDef) => paramDef.key !== "blend")
-      : paramDefs;
-    paramDefs = [...blendParamDefs, ...nonBlendParams];
-  }
-  
   // The IR Cabinet's IR B offset has a section of its own rather than a knob.
   if (isIrCabNode(node)) {
     paramDefs = paramDefs.filter((paramDef) => !IR_ALIGNMENT_PARAM_KEYS.includes(paramDef.key));

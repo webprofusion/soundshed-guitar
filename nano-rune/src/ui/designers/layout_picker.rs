@@ -1,20 +1,48 @@
-//! What can be added to a layout: text, rectangles, backgrounds, and the effect's parameters and
-//! model or IR selectors that are not placed yet (`addElements.ts`).
+//! The list of what can be added to a layout: text, rectangles, backgrounds, and the effect's
+//! parameters and model or IR selectors that are not placed yet.
 
-use super::layout_serialization::*;
+use super::layout_geometry::{Area, free_place};
 use super::*;
+use crate::layouts::LayoutResourceSlot;
 use serde_json::Value;
+use std::rc::Rc;
 
-/// Room between two controls added together.
-const CONTROL_STEP: f64 = 80.0;
+/// The room a control is given before it is first drawn.
+const KNOB_ROOM: [f64; 2] = [80.0, 72.0];
+const SLOT_ROOM: [f64; 2] = [180.0, 64.0];
+const LABEL_ROOM: [f64; 2] = [80.0, 20.0];
 
-pub(super) fn add_label(s: &mut AppState) {
-    let doc = &s.layout_designer.doc;
-    let x = snap(doc, canvas_size(doc)[0] / 2.0 - 40.0).max(0.0);
+/// The first free place on the layout for something of `size`.
+fn place_for(s: &AppState, size: [f64; 2]) -> [f64; 2] {
+    let ld = &*s.layout_designer;
+    free_place(
+        size,
+        &areas(ld, &ld.doc, None),
+        canvas_size(&ld.doc),
+        grid_size(&ld.doc),
+    )
+}
+
+/// The middle of what shows of the layout, for something of `size`, on the grid.
+fn middle_of_view(s: &AppState, size: [f64; 2]) -> [f64; 2] {
+    let ld = &*s.layout_designer;
+    let (shown, whole, step) = (
+        layout_viewport::shown_area(ld),
+        canvas_size(&ld.doc),
+        grid_size(&ld.doc),
+    );
+    [0, 1].map(|i| {
+        let v = shown.at[i] + (shown.size[i] - size[i]) * 0.5;
+        ((v / step).round() * step).clamp(0.0, (whole[i] - size[i]).max(0.0))
+    })
+}
+
+fn add_label(s: &mut AppState) {
+    let at = place_for(s, LABEL_ROOM);
     let label = json!({
         "id": crate::layout_rules::new_id("label"),
         "text": tr("layouts.newLabel"),
-        "position": point(x, snap(doc, 20.0)),
+        "position": point(at[0], at[1]),
         "fontSize": 14,
         "fontWeight": "normal",
         "color": "#ffffff",
@@ -23,13 +51,13 @@ pub(super) fn add_label(s: &mut AppState) {
     add_element(s, "textLabels", label);
 }
 
-pub(super) fn add_overlay(s: &mut AppState) {
-    let doc = &s.layout_designer.doc;
-    let [w, h] = canvas_size(doc);
+fn add_overlay(s: &mut AppState) {
+    let size = [160.0, 100.0];
+    let at = middle_of_view(s, size);
     let overlay = json!({
         "id": crate::layout_rules::new_id("overlay"),
-        "position": point(snap(doc, w / 2.0 - 80.0).max(0.0), snap(doc, h / 2.0 - 50.0).max(0.0)),
-        "size": { "width": 160, "height": 100 },
+        "position": point(at[0], at[1]),
+        "size": size_json(size),
         "style": {
             "visibilityMode": "always",
             "toggleBypassOnClick": false,
@@ -45,12 +73,12 @@ pub(super) fn add_overlay(s: &mut AppState) {
 
 /// A round rectangle that switches the effect on and off.
 fn add_footswitch(s: &mut AppState) {
-    let doc = &s.layout_designer.doc;
-    let [w, h] = canvas_size(doc);
+    let size = [64.0, 64.0];
+    let at = middle_of_view(s, size);
     let overlay = json!({
         "id": crate::layout_rules::new_id("overlay"),
-        "position": point(snap(doc, w / 2.0 - 32.0).max(0.0), snap(doc, h - 72.0).max(0.0)),
-        "size": { "width": 64, "height": 64 },
+        "position": point(at[0], at[1]),
+        "size": size_json(size),
         "style": {
             "visibilityMode": "always",
             "toggleBypassOnClick": true,
@@ -64,71 +92,70 @@ fn add_footswitch(s: &mut AppState) {
     add_element(s, "overlays", overlay);
 }
 
-fn add_background(s: &mut AppState, image: bool) {
+/// Adds a background to the next free layer: the picture `image`, or a plain colour.
+fn add_background(s: &mut AppState, image: Option<&str>) {
     let Some(layer) = free_background_layer(&s.layout_designer.doc) else {
-        s.client
-            .set_toast(tr_args("layouts.maximumBackgroundLayers", &[("max", &MAX_BACKGROUNDS)]));
         return;
     };
-    let background = if image {
-        json!({ "layerIndex": layer, "type": "image", "value": "", "opacity": 1, "size": "contain" })
-    } else {
-        json!({ "layerIndex": layer, "type": "color", "value": DEFAULT_COLOUR, "opacity": 1 })
+
+    let background = match image {
+        Some(id) => json!({ "layerIndex": layer, "type": "image", "value": id, "opacity": 1, "size": "contain" }),
+        None => json!({ "layerIndex": layer, "type": "color", "value": DEFAULT_COLOUR, "opacity": 1 }),
     };
+
     add_element(s, "backgrounds", background);
 }
 
-fn placed(doc: &Value, key: &str) -> bool {
-    doc["controls"]
-        .as_array()
-        .is_some_and(|c| c.iter().any(|c| str_at(c, "/paramKey") == key))
-}
-
-fn add_parameter(s: &mut AppState, param: &LayoutParam) {
-    let doc = &s.layout_designer.doc;
-    let [w, h] = canvas_size(doc);
-    let control = new_control(
-        param,
-        snap(doc, w / 2.0 - 24.0).max(0.0),
-        snap(doc, h / 2.0 - 24.0).max(0.0),
-    );
-    add_element(s, "controls", control);
-}
-
-/// Places every parameter still missing, in rows from the top left, as one undo step.
-fn add_remaining(s: &mut AppState) {
-    let doc = &s.layout_designer.doc;
-    let missing: Vec<LayoutParam> = draft_params(s).into_iter().filter(|p| !placed(doc, &p.key)).collect();
-
-    if missing.is_empty() {
-        s.client.set_toast(tr("layouts.allControlsAreAlreadyIn").to_string());
-        return;
-    }
-
-    commit_fields(s);
-    edit(s, "", |doc| place_all(doc, &missing));
-}
-
-fn place_all(doc: &mut Value, missing: &[LayoutParam]) {
-    let [w, h] = canvas_size(doc);
-    let columns = ((w - 40.0) / CONTROL_STEP).floor().max(1.0) as usize;
-    let taken: Vec<(f64, f64)> = (0..list_len(doc, "controls"))
-        .map(|i| position(doc, crate::app_state::LayoutPick::Control(i)))
-        .collect();
-    // The first places no control is on; past the canvas's end, its last row.
-    let mut places = (0..).map(|i: usize| {
-        let (col, row) = ((i % columns) as f64, (i / columns) as f64);
-        (40.0 + col * CONTROL_STEP, 60.0 + row * CONTROL_STEP)
+/// Opens the image library; the picture chosen there is the background.
+fn choose_background(s: &mut AppState) {
+    s.layout_designer.add_at = None;
+    let apply = Rc::new(|s: &mut AppState, id: &str| {
+        if !id.is_empty() {
+            add_background(s, Some(id));
+        }
     });
-    let added: Vec<Value> = missing
+    layout_image_library::open_library(s, "", "background", apply);
+}
+
+fn missing_params(s: &AppState) -> Vec<LayoutParam> {
+    let doc = &s.layout_designer.doc;
+    draft_params(s)
+        .into_iter()
+        .filter(|p| !is_placed(doc, &p.key))
+        .collect()
+}
+
+fn missing_slots(s: &AppState) -> Vec<LayoutResourceSlot> {
+    let ld = &*s.layout_designer;
+    ld.resource_slots
         .iter()
-        .filter_map(|p| {
-            let (x, y) = places
-                .find(|(x, y)| *y > h || !taken.iter().any(|t| (t.0 - x).abs() < 56.0 && (t.1 - y).abs() < 56.0))?;
-            let y = y.min((h - 60.0).max(0.0));
-            Some(new_control(p, snap(doc, x), snap(doc, y)))
-        })
+        .filter(|r| !is_placed(&ld.doc, &r.key))
+        .cloned()
+        .collect()
+}
+
+/// Places every control that is not placed yet, as one undo step.
+fn add_remaining(s: &mut AppState) {
+    commit_fields(s);
+    s.layout_designer.add_at = None;
+    let (params, slots) = (missing_params(s), missing_slots(s));
+    let ld = &*s.layout_designer;
+    let taken = areas(ld, &ld.doc, None);
+    edit(s, "", |doc| place_all(doc, &params, &slots, taken));
+}
+
+fn place_all(doc: &mut Value, params: &[LayoutParam], slots: &[LayoutResourceSlot], mut taken: Vec<Area>) {
+    let (whole, step) = (canvas_size(doc), grid_size(doc));
+    let mut place = |size: [f64; 2]| {
+        let at = free_place(size, &taken, whole, step);
+        taken.push(Area::new(at, size));
+        at
+    };
+    let mut added: Vec<Value> = slots
+        .iter()
+        .map(|slot| new_resource_control(slot, place(SLOT_ROOM)))
         .collect();
+    added.extend(params.iter().map(|p| new_control(p, place(KNOB_ROOM))));
 
     if let Some(items) = list_mut(doc, "controls") {
         items.extend(added);
@@ -137,134 +164,157 @@ fn place_all(doc: &mut Value, missing: &[LayoutParam]) {
 
 pub(super) fn build_layout_add(s: &AppState, theme: &Theme) -> El {
     let ld = &*s.layout_designer;
-    let own_controls = bool_at(&ld.doc, "/useDefaultControls") != Some(true);
-    let button = |key: &str, icon: &str, words: &str, press: fn(&mut AppState)| {
-        skinned_button(
-            key,
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            Some(icon),
-            Some(words),
-            None,
-            26.0,
-            10.0,
-            false,
-            press,
-        )
-        .w_full()
-    };
-    let heading = |words: &str| {
-        text(words.to_uppercase())
-            .font(theme.ui_font(11.0, 700.0).tracking(0.6))
-            .color(theme.modal_text_muted())
-            .w_full()
-    };
-    let hint = |words: &str| {
+    let line = |words: &str| {
         text(words)
             .font(theme.ui_font(11.0, 400.0))
             .color(theme.modal_text_muted())
             .w_full()
             .wrap()
     };
-    let mut out = col()
+    let full = free_background_layer(&ld.doc).is_none();
+    let used = if full { tr("layouts.bothLayersUsed") } else { "" };
+    let row = |key: &str, icon: &str, words: &str, kind: &str, off: bool, press: fn(&mut AppState)| {
+        add_row(s, theme, key, icon, words, kind, off, press)
+    };
+    let out = col()
         .w_full()
-        .gap(5.0)
-        .child(button("ld/add-lbl", "ui-text", tr("common.textLabel"), add_label).help(tr("layouts.addTextLabel")))
-        .child(
-            button("ld/add-ov", "ui-add-rectangle", tr("common.shape"), add_overlay)
-                .help(tr("layouts.addRectangleOverlay")),
-        )
-        .child(button(
+        .gap(4.0)
+        .child(row(
+            "ld/add-lbl",
+            "ui-text",
+            tr("common.textLabel"),
+            "",
+            false,
+            add_label,
+        ))
+        .child(row(
+            "ld/add-ov",
+            "ui-add-rectangle",
+            tr("layouts.rectangle2"),
+            "",
+            false,
+            add_overlay,
+        ))
+        .child(row(
             "ld/add-byp",
             "ui-power",
             tr("app.bypassFootswitch"),
+            "",
+            false,
             add_footswitch,
         ))
+        .child(row(
+            "ld/add-bg-img",
+            "ui-image",
+            tr("layouts.backgroundImage"),
+            used,
+            full,
+            choose_background,
+        ))
+        .child(row(
+            "ld/add-bg",
+            "ui-add-background",
+            tr("layouts.background"),
+            used,
+            full,
+            |s| add_background(s, None),
+        ))
         .child(
-            button("ld/add-bg-img", "ui-image", tr("common.image"), |s| {
-                add_background(s, true)
-            })
-            .help(tr("layouts.addBackgroundImage")),
-        )
-        .child(
-            button("ld/add-bg", "ui-add-background", tr("layouts.background"), |s| {
-                add_background(s, false)
-            })
-            .help(tr("layouts.addColorGradientBackground")),
+            text(tr("common.controls").to_uppercase())
+                .font(theme.ui_font(11.0, 700.0).tracking(0.6))
+                .color(theme.modal_text_muted())
+                .mt(4.0)
+                .w_full(),
         );
 
-    if !own_controls {
-        return out.child(hint(tr("layouts.addControlDisabledDefaultControls")));
+    if bool_at(&ld.doc, "/useDefaultControls") == Some(true) {
+        return out.child(line(tr("layouts.theStandardControlsStayOn")));
     }
 
-    let missing: Vec<LayoutParam> = draft_params(s)
-        .into_iter()
-        .filter(|p| !placed(&ld.doc, &p.key))
-        .collect();
-    let slots: Vec<_> = ld.resource_slots.iter().filter(|r| !placed(&ld.doc, &r.key)).collect();
-    out = out.child(heading(tr("layouts.addParameterControl")));
+    let (missing, slots) = (missing_params(s), missing_slots(s));
+    let count = missing.len() + slots.len();
 
-    if missing.is_empty() && slots.is_empty() {
-        return out.child(hint(tr("layouts.allControlsAreAlreadyIn")));
+    if count == 0 {
+        return out.child(line(tr("layouts.everyControlIsPlaced")));
     }
 
-    out = out.child(hint(tr("layouts.clickAParameterOrResource")));
+    let all = (count > 1).then(|| {
+        let words = tr_args("layouts.allRemainingControls", &[("remaining", &count)]);
+        row("ld/add-all", "ui-plus", &words, "", false, add_remaining)
+    });
+    let params = missing.into_iter().map(|p| {
+        let kind = if p.unit == "toggle" {
+            tr("layouts.switch")
+        } else if p.advanced {
+            tr("common.advanced")
+        } else {
+            tr("common.knob")
+        };
+        let (key, name) = (format!("ld/add/{}", p.key), p.name.clone());
+        add_row(s, theme, &key, "ui-plus", &name, kind, false, move |s| {
+            let control = new_control(&p, place_for(s, KNOB_ROOM));
+            add_element(s, "controls", control);
+        })
+    });
+    let slots = slots.into_iter().enumerate().map(|(i, slot)| {
+        let (key, name) = (format!("ld/add-res/{i}"), slot.name.clone());
+        add_row(s, theme, &key, "ui-plus", &name, tr("common.slot"), false, move |s| {
+            let control = new_resource_control(&slot, place_for(s, SLOT_ROOM));
+            add_element(s, "controls", control);
+        })
+    });
+    out.children(all).children(slots).children(params)
+}
 
-    if missing.len() > 1 {
-        let words = tr_args("layouts.allRemainingControls", &[("remaining", &missing.len())]);
-        out = out.child(button("ld/add-all", "ui-plus", &words, add_remaining));
-    }
-
-    out = out.children(missing.into_iter().map(|p| {
-        let name = p.name.clone();
-        skinned_button(
-            &format!("ld/add/{}", p.key),
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            Some("ui-plus"),
-            Some(&name),
-            None,
-            24.0,
-            10.0,
-            false,
-            move |s| add_parameter(s, &p),
-        )
+/// A line of the list: what it adds, and at its end what kind of thing that is, or why it cannot be.
+#[allow(clippy::too_many_arguments)]
+fn add_row(
+    s: &AppState,
+    theme: &Theme,
+    key: &str,
+    icon: &str,
+    words: &str,
+    kind: &str,
+    off: bool,
+    press: impl Fn(&mut AppState) + 'static,
+) -> El {
+    let name = text(words)
+        .font(theme.ui_font(11.0, 500.0))
+        .color(theme.modal_text())
+        .min_w(0.0)
+        .truncate();
+    let kind = (!kind.is_empty()).then(|| {
+        text(kind)
+            .font(theme.ui_font(10.0, 500.0))
+            .color(theme.modal_text_muted())
+    });
+    let out = row()
+        .key(key)
+        .role("button")
+        .label(words)
         .w_full()
-    }));
+        .min_h(26.0)
+        .px(8.0)
+        .gap(7.0)
+        .center_y()
+        .radius(5.0)
+        .fill(theme.input())
+        .border(1.0, theme.modal_border())
+        .child(icon_el(&s.assets, icon, 12.0, theme.modal_text_secondary()));
 
-    if !slots.is_empty() {
-        out = out.child(heading(tr("layouts.resourceSelectors")));
+    if off {
+        // Why it is off goes below the name, as there is no room for both on one line.
+        let words = col().py(4.0).gap(1.0).child(name).children(kind);
+        return out.child(words).opacity(0.5).disabled(true);
     }
 
-    out.children(slots.into_iter().enumerate().map(|(i, slot)| {
-        let slot = slot.clone();
-        let name = slot.name.clone();
-        skinned_button(
-            &format!("ld/add-res/{i}"),
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            Some("ui-plus"),
-            Some(&name),
-            None,
-            24.0,
-            10.0,
-            false,
-            move |s| {
-                let doc = &s.layout_designer.doc;
-                let [w, h] = canvas_size(doc);
-                let control = new_resource_control(
-                    &slot,
-                    snap(doc, w / 2.0 - 90.0).max(0.0),
-                    snap(doc, h / 2.0 - 18.0).max(0.0),
-                );
-                add_element(s, "controls", control);
-            },
-        )
-        .w_full()
-    }))
+    out.child(name.grow(1.0).w(0.0))
+        .children(kind)
+        .focusable(true)
+        .help(words)
+        .cursor(Cursor::Pointer)
+        .hover_border(theme.accent())
+        .on_press(press)
 }
 
 #[cfg(test)]
@@ -272,25 +322,55 @@ mod tests {
     use super::*;
 
     #[test]
-    fn missing_controls_go_where_there_is_none_and_stay_on_the_canvas() {
+    fn everything_left_is_placed_beside_the_rest() {
         let mut doc = json!({
-            "dimensions": { "width": 200, "height": 150 },
-            "controls": [{ "paramKey": "gain", "position": { "x": 40, "y": 56 } }]
+            "dimensions": { "width": 400, "height": 280 },
+            "controls": [{ "paramKey": "gain", "position": { "x": 16, "y": 16 } }]
         });
-        let missing: Vec<LayoutParam> = ["bass", "mid", "level"]
+        let params: Vec<LayoutParam> = ["bass", "mid", "level"]
             .iter()
             .map(|k| LayoutParam {
                 key: k.to_string(),
                 name: k.to_string(),
                 unit: String::new(),
+                advanced: *k == "level",
             })
             .collect();
-        place_all(&mut doc, &missing);
-        assert_eq!(list_len(&doc, "controls"), 4);
-        assert_eq!(doc["controls"][1]["position"], json!({ "x": 120, "y": 64 }));
+        let slot = LayoutResourceSlot {
+            key: "__resource__:primary:0".into(),
+            name: "Model".into(),
+            ..Default::default()
+        };
+        place_all(&mut doc, &params, &[slot], vec![Area::new([16.0, 16.0], KNOB_ROOM)]);
+        assert_eq!(list_len(&doc, "controls"), 5);
+        assert!(
+            ["bass", "level", "__resource__:primary:0"]
+                .iter()
+                .all(|k| is_placed(&doc, k))
+        );
+        let mut seen = Vec::new();
 
         for c in doc["controls"].as_array().unwrap() {
-            assert!(num_at(c, "/position/y").unwrap() < 150.0);
+            let at = ["x", "y"].map(|a| num_at(c, &format!("/position/{a}")).unwrap());
+            assert!(at[0] < 400.0 && at[1] < 280.0 && !seen.contains(&at));
+            seen.push(at);
         }
+    }
+
+    #[test]
+    fn a_new_rectangle_is_in_the_middle_of_what_shows() {
+        let mut s = AppState::for_tests();
+        s.layout_designer.doc = json!({ "effectType": "fx", "dimensions": { "width": 400, "height": 300 } });
+        s.layout_designer.room = [0.0, 0.0, 500.0, 400.0];
+        add_overlay(&mut s);
+        assert_eq!(
+            s.layout_designer.doc["overlays"][0]["position"],
+            json!({ "x": 120, "y": 104 })
+        );
+        add_background(&mut s, None);
+        add_background(&mut s, Some("art"));
+        add_background(&mut s, None);
+        assert_eq!(list_len(&s.layout_designer.doc, "backgrounds"), 2);
+        assert_eq!(s.layout_designer.doc["backgrounds"][1]["value"], "art");
     }
 }

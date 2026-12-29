@@ -65,9 +65,9 @@ bool CommandHeld(int modifiers)
 }
 } // namespace
 
-Ptr Shell::KeyLayer(Ptr layer)
+Ptr Shell::KeyLayer(Ptr layer, bool focusContent)
 {
-    auto router = std::make_shared<KeyRouter>(std::move(layer), true);
+    auto router = std::make_shared<KeyRouter>(std::move(layer), focusContent);
     router->onKey = [this](const el::key_info& k) { return HandleKey(k); };
     router->ringColour = [this] { return FocusRingColour(mTheme.Accent(), mTheme.ModalBg()); };
     // The hover tooltip, over this layer while it is the top one (the page's router draws it

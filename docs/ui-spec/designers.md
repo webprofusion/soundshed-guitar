@@ -558,8 +558,8 @@ The Add list has everything that can be put on the layout.
 
 - **Opens from**: the left of the designer, the **Add** button in a narrower window, and **Add…** in the surface's
   [menu](#element-menu).
-- **Shows**: the controls not yet on the layout, under **Controls**. Each is marked **Knob**, **Switch**, **Advanced** or
-  **Slot**.
+- **Shows**: **Decoration** first, then the controls not yet on the layout, under **Controls**. Each control is marked
+  **Slot**, **Switch**, **Knob**, or **Advanced** for an advanced one that is not a switch.
 - **Controls**:
 
 | Control | What it does |
@@ -570,8 +570,8 @@ The Add list has everything that can be put on the layout.
 | **Background Image** | Opens the [Image picker](#image-picker), and adds the image chosen there as the next background |
 | **Background** | Adds a dark solid colour as the next background, which can be changed to a gradient |
 | **All remaining controls** and their number | Places every control in the list as one step. Shown when there is more than one |
-| A parameter | Adds its control |
 | A model or IR selector | Adds the selector |
+| A parameter | Adds its control |
 
 - **States**:
   - Every control is placed: "Every control is placed".
@@ -580,8 +580,8 @@ The Add list has everything that can be put on the layout.
     says so.
 - **Rules**:
   - Each parameter, model selector and IR selector can be placed once.
-  - Controls and text go to the first free place, so that nothing lands on top of another element. Rectangles go to the
-    middle of what is in view.
+  - Controls and text go to the first free place, so that nothing lands on top of another element. On a full layout they
+    go to the middle, each a little further on. Rectangles go to the middle of what is in view.
   - What is added is selected. Adding never replaces the properties panel.
 
 ### Drawing surface
@@ -1065,7 +1065,7 @@ Shows the layout as it will look, without editing marks, and lets it be played.
 
 - **Actions**:
   - **Preview** turns it on and off.
-  - Turn a control: it changes the effect, as it would in the effect panel.
+  - Turn a control, or choose a model or IR: it changes the effect, as it would in the effect panel.
 - **States**: the effect is not in the active chain: "Add this effect to the active chain to interact with live
   preview.", and the controls do not move.
 - **Rules**:
@@ -1171,7 +1171,8 @@ Stores the layout and goes on editing.
 Layouts can be saved to a file with their images and opened again.
 
 - **Actions**:
-  - **Export…**: saves the open design with its images, licences and credits as a .sgfxlayout.zip file.
+  - **Export…**: saves the open design with its images, licences and credits as a .sgfxlayout.zip file. Placed controls
+    that wait behind the standard controls are in it too.
   - **Import…**: replaces the open design with one from a file.
 - **States**:
   - Done: "Layout imported", with notes such as "2 images could not be used" or "1 control doesn't match this effect".

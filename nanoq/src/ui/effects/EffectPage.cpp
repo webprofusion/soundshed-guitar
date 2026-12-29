@@ -9,6 +9,7 @@
 #include "config/AppConfig.generated.h"
 #include "ui/effects/EnumPicker.h"
 #include "ui/effects/EqBandStrip.h"
+#include "ui/effects/LayoutEditor.h"
 #include "ui/effects/PanelBackground.h"
 #include "ui/shell/Shell.h"
 
@@ -747,14 +748,14 @@ Ptr Shell::BuildEffectPage()
     return page;
 }
 
-Ptr Shell::BuildEffectPage(float zoom, float& height)
+Ptr Shell::BuildEffectPage(float zoom, float& height, LayoutStandardRequest* standardOnly)
 {
     height = 0.0f;
     mEffectPlot.reset();
     mMultibandPlot.reset();
     mEffectDspStatus.reset();
 
-    const auto* node = SelectedNode();
+    const auto* node = standardOnly != nullptr ? &standardOnly->node : SelectedNode();
 
     if (node == nullptr)
     {
@@ -796,7 +797,9 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
 
     // A custom layout draws the effect in place of its groups of controls; a backdrop layout has
     // them drawn on it (panel.ts). A layout that places the model or IR slots takes them too.
-    const auto* layout = boundary ? nullptr : ResolveLayoutForNode(mState, *node);
+    const auto* layout = standardOnly != nullptr ? &standardOnly->layout
+                         : boundary              ? nullptr
+                                                 : ResolveLayoutForNode(mState, *node);
     const bool backdrop = layout != nullptr && layout->useDefaultControls;
     const bool customControls = layout != nullptr && !backdrop;
     const bool layoutPlacesSlots =
@@ -2941,6 +2944,13 @@ Ptr Shell::BuildEffectPage(float zoom, float& height)
             });
             standard = FixedWidth(inner, FixedHeight(rowsHeight, Col(rows)));
             standardSize = {inner, rowsHeight};
+        }
+
+        // The layout designer draws them on its own canvas.
+        if (standardOnly != nullptr)
+        {
+            standardOnly->made = {standard, standardSize, controlsFit};
+            return nullptr;
         }
 
         float layoutHeight = 0.0f;

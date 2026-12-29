@@ -1,50 +1,167 @@
-/* Layout designer tools: the add-control list, the images-in-layout list, align buttons and the
-   panel-size preview (layoutDesigner.ts, layoutDesigner/layoutAssets.ts, alignTools.ts,
-   sizePreview.ts). Sidebar pieces use the designer's --ld-* tokens (layout-designer.css); the
-   preview dialog sits outside the designer, so it uses the modal tokens directly. */
+/* The layout designer's panels: the Add list, the layers, the properties and their fields, and the
+   panel-size preview (layoutDesigner/addList.ts, layersList.ts, fields.ts, colourField.ts,
+   layoutAssets.ts, alignTools.ts, sizePreview.ts). They use the designer's --ld-* tokens
+   (layout-designer.css); the preview sits outside the designer, so it uses the modal's. */
 
-/* Add Control: one row per parameter or resource that is not on the canvas yet. */
-.layout-add-control-btn {
-  display: block;
+/* The Add list: down the left side, in a flyout, or under the surface */
+.layout-designer-add-panel {
+  flex: 0 0 210px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 6px 8px 12px;
+  border-right: 1px solid var(--ld-border);
+  background: var(--ld-panel-bg);
+}
+
+.layout-designer-content.is-narrow:not(.is-small) .layout-designer-add-panel {
+  display: none;
+}
+
+.layout-add-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
-  margin-bottom: 4px;
-  padding: 6px 10px;
-  border: 1px solid var(--ld-border);
+  padding: 5px 8px;
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  background: var(--ld-input-bg);
+  background: none;
   color: var(--ld-text);
   font-family: inherit;
   font-size: 12px;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.layout-add-control-btn:hover {
-  border-color: var(--accent-primary);
+.layout-add-item svg {
+  flex: none;
+  color: var(--ld-text-muted);
 }
 
-.layout-add-control-btn:focus-visible {
+.layout-add-item:hover:not(:disabled) {
+  border-color: var(--ld-border);
+  background: var(--ld-input-bg);
+}
+
+.layout-add-item:focus-visible {
   outline: 2px solid var(--accent-primary);
-  outline-offset: 1px;
+  outline-offset: -1px;
 }
 
-.layout-add-control-unit {
+.layout-add-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Why it cannot be added goes under the name, which keeps its room. The flyout and the tab have room beside it. */
+.layout-designer-content:not(.is-small) .layout-add-item:disabled {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.layout-designer-content:not(.is-small) .layout-add-item:disabled .layout-add-name {
+  flex: 1 0 calc(100% - 30px);
+}
+
+.layout-designer-content:not(.is-small) .layout-add-item:disabled .layout-add-kind {
+  margin-left: 24px;
+}
+
+.layout-add-item.is-accent {
+  margin-top: 4px;
+  border-color: var(--ld-border);
+}
+
+.layout-add-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layout-add-kind {
+  flex: none;
   font-size: 11px;
   color: var(--ld-text-muted);
 }
 
-.layout-add-control-heading {
-  margin-top: 10px;
+.layout-add-note {
+  padding: 4px 8px;
+  font-size: 11px;
+  color: var(--ld-text-muted);
 }
 
-/* Layers: everything in the layout, front-most first, picked to edit (layersList.ts). */
+/* The tabs under the surface in the smallest windows */
+.layout-designer-tabs {
+  display: none;
+}
+
+.layout-designer-content.is-small .layout-designer-tabs {
+  display: flex;
+  flex: none;
+  border-block: 1px solid var(--ld-border);
+  background: var(--ld-chrome-bg);
+}
+
+.layout-designer-tabs button {
+  flex: 1;
+  padding: 9px 4px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ld-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.layout-designer-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--accent-primary);
+  color: var(--ld-text);
+}
+
+.layout-designer-content.is-small :is(.layout-designer-sidebar, .layout-designer-add-panel) {
+  flex: 1 1 45%;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+}
+
+.layout-designer-content.is-small .layout-designer-add-panel {
+  order: 1;
+}
+
+.layout-designer-content.is-small .layout-designer-sidebar-header,
+.layout-designer-content.is-small:not([data-tab="add"]) .layout-designer-add-panel,
+.layout-designer-content.is-small[data-tab="add"] .layout-designer-sidebar,
+.layout-designer-content.is-small:not([data-tab="layers"]) .layout-designer-layers,
+.layout-designer-content.is-small:not([data-tab="properties"]) .layout-designer-sidebar-content {
+  display: none;
+}
+
+/* Preview gives the surface the panels' room. After the rules above, which it overrides. */
+.layout-designer-content.is-previewing :is(.layout-designer-add-panel, .layout-designer-tabs, .layout-designer-sidebar) {
+  display: none;
+}
+
+/* Layers */
 .layout-designer-layers {
-  flex: 0 0 auto;
-  max-height: 220px;
+  flex: 0 1 auto;
+  max-height: 34%;
   overflow-y: auto;
   padding: 6px 8px;
   border-bottom: 1px solid var(--ld-border);
+}
+
+.layout-designer-content.is-small .layout-designer-layers {
+  flex: 1;
+  max-height: none;
+  border: 0;
+}
+
+.layout-layer-item.is-missing .layout-layer-kind {
+  color: var(--color-error);
 }
 
 .layout-layer-heading {
@@ -218,12 +335,262 @@
   background: var(--bg-primary);
 }
 
-.layout-size-preview-stub {
+/* Properties sidebar */
+.layout-designer-sidebar {
+  flex: 0 0 280px;
+  box-sizing: border-box;
+  background: var(--ld-panel-bg);
+  border-left: 1px solid var(--ld-border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.layout-designer-sidebar-header {
+  flex: none;
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ld-text);
+  background: var(--ld-chrome-bg);
+  border-bottom: 1px solid var(--ld-border);
+}
+
+.layout-designer-sidebar-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  color: var(--ld-text);
+}
+
+/* Property groups */
+.layout-property-group {
+  margin-bottom: 16px;
+}
+
+.layout-property-group-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ld-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+}
+
+/* Groups that fold on their title (collapsibleGroups.ts): a chevron, down while open. */
+.layout-property-group-title[data-collapsible] {
   display: flex;
   align-items: center;
-  justify-content: center;
-  height: 120px;
-  margin: 8px;
-  border: 1px dashed var(--modal-border);
-  color: var(--modal-text-muted);
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  border-radius: var(--radius-sm);
+}
+
+.layout-property-group-title[data-collapsible]::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  margin: 0 2px 2px 1px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+
+.layout-property-group-title[data-collapsible]:hover,
+.layout-property-group-title[data-collapsible]:focus-visible {
+  outline: none;
+  color: var(--ld-text);
+}
+
+.layout-property-group.is-collapsed > .layout-property-group-title {
+  margin-bottom: 0;
+}
+
+.layout-property-group.is-collapsed > .layout-property-group-title::before {
+  margin: 0 3px 0 0;
+  transform: rotate(-45deg);
+}
+
+.layout-property-group.is-collapsed > :not(.layout-property-group-title) {
+  display: none;
+}
+
+.layout-property-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.layout-property-label {
+  flex: 0 0 60px;
+  font-size: 11px;
+  color: var(--ld-text-secondary);
+}
+
+/* Plain values (a binding's name, a slider's percentage) read at the same size as the fields. */
+.layout-property-input {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--ld-text);
+}
+
+.layout-property-input input:not([type="checkbox"]):not([type="range"]):not([type="color"]),
+.layout-property-input select {
+  width: 100%;
+  min-width: 0;
+}
+
+.layout-property-input input[type="range"] {
+  width: 80px;
+  flex: 0 0 auto;
+}
+
+/* Hints and inline checkbox labels in the sidebar */
+.layout-property-hint {
+  margin-bottom: 8px;
+  font-size: 11px;
+  color: var(--ld-text-muted);
+}
+
+.layout-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--ld-text-secondary);
+  cursor: pointer;
+}
+
+/* Position inputs inline */
+.layout-position-inputs {
+  display: flex;
+  gap: 8px;
+}
+
+.layout-position-inputs label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--ld-text-muted);
+}
+
+.layout-position-inputs input {
+  width: 56px;
+}
+
+/* Destructive actions: the toolbar's Delete and the Remove buttons in the properties. */
+button.btn.layout-danger-btn {
+  color: var(--color-error);
+  border-color: color-mix(in srgb, var(--color-error) 70%, transparent);
+}
+
+button.btn.layout-danger-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-error) 16%, var(--ld-panel-bg, var(--modal-bg-raised)));
+  border-color: var(--color-error);
+}
+
+.layout-property-hint.is-warning {
+  color: var(--color-error);
+}
+
+/* A colour: a swatch that opens the picker, and the code (colourField.ts) */
+.layout-colour-swatch {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--ld-input-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.layout-colour-swatch:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+.layout-property-input input.layout-colour-hex {
+  flex: 1 1 60px;
+  font-variant-numeric: tabular-nums;
+}
+
+.layout-colour-popup {
+  width: 230px;
+  padding: 10px 12px;
+}
+
+.layout-colour-slider {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.layout-colour-slider input {
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  margin: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.layout-colour-slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--colour-now);
+  box-shadow: 0 0 0 1px black;
+}
+
+.layout-colour-slider.is-h input {
+  background: linear-gradient(in hsl longer hue to right, red, red);
+}
+
+.layout-colour-slider.is-s input {
+  background: linear-gradient(to right, var(--colour-grey), var(--colour-full));
+}
+
+.layout-colour-slider.is-l input {
+  background: linear-gradient(to right, black, var(--colour-mid), white);
+}
+
+.layout-colour-ready {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 10px;
+}
+
+.layout-colour-ready .layout-colour-swatch {
+  width: 21px;
+  height: 21px;
+}
+
+/* The Image picker, opened from the Add list */
+.layout-image-popup {
+  width: 280px;
+}
+
+.layout-image-popup .layout-image-picker-trigger {
+  display: none;
+}
+
+.layout-image-popup .layout-image-picker-panel {
+  position: static;
+  width: auto;
+  border: 0;
+  box-shadow: none;
 }

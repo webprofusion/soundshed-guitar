@@ -34,6 +34,10 @@ const pick = (name: string) => {
   if (!item) throw new Error(`no layer ${name}`);
   item.click();
 };
+/** A press on the surface, which selects what is under it. */
+const press = (target: HTMLElement) => {
+  for (const type of ["pointerdown", "pointerup"]) target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: "mouse" }));
+};
 const sidebarText = () => document.getElementById("layout-designer-sidebar-content")?.textContent ?? "";
 
 describe("layout designer: the layers list", () => {
@@ -68,7 +72,7 @@ describe("layout designer: the layers list", () => {
   it("switches the properties to the picked layer, and back to the layout from a background", () => {
     layoutDesigner.open("delay_digital", layout());
     // A click on the canvas lands on the background covering it.
-    document.querySelector<HTMLElement>('.layout-designer-background[data-layer-index="1"]')!.click();
+    press(document.querySelector<HTMLElement>(".layout-designer-background.layer-1")!);
     expect(selectedName()).toBe("Background 2");
     expect(sidebarText()).toContain("Background Layer 2");
 
@@ -87,13 +91,13 @@ describe("layout designer: the layers list", () => {
     expect(document.getElementById("prop-overlay-width")).not.toBeNull();
   });
 
-  it("shows default controls as one layer that opens their position and scale", () => {
+  it("shows the standard controls as one layer that opens their position and scale", () => {
     layoutDesigner.open("delay_digital", layout(true));
-    expect(layerNames()).toContain("Default controls");
+    expect(layerNames()).toContain("Standard controls");
     expect(layerNames()).not.toContain("Time");
-    document.querySelector<HTMLElement>('.layout-designer-background[data-layer-index="0"]')!.click();
+    press(document.querySelector<HTMLElement>(".layout-designer-background.layer-0")!);
     expect(document.getElementById("prop-dc-offset-x")).toBeNull();
-    pick("Default controls");
+    pick("Standard controls");
     expect(document.getElementById("prop-dc-offset-x")).not.toBeNull();
   });
 });

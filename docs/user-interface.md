@@ -1308,6 +1308,23 @@ between.
   in the effect editor with a *Standard / Layout* chooser in its header, which writes the
   rule `selectStandardControls` would (a layout is recorded at the same scope).
 
+### Layout Designer structure (`core/ui/ts/layoutDesigner.ts`, `layoutDesigner/`)
+
+What the designer does is specified in [designers.md](ui-spec/designers.md#layout-designer), for every
+UI. In the web UI `layoutDesigner.ts` holds the open design and the selection, and hands the rest out:
+
+| Part | Files in `layoutDesigner/` |
+|---|---|
+| The surface: panning and zoom, drawing, presses and drags | `surfaceView.ts`, `layoutCanvas.ts`, `surfaceInput.ts` |
+| Elements and where they may go, with no drawing in it | `elements.ts`, `geometry.ts` |
+| Undo | `editHistory.ts`: a step belongs to an element and a property, and joins the last one like it within a second or while a picker is open |
+| Toolbar, Add list, layers, menu, keys, status line | `designerToolbar.ts`, `addList.ts`, `layersList.ts`, `elementMenu.ts`, `shortcuts.ts`, `statusLine.ts` |
+| Properties | `elementProperties.ts`, `canvasProperties.ts`, `defaultControlsProperties.ts`, over the rows in `fields.ts` and `colourField.ts` |
+| Preview | `livePreview.ts`: the effect panel's own bindings, on the node the designer was opened from. `chainChanged()` redraws it when the model or IR changes |
+
+Nano Q keeps the same rules in `core/src/uiclient/LayoutEditing*`, and Rune in
+`nano-rune/src/ui/designers/layout_*.rs`.
+
 ### Layout Designer name (`core/ui/ts/layoutDesigner.ts`)
 
 The designer toolbar starts with a **Name** field bound to `EffectLayout.name` — the
@@ -1320,11 +1337,11 @@ appends " (copy)" so the two are distinguishable in the picker.
 ### Layout Designer saving, closing and import (`layoutDesigner/layoutStore.ts`, `layoutImport.ts`)
 
 - **Save waits for the engine.** `saveEffectLayout` is answered by `layoutSaved` or
-  `layoutSaveFailed`. The designer disables Save, then closes on the first answer or stays
-  open and shows the error on the second. After 15 s without an answer it re-enables Save.
-- **Closing asks first.** Cancel, ✕, Escape (with nothing selected) and a click on the
-  backdrop compare the layout with how it opened, including a name still being typed, and
-  confirm before discarding. While the confirm (or any dialog) is up the designer ignores the
+  `layoutSaveFailed`. The designer disables Save and stays open on either answer, with
+  the error on the second one kept in view until the next save. After 15 s without an answer it re-enables Save.
+  It closes on the first only when the save was asked for by closing.
+- **Closing asks first.** ✕ and Escape (with nothing selected) compare the layout with how it was
+  last saved, including a name or value still being typed, and offer to save it. While the confirm (or any dialog) is up the designer ignores the
   keyboard: the dialog marks its Escape handled.
 - **Reset keeps identity.** It replaces the design but keeps `layoutId`, `name`, `blendId`
   and `createdAt`, so Save overwrites the layout rather than adding a second one.
@@ -1339,7 +1356,7 @@ appends " (copy)" so the two are distinguishable in the picker.
   the effect.
 - **The engine checks again.** `saveLayoutImage` refuses any name that is not a bare image file
   name whose stem is the image id, content that does not start like its type, or anything over
-  16 MB (`LayoutSupport.h`). Every save copies each image the layout draws on into its own
+  64 MB (`LayoutSupport.h`). Every save copies each image the layout draws on into its own
   folder (`CopyMissingLayoutImages`, searching other layouts, the legacy shared folder and the
   factory layouts). Before a delete removes a layout's folder, every other layout takes its own
   copy of what it borrowed.

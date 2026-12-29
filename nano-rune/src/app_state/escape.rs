@@ -24,7 +24,12 @@ impl AppState {
             return true;
         }
 
-        if self.layout_designer.open && !self.command_palette_open && self.confirm_modal.is_none() {
+        if self.layout_designer.open
+            && !self.command_palette_open
+            && self.confirm_modal.is_none()
+            && !self.panel_overlay_open()
+            && self.editing_knob.is_none()
+        {
             return crate::ui::designers::layout_designer_escape(self, typing);
         }
 

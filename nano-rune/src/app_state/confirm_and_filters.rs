@@ -496,6 +496,12 @@ impl AppState {
                 self.proto.delete_composite_definition(&id);
             }
             ConfirmAction::DeleteLayout(et, lid, bid) => {
+                let entries = self.client.ext.layout_library.by_effect_type.values().flatten();
+                let name = entries
+                    .filter(|e| e.layout_id == lid)
+                    .map(|e| e.layout.name.clone())
+                    .next()
+                    .unwrap_or_default();
                 let mut payload = serde_json::json!({ "effectType": et, "layoutId": lid });
 
                 if !bid.is_empty() {
@@ -508,6 +514,9 @@ impl AppState {
                 if self.layout_designer.doc["layoutId"].as_str() == Some(lid.as_str()) {
                     self.layout_designer.open = false;
                 }
+
+                self.client
+                    .set_toast(tr_args("layouts.layoutDeleted", &[("layoutName", &name)]));
             }
             ConfirmAction::DeleteCustomEffect(id) => {
                 self.proto.delete_custom_effect_entry(&id);

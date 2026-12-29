@@ -113,10 +113,9 @@ describe("as stored and edited", () => {
     document.body.replaceChildren(sidebar);
     const host: LayoutPropertiesHost = {
       getLayout: () => l, getParamDefs: () => [], getResourceCandidates: () => [], getSidebarContent: () => sidebar,
-      pushUndoState: () => {}, pushSidebarUndoOnce: () => {}, renderCanvas: () => {}, selectElement: () => {},
+      changed: () => {}, holdStep: () => {}, releaseStep: () => {}, removeSelected: () => {}, getDrawnSize: () => ({ width: 0, height: 0 }),
       renderSidebar: () => panel.renderCanvasProperties(),
-      renderImageOptionsHtml: () => `<option value=""></option>${IMAGES.map((img) => `<option value="${img.imageId}">${img.imageId}</option>`).join("")}`,
-      browseBackgroundImage: () => {}, browseKnobImage: () => {}, isResourceControl: () => false,
+      renderImageOptionsHtml: () => `<option value=""></option>${IMAGES.map((img) => `<option value="${img.imageId}">${img.imageId}</option>`).join("")}`, isResourceControl: () => false,
     };
     const panel: CanvasProperties = new CanvasProperties(host);
     panel.renderCanvasProperties();

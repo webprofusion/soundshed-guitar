@@ -1,7 +1,7 @@
 // The layout designer's commands (LayoutEditor.h), the shell's side: the clipboard, the element
-// menu, the keys, the thumbnail, saving, deleting, resetting and duplicating the layout, and the
-// toolbar and status line that run them, as the web UI's layoutDesigner.ts and
-// layoutDesigner/layoutStore.ts do. Opening, closing and drawing the draft are LayoutEditor.cpp's.
+// menu, the keys, the thumbnail, saving, deleting, resetting and duplicating the layout, and its
+// files, as the web UI's layoutDesigner.ts and layoutDesigner/layoutStore.ts do. Opening, closing
+// and drawing the draft are LayoutEditor.cpp's.
 
 #include "ui/effects/LayoutEditor.h"
 
@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <utility>
 
 namespace nanoq::ui
 {
@@ -52,6 +53,7 @@ void Shell::CopyLayoutElement(bool cut)
         return;
     }
 
+    CommitLayoutField();
     const auto copied = layout_edit::CopyElement(st->draft, st->selected);
 
     if (copied.is_null())
@@ -132,19 +134,11 @@ void Shell::AlignLayoutElement(layout_edit::AlignEdge edge)
         return;
     }
 
-    const auto* item = st->FindItem(st->selected);
-
-    if (item == nullptr)
+    if (const auto drawn = DrawnLayoutSize(st->selected))
     {
-        return;
+        EditLayoutDraft(
+            {}, [&](nlohmann::json& d) { return layout_edit::AlignElement(d, st->selected, *drawn, edge); }, true);
     }
-
-    EditLayoutDraft(
-        {},
-        [&](nlohmann::json& d) {
-            return layout_edit::AlignElement(d, st->selected, {item->box.width, item->box.height}, edge);
-        },
-        true);
 }
 
 void Shell::DeleteLayoutElement()
@@ -177,16 +171,20 @@ void Shell::OpenLayoutElementMenu(const Ref& ref, el::point at)
     }
 
     std::vector<MenuItem> items;
-    const auto add = [&items](std::string label, std::function<void()> run, std::string detail = {}, bool off = false) {
+    const auto add = [&items](std::string label, std::function<void()> run, std::string detail = {}) {
         MenuItem item;
         item.label = std::move(label);
         item.onChoose = std::move(run);
         item.detail = std::move(detail);
-        item.disabled = off;
         items.push_back(std::move(item));
     };
+    const auto restack = [this, ref](int delta) {
+        return [this, ref, delta] {
+            EditLayoutDraft({}, [&](nlohmann::json& d) { return layout_edit::Restack(d, ref, delta); }, true);
+        };
+    };
+    // Only what can be done with it is offered.
     const bool copyable = ref.kind == Kind::Control || ref.kind == Kind::Label || ref.kind == Kind::Overlay;
-    const bool stackable = copyable || ref.kind == Kind::Background;
 
     if (copyable)
     {
@@ -194,7 +192,10 @@ void Shell::OpenLayoutElementMenu(const Ref& ref, el::point at)
         add(Tr("common.copy2"), [this] { CopyLayoutElement(false); }, "Ctrl+C");
     }
 
-    add(Tr("layouts.paste"), [this] { PasteLayoutElement(); }, "Ctrl+V", st->clipboard.is_null());
+    if (!st->clipboard.is_null())
+    {
+        add(Tr("layouts.paste"), [this] { PasteLayoutElement(); }, "Ctrl+V");
+    }
 
     // A parameter is placed once, so a control has no duplicate.
     if (copyable && ref.kind != Kind::Control)
@@ -202,20 +203,14 @@ void Shell::OpenLayoutElementMenu(const Ref& ref, el::point at)
         add(Tr("common.duplicate"), [this] { DuplicateLayoutElement(); }, "Ctrl+D");
     }
 
-    if (stackable)
+    if (layout_edit::CanRestack(st->draft, ref, +1))
     {
-        add(
-            Tr("layouts.bringForward"),
-            [this, ref] {
-                EditLayoutDraft({}, [&](nlohmann::json& d) { return layout_edit::Restack(d, ref, +1); }, true);
-            },
-            "]");
-        add(
-            Tr("layouts.sendBackward"),
-            [this, ref] {
-                EditLayoutDraft({}, [&](nlohmann::json& d) { return layout_edit::Restack(d, ref, -1); }, true);
-            },
-            "[");
+        add(Tr("layouts.bringForward"), restack(+1), "]");
+    }
+
+    if (layout_edit::CanRestack(st->draft, ref, -1))
+    {
+        add(Tr("layouts.sendBackward"), restack(-1), "[");
     }
 
     if (!ref.Empty() && ref.kind != Kind::DefaultControls)
@@ -223,7 +218,8 @@ void Shell::OpenLayoutElementMenu(const Ref& ref, el::point at)
         add(Tr("common.delete"), [this] { DeleteLayoutElement(); }, "Del");
     }
 
-    if (ref.Empty())
+    // The canvas itself, and a background, which there is always something of under the pointer.
+    if (!copyable)
     {
         add(Tr("layouts.add"), [this, at] { OpenLayoutAddMenu(el::rect{at.x, at.y, at.x + 1.0f, at.y + 1.0f}); });
     }
@@ -245,15 +241,35 @@ bool Shell::LayoutEditorKey(const el::key_info& k)
 
     if (k.key == key_code::escape)
     {
-        // Out of size preview, then preview, then off the selection, then out of the designer.
+        // One step back: out of the size preview, a drag or a field, then preview, then off the
+        // selection, then out of the designer.
+        const auto* router = KeyRouter::Focused(mSession.View());
+
         if (st->sizePreviewOpen)
         {
             CloseLayoutSizePreview();
         }
+        else if (mLayoutCanvas && mLayoutCanvas->CancelGesture())
+        {
+            mSession.View().refresh();
+        }
+        else if (st->typing.drop || (router != nullptr && router->Typing()))
+        {
+            if (const auto typing = std::exchange(st->typing, {}); typing.drop)
+            {
+                typing.drop();
+            }
+
+            mSession.View().post([this, weak = std::weak_ptr<LayoutEditorCanvas>(mLayoutCanvas)] {
+                if (const auto canvas = weak.lock())
+                {
+                    FocusInView(mSession.View(), *canvas);
+                }
+            });
+        }
         else if (st->preview)
         {
-            st->preview = false;
-            st->canvasDirty = st->chromeDirty = true;
+            SetLayoutEditorPreview(false);
         }
         else if (!st->selected.Empty())
         {
@@ -266,6 +282,16 @@ bool Shell::LayoutEditorKey(const el::key_info& k)
 
         return true;
     }
+
+    // In preview there is nothing picked out to cut, move or delete, and undo waits with the rest.
+    const auto editing = [st](auto run) {
+        if (!st->preview)
+        {
+            run();
+        }
+
+        return true;
+    };
 
     if (CommandKey(k.modifiers))
     {
@@ -288,17 +314,13 @@ bool Shell::LayoutEditorKey(const el::key_info& k)
 
             return true;
         case key_code::c:
-            CopyLayoutElement(false);
-            return true;
+            return editing([&] { CopyLayoutElement(false); });
         case key_code::x:
-            CopyLayoutElement(true);
-            return true;
+            return editing([&] { CopyLayoutElement(true); });
         case key_code::v:
-            PasteLayoutElement();
-            return true;
+            return editing([&] { PasteLayoutElement(); });
         case key_code::d:
-            DuplicateLayoutElement();
-            return true;
+            return editing([&] { DuplicateLayoutElement(); });
         default:
             return false;
         }
@@ -315,8 +337,7 @@ bool Shell::LayoutEditorKey(const el::key_info& k)
     {
     case key_code::_delete:
     case key_code::backspace:
-        DeleteLayoutElement();
-        return true;
+        return editing([&] { DeleteLayoutElement(); });
     case key_code::left:
     case key_code::right:
     case key_code::up:
@@ -331,11 +352,12 @@ bool Shell::LayoutEditorKey(const el::key_info& k)
         const double dx = k.key == key_code::left ? -step : (k.key == key_code::right ? step : 0.0);
         const double dy = k.key == key_code::up ? -step : (k.key == key_code::down ? step : 0.0);
         const auto ref = st->selected;
+        CommitLayoutField();
         EditLayoutDraft(
             "nudge",
             [&](nlohmann::json& d) {
                 const auto at = layout_edit::PositionOf(d, ref);
-                return at && layout_edit::SetPosition(d, ref, at->x + dx, at->y + dy);
+                return at && layout_edit::SetPosition(d, ref, at->x + dx, at->y + dy, DrawnLayoutSize(ref));
             },
             true);
         return true;
@@ -345,35 +367,29 @@ bool Shell::LayoutEditorKey(const el::key_info& k)
         st->canvasDirty = st->chromeDirty = true;
         return true;
     case key_code::p:
-        st->preview = !st->preview;
-        st->canvasDirty = st->chromeDirty = true;
+        SetLayoutEditorPreview(!st->preview);
         return true;
     case key_code::equal:
     case key_code::kp_add:
-        SetLayoutEditorZoom(std::floor(st->zoom * 4.0 + 1.0001) / 4.0);
+        StepLayoutEditorZoom(1);
         return true;
     case key_code::minus:
     case key_code::kp_subtract:
-        SetLayoutEditorZoom(std::ceil(st->zoom * 4.0 - 1.0001) / 4.0);
+        StepLayoutEditorZoom(-1);
         return true;
     case key_code::_0:
     case key_code::kp_0:
         SetLayoutEditorZoom(1.0);
         return true;
     case key_code::f:
-
-        if (mLayoutCanvas)
-        {
-            SetLayoutEditorZoom(mLayoutCanvas->FitZoom(), true);
-        }
-
+        FitLayoutEditor();
         return true;
     case key_code::right_bracket:
     case key_code::left_bracket: {
         const auto ref = st->selected;
         const int delta = k.key == key_code::right_bracket ? 1 : -1;
-        EditLayoutDraft({}, [&](nlohmann::json& d) { return layout_edit::Restack(d, ref, delta); }, true);
-        return true;
+        return editing(
+            [&] { EditLayoutDraft({}, [&](nlohmann::json& d) { return layout_edit::Restack(d, ref, delta); }, true); });
     }
     default:
         return false;
@@ -389,22 +405,9 @@ std::string Shell::LayoutThumbnail(const nlohmann::json& layout)
         return {};
     }
 
-    const auto* found = mState.activePreset ? mState.activePreset->graph.FindNode(st->nodeId) : nullptr;
-    const auto& node = found != nullptr ? *found : LayoutStandIn(st->effectType);
     const auto parsed = ParseEffectLayout(layout);
     const double longest = std::max(parsed.dimensions.width, parsed.dimensions.height);
-
-    LayoutViewInput input;
-    input.layout = &parsed;
-    input.node = &node;
-    input.type = mState.FindEffectType(st->effectType);
-    input.scale = longest > 0.0 ? std::min(1.0, 240.0 / longest) : 1.0;
-
-    if (found != nullptr)
-    {
-        input.resourceSlot = LayoutSlotRows(node);
-    }
-
+    const auto input = LayoutEditorView(parsed, longest > 0.0 ? std::min(1.0, 240.0 / longest) : 1.0);
     auto parts = BuildLayoutView(mTheme, *mLayoutImages, input, LayoutActions{});
 
     if (!parts.element || parts.size.x < 1.0f || parts.size.y < 1.0f)
@@ -452,6 +455,8 @@ void Shell::SaveLayoutDraft()
         return;
     }
 
+    CommitLayoutField();
+    st->saveError.clear();
     auto& d = st->draft;
     auto name = Trimmed(d.value("name", std::string()));
     d["name"] = name.empty() ? st->effectName : name;
@@ -495,7 +500,15 @@ void Shell::DeleteLayoutDraft()
     }
 
     const auto name = st->draft.value("name", std::string(Tr("layouts.thisLayout")));
-    OpenDelete(Tr("common.delete4", {{"name", name}}), Tr("layouts.theLayoutIsRemovedFrom"), [this] {
+    const auto id = st->draft.value("layoutId", std::string());
+
+    // The saved choices that name it go with it, so the question says how many there are.
+    const auto rules = ParseLayoutPreferenceRules(mState.appSettings);
+    const auto count = std::count_if(rules.begin(), rules.end(), [&id](const auto& r) { return r.layoutId == id; });
+    const std::string title = count > 0 ? Tr("layouts.deleteLayout") : Tr("common.delete4", {{"name", name}});
+    const std::string question = count > 0 ? Tr("layouts.savedChoicesGoWithIt", {{"name", name}, {"count", count}})
+                                           : Tr("layouts.theLayoutIsRemovedFrom");
+    OpenDelete(title, question, [this] {
         const auto st = mLayoutEditor;
 
         if (!st)
@@ -514,7 +527,7 @@ void Shell::DeleteLayoutDraft()
             mSession.Commands().SetSetting(kLayoutPreferencesSetting, RulesWithoutLayout(mState.appSettings, id));
         }
 
-        ShowToast(Tr("layouts.layoutDeleted2"), st->draft.value("name", std::string()), false);
+        ShowToast(Tr("layouts.layoutDeleted", {{"layoutName", st->draft.value("name", std::string())}}), "", false);
         CloseLayoutEditor(false);
     });
 }
@@ -528,55 +541,18 @@ void Shell::ResetLayoutDraft()
         return;
     }
 
-    OpenConfirm(
-        Tr("layouts.startThisLayoutAgain"), Tr("layouts.everythingOnTheCanvasGoes"), Tr("common.reset"), [this] {
-            const auto st = mLayoutEditor;
-            const auto* type = st ? mState.FindEffectType(st->effectType) : nullptr;
-
-            if (!st)
-            {
-                return;
-            }
-
-            std::vector<EffectParamInfo> params;
-
-            if (type != nullptr)
-            {
-                for (const auto& p : type->parameters)
-                {
-                    if (!p.advanced)
-                    {
-                        params.push_back(p);
-                    }
-                }
-
-                if (params.empty())
-                {
-                    params = type->parameters;
-                }
-            }
-
-            // It stays the same layout: its id, name, blend, author and creation kept.
-            EditLayoutDraft(
-                {},
-                [&](nlohmann::json& d) {
-                    auto fresh = layout_edit::NewLayout(st->effectType, st->blendId, d.value("name", std::string()),
-                                                        params, d.value("createdAt", LayoutNowIso()));
-
-                    for (const char* key : {"layoutId", "author", "createdAt"})
-                    {
-                        if (d.contains(key))
-                        {
-                            fresh[key] = d[key];
-                        }
-                    }
-
-                    d = std::move(fresh);
-                    return true;
-                },
-                true);
-            SelectLayoutElement({});
-        });
+    // It stays the same layout, by its name and id, and undo brings the rest back: no question.
+    const auto* type = mState.FindEffectType(st->effectType);
+    EditLayoutDraft(
+        {},
+        [&](nlohmann::json& d) {
+            d = layout_edit::ResetLayout(d, type != nullptr ? type->parameters : std::vector<EffectParamInfo>{},
+                                         LayoutNowIso());
+            return true;
+        },
+        true);
+    SelectLayoutElement({});
+    ShowToast(Tr("layouts.layoutResetToDefault"), "", false);
 }
 
 void Shell::DuplicateLayoutDraft()
@@ -588,6 +564,7 @@ void Shell::DuplicateLayoutDraft()
         return;
     }
 
+    CommitLayoutField();
     // The copy is edited from here; the layout as it was saved stays as it is.
     const auto names = LayoutLibraryNames(mState.layouts.library, st->effectType, st->blendId);
     auto copy = layout_edit::CopyOfLayout(st->draft, names, LayoutNowIso());
@@ -597,8 +574,9 @@ void Shell::DuplicateLayoutDraft()
     st->fromFactory = false;
     st->savedDump.clear();
     st->history.Clear();
-    st->canvasDirty = st->panelDirty = st->chromeDirty = true;
-    ShowToast(Tr("layouts.editingACopy"), st->draft.value("name", std::string()), false);
+    st->canvasDirty = st->panelDirty = st->layersDirty = st->chromeDirty = true;
+    ShowToast(Tr("layouts.editingACopy"),
+              Tr("layouts.nowEditingSaveToKeep", {{"name", st->draft.value("name", std::string())}}), false);
 }
 
 void Shell::ExportLayoutDraft()
@@ -610,6 +588,7 @@ void Shell::ExportLayoutDraft()
         return;
     }
 
+    CommitLayoutField();
     nlohmann::json copy = st->draft;
     layout_edit::StampRequirements(copy);
     std::string base = st->effectType;
@@ -649,231 +628,5 @@ void Shell::ImportLayoutDraft()
     }
 
     mSession.Commands().ImportEffectLayout(layoutId, st->effectType, st->blendId);
-}
-
-Ptr Shell::BuildLayoutEditorToolbar()
-{
-    const auto st = mLayoutEditor;
-
-    if (!st)
-    {
-        return std::make_shared<el::element>();
-    }
-
-    const auto tool = [this](const std::string& icon, const std::string& name, std::function<void()> run,
-                             bool lit = false, bool off = false) {
-        auto b = std::make_shared<IconButton>(mTheme, mIcons, icon, IconButton::Look::Tool);
-        b->Size(30, 30).IconSize(16).Lit(lit).Disabled(off);
-        b->AccessName(name);
-        b->Tooltip(name);
-        b->onClick = std::move(run);
-        return Middle(b);
-    };
-    const auto labelled = [this](const std::string& label, std::function<void()> run, IconButton::Look look,
-                                 float width, bool off = false) {
-        auto b = std::make_shared<IconButton>(mTheme, mIcons, "", look);
-        b->Size(width, 30).Label(label, 12.0f).Disabled(off);
-        b->onClick = std::move(run);
-        return Middle(b);
-    };
-    const auto divider = [this] {
-        return Middle(FixedHeight(20, FixedWidth(1, Fill(mTheme.ModalRule(), std::make_shared<el::element>()))));
-    };
-
-    auto title = std::make_shared<Text>(mTheme, Tr("layouts.layoutDesigner"), 13.0f, Weight::SemiBold);
-    title->Colour(mTheme.ModalText()).AccessHeading(1);
-    const auto name = st->draft.value("name", std::string());
-    // The layout's own name first (what a long name loses to the cut is the effect's), and the
-    // effect only when the name does not already say it.
-    auto what = name.empty() ? st->effectName : name;
-
-    if (!name.empty() && name.rfind(st->effectName, 0) != 0)
-    {
-        what += Tr("layouts.for", {{"effectName", st->effectName}});
-    }
-
-    // The unsaved mark goes first so a long name cannot push it out of sight.
-    auto subtitle = std::make_shared<Text>(mTheme, (st->Unsaved() ? Tr("layouts.unsaved") : "") + what, 11.0f);
-    subtitle->Colour(st->Unsaved() ? mTheme.PresetUnsavedInk() : mTheme.ModalTextSecondary());
-
-    const bool saving = st->saveSerial >= 0;
-    char zoomText[16];
-    std::snprintf(zoomText, sizeof(zoomText), "%d%%", static_cast<int>(std::round(st->zoom * 100.0)));
-    auto zoomLabel = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Tool);
-    zoomLabel->Size(52, 30).Label(zoomText, 11.5f);
-    zoomLabel->AccessName(Tr("layouts.zoomToFit"));
-    zoomLabel->Tooltip("Zoom to fit (F); 0 for 100%");
-    zoomLabel->onClick = [this] {
-        if (mLayoutCanvas)
-        {
-            SetLayoutEditorZoom(mLayoutCanvas->FitZoom(), true);
-        }
-    };
-
-    const bool narrowToolbar = ViewSize().x < 920.0f;
-
-    std::vector<Ptr> row{
-        tool("ui-close", Tr("layouts.closeTheLayoutDesignerEsc"), [this] { CloseLayoutEditor(true); }),
-        HGap(6),
-        FixedWidth(std::clamp(ViewSize().x * (narrowToolbar ? 0.22f : 0.3f), 110.0f, 420.0f),
-                   Middle(Col({FixedHeight(18, title), FixedHeight(16, subtitle)}))),
-        Stretch(),
-        tool(
-            "ui-undo", Tr("layouts.undoCtrlZ"), [this] { StepLayoutHistory(false); }, false,
-            st->history.UndoCount() == 0),
-        tool(
-            "ui-redo", Tr("layouts.redoCtrlY"), [this] { StepLayoutHistory(true); }, false,
-            st->history.RedoCount() == 0),
-        HGap(4),
-        divider(),
-        HGap(4),
-        tool(
-            "ui-grid", st->grid ? Tr("layouts.gridOnMovesSnapTo") : Tr("layouts.gridOffG"),
-            [this] {
-                if (mLayoutEditor)
-                {
-                    mLayoutEditor->grid = !mLayoutEditor->grid;
-                    mLayoutEditor->canvasDirty = mLayoutEditor->chromeDirty = true;
-                }
-            },
-            st->grid),
-        tool(
-            "ui-eye", st->preview ? Tr("layouts.previewTheControlsPlayThe") : Tr("layouts.previewTheLayoutP"),
-            [this] {
-                if (mLayoutEditor)
-                {
-                    mLayoutEditor->preview = !mLayoutEditor->preview;
-                    mLayoutEditor->canvasDirty = mLayoutEditor->chromeDirty = true;
-                }
-            },
-            st->preview),
-        HGap(4),
-        divider(),
-        HGap(4),
-        tool("ui-zoom-out", Tr("layouts.zoomOut2"),
-             [this] {
-                 if (mLayoutEditor)
-                 {
-                     SetLayoutEditorZoom(std::ceil(mLayoutEditor->zoom * 4.0 - 1.0001) / 4.0);
-                 }
-             }),
-        Middle(zoomLabel),
-        tool("ui-zoom-in", Tr("layouts.zoomIn2"),
-             [this] {
-                 if (mLayoutEditor)
-                 {
-                     SetLayoutEditorZoom(std::floor(mLayoutEditor->zoom * 4.0 + 1.0001) / 4.0);
-                 }
-             }),
-        Stretch(),
-    };
-
-    if (narrowToolbar)
-    {
-        auto more = std::make_shared<IconButton>(mTheme, mIcons, "ui-more", IconButton::Look::Tool);
-        more->Size(30, 30).IconSize(16);
-        more->AccessName(Tr("common.options"));
-        more->Tooltip(Tr("common.options"));
-        more->onClick = [this, weakMore = std::weak_ptr<IconButton>(more)] {
-            const auto btn = weakMore.lock();
-
-            if (!btn || !mLayoutEditor)
-            {
-                return;
-            }
-
-            std::vector<MenuItem> items;
-            items.push_back({Tr("common.import2"), false, false, [this] { ImportLayoutDraft(); }});
-            items.push_back({Tr("common.export"), false, false, [this] { ExportLayoutDraft(); }});
-            items.push_back({Tr("common.reset"), false, false, [this] { ResetLayoutDraft(); }});
-            items.push_back({Tr("common.duplicate"), false, false, [this] { DuplicateLayoutDraft(); }});
-
-            if (mLayoutEditor->inLibrary)
-            {
-                items.push_back({Tr("common.delete"), false, false, [this] { DeleteLayoutDraft(); }});
-            }
-
-            OpenDropdown(btn->Bounds(), std::move(items), 160.0f);
-        };
-        row.push_back(Middle(more));
-        row.push_back(HGap(6));
-    }
-    else
-    {
-        if (st->inLibrary)
-        {
-            row.push_back(tool("ui-trash", Tr("layouts.deleteThisLayout"), [this] { DeleteLayoutDraft(); }));
-            row.push_back(HGap(2));
-        }
-
-        row.push_back(labelled(Tr("common.import2"), [this] { ImportLayoutDraft(); }, IconButton::Look::Tool, 60));
-        row.push_back(HGap(2));
-        row.push_back(labelled(Tr("common.export"), [this] { ExportLayoutDraft(); }, IconButton::Look::Tool, 60));
-        row.push_back(HGap(2));
-        row.push_back(labelled(Tr("common.reset"), [this] { ResetLayoutDraft(); }, IconButton::Look::Tool, 54));
-        row.push_back(HGap(2));
-        row.push_back(labelled(Tr("common.duplicate"), [this] { DuplicateLayoutDraft(); }, IconButton::Look::Tool, 74));
-        row.push_back(HGap(8));
-    }
-
-    row.push_back(labelled(
-        saving ? Tr("common.saving") : Tr("common.save"), [this] { SaveLayoutDraft(); }, IconButton::Look::Primary, 72,
-        saving));
-    return Pad(10, 0, 12, 0, Row(row));
-}
-
-Ptr Shell::BuildLayoutEditorStatus()
-{
-    const auto st = mLayoutEditor;
-
-    if (!st)
-    {
-        return std::make_shared<el::element>();
-    }
-
-    std::string what;
-    const auto* type = mState.FindEffectType(st->effectType);
-
-    if (st->preview)
-    {
-        what = Tr("layouts.previewTheControlsPlayTheEffect");
-    }
-    else if (st->selected.Empty())
-    {
-        char size[48];
-        std::snprintf(size, sizeof(size), "Canvas %d\xC3\x97%d",
-                      static_cast<int>(std::round(st->parsed.dimensions.width)),
-                      static_cast<int>(std::round(st->parsed.dimensions.height)));
-        what = Tr("layouts.rightClickToAddDrag", {{"size", std::string(size)}});
-    }
-    else
-    {
-        const auto name = layout_edit::NameOf(st->draft, st->selected, type);
-        what = name.kind + ": " + name.name;
-
-        if (const auto at = layout_edit::PositionOf(st->draft, st->selected))
-        {
-            char pos[64];
-            std::snprintf(pos, sizeof(pos), "  \xC2\xB7  x %d  y %d", static_cast<int>(std::round(at->x)),
-                          static_cast<int>(std::round(at->y)));
-            what += pos;
-        }
-
-        if (const auto* item = st->FindItem(st->selected); item != nullptr && item->ref.kind != Kind::Label)
-        {
-            char size[48];
-            std::snprintf(size, sizeof(size), "  %d\xC3\x97%d", static_cast<int>(std::round(item->box.width)),
-                          static_cast<int>(std::round(item->box.height)));
-            what += size;
-        }
-
-        what += Tr("layouts.arrowsNudgeShiftAGrid");
-        // A parameter is placed once, so only decoration duplicates.
-        what += st->selected.kind == Kind::Control ? Tr("layouts.deleteReturnsItToAdd") : Tr("layouts.ctrlDDuplicates");
-    }
-
-    auto text = std::make_shared<Text>(mTheme, what, 11.0f);
-    text->Colour(mTheme.ModalTextSecondary());
-    return Pad(12, 0, 12, 0, Row({Middle(text), Stretch()}));
 }
 } // namespace nanoq::ui

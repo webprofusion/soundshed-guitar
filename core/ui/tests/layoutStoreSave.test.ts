@@ -30,27 +30,20 @@ function makeHost(layout: EffectLayout) {
   const host = {
     layout: layout as EffectLayout | null,
     saving: false,
+    savedAs: JSON.stringify(layout),
+    problem: null as string | null,
     closed: [] as boolean[],
     getLayout: () => host.layout,
-    setLayout: (next: EffectLayout | null) => { host.layout = next; },
     getEffectType: () => "delay_digital",
     getBlendId: () => "",
-    getFallbackLayoutName: () => "Digital Delay",
-    isFactoryLayout: () => false,
-    setFactoryLayout: vi.fn(),
-    isNewLayout: () => true,
-    setNewLayout: vi.fn(),
-    getParamDefs: () => [],
     getKnownControlKeys: () => new Set<string>(),
-    applyLayoutName: vi.fn(),
-    updateDeleteButtonVisibility: vi.fn(),
-    notifySaved: vi.fn(),
-    pushUndoState: vi.fn(),
-    refreshEditorChrome: vi.fn(),
+    commitPendingEdit: vi.fn(),
     setSaving: (saving: boolean) => { host.saving = saving; },
-    renderCanvas: vi.fn(),
-    selectElement: vi.fn(),
+    showSaveProblem: (message: string | null) => { host.problem = message; },
+    notifySaved: vi.fn((_: EffectLayout, savedAs: string) => { host.savedAs = savedAs; }),
+    importLayout: vi.fn(),
     takeImportFile: () => null,
+    isDirty: () => JSON.stringify(host.layout) !== host.savedAs,
     closeModal: (didSave?: boolean) => { host.closed.push(Boolean(didSave)); },
   };
   return host satisfies LayoutStoreHost;
@@ -70,7 +63,7 @@ describe("LayoutStore.save", () => {
     HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
   });
 
-  it("stays open until the engine confirms, and keeps the work when it refuses", async () => {
+  it("stays open, and says why until the next save when the engine refuses", async () => {
     const host = makeHost(makeLayout("layout-1"));
     const store = new LayoutStore(host);
 
@@ -82,14 +75,46 @@ describe("LayoutStore.save", () => {
     expect(store.handleSaveResult({ layoutId: "layout-1", ok: false, message: "disk full" })).toBe(true);
     expect(host.closed).toEqual([]);
     expect(host.saving).toBe(false);
-    expect(vi.mocked(showNotification).mock.calls.at(-1)?.[0]).toContain("disk full");
+    expect(host.problem).toContain("disk full");
     expect(uiState.layoutLibrary?.byEffectType.delay_digital).toBeUndefined();
 
     await store.save();
+    expect(host.problem).toBeNull();
     expect(store.handleSaveResult({ layoutId: "layout-1", ok: true })).toBe(true);
-    expect(host.closed).toEqual([true]);
+    expect(host.closed).toEqual([]);
     expect(uiState.layoutLibrary?.byEffectType.delay_digital?.[0]?.layoutId).toBe("layout-1");
     expect(vi.mocked(showNotification).mock.calls.filter(([text]) => text === "Layout saved")).toHaveLength(1);
+  });
+
+  it("closes only when closing asked for it, and not over changes made meanwhile", async () => {
+    const host = makeHost(makeLayout("layout-1"));
+    const store = new LayoutStore(host);
+    await store.save({ thenClose: true });
+    host.layout!.name = "Renamed while saving";
+    store.handleSaveResult({ layoutId: "layout-1", ok: true });
+    expect(host.closed).toEqual([]);
+    expect(host.isDirty()).toBe(true);
+    expect(uiState.layoutLibrary?.byEffectType.delay_digital?.[0]?.layout.name).toBe("Echo Face");
+
+    await store.save({ thenClose: true });
+    store.handleSaveResult({ layoutId: "layout-1", ok: true });
+    expect(host.closed).toEqual([true]);
+  });
+
+  it("stops waiting for an engine that does not answer, and says so", async () => {
+    vi.useFakeTimers();
+    try {
+      const host = makeHost(makeLayout("layout-1"));
+      const store = new LayoutStore(host);
+      await store.save();
+      vi.advanceTimersByTime(14000);
+      expect(host.saving).toBe(true);
+      vi.advanceTimersByTime(1000);
+      expect(host.saving).toBe(false);
+      expect(host.problem).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("ignores an answer for a save it is not waiting on", async () => {

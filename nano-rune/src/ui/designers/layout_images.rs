@@ -1,15 +1,12 @@
-//! The pictures a layout is drawn from: the library to choose one in (`imagePicker.ts`), and the
-//! list of those the layout uses, with their size, licence and a way to swap one (`layoutAssets.ts`).
+//! The pictures a layout is drawn from: the strips among them, and the list of those the layout
+//! uses, with their size, licence and a way to swap one (`layoutAssets.ts`).
 
 use super::*;
-use crate::app_state::{DropdownItem, LayoutImagePick, LayoutTextCommit};
+use crate::app_state::{DropdownItem, LayoutTextCommit};
 use crate::model_ext::LayoutImageRef;
-use crate::ui::dialog::close_button;
-use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::dropdown;
 use rune::SurfaceFit;
 use serde_json::Value;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 /// The tallest strip most GPUs draw as one texture, and a decode worth knowing about.
@@ -18,7 +15,7 @@ const LARGE_DECODE_BYTES: u64 = 64 * 1024 * 1024;
 /// The credit the engine keeps, in bytes.
 const MAX_CREDIT: usize = 300;
 
-const CATEGORIES: [(&str, &str); 4] = [
+pub(super) const CATEGORIES: [(&str, &str); 4] = [
     ("knob", "common.knob"),
     ("background", "layouts.background"),
     ("switch", "layouts.switch"),
@@ -245,6 +242,13 @@ impl Props<'_> {
                     facts.extend((im.bytes > 0).then(|| megabytes(im.bytes)));
                     facts.push(tr_args("layouts.decoded", &[("size", &megabytes(decoded))]));
 
+                    // The words bring the dot before them.
+                    if im.copies > 0
+                        && let Some(last) = facts.last_mut()
+                    {
+                        last.push_str(&tr_args("layouts.copies2", &[("count", &im.copies)]));
+                    }
+
                     if decoded > LARGE_DECODE_BYTES {
                         warnings.push(tr_args(
                             "layouts.decodesToAtFullSize2",
@@ -391,348 +395,6 @@ fn clean_credit(typed: &str) -> String {
     }
 
     line.trim_end().to_string()
-}
-
-// ── The library ─────────────────────────────────────────────────────────────────
-
-/// What each picture is used as in the library's layouts, for those never filed.
-fn usage(s: &AppState) -> HashMap<String, &'static str> {
-    let mut out = HashMap::new();
-    let entries = s.client.ext.layout_library.by_effect_type.values().flatten();
-    let docs = entries.map(|e| &e.layout.raw_json).chain([&s.layout_designer.doc]);
-
-    for doc in docs {
-        for (ptr, _) in image_refs(doc) {
-            let category = if ptr.starts_with("/backgrounds") || ptr.starts_with("/overlays") {
-                "background"
-            } else if ptr.contains("knobImage") {
-                "knob"
-            } else if ptr.contains("switchImage") || ptr.contains("toggleImage") {
-                "switch"
-            } else {
-                "general"
-            };
-            out.entry(str_at(doc, &ptr).to_string()).or_insert(category);
-        }
-    }
-
-    out
-}
-
-fn category_of<'a>(im: &'a LayoutImageRef, usage: &HashMap<String, &'static str>) -> &'a str {
-    match CATEGORIES.iter().find(|c| c.0 == im.category) {
-        Some(c) => c.0,
-        None => usage.get(&im.id).copied().unwrap_or("general"),
-    }
-}
-
-/// The category the library opens on: the chosen picture's, else the one it is wanted for, else all
-/// when that one is empty.
-pub(super) fn opening_category(s: &AppState, current: &str, wanted: &str) -> String {
-    let usage = usage(s);
-    let images = &s.client.ext.layout_images;
-
-    if let Some(im) = images.iter().find(|im| im.id == current) {
-        return category_of(im, &usage).to_string();
-    }
-
-    if images.iter().any(|im| category_of(im, &usage) == wanted) {
-        wanted.to_string()
-    } else {
-        "all".to_string()
-    }
-}
-
-fn close_picker(s: &mut AppState) {
-    s.layout_designer.image_pick = None;
-}
-
-/// Asks for an image file for whatever the library is open for, and closes the library.
-fn browse_image(s: &mut AppState) {
-    let Some(pick) = s.layout_designer.image_pick.take() else {
-        return;
-    };
-
-    let category = match s.layout_designer.image_category.as_str() {
-        "all" => "general",
-        c => c,
-    }
-
-    .to_string();
-    let picker = crate::layout_rules::new_id("picker");
-    let layout = str_at(&s.layout_designer.doc, "/layoutId").to_string();
-    s.proto.browse_layout_image(&layout, &category, &picker);
-    s.layout_designer.image_browse = Some((picker, pick.apply));
-}
-
-/// The engine added the image a Browse asked for: it goes where it was asked from.
-pub fn take_browsed_layout_image(s: &mut AppState) {
-    let Some((picker, id)) = s.client.ext.picked_layout_image.take() else {
-        return;
-    };
-
-    if s.layout_designer.open
-        && let Some((_, apply)) = s.layout_designer.image_browse.take_if(|b| b.0 == picker)
-    {
-        apply(s, &id);
-    }
-}
-
-/// The image library over the designer, when it is open.
-pub(super) fn build_image_library(s: &AppState, theme: &Theme) -> Option<El> {
-    let pick = s.layout_designer.image_pick.as_ref()?;
-    let usage = usage(s);
-    let images = &s.client.ext.layout_images;
-    let open = s.layout_designer.image_category.as_str();
-    let count = |c: &str| {
-        images
-            .iter()
-            .filter(|im| c == "all" || category_of(im, &usage) == c)
-            .count()
-    };
-    let tab = |id: &str, words: &str| {
-        let to = id.to_string();
-        skinned_button(
-            &format!("ld/ic/{id}"),
-            theme,
-            &s.assets,
-            if open == id {
-                ButtonLook::Active
-            } else {
-                ButtonLook::Tool
-            },
-            None,
-            Some(&format!("{words}  {}", count(id))),
-            None,
-            24.0,
-            10.0,
-            false,
-            move |s| s.layout_designer.image_category = to.clone(),
-        )
-    };
-    let tabs = row()
-        .w_full()
-        .gap(4.0)
-        .flex_wrap()
-        .child(tab("all", tr("common.all")))
-        .children(CATEGORIES.iter().map(|(id, words)| tab(id, tr(words))));
-    let shown: Vec<&LayoutImageRef> = images
-        .iter()
-        .filter(|im| open == "all" || category_of(im, &usage) == open)
-        .collect();
-    let (own, factory): (Vec<&LayoutImageRef>, Vec<&LayoutImageRef>) = shown.iter().partition(|im| !im.factory);
-    let heading = |words: &str| {
-        text(words.to_uppercase())
-            .font(theme.ui_font(11.0, 700.0).tracking(0.6))
-            .color(theme.modal_text_muted())
-            .w_full()
-    };
-    let mut list = col().w_full().gap(8.0);
-
-    if !pick.current.is_empty() {
-        list = list.child(skinned_button(
-            "ld/ic-clr",
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            Some("ui-close"),
-            Some(tr("layouts.noImage")),
-            None,
-            26.0,
-            10.0,
-            false,
-            |s| choose(s, ""),
-        ));
-    }
-
-    for (words, part) in [(tr("layouts.yourImages"), &own), (tr("common.factory"), &factory)] {
-        if part.is_empty() {
-            continue;
-        }
-
-        if !own.is_empty() && !factory.is_empty() {
-            list = list.child(heading(words));
-        }
-
-        list = list.child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .flex_wrap()
-                .children(part.iter().map(|im| tile(s, theme, im, pick, category_of(im, &usage)))),
-        );
-    }
-
-    if shown.is_empty() {
-        let what = CATEGORIES
-            .iter()
-            .find(|c| c.0 == open)
-            .map(|c| format!("{} ", tr(c.1).to_lowercase()))
-            .unwrap_or_default();
-        list = list.child(
-            text(tr_args(
-                "layouts.noImagesYet",
-                &[("what", &what), ("filter", &tr("layouts.useBrowseToAddOne"))],
-            ))
-            .font(theme.ui_font(11.0, 400.0))
-            .color(theme.modal_text_muted()),
-        );
-    }
-
-    let card = col()
-        .key("ld/library")
-        .w(s.fit_w(640.0))
-        .h(s.fit_h(520.0))
-        .padding(14.0)
-        .gap(10.0)
-        .radius(12.0)
-        .fill(theme.modal_bg())
-        .border(1.0, theme.modal_border())
-        .shadow(14.0, 36.0, argb(0x99000000))
-        .on_press(|_: &mut AppState| {})
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .child(
-                    text(tr("app.imageLibrary"))
-                        .font(theme.title_font(14.5))
-                        .color(theme.modal_text()),
-                )
-                .child(spacer())
-                .child(close_button(s, theme, "ld/ic-x", close_picker)),
-        )
-        .child(tabs)
-        .child(
-            col()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .pr(SCROLL_BAR_W)
-                .key("ld/images-scroll")
-                .scroll_with_bar(theme)
-                .child(list),
-        )
-        .child(
-            row().w_full().child(spacer()).child(
-                skinned_button(
-                    "ld/ic-up",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Primary,
-                    Some("ui-folder"),
-                    Some(tr("common.browse3")),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    browse_image,
-                )
-                .help(tr("layouts.addAnImageFileTo")),
-            ),
-        );
-    Some(
-        el().key("ld/library-backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .center()
-            .fill(argb(0x99000000))
-            .on_press(close_picker)
-            .child(card),
-    )
-}
-
-fn choose(s: &mut AppState, id: &str) {
-    if let Some(LayoutImagePick { apply, .. }) = s.layout_designer.image_pick.take() {
-        apply(s, id);
-    }
-}
-
-fn tile(s: &AppState, theme: &Theme, im: &LayoutImageRef, pick: &LayoutImagePick, category: &str) -> El {
-    let id = im.id.clone();
-    let on = im.id == pick.current;
-    let name = if im.file_name.is_empty() {
-        im.id.as_str()
-    } else {
-        im.file_name.as_str()
-    };
-    let picture = el()
-        .w(100.0)
-        .h(64.0)
-        .radius(4.0)
-        .clip_rounded(4.0)
-        .fill(argb(0x22808080));
-
-    let picture = match image_thumb(s, &im.id) {
-        Some(px) => picture.pixels_fit(&px, SurfaceFit::Fit),
-        None => picture,
-    };
-
-    let size = if im.width > 0 && im.height > 0 {
-        format!("{}×{}", im.width, im.height)
-    } else {
-        String::new()
-    };
-    let out = col()
-        .key(format!("ld/img/{}", im.id))
-        .role("button")
-        .label(name)
-        .help(name)
-        .focusable(true)
-        .w(112.0)
-        .padding(6.0)
-        .gap(3.0)
-        .radius(6.0)
-        .fill(if on { theme.accent_tint() } else { theme.input() })
-        .border(1.0, if on { theme.accent() } else { theme.modal_border() })
-        .cursor(Cursor::Pointer)
-        .on_press(move |s: &mut AppState| choose(s, &id))
-        .child(picture)
-        .child(
-            text(name)
-                .font(theme.ui_font(11.0, 500.0))
-                .color(theme.modal_text())
-                .w_full()
-                .truncate(),
-        )
-        .child(
-            text(size)
-                .font(theme.ui_font(11.0, 400.0))
-                .color(theme.modal_text_muted())
-                .w_full()
-                .truncate(),
-        );
-
-    if im.factory {
-        return out;
-    }
-
-    // The WebView files an image by dragging it to a category; here its category is a list.
-    let items = CATEGORIES
-        .iter()
-        .map(|(c, words)| DropdownItem::new(tr(words), *c == category))
-        .collect();
-    let shown = CATEGORIES.iter().find(|c| c.0 == category).map_or("", |c| tr(c.1));
-    let id = im.id.clone();
-    out.child(
-        dropdown(
-            &format!("ld/imgcat/{}", im.id),
-            s,
-            theme,
-            shown,
-            Some(100.0),
-            20.0,
-            items,
-            move |s, i| {
-                if let Some(im) = s.client.ext.layout_images.iter_mut().find(|im| im.id == id) {
-                    im.category = CATEGORIES[i.min(3)].0.to_string();
-                    s.proto.set_layout_image_category(&id, CATEGORIES[i.min(3)].0);
-                }
-            },
-        )
-        .help(tr("common.category")),
-    )
 }
 
 #[cfg(test)]

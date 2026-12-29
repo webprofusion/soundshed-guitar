@@ -62,11 +62,10 @@ function tidy(layout: EffectLayout): void {
 
 export function bindSwitchGroup(layout: EffectLayout, host: LayoutPropertiesHost): void {
   const edit = (change: (switchImage: LayoutSwitchImage) => void, rerenderSidebar = false) => {
-    host.pushSidebarUndoOnce();
     layout.switchImage ??= {};
     change(layout.switchImage);
     tidy(layout);
-    host.renderCanvas();
+    host.changed();
     if (rerenderSidebar) host.renderSidebar();
   };
   const onSelect = (id: string, apply: (switchImage: LayoutSwitchImage, imageId: string | undefined) => void) => {

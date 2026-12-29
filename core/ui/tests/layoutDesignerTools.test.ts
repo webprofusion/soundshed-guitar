@@ -68,7 +68,7 @@ describe("images in this layout", () => {
     uiState.layoutLibrary = { byEffectType: {}, defaults: {}, images: library };
     const l = layout();
     let renders = 0;
-    const host = { pushUndoState: () => {}, renderCanvas: () => { renders++; }, renderSidebar: () => {} } as unknown as LayoutPropertiesHost;
+    const host = { changed: () => { renders++; }, renderSidebar: () => {} } as unknown as LayoutPropertiesHost;
     document.body.innerHTML = renderLayoutAssetsGroup(l, () => `<option value="">-</option><option value="logo">logo</option><option value="huge">huge</option>`);
     bindLayoutAssetsGroup(l, host);
     const select = document.querySelector<HTMLSelectElement>('select.layout-asset-replace[data-image-id="huge"]')!;

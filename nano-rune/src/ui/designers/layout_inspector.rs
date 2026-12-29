@@ -1,4 +1,4 @@
-//! The designer's properties panel for the layout itself and for its backgrounds
+//! The designer's properties panel for the layout itself
 //! (`canvasProperties.ts`, `switchProperties.ts`, `shadowProperties.ts`).
 
 use super::*;
@@ -11,21 +11,22 @@ pub(super) const FRAMES: Num = Num {
     max: 1024.0,
     shown: 1.0,
     whole: true,
-    snap: false,
     optional: true,
 };
 
 /// The properties of what is picked.
 pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme) -> El {
     let p = Props::new(s, theme);
-    let ptr = pick_ptr(s.layout_designer.selected);
+    let pick = s.layout_designer.selected;
+    let ptr = pick_ptr(pick);
 
-    if p.doc.pointer(&ptr).is_none() {
+    if !on_layout(p.doc, pick) {
         return p.canvas();
     }
 
-    match s.layout_designer.selected {
+    match pick {
         LayoutPick::Layout => p.canvas(),
+        LayoutPick::StandardControls => p.standard_controls(),
         LayoutPick::Control(_) => p.control(&ptr),
         LayoutPick::Label(_) => p.label(&ptr),
         LayoutPick::Overlay(_) => p.overlay(&ptr),
@@ -35,14 +36,19 @@ pub(super) fn build_layout_inspector(s: &AppState, theme: &Theme) -> El {
 
 impl Props<'_> {
     fn canvas(&self) -> El {
-        let backdrop = bool_at(self.doc, "/useDefaultControls") == Some(true);
-        let mut out = col().w_full().gap(6.0);
-        out = if backdrop {
-            out.child(self.default_controls())
-        } else {
-            out.child(self.hint(tr("layouts.selectAControlLabelBackground")))
-        };
-        out.child(self.container())
+        col()
+            .w_full()
+            .gap(6.0)
+            .child(
+                row().w_full().pb(4.0).child(
+                    self.button("size-preview", tr("layouts.previewAtPanelSize"), |s| {
+                        s.layout_designer.size_preview = Some(layout_size_preview::LAPTOP);
+                    })
+                    .help(tr("layouts.seeTheLayoutAsThe")),
+                ),
+            )
+            .child(self.size_and_grid())
+            .child(self.container())
             .child(self.control_text())
             .child(
                 self.group(
@@ -54,32 +60,67 @@ impl Props<'_> {
             .child(self.switches())
             .child(self.shadows())
             .child(self.fit_to_panel())
-            .child(
-                self.group(
-                    tr("layouts.grid"),
-                    [self
-                        .number_row(
-                            tr("layouts.snapPx"),
-                            "/gridSize",
-                            Num::range(1.0, 64.0).whole().optional(),
-                            None,
-                            "8",
-                        )
-                        .help(tr("layouts.snapStepForDraggingAnd"))],
-                ),
-            )
-            .child(
-                self.group(
-                    tr("common.preview"),
-                    [row().w_full().child(
-                        self.button("size-preview", tr("layouts.previewAtPanelSize"), |s| {
-                            s.layout_designer.size_preview = Some(1);
-                        })
-                        .help(tr("layouts.seeTheLayoutAsThe")),
-                    )],
-                ),
-            )
+            .children(self.compatibility())
             .children(self.images_in_layout())
+    }
+
+    fn size_and_grid(&self) -> El {
+        let side = |axis: &'static str, at: usize, label: &str| {
+            let range = if at == 0 {
+                crate::layouts::LAYOUT_WIDTH_RANGE
+            } else {
+                crate::layouts::LAYOUT_HEIGHT_RANGE
+            };
+            let field = self.number_with(
+                &format!("/dimensions/{axis}"),
+                label,
+                Some(canvas_size(self.doc)[at]),
+                Num::range(f64::from(range.0), f64::from(range.1)),
+                "",
+                move |doc, v| set_dimension(doc, axis, v),
+            );
+            self.row(label, field)
+        };
+        let standard = bool_at(self.doc, "/useDefaultControls") == Some(true);
+        let kinds = [
+            ("placed", tr("layouts.placedOnTheLayout")),
+            ("standard", tr("layouts.standardOnABackdrop")),
+        ];
+        self.group(
+            tr("layouts.canvas"),
+            [
+                side("width", 0, tr("layouts.width")),
+                side("height", 1, tr("layouts.height")),
+                self.number_row(
+                    tr("layouts.snapPx"),
+                    "/gridSize",
+                    Num::range(1.0, 64.0).whole().optional(),
+                    None,
+                    "8",
+                )
+                .help(tr("layouts.snapStepForDraggingAnd")),
+                self.select(
+                    "/useDefaultControls",
+                    tr("common.controls"),
+                    &kinds,
+                    kinds[usize::from(standard)].0,
+                    |s, v| {
+                        let on = v == "standard";
+                        edit(s, "", |doc| put(doc, "/useDefaultControls", Some(json!(on))));
+                    },
+                )
+                .help(tr("layouts.useTheStandardControlsInstead")),
+            ],
+        )
+    }
+
+    /// What older versions of the app cannot draw of the layout, if there is anything.
+    fn compatibility(&self) -> Option<El> {
+        let newer = layout_requirements::newer_feature_names(self.doc);
+        (!newer.is_empty()).then(|| {
+            let words = tr_args("layouts.usesFeaturesOlderVersionsOf", &[("list", &newer.join(", "))]);
+            self.group(tr("layouts.compatibility"), [self.hint(words)])
+        })
     }
 
     fn container(&self) -> El {
@@ -237,7 +278,7 @@ impl Props<'_> {
                 Rc::new(move |s, typed| {
                     let sizes = s.client.ext.layout_images.clone();
 
-                    if let Ok(Some(n)) = FRAMES.read(&s.layout_designer.doc, typed) {
+                    if let Ok(Some(n)) = FRAMES.read(typed) {
                         edit(s, "", |doc| {
                             let id = str_at(doc, &format!("{at}/imageId")).to_string();
                             put(doc, &at, Some(strip_for(&id, image_shape(&sizes, &id), n as u64)));
@@ -441,260 +482,6 @@ impl Props<'_> {
             ],
         )
     }
-
-    /// What a layout keeps for the effect's standard controls, drawn on its backdrop.
-    fn default_controls(&self) -> El {
-        // Written whole, as both halves have to be there.
-        let half = |part: &'static str, axis: &'static str, label: &str, num: Num, plain: f64| {
-            let ptr = format!("/{part}/{axis}");
-            let now = num_at(self.doc, &ptr).unwrap_or(plain);
-            let field = self.number_with(&ptr, label, Some(now), num, "", move |doc, v| {
-                let part_of = |a: &str| num_at(doc, &format!("/{part}/{a}")).unwrap_or(plain);
-                let (mut x, mut y) = (part_of("x"), part_of("y"));
-                *(if axis == "x" { &mut x } else { &mut y }) = v.unwrap_or(plain);
-                put(doc, &format!("/{part}"), Some(point(x, y)));
-            });
-            self.row(label, field)
-        };
-        let area = controls_area(self.doc);
-        let side = |axis: &'static str, i: usize, label: &str, plain: &str, help: &str| {
-            let field = self.number_with(
-                &format!("/defaultControlsArea/{axis}"),
-                label,
-                area.map(|a| a[i]),
-                Num::range(1.0, 4096.0).whole().optional(),
-                plain,
-                move |doc, v| {
-                    let next = v.map(|v| {
-                        let mut size = controls_area(doc).unwrap_or_else(|| {
-                            // One size alone takes the other from the canvas, out to its edge.
-                            let [w, h] = canvas_size(doc);
-                            let off = |a: &str| num_at(doc, &format!("/defaultControlsOffset/{a}")).unwrap_or(0.0);
-                            [(w - off("x")).max(1.0), (h - off("y")).max(1.0)]
-                        });
-                        size[i] = v;
-                        area_json(size)
-                    });
-                    put(doc, "/defaultControlsArea", next);
-                },
-            );
-            self.row(label, field).help(help)
-        };
-        let offset = Num::range(-4096.0, 4096.0).whole();
-        let scale = Num::range(0.1, 100.0);
-        let mut buttons = row().w_full().gap(5.0).child(
-            self.button("area-fit", tr("layouts.fitToCanvas"), |s| {
-                edit(s, "", |doc| {
-                    let [w, h] = canvas_size(doc);
-                    let off = |a: &str| num_at(doc, &format!("/defaultControlsOffset/{a}")).unwrap_or(0.0);
-                    let size = [(w - 2.0 * off("x")).max(1.0), (h - 2.0 * off("y")).max(1.0)];
-                    put(doc, "/defaultControlsArea", Some(area_json(size)));
-                });
-            })
-            .help(tr("layouts.sizeTheBoxToThe")),
-        );
-
-        if area.is_some() {
-            buttons = buttons.child(
-                self.button("area-clear", tr("common.clear"), |s| {
-                    edit(s, "", |doc| put(doc, "/defaultControlsArea", None));
-                })
-                .help(tr("layouts.letTheControlsWrapAt")),
-            );
-        }
-
-        col()
-            .w_full()
-            .gap(6.0)
-            .child(
-                self.group(
-                    tr("layouts.defaultControls"),
-                    [
-                        self.switch_unless(tr("layouts.mainTabOnly"), "/defaultControlsMainOnly", false)
-                            .help(tr("layouts.showOnlyTheMainTabs")),
-                        self.switch_unless(tr("layouts.groupPanels"), "/defaultControlsPanels", true)
-                            .help(tr("layouts.drawEachGroupsHeadingAnd")),
-                    ],
-                ),
-            )
-            .child(self.group(
-                tr("layouts.defaultControlsPosition"),
-                [
-                    half("defaultControlsOffset", "x", tr("layouts.leftPx"), offset, 0.0),
-                    half("defaultControlsOffset", "y", tr("layouts.topPx"), offset, 0.0),
-                    self.hint(tr("layouts.theBoxTheControlsStay")),
-                    side(
-                        "width",
-                        0,
-                        tr("layouts.widthPx"),
-                        tr("layouts.canvas"),
-                        tr("layouts.widthOfTheBoxThe"),
-                    ),
-                    side(
-                        "height",
-                        1,
-                        tr("layouts.heightPx"),
-                        tr("common.any"),
-                        tr("layouts.heightTheControlsShrinkTo"),
-                    ),
-                    buttons,
-                ],
-            ))
-            .child(
-                self.group(
-                    tr("layouts.defaultControlsScale"),
-                    [
-                        half("defaultControlsScale", "x", tr("layouts.scaleX"), scale, 1.0),
-                        half("defaultControlsScale", "y", tr("layouts.scaleY"), scale, 1.0),
-                        row()
-                            .w_full()
-                            .child(self.button("scale-reset", tr("layouts.resetTo11"), |s| {
-                                edit(s, "", |doc| put(doc, "/defaultControlsScale", Some(point(1.0, 1.0))));
-                            })),
-                    ],
-                ),
-            )
-    }
-
-    fn background(&self, at: &str) -> El {
-        let kind = str_at(self.doc, &format!("{at}/type")).to_string();
-        let layer = num_at(self.doc, &format!("{at}/layerIndex")).unwrap_or(0.0) as i64 + 1;
-        let value = format!("{at}/value");
-        let mut first = Vec::new();
-
-        if kind == "image" {
-            first.push(
-                self.row(
-                    tr("layouts.type"),
-                    text(tr("common.image"))
-                        .font(self.theme.ui_font(11.0, 500.0))
-                        .color(self.theme.modal_text()),
-                ),
-            );
-        } else {
-            let kinds = [("color", tr("layouts.solidColor")), ("gradient", tr("common.gradient"))];
-            let own = at.to_string();
-            first.push(
-                self.select(&format!("{at}/type"), tr("layouts.type"), &kinds, &kind, move |s, v| {
-                    let value = if v == "gradient" {
-                        DEFAULT_GRADIENT
-                    } else {
-                        DEFAULT_COLOUR
-                    };
-                    edit(s, "", |doc| {
-                        // Picking the kind it already is keeps its colours.
-                        if str_at(doc, &format!("{own}/type")) != v {
-                            put(doc, &format!("{own}/type"), Some(json!(v)));
-                            put(doc, &format!("{own}/value"), Some(json!(value)));
-                        }
-                    });
-                }),
-            );
-            first.push(if kind == "gradient" {
-                self.text_row(tr("common.gradient"), &value, tr("layouts.linearGradient"))
-            } else {
-                self.colour(tr("layouts.color"), &value, DEFAULT_COLOUR, None)
-            });
-        }
-
-        let mut out = col()
-            .w_full()
-            .gap(6.0)
-            .child(self.group(&tr_args("layouts.backgroundLayer", &[("layerIndex", &layer)]), first));
-
-        if kind == "image" {
-            let own = at.to_string();
-            out = out
-                .child(self.group(
-                    tr("layouts.imageSource"),
-                    [self.image(
-                        tr("common.image"),
-                        &value,
-                        str_at(self.doc, &value),
-                        "background",
-                        Rc::new(move |s, id| {
-                            // A background without a picture is no background: Remove takes it away.
-                            if !id.is_empty() {
-                                edit(s, "", |doc| put(doc, &format!("{own}/value"), Some(json!(id))));
-                            }
-                        }),
-                    )],
-                ))
-                .child(self.background_size(at));
-        }
-
-        out.child(self.group(
-            tr("layouts.appearance"),
-            [self.percent_slider(tr("layouts.opacity"), &format!("{at}/opacity"), [0.0, 1.0], 1.0)],
-        ))
-        .child(self.remove_button(tr("layouts.removeBackground")))
-    }
-
-    fn background_size(&self, at: &str) -> El {
-        let modes = [
-            ("cover", tr("layouts.cover")),
-            ("contain", tr("layouts.contain")),
-            ("stretch", tr("layouts.stretch")),
-            ("tile", tr("layouts.tile")),
-            ("custom", tr("layouts.customScale")),
-        ];
-        let size = format!("{at}/size");
-        let own = at.to_string();
-
-        let now = match str_at(self.doc, &size) {
-            "" => "contain",
-            now => now,
-        };
-
-        let mut rows = vec![self.select(&size, tr("layouts.sizeMode"), &modes, now, move |s, v| {
-            edit(s, "", |doc| {
-                put(doc, &format!("{own}/size"), Some(json!(v)));
-                let scale = format!("{own}/scale");
-
-                if v == "custom" && doc.pointer(&scale).is_none() {
-                    put(doc, &scale, Some(json!(1)));
-                }
-            });
-        })];
-
-        if now == "custom" {
-            rows.push(self.percent_slider(tr("common.scale"), &format!("{at}/scale"), [0.1, 3.0], 1.0));
-        }
-
-        let offset = Num::range(-8192.0, 8192.0).whole();
-        rows.push(self.number_row(tr("layouts.offsetX"), &format!("{at}/offsetX"), offset, Some(0.0), ""));
-        rows.push(self.number_row(tr("layouts.offsetY"), &format!("{at}/offsetY"), offset, Some(0.0), ""));
-        self.group(tr("layouts.sizePosition"), rows)
-    }
-
-    /// A slider over a fraction stored at `ptr`, with its percentage.
-    pub(super) fn percent_slider(&self, label: &str, ptr: &str, [min, max]: [f64; 2], plain: f64) -> El {
-        let now = num_at(self.doc, ptr).unwrap_or(plain);
-        let part = |v: f64| ((v - min) / (max - min)) as f32;
-        let at = ptr.to_string();
-        let slider = h_slider(
-            &field_key(ptr),
-            self.theme,
-            110.0,
-            part(now),
-            part(plain),
-            move |s, n| {
-                let v = ((min + f64::from(n) * (max - min)) * 100.0).round() / 100.0;
-                edit(s, &format!("slide{at}"), |doc| {
-                    put(doc, &at, Some(super::layout_serialization::num(v)));
-                });
-            },
-        )
-        .help(label);
-        self.row(
-            label,
-            row().grow(1.0).gap(6.0).center_y().child(slider).child(
-                text(format!("{:.0}%", now * 100.0))
-                    .font(self.theme.ui_font(10.5, 600.0))
-                    .color(self.theme.modal_text()),
-            ),
-        )
-    }
 }
 
 /// Sets a picture of the layout's switch, which goes once it has none left.
@@ -712,14 +499,4 @@ fn drop_bare_switch(doc: &mut Value) {
     {
         put(doc, "/switchImage", None);
     }
-}
-
-/// The area the standard controls stay in, when it is one that can be used.
-fn controls_area(doc: &Value) -> Option<[f64; 2]> {
-    let size = |a: &str| num_at(doc, &format!("/defaultControlsArea/{a}")).filter(|v| *v > 0.0);
-    Some([size("width")?, size("height")?])
-}
-
-fn area_json([w, h]: [f64; 2]) -> Value {
-    json!({ "width": super::layout_serialization::num(w), "height": super::layout_serialization::num(h) })
 }
