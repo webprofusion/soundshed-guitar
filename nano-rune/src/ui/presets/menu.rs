@@ -24,8 +24,8 @@ pub(crate) fn build_menu_overlay(s: &AppState, theme: &Theme) -> Option<El> {
     let h = (rows.len() as f32 * (item_height(s) + 1.0) + 40.0)
         .min(s.dialog_room())
         .min(360.0);
-    let at_x = x.min(s.viewport[0] - w - 8.0).max(8.0);
-    let at_y = y.min(s.viewport[1] - h - 8.0).max(8.0);
+    let at_x = x.min(s.right_edge() - w - 8.0).max(8.0);
+    let at_y = y.min(s.bottom_edge() - h - 8.0).max(8.0);
     let card = col()
         .key("preset-menu")
         .role("menu")

@@ -1822,18 +1822,18 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
         .map(|it| if it.header { 24.0 } else { line_h })
         .sum::<f32>()
         + 10.0;
-    let below = (s.viewport[1] - (ay + ah) - 10.0).max(0.0);
+    let below = (s.bottom_edge() - (ay + ah) - 10.0).max(0.0);
     let above = (ay - 10.0).max(0.0);
     let cap = 380.0_f32.min(s.dialog_room().max(80.0));
     let (y, max_h) = if below >= content_h.min(cap) || below >= above {
         let hh = below.min(cap).max(80.0);
-        let top = (ay + ah + 4.0).clamp(8.0, (s.viewport[1] - hh - 8.0).max(8.0));
+        let top = (ay + ah + 4.0).clamp(8.0, (s.bottom_edge() - hh - 8.0).max(8.0));
         (top, hh)
     } else {
         let hh = content_h.min(above).min(cap).max(80.0);
-        ((ay - 4.0 - hh).clamp(8.0, (s.viewport[1] - hh - 8.0).max(8.0)), hh)
+        ((ay - 4.0 - hh).clamp(8.0, (s.bottom_edge() - hh - 8.0).max(8.0)), hh)
     };
-    let x = ax.clamp(8.0, (s.viewport[0] - s.fit_w(width) - 8.0).max(8.0));
+    let x = ax.clamp(8.0, (s.right_edge() - s.fit_w(width) - 8.0).max(8.0));
 
     let mut list = col().w_full().gap(1.0);
 

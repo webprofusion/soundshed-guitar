@@ -81,6 +81,25 @@ mod tests {
     }
 
     #[test]
+    fn a_drop_down_ends_clear_of_the_systems_buttons() {
+        let mut rt = phone(|s| s.page = Page::Tones);
+        // The "..." at the right end of a page's bar.
+        let (x, y) = rt.find("com/more").unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+
+        for _ in 0..30 {
+            rt.frame(1.0 / 60.0);
+        }
+
+        // A menu is at least 160 wide, and its lines are in the middle of it.
+        let (middle, _) = rt.find("dd/com/more/0").expect("the menu is drawn");
+        let edge = rt.state.right_edge();
+        assert_eq!(edge, 740.0);
+        assert!(middle <= edge - 8.0 - 80.0, "{middle}");
+    }
+
+    #[test]
     fn the_keyboard_moves_the_app_only_as_far_as_the_field_needs() {
         // A field the keyboard doesn't reach stays put.
         assert_eq!(shift_above_keyboard(40.0, 16.0, 160.0, 24.0), 0.0);
