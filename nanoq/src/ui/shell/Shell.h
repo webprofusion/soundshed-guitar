@@ -359,10 +359,24 @@ class Shell
         return ViewSize().x - StageLeft();
     }
 
-    /// The looper strip's row of controls.
+    /// An upright phone: the preset has a line of the bar to itself, over CONTROLS and its actions,
+    /// and the footer leaves the metronome's buttons to Options.
+    [[nodiscard]] bool TwoLineBar() const
+    {
+        return mStack && PhoneUpright();
+    }
+
+    /// The compact preset bar, whichever lines it has.
+    [[nodiscard]] float PresetBarHeight() const
+    {
+        return metrics::TopBarHeight() * (TwoLineBar() ? 2.0f : 1.0f);
+    }
+
+    /// The looper strip's controls: a row of them, under the loop's readout on an upright phone.
     [[nodiscard]] float LooperRowHeight() const
     {
-        return mWide ? metrics::kWideLooperStripHeight : metrics::kLooperStripHeight;
+        return mWide ? metrics::kWideLooperStripHeight
+                     : metrics::kLooperStripHeight + (TwoLineBar() ? metrics::kLooperReadoutHeight : 0.0f);
     }
 
     /// The looper's Layers panel under its row, while it is open (LooperStrip.cpp).
@@ -378,7 +392,7 @@ class Shell
     {
         const float bars =
             mWide ? metrics::kTabBarHeight + 1.0f + WideHeaderHeight() + metrics::kWideFooterHeight
-                  : metrics::TopBarHeight() + metrics::FooterHeight() + (mStack ? metrics::kStackTabBarHeight : 0.0f);
+                  : PresetBarHeight() + metrics::FooterHeight() + (mStack ? metrics::kStackTabBarHeight : 0.0f);
         return ViewSize().y - bars - (mLooperOpen ? LooperStripHeight() : 0.0f) -
                (mBuiltDeviceNotice.empty() ? 0.0f : DeviceNoticeHeight());
     }
@@ -542,7 +556,7 @@ class Shell
     /// The demo clip chooser and its play button, as both footers show them.
     [[nodiscard]] Ptr BuildDemoControls(float chooserWidth);
     /// The tempo, tap and the metronome's switch, as both footers show them.
-    [[nodiscard]] Ptr BuildTempoControls(bool withTap);
+    [[nodiscard]] Ptr BuildTempoControls(bool withTap, bool alone = false);
     /// Undo, redo, the A/B pair and the copy between them: the full footer, and the compact
     /// frame's Options sheet (bound, so they follow an undo made in the sheet without a rebuild).
     [[nodiscard]] Ptr BuildHistoryControls();

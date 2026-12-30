@@ -288,7 +288,7 @@ CSS.
 
 | | Soundshed Guitar |
 | - | ---------------- |
-| Orientations | Landscape only, as on Android |
+| Orientations | Any, as on Android, but an iPhone is not turned upside down |
 | iPad multitasking | Off (`REQUIRES_FULL_SCREEN`) |
 | Status bar | Hidden |
 
@@ -300,8 +300,8 @@ hides the bar only for the kiosk component. Without it the iPad's clock and
 battery sit on top of the header's title and settings button. The plist key
 still keeps the bar off the launch screen.
 
-An iPad app that allows Split View must allow every orientation, so the WebView
-app's landscape lock and its opting out of multitasking go together.
+The lists are `IPHONE_SCREEN_ORIENTATIONS` and `IPAD_SCREEN_ORIENTATIONS` in `juce/CMakeLists.txt`. The iPad's
+has every orientation, which Split View would need, but the app still opts out of it.
 
 ### Deep links
 

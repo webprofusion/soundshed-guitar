@@ -355,7 +355,10 @@ fn pages(s: &AppState, theme: &Theme) -> El {
             text(updated_text(fetched))
                 .key("rp-t3k/age")
                 .font(theme.ui_font(11.0, 400.0))
-                .color(theme.modal_text_muted()),
+                .color(theme.modal_text_muted())
+                .min_w(0.0)
+                .shrink()
+                .truncate(),
         )
         .child(
             button("rp-t3k/refresh", tr("common.refresh"), false, |s| {

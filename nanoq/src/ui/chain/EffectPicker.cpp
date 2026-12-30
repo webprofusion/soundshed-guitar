@@ -317,22 +317,25 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
     // The compact frame's split stage has a stage-high panel to fall back on, so its editor must
     // hold the panel's least height (300) to be used: a shorter one put the panel over the footer.
     const bool overEditor = PlayStageShown() && mEditorArea.height() > (mWide ? 200.0f : 324.0f);
+    const float barFoot = mWide ? metrics::TopBarHeight() : PageArea().top;
     const float width =
         overEditor ? std::min(860.0f, mEditorArea.width() - 24.0f) : std::min(860.0f, stageWidth - 24.0f);
     const float height = overEditor ? std::clamp(mEditorArea.height() - 24.0f, 300.0f, 400.0f)
-                                    : std::min(460.0f, view.y - metrics::TopBarHeight() - 8.0f - 48.0f);
+                                    : std::min(460.0f, view.y - barFoot - 8.0f - 48.0f);
     // An editor shorter than the panel (the wide frame with the looper strip open, 1024x768):
     // the panel's foot stays on the editor's and it rises over the chain, not over the footer.
-    const float top = overEditor ? std::min(mEditorArea.top + 8.0f, mEditorArea.bottom - 16.0f - height)
-                                 : metrics::TopBarHeight() + 8.0f;
+    const float top =
+        overEditor ? std::min(mEditorArea.top + 8.0f, mEditorArea.bottom - 16.0f - height) : barFoot + 8.0f;
     const float x = overEditor ? mEditorArea.left + (mEditorArea.width() - width) * 0.5f
                                : StageLeft() + (stageWidth - width) * 0.5f;
     // The effects in columns of cards (.fx-items grid), as many as fit beside the categories;
     // the flyout lists one effect per row.
     const int columns = flyout ? 1 : std::max(1, static_cast<int>((width - 196.0f) / 200.0f));
     const bool replacing = !replaceNodeId.empty();
+    // On an upright phone the categories are a row over the effects, which scrolls sideways.
+    const bool upright = TwoLineBar();
 
-    s->fill = [this, s, offered, categories, home, currentKey, choose, columns] {
+    s->fill = [this, s, offered, categories, home, currentKey, choose, columns, upright] {
         const auto query = Lower(s->search);
         s->rows.clear();
         s->first.reset();
@@ -438,6 +441,20 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
                     }
                 });
             };
+
+            if (upright)
+            {
+                const std::string name = fav      ? std::string(Tr("common.favourites"))
+                                         : recent ? std::string(Tr("common.recent"))
+                                         : look   ? look->name
+                                                  : id;
+                const float text =
+                    el::measure_text(MeasureCanvas(), Upper(name), Font(Weight::SemiBold).size(metrics::kSmallText)).x;
+                left.push_back(FixedWidth(text + 84.0f, row));
+                left.push_back(HGap(4));
+                continue;
+            }
+
             left.push_back(row);
             left.push_back(VGap(2));
         }
@@ -611,7 +628,7 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
             right.push_back(FixedHeight(30, PadXY(8, 0, none)));
         }
 
-        Fill(*s->left, KeptVScroll(Col(left), s->leftScroll));
+        Fill(*s->left, upright ? KeptHScroll(Row(left), s->leftScroll) : KeptVScroll(Col(left), s->leftScroll));
         Fill(*s->right, KeptVScroll(Pad(0, 0, 10, 0, Col(right)), s->rightScroll));
         mSession.View().layout();
         mSession.View().refresh();
@@ -699,8 +716,9 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
         flyTitle->Colour(mTheme.Ink()).Tracking(0.08f).Fixed(true);
         auto band = Over(Pad(14, 6, 8, 6, Row({Middle(flyTitle), HGap(10), Stretch(FixedHeight(30, search))})),
                          el::share(Surface(mTheme.Bar(), mTheme.ModalRule(), 0.0f)));
-        auto flyPanel =
-            Col({FixedHeight(44, band), Row({FixedWidth(188, Pad(6, 6, 6, 6, s->left)), Pad(8, 8, 8, 0, s->right)})});
+        const Ptr lists = upright ? Col({FixedHeight(46, Pad(8, 6, 8, 0, s->left)), Pad(8, 6, 8, 0, s->right)})
+                                  : Row({FixedWidth(188, Pad(6, 6, 6, 6, s->left)), Pad(8, 8, 8, 0, s->right)});
+        auto flyPanel = Col({FixedHeight(44, band), lists});
         ShowPopover(flyPanel, *plus, flyWidth, flyHeight, above);
         mOnOverlayClosed = [state] { state->fill = nullptr; };
         return;
@@ -708,10 +726,10 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
 
     auto header =
         Row({Col({FixedHeight(18, heading), FixedHeight(18, hint)}), Stretch(), Middle(FixedHeight(32, close))});
-    auto panel =
-        Pad(14, 10, 12, 12,
-            Col({FixedHeight(40, header), VGap(10),
-                 Row({FixedWidth(208, s->left), HGap(12), Col({FixedHeight(34, search), VGap(10), s->right})})}));
+    const Ptr lists =
+        upright ? Col({FixedHeight(34, search), VGap(8), FixedHeight(40, s->left), VGap(6), s->right})
+                : Row({FixedWidth(208, s->left), HGap(12), Col({FixedHeight(34, search), VGap(10), s->right})});
+    auto panel = Pad(14, 10, 12, 12, Col({FixedHeight(40, header), VGap(10), lists}));
     ShowPopover(panel, el::rect{x, top, x + width, top}, width, height);
     // The state lives as long as the chooser.
     mOnOverlayClosed = [state] { state->fill = nullptr; };

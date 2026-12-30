@@ -311,6 +311,8 @@ fn background_card(s: &AppState, theme: &Theme) -> El {
         )
     };
     let buttons = row()
+        .w_full()
+        .flex_wrap()
         .gap(8.0)
         .center_y()
         .child(button(
@@ -347,7 +349,7 @@ fn background_card(s: &AppState, theme: &Theme) -> El {
     let slider = h_slider(
         "set/bg-fade",
         theme,
-        160.0,
+        if s.is_narrow() { 120.0 } else { 160.0 },
         (fade / 0.9) as f32,
         0.30 / 0.9,
         move |s, n| {

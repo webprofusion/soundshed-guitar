@@ -32,7 +32,7 @@
             android:name="com.soundshed.rune.SoundshedRuneActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="fullUser"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|navigation|density|fontScale|locale|layoutDirection"
             android:windowSoftInputMode="adjustResize">
 

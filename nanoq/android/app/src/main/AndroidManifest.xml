@@ -28,7 +28,7 @@
             android:name="com.soundshed.nanoq.NanoQActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="fullUser"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|navigation"
             android:windowSoftInputMode="stateAlwaysHidden">
 

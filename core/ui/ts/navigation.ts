@@ -59,7 +59,6 @@ function applyPlayViewMode(mode: "visualizer" | "pads", persistState = true): vo
   document.documentElement.dataset.playView = mode;
   const playPanel = getPlayPanel();
   const performancePanel = getPerformancePanel();
-  const padsFooterButton = getPadsFooterButton();
   const showPads = mode === "pads";
 
   if (playPanel) {
@@ -71,8 +70,6 @@ function applyPlayViewMode(mode: "visualizer" | "pads", persistState = true): vo
   }
   // The chain leaves the pads more room than it leaves the effect panel.
   scheduleSignalPathLayoutAdapt();
-  padsFooterButton?.classList.toggle("is-active", showPads);
-  padsFooterButton?.setAttribute("aria-pressed", showPads ? "true" : "false");
   markPlayTabs();
   if (persistState) {
     updateUiViewState({ playView: mode });
@@ -80,7 +77,8 @@ function applyPlayViewMode(mode: "visualizer" | "pads", persistState = true): vo
 }
 
 /**
- * Play and Perform are both the Play panel, so the full layout lights whichever part of it is up.
+ * Play and Perform are both the Play panel, so the full layout lights whichever part of it is up, and a
+ * small window's footer lights Perform only there.
  * In a small window only Play is marked, over the pads too: css/compact/rail.css says which is lit
  * on the rail, and without the rail there is no Perform tab.
  */
@@ -89,6 +87,9 @@ function markPlayTabs(): void {
   const pads = playViewMode === "pads";
   document.querySelector('.icon-bar [data-panel="visualizer"]')?.classList.toggle("active", onPlay && (isCompact() || !pads));
   document.querySelector(".nav-tab-perform")?.classList.toggle("active", onPlay && pads && !isCompact());
+  const footerButton = getPadsFooterButton();
+  footerButton?.classList.toggle("is-active", onPlay && pads);
+  footerButton?.setAttribute("aria-pressed", onPlay && pads ? "true" : "false");
 }
 
 /** Play with the pads up, or without them, and whichever of them or the chain takes the stage in a small window. */

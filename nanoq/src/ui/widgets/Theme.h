@@ -480,6 +480,8 @@ inline constexpr float kCollapsedBarHeight = 20.0f;
 /// The looper strip over the footer, open: compact and full.
 inline constexpr float kLooperStripHeight = 46.0f;
 inline constexpr float kWideLooperStripHeight = 50.0f;
+/// The loop's readout where it has a line of its own over the looper's buttons (an upright phone).
+inline constexpr float kLooperReadoutHeight = 38.0f;
 /// The margin of a page's content under its section chips at the compact size (Tones, Jam,
 /// Settings), at the sides and above; a scrolling page keeps 14 at the right for its scroll bar.
 inline constexpr float kPagePad = 12.0f;

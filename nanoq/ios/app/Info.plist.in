@@ -36,18 +36,20 @@
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Soundshed Nano Q needs the audio input to play your guitar through the amp.</string>
-	<!-- The desktop layout, which needs the whole screen: no Split View or Slide Over (and an
-	     iPad app that allows them must allow every orientation), landscape only, as the
-	     WebView app is. -->
+	<!-- The whole screen, with no Split View or Slide Over, any way up but for an iPhone upside
+	     down, as the WebView app is. -->
 	<key>UIRequiresFullScreen</key>
 	<true/>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
+		<string>UIInterfaceOrientationPortrait</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>

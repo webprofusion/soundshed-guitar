@@ -27,7 +27,7 @@ html, body {
   overflow: hidden;
 }
 
-/* An iPhone held landscape (the only way the app runs there) otherwise enlarges
+/* An iPhone turned on its side otherwise enlarges
    text to its own idea of readable, which breaks every fixed-height row. */
 html {
   -webkit-text-size-adjust: 100%;

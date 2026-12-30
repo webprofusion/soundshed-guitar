@@ -406,16 +406,22 @@ add_subdirectory(modules/clap-juce-extensions EXCLUDE_FROM_ALL)
 # Add any other modules you want modules here, before the juce_add_plugin call
 # juce_add_module(modules/my_module)
 
-# iOS and iPadOS app options (ignored on every other platform). Landscape only, as on
-# Android: the UI is a desktop layout and portrait leaves the signal chain room for
-# barely two nodes. Full screen, so iPad Split View cannot squeeze it either (an iPad
-# app that allows multitasking must allow every orientation). No status bar: on an
+# iOS and iPadOS app options (ignored on every other platform). Any way up, as on Android,
+# but for an iPhone upside down, which iOS advises against. Full screen, so iPad Split View
+# cannot squeeze it. No status bar: on an
 # iPad it would take the header's top strip for a clock. Background audio keeps the
 # amp running while another app plays a backing track.
 set(GUITARFX_IOS_APP_OPTIONS
     TARGETED_DEVICE_FAMILY "1,2"
-    IPHONE_SCREEN_ORIENTATIONS UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
-    IPAD_SCREEN_ORIENTATIONS UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+    IPHONE_SCREEN_ORIENTATIONS
+        UIInterfaceOrientationPortrait
+        UIInterfaceOrientationLandscapeLeft
+        UIInterfaceOrientationLandscapeRight
+    IPAD_SCREEN_ORIENTATIONS
+        UIInterfaceOrientationPortrait
+        UIInterfaceOrientationPortraitUpsideDown
+        UIInterfaceOrientationLandscapeLeft
+        UIInterfaceOrientationLandscapeRight
     REQUIRES_FULL_SCREEN TRUE
     STATUS_BAR_HIDDEN TRUE
     BACKGROUND_AUDIO_ENABLED TRUE)

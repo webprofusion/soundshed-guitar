@@ -206,7 +206,12 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
 
     // Summed multi-layer waveform display canvas + bar grid + live recording peaks (looper/waveform.ts)
     let narrow = s.is_narrow();
-    let wave_w = if narrow { 100.0_f32 } else { 152.0 };
+    // An upright phone gives up some of the wave, so Close stays on the line.
+    let wave_w = if narrow {
+        (s.viewport[0] - 272.0).clamp(72.0, 100.0)
+    } else {
+        152.0
+    };
     let wave_h = 26.0_f32;
     let mut sh = Shape::new().view_box(wave_w, wave_h);
     let mid = wave_h * 0.5;

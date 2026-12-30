@@ -22,7 +22,7 @@ el::rect Shell::PageArea(bool full) const
         return {0.0f, 0.0f, view.x, view.y};
     }
 
-    const float top = (mStack ? metrics::kStackTabBarHeight : 0.0f) + (full ? 0.0f : metrics::TopBarHeight());
+    const float top = (mStack ? metrics::kStackTabBarHeight : 0.0f) + (full ? 0.0f : PresetBarHeight());
     const float foot = full ? 0.0f : metrics::FooterHeight() + (mLooperOpen ? LooperStripHeight() : 0.0f);
     return {StageLeft(), top, view.x, std::max(top, view.y - foot)};
 }

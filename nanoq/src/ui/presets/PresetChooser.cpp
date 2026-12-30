@@ -152,7 +152,9 @@ Ptr Shell::BuildPresetChooser()
 
     // A short window (800x480, 640x400) puts the list first: the folders are a drop-down beside
     // the tag filter.
-    const bool shortScreen = ShortChooser(ViewSize(), mWide);
+    // An upright phone does too, with its header and that bar each on two lines.
+    const bool upright = !mWide && PhoneUpright();
+    const bool shortScreen = upright || ShortChooser(ViewSize(), mWide);
     const PresetSourceFilter sourceFilter = ActivePresetSourceFilter(mState);
 
     // ── The header (.preset-library-header): tabs, search, All/User/Factory, Export, close ──
@@ -186,21 +188,29 @@ Ptr Shell::BuildPresetChooser()
 
     // With no Multi-Rig there is nothing to search, or to export.
     const bool noRigs = mShowMultiRigs && mState.mixer.compositePresets.empty();
+    // The search and the sources, which an upright phone has under the tabs.
+    std::vector<Ptr> finds;
+    auto& findsIn = upright ? finds : header;
+
+    if (upright)
+    {
+        header.push_back(Stretch());
+    }
 
     if (noRigs)
     {
-        header.push_back(Stretch());
+        findsIn.push_back(Stretch());
     }
     else
     {
         auto search = BuildPresetSearch(mChooser);
-        header.push_back(shortScreen ? WidthRange(120.0f, el::full_extent, std::move(search)) : std::move(search));
+        findsIn.push_back(shortScreen ? WidthRange(120.0f, el::full_extent, std::move(search)) : std::move(search));
     }
 
     if (!mShowMultiRigs)
     {
-        header.push_back(HGap(8));
-        header.push_back(BuildPresetSources());
+        findsIn.push_back(HGap(8));
+        findsIn.push_back(BuildPresetSources());
     }
 
     header.push_back(HGap(10));
@@ -257,6 +267,11 @@ Ptr Shell::BuildPresetChooser()
 
     std::vector<Ptr> column{FixedHeight(36, Row(header)), VGap(8)};
 
+    if (upright && !noRigs)
+    {
+        column.insert(column.end(), {FixedHeight(36, Row(finds)), VGap(8)});
+    }
+
     if (mShowMultiRigs)
     {
         // In the list's slot, so the search refills it as it does the presets.
@@ -307,8 +322,18 @@ Ptr Shell::BuildPresetChooser()
         more->onClick = [this, m = more.get(), id = current != nullptr ? current->id : std::string()] {
             OpenFolderMenu(id, m->Bounds());
         };
-        std::vector<Ptr> bar{FixedWidth(170, folders),       HGap(6), Middle(more), HGap(6),
-                             Middle(BuildNewFolderButton()), HGap(8)};
+        std::vector<Ptr> bar{upright ? Ptr(folders) : FixedWidth(170, folders), HGap(6), Middle(more), HGap(6),
+                             Middle(BuildNewFolderButton())};
+
+        if (upright)
+        {
+            column.insert(column.end(), {FixedHeight(32, Row(bar)), VGap(6)});
+            bar.clear();
+        }
+        else
+        {
+            bar.push_back(HGap(8));
+        }
 
         bar.push_back(BuildPresetTags(mChooser));
         bar.push_back(HGap(8));

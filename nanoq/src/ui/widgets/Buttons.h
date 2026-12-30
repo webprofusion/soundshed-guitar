@@ -155,6 +155,13 @@ class IconButton final : public Pressable
         return *this;
     }
 
+    /// No wider than this, whatever its label: a longer one is cut short with an ellipsis.
+    IconButton& Widest(float w)
+    {
+        mWidest = w;
+        return *this;
+    }
+
     /// The room either side of a label together (20 unless set): a flat trigger's is less (the
     /// input mode's .input-mode-trigger pads 4 a side).
     IconButton& LabelPadding(float both)
@@ -568,7 +575,8 @@ class IconButton final : public Pressable
     void DrawContent(el::canvas& cnv, el::rect b, el::color ink, const DisplaySkin* display) const
     {
         const auto font = Font(Weight::SemiBold).size(LabelSize());
-        const float textW = mLabel.empty() ? 0.0f : el::measure_text(cnv, mLabel, font).x;
+        const auto label = mWidest > 0.0f ? Ellipsize(cnv, mLabel, font, mWidest - LabelSurround() + 0.5f) : mLabel;
+        const float textW = label.empty() ? 0.0f : el::measure_text(cnv, label, font).x;
         const float iconW = mIcon.empty() ? 0.0f : mIconSize;
         const float gap = (!mIcon.empty() && !mLabel.empty()) ? 6.0f : 0.0f;
         const float caretW = mCaret ? 10.0f : 0.0f;
@@ -589,11 +597,11 @@ class IconButton final : public Pressable
 
             if (display != nullptr)
             {
-                DrawDisplayText(cnv, mLabel, font, *display, ink, at, HAlign::Left);
+                DrawDisplayText(cnv, label, font, *display, ink, at, HAlign::Left);
             }
             else
             {
-                FillText(cnv, mLabel, font, ink, at, HAlign::Left);
+                FillText(cnv, label, font, ink, at, HAlign::Left);
             }
 
             x += textW;
@@ -620,21 +628,27 @@ class IconButton final : public Pressable
         if (!mLabel.empty())
         {
             const float text = el::measure_text(cnv, mLabel, Font(Weight::SemiBold).size(LabelSize())).x;
-            w = std::max(w, (mIcon.empty() ? 0.0f : mIconSize + 6.0f) + text + (mCaret ? 12.0f : 0.0f) + mLabelPad);
+            w = std::max(w, text + LabelSurround());
         }
         else if (mCaret)
         {
             w += 12.0f;
         }
 
-        return w;
+        return mWidest > 0.0f ? std::min(w, mWidest) : w;
+    }
+
+    /// What a face has beside its label: its icon, its caret and the room at either side.
+    [[nodiscard]] float LabelSurround() const
+    {
+        return (mIcon.empty() ? 0.0f : mIconSize + 6.0f) + (mCaret ? 12.0f : 0.0f) + mLabelPad;
     }
 
     const Theme& mTheme;
     Icons& mIcons;
     std::string mIcon, mLabel;
     Look mLook;
-    float mW = 28.0f, mH = 28.0f, mIconSize = 14.0f, mLabelSize = 10.0f, mLabelPad = 20.0f;
+    float mW = 28.0f, mH = 28.0f, mIconSize = 14.0f, mLabelSize = 10.0f, mLabelPad = 20.0f, mWidest = 0.0f;
     float mTouchTarget = metrics::kTouchTarget;
     bool mCaret = false, mLit = false, mLitSet = false, mHasInk = false, mUnsaved = false, mHasLitColour = false;
     bool mMarked = false;

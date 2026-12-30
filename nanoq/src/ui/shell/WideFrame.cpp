@@ -137,16 +137,28 @@ Ptr Shell::BuildDeviceNotice()
 
     // Why nothing is heard, across the foot of the control bar: the meter and the chain look the
     // same with no input as when nobody is playing. A press opens the audio settings.
+    // An upright phone has room for the reason alone, cut short if it must be.
+    const bool narrow = TwoLineBar();
     auto open = std::make_shared<IconButton>(mTheme, mIcons, "ui-info", IconButton::Look::Ghost);
     open->Size(200.0f, DeviceNoticeHeight())
         .IconSize(13)
-        .Label(mBuiltDeviceNotice + "   " + Tr("audio.audioSettings") + " \xE2\x80\xBA", metrics::kSmallText)
+        .Label(mBuiltDeviceNotice + (narrow ? std::string(" ") : std::string("   ") + Tr("audio.audioSettings") + " ") +
+                   "\xE2\x80\xBA",
+               metrics::kSmallText)
         .Ink(mTheme.Text());
     open->onClick = [this] {
         mSettingsSection = SettingsSection::Audio;
         ShowPage(Page::Settings);
     };
-    return Fill(mTheme.Background(), Fill(mTheme.Error().opacity(0.16f), Row({Stretch(), open, Stretch()})));
+
+    if (narrow)
+    {
+        open->Widest(ViewSize().x - 8.0f);
+    }
+
+    const Ptr line =
+        narrow ? Row({HGap(4), FixedWidth(ViewSize().x - 8.0f, open), HGap(4)}) : Row({Stretch(), open, Stretch()});
+    return Fill(mTheme.Background(), Fill(mTheme.Error().opacity(0.16f), line));
 }
 
 Ptr Shell::BuildFrame()
@@ -176,7 +188,7 @@ Ptr Shell::BuildFrame()
     if (mStack)
     {
         return Col({FixedHeight(metrics::kStackTabBarHeight, Yielding(mRailSlot)),
-                    FixedHeight(metrics::TopBarHeight(), bar(Yielding(mTopSlot))), page, bar(mLooperSlot),
+                    LiveHeight([this] { return PresetBarHeight(); }, bar(Yielding(mTopSlot))), page, bar(mLooperSlot),
                     FixedHeight(metrics::FooterHeight(), bar(Yielding(mTransportSlot)))});
     }
 
@@ -199,7 +211,9 @@ std::string Shell::TopBarSignature() const
                     (guitarfx::uiclient::IsPresetFavorite(mState, mState.activePresetId) ? "f" : "") + "|" +
                     (summary != nullptr ? summary->source : std::string()) + "|" + (mUpdate ? "|u" : "") + "|" +
                     mBuiltDeviceNotice + (mWide ? "|w" + std::to_string(static_cast<int>(ViewSize().x / 40.0f)) : "") +
-                    (!mWide && ViewSize().x >= 720.0f ? "|r" : "") + (metrics::Touch() ? "|t" : "");
+                    (!mWide && ViewSize().x >= 720.0f ? "|r" : "") +
+                    (TwoLineBar() ? "|n" + std::to_string(static_cast<int>(ViewSize().x)) : "") +
+                    (metrics::Touch() ? "|t" : "");
     return s;
 }
 
@@ -521,6 +535,7 @@ Ptr Shell::BuildDemoControls(float chooserWidth)
     chooser->onClick = [this] { OpenDemoClips(); };
     chooser->Tooltip(Tr("presets.selectDemoAudio"));
     // A long clip name keeps to the chooser's width.
+    chooser->Widest(chooserWidth);
     auto chooserBox = FixedWidth(chooserWidth, chooser);
 
     auto play = ToolButton(mTheme, mIcons, playing ? "ui-stop" : "ui-play", [this] { PlayOrStopDemo(); }, 26.0f, 12.0f);
@@ -531,7 +546,7 @@ Ptr Shell::BuildDemoControls(float chooserWidth)
     return Tight({chooserBox, HGap(4), play});
 }
 
-Ptr Shell::BuildTempoControls(bool withTap)
+Ptr Shell::BuildTempoControls(bool withTap, bool alone)
 {
     auto& commands = mSession.Commands();
     char bpm[32];
@@ -547,6 +562,13 @@ Ptr Shell::BuildTempoControls(bool withTap)
 
     tempo->onClick = [this] { OpenMetronome(); };
     tempo->Tooltip(Tr("app.setBpm"));
+
+    tempo->AccessName(std::string(Tr("app.tempo")) + bpm);
+
+    if (alone)
+    {
+        return tempo;
+    }
 
     std::vector<Ptr> parts{tempo};
 
@@ -575,7 +597,6 @@ Ptr Shell::BuildTempoControls(bool withTap)
         [&commands, ticking] { commands.SetMetronomeEnabled(!ticking); }, 26.0f, 12.0f);
     tick->Lit(ticking);
     tick->AccessName(ticking ? Tr("common.stopMetronome") : Tr("common.startMetronome"));
-    tempo->AccessName(std::string(Tr("app.tempo")) + bpm);
 
     if (!withTap)
     {

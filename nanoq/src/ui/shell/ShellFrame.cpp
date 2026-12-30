@@ -146,6 +146,29 @@ Ptr Shell::BuildTopBar()
 
     auto update = BuildUpdateButton();
 
+    if (TwoLineBar())
+    {
+        // Upright, the name keeps a line of its own between the arrows, over CONTROLS and the preset's
+        // actions, as the web UI's stacked bars.
+        const float inset = metrics::Touch() ? 2.0f : 6.0f, gap = metrics::Touch() ? 0.0f : 4.0f;
+        const auto line = [inset](Ptr content) {
+            return FixedHeight(metrics::TopBarHeight(), PadXY(0, inset, std::move(content)));
+        };
+        std::vector<Ptr> actions{HGap(10), controls, Stretch()};
+
+        if (update)
+        {
+            actions.insert(actions.end(), {Pad(0, 7, 0, 7, update), HGap(4)});
+        }
+
+        actions.insert(actions.end(), {preset.create, HGap(gap), preset.save, HGap(gap), preset.more, HGap(4)});
+        return FixedHeight(
+            PresetBarHeight(),
+            Dressed(mTheme, mTheme.Tertiary(), &Backdrops::controlBar,
+                    Col({line(Row({HGap(4), preset.previous, HGap(gap), preset.name, HGap(gap), preset.next, HGap(4)})),
+                         line(Row(actions))})));
+    }
+
     if (metrics::Touch())
     {
         // Touch sizes: each button is hit over 44 px, which spaces their faces as the gaps did.
@@ -530,7 +553,21 @@ Ptr Shell::BuildTransport()
                    FixedWidth(1, Fill(mTheme.Text().opacity(0.08f), std::make_shared<el::element>())));
     };
 
-    std::vector<Ptr> row{HGap(8), BuildDemoControls(width >= (touch ? 820.0f : 720.0f) ? 150.0f : 112.0f)};
+    const bool narrow = TwoLineBar();
+    auto rec = BuildRecordButton(26.0f);
+    float clipWidth = width >= (touch ? 820.0f : 720.0f) ? 150.0f : 112.0f;
+    bool tempo = true;
+
+    // An upright phone leaves the metronome's buttons to Options, then its clip narrows, and then the
+    // tempo goes too (docs/ui-spec/shell.md, "Compact footer").
+    if (narrow)
+    {
+        const float room = width - 98.0f - metrics::Hit(26.0f) * (rec ? 3.0f : 2.0f);
+        tempo = room >= 128.0f;
+        clipWidth = std::clamp(room - (tempo ? 64.0f : 0.0f), 64.0f, 112.0f);
+    }
+
+    std::vector<Ptr> row{HGap(8), BuildDemoControls(clipWidth)};
     std::vector<Ptr> tools;
 
     if (mStack)
@@ -547,7 +584,7 @@ Ptr Shell::BuildTransport()
         tools.push_back(pads);
     }
 
-    if (auto rec = BuildRecordButton(26.0f))
+    if (rec)
     {
         if (!tools.empty())
         {
@@ -559,13 +596,22 @@ Ptr Shell::BuildTransport()
 
     if (!tools.empty())
     {
-        row.push_back(divider());
+        if (!narrow)
+        {
+            row.push_back(divider());
+        }
+
         row.insert(row.end(), tools.begin(), tools.end());
     }
 
     row.push_back(Stretch());
-    row.push_back(BuildTempoControls(false));
-    row.push_back(divider());
+
+    if (tempo)
+    {
+        row.push_back(BuildTempoControls(false, narrow));
+    }
+
+    row.push_back(narrow ? HGap(2) : divider());
     row.push_back(options);
     row.push_back(HGap(8));
     return FixedHeight(metrics::FooterHeight(),
@@ -743,7 +789,7 @@ void Shell::OpenOptions(el::rect anchor)
         rows.insert(rows.end(), {VGap(8), FixedHeight(rowHeight, Row({TouchControlsButton(), Stretch()}))});
     }
 
-    ShowPopover(Pad(10, 10, 10, 10, Col(rows)), anchor, 350.0f,
+    ShowPopover(Pad(10, 10, 10, 10, Col(rows)), anchor, std::min(350.0f, ViewSize().x - 16.0f),
                 touch ? 20.0f + 5.0f * 40.0f + 3.0f * 17.0f + 8.0f : 190.0f, true);
     // Noted, so a theme chosen in the flyout over it redraws it in the theme's colours.
     mOptionsAnchor = anchor;

@@ -474,18 +474,25 @@ void Shell::OpenControls()
     const float fixed = 72.0f + 2.0f * meterGap +
                         2.0f * std::max(metrics::Touch() ? 36.0f : 0.0f, MeterBar::ColumnWidth(mTheme)) + 2.0f;
     auto c = BuildControlCells(std::clamp(std::floor((room - fixed) / 5.0f), 72.0f, 84.0f));
-    auto strip =
-        Row({Stretch(),
-             Col({FixedHeight(MeterBar::ColumnHeight(mTheme), c.inMeter), VGap(4),
-                  FixedHeight(under, Row({Stretch(), c.levelling, Stretch()})), std::make_shared<el::element>()}),
-             HGap(meterGap), c.in, c.gate, c.transpose, Stretch(), c.eq, c.doubler, c.out, HGap(meterGap),
-             Col({FixedHeight(MeterBar::ColumnHeight(mTheme), c.outMeter), VGap(4),
-                  FixedHeight(under, Row({Stretch(), c.mute, Stretch()})), std::make_shared<el::element>()}),
-             Stretch()});
+    const el::rect bar{StageLeft() + 6.0f, top, view.x - 6.0f, top + PresetBarHeight() - 6.0f};
+    const float rowHeight = 124.0f + (metrics::Touch() ? metrics::kTouchCellExtra : 0.0f);
+    const Ptr in = Col({FixedHeight(MeterBar::ColumnHeight(mTheme), c.inMeter), VGap(4),
+                        FixedHeight(under, Row({Stretch(), c.levelling, Stretch()})), std::make_shared<el::element>()});
+    const Ptr out = Col({FixedHeight(MeterBar::ColumnHeight(mTheme), c.outMeter), VGap(4),
+                         FixedHeight(under, Row({Stretch(), c.mute, Stretch()})), std::make_shared<el::element>()});
+    // Upright, the input's half is over the output's, each as wide as the phone.
+    const bool halves = TwoLineBar();
+    const Ptr strip =
+        halves ? Col({FixedHeight(rowHeight - 14.0f,
+                                  Row({Stretch(), in, HGap(meterGap), c.in, c.gate, c.transpose, Stretch()})),
+                      VGap(10),
+                      FixedHeight(rowHeight - 14.0f,
+                                  Row({Stretch(), c.eq, c.doubler, c.out, HGap(meterGap), out, Stretch()}))})
+               : Row({Stretch(), in, HGap(meterGap), c.in, c.gate, c.transpose, Stretch(), c.eq, c.doubler, c.out,
+                      HGap(meterGap), out, Stretch()});
 
-    ShowPopover(Pad(8, 10, 8, 6, strip),
-                el::rect{StageLeft() + 6.0f, top, view.x - 6.0f, top + metrics::TopBarHeight() - 6.0f},
-                view.x - StageLeft() - 12.0f, 124.0f + (metrics::Touch() ? metrics::kTouchCellExtra : 0.0f));
+    ShowPopover(Pad(8, 10, 8, 6, strip), bar, view.x - StageLeft() - 12.0f,
+                halves ? 2.0f * rowHeight - 4.0f : rowHeight);
     // The bar's CONTROLS stays lit while the strip is out, as the web UI's tab does.
     mControlsOpen = true;
     mOnOverlayClosed = [this] { mControlsOpen = false; };

@@ -322,14 +322,13 @@ above is HTTPS.
 
 ## Orientation
 
-The activity is locked to landscape (`android:screenOrientation="landscape"` in
-the manifest). The UI is a desktop layout and portrait does not give it enough
-width to be usable — in portrait the footer drops nearly every control into its
-overflow panel and the signal chain has room for barely two nodes.
+All three apps turn with the phone (`android:screenOrientation="fullUser"` in their manifests): upright or on
+either side, and upside down, which decides which end the interface cable comes out of. `fullUser` obeys the
+phone's own rotation lock; `fullSensor` would not.
 
-Locked, not sensor-driven: the app will not rotate at all. If the 180° flip is
-ever wanted — which is reasonable, since it decides which end the interface
-cable comes out of — `sensorLandscape` is the one-word change.
+Turning does not restart the activity (`configChanges` lists `orientation` and `screenSize`), so the audio device
+stays open. The window changes size and the UI picks its layout from that: the rail on its side, the stacked bars
+upright (`docs/ui-spec/shell.md`, "Arrangement within compact").
 
 ## Safe-area insets
 

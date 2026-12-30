@@ -209,7 +209,10 @@ std::string Trimmed(const std::string& text)
 constexpr float kOneLineLayers = 1000.0f;
 constexpr float kLayerLine = 60.0f;  // a one-line layer, with its rule
 constexpr float kLayerLines = 95.0f; // a two-line layer
-constexpr float kDrumsLine = 57.0f;  // the drums, one line at any width, with their rule
+constexpr float kDrumsLine = 57.0f;  // the drums on one line, with their rule
+// An upright phone has the drums' sliders, and a layer's buttons, on a line more.
+constexpr float kDrumsExtra = 44.0f;
+constexpr float kLayerExtra = 34.0f;
 
 /// The metronome's own range (MetronomeService).
 constexpr double kDrumsMinDb = -60.0;
@@ -237,10 +240,12 @@ std::string DrumsLevelText(double db)
 float Shell::LooperLayersHeight() const
 {
     const auto count = static_cast<float>(mState.looper.layers.size());
-    const float rows =
-        count == 0.0f ? 40.0f : 39.0f + count * (StageWidth() >= kOneLineLayers ? kLayerLine : kLayerLines);
+    const float rows = count == 0.0f ? 40.0f
+                                     : 39.0f + count * (StageWidth() >= kOneLineLayers
+                                                            ? kLayerLine
+                                                            : kLayerLines + (TwoLineBar() ? kLayerExtra : 0.0f));
     // As the web's max-height: 40vh, the rest scrolled.
-    return std::min(std::floor(ViewSize().y * 0.4f), kDrumsLine + rows + 10.0f);
+    return std::min(std::floor(ViewSize().y * 0.4f), kDrumsLine + (TwoLineBar() ? kDrumsExtra : 0.0f) + rows + 10.0f);
 }
 
 bool Shell::LooperShown() const
@@ -311,9 +316,11 @@ std::string Shell::LooperShape() const
     // Note: l.dirty is updated in place via mLooperDirtyDot so dragging a layer slider on a clean
     // saved loop does not rebuild the strip and abort the drag.
     const auto& l = mState.looper;
-    return std::string(mWide ? "w" : "c") + std::to_string(static_cast<int>(StageWidth() / 40.0f)) + "|" + l.state +
-           "|" + (l.canUndo ? "u" : "") + (l.recoverable ? "R" : "") + "|" + std::to_string(l.layerCount) + "|" +
-           l.projectTitle +
+    return std::string(mWide          ? "w"
+                       : TwoLineBar() ? "n"
+                                      : "c") +
+           std::to_string(static_cast<int>(StageWidth() / 40.0f)) + "|" + l.state + "|" + (l.canUndo ? "u" : "") +
+           (l.recoverable ? "R" : "") + "|" + std::to_string(l.layerCount) + "|" + l.projectTitle +
            (mLooperLayersOpen ? "|L" + std::to_string(static_cast<int>(LooperLayersHeight())) : std::string());
 }
 
@@ -395,7 +402,17 @@ Ptr Shell::BuildLooperStrip()
     std::vector<std::shared_ptr<Button>> faced{loops, exports};
     // Touch sizes: the buttons are hit over 40 px (the icons 44 wide), drawn as before.
     const bool touch = metrics::Touch();
-    row.insert(row.end(), {HGap(narrow ? 8.0f : 12.0f), display, HGap(narrow ? 8.0f : 12.0f)});
+    // An upright phone's strip has no room for the readout between its buttons: it goes over them.
+    const bool twoLines = TwoLineBar();
+
+    if (twoLines)
+    {
+        row.push_back(Stretch());
+    }
+    else
+    {
+        row.insert(row.end(), {HGap(narrow ? 8.0f : 12.0f), display, HGap(narrow ? 8.0f : 12.0f)});
+    }
 
     // The loop's project, as the web's: its name, the unsaved mark, Save and the saved loops.
     if (projectInRow)
@@ -448,7 +465,7 @@ Ptr Shell::BuildLooperStrip()
 
     if (touch)
     {
-        const float face = LooperRowHeight() - 16.0f;
+        const float face = (mWide ? metrics::kWideLooperStripHeight : metrics::kLooperStripHeight) - 16.0f;
 
         for (auto& e : row)
         {
@@ -466,7 +483,15 @@ Ptr Shell::BuildLooperStrip()
         std::replace(row.begin(), row.end(), display, Middle(FixedHeight(face, display)));
     }
 
-    Ptr strip = FixedHeight(LooperRowHeight(), Fill(mTheme.Bar(), PadXY(0, padY, Row(row))));
+    Ptr controls = PadXY(0, padY, Row(row));
+
+    if (twoLines)
+    {
+        controls = Col({FixedHeight(metrics::kLooperReadoutHeight, Pad(10, 8, 10, 0, display)),
+                        FixedHeight(metrics::kLooperStripHeight, controls)});
+    }
+
+    Ptr strip = FixedHeight(LooperRowHeight(), Fill(mTheme.Bar(), controls));
 
     if (mLooperLayersOpen)
     {
@@ -805,6 +830,17 @@ Ptr Shell::BuildLooperDrums()
 
     // In line with the layers' own Level and Balance where those are on one line.
     const bool oneLine = StageWidth() >= kOneLineLayers;
+
+    if (TwoLineBar())
+    {
+        return FixedHeight(
+            52.0f + kDrumsExtra,
+            Pad(0, 0, 14, 0,
+                Col({FixedHeight(kDrumsExtra, Row({Middle(FixedWidth(28, FixedHeight(28, toggleSlot))), HGap(8),
+                                                   FixedWidth(56, title), HGap(6), Middle(FixedHeight(28, kit))})),
+                     FixedHeight(52, Row({level, HGap(12), pan}))})));
+    }
+
     std::vector<Ptr> row{Middle(FixedWidth(28, FixedHeight(28, toggleSlot))),
                          HGap(8),
                          FixedWidth(56, title),
@@ -1019,7 +1055,17 @@ Ptr Shell::BuildLooperLayers()
                 }
                 else
                 {
-                    first.push_back(HGap(6));
+                    if (TwoLineBar())
+                    {
+                        rows.push_back(FixedHeight(30, Row(first)));
+                        rows.push_back(VGap(kLayerExtra - 30.0f));
+                        first = {Stretch()};
+                    }
+                    else
+                    {
+                        first.push_back(HGap(6));
+                    }
+
                     first.insert(first.end(), flags.begin(), flags.end());
                     rows.push_back(FixedHeight(30, Row(first)));
                     rows.push_back(FixedHeight(52, Row({HGap(18), level, HGap(12), balance})));

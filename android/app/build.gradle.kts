@@ -57,9 +57,6 @@ android {
 
         manifestPlaceholders["appLabel"] = "@string/app_name"
 
-        // The web UI is built for landscape and stays there.
-        manifestPlaceholders["screenOrientation"] = "landscape"
-
         externalNativeBuild {
             cmake {
                 targets += nativeTarget

@@ -279,10 +279,8 @@ applied (Skia builds only: other backends may need the UI thread to decode); the
 recording went from 224 to 130 ms. A 400 ms one remains on a later screen, not yet profiled; the
 chain's equipment pictures and downloaded tone pictures still decode on the UI thread.
 
-**Orientation.** The app is landscape only. In a Simulator held in portrait, iPadOS 26
-shows the landscape window scaled down and letterboxed rather than rotating it, so a
-screenshot taken that way shows a band across the middle: rotate the Simulator
-(Device > Rotate Left).
+**Orientation.** Landscape only until 2026-12-30; since then the app turns with the device, but for an
+iPhone upside down. Not yet tried on a device or in the Simulator.
 
 ## Progress
 

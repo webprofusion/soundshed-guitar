@@ -469,7 +469,7 @@ The window can be resized freely within limits, and its size is remembered.
     window reopens maximised.
   - **Plugin**: the size is saved with the project, per plugin instance. A new instance opens at up to 1600 by 1100, but
     no more than four fifths of the screen.
-  - On phones and tablets the app always fills the screen.
+  - On phones and tablets the app always fills the screen, and turns with the device unless its rotation is locked.
 
 ## Appearance
 

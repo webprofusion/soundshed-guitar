@@ -43,7 +43,7 @@ export type DensityPreference = "auto" | Density;
  * How the compact shell is arranged, which follows the shape of the viewport.
  *
  * A landscape compact viewport is starved of height and has width to spare. That
- * is a phone — and on Android landscape is the only way the app runs — or a short
+ * is a phone on its side, or a short
  * desktop window. So the top-level navigation leaves its row for a rail down the
  * left edge (`rail`), and the row goes back to the effect controls. A portrait
  * viewport keeps the stacked bars (`stack`): there the rail would take a real
