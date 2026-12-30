@@ -360,10 +360,10 @@ On small screens an effect opens over the chain it was picked in, with a way bac
   - Selecting an effect in the chain: its panel takes the chain's place.
   - **Chain** (‹, tooltip **Back to the signal chain**), first in the effect's header: shows the chain again. Where the
     window is narrow it is the ‹ alone.
-  - Escape, and **Chain** on the rail or **Play** in the header, do the same.
+  - Escape, and **Play** on the rail or in the header, do the same.
   - **Setlist** on the rail, or **Setlists** in the footer: the pads take the same place.
 - **Rules**:
-  - The effect has no button of its own in the navigation: **Chain** (or **Play**) stays lit over it.
+  - The effect has no button of its own in the navigation: **Play** stays lit over it.
   - Selecting an effect puts the pads away.
   - Changes that did not come from the player, such as MIDI or automation, never switch the view.
   - It starts on the chain, and what was up is remembered.
@@ -375,11 +375,10 @@ A column of labelled icons down the left edge that replaces the header on wide, 
 
 - **Available**: compact density in the rail arrangement.
 - **Shows**:
-  - At the top: **Chain** and **Setlist**, then **Tones** and **Jam**. In split, **Play** takes the place of
-    **Chain**.
+  - At the top: **Play**, **Tones**, **Jam** and **Setlist**.
   - At the bottom: **Tuner** and **Looper**, labelled as the views are, then the update button and the Settings gear
     as icons alone.
-- **Actions**: **Chain** and **Setlist** open that part of Play from any view. In split, **Setlist** puts the
+- **Actions**: **Play** opens the signal chain and **Setlist** the pads, from any view. In split, **Setlist** puts the
   pads under the chain and **Play** puts the effect panel back.
 - **States**: **Tuner** is lit while it is open. **Looper** is lit while its strip is open and hidden while the feature
   is off.

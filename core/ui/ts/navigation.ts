@@ -376,22 +376,13 @@ function isNavigationRail(): boolean {
 }
 
 /**
- * The landscape rail's Chain and Setlist buttons: each opens Play on that part of it.
+ * The landscape rail's Setlist button, which opens Play on the pads.
  *
- * Bound here rather than in compactStage.ts because they switch the main panel as
- * well, and that leaf cannot import this module back. Which one is lit is read
- * off the root by css/compact/rail.css, so there is no state to keep in step.
+ * Whether it or Play is lit is read off the root by css/compact/rail.css, so there is no
+ * state to keep in step.
  */
-export function initCompactStageDestinations(): void {
-  document.querySelectorAll<HTMLButtonElement>("[data-compact-destination]").forEach((button) => {
-    if (button.dataset.bound === "true") {
-      return;
-    }
-    button.dataset.bound = "true";
-    button.addEventListener("click", () => {
-      showPlayView(button.dataset.compactDestination === "setlist" ? "pads" : "visualizer");
-    });
-  });
+export function initRailSetlistButton(): void {
+  document.querySelector(".nav-rail-setlist")?.addEventListener("click", () => showPlayView("pads"));
 }
 
 export function initializeIconBarTabs(options?: { onEq?: () => void; onMetronome?: () => void }): void {
@@ -420,7 +411,7 @@ export function initializeIconBarTabs(options?: { onEq?: () => void; onMetronome
         return;
       }
       switchMainPanel(panelId);
-      // On a split rail Play is the chain over the effect, beside a Setlist button for the pads.
+      // On the rail Play is the chain, beside a Setlist button for the pads.
       // Where the chain takes turns with them, Play is the way back to it.
       if (panelId === "visualizer" && (isNavigationRail() || isCompactStaged())) {
         showPlayView("visualizer");

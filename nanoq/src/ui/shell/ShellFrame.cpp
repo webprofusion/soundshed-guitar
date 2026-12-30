@@ -40,7 +40,7 @@ Ptr Shell::BuildRail()
 
     // The views, the tuner and the looper are labelled buttons, and the gear a square. In a window
     // too short for them all (a phone on its side) the labelled ones shrink so the gear stays on it.
-    const int labelled = (mSplit ? 3 : 4) + (JamShown() ? 1 : 0) + 1 + (LooperShown() ? 1 : 0);
+    const int labelled = 3 + (JamShown() ? 1 : 0) + 1 + (LooperShown() ? 1 : 0);
     const float viewHeight = ViewSize().y;
     const bool shortRail = viewHeight < 440.0f;
     const float gap = shortRail ? 2.0f : 4.0f;
@@ -60,18 +60,10 @@ Ptr Shell::BuildRail()
         add(t);
     };
 
-    // Split, the chain and the effect are one Play page, as the full layout's PLAY tab. Staged, an
-    // effect opens over the chain, with the way back in its header.
-    if (mSplit)
-    {
-        tab("ui-chain", Tr("common.play"), PlayShown() ? mPage : Page::Chain, PlayShown());
-    }
-    else
-    {
-        tab("ui-chain", Tr("app.chain"), Page::Chain, mPage == Page::Chain || mPage == Page::Effect);
-    }
-
-    tab("ui-pads", Tr("common.setlist"), Page::Pads, mPage == Page::Pads);
+    // Split, the chain and the effect are one page, as the full layout's PLAY tab. Staged, an effect
+    // opens over the chain, with the way back in its header, and Play is a way back too.
+    tab("ui-chain", Tr("common.play"), mSplit && PlayShown() ? mPage : Page::Chain,
+        mPage == Page::Chain || mPage == Page::Effect);
 
     // Always there, as the web UI's: Your Presets needs no feature (TonesPage.cpp).
     tab("ui-tones", Tr("app.tones"), Page::Tones, mPage == Page::Tones);
@@ -80,6 +72,8 @@ Ptr Shell::BuildRail()
     {
         tab("ui-jam", Tr("app.jam"), Page::Jam, mPage == Page::Jam);
     }
+
+    tab("ui-pads", Tr("common.setlist"), Page::Pads, mPage == Page::Pads);
 
     // No Presets tab, as in the web UI's rail: the preset pill opens the presets.
     items.push_back(std::make_shared<el::element>());

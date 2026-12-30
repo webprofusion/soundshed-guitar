@@ -624,14 +624,14 @@ While a composite effect is open for editing, the chain shows the effects inside
 - **See also**: making and describing composite effects, [designers.md](designers.md)
 
 ## Chain in small windows
-Where there is no room for the chain and the selected effect together, they take turns on screen.
+Where there is no room for the chain and the selected effect together, the effect opens in the chain's place.
 
-- **Shows**: **Chain** and **Effect** tabs over the view. In landscape they are buttons in the side rail.
+- **Actions**:
+  - Selecting, adding or replacing an effect shows its panel.
+  - **Chain** (‹) in the effect's header, Escape, or **Play** in the navigation shows the chain again.
 - **Rules**:
   - The chain shows first. The view last used is remembered.
-  - Selecting, adding or replacing an effect opens **Effect**.
-  - Small windows with enough room show both, the chain above the effect, without tabs.
-- **Keys**: Left and Right move between the tabs.
+  - Small windows with enough room show both, the chain above the effect.
 - **See also**: when a window counts as small, [shell.md](shell.md)
 
 ## Chain keys

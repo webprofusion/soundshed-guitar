@@ -7,11 +7,8 @@
  * at 740x360 is 67px of the ~290px left for the stage.
  *
  * Here navigation moves into a rail down the left edge and both rows go. The rail
- * lists where you can be (Chain, Setlist, Tones, Jam) rather than which
- * panel is up, so each part of Play is one tap from anywhere instead of two. Play has
- * no button of its own on the rail; Chain and Setlist are what it is — except
- * in a split window (a tablet), where the chain shares the stage and Play comes back
- * in place of the first two.
+ * is the bar's views and Setlist, the part of Play the footer's Setlists opens
+ * elsewhere, so each is one tap from anywhere.
  *
  * ts/compactMode.ts stamps html[data-compact-layout="rail"]. The header is not
  * replaced, only stood on its end: Tones and Jam keep their feature-flag gating
@@ -21,7 +18,6 @@
 /* Rail-only markup in the header, hidden everywhere else. The tools are the tuner and
    the looper, over the gear: they stand in for the footer's Tuner and Loop, which the
    rail hides (css/compact/footer.css). */
-.nav-rail-stage,
 .nav-rail-setlist,
 .nav-rail-tool,
 .nav-tab-icon {
@@ -170,20 +166,6 @@ html[data-density="compact"][data-compact-layout="rail"] .nav-tab {
   white-space: nowrap;
 }
 
-/* Play is Chain and Effect here. (Feature flags hide Tones and Jam with the hidden
-   attribute, which base.css enforces with !important, so those need nothing.) */
-html[data-density="compact"][data-compact-layout="rail"]:not([data-compact-split]) .nav-tab[data-panel="visualizer"] {
-  display: none;
-}
-
-/* A rail tall enough to split (a tablet in landscape) shows the chain and the
-   effect together, so there is nothing for Chain and Effect to switch between:
-   Play stands for both, as it does on the bar. Setlist stays: it puts the pads under
-   the chain, and Play puts the effect back. */
-html[data-density="compact"][data-compact-layout="rail"][data-compact-split] .nav-rail-stage {
-  display: none;
-}
-
 html[data-density="compact"][data-compact-layout="rail"] .nav-tab-icon {
   display: block;
   flex: none;
@@ -212,17 +194,15 @@ html[data-density="compact"][data-compact-layout="rail"] .nav-tab:focus-visible 
 }
 
 /*
-  Where you are. Tones and Jam get .active from switchMainPanel, as they do on the
-  bar. Chain and Setlist are both Play, so theirs is read off the root: the
+  Where you are. Each view gets .active from switchMainPanel, as on the bar. Play and
+  Setlist are both the Play panel, so which of the two is lit is read off the root: the
   main panel, the stage and the play view (navigation.ts stamps data-play-view)
-  together, instead of being kept in step from script. Chain is lit over an effect
-  too, whose controls are a view of the chain's. So is a split rail's Play,
-  which gives way to Setlist while the pads are up. The looper lights while its strip is open.
+  together, instead of being kept in step from script. Play is lit over an effect too,
+  whose controls are a view of the chain's. The looper lights while its strip is open.
 */
 html[data-density="compact"][data-compact-layout="rail"] .nav-tab.active:not([data-panel="visualizer"]),
 html[data-density="compact"][data-compact-layout="rail"]:not([data-play-view="pads"]) .nav-tab.active[data-panel="visualizer"],
-html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"][data-compact-stage="chain"] .nav-rail-stage,
-html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"][data-compact-stage="detail"]:not([data-play-view="pads"]) .nav-rail-stage,
+html[data-density="compact"][data-compact-layout="rail"][data-compact-stage="chain"]:not([data-compact-split]) .nav-tab.active[data-panel="visualizer"],
 html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"][data-compact-stage="detail"][data-play-view="pads"] .nav-rail-setlist,
 html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"][data-compact-split][data-play-view="pads"] .nav-rail-setlist,
 html[data-density="compact"][data-compact-layout="rail"] .nav-rail-tool[aria-pressed="true"] {
@@ -230,7 +210,7 @@ html[data-density="compact"][data-compact-layout="rail"] .nav-rail-tool[aria-pre
   color: var(--color-accent) !important;
 }
 
-html[data-density="compact"][data-compact-layout="rail"][data-play-view="pads"] .nav-tab.active[data-panel="visualizer"]:not(:hover) {
+html[data-density="compact"][data-compact-layout="rail"][data-play-view="pads"]:is([data-compact-split], [data-compact-stage="detail"]) .nav-tab.active[data-panel="visualizer"]:not(:hover) {
   color: var(--nav-tab-ink, var(--text-muted)) !important;
 }
 

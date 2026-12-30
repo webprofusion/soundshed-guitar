@@ -138,12 +138,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         row()
             .w_full()
             .h_full()
-            .child(build_compact_rail(
-                s,
-                &theme,
-                split,
-                s.viewport[1] - safe_top - safe_bottom,
-            ))
+            .child(build_compact_rail(s, &theme, s.viewport[1] - safe_top - safe_bottom))
             .child(vline())
             .child(right_col)
     };
@@ -902,7 +897,7 @@ fn rail_item_height(height: f32, full: f32, items: usize, tools: usize, tool_h: 
 }
 
 /// 60 px compact left rail (identical to Nano Q `ShellFrame.cpp` and `nq-ref-dark.png`).
-fn build_compact_rail(s: &AppState, theme: &Theme, split: bool, height: f32) -> El {
+fn build_compact_rail(s: &AppState, theme: &Theme, height: f32) -> El {
     let play_active = matches!(s.page, Page::Chain | Page::Effect);
 
     // A phone held sideways: the rail closes up so Settings, its last button, stays on it.
@@ -982,31 +977,13 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool, height: f32) -> 
 
     let mut top_items = col().items_center().gap(gap);
 
-    if split {
-        top_items = top_items.child(rail_item(
-            "rail/play",
-            "ui-chain",
-            tr("common.playCaps"),
-            play_active,
-            Page::Chain,
-        ));
-    } else {
-        // An effect's controls are a view of the chain's, with a way back in their header.
-        top_items = top_items.child(rail_item(
-            "rail/chain",
-            "ui-chain",
-            tr_upper("app.chain"),
-            play_active,
-            Page::Chain,
-        ));
-    }
-
+    // An effect's controls are a view of the chain's, with a way back in their header.
     top_items = top_items.child(rail_item(
-        "rail/setlist",
-        "ui-pads",
-        tr_upper("common.setlist"),
-        s.page == Page::Setlist,
-        Page::Setlist,
+        "rail/play",
+        "ui-chain",
+        tr("common.playCaps"),
+        play_active,
+        Page::Chain,
     ));
     top_items = top_items.child(rail_item(
         "rail/tones",
@@ -1025,6 +1002,14 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool, height: f32) -> 
             Page::Jam,
         ));
     }
+
+    top_items = top_items.child(rail_item(
+        "rail/setlist",
+        "ui-pads",
+        tr_upper("common.setlist"),
+        s.page == Page::Setlist,
+        Page::Setlist,
+    ));
 
     let mut bottom_items = col().items_center().gap(gap).child(
         labelled_btn("rail/tuner", "ui-tuner", tr_upper("common.tuner"), s.tuner_open())

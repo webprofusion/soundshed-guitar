@@ -5,7 +5,7 @@ vi.stubGlobal("ResizeObserver", class { observe(): void {} unobserve(): void {} 
 
 const { applyCompactStage, getCompactStage, revealCompactNodeDetail } = await import("../ts/compactStage.js");
 const { initDensity } = await import("../ts/compactMode.js");
-const { initCompactStageDestinations, initCompactStagePersistence, initializeIconBarTabs, initializePlayFooterPadsToggle, switchMainPanel } =
+const { initRailSetlistButton, initCompactStagePersistence, initializeIconBarTabs, initializePlayFooterPadsToggle, switchMainPanel } =
   await import("../ts/navigation.js");
 
 const root = document.documentElement;
@@ -17,9 +17,8 @@ initCompactStagePersistence();
 beforeEach(() => {
   document.body.innerHTML = `
     <header class="icon-bar">
-      <button data-compact-destination="chain"></button>
       <button class="icon-btn" data-panel="visualizer"></button>
-      <button data-compact-destination="setlist"></button>
+      <button class="nav-rail-setlist"></button>
       <button class="icon-btn" data-panel="sharing"></button>
     </header>
     <button id="footer-compact-pads-btn"></button>
@@ -28,17 +27,17 @@ beforeEach(() => {
       <div class="tab-panel" id="panel-performance"></div>
     </main>`;
   root.dataset.compactLayout = "rail";
-  initCompactStageDestinations();
+  initRailSetlistButton();
   initializeIconBarTabs();
   initializePlayFooterPadsToggle();
   switchMainPanel("visualizer");
-  click('[data-compact-destination="chain"]');
+  click('[data-panel="visualizer"]');
 });
 
 describe("the rail's Setlist button", () => {
   it("opens the pads from the chain, and stays on them when pressed again", () => {
-    click('[data-compact-destination="setlist"]');
-    click('[data-compact-destination="setlist"]');
+    click('.nav-rail-setlist');
+    click('.nav-rail-setlist');
     expect(padsShown()).toBe(true);
     expect(getCompactStage()).toBe("detail");
     expect(root.dataset.playView).toBe("pads");
@@ -46,18 +45,17 @@ describe("the rail's Setlist button", () => {
 
   it("opens the pads from another view", () => {
     root.dataset.mainPanel = "settings";
-    click('[data-compact-destination="setlist"]');
+    click('.nav-rail-setlist');
     expect(root.dataset.mainPanel).toBe("visualizer");
     expect(padsShown()).toBe(true);
   });
 
-  it("gives way to Chain, and to a split rail's Play", () => {
-    for (const other of ['[data-compact-destination="chain"]', '[data-panel="visualizer"]']) {
-      click('[data-compact-destination="setlist"]');
-      click(other);
-      expect(padsShown()).toBe(false);
-      expect(root.dataset.playView).toBe("visualizer");
-    }
+  it("gives way to Play, which shows the chain", () => {
+    click(".nav-rail-setlist");
+    click('[data-panel="visualizer"]');
+    expect(padsShown()).toBe(false);
+    expect(root.dataset.playView).toBe("visualizer");
+    expect(getCompactStage()).toBe("chain");
   });
 });
 
@@ -72,7 +70,7 @@ describe("Play off the rail", () => {
 
 describe("picking an effect in the chain", () => {
   it("puts the pads away", () => {
-    click('[data-compact-destination="setlist"]');
+    click('.nav-rail-setlist');
     window.dispatchEvent(new CustomEvent("compactNodeDetailRevealed"));
     expect(padsShown()).toBe(false);
     applyCompactStage("chain");

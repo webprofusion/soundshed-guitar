@@ -605,7 +605,7 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   header) is the last resort.
   Split: stacked at least 600x800 (an app snapped to half a monitor, an iPad upright), on the
   rail at least 520 tall (an iPad in landscape, a 1024x600 tablet less its system bars). Phones
-  and an 800x480 panel keep the turns. In split the rail shows Play instead of Chain,
+  and an 800x480 panel keep the turns. In split
   the pads view is the footer's pads button, the chain takes what its lines need up to 45% of the stage (`signalPath/layout.ts`) with the collapse chevron and the resize handle
   as at full density, and the effect panel is the full shell's (equipment picture, full-size
   knobs, the same centred card); `css/compact/effect-panel.css` is for the staged layout alone.
@@ -707,7 +707,7 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   and the metronome's play join the bar in that priority while they fit on one line, measured
   on every resize, with OPTIONS at the right. Undo/redo, A/B and Copy are always in the OPTIONS
   sheet, its first row ("Chain"); the sheet's demo row keeps the clip's repeat and Render. On
-  the landscape rail the Tuner and Looper are square buttons over the settings gear
+  the landscape rail the Tuner and Looper are labelled buttons over the settings gear
   (`#nav-rail-tuner-btn`, `#nav-rail-looper-btn`; the Looper lights while its strip is open),
   and the bar shows neither; held upright (no rail) the footer has both. What does not fit is
   in the sheet. The sheet's rows are labelled (Chain, Demo audio, MIDI, Tap tempo, Metronome,
