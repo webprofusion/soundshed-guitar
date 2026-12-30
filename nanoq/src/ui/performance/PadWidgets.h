@@ -82,6 +82,12 @@ class PerformancePad final : public Pressable
         return info;
     }
 
+    /// The save button's, while the pointer is on it: the pad says its own on its face.
+    [[nodiscard]] std::string TooltipText() const override
+    {
+        return mSaveHover ? std::string(Tr("setlist.applyCurrentPreset")) : Pressable::TooltipText();
+    }
+
     // S saves the preset playing to the pad, as its save button does; Delete clears a compact one.
     bool key(const el::context& ctx, el::key_info k) override
     {
@@ -716,20 +722,19 @@ class BankCurrent final : public el::element, public Drawn, public Focusable
     bool mHover = false;
 };
 
-/// The setlist's name in the bar (.performance-bar-setlist), as wide as it reads, with `note` after
-/// it when the pads chosen are too few to show all its presets. A right click learns bank select.
+/// The setlist's name in the bar (.performance-bar-setlist), as wide as it reads. A right click
+/// learns bank select.
 class SetlistName final : public Pressable
 {
   public:
-    SetlistName(const Theme& theme, std::string name, std::string note)
-        : mTheme(theme), mName(std::move(name)), mNote(std::move(note))
+    SetlistName(const Theme& theme, std::string name) : mTheme(theme), mName(std::move(name))
     {
         AccessName(mName);
     }
 
     [[nodiscard]] float Width() const
     {
-        return MeasureTextWidth(mName, NameFont()) + 10.0f + (mNote.empty() ? 0.0f : NoteWidth() + 8.0f);
+        return MeasureTextWidth(mName, NameFont()) + 10.0f;
     }
 
     el::view_limits limits(const el::basic_context&) const override
@@ -742,18 +747,7 @@ class SetlistName final : public Pressable
         NoteDrawn(ctx);
         auto& cnv = ctx.canvas;
         const auto b = ctx.bounds.inset(4.0f, 0.0f);
-        const float noteWidth = mNote.empty() ? 0.0f : NoteWidth() + 8.0f;
-        const bool showNote = b.width() - noteWidth >= 60.0f;
-        const float nameWidth = b.width() - (showNote ? noteWidth : 0.0f);
-        const auto name = Ellipsize(cnv, mName, NameFont(), nameWidth);
-        FillText(cnv, name, NameFont(), mTheme.Text(), b, HAlign::Left);
-
-        if (showNote && !mNote.empty())
-        {
-            const float left = b.left + MeasureTextWidth(name, NameFont()) + 8.0f;
-            FillText(cnv, mNote, Font(Weight::Regular).size(11.0f), mTheme.TextSecondary(),
-                     el::rect{left, b.top, b.right, b.bottom}, HAlign::Left);
-        }
+        FillText(cnv, Ellipsize(cnv, mName, NameFont(), b.width()), NameFont(), mTheme.Text(), b, HAlign::Left);
     }
 
   private:
@@ -762,12 +756,7 @@ class SetlistName final : public Pressable
         return Font(Weight::SemiBold).size(15.0f);
     }
 
-    [[nodiscard]] float NoteWidth() const
-    {
-        return MeasureTextWidth(mNote, Font(Weight::Regular).size(11.0f));
-    }
-
     const Theme& mTheme;
-    std::string mName, mNote;
+    std::string mName;
 };
 } // namespace nanoq::ui::pad_widgets

@@ -752,6 +752,8 @@ stomps switch its effects, and the scene pads choose its scene.
 
 One line names the current setlist and moves to the ones on each side. What is seldom changed is in its options menu.
 
+- **Shows**: in the middle, **Previous** and **Next** and then the setlist's name. At the right, **Setlist** / **Effects**
+  when there is a choice, **Edit**, **Add setlist** and **Options**.
 - **Controls**:
 
 | Control | What it does | Range / default |
@@ -765,8 +767,7 @@ One line names the current setlist and moves to the ones on each side. What is s
 - **States**: **No setlist selected**: a message says to add one.
 - **Rules**:
   - Until a number of pads is chosen there are 4, or 6 or 8 when the setlist has presets that far along.
-  - The number of pads is shared with the setlist builder. Pads beyond it stay in the setlist, and the line then says
-    how many of the setlist's pads are visible.
+  - The number of pads is shared with the setlist builder. Pads beyond it stay in the setlist.
   - **Setlist** / **Effects** shows only with its feature switch on.
   - The app starts with one empty setlist, **Setlist 1**.
 
@@ -799,14 +800,14 @@ A preset is put on a pad from the pad itself or by dropping it there.
 
 - **Actions**:
   - Press an empty pad: puts the preset playing on it.
-  - Hold a full pad's save button for half a second: replaces its preset with the one playing.
+  - Hold a full pad's **Apply current preset** button for half a second: replaces its preset with the one playing.
   - Drop a preset on the pad from the preset library or from the name on the control bar.
-- **States**: a short press on the save button loads the pad's preset, and "Hold to assign" is shown.
+- **States**: a short press on that button loads the pad's preset, and "Hold to assign" is shown.
 - **Rules**:
   - Replacing another preset asks first. Dropping the same preset says that nothing changed.
   - A message confirms the change. After a press on an empty pad it has **Undo**, which empties the pad again.
   - A preset that was never saved, or one being previewed, cannot go on a pad. The message says to save it first.
-- **Keys**: Enter or Space on the save button assigns at once.
+- **Keys**: Enter or Space on that button assigns at once.
 
 ### Clear a pad
 

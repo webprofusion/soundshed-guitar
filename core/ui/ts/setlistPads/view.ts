@@ -13,7 +13,7 @@ import { uiState } from "../state.js";
 import type { Setlist } from "../types.js";
 import { escapeHtml } from "../utils.js";
 import { findPresetName, presetForEmptyPad } from "./actions.js";
-import { lastFilledSlot, setlistBankLabel } from "./model.js";
+import { setlistBankLabel } from "./model.js";
 import { uiIcon } from "../uiIcon.js";
 import { tr, trHtml } from "../i18n.js";
 
@@ -60,8 +60,8 @@ function renderPad(setlist: Setlist, padIndex: number, options: SetlistBankViewO
           type="button"
           data-performance-action="assign-setlist-slot"
           data-slot-index="${padIndex}"
-          aria-label="${trHtml("setlist.saveCurrentPresetToPad", { padIndex: padIndex + 1 })}"
-          title="${trHtml("setlist.saveCurrentPreset")}"
+          aria-label="${trHtml("setlist.applyCurrentPresetToPad", { padIndex: padIndex + 1 })}"
+          title="${trHtml("setlist.applyCurrentPreset")}"
         >${SAVE_ICON}</button>`;
   return `
       <div class="performance-setlist-pad-wrap" data-slot-index="${padIndex}">
@@ -150,8 +150,8 @@ export function renderBarButton(action: string, icon: string, label: string, dis
 }
 
 /**
- * The Performance tab's setlist controls, in one line: the setlist before, this one, the one
- * after, Edit and Add. Being edited, its name and Save, Cancel and Delete take their place.
+ * The setlist on the Performance tab's line, in the middle of it: the steps to the setlists before
+ * and after, then its name. Being edited, its name and Save, Cancel and Delete take the whole line.
  */
 export function renderSetlistBar(setlist: Setlist | null, options: Omit<SetlistBankViewOptions, "variant">): string {
   if (setlist && options.editing) {
@@ -165,21 +165,22 @@ export function renderSetlistBar(setlist: Setlist | null, options: Omit<SetlistB
     `;
   }
   const { down, up } = setlistSteps(setlist);
-  const used = lastFilledSlot(setlist) + 1;
-  // Only a count chosen below what the setlist holds hides any of its presets.
-  const hidden = used > options.padCount ? tr("setlist.ofPathsVisible", { count: options.padCount, total: used }) : "";
   return `
     <div class="performance-bar-setlists">
       ${renderBarButton("bank-down", uiIcon("ui-triangle-down"), `${tr("setlist.previousBank")}: ${down.name}`, down.disabled)}
+      ${renderBarButton("bank-up", uiIcon("ui-triangle-up"), `${tr("setlist.nextBank")}: ${up.name}`, up.disabled)}
       <div class="performance-bar-setlist">
         <strong title="${escapeHtml(setlist ? `${setlistBankLabel(setlist)}: ${setlist.name}` : "")}">${setlist ? escapeHtml(setlist.name) : trHtml("setlist.noSetlistSelected")}</strong>
-        ${hidden ? `<small>${escapeHtml(hidden)}</small>` : ""}
       </div>
-      ${renderBarButton("bank-up", uiIcon("ui-triangle-up"), `${tr("setlist.nextBank")}: ${up.name}`, up.disabled)}
-      ${setlist ? renderBarButton("edit-setlist", uiIcon("ui-pencil"), tr("setlist.editBank")) : ""}
-      ${renderBarButton("add-setlist", uiIcon("ui-plus"), tr("setlist.addBank"))}
     </div>
   `;
+}
+
+/** Edit and Add, for the line's right end. */
+export function renderSetlistActions(setlist: Setlist | null): string {
+  return `
+    ${setlist ? renderBarButton("edit-setlist", uiIcon("ui-pencil"), tr("setlist.editBank")) : ""}
+    ${renderBarButton("add-setlist", uiIcon("ui-plus"), tr("setlist.addBank"))}`;
 }
 
 /** The setlist's pads, or how to start when there is no setlist. */

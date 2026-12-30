@@ -27,7 +27,7 @@ import {
 } from "./setlistPads/actions.js";
 import { pressScene, pressStomp, renderLiveRows } from "./setlistPads/liveRows.js";
 import { SETLIST_PAD_COUNTS } from "./setlistPads/model.js";
-import { renderBarButton, renderSetlistBar, renderSetlistPads, type SetlistBankViewOptions } from "./setlistPads/view.js";
+import { renderBarButton, renderSetlistActions, renderSetlistBar, renderSetlistPads, type SetlistBankViewOptions } from "./setlistPads/view.js";
 import { AppSetting } from "./generated/appConfig.js";
 import { tr, trHtml } from "./i18n.js";
 import { openPopupMenu } from "./popupMenu.js";
@@ -344,13 +344,16 @@ function setlistViewOptions(setlist: Setlist | null): SetlistBankViewOptions {
   };
 }
 
-/** One line: the setlist and its controls, the mode when there is a choice of one, and the options menu. */
+/**
+ * One line: the setlist in the middle, and at the right the mode when there is a choice of one, Edit,
+ * Add and the options menu.
+ */
 function renderHeader(): string {
   const setlist = getActiveSetlist();
   const options = setlistViewOptions(setlist);
   const naming = mode === "setlist" && options.editing;
   return `
-    <header class="performance-pad-header">
+    <header class="performance-pad-header${mode === "setlist" && !naming ? " is-centred" : ""}">
       ${mode === "setlist" ? renderSetlistBar(setlist, options) : ""}
       <div class="performance-pad-controls" aria-label="${trHtml("setlist.performancePadControls")}">
         ${areEffectsPerformancePadsEnabled() ? `
@@ -358,6 +361,7 @@ function renderHeader(): string {
             ${renderModeButton("setlist", tr("common.setlist"))}
             ${renderModeButton("effects", tr("common.effects"))}
           </div>` : ""}
+        ${mode === "setlist" && !naming ? renderSetlistActions(setlist) : ""}
         ${naming ? "" : renderBarButton("options", uiIcon("ui-more"), tr("common.options"))}
       </div>
     </header>

@@ -26,19 +26,47 @@ namespace nanoq::ui
 using namespace guitarfx::uiclient;
 using namespace pad_widgets;
 
+namespace
+{
+/// The bar's square buttons, and the space between them.
+constexpr float kBarButton = 32.0f;
+constexpr float kBarGap = 6.0f;
+/// The Setlist / Effects switch with the space before it (BuildPadModeSwitch).
+constexpr float kModeRoom = 12.0f + 128.0f;
+
+std::shared_ptr<IconButton> BarButton(const Theme& theme, Icons& icons, const char* icon, std::string name,
+                                      std::function<void()> act)
+{
+    auto b = std::make_shared<IconButton>(theme, icons, icon, IconButton::Look::Edged);
+    b->Size(kBarButton, kBarButton).IconSize(14);
+    b->AccessName(std::move(name));
+    b->onClick = std::move(act);
+    return b;
+}
+} // namespace
+
 Ptr Shell::BuildPadsView()
 {
     const int padCount = PerformancePadCount(mState);
     auto modeSwitch = BuildPadModeSwitch(); // first: it may put the pads back on the setlist
     const bool effects = EffectsPadModeActive(mState);
 
-    // ── The bar (.performance-pad-header): the setlist (the setlist's only) | the mode | PADS ──
-    std::vector<Ptr> header = effects ? std::vector<Ptr>{Stretch()} : BuildSetlistBar();
+    // ── The bar (.performance-pad-header): the setlist in the middle | the mode, Edit, Add, options ──
+    std::vector<Ptr> header = effects ? std::vector<Ptr>{Stretch()} : BuildSetlistBar(modeSwitch != nullptr);
 
     if (modeSwitch != nullptr)
     {
         header.push_back(HGap(12));
         header.push_back(modeSwitch);
+    }
+
+    if (!effects && mPadsEditingId.empty())
+    {
+        for (auto& action : BuildSetlistActions())
+        {
+            header.push_back(HGap(kBarGap));
+            header.push_back(Middle(std::move(action)));
+        }
     }
 
     // What is set once and then left alone: how many pads a setlist shows. Not while the name is typed.
@@ -70,7 +98,7 @@ Ptr Shell::BuildPadsView()
             anchor.left = anchor.right - width;
             OpenDropdown(anchor, std::move(items), width);
         };
-        header.push_back(HGap(12));
+        header.push_back(HGap(kBarGap));
         header.push_back(Middle(options));
     }
 
@@ -157,7 +185,7 @@ std::vector<Ptr> Shell::BuildScenePads()
     return pads;
 }
 
-std::vector<Ptr> Shell::BuildSetlistBar()
+std::vector<Ptr> Shell::BuildSetlistBar(bool withMode)
 {
     SettleBankEditor();
     const Setlist* setlist = ActiveSetlist(mState);
@@ -182,13 +210,6 @@ std::vector<Ptr> Shell::BuildSetlistBar()
             }
         };
     };
-    const auto button = [this](const char* icon, std::string name, std::function<void()> act) {
-        auto b = std::make_shared<IconButton>(mTheme, mIcons, icon, IconButton::Look::Edged);
-        b->Size(32, 32).IconSize(14);
-        b->AccessName(std::move(name));
-        b->onClick = std::move(act);
-        return b;
-    };
     const auto at =
         std::find_if(mState.setlists.begin(), mState.setlists.end(), [&](const auto& s) { return &s == setlist; });
     const auto step = [&](bool up) {
@@ -196,43 +217,52 @@ std::vector<Ptr> Shell::BuildSetlistBar()
             setlist != nullptr && (up ? std::next(at) != mState.setlists.end() : at != mState.setlists.begin());
         const auto* target = !can ? nullptr : up ? &*std::next(at) : &*std::prev(at);
         const std::string name = can ? target->name : std::string(up ? Tr("setlist.last") : Tr("setlist.first"));
-        auto b = button(up ? "ui-triangle-up" : "ui-triangle-down",
-                        std::string(up ? Tr("setlist.nextBank") : Tr("setlist.previousBank")) + ": " + name,
-                        [this, id = can ? target->id : std::string()] {
-                            if (!id.empty())
-                            {
-                                mSession.Commands().SelectSetlist(id);
-                            }
-                        });
+        auto b = BarButton(mTheme, mIcons, up ? "ui-triangle-up" : "ui-triangle-down",
+                           std::string(up ? Tr("setlist.nextBank") : Tr("setlist.previousBank")) + ": " + name,
+                           [this, id = can ? target->id : std::string()] {
+                               if (!id.empty())
+                               {
+                                   mSession.Commands().SelectSetlist(id);
+                               }
+                           });
         b->Disabled(!can);
         b->onMenu = learn(up ? "setlist.bankUp" : "setlist.bankDown");
         return Middle(b);
     };
 
-    // Only a count chosen below what the setlist holds hides any of its presets.
-    const int used = setlist != nullptr ? FilledSetlistSlots(setlist->presetIds) : 0;
-    const int shown = PerformancePadCount(mState);
     auto name = std::make_shared<SetlistName>(
-        mTheme, setlist != nullptr ? setlist->name : std::string(Tr("setlist.noSetlistSelected")),
-        used > shown ? Tr("setlist.ofPathsVisible", {{"count", shown}, {"total", used}}) : std::string());
+        mTheme, setlist != nullptr ? setlist->name : std::string(Tr("setlist.noSetlistSelected")));
     name->onMenu = learn("setlist.bankSelect");
 
-    std::vector<Ptr> bar{step(false), HGap(6), Stretch(name, 1000.0), HGap(6), step(true)};
+    // As much room at the left as the buttons take at the right, so the setlist is in the middle of
+    // the line. The name comes first: that room goes before the name is cut short.
+    const float actions = static_cast<float>(setlist != nullptr ? 3 : 2);
+    const float right = actions * (kBarGap + kBarButton) + (withMode ? kModeRoom : 0.0f);
+    return {Stretch(WidthRange(0.0f, right, std::make_shared<el::element>()), 10.0),
+            Stretch(nullptr, 0.01),
+            step(false),
+            HGap(kBarGap),
+            step(true),
+            HGap(kBarGap),
+            Stretch(name, 1000.0),
+            Stretch(nullptr, 0.01)};
+}
 
-    if (setlist != nullptr)
+std::vector<Ptr> Shell::BuildSetlistActions()
+{
+    std::vector<Ptr> actions;
+
+    if (const Setlist* setlist = ActiveSetlist(mState))
     {
-        bar.push_back(HGap(6));
-        bar.push_back(Middle(button("ui-pencil", Tr("setlist.editBank"), [this, id = setlist->id] {
+        actions.push_back(BarButton(mTheme, mIcons, "ui-pencil", Tr("setlist.editBank"), [this, id = setlist->id] {
             mPadsEditingId = id;
             mPadsNameBox.reset();
             Mark(kPage);
-        })));
+        }));
     }
 
-    bar.push_back(HGap(6));
-    bar.push_back(Middle(button("ui-plus", Tr("setlist.addBank"), [this] { AddSetlistBank(); })));
-    bar.push_back(Stretch());
-    return bar;
+    actions.push_back(BarButton(mTheme, mIcons, "ui-plus", Tr("setlist.addBank"), [this] { AddSetlistBank(); }));
+    return actions;
 }
 
 void Shell::AddSetlistBank()
@@ -507,7 +537,7 @@ std::vector<Ptr> Shell::BuildSetlistPads(bool builder)
             if (!mState.activePresetId.empty())
             {
                 items.push_back(
-                    {Tr("setlist.saveCurrentPresetHere"), false, false, [this, index] { AssignSetlistPad(index); }});
+                    {Tr("setlist.applyCurrentPresetHere"), false, false, [this, index] { AssignSetlistPad(index); }});
             }
 
             if (!presetId.empty())

@@ -47,6 +47,16 @@
   flex: 0 0 auto;
 }
 
+/* The setlist in the middle of the line, whatever is at its right. A long name gives way first. */
+.performance-pad-header.is-centred {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+}
+
+.performance-pad-header.is-centred .performance-bar-setlists {
+  grid-column: 2;
+}
+
 .performance-header-action {
   min-height: 30px;
   padding: 0 10px;
@@ -91,8 +101,6 @@
 
 .performance-bar-setlist {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
   min-width: 0;
   padding-inline: 4px;
 }
@@ -103,12 +111,6 @@
   font-size: 15px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.performance-bar-setlist small {
-  flex: none;
-  color: var(--text-secondary);
-  font-size: 11px;
 }
 
 .performance-bar-btn {

@@ -1259,8 +1259,11 @@ class Shell
     void MoveSetlistPad(int from, int to);
     /// Add bank: the next setlist, opened in the bank editor once the engine has made it.
     void AddSetlistBank();
-    /// The setlist's name and controls in one line, or the field to rename it.
-    [[nodiscard]] std::vector<Ptr> BuildSetlistBar();
+    /// The setlist's steps and name in the middle of the pads' line, `withMode` when the mode
+    /// switch is at its right, or the field to rename it.
+    [[nodiscard]] std::vector<Ptr> BuildSetlistBar(bool withMode);
+    /// Edit and Add, for the line's right end.
+    [[nodiscard]] std::vector<Ptr> BuildSetlistActions();
     /// The setlist builder's bank strip: the bank before, this one or its editor, the bank after
     /// (TonesSetlist.cpp).
     [[nodiscard]] Ptr BuildSetlistBankStrip();

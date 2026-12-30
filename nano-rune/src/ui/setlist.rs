@@ -5,7 +5,7 @@ use crate::model::{GUID_MIXER, INPUT_NODE_ID, OUTPUT_NODE_ID, is_splitter_type};
 use crate::model_ext::{EffectPadAssignment, SETLIST_PAD_COUNTS, SetlistBank};
 use crate::theme::{Theme, mix, set_alpha};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
-use crate::ui::setlist_rows::{BAR_H, PadFace, build_setlist_stage};
+use crate::ui::setlist_rows::{BAR_H, PadFace, build_bar_actions, build_setlist_stage};
 use crate::ui::widgets::{ButtonLook, dropdown, icon_dropdown, skinned_button};
 use rune::{Color, Cursor, El, Key, Shape, canvas, col, el, row, spacer, text, text_input};
 use serde_json::json;
@@ -327,6 +327,10 @@ fn build_setlist_bank_view_inner(s: &AppState, theme: &Theme, builder: bool, clo
                         true,
                     )),
             );
+        }
+
+        if !effective_effects_mode && !s.setlist_bank_editor_open() {
+            controls.extend(build_bar_actions(s, theme));
         }
 
         // What is set once and then left alone: how many pads a setlist shows. Not while the name is typed.
@@ -1131,7 +1135,7 @@ pub(super) fn pad_tile(
             // Held, it takes the current preset; a short press plays the pad (`performancePads.ts`).
             el().key(format!("sl/assign/{builder}/{idx}"))
                 .role("button")
-                .label(tr("setlist.saveCurrentPreset"))
+                .label(tr_args("setlist.applyCurrentPresetToPad", &[("padIndex", &(idx + 1))]))
                 .focusable(true)
                 .size(28.0, 28.0)
                 .center()
@@ -1140,7 +1144,7 @@ pub(super) fn pad_tile(
                 .border(1.0, set_alpha(theme.accent(), 0.62))
                 .hover_fill(theme.accent())
                 .cursor(Cursor::Pointer)
-                .help(tr("setlist.pressAndHoldTheSave"))
+                .help(tr("setlist.applyCurrentPreset"))
                 .on_press(move |s: &mut AppState| s.tap_pad_save(idx))
                 .on_long_press(move |s: &mut AppState, _p, _tx| s.assign_active_preset_to_pad(idx))
                 .child(crate::ui::widgets::icon_el(

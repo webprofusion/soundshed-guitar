@@ -5,7 +5,7 @@
 use super::setlist::{add_bank_and_name_it, bank_name_input, pad_tile, rename_bank};
 use crate::app_state::{AppState, ConfirmAction, StompPad};
 use crate::i18n::{tr, tr_args, tr_text};
-use crate::model_ext::{SetlistBank, last_filled_slot};
+use crate::model_ext::SetlistBank;
 use crate::theme::{Theme, argb, mix, set_alpha};
 use crate::ui::widgets::{ButtonLook, icon_el, skinned_button, with_midi_learn};
 use rune::{Color, Cursor, El, col, el, row, text};
@@ -69,7 +69,7 @@ impl LiveRow {
     }
 }
 
-/// The setlist's name, the setlists before and after it, and what can be done with it.
+/// The steps to the setlists before and after this one, then its name.
 fn build_bar(s: &AppState, theme: &Theme) -> Vec<El> {
     let sl = &s.client.ext.setlists;
     let bank = sl.current_bank();
@@ -96,11 +96,9 @@ fn build_bar(s: &AppState, theme: &Theme) -> Vec<El> {
             },
         )
     };
-    let used = bank.map_or(0, |b| last_filled_slot(&b.slots));
-    let shown = sl.pads_shown();
     let name = bank.map_or(tr("setlist.noSetlistSelected"), |b| b.name.as_str());
 
-    let mut bar = vec![
+    vec![
         with_midi_learn(
             step(
                 "sl/prev/false",
@@ -113,26 +111,6 @@ fn build_bar(s: &AppState, theme: &Theme) -> Vec<El> {
             tr("setlist.setlistBankDown").to_string(),
         ),
         with_midi_learn(
-            row()
-                .min_w(0.0)
-                .h(BAR_H)
-                .px(4.0)
-                .gap(8.0)
-                .center_y()
-                .child(text(name).font(theme.title_font(14.0)).color(theme.text()).truncate())
-                // Only a count chosen below what the setlist holds hides any of its presets.
-                .children((used > shown).then(|| {
-                    text(tr_args(
-                        "setlist.ofPathsVisible",
-                        &[("count", &shown), ("total", &used)],
-                    ))
-                    .font(theme.ui_font(11.0, 500.0))
-                    .color(theme.text_secondary())
-                })),
-            "setlist.bankSelect".to_string(),
-            tr("setlist.setlistSelectBank").to_string(),
-        ),
-        with_midi_learn(
             step(
                 "sl/next/false",
                 "ui-triangle-up",
@@ -143,9 +121,24 @@ fn build_bar(s: &AppState, theme: &Theme) -> Vec<El> {
             "setlist.bankUp".to_string(),
             tr("setlist.setlistBankUp").to_string(),
         ),
-    ];
+        with_midi_learn(
+            row()
+                .min_w(0.0)
+                .h(BAR_H)
+                .px(4.0)
+                .center_y()
+                .child(text(name).font(theme.title_font(14.0)).color(theme.text()).truncate()),
+            "setlist.bankSelect".to_string(),
+            tr("setlist.setlistSelectBank").to_string(),
+        ),
+    ]
+}
 
-    if let Some(bank) = bank {
+/// Edit and Add, beside the options menu.
+pub(super) fn build_bar_actions(s: &AppState, theme: &Theme) -> Vec<El> {
+    let mut bar = Vec::new();
+
+    if let Some(bank) = s.client.ext.setlists.current_bank() {
         let (id, name) = (bank.id.clone(), bank.name.clone());
         bar.push(bar_button(
             s,
@@ -247,23 +240,21 @@ fn build_bar_editor(s: &AppState, theme: &Theme, bank: &SetlistBank) -> Vec<El> 
     ]
 }
 
-/// The page: the bar, with `controls` at its right end, over the rows.
+/// The page: the bar, the setlist in its middle and `controls` at its right end, over the rows.
 pub(super) fn build_setlist_stage(s: &AppState, theme: &Theme, controls: Vec<El>) -> El {
     let gap = if s.is_wide() { 10.0 } else { 8.0 };
-    // The name's own width, and the space after it.
-    let bar = row()
-        .w_full()
-        .center_y()
-        .gap(6.0)
-        .child(
-            row()
-                .grow(1.0)
-                .min_w(0.0)
-                .center_y()
-                .gap(6.0)
-                .children(build_bar(s, theme)),
-        )
-        .children(controls);
+    let setlist = row().min_w(0.0).center_y().gap(6.0).children(build_bar(s, theme));
+    let controls = row().center_y().gap(6.0).children(controls);
+    let bar = row().w_full().center_y().gap(6.0);
+    let bar = if s.setlist_bank_editor_open() {
+        bar.child(setlist.grow(1.0)).child(controls)
+    } else {
+        // The ends share what the setlist leaves, so it is in the middle; a long name is cut short
+        // before the buttons at the right are.
+        bar.child(el().flex_basis(0.0).grow(1.0))
+            .child(setlist.shrink())
+            .child(controls.flex_basis(0.0).grow(1.0).justify_end())
+    };
 
     let widths = &s.dynamic_widths;
     let width = widths.get("sl_rows_w").copied().unwrap_or(FIRST_SIZE[0]);
