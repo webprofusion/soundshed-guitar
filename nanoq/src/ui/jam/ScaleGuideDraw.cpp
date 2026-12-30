@@ -21,7 +21,6 @@ constexpr float kTop = 24.0f;
 constexpr float kDotRadius = 11.5f;
 constexpr int kInlays[] = {3, 5, 7, 9, 15, 17, 19, 21};
 constexpr int kDoubleInlays[] = {12, 24};
-constexpr int kNumbered[] = {3, 5, 7, 9, 12, 15, 17, 19, 21, 24};
 
 constexpr float kBoxStringGap = 15.0f;
 constexpr float kBoxFretGap = 18.0f;
@@ -418,14 +417,11 @@ void ScaleNeck::draw(const el::context& ctx)
 
     const auto numberFont = Font(Weight::Regular).size(12.0f);
 
-    for (const int fret : kNumbered)
+    for (int fret = 1; fret <= frets; ++fret)
     {
-        if (fret <= frets)
-        {
-            const float cx = x(NoteX(fret, frets, end));
-            FillText(cnv, std::to_string(fret), numberFont, mTheme.TextSecondary(),
-                     {cx - 14.0f, bottom + 10.0f, cx + 14.0f, bottom + 28.0f}, HAlign::Centre);
-        }
+        const float cx = x(NoteX(fret, frets, end));
+        FillText(cnv, std::to_string(fret), numberFont, mTheme.TextSecondary(),
+                 {cx - 14.0f, bottom + 10.0f, cx + 14.0f, bottom + 28.0f}, HAlign::Centre);
     }
 
     // The dots; a chord shape's muted strings have a cross and no open dot.

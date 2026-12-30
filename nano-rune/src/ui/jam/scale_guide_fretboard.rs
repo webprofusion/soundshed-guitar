@@ -168,15 +168,14 @@ pub(super) fn build_scale_fretboard(
     }
 
     // Fret numbers along bottom
-    for f in [3usize, 5, 7, 9, 12, 15, 17, 19, 21, 24]
-        .into_iter()
-        .filter(|f| *f <= frets)
-    {
-        let x = fx(pad_l + (f as f32 - 0.5) * fret_w) - 5.0;
+    for f in 1..=frets {
+        let x = fx(pad_l + (f as f32 - 0.5) * fret_w) - fret_w * 0.5;
         fretboard = fretboard.child(
             text(format!("{f}"))
                 .font(theme.ui_font(11.0, 500.0))
                 .color(theme.text_secondary())
+                .align(Align::Center)
+                .w(fret_w)
                 .absolute(x, strings_bottom + 16.0),
         );
     }

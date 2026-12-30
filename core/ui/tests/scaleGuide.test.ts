@@ -101,6 +101,12 @@ describe("scale guide neck", () => {
     expect(left).toContain(`cx="${Math.round((2400 - noteX(3, 12, 2400)) * 10) / 10}"`);
   });
 
+  it("numbers every fret", () => {
+    const svg = renderNeckSvg(ukuleleView(), { labels: "name", leftHanded: false });
+    const numbers = [...svg.matchAll(/class="sg-fret-number"[^>]*>(\d+)</g)].map((match) => Number(match[1]));
+    expect(numbers).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+
   it("puts LISTEN's rings on the same frets as the drawn neck", () => {
     const options = { labels: "none", leftHanded: false, width: 2400 } as const;
     const rings = noteMarkersSvg(ukuleleView(), options, ukuleleView().strings[0].openMidi + 3, "sg-miss");

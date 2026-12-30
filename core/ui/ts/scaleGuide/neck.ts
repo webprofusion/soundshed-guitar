@@ -30,7 +30,6 @@ const STRING_GAP = 34;
 const DOT_RADIUS = 13;
 const INLAYS = [3, 5, 7, 9, 15, 17, 19, 21];
 const DOUBLE_INLAYS = [12, 24];
-const NUMBERED = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
 
 /** How wide to draw the neck in this much space. */
 export function neckDrawingWidth(available = 0): number {
@@ -127,7 +126,7 @@ export function renderNeckSvg(view: ScaleGuideView, options: NeckOptions): strin
     parts.push(`<circle class="sg-open-slot" cx="${fmt(x(OPEN_X))}" cy="${y(s)}" r="9"/>`);
   }
 
-  for (const fret of NUMBERED.filter((f) => f <= frets)) {
+  for (let fret = 1; fret <= frets; fret += 1) {
     parts.push(`<text class="sg-fret-number" x="${fmt(x(noteX(fret, frets, width)))}" y="${bottom + 28}" text-anchor="middle">${fret}</text>`);
   }
 

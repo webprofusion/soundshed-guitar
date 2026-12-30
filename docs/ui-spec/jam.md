@@ -220,7 +220,7 @@ Chooses the root note that the scale, chord or progression is built on.
 The neck, with a dot on every note of what is chosen.
 
 - **Shows**:
-  - Frets 0 to 24, the lowest string at the bottom, with inlays, string names and fret numbers.
+  - Frets 0 to 24, the lowest string at the bottom, with inlays, string names and a number under every fret.
   - The root notes stand out from the others.
   - Open strings beside the nut, and the capo when there is one.
   - With a position chosen, the notes outside it are dimmed, not hidden.
