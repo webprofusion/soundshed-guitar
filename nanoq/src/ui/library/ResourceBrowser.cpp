@@ -708,7 +708,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
             if (b->t3Audio->results.empty())
             {
-                return message(Tr("tone3000.chooseAnAudioFileAbove"), mTheme.TextMuted());
+                return message(Tone3000AudioEmptyText(*b->t3Audio, Tr("tone3000.chooseAnAudioFileAbove")),
+                               mTheme.TextMuted());
             }
         }
         else
@@ -1241,25 +1242,26 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             b->t3AudioMode = false;
         }
 
+        const bool offersAudio = isNam && OffersTone3000AudioMode(b->t3AudioMode);
         std::vector<std::string> modeLabels =
-            isNam ? std::vector<std::string>{Tr("common.browse"), Tr("common.byAudio"), Tr("common.favourites")}
-                  : std::vector<std::string>{Tr("common.browse"), Tr("common.favourites")};
-        const int favIndex = isNam ? 2 : 1;
+            offersAudio ? std::vector<std::string>{Tr("common.browse"), Tr("common.byAudio"), Tr("common.favourites")}
+                        : std::vector<std::string>{Tr("common.browse"), Tr("common.favourites")};
+        const int favIndex = offersAudio ? 2 : 1;
         const int currentIndex = b->t3AudioMode ? 1 : (b->t3Favourites ? favIndex : 0);
-        const float modeWidth = isNam ? 256.0f : 170.0f;
+        const float modeWidth = offersAudio ? 256.0f : 170.0f;
 
         auto mode = std::make_shared<Segmented>(mTheme, std::move(modeLabels));
         mode->Select(currentIndex);
 
-        if (isNam)
+        if (offersAudio)
         {
             mode->Tooltip(1, Tr("library.matchAGuitarAudioSnippet"));
         }
 
         mode->Tooltip(favIndex, canListFavourites() ? Tr("tone3000.showYourTone3000Favourites")
                                                     : Tr("common.signInWithTone3000To"));
-        mode->onSelect = [this, b, search, isNam, favIndex](int index) {
-            const bool nextAudio = isNam && index == 1;
+        mode->onSelect = [this, b, search, offersAudio, favIndex](int index) {
+            const bool nextAudio = offersAudio && index == 1;
             const bool nextFav = index == favIndex;
 
             if (nextAudio == b->t3AudioMode && nextFav == b->t3Favourites)

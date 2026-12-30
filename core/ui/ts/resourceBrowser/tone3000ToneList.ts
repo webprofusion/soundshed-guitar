@@ -5,7 +5,7 @@
  */
 
 import type { Tone3000Architecture, Tone3000Model, Tone3000SimilarModel, Tone3000Tone } from "../tone3000ApiTypes.js";
-import { formatSimilarityPercent } from "../tone3000AudioSearch.js";
+import { audioMatchesEmptyText, formatSimilarityPercent, offersTone3000AudioMode } from "../tone3000AudioSearch.js";
 import { isTone3000ToneFavoritePending, isTone3000ToneFavorited } from "../tone3000Favorites.js";
 import { isTone3000SignedIn } from "../tone3000.js";
 import { getTone3000ImageUrl } from "../tone3000Shared.js";
@@ -38,7 +38,7 @@ export interface Tone3000ToneListView {
 export function renderTone3000ToneList(view: Tone3000ToneListView): string {
   if (!view.tones.length) {
     const emptyLabel = view.audioMode
-      ? tr("tone3000.chooseAnAudioFileAbove")
+      ? audioMatchesEmptyText(tr("tone3000.chooseAnAudioFileAbove"))
       : view.favoritesOnly
         ? tr("tone3000.noFavouriteTonesFoundFavourite")
         : tr("tone3000.noTonesFoundTryA");
@@ -251,7 +251,7 @@ export function applyTone3000ModeUi(
   const browseActive = !audioActive && !favActive;
 
   if (controls.audioTab) {
-    controls.audioTab.hidden = isIr;
+    controls.audioTab.hidden = isIr || !offersTone3000AudioMode(audioActive);
     controls.audioTab.classList.toggle("active", audioActive);
     controls.audioTab.setAttribute("aria-pressed", audioActive ? "true" : "false");
   }

@@ -6,6 +6,7 @@
  * directly to the presigned `upload.url` returned by `/uploads`.
  */
 
+import { isMobileApp } from "./mobileApp.js";
 import {
   buildTone3000EmbeddingsUrl,
   buildTone3000ModelEmbeddingUrl,
@@ -22,6 +23,19 @@ import type {
 import { tone3000HybridFetch } from "./tone3000.js";
 import { backfillTone3000ResourceImages } from "./tone3000Shared.js";
 import { tr } from "./i18n.js";
+
+/**
+ * Whether By Audio has a button. Browsing to a recording does not work on Android and iOS, so there
+ * it only shows while Find Similar, which needs no file, has the view open.
+ */
+export function offersTone3000AudioMode(open: boolean): boolean {
+  return open || !isMobileApp();
+}
+
+/** The line for a list without matches: `chooseFile`, where there is a file to choose. */
+export function audioMatchesEmptyText(chooseFile: string): string {
+  return isMobileApp() ? tr("tone3000.noMatchingCapturesFoundFor") : chooseFile;
+}
 
 export type AudioEmbedStage = "uploading" | "embedding";
 

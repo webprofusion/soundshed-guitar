@@ -22,6 +22,7 @@ import {
   importTone3000Models,
 } from "./tone3000Shared.js";
 import type { Tone3000Model, Tone3000SimilarModel, Tone3000Tone } from "./tone3000ApiTypes.js";
+import { audioMatchesEmptyText, offersTone3000AudioMode } from "./tone3000AudioSearch.js";
 import { Tone3000AudioSearchPanel } from "./tone3000AudioSearchPanel.js";
 import {
   buildTone3000FavoritesUrl,
@@ -124,6 +125,7 @@ function syncBrowseModeUi(): void {
   }
 
   if (audioModeTabEl) {
+    audioModeTabEl.hidden = !offersTone3000AudioMode(audioMode);
     audioModeTabEl.classList.toggle("active", audioMode);
     audioModeTabEl.setAttribute("aria-pressed", audioMode ? "true" : "false");
   }
@@ -771,7 +773,7 @@ function renderResults(tones: Tone3000Tone[]): void {
 
   if (!tones.length) {
     const emptyLabel = mode === "audio"
-      ? tr("tone3000.chooseAnAudioFileAboveAnd")
+      ? audioMatchesEmptyText(tr("tone3000.chooseAnAudioFileAboveAnd"))
       : mode === "favorites"
         ? tr("tone3000.noFavouriteTonesFoundFavourite")
         : tr("tone3000.noTonesFoundInThis");

@@ -308,14 +308,17 @@ fn compat_node_id(s: &AppState, rt: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The parts of the tab, with their names.
-fn modes() -> [(T3kMode, &'static str); 4] {
+/// The parts of the tab that are offered while `shown` is up, with their names.
+fn modes(shown: T3kMode) -> Vec<(T3kMode, &'static str)> {
     [
         (T3kMode::Discover, tr("tone3000.discover")),
         (T3kMode::Search, tr("common.search")),
         (T3kMode::Audio, tr("common.byAudio")),
         (T3kMode::Favorites, tr("common.favourites")),
     ]
+    .into_iter()
+    .filter(|(mode, _)| *mode != T3kMode::Audio || audio_search::offered(shown == T3kMode::Audio))
+    .collect()
 }
 
 fn show_mode(s: &mut AppState, mode: T3kMode) {
@@ -532,10 +535,11 @@ pub fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
         .center_y()
         .flex_wrap()
         .child(
-            row()
-                .gap(5.0)
-                .center_y()
-                .children(modes().map(|(mode, name)| mode_btn(mode, name))),
+            row().gap(5.0).center_y().children(
+                modes(s.tones_t3k_mode)
+                    .into_iter()
+                    .map(|(mode, name)| mode_btn(mode, name)),
+            ),
         )
         .child(search_controls)
         .children(creator_chip(s, theme).filter(|_| !in_detail));

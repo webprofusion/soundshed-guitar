@@ -8,12 +8,14 @@
 
 #include "uiclient/Tone3000.h"
 #include "uiclient/Tone3000Audio.h"
+#include "uiclient/TonesBrowse.h"
 
 #include <functional>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace nanoq::ui
@@ -56,6 +58,20 @@ struct Tone3000AudioPanelHost
     std::function<void(el::rect anchor, std::vector<MenuItem> items, float width)> openDropdown;
     std::function<void()> onStateChanged;
 };
+
+/// Whether the app can browse to a recording: not on Android or iOS.
+[[nodiscard]] bool OpensAudioFiles();
+
+/// Whether By Audio has a button. Without files it only shows while Find similar, which needs none,
+/// has it `open`.
+[[nodiscard]] bool OffersTone3000AudioMode(bool open);
+
+/// The tab's modes that are offered while `shown` is up, with their names.
+[[nodiscard]] std::vector<std::pair<guitarfx::uiclient::Tone3000Mode, std::string>> OfferedTone3000Modes(
+    guitarfx::uiclient::Tone3000Mode shown);
+
+/// The line for a list without matches: `chooseFile`, where there is a file to choose.
+[[nodiscard]] std::string Tone3000AudioEmptyText(const Tone3000AudioSearchState& state, std::string chooseFile);
 
 /// Launches a Tone2Vec `POST /models/similar` search seeded by an existing A2 model.
 void StartTone3000SimilarModelSearch(const std::shared_ptr<Tone3000AudioSearchState>& state,

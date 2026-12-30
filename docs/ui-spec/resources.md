@@ -446,7 +446,7 @@ Lists the tones the user has favourited on TONE3000.
 ### Matching by audio
 Finds models that sound like a short guitar recording, or like another model.
 
-- **Available**: model slots only.
+- **Available**: model slots only. On Android and iOS only through **Similar**, as a recording cannot be browsed to.
 - **Shows**: up to 20 tones, each with a match percentage and the model that matched, and **Show all models in pack**.
 - **Controls**:
 

@@ -3,6 +3,7 @@
 // their own in a larger window, open from it. As Rune's tones/phone.rs and tones_t3k/phone.rs.
 
 #include "config/AppConfig.generated.h"
+#include "ui/library/Tone3000AudioPanel.h"
 #include "ui/library/Tone3000Parts.h"
 #include "ui/presets/PresetRow.h"
 #include "ui/shell/Shell.h"
@@ -232,19 +233,17 @@ void Shell::OpenPresetFiltersPanel(el::rect anchor)
 Ptr Shell::BuildTone3000Bar(std::vector<Ptr> find)
 {
     const auto& b = *mT3;
-    const std::vector<std::string> modes{Tr("tone3000.discover"), Tr("common.search"), Tr("common.byAudio"),
-                                         Tr("common.favourites")};
-    const auto& shown = modes[static_cast<std::size_t>(b.mode)];
+    const auto modes = OfferedTone3000Modes(b.mode);
+    const auto& shown = std::ranges::find(modes, b.mode, &std::pair<Tone3000Mode, std::string>::first)->second;
     auto bar = TonesBar();
     bar.lead.push_back(BarSelect(
         shown,
         [this, modes](el::rect anchor) {
             std::vector<MenuItem> items;
 
-            for (std::size_t i = 0; i < modes.size(); ++i)
+            for (const auto& [mode, name] : modes)
             {
-                const auto mode = static_cast<Tone3000Mode>(i);
-                items.push_back({modes[i], mT3->mode == mode, false, [this, mode] { SetTone3000Mode(mode); }});
+                items.push_back({name, mT3->mode == mode, false, [this, mode = mode] { SetTone3000Mode(mode); }});
             }
 
             OpenDropdown(anchor, std::move(items), 150.0f);

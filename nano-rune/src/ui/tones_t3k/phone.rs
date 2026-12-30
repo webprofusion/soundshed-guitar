@@ -11,13 +11,14 @@ use crate::ui::page_bar::{BAR_H, Panel, more_menu, panel_button, panel_choices};
 
 pub(super) fn build(s: &AppState, theme: &Theme) -> El {
     let shown = s.tones_t3k_mode;
-    let items = modes()
+    let offered = modes(shown);
+    let items = offered
         .iter()
         .map(|(mode, name)| DropdownItem::new(*name, *mode == shown))
         .collect();
-    let name = modes().iter().find(|(mode, _)| *mode == shown).map_or("", |(_, n)| *n);
-    let mode = dropdown("t3k/mode", s, theme, name, None, BAR_H, items, |s, i| {
-        if let Some((mode, _)) = modes().get(i) {
+    let name = offered.iter().find(|(mode, _)| *mode == shown).map_or("", |(_, n)| *n);
+    let mode = dropdown("t3k/mode", s, theme, name, None, BAR_H, items, move |s, i| {
+        if let Some((mode, _)) = offered.get(i) {
             show_mode(s, *mode);
         }
     });

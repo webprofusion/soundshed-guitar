@@ -27,6 +27,7 @@ import {
   TONE2VEC_MIN_SECONDS,
   TONE2VEC_SILENCE_RMS_THRESHOLD,
 } from "./tone3000WavEncoder.js";
+import { isMobileApp } from "./mobileApp.js";
 import { escapeHtml } from "./utils.js";
 import type { RangeHandle, RatioRange } from "./waveform/range.js";
 import { bindRangeSelect, type RangeSelectController } from "./waveform/rangeSelect.js";
@@ -588,7 +589,7 @@ export class Tone3000AudioSearchPanel {
             <strong>${escapeHtml(toneTitle)}</strong>
             <span class="t3k-audio-model-banner-model">${escapeHtml(modelName)}</span>
           </div>
-          <button type="button" class="btn btn-secondary" data-t3k-audio-clear-model>${trHtml("tone3000.searchByAudioFileInstead")}</button>
+          ${isMobileApp() ? "" : `<button type="button" class="btn btn-secondary" data-t3k-audio-clear-model>${trHtml("tone3000.searchByAudioFileInstead")}</button>`}
         `;
       }
     }

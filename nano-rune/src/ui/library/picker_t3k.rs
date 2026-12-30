@@ -153,7 +153,9 @@ fn modes(s: &AppState, theme: &Theme, ir: bool) -> El {
         (RpT3kMode::Favorites, tr("common.favourites")),
     ]
     .into_iter()
-    .filter(|(mode, _)| !(ir && *mode == RpT3kMode::ByAudio))
+    .filter(|(mode, _)| {
+        *mode != RpT3kMode::ByAudio || (!ir && audio_search::offered(s.rp_t3k_mode == RpT3kMode::ByAudio))
+    })
     .collect();
     let labels: Vec<String> = shown.iter().map(|(_, label)| label.to_string()).collect();
     let active = shown.iter().position(|(mode, _)| *mode == s.rp_t3k_mode);
@@ -428,11 +430,7 @@ pub fn build(s: &AppState, theme: &Theme, rp: &ResourcePickerState) -> El {
         if ext.t3k_audio_loading || ext.t3k_audio_results.is_empty() {
             note(
                 theme,
-                if ext.t3k_audio_loading {
-                    audio_search::empty_text(s)
-                } else {
-                    tr("tone3000.chooseAnAudioFileAbove")
-                },
+                audio_search::empty_text(s, tr("tone3000.chooseAnAudioFileAbove")),
             )
         } else {
             picker_t3k_rows::build_matches(s, theme, rp)

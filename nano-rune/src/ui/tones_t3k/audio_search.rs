@@ -20,6 +20,19 @@ const WAVE_H: f32 = 76.0;
 /// How near a handle a press takes hold of it, in points.
 const GRAB: f32 = 9.0;
 
+/// Whether the app can browse to a recording: not on Android or iOS.
+const OPENS_FILES: bool = !cfg!(any(target_os = "android", target_os = "ios"));
+
+/// Whether By Audio has a button. Without files it only shows while Find similar, which needs none,
+/// has it open.
+pub(crate) fn offered(open: bool) -> bool {
+    offered_with(OPENS_FILES, open)
+}
+
+fn offered_with(opens_files: bool, open: bool) -> bool {
+    opens_files || open
+}
+
 /// The recording that is open, as far as it is drawn.
 #[derive(Clone, Debug, Default)]
 pub struct Clip {
@@ -192,15 +205,17 @@ fn model_banner(s: &AppState, theme: &Theme, tone: &Tone3000Tone, model: &Tone30
                 .min_w(0.0)
                 .truncate(),
         )
-        .child(edged(
-            s,
-            theme,
-            "t3k/audio-clear-seed",
-            tr("tone3000.searchByAudioFileInstead"),
-            ButtonLook::Edged,
-            false,
-            clear_model,
-        ))
+        .children(OPENS_FILES.then(|| {
+            edged(
+                s,
+                theme,
+                "t3k/audio-clear-seed",
+                tr("tone3000.searchByAudioFileInstead"),
+                ButtonLook::Edged,
+                false,
+                clear_model,
+            )
+        }))
 }
 
 fn drop_zone(s: &AppState, theme: &Theme) -> El {
@@ -508,11 +523,19 @@ pub(crate) fn matched_model(found: &Tone3000SimilarModel) -> Tone3000Model {
 }
 
 /// What stands where the matches will be, while there are none.
-pub(crate) fn empty_text(s: &AppState) -> &'static str {
-    if s.client.ext.t3k_audio_loading {
+/// The line for a list without matches: `choose_file`, where there is a file to choose.
+pub(crate) fn empty_text(s: &AppState, choose_file: &'static str) -> &'static str {
+    let ext = &s.client.ext;
+
+    if ext.t3k_audio_loading {
         tr("tone3000.searchingTone2vecIndex")
+    } else if OPENS_FILES {
+        choose_file
+    } else if ext.t3k_audio_error.is_empty() {
+        tr("tone3000.noMatchingCapturesFoundFor")
     } else {
-        tr("tone3000.chooseAnAudioFileAboveAnd")
+        // The panel above says what went wrong.
+        ""
     }
 }
 
@@ -520,7 +543,7 @@ pub(super) fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
     let found = &s.client.ext.t3k_audio_results;
     let results = if found.is_empty() || s.client.ext.t3k_audio_loading {
         el().w_full().py(28.0).center().child(
-            text(empty_text(s))
+            text(empty_text(s, tr("tone3000.chooseAnAudioFileAboveAnd")))
                 .key("t3k/aud-empty")
                 .font(theme.ui_font(12.0, 400.0))
                 .color(theme.text_secondary()),
@@ -566,6 +589,12 @@ mod tests {
         assert_eq!(with_handle(30.0, 90.0, 100.0, false, 0.0), (0.0, 60.0));
         // A file shorter than two seconds has no snippet to move.
         assert_eq!(with_handle(0.0, 1.0, 1.0, true, 0.2), (0.0, 1.0));
+    }
+
+    #[test]
+    fn without_files_by_audio_is_offered_only_while_open() {
+        assert!(offered_with(true, false) && offered_with(true, true));
+        assert!(!offered_with(false, false) && offered_with(false, true));
     }
 
     #[test]

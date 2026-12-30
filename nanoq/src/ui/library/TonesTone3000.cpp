@@ -932,17 +932,39 @@ Ptr Shell::BuildTonesTone3000()
 
         // Discover | Search | By Audio | Favourites, then the search, the sort and Search (hidden for
         // audio/favourites).
-        auto mode = std::make_shared<Segmented>(mTheme,
-                                                std::vector<std::string>{Tr("tone3000.discover"), Tr("common.search"),
-                                                                         Tr("common.byAudio"), Tr("common.favourites")},
-                                                84.0f);
+        const auto modes = OfferedTone3000Modes(b.mode);
+        std::vector<std::string> modeNames;
+
+        for (const auto& entry : modes)
+        {
+            modeNames.push_back(entry.second);
+        }
+
+        auto mode = std::make_shared<Segmented>(mTheme, modeNames, 84.0f);
         mode->AccessName(Tr("common.browse"));
-        mode->Select(static_cast<int>(b.mode));
-        mode->Tooltip(2, Tr("library.matchAGuitarAudioSnippet"));
-        mode->Tooltip(3,
-                      OwnKey(service) ? Tr("tone3000.showYourTone3000Favourites") : Tr("common.signInWithTone3000To"));
-        mode->onSelect = [this](int index) { SetTone3000Mode(static_cast<Tone3000Mode>(index)); };
-        std::vector<Ptr> controls{FixedWidth(340, Middle(mode))};
+
+        for (std::size_t i = 0; i < modes.size(); ++i)
+        {
+            const int index = static_cast<int>(i);
+
+            if (modes[i].first == b.mode)
+            {
+                mode->Select(index);
+            }
+
+            if (modes[i].first == Tone3000Mode::Audio)
+            {
+                mode->Tooltip(index, Tr("library.matchAGuitarAudioSnippet"));
+            }
+            else if (modes[i].first == Tone3000Mode::Favourites)
+            {
+                mode->Tooltip(index, OwnKey(service) ? Tr("tone3000.showYourTone3000Favourites")
+                                                     : Tr("common.signInWithTone3000To"));
+            }
+        }
+
+        mode->onSelect = [this, modes](int index) { SetTone3000Mode(modes[static_cast<std::size_t>(index)].first); };
+        std::vector<Ptr> controls{FixedWidth(85.0f * static_cast<float>(modes.size()), Middle(mode))};
 
         if (!b.Favourites() && !audioMode)
         {
@@ -1101,9 +1123,10 @@ Ptr Shell::BuildTonesTone3000()
 
         if (b.audio->results.empty())
         {
-            audioCards.push_back(message(b.audio->busy && !b.audio->status.empty()
-                                             ? b.audio->status
-                                             : Tr("tone3000.chooseAnAudioFileAboveAnd")));
+            audioCards.push_back(
+                message(b.audio->busy && !b.audio->status.empty()
+                            ? b.audio->status
+                            : Tone3000AudioEmptyText(*b.audio, Tr("tone3000.chooseAnAudioFileAboveAnd"))));
         }
         else
         {

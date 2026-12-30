@@ -9,6 +9,10 @@
 #include <cstdio>
 #include <thread>
 
+#if defined(__APPLE__)
+    #include <TargetConditionals.h>
+#endif
+
 namespace nanoq::ui
 {
 namespace t3 = guitarfx::uiclient::tone3000;
@@ -679,6 +683,47 @@ void Tone3000AudioSearchState::ClearModelTarget()
     matchByToneId.clear();
 }
 
+bool OpensAudioFiles()
+{
+#if (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__ANDROID__)
+    return false;
+#else
+    return true;
+#endif
+}
+
+bool OffersTone3000AudioMode(bool open)
+{
+    return open || OpensAudioFiles();
+}
+
+std::vector<std::pair<guitarfx::uiclient::Tone3000Mode, std::string>> OfferedTone3000Modes(
+    guitarfx::uiclient::Tone3000Mode shown)
+{
+    using guitarfx::uiclient::Tone3000Mode;
+    std::vector<std::pair<Tone3000Mode, std::string>> modes{{Tone3000Mode::Discover, Tr("tone3000.discover")},
+                                                            {Tone3000Mode::Search, Tr("common.search")}};
+
+    if (OffersTone3000AudioMode(shown == Tone3000Mode::Audio))
+    {
+        modes.emplace_back(Tone3000Mode::Audio, Tr("common.byAudio"));
+    }
+
+    modes.emplace_back(Tone3000Mode::Favourites, Tr("common.favourites"));
+    return modes;
+}
+
+std::string Tone3000AudioEmptyText(const Tone3000AudioSearchState& state, std::string chooseFile)
+{
+    if (OpensAudioFiles())
+    {
+        return chooseFile;
+    }
+
+    // The panel above says what went wrong.
+    return state.statusError ? std::string() : Tr("tone3000.noMatchingCapturesFoundFor");
+}
+
 void StartTone3000SimilarModelSearch(const std::shared_ptr<Tone3000AudioSearchState>& state,
                                      const Tone3000AudioPanelHost& host, const t3::Tone& tone, const t3::Model& model)
 {
@@ -823,11 +868,23 @@ Ptr BuildTone3000AudioPanel(const std::shared_ptr<Tone3000AudioSearchState>& sta
         {
             rows.push_back(FixedHeight(18, eyebrow));
             rows.push_back(FixedHeight(20, desc));
-            rows.push_back(FixedHeight(32, Row({Middle(clearBtn), Stretch()})));
+
+            if (OpensAudioFiles())
+            {
+                rows.push_back(FixedHeight(32, Row({Middle(clearBtn), Stretch()})));
+            }
         }
         else
         {
-            rows.push_back(FixedHeight(32, Row({Middle(eyebrow), HGap(8), Middle(desc), HGap(8), Middle(clearBtn)})));
+            std::vector<Ptr> banner{Middle(eyebrow), HGap(8), Middle(desc)};
+
+            if (OpensAudioFiles())
+            {
+                banner.push_back(HGap(8));
+                banner.push_back(Middle(clearBtn));
+            }
+
+            rows.push_back(FixedHeight(32, Row(banner)));
         }
     }
     else if (state->source)

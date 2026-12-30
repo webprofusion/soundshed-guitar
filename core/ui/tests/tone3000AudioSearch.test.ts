@@ -9,6 +9,7 @@ import {
   mapGearFilterToApi,
 } from "../ts/tone3000AudioSearch.js";
 import { Tone3000AudioSearchPanel } from "../ts/tone3000AudioSearchPanel.js";
+import { applyTone3000ModeUi } from "../ts/resourceBrowser/tone3000ToneList.js";
 import {
   computePeakTrace,
   computeRms,
@@ -265,6 +266,37 @@ describe("Tone3000AudioSearchPanel UI", () => {
     await vi.waitFor(() => expect(requestBodies).toHaveLength(2));
     expect(requestBodies[1]).toMatchObject({ model_id: 77, gear: ["amp-cab"] });
 
+    panel.destroy();
+  });
+
+  it.each([
+    ["Android", "Mozilla/5.0 (Linux; Android 15; SM-G991B) AppleWebKit/537.36", 5, false],
+    ["an iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", 5, false],
+    ["an iPad, which says it is a Mac", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5, false],
+    ["a Mac", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0, true],
+    ["Windows with a touch screen", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", 10, true],
+  ])("offers a search by file or not on %s", async (_name, userAgent, maxTouchPoints, offered) => {
+    vi.stubGlobal("navigator", { userAgent, maxTouchPoints });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: [] }), { status: 200 })));
+    const audioTab = document.createElement("button");
+    const sync = (audioActive: boolean, isIr = false): boolean => {
+      applyTone3000ModeUi(
+        { audioTab, favoritesTab: null, searchTab: null, searchControls: null, audioPanel: null, pagination: null },
+        { isIr, audioActive, favActive: false, favoritesEnabled: false },
+      );
+      return !audioTab.hidden;
+    };
+    expect(sync(false)).toBe(offered);
+    // Find Similar needs no file, so its view keeps a button while it is open.
+    expect(sync(true)).toBe(true);
+    expect(sync(false, true)).toBe(false);
+
+    const host = document.createElement("div");
+    const callbacks = { onLoading: vi.fn(), onResults: vi.fn(), onError: vi.fn(), onCleared: vi.fn() };
+    const panel = new Tone3000AudioSearchPanel(host, callbacks, { idPrefix: "mobile-audio" });
+    await panel.searchSimilarToModel({ id: 10, title: "Seed Amp" }, { id: 77, name: "Seed Capture", model_url: "" });
+    expect(callbacks.onResults).toHaveBeenCalledTimes(1);
+    expect(host.querySelector("[data-t3k-audio-clear-model]") !== null).toBe(offered);
     panel.destroy();
   });
 });
