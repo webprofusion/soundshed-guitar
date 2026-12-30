@@ -308,7 +308,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 theme,
                 "ui-tuner",
                 tr("common.tuner"),
-                s.tuner_modal_open,
+                s.tuner_open(),
                 None,
                 |s| {
                     s.toggle_tuner();

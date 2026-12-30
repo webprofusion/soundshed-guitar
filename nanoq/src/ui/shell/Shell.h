@@ -77,7 +77,8 @@ enum class Page
     Tones,
     Jam,
     Pads, // the performance pads: under the chain in the full layout, a page of their own in the compact
-    Settings
+    Settings,
+    Tuner // in the small layouts; the full one has it as a dialog
 };
 
 /// One row of a pop-up list.
@@ -448,6 +449,20 @@ class Shell
     [[nodiscard]] bool PlayShown() const
     {
         return mPage == Page::Effect || (Split() && mPage == Page::Chain);
+    }
+
+    /// The effect has the stage to itself, with a way back to the chain it was picked in.
+    [[nodiscard]] bool EffectOverChain() const
+    {
+        return mPage == Page::Effect && !Split();
+    }
+
+    /// The button back to the chain; its label where there is width for it.
+    [[nodiscard]] std::shared_ptr<IconButton> BackToChain();
+
+    [[nodiscard]] float BackToChainWidth() const
+    {
+        return StageWidth() >= 440.0f ? 72.0f : kBarControl;
     }
 
     /// The play stage is up: the chain over the editor, or (the full layout's footer button) over
@@ -1240,7 +1255,9 @@ class Shell
     [[nodiscard]] std::vector<Ptr> BuildStomps();
     /// A pad for each scene of a preset that has several.
     [[nodiscard]] std::vector<Ptr> BuildScenePads();
-    void LeavePads(); // the pads give way to the editor: refill it, and unlight the footer's pads button
+    /// Before the page changes: the tuner stops with its page, and the pads give way to the editor
+    /// (refill it, and unlight the footer's pads button).
+    void LeavePage();
 
     // EffectPadsView.cpp: the pads' Effects mode (behind the Effects Performance Pads feature)
     /// The Active preset card, the effect pads `columns` across, and the assignment panel.
@@ -2040,7 +2057,14 @@ class Shell
     void OpenDemoActions(el::rect anchor);
     [[nodiscard]] const guitarfx::uiclient::DemoClip* SelectedDemoClip() const;
     [[nodiscard]] std::vector<const std::vector<guitarfx::uiclient::DemoClip>*> DemoClipLists() const;
+    struct TunerParts;
+    TunerParts MakeTuner(bool compactFace);
+    /// The tuner as the small layouts have it, a page; the full layout's is a dialog.
+    Ptr BuildTunerPage();
     void OpenTuner(bool sendStart = true);
+    void ToggleTuner();
+    void CloseTuner();
+    void StopTuner(); // it has closed: tells the engine
     void OpenMetronome();
     void OpenControls();
     /// Shows or clears the temporary popover offering to switch to the other mono input channel
@@ -2114,6 +2138,7 @@ class Shell
 
     Page mPage = Page::Chain;
     Page mPageBeforeSettings = Page::Chain;
+    Page mPageBeforeTuner = Page::Chain;
     bool mWide = false;               // the full layout is in force
     bool mSplit = false;              // compact, with the chain over the editor (WantsSplit)
     bool mStack = false;              // compact, its bars stacked with no rail (WantsStack)
@@ -2283,7 +2308,11 @@ class Shell
     // would never run. OnTick opens them in turn once the confirm has its answer.
     std::vector<std::function<void()>> mWaitingAsides;
     void OpenAside(std::function<void()> open);
-    bool mTunerOpen = false;                                       // the tuner dialog is open
+    bool mTunerOpen = false; // the tuner is up, as its dialog or its page
+    // Set while the tuner closes only to open again (the Intonation switch, a new layout): the
+    // engine's tuner stays on, so a muted output does not blip through.
+    bool mTunerReopening = false;
+    std::vector<guitarfx::uiclient::Subscription> mTunerSubs;      // the tuner page's live feed
     std::vector<guitarfx::uiclient::Subscription> mInstrumentSubs; // an open dialog's live feeds
     // The Riff Library's folder as typed (in Settings -> General), kept while the page is rebuilt;
     // the engine's path is put back in it when that changes.

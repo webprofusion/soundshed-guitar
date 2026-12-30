@@ -27,6 +27,7 @@ mod setlist_pads;
 pub mod sharing;
 #[cfg(test)]
 mod tests;
+mod tuner;
 mod types;
 mod ui_view;
 
@@ -289,6 +290,9 @@ pub struct AppState {
     pub settings_perf_subtab: PerfSubTab,
     pub settings_ui_subtab: UiSubTab,
     pub page_before_settings: Page,
+    pub page_before_tuner: Page,
+    /// Whether the engine was asked to listen for the tuner, and has not been told to stop.
+    pub(super) tuner_running: bool,
     /// The startup update check has been sent (or skipped because Settings turns it off).
     pub update_check_done: bool,
     /// `show_beta_notice_once` has looked, this session.

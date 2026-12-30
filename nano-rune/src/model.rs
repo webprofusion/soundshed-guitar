@@ -518,6 +518,8 @@ pub enum Page {
     Jam,
     Setlist,
     Settings,
+    /// In a small window; a larger one has the tuner in a dialog.
+    Tuner,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

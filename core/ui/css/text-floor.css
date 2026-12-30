@@ -10,7 +10,7 @@
  */
 
 html[data-density="compact"] .icon-bar .nav-tab,
-html :is(.control-bar-tab, .footer-actions-toggle, .compact-stage-tab,
+html :is(.control-bar-tab, .footer-actions-toggle,
   .node-name, .node-type, .node-param-label, .node-param-value:not(.custom-layout-control *), .node-param-group-title,
   .node-param-tab, .default-effect-shell-subtitle, .default-effect-shell-subtitle-text,
   .node-resource-selector label, .resource-picker-label-hint, .fx-item-name, .fx-item-type, .settings-hint,
@@ -70,7 +70,7 @@ html .default-effect-shell-toggle:not(.bypassed) .default-effect-shell-toggle-tr
 }
 
 /* The rail's labels at 11px: trimming the tracking keeps SETLIST and EFFECT
-   inside the 50px a rail button has. */
+   inside the 51px a rail button has. */
 html[data-density="compact"][data-compact-layout="rail"] .icon-bar .nav-tab {
   letter-spacing: 0 !important;
 }

@@ -43,19 +43,19 @@ fn equipment_id(tab: SettingsTab) -> &'static str {
 
 impl AppState {
     fn shown_view(&self) -> Shown {
-        (self.page, self.tones_tab, self.settings_tab)
+        (self.page_to_come_back_to(), self.tones_tab, self.settings_tab)
     }
 
     /// What the record says of the page now shown. Play's own two keys keep their values on the
-    /// other pages, as does the compact stage in a full-size window.
+    /// other pages, as does the compact stage in a full-size window. The tuner is not come back to.
     fn page_record(&self) -> Vec<(&'static str, &'static str)> {
-        let (panel, view, stage) = match self.page {
+        let (panel, view, stage) = match self.page_to_come_back_to() {
             Page::Chain => ("visualizer", Some("visualizer"), Some("chain")),
             Page::Effect => ("visualizer", Some("visualizer"), Some("detail")),
             Page::Setlist => ("visualizer", Some("pads"), Some("detail")),
             Page::Tones => ("sharing", None, None),
             Page::Jam => ("jam", None, None),
-            Page::Settings => ("settings", None, None),
+            Page::Settings | Page::Tuner => ("settings", None, None),
         };
 
         let mut out = vec![(MAIN_PANEL, panel)];
@@ -121,10 +121,10 @@ impl AppState {
 
         if news.iter().any(|k| [MAIN_PANEL, PLAY_VIEW, COMPACT_STAGE].contains(k))
             && let Some(page) = self.page_from_record()
-            && page != self.page
+            && page != self.page_to_come_back_to()
         {
             if page == Page::Settings {
-                self.page_before_settings = self.page;
+                self.page_before_settings = self.page_to_come_back_to();
             }
 
             self.page = page;

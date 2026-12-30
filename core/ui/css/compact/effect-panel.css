@@ -107,6 +107,50 @@ html[data-density="compact"]:not([data-compact-split]) .default-effect-shell:has
   padding-left: 0;
 }
 
+/* Back to the chain, whose place the effect has taken. */
+.effect-back-btn {
+  display: none;
+}
+
+html[data-density="compact"]:not([data-compact-split]) .effect-back-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 10px 0 7px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+html[data-density="compact"]:not([data-compact-split]) .effect-back-btn:hover {
+  border-color: var(--border-light);
+}
+
+.effect-back-icon {
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  -webkit-mask: var(--icon-url) center / contain no-repeat;
+  mask: var(--icon-url) center / contain no-repeat;
+}
+
+@media (max-width: 500px) {
+  html[data-density="compact"]:not([data-compact-split]) .effect-back-btn {
+    padding-inline: 7px;
+  }
+
+  .effect-back-btn > span:last-child {
+    display: none;
+  }
+}
+
 html[data-density="compact"]:not([data-compact-split]) .default-effect-shell-identity {
   flex: 1 1 auto;
   gap: 6px;

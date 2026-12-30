@@ -4,7 +4,7 @@ use crate::layouts::{EffectLayout, node_blend_id, resolve_layout_for_node};
 use crate::model::*;
 use crate::theme::{Backdrop, Theme, apply_control_box, argb, backdrop_layers, set_alpha};
 use crate::ui::custom_effects;
-use crate::ui::effect_header::{build_effect_header, is_boundary};
+use crate::ui::effect_header::{back_to_chain, build_effect_header, is_boundary};
 use crate::ui::eq_panel;
 use crate::ui::layout_switch::stored_rules;
 use crate::ui::layout_view;
@@ -108,7 +108,9 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         col()
             .w(500.0)
             .py(48.0)
+            .gap(16.0)
             .center()
+            .children(back_to_chain(s, theme))
             .child(text(tr(key)).font(theme.ui_font(13.0, 500.0)).color(theme.text_muted()))
     };
     let Some(preset) = &s.client.active_preset else {

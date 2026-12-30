@@ -3,24 +3,20 @@
       <span class="icon-bar-spacer"></span>
       <nav class="nav-tabs" aria-label="{{app.mainNavigation}}">
         <!--
-          Chain, Effect and Setlist exist for the compact landscape rail alone
+          Chain and Setlist exist for the compact landscape rail alone
           (html[data-compact-layout="rail"]), where they stand in for Play and the
           footer's Setlists: the chain takes turns with the effect or the pads at that
-          size, and a button for each puts any of them one tap from anywhere.
-          navigation.ts binds them; css/compact/rail.css shows them. The icons on Tones and Jam are the rail's too — the bars
+          size. An effect picked in the chain opens in its place, with a way back in its
+          header. navigation.ts binds them; css/compact/rail.css shows them. The icons on Tones and Jam are the rail's too — the bars
           show only the words.
         -->
         <button class="nav-tab nav-rail-stage" type="button" data-compact-destination="chain" title="{{app.signalChain}}">
           <ssg-icon name="ui-chain" class="nav-tab-icon"></ssg-icon>
           <span class="nav-tab-label">{{app.chain}}</span>
         </button>
-        <button class="nav-tab nav-rail-stage" type="button" data-compact-destination="detail" title="{{app.effectControls}}">
-          <ssg-icon name="ui-effect" class="nav-tab-icon"></ssg-icon>
-          <span class="nav-tab-label">{{common.effect}}</span>
-        </button>
         <!-- On the rail Play is shown only when the chain and the effect share the
              stage (data-compact-split): with nothing to take turns between, Chain
-             and Effect give way to it, wearing the chain's glyph. -->
+             gives way to it, wearing its glyph. -->
         <button class="icon-btn nav-tab" data-panel="visualizer" title="{{common.play}}">
           <ssg-icon name="ui-chain" class="nav-tab-icon"></ssg-icon>
           <span class="nav-tab-label">{{common.playCaps}}</span>
@@ -43,11 +39,13 @@
       <!-- The rail's tools (css/compact/rail.css), over the gear: the tuner, and the looper
            while its feature is on (looper.ts hides it with the footer's Loop). Hidden off the rail,
            where the footer has both. -->
-      <button class="icon-btn nav-rail-tool" id="nav-rail-tuner-btn" type="button" title="{{app.tipTuner}}" aria-label="{{common.tuner}}">
-        <ssg-icon name="ui-tuner"></ssg-icon>
+      <button class="nav-tab nav-rail-tool" id="nav-rail-tuner-btn" type="button" aria-pressed="false" title="{{app.tipTuner}}" aria-label="{{common.tuner}}">
+        <ssg-icon name="ui-tuner" class="nav-tab-icon"></ssg-icon>
+        <span class="nav-tab-label">{{common.tuner}}</span>
       </button>
-      <button class="icon-btn nav-rail-tool" id="nav-rail-looper-btn" type="button" title="{{app.tipLooper}}" aria-label="{{app.looper}}" aria-pressed="false" hidden>
-        <ssg-icon name="ui-loop"></ssg-icon>
+      <button class="nav-tab nav-rail-tool" id="nav-rail-looper-btn" type="button" title="{{app.tipLooper}}" aria-label="{{app.looper}}" aria-pressed="false" hidden>
+        <ssg-icon name="ui-loop" class="nav-tab-icon"></ssg-icon>
+        <span class="nav-tab-label">{{app.looper}}</span>
       </button>
       <!-- Shown by updateCheck.ts when the update server names a newer release;
            opens #update-modal. Stays up for the session once shown. -->

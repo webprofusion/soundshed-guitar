@@ -9,6 +9,7 @@ import {
   setIntonationReference,
 } from "./tunerIntonationView.js";
 import { tr } from "./i18n.js";
+import { isCompact } from "./compactMode.js";
 
 // Note names for display
 const NOTE_NAMES = ["C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B"];
@@ -65,7 +66,7 @@ interface TunerSample {
   confidence: number;
 }
 
-/** Whether the tuner's own dialog is showing (readings may also be for the Scale Guide's LISTEN). */
+/** Whether the tuner itself is showing (readings may also be for the Scale Guide's LISTEN). */
 export function isTunerOpen(): boolean {
   return tunerState.isOpen;
 }
@@ -115,6 +116,8 @@ function getAveragedSample(): TunerSample | null {
 
 // DOM elements
 let tunerModal: HTMLElement | null = null;
+let tunerContent: HTMLElement | null = null;
+let tunerButtons: HTMLElement[] = [];
 let tunerCloseBtn: HTMLElement | null = null;
 let tunerMuteBtn: HTMLElement | null = null;
 let tunerCentsBtn: HTMLElement | null = null;
@@ -130,9 +133,25 @@ let tunerNoteRight: HTMLElement | null = null;
 let tunerCentsValue: HTMLElement | null = null;
 let tunerCentsIndicator: HTMLElement | null = null;
 
-export function initializeTuner(): void {
+/**
+ * The tuner as a view in the main area. At compact density a dialog would cover nearly all of the
+ * view under it, so the tuner is a view there and the navigation stays in reach.
+ */
+export interface TunerView {
+  open(): void;
+  /** Back to the view the tuner was opened over. */
+  close(): void;
+}
+
+let tunerView: TunerView | null = null;
+/** Whether the tuner is up as a view, or being put up or away as one. */
+let inView = false;
+
+export function initializeTuner(view: TunerView | null = null): void {
+  tunerView = view;
   // Cache DOM elements
   tunerModal = document.getElementById("tuner-modal");
+  tunerContent = document.querySelector(".tuner-content");
   tunerCloseBtn = document.getElementById("tuner-close-btn");
   tunerMuteBtn = document.getElementById("tuner-mute-btn");
   tunerCentsBtn = document.getElementById("tuner-cents-btn");
@@ -148,13 +167,13 @@ export function initializeTuner(): void {
   tunerCentsValue = document.getElementById("tuner-cents-value");
   tunerCentsIndicator = document.getElementById("tuner-cents-indicator");
 
-  const tunerButtons = [
+  tunerButtons = [
     document.getElementById("footer-tuner-btn"),
     document.getElementById("footer-compact-tuner-btn"),
     document.getElementById("nav-rail-tuner-btn"),
   ].filter((button): button is HTMLElement => Boolean(button));
   if (tunerButtons.length > 0) {
-    tunerButtons.forEach((button) => button.addEventListener("click", openTuner));
+    tunerButtons.forEach((button) => button.addEventListener("click", () => (tunerState.isOpen ? closeTuner() : openTuner())));
   } else {
     console.error("[Tuner] TUNER button not found in footer!");
   }
@@ -199,6 +218,14 @@ export function initializeTuner(): void {
     });
   }
 
+  window.addEventListener("mainPanelChanged", onMainPanelChanged);
+  window.addEventListener("densityChanged", () => {
+    if (tunerState.isOpen && inView !== belongsInView()) {
+      putAway();
+      putUp();
+    }
+  });
+
   initializeTunerIntonation(() => {
     if (tunerState.lastDetection) updateTunerDisplay(tunerState.lastDetection);
   });
@@ -206,32 +233,73 @@ export function initializeTuner(): void {
   appendLog("Tuner initialized");
 }
 
-function showTunerModal(): void {
+function belongsInView(): boolean {
+  return Boolean(tunerView && tunerContent && document.getElementById("panel-tuner")) && isCompact();
+}
+
+function putUp(): void {
   if (!tunerModal) return;
 
-  tunerModal.style.display = "flex";
-  tunerState.isOpen = true;
+  if (belongsInView()) {
+    document.getElementById("panel-tuner")?.append(tunerContent!);
+    tunerContent!.removeAttribute("aria-modal");
+    inView = true;
+    tunerView!.open();
+    return;
+  }
 
+  if (tunerContent && tunerContent.parentElement !== tunerModal) {
+    tunerModal.append(tunerContent);
+    tunerContent.setAttribute("aria-modal", "true");
+  }
+  tunerModal.style.display = "flex";
+}
+
+function putAway(): void {
+  if (tunerModal) {
+    tunerModal.style.display = "none";
+  }
+  if (inView) {
+    inView = false;
+    tunerView?.close();
+  }
+}
+
+/** Another view was chosen while the tuner was up as one. */
+function onMainPanelChanged(): void {
+  if (inView && document.documentElement.dataset.mainPanel !== "tuner") {
+    inView = false;
+    closeTuner();
+  }
+}
+
+function setOpen(open: boolean): void {
+  tunerState.isOpen = open;
+  tunerButtons.forEach((button) => button.setAttribute("aria-pressed", String(open)));
   resetTunerSamples();
   resetIntonationReadings();
 }
 
-function hideTunerModal(): void {
+function showTuner(): void {
   if (!tunerModal) return;
 
-  tunerModal.style.display = "none";
-  tunerState.isOpen = false;
+  setOpen(true);
+  putUp();
+}
 
-  resetTunerSamples();
-  resetIntonationReadings();
+function hideTuner(): void {
+  if (!tunerModal) return;
+
+  setOpen(false);
+  putAway();
 }
 
 export function openTuner(): void {
   if (!tunerModal) return;
 
-  showTunerModal();
+  showTuner();
 
-  // Always start the tuner when modal opens
+  // The tuner listens only while it is open
   startTuner();
   
   // Also send the current live mode state
@@ -247,7 +315,7 @@ export function openTuner(): void {
 export function closeTuner(): void {
   if (!tunerModal) return;
 
-  hideTunerModal();
+  hideTuner();
 
   // Stop the tuner
   stopTuner();
@@ -480,14 +548,14 @@ export function handleTunerStarted(referenceFrequency: number): void {
     tunerRefInput.value = referenceFrequency.toFixed(1);
   }
   if (!tunerState.isOpen) {
-    showTunerModal();
+    showTuner();
   }
   appendLog(`Tuner started (ref: ${referenceFrequency} Hz)`);
 }
 
 export function handleTunerStopped(): void {
   if (tunerState.isOpen) {
-    hideTunerModal();
+    hideTuner();
   }
   appendLog("Tuner stopped");
 }

@@ -331,7 +331,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             if s.page == model::Page::Settings {
                 s.page = s.page_before_settings;
             } else {
-                s.page_before_settings = s.page;
+                s.page_before_settings = s.page_to_come_back_to();
                 s.page = model::Page::Settings;
             }
 

@@ -115,20 +115,9 @@
   }
 
   /* The stacked layout's tab bar (Play, Tones, Jam) is 44px, 8px more, like full
-     density's; the Chain and Effect tabs are 36px with 4px each way. */
+     density's. */
   html[data-density="compact"][data-compact-layout="stack"] .icon-bar {
     height: 44px;
-  }
-
-  html[data-density] .compact-stage-tab {
-    position: relative;
-    min-height: 36px;
-  }
-
-  html .compact-stage-tab::after {
-    content: "";
-    position: absolute;
-    inset: -4px -1px;
   }
 
   /* ── Footer ──────────────────────────────────────────────────────────────────
@@ -505,7 +494,7 @@
 
   /* Dialog buttons and the metronome's pickers: 40px tall drawn (their rows have
      the room); Save As's tag chips 32px with 8px between rows. */
-  html .modal :is(.btn, .metro-select-trigger, select, .tuner-unit-btn),
+  html :is(.modal, .tuner-panel) :is(.btn, .metro-select-trigger, select, .tuner-unit-btn),
   html .modal .modal-footer button {
     height: auto;
     min-height: 40px;

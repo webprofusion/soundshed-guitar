@@ -16,6 +16,7 @@
 #include "uiclient/PresetBrowse.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <random>
 
@@ -37,14 +38,76 @@ Ptr Shell::BuildRail()
         return BuildStackTabs();
     }
 
-    auto tab = [this](const char* icon, const char* label, Page page, bool lit) {
-        auto t = std::make_shared<RailTab>(mTheme, mIcons, icon, label, lit);
+    // The views, the tuner and the looper are labelled buttons, and the gear a square. In a window
+    // too short for them all (a phone on its side) the labelled ones shrink so the gear stays on it.
+    const int labelled = (mSplit ? 3 : 4) + (JamShown() ? 1 : 0) + 1 + (LooperShown() ? 1 : 0);
+    const float viewHeight = ViewSize().y;
+    const bool shortRail = viewHeight < 440.0f;
+    const float gap = shortRail ? 2.0f : 4.0f;
+    const float edge = shortRail ? 3.0f : 6.0f;
+    const float gearSize = shortRail ? 34.0f : 42.0f;
+    const float room = viewHeight - 2.0f * edge - gearSize - gap * static_cast<float>(labelled);
+    const float buttonHeight = std::clamp(std::floor(room / static_cast<float>(labelled)), 32.0f, 46.0f);
+
+    std::vector<Ptr> items{VGap(edge)};
+    const auto add = [&](const std::shared_ptr<RailTab>& button) {
+        items.push_back(FixedHeight(buttonHeight, Row({HGap(5), button, Stretch()})));
+        items.push_back(VGap(gap));
+    };
+    const auto tab = [&](const char* icon, const char* label, Page page, bool lit) {
+        auto t = std::make_shared<RailTab>(mTheme, mIcons, icon, label, lit, buttonHeight);
         t->onClick = [this, page] { ShowPage(page); };
-        return Row({HGap(5), t, Stretch()});
+        add(t);
     };
 
+    // Split, the chain and the effect are one Play page, as the full layout's PLAY tab. Staged, an
+    // effect opens over the chain, with the way back in its header.
+    if (mSplit)
+    {
+        tab("ui-chain", Tr("common.play"), PlayShown() ? mPage : Page::Chain, PlayShown());
+    }
+    else
+    {
+        tab("ui-chain", Tr("app.chain"), Page::Chain, mPage == Page::Chain || mPage == Page::Effect);
+    }
+
+    tab("ui-pads", Tr("common.setlist"), Page::Pads, mPage == Page::Pads);
+
+    // Always there, as the web UI's: Your Presets needs no feature (TonesPage.cpp).
+    tab("ui-tones", Tr("app.tones"), Page::Tones, mPage == Page::Tones);
+
+    if (JamShown())
+    {
+        tab("ui-jam", Tr("app.jam"), Page::Jam, mPage == Page::Jam);
+    }
+
+    // No Presets tab, as in the web UI's rail: the preset pill opens the presets.
+    items.push_back(std::make_shared<el::element>());
+
+    // The tuner and the looper, over the gear: drawn as the views are, though they are tools
+    // rather than places. Each lights while it is open.
+    auto tuner =
+        std::make_shared<RailTab>(mTheme, mIcons, "ui-tuner", Tr("common.tuner"), mPage == Page::Tuner, buttonHeight);
+    tuner->Tool().Tooltip(Tr("app.tipTuner"));
+    tuner->onClick = [this] { ToggleTuner(); };
+    tuner->onMenu = [this](el::point at) {
+        if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "global.tuner"))
+        {
+            OpenMidiLearnMenu(*target, at);
+        }
+    };
+    add(tuner);
+
+    if (LooperShown())
+    {
+        auto looper = std::make_shared<RailTab>(mTheme, mIcons, "ui-loop", Tr("app.looper"), mLooperOpen, buttonHeight);
+        looper->Tool().Tooltip(Tr("app.tipLooper"));
+        looper->onClick = [this] { ToggleLooper(); };
+        add(looper);
+    }
+
     auto settings = std::make_shared<IconButton>(mTheme, mIcons, "ui-gear", IconButton::Look::Boxed);
-    settings->Size(42, 42).IconSize(20).Lit(mPage == Page::Settings);
+    settings->Size(gearSize, gearSize).IconSize(20).Lit(mPage == Page::Settings);
     settings->Ink(mPage == Page::Settings ? mTheme.Accent() : mTheme.TextSecondary());
     settings->onClick = [this] {
         if (mPage == Page::Settings)
@@ -56,73 +119,8 @@ Ptr Shell::BuildRail()
             ShowPage(Page::Settings);
         }
     };
-
-    std::vector<Ptr> items{VGap(6)};
-
-    // Split, the chain and the effect are one Play page, as the full layout's PLAY tab; staged,
-    // they take turns.
-    if (mSplit)
-    {
-        items.push_back(
-            FixedHeight(46, tab("ui-chain", Tr("common.play"), PlayShown() ? mPage : Page::Chain, PlayShown())));
-    }
-    else
-    {
-        items.insert(items.end(),
-                     {FixedHeight(46, tab("ui-chain", Tr("app.chain"), Page::Chain, mPage == Page::Chain)), VGap(4),
-                      FixedHeight(46, tab("ui-effect", Tr("common.effect"), Page::Effect, mPage == Page::Effect))});
-    }
-
-    items.insert(
-        items.end(),
-        {VGap(4), FixedHeight(46, tab("ui-pads", Tr("common.setlist"), Page::Pads, mPage == Page::Pads)), VGap(4)});
-
-    // Always there, as the web UI's: Your Presets needs no feature (TonesPage.cpp).
-    items.push_back(FixedHeight(46, tab("ui-tones", Tr("app.tones"), Page::Tones, mPage == Page::Tones)));
-    items.push_back(VGap(4));
-
-    if (JamShown())
-    {
-        items.push_back(FixedHeight(46, tab("ui-jam", Tr("app.jam"), Page::Jam, mPage == Page::Jam)));
-        items.push_back(VGap(4));
-    }
-
-    // No Presets tab, as in the web UI's rail: the preset pill opens the presets.
-    items.push_back(std::make_shared<el::element>());
-
-    // The tuner and the looper, over the gear: tools rather than places, so squares like it, not
-    // tabs. The looper lights while its strip is open. At the shortest window (400 px) the five
-    // tabs, these two and the gear still fit.
-    auto tool = [this](const char* icon, const char* name, const char* tip, bool lit, std::function<void()> onClick,
-                       std::function<void(el::point)> onMenu = {}) {
-        auto b = std::make_shared<IconButton>(mTheme, mIcons, icon, IconButton::Look::Boxed);
-        b->Size(42, 42).IconSize(20).Lit(lit);
-        b->Ink(lit ? mTheme.Accent() : mTheme.TextSecondary());
-        b->AccessName(name);
-        b->Tooltip(tip);
-        b->onClick = std::move(onClick);
-        b->onMenu = std::move(onMenu);
-        return FixedHeight(42, Row({HGap(9), b, Stretch()}));
-    };
-    items.push_back(tool(
-        "ui-tuner", Tr("common.tuner"), Tr("app.tipTuner"), false, [this] { OpenTuner(); },
-        [this](el::point at) {
-            if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "global.tuner"))
-            {
-                OpenMidiLearnMenu(*target, at);
-            }
-        }));
-    items.push_back(VGap(4));
-
-    if (LooperShown())
-    {
-        items.push_back(
-            tool("ui-loop", Tr("app.looper"), Tr("app.tipLooper"), mLooperOpen, [this] { ToggleLooper(); }));
-        items.push_back(VGap(4));
-    }
-
-    items.push_back(FixedHeight(42, Row({HGap(9), settings, Stretch()})));
-    items.push_back(VGap(6));
+    items.push_back(FixedHeight(gearSize, Row({Stretch(), settings, Stretch()})));
+    items.push_back(VGap(edge));
     auto rail = Col(items);
     return Dressed(mTheme, mTheme.Bar(), &Backdrops::header, rail);
 }
@@ -605,7 +603,7 @@ void Shell::OpenOptions(el::rect anchor)
         mTheme, mIcons, "ui-tuner",
         [this] {
             CloseOverlay();
-            OpenTuner();
+            ToggleTuner();
         },
         28.0f, 16.0f);
     tuner->onMenu = [this](el::point at) {

@@ -2,7 +2,8 @@ import { getNavigationViewState, mergeNavigationViewState } from "./navigationSt
 import { postMessage } from "./bridge.js";
 import { isControlStrip, syncControlStrip } from "./controlStrip.js";
 import { flushShownViews } from "./deferredView.js";
-import { applyCompactStage, isCompactStage, setCompactStage, setCompactStageDetailLabel } from "./compactStage.js";
+import { isCompactStaged } from "./compactMode.js";
+import { applyCompactStage, getCompactStage, isCompactStage, setCompactStage } from "./compactStage.js";
 import { initSettingsPanel, refreshTone3000AccountStatus, activateEquipmentTab, setSettingsViewStateSuppressed } from "./settings.js";
 import { ensureTone3000Session } from "./tone3000.js";
 import { handleJamPanelActivated, initializeJamPanel } from "./jam.js";
@@ -58,7 +59,7 @@ function updateUiViewState(update: UiViewState): void {
 
 function applyPlayViewMode(mode: "visualizer" | "pads", persistState = true): void {
   playViewMode = mode;
-  // Which of the rail's Effect (or Play) and Setlist buttons is lit (css/compact/rail.css).
+  // Which of the rail's Chain (or Play) and Setlist buttons is lit (css/compact/rail.css).
   document.documentElement.dataset.playView = mode;
   const playPanel = getPlayPanel();
   const performancePanel = getPerformancePanel();
@@ -74,8 +75,6 @@ function applyPlayViewMode(mode: "visualizer" | "pads", persistState = true): vo
   }
   // The chain leaves the pads more room than it leaves the effect panel.
   scheduleSignalPathLayoutAdapt();
-  // The compact stage's second tab is whichever of these is behind it.
-  setCompactStageDetailLabel(showPads ? tr("common.setlist") : tr("common.effect"));
   padsFooterButtons.forEach((button) => {
     button.classList.toggle("is-active", showPads);
     button.setAttribute("aria-pressed", showPads ? "true" : "false");
@@ -85,11 +84,18 @@ function applyPlayViewMode(mode: "visualizer" | "pads", persistState = true): vo
   }
 }
 
-function togglePlayViewMode(): void {
-  if (getNavigationViewState().mainPanel !== "visualizer") {
+/** Play with the pads up, or without them, and whichever of them or the chain takes the stage in a small window. */
+function showPlayView(mode: "visualizer" | "pads"): void {
+  if (document.documentElement.dataset.mainPanel !== "visualizer") {
     switchMainPanel("visualizer");
   }
-  applyPlayViewMode(playViewMode === "pads" ? "visualizer" : "pads");
+  applyPlayViewMode(mode);
+  setCompactStage(mode === "pads" ? "detail" : "chain");
+}
+
+function togglePlayViewMode(): void {
+  const padsHidden = isCompactStaged() && getCompactStage() === "chain";
+  showPlayView(playViewMode === "pads" && !padsHidden ? "visualizer" : "pads");
 }
 
 export function activateTab(tabId: string): void {
@@ -140,6 +146,30 @@ export function closeSettings(): void {
   }
 }
 
+/** The panel the tuner was opened over, which closing it returns to. */
+let panelBeforeTuner = "visualizer";
+
+function isTunerPanelOpen(): boolean {
+  return document.documentElement.dataset.mainPanel === "tuner";
+}
+
+/** The tuner as a view of its own, at compact density (tuner.ts). */
+export function openTunerPanel(): void {
+  switchMainPanel("tuner");
+}
+
+export function closeTunerPanel(): void {
+  if (isTunerPanelOpen()) {
+    switchMainPanel(panelBeforeTuner);
+  }
+}
+
+/** Whether an effect's controls have taken the chain's place on the stage. */
+function isEffectOverChain(): boolean {
+  return document.documentElement.dataset.mainPanel === "visualizer"
+    && isCompactStaged() && getCompactStage() === "detail" && playViewMode === "visualizer";
+}
+
 function isTextEntry(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
     return false;
@@ -149,21 +179,29 @@ function isTextEntry(target: EventTarget | null): boolean {
 }
 
 /**
- * The Close button in Settings, and Escape. Escape leaves a dialog, or a field the user is typing
- * in, to deal with the key first: it closes Settings only when nothing else wanted it.
+ * The Close button in Settings, and Escape, which also leaves the tuner's view, and an effect for
+ * the chain. Escape leaves a dialog, or a field the user is typing in, to deal with the key first:
+ * it goes back only when nothing else wanted it.
  */
 export function initSettingsClose(): void {
   document.getElementById("settings-close-btn")?.addEventListener("click", closeSettings);
   // On window in bubble phase so document-level flyout/popover/dialog Escape handlers run first.
   window.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || !isSettingsOpen()) {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) {
+      return;
+    }
+    if (!isSettingsOpen() && !isTunerPanelOpen() && !isEffectOverChain()) {
       return;
     }
     if (topOpenModal() || isTextEntry(event.target)) {
       return;
     }
     event.preventDefault();
+    if (isEffectOverChain()) {
+      setCompactStage("chain");
+    }
     closeSettings();
+    closeTunerPanel();
   });
 }
 
@@ -205,11 +243,16 @@ export function switchMainPanel(panelId: string): void {
   })();
 
   const previousPanel = document.documentElement.dataset.mainPanel;
-  if (effectivePanelId === "settings" && previousPanel && previousPanel !== "settings") {
-    panelBeforeSettings = previousPanel;
+  if (effectivePanelId === "tuner" && previousPanel && previousPanel !== "tuner") {
+    panelBeforeTuner = previousPanel;
+  }
+  // Never the tuner's view, which would come back with the tuner stopped.
+  const beforeSettings = previousPanel === "tuner" ? panelBeforeTuner : previousPanel;
+  if (effectivePanelId === "settings" && beforeSettings && beforeSettings !== "settings") {
+    panelBeforeSettings = beforeSettings;
   }
 
-  // The compact stage tabs belong to Play alone, and CSS cannot see which panel
+  // The compact stage belongs to Play alone, and CSS cannot see which panel
   // is active from outside .main-content.
   document.documentElement.dataset.mainPanel = effectivePanelId;
   syncControlStrip();
@@ -229,7 +272,7 @@ export function switchMainPanel(panelId: string): void {
   // Hide signal path bar for full-height panels (everything except visualizer)
   const signalPathBar = document.getElementById("signal-path-bar");
   const mainContent = document.querySelector(".main-content") as HTMLElement | null;
-  const fullHeightPanels = ["jam", "settings", "sharing", "advanced", "mixer"];
+  const fullHeightPanels = ["jam", "settings", "sharing", "advanced", "mixer", "tuner"];
   const isFullHeight = fullHeightPanels.includes(effectivePanelId);
 
   if (signalPathBar) {
@@ -263,7 +306,11 @@ export function switchMainPanel(panelId: string): void {
   }
 
   flushShownViews();
-  updateUiViewState({ mainPanel: effectivePanelId });
+  // The tuner is not come back to.
+  if (effectivePanelId !== "tuner") {
+    updateUiViewState({ mainPanel: effectivePanelId });
+  }
+  window.dispatchEvent(new CustomEvent("mainPanelChanged"));
 }
 
 export function initializePlayFooterPadsToggle(): void {
@@ -282,7 +329,7 @@ export function initializePlayFooterPadsToggle(): void {
 }
 
 /**
- * Remember which compact stage tab the user left on.
+ * Remember which compact stage the user left on.
  *
  * compactStage.ts announces the change rather than writing it down itself: view
  * state is this module's to own, and importing it back the other way would put a
@@ -295,11 +342,12 @@ export function initCompactStagePersistence(): void {
       updateUiViewState({ compactStage: stage });
     }
   });
-  // The rail has a button for the effect and one for the pads, so an effect picked in the chain
-  // opens the effect whichever of them was up last.
-  window.addEventListener("compactNodeDetailRevealed", () => {
-    if (isNavigationRail()) {
-      applyPlayViewMode("visualizer");
+  // An effect picked in the chain opens its controls, though the pads were up last.
+  window.addEventListener("compactNodeDetailRevealed", () => applyPlayViewMode("visualizer"));
+  // The way back, in the effect's header, which is drawn again with every effect.
+  document.addEventListener("click", (event) => {
+    if (event.target instanceof Element && event.target.closest(".effect-back-btn")) {
+      setCompactStage("chain");
     }
   });
 }
@@ -310,7 +358,7 @@ function isNavigationRail(): boolean {
 }
 
 /**
- * The landscape rail's Chain, Effect and Setlist buttons: each opens Play on that part of it.
+ * The landscape rail's Chain and Setlist buttons: each opens Play on that part of it.
  *
  * Bound here rather than in compactStage.ts because they switch the main panel as
  * well, and that leaf cannot import this module back. Which one is lit is read
@@ -323,17 +371,7 @@ export function initCompactStageDestinations(): void {
     }
     button.dataset.bound = "true";
     button.addEventListener("click", () => {
-      const destination = button.dataset.compactDestination;
-      const pads = destination === "setlist";
-      const stage = pads ? "detail" : destination;
-      if (!isCompactStage(stage)) {
-        return;
-      }
-      if (document.documentElement.dataset.mainPanel !== "visualizer") {
-        switchMainPanel("visualizer");
-      }
-      applyPlayViewMode(pads ? "pads" : "visualizer");
-      setCompactStage(stage);
+      showPlayView(button.dataset.compactDestination === "setlist" ? "pads" : "visualizer");
     });
   });
 }
@@ -365,8 +403,9 @@ export function initializeIconBarTabs(options?: { onEq?: () => void; onMetronome
       }
       switchMainPanel(panelId);
       // On a split rail Play is the chain over the effect, beside a Setlist button for the pads.
-      if (panelId === "visualizer" && isNavigationRail()) {
-        applyPlayViewMode("visualizer");
+      // Where the chain takes turns with them, Play is the way back to it.
+      if (panelId === "visualizer" && (isNavigationRail() || isCompactStaged())) {
+        showPlayView("visualizer");
       }
     });
   });
@@ -545,7 +584,8 @@ export function applyUiViewState(state?: UiViewState): void {
   if (next.tonesTab) {
     requestTonesTab(next.tonesTab);
   }
-  if (next.mainPanel) {
+  // The tuner is over the panel the view names: news of anything else in it leaves the tuner up.
+  if (next.mainPanel && !(isTunerPanelOpen() && next.mainPanel === panelBeforeTuner)) {
     switchMainPanel(next.mainPanel);
   }
   if (isCompactStage(next.compactStage)) {

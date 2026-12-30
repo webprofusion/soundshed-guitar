@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.stubGlobal("ResizeObserver", class { observe(): void {} unobserve(): void {} disconnect(): void {} });
 
 const { applyCompactStage, getCompactStage, revealCompactNodeDetail } = await import("../ts/compactStage.js");
+const { initDensity } = await import("../ts/compactMode.js");
 const { initCompactStageDestinations, initCompactStagePersistence, initializeIconBarTabs, initializePlayFooterPadsToggle, switchMainPanel } =
   await import("../ts/navigation.js");
 
@@ -17,7 +18,6 @@ beforeEach(() => {
   document.body.innerHTML = `
     <header class="icon-bar">
       <button data-compact-destination="chain"></button>
-      <button data-compact-destination="detail"></button>
       <button class="icon-btn" data-panel="visualizer"></button>
       <button data-compact-destination="setlist"></button>
       <button class="icon-btn" data-panel="sharing"></button>
@@ -51,8 +51,8 @@ describe("the rail's Setlist button", () => {
     expect(padsShown()).toBe(true);
   });
 
-  it("gives way to Effect, and to a split rail's Play", () => {
-    for (const other of ['[data-compact-destination="detail"]', '[data-panel="visualizer"]']) {
+  it("gives way to Chain, and to a split rail's Play", () => {
+    for (const other of ['[data-compact-destination="chain"]', '[data-panel="visualizer"]']) {
       click('[data-compact-destination="setlist"]');
       click(other);
       expect(padsShown()).toBe(false);
@@ -71,14 +71,10 @@ describe("Play off the rail", () => {
 });
 
 describe("picking an effect in the chain", () => {
-  it("puts the pads away on the rail alone", () => {
-    for (const [layout, pads] of [["rail", false], ["stack", true]] as const) {
-      click('[data-compact-destination="setlist"]');
-      root.dataset.compactLayout = layout;
-      window.dispatchEvent(new CustomEvent("compactNodeDetailRevealed"));
-      expect(padsShown()).toBe(pads);
-      root.dataset.compactLayout = "rail";
-    }
+  it("puts the pads away", () => {
+    click('[data-compact-destination="setlist"]');
+    window.dispatchEvent(new CustomEvent("compactNodeDetailRevealed"));
+    expect(padsShown()).toBe(false);
     applyCompactStage("chain");
     revealCompactNodeDetail(); // full density: nothing takes turns, so nothing moves
     expect(getCompactStage()).toBe("chain");

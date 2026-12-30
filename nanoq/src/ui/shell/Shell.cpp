@@ -118,6 +118,11 @@ Shell::~Shell()
     mInstrumentSubs.clear();
     mLooperLayerSubs.clear();
 
+    if (mPage == Page::Tuner && mTunerOpen)
+    {
+        StopTuner();
+    }
+
     if (auto closed = std::move(mOnOverlayClosed))
     {
         closed();
@@ -332,7 +337,7 @@ void Shell::Subscribe()
         }
         else if (!mState.tuner.active && mTunerOpen)
         {
-            CloseOverlay();
+            CloseTuner();
         }
     }));
 
@@ -707,6 +712,9 @@ void Shell::Rebuild()
         case Page::Settings:
             Fill(*mPageSlot, BuildSettingsPage());
             break;
+        case Page::Tuner:
+            Fill(*mPageSlot, BuildTunerPage());
+            break;
         }
     }
 
@@ -827,8 +835,19 @@ void Shell::OnTick()
         mPlayStageShown = false;
         HideResourceDropStrip();
         CloseThemeFlyout();
+        // An open tuner stays on, and goes from a page to its dialog or back with the layout.
+        const bool tuning = mTunerOpen;
+        mTunerReopening = tuning;
         CloseOverlay();
+        mTunerReopening = false;
         CloseDropdown();
+
+        if (mWide && mPage == Page::Tuner)
+        {
+            mTunerSubs.clear();
+            mPage = mPageBeforeTuner;
+        }
+
         Fill(*mFrameSlot, BuildFrame());
         mDirty |= kAll;
         mChainSignature.clear();
@@ -838,6 +857,11 @@ void Shell::OnTick()
         mTonesSignature.clear();
         mJamSignature.clear();
         mShowingStarting = false;
+
+        if (tuning)
+        {
+            OpenTuner();
+        }
     }
 
     // A new size: the regions laid out for the old one are looked at again (the scenes, the chain, the
@@ -846,6 +870,12 @@ void Shell::OnTick()
     {
         mLastSize = size;
         mDirty |= kTransport | kScenes | kChain | kPage | kTopBar;
+
+        // The rail's buttons are as tall as the window lets them be.
+        if (!mWide && !mStack)
+        {
+            mDirty |= kRail;
+        }
     }
 
     if (mHistoryCommitAt > 0.0 && UiSession::Now() >= mHistoryCommitAt)
@@ -1116,7 +1146,7 @@ void Shell::SelectAddedNode()
             mSelectAddedUntil = 0.0;
             mSelectedNode = node.id;
             HideResourceDropStrip();
-            LeavePads();
+            LeavePage();
             mPage = Page::Effect;
             mDirty |= kChain | kPage | kTopBar | kRail;
             mChainSignature.clear();
@@ -1129,14 +1159,19 @@ void Shell::SelectNode(const std::string& nodeId)
 {
     mSelectedNode = nodeId;
     HideResourceDropStrip();
-    LeavePads();
+    LeavePage();
     mPage = Page::Effect;
     Mark(kChain | kPage | kTopBar | kRail);
     mChainSignature.clear();
 }
 
-void Shell::LeavePads()
+void Shell::LeavePage()
 {
+    if (mPage == Page::Tuner && mTunerOpen)
+    {
+        StopTuner();
+    }
+
     if (mPage == Page::Pads)
     {
         mEffectSignature.clear();
@@ -1158,9 +1193,15 @@ void Shell::ShowPage(Page page)
         return;
     }
 
-    if (page == Page::Settings && mPage != Page::Settings)
+    if (page == Page::Tuner)
     {
-        mPageBeforeSettings = mPage;
+        mPageBeforeTuner = mPage;
+    }
+
+    // Never the tuner's page, which would come back with the tuner stopped.
+    if (page == Page::Settings)
+    {
+        mPageBeforeSettings = mPage == Page::Tuner ? mPageBeforeTuner : mPage;
     }
 
     // The pads and the editor share the play stage's lower half: going between them refills it
@@ -1171,7 +1212,7 @@ void Shell::ShowPage(Page page)
     }
 
     HideResourceDropStrip();
-    LeavePads();
+    LeavePage();
 
     // A split stage's chain gives the pads more room than the editor needs (BuildChain).
     const bool chain = page == Page::Pads || mPage == Page::Pads;

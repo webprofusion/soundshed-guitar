@@ -33,8 +33,8 @@ const SIGNAL_PATH_SPLIT_FULL_NODES_MIN_STAGE = 480;
 const PERFORMANCE_PAGE_MIN_HEIGHT = 196;
 
 /**
- * Splitting the stage beats taking turns on the Chain/Effect tabs, so in a compact
- * split the chain makes room rather than the view falling back to tabs: when its
+ * Splitting the stage beats taking turns, so in a compact
+ * split the chain makes room rather than the view falling back to that: when its
  * full-size nodes would need more lines than its share, or the stage is short, it
  * drops to its compact nodes by itself. What it was fitted to is kept, so it tries
  * the full nodes again only once the stage or the width has grown or the chain has

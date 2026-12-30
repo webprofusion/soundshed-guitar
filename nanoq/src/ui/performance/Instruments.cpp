@@ -8,6 +8,7 @@
 #include "ui/shell/Shell.h"
 
 #include "ui/UiText.h"
+#include "ui/widgets/Scaled.h"
 #include "uiclient/Instruments.h"
 #include "uiclient/Intonation.h"
 
@@ -66,9 +67,6 @@ guitarfx::uiclient::intonation::IntonationTest& Intonation()
     return test;
 }
 
-// Set while the tuner closes only to open again (Intonation shown or hidden, which changes the
-// dialog's height): the engine's tuner stays on, so a muted output does not blip through.
-bool gTunerReopening = false;
 } // namespace
 
 /// The tuner's display (tuner-modal.html, css/modals/tuner.css): -50 and +50 either side of
@@ -304,10 +302,20 @@ class TunerFace final : public el::element, public Drawn, public AccessStatic
     bool mFretMode = false;
 };
 
-void Shell::OpenTuner(bool sendStart)
+/// What the tuner is made of, for its dialog and its page to lay out.
+struct Shell::TunerParts
+{
+    std::shared_ptr<TunerFace> face;
+    Ptr units, reference, intonation, mute;
+    std::shared_ptr<IntonationPanel> panel, strings;
+    std::vector<Ptr> buttons;
+    std::function<void()> sync; ///< puts the engine's last reading in them
+};
+
+Shell::TunerParts Shell::MakeTuner(bool compactFace)
 {
     auto& commands = mSession.Commands();
-    auto face = std::make_shared<TunerFace>(mTheme, gTunerIntonation);
+    auto face = std::make_shared<TunerFace>(mTheme, compactFace);
     auto model = std::make_shared<guitarfx::uiclient::TunerModel>();
     const auto setReference = [&commands](double hz) {
         commands.SetTunerReference(std::clamp(std::round(hz * 10.0) / 10.0, 400.0, 480.0));
@@ -346,6 +354,13 @@ void Shell::OpenTuner(bool sendStart)
     intonationBtn->Selected(gTunerIntonation);
     intonationBtn->OnClick([this] {
         gTunerIntonation = !gTunerIntonation;
+
+        if (mPage == Page::Tuner)
+        {
+            Mark(kPage);
+            return;
+        }
+
         // The dialog changes height: it opens again, after this click is done with its button.
         mSession.PostToUi([this, alive = std::weak_ptr<bool>(mAlive)] {
             if (alive.expired() || !mTunerOpen)
@@ -353,7 +368,7 @@ void Shell::OpenTuner(bool sendStart)
                 return;
             }
 
-            gTunerReopening = true;
+            mTunerReopening = true;
             OpenTuner();
         });
     });
@@ -446,51 +461,168 @@ void Shell::OpenTuner(bool sendStart)
         sync();
     });
 
-    constexpr float kButtonsHeight = 48.0f;
-    Ptr body = face;
+    return {face, units, reference, intonationBtn, mute, panel, strings, {setOpen, newString, clear}, sync};
+}
 
-    if (gTunerIntonation)
+namespace
+{
+constexpr float kButtonsHeight = 48.0f;
+
+/// The intonation check, in the web UI's order: the step, the measurement and advice, the
+/// buttons, then the strings.
+Ptr IntonationCheck(const std::shared_ptr<IntonationPanel>& panel, const std::shared_ptr<IntonationPanel>& strings,
+                    const std::vector<Ptr>& buttons)
+{
+    std::vector<Ptr> row;
+
+    for (const auto& button : buttons)
     {
-        // The web UI's order: the step, the measurement and advice, the buttons, then the strings.
-        body = Col({face, panel,
-                    FixedHeight(kButtonsHeight, Pad(20, 0, 20, 8,
-                                                    Middle(Row({Middle(setOpen), HGap(8), Middle(newString), HGap(8),
-                                                                Middle(clear), Stretch()})))),
-                    strings});
+        row.insert(row.end(), {Middle(button), HGap(8)});
     }
+
+    row.push_back(Stretch());
+    return Col({panel, FixedHeight(kButtonsHeight, Pad(20, 0, 12, 8, Middle(Row(row)))), strings});
+}
+} // namespace
+
+Ptr Shell::BuildTunerPage()
+{
+    // One line over the reading: the title, the units and the reference, then the dialog's own
+    // buttons. Upright, the units take a line of their own.
+    constexpr float kFaceWidth = 640.0f;
+    constexpr float kCheckWidth = 370.0f;
+    const float room = StageHeight() - PageBarHeight(true);
+    // On its side a phone has the width for the check beside the reading, not the height for it below.
+    const bool beside = gTunerIntonation && StageWidth() >= 2.0f * 300.0f && room < 520.0f;
+    const auto parts = MakeTuner((gTunerIntonation && !beside) || room < TunerFace::kHeight);
+    mTunerSubs.clear();
+    mTunerSubs.push_back(mSession.Client().Subscribe(Topic::Tuner, parts.sync));
+
+    auto title = std::make_shared<Text>(mTheme, Tr("common.tuner"), 14.0f, Weight::Title);
+    title->Colour(mTheme.Text()).Fixed(true);
+    auto close = BarIcon("ui-close", Tr("common.close"));
+    close->onClick = [this] { CloseTuner(); };
+    std::vector<Ptr> units{parts.units, parts.reference};
+
+    if (!PhoneUpright())
+    {
+        units.insert(units.begin(), Stretch());
+        units.push_back(Stretch());
+    }
+
+    auto bar = BuildPageBar({{title}, std::move(units), {parts.intonation, parts.mute, close}});
+    // A reading taller than the room is drawn smaller, never scrolled.
+    const float faceZoom = std::min(1.0f, room / parts.face->Height());
+    const float faceHeight = parts.face->Height() * faceZoom;
+    const float roomAcross = StageWidth() - (beside ? kCheckWidth : 0.0f);
+    Ptr reading = FixedHeight(faceHeight, Zoomed(parts.face, faceZoom));
+
+    if (roomAcross > kFaceWidth)
+    {
+        reading = Row({Stretch(), FixedWidth(kFaceWidth, reading), Stretch()});
+    }
+
+    Ptr body;
+
+    if (beside)
+    {
+        body = Row({Middle(reading),
+                    FixedWidth(kCheckWidth, VScroll(IntonationCheck(parts.panel, parts.strings, parts.buttons)))});
+    }
+    else if (gTunerIntonation)
+    {
+        body = VScroll(Col({reading, IntonationCheck(parts.panel, parts.strings, parts.buttons)}));
+    }
+    else
+    {
+        body = Middle(reading);
+    }
+
+    parts.sync();
+    return Over(Col({bar, Yielding(body)}), std::make_shared<StageBackdrop>(mTheme));
+}
+
+void Shell::ToggleTuner()
+{
+    if (mTunerOpen)
+    {
+        CloseTuner();
+    }
+    else
+    {
+        OpenTuner();
+    }
+}
+
+void Shell::CloseTuner()
+{
+    if (mPage == Page::Tuner)
+    {
+        ShowPage(mPageBeforeTuner);
+    }
+    else if (mTunerOpen)
+    {
+        CloseOverlay();
+    }
+}
+
+void Shell::StopTuner()
+{
+    mTunerSubs.clear();
+    mTunerOpen = false;
+
+    if (mState.tuner.active)
+    {
+        mSession.Commands().SetTunerActive(false);
+    }
+}
+
+void Shell::OpenTuner(bool sendStart)
+{
+    // The tuner listens only while it is open.
+    const auto listen = [this, sendStart] {
+        mTunerOpen = true;
+
+        if (sendStart && !mState.tuner.active)
+        {
+            mSession.Commands().SetTunerActive(true);
+        }
+    };
+
+    // In a small window a dialog covers nearly all of the page under it: the tuner is a page there.
+    if (!mWide)
+    {
+        ShowPage(Page::Tuner);
+        listen();
+        return;
+    }
+
+    const auto parts = MakeTuner(gTunerIntonation);
+    const auto& face = parts.face;
+    const auto& panel = parts.panel;
+    const auto& strings = parts.strings;
+    const Ptr body = gTunerIntonation ? Col({face, IntonationCheck(panel, strings, parts.buttons)}) : Ptr(face);
 
     ShowDialog({.title = Tr("common.tuner"),
                 .body = body,
-                .footerLeft = Row({Middle(units), Stretch(), Middle(reference)}),
-                .headerExtras = {intonationBtn, mute},
+                .footerLeft = Row({Middle(parts.units), Stretch(), Middle(parts.reference)}),
+                .headerExtras = {parts.intonation, parts.mute},
                 .width = 560.0f,
                 .height = kDialogHeaderHeight + face->Height() + kDialogFooterHeight + 14.0f +
                           (gTunerIntonation ? panel->Height() + kButtonsHeight + strings->Height() : 0.0f),
                 .padX = 0.0f,
                 .padY = 0.0f});
 
-    // The tuner listens only while it is open.
-    mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Tuner, sync));
+    mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Tuner, parts.sync));
     // ShowDialog closed the dialog it replaces first, so a reopening is over by here.
-    gTunerReopening = false;
-    mTunerOpen = true;
-    mOnOverlayClosed = [this, &commands] {
-        if (!gTunerReopening)
+    mTunerReopening = false;
+    mOnOverlayClosed = [this] {
+        if (!mTunerReopening)
         {
-            mTunerOpen = false;
-
-            if (mState.tuner.active)
-            {
-                commands.SetTunerActive(false);
-            }
+            StopTuner();
         }
     };
-
-    if (sendStart && !mState.tuner.active)
-    {
-        commands.SetTunerActive(true);
-    }
-
-    sync();
+    listen();
+    parts.sync();
 }
 } // namespace nanoq::ui

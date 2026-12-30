@@ -18,7 +18,7 @@ pub use looper::build_looper_strip;
 pub use metronome::{build_metronome_modal_overlay, default_beat_pattern_for};
 pub use midi::build_midi_modal_overlay;
 pub use midi_learn_menu::build_midi_learn_menu_overlay;
-pub use tuner::build_tuner_modal_overlay;
+pub use tuner::{build_tuner_modal_overlay, build_tuner_page};
 
 use crate::app_state::{AppState, ConfirmAction, DropdownItem, SaveFirst};
 use crate::i18n::{tr, tr_args, tr_upper};

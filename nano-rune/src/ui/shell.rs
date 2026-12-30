@@ -67,7 +67,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 
         c.child(hairline()).child(footer::build_wide_footer(s, &theme))
     } else if portrait {
-        // Portrait `stack` compact layout (`compactMode.ts`): horizontal nav + top bar + compact-stage-tabs
+        // Portrait `stack` compact layout (`compactMode.ts`): horizontal nav + top bar
         let hairline = || el().w_full().h(1.0).fill(set_alpha(theme.text(), 0.08));
         let mut c = col()
             .w_full()
@@ -78,14 +78,8 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .children(control_bar::build_device_notice(s, &theme))
             .child(hairline());
 
-        if !split && matches!(s.page, Page::Chain | Page::Effect | Page::Setlist) {
-            c = c
-                .child(build_compact_stage_tabs(s, &theme).key("stack/tabs"))
-                .child(hairline().key("stack/tabs-line"));
-        }
-
-        // Keyed, as only Play has the tabs: by their place in the column, what is below them would
-        // be taken for other elements on every change of page, and slide there.
+        // Keyed: by their place in the column, what is below the notice would be taken for other
+        // elements as it comes and goes, and slide there.
         c = c.child(stage_content.key("stack/page"));
 
         if s.looper_strip_shown() {
@@ -282,7 +276,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 
     if s.tuner_modal_open {
         app = app.child(layer(tools_modals::build_tuner_modal_overlay(s, &theme)));
-    } else {
+    } else if s.page != Page::Tuner {
         s.tuner_puck_snapped.set(false);
     }
 
@@ -861,13 +855,17 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
         .h(36.0)
 }
 
-/// How tall each view's button is on the compact rail: `full`, or as much less as keeps the rail's
-/// last button, Settings, on a rail `height` tall. `tools` are the buttons below the views.
+/// The least height that holds a small icon over its label.
+const MIN_RAIL_ITEM_H: f32 = 32.0;
+
+/// How tall each labelled button is on the compact rail: `full`, or as much less as keeps the rail's
+/// last button, Settings, on a rail `height` tall. `tools` are those that are an icon alone, `tool_h`
+/// tall.
 fn rail_item_height(height: f32, full: f32, items: usize, tools: usize, tool_h: f32, pad: f32, gap: f32) -> f32 {
     // The spacer between the two groups has a gap on both sides.
     let gaps = gap * (items + tools) as f32;
     let room = height - 2.0 * pad - gaps - tools as f32 * tool_h;
-    (room / items as f32).floor().clamp(34.0, full)
+    (room / items as f32).floor().clamp(MIN_RAIL_ITEM_H, full)
 }
 
 /// 60 px compact left rail (identical to Nano Q `ShellFrame.cpp` and `nq-ref-dark.png`).
@@ -882,14 +880,14 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool, height: f32) -> 
         (48.0, 38.0, 6.0, 8.0)
     };
     let update = !s.client.ext.app_info.update_available_version.is_empty();
-    let items = if split { 3 } else { 4 } + usize::from(s.client.ext.is_jam_experience_enabled());
-    let tools = 2 + usize::from(s.looper_available()) + usize::from(update);
-    let item_h = rail_item_height(height, item_h, items, tools, tool_h, pad, gap);
-    let rail_item = |key: &str, icon_name: &str, label_str: &str, active: bool, target: Page| {
+    let items = 3 + usize::from(s.client.ext.is_jam_experience_enabled());
+    // The tuner and the looper have labels too; the update and Settings are icons alone.
+    let labelled = items + 1 + usize::from(s.looper_available());
+    let item_h = rail_item_height(height, item_h, labelled, 1 + usize::from(update), tool_h, pad, gap);
+    let labelled_btn = |key: &str, icon_name: &str, label_str: &str, active: bool| {
         let ink = if active { theme.accent() } else { theme.text_secondary() };
         let mut btn = col()
             .key(key)
-            .role("tab")
             .focusable(true)
             .w(48.0)
             .h(item_h)
@@ -897,11 +895,12 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool, height: f32) -> 
             .gap(if short { 2.0 } else { 4.0 })
             .radius(8.0)
             .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut AppState| {
-                s.close_all_popovers();
-                s.page = target;
-            })
-            .child(icon_el(&s.assets, icon_name, 18.0, ink))
+            .child(icon_el(
+                &s.assets,
+                icon_name,
+                if item_h < 38.0 { 16.0 } else { 18.0 },
+                ink,
+            ))
             .child(text(label_str).font(theme.ui_font(9.0, 700.0).tracking(0.6)).color(ink));
 
         if active {
@@ -913,6 +912,14 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool, height: f32) -> 
         }
 
         btn
+    };
+    let rail_item = |key: &str, icon_name: &str, label_str: &str, active: bool, target: Page| {
+        labelled_btn(key, icon_name, label_str, active)
+            .role("tab")
+            .on_press(move |s: &mut AppState| {
+                s.close_all_popovers();
+                s.page = target;
+            })
     };
 
     let tool_btn = |key: &str, icon_name: &str, tip: &str, active: bool, on_click: fn(&mut AppState)| {
@@ -954,21 +961,14 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool, height: f32) -> 
             Page::Chain,
         ));
     } else {
-        top_items = top_items
-            .child(rail_item(
-                "rail/chain",
-                "ui-chain",
-                tr_upper("app.chain"),
-                s.page == Page::Chain,
-                Page::Chain,
-            ))
-            .child(rail_item(
-                "rail/effect",
-                "ui-effect",
-                tr_upper("common.effect"),
-                s.page == Page::Effect,
-                Page::Effect,
-            ));
+        // An effect's controls are a view of the chain's, with a way back in their header.
+        top_items = top_items.child(rail_item(
+            "rail/chain",
+            "ui-chain",
+            tr_upper("app.chain"),
+            play_active,
+            Page::Chain,
+        ));
     }
 
     top_items = top_items.child(rail_item(
@@ -996,24 +996,22 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool, height: f32) -> 
         ));
     }
 
-    let mut bottom_items = col().items_center().gap(gap).child(tool_btn(
-        "rail/tuner",
-        "ui-tuner",
-        tr("app.tipTuner"),
-        s.tuner_modal_open,
-        |s| {
-            s.toggle_tuner();
-        },
-    ));
+    let mut bottom_items = col().items_center().gap(gap).child(
+        labelled_btn("rail/tuner", "ui-tuner", tr_upper("common.tuner"), s.tuner_open())
+            .role("button")
+            .help(tr("app.tipTuner"))
+            .on_press(|s: &mut AppState| {
+                s.toggle_tuner();
+            }),
+    );
 
     if s.looper_available() {
-        bottom_items = bottom_items.child(tool_btn(
-            "rail/looper",
-            "ui-loop",
-            tr("app.tipLooper"),
-            s.looper_strip_open,
-            |s| s.toggle_looper_strip(),
-        ));
+        bottom_items = bottom_items.child(
+            labelled_btn("rail/looper", "ui-loop", tr_upper("app.looper"), s.looper_strip_open)
+                .role("button")
+                .help(tr("app.tipLooper"))
+                .on_press(|s: &mut AppState| s.toggle_looper_strip()),
+        );
     }
 
     if update {
@@ -1152,7 +1150,7 @@ fn build_portrait_nav_bar(s: &AppState, theme: &Theme) -> El {
                 "pnav/tuner",
                 theme,
                 &s.assets,
-                if s.tuner_modal_open {
+                if s.tuner_open() {
                     ButtonLook::Active
                 } else {
                     ButtonLook::Tool
@@ -1192,48 +1190,6 @@ fn build_portrait_nav_bar(s: &AppState, theme: &Theme) -> El {
         .h(38.0)
 }
 
-/// Compact stage switcher (`compact-stage-tabs.html`: Chain / Effect / Setlist) for portrait stack mode.
-fn build_compact_stage_tabs(s: &AppState, theme: &Theme) -> El {
-    let tab = |key: &str, lbl: &str, active: bool, target: Page| {
-        row()
-            .key(key)
-            .role("tab")
-            .focusable(true)
-            .grow(1.0)
-            .min_w(0.0)
-            .h(30.0)
-            .center()
-            .radius(6.0)
-            .fill(if active {
-                theme.accent_tint()
-            } else {
-                Color::TRANSPARENT
-            })
-            .border(1.0, if active { theme.accent() } else { theme.border() })
-            .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut AppState| s.page = target)
-            .child(text(lbl).font(theme.ui_font(10.5, 700.0)).color(if active {
-                theme.accent()
-            } else {
-                theme.text_secondary()
-            }))
-    };
-    row()
-        .w_full()
-        .h(38.0)
-        .px(8.0)
-        .gap(6.0)
-        .center_y()
-        .fill(theme.surface())
-        .child(tab("cstage/chain", tr("app.chain"), s.page == Page::Chain, Page::Chain))
-        .child(tab(
-            "cstage/effect",
-            tr("common.effect"),
-            s.page == Page::Effect,
-            Page::Effect,
-        ))
-}
-
 fn build_page_content(s: &AppState, theme: &Theme, wide: bool, split: bool) -> El {
     let body = match s.page {
         Page::Chain | Page::Effect => {
@@ -1263,6 +1219,7 @@ fn build_page_content(s: &AppState, theme: &Theme, wide: bool, split: bool) -> E
             ),
         Page::Setlist => setlist::build_setlist_page(s, theme),
         Page::Settings => settings::build_settings_page(s, theme),
+        Page::Tuner => tools_modals::build_tuner_page(s, theme),
     };
 
     dressed(
@@ -1585,15 +1542,7 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
             tr("app.tool"),
             tr("app.openChromaticTuner"),
             tr("app.tunerIntonation"),
-            |s| {
-                s.tuner_modal_open = true;
-                s.proto.tuner_action(
-                    "start",
-                    json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }),
-                );
-                s.proto
-                    .tuner_action("setLiveMode", json!({ "liveMode": s.client.ext.tuner.live_mode }));
-            },
+            AppState::open_tuner,
         ),
         (tr("app.tool"), tr("app.openMetronome"), tr("app.bpmBeatGrid"), |s| {
             s.metronome_modal_open = true
@@ -1641,7 +1590,7 @@ fn collect_command_palette_entries(s: &AppState) -> Vec<CommandPaletteEntry> {
             |s| s.page = Page::Setlist,
         ),
         (tr("app.page"), tr("app.goToSettings"), "Ctrl+,", |s| {
-            s.page_before_settings = s.page;
+            s.page_before_settings = s.page_to_come_back_to();
             s.page = Page::Settings;
         }),
     ];
@@ -1792,8 +1741,6 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
     let entries = collect_command_palette_entries(s);
     let count = entries.len();
     let sel = command_palette_selection(s, count);
-    // High up, and higher where that would leave the list too little.
-    let top = if s.is_phone() { s.top_edge() + 8.0 } else { 76.0 };
     let mut list = col().w_full().gap(3.0);
 
     for (idx, entry) in entries.into_iter().enumerate() {
@@ -1845,6 +1792,8 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     let card_w = s.fit_w(540.0);
+    // High up, and higher where that would leave the list too little.
+    let top = if s.is_phone() { s.top_edge() + 8.0 } else { 76.0 };
     let card = col()
         .w(card_w)
         .padding(14.0)
@@ -1915,19 +1864,19 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
 
 #[cfg(test)]
 mod tests {
-    use super::rail_item_height;
+    use super::{MIN_RAIL_ITEM_H, rail_item_height};
 
     #[test]
     fn the_rail_keeps_settings_on_a_phone_held_sideways() {
         // Android at 360 tall less its status bar, then an iPhone less its home indicator, each
         // with every view and tool there is.
         for height in [336.0, 354.0] {
-            let h = rail_item_height(height, 42.0, 5, 4, 32.0, 4.0, 2.0);
-            let used = 8.0 + 5.0 * h + 4.0 * 32.0 + 9.0 * 2.0;
-            assert!(h >= 34.0 && used <= height, "{height}: {h}");
+            let h = rail_item_height(height, 42.0, 6, 2, 32.0, 4.0, 2.0);
+            let used = 8.0 + 6.0 * h + 2.0 * 32.0 + 8.0 * 2.0;
+            assert!(h > MIN_RAIL_ITEM_H && used <= height, "{height}: {h}");
         }
 
         // Nothing closes up where there is room.
-        assert_eq!(rail_item_height(500.0, 48.0, 5, 3, 38.0, 8.0, 6.0), 48.0);
+        assert_eq!(rail_item_height(500.0, 48.0, 6, 1, 38.0, 8.0, 6.0), 48.0);
     }
 }

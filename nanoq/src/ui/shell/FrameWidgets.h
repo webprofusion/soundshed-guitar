@@ -21,28 +21,41 @@
 
 namespace nanoq::ui
 {
-/// A stage on the rail: its icon over a small capital label, tinted with the accent when it is
-/// the stage on show (.nav-tab.nav-rail-stage).
+/// A stage or a tool on the rail: its icon over a small capital label, tinted with the accent when
+/// it is the stage on show (.nav-tab.nav-rail-stage) or the tool is open (.nav-rail-tool).
 class RailTab final : public Pressable
 {
   public:
-    RailTab(const Theme& theme, Icons& icons, std::string icon, std::string label, bool active)
-        : mTheme(theme), mIcons(icons), mIcon(std::move(icon)), mLabel(Upper(std::move(label))), mActive(active)
+    RailTab(const Theme& theme, Icons& icons, std::string icon, std::string label, bool active, float height)
+        : mTheme(theme), mIcons(icons), mIcon(std::move(icon)), mLabel(Upper(std::move(label))), mActive(active),
+          mHeight(height)
     {
+    }
+
+    /// Opens something over the page, where the others go to one.
+    RailTab& Tool()
+    {
+        mTool = true;
+        return *this;
     }
 
     [[nodiscard]] AccessInfo Describe() const override
     {
         AccessInfo info = Pressable::Describe();
-        info.role = AccessRole::Tab;
         info.name = NameOr(mLabel);
-        info.selected = mActive;
+
+        if (!mTool)
+        {
+            info.role = AccessRole::Tab;
+            info.selected = mActive;
+        }
+
         return info;
     }
 
     el::view_limits limits(const el::basic_context&) const override
     {
-        return {{49.0f, 46.0f}, {49.0f, 46.0f}};
+        return {{49.0f, mHeight}, {49.0f, mHeight}};
     }
 
     void draw(const el::context& ctx) override
@@ -59,9 +72,14 @@ class RailTab final : public Pressable
 
         const auto ink = mActive ? mTheme.Accent() : (mHover ? mTheme.TextSecondary() : mTheme.TextMuted());
         const float cx = (b.left + b.right) * 0.5f;
-        mIcons.Draw(cnv, mIcon, el::rect{cx - 9.0f, b.top + 7.0f, cx + 9.0f, b.top + 25.0f}, ink);
+        // The icon, a gap and the label, in the middle: closer together on a short button.
+        const bool tight = mHeight < 42.0f;
+        const float icon = tight ? 16.0f : 18.0f;
+        const float gap = tight ? 1.0f : 3.0f;
+        const float top = b.top + (b.height() - icon - gap - 12.0f) * 0.5f;
+        mIcons.Draw(cnv, mIcon, el::rect{cx - icon * 0.5f, top, cx + icon * 0.5f, top + icon}, ink);
         FillText(cnv, mLabel, Font(Weight::SemiBold).size(metrics::Readable(9.0f)), ink,
-                 el::rect{b.left, b.top + 28.0f, b.right, b.top + 40.0f}, HAlign::Centre);
+                 el::rect{b.left, top + icon + gap, b.right, top + icon + gap + 12.0f}, HAlign::Centre);
     }
 
   private:
@@ -69,6 +87,8 @@ class RailTab final : public Pressable
     Icons& mIcons;
     std::string mIcon, mLabel;
     bool mActive;
+    bool mTool = false;
+    float mHeight;
 };
 
 /// The preset's name in its inset pill, with the favourite heart at its left

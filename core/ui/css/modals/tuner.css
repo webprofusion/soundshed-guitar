@@ -141,6 +141,90 @@
   max-width: 95vw;
 }
 
+/* ── At compact density: a view of the main area (ts/tuner.ts) ────────────────
+ *
+ * One line over the reading: the title, the units and the reference, then the dialog's own
+ * buttons. The header's two parts join the grid themselves. Upright, the units take a line below.
+ */
+html[data-density] .tuner-panel .tuner-content {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template: "title units tools" auto "reading reading reading" minmax(0, 1fr) "check check check" auto / auto 1fr auto;
+  align-items: center;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+html[data-density][data-compact-layout="stack"] .tuner-panel .tuner-content {
+  grid-template: "title title tools" auto "units units units" auto "reading reading reading" minmax(0, 1fr) "check check check" auto / auto 1fr auto;
+}
+
+html[data-density] .tuner-panel .modal-header {
+  display: contents;
+}
+
+html[data-density] .tuner-panel .modal-header h3 {
+  grid-area: title;
+  padding-left: 12px;
+}
+
+html[data-density] .tuner-panel .modal-header-controls {
+  grid-area: tools;
+  padding: 5px 10px;
+}
+
+html[data-density] .tuner-panel .tuner-controls {
+  grid-area: units;
+  justify-content: center;
+  gap: 16px;
+  padding: 5px 10px;
+  border: 0;
+  background: none;
+}
+
+html[data-density] .tuner-panel .tuner-display {
+  grid-area: reading;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+  background: none;
+}
+
+html[data-density] .tuner-panel .tuner-intonation {
+  grid-area: check;
+}
+
+/* A phone held sideways has the width for the intonation check beside the reading, not the height for it below. */
+html[data-density][data-compact-short] .tuner-panel .tuner-content:has(.tuner-intonation:not([hidden])) {
+  grid-template: "title units units tools" auto "reading reading check check" minmax(0, 1fr) / auto 1fr 110px 190px;
+}
+
+html[data-density][data-compact-short] .tuner-panel .tuner-intonation {
+  align-self: stretch;
+  overflow-y: auto;
+  border-top: 0;
+}
+
+html[data-density][data-compact-short] .tuner-panel .tuner-intonation > * {
+  flex: none;
+  max-height: none;
+}
+
+html[data-density][data-compact-short] .tuner-panel .modal-header-controls {
+  justify-content: flex-end;
+  padding-left: 0;
+}
+
 .tuner-mute-btn {
   background: transparent;
   border: none;

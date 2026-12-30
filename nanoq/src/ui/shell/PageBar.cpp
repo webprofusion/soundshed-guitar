@@ -264,6 +264,19 @@ std::shared_ptr<IconButton> Shell::BarIcon(const std::string& icon, const std::s
     return button;
 }
 
+std::shared_ptr<IconButton> Shell::BackToChain()
+{
+    auto button = BarIcon("ui-chevron-left", Tr("app.backToSignalChain"));
+
+    if (const float width = BackToChainWidth(); width > kBarControl)
+    {
+        button->Size(width, kBarControl).Label(Tr("app.chain"), 12.0f);
+    }
+
+    button->onClick = [this] { ShowPage(Page::Chain); };
+    return button;
+}
+
 Ptr Shell::BarMore(std::function<std::vector<MenuItem>()> items)
 {
     auto button = BarIcon("ui-more", Tr("common.options"));

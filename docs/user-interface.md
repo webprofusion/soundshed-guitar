@@ -601,12 +601,12 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   down the left edge; `stack` keeps the bars on top.
 - **Stage.** The chain and the selected effect show at once wherever they can
   (`data-compact-split`), the chain over the effect as in the full shell; taking turns on the
-  stage (`compactStage.ts`, the Chain/Effect tabs, or the rail's buttons) is the last resort.
+  stage (`compactStage.ts`: an effect opens in the chain's place, with a way back in its
+  header) is the last resort.
   Split: stacked at least 600x800 (an app snapped to half a monitor, an iPad upright), on the
   rail at least 520 tall (an iPad in landscape, a 1024x600 tablet less its system bars). Phones
-  and an 800x480 panel keep the turns. In split the rail shows one Play entry instead of Chain
-  and Effect, the pads view is the footer's pads button, the chain takes what its lines need up
-  to 45% of the stage (`signalPath/layout.ts`) with the collapse chevron and the resize handle
+  and an 800x480 panel keep the turns. In split the rail shows Play instead of Chain,
+  the pads view is the footer's pads button, the chain takes what its lines need up to 45% of the stage (`signalPath/layout.ts`) with the collapse chevron and the resize handle
   as at full density, and the effect panel is the full shell's (equipment picture, full-size
   knobs, the same centred card); `css/compact/effect-panel.css` is for the staged layout alone.
   The chain makes the room: when its full-size nodes would need more lines than its share, or

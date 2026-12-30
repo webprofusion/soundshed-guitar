@@ -317,7 +317,7 @@ Compact density has two arrangements and two refinements, chosen by the window's
 | Rail | Wider than tall | Navigation runs down the left edge |
 | Stack | As tall as wide, or taller | The bars stay on top |
 | Split | Rail at least 520 tall, or stack at least 600 wide and 800 tall | The chain and the effect show together |
-| Turns | Any smaller compact window | The chain and the effect take turns |
+| Turns | Any smaller compact window | An effect opens over the chain, with a way back |
 | Short | 500 tall or less | Dialogs and lists use sideways space |
 
 ### Changes at compact density
@@ -352,21 +352,21 @@ At full density, 980 wide or less, the control bar shows either the preset or th
 
 ### Stage turns
 
-On small screens the chain and the effect panel take turns on the same area.
+On small screens an effect opens over the chain it was picked in, with a way back.
 
 - **Available**: compact density without split.
-- **Controls**:
-  - **Chain**: shows the signal chain.
-  - **Effect**: shows the effect panel. In the stack arrangement it reads **Setlist** while the pads are chosen.
-  - **Setlist**: shows the setlist pads. On the rail only.
+- **Actions**:
+  - Selecting an effect in the chain: its panel takes the chain's place.
+  - **Chain** (‹, tooltip **Back to the signal chain**), first in the effect's header: shows the chain again. Where the
+    window is narrow it is the ‹ alone.
+  - Escape, and **Chain** on the rail or **Play** in the header, do the same.
+  - **Setlist** on the rail, or **Setlists** in the footer: the pads take the same place.
 - **Rules**:
-  - Selecting an effect in the chain moves to **Effect** by itself. On the rail that puts the pads away.
+  - The effect has no button of its own in the navigation: **Chain** (or **Play**) stays lit over it.
+  - Selecting an effect puts the pads away.
   - Changes that did not come from the player, such as MIDI or automation, never switch the view.
-  - It starts on **Chain**, and the choice is remembered.
+  - It starts on the chain, and what was up is remembered.
   - A folded signal chain is shown open here.
-- **Keys**: Left and Right move between the two.
-- **Small windows**: in the stack arrangement these are tabs under the header. On the rail they are its first three
-  buttons.
 
 ### Navigation rail
 
@@ -374,16 +374,19 @@ A column of labelled icons down the left edge that replaces the header on wide, 
 
 - **Available**: compact density in the rail arrangement.
 - **Shows**:
-  - At the top: **Chain**, **Effect** and **Setlist**, then **Tones** and **Jam**. In split, **Play** takes the place of
-    the first two.
-  - At the bottom: **Tuner**, **Looper**, the update button and the Settings gear.
-- **Actions**: **Chain**, **Effect** and **Setlist** open that part of Play from any view. In split, **Setlist** puts the
+  - At the top: **Chain** and **Setlist**, then **Tones** and **Jam**. In split, **Play** takes the place of
+    **Chain**.
+  - At the bottom: **Tuner** and **Looper**, labelled as the views are, then the update button and the Settings gear
+    as icons alone.
+- **Actions**: **Chain** and **Setlist** open that part of Play from any view. In split, **Setlist** puts the
   pads under the chain and **Play** puts the effect panel back.
-- **States**: **Looper** is lit while its strip is open and hidden while the feature is off.
+- **States**: **Tuner** is lit while it is open. **Looper** is lit while its strip is open and hidden while the feature
+  is off.
 - **Rules**:
   - The footer leaves out Setlists, Tuner and Loop while the rail has them, and the options sheet leaves out Setlists.
   - The backing-track player floats instead of docking.
-  - In a short window the buttons get smaller so Settings stays in view. The rail scrolls when that is not enough.
+  - In a short window every labelled button gets smaller by the same amount, so Settings stays in view and no label
+    goes. The rail scrolls when that is not enough.
 
 ### Compact footer
 
@@ -628,13 +631,13 @@ Rules every dialog follows, from a simple question to a full editor.
   - A dialog that opens takes the keyboard focus: its first field where it has one to fill in, or else the dialog
     itself.
   - When it closes, the focus goes back to what opened it.
-- **Keys**:
-  - Tab moves among the dialog's controls and does not leave it.
-  - Escape does what the close button does.
   - On a phone every dialog and menu stays clear of the status bar, the navigation buttons and a camera in the screen.
     Only the shade behind a dialog reaches the edges.
   - What doesn't fit scrolls, wherever in the dialog a finger lands. A part that scrolls sideways, such as the signal
     chain in a preset's details, takes only sideways swipes.
+- **Keys**:
+  - Tab moves among the dialog's controls and does not leave it.
+  - Escape does what the close button does.
 
 ### Errors
 
@@ -810,7 +813,7 @@ Everything that can be pressed can be reached and pressed from the keyboard.
 
 - **Rules**:
   - Tab moves through controls in reading order. The focused control has a clear outline.
-  - Arrow keys move among theme tiles, the App UI choices and the chain and effect tabs.
+  - Arrow keys move among theme tiles and the App UI choices.
   - Enter and Space press the focused control.
   - A flyout opened from the keyboard takes the focus and gives it back when it closes.
 

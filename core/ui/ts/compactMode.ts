@@ -103,12 +103,12 @@ export function compactLayoutForViewport(width: number, height: number): Compact
 
 /**
  * The smallest stacked compact viewport that shows the signal chain and the
- * selected effect together, as the full shell does, instead of taking turns on
- * the Chain/Effect tabs (ts/compactStage.ts).
+ * selected effect together, as the full shell does, instead of having them take
+ * turns (ts/compactStage.ts).
  *
- * The tabs exist because a short window cannot give both a useful share. A tall
+ * They take turns because a short window cannot give both a useful share. A tall
  * narrow one can: an app window snapped to half of a 1920x1080 monitor is about
- * 960x1040, compact by width alone, and with the tabs it showed a two-line chain
+ * 960x1040, compact by width alone, and taking turns it showed a two-line chain
  * above 700px of nothing. Width matters too, since a narrow window wraps the
  * chain onto more lines: a phone held upright needs the chain's whole stage.
  *
@@ -120,8 +120,8 @@ export const COMPACT_SPLIT_MIN_WIDTH = 600;
 export const COMPACT_SPLIT_MIN_HEIGHT = 800;
 
 /**
- * The shortest landscape (rail) viewport that splits. Taking turns on the
- * Chain/Effect tabs is the last resort: a split costs nothing a tap can win back,
+ * The shortest landscape (rail) viewport that splits. Taking turns is the
+ * last resort: a split costs nothing a tap can win back,
  * since the chain shrinks to its compact nodes when its full-size lines would not
  * leave the editor its share (ts/signalPath/layout.ts). The rail's chrome is the
  * control bar and the footer, about 85px, so 520 leaves a ~435px stage: a 48px

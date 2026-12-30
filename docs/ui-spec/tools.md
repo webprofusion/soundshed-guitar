@@ -2,7 +2,8 @@
 Tools used alongside a preset: the tuner, the metronome, the looper, and control from MIDI or the keyboard.
 
 - **Rules**:
-  - The tuner, metronome, and MIDI & Automation open as dialogs over the current view.
+  - The tuner, metronome, and MIDI & Automation open as dialogs over the current view. In a compact window the tuner is a
+    view of its own.
   - The looper is a strip docked above the footer. It stays in place over every view.
 - **See also**: [shell.md](shell.md) for the footer buttons, [jam.md](jam.md) for the Scale Guide,
   [practice.md](practice.md) for the Riff Library.
@@ -16,17 +17,23 @@ A chromatic tuner that shows the nearest note and how far off it is, with an opt
   - The units, whether the output is muted, the reference pitch and the intonation results last for the session.
 
 ### Opening and closing the tuner
-The tuner runs only while its dialog is open.
+The tuner runs only while it is open.
 
 - **Opens from**:
   - The **Tuner** button in the footer, or on the side rail in a small landscape window.
   - A MIDI control, a mapped key, or the DAW, through the **Tuner** automation mapping.
 - **Actions**:
   - **Open**: starts the tuner.
-  - **Close tuner** (×), Escape, or a press outside: closes the dialog and stops the tuner.
+  - **Close tuner** (×), Escape, a press outside the dialog, or the **Tuner** button again: closes and stops the tuner.
 - **Rules**:
-  - Turning the tuner on or off from MIDI, a key or the DAW opens or closes the dialog to match.
+  - Turning the tuner on or off from MIDI, a key or the DAW opens or closes it to match.
   - Escape closes the tuner only when no other dialog is on top of it.
+- **Small windows**: at compact density the tuner fills the main area like Tones or Jam, under one line with its title,
+  the units, the reference pitch, **Intonation**, **Mute** and ×. The navigation stays in reach and **Tuner** is lit.
+  - Closing it returns to the view it was opened over. Choosing another view stops the tuner.
+  - It is never the view the app starts on.
+  - Resizing between compact and full turns it into the dialog and back, still listening.
+  - On a short window the intonation check is beside the reading, not under it.
 - **See also**: [Mapping from a control's menu](#mapping-from-a-controls-menu)
 
 ### Tuner display

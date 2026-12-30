@@ -332,7 +332,7 @@ impl AppState {
             self.client.pending_open_settings = false;
 
             if self.page != Page::Settings {
-                self.page_before_settings = self.page;
+                self.page_before_settings = self.page_to_come_back_to();
                 self.page = Page::Settings;
             }
 
@@ -347,12 +347,7 @@ impl AppState {
         }
 
         // Host/MIDI-triggered Tuner open/close (`tunerStarted` / `tunerStopped`)
-        if let Some(open) = self.client.ext.pending_tuner_modal.take()
-            && self.tuner_modal_open != open
-        {
-            self.tuner_modal_open = open;
-            should_repaint = true;
-        }
+        should_repaint |= self.sync_tuner();
 
         if self.client.ext.picked_layout_image.is_some() {
             crate::ui::designers::take_browsed_layout_image(self);

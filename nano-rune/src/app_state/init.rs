@@ -284,6 +284,8 @@ impl AppState {
             settings_perf_subtab: PerfSubTab::Processing,
             settings_ui_subtab: UiSubTab::Interface,
             page_before_settings: Page::Chain,
+            page_before_tuner: Page::Chain,
+            tuner_running: false,
             update_check_done: false,
             beta_notice_checked: false,
             practice_loop_save_at: None,
@@ -468,6 +470,11 @@ impl AppState {
     /// Play, where a page of presets or settings needs the height more than the knobs do.
     pub fn control_strip(&self) -> bool {
         !self.is_wide() || matches!(self.page, Page::Tones | Page::Jam | Page::Settings)
+    }
+
+    /// Whether an effect's controls have taken the signal chain's place, and need a way back to it.
+    pub fn on_effect_sub_view(&self) -> bool {
+        self.page == Page::Effect && !self.is_split()
     }
 
     /// Portrait `stack` compact layout (`compactMode.ts`): compact AND `width <= height`.

@@ -1,5 +1,7 @@
 use super::number_field::{NumberField, number_text};
 use super::*;
+use crate::ui::dialog::Centred;
+use crate::ui::page_bar::PageBar;
 use crate::ui::scroll_bar::ScrollBar;
 
 static REFERENCE: NumberField = NumberField {
@@ -31,7 +33,17 @@ pub(super) fn quality_color(q: IntonationQuality, theme: &Theme) -> Color {
     }
 }
 
-pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
+/// The tuner's controls, and its reading `width` wide.
+struct Parts {
+    intonation: El,
+    mute: El,
+    units: El,
+    reference: El,
+    reading: El,
+}
+
+/// `short`: with its gaps closed up, for a phone's page.
+fn parts(s: &AppState, theme: &Theme, width: f32, short: bool) -> Parts {
     let t = &s.client.ext.tuner;
     let fret_readout = if t.intonation_mode && t.detected {
         t.intonation
@@ -79,11 +91,10 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         (beside(11), main, beside(1))
     };
 
-    let card_w = s.fit_w(560.0);
-    let compact_face = t.intonation_mode;
+    let compact_face = short || t.intonation_mode;
 
     // Signature sliding puck over fixed 60×60 center target ring (tuner.css & Instruments.cpp).
-    let track_w = (card_w - 120.0).max(160.0);
+    let track_w = (width - 120.0).max(160.0);
     let puck_d = 60.0_f32;
     let puck_r = puck_d * 0.5;
     let left_frac = if t.detected {
@@ -159,113 +170,94 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         theme.accent()
     };
 
-    // Raised header band matching tuner.css (.tuner-header) & Instruments.cpp
-    let header =
-        row()
-            .w_full()
-            .px(20.0)
-            .py(14.0)
-            .center_y()
-            .gap(10.0)
-            .fill(theme.modal_bg_raised())
-            .child(
-                text(tr("common.tuner"))
-                    .font(theme.ui_font(16.0, 600.0))
-                    .color(theme.modal_text()),
-            )
-            .child(spacer())
-            .child(
-                el().key("tuner/intonation")
-                    .role("button")
-                    .focusable(true)
-                    .px(10.0)
-                    .py(5.0)
-                    .radius(6.0)
-                    .fill(if t.intonation_mode {
-                        theme.accent()
-                    } else {
-                        theme.input()
-                    })
-                    .border(
-                        1.0,
-                        if t.intonation_mode {
-                            theme.accent()
-                        } else {
-                            theme.modal_border()
-                        },
-                    )
-                    .hover_fill(if t.intonation_mode {
-                        theme.accent()
-                    } else {
-                        set_alpha(theme.modal_text(), 0.08)
-                    })
-                    .cursor(Cursor::Pointer)
-                    .help(tr("tuner.checkIntonationSetAnOpen"))
-                    .on_press(|s: &mut AppState| {
-                        s.client.ext.tuner.intonation_mode = !s.client.ext.tuner.intonation_mode;
-                        s.client.ext.tuner.intonation.reference_hz = s.client.ext.tuner.reference_hz;
-                    })
-                    .child(text(tr("common.intonation")).font(theme.ui_font(12.0, 500.0)).color(
-                        if t.intonation_mode {
-                            theme.on_accent()
-                        } else {
-                            theme.modal_text_secondary()
-                        },
-                    )),
-            )
-            .child(
-                el().key("tuner/mute")
-                    .role("button")
-                    .focusable(true)
-                    .h(28.0)
-                    .px(8.0)
-                    .radius(6.0)
-                    .fill(if t.live_mode {
-                        Color::TRANSPARENT
-                    } else {
-                        set_alpha(theme.accent(), 0.16)
-                    })
-                    .hover_fill(set_alpha(theme.modal_text(), 0.08))
-                    .cursor(Cursor::Pointer)
-                    .help(if !t.live_mode {
-                        tr("common.unmuteOutput")
-                    } else {
-                        tr("tuner.muteOutputWhileTuning")
-                    })
-                    .label(if !t.live_mode {
-                        tr("common.muted")
-                    } else {
-                        tr("common.mute")
-                    })
-                    .on_press(|s: &mut AppState| {
-                        let next_live = !s.client.ext.tuner.live_mode;
-                        s.client.ext.tuner.live_mode = next_live;
-                        s.proto.tuner_action("setLiveMode", json!({ "liveMode": next_live }));
-                    })
-                    .child(
-                        row()
-                            .h(28.0)
-                            .center_y()
-                            .gap(6.0)
-                            .child(icon_el(
-                                &s.assets,
-                                if !t.live_mode { "ui-out-muted" } else { "ui-speaker" },
-                                18.0,
-                                mute_ink,
-                            ))
-                            .child(text(tr("common.mute")).font(theme.ui_font(12.0, 600.0)).color(mute_ink)),
-                    ),
-            )
-            .child(close_button(s, theme, "tuner/close", |s| {
-                s.tuner_modal_open = false;
-                s.after_tuner_modal_closed();
-            }));
+    let intonation = el()
+        .key("tuner/intonation")
+        .role("button")
+        .focusable(true)
+        .px(10.0)
+        .py(5.0)
+        .radius(6.0)
+        .fill(if t.intonation_mode {
+            theme.accent()
+        } else {
+            theme.input()
+        })
+        .border(
+            1.0,
+            if t.intonation_mode {
+                theme.accent()
+            } else {
+                theme.modal_border()
+            },
+        )
+        .hover_fill(if t.intonation_mode {
+            theme.accent()
+        } else {
+            set_alpha(theme.modal_text(), 0.08)
+        })
+        .cursor(Cursor::Pointer)
+        .help(tr("tuner.checkIntonationSetAnOpen"))
+        .on_press(|s: &mut AppState| {
+            s.client.ext.tuner.intonation_mode = !s.client.ext.tuner.intonation_mode;
+            s.client.ext.tuner.intonation.reference_hz = s.client.ext.tuner.reference_hz;
+        })
+        .child(
+            text(tr("common.intonation"))
+                .font(theme.ui_font(12.0, 500.0))
+                .color(if t.intonation_mode {
+                    theme.on_accent()
+                } else {
+                    theme.modal_text_secondary()
+                }),
+        );
+    let mute = el()
+        .key("tuner/mute")
+        .role("button")
+        .focusable(true)
+        .h(28.0)
+        .px(8.0)
+        .radius(6.0)
+        .fill(if t.live_mode {
+            Color::TRANSPARENT
+        } else {
+            set_alpha(theme.accent(), 0.16)
+        })
+        .hover_fill(set_alpha(theme.modal_text(), 0.08))
+        .cursor(Cursor::Pointer)
+        .help(if !t.live_mode {
+            tr("common.unmuteOutput")
+        } else {
+            tr("tuner.muteOutputWhileTuning")
+        })
+        .label(if !t.live_mode {
+            tr("common.muted")
+        } else {
+            tr("common.mute")
+        })
+        .on_press(|s: &mut AppState| {
+            let next_live = !s.client.ext.tuner.live_mode;
+            s.client.ext.tuner.live_mode = next_live;
+            s.proto.tuner_action("setLiveMode", json!({ "liveMode": next_live }));
+        })
+        .child(
+            row()
+                .h(28.0)
+                .center_y()
+                .gap(6.0)
+                .child(icon_el(
+                    &s.assets,
+                    if !t.live_mode { "ui-out-muted" } else { "ui-speaker" },
+                    18.0,
+                    mute_ink,
+                ))
+                .child(text(tr("common.mute")).font(theme.ui_font(12.0, 600.0)).color(mute_ink)),
+        );
 
     let note_size = if compact_face { 60.0 } else { 72.0 };
     let main_note_block = col()
         .items_center()
         .justify_center()
-        .min_h(note_size * 1.4)
+        .min_h(note_size * if short { 1.2 } else { 1.4 })
         .gap(0.0)
         .child(if fret_readout.is_some() {
             text(tr_upper("app.fret"))
@@ -288,12 +280,20 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 }),
         );
 
-    let display_pad_y = if compact_face { 16.0 } else { 28.0 };
+    let display_pad_y = match (short, compact_face) {
+        (true, _) => 6.0,
+        (_, true) => 16.0,
+        _ => 28.0,
+    };
     let note_stage = col()
         .w_full()
         .px(20.0)
         .py(display_pad_y)
-        .gap(if compact_face { 10.0 } else { 18.0 })
+        .gap(match (short, compact_face) {
+            (true, _) => 4.0,
+            (_, true) => 10.0,
+            _ => 18.0,
+        })
         .items_center()
         .fill(theme.modal_bg())
         .child(
@@ -326,7 +326,11 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .px(24.0)
-                .pt(if compact_face { 4.0 } else { 12.0 })
+                .pt(match (short, compact_face) {
+                    (true, _) => 0.0,
+                    (_, true) => 4.0,
+                    _ => 12.0,
+                })
                 .center_y()
                 .justify_between()
                 .child(
@@ -477,6 +481,76 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(ref_spinner)
         .child(word(after));
 
+    Parts {
+        intonation,
+        mute,
+        units: unit_group,
+        reference,
+        reading: scroll_body,
+    }
+}
+
+/// The tuner as a page of a small window: its controls on one line, and the reading in the rest.
+pub fn build_tuner_page(s: &AppState, theme: &Theme) -> El {
+    let rail = if s.has_nav_rail() { 60.0 } else { 0.0 };
+    let width = (s.right_edge() - s.left_edge() - rail).min(640.0);
+    let p = parts(s, theme, width, s.is_phone());
+    let name = text(tr("common.tuner"))
+        .font(theme.ui_font(14.0, 650.0))
+        .color(theme.modal_text());
+    let bar = PageBar::new(name)
+        .find([p.units, spacer(), p.reference, spacer()])
+        .tail([
+            p.intonation,
+            p.mute,
+            close_button(s, theme, "tuner/close", AppState::close_tuner),
+        ])
+        .build(s, theme)
+        .fill(theme.modal_bg_raised());
+
+    col()
+        .key("tuner/page")
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .fill(theme.modal_bg())
+        .child(bar)
+        .child(
+            col()
+                .key("tuner/scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .items_center()
+                .scroll_with_bar(theme)
+                .child(spacer())
+                .child(p.reading.w(width))
+                .child(spacer()),
+        )
+}
+
+pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
+    let card_w = s.fit_w(560.0);
+    let p = parts(s, theme, card_w, false);
+
+    // Raised header band matching tuner.css (.tuner-header) & Instruments.cpp
+    let header = row()
+        .w_full()
+        .px(20.0)
+        .py(14.0)
+        .center_y()
+        .gap(10.0)
+        .fill(theme.modal_bg_raised())
+        .child(
+            text(tr("common.tuner"))
+                .font(theme.ui_font(16.0, 600.0))
+                .color(theme.modal_text()),
+        )
+        .child(spacer())
+        .child(p.intonation)
+        .child(p.mute)
+        .child(close_button(s, theme, "tuner/close", AppState::close_tuner));
+
     // Raised footer controls bar (tuner.css:323-336): [Cents|Hz]   A4 = [−][440.0][+] Hz
     let controls = row()
         .w_full()
@@ -487,8 +561,8 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .justify_between()
         .flex_wrap()
         .fill(theme.modal_bg_raised())
-        .child(unit_group)
-        .child(reference);
+        .child(p.units)
+        .child(p.reference);
 
     let body = col()
         .key("tuner/card")
@@ -509,7 +583,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .min_h(0.0)
                 .key("tuner/scroll")
                 .scroll_with_bar(theme)
-                .child(scroll_body),
+                .child(p.reading),
         )
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(controls);
@@ -518,12 +592,9 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| {
-            s.tuner_modal_open = false;
-            s.after_tuner_modal_closed();
-        })
+        .on_press(AppState::close_tuner)
         .child(body)
 }
 

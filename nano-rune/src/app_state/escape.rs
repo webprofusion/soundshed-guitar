@@ -68,6 +68,16 @@ impl AppState {
             return true;
         }
 
+        if self.on_effect_sub_view() {
+            self.page = Page::Chain;
+            return true;
+        }
+
+        if self.page == Page::Tuner {
+            self.close_tuner();
+            return true;
+        }
+
         if self.page == Page::Settings {
             self.page = self.page_before_settings;
             return true;

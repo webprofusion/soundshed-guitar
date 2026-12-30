@@ -761,7 +761,17 @@ Ptr Shell::BuildEffectPage(float zoom, float& height, LayoutStandardRequest* sta
     {
         auto hint = std::make_shared<Text>(mTheme, Tr("effects.chooseAnEffectInThe"), 13.0f);
         hint->Colour(mTheme.TextMuted()).Alignment(Text::Align::Centre);
-        return Over(Zoomed(PadXY(24, 48, Col({FixedHeight(24, hint), std::make_shared<el::element>()})), zoom),
+        std::vector<Ptr> rows;
+
+        if (EffectOverChain())
+        {
+            rows.push_back(Row({BackToChain(), Stretch()}));
+            rows.push_back(VGap(12));
+        }
+
+        rows.push_back(FixedHeight(24, hint));
+        rows.push_back(std::make_shared<el::element>());
+        return Over(Zoomed(PadXY(24, rows.size() > 2 ? 12.0f : 48.0f, Col(rows)), zoom),
                     std::make_shared<EffectBackdrop>(mTheme, mState.appSettings, 0.0f));
     }
 
@@ -2260,8 +2270,10 @@ Ptr Shell::BuildEffectPage(float zoom, float& height, LayoutStandardRequest* sta
     // the head of the controls at the right, hit over 44 by 36.
     const bool touchPencil = metrics::Touch() && !boundary;
     const float pencilWidth = boundary || tight ? 0.0f : touchPencil ? metrics::Hit(20.0f) + 8.0f : 22.0f;
+    const auto back = EffectOverChain() && standardOnly == nullptr ? BackToChain() : nullptr;
+    const float backWidth = back ? BackToChainWidth() + 10.0f : 0.0f;
     const float roomForTitle = panelWidth - 2.0f * kPanelPad - 14.0f - 8.0f - pencilWidth - rightWidth - 16.0f -
-                               (artThumb ? kThumbWidth + 10.0f : 0.0f);
+                               (artThumb ? kThumbWidth + 10.0f : 0.0f) - backWidth;
     const float titleWidth =
         std::clamp(MeasureTextWidth(titleText, titleFont) + 2.0f, 40.0f, std::max(40.0f, roomForTitle));
 
@@ -2302,7 +2314,14 @@ Ptr Shell::BuildEffectPage(float zoom, float& height, LayoutStandardRequest* sta
     }
 
     subtitleRow.push_back(Stretch());
-    std::vector<Ptr> header{Middle(led), HGap(8)};
+    std::vector<Ptr> header;
+
+    if (back)
+    {
+        header.insert(header.end(), {Middle(back), HGap(10)});
+    }
+
+    header.insert(header.end(), {Middle(led), HGap(8)});
 
     if (artThumb)
     {

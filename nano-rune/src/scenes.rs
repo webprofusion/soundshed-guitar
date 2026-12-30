@@ -198,7 +198,7 @@ pub const SCENES: &[Scene] = &[
     ("tuner", |s| {
         s.client.theme = "dark".to_string();
         s.client.density = DensityMode::Auto;
-        s.tuner_modal_open = true;
+        s.open_tuner();
         s.client.ext.tuner.detected = true;
         s.client.ext.tuner.note_name = "E".to_string();
         s.client.ext.tuner.octave = 2;

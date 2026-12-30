@@ -172,7 +172,8 @@ One effect at a time is selected, and its controls show in the effect panel.
   - An effect just added is selected by itself, unless the player selects something else first. A new splitter is not.
   - Removing the selected effect hides its controls. Another is marked by the same rules as on loading a preset, and its
     controls show when it is selected.
-- **Small windows**: where the chain and the effect take turns on screen, selecting an effect opens the **Effect** view.
+- **Small windows**: where the chain and the effect take turns on screen, selecting an effect opens it over the chain, with a way back in its
+  header.
 
 ### Turn an effect on or off
 Bypassing an effect lets the signal pass it unchanged and keeps its settings.

@@ -330,6 +330,28 @@ fn edit_composite_button(s: &AppState, node: &GraphNode, theme: &Theme) -> Optio
     )
 }
 
+/// The way back to the signal chain, where the effect's controls have taken its place.
+pub fn back_to_chain(s: &AppState, theme: &Theme) -> Option<El> {
+    s.on_effect_sub_view().then(|| {
+        let named = s.viewport[0] >= 440.0;
+        skinned_button(
+            "eff/back",
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            Some("ui-chevron-left"),
+            named.then(|| tr("app.chain")),
+            (!named).then_some(30.0),
+            30.0,
+            12.0,
+            false,
+            |s| s.page = crate::model::Page::Chain,
+        )
+        .help(tr("app.backToSignalChain"))
+        .label(tr("app.backToSignalChain"))
+    })
+}
+
 pub fn build_effect_header(
     s: &AppState,
     node: &GraphNode,
@@ -353,6 +375,7 @@ pub fn build_effect_header(
         .center_y()
         .gap(8.0)
         .shrink()
+        .children(back_to_chain(s, theme))
         .child(
             el().size(9.0, 9.0)
                 .min_w(9.0)

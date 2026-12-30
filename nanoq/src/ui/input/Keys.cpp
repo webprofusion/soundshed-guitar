@@ -197,6 +197,19 @@ bool Shell::HandleKey(const el::key_info& k)
             return true;
         }
 
+        if (mPage == Page::Tuner)
+        {
+            CloseTuner();
+            return true;
+        }
+
+        // An effect that has the stage gives it back to the chain.
+        if (EffectOverChain())
+        {
+            ShowPage(Page::Chain);
+            return true;
+        }
+
         return false;
     }
 

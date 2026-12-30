@@ -1,28 +1,13 @@
 use super::*;
 
 impl AppState {
-    pub fn toggle_tuner(&mut self) {
-        let open = !self.tuner_modal_open;
-        self.close_all_popovers();
-        self.tuner_modal_open = open;
-
-        if open {
-            let rf = self.client.ext.tuner.reference_hz;
-            let lm = self.client.ext.tuner.live_mode;
-            self.proto
-                .tuner_action("start", serde_json::json!({ "referenceFrequency": rf }));
-            self.proto
-                .tuner_action("setLiveMode", serde_json::json!({ "liveMode": lm }));
-        }
-    }
-
     pub fn toggle_settings(&mut self) {
         self.close_all_popovers();
 
         if self.page == Page::Settings {
             self.page = self.page_before_settings;
         } else {
-            self.page_before_settings = self.page;
+            self.page_before_settings = self.page_to_come_back_to();
             self.page = Page::Settings;
             self.open_first_settings_tab();
         }
@@ -101,7 +86,6 @@ impl AppState {
         self.bpm_popover_open = false;
         self.demo_clip_menu_open = false;
         self.record_menu_open = false;
-        self.tuner_modal_open = false;
         self.metronome_modal_open = false;
         self.midi_modal_open = false;
 
@@ -110,7 +94,7 @@ impl AppState {
         }
 
         if was_tuner {
-            self.after_tuner_modal_closed();
+            self.close_tuner();
         }
 
         self.jam_riff_capture_open = false;
@@ -165,12 +149,6 @@ impl AppState {
         self.proto.arm_key_learn("");
         self.client.ext.automation.midi_learn_slot_id.clear();
         self.client.ext.automation.key_learn_slot_id.clear();
-    }
-
-    pub(crate) fn after_tuner_modal_closed(&mut self) {
-        self.client.ext.tuner.intonation.reset_readings();
-        self.client.ext.tuner_cent_history.clear();
-        self.proto.tuner_action("stop", serde_json::json!({}));
     }
 
     pub(super) fn after_riff_capture_closed(&mut self) {
@@ -275,11 +253,7 @@ impl AppState {
             self.metronome_modal_open = false;
             self.metronome_bpm_field = TextEdit::new("");
         });
-        close!(self.tuner_modal_open, {
-            self.tuner_modal_open = false;
-            self.tuner_ref_edit = TextEdit::new("");
-            self.after_tuner_modal_closed();
-        });
+        close!(self.tuner_modal_open, self.close_tuner());
         close!(self.global_eq_open, self.global_eq_open = false);
         close!(self.options_sheet_open, self.options_sheet_open = false);
         close!(self.theme_flyout_open, self.theme_flyout_open = false);

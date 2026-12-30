@@ -68,7 +68,7 @@ html[data-density="compact"] #header-update-version {
 
 /* ── Signal chain bar ─────────────────────────────────────────────────────────
  *
- * The chain has a stage of its own at this density (see the Play stage tabs,
+ * The chain has a stage of its own at this density (see the Play stage,
  * below), with full-size nodes, and it wraps onto more lines unless the user
  * turned that off here (signalPath/chainRow.ts). What is left is the chrome
  * around it.
@@ -288,70 +288,19 @@ html[data-density="compact"] .notification-toast {
   }
 }
 
-/* ── Play stage tabs ──────────────────────────────────────────────────────────
+/* ── The Play stage ───────────────────────────────────────────────────────────
  *
- * The signal chain and the panel under it take turns at this density rather than
- * splitting the ~250px between them — see ts/compactStage.ts for why. The tabs
- * themselves cost 30px and hand back 45px to the detail view and 180px to the
- * chain, which is the difference between icon-only nodes and nodes with labels.
+ * The signal chain and the effect picked in it take turns at this density rather
+ * than splitting the ~250px between them: see ts/compactStage.ts for why. The way
+ * back to the chain is in the effect's header (css/compact/effect-panel.css).
  *
- * A stacked window tall and wide enough to give both a useful share — a window
- * snapped to half a monitor — is stamped data-compact-split (ts/compactMode.ts),
+ * A stacked window tall and wide enough to give both a useful share (a window
+ * snapped to half a monitor) is stamped data-compact-split (ts/compactMode.ts),
  * and every rule that makes them take turns steps aside for it: the chain sits
  * over the effect as it does in the full shell.
- *
- * The component exists only for this density, so its base rules live here rather
- * than in a components sheet that would carry a permanently hidden element.
  */
 
-.compact-stage-tabs {
-  display: none;
-}
-
-html[data-density="compact"]:not([data-compact-split])[data-main-panel="visualizer"] .compact-stage-tabs {
-  display: flex;
-  flex: none;
-  justify-content: center;
-  gap: 3px;
-  padding: 3px calc(6px + var(--ssg-safe-right)) 3px calc(6px + var(--ssg-safe-left));
-  background: var(--bg-tertiary);
-  border-bottom: 1px solid var(--border-light);
-}
-
-html[data-density="compact"] .compact-stage-tab {
-  min-width: 96px;
-  min-height: 24px;
-  padding: 0 14px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
-}
-
-html[data-density="compact"] .compact-stage-tab:hover {
-  color: var(--text-primary);
-  background: var(--overlay-light);
-}
-
-html[data-density="compact"] .compact-stage-tab:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
-html[data-density="compact"] .compact-stage-tab.is-active {
-  background: color-mix(in srgb, var(--accent-primary) 20%, var(--bg-secondary));
-  border-color: color-mix(in srgb, var(--accent-primary) 42%, var(--border-light));
-  color: var(--text-primary);
-}
-
-/* Chain tab: the chain takes the whole stage. .signal-path-visualizer is pinned
+/* On the chain, it takes the whole stage. .signal-path-visualizer is pinned
    to --signal-path-scroll-height by default, which is what keeps it at node
    height when it shares the screen; here it should grow instead. */
 html[data-density="compact"]:not([data-compact-split])[data-main-panel="visualizer"][data-compact-stage="chain"] .main-content {
@@ -378,7 +327,7 @@ html[data-density="compact"]:not([data-compact-split])[data-main-panel="visualiz
 }
 
 /* Upright, the stage is far taller than a wrapped chain, and centred the chain
-   floated in the middle of it. It starts at the top instead, under the tabs, as
+   floated in the middle of it. It starts at the top instead, as
    the effect stage and every list in the app do. On the landscape rail the stage
    is about as tall as the chain, and centred still reads best. */
 html[data-density="compact"]:not([data-compact-split])[data-compact-layout="stack"][data-main-panel="visualizer"][data-compact-stage="chain"] .signal-path-nodes {
@@ -386,14 +335,14 @@ html[data-density="compact"]:not([data-compact-split])[data-compact-layout="stac
   padding-top: 14px;
 }
 
-/* Detail tab: the chain steps aside, taking the FX flyout anchored to it. */
+/* On an effect, the chain steps aside, taking the FX flyout anchored to it. */
 html[data-density="compact"]:not([data-compact-split])[data-main-panel="visualizer"][data-compact-stage="detail"] .signal-path-stage {
   display: none;
 }
 
-/* The chevron that collapsed the chain is what the tabs now do. So a chain
+/* Taking turns is what the chevron that collapsed the chain was for. So a chain
    collapsed at full density (the choice persists) is not collapsed here: with the
-   chevron gone, the Chain tab would open on an empty stage with no way back. */
+   chevron gone, it would open on an empty stage with no way back. */
 html[data-density="compact"]:not([data-compact-split])[data-main-panel="visualizer"] .signal-path-collapse-btn {
   display: none;
 }
@@ -405,12 +354,6 @@ html[data-density="compact"]:not([data-compact-split])[data-main-panel="visualiz
 
 html[data-density="compact"]:not([data-compact-split])[data-main-panel="visualizer"] .signal-path-bar.is-collapsed .signal-path-wrap-btn {
   display: flex;
-}
-
-@media (pointer: coarse) {
-  html[data-density="compact"] .compact-stage-tab {
-    min-height: 30px;
-  }
 }
 
 /*

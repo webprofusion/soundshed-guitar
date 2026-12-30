@@ -202,8 +202,8 @@ std::string Shell::TopBarSignature() const
 Ptr Shell::BuildStackTabs()
 {
     // The stacked compact frame's tab bar (css/compact/shell.css's .icon-bar: 36 px, tabs at
-    // 10 px spaced .06em, a 28 px gear). Split, the chain and the effect are one PLAY tab; taking
-    // turns, they are CHAIN and EFFECT here, in place of the web UI's second row of tabs.
+    // 10 px spaced .06em, a 28 px gear). The chain, the effect and the pads are one PLAY tab: split,
+    // it leaves them as they are, and taking turns, it is the way back to the chain.
     auto tab = [this](const char* label, bool active, Page page) {
         auto t = std::make_shared<TextTab>(mTheme, label, active, 10.0f, 24.0f, metrics::kStackTabBarHeight);
         t->Nav(0.06f);
@@ -212,16 +212,8 @@ Ptr Shell::BuildStackTabs()
     };
     std::vector<Ptr> tabs;
 
-    if (mSplit)
-    {
-        tabs.push_back(tab(Tr("common.playCaps"), PlayShown(), PlayShown() ? mPage : Page::Chain));
-    }
-    else
-    {
-        tabs.push_back(tab(TrUpper("app.chain"), mPage == Page::Chain, Page::Chain));
-        tabs.push_back(tab(TrUpper("common.effect"), mPage == Page::Effect, Page::Effect));
-    }
-
+    const bool play = mPage == Page::Chain || mPage == Page::Effect || mPage == Page::Pads;
+    tabs.push_back(tab(Tr("common.playCaps"), play, mSplit && PlayShown() ? mPage : Page::Chain));
     tabs.push_back(tab(Tr("app.tonesCaps"), mPage == Page::Tones, Page::Tones));
 
     if (JamShown())
@@ -240,7 +232,7 @@ Ptr Shell::BuildStackTabs()
     };
     std::vector<Ptr> row{HGap(8), Tight(tabs), Stretch(),
                          tool(
-                             "ui-tuner", Tr("common.tuner"), false, [this] { OpenTuner(); },
+                             "ui-tuner", Tr("common.tuner"), mPage == Page::Tuner, [this] { ToggleTuner(); },
                              [this](el::point at) {
                                  if (const auto target =
                                          guitarfx::uiclient::RegistryLearnTarget(mState.automation, "global.tuner"))
@@ -666,7 +658,7 @@ Ptr Shell::BuildWideFooter()
     auto pads = tool("ui-pads", [this] { TogglePads(); });
     pads->Lit(mPage == Page::Pads).AccessName(Tr("app.setlists"));
     pads->Tooltip(Tr("app.tipSetlists"));
-    auto tuner = tool("ui-tuner", [this] { OpenTuner(); });
+    auto tuner = tool("ui-tuner", [this] { ToggleTuner(); });
     tuner->AccessName(Tr("common.tuner"));
     tuner->Tooltip(Tr("app.tipTuner"));
     tuner->onMenu = [this](el::point at) {

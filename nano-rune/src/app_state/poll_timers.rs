@@ -99,7 +99,7 @@ impl AppState {
             self.live_levels.update(&self.client.telemetry);
         }
 
-        if self.tuner_modal_open && drain.tuner_changed {
+        if self.tuner_open() && drain.tuner_changed {
             // Tuner readings are already engine-paced (~23 Hz); repaint every one so level
             // telemetry never beat-skips pitch updates.
             repaint = true;
@@ -109,7 +109,7 @@ impl AppState {
         let view_shows_change = drain.telemetry_changed || (drain.levels_changed && self.live_levels.read_by_view());
 
         if view_shows_change && !repaint {
-            let needs_live_telem = self.tuner_modal_open
+            let needs_live_telem = self.tuner_open()
                 || self.global_eq_open
                 || self.input_levelling_flyout_open
                 || self.input_levelling_modal_open
@@ -119,7 +119,7 @@ impl AppState {
                 || !self.is_heavy_modal_open();
 
             if needs_live_telem {
-                let min_interval = if self.tuner_modal_open {
+                let min_interval = if self.tuner_open() {
                     std::time::Duration::from_millis(24)
                 } else {
                     std::time::Duration::from_millis(42)

@@ -584,6 +584,7 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
     <div class="node-params-body">
       <section class="default-effect-shell${isNeuralModel ? " neural-model-effect" : ""}${nodeIsBypassed ? " is-bypassed" : ""}${hasCustomLayoutPresentation ? " has-custom-layout" : ""}">
         <div class="default-effect-shell-header">
+          <button class="effect-back-btn" type="button" title="${trHtml("app.backToSignalChain")}" aria-label="${trHtml("app.backToSignalChain")}">${renderIcon("ui-chevron-left", "effect-back-icon")}<span>${trHtml("app.chain")}</span></button>
           <div class="default-effect-shell-identity">
             <span class="default-effect-shell-led" aria-hidden="true"></span>
             <div class="default-effect-shell-titles">

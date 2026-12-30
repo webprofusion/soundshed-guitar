@@ -109,16 +109,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                         28.0,
                         11.0,
                         false,
-                        |s| {
-                            s.options_sheet_open = false;
-                            s.tuner_modal_open = true;
-                            s.proto.tuner_action(
-                                "start",
-                                json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }),
-                            );
-                            s.proto
-                                .tuner_action("setLiveMode", json!({ "liveMode": s.client.ext.tuner.live_mode }));
-                        },
+                        AppState::open_tuner,
                     )
                     .help(tr("app.tipTuner")),
                 )

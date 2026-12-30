@@ -3,13 +3,13 @@
  * A compact viewport wider than it is tall — a phone, which Android locks to
  * landscape, or a short desktop window — has width to spare and almost no
  * height. The stacked compact shell spent two whole rows of that height on
- * navigation: 36px for Play/Tones/Jam and 31px for the Chain/Effect tabs, which
+ * navigation: 36px for Play/Tones/Jam and 31px for the Chain/Effect tabs of the time, which
  * at 740x360 is 67px of the ~290px left for the stage.
  *
  * Here navigation moves into a rail down the left edge and both rows go. The rail
- * lists where you can be — Chain, Effect, Setlist, Tones, Jam — rather than which
+ * lists where you can be (Chain, Setlist, Tones, Jam) rather than which
  * panel is up, so each part of Play is one tap from anywhere instead of two. Play has
- * no button of its own on the rail; Chain, Effect and Setlist are what it is — except
+ * no button of its own on the rail; Chain and Setlist are what it is — except
  * in a split window (a tablet), where the chain shares the stage and Play comes back
  * in place of the first two.
  *
@@ -18,11 +18,12 @@
  * and click handlers, and settings keeps its handler.
  */
 
-/* Rail-only markup in the header, hidden everywhere else. (.icon-bar for the tools,
-   which are also .icon-btn, whose display this has to beat.) */
+/* Rail-only markup in the header, hidden everywhere else. The tools are the tuner and
+   the looper, over the gear: they stand in for the footer's Tuner and Loop, which the
+   rail hides (css/compact/footer.css). */
 .nav-rail-stage,
 .nav-rail-setlist,
-.icon-bar .nav-rail-tool,
+.nav-rail-tool,
 .nav-tab-icon {
   display: none;
 }
@@ -104,11 +105,6 @@ html[data-density="compact"][data-compact-layout="rail"] .fx-selector-panel {
   width: min(calc(100% - 16px), 860px);
 }
 
-/* The rail's Chain, Effect and Setlist buttons are these tabs. */
-html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"] .compact-stage-tabs {
-  display: none;
-}
-
 /* ── The rail ───────────────────────────────────────────────────────────────── */
 
 html[data-density="compact"][data-compact-layout="rail"] .icon-bar {
@@ -122,8 +118,8 @@ html[data-density="compact"][data-compact-layout="rail"] .icon-bar {
   gap: 4px;
   width: calc(var(--compact-rail-width) + var(--ssg-safe-left));
   height: auto;
-  padding: calc(6px + var(--ssg-safe-top)) 5px calc(6px + var(--ssg-safe-bottom))
-    calc(5px + var(--ssg-safe-left));
+  padding: calc(6px + var(--ssg-safe-top)) 4px calc(6px + var(--ssg-safe-bottom))
+    calc(4px + var(--ssg-safe-left));
   border-bottom: none;
   border-right: 1px solid var(--border-dark);
   /* A very short window still has to be able to reach settings. */
@@ -143,11 +139,10 @@ html[data-density="compact"][data-compact-layout="rail"] .icon-bar-spacer {
   flex: 1 1 auto;
 }
 
+/* No box of its own: the tabs and the tools share the height as one column, and in a
+   window too short for them all give up the same. */
 html[data-density="compact"][data-compact-layout="rail"] .nav-tabs {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
-  height: auto;
+  display: contents;
 }
 
 /*
@@ -156,14 +151,16 @@ html[data-density="compact"][data-compact-layout="rail"] .nav-tabs {
 */
 html[data-density="compact"][data-compact-layout="rail"] .nav-tab {
   display: flex;
+  flex: 0 1 46px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
   width: 100% !important;
   height: auto !important;
-  min-height: 46px;
-  padding: 6px 2px 5px !important;
+  min-height: 32px;
+  /* The whole width for the label: SETLIST takes 50px in the widest theme's font. */
+  padding: 2px 0 !important;
   border: none !important;
   border-radius: var(--radius-lg) !important;
   font-size: 9px !important;
@@ -216,17 +213,19 @@ html[data-density="compact"][data-compact-layout="rail"] .nav-tab:focus-visible 
 
 /*
   Where you are. Tones and Jam get .active from switchMainPanel, as they do on the
-  bar. Chain, Effect and Setlist are all Play, so theirs is read off the root — the
+  bar. Chain and Setlist are both Play, so theirs is read off the root: the
   main panel, the stage and the play view (navigation.ts stamps data-play-view)
-  together — instead of being kept in step from script. So is a split rail's Play,
-  which gives way to Setlist while the pads are up.
+  together, instead of being kept in step from script. Chain is lit over an effect
+  too, whose controls are a view of the chain's. So is a split rail's Play,
+  which gives way to Setlist while the pads are up. The looper lights while its strip is open.
 */
 html[data-density="compact"][data-compact-layout="rail"] .nav-tab.active:not([data-panel="visualizer"]),
 html[data-density="compact"][data-compact-layout="rail"]:not([data-play-view="pads"]) .nav-tab.active[data-panel="visualizer"],
-html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"][data-compact-stage="chain"] .nav-rail-stage[data-compact-destination="chain"],
-html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"][data-compact-stage="detail"]:not([data-play-view="pads"]) .nav-rail-stage[data-compact-destination="detail"],
+html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"][data-compact-stage="chain"] .nav-rail-stage,
+html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"][data-compact-stage="detail"]:not([data-play-view="pads"]) .nav-rail-stage,
 html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"][data-compact-stage="detail"][data-play-view="pads"] .nav-rail-setlist,
-html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"][data-compact-split][data-play-view="pads"] .nav-rail-setlist {
+html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"][data-compact-split][data-play-view="pads"] .nav-rail-setlist,
+html[data-density="compact"][data-compact-layout="rail"] .nav-rail-tool[aria-pressed="true"] {
   background: color-mix(in srgb, var(--color-accent) 18%, transparent) !important;
   color: var(--color-accent) !important;
 }
@@ -246,35 +245,6 @@ html[data-density="compact"][data-compact-layout="rail"] .nav-settings-btn {
 html[data-density="compact"][data-compact-layout="rail"] .nav-settings-btn svg {
   width: 20px;
   height: 20px;
-}
-
-/* The tuner and the looper, squares over the gear as it is: tools rather than places,
-   so not tabs. They stand in for the footer's Tuner and Loop, which the rail hides
-   (css/compact/footer.css). The looper lights while its strip is open. */
-html[data-density="compact"][data-compact-layout="rail"] .nav-rail-tool {
-  display: inline-flex;
-  align-self: center;
-  flex: none;
-  width: 42px;
-  height: 42px;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-}
-
-html[data-density="compact"][data-compact-layout="rail"] .nav-rail-tool svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-html[data-density="compact"][data-compact-layout="rail"] .nav-rail-tool[aria-pressed="true"] {
-  border-color: var(--color-accent);
-  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
-  color: var(--color-accent);
 }
 
 /* An icon-only square above the gear; the label would not fit the rail. */
@@ -305,14 +275,14 @@ html[data-density="compact"][data-compact-layout="rail"] .jam-player-dock {
 
 @media (pointer: coarse) {
   html[data-density="compact"][data-compact-layout="rail"] .nav-tab {
-    min-height: 50px;
+    flex-basis: 50px;
   }
 }
 
 /*
   A phone held sideways: the five places, the tools and the gear are taller together
-  than a 360px window, and the gear is the last of them. The rail closes up so it
-  stays in view, no button going under 40px tall.
+  than a 360px window, and the gear is the last of them. The rail closes up and its
+  labelled buttons shrink so it stays in view.
 */
 @media (max-height: 420px) {
   html[data-density="compact"][data-compact-layout="rail"][data-compact-short] .icon-bar {
@@ -321,18 +291,17 @@ html[data-density="compact"][data-compact-layout="rail"] .jam-player-dock {
     padding-bottom: calc(3px + var(--ssg-safe-bottom));
   }
 
-  html[data-density="compact"][data-compact-layout="rail"][data-compact-short] .nav-tabs {
+  html[data-density="compact"][data-compact-layout="rail"][data-compact-short] .nav-tab {
     gap: 2px;
   }
 
-  html[data-density="compact"][data-compact-layout="rail"][data-compact-short] .nav-tab {
-    min-height: 42px;
-    padding: 3px 2px !important;
-    gap: 3px;
+  html[data-density="compact"][data-compact-layout="rail"][data-compact-short] .nav-tab-icon {
+    width: 17px;
+    height: 17px;
   }
 
-  html[data-density="compact"][data-compact-layout="rail"][data-compact-short] :is(.nav-rail-tool, .nav-settings-btn, .header-update-btn:not([hidden])) {
-    height: 40px !important;
-    min-height: 40px !important;
+  html[data-density="compact"][data-compact-layout="rail"][data-compact-short] :is(.nav-settings-btn, .header-update-btn:not([hidden])) {
+    height: 34px !important;
+    min-height: 34px !important;
   }
 }
