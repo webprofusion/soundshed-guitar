@@ -1,9 +1,11 @@
 #include "dsp/StemSeparator.h"
 
+#include "dsp/StemSegmentRunner.h"
 #include "util/FileIO.h"
 #include "util/PathEncoding.h"
 #include "util/Qoa.h"
 #include "util/Sha256.h"
+#include "util/SystemMemory.h"
 #include "util/Wav.h"
 
 #ifdef GUITARFX_ENABLE_STEM_SEPARATION
@@ -14,6 +16,7 @@
 #include <cmath>
 #include <fstream>
 #include <sstream>
+#include <thread>
 
 #ifdef _WIN32
     #ifndef NOMINMAX
@@ -31,10 +34,6 @@ namespace
 {
 constexpr double kDemucsSampleRate = 44100.0;
 constexpr double kPi = 3.14159265358979323846;
-
-struct SeparationCancelled : std::exception
-{
-};
 
 std::string PathForCStdio(const std::filesystem::path& path)
 {
@@ -128,6 +127,48 @@ std::string LowerHex(std::string s)
     std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return s;
 }
+
+#ifdef GUITARFX_ENABLE_STEM_SEPARATION
+/// The network's buffers for one thread. The weights are shared, and only read.
+class DemucsWorker final : public StemSegmentWorker
+{
+  public:
+    explicit DemucsWorker(const demucscpp::demucs_model& model)
+        : mModel(model), mBuffers(2, static_cast<int>(kStemSegmentFrames), kStemCount),
+          mStft(mBuffers.padded_segment_samples)
+    {
+    }
+
+    void Process(const std::vector<float>& left, const std::vector<float>& right,
+                 const std::function<void(float)>& onProgress, StemSet& out) override
+    {
+        for (std::size_t i = 0; i < kStemSegmentFrames; ++i)
+        {
+            mBuffers.mix(0, static_cast<Eigen::Index>(i)) = left[i];
+            mBuffers.mix(1, static_cast<Eigen::Index>(i)) = right[i];
+        }
+
+        demucscpp::model_inference(
+            mModel, mBuffers, mStft, [&onProgress](float done, const std::string&) { onProgress(done); }, 0.0f, 1.0f);
+
+        for (int s = 0; s < kStemCount; ++s)
+        {
+            auto& stem = out[static_cast<std::size_t>(s)];
+
+            for (std::size_t i = 0; i < kStemSegmentFrames; ++i)
+            {
+                stem.left[i] = mBuffers.targets_out(s, 0, static_cast<Eigen::Index>(i));
+                stem.right[i] = mBuffers.targets_out(s, 1, static_cast<Eigen::Index>(i));
+            }
+        }
+    }
+
+  private:
+    const demucscpp::demucs_model& mModel;
+    demucscpp::demucs_segment_buffers mBuffers;
+    demucscpp::stft_buffers mStft;
+};
+#endif
 } // namespace
 
 const char* StemIdKey(int index) noexcept
@@ -647,22 +688,9 @@ bool StemSeparator::Separate(const std::filesystem::path& userDataRoot, const st
     const std::vector<float> audio44kL = ResampleMono(inputL, inputSampleRate, kDemucsSampleRate, frames44k);
     const std::vector<float> audio44kR = ResampleMono(srcR, inputSampleRate, kDemucsSampleRate, frames44k);
 
-    Eigen::MatrixXf audioMat(2, static_cast<Eigen::Index>(frames44k));
-
-    for (std::size_t i = 0; i < frames44k; ++i)
-    {
-        audioMat(0, static_cast<Eigen::Index>(i)) = audio44kL[i];
-        audioMat(1, static_cast<Eigen::Index>(i)) = audio44kR[i];
-    }
-
     float lastProgress = 0.06f;
-    demucscpp::ProgressCallback cb = [&](float p, const std::string&) {
-        if (cancelFlag.load(std::memory_order_relaxed))
-        {
-            throw SeparationCancelled{};
-        }
-
-        const float mapped = 0.08f + std::clamp(p, 0.0f, 1.0f) * 0.84f;
+    const auto reportProgress = [&](float done) {
+        const float mapped = 0.08f + std::clamp(done, 0.0f, 1.0f) * 0.84f;
 
         if (onProgress && mapped - lastProgress >= 0.01f)
         {
@@ -672,53 +700,44 @@ bool StemSeparator::Separate(const std::filesystem::path& userDataRoot, const st
         }
     };
 
-    Eigen::Tensor3dXf targets;
-    try
+    if (model->is_4sources)
     {
-        targets = demucscpp::demucs_inference(*model, audioMat, cb);
-    }
-    catch (const SeparationCancelled&)
-    {
-        outError = "Stem separation cancelled.";
+        outError = "Unexpected stem count in the HTDemucs model.";
         return false;
     }
-    catch (const std::exception& e)
-    {
-        outError = std::string("Stem separation failed: ") + e.what();
-        return false;
-    }
+
+    // The memory is asked for with the model and the song already loaded.
+    const int threads = ChooseStemThreadCount(util::AvailableMemoryBytes(), std::thread::hardware_concurrency(),
+                                              StemSegmentCount(frames44k));
+    SeparatedStems stems44k;
+    stems44k.sampleRate = kDemucsSampleRate;
+    stems44k.totalFrames = frames44k;
+    std::string runError;
+    const StemRunResult run = RunStemSegments(
+        audio44kL, audio44kR, threads, [&model]() { return std::make_unique<DemucsWorker>(*model); }, cancelFlag,
+        reportProgress, stems44k.stems, runError);
 
     // Release model weights immediately to free RAM.
     model.reset();
 
-    if (targets.dimension(0) < kStemCount || targets.dimension(1) < 2)
+    switch (run)
     {
-        outError = "Unexpected stem tensor shape from HTDemucs.";
+    case StemRunResult::Done:
+        break;
+    case StemRunResult::Cancelled:
+        outError = "Stem separation cancelled.";
+        return false;
+    case StemRunResult::OutOfMemory:
+        outError = "Not enough memory to separate stems. Close some programs and try again.";
+        return false;
+    case StemRunResult::Failed:
+        outError = "Stem separation failed: " + runError;
         return false;
     }
 
     if (onProgress)
     {
         onProgress(0.94f, "Finalizing stems...");
-    }
-
-    SeparatedStems stems44k;
-    stems44k.sampleRate = kDemucsSampleRate;
-    stems44k.totalFrames = frames44k;
-
-    const std::size_t outLen = std::min<std::size_t>(frames44k, static_cast<std::size_t>(targets.dimension(2)));
-
-    for (int s = 0; s < kStemCount; ++s)
-    {
-        auto& dst = stems44k.stems[static_cast<std::size_t>(s)];
-        dst.left.assign(frames44k, 0.0f);
-        dst.right.assign(frames44k, 0.0f);
-
-        for (std::size_t i = 0; i < outLen; ++i)
-        {
-            dst.left[i] = targets(s, 0, static_cast<Eigen::Index>(i));
-            dst.right[i] = targets(s, 1, static_cast<Eigen::Index>(i));
-        }
     }
 
     if (!userDataRoot.empty() && !trackHashHex.empty())
@@ -732,7 +751,8 @@ bool StemSeparator::Separate(const std::filesystem::path& userDataRoot, const st
 
     for (int s = 0; s < kStemCount; ++s)
     {
-        const auto& src = stems44k.stems[static_cast<std::size_t>(s)];
+        // Taken, so that each stem's 44.1 kHz copy goes as soon as it has been used.
+        const StemBuffer src = std::move(stems44k.stems[static_cast<std::size_t>(s)]);
         auto& dst = resampled.stems[static_cast<std::size_t>(s)];
         dst.left = ResampleMono(src.left, kDemucsSampleRate, inputSampleRate, inputFrames);
         dst.right = ResampleMono(src.right, kDemucsSampleRate, inputSampleRate, inputFrames);

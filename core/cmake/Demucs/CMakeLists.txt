@@ -36,10 +36,14 @@ target_compile_definitions(SoundshedGuitarDemucs PRIVATE
     _CRT_SECURE_NO_WARNINGS
 )
 
+# BlockConv.hpp stands in for the library's conv.hpp, which needs four times the memory. It has the same
+# include guard, so including it first is enough.
+set(_demucs_conv "${CMAKE_CURRENT_LIST_DIR}/BlockConv.hpp")
+
 if(MSVC)
-    target_compile_options(SoundshedGuitarDemucs PRIVATE /W0 /bigobj)
+    target_compile_options(SoundshedGuitarDemucs PRIVATE /W0 /bigobj "/FI${_demucs_conv}")
 else()
-    target_compile_options(SoundshedGuitarDemucs PRIVATE -w)
+    target_compile_options(SoundshedGuitarDemucs PRIVATE -w "SHELL:-include \"${_demucs_conv}\"")
 endif()
 
 if(GUITARFX_OPTIMISE_NAM_IN_DEBUG)

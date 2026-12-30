@@ -699,7 +699,10 @@ Splits the track into guitar, drums, bass, vocals, piano and other.
   - **Working**: a progress bar with the current stage. The track can still be played.
   - **Failed**: the reason, in place of the hint. The button can be pressed again.
   - **Not in this build**: "Local stem separation engine is not enabled in this build.", and the button is disabled.
-- **Rules**: the split is done on the user's own computer. Results are kept for the next time the file is loaded.
+- **Rules**:
+  - The split is done on the user's own computer. Results are kept for the next time the file is loaded.
+  - It uses up to four processor cores, fewer when memory is short, at a low priority. The stems are the same however
+    many it uses.
 
 ### Stem mixer
 Sets the level of each stem.

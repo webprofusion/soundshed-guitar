@@ -187,6 +187,8 @@ set(TEST_SOURCES
     SceneSelectAutomationTests.cpp
     PluginEditHostReportTests.cpp
     SetlistMidiOutTests.cpp
+    StemConvolutionTests.cpp
+    StemSegmentRunnerTests.cpp
     StorageMigrationTests.cpp
     StompAutomationTests.cpp
     SignalChainMutationStressTest.cpp

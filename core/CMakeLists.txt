@@ -961,6 +961,8 @@ set(GUITARFX_CORE_SOURCES
     # Utilities
     src/dsp/BeatGridAnalyzer.h
     src/dsp/BeatGridAnalyzer.cpp
+    src/dsp/StemSegmentRunner.h
+    src/dsp/StemSegmentRunner.cpp
     src/dsp/StemSeparator.h
     src/dsp/StemSeparator.cpp
     src/i18n/Strings.h
@@ -987,6 +989,8 @@ set(GUITARFX_CORE_SOURCES
     src/util/SessionLog.cpp
     src/util/Sha256.h
     src/util/Sha256.cpp
+    src/util/SystemMemory.h
+    src/util/SystemMemory.cpp
     src/util/Utf8.h
     src/util/Wav.h
     src/util/Wav.cpp
