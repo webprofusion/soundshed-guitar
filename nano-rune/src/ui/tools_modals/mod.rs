@@ -14,7 +14,7 @@ mod number_field;
 mod tuner;
 mod tuner_intonation;
 
-pub use looper::build_looper_strip;
+pub use looper::{build_looper_strip, looper_button_name, looper_button_tip, looper_state_ink};
 pub use metronome::{build_metronome_modal_overlay, default_beat_pattern_for};
 pub use midi::build_midi_modal_overlay;
 pub use midi_learn_menu::build_midi_learn_menu_overlay;

@@ -32,6 +32,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -220,6 +221,20 @@ class LooperService
         float calibrationGain = 1.0f;
     };
 
+    /// What a cleared loop was, for Undo: the project it belonged to, and the tempo a Bars loop held.
+    struct ClearedLoop
+    {
+        std::vector<std::uint32_t> serials; ///< Its layers
+        std::string projectId;
+        std::string projectTitle;
+        std::string savedKey;
+        int layerNumber = 0;
+        bool heldTempo = false;
+        double tempoBpm = 120.0;
+        int timeSigNum = 4;
+        int timeSigDen = 4;
+    };
+
     /// Hands it to the engine, once what was handed over before is in place; `finish` takes it off
     /// mAddingRiffs.
     void LandRiff(const RenderedRiff& riff, const std::function<void()>& finish);
@@ -239,6 +254,8 @@ class LooperService
     void StoreSettings();
     void ApplySettingsToEngine();
     void ManageBuffers(const looper::LooperSnapshot& snapshot);
+    /// Keeps what the service knows of a cleared loop, and puts it back when Undo brings the loop back.
+    void TrackCleared(const looper::LooperSnapshot& snapshot);
     std::shared_ptr<Buffer> Allocate(std::int64_t capacity, int diChannels);
     void Offer(looper::LooperCommand::Type type, const std::shared_ptr<Buffer>& buffer);
     void TrackLayers(const looper::LooperSnapshot& snapshot);
@@ -277,8 +294,10 @@ class LooperService
     looper::LooperSnapshot mSnapshot;
     bool mHaveSnapshot = false;
     std::map<std::uint32_t, LayerMeta> mLayers;
+    std::optional<ClearedLoop> mCleared;
     bool mGuidanceForCountIn = false;
     bool mTempoLocked = false;
+    bool mBarsLoop = false; ///< The last snapshot had a Bars loop
     std::string mPendingNotice;
 
     // Projects.

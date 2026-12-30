@@ -27,7 +27,8 @@ class Pressable : public el::element, public Drawn, public Focusable, public Tap
     std::function<void()> onClick;
     std::function<void()> onDoubleClick;
     /// A right click (a long press on a touch screen), at a point in view coordinates: the
-    /// control's context menu, such as MIDI Learn.
+    /// control's context menu, such as MIDI Learn. It opens on one that is disabled too: the
+    /// looper's Stop can be mapped before there is a loop to stop.
     std::function<void(el::point at)> onMenu;
 
     [[nodiscard]] AccessInfo Describe() const override
@@ -87,7 +88,7 @@ class Pressable : public el::element, public Drawn, public Focusable, public Tap
 
     bool click(const el::context& ctx, el::mouse_button btn) override
     {
-        if (mEnabled && btn.state == el::mouse_button::right && onMenu)
+        if (btn.state == el::mouse_button::right && onMenu)
         {
             if (btn.down)
             {
@@ -97,9 +98,20 @@ class Pressable : public el::element, public Drawn, public Focusable, public Tap
             return true;
         }
 
-        if (!mEnabled || btn.state != el::mouse_button::left)
+        if (btn.state != el::mouse_button::left)
         {
             return false;
+        }
+
+        if (!mEnabled)
+        {
+            if (onMenu && btn.down)
+            {
+                const auto at = ToView(ctx, btn.pos);
+                LongPress::Press(at, [menu = onMenu, at] { menu(at); });
+            }
+
+            return onMenu != nullptr;
         }
 
         if (btn.down)

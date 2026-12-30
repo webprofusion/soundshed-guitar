@@ -24,43 +24,51 @@ pub(super) fn build_looper_more_panel(s: &AppState, theme: &Theme, l: &LooperSta
 
 fn redo_and_clear(s: &AppState, theme: &Theme, l: &LooperState) -> [El; 2] {
     [
-        skinned_button(
-            "loop/redo",
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            None,
-            Some(tr("common.redo")),
-            None,
-            28.0,
-            10.5,
-            !l.can_redo,
-            |s| s.proto.looper_cmd("redo"),
+        looper::learn(
+            s,
+            skinned_button(
+                "loop/redo",
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                None,
+                Some(tr("common.redo")),
+                None,
+                28.0,
+                10.5,
+                !l.can_redo,
+                |s| s.proto.looper_cmd("redo"),
+            ),
+            "redo",
         ),
-        skinned_button(
-            "loop/clear",
-            theme,
-            &s.assets,
-            ButtonLook::Edged,
-            None,
-            Some(tr("common.clear")),
-            None,
-            28.0,
-            10.5,
-            l.state == "empty" && !l.can_redo,
-            |s| {
-                // Only a loop that would be lost is asked about.
-                if s.client.ext.looper.dirty {
-                    s.ask_confirm(
-                        tr("looper.clearTheLoop"),
-                        tr("looper.clearTheLoopItHas"),
-                        tr("common.clear"),
-                        ConfirmAction::ClearLooper,
-                    );
-                } else {
-                    s.proto.looper_cmd("clear");
-                }
-            },
+        looper::learn(
+            s,
+            skinned_button(
+                "loop/clear",
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                None,
+                Some(tr("common.clear")),
+                None,
+                28.0,
+                10.5,
+                l.state == "empty" && !l.can_redo,
+                |s| {
+                    // Only a loop that would be lost is asked about.
+                    if s.client.ext.looper.dirty {
+                        s.ask_confirm(
+                            tr("looper.clearTheLoop"),
+                            tr("looper.clearTheLoopItHas"),
+                            tr("common.clear"),
+                            ConfirmAction::ClearLooper,
+                        );
+                    } else {
+                        s.proto.looper_cmd("clear");
+                    }
+                },
+            ),
+            "clear",
         ),
     ]
 }
@@ -407,14 +415,16 @@ fn options(s: &AppState, theme: &Theme, l: &LooperState) -> El {
                                 .font(theme.ui_font(10.0, 600.0))
                                 .color(theme.text_secondary()),
                         )
-                        .child(
+                        .child(looper::learn(
+                            s,
                             h_slider("loop/opt/lvl", theme, 100.0, level_norm, 0.5, |s, n| {
                                 let v = (n as f64 * 2.0).clamp(0.0, 2.0);
                                 s.client.ext.looper.level = v;
                                 s.proto.set_looper(json!({ "level": v }));
                             })
                             .help(tr("looper.loopLevel")),
-                        )
+                            "level",
+                        ))
                         .child(
                             text(format!("{:.0}%", l.level * 100.0))
                                 .font(theme.ui_font(10.0, 600.0))

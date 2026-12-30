@@ -4,6 +4,7 @@
 #include "ui/widgets/ControlSkin.h"
 #include "ui/widgets/Graphics.h"
 #include "ui/widgets/Layout.h"
+#include "ui/widgets/LongPress.h"
 #include "ui/widgets/HoverTip.h"
 #include "ui/widgets/Tooltip.h"
 
@@ -410,9 +411,32 @@ void Button::draw(const el::context& ctx)
 
 bool Button::click(const el::context& ctx, el::mouse_button btn)
 {
-    if (!mEnabled || btn.state != el::mouse_button::left)
+    if (btn.state == el::mouse_button::right && mOnMenu)
+    {
+        if (btn.down)
+        {
+            const auto menu = mOnMenu; // it opens a menu over whatever rebuilds
+            menu(ToView(ctx, btn.pos));
+        }
+
+        return true;
+    }
+
+    if (btn.state != el::mouse_button::left)
     {
         return false;
+    }
+
+    // Held, a finger's press is the right click (LongPress.h).
+    if (btn.down && mOnMenu)
+    {
+        const auto at = ToView(ctx, btn.pos);
+        LongPress::Press(at, [menu = mOnMenu, at] { menu(at); });
+    }
+
+    if (!mEnabled)
+    {
+        return mOnMenu != nullptr;
     }
 
     if (btn.down)
@@ -426,7 +450,7 @@ bool Button::click(const el::context& ctx, el::mouse_button btn)
     mDown = false;
     ctx.view.refresh(ctx);
 
-    if (wasDown && ctx.bounds.includes(btn.pos))
+    if (wasDown && ctx.bounds.includes(btn.pos) && !(mOnMenu && LongPress::Fired()))
     {
         RunFromCopy(mOnClick); // it may rebuild the row this button is in
     }
@@ -436,6 +460,13 @@ bool Button::click(const el::context& ctx, el::mouse_button btn)
 
 bool Button::key(const el::context& ctx, el::key_info k)
 {
+    if (IsMenuKey(k) && mOnMenu)
+    {
+        const auto menu = mOnMenu;
+        menu(cycfi::artist::center_point(ToView(ctx, ctx.bounds)));
+        return true;
+    }
+
     return IsPressKey(k) && Activate(ctx.bounds);
 }
 

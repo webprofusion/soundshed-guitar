@@ -221,7 +221,7 @@ keeps the existing Library/Folder behavior.
 | `saveLocalIndexExternalMetadata` | `{contentHash, metadata}` | Store metadata found for a file (the Folder tab's Tone3000 match) on the `LocalResourceIndex` entry with that content hash. Not answered |
 | `revealFileInFolder` | `{path}` | Reveal a local file or folder in the OS file manager (Explorer `/select`, macOS `open -R`, Linux `xdg-open`) |
 | `openDataFolder` | `{}` | Open Soundshed's settings folder (created if missing) in the OS file manager, as `revealFileInFolder` does |
-| `looperCommand` | `{command}` | The looper's transport: `recPlayDub` (record, then play, then overdub), `record`, `play`, `overdub`, `stop`, `undo`, `redo`, `clear`. Applied at the start of the engine's next block. A Bars take started with the metronome off counts in on the riff guidance click |
+| `looperCommand` | `{command}` | The looper's transport: `recPlayDub` (record, then play, then overdub), `record`, `play`, `overdub`, `stop`, `undo`, `redo`, `clear` (`undo` brings a cleared loop back, stopped, until something new is recorded or opened). Applied at the start of the engine's next block. A Bars take started with the metronome off counts in on the riff guidance click |
 | `setLooper` | `{enabled?, maxSeconds?, memoryBudgetMb?, level?, start?, length?, bars?, countInBars?, clickWhileRecording?, afterRecord?, armThresholdDb?, alignOffsetMs?}` | Looper settings, kept in the app settings under `looper`. `start` is `press` or `armed`, `length` `free` or `bars`, `afterRecord` `play` or `overdub`; `maxSeconds` snaps to 30, 60, 120 or 300 |
 | `setLooperLayer` | `{layerId, level?, balance?, muted?, solo?, title?}` | One layer's mix (ramped over 10 ms) or its name |
 | `removeLooperLayer` | `{layerId}` | Remove any layer, as an undoable step |
@@ -1386,7 +1386,9 @@ Layers opens a row per layer, newest first: name (editable), the preset it was p
 remove. Click switches the metronome, which is the loop's click: while a loop has a length the click stops with it, starts again with it in time, and stays on the loop through its wraps. The tone chip re-amps the layer through the current rig (showing its progress), ↺ brings the recorded tone back, and Re-amp all does every layer. The panel's first row is the drums: the metronome's start and stop, level, pan and sound (`looper/drums.ts`). The Export menu saves the loop as WAV files (Mix, Mix × 4 or Each layer: `exportLooperProject`). The Loops menu opens and deletes the saved loops, and lists the riffs, each added as a layer when clicked; the state reads "Adding riff N%" while one is rendered. The strip redraws its markup only when its shape changes (`shapeKey` in `looper.ts`); while
 the loop runs it moves the time, bar and playhead in place, and a slider being dragged is left
 alone. At compact density only the transport's state button, Stop and Undo and the waveform
-remain. The first `getLooperState` is sent after `uiReady`, since replies sent before the page
+remain. The buttons that open the strip (the footer's Loop and the side rail's Looper) take the state as
+`data-looper-state`, which colours their icon, and in their name and tooltip, so it can be read with the
+strip shut. The transport buttons and the loop level have the MIDI Learn menu. The first `getLooperState` is sent after `uiReady`, since replies sent before the page
 registers its receiver are lost.
 
 ## Tones Panel Notes

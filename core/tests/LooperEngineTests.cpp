@@ -4,6 +4,7 @@
 #include "AudioThreadAllocations.h"
 #include "LooperTestRig.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <memory>
@@ -147,40 +148,6 @@ void TestOverdubAcrossWrapsMakesALayerPerPass()
     Check(Rig::DiAt(layers[1], length, 1000) == 0.0f && Rig::DiAt(layers[1], length, 1000 + 240) == 0.25f,
           "a pressed punch-in ramps in over 5 ms");
     Check(Rig::DiAt(layers[4], length, 2999) == 0.0f, "a pressed punch-out ramps out");
-}
-
-/// A loop of one DC layer, and a second whose wet sound is 0.2 across the whole loop.
-std::unique_ptr<Rig> MakeTwoLayerRig(std::int64_t length)
-{
-    auto rig = std::make_unique<Rig>();
-    Rig& r = *rig;
-    const std::int64_t close = 1000 + length;
-    r.di = [close, length](std::int64_t t) {
-        if (t >= 1000 && t < close)
-        {
-            return 0.2f;
-        }
-
-        return t >= close + length && t < close + 2 * length ? 0.4f : 0.0f;
-    };
-    r.RunTo(1000);
-    r.Press(LooperAction::Record);
-    r.RunTo(close);
-    r.Press(LooperAction::Play);
-    r.RunTo(close + length);
-    r.Press(LooperAction::Overdub);
-    r.RunTo(close + 2 * length);
-    r.Press(LooperAction::Play);
-    r.Run(length);
-    return rig;
-}
-
-float OutputAt(const Rig& rig, std::int64_t loopPos, std::int64_t length)
-{
-    // Playback alone (the DI is silent by now), at a loop position in the last pass run.
-    const std::int64_t close = 1000 + length;
-    const std::int64_t t = rig.now - length + ((loopPos - (rig.now - length - close)) % length + length) % length;
-    return rig.outL[static_cast<std::size_t>(t)];
 }
 
 void TestUndoRedoAndRemove()
@@ -582,7 +549,7 @@ void TestTunerMutePunchesOutAndKeepsTime()
     Check(rig.Layers().size() == 2, "the punched-out take is a layer");
 }
 
-/// Stop fades and returns to the top; Clear frees every slot.
+/// Stop fades and returns to the top; Clear empties the loop, and Reset frees every slot.
 void TestStopAndClear()
 {
     Rig rig;
@@ -605,16 +572,23 @@ void TestStopAndClear()
     rig.Press(LooperAction::Clear);
     rig.Run(1000);
     const auto snap = rig.Snap();
-    Check(snap.state == LooperState::Empty && snap.length == 0, "clear empties the loop");
+    Check(snap.state == LooperState::Empty && snap.length == 0 && !snap.playing && snap.visibleLayers == 0,
+          "clear empties the loop");
+    Check(snap.cleared && snap.canUndo && !snap.canRedo, "and keeps it for Undo");
+    Check(snap.capture == &rig.capture->audio, "the capture buffer stays");
+
+    rig.engine.Enqueue({LooperCommand::Type::Reset, LooperAction::RecPlayDub, -1, nullptr});
+    rig.Run(1000);
+    const auto reset = rig.Snap();
+    Check(!reset.cleared && !reset.canUndo, "a reset keeps nothing for Undo");
     bool allFree = true;
 
-    for (const auto& slot : snap.slots)
+    for (const auto& slot : reset.slots)
     {
         allFree = allFree && slot.status == SlotStatus::Free && slot.audio == nullptr;
     }
 
     Check(allFree, "and lets go of every buffer");
-    Check(snap.capture == &rig.capture->audio, "the capture buffer stays");
 
     rig.engine.Mix(0).muted.store(true);
     rig.engine.Mix(0).level.store(0.0f);
@@ -700,9 +674,9 @@ void TestNoAllocationOnTheAudioThread()
             }
         };
 
-        for (const auto action :
-             {LooperAction::RecPlayDub, LooperAction::RecPlayDub, LooperAction::Overdub, LooperAction::Play,
-              LooperAction::Undo, LooperAction::Redo, LooperAction::Stop, LooperAction::Play, LooperAction::Clear})
+        for (const auto action : {LooperAction::RecPlayDub, LooperAction::RecPlayDub, LooperAction::Overdub,
+                                  LooperAction::Play, LooperAction::Undo, LooperAction::Redo, LooperAction::Stop,
+                                  LooperAction::Play, LooperAction::Clear, LooperAction::Undo, LooperAction::Redo})
         {
             engine.Press(action);
             run(400);

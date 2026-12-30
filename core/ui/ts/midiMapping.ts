@@ -74,7 +74,8 @@ export function resolveMidiLearnTarget(element: Element | null, context: MidiLea
     ?? resolveSetlistControl(element, context)
     ?? resolveStomp(element, context)
     ?? resolvePresetNavControl(element, context)
-    ?? resolveTunerControl(element, context);
+    ?? resolveTunerControl(element, context)
+    ?? resolveLooperControl(element, context);
 }
 
 /** The node selector that ties a per-preset mapping to one node: `id:<nodeId>`. */
@@ -238,6 +239,15 @@ function resolveTunerControl(element: Element, context: MidiLearnTargetContext):
     return registryTarget("global.tuner", context);
   }
   return null;
+}
+
+/** The looper strip's transport buttons, and its loop level. */
+function resolveLooperControl(element: Element, context: MidiLearnTargetContext): MidiLearnTarget | null {
+  const command = element.closest<HTMLElement>("[data-looper-command]")?.dataset.looperCommand;
+  if (command) {
+    return registryTarget(`looper.${command}`, context);
+  }
+  return element.closest('[data-looper-option="level"]') ? registryTarget("looper.level", context) : null;
 }
 
 /** The target picker's parts: the slot's own address when nothing else lists it, the playing preset's effects, the app's controls, every effect. */

@@ -1089,6 +1089,8 @@ class Shell
     // Automation.cpp: MIDI and automation, as the web UI's midiLearnMenu.ts and automationPanel.ts.
     /// A control's right-click MIDI Learn menu, for the address it drives.
     void OpenMidiLearnMenu(const guitarfx::uiclient::MidiLearnTarget& target, el::point at);
+    /// A control's onMenu that opens it for one registry address ("looper.stop").
+    [[nodiscard]] std::function<void(el::point at)> LearnMenu(std::string address);
     /// The same, for one node's parameter (nothing for one a mapping cannot reach), for its on/off
     /// (its card's power, its panel's switch), and for the global input and output knobs
     /// ("input", "output").
@@ -2105,6 +2107,11 @@ class Shell
     // LooperStrip.cpp
     [[nodiscard]] bool LooperShown() const; // the feature is on and the app is the standalone one
     void ToggleLooper();
+    /// What the looper is doing, for the buttons that open its strip: a pedal works it with the strip
+    /// shut. The icon's colour (none with no loop, or one stopped), the button's name and its tooltip.
+    [[nodiscard]] std::optional<el::color> LooperStateInk() const;
+    [[nodiscard]] std::string LooperButtonName() const;
+    [[nodiscard]] std::string LooperButtonTip() const;
     [[nodiscard]] std::string LooperShape() const;
     Ptr BuildLooperStrip();
     /// The footers' Rec and Loop buttons, or null where they are not offered. The compact frame has
@@ -2274,6 +2281,7 @@ class Shell
     SlotPtr mLooperSlot;
     bool mLooperOpen = false;
     bool mLooperButtonShown = false;
+    std::string mLooperButtonState; // the state its button was last drawn with
     std::string mLooperShape;
     std::shared_ptr<class Waveform> mLooperWave;
     std::shared_ptr<Button> mLooperMain;

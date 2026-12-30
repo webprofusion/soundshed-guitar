@@ -249,7 +249,11 @@ Ptr Shell::BuildStackTabs()
 
     if (LooperShown())
     {
-        row.insert(row.end(), {HGap(4), tool("ui-loop", Tr("app.looper"), mLooperOpen, [this] { ToggleLooper(); })});
+        auto looper = std::make_shared<IconButton>(mTheme, mIcons, "ui-loop", IconButton::Look::Tool);
+        looper->Size(28, 28).IconSize(16).Lit(mLooperOpen).IconInk(LooperStateInk()).AccessName(LooperButtonName());
+        looper->Tooltip(LooperButtonTip());
+        looper->onClick = [this] { ToggleLooper(); };
+        row.insert(row.end(), {HGap(4), Pad(0, 4, 0, 4, looper)});
     }
 
     auto settings = std::make_shared<IconButton>(mTheme, mIcons, "ui-gear", IconButton::Look::Edged);
@@ -620,8 +624,8 @@ std::shared_ptr<IconButton> Shell::BuildLoopButton(float size)
     }
 
     auto loop = ToolButton(mTheme, mIcons, "ui-loop", [this] { ToggleLooper(); }, size, 16.0f);
-    loop->Lit(mLooperOpen).AccessName(Tr("app.looper"));
-    loop->Tooltip(Tr("app.tipLooper"));
+    loop->Lit(mLooperOpen).IconInk(LooperStateInk()).AccessName(LooperButtonName());
+    loop->Tooltip(LooperButtonTip());
 
     if (mWide)
     {

@@ -128,9 +128,21 @@ void TestLayerEditsAndUndo(Session& s)
 void TestClearAndSwitchOff(Session& s)
 {
     s.playing = false;
+    const int layers = s.State().value("layerCount", 0);
     s.Command("clear");
     s.Run(0.1);
-    Check(s.State().value("state", std::string()) == "empty", "cleared");
+    auto cleared = s.State();
+    Check(cleared.value("state", std::string()) == "empty" && cleared.value("layerCount", -1) == 0 &&
+              cleared.value("lengthSec", -1.0) == 0.0 && !cleared.value("dirty", true),
+          "cleared: " + cleared.dump());
+    Check(cleared.value("canUndo", false), "and it can be undone");
+    s.Command("undo");
+    s.Run(0.1);
+    cleared = s.State();
+    Check(cleared.value("state", std::string()) == "stopped" && cleared.value("layerCount", 0) == layers,
+          "which brings every layer back: " + cleared.dump());
+    s.Command("clear");
+    s.Run(0.1);
     s.Send({{"type", "setLooper"}, {"enabled", false}});
     s.Run(0.1);
     const auto state = s.State();
@@ -163,6 +175,16 @@ void TestBarsCountInAndTempoLock(Session& s)
     s.Command("clear");
     s.Run(0.2);
     Check(!s.State().value("tempoLocked", true), "clear unlocks it");
+    s.Send({{"type", "setMetronome"}, {"bpm", 100.0}});
+    s.Run(0.05);
+    s.Command("undo");
+    s.Run(0.1);
+    state = s.State();
+    Check(state.value("tempoLocked", false) && std::abs(state.value("tempoBpm", 0.0) - 240.0) < 1e-9 &&
+              state.value("bars", 0) == 1,
+          "undo brings a Bars loop back with the tempo it was made at: " + state.dump());
+    s.Command("clear");
+    s.Run(0.2);
     s.Send({{"type", "setLooper"}, {"length", "free"}});
 }
 

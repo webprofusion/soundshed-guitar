@@ -122,7 +122,7 @@ RiffRecorder::Audio RiffRecorder::Release()
         }
     }
 
-    mEngine.Press(LooperAction::Clear);
+    mEngine.Apply({LooperCommand::Type::Reset, LooperAction::RecPlayDub, -1, nullptr});
     mEngine.Apply({LooperCommand::Type::SetCapture, LooperAction::RecPlayDub, -1, nullptr});
     audio.left = std::move(mLeft);
     audio.right = std::move(mRight);

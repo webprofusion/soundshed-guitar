@@ -473,14 +473,15 @@ Built-in test signals for non-destructive preset auditioning without live guitar
 
 A phrase looper docked above the footer (standalone, behind the Recording and Looper feature switch): record a
 loop, layer overdubs on it (held across the wrap, one layer per pass), and mix, mute, solo,
-balance or remove each layer, with undo and redo. Press or Armed starts, Free or Bars lengths, a
+balance or remove each layer, with undo and redo (a cleared loop comes back too). Press or Armed starts, Free or Bars lengths, a
 count-in on the metronome. The metronome is the loop's click: it stops when the loop stops and
 starts again in time with it, and whether it is on is saved with the loop. An Armed take on the
 click starts on the beat nearest the first note. Each layer keeps its DI and the tone it was played with; a layer can be
 re-amped later through another preset, offline, and put back. Loops are saved as looper projects
 in the riff library, an unsaved one is recovered after a crash, a layer exports as a riff or a WAV,
 and a riff comes in as a layer. The loop itself exports as WAV files: its mix, once or four times
-round, or each layer. docs/plans/looper.md is the design.
+round, or each layer. A pedal is mapped from the buttons themselves (right-click, MIDI Learn), and the
+Loop button shows the looper's state while the strip is shut. docs/plans/looper.md is the design.
 
 ### Riff Library
 

@@ -28,6 +28,7 @@ bool LooperEngine::ReadSnapshot(LooperSnapshot& out) const
         out.clickBar = mPublishedClickBar.load(std::memory_order_relaxed);
         out.canUndo = mPublishedCanUndo.load(std::memory_order_relaxed);
         out.canRedo = mPublishedCanRedo.load(std::memory_order_relaxed);
+        out.cleared = mPublishedCleared.load(std::memory_order_relaxed);
         out.visibleLayers = mPublishedVisible.load(std::memory_order_relaxed);
         out.capture = mPublishedCapture.load(std::memory_order_relaxed);
         out.spare = mPublishedSpare.load(std::memory_order_relaxed);
@@ -77,6 +78,7 @@ void LooperEngine::Publish()
     mPublishedClickBar.store(mClickBar, std::memory_order_relaxed);
     mPublishedCanUndo.store(mHistoryCount > 0, std::memory_order_relaxed);
     mPublishedCanRedo.store(mRedoCount > 0, std::memory_order_relaxed);
+    mPublishedCleared.store(mCleared.slots != 0, std::memory_order_relaxed);
     mPublishedVisible.store(VisibleCount(), std::memory_order_relaxed);
     mPublishedCapture.store(mCapture, std::memory_order_relaxed);
     mPublishedSpare.store(mSpare, std::memory_order_relaxed);

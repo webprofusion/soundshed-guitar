@@ -113,6 +113,7 @@ struct LooperCommand
         ReplaceAudio, ///< `slot` plays and keeps `audio` from now on (its own copy, or a re-tone)
         LoadLoop,     ///< The loop is replaced by `loop`, Stopped, with nothing to undo
         AddLayer,     ///< `loop`'s one layer is added (as an undoable step); a new loop if empty
+        Reset,        ///< The loop goes for good: unlike a Clear, nothing is kept for Undo
     };
 
     Type type = Type::Action;
@@ -203,6 +204,8 @@ struct LooperSnapshot
     double clickBar = 0.0;
     bool canUndo = false;
     bool canRedo = false;
+    /// The loop was cleared, and Undo would bring it back: its layers are Hidden and `length` is 0.
+    bool cleared = false;
     int visibleLayers = 0;
     const LayerAudio* capture = nullptr;
     const LayerAudio* spare = nullptr;
@@ -410,13 +413,24 @@ class LooperEngine
     enum class EntryKind : std::uint8_t
     {
         Recorded,
-        Removed
+        Removed,
+        Cleared, ///< The whole loop (mCleared); `slot` is unused
     };
 
     struct Entry
     {
         EntryKind kind = EntryKind::Recorded;
         int slot = -1;
+    };
+
+    /// A loop put away by Clear until Undo brings it back, or a new loop or Reset lets it go.
+    /// Meanwhile the engine is as empty as without one: no length, no click, no bars.
+    struct ClearedLoop
+    {
+        std::uint32_t slots = 0; ///< The layers it had, a bit per slot; 0 when there is none
+        std::int64_t length = 0;
+        bool barsLoop = false;
+        double clickBar = 0.0;
     };
 
     struct PublishedSlot
@@ -437,7 +451,8 @@ class LooperEngine
     };
 
     static constexpr int kMaxWriters = 4;
-    static constexpr int kMaxEntries = 2 * kMaxLayers;
+    /// Each layer recorded and removed, and a Clear on top.
+    static constexpr int kMaxEntries = 2 * kMaxLayers + 1;
 
     /// No loop playing, nothing armed, counting in or being written.
     [[nodiscard]] bool IsIdle() const noexcept;
@@ -468,8 +483,25 @@ class LooperEngine
     /// The loop's place in the bar (0..1) at `playhead`, or -1 with no tempo.
     [[nodiscard]] double ClickBarAt(std::int64_t playhead) const noexcept;
     void BeginStop();
+    /// Puts the loop away as an undoable step, once it has faded out.
     void BeginClear();
+    /// Ends a clear's fade: the loop is put away, or let go when nothing of it is to be kept.
     void FinishClear();
+    /// Lets go of the loop and everything to undo, once it has faded out.
+    void BeginReset();
+    /// The same at once.
+    void Reset();
+    void StopTakes();
+    void EmptyTransport();
+    void HideLoop();
+    void RestoreCleared();
+
+    /// The length its layers have: the loop's, or the cleared loop's.
+    [[nodiscard]] std::int64_t LayerLength() const noexcept
+    {
+        return mCleared.slots != 0 ? mCleared.length : mLength;
+    }
+
     void Undo();
     void Redo();
     void RemoveLayer(int slot);
@@ -537,6 +569,7 @@ class LooperEngine
     std::array<Entry, kMaxEntries> mRedo{};
     int mHistoryCount = 0;
     int mRedoCount = 0;
+    ClearedLoop mCleared;
 
     std::int64_t mLength = 0;   ///< The loop's length, once the first layer closes
     std::int64_t mPlayhead = 0; ///< Loop position of the next sample played
@@ -584,6 +617,7 @@ class LooperEngine
     std::atomic<double> mPublishedClickBar{0.0};
     std::atomic<bool> mPublishedCanUndo{false};
     std::atomic<bool> mPublishedCanRedo{false};
+    std::atomic<bool> mPublishedCleared{false};
     std::atomic<int> mPublishedVisible{0};
     std::atomic<const LayerAudio*> mPublishedCapture{nullptr};
     std::atomic<const LayerAudio*> mPublishedSpare{nullptr};

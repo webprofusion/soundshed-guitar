@@ -4,15 +4,19 @@
  * Colours come from the theme's footer surface tokens, so it sits with the footer in every theme.
  */
 
+/* What the looper is doing, in the strip and on the buttons that open it. */
+:is(.looper-strip, #footer-looper-btn, #nav-rail-looper-btn) {
+  --looper-rec: #d9444c;
+  --looper-dub: #e0a12a;
+  --looper-play: #3fa864;
+}
+
 .looper-strip {
   --looper-bg: var(--bg-footer);
   --looper-fg: var(--text-dark-secondary, var(--text-dark-tertiary));
   --looper-fg-strong: var(--text-dark-primary);
   --looper-field-bg: var(--bg-dark-secondary);
   --looper-border: var(--border-dark-medium);
-  --looper-rec: #d9444c;
-  --looper-dub: #e0a12a;
-  --looper-play: #3fa864;
   --looper-wave: color-mix(in srgb, var(--color-accent) 70%, var(--looper-fg-strong));
   --looper-wave-live: var(--looper-rec);
   --looper-grid: color-mix(in srgb, var(--looper-fg) 30%, transparent);
@@ -33,6 +37,26 @@
   --looper-fg-strong: var(--text-primary);
   --looper-field-bg: var(--bg-elevated);
   --looper-border: var(--border-medium);
+}
+
+/*
+ * The footer's Loop and the rail's Looper say what the looper is doing while the strip is shut, on
+ * their icon: a take in the colour of its button, dimmed while it waits to start.
+ */
+:is(#footer-looper-btn, #nav-rail-looper-btn):is([data-looper-state="recording"], [data-looper-state="armed"], [data-looper-state="countIn"]) svg {
+  color: var(--looper-rec);
+}
+
+:is(#footer-looper-btn, #nav-rail-looper-btn):is([data-looper-state="overdubbing"], [data-looper-state="overdubArmed"]) svg {
+  color: var(--looper-dub-on-bar, var(--looper-dub));
+}
+
+:is(#footer-looper-btn, #nav-rail-looper-btn)[data-looper-state="playing"] svg {
+  color: var(--looper-play);
+}
+
+:is(#footer-looper-btn, #nav-rail-looper-btn):is([data-looper-state="armed"], [data-looper-state="countIn"], [data-looper-state="overdubArmed"]) svg {
+  opacity: 0.55;
 }
 
 .looper-strip[hidden] {

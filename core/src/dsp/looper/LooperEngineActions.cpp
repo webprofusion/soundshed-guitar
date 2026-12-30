@@ -54,6 +54,9 @@ void LooperEngine::ApplyCommand(const LooperCommand& command)
     case LooperCommand::Type::DropRedo:
         ClearRedo();
         break;
+    case LooperCommand::Type::Reset:
+        BeginReset();
+        break;
     case LooperCommand::Type::ReplaceAudio:
         ReplaceAudio(command);
         break;
@@ -260,8 +263,8 @@ void LooperEngine::ApplyAction(LooperAction action, int at)
 
 void LooperEngine::StartFirstLayer(int at)
 {
-    // A new loop: whatever the last one left behind (layers undone back to Empty) goes.
-    FinishClear();
+    // A new loop: whatever the last one left behind (cleared, or undone back to Empty) goes.
+    Reset();
 
     const bool playback = mSettings.playbackEnabled.load(std::memory_order_relaxed);
 

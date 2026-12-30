@@ -128,6 +128,122 @@ void LooperEngine::BeginStop()
 
 void LooperEngine::BeginClear()
 {
+    // Cleared already, or its layers all removed: a second press leaves what Undo would bring back.
+    if (mState == LooperState::Empty && mHistoryCount > 0)
+    {
+        return;
+    }
+
+    // An overdub in hand is not part of the loop yet, so it goes, as Undo would take it.
+    DiscardRecording();
+
+    if (VisibleCount() == 0)
+    {
+        if (mHistoryCount == 0)
+        {
+            BeginReset();
+            return;
+        }
+
+        // It was over a loop whose layers had all been removed, which Undo still brings back.
+        StopTakes();
+        mState = LooperState::Playing;
+        AfterVisibilityChange();
+        return;
+    }
+
+    ClearRedo();
+    mHistory[static_cast<std::size_t>(mHistoryCount++)] = {EntryKind::Cleared, -1};
+    HideLoop();
+}
+
+void LooperEngine::HideLoop()
+{
+    mCleared = {0, mLength, mBarsLoop, mClickBar};
+
+    for (int s = 0; s < kMaxLayers; ++s)
+    {
+        if (mSlots[static_cast<std::size_t>(s)].status == SlotStatus::Visible)
+        {
+            mCleared.slots |= 1u << s;
+            HideSlot(s); // which ends its tail, so nothing writes to it again
+        }
+    }
+
+    StopTakes();
+    mState = LooperState::Empty;
+
+    if (mPlaying)
+    {
+        mClearing = true;
+        return;
+    }
+
+    EmptyTransport();
+}
+
+void LooperEngine::RestoreCleared()
+{
+    mLength = mCleared.length;
+    mBarsLoop = mCleared.barsLoop;
+    mClickBar = mCleared.clickBar;
+
+    for (int s = 0; s < kMaxLayers; ++s)
+    {
+        if ((mCleared.slots & (1u << s)) != 0)
+        {
+            ShowSlot(s);
+        }
+    }
+
+    mCleared = {};
+    mState = LooperState::Stopped;
+}
+
+void LooperEngine::BeginReset()
+{
+    StopTakes();
+    mHistoryCount = 0;
+    mRedoCount = 0;
+    mCleared = {};
+
+    if (mPlaying)
+    {
+        mClearing = true;
+        mState = LooperState::Empty;
+        return;
+    }
+
+    Reset();
+}
+
+void LooperEngine::FinishClear()
+{
+    if (mCleared.slots != 0)
+    {
+        EmptyTransport();
+        return;
+    }
+
+    Reset();
+}
+
+void LooperEngine::Reset()
+{
+    for (int s = 0; s < kMaxLayers; ++s)
+    {
+        ReleaseSlot(s, true);
+    }
+
+    mHistoryCount = 0;
+    mRedoCount = 0;
+    mCleared = {};
+    EmptyTransport();
+}
+
+/// Whatever is being recorded, or about to be, stops where it is.
+void LooperEngine::StopTakes()
+{
     for (auto& w : mWriters)
     {
         w.phase = WriterPhase::Off;
@@ -138,28 +254,11 @@ void LooperEngine::BeginClear()
     mPendingArm = -1;
     mCountInLeft = 0;
     mDeferredOverdub = false;
-
-    if (mPlaying)
-    {
-        mHistoryCount = 0;
-        mRedoCount = 0;
-        mClearing = true;
-        mState = LooperState::Empty;
-        return;
-    }
-
-    FinishClear();
 }
 
-void LooperEngine::FinishClear()
+void LooperEngine::EmptyTransport()
 {
-    for (int s = 0; s < kMaxLayers; ++s)
-    {
-        ReleaseSlot(s, true);
-    }
-
-    mHistoryCount = 0;
-    mRedoCount = 0;
+    StopTakes();
     mLength = 0;
     mPlayhead = 0;
     mPlaying = false;
@@ -169,11 +268,6 @@ void LooperEngine::FinishClear()
     mClickBar = 0.0;
     mFirstBars = false;
     mTargetLength = 0;
-    mDeferredOverdub = false;
-    mRingArmed = false;
-    mPendingStart = -1;
-    mPendingArm = -1;
-    mCountInLeft = 0;
     mWrapPending = false;
     mState = LooperState::Empty;
 }
@@ -187,15 +281,25 @@ void LooperEngine::Undo()
         return;
     }
 
+    // A loop still fading out is put away first, then brought back from its start.
+    if (mClearing)
+    {
+        FinishClear();
+    }
+
     const Entry entry = mHistory[static_cast<std::size_t>(--mHistoryCount)];
 
-    if (entry.kind == EntryKind::Recorded)
+    switch (entry.kind)
     {
+    case EntryKind::Recorded:
         HideSlot(entry.slot);
-    }
-    else
-    {
+        break;
+    case EntryKind::Removed:
         ShowSlot(entry.slot);
+        break;
+    case EntryKind::Cleared:
+        RestoreCleared();
+        break;
     }
 
     mRedo[static_cast<std::size_t>(mRedoCount++)] = entry;
@@ -211,13 +315,17 @@ void LooperEngine::Redo()
 
     const Entry entry = mRedo[static_cast<std::size_t>(--mRedoCount)];
 
-    if (entry.kind == EntryKind::Recorded)
+    switch (entry.kind)
     {
+    case EntryKind::Recorded:
         ShowSlot(entry.slot);
-    }
-    else
-    {
+        break;
+    case EntryKind::Removed:
         HideSlot(entry.slot);
+        break;
+    case EntryKind::Cleared:
+        HideLoop();
+        break;
     }
 
     mHistory[static_cast<std::size_t>(mHistoryCount++)] = entry;
@@ -324,6 +432,11 @@ void LooperEngine::ReleaseUnreferenced()
 
 bool LooperEngine::IsReferenced(int slotIndex) const
 {
+    if ((mCleared.slots & (1u << slotIndex)) != 0)
+    {
+        return true;
+    }
+
     for (int e = 0; e < mHistoryCount; ++e)
     {
         if (mHistory[static_cast<std::size_t>(e)].slot == slotIndex)
@@ -423,8 +536,10 @@ void LooperEngine::ReplaceAudio(const LooperCommand& command)
 {
     const int slotIndex = command.slot;
     const LayerAudio* audio = command.audio;
+    // A cleared loop's layers are swapped too: a copy or a re-tone may land just after the Clear.
+    const std::int64_t length = LayerLength();
 
-    if (slotIndex < 0 || slotIndex >= kMaxLayers || !audio || !audio->wet[0] || audio->capacity < mLength)
+    if (slotIndex < 0 || slotIndex >= kMaxLayers || !audio || !audio->wet[0] || audio->capacity < length)
     {
         return;
     }
@@ -451,11 +566,11 @@ void LooperEngine::ReplaceAudio(const LooperCommand& command)
 
     slot.audio = audio;
     slot.head = 0;
-    slot.capacity = mLength;
+    slot.capacity = length;
 
     if (command.ringOut >= 0)
     {
-        slot.ringOut = std::min(command.ringOut, mLength);
+        slot.ringOut = std::min(command.ringOut, length);
     }
 }
 
@@ -464,6 +579,11 @@ void LooperEngine::AddLayer(const LoopImage* image)
     if (!image || image->layerCount < 1)
     {
         return;
+    }
+
+    if (mClearing)
+    {
+        FinishClear();
     }
 
     if (mLength <= 0)
@@ -512,7 +632,7 @@ void LooperEngine::LoadLoop(const LoopImage* image)
         return;
     }
 
-    FinishClear();
+    Reset();
     mLength = image->length;
     mBarsLoop = image->barsLoop;
     mClickBar = image->clickBar;
@@ -549,7 +669,7 @@ void LooperEngine::LoadLoop(const LoopImage* image)
 
     if (VisibleCount() == 0)
     {
-        FinishClear();
+        Reset();
         return;
     }
 

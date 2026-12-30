@@ -43,7 +43,8 @@ import {
   setLooperLayersOpen,
   setLooperStripOpen,
 } from "./looper/state.js";
-import { renderLooperStrip, updateLooperStrip } from "./looper/strip.js";
+import { looperStateLabel, renderLooperStrip, updateLooperStrip } from "./looper/strip.js";
+import type { LooperStatus } from "./looper/state.js";
 import { showNotification } from "./notifications.js";
 import { uiState } from "./state.js";
 import { SHARED_LOOPER_LIMITS, SHARED_LOOPER_NOTICES } from "./generated/uiShared.js";
@@ -79,6 +80,27 @@ function shapeKey(): string {
   return JSON.stringify([shape, settingsShape, isLooperLayersOpen() ? [layers, drumsShape()] : layers.length, projects, riffs]);
 }
 
+/**
+ * What the looper is doing, on the buttons that open the strip: a pedal works it with the strip shut.
+ * The colours are css/looper.css's; the name and tooltip say it in words.
+ */
+function showStateOnButtons(status: LooperStatus | null): void {
+  const state = status?.state ?? "empty";
+  const words = state === "empty" ? "" : looperStateLabel(state);
+  const name = words ? tr("looper.buttonName", { state: words }) : tr("app.looper");
+  const tip = words ? tr("looper.buttonTip", { state: words }) : tr("app.tipLooper");
+
+  for (const button of buttons) {
+    if (button.dataset.looperState === state && button.title === tip) {
+      continue;
+    }
+
+    button.dataset.looperState = state;
+    button.title = tip;
+    button.setAttribute("aria-label", name);
+  }
+}
+
 function render(full: boolean): void {
   const status = getLooperStatus();
   const on = isLooperOn();
@@ -96,6 +118,8 @@ function render(full: boolean): void {
     button.hidden = !(on && available);
     button.setAttribute("aria-pressed", String(isLooperStripOpen()));
   }
+
+  showStateOnButtons(on && available ? status : null);
 
   if (status?.notice && status.notice !== lastNotice) {
     showNotification(trText(SHARED_LOOPER_NOTICES[status.notice] ?? status.notice), status.noticeDetail ?? "");

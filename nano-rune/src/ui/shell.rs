@@ -7,6 +7,7 @@ use crate::ui::dialog::{APP, Centred, layer, title_bar};
 use crate::ui::on_screen_keyboard::keyboard_shift;
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::stage_zoom::{zoomed_chain, zoomed_panel};
+use crate::ui::tools_modals::{looper_button_name, looper_button_tip, looper_state_ink};
 use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
 use crate::ui::{
     chain, control_bar, designers, effect_panel, footer, jam, preset_details, setlist, settings, tones, tools_modals,
@@ -914,7 +915,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, height: f32) -> El {
     // The tuner and the looper have labels too; the update and Settings are icons alone.
     let labelled = items + 1 + usize::from(s.looper_available());
     let item_h = rail_item_height(height, item_h, labelled, 1 + usize::from(update), tool_h, pad, gap);
-    let labelled_btn = |key: &str, icon_name: &str, label_str: &str, active: bool| {
+    let labelled_btn = |key: &str, icon_name: &str, label_str: &str, active: bool, icon_ink: Option<Color>| {
         let ink = if active { theme.accent() } else { theme.text_secondary() };
         let mut btn = col()
             .key(key)
@@ -930,7 +931,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, height: f32) -> El {
                 &s.assets,
                 icon_name,
                 if item_h < 38.0 { 16.0 } else { 18.0 },
-                ink,
+                icon_ink.unwrap_or(ink),
             ))
             .child(text(label_str).font(theme.ui_font(9.0, 700.0)).color(ink));
 
@@ -945,7 +946,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, height: f32) -> El {
         btn
     };
     let rail_item = |key: &str, icon_name: &str, label_str: &str, active: bool, target: Page| {
-        labelled_btn(key, icon_name, label_str, active)
+        labelled_btn(key, icon_name, label_str, active, None)
             .role("tab")
             .on_press(move |s: &mut AppState| s.go_to(Destination::Page(target)))
     };
@@ -1015,7 +1016,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, height: f32) -> El {
     ));
 
     let mut bottom_items = col().items_center().gap(gap).child(
-        labelled_btn("rail/tuner", "ui-tuner", tr_upper("common.tuner"), s.tuner_open())
+        labelled_btn("rail/tuner", "ui-tuner", tr_upper("common.tuner"), s.tuner_open(), None)
             .role("button")
             .help(tr("app.tipTuner"))
             .on_press(|s: &mut AppState| s.go_to(Destination::Tuner)),
@@ -1023,10 +1024,17 @@ fn build_compact_rail(s: &AppState, theme: &Theme, height: f32) -> El {
 
     if s.looper_available() {
         bottom_items = bottom_items.child(
-            labelled_btn("rail/looper", "ui-loop", tr_upper("app.looper"), s.looper_strip_open)
-                .role("button")
-                .help(tr("app.tipLooper"))
-                .on_press(|s: &mut AppState| s.toggle_looper_strip()),
+            labelled_btn(
+                "rail/looper",
+                "ui-loop",
+                tr_upper("app.looper"),
+                s.looper_strip_open,
+                looper_state_ink(theme, &s.client.ext.looper),
+            )
+            .role("button")
+            .label(looper_button_name(&s.client.ext.looper))
+            .help(looper_button_tip(&s.client.ext.looper))
+            .on_press(|s: &mut AppState| s.toggle_looper_strip()),
         );
     }
 

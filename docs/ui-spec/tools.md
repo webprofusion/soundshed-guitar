@@ -257,7 +257,8 @@ The strip is one row to play with, and a sheet that holds the rest.
 - **Shows**: the main button, **Stop**, **Undo**, the display, **Layers** and **…** (**More looper controls**). Once the
   loop has a layer, its name, **Save**, **Export** and **Loops** are in the row too.
 - **Actions**:
-  - The **Looper** button shows and hides the strip, and stays lit while it is open.
+  - The **Looper** button shows and hides the strip, and stays lit while it is open. Its icon also shows
+    [what the looper is doing](#looper-state-on-its-button).
   - **…**: opens the sheet, with **Redo**, **Clear**, the [record modes](#record-modes), the click and tempo, the
     [options](#looper-options), and the loop's name, **Save**, **Export** and **Loops** while they are not in the row.
 - **States**: a mark on **…** means that there is a [loop to recover](#recovering-a-loop) and **Loops** is in the sheet.
@@ -269,12 +270,33 @@ The strip is one row to play with, and a sheet that holds the rest.
     back to **…**.
 - **Small windows**: the loop's name, **Save**, **Export** and **Loops** stay in the sheet.
 
+#### Looper state on its button
+The button that opens the strip says what the looper is doing, so a player with a pedal can keep the strip closed.
+
+- **States**:
+
+| Looper | Icon |
+|---|---|
+| Recording | Red |
+| Count-in, or waiting for a note to start | Red, dimmed |
+| Overdubbing | Amber |
+| Waiting for a note to overdub | Amber, dimmed |
+| Playing | Green |
+| Stopped or empty | As the other tools' |
+
+- **Rules**:
+  - The colour does not pulse. It is separate from the lit look the button has while the strip is open.
+  - Unless the looper is empty, the button's name is "Looper: {state}" and its tooltip "Show or hide the looper ·
+    {state}", with the state in the display's words.
+
 ### Looper transport
 Five buttons control the loop: one that records, plays and overdubs, then stop, undo, redo and clear.
 
 - **Shows**: the first three in the strip, and **Redo** and **Clear** in its sheet.
 - **Rules**:
   - The buttons act the same from the strip, a MIDI control or a mapped key.
+  - Each has the [MIDI learn menu](#mapping-from-a-controls-menu), also while it is disabled: a pedal is set up before
+    there is a loop.
 - **See also**: [Remote control of the looper](#remote-control-of-the-looper)
 
 #### Main button
@@ -302,7 +324,8 @@ The other transport buttons stop the loop, step through its layers, or empty it.
 
 - **Actions**:
   - **Stop**: stops the loop. While the first layer of a **Free** loop records, it closes the loop and stops.
-  - **Undo**: discards the layer being recorded, or takes back the last layer added or removed.
+  - **Undo**: discards the layer being recorded, takes back the last layer added or removed, or brings back a loop that
+    was cleared.
   - **Redo**: puts back what **Undo** took away.
   - **Clear**: empties the loop.
 - **States**:
@@ -315,6 +338,9 @@ The other transport buttons stop the loop, step through its layers, or empty it.
   - **Stop** during the first layer of a **Bars** loop also cancels it.
   - Clearing a loop that is not saved asks "Clear the loop? It has not been saved.", with **Clear** to go ahead.
   - Clearing a saved loop does not ask, and ends the link to its saved copy.
+  - **Undo** after **Clear** brings the whole loop back, stopped: its layers, its name, the link to its saved copy, and the
+    tempo of a **Bars** loop. A recording that **Clear** cut short does not come back.
+  - Recording, opening another loop or turning the looper off lets a cleared loop go for good.
   - Recording a new layer clears **Redo**.
   - When memory is short, layers kept only for **Redo** are dropped first.
 
@@ -536,11 +562,12 @@ A riff from the library can become a layer, or start the loop.
 MIDI controls and keys can drive the looper without the strip open.
 
 - **Actions**:
+  - A right-click, or a long press on touch, on a transport button or the loop's level maps it.
   - Custom mappings can target Rec/Play/Dub, **Stop**, **Undo**, **Redo**, **Clear** and the loop's level.
 - **Rules**:
-  - A mapped **Clear** does not ask, even when the loop is not saved.
+  - A mapped **Clear** does not ask, even when the loop is not saved. **Undo** brings the loop back.
   - A count-in started this way is silent when the metronome is off.
-- **See also**: [Custom mappings](#custom-mappings)
+- **See also**: [Custom mappings](#custom-mappings), [Mapping from a control's menu](#mapping-from-a-controls-menu)
 
 ### Looper notices
 A notice explains why the looper could not do what was asked.
@@ -729,6 +756,7 @@ A control that can be mapped offers MIDI learn in its own menu.
   - Pads 1 to 8, the setlist arrows and the current setlist.
   - A stomp on the Performance page, which maps the whole type and not one effect.
   - The previous and next preset buttons, and the tuner button.
+  - The looper's transport buttons and its loop level.
 - **Shows**: the control's name, then the items that apply.
 - **Actions**:
   - **MIDI Learn…**: maps the control for every preset. It reads **MIDI Learn (all presets)…** where the control can

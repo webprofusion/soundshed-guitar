@@ -148,10 +148,10 @@ void LooperService::OnIdle()
     ++mIdleTicks;
     const bool active = Active();
 
-    // Switched off (or the device went away): the loop is cleared and every buffer goes back.
+    // Switched off (or the device went away): the loop goes for good and every buffer goes back.
     if (mWasActive && !active)
     {
-        mEngine.Enqueue({LooperCommand::Type::Action, LooperAction::Clear, -1, nullptr});
+        mEngine.Enqueue({LooperCommand::Type::Reset, LooperAction::RecPlayDub, -1, nullptr});
         Offer(LooperCommand::Type::SetSpare, nullptr);
         mWantedCapture.reset();
         mOfferedSpare.reset();
@@ -216,6 +216,7 @@ void LooperService::OnIdle()
                                      [blocks](const auto& held) { return blocks >= held.second; }),
                       mHeldImages.end());
 
+    TrackCleared(snapshot);
     ProjectsOnIdle(snapshot);
     TrackLayers(snapshot);
     LinkMetronome(snapshot);
@@ -308,7 +309,13 @@ void LooperService::ManageBuffers(const LooperSnapshot& snapshot)
 
     if (!buffer)
     {
-        // Over the memory budget: the redo stack goes first, then the next layer is refused.
+        // Over the memory budget: the redo stack goes first, then the next layer is refused. A cleared
+        // loop is kept for Undo: a new take lets go of it, which makes the room.
+        if (snapshot.cleared)
+        {
+            return;
+        }
+
         if (!mRedoDropped)
         {
             mEngine.Enqueue({LooperCommand::Type::DropRedo, LooperAction::RecPlayDub, -1, nullptr});
@@ -324,6 +331,73 @@ void LooperService::ManageBuffers(const LooperSnapshot& snapshot)
 
     Offer(LooperCommand::Type::SetSpare, buffer);
     mOfferedSpare = buffer;
+}
+
+void LooperService::TrackCleared(const LooperSnapshot& snapshot)
+{
+    if (snapshot.cleared)
+    {
+        if (!mCleared)
+        {
+            // Seen before the tempo is let go of (LinkMetronome) and the project forgotten.
+            ClearedLoop loop;
+            loop.projectId = mProjectId;
+            loop.projectTitle = mProjectTitle;
+            loop.savedKey = mSavedKey;
+            loop.layerNumber = mLayerNumber;
+            loop.heldTempo = mBarsLoop;
+            loop.tempoBpm = mMetronome.EffectiveTempoBpm();
+            loop.timeSigNum = mMetronome.TimeSigNum();
+            loop.timeSigDen = mMetronome.TimeSigDen();
+
+            for (const auto& slot : snapshot.slots)
+            {
+                if (slot.status != SlotStatus::Free)
+                {
+                    loop.serials.push_back(slot.serial);
+                }
+            }
+
+            mCleared = std::move(loop);
+        }
+
+        return;
+    }
+
+    if (!mCleared)
+    {
+        return;
+    }
+
+    // Undone, unless another loop has taken its place.
+    const ClearedLoop loop = std::move(*mCleared);
+    mCleared.reset();
+    const bool back = std::any_of(snapshot.slots.begin(), snapshot.slots.end(), [&loop](const looper::SlotInfo& slot) {
+        return slot.status == SlotStatus::Visible &&
+               std::find(loop.serials.begin(), loop.serials.end(), slot.serial) != loop.serials.end();
+    });
+
+    if (!back)
+    {
+        return;
+    }
+
+    mProjectId = loop.projectId;
+    mProjectTitle = loop.projectTitle;
+    mSavedKey = loop.savedKey;
+    mLayerNumber = loop.layerNumber;
+
+    // A Bars loop is whole bars only at the tempo it was made at, which was free to change meanwhile.
+    if (loop.heldTempo)
+    {
+        (void)mMetronome.ApplyRequest(
+            {{"bpm", loop.tempoBpm}, {"timeSigNum", loop.timeSigNum}, {"timeSigDen", loop.timeSigDen}});
+
+        if (mSaveSettings)
+        {
+            mSaveSettings();
+        }
+    }
 }
 
 void LooperService::TrackLayers(const LooperSnapshot& snapshot)
@@ -377,6 +451,7 @@ void LooperService::LinkMetronome(const LooperSnapshot& snapshot)
 {
     // A Bars loop holds the tempo it was made at, from the press that starts it to Clear.
     const bool locked = snapshot.barsLoop || (mSettings.lengthBars && Takes(snapshot.state));
+    mBarsLoop = snapshot.barsLoop;
 
     if (locked != mTempoLocked)
     {

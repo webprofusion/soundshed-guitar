@@ -31,7 +31,7 @@ void LooperEngine::Prepare(double sampleRate, int maxBlockSize)
     // service keeps an unsaved one's session files, to be recovered at the new rate.
     if (rate != mSampleRate)
     {
-        FinishClear();
+        Reset();
         mSpare = nullptr;
     }
 

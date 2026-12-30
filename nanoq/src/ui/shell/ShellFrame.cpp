@@ -95,7 +95,8 @@ Ptr Shell::BuildRail()
     if (LooperShown())
     {
         auto looper = std::make_shared<RailTab>(mTheme, mIcons, "ui-loop", Tr("app.looper"), mLooperOpen, buttonHeight);
-        looper->Tool().Tooltip(Tr("app.tipLooper"));
+        looper->Tool().IconInk(LooperStateInk()).AccessName(LooperButtonName());
+        looper->Tooltip(LooperButtonTip());
         looper->onClick = [this] { ToggleLooper(); };
         add(looper);
     }

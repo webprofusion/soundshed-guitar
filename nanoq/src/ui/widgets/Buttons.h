@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -201,6 +202,14 @@ class IconButton final : public Pressable
     {
         mInk = ink;
         mHasInk = true;
+        return *this;
+    }
+
+    /// The icon alone in a colour of its own, lit or not: a state the button's own does not say (the
+    /// looper recording behind its shut strip).
+    IconButton& IconInk(std::optional<el::color> ink)
+    {
+        mIconInk = ink;
         return *this;
     }
 
@@ -569,7 +578,8 @@ class IconButton final : public Pressable
 
         if (!mIcon.empty())
         {
-            mIcons.Draw(cnv, mIcon, el::rect{x, cy - mIconSize * 0.5f, x + mIconSize, cy + mIconSize * 0.5f}, ink);
+            mIcons.Draw(cnv, mIcon, el::rect{x, cy - mIconSize * 0.5f, x + mIconSize, cy + mIconSize * 0.5f},
+                        mIconInk.value_or(ink));
             x += iconW + gap;
         }
 
@@ -629,6 +639,7 @@ class IconButton final : public Pressable
     bool mCaret = false, mLit = false, mLitSet = false, mHasInk = false, mUnsaved = false, mHasLitColour = false;
     bool mMarked = false;
     el::color mInk, mLitColour;
+    std::optional<el::color> mIconInk;
 };
 
 /// The effect header's on/off switch (.default-effect-shell-toggle): an accent pill reading ON

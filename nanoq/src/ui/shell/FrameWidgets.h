@@ -16,6 +16,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -30,6 +31,13 @@ class RailTab final : public Pressable
         : mTheme(theme), mIcons(icons), mIcon(std::move(icon)), mLabel(Upper(std::move(label))), mActive(active),
           mHeight(height)
     {
+    }
+
+    /// The icon alone in a colour of its own: what the tool is doing while it is shut.
+    RailTab& IconInk(std::optional<el::color> ink)
+    {
+        mIconInk = ink;
+        return *this;
     }
 
     /// Opens something over the page, where the others go to one.
@@ -78,7 +86,7 @@ class RailTab final : public Pressable
         const float icon = tight ? 16.0f : 18.0f;
         const float gap = tight ? 1.0f : 3.0f;
         const float top = b.top + (b.height() - icon - gap - 12.0f) * 0.5f;
-        mIcons.Draw(cnv, mIcon, el::rect{cx - icon * 0.5f, top, cx + icon * 0.5f, top + icon}, ink);
+        mIcons.Draw(cnv, mIcon, el::rect{cx - icon * 0.5f, top, cx + icon * 0.5f, top + icon}, mIconInk.value_or(ink));
         FillText(cnv, mLabel, Font(Weight::SemiBold).size(metrics::Readable(9.0f)), ink,
                  el::rect{b.left, top + icon + gap, b.right, top + icon + gap + 12.0f}, HAlign::Centre);
     }
@@ -87,6 +95,7 @@ class RailTab final : public Pressable
     const Theme& mTheme;
     Icons& mIcons;
     std::string mIcon, mLabel;
+    std::optional<el::color> mIconInk;
     bool mActive;
     bool mTool = false;
     float mHeight;

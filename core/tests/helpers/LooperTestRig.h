@@ -215,4 +215,38 @@ struct Rig
         return slot.audio->di[0][index];
     }
 };
+
+/// A loop of one DC layer, and a second whose wet sound is 0.2 across the whole loop.
+inline std::unique_ptr<Rig> MakeTwoLayerRig(std::int64_t length)
+{
+    auto rig = std::make_unique<Rig>();
+    Rig& r = *rig;
+    const std::int64_t close = 1000 + length;
+    r.di = [close, length](std::int64_t t) {
+        if (t >= 1000 && t < close)
+        {
+            return 0.2f;
+        }
+
+        return t >= close + length && t < close + 2 * length ? 0.4f : 0.0f;
+    };
+    r.RunTo(1000);
+    r.Press(LooperAction::Record);
+    r.RunTo(close);
+    r.Press(LooperAction::Play);
+    r.RunTo(close + length);
+    r.Press(LooperAction::Overdub);
+    r.RunTo(close + 2 * length);
+    r.Press(LooperAction::Play);
+    r.Run(length);
+    return rig;
+}
+
+inline float OutputAt(const Rig& rig, std::int64_t loopPos, std::int64_t length)
+{
+    // Playback alone (the DI is silent by now), at a loop position in the last pass run.
+    const std::int64_t close = 1000 + length;
+    const std::int64_t t = rig.now - length + ((loopPos - (rig.now - length - close)) % length + length) % length;
+    return rig.outL[static_cast<std::size_t>(t)];
+}
 } // namespace looper_test

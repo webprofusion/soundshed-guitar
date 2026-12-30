@@ -357,7 +357,8 @@ The same learn is reachable from the control itself: right-click → **MIDI Lear
 - the Gain on the chain's own Input and Output nodes (`node.input.gainDb`, `node.output.gainDb`), which trims the preset on top of the global input and output levels,
 - an effect's on/off — the bypass button on its tile in the signal chain and the switch in its panel — as `node.<effectType>.enabled`, so a footswitch's 127 turns it on and 0 off (choose Toggle in the panel for a pedal that sends 127 on every press),
 - a setlist pad or a slot in the setlist editor (`setlist.preset1`..`8`), the bank arrows (`setlist.bankUp`/`bankDown`) and the current-bank panel (`setlist.bankSelect`),
-- a stomp on the Performance page (`stomp.<type>`), for every preset or only the one playing, each as a toggle or a latch.
+- a stomp on the Performance page (`stomp.<type>`), for every preset or only the one playing, each as a toggle or a latch,
+- the looper's transport buttons (`looper.recPlayDub`, `stop`, `undo`, `redo`, `clear`) and its loop level (`looper.level`), a disabled button included.
 
 `core/ui/ts/midiLearnMenu.ts` arms the slot that already drives that address — a default slot first, then a custom one — or, for an effect parameter nothing drives yet, creates a custom slot for it (within `kMaxCustomSlots`) and arms that. While it listens an indicator offers Cancel, and Escape cancels too. The captured mapping lands in the slot table the panel edits, and learning again replaces it. When the slot has a MIDI mapping the menu also offers **Clear Mapping**, which names the mapping and does what the panel's clear button does — `setAutomationSlot {slotId, midiMap: null}` — leaving the slot, its keyboard mapping and any DAW automation in place, so a later learn on the control reuses it. The menu's items come from `buildMidiLearnMenuItems()` in `midiMapping.ts`.
 

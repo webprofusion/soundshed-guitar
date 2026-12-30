@@ -292,6 +292,9 @@ past the end, and should be heard at the start of the next pass.
   needs the space.
 - **Any layer can be removed** from the layers panel, not just the newest. It fades out
   and goes on the same stack, so undo brings it back.
+- **Clear can be undone** (2026-12-30). It is a step like the others: Undo brings the whole loop back, stopped, with its
+  project and, for a Bars loop, its tempo. The buffers are kept until something new is recorded or opened, or the looper
+  is switched off, which is `LooperCommand::Type::Reset`.
 - **No audio is copied** by any of these. They change which slots are audible, and
   ownership moves on the message thread (see Realtime design).
 
@@ -640,6 +643,9 @@ in MIDI learn and the keyboard map:
 
 Each `apply` only enqueues or sets an atomic. They are **not** appended to
 `kDefaultSlots`, because that list fixes the VST3 parameter order.
+
+The strip's own buttons and the loop level open the MIDI Learn menu (2026-12-30), and the button
+that opens the strip shows the looper's state, so a pedal can be set up and used with it shut.
 
 The single-switch gestures (hold for undo, double-tap to stop) need switch-release events,
 which trigger slots don't get today, so they are left for later.

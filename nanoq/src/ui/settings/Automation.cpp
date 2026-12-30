@@ -142,6 +142,16 @@ void Shell::OpenGlobalKnobMidiMenu(const std::string& knob, el::point at)
     }
 }
 
+std::function<void(el::point at)> Shell::LearnMenu(std::string address)
+{
+    return [this, address = std::move(address)](el::point at) {
+        if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, address))
+        {
+            OpenMidiLearnMenu(*target, at);
+        }
+    };
+}
+
 void Shell::OpenMidiLearnMenu(const MidiLearnTarget& target, el::point at)
 {
     // Until the engine has sent its slots there is nothing to arm, and no telling which slot

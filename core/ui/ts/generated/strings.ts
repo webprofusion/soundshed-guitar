@@ -3585,6 +3585,8 @@ export const STRINGS = {
   "looper.bars2": "Bars",
   "looper.bars3": " · {bars} bars",
   "looper.barsABarsLoop": "Bars (a Bars loop)",
+  "looper.buttonName": "Looper: {state}",
+  "looper.buttonTip": "Show or hide the looper · {state}",
   "looper.clearLoop": "Clear loop",
   "looper.clearTheLoop": "Clear the loop",
   "looper.clearTheLoopItHas": "Clear the loop? It has not been saved.",

@@ -166,6 +166,14 @@ class Button : public el::element, public Drawn, public Focusable, public TapTar
 
     Button& Set(std::string text);
 
+    /// What a right click (a long press on a touch screen) opens, at a point in view coordinates,
+    /// also while it is disabled: MIDI Learn.
+    Button& OnMenu(std::function<void(el::point at)> onMenu)
+    {
+        mOnMenu = std::move(onMenu);
+        return *this;
+    }
+
     /// What a click does, for a button made before its action could be (one that reads the
     /// dialog it sits in).
     Button& OnClick(std::function<void()> onClick)
@@ -224,6 +232,7 @@ class Button : public el::element, public Drawn, public Focusable, public TapTar
     std::string mText;
     std::string mTooltip;
     std::function<void()> mOnClick;
+    std::function<void(el::point at)> mOnMenu;
     Style mStyle;
     bool mOn = false;
     bool mSelected = false;

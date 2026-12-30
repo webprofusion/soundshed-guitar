@@ -3590,6 +3590,8 @@ extern const StringEntry kEnglishStrings[] = {
     {"looper.bars2", nullptr, "Bars"},
     {"looper.bars3", nullptr, " \302\267 {bars} bars"},
     {"looper.barsABarsLoop", nullptr, "Bars (a Bars loop)"},
+    {"looper.buttonName", nullptr, "Looper: {state}"},
+    {"looper.buttonTip", nullptr, "Show or hide the looper \302\267 {state}"},
     {"looper.clearLoop", nullptr, "Clear loop"},
     {"looper.clearTheLoop", nullptr, "Clear the loop"},
     {"looper.clearTheLoopItHas", nullptr, "Clear the loop? It has not been saved."},

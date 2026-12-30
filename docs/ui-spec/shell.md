@@ -185,7 +185,7 @@ Shortcuts to the tools used while playing.
 | **Tuner** (tooltip **Open the tuner**) | Opens the tuner | Always |
 | **MIDI** (tooltip **MIDI & automation**) | Opens MIDI and automation | Always |
 | **Rec** (tooltip **Record riff**) | Opens the [Auto Record menu](#auto-record-menu) | Standalone, with **Recording and Looper** on |
-| **Loop** (tooltip **Show or hide the looper**) | Opens or closes the looper strip | Standalone, with **Recording and Looper** on |
+| **Loop** (tooltip **Show or hide the looper**) | Opens or closes the looper strip. Its icon shows [the looper's state](tools.md#looper-state-on-its-button) | Standalone, with **Recording and Looper** on |
 
 - **See also**: [tools.md](tools.md), [practice.md](practice.md)
 
@@ -384,7 +384,7 @@ A column of labelled icons down the left edge that replaces the header on wide, 
 - **Actions**: **Play** opens the signal chain and **Perform** the pads, from any view. In split, **Perform** puts the
   pads under the chain and **Play** puts the effect panel back.
 - **States**: **Tuner** is lit while it is open. **Looper** is lit while its strip is open and hidden while the feature
-  is off.
+  is off. Its icon shows [the looper's state](tools.md#looper-state-on-its-button).
 - **Rules**:
   - The footer leaves out Perform, Tuner and Loop while the rail has them, and the options sheet leaves out Perform.
   - The backing-track player floats instead of docking.

@@ -3588,6 +3588,8 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "looper.bars2", one: "", other: "Bars" },
     StringEntry { key: "looper.bars3", one: "", other: " · {bars} bars" },
     StringEntry { key: "looper.barsABarsLoop", one: "", other: "Bars (a Bars loop)" },
+    StringEntry { key: "looper.buttonName", one: "", other: "Looper: {state}" },
+    StringEntry { key: "looper.buttonTip", one: "", other: "Show or hide the looper · {state}" },
     StringEntry { key: "looper.clearLoop", one: "", other: "Clear loop" },
     StringEntry { key: "looper.clearTheLoop", one: "", other: "Clear the loop" },
     StringEntry { key: "looper.clearTheLoopItHas", one: "", other: "Clear the loop? It has not been saved." },

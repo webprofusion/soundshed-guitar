@@ -35,6 +35,12 @@ const REGISTRY_LABELS: Record<string, string> = {
   "preset.previous": "Previous Preset",
   "preset.next": "Next Preset",
   "global.tuner": "Tuner",
+  "looper.recPlayDub": "Looper Rec/Play/Dub",
+  "looper.stop": "Looper Stop",
+  "looper.undo": "Looper Undo",
+  "looper.redo": "Looper Redo",
+  "looper.clear": "Looper Clear",
+  "looper.level": "Looper Level",
   "stomp.delay": "Delay Stomp",
 };
 
@@ -169,6 +175,20 @@ describe("resolveMidiLearnTarget", () => {
     expect(resolveAt("#next-icon")).toEqual({ address: "preset.next", label: "Next Preset" });
     expect(allowsPresetMapping("preset.previous")).toBe(false);
     expect(allowsPresetMapping("preset.next")).toBe(false);
+  });
+
+  it("maps the looper strip's buttons and level (global only)", () => {
+    document.body.innerHTML = ["recPlayDub", "stop", "undo", "redo", "clear"]
+      .map((name) => `<button data-looper-command="${name}" id="${name}" disabled><b id="${name}-icon"></b></button>`)
+      .join("") + `<input type="range" id="level" data-looper-option="level" /><input type="range" id="arm" data-looper-option="armThresholdDb" />`;
+    expect(resolveAt("#recPlayDub")).toEqual({ address: "looper.recPlayDub", label: "Looper Rec/Play/Dub" });
+    expect(resolveAt("#stop")).toEqual({ address: "looper.stop", label: "Looper Stop" });
+    expect(resolveAt("#undo-icon")).toEqual({ address: "looper.undo", label: "Looper Undo" });
+    expect(resolveAt("#redo")).toEqual({ address: "looper.redo", label: "Looper Redo" });
+    expect(resolveAt("#clear")).toEqual({ address: "looper.clear", label: "Looper Clear" });
+    expect(resolveAt("#level")).toEqual({ address: "looper.level", label: "Looper Level" });
+    expect(resolveAt("#arm")).toBeNull();
+    expect(allowsPresetMapping("looper.clear")).toBe(false);
   });
 
   it("maps the tuner buttons to global.tuner (global only) with toggle and latch learn actions", () => {

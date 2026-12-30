@@ -34,12 +34,17 @@ const STATE_LABELS: Record<string, string> = {
   stopped: tr("common.stopped"),
 };
 
+/** The state in words. */
+export function looperStateLabel(state: string): string {
+  return STATE_LABELS[state] ?? state;
+}
+
 /** What the looper is doing: a riff being added, unless a take is in progress, else its state. */
 function statusText(status: LooperStatus): string {
   const taking = ["countIn", "armed", "recording", "overdubArmed", "overdubbing"].includes(status.state);
   return status.addingRiffProgress !== undefined && !taking
     ? tr("looper.addingRiff", { progress: Math.round(status.addingRiffProgress * 100) })
-    : STATE_LABELS[status.state] ?? status.state;
+    : looperStateLabel(status.state);
 }
 
 function formatTime(seconds: number): string {

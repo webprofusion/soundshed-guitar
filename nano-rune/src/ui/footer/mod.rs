@@ -20,6 +20,7 @@ use crate::i18n::{tr, tr_args, tr_text, tr_upper};
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, apply_control_box, argb, backdrop_layers, set_alpha};
 use crate::ui::control_bar::label_width;
+use crate::ui::tools_modals::{looper_button_name, looper_button_tip, looper_state_ink};
 use crate::ui::widgets::{
     ButtonLook, anchored_popover_pos, dressed, dropdown, icon_el, record_anchor, segmented, skinned_button,
 };
@@ -350,10 +351,11 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 "ui-loop",
                 tr("common.loop"),
                 s.looper_strip_open,
-                None,
+                looper_state_ink(theme, &s.client.ext.looper),
                 |s| s.toggle_looper_strip(),
             )
-            .help(tr("app.tipLooper")),
+            .label(looper_button_name(&s.client.ext.looper))
+            .help(looper_button_tip(&s.client.ext.looper)),
         );
     }
 

@@ -270,6 +270,41 @@ void Shell::ToggleLooper()
     Mark(kTransport | kChain | kPage | kRail);
 }
 
+std::optional<el::color> Shell::LooperStateInk() const
+{
+    const std::string& state = mState.looper.state;
+    const auto dub = mTheme.Pick(LooperDisplayFace::kDub, el::rgba(176, 114, 10, 255));
+
+    // A take in the colour of its button, dimmed while it waits to start.
+    if (state == "recording" || state == "overdubbing")
+    {
+        return state == "recording" ? LooperDisplayFace::kRec : dub;
+    }
+
+    if (state == "countIn" || state == "armed" || state == "overdubArmed")
+    {
+        return (state == "overdubArmed" ? dub : LooperDisplayFace::kRec).opacity(0.55f);
+    }
+
+    return state == "playing" ? std::optional(LooperDisplayFace::kPlay) : std::nullopt;
+}
+
+std::string Shell::LooperButtonName() const
+{
+    const std::string& state = mState.looper.state;
+    return state.empty() || state == "empty"
+               ? std::string(Tr("app.looper"))
+               : Tr("looper.buttonName", {{"state", guitarfx::uiclient::LooperStatusLabel(state)}});
+}
+
+std::string Shell::LooperButtonTip() const
+{
+    const std::string& state = mState.looper.state;
+    return state.empty() || state == "empty"
+               ? std::string(Tr("app.tipLooper"))
+               : Tr("looper.buttonTip", {{"state", guitarfx::uiclient::LooperStatusLabel(state)}});
+}
+
 std::string Shell::LooperShape() const
 {
     // What changes the strip's controls, as opposed to what moves while it plays.
@@ -291,18 +326,20 @@ Ptr Shell::BuildLooperStrip()
     mLooperMain = std::make_shared<Button>(
         mTheme, guitarfx::uiclient::LooperMainButtonLabel(l.state),
         [this] { mSession.Commands().LooperCommand("recPlayDub"); }, Button::Style::Primary);
-    mLooperMain->MinWidth(76).Tooltip(Tr("looper.recordPlayOverdub"));
+    mLooperMain->MinWidth(76).Tooltip(Tr("looper.recordPlayOverdub")).OnMenu(LearnMenu("looper.recPlayDub"));
     auto stop =
         ToolButton(mTheme, mIcons, "ui-stop", [this] { mSession.Commands().LooperCommand("stop"); }, 28.0f, 13.0f);
     stop->Disabled(empty);
     stop->Tooltip(Tr("common.stop"));
     stop->AccessName(Tr("common.stop"));
+    stop->onMenu = LearnMenu("looper.stop");
     // Undo also cancels a take in progress.
     auto undo =
         ToolButton(mTheme, mIcons, "ui-undo", [this] { mSession.Commands().LooperCommand("undo"); }, 28.0f, 15.0f);
     undo->Disabled(!l.canUndo && !guitarfx::uiclient::LooperTaking(l.state));
     undo->Tooltip(Tr("common.undo"));
     undo->AccessName(Tr("common.undo"));
+    undo->onMenu = LearnMenu("looper.undo");
 
     mLooperWave = std::make_shared<Waveform>(mTheme, 13.0f);
     mLooperWave->Colour(mTheme.Pick(el::rgba(122, 162, 200, 255), el::rgba(48, 98, 152, 255)));
@@ -560,6 +597,7 @@ void Shell::SyncLooper()
     if (shown != mLooperButtonShown)
     {
         mLooperButtonShown = shown;
+        mLooperButtonState = mState.looper.state;
 
         if (!shown)
         {
@@ -567,6 +605,12 @@ void Shell::SyncLooper()
         }
 
         Mark(kTransport | kChain | kPage | kRail);
+    }
+    else if (shown && mState.looper.state != mLooperButtonState)
+    {
+        // The button shows the state, with the strip shut too.
+        mLooperButtonState = mState.looper.state;
+        Mark(kTransport | kRail);
     }
 
     if (!mLooperOpen)
@@ -1362,6 +1406,8 @@ void Shell::OpenLooperOptions()
         auto redo = action(Tr("common.redo"), [this] { mSession.Commands().LooperCommand("redo"); });
         auto clear = action(Tr("common.clear"), [this] { ClearLooperWithConfirm(); });
         clear->Tooltip(Tr("looper.clearTheLoop"));
+        redo->OnMenu(LearnMenu("looper.redo"));
+        clear->OnMenu(LearnMenu("looper.clear"));
         page.push_back(line(Row({label(Tr("common.loop")), redo, HGap(4), clear, Stretch()})));
         syncs.push_back([this, redo, clear] {
             const auto& l = mState.looper;
@@ -1487,6 +1533,8 @@ void Shell::OpenLooperOptions()
         auto louder = std::make_shared<Button>(mTheme, "+", [stepLevel] { stepLevel(0.05); }, Button::Style::Plain);
         quieter->MinWidth(30).Height(kKey).Tooltip(Tr("looper.quieter")).AccessName(Tr("looper.quieterLoopLevel"));
         louder->MinWidth(30).Height(kKey).Tooltip(Tr("looper.louder")).AccessName(Tr("looper.louderLoopLevel"));
+        quieter->OnMenu(LearnMenu("looper.level"));
+        louder->OnMenu(LearnMenu("looper.level"));
         page.push_back(
             line(Row({label(Tr("looper.loopLevel")), quieter, FixedWidth(70, levelText), louder, Stretch()})));
         syncs.push_back([this, levelText] {

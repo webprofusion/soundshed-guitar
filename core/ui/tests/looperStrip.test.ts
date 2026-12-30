@@ -16,6 +16,7 @@ document.body.innerHTML = `
     <input type="number" data-looper-option="alignOffsetMs" />
   </section>
   <button id="footer-looper-btn" type="button" hidden></button>
+  <button id="nav-rail-looper-btn" type="button" hidden></button>
   <button id="footer-metronome-btn" type="button"></button>
 `;
 
@@ -449,6 +450,26 @@ describe("the looper strip", () => {
       { type: "setMetronome", volumeDb: -12 },
       { type: "setMetronome", pan: 0 },
     ]);
+  });
+
+  it("says what the looper is doing on the Loop buttons, with the strip shut too", () => {
+    const rail = document.getElementById("nav-rail-looper-btn") as HTMLButtonElement;
+    const shown = (): (string | null | undefined)[] => [button, rail].flatMap((b) => [b.dataset.looperState, b.getAttribute("aria-label"), b.title]);
+
+    if (!strip.hidden) {
+      button.click();
+    }
+
+    expect(strip.hidden).toBe(true);
+    state({ state: "recording" });
+    const recording = ["recording", "Looper: Recording", "Show or hide the looper · Recording"];
+    expect(shown()).toEqual([...recording, ...recording]);
+    state({ state: "playing", lengthSec: 2, layerCount: 1 });
+    expect(button.dataset.looperState).toBe("playing");
+    expect(button.getAttribute("aria-label")).toBe("Looper: Playing");
+    state();
+    const empty = ["empty", "Looper", "Show or hide the looper"];
+    expect(shown()).toEqual([...empty, ...empty]);
   });
 
   it("switches the engine off and hides everything with the flag", () => {

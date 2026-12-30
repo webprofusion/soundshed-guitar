@@ -98,6 +98,17 @@ void TestSaveLoadAndTheIndex(const fs::path& sandbox)
     s.Send({{"type", "looperCommand"}, {"command", "clear"}});
     s.Run(0.2);
     Check(s.State().value("layerCount", -1) == 0, "cleared");
+    Check(s.State().value("projectId", std::string{"x"}).empty(), "and no longer the project");
+    s.Command("undo");
+    s.Run(0.2);
+    Check(s.State().value("projectId", std::string{}) == id && s.State().value("layerCount", 0) == 2 &&
+              s.State().value("dirty", false),
+          "undone, it is the project again, its mix change still unsaved: " + s.State().dump());
+    s.Send({{"type", "setLooperLayer"}, {"layerId", layers[0].value("id", std::string{})}, {"level", 1.0}});
+    s.Run(0.05);
+    Check(!s.State().value("dirty", true), "and saved once the change is taken back");
+    s.Command("clear");
+    s.Run(0.2);
     s.Send({{"type", "loadLooperProject"}, {"projectId", id}});
     s.Settle();
     auto state = s.State();
@@ -175,6 +186,14 @@ void TestRateChangeKeepsTheLoopToRecover(const fs::path& sandbox)
     s.Command("clear");
     s.Settle();
     Check(!s.State().value("recoverable", true), "a cleared loop is not offered back");
+
+    // Until it is undone: then it is on disk again.
+    s.Command("undo");
+    s.Settle();
+    const auto session = looper_files::ReadJson(app.Loops() / ".session" / "project.json");
+    Check(session && (*session)["layers"].size() == 2, "a clear undone puts the session back");
+    s.Command("clear");
+    s.Settle();
 }
 
 /// A plugin on the same riff library leaves the app's session where it is.

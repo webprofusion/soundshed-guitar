@@ -22,6 +22,10 @@ pub(super) fn looper_main_label(state: &str) -> &'static str {
     }
 }
 
+const REC: u32 = 0xFFD9444C;
+const PLAY: u32 = 0xFF3FA864;
+const DUB: u32 = 0xFFE0A12A;
+
 /// What the looper is doing: a riff being added, unless a take is in progress, else its state
 /// (`statusText` in looper/strip.ts).
 pub(super) fn looper_status_text(l: &LooperState) -> String {
@@ -48,6 +52,68 @@ pub(super) fn looper_status_text(l: &LooperState) -> String {
         "stopped" => tr("common.stopped").to_string(),
         _ => tr("common.ready").to_string(),
     }
+}
+
+/// What the looper is doing, for the buttons that open its strip: a pedal works it with the strip
+/// shut. The icon's colour, or none with no loop or one stopped: a take in the colour of its button,
+/// dimmed while it waits to start.
+pub fn looper_state_ink(theme: &Theme, l: &LooperState) -> Option<Color> {
+    let rec = argb(REC);
+    let dub = if theme.is_light() { argb(0xFFB0720A) } else { argb(DUB) };
+
+    match l.state.as_str() {
+        "recording" => Some(rec),
+        "overdubbing" => Some(dub),
+        "countIn" | "armed" => Some(set_alpha(rec, 0.55)),
+        "overdubArmed" => Some(set_alpha(dub, 0.55)),
+        "playing" => Some(argb(PLAY)),
+        _ => None,
+    }
+}
+
+/// The state in words, or none with no loop.
+fn looper_state_label(l: &LooperState) -> Option<&'static str> {
+    Some(match l.state.as_str() {
+        "countIn" => tr("common.countIn"),
+        "armed" => tr("looper.playToStart"),
+        "recording" => tr("looper.recording"),
+        "playing" => tr("common.playing2"),
+        "overdubArmed" => tr("looper.playToOverdub"),
+        "overdubbing" => tr("looper.overdubbing"),
+        "stopped" => tr("common.stopped"),
+        _ => return None,
+    })
+}
+
+/// The name of the button that opens the strip: "Looper: Recording".
+pub fn looper_button_name(l: &LooperState) -> String {
+    looper_state_label(l).map_or_else(
+        || tr("app.looper").to_string(),
+        |state| tr_args("looper.buttonName", &[("state", &state)]),
+    )
+}
+
+/// And its tooltip.
+pub fn looper_button_tip(l: &LooperState) -> String {
+    looper_state_label(l).map_or_else(
+        || tr("app.tipLooper").to_string(),
+        |state| tr_args("looper.buttonTip", &[("state", &state)]),
+    )
+}
+
+/// The right-click MIDI Learn of one of the strip's controls, named as the engine's registry names it.
+pub(super) fn learn(s: &AppState, control: El, action: &str) -> El {
+    let address = format!("looper.{action}");
+    let registry = &s.client.ext.automation.registry;
+    let label = registry.iter().find(|item| item.address == address);
+    let label = label.map_or_else(|| tr("app.looper").to_string(), |item| item.label.clone());
+    // As `with_midi_learn`, but the sheet the control may be in stays open under the menu.
+    control.on_secondary_press(move |s: &mut AppState, p, _tx| {
+        let sheet = s.looper_options_open;
+        s.close_all_popovers();
+        s.looper_options_open = sheet;
+        s.midi_learn_menu = Some((address.clone(), label.clone(), p.x, p.y));
+    })
 }
 
 /// "0:03.2 / 0:08.0", how long a first take has run, or how long an armed one has waited.
@@ -128,9 +194,9 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
 
     // 3 semantic transport button colours matching WebView (looper.css) & Nano Q (LooperStrip.cpp):
     // Red (#d9444c) for Rec/Armed/CountIn, Green (#3fa864) for Play, Amber (#e0a12a) for Dub.
-    let rec_col = argb(0xFFD9444C);
-    let play_col = argb(0xFF3FA864);
-    let dub_col = argb(0xFFE0A12A);
+    let rec_col = argb(REC);
+    let play_col = argb(PLAY);
+    let dub_col = argb(DUB);
 
     let main_bg = match l.state.as_str() {
         "empty" | "armed" | "countIn" => rec_col,
@@ -251,7 +317,8 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             .gap(5.0)
             .center_y()
             .child(keep_label(|| {
-                el().key("loop/rec-play-dub")
+                let main = el()
+                    .key("loop/rec-play-dub")
                     .role("button")
                     .focusable(true)
                     .min_w(if narrow { 64.0 } else { 78.0 })
@@ -267,33 +334,42 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                         text(main_label.to_uppercase())
                             .font(theme.ui_font(11.5, 700.0).tracking(0.6))
                             .color(Color::WHITE),
-                    )
+                    );
+                learn(s, main, "recPlayDub")
             }))
-            .child(skinned_button(
-                "loop/stop",
-                theme,
-                &s.assets,
-                ButtonLook::Edged,
-                narrow_icon("ui-stop"),
-                Some(tr("common.stop")),
-                None,
-                28.0,
-                10.5,
-                l.state == "empty",
-                |s| s.proto.looper_cmd("stop"),
+            .child(learn(
+                s,
+                skinned_button(
+                    "loop/stop",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    narrow_icon("ui-stop"),
+                    Some(tr("common.stop")),
+                    None,
+                    28.0,
+                    10.5,
+                    l.state == "empty",
+                    |s| s.proto.looper_cmd("stop"),
+                ),
+                "stop",
             ))
-            .child(skinned_button(
-                "loop/undo",
-                theme,
-                &s.assets,
-                ButtonLook::Edged,
-                narrow_icon("ui-undo"),
-                Some(tr("common.undo")),
-                None,
-                28.0,
-                10.5,
-                !l.can_undo && !is_active_capture,
-                |s| s.proto.looper_cmd("undo"),
+            .child(learn(
+                s,
+                skinned_button(
+                    "loop/undo",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    narrow_icon("ui-undo"),
+                    Some(tr("common.undo")),
+                    None,
+                    28.0,
+                    10.5,
+                    !l.can_undo && !is_active_capture,
+                    |s| s.proto.looper_cmd("undo"),
+                ),
+                "undo",
             ))
             .child({
                 let mut disp = el()
@@ -544,6 +620,28 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_buttons_say_what_the_looper_is_doing() {
+        let theme = Theme::by_name("dark");
+        let looper = |state: &str| LooperState {
+            state: state.into(),
+            ..Default::default()
+        };
+        assert_eq!(looper_button_name(&looper("empty")), "Looper");
+        assert_eq!(looper_button_tip(&looper("")), "Show or hide the looper");
+        assert_eq!(looper_state_ink(&theme, &looper("stopped")), None);
+        assert_eq!(looper_button_name(&looper("recording")), "Looper: Recording");
+        assert_eq!(
+            looper_button_tip(&looper("playing")),
+            "Show or hide the looper · Playing"
+        );
+        assert_eq!(looper_state_ink(&theme, &looper("recording")), Some(argb(REC)));
+        assert_ne!(
+            looper_state_ink(&theme, &looper("armed")),
+            looper_state_ink(&theme, &looper("recording"))
+        );
+    }
 
     #[test]
     fn bar_lines_start_where_the_metronomes_bar_does() {
