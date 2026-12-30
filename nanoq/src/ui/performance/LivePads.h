@@ -283,7 +283,8 @@ class ScenePad final : public Pressable
 
 /// The pads over the stomps over the scenes, sharing the height there is so that nothing scrolls
 /// (performance-rows.css): one row of four pads has 1.7 of what a row of stomps has, two rows of
-/// them 2.9.
+/// them 2.9. A preset with no stomps, or one scene, leaves their row empty, so the pads do not move from
+/// one preset to the next.
 class PadStage final : public el::vector_composite<el::layer_element>
 {
   public:
@@ -326,7 +327,7 @@ class PadStage final : public el::vector_composite<el::layer_element>
     {
         const auto& b = ctx.bounds;
         std::array<Block, 3> blocks{PadBlock(b), LiveBlock(b, mCounts[1]), LiveBlock(b, mCounts[2])};
-        float room = b.height() - mGap * static_cast<float>((mCounts[1] > 0 ? 1 : 0) + (mCounts[2] > 0 ? 1 : 0));
+        float room = b.height() - 2.0f * mGap;
         const float unit = room / (blocks[0].weight + blocks[1].weight + blocks[2].weight);
 
         for (std::size_t i = 1; i < blocks.size(); ++i)
@@ -355,7 +356,7 @@ class PadStage final : public el::vector_composite<el::layer_element>
             }
 
             index -= mCounts[i];
-            top += mCounts[i] > 0 ? block.height + mGap : 0.0f;
+            top += block.height + mGap;
         }
 
         return {};
@@ -378,11 +379,7 @@ class PadStage final : public el::vector_composite<el::layer_element>
 
     [[nodiscard]] static Block LiveBlock(const el::rect& b, std::size_t count)
     {
-        if (count == 0)
-        {
-            return {};
-        }
-
+        count = std::max<std::size_t>(1, count);
         // On a phone held upright, seven or more would be too narrow to read.
         const std::size_t cols = b.width() <= 560.0f && count >= 7 ? std::max<std::size_t>(4, (count + 1) / 2) : count;
         const std::size_t lines = (count + cols - 1) / cols;

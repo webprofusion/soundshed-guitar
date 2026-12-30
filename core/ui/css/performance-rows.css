@@ -1,7 +1,8 @@
 /* ===== The setlist's pads, the stomps and the scenes =====
  *
  * The three share the height there is, so nothing here ever scrolls: a pad sheds its second line
- * and then its number's own row as it gets shorter.
+ * and then its number's own row as it gets shorter. A preset with no stomps, or one scene, has an
+ * empty row there, so the pads do not move from one preset to the next.
  */
 
 .performance-pad-rows {
@@ -257,6 +258,11 @@
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The blank scene row has the strip's border too, or the pads above would move by a pixel. */
+.performance-live-row:last-child:empty {
+  border: 1px solid transparent;
 }
 
 /* The scenes are one control, as only one plays: a strip of segments, the playing one lit. */

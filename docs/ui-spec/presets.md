@@ -744,6 +744,8 @@ stomps switch its effects, and the scene pads choose its scene.
 - **Rules**:
   - Every pad fits in the space there is. Nothing here scrolls: the pads get smaller, and a small pad leaves out what
     matters least and keeps the preset's name.
+  - The stomps and the scene pads keep their room when the preset has none, so the setlist's pads stay the same size
+    and in the same place from one preset to the next. Seven or more in a window at most 560 wide take a taller row.
   - Four pads are always in one row. Six and eight are in two rows, or in one where the space is wide and short.
   - Whether the pads show, how many, and their mode are all remembered.
 - **See also**: [shell.md](shell.md)
@@ -833,13 +835,13 @@ A pad for each type of effect in the signal chain, such as **Delay** or **Reverb
   - Switching a type on again brings back the effects that were on when it was switched off. This is remembered for each
     scene until another preset is loaded.
   - It is an edit to the preset, as switching the effects one at a time is.
-  - A type with no effects in the chain has no pad, and with no pads there is no row.
+  - A type with no effects in the chain has no pad. With no pads the row is left empty.
 
 ### Scene pads
 
 A pad for each scene of the loaded preset changes to that scene.
 
-- **Available**: when the preset has more than one scene.
+- **Available**: when the preset has more than one scene. Their row is left empty when it has not.
 - **Shows**: one strip with a segment for each scene, as only one plays at a time. A segment has the scene's number and
   title, and the current one is lit.
 - **Actions**: a press changes to the scene.

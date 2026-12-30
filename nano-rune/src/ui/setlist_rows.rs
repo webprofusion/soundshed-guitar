@@ -1,6 +1,7 @@
 //! Play → Setlist (`performancePads.ts`): the setlist and its controls in one line, its pads, a
 //! stomp for each effect type in the chain, and the preset's scenes. The three rows share the
-//! height there is, so nothing here ever scrolls.
+//! height there is, so nothing here ever scrolls. A preset with no stomps, or one scene, leaves
+//! their row empty, so the pads do not move from one preset to the next.
 
 use super::setlist::{add_bank_and_name_it, bank_name_input, pad_tile, rename_bank};
 use crate::app_state::{AppState, ConfirmAction, StompPad};
@@ -44,19 +45,22 @@ impl PadFace {
     }
 }
 
-/// How `count` stomps or scenes stand: in one row, or in two on a phone held upright.
+/// How `count` stomps or scenes stand: in one row, or in two on a phone held upright. None have a
+/// row's room as well.
 struct LiveRow {
     cols: usize,
     lines: usize,
 }
 
 impl LiveRow {
-    fn new(count: usize, width: f32) -> Option<Self> {
+    fn new(count: usize, width: f32) -> Self {
+        let count = count.max(1);
         let two = width <= 560.0 && count >= 7;
-        (count > 0).then(|| Self {
-            cols: if two { count.div_ceil(2).max(4) } else { count },
-            lines: count.div_ceil(if two { count.div_ceil(2).max(4) } else { count }),
-        })
+        let cols = if two { count.div_ceil(2).max(4) } else { count };
+        Self {
+            cols,
+            lines: count.div_ceil(cols),
+        }
     }
 
     /// Its share of the height, where a row of four pads has 1.7.
@@ -273,11 +277,10 @@ pub(super) fn build_setlist_stage(s: &AppState, theme: &Theme, controls: Vec<El>
     let one_row = count == 4 || (width >= 900.0 && height <= 300.0);
     let (cols, lines) = if one_row { (count, 1) } else { (count / 2, 2) };
     let pads_weight = if one_row { 1.7 } else { 2.9 };
-    let live = || rows.iter().flatten();
-    let room = height - live().count() as f32 * gap;
-    let unit = room / (pads_weight + live().map(LiveRow::weight).sum::<f32>());
+    let room = height - rows.len() as f32 * gap;
+    let unit = room / (pads_weight + rows.iter().map(LiveRow::weight).sum::<f32>());
     let live_h = |row: &LiveRow| (unit * row.weight()).min(row.most()).max(1.0);
-    let pads_h = room - live().map(live_h).sum::<f32>();
+    let pads_h = room - rows.iter().map(live_h).sum::<f32>();
     let face = PadFace {
         w: (width - (cols - 1) as f32 * gap) / cols as f32,
         h: (pads_h - (lines - 1) as f32 * gap) / lines as f32,
@@ -322,7 +325,12 @@ pub(super) fn build_setlist_stage(s: &AppState, theme: &Theme, controls: Vec<El>
         })
         .child(pads.grow(1.0).min_h(0.0));
 
-    if let Some(row) = &rows[0] {
+    let [stomp_row, scene_row] = &rows;
+
+    if stomps.is_empty() {
+        stage = stage.child(el().key("sl/no-stomps").w_full().h(live_h(stomp_row)));
+    } else {
+        let row = stomp_row;
         let h = live_h(row);
         let pad_h = (h - (row.lines - 1) as f32 * gap) / row.lines as f32;
         let pad_w = (width - (row.cols - 1) as f32 * gap) / row.cols as f32;
@@ -332,7 +340,10 @@ pub(super) fn build_setlist_stage(s: &AppState, theme: &Theme, controls: Vec<El>
         stage = stage.child(pads.h(h).label(tr("setlist.stompPads")));
     }
 
-    if let Some(row) = &rows[1] {
+    if scene_count == 0 {
+        stage = stage.child(el().key("sl/no-scenes").w_full().h(live_h(scene_row)));
+    } else {
+        let row = scene_row;
         let h = live_h(row);
         let size = [width / row.cols as f32, h / row.lines as f32];
         let strip = scene_strip(s, theme, scene_count, row.cols, size[0], size[1]);
@@ -561,4 +572,62 @@ fn scene_segment(s: &AppState, theme: &Theme, index: usize, w: f32, h: f32, ends
             ],
         )
         .child(el().absolute(0.0, 0.0).size(w, 3.0).fill(bar))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Page;
+    use rune::{Env, Runtime};
+
+    #[test]
+    fn the_pads_stay_put_from_a_preset_with_stomps_and_scenes_to_one_with_none() {
+        for size in [[1280.0, 820.0], [844.0, 390.0], [390.0, 844.0]] {
+            let pad = |bare: bool| {
+                let mut s = AppState::for_ui_tests();
+                s.viewport = size;
+                s.page = Page::Setlist;
+                s.client.ext.setlists.banks = vec![SetlistBank {
+                    id: "b1".into(),
+                    slots: vec!["other".into(); 4],
+                    ..Default::default()
+                }];
+                s.client.ext.setlists.active_setlist_id = "b1".into();
+                let stomps = s.active_stomps().len();
+                let preset = s.client.active_preset.as_mut().expect("the built-in preset");
+                assert!(stomps > 0 && preset.scenes.len() > 1);
+
+                if bare {
+                    preset.scenes.truncate(1);
+                    // Still in the chain, so its strip keeps its height: only the stomps go.
+                    s.client.catalog.clear();
+
+                    for node in &mut s.client.active_preset.as_mut().expect("as above").graph.nodes {
+                        node.node_type = "unknown".into();
+                    }
+
+                    assert!(s.active_stomps().is_empty());
+                }
+
+                let mut rt = Runtime::new(s, crate::ui::shell::view, (size[0], size[1]), Env::new(true, 1.0));
+
+                for frame in 0..4 {
+                    rt.frame(f64::from(frame) / 60.0);
+                }
+
+                assert_eq!(rt.find("sl/no-stomps").is_some(), bare);
+                assert_eq!(rt.find("sl/no-scenes").is_some(), bare);
+                let widths = &rt.state.dynamic_widths;
+                let rows = [widths["sl_rows_w"], widths["sl_rows_h"]];
+                let pads = rt
+                    .elements()
+                    .into_iter()
+                    .filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("sl/pad/")));
+                (rows, pads.map(|e| e.rect).collect::<Vec<_>>())
+            };
+            let (full, bare) = (pad(false), pad(true));
+            assert!(!full.1.is_empty());
+            assert_eq!(full, bare, "{size:?}");
+        }
+    }
 }

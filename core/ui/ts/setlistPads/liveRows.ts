@@ -88,11 +88,14 @@ export function pressScene(sceneId: string): void {
   }
 }
 
+/** A row with nothing in it keeps its height, so the pads stay where they are from one preset to the next. */
+const EMPTY_ROW = `<div class="performance-live-row" aria-hidden="true"></div>`;
+
 function renderStomps(): string {
   const nodes = chainNodes();
   const stomps = activeStomps(nodes);
   if (!stomps.length) {
-    return "";
+    return EMPTY_ROW;
   }
   const pads = stomps.map((stomp) => {
     const effects = nodes.filter((node) => stomp.nodeIds.includes(node.id)).map((node) => getNodeDisplayName(node)).join(", ");
@@ -120,8 +123,9 @@ function renderStomps(): string {
 
 function renderScenes(): string {
   const scenes = getSignalPathPreset()?.scenes ?? [];
+  // A preset with one scene has nothing to switch between.
   if (scenes.length < 2) {
-    return "";
+    return EMPTY_ROW;
   }
   const pads = scenes.map((scene, index) => {
     const active = scene.id === uiState.activePresetSceneId;
