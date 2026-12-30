@@ -249,6 +249,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .gap(10.0)
         .center_y()
         .fill(theme.modal_bg_raised());
+
     let footer = match library::picker_t3k::pages_in_footer(s, theme).filter(|_| on_t3k) {
         Some(pages) => footer.child(pages.w(0.0).grow(1.0)),
         None => footer.child(
@@ -265,6 +266,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
             .wrap(),
         ),
     };
+
     let footer = footer
         .child(skinned_button(
             "res-picker/cancel",

@@ -428,9 +428,7 @@ class Shell
     /// scrolling: where an empty state centres its message.
     [[nodiscard]] float PageRoom() const
     {
-        const float nav = mWide     ? 0.0f
-                          : Phone() ? PageBarHeight(false)
-                                    : (metrics::Touch() ? 50.0f : 46.0f) + 1.0f;
+        const float nav = mWide ? 0.0f : Phone() ? PageBarHeight(false) : (metrics::Touch() ? 50.0f : 46.0f) + 1.0f;
         return std::max(120.0f, StageHeight() - nav - metrics::kPagePadTop - 16.0f);
     }
 
@@ -1114,8 +1112,8 @@ class Shell
     bool RouteAutomationKey(const el::key_info& k);
     bool mMidiDialogOpen = false;
     bool mMidiRebuildPosted = false;
-    int mMidiDialogTab = 0;     // Mappings, Keyboard, MIDI Log
-    bool mMidiOutShown = false; // what is sent to the MIDI device, unfolded on Mappings
+    int mMidiDialogTab = 0;                        // Mappings, Keyboard, MIDI Log
+    bool mMidiOutShown = false;                    // what is sent to the MIDI device, unfolded on Mappings
     SlotPtr mMidiDialogBody, mMidiDialogTabs;      // the tabs apart, for a low page's one line
     std::string mMenuLearnSlotId, mMenuLearnLabel; // the learn the right-click menu armed
     // IrAlignment.cpp: the IR Cabinet's Alignment section, in its editor (the web UI's irAlignmentPanel.ts).

@@ -326,10 +326,12 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
     let enabled = target.enabled(s);
     let count = target.band_count(s);
     let picked = picked_band(s, px, count);
+
     let card_w = match target {
         EqTarget::Global => s.dialog_w(920.0),
         EqTarget::Practice => s.fit_w(920.0),
     };
+
     let narrow = s.is_narrow();
     // The bands in one row under the curve, with nothing over them that can go elsewhere.
     let low = target == EqTarget::Global && s.is_low_page();

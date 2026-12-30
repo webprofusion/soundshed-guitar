@@ -674,6 +674,7 @@ Ptr Shell::BuildScaleGuide(float width, PageBar* bar)
 
             OpenDropdownColumns(scale->Bounds(), std::move(columns), 210.0f);
         };
+
         if (bar != nullptr)
         {
             bar->find.push_back(WidthRange(90.0f, el::full_extent, Middle(scale)));
@@ -751,6 +752,7 @@ Ptr Shell::BuildScaleGuide(float width, PageBar* bar)
             items.push_back({Tr("scaleGuide.writeAProgression"), false, false, [this] { StartScaleGuideDraft({}); }});
             OpenDropdown(play->Bounds(), std::move(items), 300.0f);
         };
+
         if (bar != nullptr)
         {
             bar->find.push_back(WidthRange(70.0f, el::full_extent, Middle(play)));

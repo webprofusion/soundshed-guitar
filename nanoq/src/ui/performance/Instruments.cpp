@@ -66,7 +66,6 @@ guitarfx::uiclient::intonation::IntonationTest& Intonation()
     static guitarfx::uiclient::intonation::IntonationTest test;
     return test;
 }
-
 } // namespace
 
 /// The tuner's display (tuner-modal.html, css/modals/tuner.css): -50 and +50 either side of

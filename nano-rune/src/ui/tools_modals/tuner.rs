@@ -285,6 +285,7 @@ fn parts(s: &AppState, theme: &Theme, width: f32, short: bool) -> Parts {
         (_, true) => 16.0,
         _ => 28.0,
     };
+
     let note_stage = col()
         .w_full()
         .px(20.0)

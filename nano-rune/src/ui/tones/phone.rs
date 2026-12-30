@@ -17,7 +17,10 @@ pub(crate) fn tones_bar(s: &AppState, theme: &Theme) -> PageBar {
     let label = pages.iter().find(|(tab, _)| *tab == shown).map_or("", |(_, l)| *l);
     // The wordmark says whose tones these are on every one of its pages.
     let (name, help) = if shown == TonesTab::Tone3000 {
-        (t3k_wordmark(s, theme), [tr("common.poweredBy"), tr("common.tone3000")].join(" "))
+        (
+            t3k_wordmark(s, theme),
+            [tr("common.poweredBy"), tr("common.tone3000")].join(" "),
+        )
     } else {
         (page_name(theme, label), label.to_string())
     };

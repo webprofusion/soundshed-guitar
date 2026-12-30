@@ -363,6 +363,7 @@ pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing
 
     // The dialog is narrower: what is not a filter goes on a line of its own.
     let folded = folds_into_filters(s, on);
+
     let (tail, below) = match steps {
         Some(steps) => {
             let below = row()

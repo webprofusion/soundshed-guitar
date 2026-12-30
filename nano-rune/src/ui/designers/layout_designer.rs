@@ -65,6 +65,7 @@ fn area(s: &AppState) -> [f32; 4] {
         (false, true) => (61.0, 0.0),
         (false, false) => (0.0, 39.0),
     };
+
     [
         s.left_edge() + left,
         s.top_edge() + top,

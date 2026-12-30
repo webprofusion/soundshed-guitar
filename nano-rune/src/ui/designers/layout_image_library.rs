@@ -149,6 +149,7 @@ fn browse_image(s: &mut AppState) {
         "all" => "general",
         c => c,
     }
+
     .to_string();
     let picker = crate::layout_rules::new_id("picker");
     let layout = str_at(&s.layout_designer.doc, "/layoutId").to_string();
