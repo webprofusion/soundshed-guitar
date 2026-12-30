@@ -544,7 +544,7 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
         0.0,
     ]);
     let below = s.bottom_edge() - (ay + ah) - 14.0;
-    let above = ay - 14.0;
+    let above = ay - s.top_edge() - 14.0;
     let (flyout_w, wanted_h) = if searched {
         (FLYOUT_WIDTH, PREFERRED_HEIGHT)
     } else {
@@ -553,7 +553,7 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let opens_above = below < wanted_h && above > below;
     let max_h = if opens_above { above } else { below }.max(160.0);
     let width = s.fit_w(flyout_w);
-    let x = ax.clamp(8.0, (s.right_edge() - width - 8.0).max(8.0));
+    let x = s.place_x(ax, width);
     let card = col()
         .key("enum-menu/card")
         .w(width)
@@ -588,9 +588,14 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
 
     // Over the trigger the card hangs from its bottom edge, whatever its height.
     let placed = if opens_above {
-        col().absolute(x, 8.0).w(width).h(max_h).justify_end().child(card)
+        col()
+            .absolute(x, s.top_edge() + 8.0)
+            .w(width)
+            .h(max_h)
+            .justify_end()
+            .child(card)
     } else {
-        card.absolute(x, (ay + ah + 6.0).min((s.viewport[1] - max_h - 8.0).max(8.0)))
+        card.absolute(x, s.place_y(ay + ah + 6.0, max_h))
     };
     el().key("enum-menu/backdrop")
         .absolute(0.0, 0.0)

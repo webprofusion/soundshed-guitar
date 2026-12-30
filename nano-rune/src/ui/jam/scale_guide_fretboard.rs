@@ -315,8 +315,8 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
             .get("sg/setup")
             .copied()
             .unwrap_or([s.viewport[0] - 300.0, 200.0, 160.0, 34.0]);
-    let x = (ax + aw - card_w).clamp(8.0, (s.right_edge() - card_w - 8.0).max(8.0));
-    let y = (ay + ah + 6.0).min(s.bottom_edge() - 220.0).max(8.0);
+    let x = s.place_x(ax + aw - card_w, card_w);
+    let y = s.place_y(ay + ah + 6.0, 212.0);
     let card = col()
         .key("sg-setup/card")
         .w(s.fit_w(card_w))

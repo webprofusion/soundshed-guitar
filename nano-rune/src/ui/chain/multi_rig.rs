@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::dialog::close_button;
+use crate::ui::dialog::{Centred, close_button};
 use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::widgets::toggle_switch;
 
@@ -603,7 +603,7 @@ pub fn build_save_multi_rig_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.close_form(OpenForm::MultiRig))
         .child(card)

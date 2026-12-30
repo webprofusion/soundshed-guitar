@@ -299,8 +299,8 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
         }),
     ));
 
-    let mx = x.clamp(8.0, (s.viewport[0] - 256.0).max(8.0));
-    let my = y.clamp(8.0, (s.viewport[1] - height - 8.0).max(8.0));
+    let mx = s.place_x(x, s.fit_w(248.0));
+    let my = s.place_y(y, height);
 
     el().key("midi-learn-menu/backdrop")
         .absolute(0.0, 0.0)

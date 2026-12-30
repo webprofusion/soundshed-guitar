@@ -8,7 +8,7 @@ use rune::{Color, Cursor, El, Tx, col, el, row, spacer, text};
 use super::Surface;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu};
 use crate::theme::{Theme, argb, set_alpha};
-use crate::ui::dialog::title_bar;
+use crate::ui::dialog::{Centred, title_bar};
 use crate::ui::widgets::{ButtonLook, icon_el, skinned_button};
 
 /// The inks of the page, or of a dialog, whose ground is its own.
@@ -205,7 +205,7 @@ pub fn dialog(
     let card = col()
         .key(format!("{key}/card"))
         .w(s.fit_w(width))
-        .max_h((s.viewport[1] - 32.0).max(160.0))
+        .max_h((s.dialog_room() - 16.0).max(160.0))
         .radius(12.0)
         .clip_rounded(12.0)
         .fill(theme.modal_bg())
@@ -230,7 +230,7 @@ pub fn dialog(
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0xB3000000))
         .on_press(move |s: &mut AppState| shut_out(s))
         .child(card)

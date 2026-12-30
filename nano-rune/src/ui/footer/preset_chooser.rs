@@ -62,7 +62,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
     let top = if s.viewport[1] >= 700.0 {
         176.0
     } else {
-        56.0_f32.min(s.viewport[1] - card_h - 8.0)
+        s.place_y(56.0, card_h)
     };
     let head = || row().w_full().center_y().gap(8.0);
     let tabs = |head: El| {
@@ -151,7 +151,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         .children(on_presets.then(|| tags_and_sort(s, theme, on)))
         .child(body);
 
-    let x = ((s.viewport[0] - card_w) * 0.5).max(8.0);
+    let x = s.place_x((s.viewport[0] - card_w) * 0.5, card_w);
     let backdrop = el().key("preset-chooser/backdrop").absolute(0.0, 0.0);
     // Out of the way while a preset is dragged, as it may go to a setlist pad beside the chooser.
     let backdrop = if s.dragging_preset.is_some() {

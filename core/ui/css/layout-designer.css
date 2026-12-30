@@ -5,7 +5,7 @@
 html[data-density="compact"] .modal.layout-designer-modal {
   /* Under the other modals: the preview opens the library over it. */
   z-index: calc(var(--z-modal, 1000) - 1);
-  padding: 0;
+  --modal-gap: 0px;
   background: var(--modal-bg);
 }
 

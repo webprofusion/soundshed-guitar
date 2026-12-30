@@ -3,6 +3,7 @@ use super::community_actions::{
 };
 use super::*;
 use crate::model_ext::{CommunityPackDetail, CommunityPackItem};
+use crate::ui::dialog::Centred;
 use crate::ui::scroll_bar::ScrollBar;
 
 const HERO_H: f32 = 210.0;
@@ -272,7 +273,7 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0x99000000))
         .on_press(|s: &mut AppState| s.client.ext.community_pack_detail = None)
         .child(card)

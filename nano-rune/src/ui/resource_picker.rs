@@ -12,7 +12,7 @@ use crate::app_state::AppState;
 use crate::i18n::tr;
 use crate::model::{ResourcePickerState, ResourceRef};
 use crate::theme::{Theme, argb, set_alpha};
-use crate::ui::dialog::title_bar;
+use crate::ui::dialog::{Centred, title_bar};
 use crate::ui::library::{self, Surface};
 use crate::ui::widgets::{ButtonLook, skinned_button};
 
@@ -295,7 +295,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| revert_picker(s))
         .child(card)

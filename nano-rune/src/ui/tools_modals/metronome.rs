@@ -1,5 +1,6 @@
 use super::number_field::{COARSE, NumberField, number_text};
 use super::*;
+use crate::ui::dialog::Centred;
 use crate::ui::scroll_bar::ScrollBar;
 
 static BPM: NumberField = NumberField {
@@ -628,7 +629,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| {
             s.metronome_modal_open = false;

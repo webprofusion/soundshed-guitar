@@ -2,6 +2,8 @@
 
 /* Modal Dialog */
 .modal {
+  /* What a dialog keeps free round it, inside the system bars. */
+  --modal-gap: 24px;
   position: fixed;
   top: 0;
   left: 0;
@@ -10,7 +12,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: calc(var(--modal-gap) + var(--ssg-safe-top)) calc(var(--modal-gap) + var(--ssg-safe-right))
+    calc(var(--modal-gap) + var(--ssg-safe-bottom)) calc(var(--modal-gap) + var(--ssg-safe-left));
   background: rgba(0, 0, 0, 0.7);
   z-index: var(--z-modal, 1000);
 }

@@ -2,7 +2,7 @@ use super::fields::*;
 use super::riff_take::*;
 use super::*;
 use crate::model_ext::RiffCaptureState;
-use crate::ui::dialog::title_bar;
+use crate::ui::dialog::{Centred, title_bar};
 use crate::ui::scroll_bar::ScrollBar;
 
 /// New Riff (`riff-capture-modal.html`) while no riff is being edited, else Edit Riff.
@@ -251,12 +251,12 @@ pub(super) fn meter_boxes(s: &AppState, theme: &Theme) -> El {
 }
 
 /// The window's backdrop with `card` centred on it.
-pub(super) fn riff_window(card: El) -> El {
+pub(super) fn riff_window(s: &AppState, card: El) -> El {
     el().key("riff-cap/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0xB3000000))
         .on_press(|_: &mut AppState| {})
         .child(card)
@@ -343,7 +343,7 @@ fn new_riff_overlay(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    riff_window(card.child(footer(s, theme, !trimmable, save_new_riff)))
+    riff_window(s, card.child(footer(s, theme, !trimmable, save_new_riff)))
 }
 
 /// Cancel and Save, which needs a title.

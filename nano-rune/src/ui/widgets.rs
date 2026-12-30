@@ -1823,17 +1823,17 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
         .sum::<f32>()
         + 10.0;
     let below = (s.bottom_edge() - (ay + ah) - 10.0).max(0.0);
-    let above = (ay - 10.0).max(0.0);
+    let above = (ay - s.top_edge() - 10.0).max(0.0);
     let cap = 380.0_f32.min(s.dialog_room().max(80.0));
     let (y, max_h) = if below >= content_h.min(cap) || below >= above {
         let hh = below.min(cap).max(80.0);
-        let top = (ay + ah + 4.0).clamp(8.0, (s.bottom_edge() - hh - 8.0).max(8.0));
+        let top = s.place_y(ay + ah + 4.0, hh);
         (top, hh)
     } else {
         let hh = content_h.min(above).min(cap).max(80.0);
-        ((ay - 4.0 - hh).clamp(8.0, (s.bottom_edge() - hh - 8.0).max(8.0)), hh)
+        (s.place_y(ay - 4.0 - hh, hh), hh)
     };
-    let x = ax.clamp(8.0, (s.right_edge() - s.fit_w(width) - 8.0).max(8.0));
+    let x = s.place_x(ax, s.fit_w(width));
 
     let mut list = col().w_full().gap(1.0);
 
@@ -1999,30 +1999,28 @@ pub fn anchored_popover_pos(
     fallback_x: f32,
     fallback_y: f32,
 ) -> (f32, f32) {
-    let max_x = (s.right_edge() - card_w - 8.0).max(8.0);
-    let max_y = (s.bottom_edge() - card_h - 8.0).max(8.0);
     let Some(&[ax, ay, aw, ah]) = s.anchor_rects.get(anchor_key) else {
-        return (fallback_x.clamp(8.0, max_x), fallback_y.clamp(8.0, max_y));
+        return (s.place_x(fallback_x, card_w), s.place_y(fallback_y, card_h));
     };
     let x = if ax + card_w <= s.right_edge() - 8.0 {
-        ax.max(8.0)
+        s.place_x(ax, card_w)
     } else {
-        (ax + aw - card_w).clamp(8.0, max_x)
+        s.place_x(ax + aw - card_w, card_w)
     };
     let below_y = ay + ah + 6.0;
     let above_y = ay - card_h - 6.0;
     let y = if prefer_above {
-        if above_y >= 8.0 {
+        if above_y >= s.top_edge() + 8.0 {
             above_y
         } else {
-            below_y.clamp(8.0, max_y)
+            s.place_y(below_y, card_h)
         }
     } else if below_y + card_h <= s.bottom_edge() - 8.0 {
         below_y
-    } else if above_y >= 8.0 {
+    } else if above_y >= s.top_edge() + 8.0 {
         above_y
     } else {
-        below_y.clamp(8.0, max_y)
+        s.place_y(below_y, card_h)
     };
     (x, y)
 }

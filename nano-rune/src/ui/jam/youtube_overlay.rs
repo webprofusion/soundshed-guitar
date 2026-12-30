@@ -22,10 +22,10 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
     let vh = (pw * 9.0 / 16.0).round();
     let hh = 54.0_f32;
     let total_h = hh + vh;
-    let def_x = (s.viewport[0] - pw - 18.0).max(12.0);
+    let def_x = s.place_x(s.right_edge() - pw - 18.0, pw);
     let def_y = (s.viewport[1] - total_h - 58.0).max(56.0);
     let x = if s.backing_player_pos[0] >= 0.0 {
-        s.backing_player_pos[0].clamp(8.0, (s.viewport[0] - pw - 8.0).max(8.0))
+        s.place_x(s.backing_player_pos[0], pw)
     } else {
         def_x
     };
@@ -61,7 +61,7 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
             }
             Phase::Move => {
                 let [sx, sy] = d.data_xy();
-                let nx = (sx + d.dx).clamp(8.0, (s.viewport[0] - pw - 8.0).max(8.0));
+                let nx = s.place_x(sx + d.dx, pw);
                 let ny = (sy + d.dy).clamp(48.0, (s.viewport[1] - total_h - 48.0).max(48.0));
                 s.backing_player_pos = [nx, ny];
             }

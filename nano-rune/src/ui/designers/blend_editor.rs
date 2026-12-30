@@ -6,7 +6,7 @@ use super::blend_edit_state::{param_label, param_spec, short_number, shown_value
 use super::blend_editor_run::*;
 use super::blend_editor_table::build_table;
 use super::*;
-use crate::ui::dialog::close_button;
+use crate::ui::dialog::{Centred, close_button};
 use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::widgets::{rotary_knob_editable, segmented};
 
@@ -67,7 +67,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0xB3000000))
         .on_press(request_close_blend_editor)
         .child(card)

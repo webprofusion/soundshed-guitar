@@ -2,7 +2,7 @@
 //! content, and a footer of buttons.
 
 use super::*;
-use crate::ui::dialog::title_bar;
+use crate::ui::dialog::{Centred, title_bar};
 use crate::ui::scroll_bar::ScrollBar;
 
 /// What a dialog's close button, backdrop and Cancel do.
@@ -65,7 +65,7 @@ pub(super) fn dialog(
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0x99000000))
         .on_press(on_close)
         .child(card)

@@ -5,7 +5,7 @@ use super::composite_rows::{param_row, quick_list, resource_row};
 use super::composite_run::*;
 use super::*;
 use crate::app_state::DropdownItem;
-use crate::ui::dialog::close_button;
+use crate::ui::dialog::{Centred, close_button};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::dropdown;
 
@@ -166,7 +166,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0xB3000000))
         .on_press(request_close_composite_editor)
         .child(card)

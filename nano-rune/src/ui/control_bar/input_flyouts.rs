@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::dialog::close_button;
+use crate::ui::dialog::{Centred, close_button};
 use crate::ui::scroll_bar::ScrollBar;
 
 /// Input Mode dropdown flyout: the modes with their routing icons, what stands in the way of each,
@@ -159,15 +159,9 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
 
     let (ax, ay) = if let Some(r) = s.anchor_rects.get("anchor/input-mode").copied() {
         // record_anchor reports [x, y, width, height]: open under the trigger's bottom edge.
-        (
-            r[0].clamp(8.0, (s.right_edge() - s.fit_w(316.0) - 8.0).max(8.0)),
-            (r[1] + r[3] + 6.0).clamp(8.0, (s.viewport[1] - 260.0).max(8.0)),
-        )
+        (s.place_x(r[0], s.fit_w(316.0)), s.place_y(r[1] + r[3] + 6.0, 252.0))
     } else {
-        (
-            56.0_f32.min((s.viewport[0] - 8.0).max(8.0)),
-            152.0_f32.min((s.viewport[1] - 8.0).max(8.0)),
-        )
+        (s.place_x(56.0, s.fit_w(316.0)), s.place_y(152.0, 252.0))
     };
 
     el().key("imode/backdrop")
@@ -266,15 +260,9 @@ pub fn build_other_input_hint_overlay(s: &AppState, theme: &Theme) -> El {
 
     let (ax, ay) = if let Some(r) = s.anchor_rects.get("anchor/input-mode").copied() {
         let cx = r[0] + r[2] * 0.5 - 129.0;
-        (
-            cx.clamp(8.0, (s.right_edge() - s.fit_w(258.0) - 8.0).max(8.0)),
-            (r[1] + r[3] + 6.0).clamp(8.0, (s.viewport[1] - 110.0).max(8.0)),
-        )
+        (s.place_x(cx, s.fit_w(258.0)), s.place_y(r[1] + r[3] + 6.0, 102.0))
     } else {
-        (
-            50.0_f32.min((s.viewport[0] - 8.0).max(8.0)),
-            152.0_f32.min((s.viewport[1] - 8.0).max(8.0)),
-        )
+        (s.place_x(50.0, s.fit_w(258.0)), s.place_y(152.0, 102.0))
     };
 
     card.absolute(ax, ay)
@@ -544,7 +532,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.close_form(OpenForm::InputProfile))
         .child(card)

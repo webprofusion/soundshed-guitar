@@ -5,7 +5,7 @@ use super::blend_editor_run::*;
 use super::*;
 use crate::app_state::DropdownItem;
 use crate::model::LibraryResource;
-use crate::ui::dialog::close_button;
+use crate::ui::dialog::{Centred, close_button};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::dropdown;
 use std::collections::HashSet;
@@ -363,7 +363,7 @@ pub(super) fn build_add_models(s: &AppState, theme: &Theme, e: &BlendEdit) -> Op
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
-            .center()
+            .center_in_reach(s)
             .fill(argb(0x80000000))
             .on_press(close)
             .child(card),

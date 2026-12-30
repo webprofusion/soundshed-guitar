@@ -7,7 +7,7 @@ use crate::eq_bands::{self, BandKind, EQ_BANDS, STANDARD_BANDS};
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model::{EffectParamInfo, GUID_PARAMETRIC_EQ, GlobalEqBand, GraphNode, ParamLabelInfo};
 use crate::theme::{Theme, argb};
-use crate::ui::dialog::close_button;
+use crate::ui::dialog::{Centred, close_button};
 use crate::ui::enum_picker::{EnumOwner, enum_picker_chip};
 use crate::ui::eq_plot;
 use crate::ui::scroll_bar::ScrollBar;
@@ -564,7 +564,7 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0xB3000000))
         .on_press(move |s: &mut AppState| target.close(s))
         .child(card)

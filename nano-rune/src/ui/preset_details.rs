@@ -10,7 +10,7 @@ use crate::model_ext::{CommunityItem, InstalledToneSharing};
 use crate::theme::{Theme, argb, mix, set_alpha};
 use crate::ui::chain::ReadOnlyChainOpts;
 use crate::ui::chain_strip::build_readonly_strip;
-use crate::ui::dialog::close_button;
+use crate::ui::dialog::{Centred, close_button};
 use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::tones::{folder_path_for, id_accent_color};
 use crate::ui::tones_t3k::format_compact_count;
@@ -960,7 +960,7 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0xB3000000))
         .on_press(move |s: &mut AppState| on_close_bg(s))
         .child(card)

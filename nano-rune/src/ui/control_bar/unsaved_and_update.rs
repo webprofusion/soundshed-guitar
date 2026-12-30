@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::dialog::close_button;
+use crate::ui::dialog::{Centred, close_button};
 use crate::ui::scroll_bar::ScrollBar;
 
 pub(super) fn is_safe_http_url(url: &str) -> bool {
@@ -260,7 +260,7 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.update_modal_open = false)
         .child(card)

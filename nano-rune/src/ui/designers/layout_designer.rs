@@ -51,7 +51,8 @@ pub(super) fn is_small(s: &AppState) -> bool {
 
 /// Where the surface is about to be, so that a layout opens whole in its first frame.
 pub(super) fn surface_guess(s: &AppState) -> [f32; 4] {
-    let [w, h] = s.viewport;
+    let (left_edge, top_edge) = (s.left_edge(), s.top_edge());
+    let (w, h) = (s.right_edge() - left_edge, s.bottom_edge() - top_edge);
 
     let (left, right) = match room_for(s) {
         Room::Wide => (ADD_W + GAP, PANEL_W + GAP),
@@ -62,8 +63,8 @@ pub(super) fn surface_guess(s: &AppState) -> [f32; 4] {
     let tall = h - PADDING * 2.0 - BARS_H;
     let tall = if is_small(s) { tall * 0.5 } else { tall };
     [
-        PADDING + left,
-        PADDING + 36.0,
+        left_edge + PADDING + left,
+        top_edge + PADDING + 36.0,
         (w - PADDING * 2.0 - left - right).max(1.0),
         tall.max(1.0),
     ]
@@ -80,7 +81,10 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .padding(PADDING)
+        .pt(s.top_edge() + PADDING)
+        .pr(s.viewport[0] - s.right_edge() + PADDING)
+        .pb(s.viewport[1] - s.bottom_edge() + PADDING)
+        .pl(s.left_edge() + PADDING)
         .gap(GAP)
         .fill(theme.modal_bg())
         .child(build_toolbar(s, theme))
@@ -236,11 +240,10 @@ fn tabs(s: &AppState, theme: &Theme) -> El {
 /// The Add list over the designer, where the toolbar or a menu opened it.
 fn add_flyout(s: &AppState, theme: &Theme) -> Option<El> {
     let [x, y] = s.layout_designer.add_at?;
-    let h = ADD_CARD_H.min(s.viewport[1] - 16.0);
-    let place = |at: f32, size: f32, whole: f32| at.min(whole - size - 8.0).max(8.0);
+    let h = s.fit_h(ADD_CARD_H);
     let card = panel(theme)
         .key("ld/add-card")
-        .absolute(place(x, ADD_CARD_W, s.viewport[0]), place(y, h, s.viewport[1]))
+        .absolute(s.place_x(x, ADD_CARD_W), s.place_y(y, h))
         .w(ADD_CARD_W)
         .max_h(h)
         .shadow(14.0, 36.0, argb(0x99000000))

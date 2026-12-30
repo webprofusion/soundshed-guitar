@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::dialog::Centred;
 use crate::ui::scroll_bar::ScrollBar;
 
 /// The save dialog (`save-preset-modal.html`): a name, a folder, tags and a description. It keeps a
@@ -421,7 +422,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.close_form(OpenForm::SavePreset))
         .child(card)

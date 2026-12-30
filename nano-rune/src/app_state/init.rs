@@ -1,5 +1,8 @@
 use super::*;
 
+/// What is kept free between a menu or dialog and the edges it has to stay within.
+const EDGE_GAP: f32 = 8.0;
+
 impl AppState {
     pub fn new() -> Self {
         if cfg!(test) {
@@ -488,9 +491,33 @@ impl AppState {
         self.is_narrow() || (!self.is_wide() && self.viewport[1] < 520.0)
     }
 
-    /// How wide a dialog of width `w` is in this window: all but a margin of a smaller one.
+    /// How wide a dialog of width `w` is in this window: all but a margin of a smaller one, clear
+    /// of the system's bars.
     pub fn fit_w(&self, w: f32) -> f32 {
-        w.min((self.viewport[0] - 16.0).max(1.0)).max(1.0)
+        w.min((self.right_edge() - self.left_edge() - 2.0 * EDGE_GAP).max(1.0))
+            .max(1.0)
+    }
+
+    /// Where a menu or dialog has to start at the left: clear of a camera in the screen.
+    pub fn left_edge(&self) -> f32 {
+        self.safe_area.get()[3]
+    }
+
+    /// Where a menu or dialog has to start at the top: clear of the status bar.
+    pub fn top_edge(&self) -> f32 {
+        self.safe_area.get()[0]
+    }
+
+    /// The nearest place to `x` where something `w` wide is all in reach.
+    pub fn place_x(&self, x: f32, w: f32) -> f32 {
+        let least = self.left_edge() + EDGE_GAP;
+        x.clamp(least, (self.right_edge() - w - EDGE_GAP).max(least))
+    }
+
+    /// The nearest place to `y` where something `h` tall is all in reach.
+    pub fn place_y(&self, y: f32, h: f32) -> f32 {
+        let least = self.top_edge() + EDGE_GAP;
+        y.clamp(least, (self.bottom_edge() - h - EDGE_GAP).max(least))
     }
 
     /// Where a menu has to end on the right: clear of the system's buttons.
@@ -517,9 +544,11 @@ impl AppState {
             .is_some_and(|id| current.is_some_and(|b| &b.id == id))
     }
 
-    /// How high a dialog of height `h` is in this window: all but a margin of a smaller one.
+    /// How high a dialog of height `h` is in this window: all but a margin of a smaller one, clear
+    /// of the system's bars.
     pub fn fit_h(&self, h: f32) -> f32 {
-        h.min((self.viewport[1] - 16.0).max(1.0)).max(1.0)
+        h.min((self.bottom_edge() - self.top_edge() - 2.0 * EDGE_GAP).max(1.0))
+            .max(1.0)
     }
 
     /// The most height a dialog may take; past it the dialog scrolls.

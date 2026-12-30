@@ -631,6 +631,10 @@ Rules every dialog follows, from a simple question to a full editor.
 - **Keys**:
   - Tab moves among the dialog's controls and does not leave it.
   - Escape does what the close button does.
+  - On a phone every dialog and menu stays clear of the status bar, the navigation buttons and a camera in the screen.
+    Only the shade behind a dialog reaches the edges.
+  - What doesn't fit scrolls, wherever in the dialog a finger lands. A part that scrolls sideways, such as the signal
+    chain in a preset's details, takes only sideways swipes.
 
 ### Errors
 

@@ -807,6 +807,8 @@ pub fn build_readonly_strip(
                 tx.live_only();
             }
         })
+        // A finger going up or down scrolls the dialog the chain is in.
+        .touch_drag_axis(true)
         .on_drag(move |s: &mut AppState, d: &mut Drag, tx| {
             let max_x = (content_w - s.preset_details_chain_view_w).max(0.0);
 

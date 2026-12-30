@@ -48,9 +48,10 @@ html[data-density="compact"][data-compact-layout="rail"] #app {
   The rail covers the left-hand system inset (a display cutout, or the nav bar
   when the phone is turned the other way), so nothing to its right should step
   round it again. The bars add --ssg-safe-left to their own padding in several
-  rules; zeroing the variable for them is simpler than overriding each one.
+  rules; zeroing the variable for them is simpler than overriding each one. Not the
+  dialogs: they are over the rail.
 */
-html[data-density="compact"][data-compact-layout="rail"] #app > :not(.icon-bar) {
+html[data-density="compact"][data-compact-layout="rail"] #app > :not(.icon-bar, .modal) {
   --ssg-safe-left: 0px;
 }
 

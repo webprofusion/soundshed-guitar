@@ -3,7 +3,7 @@ use crate::app_state::{AppState, ConfirmAction};
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model::Page;
 use crate::theme::{THEMES, Theme, argb, set_alpha};
-use crate::ui::dialog::{APP, layer, title_bar};
+use crate::ui::dialog::{APP, Centred, layer, title_bar};
 use crate::ui::on_screen_keyboard::keyboard_shift;
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::stage_zoom::{zoomed_chain, zoomed_panel};
@@ -1550,7 +1550,7 @@ fn confirm_backdrop(s: &AppState, card: El) -> El {
         .absolute(0.0, 0.0)
         .size(s.viewport[0], s.viewport[1])
         .fill(argb(0x77000000))
-        .center()
+        .center_in_reach(s)
         .on_press(|s: &mut AppState| s.cancel_confirm())
         .child(card)
 }
@@ -1792,6 +1792,8 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
     let entries = collect_command_palette_entries(s);
     let count = entries.len();
     let sel = command_palette_selection(s, count);
+    // High up, and higher where that would leave the list too little.
+    let top = if s.is_phone() { s.top_edge() + 8.0 } else { 76.0 };
     let mut list = col().w_full().gap(3.0);
 
     for (idx, entry) in entries.into_iter().enumerate() {
@@ -1883,7 +1885,7 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
         .child(
             col()
                 .w_full()
-                .max_h((s.viewport[1] - 76.0 - 74.0 - 16.0).clamp(120.0, 360.0))
+                .max_h((s.bottom_edge() - top - 74.0 - 16.0).clamp(120.0, 360.0))
                 .pr(SCROLL_BAR_W)
                 .key("cmd/list")
                 .scroll_with_bar(theme)
@@ -1904,7 +1906,9 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
         .size(s.viewport[0], s.viewport[1])
         .fill(argb(0x66000000))
         .items_center()
-        .pt(76.0)
+        .pt(top)
+        .pr(s.viewport[0] - s.right_edge())
+        .pl(s.left_edge())
         .on_press(|s: &mut AppState| s.command_palette_open = false)
         .child(card)
 }

@@ -286,7 +286,7 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .on_press(|s: &mut AppState| s.effect_presets_menu_open = false)
-        .child(card.absolute(x.clamp(8.0, (s.right_edge() - width - 8.0).max(8.0)), y.max(8.0)))
+        .child(card.absolute(s.place_x(x, width), s.place_y(y, height)))
 }
 
 #[cfg(test)]

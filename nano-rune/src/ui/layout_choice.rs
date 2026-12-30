@@ -8,7 +8,7 @@ use crate::model::*;
 use crate::text_field::TextEdit;
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::designers::open_layout_designer_from;
-use crate::ui::dialog::close_button;
+use crate::ui::dialog::{Centred, close_button};
 use crate::ui::layout_switch::{shown_name, store_rules, stored_rules};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::{ButtonLook, icon_el, skinned_button};
@@ -660,7 +660,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
+        .center_in_reach(s)
         .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.layout_picker_open = false)
         .child(card.child(footer))

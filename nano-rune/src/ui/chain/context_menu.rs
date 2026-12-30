@@ -206,8 +206,8 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
 
     let menu_w = s.fit_w(200.0);
     let est_h = ((menu_rows as f32) * 32.0 + 24.0).min(s.dialog_room());
-    let mx = ctx.x.clamp(8.0, (s.right_edge() - menu_w - 8.0).max(8.0));
-    let my = ctx.y.clamp(8.0, (s.bottom_edge() - est_h - 8.0).max(8.0));
+    let mx = s.place_x(ctx.x, menu_w);
+    let my = s.place_y(ctx.y, est_h);
 
     el().key("ctx-menu/backdrop")
         .absolute(0.0, 0.0)

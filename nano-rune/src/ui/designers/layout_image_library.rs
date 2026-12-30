@@ -4,7 +4,7 @@ use super::layout_images::{CATEGORIES, image_refs};
 use super::*;
 use crate::app_state::{DropdownItem, LayoutImagePick, LayoutTextCommit};
 use crate::model_ext::LayoutImageRef;
-use crate::ui::dialog::close_button;
+use crate::ui::dialog::{Centred, close_button};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::dropdown;
 use rune::{Key, SurfaceFit};
@@ -149,7 +149,6 @@ fn browse_image(s: &mut AppState) {
         "all" => "general",
         c => c,
     }
-
     .to_string();
     let picker = crate::layout_rules::new_id("picker");
     let layout = str_at(&s.layout_designer.doc, "/layoutId").to_string();
@@ -335,7 +334,7 @@ pub(super) fn build_image_library(s: &AppState, theme: &Theme) -> Option<El> {
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
-            .center()
+            .center_in_reach(s)
             .fill(argb(0x99000000))
             .on_press(close_picker)
             .child(card),

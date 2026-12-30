@@ -35,7 +35,7 @@ pub(super) fn edit_riff_overlay(s: &AppState, theme: &Theme) -> El {
             .child(advanced(s, theme, c, w - 36.0));
     }
 
-    riff_window(card.child(footer(s, theme, false, save_edited_riff)))
+    riff_window(s, card.child(footer(s, theme, false, save_edited_riff)))
         // A marker dragged past the window's edge must not close it, so only without Advanced.
         .on_press(|s: &mut AppState| {
             if !s.jam_riff_edit_adv_open {
