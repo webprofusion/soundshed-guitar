@@ -61,6 +61,25 @@ pub(super) fn is_bypass_flick(dx: f32, dy: f32) -> bool {
     dy.abs() >= 36.0 && dy.abs() > dx.abs() * 1.2
 }
 
+/// A block let go where nothing takes it, `dx`, `dy` from where its drag began: a flick up or down
+/// switches it on or off.
+pub(super) fn apply_node_flick(s: &mut AppState, node_id: &str, dx: f32, dy: f32) {
+    if !is_bypass_flick(dx, dy) {
+        return;
+    }
+
+    let enabled = s
+        .client
+        .active_preset
+        .as_ref()
+        .and_then(|p| p.graph.find_node(node_id))
+        .map(|n| n.enabled);
+
+    if let Some(enabled) = enabled {
+        s.proto.set_node_bypassed(&mut s.client, node_id, enabled);
+    }
+}
+
 /// Resolves the exact paired `(splitter_id, mixer_id)` for a Splitter or Join Mixer node
 /// using the structured `ChainLayout` (safe for presets with multiple parallel splits).
 pub fn find_paired_split_for_node(graph: &SignalGraph, node_id: &str) -> Option<(String, String)> {
@@ -370,7 +389,33 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
 
 #[cfg(test)]
 mod bypass_flick_tests {
-    use super::is_bypass_flick;
+    use super::{apply_node_flick, is_bypass_flick};
+    use crate::app_state::AppState;
+    use crate::model::{GraphNode, Preset, SignalGraph};
+
+    #[test]
+    fn a_flick_switches_the_block_off_and_the_next_one_on_again() {
+        let mut s = AppState::for_tests();
+        s.client.active_preset = Some(Preset {
+            graph: SignalGraph {
+                nodes: vec![GraphNode {
+                    id: "drive".to_string(),
+                    enabled: true,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+        let enabled = |s: &AppState| s.client.active_preset.as_ref().unwrap().graph.nodes[0].enabled;
+
+        apply_node_flick(&mut s, "drive", 0.0, -20.0);
+        assert!(enabled(&s), "too short to be a flick");
+        apply_node_flick(&mut s, "drive", 0.0, -50.0);
+        assert!(!enabled(&s), "a flick up switches it off");
+        apply_node_flick(&mut s, "drive", 0.0, 50.0);
+        assert!(enabled(&s), "a flick down switches it on again");
+    }
 
     #[test]
     fn bypass_flick_matches_chain_drop_rules() {

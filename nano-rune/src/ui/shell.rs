@@ -178,17 +178,8 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             }
         })
         .on_payload_drop_as::<AppState, chain::ChainNodeDrag>(|s, drag, pt, _tx| {
-            if let Some([sx, sy]) = s.chain_drag_start
-                && chain::is_bypass_flick(pt.window_x - sx, pt.window_y - sy)
-            {
-                let next_enabled = s
-                    .client
-                    .active_preset
-                    .as_ref()
-                    .and_then(|p| p.graph.find_node(&drag.node_id))
-                    .map(|n| !n.enabled)
-                    .unwrap_or(true);
-                s.proto.set_node_bypassed(&mut s.client, &drag.node_id, next_enabled);
+            if let Some([sx, sy]) = s.chain_drag_start {
+                chain::apply_node_flick(s, &drag.node_id, pt.window_x - sx, pt.window_y - sy);
             }
 
             s.chain_drag_start = None;

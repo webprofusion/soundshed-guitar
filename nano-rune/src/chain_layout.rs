@@ -13,6 +13,24 @@ pub enum ChainItem {
     },
 }
 
+impl ChainItem {
+    /// Whether this is the node, or a parallel block with it inside.
+    pub fn holds(&self, id: &str) -> bool {
+        match self {
+            ChainItem::Node { node_id } => node_id == id,
+            ChainItem::Parallel {
+                split_node_id,
+                join_node_id,
+                branches,
+            } => {
+                split_node_id == id
+                    || join_node_id == id
+                    || branches.iter().any(|b| b.items.iter().any(|item| item.holds(id)))
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ChainBranch {
     pub items: Vec<ChainItem>,

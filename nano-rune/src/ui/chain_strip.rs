@@ -267,7 +267,19 @@ pub(super) fn build_strip(s: &AppState, theme: &Theme, icons: bool) -> Strip {
     let mut segments = segments.into_iter();
 
     for line in &lines {
-        let mut line_el = row().absolute(GUTTER, line.y).size(line.w, line.h).center_y();
+        // A move to another line that misses what it aimed for is no flick up or down, so the line
+        // takes the block and does nothing (`releasedOnAnotherLine` in `signalPathDropTargets.ts`).
+        let on_line = layout.items[line.segments.clone()].to_vec();
+        let mut line_el = row()
+            .absolute(GUTTER, line.y)
+            .size(strip_w - GUTTER, line.h)
+            .center_y()
+            .accepts_payload(move |_s: &AppState, payload| {
+                payload
+                    .downcast_ref::<ChainNodeDrag>()
+                    .is_some_and(|d| !on_line.iter().any(|item| item.holds(&d.node_id)))
+            })
+            .on_payload_drop_as::<AppState, ChainNodeDrag>(|_s, _drag, _pt, _tx| {});
 
         for part in segments.by_ref().take(line.segments.len()).flat_map(|g| g.parts) {
             line_el = line_el.child(part);
