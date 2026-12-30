@@ -193,7 +193,7 @@ Shortcuts to the tools used while playing.
 Auto Record keeps the last stretch of dry guitar in memory, so something can be saved after it was played.
 
 - **Available**: standalone, with **Recording and Looper** on. A DAW has its own way of doing this, so in a plugin the
-  menu is not offered, nothing is recorded or held, and the **Keep Auto Record** MIDI target does nothing. The settings
+  menu is not offered, nothing is recorded or held, and the **Keep and Continue** MIDI target does nothing. The settings
   made in the standalone app are kept for it.
 - **Opens from**: **Rec** in the footer. Pressing it again closes the menu.
 - **Shows**, in this order:
@@ -201,10 +201,13 @@ Auto Record keeps the last stretch of dry guitar in memory, so something can be 
   - **Auto Record**, on or off. Under it, what is held: "{m:ss} of playing held in memory", "Nothing played yet" or
     "Off: nothing is kept".
   - **Keep Last Recording**, with the length of the last performance.
+  - **Keep and Continue**, with the whole bars it would save, such as "8 bars".
   - **Keep up to**: **30 seconds**, **1 minute**, **2 minutes** (default), **5 minutes** or **10 minutes**.
 - **Actions**:
   - **Record riff**: opens the New Riff dialog and starts at once.
   - **Keep Last Recording**: opens the New Riff dialog on what is held. Disabled until something is held.
+  - **Keep and Continue**: saves the last performance as a riff at once, [cut to whole bars](practice.md#keep-and-continue).
+    Disabled when there is less than half a bar.
 - **Rules**:
   - It is on by default on a computer, and off on phones and tablets.
   - While it is on, **Rec** has a ring round its dot, and its tooltip says how much is held.
@@ -212,8 +215,8 @@ Auto Record keeps the last stretch of dry guitar in memory, so something can be 
   - Nothing is written to disk until it is kept and saved. Turning it off, or closing the app, forgets what is held.
   - Once the last recording is saved as a riff or discarded, it is forgotten, and the next one starts empty. Anything
     played since it was kept stays.
-  - A new length takes effect at once. The switch and the lengths leave the menu open; the other two close it.
-- **See also**: [Auto Record takes](practice.md#auto-record-takes)
+  - A new length takes effect at once. The switch and the lengths leave the menu open; the others close it.
+- **See also**: [Auto Record takes](practice.md#auto-record-takes), [Keep and Continue](practice.md#keep-and-continue)
 
 ### Footer tempo
 

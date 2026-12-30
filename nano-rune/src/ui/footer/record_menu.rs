@@ -103,6 +103,29 @@ pub fn build_record_menu_overlay(s: &AppState, theme: &Theme) -> El {
         });
     }
 
+    let can_save = auto.can_save_bars();
+    let bars = if can_save {
+        tr_args("autoRecord.bars", &[("count", &auto.performance_bars)])
+    } else {
+        String::new()
+    };
+    let mut save = menu_row(
+        theme,
+        "rec-menu/save".into(),
+        tr("autoRecord.keepAndContinue"),
+        bars,
+        0,
+        !can_save,
+    )
+    .help(tr("autoRecord.keepAndContinueTip"));
+
+    if can_save {
+        save = save.cursor(Cursor::Pointer).on_press(|s: &mut AppState| {
+            s.record_menu_open = false;
+            s.proto.save_auto_record();
+        });
+    }
+
     let lengths = AUTO_RECORD_SECONDS_OPTIONS.iter().map(|&seconds| {
         let chosen = seconds == auto.seconds;
         let r = menu_row(
@@ -125,7 +148,7 @@ pub fn build_record_menu_overlay(s: &AppState, theme: &Theme) -> El {
     });
 
     let w = s.fit_w(250.0);
-    let h = 300.0_f32.min(s.dialog_room());
+    let h = 330.0_f32.min(s.dialog_room());
     let card = col()
         .key("rec-menu/card")
         .role("menu")
@@ -144,6 +167,7 @@ pub fn build_record_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .child(switch)
         .child(note(theme, status(auto)))
         .child(keep)
+        .child(save)
         .child(rule(theme))
         .child(note(theme, tr("autoRecord.keepUpTo").to_string()))
         .children(lengths);

@@ -533,6 +533,9 @@ class UiCommands
     void SetAutoRecordSeconds(int seconds);
     /// What it holds as the pending riff take (riffCaptureStopped, source "autoRecord").
     void KeepAutoRecord();
+    /// Keep and Continue: the last performance as a riff at once, in whole bars (riffSaved, source
+    /// "autoRecord").
+    void SaveAutoRecord();
 
     // ── Looper (Topic::Looper) ────────────────────────────────────────────────────────
     /// "recPlayDub", "stop", "undo", "redo" or "clear".

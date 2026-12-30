@@ -824,6 +824,7 @@ void PluginController::OnIdle()
     PublishRiffCaptureNotices();
     mLooper->OnIdle();
     mAutoRecord->OnIdle();
+    FinishAutoRecordBars();
 
     // Has the editor's reported size settled? Commit it as the remembered size and tell
     // the host its saved state is stale so the project keeps it. Deferred by one idle tick
@@ -1046,13 +1047,7 @@ void PluginController::DrainControlSurfaceRequests()
             StepPresetDirect(request.value);
             break;
         case Kind::KeepAutoRecord:
-
-            // A plugin keeps no performance, so a footswitch mapped in the app does nothing here.
-            if (mHost.IsStandalone())
-            {
-                SaveAutoRecordToLibrary();
-            }
-
+            SaveAutoRecordToLibrary();
             break;
         case Kind::Stomps: {
             const auto switches = ControlSurfaceQueue::StompSwitches::Unpack(request.value);

@@ -288,12 +288,12 @@ void AutomationSlotTable::InitializeRegistry(
         }
     }
 
-    // riffs.keepAutoRecord — the last performance into the Riff Library, for a footswitch. Parked for
-    // the message thread, which writes the file. Not in kDefaultSlots either.
+    // riffs.keepAutoRecord — Keep and Continue: the last performance, in whole bars, into the Riff
+    // Library. Parked for the message thread, which writes the file. Not in kDefaultSlots either.
     {
         ParamRegistryEntry e;
         e.address = "riffs.keepAutoRecord";
-        e.label = "Keep Auto Record";
+        e.label = "Keep and Continue";
         e.minValue = 0.0;
         e.maxValue = 1.0;
         e.isTrigger = true;

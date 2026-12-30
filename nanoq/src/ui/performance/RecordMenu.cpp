@@ -57,6 +57,17 @@ void Shell::OpenRecordMenu(el::rect anchor)
     }
 
     items.push_back(std::move(keep));
+
+    MenuItem save{Tr("autoRecord.keepAndContinue"), false, false, [this] { mSession.Commands().SaveAutoRecord(); }};
+    save.tooltip = Tr("autoRecord.keepAndContinueTip");
+    save.disabled = !a.CanSaveBars();
+
+    if (a.CanSaveBars())
+    {
+        save.subtitle = Tr("autoRecord.bars", {{"count", a.performanceBars}});
+    }
+
+    items.push_back(std::move(save));
     items.push_back({Tr("autoRecord.keepUpTo"), false, true, {}});
 
     for (const int seconds : guitarfx::uiclient::shared::kAutoRecordSecondsOptions)

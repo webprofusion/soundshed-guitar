@@ -666,6 +666,11 @@ export function keepAutoRecord(): void {
   postMessage({ type: "keepAutoRecord" });
 }
 
+/** Keep and Continue: saves the last performance as a riff, cut to whole bars (riffSaved, source "autoRecord"). */
+export function saveAutoRecord(): void {
+  postMessage({ type: "saveAutoRecord" });
+}
+
 /** Looper settings, any of setLooper's fields. */
 export function sendLooperSettings(settings: Record<string, unknown>): void {
   postMessage({ type: "setLooper", ...settings });

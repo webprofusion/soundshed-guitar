@@ -59,6 +59,8 @@ pub struct AutoRecordState {
     /// How much is held, and how much of it is the last thing played.
     pub filled_seconds: i32,
     pub performance_seconds: i32,
+    /// The whole bars Keep and Continue would save of that.
+    pub performance_bars: i32,
 }
 
 impl AutoRecordState {
@@ -68,6 +70,10 @@ impl AutoRecordState {
 
     pub fn can_keep(&self) -> bool {
         self.on() && self.filled_seconds >= 1
+    }
+
+    pub fn can_save_bars(&self) -> bool {
+        self.on() && self.performance_bars >= 1
     }
 }
 

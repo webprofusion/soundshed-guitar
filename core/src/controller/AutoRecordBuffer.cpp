@@ -36,7 +36,8 @@ struct AutoRecordBuffer::Ring
         : sampleRate(rate), window(windowSamples), capacity(windowSamples + Samples(kMarginSeconds, rate)),
           leadIn(std::max<std::int64_t>(kStep, Samples(kLeadInSeconds, rate))),
           pauseAfter(Samples(kPauseAfterSeconds, rate)), ringOut(Samples(kRingOutSeconds, rate)),
-          floorWindow(std::max<std::int64_t>(1, Samples(kFloorWindowSeconds, rate))), stereo(isStereo)
+          floorWindow(std::max<std::int64_t>(1, Samples(kFloorWindowSeconds, rate))),
+          clickDrift(kClickDriftSeconds * rate), stereo(isStereo)
     {
         const std::size_t channels = stereo ? 2 : 1;
 
@@ -50,7 +51,7 @@ struct AutoRecordBuffer::Ring
     }
 
     // ── Audio thread ──
-    void Step(const float* const* channels, int count) noexcept
+    void Step(const float* const* channels, int count, ClickPosition click) noexcept
     {
         const std::size_t channelCount = stereo ? 2 : 1;
         float peak = 0.0f;
@@ -68,6 +69,7 @@ struct AutoRecordBuffer::Ring
         if (cleared != kNone)
         {
             restartAfter.store(kNone, std::memory_order_relaxed);
+            nextNote.store(kNone, std::memory_order_relaxed);
             const std::size_t last = segmentCount.load(std::memory_order_relaxed) - 1;
 
             // Silent since what was cleared: the next note starts a segment, as after a pause.
@@ -79,7 +81,8 @@ struct AutoRecordBuffer::Ring
             }
         }
 
-        const bool loud = peak > Threshold();
+        const float threshold = Threshold();
+        const bool loud = peak > threshold;
         NoteFloor(peak, count);
         std::int64_t at = written.load(std::memory_order_relaxed);
 
@@ -113,6 +116,11 @@ struct AutoRecordBuffer::Ring
 
             at += held;
             sounds[segment % kMaxSegments].store(at, std::memory_order_relaxed);
+            notes[segment % kMaxSegments].store(at - count + FirstLoud(channels, count, threshold),
+                                                std::memory_order_relaxed);
+            nextNote.store(kNone, std::memory_order_relaxed);
+            clicks[segment % kMaxSegments].bar.store(0.0, std::memory_order_relaxed);
+            NoteClick(clicks[segment % kMaxSegments], at - count, count, click);
             segmentCount.store(segment + 1, std::memory_order_release);
             paused.store(false, std::memory_order_relaxed);
             quiet = 0;
@@ -125,13 +133,21 @@ struct AutoRecordBuffer::Ring
             Copy(channels[c], count, audio[c], capacity, at);
         }
 
+        const std::size_t current = (segmentCount.load(std::memory_order_relaxed) - 1) % kMaxSegments;
+        NoteClick(clicks[current], at, count, click);
+
+        if (loud && quiet >= ringOut && nextNote.load(std::memory_order_relaxed) == kNone)
+        {
+            nextNoteAfter.store(at - quiet, std::memory_order_relaxed);
+            nextNote.store(at + FirstLoud(channels, count, threshold), std::memory_order_release);
+        }
+
         at += count;
 
         if (loud)
         {
             quiet = 0;
-            sounds[(segmentCount.load(std::memory_order_relaxed) - 1) % kMaxSegments].store(at,
-                                                                                            std::memory_order_relaxed);
+            sounds[current].store(at, std::memory_order_relaxed);
         }
         else
         {
@@ -154,6 +170,56 @@ struct AutoRecordBuffer::Ring
         const std::int64_t first = std::min<std::int64_t>(count, size - offset);
         std::copy_n(source, first, target.data() + offset);
         std::copy_n(source + first, count - first, target.data());
+    }
+
+    /// The first sample of a loud step that is over the threshold.
+    [[nodiscard]] int FirstLoud(const float* const* channels, int count, float threshold) const noexcept
+    {
+        for (int i = 0; i < count; ++i)
+        {
+            if (std::abs(channels[0][i]) > threshold || (stereo && std::abs(channels[1][i]) > threshold))
+            {
+                return i;
+            }
+        }
+
+        return 0;
+    }
+
+    /// The click through one segment: a bar line of it, its bar, and from where to where it has kept
+    /// to them.
+    struct ClickRun
+    {
+        std::atomic<double> bar{0.0}; ///< 0 while there is none, and while the others change
+        std::atomic<double> line{0.0};
+        std::atomic<std::int64_t> from{0};
+        std::atomic<std::int64_t> to{0};
+    };
+
+    /// The step at `at` was played to `click`.
+    void NoteClick(ClickRun& run, std::int64_t at, int count, const ClickPosition& click) const noexcept
+    {
+        if (!(click.bar >= 1.0))
+        {
+            return;
+        }
+
+        const double line = static_cast<double>(at) - click.sinceLine;
+        const double drift = std::remainder(line - run.line.load(std::memory_order_relaxed), click.bar);
+
+        // Another tempo, a restart, or on again after being off: a click of its own.
+        if (std::abs(run.bar.load(std::memory_order_relaxed) - click.bar) > 0.5 ||
+            run.to.load(std::memory_order_relaxed) != at || std::abs(drift) > clickDrift)
+        {
+            run.bar.store(0.0);
+            run.line.store(line);
+            run.from.store(at);
+            run.to.store(at + count);
+            run.bar.store(click.bar);
+            return;
+        }
+
+        run.to.store(at + count, std::memory_order_relaxed);
     }
 
     [[nodiscard]] float Threshold() const noexcept
@@ -185,6 +251,7 @@ struct AutoRecordBuffer::Ring
     const std::int64_t pauseAfter;
     const std::int64_t ringOut;
     const std::int64_t floorWindow;
+    const double clickDrift;
     const bool stereo;
 
     std::array<std::vector<float>, 2> audio;
@@ -197,9 +264,16 @@ struct AutoRecordBuffer::Ring
     /// Segment n is at n % kMaxSegments: where it starts, and the end of its last sound.
     std::array<std::atomic<std::int64_t>, kMaxSegments> starts{};
     std::array<std::atomic<std::int64_t>, kMaxSegments> sounds{};
+    std::array<std::atomic<std::int64_t>, kMaxSegments> notes{}; ///< Its first note
+    std::array<ClickRun, kMaxSegments> clicks{};
     std::atomic<std::size_t> segmentCount{0};
+    /// In the newest segment, the first note since what was cleared to follow a silence (of the length
+    /// of a ring-out), and where that silence began.
+    std::atomic<std::int64_t> nextNote{kNone};
+    std::atomic<std::int64_t> nextNoteAfter{0};
 
-    std::int64_t clearedTo = 0; ///< Message side only: nothing before this is held
+    std::int64_t clearedTo = 0;   ///< Message side only: nothing before this is held
+    std::int64_t barLine = kNone; ///< Message side only: where the last riff cut to its bars ended
 
     // Audio thread only.
     std::array<std::vector<float>, 2> lead; ///< The last moments of a pause
@@ -258,7 +332,7 @@ void AutoRecordBuffer::Configure(double sampleRate, std::int64_t windowSamples, 
     }
 }
 
-void AutoRecordBuffer::Process(const float* const* inputs, int numSamples, InputFold fold) noexcept
+void AutoRecordBuffer::Process(const float* const* inputs, int numSamples, InputFold fold, ClickPosition click) noexcept
 {
     if (!inputs || !inputs[0] || numSamples <= 0)
     {
@@ -299,7 +373,7 @@ void AutoRecordBuffer::Process(const float* const* inputs, int numSamples, Input
                 channels[1] = mixed.data();
             }
 
-            ring->Step(channels, count);
+            ring->Step(channels, count, {click.sinceLine + at, click.bar});
         }
     }
 
@@ -323,10 +397,45 @@ std::vector<AutoRecordBuffer::Segment> AutoRecordBuffer::SegmentsIn(const Ring& 
         const std::int64_t end = std::min({sound + ring.ringOut, next, to});
 
         // One whose playing has all been overwritten has only its silence left.
-        if (end > begin && sound > from)
+        if (end <= begin || sound <= from)
         {
-            segments.push_back({begin - from, end - from});
+            continue;
         }
+
+        Segment segment;
+        segment.start = begin - from;
+        segment.end = end - from;
+        segment.lastSound = std::min(sound, to) - from;
+        std::int64_t first = ring.notes[n % kMaxSegments].load(std::memory_order_relaxed);
+
+        if (ring.barLine > first && ring.barLine < next)
+        {
+            first = ring.barLine;
+            const std::int64_t note = ring.nextNote.load(std::memory_order_acquire);
+
+            if (n + 1 == count && note > first && note < to)
+            {
+                segment.nextNote = note - from;
+                segment.nextNoteAfter = std::max(first, ring.nextNoteAfter.load(std::memory_order_relaxed)) - from;
+            }
+        }
+
+        segment.firstNote = first - from;
+        const Ring::ClickRun& run = ring.clicks[n % kMaxSegments];
+        const double bar = run.bar.load();
+        const double line = run.line.load();
+        const std::int64_t clickFrom = run.from.load();
+        const std::int64_t clickTo = run.to.load();
+
+        // Through all of the playing still held. Turned off as the last notes ring, it still counts.
+        if (bar > 0.0 && run.bar.load() == bar && clickFrom <= std::max(first, begin) &&
+            clickTo + static_cast<std::int64_t>(bar) >= sound)
+        {
+            segment.clickBar = bar;
+            segment.clickLine = line - static_cast<double>(from);
+        }
+
+        segments.push_back(segment);
     }
 
     return segments;
@@ -348,6 +457,11 @@ AutoRecordBuffer::Held AutoRecordBuffer::HeldAt(const Ring& ring, std::int64_t e
         {
             segment.start -= silence;
             segment.end -= silence;
+            segment.firstNote -= silence;
+            segment.lastSound -= silence;
+            segment.nextNote -= segment.nextNote >= 0 ? silence : 0;
+            segment.nextNoteAfter -= silence;
+            segment.clickLine -= static_cast<double>(silence);
         }
     }
 
@@ -382,11 +496,13 @@ AutoRecordBuffer::Status AutoRecordBuffer::Poll() const
     const Held held = HeldAt(*mRing, end);
     status.filled = end - held.from;
     status.paused = mRing->paused.load(std::memory_order_relaxed);
+    status.end = end;
 
     if (!held.segments.empty())
     {
-        const Segment& segment = held.segments[PickPerformance(held.segments, mRing->sampleRate)];
-        status.performance = segment.end - segment.start;
+        status.segment = held.segments[PickPerformance(held.segments, mRing->sampleRate)];
+        status.performance = status.segment.end - status.segment.start;
+        status.lastSound = held.from + held.segments.back().lastSound;
     }
 
     return status;
@@ -439,7 +555,9 @@ bool AutoRecordBuffer::Read(Recording& out) const
         {
             if (out.segments.empty())
             {
-                out.segments.push_back({0, length});
+                Segment all;
+                all.end = length;
+                out.segments.push_back(all);
             }
 
             out.performance = PickPerformance(out.segments, out.sampleRate);
@@ -450,7 +568,7 @@ bool AutoRecordBuffer::Read(Recording& out) const
     return false;
 }
 
-void AutoRecordBuffer::ClearTo(std::int64_t end)
+void AutoRecordBuffer::ClearTo(std::int64_t end, bool onBarLine)
 {
     if (!mRing || end <= mRing->clearedTo)
     {
@@ -458,6 +576,7 @@ void AutoRecordBuffer::ClearTo(std::int64_t end)
     }
 
     mRing->clearedTo = end;
+    mRing->barLine = onBarLine ? end : Ring::kNone;
     mRing->restartAfter.store(end, std::memory_order_relaxed);
 }
 } // namespace guitarfx

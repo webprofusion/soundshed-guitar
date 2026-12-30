@@ -744,6 +744,7 @@ struct AutoRecord
     int seconds = 0;            // the length chosen
     int filledSeconds = 0;      // how much is held
     int performanceSeconds = 0; // and how much of it is the last thing played
+    int performanceBars = 0;    // the whole bars Keep and Continue would save of that
 
     [[nodiscard]] bool On() const
     {
@@ -753,6 +754,11 @@ struct AutoRecord
     [[nodiscard]] bool CanKeep() const
     {
         return On() && filledSeconds >= 1;
+    }
+
+    [[nodiscard]] bool CanSaveBars() const
+    {
+        return On() && performanceBars >= 1;
     }
 };
 

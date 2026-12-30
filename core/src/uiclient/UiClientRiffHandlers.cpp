@@ -135,6 +135,7 @@ void UiClient::RegisterRiffHandlers()
         a.seconds = m.value("seconds", 0);
         a.filledSeconds = m.value("filledSeconds", 0);
         a.performanceSeconds = m.value("performanceSeconds", 0);
+        a.performanceBars = m.value("performanceBars", 0);
         Notify(Topic::AutoRecord);
     });
 
@@ -147,7 +148,7 @@ void UiClient::RegisterRiffHandlers()
     On("riffSaved", [this](const nlohmann::json& m) {
         auto& riffs = mState.riffs;
 
-        // The Keep Auto Record footswitch saves past the pending take, which still waits.
+        // Keep and Continue saves past the pending take, which still waits.
         if (m.value("source", std::string{}) != "autoRecord")
         {
             riffs.capture = RiffCapture{};
@@ -211,6 +212,11 @@ void UiCommands::SetAutoRecordSeconds(int seconds)
 void UiCommands::KeepAutoRecord()
 {
     mClient.Send("keepAutoRecord");
+}
+
+void UiCommands::SaveAutoRecord()
+{
+    mClient.Send("saveAutoRecord");
 }
 
 void UiCommands::GetRiffLibrary()

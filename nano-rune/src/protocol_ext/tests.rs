@@ -664,10 +664,11 @@ mod phase1_wire_tests {
         assert!(apply_extended_message(
             "autoRecordState",
             &json!({ "available": true, "enabled": true, "seconds": 120, "filledSeconds": 84,
-                     "performanceSeconds": 43 }),
+                     "performanceSeconds": 43, "performanceBars": 21 }),
             &mut st,
         ));
         assert!(st.ext.auto_record.can_keep());
+        assert!(st.ext.auto_record.can_save_bars() && st.ext.auto_record.performance_bars == 21);
         assert_eq!(crate::model_ext::clock(st.ext.auto_record.filled_seconds), "1:24");
 
         apply_extended_message(

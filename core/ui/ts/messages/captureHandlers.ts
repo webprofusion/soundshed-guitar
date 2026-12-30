@@ -135,7 +135,7 @@ export function onRiffSaved(payload: IncomingPayload): void {
   if (riffLibrary) {
     applyRiffLibraryState(riffLibrary);
   }
-  // The pending take is in the library now. The Keep Auto Record footswitch saves past it.
+  // The pending take is in the library now. Keep and Continue saves past it.
   if ((payload as { source?: string }).source !== "autoRecord") forgetCapturedTake();
   showNotification(tr("common.riffSaved"), (payload as { path?: string }).path ?? "");
   if (!riffLibrary) {

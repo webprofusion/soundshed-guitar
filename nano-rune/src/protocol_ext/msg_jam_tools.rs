@@ -362,13 +362,14 @@ pub(super) fn apply(msg_type: &str, m: &Value, state: &mut ClientState) -> Optio
                 seconds: whole("seconds"),
                 filled_seconds: whole("filledSeconds"),
                 performance_seconds: whole("performanceSeconds"),
+                performance_bars: whole("performanceBars"),
             };
             let changed = next != state.ext.auto_record;
             state.ext.auto_record = next;
             changed
         }
         "riffLibraryState" | "riffSaved" | "riffUpdated" => {
-            // The Keep Auto Record footswitch saves past the take waiting here.
+            // Keep and Continue saves past the take waiting here.
             let kept = m.get("source").and_then(|v| v.as_str()) == Some("autoRecord");
 
             if kept {

@@ -642,7 +642,7 @@ Everything that can be controlled is in one list, with a search box over it.
 
 - **Shows**, in this order:
   - **In this preset**: each kind of effect in the loaded chain, with its on/off, bypass and parameters.
-  - **App**: the global controls, scenes, pads, setlist, presets, the looper and **Keep Auto Record**, then the chain's
+  - **App**: the global controls, scenes, pads, setlist, presets, the looper and **Keep and Continue**, then the chain's
     input and output gain.
   - **All effects**: every kind of effect, under a heading for each. Closed until it is opened.
 - **Controls**: **Search controls…** narrows the list as the user types.

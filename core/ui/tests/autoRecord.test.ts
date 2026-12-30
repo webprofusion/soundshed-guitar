@@ -3,6 +3,7 @@
  *
  *   - Rec opens it where the engine has Auto Record, and records at once where it does not.
  *   - It shows what is held, redraws while open, and stays open for the switch and the length.
+ *   - Keep and Continue says how many bars it would save, and asks for that without New Riff.
  *   - The take the engine offers opens New Riff, marked where the last performance is.
  */
 // @vitest-environment jsdom
@@ -12,11 +13,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const setAutoRecord = vi.fn();
 const keepAutoRecord = vi.fn();
+const saveAutoRecord = vi.fn();
 const getAutoRecordState = vi.fn();
 vi.mock("../ts/bridge.js", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   setAutoRecord: (...args: unknown[]) => setAutoRecord(...args),
   keepAutoRecord: () => keepAutoRecord(),
+  saveAutoRecord: () => saveAutoRecord(),
   getAutoRecordState: () => getAutoRecordState(),
 }));
 vi.mock("../ts/notifications.js", () => ({ showNotification: vi.fn(), clearNotification: vi.fn() }));
@@ -26,7 +29,7 @@ const { closePopupMenu } = await import("../ts/popupMenu.js");
 const { onRiffCaptureStopped } = await import("../ts/messages/captureHandlers.js");
 const { uiState } = await import("../ts/state.js");
 
-const ON = { available: true, enabled: true, seconds: 120, filledSeconds: 84, performanceSeconds: 43 };
+const ON = { available: true, enabled: true, seconds: 120, filledSeconds: 84, performanceSeconds: 43, performanceBars: 21 };
 const record = vi.fn();
 let button: HTMLButtonElement;
 
@@ -37,7 +40,7 @@ beforeEach(() => {
   closePopupMenu();
   document.body.innerHTML = `<button id="rec"></button><div id="riff-capture-modal" style="display:none"></div>
     <span id="riff-trim-start-label"></span><span id="riff-trim-end-label"></span>`;
-  for (const mock of [setAutoRecord, keepAutoRecord, record]) mock.mockReset();
+  for (const mock of [setAutoRecord, keepAutoRecord, saveAutoRecord, record]) mock.mockReset();
   button = document.getElementById("rec") as HTMLButtonElement;
   bindRecordButton(button, record);
   applyAutoRecordState(ON);
@@ -87,6 +90,21 @@ describe("Auto Record's flyout", () => {
     applyAutoRecordState({ ...ON, enabled: false, filledSeconds: 0 });
     expect(menuText()).toContain("Off");
     expect(row("length:300")?.disabled).toBe(true);
+  });
+
+  it("saves the last bars and leaves New Riff closed", () => {
+    button.click();
+    expect(row("save")?.textContent).toContain("21 bars");
+    applyAutoRecordState({ ...ON, performanceBars: 1 });
+    expect(row("save")?.textContent).toContain("1 bar");
+    applyAutoRecordState({ ...ON, performanceBars: 0 });
+    expect(row("save")?.disabled).toBe(true);
+    applyAutoRecordState(ON);
+    row("save")?.click();
+    expect(saveAutoRecord).toHaveBeenCalledOnce();
+    expect(keepAutoRecord).not.toHaveBeenCalled();
+    expect(menuText()).toBe("");
+    expect(document.getElementById("riff-capture-modal")?.style.display).toBe("none");
   });
 
   it("opens New Riff on the take it keeps, marked round the performance", () => {

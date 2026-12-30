@@ -78,6 +78,19 @@ void AutoRecordService::RegisterMessageHandlers(MessageHandlerRegistry& registry
     registry.Register("getAutoRecordState", [this](const nlohmann::json&) { SendState(true); });
     registry.Register("setAutoRecord", [this](const nlohmann::json& payload) { HandleSet(payload); });
     registry.Register("keepAutoRecord", [this](const nlohmann::json&) { mKeep(); });
+    registry.Register("saveAutoRecord", [this](const nlohmann::json&) {
+        if (mSave)
+        {
+            mSave();
+        }
+    });
+}
+
+void AutoRecordService::UseBars(const TransportClock& clock, std::function<Meter()> meter, std::function<void()> save)
+{
+    mClock = &clock;
+    mMeter = std::move(meter);
+    mSave = std::move(save);
 }
 
 void AutoRecordService::ApplySettingsFromAppSettings()
@@ -159,6 +172,7 @@ void AutoRecordService::ConfigureBuffer()
 
     mBuffer.Configure(shape.sampleRate, shape.samples, shape.stereo);
     mShape = shape;
+    mChosen.reset();
 }
 
 void AutoRecordService::OnIdle()
@@ -180,18 +194,97 @@ bool AutoRecordService::Read(AutoRecordBuffer::Recording& out)
            mBuffer.Read(out);
 }
 
-void AutoRecordService::ClearTo(std::int64_t end)
+void AutoRecordService::ClearTo(std::int64_t end, bool onBarLine)
 {
     {
         const std::lock_guard<std::mutex> lock(mMutex);
-        mBuffer.ClearTo(end);
+        mBuffer.ClearTo(end, onBarLine);
     }
 
     SendState(true);
 }
 
+BarCut AutoRecordService::CutNow(const AutoRecordBuffer::Status& status, const Meter& meter) const
+{
+    if (status.performance <= 0)
+    {
+        return {};
+    }
+
+    const BarMeter bars{meter.barSeconds * mShape.sampleRate, meter.beats, static_cast<double>(meter.alignSamples)};
+    return CutToBars(status.segment, bars, status.filled,
+                     static_cast<std::int64_t>(kPlayingSeconds * mShape.sampleRate));
+}
+
+bool AutoRecordService::ChooseBars()
+{
+    const Meter meter = mMeter ? mMeter() : Meter{};
+    const std::lock_guard<std::mutex> lock(mMutex);
+
+    if (mChosen)
+    {
+        return true;
+    }
+
+    const AutoRecordBuffer::Status status = mBuffer.Poll();
+    const BarCut cut = CutNow(status, meter);
+
+    if (cut.bars < 1)
+    {
+        return false;
+    }
+
+    const std::int64_t from = status.end - status.filled;
+    mChosen = Chosen{from + cut.start, from + cut.end, cut.bars,        meter.barSeconds * mShape.sampleRate,
+                     cut.playing,      cut.onClick,    status.lastSound};
+    return true;
+}
+
+bool AutoRecordService::TakeBars(Bars& out)
+{
+    const std::lock_guard<std::mutex> lock(mMutex);
+
+    if (!mChosen)
+    {
+        return false;
+    }
+
+    const AutoRecordBuffer::Status status = mBuffer.Poll();
+
+    // The last bar line is still to come, unless the recording has paused short of it. A copy the
+    // recording ran into is taken again at the next call.
+    if ((status.end < mChosen->end && !status.paused) || !mBuffer.Read(out.recording))
+    {
+        return false;
+    }
+
+    Chosen chosen = *mChosen;
+    mChosen.reset();
+    const std::int64_t from = out.recording.end - static_cast<std::int64_t>(out.recording.left.size());
+
+    // A full buffer has rolled on over the first bar while the last one was played.
+    while (chosen.start < from && chosen.bars > 0)
+    {
+        chosen.start = chosen.end - static_cast<std::int64_t>(std::llround(--chosen.bars * chosen.bar));
+    }
+
+    if (chosen.bars < 1)
+    {
+        return false;
+    }
+
+    out.start = chosen.start - from;
+    out.end = chosen.end - from;
+    out.bars = chosen.bars;
+    out.onClick = chosen.onClick;
+    out.goesOn = chosen.playing || status.lastSound > chosen.lastSound;
+    out.clearTo = out.goesOn ? std::min(chosen.end, out.recording.end) : out.recording.end;
+    return true;
+}
+
 nlohmann::json AutoRecordService::BuildState()
 {
+    const Meter meter = mMeter ? mMeter() : Meter{};
     const std::lock_guard<std::mutex> lock(mMutex);
     const AutoRecordBuffer::Status status = mBuffer.Poll();
     const auto seconds = [this](std::int64_t samples) {
@@ -207,6 +300,7 @@ nlohmann::json AutoRecordService::BuildState()
     state["effectiveSeconds"] = seconds(mShape.samples);
     state["filledSeconds"] = seconds(status.filled);
     state["performanceSeconds"] = seconds(status.performance);
+    state["performanceBars"] = CutNow(status, meter).bars;
     state["paused"] = status.paused;
     return state;
 }

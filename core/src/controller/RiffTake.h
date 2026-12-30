@@ -42,6 +42,8 @@ struct RiffTake
     /// Auto Record's: where it ended (AutoRecordBuffer::Recording::end), to clear that far once it is
     /// saved or thrown away. -1 for any other take.
     std::int64_t autoRecordEnd = -1;
+    /// Auto Record's: that end is a bar line the playing goes on from (Keep and Continue).
+    bool autoRecordGoesOn = false;
     /// Where the performance is, as shares of the take.
     double markStart = 0.0;
     double markEnd = 1.0;

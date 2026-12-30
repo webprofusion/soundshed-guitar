@@ -3272,7 +3272,10 @@ void TestRiffMessages()
              {"enabled", true},
              {"seconds", 120},
              {"filledSeconds", 84},
-             {"performanceSeconds", 43}});
+             {"performanceSeconds", 43},
+             {"performanceBars", 21}});
+    Expect(client.State().autoRecord.CanSaveBars() && client.State().autoRecord.performanceBars == 21,
+           "and how many bars Keep and Continue would save");
     Expect(client.State().autoRecord.CanKeep() && FormatClock(client.State().autoRecord.filledSeconds) == "1:24",
            "Auto Record says how much it holds");
     const int savedBefore = riffs.savedSerial;

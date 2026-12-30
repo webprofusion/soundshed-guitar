@@ -155,6 +155,11 @@ impl ProtocolClient {
         self.send("keepAutoRecord", json!({}));
     }
 
+    /// Keep and Continue: saves the last performance as a riff at once, in whole bars.
+    pub fn save_auto_record(&self) {
+        self.send("saveAutoRecord", json!({}));
+    }
+
     pub fn set_looper_layer(&self, payload: Value) {
         self.send("setLooperLayer", payload);
     }

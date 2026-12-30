@@ -626,6 +626,7 @@ set(GUITARFX_CORE_SOURCES
     src/controller/LooperWorker.h
     src/controller/AutoRecordBuffer.h
     src/controller/AutoRecordBuffer.cpp
+    src/controller/BarCut.h
     src/controller/AutoRecordService.h
     src/controller/AutoRecordService.cpp
     src/controller/PluginControllerAutoRecord.cpp

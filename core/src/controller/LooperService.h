@@ -141,6 +141,10 @@ class LooperService
         return mSettings;
     }
 
+    /// How much later than the output a note played along with it reaches the input, in samples: the
+    /// device's round trip and the user's looper.alignOffsetMs.
+    [[nodiscard]] int AlignSamples() const;
+
     /// Applies a setLooper payload: any of the settings' fields.
     void ApplySettingsRequest(const nlohmann::json& payload);
     /// A looperCommand: "recPlayDub", "record", "play", "overdub", "stop", "undo", "redo" or "clear".

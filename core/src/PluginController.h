@@ -1246,13 +1246,21 @@ class PluginController
     void CreateLooper(const std::function<void(const std::string&)>& sendToUI);
     // Auto Record's side of the riff library, in PluginControllerAutoRecord.cpp.
     void CreateAutoRecord(const std::function<void(const std::string&)>& sendToUI);
+    /// Auto Record's audio (`right` empty for a mono input) as a riff take marked from one of its
+    /// samples to another.
+    [[nodiscard]] std::shared_ptr<RiffTake> MakeAutoRecordTake(std::vector<float> left, std::vector<float> right,
+                                                               double sampleRate, std::int64_t markStart,
+                                                               std::int64_t markEnd) const;
     /// Everything Auto Record holds as a riff take, with the last performance's marks in it. Null,
     /// with the reason told to the UI, when it holds nothing to keep.
     [[nodiscard]] std::shared_ptr<RiffTake> TakeFromAutoRecord();
     /// Offers that take to the New Riff dialog, as the one waiting to be saved.
     void OfferAutoRecordTake();
-    /// Saves its last performance straight to the riff library (the footswitch's way).
+    /// Keep and Continue: its last performance straight to the riff library, cut to whole bars. Saved
+    /// at once, or by FinishAutoRecordBars() when the last bar line is still to come.
     void SaveAutoRecordToLibrary();
+    /// Saves the bars chosen, once they have been played. Each idle tick asks.
+    void FinishAutoRecordBars();
     /// `take` was saved or thrown away: if it is Auto Record's, the buffer forgets it.
     void ClearAutoRecordOf(const RiffTake& take);
     /// The user threw away the take waiting to be saved. Only Auto Record's is let go of; any other

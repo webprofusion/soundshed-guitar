@@ -176,13 +176,10 @@ void LooperService::OnIdle()
     {
         // What the latency compensation needs: the chains' latency for the wet tap, and D, how much
         // later a note played along with the output reaches the input.
-        const double rate = mSampleRate.load(std::memory_order_relaxed);
         auto& engineSettings = mEngine.Settings();
         engineSettings.chainLatencySamples.store(std::max(0, mMixer.GetTotalLatencySamples()),
                                                  std::memory_order_relaxed);
-        const auto offset = static_cast<int>(std::lround(mSettings.alignOffsetMs * rate / 1000.0));
-        engineSettings.alignSamples.store(std::max(0, mHost.GetDeviceLatencySamples() + offset),
-                                          std::memory_order_relaxed);
+        engineSettings.alignSamples.store(AlignSamples(), std::memory_order_relaxed);
     }
 
     ManageBuffers(snapshot);
@@ -471,6 +468,13 @@ void LooperService::LinkMetronome(const LooperSnapshot& snapshot)
         mMetronome.DeactivateGuidance(false);
         mGuidanceForCountIn = false;
     }
+}
+
+int LooperService::AlignSamples() const
+{
+    const double rate = mSampleRate.load(std::memory_order_relaxed);
+    const auto offset = static_cast<int>(std::lround(mSettings.alignOffsetMs * rate / 1000.0));
+    return std::max(0, mHost.GetDeviceLatencySamples() + offset);
 }
 
 void LooperService::AfterMixer() noexcept

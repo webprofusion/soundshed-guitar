@@ -5,6 +5,7 @@
 #include "PluginController.h"
 
 #include "controller/AutoRecordService.h"
+#include "controller/LooperService.h"
 #include "controller/MetronomeService.h"
 #include "controller/RiffRecorder.h"
 #include "controller/internal/ControllerUtils.h"
@@ -29,6 +30,13 @@ void PluginController::CreateAutoRecord(const std::function<void(const std::stri
 {
     mAutoRecord = std::make_unique<AutoRecordService>(
         mHost, mAppSettings, [this]() { SaveAppSettings(); }, [this]() { OfferAutoRecordTake(); }, sendToUI);
+    mAutoRecord->UseBars(
+        mMetronome->Clock(),
+        [this]() {
+            return AutoRecordService::Meter{mMetronome->BarSeconds(), std::max(1, mMetronome->TimeSigNum()),
+                                            mLooper->AlignSamples()};
+        },
+        [this]() { SaveAutoRecordToLibrary(); });
     mAutoRecord->RegisterMessageHandlers(mMessageHandlers);
 }
 
@@ -36,7 +44,7 @@ void PluginController::ClearAutoRecordOf(const RiffTake& take)
 {
     if (take.autoRecordEnd >= 0)
     {
-        mAutoRecord->ClearTo(take.autoRecordEnd);
+        mAutoRecord->ClearTo(take.autoRecordEnd, take.autoRecordGoesOn);
     }
 }
 
@@ -63,6 +71,38 @@ void PluginController::DiscardAutoRecordTake(const std::string& takeId)
     ClearAutoRecordOf(*discarded);
 }
 
+std::shared_ptr<RiffTake> PluginController::MakeAutoRecordTake(std::vector<float> left, std::vector<float> right,
+                                                               double sampleRate, std::int64_t markStart,
+                                                               std::int64_t markEnd) const
+{
+    auto take = std::make_shared<RiffTake>();
+    take->complete = true;
+    take->cropToMarks = true;
+    take->takeId = BuildRiffTakeId();
+    take->sampleRate = sampleRate;
+    take->endedAt = std::chrono::steady_clock::now();
+    take->startedAt = take->endedAt;
+
+    const auto total = static_cast<double>(left.size());
+    take->markStart = static_cast<double>(markStart) / total;
+    take->markEnd = static_cast<double>(markEnd) / total;
+
+    // The tempo and preset are what they are now: nothing kept what they were as it was played.
+    RiffCaptureConfig& config = take->config;
+    config.tempoBpm = GetEffectiveTempoBpm();
+    config.timeSigNum = std::max(1, mMetronome->TimeSigNum());
+    config.timeSigDen = std::max(1, mMetronome->TimeSigDen());
+    config.metronomeClickEnabled = false;
+    config.presetId = mActivePresetId;
+    config.presetName = mActivePreset ? mActivePreset->name : std::string{};
+    const double seconds = static_cast<double>(markEnd - markStart) / sampleRate;
+    config.bars = std::max(1, static_cast<int>(std::round(seconds / mMetronome->BarSeconds())));
+
+    take->right = right.empty() ? left : std::move(right);
+    take->left = std::move(left);
+    return take;
+}
+
 std::shared_ptr<RiffTake> PluginController::TakeFromAutoRecord()
 {
     AutoRecordBuffer::Recording recording;
@@ -73,34 +113,10 @@ std::shared_ptr<RiffTake> PluginController::TakeFromAutoRecord()
         return nullptr;
     }
 
-    auto take = std::make_shared<RiffTake>();
-    take->complete = true;
-    take->cropToMarks = true;
+    const auto performance = recording.segments[recording.performance];
+    auto take = MakeAutoRecordTake(std::move(recording.left), std::move(recording.right), recording.sampleRate,
+                                   performance.start, performance.end);
     take->autoRecordEnd = recording.end;
-    take->takeId = BuildRiffTakeId();
-    take->sampleRate = recording.sampleRate;
-    take->endedAt = std::chrono::steady_clock::now();
-    take->startedAt = take->endedAt;
-
-    const auto& performance = recording.segments[recording.performance];
-    const auto total = static_cast<double>(recording.left.size());
-    take->markStart = static_cast<double>(performance.start) / total;
-    take->markEnd = static_cast<double>(performance.end) / total;
-
-    // The tempo and preset are what they are now: nothing kept what they were as it was played.
-    RiffCaptureConfig& config = take->config;
-    config.tempoBpm = GetEffectiveTempoBpm();
-    config.timeSigNum = std::max(1, mMetronome->TimeSigNum());
-    config.timeSigDen = std::max(1, mMetronome->TimeSigDen());
-    config.metronomeClickEnabled = false;
-    config.presetId = mActivePresetId;
-    config.presetName = mActivePreset ? mActivePreset->name : std::string{};
-    const double barSeconds = 60.0 / std::max(1.0, config.tempoBpm) * 4.0 / config.timeSigDen * config.timeSigNum;
-    const double seconds = static_cast<double>(performance.end - performance.start) / recording.sampleRate;
-    config.bars = std::max(1, static_cast<int>(std::round(seconds / barSeconds)));
-
-    take->right = recording.right.empty() ? recording.left : std::move(recording.right);
-    take->left = std::move(recording.left);
     return take;
 }
 
@@ -153,15 +169,53 @@ void PluginController::OfferAutoRecordTake()
 
 void PluginController::SaveAutoRecordToLibrary()
 {
-    const auto take = TakeFromAutoRecord();
-
-    if (!take)
+    // A plugin keeps no performance, so a footswitch mapped in the app does nothing here.
+    if (!mHost.IsStandalone())
     {
         return;
     }
 
-    // "2026-12-24 14:32:10", without its seconds, and without the colon a file name can't have.
-    std::string when = FormatTimestamp().substr(0, 16);
+    if (!mAutoRecord->ChooseBars())
+    {
+        ReportErrorToUI(Tr("autoRecord.title"), Tr("engine.autoRecordHasNothing"));
+        return;
+    }
+
+    FinishAutoRecordBars();
+}
+
+void PluginController::FinishAutoRecordBars()
+{
+    AutoRecordService::Bars bars;
+
+    if (!mAutoRecord->TakeBars(bars))
+    {
+        return;
+    }
+
+    AutoRecordBuffer::Recording& recording = bars.recording;
+
+    // The performance ended short of its last bar line, and so did the recording.
+    if (const auto length = static_cast<std::size_t>(bars.end); length > recording.left.size())
+    {
+        recording.left.resize(length, 0.0f);
+
+        if (!recording.right.empty())
+        {
+            recording.right.resize(length, 0.0f);
+        }
+    }
+
+    const auto take = MakeAutoRecordTake(std::move(recording.left), std::move(recording.right), recording.sampleRate,
+                                         bars.start, bars.end);
+    take->autoRecordEnd = bars.clearTo;
+    take->autoRecordGoesOn = bars.goesOn;
+    take->config.bars = bars.bars;
+    take->config.metronomeClickEnabled = bars.onClick;
+    take->config.beatPattern = mMetronome->BeatPattern();
+
+    // "2026-12-24 14:32:10", without the colons a file name can't have.
+    std::string when = FormatTimestamp();
     std::replace(when.begin(), when.end(), ':', '.');
     SaveRiffTake(take, {{"source", "autoRecord"},
                         {"title", Tr("autoRecord.riffTitle", {{"when", when}})},

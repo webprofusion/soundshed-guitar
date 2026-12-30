@@ -202,8 +202,27 @@ What Auto Record held arrives as a take waiting to be saved, in the New Riff dia
   - Saving keeps the marked part with up to 2 seconds either side, not the whole take.
   - It is not lined up with the bar.
   - Saving or discarding the take clears it from Auto Record. A discarded take is gone: the dialog opens without it.
-  - The **Keep Auto Record** MIDI target saves the last performance as a riff at once, without the dialog. The riff is
-    named "Auto Record" with the date and time, and tagged "auto-record".
+- **See also**: [Keep and Continue](#keep-and-continue)
+
+### Keep and Continue
+Saves the last performance as a new riff in whole bars, without the dialog, while the user plays on.
+
+- **Opens from**: **Keep and Continue** in the footer's [Auto Record menu](shell.md#auto-record-menu), or the MIDI target
+  of the same name.
+- **States**:
+  - **Saved**: the notification "Riff saved".
+  - **Nothing to keep**: "Nothing to keep yet. Turn Auto Record on, play, then try again."
+- **Rules**:
+  - The bars are those of the metronome's tempo and time signature. When its click ran through the performance they are
+    the click's own; otherwise they are counted from the first note.
+  - It ends at the nearest bar line. When that is still to come, up to half a bar away, the riff is saved when it is
+    reached.
+  - The next recording starts at that bar line, so two in a row join without a gap. When the performance was over,
+    everything is cleared.
+  - The marks are on the bar lines, and up to 2 seconds are kept outside them.
+  - The riff is named "Auto Record" with the date and time, and tagged "auto-record". It is saved with its click on when
+    the click was on.
+  - A take waiting in the New Riff dialog is left alone.
 
 ### Looper layers as riffs
 A layer sent from the looper arrives as a take waiting to be saved.
