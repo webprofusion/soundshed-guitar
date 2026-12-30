@@ -4,6 +4,7 @@
 #include "dsp/EffectRegistry.h"
 #include "dsp/EffectGuids.h"
 #include "dsp/FiniteCheck.h"
+#include "dsp/RestCrossing.h"
 #include "dsp/SpliceTransposer.h"
 #include "dsp/effects/SignalsmithSupport.h"
 #include "signalsmith-stretch.h"
@@ -32,9 +33,11 @@ namespace guitarfx
  *     wet/dry mix, so a partial mix does not comb.
  *   - When transparent (0 st): pass the input through and report 0 latency.
  *
- * Every change of path crossfades over kPathFadeSeconds: into and out of the transparent bypass,
- * and from one engine to the other, which both run until the fade ends. A hard switch jumped the
- * audio by the engine's latency with a click.
+ * Every change of path crossfades: into and out of the transparent bypass, and from one engine to
+ * the other, which both run until the fade ends (kPathFadeSeconds). A hard switch jumped the audio
+ * by the engine's latency with a click. Between the bypass and the Low Latency engine RestCrossing
+ * times the fade, so the level does not dip: back at 0 st, a held note goes on through the engine,
+ * unshifted, until a pick or until the two are in step.
  *
  * Both engines' input histories are recorded on every sample, idle or not, so either can start on
  * real audio rather than replaying whatever it was left holding.
@@ -71,6 +74,7 @@ class TransposeEffect : public EffectProcessor
         ConfigureSignalsmithLive(mStretch, 2, sampleRate);
         mLive.Prepare(sampleRate, true);
         mLive.SetChordPath(mSmoothChords);
+        mRest.Prepare(sampleRate);
         mConfigured = true;
         ApplyTranspose();
         mDry.Prepare(SignalsmithTotalLatencySamples(mStretch), mStretch.seekLength(), maxBlockSize);
@@ -90,6 +94,7 @@ class TransposeEffect : public EffectProcessor
         // accumulated by then.
         mNeedsEngage = true;
         mLiveNeedsEngage = true;
+        mRest.Reset();
 
         // No fade from whatever path was playing before: there is nothing to fade from.
         mDryGain = TargetGain(Path::Dry);
@@ -161,9 +166,17 @@ class TransposeEffect : public EffectProcessor
             mNeedsEngage = true;
         }
 
-        if (runLowLatency && mLiveNeedsEngage)
+        if (runLowLatency && (mLiveNeedsEngage || mLowLatencyGain <= 0.0f))
         {
-            mLive.Engage();
+            if (mDryGain >= 1.0f)
+            {
+                mRest.Leave(mLive);
+            }
+            else
+            {
+                mLive.Engage();
+            }
+
             mLiveNeedsEngage = false;
         }
         else if (!runLowLatency)
@@ -175,6 +188,12 @@ class TransposeEffect : public EffectProcessor
         const float wetMix = static_cast<float>(mMix);
         const int highQualityLatency = SignalsmithTotalLatencySamples(mStretch);
         const int lowLatencyLatency = mLive.NominalLatencySamples();
+        const bool atRest = dryTarget > 0.0f;
+
+        if (!atRest)
+        {
+            mRest.Shifting();
+        }
 
         for (int i = 0; i < numSamples; ++i)
         {
@@ -187,6 +206,9 @@ class TransposeEffect : public EffectProcessor
             float dryR = 0.0f;
             mDry.PushAndRead(inL, inR, highQualityLatency, dryL, dryR);
             mLive.Write(inL, inR);
+            // Between the input and the Low Latency engine alone, RestCrossing runs the crossfade.
+            const bool crossing = runLowLatency && highQualityTarget <= 0.0f && mHighQualityGain <= 0.0f;
+            const bool hold = crossing && atRest && !mRest.MayReturn(mLive, mDryGain <= 0.0f);
 
             float sumL = mDryGain * inL;
             float sumR = mDryGain * inR;
@@ -213,7 +235,12 @@ class TransposeEffect : public EffectProcessor
             }
 
             // Divided by the gains' sum, so a fade that turns back halfway never dips.
-            const float scale = gainSum > 1.0e-6f ? 1.0f / gainSum : 0.0f;
+            float scale = gainSum > 1.0e-6f ? 1.0f / gainSum : 0.0f;
+
+            if (crossing && mDryGain > 0.0f && mLowLatencyGain > 0.0f)
+            {
+                scale *= mRest.Level(mDryGain * scale, mLowLatencyGain * scale);
+            }
 
             if (outputs[0])
             {
@@ -225,9 +252,10 @@ class TransposeEffect : public EffectProcessor
                 outputs[1][i] = sumR * scale;
             }
 
-            mDryGain = StepToward(mDryGain, dryTarget);
-            mHighQualityGain = StepToward(mHighQualityGain, highQualityTarget);
-            mLowLatencyGain = StepToward(mLowLatencyGain, lowLatencyTarget);
+            const float step = crossing ? mRest.Step() : mPathFadeStep;
+            mDryGain = StepToward(mDryGain, hold ? 0.0f : dryTarget, step);
+            mHighQualityGain = StepToward(mHighQualityGain, highQualityTarget, step);
+            mLowLatencyGain = StepToward(mLowLatencyGain, hold ? 1.0f : lowLatencyTarget, step);
         }
     }
 
@@ -335,9 +363,9 @@ class TransposeEffect : public EffectProcessor
         return path == engine ? 1.0f : 0.0f;
     }
 
-    [[nodiscard]] float StepToward(float gain, float target) const
+    [[nodiscard]] static float StepToward(float gain, float target, float step)
     {
-        return gain < target ? std::min(target, gain + mPathFadeStep) : std::max(target, gain - mPathFadeStep);
+        return gain < target ? std::min(target, gain + step) : std::max(target, gain - step);
     }
 
     [[nodiscard]] bool IsTransparent() const
@@ -377,6 +405,7 @@ class TransposeEffect : public EffectProcessor
     signalsmith::stretch::SignalsmithStretch<float> mStretch;
     SignalsmithDryHistory mDry;
     SpliceTransposer mLive;
+    RestCrossing mRest;
     std::vector<float> mWetL;
     std::vector<float> mWetR;
     std::vector<float> mZero;

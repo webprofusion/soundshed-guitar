@@ -5,6 +5,8 @@
  *   - at 0 st the node passes its input through untouched and reports no latency, on either engine
  *   - shifting, it reports its engine's latency: 80 ms on High Quality, 16 ms on Low Latency
  *   - entering and leaving the 0 st bypass, and switching engine, never clicks or drops out
+ *   - on the Low Latency engine the level holds through both, and the output ends up as the input:
+ *     at the next pick, in silence, or once the engine is in step with a steady note
  *   - a shift that starts again after a bypass plays the input, not audio from before it
  *   - the Low Latency path's output does not depend on the block size
  *   - none of it allocates on the audio thread, and a NaN parameter changes nothing
@@ -13,6 +15,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -257,6 +260,109 @@ void TestNoStaleReplay()
     }
 }
 
+/// Leaves 0 st at 0.5 s and is back at 1.0 s: the quietest 25 ms within 0.1 s of either, in dB
+/// against the tone, the worst of several phases.
+double CrossingDip(const std::string& type, double frequency, double semitones)
+{
+    double worst = 0.0;
+
+    for (int phase = 0; phase < 6; ++phase)
+    {
+        auto effect = guitarfx::EffectRegistry::Instance().Create(type);
+        effect->Prepare(kSampleRate, kBlockSize);
+        effect->SetParam("engine", 1.0);
+        effect->SetParam("stepMode", 0.0);
+        const auto input = Sine(frequency, 1.6);
+        const auto leave = static_cast<size_t>(0.5 * kSampleRate) + static_cast<size_t>(phase) * kBlockSize;
+        const auto back = static_cast<size_t>(1.0 * kSampleRate) + static_cast<size_t>(phase) * kBlockSize;
+        const auto output = Render(
+            input, kBlockSize, [&](float** in, float** out, int n) { effect->Process(in, out, n); },
+            [&](size_t pos) { effect->SetParam("semitones", pos >= leave && pos < back ? semitones : 0.0); });
+        const double level = Rms(input, 0, input.size());
+
+        for (const size_t at : {leave, back})
+        {
+            const std::vector<float> around(output.begin() + static_cast<std::ptrdiff_t>(at) - 1200,
+                                            output.begin() + static_cast<std::ptrdiff_t>(at) + 4800);
+            worst = std::min(worst, 20.0 * std::log10(QuietestRms(around, 0, 1200) / level + 1.0e-9));
+        }
+    }
+
+    return worst;
+}
+
+void TestLevelHoldsAcrossRest()
+{
+    std::cout << "\n--- Leaving 0 st and coming back keeps the level ---\n";
+
+    for (const char* type : {"transpose", "pitch_shift"})
+    {
+        for (const double semitones : {-5.0, -2.0, 2.0, 5.0})
+        {
+            double worst = 0.0;
+
+            for (const double frequency : {82.41, 110.0, 196.0, 329.63})
+            {
+                worst = std::min(worst, CrossingDip(type, frequency, semitones));
+            }
+
+            Check(worst > -1.0, std::string(type) + " to " + Num(semitones, 0) + " st and back",
+                  Num(worst) + " dB at worst");
+        }
+    }
+}
+
+/// The first sample from which `output` is `input` to the end.
+size_t ExactFrom(const std::vector<float>& input, const std::vector<float>& output)
+{
+    size_t from = input.size();
+
+    while (from > 0 && input[from - 1] == output[from - 1])
+    {
+        --from;
+    }
+
+    return from;
+}
+
+void TestReturnsToTheInput()
+{
+    std::cout << "\n--- Back at 0 st, the output is the input again ---\n";
+    const auto render = [](const std::vector<float>& input, double backAt) {
+        TransposeEffect effect;
+        effect.Prepare(kSampleRate, kBlockSize);
+        effect.SetParam("engine", 1.0);
+        return RenderEffect(effect, input, [&, back = static_cast<size_t>(backAt * kSampleRate)](size_t pos) {
+            effect.SetParam("semitones", pos < back ? -5.0 : 0.0);
+        });
+    };
+
+    // The second note is picked 0.1 s after the return, long before the first dies away.
+    const auto notes =
+        guitarfx::test::RenderPhrase({{0.05, 1.5, 82.41, 0.3}, {0.7, 0.8, 110.0, 0.3}}, 1.6, kSampleRate, 6);
+    const double picked = static_cast<double>(ExactFrom(notes, render(notes, 0.6))) / kSampleRate;
+    Check(picked < 0.71, "by 10 ms into the next pick at the latest", Num(1000.0 * (picked - 0.7), 1) + " ms");
+
+    // Nothing is picked again, and the tap is left wherever the shift had taken it.
+    double longest = 0.0;
+
+    for (int i = 0; i < 8; ++i)
+    {
+        const double backAt = 0.5 + 0.004 * i;
+        const auto tone = Sine(82.41, 6.0);
+        longest = std::max(longest, static_cast<double>(ExactFrom(tone, render(tone, backAt))) / kSampleRate - backAt);
+    }
+
+    Check(longest < 5.0, "on a steady tone with no pick too", Num(longest) + " s at most");
+
+    auto stopped = Sine(110.0, 1.0);
+    std::fill(stopped.begin() + 24000, stopped.end(), 0.0f);
+    const auto after = Sine(220.0, 0.2);
+    std::copy(after.begin(), after.end(), stopped.begin() + 38400);
+    const auto silent = ExactFrom(stopped, render(stopped, 0.6));
+    Check(silent < 38400, "in silence, before the next note", std::to_string(silent) + " of 38400");
+}
+
 void TestBlockSizeIndependent()
 {
     std::cout << "\n--- Low Latency output does not depend on the block size ---\n";
@@ -275,6 +381,27 @@ void TestBlockSizeIndependent()
 
     const bool same = std::all_of(outputs.begin(), outputs.end(), [&](const auto& o) { return o == outputs.front(); });
     Check(same, "blocks of 64, 1, 37 and 512 give the same output, sample for sample");
+
+    // Across 0 st too, with the changes at a block start of every size.
+    std::vector<std::vector<float>> crossings;
+
+    for (const int blockSize : {64, 1, 37, 512})
+    {
+        TransposeEffect effect;
+        effect.Prepare(kSampleRate, 512);
+        effect.SetParam("engine", 1.0);
+        crossings.push_back(RenderEffect(
+            effect, input,
+            [&](size_t pos) {
+                const std::array<double, 4> shifts{0.0, -5.0, 0.0, 3.0};
+                effect.SetParam("semitones", shifts[pos / static_cast<size_t>(37 * 512) % shifts.size()]);
+            },
+            blockSize));
+    }
+
+    const bool sameAcross =
+        std::all_of(crossings.begin(), crossings.end(), [&](const auto& o) { return o == crossings.front(); });
+    Check(sameAcross, "... and the same across 0 st");
 }
 
 void TestAllocationsAndNaN()
@@ -460,6 +587,8 @@ int main()
     TestLatencyByEngine();
     TestSwitchesNeverClick();
     TestNoStaleReplay();
+    TestLevelHoldsAcrossRest();
+    TestReturnsToTheInput();
     TestBlockSizeIndependent();
     TestAllocationsAndNaN();
     TestGlobalNodeKeepsRunning();

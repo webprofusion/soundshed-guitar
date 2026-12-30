@@ -50,7 +50,7 @@ A major update bringing Tone 3000 Discover and Search by Audio, a built-in Guita
 * **More Parametric EQ**: the Parametric EQ and the Global EQ now have **Low Cut** and **High Cut** on their outer bands, and a **Bands** setting of 4, 6 or 8. Each extra band covers the whole range as a bell, shelf, cut or notch. Shapes are picked from a flyout that shows each curve, and the handles for a band's width appear when you tap that band. The backing-track EQ gets the cuts too. Existing presets sound the same.
 * **IR Cabinet A/B View**: IR A and IR B now sit side by side with cab artwork, quick next/previous arrows, and an optional IR list for fast pairing.
 * **Ambient Reverb Upgrade**: rebuilt with a richer, smoother reverb engine.
-* **Low Latency Octave & Pitch Shift**: Octave now includes the Low Latency engine, and both Octave and Pitch Shift default to it for tighter feel.
+* **Low Latency Octave & Pitch Shift**: Octave now includes the Low Latency engine, and both Octave and Pitch Shift default to it for tighter feel. Transpose and Pitch Shift no longer dip in volume as they leave 0 semitones or return to it on this engine.
 * **Smooth Chords**: an optional switch on Transpose, Pitch Shift, Octave and Harmonizer that stops held chords wavering when they are shifted 3 semitones or more, with no added latency. For the control bar's Transpose, turn it on in **Settings → DSP Performance → Processing**. It uses more CPU while a chord rings, so it is off to begin with.
 * **FX Chooser Favourites & Recents**: the `+` button now opens the full FX Library with **Favourites** (star any effect) and **Recent** tabs, with categories and effects sorted alphabetically.
 

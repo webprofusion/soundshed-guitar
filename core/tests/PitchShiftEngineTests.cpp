@@ -295,7 +295,7 @@ void TestTransparencyAndAlignment()
         PrepareFree(effect, 1.0);
         effect.SetParam("semitones", 5.0);
         effect.Reset();
-        const auto input = Harmonic(146.83, 1.0, kSampleRate);
+        const auto input = Harmonic(146.83, 6.0, kSampleRate);
         const size_t settle = static_cast<size_t>(kSampleRate * 0.3) / kBlockSize * kBlockSize;
         const auto out = Render(effect, input, [&](size_t pos) {
             if (pos == settle)
@@ -304,8 +304,8 @@ void TestTransparencyAndAlignment()
             }
         });
 
-        // The fade back to the bypass is 10 ms; from 20 ms on the output is the input itself.
-        const size_t from = settle + static_cast<size_t>(kSampleRate * 0.02);
+        // With no pick to return on, the tap first comes into step with the input (RestCrossing).
+        const size_t from = settle + static_cast<size_t>(kSampleRate * 4.0);
         bool identical = true;
 
         for (size_t i = from; i < out.size() - kBlockSize; ++i)

@@ -210,6 +210,33 @@ Known limits of the splices:
 - A dissonant bass dyad has no common period inside the window; its splices leave sidebands near
   the partials' level.
 
+## Leaving and returning to 0 st
+
+At 0 st the effects pass the input through untouched, so every shift starts and ends with a
+crossfade between the input and a tap some milliseconds behind it. It used to be a plain 10 ms one
+wherever the tap happened to be, and the two cancelled: by up to 13 dB leaving rest and 17 dB coming
+back, on steady notes. `TestLevelHoldsAcrossRest` holds both within 1 dB. `RestCrossing` now runs it:
+
+- **Leaving, down.** The tap starts on the newest input, two samples back, instead of at the 2 ms
+  floor. It is faded in over 2 ms, before the shift has carried it out of phase.
+- **Leaving, up.** The tap starts at the best match, as before, set so that it is in step with the
+  input halfway through the same 2 ms.
+- **Coming back.** The tap stays where the shift left it, now at the input's own pitch. The fade
+  waits for a pick (2 ms, and the pick itself comes from the input, so it is on time) or for a
+  match of 0.7 with the input (10 ms). While it waits the tap creeps towards the input 4 cents
+  fast, so a steady note comes into step with no pick. Silence returns at once.
+- The gains are corrected for the measured match, as the splices' are, but never by more than
+  unrelated signals need: raising what is left of two opposite signals raised the next pick too.
+
+A time limit on the wait was tried, at 250 and 500 ms. When it ran out on a steady note in opposite
+phase, that note still dipped by 10 dB.
+
+The cost is that a note held through the return is heard through the tap, up to 30 ms behind, for
+longer than the old 10 ms, although the effect reports no latency at 0 st. On picked lead lines the
+exact input is back after 70 ms (median) and 0.4 s (90%). On chords left to ring it takes 0.5 to
+1.9 s, 3.7 s at the longest, and it is always back by the next detected pick. Only the wet signal
+is matched: with Mix below 1 the dry part of the mix is still faded at its own 16 ms.
+
 ## Tests
 
 `core/tests/SpliceTransposerTests.cpp` (engine and detector) and
@@ -229,5 +256,5 @@ the 300 Hz one now playing; -53 dB with the fix), and each knob change stepped t
 times a 220 Hz tone's own largest step. Now `GlobalChainEditor::LivePreChain` builds the
 executor's copy with the node always running, on the Low Latency engine, at the configured shift
 while the node is on and 0 while it is off. The node is transparent at 0 st, fades in and out of
-that over 10 ms, and keeps recording its input, so a shift starts on the audio playing now. The
+that (see Leaving and returning to 0 st), and keeps recording its input, so a shift starts on the audio playing now. The
 saved config still holds the node on only while it transposes, which is what both UIs show.

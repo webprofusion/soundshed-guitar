@@ -255,6 +255,67 @@ class SpliceTransposer
         }
     }
 
+    /// Engage(), for a crossfade of `fadeSamples` from the input itself, starting now: shifting down
+    /// the tap starts on the newest input there is, and shifting up it is in step with the input
+    /// halfway through the fade. Returns how well the two match (normalised correlation).
+    double EngageFromInput(double fadeSamples) noexcept
+    {
+        Engage();
+
+        if (mRate <= 1.0)
+        {
+            mDelay = kNewestDelay;
+            return 1.0;
+        }
+
+        const double match = MatchWithInput();
+        mDelay = std::clamp(mDelay + 0.5 * fadeSamples * (mRate - 1.0), kNewestDelay, mMaxDelay);
+        return match;
+    }
+
+    /// How well the tap's waveform matches the input playing now: normalised correlation, 1 when
+    /// they are the same and -1 when one is the other upside down. 1 for near silence too, where
+    /// there is nothing to cancel.
+    [[nodiscard]] double MatchWithInput() const noexcept
+    {
+        const int length = mHistory.FineLength();
+        const float* input = mHistory.Fine(mHistory.Newest());
+        const float* tap = mHistory.Fine(mHistory.Newest() - std::llround(mDelay));
+        const double energy = WaveformHistory::Energy(input, length);
+
+        if (std::max(energy, WaveformHistory::Energy(tap, length)) < kSilentPower * length)
+        {
+            return 1.0;
+        }
+
+        return WaveformHistory::Correlate(input, energy, tap, length);
+    }
+
+    /// An attack was heard in the sample just written, and the next Process() will jump to it.
+    [[nodiscard]] bool IsAttackPending() const noexcept
+    {
+        return mAttackPending;
+    }
+
+    /// Leaves the tap where it is through the attack just heard.
+    void SkipAttack() noexcept
+    {
+        mAttackPending = false;
+    }
+
+    /// Whether what plays is the input delayed and nothing else: back at 0 st, with every glide
+    /// and fade over.
+    [[nodiscard]] bool IsSteadyAtInputPitch() const noexcept
+    {
+        return mSemitones == 0.0 && !mFading && !mChords.IsHeard();
+    }
+
+    /// Moves the tap `samples` closer to the newest input.
+    void MoveTowardsInput(double samples) noexcept
+    {
+        mDelay = std::max(kNewestDelay, mDelay - samples);
+    }
+
     /// Starts the tap `delaySamples` behind the newest input instead, held inside the range a
     /// splice could land in: for a voice that has waited to learn its shift, so a note that began
     /// that long ago is still heard from its pick. The tap catches up as it splices, and the next
@@ -362,6 +423,10 @@ class SpliceTransposer
   private:
     static constexpr double kPi = 3.14159265358979323846;
     static constexpr double kMargin = 8.0;
+    /// The least delay the interpolator can read at.
+    static constexpr double kNewestDelay = 2.0;
+    /// Mean square below which the input counts as silence: -80 dBFS.
+    static constexpr double kSilentPower = 1.0e-8;
 
     [[nodiscard]] double Seconds(double seconds) const noexcept
     {
