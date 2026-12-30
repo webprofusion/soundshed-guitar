@@ -34,7 +34,7 @@ beforeEach(() => {
   click('[data-panel="visualizer"]');
 });
 
-describe("the rail's Setlist button", () => {
+describe("the rail's Perform button", () => {
   it("opens the pads from the chain, and stays on them when pressed again", () => {
     click('.nav-rail-setlist');
     click('.nav-rail-setlist');

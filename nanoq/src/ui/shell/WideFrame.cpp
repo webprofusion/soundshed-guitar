@@ -653,7 +653,7 @@ Ptr Shell::BuildWideFooter()
     };
 
     auto pads = tool("ui-pads", [this] { TogglePads(); });
-    pads->Lit(mPage == Page::Pads).AccessName(Tr("app.setlists"));
+    pads->Lit(mPage == Page::Pads).AccessName(Tr("app.perform"));
     pads->Tooltip(Tr("app.tipSetlists"));
     auto tuner = tool("ui-tuner", [this] { ToggleTuner(); });
     tuner->AccessName(Tr("common.tuner"));
@@ -668,7 +668,7 @@ Ptr Shell::BuildWideFooter()
     midi->AccessName(Tr("common.midiAutomation"));
     midi->Tooltip(Tr("app.midiAutomation"));
 
-    // The tools in the web UI's order, Rec first as agreed: Rec, Setlists, Tuner, MIDI, Loop.
+    // The tools in the web UI's order, Rec first as agreed: Rec, Perform, Tuner, MIDI, Loop.
     std::vector<std::pair<std::shared_ptr<IconButton>, std::string>> tools;
 
     if (auto rec = BuildRecordButton(28.0f))
@@ -676,7 +676,7 @@ Ptr Shell::BuildWideFooter()
         tools.emplace_back(rec, Tr("common.rec"));
     }
 
-    tools.emplace_back(pads, Tr("app.setlists"));
+    tools.emplace_back(pads, Tr("app.perform"));
     tools.emplace_back(tuner, Tr("common.tuner"));
     tools.emplace_back(midi, Tr("app.midi"));
 

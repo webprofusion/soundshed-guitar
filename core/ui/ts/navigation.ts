@@ -376,7 +376,7 @@ function isNavigationRail(): boolean {
 }
 
 /**
- * The landscape rail's Setlist button, which opens Play on the pads.
+ * The landscape rail's Perform button, which opens Play on the pads.
  *
  * Whether it or Play is lit is read off the root by css/compact/rail.css, so there is no
  * state to keep in step.
@@ -411,7 +411,7 @@ export function initializeIconBarTabs(options?: { onEq?: () => void; onMetronome
         return;
       }
       switchMainPanel(panelId);
-      // On the rail Play is the chain, beside a Setlist button for the pads.
+      // On the rail Play is the chain, beside a Perform button for the pads.
       // Where the chain takes turns with them, Play is the way back to it.
       if (panelId === "visualizer" && (isNavigationRail() || isCompactStaged())) {
         showPlayView("visualizer");

@@ -703,7 +703,7 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   what explains a disabled Save.
 - **The footer bar keeps the full bar's order** (`ts/footerFit.ts`, `css/compact/footer.css`).
   The demo clip's chooser and play/stop are first, at the left (the chooser narrows first), then
-  Setlists and Tuner; Record, Loop, the tempo (a tap opens the metronome), the Metronome button
+  Perform and Tuner; Record, Loop, the tempo (a tap opens the metronome), the Metronome button
   and the metronome's play join the bar in that priority while they fit on one line, measured
   on every resize, with OPTIONS at the right. Undo/redo, A/B and Copy are always in the OPTIONS
   sheet, its first row ("Chain"); the sheet's demo row keeps the clip's repeat and Render. On

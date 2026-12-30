@@ -78,8 +78,8 @@ Settings is a full view opened from the gear at the right of the header.
 
 The lower half of Play shows either the selected effect or the setlist pads.
 
-- **Opens from**: **Setlists** in the footer, or **Setlist** on the [navigation rail](#navigation-rail).
-- **Actions**: **Setlists** switches between the two. From another view it goes to Play first.
+- **Opens from**: **Perform** in the footer or on the [navigation rail](#navigation-rail).
+- **Actions**: in the footer, **Perform** switches between the two. From another view it goes to Play first.
 - **States**: the button is lit while the pads show.
 - **Rules**: the choice is remembered. Opening a composite effect for editing always brings the effect panel back.
 - **See also**: [presets.md](presets.md)
@@ -144,7 +144,7 @@ The footer's groups run left to right in a fixed order.
 - **Shows**:
   - Chain history: undo, redo, A and B, copy.
   - Demo audio: clip, play, more.
-  - Tools: **Setlists**, **Tuner**, **MIDI**, **Rec**, **Loop**.
+  - Tools: **Perform**, **Tuner**, **MIDI**, **Rec**, **Loop**.
   - Tempo: BPM, tap, **Metronome**, **Click**.
   - View: **Theme**.
 - **Rules**:
@@ -178,7 +178,7 @@ Shortcuts to the tools used while playing.
 
 | Control | What it does | Shown |
 |---|---|---|
-| **Setlists** (tooltip **Show or hide the setlist pads**) | Switches Play between the effect panel and the pads | Always |
+| **Perform** (tooltip **Show or hide the setlist pads**) | Switches Play between the effect panel and the pads | Always |
 | **Tuner** (tooltip **Open the tuner**) | Opens the tuner | Always |
 | **MIDI** (tooltip **MIDI & automation**) | Opens MIDI and automation | Always |
 | **Rec** (tooltip **Record riff**) | Opens the [Auto Record menu](#auto-record-menu) | Standalone, with **Recording and Looper** on |
@@ -361,7 +361,7 @@ On small screens an effect opens over the chain it was picked in, with a way bac
   - **Chain** (‹, tooltip **Back to the signal chain**), first in the effect's header: shows the chain again. Where the
     window is narrow it is the ‹ alone.
   - Escape, and **Play** on the rail or in the header, do the same.
-  - **Setlist** on the rail, or **Setlists** in the footer: the pads take the same place.
+  - **Perform** on the rail or in the footer: the pads take the same place.
 - **Rules**:
   - The effect has no button of its own in the navigation: **Play** stays lit over it.
   - Selecting an effect puts the pads away.
@@ -375,15 +375,15 @@ A column of labelled icons down the left edge that replaces the header on wide, 
 
 - **Available**: compact density in the rail arrangement.
 - **Shows**:
-  - At the top: **Play**, **Tones**, **Jam** and **Setlist**.
+  - At the top: **Play**, **Tones**, **Jam** and **Perform**.
   - At the bottom: **Tuner** and **Looper**, labelled as the views are, then the update button and the Settings gear
     as icons alone.
-- **Actions**: **Play** opens the signal chain and **Setlist** the pads, from any view. In split, **Setlist** puts the
+- **Actions**: **Play** opens the signal chain and **Perform** the pads, from any view. In split, **Perform** puts the
   pads under the chain and **Play** puts the effect panel back.
 - **States**: **Tuner** is lit while it is open. **Looper** is lit while its strip is open and hidden while the feature
   is off.
 - **Rules**:
-  - The footer leaves out Setlists, Tuner and Loop while the rail has them, and the options sheet leaves out Setlists.
+  - The footer leaves out Perform, Tuner and Loop while the rail has them, and the options sheet leaves out Perform.
   - The backing-track player floats instead of docking.
   - In a short window every labelled button gets smaller by the same amount, so Settings stays in view and no label
     goes. The rail scrolls when that is not enough.
@@ -393,8 +393,8 @@ A column of labelled icons down the left edge that replaces the header on wide, 
 The compact footer keeps the most used items on one line and puts the rest in an options sheet.
 
 - **Shows**:
-  - At the left: the demo clip and its play button, **Setlists**, **Tuner**, then **Rec** and **Loop** (standalone only) if
-    they fit. The [navigation rail](#navigation-rail) has Setlists, Tuner and Loop instead where there is one.
+  - At the left: the demo clip and its play button, **Perform**, **Tuner**, then **Rec** and **Loop** (standalone only) if
+    they fit. The [navigation rail](#navigation-rail) has Perform, Tuner and Loop instead where there is one.
   - At the right: BPM, **Metronome** and **Click** if they fit, then **OPTIONS**.
 - **Rules**:
   - When room runs out, the clip list narrows first. Then items leave in this order: Click, Metronome, BPM, Loop, Rec.

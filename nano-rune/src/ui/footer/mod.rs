@@ -29,7 +29,7 @@ use serde_json::json;
 
 /// Full WebView footer bar (`index.html` `#footer-bar`, `footer.css`): chain history and the A/B
 /// pair, then four equal groups split by hairlines: demo audio (clip ▾, play, repeat, ⋯), the
-/// centred tool icons (Setlists, Tuner, MIDI, Rec, Loop), the centred tempo (BPM, TAP, metronome,
+/// centred tool icons (Perform, Tuner, MIDI, Rec, Loop), the centred tempo (BPM, TAP, metronome,
 /// click) and the Theme button on the right.
 pub const FOOTER_H: f32 = 42.0;
 
@@ -287,7 +287,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 s,
                 theme,
                 "ui-pads",
-                tr("app.setlists"),
+                tr("app.perform"),
                 s.page == Page::Setlist,
                 None,
                 |s| {
@@ -570,7 +570,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
 }
 
 /// What the compact footer shows besides the demo clip, its play button and OPTIONS, the last to go
-/// first. What doesn't fit is in the OPTIONS sheet (`footerFit.ts`). Setlists is on the navigation
+/// first. What doesn't fit is in the OPTIONS sheet (`footerFit.ts`). Perform is on the navigation
 /// rail instead where there is one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum CompactItem {

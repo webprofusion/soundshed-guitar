@@ -7,7 +7,7 @@
  * at 740x360 is 67px of the ~290px left for the stage.
  *
  * Here navigation moves into a rail down the left edge and both rows go. The rail
- * is the bar's views and Setlist, the part of Play the footer's Setlists opens
+ * is the bar's views and Perform, the part of Play the footer's Perform opens
  * elsewhere, so each is one tap from anywhere.
  *
  * ts/compactMode.ts stamps html[data-compact-layout="rail"]. The header is not
@@ -114,8 +114,8 @@ html[data-density="compact"][data-compact-layout="rail"] .icon-bar {
   gap: 4px;
   width: calc(var(--compact-rail-width) + var(--ssg-safe-left));
   height: auto;
-  padding: calc(6px + var(--ssg-safe-top)) 4px calc(6px + var(--ssg-safe-bottom))
-    calc(4px + var(--ssg-safe-left));
+  padding: calc(6px + var(--ssg-safe-top)) 1px calc(6px + var(--ssg-safe-bottom))
+    calc(1px + var(--ssg-safe-left));
   border-bottom: none;
   border-right: 1px solid var(--border-dark);
   /* A very short window still has to be able to reach settings. */
@@ -155,7 +155,7 @@ html[data-density="compact"][data-compact-layout="rail"] .nav-tab {
   width: 100% !important;
   height: auto !important;
   min-height: 32px;
-  /* The whole width for the label: SETLIST takes 50px in the widest theme's font. */
+  /* The whole width for the label (PERFORM, css/text-floor.css). */
   padding: 2px 0 !important;
   border: none !important;
   border-radius: var(--radius-lg) !important;
@@ -195,7 +195,7 @@ html[data-density="compact"][data-compact-layout="rail"] .nav-tab:focus-visible 
 
 /*
   Where you are. Each view gets .active from switchMainPanel, as on the bar. Play and
-  Setlist are both the Play panel, so which of the two is lit is read off the root: the
+  Perform are both the Play panel, so which of the two is lit is read off the root: the
   main panel, the stage and the play view (navigation.ts stamps data-play-view)
   together, instead of being kept in step from script. Play is lit over an effect too,
   whose controls are a view of the chain's. The looper lights while its strip is open.

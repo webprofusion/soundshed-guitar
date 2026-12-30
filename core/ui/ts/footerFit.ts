@@ -6,9 +6,9 @@ import { getUiZoom } from "./pointerDrag.js";
  * At full density the footer is one long bar: chain history and A/B, then the
  * demo clip, tools, tempo and view options. At compact density the bar keeps the
  * full bar's order for what it shows: the demo clip and its play button at the
- * left, then the tools (Setlists, Tuner, Record, Loop), then the tempo, the
+ * left, then the tools (Perform, Tuner, Record, Loop), then the tempo, the
  * metronome and its play by OPTIONS at the right. The chain's history and A/B are
- * always in the sheet, under its "Chain" row. On the landscape rail Setlists,
+ * always in the sheet, under its "Chain" row. On the landscape rail Perform,
  * the Tuner and Loop are rail buttons (css/compact/rail.css): the first two are hidden
  * on the bar, and Loop stays in the sheet, where the rail's CSS hides it.
  *

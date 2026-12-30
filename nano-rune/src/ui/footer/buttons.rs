@@ -113,7 +113,7 @@ const FOOTER_REST: f32 = 655.0;
 const CLIP_MIN: f32 = 130.0;
 
 fn named_tools_width(s: &AppState) -> f32 {
-    let mut names = vec![tr("app.setlists"), tr("common.tuner"), tr("app.midi")];
+    let mut names = vec![tr("app.perform"), tr("common.tuner"), tr("app.midi")];
 
     if s.footer_record_shown() {
         names.push(tr("common.rec"));

@@ -2,9 +2,9 @@
  *
  * ts/footerFit.ts puts what fits on the bar, by priority, and leaves the rest in
  * the sheet, keeping the full bar's order: the demo clip and its play button at
- * the left, then Setlists and Tuner with Record and Loop as they fit, then the
+ * the left, then Perform and Tuner with Record and Loop as they fit, then the
  * tempo, the metronome and its play by OPTIONS at the right. The chain's history
- * and A/B are always in the sheet. On the landscape rail Setlists, the Tuner and Loop
+ * and A/B are always in the sheet. On the landscape rail Perform, the Tuner and Loop
  * are rail buttons (css/compact/rail.css), so the bar has none of them. These rules lay the
  * bar out for that and turn the sheet into labelled rows. The bar's base rules are
  * in css/compact/shell.css; the full bar in css/footer.css never shows the pieces
@@ -71,7 +71,7 @@ html[data-density="compact"][data-compact-layout="rail"] .footer-actions-panel #
 
 /* ── The sheet ───────────────────────────────────────────────────────────── */
 
-/* Setlists and Tuner are always on the bar, or the rail: the sheet does not repeat them. */
+/* Perform and Tuner are always on the bar, or the rail: the sheet does not repeat them. */
 html[data-density="compact"] .footer-actions-panel :is(#footer-pads-btn, #footer-tuner-btn) {
   display: none;
 }

@@ -69,8 +69,12 @@ html .default-effect-shell-toggle:not(.bypassed) .default-effect-shell-toggle-tr
   transform: translateX(28px);
 }
 
-/* The rail's labels at 11px: trimming the tracking keeps SETLIST and EFFECT
-   inside the 51px a rail button has. */
+/* The rail's labels at 11px, without the tracking they have at 9px. PERFORM, the longest,
+   is set a little tighter again: it fills the 57px a rail button has in the widest theme's font. */
 html[data-density="compact"][data-compact-layout="rail"] .icon-bar .nav-tab {
   letter-spacing: 0 !important;
+}
+
+html[data-density="compact"][data-compact-layout="rail"] .nav-rail-setlist .nav-tab-label {
+  letter-spacing: -0.04em;
 }

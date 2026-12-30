@@ -182,7 +182,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                             ButtonLook::Edged
                         },
                         Some("ui-pads"),
-                        Some(tr("app.setlists")),
+                        Some(tr("app.perform")),
                         None,
                         28.0,
                         11.0,

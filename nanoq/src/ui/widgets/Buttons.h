@@ -105,7 +105,7 @@ class IconButton final : public Pressable
             {"ui-mute", Tr("app.unmute")},
             {"ui-tuner", Tr("common.tuner")},
             {"ui-midi", Tr("app.midiAndAutomation")},
-            {"ui-pads", Tr("app.setlists")},
+            {"ui-pads", Tr("app.perform")},
             {"ui-metronome", Tr("common.metronome")},
             {"ui-jam", Tr("app.jam")},
             {"ui-jump-back", Tr("app.backToStart")},

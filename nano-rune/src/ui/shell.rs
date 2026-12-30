@@ -917,7 +917,8 @@ fn build_compact_rail(s: &AppState, theme: &Theme, height: f32) -> El {
         let mut btn = col()
             .key(key)
             .focusable(true)
-            .w(48.0)
+            // As wide as the rail allows: PERFORM is the longest word on it.
+            .w(56.0)
             .h(item_h)
             .center()
             .gap(if short { 2.0 } else { 4.0 })
@@ -929,7 +930,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, height: f32) -> El {
                 if item_h < 38.0 { 16.0 } else { 18.0 },
                 ink,
             ))
-            .child(text(label_str).font(theme.ui_font(9.0, 700.0).tracking(0.6)).color(ink));
+            .child(text(label_str).font(theme.ui_font(9.0, 700.0)).color(ink));
 
         if active {
             btn = btn
@@ -1006,7 +1007,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, height: f32) -> El {
     top_items = top_items.child(rail_item(
         "rail/setlist",
         "ui-pads",
-        tr_upper("common.setlist"),
+        tr_upper("app.perform"),
         s.page == Page::Setlist,
         Page::Setlist,
     ));

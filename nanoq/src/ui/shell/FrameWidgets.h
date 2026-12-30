@@ -55,7 +55,8 @@ class RailTab final : public Pressable
 
     el::view_limits limits(const el::basic_context&) const override
     {
-        return {{49.0f, mHeight}, {49.0f, mHeight}};
+        // As wide as the rail allows: PERFORM is the longest word on it.
+        return {{58.0f, mHeight}, {58.0f, mHeight}};
     }
 
     void draw(const el::context& ctx) override

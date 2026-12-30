@@ -51,7 +51,7 @@ Ptr Shell::BuildRail()
 
     std::vector<Ptr> items{VGap(edge)};
     const auto add = [&](const std::shared_ptr<RailTab>& button) {
-        items.push_back(FixedHeight(buttonHeight, Row({HGap(5), button, Stretch()})));
+        items.push_back(FixedHeight(buttonHeight, Row({HGap(1), button, Stretch()})));
         items.push_back(VGap(gap));
     };
     const auto tab = [&](const char* icon, const char* label, Page page, bool lit) {
@@ -73,7 +73,7 @@ Ptr Shell::BuildRail()
         tab("ui-jam", Tr("app.jam"), Page::Jam, mPage == Page::Jam);
     }
 
-    tab("ui-pads", Tr("common.setlist"), Page::Pads, mPage == Page::Pads);
+    tab("ui-pads", Tr("app.perform"), Page::Pads, mPage == Page::Pads);
 
     // No Presets tab, as in the web UI's rail: the preset pill opens the presets.
     items.push_back(std::make_shared<el::element>());
@@ -535,7 +535,7 @@ Ptr Shell::BuildTransport()
     if (mStack)
     {
         auto pads = ToolButton(mTheme, mIcons, "ui-pads", [this] { TogglePads(); }, 26.0f, 16.0f);
-        pads->Lit(mPage == Page::Pads).AccessName(Tr("app.setlists"));
+        pads->Lit(mPage == Page::Pads).AccessName(Tr("app.perform"));
         pads->Tooltip(Tr("app.tipSetlists"));
 
         if (mPage != Page::Pads)
