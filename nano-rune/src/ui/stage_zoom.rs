@@ -1,6 +1,6 @@
 //! In a large window the signal chain and the effect panel are drawn larger, as the web UI's are
-//! (`stageZoom.ts`): 1 at the default window and about 1.35 at 1920x1080. The panel goes on to 2. The
-//! chain stops at 1.6, past which its cards are larger than they need to be, and goes down to 0.85 in a
+//! (`stageZoom.ts`): 1 at the default window. The panel is at 1.35 at 1920x1080 and goes on to 2. The
+//! chain stops at 1.3, past which its cards are larger than they need to be, and goes down to 0.85 in a
 //! window smaller than the default, before the compact layout takes over; its text keeps its size
 //! there (`Theme::with_text_held`). It comes on top of the UI zoom, and nothing is saved.
 //!
@@ -20,7 +20,7 @@ const BASE: [f32; 2] = [1200.0, 850.0];
 const FIXED_HEIGHT: f32 = 212.0;
 /// The least and the most each is drawn at.
 const PANEL: [f32; 2] = [1.0, 2.0];
-const CHAIN: [f32; 2] = [0.85, 1.6];
+const CHAIN: [f32; 2] = [0.85, 1.3];
 /// A window being resized steps through few sizes.
 const STEP: f32 = 0.05;
 
@@ -248,9 +248,9 @@ mod tests {
             assert!((got - wanted).abs() < 0.001, "{viewport:?}: {got}");
         };
         near([1200.0, 850.0], 1.0);
-        near([1920.0, 1080.0], 1.35);
-        near([2560.0, 1440.0], 1.6);
-        near([3840.0, 2160.0], 1.6);
+        near([1920.0, 1080.0], 1.3);
+        near([2560.0, 1440.0], 1.3);
+        near([3840.0, 2160.0], 1.3);
         near([1100.0, 850.0], 0.9);
         near([1200.0, 790.0], 0.9);
         near([981.0, 621.0], 0.85);
@@ -260,7 +260,7 @@ mod tests {
         let held = theme.with_text_held(0.85);
         let size = |t: &Theme| t.ui_font(11.0, 600.0).size;
         assert!((size(&held) * 0.85 - size(&theme)).abs() < 0.001);
-        assert_eq!(size(&theme.with_text_held(1.6)), size(&theme));
+        assert_eq!(size(&theme.with_text_held(1.3)), size(&theme));
     }
 
     #[test]

@@ -37,9 +37,9 @@ int main()
     Expect(StageZoomFor(1270, 1000), 1.05f, "in steps");
 
     Expect(StageZoomFor(1200, 850, kChainZoom), 1.0f, "the chain in the default window");
-    Expect(StageZoomFor(1920, 1080, kChainZoom), 1.35f, "the chain in a full HD window");
-    Expect(StageZoomFor(2560, 1440, kChainZoom), 1.6f, "the chain stops before the panel");
-    Expect(StageZoomFor(3840, 2160, kChainZoom), 1.6f, "and stays there");
+    Expect(StageZoomFor(1920, 1080, kChainZoom), 1.3f, "the chain in a full HD window");
+    Expect(StageZoomFor(2560, 1440, kChainZoom), 1.3f, "the chain stops before the panel");
+    Expect(StageZoomFor(3840, 2160, kChainZoom), 1.3f, "and stays there");
     Expect(StageZoomFor(1100, 850, kChainZoom), 0.9f, "the chain in a narrower window");
     Expect(StageZoomFor(1200, 790, kChainZoom), 0.9f, "the chain in a shorter window");
     Expect(StageZoomFor(981, 621, kChainZoom), 0.85f, "the chain just before the compact frame");

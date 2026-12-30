@@ -2,8 +2,8 @@
 
 // How much larger the play stage (the scenes, the chain and the effect's panel) is drawn in a window
 // with room to spare. The bars round it keep their size, so all a larger window gave it was empty
-// space. The web UI's rule, ts/stageZoom.ts: 1 at 1200x850 and 1.35 at 1920x1080. The panel goes on to 2;
-// the chain stops at 1.6, past which its cards are larger than they need to be, and goes down to 0.85 in a
+// space. The web UI's rule, ts/stageZoom.ts: 1 at 1200x850. The panel is at 1.35 at 1920x1080 and goes on to 2;
+// the chain stops at 1.3, past which its cards are larger than they need to be, and goes down to 0.85 in a
 // window smaller than the default, before the compact frame takes over.
 
 #include <algorithm>
@@ -17,7 +17,7 @@ struct ZoomRange
 };
 
 inline constexpr ZoomRange kPanelZoom{1.0f, 2.0f};
-inline constexpr ZoomRange kChainZoom{0.85f, 1.6f};
+inline constexpr ZoomRange kChainZoom{0.85f, 1.3f};
 
 /// In steps, so that a window being resized is not laid out again for every pixel.
 [[nodiscard]] inline float SnapStageZoom(float zoom, ZoomRange range = kPanelZoom) noexcept

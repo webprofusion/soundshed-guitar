@@ -27,11 +27,11 @@ describe("panelZoomForViewport", () => {
 });
 
 describe("chainZoomForViewport", () => {
-  it("grows with the panel, but stops at 1.6", () => {
+  it("grows with the panel, but stops at 1.3", () => {
     expect(chainZoomForViewport(1200, 850)).toBe(1);
-    expect(chainZoomForViewport(1920, 1080)).toBe(1.35);
-    expect(chainZoomForViewport(2560, 1440)).toBe(1.6);
-    expect(chainZoomForViewport(3840, 2160)).toBe(1.6);
+    expect(chainZoomForViewport(1920, 1080)).toBe(1.3);
+    expect(chainZoomForViewport(2560, 1440)).toBe(1.3);
+    expect(chainZoomForViewport(3840, 2160)).toBe(1.3);
   });
 
   it("shrinks a little in a window under the default size", () => {

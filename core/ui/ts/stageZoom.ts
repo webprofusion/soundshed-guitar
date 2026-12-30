@@ -3,8 +3,8 @@
  *
  * At full density everything round them (the header, the control bar, the footer) keeps its size, so
  * a larger window only added empty space under the panel. Both take a CSS zoom instead, on top of the
- * UI zoom on the body: 1 at the default window and 1.35 at 1920x1080. The panel goes on to 2; the chain
- * stops at 1.6, past which its nodes are larger than they need to be, and goes down to 0.85 in a window
+ * UI zoom on the body: 1 at the default window. The panel is at 1.35 at 1920x1080 and goes on to 2; the chain
+ * stops at 1.3, past which its nodes are larger than they need to be, and goes down to 0.85 in a window
  * smaller than the default, before compact density takes over. It is set when the window changes and when
  * a panel is drawn, never per frame.
  *
@@ -20,7 +20,7 @@ const BASE_HEIGHT = 850;
 /** Height of the header, the control bar and the footer, which do not grow. */
 const FIXED_HEIGHT = 212;
 const PANEL_ZOOM = { min: 1, max: 2 };
-const CHAIN_ZOOM = { min: 0.85, max: 1.6 };
+const CHAIN_ZOOM = { min: 0.85, max: 1.3 };
 /** A window being resized steps through few sizes rather than laying the stage out for every pixel. */
 const ZOOM_STEP = 0.05;
 
