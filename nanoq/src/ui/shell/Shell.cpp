@@ -128,6 +128,17 @@ Shell::~Shell()
         closed();
     }
 
+    while (!mUnderOverlays.empty())
+    {
+        const auto under = std::move(mUnderOverlays.back());
+        mUnderOverlays.pop_back();
+
+        if (under.onClosed)
+        {
+            under.onClosed();
+        }
+    }
+
     CloseFilePicker({}); // the engine is told it was cancelled
     mSubscriptions.clear();
 }
@@ -415,6 +426,22 @@ void Shell::BuildRoot()
         }
     };
     mKeys->onPointerDown = [this] { mChainFocused = false; };
+    mKeys->onUse = [this] { mFromFrame = true; };
+    // Round the navigation and the bars, and on into the page over the view.
+    mKeys->onTabOut = [this](int direction) {
+        if (!PageOnTop())
+        {
+            return false;
+        }
+
+        mSession.View().post([this, direction, alive = mAlive, layer = mOverlay] {
+            if (*alive && layer == mOverlay)
+            {
+                static_cast<KeyRouter&>(*layer).TabInto(mSession.View(), direction);
+            }
+        });
+        return true;
+    };
     mKeys->onTrackDrop = [this](const el::drop_info& info, bool leaving) { TrackFileDrop(info, leaving); };
     mKeys->onDrop = [this](const el::drop_info& info) { return DropFiles(info); };
     mRoot = mKeys;
@@ -836,11 +863,17 @@ void Shell::OnTick()
         HideResourceDropStrip();
         CloseThemeFlyout();
         // An open tuner stays on, and goes from a page to its dialog or back with the layout.
-        const bool tuning = mTunerOpen;
+        bool tuning = mTunerOpen;
         mTunerReopening = tuning;
-        CloseOverlay();
+        FitOverlaysToLayout();
         mTunerReopening = false;
-        CloseDropdown();
+
+        // Its dialog would close the one a page has turned into.
+        if (tuning && mWide && mOverlay)
+        {
+            StopTuner();
+            tuning = false;
+        }
 
         if (mWide && mPage == Page::Tuner)
         {
@@ -870,6 +903,20 @@ void Shell::OnTick()
     {
         mLastSize = size;
         mDirty |= kTransport | kScenes | kChain | kPage | kTopBar;
+
+        // A page is the size of the window's, and what is in it is made for that size.
+        if (!mWide)
+        {
+            for (auto& under : mUnderOverlays)
+            {
+                RedressOverlay(under.kind);
+            }
+
+            if (PageOnTop())
+            {
+                RedressOverlay();
+            }
+        }
 
         // The rail's buttons are as tall as the window lets them be.
         if (!mWide && !mStack)
@@ -904,9 +951,10 @@ void Shell::OnTick()
 
     SyncKeptChanges();
     SyncOtherInputHint();
+    ContinueLeaving();
 
     // An alert or question that waited for a stacked confirm's answer (one at a time, FIFO).
-    if (!mSuspendedOverlay && !mWaitingAsides.empty())
+    if (!mOverlayKind.belongs && !mWaitingAsides.empty())
     {
         auto open = std::move(mWaitingAsides.front());
         mWaitingAsides.erase(mWaitingAsides.begin());
@@ -1182,6 +1230,11 @@ void Shell::LeavePage()
 }
 
 void Shell::ShowPage(Page page)
+{
+    LeavePagesThen([this, page] { SwitchPage(page); });
+}
+
+void Shell::SwitchPage(Page page)
 {
     if (page == Page::Jam && !JamShown())
     {

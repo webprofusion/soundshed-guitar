@@ -1,5 +1,5 @@
 use crate::app_config;
-use crate::app_state::{AppState, ConfirmAction};
+use crate::app_state::{AppState, ConfirmAction, Destination, DialogPage};
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model::Page;
 use crate::theme::{THEMES, Theme, argb, set_alpha};
@@ -39,7 +39,15 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let split = s.is_split();
     let portrait = s.is_portrait_stack();
 
+    let dialogs = s.dialog_pages();
+    // An editor over the preset bar and the footer as well.
+    let bars = !dialogs.last().is_some_and(|page| page.is_full_height());
     let stage_content = build_page_content(s, &theme, wide, split);
+    let stage_content = if wide {
+        stage_content
+    } else {
+        under_dialog_pages(s, &theme, stage_content, &dialogs)
+    };
     // Keep the frame clear of the iOS status bar, home indicator and rounded corners (zero on the
     // desktop); the root's background still runs to the screen edges.
     let [safe_top, safe_right, safe_bottom, safe_left] = cx.safe_area();
@@ -73,47 +81,60 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .w_full()
             .h_full()
             .child(build_portrait_nav_bar(s, &theme))
-            .child(hairline())
-            .child(control_bar::build_compact_top_bar(s, &theme))
-            .children(control_bar::build_device_notice(s, &theme))
             .child(hairline());
+
+        if bars {
+            c = c
+                .child(control_bar::build_compact_top_bar(s, &theme))
+                .children(control_bar::build_device_notice(s, &theme))
+                .child(hairline());
+        }
 
         // Keyed: by their place in the column, what is below the notice would be taken for other
         // elements as it comes and goes, and slide there.
-        c = c.child(stage_content.key("stack/page"));
+        c = c.child(stage_content);
 
-        if s.looper_strip_shown() {
+        if bars && s.looper_strip_shown() {
             c = c
                 .child(hairline().key("stack/looper-line"))
                 .child(tools_modals::build_looper_strip(s, &theme));
         }
 
-        c.child(hairline().key("stack/footer-line")).child(
-            el().key("stack/footer")
-                .w_full()
-                .child(footer::build_compact_footer(s, &theme)),
-        )
+        if bars {
+            c = c.child(hairline().key("stack/footer-line")).child(
+                el().key("stack/footer")
+                    .w_full()
+                    .child(footer::build_compact_footer(s, &theme)),
+            );
+        }
+
+        c
     } else {
         let hairline = || el().w_full().h(1.0).fill(set_alpha(theme.text(), 0.08));
         let vline = || el().w(1.0).h_full().fill(set_alpha(theme.text(), 0.08));
-        let mut right_col = col()
-            .grow(1.0)
-            .min_w(0.0)
-            .h_full()
-            .child(control_bar::build_compact_top_bar(s, &theme))
-            .children(control_bar::build_device_notice(s, &theme))
-            .child(hairline())
-            .child(stage_content);
+        let mut right_col = col().grow(1.0).min_w(0.0).h_full();
 
-        if s.looper_strip_shown() {
+        if bars {
+            right_col = right_col
+                .child(control_bar::build_compact_top_bar(s, &theme))
+                .children(control_bar::build_device_notice(s, &theme))
+                .child(hairline());
+        }
+
+        right_col = right_col.child(stage_content);
+
+        if bars && s.looper_strip_shown() {
             right_col = right_col
                 .child(hairline())
                 .child(tools_modals::build_looper_strip(s, &theme));
         }
 
-        right_col = right_col
-            .child(hairline())
-            .child(footer::build_compact_footer(s, &theme));
+        if bars {
+            right_col = right_col
+                .child(hairline())
+                .child(footer::build_compact_footer(s, &theme));
+        }
+
         row()
             .w_full()
             .h_full()
@@ -215,7 +236,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         app = app.child(layer(chain::build_save_multi_rig_modal_overlay(s, &theme)));
     }
 
-    if s.preset_details_id.is_some() {
+    if wide && s.preset_details_id.is_some() {
         app = app.child(layer(preset_details::build_local_preset_details_modal(s, &theme)));
     }
 
@@ -266,7 +287,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         app = app.child(layer(footer::build_options_sheet_overlay(s, &theme)));
     }
 
-    if s.global_eq_open {
+    if wide && s.global_eq_open {
         app = app.child(layer(crate::ui::eq_panel::build_eq_modal_overlay(
             s,
             &theme,
@@ -284,7 +305,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         app = app.child(layer(tools_modals::build_metronome_modal_overlay(s, &theme)));
     }
 
-    if s.midi_modal_open {
+    if wide && s.midi_modal_open {
         app = app.child(layer(tools_modals::build_midi_modal_overlay(s, &theme)));
     }
 
@@ -304,8 +325,11 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         app = app.child(tones::build_library_drop_strip(s, &theme));
     }
 
-    if s.blend_editor.open {
-        app = app.child(layer(designers::build_blend_editor_modal_overlay(s, &theme)));
+    if wide && s.blend_editor.open {
+        app = app.child(layer(
+            designers::build_blend_editor_modal_overlay(s, &theme)
+                .children(designers::build_add_models_overlay(s, &theme)),
+        ));
     }
 
     if !s.layout_designer.open {
@@ -324,11 +348,11 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         app = app.child(layer(tones::build_ts_auth_modal_overlay(s, &theme)));
     }
 
-    if s.ts_publish_modal_open {
+    if wide && s.ts_publish_modal_open {
         app = app.child(layer(tones::build_ts_publish_modal_overlay(s, &theme)));
     }
 
-    if s.ts_pack_modal_open {
+    if wide && s.ts_pack_modal_open {
         app = app.child(layer(tones::build_ts_pack_modal_overlay(s, &theme)));
     }
 
@@ -336,7 +360,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         app = app.child(layer(tones::build_ts_terms_modal_overlay(s, &theme)));
     }
 
-    if s.client.ext.community_pack_detail.is_some() {
+    if wide && s.client.ext.community_pack_detail.is_some() {
         app = app.child(layer(tones::build_ts_pack_detail_modal_overlay(s, &theme)));
     }
 
@@ -344,7 +368,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         app = app.child(layer(tones::build_ts_admin_edit_modal_overlay(s, &theme)));
     }
 
-    if s.client.ext.community_item_detail.is_some() {
+    if wide && s.client.ext.community_item_detail.is_some() {
         app = app.child(layer(preset_details::build_community_preset_details_modal(s, &theme)));
     }
 
@@ -356,17 +380,26 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         )));
     }
 
-    if s.composite_editor.open {
+    if wide && s.composite_editor.open {
         app = app.child(layer(designers::build_composite_editor_modal_overlay(s, &theme)));
     }
 
     if s.layout_designer.open {
-        app = app.child(layer(designers::build_layout_designer_modal_overlay(s, &theme)));
+        let over = designers::layout_designer_overlays(s, &theme);
+
+        if wide {
+            app = app.child(layer(
+                designers::build_layout_designer_modal_overlay(s, &theme).children(over),
+            ));
+        } else {
+            app = app.children(over.into_iter().map(layer));
+        }
+
         // Its preview opens them as the effect panel does.
         app = app.children(effect_panel::panel_overlays(s, &theme).into_iter().map(layer));
     }
 
-    if s.wasm_designer.open {
+    if wide && s.wasm_designer.open {
         app = app.child(layer(designers::build_wasm_designer_modal_overlay(s, &theme)));
     }
 
@@ -916,10 +949,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool, height: f32) -> 
     let rail_item = |key: &str, icon_name: &str, label_str: &str, active: bool, target: Page| {
         labelled_btn(key, icon_name, label_str, active)
             .role("tab")
-            .on_press(move |s: &mut AppState| {
-                s.close_all_popovers();
-                s.page = target;
-            })
+            .on_press(move |s: &mut AppState| s.go_to(Destination::Page(target)))
     };
 
     let tool_btn = |key: &str, icon_name: &str, tip: &str, active: bool, on_click: fn(&mut AppState)| {
@@ -1000,9 +1030,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool, height: f32) -> 
         labelled_btn("rail/tuner", "ui-tuner", tr_upper("common.tuner"), s.tuner_open())
             .role("button")
             .help(tr("app.tipTuner"))
-            .on_press(|s: &mut AppState| {
-                s.toggle_tuner();
-            }),
+            .on_press(|s: &mut AppState| s.go_to(Destination::Tuner)),
     );
 
     if s.looper_available() {
@@ -1032,9 +1060,7 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool, height: f32) -> 
         "ui-gear",
         tr("common.settings"),
         s.page == Page::Settings,
-        |s| {
-            s.toggle_settings();
-        },
+        |s| s.go_to(Destination::Settings),
     ));
 
     let inner = col()
@@ -1082,10 +1108,7 @@ fn build_portrait_nav_bar(s: &AppState, theme: &Theme) -> El {
                 },
             )
             .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut AppState| {
-                s.close_all_popovers();
-                s.page = target;
-            })
+            .on_press(move |s: &mut AppState| s.go_to(Destination::Page(target)))
             .child(icon_el(&s.assets, icon_name, 14.0, ink))
             .child(text(lbl).font(theme.ui_font(10.0, 700.0)).color(ink))
     };
@@ -1161,7 +1184,7 @@ fn build_portrait_nav_bar(s: &AppState, theme: &Theme) -> El {
                 28.0,
                 13.0,
                 false,
-                |s| s.toggle_tuner(),
+                |s| s.go_to(Destination::Tuner),
             )
             .help(tr("app.tipTuner")),
         )
@@ -1181,13 +1204,60 @@ fn build_portrait_nav_bar(s: &AppState, theme: &Theme) -> El {
                 28.0,
                 13.0,
                 false,
-                |s| s.toggle_settings(),
+                |s| s.go_to(Destination::Settings),
             )
             .help(tr("common.settings")),
         );
     dressed(theme, &s.assets, theme.bar(), &theme.skin.backdrops.header, 0.0, bar)
         .w_full()
         .h(38.0)
+}
+
+fn build_dialog_page(s: &AppState, theme: &Theme, page: DialogPage) -> El {
+    match page {
+        DialogPage::PresetDetails => preset_details::build_local_preset_details_modal(s, theme),
+        DialogPage::GlobalEq => {
+            crate::ui::eq_panel::build_eq_modal_overlay(s, theme, crate::ui::eq_panel::EqTarget::Global)
+        }
+        DialogPage::Midi => tools_modals::build_midi_modal_overlay(s, theme),
+        DialogPage::Publish => tones::build_ts_publish_modal_overlay(s, theme),
+        DialogPage::Pack => tones::build_ts_pack_modal_overlay(s, theme),
+        DialogPage::PackDetail => tones::build_ts_pack_detail_modal_overlay(s, theme),
+        DialogPage::CommunityDetails => preset_details::build_community_preset_details_modal(s, theme),
+        DialogPage::Blend => designers::build_blend_editor_modal_overlay(s, theme),
+        DialogPage::AddModels => designers::build_add_models_overlay(s, theme).unwrap_or_else(el),
+        DialogPage::CustomEffect => designers::build_wasm_designer_modal_overlay(s, theme),
+        DialogPage::Composite => designers::build_composite_editor_modal_overlay(s, theme),
+        DialogPage::LayoutDesigner => designers::build_layout_designer_modal_overlay(s, theme),
+        DialogPage::ResourcePicker => crate::ui::resource_picker::build_resource_picker_overlay(s, theme),
+    }
+}
+
+/// The page, with the dialogs that are pages of a small window over it. What is under the top one
+/// keeps its place in its lists, and nothing in it can be pressed or reached by Tab.
+fn under_dialog_pages(s: &AppState, theme: &Theme, page: El, dialogs: &[DialogPage]) -> El {
+    let under = |el: El, covered: bool| if covered { el.inert() } else { el };
+    let mut stage = el().key("stage").w_full().grow(1.0).min_h(0.0).child(under(
+        page.key("stage/page").absolute(0.0, 0.0).w_full().h_full(),
+        !dialogs.is_empty(),
+    ));
+
+    for (i, dialog) in dialogs.iter().enumerate() {
+        stage = stage.child(under(
+            col()
+                .key(format!("stage/{dialog:?}"))
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .fill(theme.modal_bg())
+                // Nothing under it is pressed through it.
+                .on_press(|_: &mut AppState| {})
+                .child(build_dialog_page(s, theme, *dialog)),
+            i + 1 < dialogs.len(),
+        ));
+    }
+
+    stage
 }
 
 fn build_page_content(s: &AppState, theme: &Theme, wide: bool, split: bool) -> El {

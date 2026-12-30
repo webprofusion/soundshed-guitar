@@ -124,6 +124,9 @@ struct DialogParts
     /// The body takes the dialog's whole height (a list that scrolls in itself), rather than
     /// sitting at its top.
     bool stretch = false;
+    /// Names a dialog that is a page in the small layouts: over the main view, with the navigation,
+    /// the preset bar and the footer free round it. One of a name is open at a time.
+    std::string page;
 };
 
 /// The Tones and Jam pages' sections (Shell::WithSectionNav): a side list in the full layout, chips
@@ -442,6 +445,13 @@ class Shell
         return metrics::Touch() && mSplit && !mWide;
     }
 
+    /// Where a dialog that is a page goes, in the small layouts: between the preset bar and the
+    /// footer (or the looper strip over it), right of the rail. `full`: over the bars too.
+    [[nodiscard]] el::rect PageArea(bool full = false) const;
+    /// A phone on its side, which has the width for a page's buttons and tabs in its one line and not
+    /// the height for rows of them.
+    [[nodiscard]] bool LowPage() const;
+
     /// The frame for the layout in force, around the region slots.
     Ptr BuildFrame();
 
@@ -588,7 +598,10 @@ class Shell
     void RedoChain();
     void SetChainSlot(guitarfx::uiclient::ChainHistory::Slot slot);
     void CopyChainSlot();
+    /// Closes any dialog shown as a page first, asking what it asks.
     void ShowPage(Page page);
+    /// The page alone, under whatever is over it.
+    void SwitchPage(Page page);
     /// Leaves Settings for the page it was opened from, as the web UI's closeSettings (navigation.ts).
     void CloseSettings();
     void SelectNode(const std::string& nodeId);
@@ -954,9 +967,15 @@ class Shell
         std::function<void()> onClosed;                 // after the dialog has gone
         std::optional<guitarfx::uiclient::Topic> topic; // what moves the knobs from outside
         bool bandChoice = false;                        // offers 4, 6 or 8 bands; without it, four
+        std::string page = {};                          // DialogParts::page
     };
 
+    /// The resource browser's: its page's area, or its dialog's.
+    [[nodiscard]] float ResourceBrowserWidth() const;
+
     void OpenEqDialog(EqDialogSpec spec);
+    /// Its content for the window as it is, and what brings its knobs up to date.
+    [[nodiscard]] DialogParts BuildEqDialog(const EqDialogSpec& spec, std::function<void()>& sync);
 
     [[nodiscard]] static bool IsEqPlotType(const std::string& type);
     [[nodiscard]] Ptr MakeEqPlot(EqPlotSource source, bool overlay);
@@ -1036,6 +1055,7 @@ class Shell
     void OpenLocalPresetDetail(const std::string& presetId);
     void OpenCommunityPresetDetail(const guitarfx::uiclient::tones::Tone& item);
     void ShowPresetDetailModal();
+    [[nodiscard]] Ptr BuildPresetDetail();
     void SyncPresetDetailModal();
     [[nodiscard]] std::string PresetDetailSignature() const;
     [[nodiscard]] Ptr BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissingBadges = true,
@@ -1052,6 +1072,7 @@ class Shell
     [[nodiscard]] std::string TonePreviewSignature() const;
     void OpenToneLink(const guitarfx::uiclient::tones::LinkTarget& target);
     void ShowPackDetail(const guitarfx::uiclient::tones::PackDetail& detail);
+    [[nodiscard]] DialogParts BuildPackDetail(const guitarfx::uiclient::tones::PackDetail& detail);
     Ptr mTonePreviewBar; // shown in mPreviewBarSlot
     std::string mTonePreviewBarShown;
     bool mToneLinkTaken = false;
@@ -1089,7 +1110,7 @@ class Shell
     bool mMidiRebuildPosted = false;
     int mMidiDialogTab = 0;     // Mappings, Keyboard, MIDI Log
     bool mMidiOutShown = false; // what is sent to the MIDI device, unfolded on Mappings
-    SlotPtr mMidiDialogBody;
+    SlotPtr mMidiDialogBody, mMidiDialogTabs;      // the tabs apart, for a low page's one line
     std::string mMenuLearnSlotId, mMenuLearnLabel; // the learn the right-click menu armed
     // IrAlignment.cpp: the IR Cabinet's Alignment section, in its editor (the web UI's irAlignmentPanel.ts).
     struct IrAlignmentPanel;
@@ -1548,6 +1569,7 @@ class Shell
     // TonesPublish.cpp: publishing presets, creating/editing packs, and CC0 consent.
     void OpenPublishPresetFlow();
     void OpenPublishPresetModal();
+    std::string mPackFormId, mPackFormFolder; // what the pack form was opened for last
     void OpenPackFlow(const std::string& packId = {}, const std::string& preCheckItemId = {});
     void OpenFolderPackFlow(const std::string& folderId);
     void OpenPackModal(const std::string& packId = {}, const std::string& preCheckItemId = {},
@@ -1909,10 +1931,96 @@ class Shell
 
     // Dialogs.cpp
     void ApplyElementsTheme();
-    void ShowOverlay(Ptr panel, float width, float height, std::function<float()> liveHeight = {});
     /// A dialog in the shared frame (ui/dialogs/DialogChrome.h), shown as the overlay. The height is
     /// clamped to the window, and the body scrolls when it is cut short.
     void ShowDialog(DialogParts parts);
+    /// A panel as tall and wide as given, over the dimmed window.
+    [[nodiscard]] Ptr PlaceCard(Ptr panel, float width, float height, std::function<float()> liveHeight = {});
+    [[nodiscard]] Ptr BuildDialogCard(DialogParts parts);
+    /// The same dialog as a page: one line for its title, its controls and the cross, then the body,
+    /// and its buttons at the foot, or in the line where there is no height for them.
+    [[nodiscard]] Ptr BuildDialogPage(DialogParts parts, std::weak_ptr<el::port_base>& scroll);
+    /// The page's one line. `controls` are at its right, before the cross.
+    [[nodiscard]] Ptr BuildDialogPageBar(const std::string& title, std::vector<Ptr> controls);
+    /// What a screen reader is told the overlay is: a dialog, its title and message.
+    void NameOverlay(const std::string& title, const std::string& description);
+    /// `content` as a page of the area's size, in the pages' background.
+    [[nodiscard]] Ptr PlacePage(Ptr content);
+
+    // OverlayStack.cpp: the overlay on top, and those under it.
+
+    /// How an overlay stands to the one under it.
+    struct OverlayKind
+    {
+        std::string page;           // the name of a dialog that is a page in the small layouts
+        bool asks = false;          // a confirm or prompt
+        bool belongs = false;       // asked by the one under it, which goes with it
+        std::function<Ptr()> dress; // what a page's layer shows, made again for another layout or size
+        SlotPtr slot;               // where that is
+        Ptr content;                // what is in it
+    };
+
+    struct UnderOverlay
+    {
+        Ptr layer;
+        std::function<void()> cancel;
+        std::function<void()> onClosed;
+        std::vector<guitarfx::uiclient::Subscription> subs;
+        OverlayKind kind;
+    };
+
+    OverlayKind mOverlayKind;
+    std::vector<UnderOverlay> mUnderOverlays;
+    /// The last press or key was in the frame (its bars) rather than in a page over it: what it asks
+    /// or opens comes over the page and leaves it open.
+    bool mFromFrame = false;
+
+    /// The overlay on top is a page.
+    [[nodiscard]] bool PageOnTop() const
+    {
+        return !mWide && mOverlay != nullptr && !mOverlayKind.page.empty();
+    }
+
+    /// The page view is covered: by a dialog shown as a page, or by the layout designer.
+    [[nodiscard]] bool PageCovered() const;
+    /// Puts `layer` over what is open: over a page, which stays; in place of anything else.
+    void AddOverlay(Ptr layer, OverlayKind kind = {});
+    /// A dialog whose content `dress` makes, for the layout in force, each time that changes.
+    void ShowPageOverlay(const std::string& page, std::function<Ptr()> dress);
+    /// The same in the dialogs' frame; its body, sizes and all, made anew each time.
+    void ShowPageDialog(const std::string& page, std::function<DialogParts()> make);
+    /// Closes what is open down to a page, before something that is to replace it.
+    void MakeRoom();
+    /// Makes the open page's content again, its layer as it was.
+    void RedressOverlay();
+    /// The same for every page, after a change of layout or size; anything else on top closes.
+    void FitOverlaysToLayout();
+    void RedressOverlay(OverlayKind& kind);
+    void SuspendOverlay();
+    /// The top overlay alone, and the one under it is on top again. False when what it told of closing
+    /// put another in its place.
+    bool PopOverlay();
+    /// Which layers show and take the keys, after the stack changed.
+    void SettleOverlays();
+    /// Closes the overlay with this layer, wherever it is.
+    void CloseOverlayLayer(const std::weak_ptr<el::element>& layer);
+    /// Whether the page of this name is open; if so it is brought to the top.
+    bool RaisePage(const std::string& page);
+    /// Closes the dialogs shown as pages and the layout designer, each as its cross does, then runs
+    /// `go`: once a question about unsaved changes has its answer, and not if that was to stay.
+    void LeavePagesThen(std::function<void()> go);
+    /// The navigation's gear and tuner: there, or back from there, unless a page is over it.
+    void SettingsFromNav();
+    void TunerFromNav();
+    void ContinueLeaving();
+
+    struct Leaving
+    {
+        std::function<void()> go;
+        std::weak_ptr<el::element> asked; // the page asked to close last
+    };
+
+    std::optional<Leaving> mLeaving;
     /// A footer button for ShowDialog: Primary for the action that confirms, Plain for Cancel.
     [[nodiscard]] std::shared_ptr<Button> DialogButton(const std::string& label, std::function<void()> onClick,
                                                        bool primary);
@@ -1920,7 +2028,7 @@ class Shell
     void NeedsName(const std::shared_ptr<el::basic_input_box>& box, const std::shared_ptr<Button>& button);
     /// Closes the overlay, and the dialog it was opened over, if any.
     void CloseOverlay();
-    /// Esc or a tap outside: the dialog's own close (a Cancel that undoes a preview), else
+    /// The cross, Esc or a tap outside: the dialog's own close (a Cancel that undoes a preview), else
     /// DismissOverlay.
     void CancelOverlay();
     /// Cancel: a confirm or prompt opened over a dialog goes back to that dialog; anything else
@@ -2292,17 +2400,7 @@ class Shell
     std::function<void()> mOnOverlayClosed; // runs when the overlay closes
     std::function<void()> mOverlayCancel;   // what Esc and a tap outside do to the dialog: its own Cancel
 
-    // The dialog a confirm or prompt was opened over (the web UI's .modal-interrupt): still in the
-    // view, under the confirm's backdrop, and back in front when the confirm is cancelled.
-    struct SuspendedOverlay
-    {
-        Ptr layer;
-        std::function<void()> cancel;
-        std::function<void()> onClosed;
-    };
-
-    std::optional<SuspendedOverlay> mSuspendedOverlay;
-    bool mNextOverlayInterrupts = false; // the next ShowOverlay is a confirm or prompt
+    bool mNextOverlayInterrupts = false; // the next overlay is a confirm or prompt
     // What the engine opens by itself (an alert, the missing models' question) waits while a
     // confirm is stacked over a dialog: opened then, it would close both, and the confirm's choice
     // would never run. OnTick opens them in turn once the confirm has its answer.
@@ -2312,6 +2410,7 @@ class Shell
     // Set while the tuner closes only to open again (the Intonation switch, a new layout): the
     // engine's tuner stays on, so a muted output does not blip through.
     bool mTunerReopening = false;
+    std::weak_ptr<el::element> mTunerLayer;                        // its dialog
     std::vector<guitarfx::uiclient::Subscription> mTunerSubs;      // the tuner page's live feed
     std::vector<guitarfx::uiclient::Subscription> mInstrumentSubs; // an open dialog's live feeds
     // The Riff Library's folder as typed (in Settings -> General), kept while the page is rebuilt;

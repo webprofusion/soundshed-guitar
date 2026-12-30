@@ -99,6 +99,7 @@ void Shell::OpenLayoutEditorForEffectType(const std::string& effectType, LayoutE
 
     auto st = std::make_shared<LayoutEditorState>();
     st->nodeId = node != nullptr ? node->id : kLayoutStandInId;
+    st->presetId = mState.activePresetId;
     // Opened from a list of layouts, it is not the effect's choice of one that is being made.
     st->fromEffect = node != nullptr && !targetNodeId.empty();
     st->effectType = effectType;
@@ -196,7 +197,11 @@ void Shell::OpenLayoutEditorForEffectType(const std::string& effectType, LayoutE
     st->lastNodeEnabled = node != nullptr ? node->enabled : true;
     mSession.Client().RequestLayoutImages();
 
-    CloseOverlay();
+    while (mOverlay)
+    {
+        CloseOverlay();
+    }
+
     CloseDropdown();
     mLayoutEditor = st;
 
@@ -243,7 +248,13 @@ void Shell::OpenLayoutEditorForEffectType(const std::string& effectType, LayoutE
 
     // The face takes every click, so nothing under the designer hears one. It has its keys as a
     // page does: a click that ends a field puts the caret in no other.
-    auto layer = KeyLayer(Over(mLayoutFrameSlot, el::share(Surface(mTheme.ModalBg(), mTheme.ModalBg(), 0.0f))), false);
+    // In the small layouts the navigation is left free beside it.
+    const auto area = [this](const el::rect& bounds) { return mWide ? bounds : PageArea(true); };
+    auto layer =
+        KeyLayer(std::make_shared<PlacedElement>(
+                     area, Over(mLayoutFrameSlot, el::share(Surface(mTheme.ModalBg(), mTheme.ModalBg(), 0.0f)))),
+                 false);
+    std::static_pointer_cast<KeyRouter>(layer)->area = area;
     // Saving works from a field too, with what is typed in it.
     std::static_pointer_cast<KeyRouter>(layer)->onTypingKey = [this](const el::key_info& k) {
         return k.key == el::key_code::s && LayoutEditorKey(k);
@@ -306,6 +317,12 @@ void Shell::SyncLayoutEditor()
     if (!st)
     {
         return;
+    }
+
+    // A node of that name in another preset is not the one this was opened from.
+    if (mState.activePresetId != st->presetId)
+    {
+        st->nodeId = kLayoutStandInId;
     }
 
     const auto& layouts = mState.layouts;
@@ -391,9 +408,10 @@ void Shell::SyncLayoutEditor()
         float height = 0.0f;
         auto layers = BuildLayoutLayersList(height);
         // Over the properties the layers take what they need, and no more than leaves those room.
-        Fill(*mLayoutLayersSlot, st->width == LayoutEditorWidth::Small
-                                     ? layers
-                                     : FixedHeight(std::min(height, std::round(ViewSize().y * 0.34f)), layers));
+        Fill(*mLayoutLayersSlot,
+             st->width == LayoutEditorWidth::Small
+                 ? layers
+                 : FixedHeight(std::min(height, std::round(PageArea(true).height() * 0.34f)), layers));
     }
 
     if (std::exchange(st->chromeDirty, false))

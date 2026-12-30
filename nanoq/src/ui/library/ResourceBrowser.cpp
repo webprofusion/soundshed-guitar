@@ -44,6 +44,7 @@ namespace
 constexpr int kStepLibrary = 0;
 constexpr int kStepFolder = 1;
 constexpr int kStepTone3000 = 2;
+constexpr float kNarrowBrowser = 480.0f; // under this, an upright phone, its rows are shorter or on two lines
 } // namespace
 
 /// What a slot's browser had when it closed, put back when it opens again: the tab, the
@@ -122,6 +123,12 @@ std::string FormatArchitectureBadge(const std::string& arch)
 }
 } // namespace
 
+float Shell::ResourceBrowserWidth() const
+{
+    // As if a page had a dialog's 16 px at its sides, where it has 14.
+    return mWide ? std::min(944.0f, ViewSize().x - 16.0f) : PageArea().width() + 4.0f;
+}
+
 void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& resourceType, int resourceIndex,
                                 std::function<void(const std::string& resourceId)> onPick, const std::string& title,
                                 const std::string& category)
@@ -178,11 +185,14 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         std::size_t t3BulkTotal = 0;
         int t3Sequence = 0; // bumped by every search: an older answer is dropped
         std::optional<std::chrono::system_clock::time_point> t3FetchedAt;
-        bool t3ControlsTwoRows = false; // Tone 3000 search over filters on a narrow window
+        int t3ControlRows =
+            1; // Tone 3000's search over its filters on a narrow window, and under its tabs on an upright phone
         bool open = true;               // until the dialog closes
+        std::weak_ptr<el::element> layer; // the dialog
 
         SlotPtr tabs = MakeSlot(), body = MakeSlot(), controls = MakeSlot(), list = MakeSlot(), footer = MakeSlot();
         SlotPtr pager = MakeSlot(); // Tone 3000's Refresh + Prev / Page / Next, under its list
+        SlotPtr pages = MakeSlot(); // the pages, beside the filters on a low page
         std::function<void()> fillTabs, fillBody, fillControls, fillList, fillFooter, showSelected;
         std::function<void(int, bool)> searchTone3000;
         std::shared_ptr<el::basic_input_box> t3Box;
@@ -350,8 +360,6 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
     };
 
     // ── Consolidated Library (+ Folders) pane ────────────────────────────────────
-    const auto viewSize = ViewSize();
-    const float dialogWidth = std::min(944.0f, viewSize.x - 16.0f);
     {
         PickerLibraryPane::Config cfg;
         cfg.nodeId = b->nodeId;
@@ -360,7 +368,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         cfg.role = b->role;
         cfg.categoryHint = category;
         cfg.pickOnly = static_cast<bool>(b->onPick);
-        cfg.dialogWidth = dialogWidth;
+        cfg.dialogWidth = ResourceBrowserWidth();
         cfg.selectedId = b->selectedId;
         cfg.selectedPath = b->selectedPath;
         cfg.memory = memory->libraryMemory;
@@ -373,7 +381,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             if (b->onPick)
             {
                 auto pick = b->onPick;
-                CloseOverlay();
+                CloseOverlayLayer(b->layer);
 
                 if (!id.empty())
                 {
@@ -391,7 +399,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             }
 
             b->previewed = false;
-            CloseOverlay();
+            CloseOverlayLayer(b->layer);
         };
         cfg.callbacks.onBrowseFile = [this, b, &commands] {
             commands.BrowseNodeResource(b->nodeId, b->resourceType, b->index,
@@ -551,7 +559,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
     b->searchTone3000 = search;
 
     const auto makeAudioHost = [this, b]() -> Tone3000AudioPanelHost {
-        const float listWidth = std::min(944.0f, ViewSize().x - 16.0f) - 32.0f;
+        const float listWidth = ResourceBrowserWidth() - 32.0f;
         return Tone3000AudioPanelHost{
             mTheme,
             mIcons,
@@ -684,7 +692,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             }
         }
 
-        const float listWidth = std::min(944.0f, ViewSize().x - 16.0f) - 32.0f - 10.0f;
+        const float listWidth = ResourceBrowserWidth() - 32.0f - 10.0f;
 
         // A model heard in the slot without importing it (the web UI's preview): its download,
         // then the engine plays it. "Loading..." until the download is in.
@@ -750,7 +758,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             if (const auto* imported = t3::FindImported(mState, b->resourceType, model))
             {
                 preview(imported->id, {});
-                CloseOverlay();
+                CloseOverlayLayer(b->layer);
                 return;
             }
 
@@ -792,7 +800,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                     if (st && st->open)
                     {
                         preview(id, {});
-                        CloseOverlay();
+                        CloseOverlayLayer(st->layer);
                     }
                     else if (mState.activePresetId == presetId && mState.activePreset &&
                              mState.activePreset->graph.FindNode(nodeId) != nullptr)
@@ -1238,14 +1246,14 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
         if (b->t3AudioMode)
         {
-            b->t3ControlsTwoRows = false;
+            b->t3ControlRows = 1;
             return Col({FixedHeight(30, Row({FixedWidth(modeWidth, mode), Stretch()})), VGap(8),
                         BuildTone3000AudioPanel(b->t3Audio, makeAudioHost())});
         }
 
         if (b->t3Favourites)
         {
-            b->t3ControlsTwoRows = false;
+            b->t3ControlRows = 1;
             return Row({FixedWidth(modeWidth, mode), Stretch()});
         }
 
@@ -1336,12 +1344,23 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         }
 
         // Keep at least 160 px for the search box; wrap filters onto a second row on narrow windows.
-        const float inner = std::min(944.0f, ViewSize().x - 16.0f) - 32.0f;
-        b->t3ControlsTwoRows = 170.0f + 8.0f + 160.0f + 8.0f + 72.0f + 8.0f + filtersWidth > inner;
+        const float inner = ResourceBrowserWidth() - 32.0f;
+        b->t3ControlRows = 170.0f + 8.0f + 160.0f + 8.0f + 72.0f + 8.0f + filtersWidth <= inner ? 1
+                           : modeWidth + 8.0f + 120.0f + 8.0f + 72.0f <= inner                  ? 2
+                                                                                                : 3;
 
-        if (b->t3ControlsTwoRows)
+        if (b->t3ControlRows == 3)
         {
             filters.push_back(Stretch());
+            return Col({FixedHeight(30, Row({FixedWidth(modeWidth, mode), Stretch()})), VGap(6),
+                        FixedHeight(30, Row({WidthRange(120.0f, el::full_extent, b->t3Element), HGap(8), go})), VGap(6),
+                        FixedHeight(30, Row(filters))});
+        }
+
+        if (b->t3ControlRows == 2)
+        {
+            filters.push_back(Stretch());
+            filters.push_back(b->pages); // empty but on a low page
             return Col({FixedHeight(30, Row({FixedWidth(170, mode), HGap(8),
                                              WidthRange(120.0f, el::full_extent, b->t3Element), HGap(8), go})),
                         VGap(6), FixedHeight(30, Row(filters))});
@@ -1354,9 +1373,13 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
     };
 
     // ── The dialog ──────────────────────────────────────────────────────────────
-    b->fillTabs = [this, b] {
-        auto tab = [this, b](const char* label, Tab which) {
-            auto t = std::make_shared<TextTab>(mTheme, label, b->tab == which, 13.0f, 36.0f, 38.0f);
+    const auto isShort = [this] { return ViewSize().y < 560.0f; };
+    // A page too low for them has the tabs in its one line.
+    const auto tabsInBar = [this] { return LowPage(); };
+    b->fillTabs = [this, b, tabsInBar] {
+        auto tab = [this, b, tabsInBar](const char* label, Tab which) {
+            auto t =
+                std::make_shared<TextTab>(mTheme, label, b->tab == which, 13.0f, tabsInBar() ? 18.0f : 36.0f, 38.0f);
             t->onClick = [this, b, which] {
                 if (b->tab == which)
                 {
@@ -1443,6 +1466,12 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             tabs.push_back(tab(Tr("common.tone3000"), Tab::Tone3000));
         }
 
+        if (tabsInBar())
+        {
+            Fill(*b->tabs, Tight(tabs));
+            return;
+        }
+
         tabs.push_back(Stretch());
 
         if (b->tab == Tab::Tone3000)
@@ -1452,23 +1481,28 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             auto logoClick = std::make_shared<BrandLogo>(mTheme, mIcons, "tone3000-logo", 98.0f, 15.0f, [this] {
                 mSession.Commands().OpenUrl(guitarfx::links::kTone3000);
             });
-            tabs.push_back(Middle(FixedWidth(68, brandLabel)));
-            tabs.push_back(HGap(6));
+
+            if (ResourceBrowserWidth() >= kNarrowBrowser)
+            {
+                tabs.push_back(Middle(FixedWidth(68, brandLabel)));
+                tabs.push_back(HGap(6));
+            }
+
             tabs.push_back(Middle(logoClick));
             tabs.push_back(HGap(12));
         }
 
         Fill(*b->tabs, Row(tabs));
     };
-    const bool short_ = viewSize.y < 560.0f;
-    b->fillBody = [this, b, short_] {
+    b->fillBody = [this, b, isShort, tabsInBar] {
         if (b->tab == Tab::Library)
         {
             Fill(*b->body, b->libraryView);
         }
         else
         {
-            Fill(*b->body, Col({b->controls, VGap(short_ ? 6 : 10), Stretch(b->list, 1.0), b->pager}));
+            Fill(*b->body, Col({b->controls, VGap(isShort() ? 6 : 10), Stretch(b->list, 1.0),
+                                tabsInBar() ? VGap(0) : Ptr(b->pager)})); // else the end of the list
         }
 
         mSession.View().layout();
@@ -1480,24 +1514,27 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             return;
         }
 
-        const float t3Height = b->t3AudioMode ? 30.0f + 8.0f + Tone3000AudioPanelHeight(*b->t3Audio)
-                                              : (b->t3ControlsTwoRows && !b->t3Favourites ? 66.0f : 30.0f);
+        const float t3Height = b->t3AudioMode
+                                   ? 30.0f + 8.0f + Tone3000AudioPanelHeight(*b->t3Audio)
+                                   : (b->t3Favourites ? 30.0f : 36.0f * static_cast<float>(b->t3ControlRows) - 6.0f);
         Fill(*b->controls, FixedHeight(t3Height, tone3000Controls()));
         mSession.View().layout();
         mSession.View().refresh();
     };
-    b->fillList = [this, b, tone3000List] {
+    b->fillList = [this, b, tone3000List, tabsInBar] {
         if (b->tab != Tab::Tone3000)
         {
             return;
         }
 
-        Fill(*b->list, VScroll(Pad(0, 0, 10, 0, tone3000List())));
+        const auto listed = tone3000List();
+        Fill(*b->list, VScroll(Pad(0, 0, 10, 0, tabsInBar() ? Col({listed, b->pager}) : listed)));
         mSession.View().layout();
         mSession.View().refresh();
     };
-    b->fillFooter = [this, b, search, canListFavourites] {
+    b->fillFooter = [this, b, search, canListFavourites, tabsInBar] {
         std::vector<Ptr> row;
+        Fill(*b->pages, FixedWidth(0, std::make_shared<el::element>()));
 
         // Tone 3000's age, Refresh and pages go under its list (.resource-browser-pagination),
         // keeping Refresh reachable even on an empty favourites list.
@@ -1526,6 +1563,18 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             pagerRow.push_back(refresh);
             pagerRow.push_back(Stretch());
 
+            if (tabsInBar())
+            {
+                auto brandLabel = std::make_shared<Text>(mTheme, Tr("common.poweredBy"), 11.0f);
+                brandLabel->Colour(mTheme.TextMuted()).Fixed(true);
+                pagerRow.insert(pagerRow.end(),
+                                {Middle(brandLabel), HGap(6),
+                                 Middle(std::make_shared<BrandLogo>(
+                                     mTheme, mIcons, "tone3000-logo", 98.0f, 15.0f,
+                                     [this] { mSession.Commands().OpenUrl(guitarfx::links::kTone3000); })),
+                                 HGap(12)});
+            }
+
             if (!b->t3Tones.empty())
             {
                 auto prev = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
@@ -1539,11 +1588,35 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                                                   : Tr("common.page", {{"page", b->t3Page}});
                 auto page = std::make_shared<Text>(mTheme, pageLabel, 11.0f);
                 page->Colour(mTheme.TextSecondary()).Fixed(true);
-                pagerRow.push_back(prev);
-                pagerRow.push_back(HGap(6));
-                pagerRow.push_back(Middle(page));
-                pagerRow.push_back(HGap(6));
-                pagerRow.push_back(next);
+
+                if (const bool inFooter = tabsInBar(); inFooter || ResourceBrowserWidth() < kNarrowBrowser)
+                {
+                    // Beside the filters on a low page, or with Cancel and OK where those are in the
+                    // search's row; and across an upright phone.
+                    prev = BarIcon("ui-chevron-left", Tr("common.prev"));
+                    next = BarIcon("ui-chevron-right", Tr("common.next"));
+                    page->Set(std::to_string(b->t3Page) + (b->t3Pages > 1 ? "/" + std::to_string(b->t3Pages) : ""));
+                    prev->Disabled(b->t3Loading || b->t3Page <= 1);
+                    prev->onClick = [b, search] { search(b->t3Page - 1, false); };
+                    next->Disabled(b->t3Loading || b->t3Page >= b->t3Pages);
+                    next->onClick = [b, search] { search(b->t3Page + 1, false); };
+                    const std::vector<Ptr> pages{prev, HGap(4), Middle(page), HGap(4), next};
+
+                    if (inFooter && b->t3ControlRows == 2)
+                    {
+                        Fill(*b->pages, Tight(pages));
+                    }
+                    else
+                    {
+                        auto& line = inFooter ? row : pagerRow;
+                        line.insert(line.end(), pages.begin(), pages.end());
+                        line.push_back(HGap(inFooter ? 8.0f : 0.0f));
+                    }
+                }
+                else
+                {
+                    pagerRow.insert(pagerRow.end(), {prev, HGap(6), Middle(page), HGap(6), next});
+                }
             }
 
             Fill(*b->pager, FixedHeight(38, Pad(0, 8, 0, 0, Row(pagerRow))));
@@ -1557,7 +1630,11 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         auto hint = std::make_shared<Text>(
             mTheme, b->onPick ? Tr("library.doubleClickAnItemTo") : Tr("library.selectAnItemToPreview"), 11.5f);
         hint->Colour(mTheme.TextSecondary());
-        row = {Middle(hint), HGap(12)};
+
+        if (!tabsInBar())
+        {
+            row = {Middle(hint), HGap(12)};
+        }
 
         // Cancel is the secondary button, OK the primary (.btn-secondary, .btn-primary).
         auto cancel = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
@@ -1591,7 +1668,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
             b->previewed = false;
             b->pickedFrom = -1;
-            CloseOverlay();
+            CloseOverlayLayer(b->layer);
         };
         auto ok = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
         ok->Size(44, 30)
@@ -1602,7 +1679,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             {
                 auto pick = b->onPick;
                 const auto id = b->selectedId;
-                CloseOverlay();
+                CloseOverlayLayer(b->layer);
 
                 if (!id.empty())
                 {
@@ -1641,7 +1718,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                                                 });
                 b->t3Hearing.clear();
                 b->previewed = false;
-                CloseOverlay();
+                CloseOverlayLayer(b->layer);
                 return;
             }
 
@@ -1652,12 +1729,12 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             }
 
             b->previewed = false;
-            CloseOverlay();
+            CloseOverlayLayer(b->layer);
         };
         row.push_back(cancel);
         row.push_back(HGap(8));
         row.push_back(ok);
-        Fill(*b->footer, Row(row));
+        Fill(*b->footer, tabsInBar() ? Tight(row) : Row(row));
         mSession.View().layout();
         mSession.View().refresh();
     };
@@ -2081,7 +2158,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
         b->previewed = false;
         b->pickedFrom = -1;
-        CloseOverlay();
+        CloseOverlayLayer(b->layer);
     };
 
     // The list is what this opens for: its search box waits for a tap.
@@ -2090,17 +2167,73 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         mKeyboard->OpenQuietly();
     }
 
-    ShowDialog({.title = title.empty() ? b->role.title : title,
-                .body = Col({FixedHeight(38, b->tabs),
-                             FixedHeight(1, Fill(mTheme.ModalRule(), std::make_shared<el::element>())),
-                             VGap(short_ ? 8 : 12), Stretch(b->body, 1.0)}),
-                .footerLeft = b->footer,
-                .width = dialogWidth,
-                .height = std::max(320.0f, viewSize.y - (short_ ? 16.0f : 40.0f)),
-                .padX = 16.0f,
-                .padY = 10.0f,
-                .onClose = cancel,
-                .stretch = true});
+    const auto name = title.empty() ? b->role.title : title;
+    ShowPageDialog("resources", [this, b, isShort, tabsInBar, name, built = 0.0f, inBar = tabsInBar()]() mutable {
+        // For another size, all of it again: the library's rail comes and goes, and the rows wrap.
+        const float width = ResourceBrowserWidth();
+
+        if (built > 0.0f && (built != width || inBar != tabsInBar()))
+        {
+            b->libraryView = b->libraryPane->Build(width);
+            b->fillTabs();
+            b->fillBody();
+            b->fillControls();
+            b->fillList();
+            b->fillFooter();
+        }
+
+        built = width;
+        inBar = tabsInBar();
+        const float height = ViewSize().y;
+        DialogParts parts{.title = name,
+                          .footerLeft = b->footer,
+                          .width = width,
+                          .height = std::max(320.0f, height - (isShort() ? 16.0f : 40.0f)),
+                          .padX = 16.0f,
+                          .padY = 10.0f,
+                          .stretch = true};
+
+        if (inBar)
+        {
+            parts.body = b->body;
+            parts.headerExtras = {FixedHeight(36, b->tabs)};
+        }
+        else
+        {
+            parts.body = Col({FixedHeight(38, b->tabs),
+                              FixedHeight(1, Fill(mTheme.ModalRule(), std::make_shared<el::element>())),
+                              VGap(isShort() ? 8 : 12), Stretch(b->body, 1.0)});
+        }
+
+        return parts;
+    });
+    NameOverlay(name, {});
+    mOverlayCancel = cancel;
+    b->layer = mOverlay;
+
+    // The bars are free under a page, and a pedal is at any size: another preset, or this one without
+    // the effect, has no slot for what is chosen here, nor for what Cancel would put back.
+    if (!b->onPick)
+    {
+        b->subscriptions.push_back(
+            mSession.Client().Subscribe(Topic::ActivePreset, [this, b, presetId = mState.activePresetId] {
+                if (mState.activePresetId == presetId && mState.activePreset &&
+                    mState.activePreset->graph.FindNode(b->nodeId) != nullptr)
+                {
+                    return;
+                }
+
+                b->previewed = false;
+                b->pickedFrom = -1;
+                mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), layer = b->layer] {
+                    if (alive.lock())
+                    {
+                        CloseOverlayLayer(layer);
+                    }
+                });
+            }));
+    }
+
     showSelected(state);
     mOnOverlayClosed = [this, state, memory, openSourceImpl] {
         state->open = false;

@@ -1,4 +1,4 @@
-use super::ts_dialog::{check_row, dialog, field, footer_button, input_box, status_line};
+use super::ts_dialog::{check_row, dialog, dialog_or_page, field, footer_button, input_box, status_line};
 use super::*;
 
 pub(super) fn tag_chip(
@@ -172,7 +172,7 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
             |s| s.publish_active_preset(),
         ),
     ];
-    dialog(s, theme, "tsp", tr("common.publishPreset"), 540.0, close, body, footer)
+    dialog_or_page(s, theme, "tsp", tr("common.publishPreset"), 540.0, close, body, footer)
 }
 
 /// The Share Preset Terms, asked for before the first upload. Closing it is a no.

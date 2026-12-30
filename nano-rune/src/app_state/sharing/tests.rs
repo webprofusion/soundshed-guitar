@@ -538,12 +538,17 @@ fn a_profile_that_is_not_loaded_is_never_saved() {
 #[test]
 fn closing_the_terms_is_a_no() {
     let mut s = signed_in();
-    s.client.active_preset_id = "p1".into();
+    s.sharing.publish.preset_id = "p1".into();
+    // Loading another meanwhile changes nothing.
+    s.client.active_preset_id = "p2".into();
     s.ts_publish_modal_open = true;
     s.publish_active_preset();
 
     let id = match &s.sharing.running[0].as_ref().unwrap().waiting {
-        Some(Waiting::Reply(id, Ask::Preset(_), _)) => id.clone(),
+        Some(Waiting::Reply(id, Ask::Preset(preset), _)) => {
+            assert_eq!(preset, "p1");
+            id.clone()
+        }
         _ => panic!("the preset is read first"),
     };
 

@@ -67,6 +67,8 @@ pub enum PictureFor {
 
 #[derive(Default)]
 pub struct PublishUi {
+    /// What it was opened for: another preset may be loaded meanwhile.
+    pub preset_id: String,
     pub status: String,
     pub busy: bool,
     /// It can't be published as it is; `status` says why.
@@ -191,6 +193,7 @@ impl AppState {
     /// Opens the publish dialog's checks for the active preset.
     pub fn check_sharing_publish(&mut self) {
         self.sharing.publish = PublishUi {
+            preset_id: self.client.active_preset_id.clone(),
             busy: self.is_running(Kind::Publish),
             ..Default::default()
         };
@@ -209,7 +212,7 @@ impl AppState {
             return;
         }
 
-        let preset_id = self.client.active_preset_id.clone();
+        let preset_id = ui.preset_id.clone();
         let refused = if preset_id.is_empty() {
             Some("toneSharing.noPresetSelected")
         } else if self.client.ext.community_user.is_none() {
@@ -223,13 +226,13 @@ impl AppState {
         };
         let input = PublishInput {
             member,
+            unsaved_edits: self.client.active_preset_dirty && preset_id == self.client.active_preset_id,
             preset_id,
             details: ItemDetails {
                 title: self.ts_publish_title.text.trim().to_string(),
                 description: self.ts_publish_desc.text.trim().to_string(),
                 tags: self.ts_publish_selected_tags.clone(),
             },
-            unsaved_edits: self.client.active_preset_dirty,
             my_items: self.sharing.my_items.clone(),
             pack_id: if self.sharing.publish.new_pack {
                 String::new()
@@ -552,9 +555,9 @@ impl AppState {
 
         match done {
             Done::PublishChecked { items, problem } => {
-                let id = &self.client.active_preset_id;
-                let mine = items.iter().find(|i| !id.is_empty() && i.source_preset_id == *id);
                 let ui = &mut self.sharing.publish;
+                let id = &ui.preset_id;
+                let mine = items.iter().find(|i| !id.is_empty() && i.source_preset_id == *id);
                 ui.existing_title = mine.map(|i| i.title.clone());
                 ui.blocked = !problem.is_empty();
 

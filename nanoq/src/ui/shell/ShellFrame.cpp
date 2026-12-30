@@ -89,7 +89,7 @@ Ptr Shell::BuildRail()
     auto tuner =
         std::make_shared<RailTab>(mTheme, mIcons, "ui-tuner", Tr("common.tuner"), mPage == Page::Tuner, buttonHeight);
     tuner->Tool().Tooltip(Tr("app.tipTuner"));
-    tuner->onClick = [this] { ToggleTuner(); };
+    tuner->onClick = [this] { TunerFromNav(); };
     tuner->onMenu = [this](el::point at) {
         if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "global.tuner"))
         {
@@ -109,16 +109,7 @@ Ptr Shell::BuildRail()
     auto settings = std::make_shared<IconButton>(mTheme, mIcons, "ui-gear", IconButton::Look::Boxed);
     settings->Size(gearSize, gearSize).IconSize(20).Lit(mPage == Page::Settings);
     settings->Ink(mPage == Page::Settings ? mTheme.Accent() : mTheme.TextSecondary());
-    settings->onClick = [this] {
-        if (mPage == Page::Settings)
-        {
-            CloseSettings();
-        }
-        else
-        {
-            ShowPage(Page::Settings);
-        }
-    };
+    settings->onClick = [this] { SettingsFromNav(); };
     items.push_back(FixedHeight(gearSize, Row({Stretch(), settings, Stretch()})));
     items.push_back(VGap(edge));
     auto rail = Col(items);
@@ -603,7 +594,7 @@ void Shell::OpenOptions(el::rect anchor)
         mTheme, mIcons, "ui-tuner",
         [this] {
             CloseOverlay();
-            ToggleTuner();
+            TunerFromNav();
         },
         28.0f, 16.0f);
     tuner->onMenu = [this](el::point at) {

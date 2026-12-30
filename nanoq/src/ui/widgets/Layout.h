@@ -67,6 +67,113 @@ class NoHit final : public el::element
     }
 };
 
+/// Its content, out of reach while `covered`: not drawn, not hit, and passed over by Tab and a
+/// screen reader (CollectFocusTargets). What is over it is opaque.
+class CoveredElement final : public el::proxy_base
+{
+  public:
+    CoveredElement(std::function<bool()> covered, Ptr content)
+        : mCovered(std::move(covered)), mContent(std::move(content))
+    {
+    }
+
+    [[nodiscard]] bool Covered() const
+    {
+        return mCovered();
+    }
+
+    el::element& subject() override
+    {
+        return *mContent;
+    }
+
+    const el::element& subject() const override
+    {
+        return *mContent;
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        if (!Covered())
+        {
+            proxy_base::draw(ctx);
+        }
+    }
+
+    el::element* hit_test(const el::context& ctx, el::point p, bool leaf, bool control) override
+    {
+        return Covered() ? nullptr : proxy_base::hit_test(ctx, p, leaf, control);
+    }
+
+    bool key(const el::context& ctx, el::key_info k) override
+    {
+        return !Covered() && proxy_base::key(ctx, k);
+    }
+
+    bool text(const el::context& ctx, el::text_info info) override
+    {
+        return !Covered() && proxy_base::text(ctx, info);
+    }
+
+    bool wants_focus() const override
+    {
+        return !Covered() && proxy_base::wants_focus();
+    }
+
+  private:
+    std::function<bool()> mCovered;
+    Ptr mContent;
+};
+
+/// Its content in a part of the bounds, which follows the window; no size of its own.
+class PlacedElement final : public el::proxy_base
+{
+  public:
+    PlacedElement(std::function<el::rect(const el::rect& bounds)> area, Ptr content)
+        : mArea(std::move(area)), mContent(std::move(content))
+    {
+    }
+
+    el::element& subject() override
+    {
+        return *mContent;
+    }
+
+    const el::element& subject() const override
+    {
+        return *mContent;
+    }
+
+    el::view_limits limits(const el::basic_context&) const override
+    {
+        return {{0.0f, 0.0f}, {el::full_extent, el::full_extent}};
+    }
+
+    using proxy_base::prepare_subject;
+
+    void prepare_subject(el::context& ctx) override
+    {
+        ctx.bounds = mArea(ctx.bounds);
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        auto state = ctx.canvas.new_state();
+        ctx.canvas.add_rect(mArea(ctx.bounds));
+        ctx.canvas.clip();
+        proxy_base::draw(ctx);
+    }
+
+    el::element* hit_test(const el::context& ctx, el::point p, bool leaf, bool control) override
+    {
+        return mArea(ctx.bounds).includes(p) ? proxy_base::hit_test(ctx, p, leaf, control) : nullptr;
+    }
+
+  private:
+    std::function<el::rect(const el::rect& bounds)> mArea;
+    Ptr mContent;
+};
+
 /// Lets its subject grow without limit in the chosen directions: the subject's own minimum, and
 /// no maximum. A scroller otherwise reports its content's height as its maximum, which would
 /// cap the whole window at the height of the page it is showing.

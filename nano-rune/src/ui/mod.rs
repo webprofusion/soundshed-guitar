@@ -4,6 +4,8 @@ pub(crate) mod control_bar;
 pub(crate) mod custom_effects;
 pub(crate) mod designers;
 pub(crate) mod dialog;
+#[cfg(test)]
+mod dialog_page_tests;
 pub(crate) mod effect_dsp;
 pub(crate) mod effect_header;
 pub(crate) mod effect_panel;

@@ -12,7 +12,7 @@ use crate::app_state::AppState;
 use crate::i18n::tr;
 use crate::model::{ResourcePickerState, ResourceRef};
 use crate::theme::{Theme, argb, set_alpha};
-use crate::ui::dialog::{Centred, title_bar};
+use crate::ui::dialog::{hosted, title_bar};
 use crate::ui::library::{self, Surface};
 use crate::ui::widgets::{ButtonLook, skinned_button};
 
@@ -29,6 +29,10 @@ pub(crate) fn current_slot_ref(s: &AppState, rp: &ResourcePickerState) -> (Strin
 
 /// Stops a TONE3000 model being heard in the slot, which puts back what was there.
 pub(crate) fn stop_remote_preview(s: &mut AppState) {
+    end_remote_preview(s, true);
+}
+
+fn end_remote_preview(s: &mut AppState, restore: bool) {
     if s.client.ext.t3k_preview_active {
         let nid = s.client.ext.t3k_preview_node_id.clone();
         let slot = s
@@ -41,8 +45,25 @@ pub(crate) fn stop_remote_preview(s: &mut AppState) {
         s.client.ext.t3k_preview_loading = false;
         s.client.ext.t3k_preview_node_id.clear();
         s.client.ext.t3k_preview_name.clear();
-        s.proto.cancel_preview_resource(&nid, slot);
+        s.proto.cancel_preview_resource(&nid, slot, restore);
     }
+}
+
+/// Closes the picker of a preset that is no longer loaded. The new one's nodes may share the slot's
+/// id, so nothing is put back.
+pub(crate) fn drop_picker(s: &mut AppState) -> bool {
+    if s.resource_picker
+        .as_ref()
+        .is_none_or(|p| p.node_id == crate::model_ext::BLEND_PICK_NODE)
+    {
+        return false;
+    }
+
+    end_remote_preview(s, false);
+    s.lib_ui.cab_pick = None;
+    s.resource_picker = None;
+    s.resource_picker_for_cab_match = false;
+    true
 }
 
 /// Closes the picker and puts back what the slot held when it opened.
@@ -114,14 +135,8 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         tr(picker_title(&rp.resource_type, &rp.category))
     };
 
-    // 1. Raised Header (`modal-header`)
-    let header = title_bar(s, theme, "res-picker/close", modal_title, Vec::new(), revert_picker)
-        .px(18.0)
-        .py(12.0)
-        .fill(theme.modal_bg_raised());
-
-    // 2. Underline Tabs (`Library` | `Tone3000` + right-aligned "Powered by [TONE3000 logo]")
-    let tab_bar = if show_t3k_tab {
+    // 1. Underline Tabs (`Library` | `Tone3000` + right-aligned "Powered by [TONE3000 logo]")
+    let tabs = show_t3k_tab.then(|| {
         let u_tab = |key: &str, label: &str, active: bool, on_click: Box<dyn Fn(&mut AppState)>| {
             col()
                 .key(key)
@@ -151,10 +166,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         };
 
         let mut bar = row()
-            .w_full()
-            .px(4.0)
             .center_y()
-            .fill(theme.modal_bg_raised())
             .child(u_tab(
                 "rp/tab-lib",
                 tr("common.library"),
@@ -199,13 +211,28 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
             );
         }
 
+        bar
+    });
+
+    // 2. Raised Header (`modal-header`), which has the tabs too where there is little height.
+    let (in_header, below) = if s.is_short() { (tabs, None) } else { (None, tabs) };
+    let header = title_bar(
+        s,
+        theme,
+        "res-picker/close",
+        modal_title,
+        in_header.into_iter().map(|bar| bar.grow(3.0)).collect(),
+        revert_picker,
+    )
+    .px(18.0)
+    .py(s.dialog_pad(12.0))
+    .fill(theme.modal_bg_raised());
+    let tab_bar = col().w_full().children(below.map(|bar| {
         col()
             .w_full()
-            .child(bar)
+            .child(bar.w_full().px(4.0).fill(theme.modal_bg_raised()))
             .child(el().w_full().h(1.0).fill(theme.modal_border()))
-    } else {
-        el()
-    };
+    }));
 
     // 3. Active tab body
     let body = if active_tab == ResourcePickerTab::Tone3000 {
@@ -218,11 +245,13 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let footer = row()
         .w_full()
         .px(18.0)
-        .py(11.0)
+        .py(s.dialog_pad(11.0))
         .gap(10.0)
         .center_y()
-        .fill(theme.modal_bg_raised())
-        .child(
+        .fill(theme.modal_bg_raised());
+    let footer = match library::picker_t3k::pages_in_footer(s, theme).filter(|_| on_t3k) {
+        Some(pages) => footer.child(pages.w(0.0).grow(1.0)),
+        None => footer.child(
             text(if on_t3k {
                 ""
             } else {
@@ -234,7 +263,9 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
             .grow(1.0)
             .min_w(0.0)
             .wrap(),
-        )
+        ),
+    };
+    let footer = footer
         .child(skinned_button(
             "res-picker/cancel",
             theme,
@@ -291,14 +322,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(footer);
 
-    el().key("res-picker/backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .center_in_reach(s)
-        .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| revert_picker(s))
-        .child(card)
+    hosted(s, "res-picker", 0xB3000000, card, |s: &mut AppState| revert_picker(s))
 }
 
 #[cfg(test)]

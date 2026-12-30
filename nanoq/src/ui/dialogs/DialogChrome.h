@@ -20,6 +20,10 @@ namespace nanoq::ui
 inline constexpr float kDialogHeaderHeight = 56.0f;
 inline constexpr float kDialogFooterHeight = 60.0f;
 inline constexpr float kDialogRadius = 12.0f;
+/// A dialog that is a page of a small layout: its footer, and the margin at its sides.
+inline constexpr float kDialogPageFooterHeight = 48.0f;
+inline constexpr float kDialogPagePadX = 14.0f;
+inline constexpr float kDialogPageBarButton = 34.0f; // its buttons, where they are in its one line
 
 /// The card (.modal-content): the dialog's colour and the theme's texture for it, the header
 /// band (.modal-header, with its own) with a rule under it, and the footer band (.modal-footer)

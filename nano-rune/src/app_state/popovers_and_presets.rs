@@ -32,8 +32,11 @@ impl AppState {
         self.controls_sheet_open = sheet;
     }
 
+    /// Closes what is open over the page. The dialogs a small window shows as pages stay: the
+    /// navigation and their own buttons close them, asking about changes.
     pub fn close_all_popovers(&mut self) {
-        let was_midi = self.midi_modal_open;
+        let pages = !self.is_wide();
+        let was_midi = self.midi_modal_open && !pages;
         let was_tuner = self.tuner_modal_open;
         let was_out_status = self.output_status_flyout_open;
         let was_riff_modal = self.jam_riff_capture_open;
@@ -63,11 +66,9 @@ impl AppState {
         self.layout_designer.image_pick = None;
         self.tuner_ref_edit = TextEdit::new("");
         self.metronome_bpm_field = TextEdit::new("");
-        self.preset_details_id = None;
         self.theme_flyout_open = false;
         self.controls_sheet_open = false;
         self.options_sheet_open = false;
-        self.global_eq_open = false;
         self.input_levelling_flyout_open = false;
         self.input_levelling_modal_open = false;
 
@@ -87,7 +88,6 @@ impl AppState {
         self.demo_clip_menu_open = false;
         self.record_menu_open = false;
         self.metronome_modal_open = false;
-        self.midi_modal_open = false;
 
         if was_midi {
             self.after_midi_modal_closed();
@@ -105,19 +105,29 @@ impl AppState {
 
         self.effect_presets_menu_open = false;
         self.effect_picker = None;
-        self.resource_picker = None;
-        self.resource_picker_for_cab_match = false;
         self.context_menu = None;
         self.enum_menu = None;
         self.midi_learn_menu = None;
         self.update_modal_open = false;
         self.ts_auth_modal_open = false;
-        self.ts_publish_modal_open = false;
-        self.ts_pack_modal_open = false;
         self.sharing.terms_open = false;
         self.sharing.admin = None;
         self.practice_eq_modal_open = false;
         self.pt_mix_open = false;
+
+        self.midi_add_target_open = false;
+
+        if pages {
+            return;
+        }
+
+        self.preset_details_id = None;
+        self.global_eq_open = false;
+        self.midi_modal_open = false;
+        self.resource_picker = None;
+        self.resource_picker_for_cab_match = false;
+        self.ts_publish_modal_open = false;
+        self.ts_pack_modal_open = false;
 
         // The layout designer asks before it closes, and stays over what its preview opens. What it
         // was opened from stays under it.
@@ -128,7 +138,6 @@ impl AppState {
         }
 
         self.wasm_designer.open = false;
-        self.midi_add_target_open = false;
         self.client.ext.community_pack_detail = None;
         self.client.ext.community_item_detail = None;
         self.client.ext.community_item_detail_data = crate::model_ext::CommunityItemDetailData::default();
@@ -166,6 +175,9 @@ impl AppState {
     /// Closes the topmost open popover, menu or modal, as Escape does: the last that `ui::shell`
     /// draws, so a menu opened from a modal closes and leaves the modal. False when none is open.
     pub fn close_top_layer(&mut self) -> bool {
+        // In a small window the large dialogs are pages under all of the rest.
+        let wide = self.is_wide();
+
         macro_rules! close {
             ($open:expr, $shut:expr) => {
                 if $open {
@@ -199,38 +211,44 @@ impl AppState {
             self.client.ext.other_input_hint.suggested_mode.is_some(),
             self.dismiss_other_input_hint()
         );
-        close!(self.wasm_designer.open, self.close_form(OpenForm::CustomEffect));
+        close!(
+            wide && self.wasm_designer.open,
+            self.close_dialog(DialogPage::CustomEffect)
+        );
         // What the layout designer's preview opened is over it and what it came from, and closes first.
         let over_designer = self.layout_designer.open && self.panel_overlay_open();
         close!(
-            self.layout_designer.open && !over_designer,
-            crate::ui::designers::request_close_layout_designer(self)
+            wide && self.layout_designer.open && !over_designer,
+            self.close_dialog(DialogPage::LayoutDesigner)
         );
         close!(
-            self.composite_editor.open && !over_designer,
-            crate::ui::designers::request_close_composite_editor(self)
+            wide && self.composite_editor.open && !over_designer,
+            self.close_dialog(DialogPage::Composite)
         );
         close!(
             // The model browser it opened is over it, and closes first.
-            self.blend_editor.open && self.resource_picker.is_none() && !over_designer,
-            crate::ui::designers::request_close_blend_editor(self)
+            wide && self.blend_editor.open && self.resource_picker.is_none() && !over_designer,
+            self.close_dialog(DialogPage::Blend)
         );
         // Over the EQ dialogs, whose shapes it picks.
         close!(self.enum_menu.is_some(), self.enum_menu = None);
         close!(self.practice_eq_modal_open, self.practice_eq_modal_open = false);
         close!(self.pt_mix_open, self.pt_mix_open = false);
-        close!(self.client.ext.community_item_detail.is_some(), {
-            self.client.ext.community_item_detail = None;
-            self.client.ext.community_item_detail_data = crate::model_ext::CommunityItemDetailData::default();
-        });
         close!(
-            self.client.ext.community_pack_detail.is_some(),
-            self.client.ext.community_pack_detail = None
+            wide && self.client.ext.community_item_detail.is_some(),
+            self.close_dialog(DialogPage::CommunityDetails)
+        );
+        close!(
+            wide && self.client.ext.community_pack_detail.is_some(),
+            self.close_dialog(DialogPage::PackDetail)
         );
         close!(self.sharing.admin.is_some(), self.close_form(OpenForm::SharingAdmin));
         close!(self.sharing.terms_open, self.sharing.terms_open = false);
-        close!(self.ts_pack_modal_open, self.close_form(OpenForm::Pack));
-        close!(self.ts_publish_modal_open, self.close_form(OpenForm::Publish));
+        close!(wide && self.ts_pack_modal_open, self.close_dialog(DialogPage::Pack));
+        close!(
+            wide && self.ts_publish_modal_open,
+            self.close_dialog(DialogPage::Publish)
+        );
         close!(self.ts_auth_modal_open, self.close_form(OpenForm::Account));
         close!(self.update_modal_open, self.update_modal_open = false);
         close!(self.layout_picker_open, self.layout_picker_open = false);
@@ -238,23 +256,19 @@ impl AppState {
         close!(self.context_menu.is_some(), self.context_menu = None);
         close!(self.effect_presets_menu_open, self.effect_presets_menu_open = false);
         close!(
-            self.resource_picker.is_some(),
-            crate::ui::resource_picker::revert_picker(self)
+            wide && self.resource_picker.is_some(),
+            self.close_dialog(DialogPage::ResourcePicker)
         );
         close!(self.effect_picker.is_some(), self.effect_picker = None);
         close!(self.jam_riff_capture_open, self.request_close_riff());
         close!(self.midi_edit_slot_id.is_some(), self.midi_edit_slot_id = None);
-        close!(self.midi_modal_open, {
-            self.midi_modal_open = false;
-            self.midi_add_target_open = false;
-            self.after_midi_modal_closed();
-        });
+        close!(wide && self.midi_modal_open, self.close_dialog(DialogPage::Midi));
         close!(self.metronome_modal_open, {
             self.metronome_modal_open = false;
             self.metronome_bpm_field = TextEdit::new("");
         });
         close!(self.tuner_modal_open, self.close_tuner());
-        close!(self.global_eq_open, self.global_eq_open = false);
+        close!(wide && self.global_eq_open, self.close_dialog(DialogPage::GlobalEq));
         close!(self.options_sheet_open, self.options_sheet_open = false);
         close!(self.theme_flyout_open, self.theme_flyout_open = false);
         close!(self.demo_clip_menu_open, self.demo_clip_menu_open = false);
@@ -273,7 +287,10 @@ impl AppState {
         close!(self.input_mode_flyout_open, self.input_mode_flyout_open = false);
         // After the flyouts it opens over itself.
         close!(self.controls_sheet_open, self.controls_sheet_open = false);
-        close!(self.preset_details_id.is_some(), self.preset_details_id = None);
+        close!(
+            wide && self.preset_details_id.is_some(),
+            self.close_dialog(DialogPage::PresetDetails)
+        );
         close!(self.multi_rig_save_modal_open, self.close_form(OpenForm::MultiRig));
         close!(self.save_preset_modal_open, self.close_form(OpenForm::SavePreset));
         close!(self.preset_extra_menu_open, self.preset_extra_menu_open = false);
@@ -283,10 +300,11 @@ impl AppState {
             self.preset_chooser_open = false;
             self.client.loading_preset_id.clear();
         });
-        false
+        self.dialog_page().map(|page| self.close_dialog(page)).is_some()
     }
 
     pub fn open_preset_details(&mut self, preset_id: &str) {
+        self.forget_dialog_page(DialogPage::PresetDetails);
         self.preset_details_id = Some(preset_id.to_string());
         self.preset_details_scene_idx = 0;
 
@@ -308,6 +326,7 @@ impl AppState {
         self.community_detail_scene_idx = 0;
         self.preset_details_chain_scroll_x = 0.0;
         self.preset_details_chain_drag_origin = None;
+        self.forget_dialog_page(DialogPage::CommunityDetails);
         self.client.ext.community_item_detail = Some(item);
         self.client.ext.community_item_detail_data = crate::model_ext::CommunityItemDetailData {
             item_id: iid.clone(),

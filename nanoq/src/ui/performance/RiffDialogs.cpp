@@ -55,7 +55,7 @@ std::string JoinList(const std::vector<std::string>& items)
 
 void Shell::OpenRiffCapture(bool arm, bool imported)
 {
-    CloseOverlay();
+    MakeRoom();
     auto& commands = mSession.Commands();
 
     if (mState.riffs.capture.tempoBpm > 0.0)
@@ -523,7 +523,7 @@ void Shell::OpenRiffCapture(bool arm, bool imported)
 void Shell::OpenRiffLibrary()
 {
     // The library is the Jam page's Riff Library section, as the web's (BuildRiffSection).
-    CloseOverlay();
+    MakeRoom();
     mJamSection = JamSection::Riffs;
     mSession.Commands().GetRiffLibrary();
     mJamSignature.clear();

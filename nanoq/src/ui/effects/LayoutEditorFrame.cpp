@@ -89,11 +89,14 @@ void Shell::SyncLayoutEditorFrame()
         return;
     }
 
-    const auto view = ViewSize();
+    const auto area = PageArea(true);
+    const el::extent view{area.width(), area.height()};
     st->width = LayoutEditorWidthFor(view.x);
     const bool small = st->width == LayoutEditorWidth::Small;
     const bool oneRow = view.x >= kOneRowWidth;
-    st->panelWidth = small                                  ? view.x
+    const bool beside = small && LowPage(); // the tabs, beside the canvas rather than under it
+    st->panelWidth = beside                                 ? std::clamp(view.x * 0.4f, 230.0f, kPanelWidth)
+                     : small                                ? view.x
                      : st->width == LayoutEditorWidth::Wide ? kPanelWidth
                                                             : std::clamp(view.x * 0.32f, 240.0f, kPanelWidth);
 
@@ -183,13 +186,21 @@ void Shell::SyncLayoutEditorFrame()
         }
 
         tabs.push_back(Stretch());
-        rows.push_back(FixedHeight(std::max(140.0f, std::round(view.y * kSmallCanvas)), mLayoutCanvas));
-        rows.push_back(rule(false));
-        rows.push_back(FixedHeight(metrics::Hit(32.0f, 42.0f), Row(tabs)));
-        rows.push_back(rule(false));
-        rows.push_back(Stretch(st->tab == Tab::Layers ? mLayoutLayersSlot
-                               : st->tab == Tab::Add  ? mLayoutAddSlot
-                                                      : mLayoutPanelSlot));
+        const std::vector<Ptr> panel{FixedHeight(metrics::Hit(32.0f, 42.0f), Row(tabs)), rule(false),
+                                     Stretch(st->tab == Tab::Layers ? mLayoutLayersSlot
+                                             : st->tab == Tab::Add  ? mLayoutAddSlot
+                                                                    : mLayoutPanelSlot)};
+
+        if (beside)
+        {
+            rows.push_back(Stretch(Row({Stretch(mLayoutCanvas), rule(true), FixedWidth(st->panelWidth, Col(panel))})));
+        }
+        else
+        {
+            rows.push_back(FixedHeight(std::max(140.0f, std::round(view.y * kSmallCanvas)), mLayoutCanvas));
+            rows.push_back(rule(false));
+            rows.insert(rows.end(), panel.begin(), panel.end());
+        }
     }
     else
     {
@@ -276,7 +287,7 @@ Ptr Shell::BuildLayoutEditorTitle()
     }
 
     // With the tools on a row of their own, Save stays up here with the name.
-    if (ViewSize().x < kOneRowWidth)
+    if (PageArea(true).width() < kOneRowWidth)
     {
         row.push_back(HGap(8));
         row.push_back(LayoutSaveButton());
@@ -304,7 +315,7 @@ Ptr Shell::BuildLayoutEditorToolbar()
         return std::make_shared<el::element>();
     }
 
-    const float width = ViewSize().x;
+    const float width = PageArea(true).width();
     const bool oneRow = width >= kOneRowWidth;
     const bool few = width < kFewToolsWidth;
     const bool wide = st->width == LayoutEditorWidth::Wide;

@@ -236,11 +236,19 @@ fn kind_button(s: &AppState, theme: &Theme, on: Surface) -> El {
     )
 }
 
+/// Whether the tags, the order and the favourites are in the Filters panel, for want of room beside it.
+pub(super) fn folds_into_filters(s: &AppState, on: Surface) -> bool {
+    match on {
+        Surface::Page => s.is_phone(),
+        Surface::Picker => s.is_narrow(),
+    }
+}
+
 fn filters_button(s: &AppState, theme: &Theme, on: Surface) -> El {
     let ink = Ink::on(theme, on);
     let filter = &list(s, on).filter;
     // What has a button of its own beside it in a window with the room.
-    let in_filters = if on == Surface::Page && s.is_phone() {
+    let in_filters = if folds_into_filters(s, on) {
         filter.tags.len() + usize::from(filter.favourites_only)
     } else {
         0
@@ -354,12 +362,14 @@ pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing
     });
 
     // The dialog is narrower: what is not a filter goes on a line of its own.
+    let folded = folds_into_filters(s, on);
     let (tail, below) = match steps {
         Some(steps) => {
             let below = row()
                 .w_full()
                 .gap(6.0)
                 .center_y()
+                .children(folded.then(|| kind_button(s, theme, on)))
                 .child(steps)
                 .child(more_button(s, theme, on))
                 .child(spacer())
@@ -376,10 +386,10 @@ pub fn build_toolbar(s: &AppState, theme: &Theme, on: Surface, listing: &Listing
             .center_y()
             .children(places)
             .child(search_field(s, theme, on).grow(1.0).w(0.0).min_w(140.0))
-            .child(kind_button(s, theme, on))
-            .children(fav)
-            .child(tag_filter::button(s, theme, TagList::Library(on)))
-            .child(sort)
+            .children((!folded).then(|| kind_button(s, theme, on)))
+            .children(fav.filter(|_| !folded))
+            .children((!folded).then(|| tag_filter::button(s, theme, TagList::Library(on))))
+            .children((!folded).then_some(sort))
             .child(filters_button(s, theme, on))
             .children(tail)
     });

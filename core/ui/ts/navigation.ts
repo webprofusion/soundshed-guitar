@@ -13,7 +13,8 @@ import type { UiViewState } from "./types.js";
 import { getCurrentUiSettings, updateUiSettings } from "./windowSettings.js";
 import { isJamEnabled } from "./buildFlags.js";
 import { Features, isFeatureEnabled, isJamExperienceEnabled } from "./featureFlags.js";
-import { topOpenModal } from "./modalEscape.js";
+import { topOpenDialog, topOpenModal } from "./modalEscape.js";
+import { MODAL_PAGE_OPENED, leaveModalPages } from "./modalPages.js";
 import { tr } from "./i18n.js";
 
 function getTabButtons() { return Array.from(document.querySelectorAll(".tab-button")); }
@@ -164,6 +165,18 @@ export function closeTunerPanel(): void {
   }
 }
 
+/** Whether a button of the navigation stands for the view that is up, and would leave it: the gear, the tuner, the pads. */
+export function isNavigationShown(button: HTMLElement): boolean {
+  if (button.dataset.panel === "settings") {
+    return isSettingsOpen();
+  }
+  if (button.id.includes("tuner")) {
+    return isTunerPanelOpen();
+  }
+  return button.id.includes("pads") && playViewMode === "pads" && document.documentElement.dataset.mainPanel === "visualizer"
+    && !(isCompactStaged() && getCompactStage() === "chain");
+}
+
 /** Whether an effect's controls have taken the chain's place on the stage. */
 function isEffectOverChain(): boolean {
   return document.documentElement.dataset.mainPanel === "visualizer"
@@ -250,6 +263,11 @@ export function switchMainPanel(panelId: string): void {
   const beforeSettings = previousPanel === "tuner" ? panelBeforeTuner : previousPanel;
   if (effectivePanelId === "settings" && beforeSettings && beforeSettings !== "settings") {
     panelBeforeSettings = beforeSettings;
+  }
+
+  // A page is over the view it was opened on, and goes with it.
+  if (previousPanel && previousPanel !== effectivePanelId && !applyingViewState) {
+    void leaveModalPages();
   }
 
   // The compact stage belongs to Play alone, and CSS cannot see which panel
@@ -525,7 +543,7 @@ export function initializeControlBarTabs(): void {
 
   // On window, so that a flyout open in the sheet (they listen on document) closes first.
   window.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || event.defaultPrevented || topOpenModal() || !compactControlsOpen || !isControlStrip()) {
+    if (event.key !== "Escape" || event.defaultPrevented || topOpenDialog() || !compactControlsOpen || !isControlStrip()) {
       return;
     }
     // The key is spent: Settings, open under the sheet, waits for the next one.
@@ -567,6 +585,7 @@ export function initializeControlBarTabs(): void {
   compactQuery.addEventListener("change", syncControlBarTabMode);
   window.addEventListener("densityChanged", syncControlStrip);
   window.addEventListener("controlStripChanged", syncControlBarTabMode);
+  window.addEventListener(MODAL_PAGE_OPENED, () => setCompactControlsOpen(false));
   syncControlStrip();
   activateControlBarTab("preset");
 }

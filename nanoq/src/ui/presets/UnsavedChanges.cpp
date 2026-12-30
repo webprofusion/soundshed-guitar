@@ -53,14 +53,26 @@ void Shell::KeepChangesThen(std::function<void()> proceed, const std::string& ri
     const auto name = summary != nullptr    ? summary->name
                       : mState.activePreset ? mState.activePreset->name
                                             : std::string(Tr("presets.thisPreset"));
+    // The dialog this was asked from goes with the answer; a page the bars are used over stays.
+    const std::weak_ptr<el::element> asker = PageOnTop() && mFromFrame ? nullptr : mOverlay;
+    const auto closeAsker = [this, asker] {
+        if (mOverlay && asker.lock() == mOverlay)
+        {
+            CloseOverlay();
+        }
+        else
+        {
+            CloseOverlayLayer(asker);
+        }
+    };
     AskToSave(
         Tr("presets.saveTheChangesTo", {{"name", name}}),
-        [this, proceed, rigId] {
-            CloseOverlay();
+        [this, proceed, rigId, closeAsker] {
+            closeAsker();
             mKeptChanges = KeptChanges{proceed, rigId, {}, {}, UiSession::Now()};
         },
-        [this, proceed] {
-            CloseOverlay();
+        [proceed, closeAsker] {
+            closeAsker();
             proceed();
         });
 }
@@ -103,7 +115,7 @@ void Shell::SyncKeptChanges()
     constexpr double kGiveUpSeconds = 5.0;
     const double now = UiSession::Now();
 
-    if (mOverlay)
+    if (mOverlay && !PageOnTop())
     {
         mKeptChanges->since = now; // the save dialog takes as long as it takes
     }
@@ -145,8 +157,9 @@ void Shell::ConfirmAppClose()
         return;
     }
 
+    mFromFrame = true; // not a page's question
     KeepChangesThen([this] { mSession.Commands().AnswerAppClose(true); });
-    mCloseQuestion = mOverlay;
+    mCloseQuestion = mOverlayKind.asks ? mOverlay : nullptr;
 }
 
 void Shell::RemoveRig(const std::string& presetId)

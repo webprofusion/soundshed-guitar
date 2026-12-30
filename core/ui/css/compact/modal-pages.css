@@ -1,0 +1,309 @@
+/* ===== Compact density: dialogs that are pages =====
+ *
+ * The dialogs marked .modal-page (ts/modalPages.ts) cover nearly all of a small window, so at this
+ * density they are pages of the main area: no scrim and no card, with the preset bar, the footer and
+ * the navigation still in reach. One marked .modal-page-full takes the bars' height as well.
+ *
+ * modalPages.ts measures the area into the --page-* lengths on #app, says which open page is which in
+ * data-page ("main" or "full", then "top" or "under"), and puts data-modal-page on the root.
+ */
+
+html[data-density="compact"] #app {
+  position: relative;
+}
+
+html[data-density="compact"] .modal.modal-page {
+  position: absolute;
+  top: var(--page-top, 0);
+  right: 0;
+  bottom: var(--page-bottom, 0);
+  left: var(--page-left, 0);
+  z-index: var(--page-level, 1);
+  align-items: stretch;
+  width: auto;
+  height: auto;
+  padding: 0;
+  background: var(--bg-primary);
+}
+
+html[data-density="compact"] .modal.modal-page[data-page^="full"] {
+  top: var(--page-full-top, 0);
+  bottom: 0;
+}
+
+/* The rail stands in the left-hand inset. */
+html[data-density="compact"][data-compact-layout="rail"] #app > .modal.modal-page {
+  --ssg-safe-left: 0px;
+}
+
+/* What is under a page is inert (the script sees to it) and covered: nothing in it stands out over the page. */
+html[data-modal-page] #app > :is(.signal-path-stage, .main-content),
+html[data-modal-page="full"] #app > .control-bar {
+  isolation: isolate;
+}
+
+/* The page's one panel. It takes the insets, not the page: a press beside a dialog closes it. */
+html[data-density="compact"] .modal.modal-page > :is(.modal-content, .tone-sharing-pack-view-content) {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  padding: 0 var(--ssg-safe-right) 0 var(--ssg-safe-left);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+html[data-density="compact"] .modal.modal-page[data-page^="full"] > .modal-content {
+  padding-bottom: var(--ssg-safe-bottom);
+}
+
+html[data-density="compact"][data-compact-layout="rail"] .modal.modal-page[data-page^="full"] > .modal-content {
+  padding-top: var(--ssg-safe-top);
+}
+
+/* The header: one line, as the page bars of Tones and Jam are. */
+html[data-density="compact"] .modal-page .modal-header {
+  gap: 8px;
+  min-height: 40px;
+  padding: 3px 10px;
+}
+
+html[data-density="compact"] .modal-page .modal-header h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-density="compact"] .modal-page .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+
+html[data-density="compact"] .modal-page .modal-footer {
+  padding: 5px 10px;
+}
+
+/* ── Preset details ── */
+
+html[data-density="compact"] .modal-page .preset-details-header {
+  align-items: center;
+}
+
+html[data-density="compact"] .modal-page .preset-details-header-main {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+html[data-density="compact"] .modal-page .modal-header .preset-details-title {
+  flex: 0 1 auto;
+}
+
+html[data-density="compact"] .modal-page .preset-details-badges {
+  flex: 0 1 auto;
+  order: 1;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+
+html[data-density="compact"] .modal-page .preset-details-badge {
+  flex: none;
+}
+
+/* The × is enough. */
+html[data-density="compact"] .modal-page .preset-details-close {
+  display: none;
+}
+
+/* ── A community pack: its artwork is the header's background ── */
+
+html[data-density="compact"] .modal-page .tone-sharing-pack-view-hero {
+  min-height: 0;
+}
+
+html[data-density="compact"] .modal-page .tone-sharing-pack-view-hero-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-height: 34px;
+  padding: 3px 46px 3px 10px;
+  background: color-mix(in srgb, black 60%, transparent);
+}
+
+html[data-density="compact"] .modal-page .tone-sharing-pack-view-badge {
+  flex: none;
+  margin: 0;
+}
+
+html[data-density="compact"] .modal-page .tone-sharing-pack-view-title {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-density="compact"] .modal-page .tone-sharing-pack-view-description {
+  flex: 1 1 100%;
+  max-width: none;
+  max-height: 54px;
+  padding: 0 0 4px;
+  overflow-y: auto;
+  font-size: 12px;
+}
+
+html[data-density="compact"] .modal-page .tone-sharing-pack-view-close {
+  top: 5px;
+  right: 10px;
+}
+
+html[data-density="compact"] .modal-page .tone-sharing-pack-view-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: center;
+  padding: 6px 10px 10px;
+}
+
+html[data-density="compact"] .modal-page .tone-sharing-pack-view-count {
+  padding: 0;
+  border: 0;
+}
+
+html[data-density="compact"] .modal-page .tone-sharing-pack-view-presets {
+  grid-column: 1 / -1;
+}
+
+/* ── MIDI & Automation ── */
+
+html[data-density="compact"] .modal-page .midi-modal-body {
+  padding-top: 0;
+}
+
+html[data-density="compact"] .modal-page .midi-tab-bar {
+  margin-bottom: 6px;
+}
+
+/* On a short screen they are beside the title. The body scrolls under the header, so they hang from the panel. */
+html[data-compact-short] .modal-page > .midi-modal-content {
+  position: relative;
+}
+
+html[data-compact-short] .modal-page .midi-tab-bar {
+  position: absolute;
+  top: 0;
+  right: calc(48px + var(--ssg-safe-right));
+  height: 40px;
+  margin: 0;
+  border: 0;
+}
+
+html[data-compact-short] .modal-page .midi-modal-body {
+  padding-top: 8px;
+}
+
+html[data-density="compact"] .modal-page .midi-help {
+  margin: 0 0 4px;
+}
+
+/* ── Choosing a model or IR ── */
+
+html[data-density="compact"] .modal-page.resource-browser-modal .modal-body {
+  padding: 0;
+}
+
+html[data-density="compact"] .modal-page .resource-browser-tab-panel {
+  padding: 6px 8px 0;
+}
+
+/* On a short screen its search and filters are one line, which scrolls sideways. */
+html[data-compact-short] .modal-page .models-toolbar {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+html[data-compact-short] .modal-page .models-toolbar > * {
+  flex: none;
+}
+
+html[data-compact-short] .modal-page .models-toolbar > .models-search {
+  flex: 1 0 110px;
+}
+
+html[data-compact-short] .modal-page .models-toolbar .btn {
+  padding-inline: 8px;
+}
+
+/* ── Blends: the lists take the height there is, and keep a few rows when there is little ── */
+
+html[data-density="compact"] .modal-page .blend-editor-table-wrap {
+  flex: 0 1 auto;
+  min-height: 130px;
+  max-height: none;
+}
+
+html[data-density="compact"] .modal-page .blend-editor-body > :not(.blend-editor-table-wrap) {
+  flex: none;
+}
+
+html[data-density="compact"] .modal-page .blend-add-models-modal .modal-body {
+  display: flex;
+  flex-direction: column;
+}
+
+html[data-density="compact"] .modal-page .blend-add-models-list {
+  flex: 1 1 0;
+  min-height: 100px;
+  max-height: none;
+}
+
+/* ── The designers ── */
+
+html[data-density="compact"] .modal-page .layout-designer-toolbar {
+  gap: 6px;
+}
+
+html[data-density="compact"] .modal-page .layout-designer-toolbar .btn {
+  padding-inline: 8px;
+}
+
+html[data-density="compact"] .modal-page .custom-effect-designer-subtitle {
+  display: none;
+}
+
+html[data-density="compact"] .modal-page .custom-effect-designer-body {
+  padding: 0;
+}
+
+html[data-density="compact"] .modal-page .custom-effect-designer-layout {
+  min-height: 100%;
+  max-height: none;
+}
+
+html[data-density="compact"] .modal-page .custom-effect-designer-composer textarea {
+  min-height: 56px;
+}
+
+html[data-density="compact"] .modal-page .custom-effect-designer-footer {
+  flex-direction: row;
+  align-items: center;
+}
+
+html[data-density="compact"] .modal-page .custom-effect-designer-footer-note {
+  flex: 1 1 160px;
+}

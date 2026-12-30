@@ -330,7 +330,8 @@ What compact density does to the shell, whichever arrangement applies.
   - The preset's back and forward buttons move into its more menu.
   - Preset actions that do not fit move into the same menu.
   - Button names give way to icons, with tooltips.
-  - Dialogs fill the window. Their header and footer stay put and the body scrolls.
+  - The large dialogs become [pages](#dialogs-as-pages). The others fit the window: their header and footer stay put
+    and the body scrolls.
   - Nothing is removed: every control still has a route.
 - **Small windows**: at 540 wide or less the strip has two lines, the preset's name on the first.
 
@@ -639,6 +640,37 @@ Rules every dialog follows, from a simple question to a full editor.
   - Tab moves among the dialog's controls and does not leave it.
   - Escape does what the close button does.
 
+### Dialogs as pages
+
+At compact density a large dialog would cover nearly all of the view under it, so it is a page in the main area instead.
+At full density each is a dialog as usual.
+
+- **Shows**:
+  - Between the preset strip and the footer: preset details (the user's own and Community's), a Community pack, Global EQ,
+    MIDI & Automation, choosing a model or an IR, the blend editor, **Add models** to a blend, **Publish Preset** and the
+    pack editor.
+  - In the preset strip's and the footer's place too, for its height: the layout designer, the composite editor and the
+    custom effect designer. Only the navigation stays.
+  - Everything else stays a dialog: questions, messages, short forms such as **Save Preset**, the metronome and riff
+    recording.
+- **Actions**:
+  - **×** and Escape go back to what was there before, one page at a time.
+  - Any button of the navigation closes them all and goes there, the current view's own button included. The Looper button
+    only shows or hides its strip.
+- **Rules**:
+  - It fills the area to its edges, with no shade, border or rounded corners, under one line with its title, its own
+    controls and ×. There is no second **Close** button at its foot.
+  - The view it was opened from stays lit in the navigation, and comes back as it was left, scrolled to the same place.
+  - An editor with unsaved changes asks whichever way it is left. An answer that lets it go carries on to the view that was
+    chosen; **Cancel** stays.
+  - The preset strip and the footer work as ever. What they open lies over the page, and closing that shows the page again.
+  - Nothing under the page can be pressed or reached by Tab.
+  - Resizing between compact and full turns it into the dialog and back, with all that was typed.
+  - The preset strip can load another preset while a page is open. Choosing a model or an IR then closes and puts nothing
+    back, and **Publish Preset** still publishes the preset it was opened for.
+- **Small windows**: on a phone on its side, a page's tabs or its buttons move up beside its title, so what it lists keeps
+  the height. The layout designer has its panel beside the canvas.
+
 ### Errors
 
 Where a problem is reported depends on what failed.
@@ -684,7 +716,7 @@ One press of Escape closes one thing, the nearest first.
   - Then an edit in progress in a field, which goes back to its old value.
   - Then the front-most dialog, exactly as its close button would, so unsaved work is still asked about. A
     dialog that is learning a MIDI control or a key stops that first, and stays open.
-  - Then the options sheet or the controls sheet.
+  - Then the options sheet or the controls sheet. Over a [page](#dialogs-as-pages) these close first.
   - Then Settings.
   - A riff recording is never ended by Escape without a question.
 

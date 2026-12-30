@@ -81,6 +81,7 @@ export function onPresetLoaded(payload: IncomingPayload): void {
   refreshPerformancePads({ signalPath: false });
   syncControlsFromState();
   updatePresetActionButtons();
+  window.dispatchEvent(new CustomEvent("activePresetShown"));
 }
 
 /**

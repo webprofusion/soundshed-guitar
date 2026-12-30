@@ -8,7 +8,7 @@
  * reports. docs/plans/looper.md is the design.
  */
 
-import { topOpenModal } from "./modalEscape.js";
+import { topOpenDialog } from "./modalEscape.js";
 import {
   requestLooperProjects,
   requestLooperState,
@@ -606,7 +606,7 @@ export function initializeLooper(): void {
   document.addEventListener(FEATURE_FLAGS_CHANGED_EVENT, () => render(true));
   document.addEventListener("click", closeMoreOnOutsideClick);
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !event.defaultPrevented && !topOpenModal()) {
+    if (event.key === "Escape" && !event.defaultPrevented && !topOpenDialog()) {
       if (isMoreOpen()) {
         event.preventDefault();
         setMoreOpen(false, true);

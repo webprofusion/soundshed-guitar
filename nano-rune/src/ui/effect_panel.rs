@@ -25,7 +25,8 @@ pub use crate::ui::resource_picker::build_resource_picker_overlay;
 /// Full Effect Editor stage (`.default-effect-shell` + optional Studio 1973 walnut cheeks + equipment artwork + resource slots + Main/Advanced tabs + plots + grouped skinned controls).
 /// What the effect panel's controls open, the one opened last on top.
 pub fn panel_overlays(s: &AppState, theme: &Theme) -> Vec<El> {
-    let picker = s.resource_picker.is_some();
+    // In a small window it is a page (`DialogPage`).
+    let picker = s.is_wide() && s.resource_picker.is_some();
     [
         picker.then(|| build_resource_picker_overlay(s, theme)),
         s.effect_presets_menu_open

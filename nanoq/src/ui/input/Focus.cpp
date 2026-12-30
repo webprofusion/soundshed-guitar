@@ -11,6 +11,7 @@
 
 #include "ui/Drawn.h"
 #include "ui/widgets/Tooltip.h"
+#include "ui/widgets/Layout.h"
 #include "ui/widgets/VirtualList.h"
 
 #ifdef _WIN32
@@ -114,6 +115,12 @@ void Walk(const el::context& ctx, el::element& e, Path& path, std::vector<FocusT
             out.push_back({&e, f, ToView(ctx, ctx.bounds), path, {}, 0, label(), false, !e.wants_focus()});
         }
 
+        return;
+    }
+
+    // Under a page that covers it.
+    if (const auto* under = dynamic_cast<const CoveredElement*>(&e); under != nullptr && under->Covered())
+    {
         return;
     }
 

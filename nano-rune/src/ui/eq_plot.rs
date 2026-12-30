@@ -391,7 +391,8 @@ fn build_plot(
         .get(&width_key)
         .copied()
         .unwrap_or(match owner {
-            EqOwner::Dialog(_) => s.fit_w(920.0) - 60.0,
+            EqOwner::Dialog(EqTarget::Global) => s.dialog_w(920.0) - 60.0,
+            EqOwner::Dialog(EqTarget::Practice) => s.fit_w(920.0) - 60.0,
             EqOwner::Node(_) => 560.0,
         })
         .max(160.0);

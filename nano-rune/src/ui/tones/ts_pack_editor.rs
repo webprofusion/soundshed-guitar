@@ -1,4 +1,4 @@
-use super::ts_dialog::{check_row, dialog, field, footer_button, input_box, picture_row, status_line};
+use super::ts_dialog::{check_row, dialog_or_page, field, footer_button, input_box, picture_row, status_line};
 use super::*;
 use crate::ui::scroll_bar::ScrollBar;
 
@@ -206,7 +206,7 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
             |s| s.save_sharing_pack(true),
         ),
     ];
-    dialog(
+    dialog_or_page(
         s,
         theme,
         "tspk",

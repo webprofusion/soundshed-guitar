@@ -2,10 +2,12 @@
  * The keyboard and the modals: opening one moves the focus into it, Tab stays inside the one on
  * top, and closing it gives the focus back to what had it before. Every `.modal` gets this, shown
  * and hidden through its inline display or added to and removed from <body>. A dialog that focuses
- * a field of its own as it opens keeps that focus.
+ * a field of its own as it opens keeps that focus. One that is a page (modalPages.ts) leaves Tab to
+ * go on to the navigation and the bars; the view under it is hidden.
  */
 
-import { hasLayerAbove, isOpenModal, isShown, topOpenModal } from "./modalEscape.js";
+import { hasLayerAbove, isModalPage, isOpenModal, isShown, topOpenModal } from "./modalEscape.js";
+import { modalsChanged } from "./modalPages.js";
 
 const FOCUSABLE = [
   "a[href]",
@@ -73,6 +75,8 @@ function onClosed(modal: HTMLElement): void {
 
 function sync(): void {
   const shown = new Set(Array.from(document.querySelectorAll<HTMLElement>(".modal")).filter(isOpenModal));
+  // In the order they opened, and before the focus moves: a view a page hid cannot take it.
+  modalsChanged([...Array.from(openers.keys()).filter((modal) => shown.has(modal)), ...Array.from(shown).filter((modal) => !openers.has(modal))]);
   for (const modal of Array.from(openers.keys())) {
     if (!shown.has(modal)) onClosed(modal);
   }
@@ -84,7 +88,7 @@ function sync(): void {
 function onTab(event: KeyboardEvent): void {
   if (event.key !== "Tab" || event.defaultPrevented || event.isComposing) return;
   const modal = topOpenModal();
-  if (!modal || hasLayerAbove()) return;
+  if (!modal || isModalPage(modal) || hasLayerAbove()) return;
   const controls = focusableIn(modal);
   if (controls.length === 0) {
     event.preventDefault();

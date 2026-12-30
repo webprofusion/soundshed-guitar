@@ -1,12 +1,11 @@
 //! The blend editor: one screen with the name, mode and axis on top, the model table, what is wrong
 //! and the tools, then the Try knobs. What it does is in `blend_editor_run`.
 
-use super::blend_add_models::build_add_models;
 use super::blend_edit_state::{param_label, param_spec, short_number, shown_value, stored_value};
 use super::blend_editor_run::*;
 use super::blend_editor_table::build_table;
 use super::*;
-use crate::ui::dialog::{Centred, close_button};
+use crate::ui::dialog::{close_button, hosted};
 use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::widgets::{rotary_knob_editable, segmented};
 
@@ -16,7 +15,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
     };
     let facts = row_facts(s, &e.data);
     let library = |id: &str| facts.get(id).cloned();
-    let width = s.fit_w(920.0);
+    let width = s.dialog_w(920.0);
     let title = if e.original.is_some() {
         tr("common.editBlend")
     } else {
@@ -27,7 +26,8 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w(width)
         .max_h(s.fit_h((s.viewport[1] - 40.0).max(440.0)))
         .scroll_with_bar(theme)
-        .padding(18.0)
+        .px(18.0)
+        .py(s.dialog_pad(18.0))
         .gap(10.0)
         .radius(12.0)
         .fill(theme.modal_bg())
@@ -63,15 +63,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         )
         .child(footer(s, theme, e));
 
-    el().key("blend-ed/backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .center_in_reach(s)
-        .fill(argb(0xB3000000))
-        .on_press(request_close_blend_editor)
-        .child(card)
-        .children(build_add_models(s, theme, e))
+    hosted(s, "blend-ed", 0xB3000000, card, request_close_blend_editor)
 }
 
 fn head(s: &AppState, theme: &Theme, e: &BlendEdit) -> El {

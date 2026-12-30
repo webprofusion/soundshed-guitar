@@ -9,7 +9,7 @@
  */
 
 import { DEFAULT_RESOURCE_CONTEXT_KEY } from "./settings.js";
-import type { ResourceBrowserOptions } from "./types.js";
+import type { PersistedResourceBrowserState, ResourceBrowserOptions } from "./types.js";
 import { tr } from "../i18n.js";
 
 type SlotOptions = Pick<ResourceBrowserOptions, "resourceType" | "libraryCategoryHint" | "tone3000CategoryFilter" | "contextKey">;
@@ -58,6 +58,33 @@ export function slotImportCategory(options: SlotOptions | null, fallback: string
 export function slotStateKey(options: SlotOptions): string {
   const contextKey = options.contextKey || DEFAULT_RESOURCE_CONTEXT_KEY;
   return `${options.resourceType}:${contextKey}:${slotLibraryCategoryHint(options) ?? ""}`;
+}
+
+/// What a slot's browser opens on the first time.
+export function defaultSlotState(options: SlotOptions): PersistedResourceBrowserState {
+  const isIr = options.resourceType === "ir";
+  return {
+    activeTab: "library",
+    sourceKey: "library:all",
+    librarySearch: "",
+    libraryCategory: "all",
+    libraryArchitecture: "all",
+    libraryCreator: "all",
+    libraryTagFilters: [],
+    libraryFavoritesOnly: false,
+    librarySort: "name",
+    libraryStatus: "all",
+    tone3000Search: "",
+    tone3000Category: isIr ? slotTone3000IrGear(options) : (options.tone3000CategoryFilter ?? "amp"),
+    tone3000Sort: "popular",
+    tone3000Architecture: isIr ? "all" : "2",
+    tone3000FavoritesOnly: false,
+    tone3000Page: 1,
+    tone3000TotalPages: 1,
+    tone3000Tones: [],
+    expandedToneId: null,
+    toneModelsCache: [],
+  };
 }
 
 export function slotTitle(options: SlotOptions): string {

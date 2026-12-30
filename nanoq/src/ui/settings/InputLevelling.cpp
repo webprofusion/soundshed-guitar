@@ -260,7 +260,7 @@ void Shell::OpenInputLevelling(el::rect anchor, bool pickupTab)
 void Shell::OpenInputLevellingTraining()
 {
     // Whatever overlay is up goes first, so its close cannot end this dialog's training.
-    CloseOverlay();
+    MakeRoom();
     auto& commands = mSession.Commands();
     commands.StartInputLevellingTraining();
     const int saveSerial = mState.inputLevelling.saveSerial;

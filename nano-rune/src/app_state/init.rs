@@ -308,6 +308,7 @@ impl AppState {
             last_telemetry_paint: Instant::now(),
             control_bar_sides: [322.0, 300.0],
             compact_strip_inset: 0.0,
+            dialog_page_state: DialogPages::default(),
             app_top: 0.0,
             safe_area: Default::default(),
             last_response_node_id: String::new(),

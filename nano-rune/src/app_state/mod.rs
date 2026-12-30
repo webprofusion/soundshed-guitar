@@ -1,6 +1,7 @@
 mod chain_edits;
 mod chord_ear;
 mod confirm_and_filters;
+mod dialog_pages;
 #[cfg(test)]
 mod dialog_tests;
 mod escape;
@@ -31,6 +32,7 @@ mod tuner;
 mod types;
 mod ui_view;
 
+pub use dialog_pages::{Destination, DialogPage, DialogPages};
 use fallback::*;
 pub use forms::OpenForm;
 pub use jam_ui::JamUi;
@@ -333,6 +335,7 @@ pub struct AppState {
     pub control_bar_sides: [f32; 2],
     /// The window's width less the compact top bar's, as last laid out.
     pub compact_strip_inset: f32,
+    pub dialog_page_state: DialogPages,
     /// How far down the app was last laid out: above the window while it makes room for the
     /// on-screen keyboard.
     pub app_top: f32,

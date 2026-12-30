@@ -308,7 +308,7 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
             return;
         }
 
-        if (!mSuspendedOverlay)
+        if (!mOverlayKind.belongs)
         {
             *fineTuning = false;
             return;

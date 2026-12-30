@@ -11,13 +11,23 @@
  * the key is pressed outside the dialog (focus on the page behind), it is closed
  * at once and the event goes no further, so the library or menu under the dialog
  * does not close as well.
+ *
+ * At compact density the largest dialogs are pages (modalPages.ts): the bars beside one still work,
+ * so what is open from them has the key first.
  */
+
+import { isCompact } from "./compactMode.js";
 
 /** Modals that handle Escape themselves: the question dialog, and the layout designer, which unselects first. */
 const SELF_HANDLED = new Set(["dialog-modal", "layout-designer-modal"]);
 
 /** What opens over a dialog without being a modal. Each closes itself on Escape. */
 const LAYERS = ".popup-menu, .midi-learn-menu, .enum-picker-popover, .effect-presets-popover, .resource-browser-edit-popover";
+
+/** The same for a page: the sheets and menus of the bars beside it. */
+const BAR_LAYERS = ".preset-library-popover.open, .preset-extra-actions-menu.open, .control-bar[data-compact-controls='open'], "
+  + ".footer-bar.footer-actions-open, .footer-bpm-panel.open, .demo-audio-actions-menu.open, .preset-folder-menu, "
+  + ".looper-strip:is(.is-more-open, .has-open-popover), [data-control-bar-popover], [data-footer-popover]";
 
 /** Uses of Escape inside a dialog, by the modal's id. Each says whether it took the key. */
 const ownUses = new Map<string, () => boolean>();
@@ -62,9 +72,21 @@ export function topOpenModal(root: ParentNode = document): HTMLElement | null {
   return top;
 }
 
+/** Whether a modal is, at this density, a page of the main area (modalPages.ts). */
+export function isModalPage(modal: HTMLElement): boolean {
+  return modal.classList.contains("modal-page") && isCompact();
+}
+
+/** The open modal on top, when it covers the bars too: a page leaves theirs, and what they open, alone. */
+export function topOpenDialog(): HTMLElement | null {
+  const top = topOpenModal();
+  return top && isModalPage(top) ? null : top;
+}
+
 /** True while a menu or popover is open over the modals. */
 export function hasLayerAbove(root: ParentNode = document): boolean {
-  return Array.from(root.querySelectorAll<HTMLElement>(LAYERS)).some((layer) => isShown(layer) && isShown(layer.parentElement ?? layer));
+  const layers = topOpenDialog() ? LAYERS : `${LAYERS}, ${BAR_LAYERS}`;
+  return Array.from(root.querySelectorAll<HTMLElement>(layers)).some((layer) => isShown(layer) && isShown(layer.parentElement ?? layer));
 }
 
 /** The modal's own × (or, failing that, its Cancel or Close button), if it has one showing. */

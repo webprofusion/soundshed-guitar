@@ -109,14 +109,20 @@ class KeyRouter final : public cycfi::elements::proxy_base
         mRetired = true;
     }
 
+    /// Neither drawn nor given input while a page is over it, and as it was once that closes.
+    void Hide(bool hidden)
+    {
+        mHidden = hidden;
+    }
+
     [[nodiscard]] bool Retired() const
     {
-        return mRetired;
+        return mRetired || mHidden;
     }
 
     void draw(const cycfi::elements::context& ctx) override
     {
-        if (mRetired)
+        if (Retired())
         {
             return;
         }
@@ -165,9 +171,14 @@ class KeyRouter final : public cycfi::elements::proxy_base
     {
         using cycfi::elements::key_code;
 
-        if (mRetired)
+        if (Retired())
         {
             return false;
+        }
+
+        if (onUse)
+        {
+            onUse();
         }
 
         Tooltips::Press();
@@ -245,7 +256,7 @@ class KeyRouter final : public cycfi::elements::proxy_base
     cycfi::elements::element* hit_test(const cycfi::elements::context& ctx, cycfi::elements::point p, bool leaf,
                                        bool control) override
     {
-        if (mRetired)
+        if (Retired())
         {
             return nullptr; // what is under it, which is what shows
         }
@@ -254,6 +265,11 @@ class KeyRouter final : public cycfi::elements::proxy_base
         if (HostsKeyboard() && keyboard->Contains(ctx.bounds, p))
         {
             return this;
+        }
+
+        if (area && !area(ctx.bounds).includes(p))
+        {
+            return nullptr;
         }
 
         if (auto* hit = proxy_base::hit_test(ctx, p, leaf, control))
@@ -266,13 +282,18 @@ class KeyRouter final : public cycfi::elements::proxy_base
 
     bool click(const cycfi::elements::context& ctx, cycfi::elements::mouse_button btn) override
     {
-        if (mRetired)
+        if (Retired())
         {
             return false;
         }
 
         if (btn.down)
         {
+            if (onUse)
+            {
+                onUse();
+            }
+
             NoteKeyModifiers(btn.modifiers);
             Tooltips::Press();
         }
@@ -328,7 +349,7 @@ class KeyRouter final : public cycfi::elements::proxy_base
 
     void drag(const cycfi::elements::context& ctx, cycfi::elements::mouse_button btn) override
     {
-        if (mRetired)
+        if (Retired())
         {
             return;
         }
@@ -350,19 +371,20 @@ class KeyRouter final : public cycfi::elements::proxy_base
         // Where the pointer is, for the tooltip: one whose control was rebuilt under the pointer
         // goes when the pointer leaves where that control was.
         Tooltips::Pointer(p, status != cycfi::elements::cursor_tracking::leaving);
-        return !mRetired && !(HostsKeyboard() && keyboard->Contains(ctx.bounds, p)) &&
+        return !Retired() && !(HostsKeyboard() && keyboard->Contains(ctx.bounds, p)) &&
                proxy_base::cursor(ctx, p, status);
     }
 
     bool text(const cycfi::elements::context& ctx, cycfi::elements::text_info info) override
     {
-        return !mRetired && proxy_base::text(ctx, info);
+        return !Retired() && proxy_base::text(ctx, info);
     }
 
     bool scroll(const cycfi::elements::context& ctx, cycfi::elements::point dir, cycfi::elements::point p) override
     {
         Tooltips::Press();
-        return !mRetired && ((HostsKeyboard() && keyboard->Contains(ctx.bounds, p)) || proxy_base::scroll(ctx, dir, p));
+        return !Retired() &&
+               ((HostsKeyboard() && keyboard->Contains(ctx.bounds, p)) || proxy_base::scroll(ctx, dir, p));
     }
 
     // Files dragged in from the desktop are offered to the shell first (a model or IR onto an
@@ -370,7 +392,7 @@ class KeyRouter final : public cycfi::elements::proxy_base
     void track_drop(const cycfi::elements::context& ctx, const cycfi::elements::drop_info& info,
                     cycfi::elements::cursor_tracking status) override
     {
-        if (mRetired)
+        if (Retired())
         {
             return;
         }
@@ -385,7 +407,7 @@ class KeyRouter final : public cycfi::elements::proxy_base
 
     bool drop(const cycfi::elements::context& ctx, const cycfi::elements::drop_info& info) override
     {
-        if (mRetired)
+        if (Retired())
         {
             return false;
         }
@@ -562,6 +584,25 @@ class KeyRouter final : public cycfi::elements::proxy_base
         return found;
     }
 
+    /// Tab coming in from another layer: its first control, or going back its last. UI thread.
+    void TabInto(cycfi::elements::view& view, int direction)
+    {
+        auto& layers = view.content();
+
+        for (std::size_t i = 0; i < layers.size(); ++i)
+        {
+            if (&layers.at(i) == this)
+            {
+                layers.end_focus();
+                layers.focus(i);
+                view.in_context_do(*this,
+                                   [&](const cycfi::elements::context& ctx) { MoveFocus(ctx, direction, true); });
+                view.refresh();
+                return;
+            }
+        }
+    }
+
     /// Whether a text box holds focus with its caret showing, or a value is being typed into a
     /// control.
     [[nodiscard]] bool Typing() const
@@ -625,6 +666,12 @@ class KeyRouter final : public cycfi::elements::proxy_base
     std::function<bool(const cycfi::elements::key_info&)> onPageArrow;
     /// Any press of a mouse button, before the element under it hears it.
     std::function<void()> onPointerDown;
+    /// The same, or any key.
+    std::function<void()> onUse;
+    /// The part of the window it covers, for a page that leaves the frame's bars free.
+    std::function<cycfi::elements::rect(const cycfi::elements::rect& bounds)> area;
+    /// Tab past the last control (or back past the first). Returns whether focus went elsewhere.
+    std::function<bool(int direction)> onTabOut;
     /// Files held over the view (or leaving it), and dropped on it. onDrop returns whether it used them.
     std::function<void(const cycfi::elements::drop_info&, bool leaving)> onTrackDrop;
     std::function<bool(const cycfi::elements::drop_info&)> onDrop;
@@ -676,7 +723,7 @@ class KeyRouter final : public cycfi::elements::proxy_base
     /// Tab: the next control round, or the first (the last, going back) when none has focus. A
     /// list or a row of tabs is one stop (the web's roving tabindex): Tab enters it at the row
     /// that has focus or is chosen, the arrows move within it, and Tab leaves it.
-    void MoveFocus(const cycfi::elements::context& ctx, int direction)
+    void MoveFocus(const cycfi::elements::context& ctx, int direction, bool entering = false)
     {
         cycfi::elements::context sctx{ctx, &subject(), ctx.bounds};
         prepare_subject(sctx);
@@ -687,11 +734,11 @@ class KeyRouter final : public cycfi::elements::proxy_base
             return;
         }
 
-        const auto* leaf = FocusedLeaf(subject());
+        const auto* leaf = entering ? nullptr : FocusedLeaf(subject());
         const auto n = static_cast<int>(targets.size());
         int at = -1;
 
-        for (int i = 0; i < n; ++i)
+        for (int i = 0; leaf != nullptr && i < n; ++i)
         {
             if (targets[static_cast<std::size_t>(i)].element == leaf)
             {
@@ -737,6 +784,11 @@ class KeyRouter final : public cycfi::elements::proxy_base
         for (int tries = 0; tries < n && !stop[static_cast<std::size_t>(next)]; ++tries)
         {
             next = (next + direction + n) % n;
+        }
+
+        if (at >= 0 && (direction > 0 ? next <= at : next >= at) && onTabOut && onTabOut(direction))
+        {
+            return;
         }
 
         Focus(sctx, targets[static_cast<std::size_t>(next)]);
@@ -913,6 +965,7 @@ class KeyRouter final : public cycfi::elements::proxy_base
     cycfi::elements::element_ptr mSubject;
     bool mFocusContent;
     bool mRetired = false; // Retire()
+    bool mHidden = false;  // Hide()
     // The control focus was last on, by its FocusKey and ordinal, so a rebuild can find it again.
     // mLastLeaf is only compared, never followed: it may be gone.
     const cycfi::elements::element* mLastLeaf = nullptr;

@@ -14,6 +14,8 @@ use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 
 const ADD_W: f32 = 200.0;
 const PANEL_W: f32 = 292.0;
+/// The one panel of a small window, where it is beside the surface.
+const SIDE_PANEL_W: f32 = 260.0;
 const ADD_CARD_W: f32 = 240.0;
 const ADD_CARD_H: f32 = 420.0;
 const PADDING: f32 = 10.0;
@@ -42,26 +44,53 @@ fn room_of(width: f32) -> Room {
 }
 
 pub(super) fn room_for(s: &AppState) -> Room {
-    room_of(s.viewport[0])
+    let [left, _, right, _] = area(s);
+    room_of(if s.is_wide() { s.viewport[0] } else { right - left })
 }
 
 pub(super) fn is_small(s: &AppState) -> bool {
     room_for(s) == Room::Small
 }
 
+/// A phone on its side: the one panel is beside the surface, for below it neither has the height.
+fn is_panel_beside(s: &AppState) -> bool {
+    is_small(s) && s.is_short()
+}
+
+/// Its edges in the window: left, top, right and bottom. The navigation stays beside or over it in a
+/// small window.
+fn area(s: &AppState) -> [f32; 4] {
+    let (left, top) = match (s.is_wide(), s.has_nav_rail()) {
+        (true, _) => (0.0, 0.0),
+        (false, true) => (61.0, 0.0),
+        (false, false) => (0.0, 39.0),
+    };
+    [
+        s.left_edge() + left,
+        s.top_edge() + top,
+        s.right_edge(),
+        s.bottom_edge(),
+    ]
+}
+
 /// Where the surface is about to be, so that a layout opens whole in its first frame.
 pub(super) fn surface_guess(s: &AppState) -> [f32; 4] {
-    let (left_edge, top_edge) = (s.left_edge(), s.top_edge());
-    let (w, h) = (s.right_edge() - left_edge, s.bottom_edge() - top_edge);
+    let [left_edge, top_edge, right_edge, bottom_edge] = area(s);
+    let (w, h) = (right_edge - left_edge, bottom_edge - top_edge);
 
     let (left, right) = match room_for(s) {
         Room::Wide => (ADD_W + GAP, PANEL_W + GAP),
         Room::Narrow => (0.0, PANEL_W + GAP),
+        Room::Small if is_panel_beside(s) => (0.0, SIDE_PANEL_W + GAP),
         Room::Small => (0.0, 0.0),
     };
 
     let tall = h - PADDING * 2.0 - BARS_H;
-    let tall = if is_small(s) { tall * 0.5 } else { tall };
+    let tall = if is_small(s) && !is_panel_beside(s) {
+        tall * 0.5
+    } else {
+        tall
+    };
     [
         left_edge + PADDING + left,
         top_edge + PADDING + 36.0,
@@ -76,15 +105,17 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     let ld = &*s.layout_designer;
+    // A page is clear of the system's bars already.
+    let [top, right, bottom, left] = if s.is_wide() { s.safe_area.get() } else { [0.0; 4] };
     let page = col()
         .key("ld/page")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .pt(s.top_edge() + PADDING)
-        .pr(s.viewport[0] - s.right_edge() + PADDING)
-        .pb(s.viewport[1] - s.bottom_edge() + PADDING)
-        .pl(s.left_edge() + PADDING)
+        .pt(top + PADDING)
+        .pr(right + PADDING)
+        .pb(bottom + PADDING)
+        .pl(left + PADDING)
         .gap(GAP)
         .fill(theme.modal_bg())
         .child(build_toolbar(s, theme))
@@ -101,9 +132,18 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .on_press(|_: &mut AppState| {})
         .children(build_thumbnail(s, theme))
         .child(page)
-        .children(add_flyout(s, theme))
-        .children(build_size_preview(s, theme))
-        .children(build_image_library(s, theme))
+}
+
+/// What the designer opens over itself, placed in the whole window.
+pub fn layout_designer_overlays(s: &AppState, theme: &Theme) -> Vec<El> {
+    [
+        add_flyout(s, theme),
+        build_size_preview(s, theme),
+        build_image_library(s, theme),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 fn save_error(theme: &Theme, words: &str) -> El {
@@ -155,25 +195,47 @@ fn body(s: &AppState, theme: &Theme) -> El {
     let surface = layout_viewport::build_surface(s, theme, layout_stage::build_layout_stage(s, theme));
 
     if is_small(s) {
-        let out = col().w_full().grow(1.0).min_h(0.0).gap(GAP).child(surface);
+        let beside = is_panel_beside(s);
+        let out = if beside {
+            row().child(col().grow(1.0).w(0.0).min_w(0.0).h_full().min_h(0.0).child(surface))
+        } else {
+            col().child(surface)
+        }
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .gap(GAP);
 
         if ld.preview {
             return out;
         }
 
         // The tabs stay where they are, whatever is under them.
-        return out.child(tabs(s, theme)).child(
-            panel(theme).w_full().h((s.viewport[1] * 0.4).max(120.0)).child(
-                match ld.tab {
-                    LayoutTab::Properties => {
-                        scrolled(theme, "ld/props", layout_inspector::build_layout_inspector(s, theme))
-                    }
-                    LayoutTab::Layers => scrolled(theme, "ld/layers", build_layers(s, theme)),
-                    LayoutTab::Add => scrolled(theme, "ld/rail", build_layout_add(s, theme)),
+        let shown = panel(theme).w_full().child(
+            match ld.tab {
+                LayoutTab::Properties => {
+                    scrolled(theme, "ld/props", layout_inspector::build_layout_inspector(s, theme))
                 }
-                .grow(1.0),
-            ),
+                LayoutTab::Layers => scrolled(theme, "ld/layers", build_layers(s, theme)),
+                LayoutTab::Add => scrolled(theme, "ld/rail", build_layout_add(s, theme)),
+            }
+            .grow(1.0),
         );
+        return if beside {
+            out.child(
+                col()
+                    .w(SIDE_PANEL_W)
+                    .min_w(SIDE_PANEL_W)
+                    .h_full()
+                    .min_h(0.0)
+                    .gap(GAP)
+                    .child(tabs(s, theme))
+                    .child(shown.grow(1.0)),
+            )
+        } else {
+            out.child(tabs(s, theme))
+                .child(shown.h((s.viewport[1] * 0.4).max(120.0)))
+        };
     }
 
     let surface = col().grow(1.0).w(0.0).min_w(0.0).h_full().min_h(0.0).child(surface);

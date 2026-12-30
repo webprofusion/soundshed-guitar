@@ -5,7 +5,7 @@ use super::composite_rows::{param_row, quick_list, resource_row};
 use super::composite_run::*;
 use super::*;
 use crate::app_state::DropdownItem;
-use crate::ui::dialog::{Centred, close_button};
+use crate::ui::dialog::{close_button, hosted};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::dropdown;
 
@@ -142,7 +142,8 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .key("comp-ed/card")
         .w(s.fit_w(980.0))
         .h(s.fit_h((s.viewport[1] - 40.0).clamp(440.0, 860.0)))
-        .padding(18.0)
+        .px(18.0)
+        .py(s.dialog_pad(18.0))
         .gap(10.0)
         .radius(12.0)
         .fill(theme.modal_bg())
@@ -162,14 +163,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         }))
         .child(footer(s, theme, ce.name.text.trim().is_empty() || wrong.is_some()));
 
-    el().key("comp-ed/backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .center_in_reach(s)
-        .fill(argb(0xB3000000))
-        .on_press(request_close_composite_editor)
-        .child(card)
+    hosted(s, "comp-ed", 0xB3000000, card, request_close_composite_editor)
 }
 
 fn section(theme: &Theme, title: &str, hint: &str) -> El {
@@ -328,14 +322,17 @@ fn footer(s: &AppState, theme: &Theme, cannot_save: bool) -> El {
         row()
             .justify_end()
             .gap(8.0)
-            .child(button(
-                "ce/cancel-edit",
-                ButtonLook::Edged,
-                None,
-                tr("common.close"),
-                false,
-                request_close_composite_editor,
-            ))
+            // A page has the close button of its title bar alone.
+            .children(s.is_wide().then(|| {
+                button(
+                    "ce/cancel-edit",
+                    ButtonLook::Edged,
+                    None,
+                    tr("common.close"),
+                    false,
+                    request_close_composite_editor,
+                )
+            }))
             .children((!s.composite_editor.id.is_empty()).then(|| {
                 button(
                     "ce/save-new",

@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::dialog::{Centred, close_button};
+use crate::ui::dialog::{close_button, hosted};
 use crate::ui::scroll_bar::ScrollBar;
 
 pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
@@ -43,7 +43,8 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w(s.fit_w(540.0))
         .max_h(s.dialog_room())
         .scroll_with_bar(theme)
-        .padding(18.0)
+        .px(18.0)
+        .py(s.dialog_pad(18.0))
         .gap(12.0)
         .radius(12.0)
         .fill(theme.modal_bg())
@@ -159,14 +160,9 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )),
         );
 
-    el().key("wasm-ed/backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .center_in_reach(s)
-        .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| s.close_form(OpenForm::CustomEffect))
-        .child(card)
+    hosted(s, "wasm-ed", 0xB3000000, card, |s: &mut AppState| {
+        s.close_form(OpenForm::CustomEffect)
+    })
 }
 
 pub fn save_custom_effect(s: &mut AppState) {

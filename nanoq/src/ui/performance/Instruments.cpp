@@ -558,11 +558,11 @@ void Shell::CloseTuner()
 {
     if (mPage == Page::Tuner)
     {
-        ShowPage(mPageBeforeTuner);
+        SwitchPage(mPageBeforeTuner);
     }
     else if (mTunerOpen)
     {
-        CloseOverlay();
+        CloseOverlayLayer(mTunerLayer);
     }
 }
 
@@ -589,10 +589,11 @@ void Shell::OpenTuner(bool sendStart)
         }
     };
 
-    // In a small window a dialog covers nearly all of the page under it: the tuner is a page there.
-    if (!mWide)
+    // In a small window a dialog covers nearly all of the page under it: the tuner is a page there. Its
+    // dialog is for a footswitch that opens it while another dialog is open as a page.
+    if (!mWide && (mPage == Page::Tuner || !PageCovered()))
     {
-        ShowPage(Page::Tuner);
+        SwitchPage(Page::Tuner);
         listen();
         return;
     }
@@ -614,6 +615,7 @@ void Shell::OpenTuner(bool sendStart)
                 .padY = 0.0f});
 
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Tuner, parts.sync));
+    mTunerLayer = mOverlay;
     // ShowDialog closed the dialog it replaces first, so a reopening is over by here.
     mTunerReopening = false;
     mOnOverlayClosed = [this] {

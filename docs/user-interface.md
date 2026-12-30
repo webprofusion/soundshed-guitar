@@ -658,6 +658,11 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   or all on one line in the one-line control bar; all other commands are in the "..." menu
   (`ts/presets/actionsMenu.ts`), so nothing has to be fitted by measuring. The bar is a size container: where one
   line is narrow, New and Save drop their words.
+- **Large dialogs are pages at compact density** (`ts/modalPages.ts`, `css/compact/modal-pages.css`):
+  mark a dialog `modal-page`, or `modal-page-full` to take the bars' height as well, and it fills the
+  main area there while staying a dialog at full size. The rules are in
+  [ui-spec/shell.md](ui-spec/shell.md#dialogs-as-pages). The preset bar stays usable, so a page that
+  remembers a node or a preset has to cope with another preset being loaded under it.
 - **Escape closes the top dialog** (`ts/modalEscape.ts`) by clicking its own × (or Cancel),
   for the dialogs without Escape handling of their own; the riff capture and the dialogs
   that handle Escape themselves are left alone, and a field in the dialog that uses Escape

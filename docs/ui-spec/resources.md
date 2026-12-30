@@ -332,7 +332,8 @@ A rail titled "Where to look" chooses which models and IRs are listed.
     first; files stay on disk).
 - **States**:
   - **⚠ on a folder**: its drive is not connected.
-- **Small windows**: the rail becomes one button that shows the current source and opens the same items as a menu.
+- **Small windows**: the rail becomes one button that shows the current source and opens the same items as a menu. No
+  filter is lost for want of room: those that don't fit take another line, or go into **Filters**.
 
 ### Picker toolbar
 Search, filters and stepping above the picker's list.

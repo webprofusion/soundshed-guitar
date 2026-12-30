@@ -299,8 +299,8 @@ html[data-compact-phone] :is(
   .tones-tone3000 .tone3000-results-age,
   .tones-tone3000 .tone3000-refresh-btn,
   .tones-tone3000 .tone3000-pagination--discover,
-  .models-shell .models-toolbar,
-  .models-shell .models-chips,
+  #models-shell .models-toolbar,
+  #models-shell .models-chips,
   .jam-search-row,
   .riff-library-header,
   .riff-library-toolbar,
@@ -333,7 +333,7 @@ html[data-compact-phone] #panel-sharing .tone-sharing-feed {
   padding-top: 0;
 }
 
-html[data-compact-phone] :is(.tones-tone3000, .models-shell) {
+html[data-compact-phone] :is(.tones-tone3000, #models-shell) {
   flex: 1 1 auto;
   min-height: 0;
   padding: 8px 10px;

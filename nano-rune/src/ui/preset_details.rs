@@ -10,7 +10,7 @@ use crate::model_ext::{CommunityItem, InstalledToneSharing};
 use crate::theme::{Theme, argb, mix, set_alpha};
 use crate::ui::chain::ReadOnlyChainOpts;
 use crate::ui::chain_strip::build_readonly_strip;
-use crate::ui::dialog::{Centred, close_button};
+use crate::ui::dialog::{close_button, hosted};
 use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::tones::{folder_path_for, id_accent_color};
 use crate::ui::tones_t3k::format_compact_count;
@@ -719,7 +719,7 @@ struct ModalSpec<'a> {
 }
 
 fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El {
-    let modal_w = s.fit_w(960.0);
+    let modal_w = s.dialog_w(960.0);
     let modal_h = s.fit_h(s.viewport[1] * 0.9);
     let accent = id_accent_color(spec.accent_key);
     let on_close = std::rc::Rc::new(spec.on_close);
@@ -727,7 +727,8 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
     let on_close_bg = std::rc::Rc::clone(&on_close);
     let on_select_scene = std::rc::Rc::new(spec.on_select_scene);
 
-    let mut badges_row = row().w_full().gap(6.0).flex_wrap();
+    let title = text(spec.title.as_str()).color(theme.modal_text());
+    let mut badges_row = row().gap(6.0).flex_wrap();
 
     for b in &spec.badges {
         badges_row = badges_row.child(render_badge(theme, b, accent));
@@ -736,22 +737,25 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
     let header = row()
         .w_full()
         .px(20.0)
-        .py(14.0)
+        .py(s.dialog_pad(14.0))
         .gap(12.0)
+        .center_y()
         .gradient(mix(theme.modal_bg_raised(), accent, 0.12), theme.modal_bg_raised())
         .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(6.0)
-                .children((!spec.badges.is_empty()).then_some(badges_row))
-                .child(
-                    text(spec.title.as_str())
-                        .font(theme.title_font(19.0))
-                        .color(theme.modal_text())
-                        .w_full()
-                        .wrap(),
-                ),
+            if s.is_short() {
+                row()
+                    .center_y()
+                    .gap(10.0)
+                    .child(title.font(theme.title_font(15.0)).truncate().shrink().min_w(0.0))
+                    .children((!spec.badges.is_empty()).then_some(badges_row))
+            } else {
+                col()
+                    .gap(6.0)
+                    .children((!spec.badges.is_empty()).then_some(badges_row.w_full()))
+                    .child(title.font(theme.title_font(19.0)).w_full().wrap())
+            }
+            .grow(1.0)
+            .min_w(0.0),
         )
         .child(row().gap(8.0).center_y().child(spec.header_extra).child(close_button(
             s,
@@ -906,7 +910,7 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
         .min_h(0.0)
         .shrink()
         .px(20.0)
-        .py(16.0)
+        .py(if s.is_short() { 10.0 } else { 16.0 })
         .gap(16.0)
         .scroll_with_bar(theme);
 
@@ -922,14 +926,17 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
 
     let mut footer_right = row().gap(8.0).center_y().flex_wrap();
 
-    for act in spec.footer_actions {
+    // A page has the close button of its title bar alone; Close is the last of these.
+    let kept = spec.footer_actions.len() - usize::from(!s.is_wide());
+
+    for act in spec.footer_actions.into_iter().take(kept) {
         footer_right = footer_right.child(act);
     }
 
     let footer = row()
         .w_full()
         .px(20.0)
-        .py(12.0)
+        .py(s.dialog_pad(12.0))
         .gap(10.0)
         .center_y()
         .flex_wrap()
@@ -956,14 +963,9 @@ fn render_details_modal(s: &AppState, theme: &Theme, spec: ModalSpec<'_>) -> El 
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(footer);
 
-    el().key(format!("{}/backdrop", spec.key_prefix))
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .center_in_reach(s)
-        .fill(argb(0xB3000000))
-        .on_press(move |s: &mut AppState| on_close_bg(s))
-        .child(card)
+    hosted(s, spec.key_prefix, 0xB3000000, card, move |s: &mut AppState| {
+        on_close_bg(s)
+    })
 }
 
 /// Local Preset Details modal (`Your Presets > Details` / `Preset Chooser > Details`).

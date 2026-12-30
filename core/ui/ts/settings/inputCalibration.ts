@@ -13,7 +13,7 @@
 
 import { postMessage } from "../bridge.js";
 import { showConfirm } from "../dialogs.js";
-import { topOpenModal } from "../modalEscape.js";
+import { topOpenDialog } from "../modalEscape.js";
 import { getUiZoom } from "../pointerDrag.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import type { IncomingPayload } from "../messages/types.js";
@@ -730,7 +730,7 @@ export function initUserInputCalibrationControls(): void {
       return;
     }
 
-    const topModal = topOpenModal();
+    const topModal = topOpenDialog();
     if (isUserInputCalibrationToolbarMenuOpen() && !topModal) {
       event.preventDefault();
       closeUserInputCalibrationToolbarMenu();

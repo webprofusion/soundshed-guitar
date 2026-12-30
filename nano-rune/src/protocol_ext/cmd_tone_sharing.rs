@@ -11,10 +11,11 @@ impl ProtocolClient {
         }
     }
 
-    pub fn cancel_preview_resource(&self, node_id: &str, resource_index: i32) {
+    /// `restore` puts back what the slot held before.
+    pub fn cancel_preview_resource(&self, node_id: &str, resource_index: i32, restore: bool) {
         self.send(
             "cancelPreviewResource",
-            json!({ "nodeId": node_id, "resourceIndex": resource_index, "restoreOriginal": true }),
+            json!({ "nodeId": node_id, "resourceIndex": resource_index, "restoreOriginal": restore }),
         );
     }
 

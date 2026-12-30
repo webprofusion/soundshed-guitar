@@ -557,7 +557,7 @@ void Shell::OpenGlobalGate(el::rect anchor)
     // The web UI's gate settings flyout (gateSettings.ts): the title with the gate's switch,
     // Learn and Threshold, then the gate's other parameters from the engine's own definitions as
     // rows under More, sent as gate.<key>, and Reset to defaults.
-    CloseOverlay();
+    MakeRoom();
     auto& commands = mSession.Commands();
     const auto* type = mState.FindEffectType(guids::kDynamicsGate);
     const auto gateNode = [this] { return mState.globalChain.preChainGraph.FindNode("global_gate"); };

@@ -24,6 +24,8 @@ const PUBLISH_BUTTON_LABEL = tr("toneSharing.uploadPublish");
 const UPDATE_BUTTON_LABEL = tr("toneSharing.updatePublishedPreset");
 
 let publishItemInFlight = false;
+/** The preset the form was opened for: the preset bar beside it can load another. */
+let publishingPresetId: string | null = null;
 
 export function setPublishItemBusy(busy: boolean, message?: string): void {
   publishItemInFlight = busy;
@@ -61,6 +63,7 @@ export function openToneSharingPublishPresetModal(defaultTitle?: string, default
   const titleInput = element<HTMLInputElement>("tone-sharing-item-title");
   const descriptionInput = element<HTMLTextAreaElement>("tone-sharing-item-description");
 
+  publishingPresetId = uiState.activePresetId ?? null;
   // Pre-fill from active preset if not overridden
   const activePreset = uiState.presetCache.get(uiState.activePresetId ?? "") ?? null;
   const resolvedTitle = defaultTitle ?? activePreset?.name ?? "";
@@ -124,6 +127,7 @@ export function closeToneSharingPublishPresetModal(force = false): void {
     return;
   }
   modal.style.display = "none";
+  publishingPresetId = null;
 }
 
 export function getToneSharingTagsPickerValue(): string[] {
@@ -159,7 +163,8 @@ async function publishActivePreset(): Promise<void> {
   let description = element<HTMLTextAreaElement>("tone-sharing-item-description")?.value.trim() ?? "";
   const selectedTags = getToneSharingTagsPickerValue();
 
-  const activePreset = uiState.presetCache.get(uiState.activePresetId ?? "") ?? null;
+  const presetId = publishingPresetId ?? uiState.activePresetId ?? "";
+  const activePreset = uiState.presetCache.get(presetId) ?? null;
   if (!activePreset) {
     setUploadStatus(tr("toneSharing.noPresetSelected"));
     return;
@@ -201,7 +206,7 @@ async function publishActivePreset(): Promise<void> {
   }
 
   // What is uploaded is the preset as last saved (the cache), so edits not yet saved are left out.
-  if (uiState.presetDirty) {
+  if (uiState.presetDirty && presetId === uiState.activePresetId) {
     const publishSaved = await showConfirm(
       tr("toneSharing.publishUploadsTheSavedVersion"),
       tr("common.unsavedChanges"),

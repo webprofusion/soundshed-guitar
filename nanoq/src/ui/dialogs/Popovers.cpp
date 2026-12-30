@@ -323,7 +323,7 @@ Ptr Shell::PlacePanel(Ptr panel, el::rect anchor, float width, float height, boo
 void Shell::ShowPopover(Ptr panel, el::rect anchor, float width, float height, bool above,
                         std::optional<el::rect> passThrough)
 {
-    CloseOverlay();
+    MakeRoom();
 
     // A chooser: what is listed comes first, and its search box waits for a tap.
     if (mKeyboard)
@@ -333,10 +333,9 @@ void Shell::ShowPopover(Ptr panel, el::rect anchor, float width, float height, b
 
     // It fades while a preset dragged out of it is elsewhere (PresetDrag.cpp).
     *mOverlayAlpha = 1.0f;
-    mOverlay = KeyLayer(std::make_shared<FadeLayer>(
+    AddOverlay(KeyLayer(std::make_shared<FadeLayer>(
         mOverlayAlpha,
-        PlacePanel(std::move(panel), anchor, width, height, above, [this] { CloseOverlay(); }, passThrough)));
-    mSession.View().add(mOverlay);
+        PlacePanel(std::move(panel), anchor, width, height, above, [this] { CloseOverlay(); }, passThrough))));
 }
 
 void Shell::CloseDropdown()

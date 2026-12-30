@@ -1,11 +1,11 @@
 //! What every dialog, panel and menu over the app shares: keeping the keyboard, Escape, and the
 //! title bar.
 
-use rune::{El, Tx, el, row, text};
+use rune::{Color, El, Tx, el, row, text};
 
 use crate::app_state::AppState;
 use crate::i18n::tr;
-use crate::theme::Theme;
+use crate::theme::{Theme, argb};
 use crate::ui::widgets::{ButtonLook, skinned_button};
 
 /// The key of what holds the app and all that opens over it.
@@ -44,6 +44,31 @@ pub fn layer(content: El) -> El {
                 .no_focus_ring()
                 .autofocus(),
         )
+}
+
+/// One of the large dialogs, from its card: centred over the app in a large window, and in a small
+/// one a page that fills the room it is given (`app_state/dialog_pages.rs`).
+pub fn hosted(s: &AppState, key: &str, scrim: u32, card: El, on_close: impl Fn(&mut AppState) + 'static) -> El {
+    if !s.is_wide() {
+        return card
+            .w_full()
+            .h_full()
+            .min_h(0.0)
+            .max_h(s.viewport[1])
+            .radius(0.0)
+            .clip_rounded(0.0)
+            .border(0.0, Color::TRANSPARENT)
+            .shadow(0.0, 0.0, Color::TRANSPARENT);
+    }
+
+    el().key(format!("{key}/backdrop"))
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center_in_reach(s)
+        .fill(argb(scrim))
+        .on_press(on_close)
+        .child(card)
 }
 
 /// What a dialog's card is centred on.

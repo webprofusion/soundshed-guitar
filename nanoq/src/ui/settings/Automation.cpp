@@ -21,6 +21,8 @@ using namespace guitarfx::uiclient;
 
 namespace
 {
+constexpr const char* kMidiPage = "midi"; // DialogParts::page
+
 /// How the DOM's KeyboardEvent.key names an Elements key: the engine's keyboard mappings, and the
 /// web UI's, are written in those names. A printable key is its unshifted character.
 std::string DomKeyName(el::key_code key)
@@ -294,7 +296,7 @@ bool Shell::RouteAutomationKey(const el::key_info& k)
 
     // Escape stops a MIDI learn and nothing else: one the menu started, once nothing is on top to
     // close, or one in the dialog, whose row shows it has stopped.
-    const bool inDialog = mMidiDialogOpen && !mSuspendedOverlay;
+    const bool inDialog = mMidiDialogOpen && mOverlay && mOverlayKind.page == kMidiPage;
 
     if (key == "Escape" && !automation.midiLearnSlotId.empty() && !mDropdown && (!mOverlay || inDialog))
     {
@@ -329,27 +331,38 @@ bool Shell::RouteAutomationKey(const el::key_info& k)
 
 void Shell::OpenMidiAutomation()
 {
+    if (RaisePage(kMidiPage))
+    {
+        return;
+    }
+
+    MakeRoom(); // before what is set here for the dialog, which the closing of one resets
     auto& commands = mSession.Commands();
     mMidiDialogOpen = true;
     mMidiDialogBody = MakeSlot();
+    mMidiDialogTabs = MakeSlot();
     // The engine forwards MIDI to the log only while it is on screen and enabled.
     commands.SetMidiLogEnabled(mState.automation.midiLogEnabled);
     commands.GetAutomation();
 
-    Fill(*mMidiDialogBody, BuildMidiAutomationBody());
-
-    const auto view = ViewSize();
-    ShowDialog({.title = Tr("common.midiAutomation"),
+    ShowPageDialog(kMidiPage, [this]() -> DialogParts {
+        Fill(*mMidiDialogBody, BuildMidiAutomationBody());
+        const auto view = ViewSize();
+        return {.title = Tr("common.midiAutomation"),
                 .body = mMidiDialogBody,
+                .headerExtras = LowPage() ? std::vector<Ptr>{mMidiDialogTabs} : std::vector<Ptr>{},
                 .width = DialogWidthFor(view, 720.0f),
                 .height = std::clamp(view.y - 60.0f, 320.0f, 560.0f),
                 .padY = 12.0f,
-                .stretch = true}); // the mappings scroll in their own list
+                .stretch = true}; // the mappings scroll in their own list
+    });
+    NameOverlay(Tr("common.midiAutomation"), {});
 
     mOnOverlayClosed = [this] {
         // Nothing listens or logs once the dialog has gone.
         mMidiDialogOpen = false;
         mMidiDialogBody.reset();
+        mMidiDialogTabs.reset();
         auto& c = mSession.Commands();
         c.SetMidiLogEnabled(false);
         mSession.Client().MutableState().automation.midiLogEnabled = false;

@@ -127,7 +127,7 @@ fn stop_t3k_preview(s: &mut AppState) {
     s.client.ext.t3k_preview_loading = false;
     s.client.ext.t3k_preview_node_id.clear();
     s.client.ext.t3k_preview_name.clear();
-    s.proto.cancel_preview_resource(&nid, 0);
+    s.proto.cancel_preview_resource(&nid, 0, true);
 }
 
 /// Full 4-tab WebView Tones Panel (`sharing-panel.html` + `tones-local-presets.html` + `tones-tone3000.html` + `tones-models.html`).

@@ -1,6 +1,6 @@
 // What floats over the page: a pop-up list, a text prompt and a confirmation (the effect picker is
-// chain/EffectPicker.cpp's). One at a time, over a dimmed view; a tap outside, or a choice, closes it.
-// A confirm or prompt opened from a dialog stacks over it, and Cancel goes back to that dialog.
+// chain/EffectPicker.cpp's), over a dimmed view, or as a page of a small layout (DialogParts::page). A
+// tap outside, or a choice, closes it. What may be open over what is OverlayStack.cpp's.
 
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
@@ -13,6 +13,21 @@
 
 namespace nanoq::ui
 {
+namespace
+{
+/// A page's one line takes lower buttons than a footer, and the same ones serve both.
+void SetButtonHeights(const std::vector<Ptr>& actions, float height)
+{
+    for (const auto& action : actions)
+    {
+        if (const auto button = std::dynamic_pointer_cast<Button>(action))
+        {
+            button->Height(height);
+        }
+    }
+}
+} // namespace
+
 void Shell::ApplyElementsTheme()
 {
     // Elements draws its own text boxes and scroll bars from one process-wide theme.
@@ -30,22 +45,8 @@ void Shell::ApplyElementsTheme()
     el::set_theme(t);
 }
 
-void Shell::ShowOverlay(Ptr panel, float width, float height, std::function<float()> liveHeight)
+Ptr Shell::PlaceCard(Ptr panel, float width, float height, std::function<float()> liveHeight)
 {
-    const bool interrupts = std::exchange(mNextOverlayInterrupts, false);
-
-    if (interrupts && mOverlay && !mSuspendedOverlay && !mOptionsOpen)
-    {
-        // Kept as it is, live feeds and all, under the confirm's backdrop, which takes the clicks.
-        CloseDropdown();
-        mSuspendedOverlay = SuspendedOverlay{std::exchange(mOverlay, nullptr), std::exchange(mOverlayCancel, nullptr),
-                                             std::exchange(mOnOverlayClosed, nullptr)};
-    }
-    else
-    {
-        CloseOverlay();
-    }
-
     auto face = Over(std::move(panel), el::share(Surface(mTheme.Elevated(), mTheme.BorderStrong(), 12.0f)));
     // Expand: a column is only as wide as its narrowest row allows, and a row of fixed-size
     // buttons allows little; the dialog's width is the one given.
@@ -54,19 +55,16 @@ void Shell::ShowOverlay(Ptr panel, float width, float height, std::function<floa
                                 Expand(face))
                    : FixedHeight(height, Expand(face));
     auto centred = el::share(el::align_center(el::align_middle(el::hold_any(FixedWidth(width, card)))));
-    mOverlay = KeyLayer(Over(centred, el::share(Backdrop([this] { CancelOverlay(); }))));
-
-    mSession.View().add(mOverlay);
+    return Over(centred, el::share(Backdrop([this] { CancelOverlay(); })));
 }
 
-void Shell::ShowDialog(DialogParts parts)
+Ptr Shell::BuildDialogCard(DialogParts parts)
 {
     // The header: the title, anything the dialog adds there, and the close cross.
     auto title = std::make_shared<Text>(mTheme, parts.title, 16.0f, Weight::Title);
     title->Colour(mTheme.ModalText());
     auto close = std::make_shared<CloseCross>(mTheme);
-    auto cancel = parts.onClose; // Esc and a tap outside do the same as the cross
-    close->onClick = parts.onClose ? std::move(parts.onClose) : std::function<void()>([this] { DismissOverlay(); });
+    close->onClick = [this] { CancelOverlay(); };
     std::vector<Ptr> header{Stretch(title)};
 
     for (auto& extra : parts.headerExtras)
@@ -118,6 +116,7 @@ void Shell::ShowDialog(DialogParts parts)
 
     if (footer > 0.0f)
     {
+        SetButtonHeights(parts.actions, metrics::kRowHeight);
         std::vector<Ptr> row{parts.footerLeft ? Stretch(Middle(std::move(parts.footerLeft))) : Stretch()};
 
         for (auto& action : parts.actions)
@@ -129,59 +128,115 @@ void Shell::ShowDialog(DialogParts parts)
         column.push_back(FixedHeight(footer, Pad(20, 0, 20, 0, Row(row))));
     }
 
-    ShowOverlay(Over(Col(column), std::make_shared<DialogFace>(mTheme, footer)), width, height, std::move(liveHeight));
-    mOverlayCancel = std::move(cancel);
+    return PlaceCard(Over(Col(column), std::make_shared<DialogFace>(mTheme, footer)), width, height,
+                     std::move(liveHeight));
+}
 
+Ptr Shell::BuildDialogPageBar(const std::string& title, std::vector<Ptr> controls)
+{
+    auto name = std::make_shared<Text>(mTheme, title, 14.0f, Weight::Title);
+    name->Colour(mTheme.ModalText()).AccessHeading(1);
+    std::vector<Ptr> row{HGap(kDialogPagePadX), Stretch(Middle(name))};
+
+    for (auto& control : controls)
+    {
+        row.push_back(HGap(8));
+        row.push_back(Middle(std::move(control)));
+    }
+
+    auto close = BarIcon("ui-close", Tr("common.close"));
+    close->onClick = [this] { CancelOverlay(); };
+    row.insert(row.end(), {HGap(8), Middle(close), HGap(10)});
+    return Col({FixedHeight(PageBarHeight(false) - 1.0f, Row(row)),
+                FixedHeight(1, Fill(mTheme.Border(), std::make_shared<el::element>()))});
+}
+
+Ptr Shell::PlacePage(Ptr content)
+{
+    // Its face takes every click the content does not, so nothing under it hears one.
+    auto face = Over(Dressed(mTheme, mTheme.Background(), &Backdrops::main, std::make_shared<el::element>()),
+                     el::share(Surface(mTheme.Background(), mTheme.Background(), 0.0f)));
+    return std::make_shared<PlacedElement>([this](const el::rect&) { return PageArea(); },
+                                           Over(Expand(std::move(content)), face));
+}
+
+Ptr Shell::BuildDialogPage(DialogParts parts, std::weak_ptr<el::port_base>& scroll)
+{
+    const bool actions = !parts.actions.empty() || parts.footerLeft;
+    const bool inBar = actions && LowPage();
+    auto controls = std::move(parts.headerExtras);
+
+    if (inBar)
+    {
+        if (parts.footerLeft)
+        {
+            controls.push_back(std::move(parts.footerLeft));
+        }
+
+        SetButtonHeights(parts.actions, kDialogPageBarButton);
+
+        for (auto& action : parts.actions)
+        {
+            controls.push_back(std::move(action));
+        }
+    }
+
+    const float padX = std::min(parts.padX, kDialogPagePadX), padY = std::min(parts.padY, 10.0f);
+    Ptr body = Pad(padX, padY, padX, padY, std::move(parts.body));
+
+    if (!parts.stretch)
+    {
+        body = KeptVScroll(body, scroll);
+    }
+
+    std::vector<Ptr> column{BuildDialogPageBar(parts.title, std::move(controls)), Yielding(body)};
+
+    if (actions && !inBar)
+    {
+        SetButtonHeights(parts.actions, metrics::kRowHeight);
+        std::vector<Ptr> row{parts.footerLeft ? Stretch(Middle(std::move(parts.footerLeft))) : Stretch()};
+
+        for (auto& action : parts.actions)
+        {
+            row.push_back(HGap(8));
+            row.push_back(Middle(std::move(action)));
+        }
+
+        column.push_back(FixedHeight(1, Fill(mTheme.Border(), std::make_shared<el::element>())));
+        column.push_back(FixedHeight(kDialogPageFooterHeight, Pad(kDialogPagePadX, 0, kDialogPagePadX, 0, Row(row))));
+    }
+
+    return PlacePage(Col(column));
+}
+
+void Shell::ShowDialog(DialogParts parts)
+{
+    auto cancel = parts.onClose; // the cross, Esc and a tap outside
+    const auto title = parts.title, description = parts.description, page = parts.page;
+
+    if (page.empty())
+    {
+        AddOverlay(KeyLayer(BuildDialogCard(std::move(parts))));
+    }
+    else
+    {
+        // The same body, with what was typed in it, in the dialog's frame or the page's.
+        ShowPageDialog(page, [parts = std::move(parts)] { return parts; });
+    }
+
+    mOverlayCancel = std::move(cancel);
+    NameOverlay(title, description);
+}
+
+void Shell::NameOverlay(const std::string& title, const std::string& description)
+{
     // Told to a screen reader as a dialog with its title and message (role=dialog).
     if (auto* router = dynamic_cast<KeyRouter*>(mOverlay.get()))
     {
         router->accessKind = KeyRouter::AccessKind::Dialog;
-        router->accessTitle = parts.title;
-        router->accessDescription = parts.description;
+        router->accessTitle = title;
+        router->accessDescription = description;
     }
-}
-
-void Shell::CancelOverlay()
-{
-    if (mOverlayCancel)
-    {
-        const auto cancel = mOverlayCancel; // it closes the overlay, which forgets it
-        cancel();
-        return;
-    }
-
-    DismissOverlay();
-}
-
-void Shell::DismissOverlay()
-{
-    if (!mSuspendedOverlay)
-    {
-        CloseOverlay();
-        return;
-    }
-
-    // Only the confirm goes; the dialog under it is the overlay again, with the keys.
-    CloseDropdown();
-    auto parent = std::move(*mSuspendedOverlay);
-    mSuspendedOverlay.reset();
-    RemoveLayer(std::exchange(mOverlay, nullptr));
-    mOverlay = parent.layer;
-    mOverlayCancel = std::move(parent.cancel);
-    mOnOverlayClosed = std::move(parent.onClosed);
-
-    auto& view = mSession.View();
-    view.post([&view, layer = parent.layer] {
-        auto& layers = view.content();
-        const auto found = std::find(layers.begin(), layers.end(), layer);
-
-        if (found != layers.end())
-        {
-            layers.focus(static_cast<std::size_t>(found - layers.begin()));
-            layer->begin_focus(el::element::restore_previous);
-            view.refresh();
-        }
-    });
 }
 
 std::shared_ptr<Button> Shell::DialogButton(const std::string& label, std::function<void()> onClick, bool primary)
@@ -209,45 +264,6 @@ void Shell::NeedsName(const std::shared_ptr<el::basic_input_box>& box, const std
             before(text);
         }
     };
-}
-
-void Shell::CloseOverlay()
-{
-    CloseDropdown();
-    CloseThemeFlyout(); // opened from the Options sheet, it goes with it
-    mOverlayCancel = nullptr;
-
-    // A dialog with live feeds (tuner, metronome) stops listening, and tells the engine it is
-    // done, whether it was closed by its button or by a tap outside it.
-    mInstrumentSubs.clear();
-
-    if (auto closed = std::move(mOnOverlayClosed))
-    {
-        mOnOverlayClosed = nullptr;
-        closed();
-    }
-
-    if (mOverlay)
-    {
-        auto overlay = std::move(mOverlay);
-        mOverlay.reset();
-        RemoveLayer(std::move(overlay));
-    }
-
-    // A confirm opened over a dialog is done with: the dialog goes too (what it confirmed may
-    // reopen it, up to date).
-    if (mSuspendedOverlay)
-    {
-        auto parent = std::move(*mSuspendedOverlay);
-        mSuspendedOverlay.reset();
-
-        if (parent.onClosed)
-        {
-            parent.onClosed();
-        }
-
-        RemoveLayer(std::move(parent.layer));
-    }
 }
 
 void Shell::ShowBar(const SlotPtr& slot, Ptr bar)
@@ -548,7 +564,7 @@ void Shell::ShowQuestion(const std::string& title, const std::string& detail, st
 
 void Shell::OpenAside(std::function<void()> open)
 {
-    if (mSuspendedOverlay || !mWaitingAsides.empty())
+    if (mOverlayKind.belongs || !mWaitingAsides.empty())
     {
         mWaitingAsides.push_back(std::move(open));
         return;

@@ -137,6 +137,7 @@ struct LayoutEditorState
 {
     // What is being edited.
     std::string nodeId;
+    std::string presetId; // the preset nodeId is in
     std::string effectType;
     std::string blendId;
     std::string effectName;

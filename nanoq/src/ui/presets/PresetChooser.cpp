@@ -33,14 +33,14 @@ bool ShortChooser(el::point view, bool wide)
 
 void Shell::OpenPresetChooser(el::rect anchor)
 {
-    // A second tap on the selector closes it.
-    if (mChooserOpen)
+    // A second tap on the selector closes it; one over a page opened from it starts it again.
+    if (mChooserOpen && !PageOnTop())
     {
         CloseOverlay();
         return;
     }
 
-    CloseOverlay();
+    MakeRoom();
     mLoadingPresetId.clear(); // a load asked for last time and then cancelled is not loading
 
     // It opens on the folder the engine keeps, chosen here, last time or in another editor, as the

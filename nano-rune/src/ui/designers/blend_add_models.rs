@@ -5,7 +5,7 @@ use super::blend_editor_run::*;
 use super::*;
 use crate::app_state::DropdownItem;
 use crate::model::LibraryResource;
-use crate::ui::dialog::{Centred, close_button};
+use crate::ui::dialog::{close_button, hosted};
 use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::dropdown;
 use std::collections::HashSet;
@@ -79,7 +79,8 @@ fn pick(s: &mut AppState) -> Option<&mut BlendModelPick> {
     s.blend_editor.edit.as_mut()?.pick.as_mut()
 }
 
-pub(super) fn build_add_models(s: &AppState, theme: &Theme, e: &BlendEdit) -> Option<El> {
+pub fn build_add_models_overlay(s: &AppState, theme: &Theme) -> Option<El> {
+    let e = s.blend_editor.edit.as_ref()?;
     let p = e.pick.as_ref()?;
     let in_blend: HashSet<&str> = e.data.rows.iter().map(|r| r.id.as_str()).collect();
     let library = s.client.resources.get("nam").map(Vec::as_slice).unwrap_or_default();
@@ -287,7 +288,8 @@ pub(super) fn build_add_models(s: &AppState, theme: &Theme, e: &BlendEdit) -> Op
         .key("be/am/card")
         .w(s.fit_w(620.0))
         .h(s.fit_h(560.0))
-        .padding(16.0)
+        .px(16.0)
+        .py(s.dialog_pad(16.0))
         .gap(10.0)
         .radius(12.0)
         .fill(theme.modal_bg())
@@ -358,16 +360,7 @@ pub(super) fn build_add_models(s: &AppState, theme: &Theme, e: &BlendEdit) -> Op
                     },
                 )),
         );
-    Some(
-        el().key("be/am/backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .center_in_reach(s)
-            .fill(argb(0x80000000))
-            .on_press(close)
-            .child(card),
-    )
+    Some(hosted(s, "be/am", 0x80000000, card, close))
 }
 
 fn close(s: &mut AppState) {

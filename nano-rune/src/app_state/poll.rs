@@ -348,6 +348,7 @@ impl AppState {
 
         // Host/MIDI-triggered Tuner open/close (`tunerStarted` / `tunerStopped`)
         should_repaint |= self.sync_tuner();
+        should_repaint |= self.sync_dialog_pages();
 
         if self.client.ext.picked_layout_image.is_some() {
             crate::ui::designers::take_browsed_layout_image(self);

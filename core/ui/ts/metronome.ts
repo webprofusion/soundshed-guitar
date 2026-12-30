@@ -13,7 +13,7 @@ import { uiState } from "./state.js";
 import { setMetronome } from "./bridge.js";
 import { isCompact } from "./compactMode.js";
 import { GenericKnob, enhanceRangeInput } from "./controls.js";
-import { topOpenModal } from "./modalEscape.js";
+import { topOpenDialog } from "./modalEscape.js";
 import { isWheelAdjustEnabled } from "./wheelAdjust.js";
 import type { EnvironmentState, MetronomeState, MetronomeSubdivisionOption } from "./types.js";
 import { getPlaySvg, getStopSvg } from "./iconAssets.js";
@@ -642,7 +642,7 @@ function initializeFooterControls(): void {
     });
 
     document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || event.defaultPrevented || topOpenModal() || !footerBpmPanel.classList.contains("open")) {
+      if (event.key !== "Escape" || event.defaultPrevented || topOpenDialog() || !footerBpmPanel.classList.contains("open")) {
         return;
       }
       event.preventDefault();

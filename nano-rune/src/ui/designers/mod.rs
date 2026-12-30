@@ -31,6 +31,7 @@ mod layout_viewport;
 mod open_actions;
 mod wasm_designer;
 
+pub use blend_add_models::build_add_models_overlay;
 pub use blend_editor::build_blend_editor_modal_overlay;
 pub use blend_editor_run::{
     BlendEdit, blend_deleted, open_blend_editor, open_blend_editor_for_node, poll_blend_editor,
@@ -41,7 +42,7 @@ pub use composite_run::{
     open_composite_editor_for_active, poll_composite_editor, request_close_composite_editor, save_open_composite,
 };
 use layout_commands::{copy_selected, cut_selected, duplicate_selected, open_add_list, open_element_menu, paste};
-pub use layout_designer::build_layout_designer_modal_overlay;
+pub use layout_designer::{build_layout_designer_modal_overlay, layout_designer_overlays};
 pub use layout_edits::layout_designer_in_use;
 use layout_edits::*;
 pub use layout_image_library::take_browsed_layout_image;

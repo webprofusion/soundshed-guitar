@@ -7,7 +7,7 @@ use crate::eq_bands::{self, BandKind, EQ_BANDS, STANDARD_BANDS};
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::model::{EffectParamInfo, GUID_PARAMETRIC_EQ, GlobalEqBand, GraphNode, ParamLabelInfo};
 use crate::theme::{Theme, argb};
-use crate::ui::dialog::{Centred, close_button};
+use crate::ui::dialog::{Centred, close_button, hosted};
 use crate::ui::enum_picker::{EnumOwner, enum_picker_chip};
 use crate::ui::eq_plot;
 use crate::ui::scroll_bar::ScrollBar;
@@ -326,7 +326,10 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
     let enabled = target.enabled(s);
     let count = target.band_count(s);
     let picked = picked_band(s, px, count);
-    let card_w = s.fit_w(920.0);
+    let card_w = match target {
+        EqTarget::Global => s.dialog_w(920.0),
+        EqTarget::Practice => s.fit_w(920.0),
+    };
     let narrow = s.is_narrow();
     let mut bands_row = row().w_full().justify_around().gap(8.0);
 
@@ -493,7 +496,12 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
         .w(card_w)
         .max_h(s.dialog_room())
         .scroll_with_bar(theme)
-        .padding(18.0)
+        .px(18.0)
+        .py(if target == EqTarget::Global {
+            s.dialog_pad(18.0)
+        } else {
+            18.0
+        })
         .gap(12.0)
         .radius(12.0)
         .fill(theme.modal_bg())
@@ -559,6 +567,10 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
                 .w_full()
                 .wrap()
         }));
+
+    if target == EqTarget::Global {
+        return hosted(s, px, 0xB3000000, card, move |s| target.close(s));
+    }
 
     el().key(format!("{px}/backdrop"))
         .absolute(0.0, 0.0)

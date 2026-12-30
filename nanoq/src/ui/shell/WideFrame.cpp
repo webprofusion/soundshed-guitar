@@ -153,7 +153,13 @@ Ptr Shell::BuildFrame()
 {
     auto notice = LiveHeight([this] { return mBuiltDeviceNotice.empty() ? 0.0f : DeviceNoticeHeight(); },
                              Yielding(mDeviceNoticeSlot));
-    auto page = Col({notice, Over(Yielding(mDropStripSlot), Yielding(mPageSlot))});
+    // Out of reach while a dialog is open as a page over it; the bars too, under the layout designer.
+    Ptr page = std::make_shared<CoveredElement>([this] { return PageCovered(); },
+                                                Col({notice, Over(Yielding(mDropStripSlot), Yielding(mPageSlot))}));
+    const auto bar = [this](Ptr content) {
+        return std::make_shared<CoveredElement>([this] { return !mWide && mLayoutEditor != nullptr; },
+                                                std::move(content));
+    };
 
     if (mWide)
     {
@@ -170,16 +176,16 @@ Ptr Shell::BuildFrame()
     if (mStack)
     {
         return Col({FixedHeight(metrics::kStackTabBarHeight, Yielding(mRailSlot)),
-                    FixedHeight(metrics::TopBarHeight(), Yielding(mTopSlot)), page, mLooperSlot,
-                    FixedHeight(metrics::FooterHeight(), Yielding(mTransportSlot))});
+                    FixedHeight(metrics::TopBarHeight(), bar(Yielding(mTopSlot))), page, bar(mLooperSlot),
+                    FixedHeight(metrics::FooterHeight(), bar(Yielding(mTransportSlot)))});
     }
 
     // The rail down the left; beside it the preset bar, the stage and the footer. The regions
     // yield their minimum sizes: each is built for the window's size and rebuilt when it changes
     // (OnTick), and the window's own floor is the root's (MinSize).
     return Row({FixedWidth(metrics::kRailWidth, Yielding(mRailSlot)),
-                Col({FixedHeight(metrics::TopBarHeight(), Yielding(mTopSlot)), page, mLooperSlot,
-                     FixedHeight(metrics::FooterHeight(), Yielding(mTransportSlot))})});
+                Col({FixedHeight(metrics::TopBarHeight(), bar(Yielding(mTopSlot))), page, bar(mLooperSlot),
+                     FixedHeight(metrics::FooterHeight(), bar(Yielding(mTransportSlot)))})});
 }
 
 std::string Shell::TopBarSignature() const
@@ -232,7 +238,7 @@ Ptr Shell::BuildStackTabs()
     };
     std::vector<Ptr> row{HGap(8), Tight(tabs), Stretch(),
                          tool(
-                             "ui-tuner", Tr("common.tuner"), mPage == Page::Tuner, [this] { ToggleTuner(); },
+                             "ui-tuner", Tr("common.tuner"), mPage == Page::Tuner, [this] { TunerFromNav(); },
                              [this](el::point at) {
                                  if (const auto target =
                                          guitarfx::uiclient::RegistryLearnTarget(mState.automation, "global.tuner"))
@@ -248,16 +254,7 @@ Ptr Shell::BuildStackTabs()
 
     auto settings = std::make_shared<IconButton>(mTheme, mIcons, "ui-gear", IconButton::Look::Edged);
     settings->Size(28, 28).IconSize(15).Lit(mPage == Page::Settings);
-    settings->onClick = [this] {
-        if (mPage == Page::Settings)
-        {
-            CloseSettings();
-        }
-        else
-        {
-            ShowPage(Page::Settings);
-        }
-    };
+    settings->onClick = [this] { SettingsFromNav(); };
     row.insert(row.end(), {HGap(4), Pad(0, 4, 0, 4, settings), HGap(8)});
     return Dressed(mTheme, mTheme.Background(), &Backdrops::header, Row(row));
 }

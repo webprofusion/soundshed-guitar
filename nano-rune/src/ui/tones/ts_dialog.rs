@@ -2,14 +2,52 @@
 //! content, and a footer of buttons.
 
 use super::*;
-use crate::ui::dialog::{Centred, title_bar};
+use crate::ui::dialog::{Centred, hosted, title_bar};
 use crate::ui::scroll_bar::ScrollBar;
 
 /// What a dialog's close button, backdrop and Cancel do.
 pub(super) type OnClose = fn(&mut AppState);
 
+/// Over the app in a window of any size.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn dialog(
+    s: &AppState,
+    theme: &Theme,
+    key: &str,
+    title: &str,
+    width: f32,
+    on_close: OnClose,
+    body: El,
+    footer: Vec<El>,
+) -> El {
+    el().key(format!("{key}/backdrop"))
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center_in_reach(s)
+        .fill(argb(0x99000000))
+        .on_press(on_close)
+        .child(card(s, theme, key, title, width, on_close, body, footer))
+}
+
+/// A page in a small window (`DialogPage`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn dialog_or_page(
+    s: &AppState,
+    theme: &Theme,
+    key: &str,
+    title: &str,
+    width: f32,
+    on_close: OnClose,
+    body: El,
+    footer: Vec<El>,
+) -> El {
+    let card = card(s, theme, key, title, width, on_close, body, footer);
+    hosted(s, key, 0x99000000, card, on_close)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn card(
     s: &AppState,
     theme: &Theme,
     key: &str,
@@ -22,11 +60,11 @@ pub(super) fn dialog(
     let rule = || el().w_full().h(1.0).fill(theme.modal_border());
     let header = title_bar(s, theme, &format!("{key}/x"), title, Vec::new(), on_close)
         .px(16.0)
-        .py(12.0);
+        .py(s.dialog_pad(12.0));
     let mut buttons = row()
         .w_full()
         .px(16.0)
-        .py(12.0)
+        .py(s.dialog_pad(12.0))
         .gap(8.0)
         .center_y()
         .justify_end()
@@ -36,7 +74,7 @@ pub(super) fn dialog(
         buttons = buttons.child(button);
     }
 
-    let card = col()
+    col()
         .key(format!("{key}/card"))
         .w(s.fit_w(width))
         .max_h(s.dialog_room())
@@ -59,16 +97,7 @@ pub(super) fn dialog(
                 .scroll_with_bar(theme),
         )
         .child(rule())
-        .child(buttons);
-
-    el().key(format!("{key}/backdrop"))
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .center_in_reach(s)
-        .fill(argb(0x99000000))
-        .on_press(on_close)
-        .child(card)
+        .child(buttons)
 }
 
 pub(super) fn footer_button(

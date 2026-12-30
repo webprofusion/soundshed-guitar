@@ -242,7 +242,7 @@ void Shell::OpenPickupMatchFlyout(el::rect anchor)
     }
 
     // Whatever overlay is up goes first, so its close cannot take this one's curve with it.
-    CloseOverlay();
+    MakeRoom();
     auto& commands = mSession.Commands();
     const auto view = ViewSize();
     const float width = std::min(kFlyoutWidth, view.x - 16.0f);

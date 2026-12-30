@@ -199,7 +199,7 @@ fn toolbar(s: &AppState, theme: &Theme, ir: bool) -> El {
         let field = row()
             .w(0.0)
             .grow(1.0)
-            .min_w(140.0)
+            .min_w(if s.is_short() { 90.0 } else { 140.0 })
             .h(30.0)
             .px(8.0)
             .gap(6.0)
@@ -270,7 +270,8 @@ fn toolbar(s: &AppState, theme: &Theme, ir: bool) -> El {
             .center_y()
             .child(modes(s, theme, ir))
             .child(field)
-            .child(go)
+            // The keyboard has it; the filters need its room to stay on one line.
+            .children((!s.is_short()).then_some(go))
             .child(choice(
                 s,
                 theme,
@@ -406,6 +407,19 @@ fn sign_in(s: &AppState, theme: &Theme) -> El {
         ))
 }
 
+fn has_pages(s: &AppState) -> bool {
+    match s.rp_t3k_mode {
+        RpT3kMode::Browse => true,
+        RpT3kMode::ByAudio => false,
+        RpT3kMode::Favorites => favourites_open(s),
+    }
+}
+
+/// The line under the list, for the picker's footer where it leaves the list too little height.
+pub fn pages_in_footer(s: &AppState, theme: &Theme) -> Option<El> {
+    (s.is_short() && has_pages(s)).then(|| pages(s, theme))
+}
+
 pub fn build(s: &AppState, theme: &Theme, rp: &ResourcePickerState) -> El {
     let ext = &s.client.ext;
     let audio = s.rp_t3k_mode == RpT3kMode::ByAudio;
@@ -445,8 +459,9 @@ pub fn build(s: &AppState, theme: &Theme, rp: &ResourcePickerState) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .padding(14.0)
-        .gap(10.0)
+        .px(14.0)
+        .py(s.dialog_pad(14.0))
+        .gap(if s.is_short() { 6.0 } else { 10.0 })
         .child(toolbar(s, theme, is_ir(rp)))
         .child(
             col()
@@ -460,7 +475,7 @@ pub fn build(s: &AppState, theme: &Theme, rp: &ResourcePickerState) -> El {
                 .children(audio.then(|| audio_search::build_audio_panel(s, theme)))
                 .child(list),
         )
-        .children((!audio && !blocked).then(|| pages(s, theme)))
+        .children((has_pages(s) && !s.is_short()).then(|| pages(s, theme)))
 }
 
 #[cfg(test)]

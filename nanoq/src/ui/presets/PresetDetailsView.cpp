@@ -48,6 +48,7 @@ struct Shell::PresetDetailViewState
     std::set<std::string> bundledResourceIds;
     std::map<std::string, std::string> remoteResourceNames;
     std::weak_ptr<el::port_base> bodyScroll;
+    std::string shownTitle, shownDescription; // what a screen reader is told of the dialog
 };
 
 namespace
@@ -879,12 +880,31 @@ void Shell::ShowPresetDetailModal()
         return;
     }
 
+    // Open already, it is filled again where it is.
+    if (mOverlay && mOverlay == mPresetDetailOverlay)
+    {
+        mNextOverlayInterrupts = false;
+        RedressOverlay();
+    }
+    else
+    {
+        ShowPageOverlay("presetDetails", [this] { return BuildPresetDetail(); });
+        mPresetDetailOverlay = mOverlay;
+    }
+
+    NameOverlay(mPresetDetail->shownTitle, mPresetDetail->shownDescription);
+}
+
+Ptr Shell::BuildPresetDetail()
+{
     auto st = mPresetDetail;
     auto& service = mSession.Tones();
     const auto view = ViewSize();
+    const auto area = PageArea();
     const float dialogW = std::min(920.0f, std::max(360.0f, view.x - 48.0f));
     const float dialogH = std::min(720.0f, std::max(360.0f, view.y - 48.0f));
-    const float innerW = dialogW - 40.0f;
+    // As a page, 14 px at the sides, and the scroll bar's 10.
+    const float innerW = mWide ? dialogW - 40.0f : area.width() - 2.0f * kDialogPagePadX - 10.0f;
 
     const guitarfx::uiclient::PresetSummary* localSummary = nullptr;
 
@@ -919,6 +939,9 @@ void Shell::ShowPresetDetailModal()
                         : (st->preset && !st->preset->tags.empty()
                                ? st->preset->tags
                                : (localSummary ? localSummary->tags : std::vector<std::string>{}));
+
+    st->shownTitle = title;
+    st->shownDescription = description;
 
     const auto accent = mTheme.Accent();
     const auto entryId = st->isCommunity ? tones::ItemEntryId(st->id) : std::string{};
@@ -997,10 +1020,12 @@ void Shell::ShowPresetDetailModal()
         headerRight.push_back(HGap(8.0f));
     }
 
+    // A page's one line has its own cross.
+    std::vector<Ptr> barControls(headerRight.begin(), headerRight.begin() + (headerRight.empty() ? 0 : 1));
     headerRight.push_back(Middle(closeCross));
 
     const float headerLeftW = std::max(140.0f, innerW - (st->isCommunity ? 128.0f : 44.0f));
-    Ptr badgeWrap = WrapChips(headerBadges, headerLeftW);
+    Ptr badgeWrap = WrapChips(headerBadges, mWide ? headerLeftW : innerW);
     float badgeRowsEst = 1.0f;
     {
         float usedW = 0.0f;
@@ -1022,13 +1047,22 @@ void Shell::ShowPresetDetailModal()
     }
 
     const float headerH = 74.0f + std::max(0.0f, badgeRowsEst - 1.0f) * 26.0f;
-    Ptr headerBand = FixedHeight(
-        headerH, Pad(20.0f, 12.0f, 14.0f, 10.0f,
-                     Row({Stretch(Col({std::move(badgeWrap), VGap(6.0f), FixedHeight(24.0f, Middle(headerTitle))})),
-                          HGap(10.0f), Tight(headerRight)})));
+    Ptr headerBand;
 
     // ── Body sections ──
     std::vector<Ptr> bodyRows;
+
+    if (mWide)
+    {
+        headerBand = FixedHeight(
+            headerH, Pad(20.0f, 12.0f, 14.0f, 10.0f,
+                         Row({Stretch(Col({std::move(badgeWrap), VGap(6.0f), FixedHeight(24.0f, Middle(headerTitle))})),
+                              HGap(10.0f), Tight(headerRight)})));
+    }
+    else
+    {
+        bodyRows = {std::move(badgeWrap), VGap(10.0f)};
+    }
 
     // Full description
     if (!description.empty())
@@ -1570,7 +1604,11 @@ void Shell::ShowPresetDetailModal()
         loadBtn->onClick = [this, id = st->id, selectedSceneId] {
             KeepChangesThen([this, id, selectedSceneId] {
                 mSession.Commands().LoadPreset(id, selectedSceneId);
-                DismissOverlay();
+
+                if (mWide || (mOverlay && mOverlay == mPresetDetailOverlay))
+                {
+                    DismissOverlay();
+                }
             });
         };
         actions.push_back(loadBtn);
@@ -1582,6 +1620,40 @@ void Shell::ShowPresetDetailModal()
     actions.push_back(closeBtn);
 
     mPresetDetailSignature = PresetDetailSignature();
+
+    if (!mWide)
+    {
+        actions.pop_back(); // the cross is enough
+
+        // The demo's controls and the buttons in one line where they fit, else in two.
+        const bool twoRows = footerLeft != nullptr && area.width() < 600.0f;
+        std::vector<Ptr> buttons;
+
+        for (auto& action : actions)
+        {
+            buttons.push_back(HGap(8.0f));
+            buttons.push_back(Middle(std::move(action)));
+        }
+
+        std::vector<Ptr> foot;
+
+        if (twoRows)
+        {
+            buttons.insert(buttons.begin(), Stretch());
+            foot = {FixedHeight(40.0f, Row({footerLeft})), FixedHeight(40.0f, Row(std::move(buttons))), VGap(4.0f)};
+        }
+        else
+        {
+            buttons.insert(buttons.begin(), footerLeft ? Stretch(Middle(std::move(footerLeft))) : Stretch());
+            foot = {FixedHeight(kDialogPageFooterHeight, Row(std::move(buttons)))};
+        }
+
+        return PlacePage(Col({BuildDialogPageBar(title, std::move(barControls)),
+                              Pad(kDialogPagePadX, 0.0f, 4.0f, 0.0f,
+                                  KeptVScroll(Pad(0.0f, 10.0f, 10.0f, 12.0f, Col(bodyRows)), st->bodyScroll)),
+                              FixedHeight(1, Fill(mTheme.Border(), std::make_shared<el::element>())),
+                              Pad(kDialogPagePadX, 0.0f, kDialogPagePadX, 0.0f, Col(std::move(foot)))}));
+    }
 
     const float clampedH = std::min(dialogH, std::max(240.0f, view.y - (view.y < 560.0f ? 16.0f : 40.0f)));
     const float clampedW = std::min(dialogW, std::max(280.0f, view.x - 32.0f));
@@ -1627,16 +1699,7 @@ void Shell::ShowPresetDetailModal()
         std::move(footerBand),
     };
 
-    ShowOverlay(Over(Col(column), std::make_shared<DetailsDialogFace>(mTheme, headerH, footerH)), clampedW, clampedH);
-    mOverlayCancel = nullptr;
-
-    if (auto* router = dynamic_cast<KeyRouter*>(mOverlay.get()))
-    {
-        router->accessKind = KeyRouter::AccessKind::Dialog;
-        router->accessTitle = title;
-        router->accessDescription = description;
-    }
-
-    mPresetDetailOverlay = mOverlay;
+    return PlaceCard(Over(Col(column), std::make_shared<DetailsDialogFace>(mTheme, headerH, footerH)), clampedW,
+                     clampedH);
 }
 } // namespace nanoq::ui

@@ -327,12 +327,10 @@ Ptr Shell::BuildMidiAutomationBody()
         tabs.push_back(HGap(4));
     }
 
-    tabs.push_back(Stretch());
-
     std::vector<Ptr> rows;
     const auto paragraph = [&](const std::string& line, el::color colour) {
-        auto p =
-            std::make_shared<Paragraph>(mTheme, line, std::min(720.0f, ViewSize().x - 48.0f) - 40.0f - 12.0f, 11.0f);
+        const float room = mWide ? std::min(720.0f, ViewSize().x - 48.0f) - 40.0f : PageArea().width() - 28.0f;
+        auto p = std::make_shared<Paragraph>(mTheme, line, room - 12.0f, 11.0f);
         p->Colour(colour);
         rows.push_back(FixedHeight(p->Height(), p));
     };
@@ -480,6 +478,13 @@ Ptr Shell::BuildMidiAutomationBody()
         }
     }
 
+    if (LowPage())
+    {
+        Fill(*mMidiDialogTabs, FixedHeight(28, Tight(tabs)));
+        return VScroll(Col(rows));
+    }
+
+    tabs.push_back(Stretch());
     return Col({FixedHeight(28, Row(tabs)), VGap(8), VScroll(Col(rows))});
 }
 

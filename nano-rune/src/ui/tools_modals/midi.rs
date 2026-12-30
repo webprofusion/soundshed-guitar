@@ -1,5 +1,6 @@
 use super::*;
-use crate::ui::dialog::Centred;
+use crate::app_state::DialogPage;
+use crate::ui::dialog::hosted;
 use crate::ui::scroll_bar::ScrollBar;
 
 pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
@@ -12,8 +13,8 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .role("tab")
             .focusable(true)
             .px(12.0)
-            .pt(4.0)
-            .pb(8.0)
+            .pt(if s.is_short() { 8.0 } else { 4.0 })
+            .pb(if s.is_short() { 0.0 } else { 8.0 })
             .gap(6.0)
             .items_center()
             .cursor(Cursor::Pointer)
@@ -36,6 +37,15 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .radius(1.0)
                     .fill(if active { theme.accent() } else { Color::TRANSPARENT }),
             )
+    };
+
+    // Beside the title where there is little height.
+    let tabs = || {
+        vec![
+            tab_btn(MidiModalTab::Mappings, tr("midi.mappings")),
+            tab_btn(MidiModalTab::Keyboard, tr("midi.keyboard")),
+            tab_btn(MidiModalTab::MidiLog, tr("midi.midiLog")),
+        ]
     };
 
     let body = match s.midi_modal_tab {
@@ -169,11 +179,11 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 theme,
                 "midi/close",
                 tr("common.midiAutomation"),
-                Vec::new(),
-                AppState::close_all_popovers,
+                if s.is_short() { tabs() } else { Vec::new() },
+                |s| s.close_dialog(DialogPage::Midi),
             )
             .px(20.0)
-            .py(12.0)
+            .py(s.dialog_pad(12.0))
             .fill(theme.modal_bg_raised()),
         )
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
@@ -183,31 +193,17 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .grow(1.0)
                 .min_h(0.0)
                 .px(18.0)
-                .py(14.0)
+                .py(s.dialog_pad(14.0))
                 .gap(10.0)
-                .child(
+                .children((!s.is_short()).then(|| {
                     col()
                         .w_full()
                         .gap(0.0)
-                        .child(
-                            row()
-                                .w_full()
-                                .gap(8.0)
-                                .child(tab_btn(MidiModalTab::Mappings, tr("midi.mappings")))
-                                .child(tab_btn(MidiModalTab::Keyboard, tr("midi.keyboard")))
-                                .child(tab_btn(MidiModalTab::MidiLog, tr("midi.midiLog"))),
-                        )
-                        .child(el().w_full().h(1.0).fill(theme.modal_border())),
-                )
+                        .child(row().w_full().gap(8.0).children(tabs()))
+                        .child(el().w_full().h(1.0).fill(theme.modal_border()))
+                }))
                 .child(body),
         );
 
-    el().key("midi/backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .center_in_reach(s)
-        .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| s.close_all_popovers())
-        .child(card)
+    hosted(s, "midi", 0xB3000000, card, |s| s.close_dialog(DialogPage::Midi))
 }

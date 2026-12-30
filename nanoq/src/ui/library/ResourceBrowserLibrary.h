@@ -114,6 +114,13 @@ class PickerLibraryPane : public std::enable_shared_from_this<PickerLibraryPane>
     /// Initializes initial source/folder requests and builds the consolidated pane element.
     [[nodiscard]] Ptr Build();
 
+    /// The same for another width.
+    [[nodiscard]] Ptr Build(float dialogWidth)
+    {
+        mDialogWidth = dialogWidth;
+        return Build();
+    }
+
     void SyncSelection(const std::string& resourceId, const std::string& filePath);
     void RevealLibraryEntry(const std::string& resourceId, const std::string& packKey = {});
     void ResetFiltersIfEntryHidden(const std::string& resourceId);

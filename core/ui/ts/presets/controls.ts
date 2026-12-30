@@ -4,7 +4,8 @@
  */
 
 import { isDialogOpen } from "../dialogs.js";
-import { topOpenModal } from "../modalEscape.js";
+import { topOpenDialog } from "../modalEscape.js";
+import { MODAL_PAGE_OPENED } from "../modalPages.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { showNotification } from "../notifications.js";
 import { exportSelectedPresetCollectionArchive } from "../presets/archive.js";
@@ -88,10 +89,15 @@ export function initializePresetControls(): void {
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !event.defaultPrevented && !isDialogOpen() && !topOpenModal()) {
+    if (event.key === "Escape" && !event.defaultPrevented && !isDialogOpen() && !topOpenDialog()) {
       closePresetLibraryPopover();
       closePresetExtraActionsMenu();
     }
+  });
+
+  window.addEventListener(MODAL_PAGE_OPENED, () => {
+    closePresetLibraryPopover();
+    closePresetExtraActionsMenu();
   });
 
   if (prevPresetBtn) {

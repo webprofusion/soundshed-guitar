@@ -130,7 +130,7 @@ fn filters(s: &AppState, theme: &Theme, on: Surface) -> El {
     let any = tr("common.any");
     let mut body = col().w_full().gap(10.0);
 
-    if on == Surface::Page && s.is_phone() {
+    if super::toolbar::folds_into_filters(s, on) {
         body = body.children(from_the_toolbar(s, theme, on));
     }
 

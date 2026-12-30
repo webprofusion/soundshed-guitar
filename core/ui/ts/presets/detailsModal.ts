@@ -598,7 +598,7 @@ function renderFooterActions(
 
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
-  closeBtn.className = "secondary";
+  closeBtn.className = "secondary preset-details-close";
   closeBtn.textContent = tr("common.close");
   closeBtn.addEventListener("click", () => closePresetDetailsModal());
   actionsEl.appendChild(closeBtn);

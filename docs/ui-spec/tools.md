@@ -3,7 +3,7 @@ Tools used alongside a preset: the tuner, the metronome, the looper, and control
 
 - **Rules**:
   - The tuner, metronome, and MIDI & Automation open as dialogs over the current view. In a compact window the tuner is a
-    view of its own.
+    view of its own, and MIDI & Automation a [page](shell.md#dialogs-as-pages).
   - The looper is a strip docked above the footer. It stays in place over every view.
 - **See also**: [shell.md](shell.md) for the footer buttons, [jam.md](jam.md) for the Scale Guide,
   [practice.md](practice.md) for the Riff Library.

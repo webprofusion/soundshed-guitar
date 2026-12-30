@@ -537,7 +537,7 @@ void Shell::SyncDspStatus()
 
 void Shell::OpenOutputStatus(el::rect anchor)
 {
-    CloseOverlay();
+    MakeRoom();
     // The flyout (.output-status-flyout): padded 8 10 10, its title (11 px bold capitals, 0.1em
     // apart) 8 px over the tiles.
     const auto& body = mTheme.Controls().body;

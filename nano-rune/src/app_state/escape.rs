@@ -25,6 +25,7 @@ impl AppState {
         }
 
         if self.layout_designer.open
+            && (self.is_wide() || self.dialog_page() == Some(DialogPage::LayoutDesigner))
             && !self.command_palette_open
             && self.confirm_modal.is_none()
             && !self.panel_overlay_open()

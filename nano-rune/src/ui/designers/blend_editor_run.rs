@@ -650,7 +650,10 @@ pub(super) fn set_try(s: &mut AppState, param: &str, value: f64) {
     e.try_originals.entry(param.to_string()).or_insert(was);
     e.try_values.insert(param.to_string(), value);
     let node_id = e.node_id.clone();
-    set_node_knob(s, &node_id, param, value);
+    // Another preset may have a node with this id.
+    if e.preset_id == s.client.active_preset_id {
+        set_node_knob(s, &node_id, param, value);
+    }
 }
 
 fn set_node_knob(s: &mut AppState, node_id: &str, param: &str, value: f64) {

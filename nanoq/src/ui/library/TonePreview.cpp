@@ -302,6 +302,24 @@ void Shell::OpenPackDetail(const tones::Tone& pack)
 
 void Shell::ShowPackDetail(const tones::PackDetail& detail)
 {
+    mPackDetail = detail;
+
+    // Open already, it is filled again where it is.
+    if (mOverlay && mOverlay == mPackDetailOverlay)
+    {
+        RedressOverlay();
+    }
+    else
+    {
+        ShowPageDialog("packDetails", [this] { return BuildPackDetail(tones::PackDetail(*mPackDetail)); });
+        mPackDetailOverlay = mOverlay;
+    }
+
+    NameOverlay(mPackDetail->pack.title, {});
+}
+
+DialogParts Shell::BuildPackDetail(const tones::PackDetail& detail)
+{
     auto& service = mSession.Tones();
     const auto& pack = detail.pack;
     const auto view = ViewSize();
@@ -338,8 +356,18 @@ void Shell::ShowPackDetail(const tones::PackDetail& detail)
         rows.push_back(VGap(8));
     }
 
-    rows.push_back(FixedHeight(30, Row({Middle(share), HGap(6), Middle(installPack), Stretch()})));
-    rows.push_back(VGap(8));
+    // A page has them in its one line.
+    std::vector<Ptr> controls;
+
+    if (mWide)
+    {
+        rows.push_back(FixedHeight(30, Row({Middle(share), HGap(6), Middle(installPack), Stretch()})));
+        rows.push_back(VGap(8));
+    }
+    else
+    {
+        controls = {share, installPack};
+    }
 
     // Each preset: its title, what it is, and Preview and Install.
     std::vector<Ptr> list;
@@ -438,12 +466,32 @@ void Shell::ShowPackDetail(const tones::PackDetail& detail)
         mPackDetailScrollId = pack.id;
     }
 
-    auto body = Col(
-        {FixedHeight(110, hero), VGap(10), Col(rows), AnchoredVScroll(Pad(0, 0, 10, 0, Col(list)), mPackDetailScroll)});
-    mPackDetail = detail;
     mPackDetailSignature =
         TonePreviewSignature() + "|" + mAppliedTheme + "|" + std::to_string(static_cast<int>(ViewSize().x / 40.0f));
-    ShowDialog({.title = pack.title, .body = body, .width = width, .height = height, .padX = 14.0f, .padY = 14.0f});
-    mPackDetailOverlay = mOverlay;
+    const auto listed = Pad(0, 0, 10, 0, Col(list));
+    const auto area = PageArea();
+    Ptr body;
+
+    if (mWide || area.height() >= 420.0f)
+    {
+        body = Col({FixedHeight(110, hero), VGap(10), Col(rows), AnchoredVScroll(listed, mPackDetailScroll)});
+    }
+    else
+    {
+        // Too low a page for the picture over the list: it is beside it, with what the pack says.
+        const float side = std::min(220.0f, area.width() * 0.36f);
+        rows.insert(rows.begin(), {FixedHeight(110, hero), VGap(10)});
+        rows.push_back(Stretch());
+        body = Row({FixedWidth(side, Col(rows)), HGap(12), Stretch(AnchoredVScroll(listed, mPackDetailScroll))});
+    }
+
+    return {.title = pack.title,
+            .body = body,
+            .headerExtras = controls,
+            .width = width,
+            .height = height,
+            .padX = 14.0f,
+            .padY = 14.0f,
+            .stretch = !mWide};
 }
 } // namespace nanoq::ui

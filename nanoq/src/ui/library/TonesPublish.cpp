@@ -118,6 +118,9 @@ class PublishTagChip final : public Pressable
     bool mEnabled = true;
 };
 
+constexpr const char* kPublishPage = "publishPreset"; // DialogParts::page
+constexpr const char* kPackPage = "pack";
+
 /// Wraps a vector of PublishTagChips into horizontal rows fitting within `maxWidth`.
 Ptr WrapTagChips(const std::vector<std::shared_ptr<PublishTagChip>>& chips, float maxWidth)
 {
@@ -372,6 +375,12 @@ void Shell::OpenPublishPresetFlow()
 
 void Shell::OpenPublishPresetModal()
 {
+    // Filled in already, under another page: back to it, as it was left.
+    if (RaisePage(kPublishPage))
+    {
+        return;
+    }
+
     if (!mState.activePreset)
     {
         ShowToast(Tr("common.noPreset"), Tr("toneSharing.selectAPresetToPublish"), true);
@@ -385,6 +394,7 @@ void Shell::OpenPublishPresetModal()
     {
         bool busy = false;
         bool closed = false; // the dialog went (Esc, another dialog): a reply still on its way does nothing
+        std::weak_ptr<el::element> layer; // the dialog
         bool addToNewPack = false;
         std::string assignPackId;
         std::string assignPackTitle;
@@ -769,7 +779,7 @@ void Shell::OpenPublishPresetModal()
                     // Only this dialog: if it already went, what is open now is someone else's.
                     if (!st->closed)
                     {
-                        CloseOverlay();
+                        CloseOverlayLayer(st->layer);
                     }
 
                     const std::string outcome = updated ? (live ? Tr("toneSharing.publishedPresetUpdated")
@@ -896,35 +906,46 @@ void Shell::OpenPublishPresetModal()
         std::make_shared<Text>(mTheme, Tr("toneSharing.addToPackAfterPublishing"), 11.5f, Weight::Medium);
     packAssignHeader->Colour(mTheme.ModalTextSecondary());
 
-    std::vector<Ptr> rows{
-        label(Tr("common.title")),
-        FixedHeight(34, titleEl),
-        VGap(8),
-        label(Tr("common.description")),
-        descEl,
-        VGap(8),
-        label(Tr("common.tags")),
-        WrapTagChips(tagChips, 480.0f),
-        VGap(10),
-        FixedHeight(20, packAssignHeader),
-        VGap(4),
-        FixedHeight(28, Row({newPackBtn, HGap(8), draftPackBtn, Stretch()})),
-        VGap(10),
-        FixedHeight(20, statusText),
-        FixedHeight(18, progressText),
-    };
-
-    ShowDialog({.title = Tr("common.publishPreset"),
+    // The tags wrap to the width there is.
+    const auto parts = [this, st, tagChips, cancelBtn, submitBtn, titleRow = Ptr(FixedHeight(34, titleEl)),
+                        titleLabel = label(Tr("common.title")), descLabel = label(Tr("common.description")),
+                        tagsLabel = label(Tr("common.tags")), descEl, packAssignHeader, newPackBtn, draftPackBtn,
+                        statusText, progressText]() -> DialogParts {
+        const float width = mWide ? 480.0f : PageArea().width() - 40.0f;
+        draftPackBtn->Size(std::min(240.0f, width - 116.0f), 28);
+        std::vector<Ptr> rows{
+            titleLabel,
+            titleRow,
+            VGap(8),
+            descLabel,
+            descEl,
+            VGap(8),
+            tagsLabel,
+            WrapTagChips(tagChips, width),
+            VGap(10),
+            FixedHeight(20, packAssignHeader),
+            VGap(4),
+            FixedHeight(28, Row({newPackBtn, HGap(8), draftPackBtn, Stretch()})),
+            VGap(10),
+            FixedHeight(20, statusText),
+            FixedHeight(18, progressText),
+        };
+        return {.title = Tr("common.publishPreset"),
                 .body = Col(std::move(rows)),
                 .actions = {cancelBtn, submitBtn},
                 .width = 540.0f,
-                .height = 510.0f,
-                .onClose = [this, st] {
-                    if (!st->busy)
-                    {
-                        CloseOverlay();
-                    }
-                }});
+                .height = 510.0f};
+    };
+
+    ShowPageDialog(kPublishPage, parts);
+    NameOverlay(Tr("common.publishPreset"), {});
+    st->layer = mOverlay;
+    mOverlayCancel = [this, st] {
+        if (!st->busy)
+        {
+            CloseOverlay();
+        }
+    };
     mOnOverlayClosed = [st] { st->closed = true; };
 }
 
@@ -967,6 +988,16 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
 {
     const bool isFolderPack = !folderName.empty();
 
+    // The same pack, filled in already under another page: back to it, as it was left.
+    if (mOverlay && packId == mPackFormId && folderName == mPackFormFolder && preCheckItemId.empty() &&
+        RaisePage(kPackPage))
+    {
+        return;
+    }
+
+    mPackFormId = packId;
+    mPackFormFolder = folderName;
+
     struct FolderEntry
     {
         std::string presetId;
@@ -982,6 +1013,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
     {
         bool busy = false;
         bool closed = false;
+        std::weak_ptr<el::element> layer; // the dialog
         bool isFolderPack = false;
         std::string editingPackId;
         std::string preCheckItemId;
@@ -1442,8 +1474,7 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                                                                     : Tr("toneSharing.packUpdatedAndSubmittedFor"))
                                                         : (res.live ? Tr("toneSharing.packPublished")
                                                                     : Tr("toneSharing.packSubmittedForReviewIt"));
-                        st->closed = true;
-                        DismissOverlay();
+                        CloseOverlayLayer(st->layer);
                         ShowToast(outcome, {}, false);
                     }
                     else
@@ -1871,13 +1902,16 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
                 .actions = {cancelBtn, saveDraftBtn, publishBtn},
                 .width = 560.0f,
                 .height = 540.0f,
-                .onClose = [this, st] {
-                    if (!st->busy)
-                    {
-                        st->closed = true;
-                        DismissOverlay();
-                    }
-                }});
+                .onClose =
+                    [this, st] {
+                        if (!st->busy)
+                        {
+                            st->closed = true;
+                            DismissOverlay();
+                        }
+                    },
+                .page = kPackPage});
+    st->layer = mOverlay;
     mOnOverlayClosed = [st] { st->closed = true; };
 }
 } // namespace nanoq::ui

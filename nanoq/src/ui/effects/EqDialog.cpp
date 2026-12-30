@@ -37,6 +37,7 @@ constexpr float kCurveChrome = 10.0f + 16.0f + 8.0f + 12.0f; // the curve card r
 constexpr float kBandHeight = 10.0f + 24.0f + 8.0f + 63.0f + 8.0f; // a band card: padding, title, knobs
 constexpr float kDialogMaxWidth = 900.0f;
 constexpr float kDialogPadX = 20.0f;
+constexpr float kBesideMinWidth = 600.0f; // a low page has the curve beside the bands from this width
 constexpr float kTitleRow = 28.0f; // the section's title, or the band buttons, with the Bands choice
 constexpr float kTitleGap = 12.0f;
 constexpr float kBandsChoice = 116.0f; // "Bands" and its picker, at the title row's right
@@ -58,12 +59,50 @@ float ChipWidth(const std::vector<std::string>& labels)
 void Shell::OpenEqDialog(EqDialogSpec spec)
 {
     // Whatever overlay is up goes first, so its close cannot take this dialog's plot with it.
-    CloseOverlay();
+    MakeRoom();
+    const auto kept = std::make_shared<const EqDialogSpec>(std::move(spec));
+    const auto sync = std::make_shared<std::function<void()>>();
+
+    if (kept->page.empty())
+    {
+        ShowDialog(BuildEqDialog(*kept, *sync));
+    }
+    else
+    {
+        // Built again for another size of window.
+        ShowPageDialog(kept->page, [this, kept, sync] {
+            auto parts = BuildEqDialog(*kept, *sync);
+            (*sync)();
+            return parts;
+        });
+        NameOverlay(kept->title, {});
+    }
+
+    // The dialog's plot goes with it, and the spectrum watch back to the effect editor's.
+    mOnOverlayClosed = [this, kept] {
+        mOverlayPlot.reset();
+
+        if (kept->onClosed)
+        {
+            kept->onClosed();
+        }
+    };
+
+    if (kept->topic)
+    {
+        mInstrumentSubs.push_back(mSession.Client().Subscribe(*kept->topic, [sync] { (*sync)(); }));
+    }
+
+    (*sync)();
+}
+
+DialogParts Shell::BuildEqDialog(const EqDialogSpec& spec, std::function<void()>& sync)
+{
     const std::string effectType = spec.source.effectType;
     auto syncs = std::make_shared<std::vector<std::function<void()>>>();
     auto read = spec.source.read;
     auto write = spec.source.write;
-    auto plot = MakeEqPlot(std::move(spec.source), true);
+    auto plot = MakeEqPlot(spec.source, true);
 
     const auto resync = [this] {
         if (mOverlayPlot)
@@ -78,8 +117,15 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
     // were wider than a small window's dialog, and nothing fixes a dialog's width below what it
     // holds: the dialog took the whole window, and the window grew to hold it (800 x 480 went to
     // 854 and stayed there).
+    const bool page = !mWide && !spec.page.empty();
+    const auto area = PageArea();
+    // A page too low for the curve over the bands has them side by side, the bands scrolling.
+    const bool beside = page && LowPage() && area.width() >= kBesideMinWidth;
     const float dialogWidth = std::min(kDialogMaxWidth, std::max(280.0f, ViewSize().x - 32.0f));
-    const float bandRoom = dialogWidth - 2.0f * kDialogPadX - 2.0f * kSectionPad;
+    const float sectionWidth = beside ? 2.0f * (3.0f * kMinBandKnob + kBandCardSlack) + kBandGap + 2.0f * kSectionPad
+                               : page ? std::min(kDialogMaxWidth, area.width() - 2.0f * kDialogPagePadX)
+                                      : dialogWidth - 2.0f * kDialogPadX;
+    const float bandRoom = sectionWidth - 2.0f * kSectionPad;
     const auto knobFor = [bandRoom](int columns) {
         const float card = (bandRoom - static_cast<float>(columns - 1) * kBandGap) / static_cast<float>(columns);
         return std::min(kBandKnob, std::floor((card - kBandCardSlack) / 3.0f));
@@ -228,8 +274,10 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
     // The plot gives up height to a short window before the dialog has to scroll: at 800 x 480
     // the bands were cut 50 px short of their card's foot.
     const float aroundPlot = kDialogHeaderHeight + 2.0f * 18.0f + kCurveChrome + 16.0f + sectionCard;
+    const float pageRoom = area.height() - PageBarHeight(false) - 20.0f - kCurveChrome;
     const float curveHeight =
-        std::clamp(std::max(200.0f, ViewSize().y - 40.0f) - aroundPlot, kMinCurveHeight, kCurveHeight);
+        page ? std::clamp(pageRoom - (beside ? 0.0f : 12.0f + sectionCard), kMinCurveHeight, kCurveHeight)
+             : std::clamp(std::max(200.0f, ViewSize().y - 40.0f) - aroundPlot, kMinCurveHeight, kCurveHeight);
     const float curveCard = kCurveChrome + curveHeight;
 
     // ── The EQ Curve card (.eq-visualizer) ──
@@ -254,7 +302,7 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
     auto shape = std::make_shared<std::string>(); // what `controls` was built for
     auto refill = std::make_shared<std::function<void()>>();
     const auto fill = [this, read, syncs, bandsPicker, makeCard, controls, picked, tapped, shape, columns, bandRoom,
-                       bandsHeight, bandChoice = spec.bandChoice, weakRefill = std::weak_ptr(refill)] {
+                       bandsHeight, page, bandChoice = spec.bandChoice, weakRefill = std::weak_ptr(refill)] {
         const auto params = read();
         const int count = bandChoice ? guitarfx::uiclient::EqBandCount(params) : guitarfx::uiclient::kEqStandardBands;
         const bool oneBand = count > guitarfx::uiclient::kEqStandardBands;
@@ -353,7 +401,10 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
 
         if (!title)
         {
-            auto text = std::make_shared<Text>(mTheme, Tr("common.parametricEq"), 14.0f, Weight::SemiBold);
+            // A page's narrower card has no room for it beside the choice, under the page's own title.
+            auto text = std::make_shared<Text>(
+                mTheme, page && bandRoom < 2.0f * choice + 160.0f ? "" : Tr("common.parametricEq"), 14.0f,
+                Weight::SemiBold);
             text->Colour(mTheme.ModalText()).Alignment(HAlign::Centre);
             title = Pad(oneBand ? 0.0f : choice, 0, 0, 0, text);
         }
@@ -435,27 +486,16 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
             },
             Button::Style::Plain);
         reset->TextSize(11.0f).MinWidth(64);
+
+        if (page)
+        {
+            reset->Height(kDialogPageBarButton);
+        }
+
         header.push_back(reset);
     }
 
-    ShowDialog({.title = spec.title,
-                .body = Col({FixedHeight(curveCard, curve), VGap(16), FixedHeight(sectionCard, section)}),
-                .headerExtras = header,
-                .width = dialogWidth,
-                .height = kDialogHeaderHeight + 2.0f * 18.0f + curveCard + 16.0f + sectionCard,
-                .padX = kDialogPadX});
-
-    // The dialog's plot goes with it, and the spectrum watch back to the effect editor's.
-    mOnOverlayClosed = [this, closed = std::move(spec.onClosed)] {
-        mOverlayPlot.reset();
-
-        if (closed)
-        {
-            closed();
-        }
-    };
-
-    auto sync = [this, syncs, showEnabled, refill] {
+    sync = [this, syncs, showEnabled, refill] {
         (*refill)(); // a cut has no Gain, and the number of bands may have changed
 
         for (auto& fn : *syncs)
@@ -471,12 +511,22 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
         }
     };
 
-    if (spec.topic)
+    const auto curveBox = FixedHeight(curveCard, curve), sectionBox = FixedHeight(sectionCard, section);
+    Ptr body = Col({curveBox, VGap(page ? 12.0f : 16.0f), sectionBox});
+
+    if (beside)
     {
-        mInstrumentSubs.push_back(mSession.Client().Subscribe(*spec.topic, sync));
+        body = Row({Stretch(Col({curveBox, Stretch()})), HGap(12),
+                    FixedWidth(sectionWidth + 12.0f, VScroll(Pad(0, 0, 12, 0, sectionBox)))});
     }
 
-    sync();
+    return {.title = spec.title,
+            .body = body,
+            .headerExtras = header,
+            .width = dialogWidth,
+            .height = kDialogHeaderHeight + 2.0f * 18.0f + curveCard + 16.0f + sectionCard,
+            .padX = kDialogPadX,
+            .stretch = beside};
 }
 
 void Shell::OpenGlobalEq()
@@ -525,6 +575,7 @@ void Shell::OpenGlobalEq()
     };
     spec.topic = Topic::GlobalChain;
     spec.bandChoice = true;
+    spec.page = "globalEq";
     OpenEqDialog(std::move(spec));
 }
 

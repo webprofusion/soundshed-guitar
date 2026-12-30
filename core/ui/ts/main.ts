@@ -51,10 +51,11 @@ import { initSignalChainHistory } from "./signalPath/history.js";
 import { initResourceSlotDragHighlight } from "./signalPath/resourceFileDrag.js";
 import { initializeCustomEffectDesignerModal } from "./customEffectDesigner.js";
 import { initializeDialogModals } from "./dialogs.js";
-import { initializeModalEscape, topOpenModal } from "./modalEscape.js";
+import { initializeModalEscape, topOpenDialog } from "./modalEscape.js";
 import { initializeModalFocus } from "./modalFocus.js";
+import { MODAL_PAGE_OPENED, initializeModalPages } from "./modalPages.js";
 import { initializeControlTips } from "./controlTips.js";
-import { activateTab, closeTunerPanel, openTunerPanel, initCompactStageDestinations, initCompactStagePersistence, initializeControlBarTabs, initializeIconBarTabs, initAudioDeviceNotice, initSettingsClose, initializePlayFooterPadsToggle, initializeTabButtons, switchMainPanel, initControlBarCollapse, initSignalPathCollapse } from "./navigation.js";
+import { activateTab, closeTunerPanel, openTunerPanel, initCompactStageDestinations, initCompactStagePersistence, initializeControlBarTabs, initializeIconBarTabs, initAudioDeviceNotice, initSettingsClose, isNavigationShown, initializePlayFooterPadsToggle, initializeTabButtons, switchMainPanel, initControlBarCollapse, initSignalPathCollapse } from "./navigation.js";
 import { initPageBars } from "./pageBar.js";
 // Loaded for its registration: navigation opens the Tones panel through tonesPanelLink.ts.
 import "./tonesPanel.js";
@@ -186,7 +187,7 @@ function initFooterActionsPopup(): void {
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || event.defaultPrevented || topOpenModal() || !footer.classList.contains("footer-actions-open")) {
+    if (event.key !== "Escape" || event.defaultPrevented || topOpenDialog() || !footer.classList.contains("footer-actions-open")) {
       return;
     }
     setOpen(false);
@@ -199,6 +200,9 @@ function initFooterActionsPopup(): void {
 
   compactQuery.addEventListener("change", syncMode);
   window.addEventListener("densityChanged", syncMode);
+  window.addEventListener(MODAL_PAGE_OPENED, () => {
+    if (isFooterCompact()) setOpen(false);
+  });
   syncMode();
   // At compact density the bar takes what fits of the sheet's tools, by priority.
   initializeFooterFit(isCompact);
@@ -271,6 +275,7 @@ async function bootstrap(): Promise<void> {
   initializePresetControls();
   initializeDialogModals();
   initializeModalEscape();
+  initializeModalPages(isNavigationShown);
   initializeModalFocus();
   initializeControlTips();
   initializeSavePresetModal();

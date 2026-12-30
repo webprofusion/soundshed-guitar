@@ -17,7 +17,7 @@ import { NavigationLists } from "./resourceBrowser/navigationListing.js";
 import { PickerLibraryView } from "./resourceBrowser/pickerLibraryView.js";
 import { useResourceLabel } from "./resourceBrowser/pickerToolbarMenus.js";
 import { DEFAULT_RESOURCE_CONTEXT_KEY, RESOURCE_FAVORITES_SETTING } from "./resourceBrowser/settings.js";
-import { TONE3000_IR_GEAR_OPTIONS, slotImportCategory, slotLibraryCategoryHint, slotStateKey, slotTitle, slotTone3000IrGear } from "./resourceBrowser/slot.js";
+import { TONE3000_IR_GEAR_OPTIONS, defaultSlotState, slotImportCategory, slotLibraryCategoryHint, slotStateKey, slotTitle, slotTone3000IrGear } from "./resourceBrowser/slot.js";
 import { tone3000PreviewPayload } from "./resourceBrowser/tone3000Navigation.js";
 import { Tone3000Tab } from "./resourceBrowser/tone3000Tab.js";
 import type {
@@ -127,6 +127,8 @@ export class ResourceBrowserModal {
   private options: ResourceBrowserOptions | null = null;
   private previewState: PreviewState | null = null;
   private originalResourceId = "";
+  /** The preset whose slot this is. */
+  private presetId: string | null = null;
   private libraryPreviewActive = false;
   private selectedResourceId = "";
 
@@ -247,40 +249,15 @@ export class ResourceBrowserModal {
     document.addEventListener(FEATURE_FLAGS_CHANGED_EVENT, () => this.handleFeatureFlagsChanged());
     document.addEventListener("resource-browser:resource-imported", this.handleResourceImportedEvent as EventListener);
     document.addEventListener("resource-browser:resource-removed", this.handleResourceRemovedEvent as EventListener);
+    window.addEventListener("activePresetShown", () => this.closeIfSlotGone());
     this.syncAvailableTabs();
-  }
-
-  private createDefaultPersistedState(options: ResourceBrowserOptions): PersistedResourceBrowserState {
-    const isIr = options.resourceType === "ir";
-    return {
-      activeTab: "library",
-      sourceKey: "library:all",
-      librarySearch: "",
-      libraryCategory: "all",
-      libraryArchitecture: "all",
-      libraryCreator: "all",
-      libraryTagFilters: [],
-      libraryFavoritesOnly: false,
-      librarySort: "name",
-      libraryStatus: "all",
-      tone3000Search: "",
-      tone3000Category: isIr ? slotTone3000IrGear(options) : (options.tone3000CategoryFilter ?? "amp"),
-      tone3000Sort: "popular",
-      tone3000Architecture: isIr ? "all" : "2",
-      tone3000FavoritesOnly: false,
-      tone3000Page: 1,
-      tone3000TotalPages: 1,
-      tone3000Tones: [],
-      expandedToneId: null,
-      toneModelsCache: [],
-    };
   }
 
   private getOrCreatePersistedState(options: ResourceBrowserOptions): PersistedResourceBrowserState {
     const key = slotStateKey(options);
     const existing = this.persistedStateBySlot.get(key);
     if (existing) return existing;
-    const created = this.createDefaultPersistedState(options);
+    const created = defaultSlotState(options);
     this.persistedStateBySlot.set(key, created);
     return created;
   }
@@ -364,6 +341,7 @@ export class ResourceBrowserModal {
 
     this.tone3000Tab.invalidateRequests();
     this.options = options;
+    this.presetId = uiState.activePresetId;
     this.selectedResourceId = options.currentId ?? "";
     this.originalResourceId = options.currentId ?? "";
     this.previewState = null;
@@ -416,6 +394,15 @@ export class ResourceBrowserModal {
     this.saveCurrentStateForResourceType();
     this.modal.style.display = "flex";
     requestAnimationFrame(() => this.libraryView.scrollSelectedLibraryItemIntoView());
+  }
+
+  /** The bars beside the picker can load another preset. Its nodes may share this slot's id, so nothing is put back. */
+  private closeIfSlotGone(): void {
+    if (!this.options?.nodeId || uiState.activePresetId === this.presetId) return;
+    // The engine keeps its own note of the preview, and would put the old model back later.
+    if (this.previewState?.active) this.cancelPreview(false);
+    this.options = { ...this.options, nodeId: undefined };
+    this.close();
   }
 
   close(): void {

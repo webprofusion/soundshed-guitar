@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ResourceBrowserModal } from "../ts/resourceBrowser.js";
 import type { PreviewState, ResourceBrowserOptions } from "../ts/resourceBrowser/types.js";
@@ -105,6 +106,30 @@ describe("Tone3000 preview in the resource browser", () => {
 
     expect(sent.map((message) => message.type)).toEqual(["previewRemoteResource", "cancelPreviewResource"]);
     expect(sent[1]).toMatchObject({ restoreOriginal: true });
+  });
+
+  // The preset bar beside the page can load another preset, whose nodes may share the slot's id.
+  it("closes without restoring anything when another preset is loaded", async () => {
+    document.body.innerHTML = readFileSync("ui-components/modals/resource-browser-modal.html", "utf8");
+    uiState.activePresetId = "one";
+    const browser = new ResourceBrowserModal();
+    browser.initialize();
+    browser.open({ resourceType: "nam", nodeId: "amp", resourceIndex: 0, currentPath: "C:/amp.nam", onSelect: () => {} });
+    const modal = browser as unknown as PreviewInternals;
+    await modal.startPreview("1", "a", "https://www.tone3000.com/api/v1/models/1/download/a.nam");
+    sent.length = 0;
+
+    window.dispatchEvent(new CustomEvent("activePresetShown"));
+    expect(modal.options).not.toBeNull();
+    uiState.activePresetId = "two";
+    window.dispatchEvent(new CustomEvent("activePresetShown"));
+
+    expect(modal.options).toBeNull();
+    expect(document.getElementById("resource-browser-modal")!.style.display).toBe("none");
+    expect(sent.filter((message) => /restore|cancelPreview|updateNode/i.test(String(message.type)))).toEqual([
+      expect.objectContaining({ type: "cancelPreviewResource", restoreOriginal: false }),
+    ]);
+    uiState.activePresetId = null;
   });
 
   // Closing the editor while a preview plays keeps it (the engine imports it), so a project saved
