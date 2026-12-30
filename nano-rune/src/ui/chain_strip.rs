@@ -82,8 +82,8 @@ impl Metrics {
             Self {
                 icons,
                 card: super::chain::PLAIN_CARD_H,
-                cable: 28.0,
-                line_gap: 20.0,
+                cable: 36.0,
+                line_gap: 28.0,
                 lane_gap: 4.0,
                 box_pad: [3.0, 4.0],
                 rail: 20.0,
@@ -766,9 +766,8 @@ pub fn build_readonly_strip(
 
     for (i, item) in layout.items.iter().enumerate() {
         if i > 0 {
-            let cw = 26.0;
-            parts.push(build_readonly_cable(theme, None, cw, &m));
-            total_w += cw;
+            parts.push(build_readonly_cable(theme, None, m.cable, &m));
+            total_w += m.cable;
         }
 
         let piece = build_readonly_item(s, theme, graph, item, opts, &m, &pref_rules);

@@ -18,7 +18,9 @@ pub(super) use node_card::build_node_card;
 use node_card::module_picture;
 pub use readonly_card::ReadOnlyChainOpts;
 pub(super) use readonly_card::build_readonly_node_card;
-use readonly_card::card_width_for;
+use readonly_card::{
+    CARD_PAD, ICON_WELL, LINE_GAP, PICTURE_GAP, THUMB_ROOM, card_height_for, card_text_width, card_width_for,
+};
 use scene_bar::*;
 use tile_drop::{takes_dragged_resource, with_node_drops};
 
@@ -156,10 +158,10 @@ impl<'a> ChainStripCtx<'a> {
     }
 }
 
+/// The least a card is across and down (`.signal-node`): Input's and Output's height.
 pub(super) const PLAIN_CARD_H: f32 = 72.0;
-const THUMB_CARD_H: f32 = 86.0;
-/// How far a card's artwork stands over its top edge.
-const THUMB_OVERHANG: f32 = 5.0;
+/// How far a card's artwork stands over its top edge, in the space round the lines.
+const THUMB_OVERHANG: f32 = 7.0;
 pub(super) const ICON_CARD_SZ: f32 = 42.0;
 
 const SCENE_BAR_H: f32 = 32.0;

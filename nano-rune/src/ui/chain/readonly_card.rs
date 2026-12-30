@@ -14,12 +14,48 @@ fn ems(line: &str) -> f32 {
         .sum()
 }
 
+/// Inside a card's edge, its 1 px border included: at the sides, the top and the foot (`.signal-node`).
+pub(super) const CARD_PAD: [f32; 3] = [13.0, 9.0, 11.0];
+/// The round well behind a card's icon.
+pub(super) const ICON_WELL: f32 = 30.0;
+/// The room a card's artwork takes under its top padding.
+pub(super) const THUMB_ROOM: f32 = 24.0;
+/// Between the picture and the name.
+pub(super) const PICTURE_GAP: f32 = 4.0;
+/// Between the name, the type and the badge.
+pub(super) const LINE_GAP: f32 = 2.0;
+/// The longest a name is drawn before it is cut short.
+const NAME_MAX: f32 = 160.0;
+
+/// A card's height: what it shows, as the web UI's sizes itself. `hold` is the theme's `text_hold`.
+pub(super) fn card_height_for(has_thumb: bool, has_detail: bool, has_badge: bool, hold: f32) -> f32 {
+    let line = 11.5 * hold;
+    let picture = if has_thumb { THUMB_ROOM } else { ICON_WELL };
+    let mut h = CARD_PAD[1] + picture + PICTURE_GAP + line + CARD_PAD[2];
+
+    if has_detail {
+        h += LINE_GAP + line;
+    }
+
+    if has_badge {
+        h += LINE_GAP + 10.0 * hold + 6.0;
+    }
+
+    h.max(PLAIN_CARD_H)
+}
+
+/// The most of a card `card_w` wide its lines take. A width is an estimate, so a name short enough to be
+/// shown whole has a little of the padding to spare; one that is cut short keeps clear of it.
+pub(super) fn card_text_width(card_w: f32, hold: f32) -> f32 {
+    (NAME_MAX * hold).min(card_w - 20.0)
+}
+
 /// A card's width: its longer line and 12 px each side, as the web UI's sizes itself. `hold` is the
 /// theme's `text_hold`.
 pub(super) fn card_width_for(name: &str, name_style: &ControlText, detail: &str, hold: f32) -> f32 {
     let name_w = ems(name) * name_style.size + name.chars().count() as f32 * name_style.tracking * name_style.size;
-    let wanted = name_w.max(ems(detail) * 8.5).min(160.0) * hold + 26.0;
-    wanted.max(76.0)
+    let wanted = name_w.max(ems(detail) * 8.5).min(NAME_MAX) * hold + 2.0 * CARD_PAD[0];
+    wanted.max(PLAIN_CARD_H)
 }
 
 /// Options for rendering a read-only signal chain diagram (e.g. inside Preset Details).
@@ -183,13 +219,10 @@ pub(crate) fn build_readonly_node_card(
     let node_skin = &theme.skin.nodes.plain;
     let node_bd = &theme.skin.backdrops.node_plain;
 
-    let card_w = if is_boundary {
-        76.0
-    } else {
-        card_width_for(&title, &node_skin.name, &subtitle, theme.text_hold)
-    };
+    let card_w = card_width_for(&title, &node_skin.name, &subtitle, theme.text_hold);
+    let text_w = card_text_width(card_w, theme.text_hold);
     let has_thumb = equip_img.is_some();
-    let card_h = if has_thumb { THUMB_CARD_H } else { PLAIN_CARD_H };
+    let card_h = card_height_for(has_thumb, !subtitle.is_empty(), !arch_badge.is_empty(), theme.text_hold);
 
     let mut card_box = node_skin.face.box_;
 
@@ -218,11 +251,9 @@ pub(crate) fn build_readonly_node_card(
         .w(card_w)
         .h(card_h)
         .items_center()
-        .justify_center()
-        .px(10.0)
-        .pt(if has_thumb { 26.0 } else { 8.0 })
-        .pb(8.0)
-        .gap(3.0)
+        .pt(CARD_PAD[1] + if has_thumb { THUMB_ROOM } else { 0.0 })
+        .pb(CARD_PAD[2])
+        .gap(PICTURE_GAP)
         .opacity(if enabled { 1.0 } else { 0.5 })
         .help(tip);
 
@@ -259,38 +290,38 @@ pub(crate) fn build_readonly_node_card(
         );
     } else {
         let icon_well = el()
-            .size(28.0, 28.0)
-            .radius(14.0)
+            .size(ICON_WELL, ICON_WELL)
+            .radius(ICON_WELL * 0.5)
             .center()
             .fill(set_alpha(accent, 0.16))
             .border(1.0, set_alpha(accent, 0.35))
-            .child(icon_el(&s.assets, &icon_name, 15.0, accent));
+            .child(icon_el(&s.assets, &icon_name, 16.0, accent));
         card = card.child(icon_well);
     }
 
     let name_col = argb(node_skin.name.colour);
     let detail_col = argb(node_skin.detail);
-    card = card.child(
+    let mut info = col().items_center().gap(LINE_GAP).child(
         text(&title)
             .font(theme.control_text_style(&node_skin.name))
             .color(name_col)
             .truncate()
-            .max_w(card_w - 16.0),
+            .max_w(text_w),
     );
 
     if !subtitle.is_empty() {
-        card = card.child(
+        info = info.child(
             text(subtitle)
                 .font(theme.ui_font(10.0, 500.0))
                 .color(detail_col)
                 .truncate()
-                .max_w(card_w - 18.0),
+                .max_w(text_w),
         );
     }
 
     if !arch_badge.is_empty() {
         let badge_col = if arch_badge == "A2" { theme.success() } else { accent };
-        card = card.child(
+        info = info.child(
             el().px(4.0)
                 .py(1.0)
                 .radius(3.0)
@@ -299,6 +330,8 @@ pub(crate) fn build_readonly_node_card(
                 .child(text(arch_badge).font(theme.ui_font(7.5, 700.0)).color(badge_col)),
         );
     }
+
+    card = card.child(info);
 
     if missing {
         card = card.child(
@@ -331,5 +364,32 @@ pub(crate) fn build_readonly_node_card(
         el: card,
         w: card_w,
         h: card_h,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_card_is_as_tall_as_what_it_shows() {
+        let near = |got: f32, wanted: f32| assert!((got - wanted).abs() < 0.01, "{got}, not {wanted}");
+        // Input and Output; an effect with its type; one with artwork; an amp with artwork and a badge.
+        near(card_height_for(false, false, false, 1.0), PLAIN_CARD_H);
+        near(card_height_for(false, true, false, 1.0), 79.0);
+        near(card_height_for(true, true, false, 1.0), 73.0);
+        near(card_height_for(true, true, true, 1.0), 91.0);
+        // Taller where its text is held to its size in a small window.
+        assert!(card_height_for(false, true, false, 1.1) > 79.0);
+    }
+
+    #[test]
+    fn a_name_cut_short_keeps_clear_of_the_edge() {
+        let theme = Theme::by_name("dark");
+        let name = &theme.skin.nodes.plain.name;
+        let long = card_width_for("A NAME MUCH LONGER THAN ANY CARD IS WIDE", name, "", 1.0);
+        assert_eq!(long, NAME_MAX + 2.0 * CARD_PAD[0]);
+        assert_eq!(card_text_width(long, 1.0), NAME_MAX);
+        assert_eq!(card_width_for("IN", name, "", 1.0), PLAIN_CARD_H);
     }
 }

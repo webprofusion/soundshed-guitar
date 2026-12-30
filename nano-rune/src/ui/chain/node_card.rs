@@ -316,13 +316,10 @@ pub(crate) fn build_node_card(
         };
     }
 
-    let card_w = if is_boundary {
-        76.0 * theme.text_hold
-    } else {
-        card_width_for(&title, &node_skin.name, &subtitle, theme.text_hold)
-    };
+    let card_w = card_width_for(&title, &node_skin.name, &subtitle, theme.text_hold);
+    let text_w = card_text_width(card_w, theme.text_hold);
     let has_thumb = equip_img.is_some();
-    let card_h = if has_thumb { THUMB_CARD_H } else { PLAIN_CARD_H };
+    let card_h = card_height_for(has_thumb, !subtitle.is_empty(), !arch_badge.is_empty(), theme.text_hold);
 
     // Build card box styled from NodeSkin + category accent border
     let mut card_box = node_skin.face.box_;
@@ -356,11 +353,9 @@ pub(crate) fn build_node_card(
         .w(card_w)
         .h(card_h)
         .items_center()
-        .justify_center()
-        .px(10.0)
-        .pt(if has_thumb { 26.0 } else { 8.0 })
-        .pb(8.0)
-        .gap(3.0)
+        .pt(CARD_PAD[1] + if has_thumb { THUMB_ROOM } else { 0.0 })
+        .pb(CARD_PAD[2])
+        .gap(PICTURE_GAP)
         .hover_group()
         .cursor(Cursor::Pointer);
 
@@ -406,33 +401,33 @@ pub(crate) fn build_node_card(
         );
     } else {
         let icon_well = el()
-            .size(28.0, 28.0)
-            .radius(14.0)
+            .size(ICON_WELL, ICON_WELL)
+            .radius(ICON_WELL * 0.5)
             .center()
             .fill(set_alpha(accent, 0.16))
             .border(1.0, set_alpha(accent, 0.35))
-            .child(icon_el(&s.assets, &icon_name, 15.0, accent));
+            .child(icon_el(&s.assets, &icon_name, 16.0, accent));
         card = card.child(icon_well);
     }
 
     // Title & subtitle
     let name_col = argb(node_skin.name.colour);
     let detail_col = argb(node_skin.detail);
-    card = card.child(
+    let mut info = col().items_center().gap(LINE_GAP).child(
         text(&title)
             .font(theme.control_text_style(&node_skin.name))
             .color(name_col)
             .truncate()
-            .max_w(card_w - 16.0),
+            .max_w(text_w),
     );
 
     if !subtitle.is_empty() {
-        card = card.child(
+        info = info.child(
             text(subtitle)
                 .font(theme.ui_font(10.0, 500.0))
                 .color(detail_col)
                 .truncate()
-                .max_w(card_w - 16.0),
+                .max_w(text_w),
         );
     }
 
@@ -446,7 +441,7 @@ pub(crate) fn build_node_card(
         } else {
             accent
         };
-        card = card.child(
+        info = info.child(
             el().px(4.0)
                 .py(1.0)
                 .radius(3.0)
@@ -455,6 +450,8 @@ pub(crate) fn build_node_card(
                 .child(text(arch_badge).font(theme.ui_font(7.5, 700.0)).color(badge_col)),
         );
     }
+
+    card = card.child(info);
 
     // Status LED dot at bottom-right (green when enabled, red when clipping, grey when bypassed)
     if let (Some(led), Some(glow)) = (&led_col, &led_glow) {
@@ -653,13 +650,11 @@ pub(crate) fn build_node_card(
         card = with_node_drops(card, node_id, visual_index, &node_drop_key);
     }
 
-    // The artwork's overhang is counted at both ends, so the cables still meet the card's middle.
-    let h = if has_thumb {
-        card_h + 2.0 * THUMB_OVERHANG
-    } else {
-        card_h
-    };
-    Piece { el: card, w: card_w, h }
+    Piece {
+        el: card,
+        w: card_w,
+        h: card_h,
+    }
 }
 
 /// The picture a custom effect's module carries.
