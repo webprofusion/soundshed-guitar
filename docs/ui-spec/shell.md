@@ -41,18 +41,20 @@ Where the player was is remembered and restored, so reopening returns to the sam
 
 ## Main views
 
-Four views share the window, one at a time: Play, Tones, Jam and Settings.
+Four views share the window, one at a time: Play, Tones, Jam and Settings. Play has two parts, each with a tab.
 
 ### Navigation tabs
 
-The header's tabs switch between Play, Tones and Jam.
+The header's tabs switch between Play, Tones, Jam and Perform.
 
-- **Shows**: **PLAY**, **TONES** and **JAM**, with the current view marked.
+- **Shows**: **PLAY**, **TONES**, **JAM** and **PERFORM**, with the current view marked.
 - **Actions**:
-  - **PLAY**: shows the signal chain with the effect panel or the setlist pads under it. See
-    [signal-chain.md](signal-chain.md) and [effect-panel.md](effect-panel.md).
+  - **PLAY**: shows the signal chain with the effect panel under it. See [signal-chain.md](signal-chain.md) and
+    [effect-panel.md](effect-panel.md).
   - **TONES**: shows Tones on the tab last used. See [tones.md](tones.md).
   - **JAM**: shows Jam. See [jam.md](jam.md).
+  - **PERFORM**: shows the signal chain with the setlist pads under it. See [presets.md](presets.md#performance-pads).
+    In a small window it is on the [navigation rail](#navigation-rail) or in the compact footer.
 - **States**: **JAM** is hidden when the feature switches **Jam** and **Recording and Looper** are both off, or when
   the build does not include it. If Jam is showing at that moment, Play takes its place.
 - **Rules**:
@@ -78,9 +80,11 @@ Settings is a full view opened from the gear at the right of the header.
 
 The lower half of Play shows either the selected effect or the setlist pads.
 
-- **Opens from**: **Perform** in the footer or on the [navigation rail](#navigation-rail).
-- **Actions**: in the footer, **Perform** switches between the two. From another view it goes to Play first.
-- **States**: the button is lit while the pads show.
+- **Opens from**: **PLAY** and **PERFORM** in the header, **Play** and **Perform** on the
+  [navigation rail](#navigation-rail), or **Perform** in the footer of a small window without a rail.
+- **Actions**: **PLAY** shows the effect panel and **PERFORM** the pads, from any view. In the footer, **Perform**
+  switches between the two.
+- **States**: the one that shows is lit.
 - **Rules**: the choice is remembered. Opening a composite effect for editing always brings the effect panel back.
 - **See also**: [presets.md](presets.md)
 
@@ -144,7 +148,7 @@ The footer's groups run left to right in a fixed order.
 - **Shows**:
   - Chain history: undo, redo, A and B, copy.
   - Demo audio: clip, play, more.
-  - Tools: **Perform**, **Tuner**, **MIDI**, **Rec**, **Loop**.
+  - Tools: **Tuner**, **MIDI**, **Rec**, **Loop**.
   - Tempo: BPM, tap, **Metronome**, **Click**.
   - View: **Theme**.
 - **Rules**:
@@ -178,7 +182,6 @@ Shortcuts to the tools used while playing.
 
 | Control | What it does | Shown |
 |---|---|---|
-| **Perform** (tooltip **Show or hide the setlist pads**) | Switches Play between the effect panel and the pads | Always |
 | **Tuner** (tooltip **Open the tuner**) | Opens the tuner | Always |
 | **MIDI** (tooltip **MIDI & automation**) | Opens MIDI and automation | Always |
 | **Rec** (tooltip **Record riff**) | Opens the [Auto Record menu](#auto-record-menu) | Standalone, with **Recording and Looper** on |
@@ -361,7 +364,7 @@ On small screens an effect opens over the chain it was picked in, with a way bac
   - **Chain** (‹, tooltip **Back to the signal chain**), first in the effect's header: shows the chain again. Where the
     window is narrow it is the ‹ alone.
   - Escape, and **Play** on the rail or in the header, do the same.
-  - **Perform** on the rail or in the footer: the pads take the same place.
+  - **Perform** on the rail or in the compact footer: the pads take the same place.
 - **Rules**:
   - The effect has no button of its own in the navigation: **Play** stays lit over it.
   - Selecting an effect puts the pads away.

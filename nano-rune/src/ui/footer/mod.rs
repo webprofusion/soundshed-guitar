@@ -29,7 +29,7 @@ use serde_json::json;
 
 /// Full WebView footer bar (`index.html` `#footer-bar`, `footer.css`): chain history and the A/B
 /// pair, then four equal groups split by hairlines: demo audio (clip ▾, play, repeat, ⋯), the
-/// centred tool icons (Perform, Tuner, MIDI, Rec, Loop), the centred tempo (BPM, TAP, metronome,
+/// centred tool icons (Tuner, MIDI, Rec, Loop), the centred tempo (BPM, TAP, metronome,
 /// click) and the Theme button on the right.
 pub const FOOTER_H: f32 = 42.0;
 
@@ -281,26 +281,6 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
     let mut tools_group = row()
         .center_y()
         .gap(6.0)
-        .child(
-            ft_tool_btn(
-                "ft/setlists",
-                s,
-                theme,
-                "ui-pads",
-                tr("app.perform"),
-                s.page == Page::Setlist,
-                None,
-                |s| {
-                    s.close_all_popovers();
-                    s.page = if s.page == Page::Setlist {
-                        Page::Chain
-                    } else {
-                        Page::Setlist
-                    };
-                },
-            )
-            .help(tr("app.tipSetlists")),
-        )
         .child(crate::ui::widgets::with_midi_learn(
             ft_tool_btn(
                 "ft/tuner",

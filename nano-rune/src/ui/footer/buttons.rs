@@ -103,7 +103,7 @@ pub(super) fn tools_named(s: &AppState) -> bool {
 
 /// The demo clip chooser's width: what the rest leaves it.
 pub(super) fn clip_width(s: &AppState) -> f32 {
-    let tools = if tools_named(s) { named_tools_width(s) } else { 170.0 };
+    let tools = if tools_named(s) { named_tools_width(s) } else { 136.0 };
     (s.viewport[0] - FOOTER_REST - tools).clamp(84.0, 200.0)
 }
 
@@ -113,7 +113,7 @@ const FOOTER_REST: f32 = 655.0;
 const CLIP_MIN: f32 = 130.0;
 
 fn named_tools_width(s: &AppState) -> f32 {
-    let mut names = vec![tr("app.perform"), tr("common.tuner"), tr("app.midi")];
+    let mut names = vec![tr("common.tuner"), tr("app.midi")];
 
     if s.footer_record_shown() {
         names.push(tr("common.rec"));

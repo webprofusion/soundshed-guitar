@@ -22,7 +22,6 @@ export const MODAL_PAGE_OPENED = "modalPageOpened";
 const DESTINATIONS = [
   ".icon-bar .nav-tab:not(#nav-rail-looper-btn)",
   ".icon-bar .nav-settings-btn",
-  "#footer-pads-btn",
   "#footer-compact-pads-btn",
   "#footer-tuner-btn",
   "#footer-compact-tuner-btn",

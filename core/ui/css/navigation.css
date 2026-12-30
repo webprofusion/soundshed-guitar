@@ -76,6 +76,11 @@ html[data-window-chrome="custom"] .app-title {
   box-shadow: none !important;
 }
 
+/* The footer has Perform in a small window without the rail. */
+html[data-density="compact"]:not([data-compact-layout="rail"]) .nav-tab-perform {
+  display: none !important;
+}
+
 /* Settings gear button (right side of header) */
 .nav-settings-btn {
   width: 26px !important;

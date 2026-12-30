@@ -75,6 +75,6 @@ html[data-density="compact"][data-compact-layout="rail"] .icon-bar .nav-tab {
   letter-spacing: 0 !important;
 }
 
-html[data-density="compact"][data-compact-layout="rail"] .nav-rail-setlist .nav-tab-label {
+html[data-density="compact"][data-compact-layout="rail"] .nav-tab-perform .nav-tab-label {
   letter-spacing: -0.04em;
 }

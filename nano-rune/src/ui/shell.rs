@@ -575,7 +575,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 }
 
 fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
-    let play_active = matches!(s.page, Page::Chain | Page::Effect | Page::Setlist);
+    let play_active = matches!(s.page, Page::Chain | Page::Effect);
 
     let tab = |label: &'static str, active: bool, target: Page| {
         let ts = &theme.skin.tabs;
@@ -704,6 +704,8 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
     if s.client.ext.is_jam_experience_enabled() {
         nav_tabs = nav_tabs.child(tab(tr("app.jamCaps"), s.page == Page::Jam, Page::Jam));
     }
+
+    nav_tabs = nav_tabs.child(tab(tr("app.performCaps"), s.page == Page::Setlist, Page::Setlist));
 
     let mut right_actions = row().min_w(180.0).justify_end().center_y().gap(6.0);
 

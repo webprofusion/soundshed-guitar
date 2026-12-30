@@ -329,6 +329,7 @@
   "app.passed": "Passed",
   "app.peakDbfs": "Peak {value} dBFS",
   "app.perform": "Perform",
+  "app.performCaps": "PERFORM",
   "app.performance": "Performance",
   "app.performancePadsAreLoading": "Performance pads are loading.",
   "app.phrygian": "Phrygian",

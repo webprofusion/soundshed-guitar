@@ -55,7 +55,7 @@ import { initializeModalEscape, topOpenDialog } from "./modalEscape.js";
 import { initializeModalFocus } from "./modalFocus.js";
 import { MODAL_PAGE_OPENED, initializeModalPages } from "./modalPages.js";
 import { initializeControlTips } from "./controlTips.js";
-import { activateTab, closeTunerPanel, openTunerPanel, initRailSetlistButton, initCompactStagePersistence, initializeControlBarTabs, initializeIconBarTabs, initAudioDeviceNotice, initSettingsClose, isNavigationShown, initializePlayFooterPadsToggle, initializeTabButtons, switchMainPanel, initControlBarCollapse, initSignalPathCollapse } from "./navigation.js";
+import { activateTab, closeTunerPanel, openTunerPanel, initPerformTab, initCompactStagePersistence, initializeControlBarTabs, initializeIconBarTabs, initAudioDeviceNotice, initSettingsClose, isNavigationShown, initializePlayFooterPadsToggle, initializeTabButtons, switchMainPanel, initControlBarCollapse, initSignalPathCollapse } from "./navigation.js";
 import { initPageBars } from "./pageBar.js";
 // Loaded for its registration: navigation opens the Tones panel through tonesPanelLink.ts.
 import "./tonesPanel.js";
@@ -239,7 +239,7 @@ async function bootstrap(): Promise<void> {
   initStageZoom();
   initCompactStage();
   initCompactStagePersistence();
-  initRailSetlistButton();
+  initPerformTab();
   initControlBarCollapse();
   initSignalPathCollapse();
 

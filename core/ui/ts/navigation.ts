@@ -2,7 +2,7 @@ import { getNavigationViewState, mergeNavigationViewState } from "./navigationSt
 import { postMessage } from "./bridge.js";
 import { isControlStrip, syncControlStrip } from "./controlStrip.js";
 import { flushShownViews } from "./deferredView.js";
-import { isCompactStaged } from "./compactMode.js";
+import { isCompact, isCompactStaged } from "./compactMode.js";
 import { applyCompactStage, getCompactStage, isCompactStage, setCompactStage } from "./compactStage.js";
 import { initSettingsPanel, refreshTone3000AccountStatus, activateEquipmentTab, setSettingsViewStateSuppressed } from "./settings.js";
 import { ensureTone3000Session } from "./tone3000.js";
@@ -21,13 +21,8 @@ function getTabButtons() { return Array.from(document.querySelectorAll(".tab-but
 function getTabPanels() { return Array.from(document.querySelectorAll(".tab-panel")); }
 function getPanelSwitchButtons() { return Array.from(document.querySelectorAll(".icon-bar .icon-btn, .panel-switch")); }
 function getMainTabPanels() { return Array.from(document.querySelectorAll(".main-content .tab-panel")); }
-function getPadsFooterButtons(): HTMLButtonElement[] {
-  const buttons = [
-    document.getElementById("footer-pads-btn") as HTMLButtonElement | null,
-    document.getElementById("footer-compact-pads-btn") as HTMLButtonElement | null,
-  ];
-  return buttons.filter((button): button is HTMLButtonElement => Boolean(button));
-}
+/** A small window's, where there is no rail. The rail and the full layout have a Perform button in the navigation. */
+function getPadsFooterButton() { return document.getElementById("footer-compact-pads-btn") as HTMLButtonElement | null; }
 function getPlayPanel() { return document.getElementById("panel-visualizer") as HTMLElement | null; }
 function getPerformancePanel() { return document.getElementById("panel-performance") as HTMLElement | null; }
 function isPlayViewMode(value: unknown): value is "visualizer" | "pads" { return value === "visualizer" || value === "pads"; }
@@ -60,11 +55,11 @@ function updateUiViewState(update: UiViewState): void {
 
 function applyPlayViewMode(mode: "visualizer" | "pads", persistState = true): void {
   playViewMode = mode;
-  // Which of the rail's Chain (or Play) and Setlist buttons is lit (css/compact/rail.css).
+  // Which of the rail's Play and Perform buttons is lit (css/compact/rail.css).
   document.documentElement.dataset.playView = mode;
   const playPanel = getPlayPanel();
   const performancePanel = getPerformancePanel();
-  const padsFooterButtons = getPadsFooterButtons();
+  const padsFooterButton = getPadsFooterButton();
   const showPads = mode === "pads";
 
   if (playPanel) {
@@ -76,13 +71,24 @@ function applyPlayViewMode(mode: "visualizer" | "pads", persistState = true): vo
   }
   // The chain leaves the pads more room than it leaves the effect panel.
   scheduleSignalPathLayoutAdapt();
-  padsFooterButtons.forEach((button) => {
-    button.classList.toggle("is-active", showPads);
-    button.setAttribute("aria-pressed", showPads ? "true" : "false");
-  });
+  padsFooterButton?.classList.toggle("is-active", showPads);
+  padsFooterButton?.setAttribute("aria-pressed", showPads ? "true" : "false");
+  markPlayTabs();
   if (persistState) {
     updateUiViewState({ playView: mode });
   }
+}
+
+/**
+ * Play and Perform are both the Play panel, so the full layout lights whichever part of it is up.
+ * In a small window only Play is marked, over the pads too: css/compact/rail.css says which is lit
+ * on the rail, and without the rail there is no Perform tab.
+ */
+function markPlayTabs(): void {
+  const onPlay = document.documentElement.dataset.mainPanel === "visualizer";
+  const pads = playViewMode === "pads";
+  document.querySelector('.icon-bar [data-panel="visualizer"]')?.classList.toggle("active", onPlay && (isCompact() || !pads));
+  document.querySelector(".nav-tab-perform")?.classList.toggle("active", onPlay && pads && !isCompact());
 }
 
 /** Play with the pads up, or without them, and whichever of them or the chain takes the stage in a small window. */
@@ -281,6 +287,7 @@ export function switchMainPanel(panelId: string): void {
     const btnPanel = (btn as HTMLElement).dataset.panel;
     btn.classList.toggle("active", btnPanel === effectivePanelId);
   });
+  markPlayTabs();
 
   mainTabPanels.forEach((panel) => {
     const isPanelMatch = (panel as HTMLElement).id === `panel-${effectivePanelId}`;
@@ -332,17 +339,14 @@ export function switchMainPanel(panelId: string): void {
 }
 
 export function initializePlayFooterPadsToggle(): void {
-  const padsFooterButtons = getPadsFooterButtons();
-  if (!padsFooterButtons.length) {
+  const button = getPadsFooterButton();
+  if (!button) {
     return;
   }
-  padsFooterButtons.forEach((button) => {
-    if (button.dataset.bound === "true") {
-      return;
-    }
+  if (button.dataset.bound !== "true") {
     button.dataset.bound = "true";
     button.addEventListener("click", togglePlayViewMode);
-  });
+  }
   applyPlayViewMode(playViewMode, false);
 }
 
@@ -370,19 +374,15 @@ export function initCompactStagePersistence(): void {
   });
 }
 
-/** Whether navigation is the compact landscape rail, which has a Setlist button (css/compact/rail.css). */
+/** Whether navigation is the compact landscape rail, which has a Perform button (css/compact/rail.css). */
 function isNavigationRail(): boolean {
   return document.documentElement.dataset.compactLayout === "rail";
 }
 
-/**
- * The landscape rail's Perform button, which opens Play on the pads.
- *
- * Whether it or Play is lit is read off the root by css/compact/rail.css, so there is no
- * state to keep in step.
- */
-export function initRailSetlistButton(): void {
-  document.querySelector(".nav-rail-setlist")?.addEventListener("click", () => showPlayView("pads"));
+/** The Perform tab, of the full layout and the landscape rail, which opens Play on the pads. */
+export function initPerformTab(): void {
+  document.querySelector(".nav-tab-perform")?.addEventListener("click", () => showPlayView("pads"));
+  window.addEventListener("densityChanged", markPlayTabs);
 }
 
 export function initializeIconBarTabs(options?: { onEq?: () => void; onMetronome?: () => void }): void {
@@ -411,9 +411,9 @@ export function initializeIconBarTabs(options?: { onEq?: () => void; onMetronome
         return;
       }
       switchMainPanel(panelId);
-      // On the rail Play is the chain, beside a Perform button for the pads.
+      // Beside a Perform button for the pads, in the full layout and on the rail, Play is the chain.
       // Where the chain takes turns with them, Play is the way back to it.
-      if (panelId === "visualizer" && (isNavigationRail() || isCompactStaged())) {
+      if (panelId === "visualizer" && (!isCompact() || isNavigationRail() || isCompactStaged())) {
         showPlayView("visualizer");
       }
     });

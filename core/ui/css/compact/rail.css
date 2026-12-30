@@ -7,8 +7,7 @@
  * at 740x360 is 67px of the ~290px left for the stage.
  *
  * Here navigation moves into a rail down the left edge and both rows go. The rail
- * is the bar's views and Perform, the part of Play the footer's Perform opens
- * elsewhere, so each is one tap from anywhere.
+ * is the bar's tabs, Perform with them, so each view is one tap from anywhere.
  *
  * ts/compactMode.ts stamps html[data-compact-layout="rail"]. The header is not
  * replaced, only stood on its end: Tones and Jam keep their feature-flag gating
@@ -18,7 +17,6 @@
 /* Rail-only markup in the header, hidden everywhere else. The tools are the tuner and
    the looper, over the gear: they stand in for the footer's Tuner and Loop, which the
    rail hides (css/compact/footer.css). */
-.nav-rail-setlist,
 .nav-rail-tool,
 .nav-tab-icon {
   display: none;
@@ -203,8 +201,8 @@ html[data-density="compact"][data-compact-layout="rail"] .nav-tab:focus-visible 
 html[data-density="compact"][data-compact-layout="rail"] .nav-tab.active:not([data-panel="visualizer"]),
 html[data-density="compact"][data-compact-layout="rail"]:not([data-play-view="pads"]) .nav-tab.active[data-panel="visualizer"],
 html[data-density="compact"][data-compact-layout="rail"][data-compact-stage="chain"]:not([data-compact-split]) .nav-tab.active[data-panel="visualizer"],
-html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"][data-compact-stage="detail"][data-play-view="pads"] .nav-rail-setlist,
-html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"][data-compact-split][data-play-view="pads"] .nav-rail-setlist,
+html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"][data-compact-stage="detail"][data-play-view="pads"] .nav-tab-perform,
+html[data-density="compact"][data-compact-layout="rail"][data-main-panel="visualizer"][data-compact-split][data-play-view="pads"] .nav-tab-perform,
 html[data-density="compact"][data-compact-layout="rail"] .nav-rail-tool[aria-pressed="true"] {
   background: color-mix(in srgb, var(--color-accent) 18%, transparent) !important;
   color: var(--color-accent) !important;

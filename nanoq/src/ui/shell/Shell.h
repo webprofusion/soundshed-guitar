@@ -473,14 +473,14 @@ class Shell
         return StageWidth() >= 440.0f ? 72.0f : kBarControl;
     }
 
-    /// The play stage is up: the chain over the editor, or (the full layout's footer button) over
-    /// the pads. The compact frame's Setlist is a page of its own, split or not.
+    /// The play stage is up: the chain over the editor, or (the full layout's Perform tab) over
+    /// the pads. The compact frame's Perform is a page of its own, split or not.
     [[nodiscard]] bool PlayStageShown() const
     {
         return Split() && (PlayShown() || (mWide && mPage == Page::Pads));
     }
 
-    /// The footer's pads button: the pads, or back from them.
+    /// The compact footer's pads button: the pads, or back from them.
     void TogglePads()
     {
         ShowPage(mPage == Page::Pads ? (Split() ? Page::Effect : Page::Chain) : Page::Pads);

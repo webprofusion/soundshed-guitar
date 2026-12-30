@@ -268,7 +268,7 @@ Ptr Shell::BuildTabBar()
         t->onClick = [this, page] { ShowPage(page); };
         return t;
     };
-    const bool play = mPage == Page::Chain || mPage == Page::Effect || mPage == Page::Pads;
+    const bool play = mPage == Page::Chain || mPage == Page::Effect;
 
     // .nav-settings-btn: 26 x 26, edged in --border-light, the accent when open.
     auto settings = std::make_shared<IconButton>(mTheme, mIcons, "ui-gear", IconButton::Look::Edged);
@@ -294,6 +294,8 @@ Ptr Shell::BuildTabBar()
     {
         tabItems.push_back(tab(Tr("app.jamCaps"), mPage == Page::Jam, Page::Jam));
     }
+
+    tabItems.push_back(tab(Tr("app.performCaps"), mPage == Page::Pads, Page::Pads));
 
     // No Presets tab, as in the web UI: the preset pill opens the presets.
     auto tabs = Tight(tabItems);
@@ -652,9 +654,6 @@ Ptr Shell::BuildWideFooter()
         return b;
     };
 
-    auto pads = tool("ui-pads", [this] { TogglePads(); });
-    pads->Lit(mPage == Page::Pads).AccessName(Tr("app.perform"));
-    pads->Tooltip(Tr("app.tipSetlists"));
     auto tuner = tool("ui-tuner", [this] { ToggleTuner(); });
     tuner->AccessName(Tr("common.tuner"));
     tuner->Tooltip(Tr("app.tipTuner"));
@@ -668,7 +667,7 @@ Ptr Shell::BuildWideFooter()
     midi->AccessName(Tr("common.midiAutomation"));
     midi->Tooltip(Tr("app.midiAutomation"));
 
-    // The tools in the web UI's order, Rec first as agreed: Rec, Perform, Tuner, MIDI, Loop.
+    // The tools in the web UI's order, Rec first as agreed: Rec, Tuner, MIDI, Loop.
     std::vector<std::pair<std::shared_ptr<IconButton>, std::string>> tools;
 
     if (auto rec = BuildRecordButton(28.0f))
@@ -676,7 +675,6 @@ Ptr Shell::BuildWideFooter()
         tools.emplace_back(rec, Tr("common.rec"));
     }
 
-    tools.emplace_back(pads, Tr("app.perform"));
     tools.emplace_back(tuner, Tr("common.tuner"));
     tools.emplace_back(midi, Tr("app.midi"));
 

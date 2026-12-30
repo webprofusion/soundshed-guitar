@@ -63,7 +63,7 @@ html[data-density="compact"] .footer-compact-tempo .bpm-display {
   padding-inline: 8px;
 }
 
-/* The rail has its own Setlist among the views, and Tuner and Looper over the gear. */
+/* The rail has its own Perform among the views, and Tuner and Looper over the gear. */
 html[data-density="compact"][data-compact-layout="rail"] :is(#footer-compact-pads-btn, #footer-compact-tuner-btn),
 html[data-density="compact"][data-compact-layout="rail"] .footer-actions-panel #footer-looper-btn {
   display: none;
@@ -72,7 +72,7 @@ html[data-density="compact"][data-compact-layout="rail"] .footer-actions-panel #
 /* ── The sheet ───────────────────────────────────────────────────────────── */
 
 /* Perform and Tuner are always on the bar, or the rail: the sheet does not repeat them. */
-html[data-density="compact"] .footer-actions-panel :is(#footer-pads-btn, #footer-tuner-btn) {
+html[data-density="compact"] .footer-actions-panel #footer-tuner-btn {
   display: none;
 }
 
