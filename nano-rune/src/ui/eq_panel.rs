@@ -331,9 +331,12 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
         EqTarget::Practice => s.fit_w(920.0),
     };
     let narrow = s.is_narrow();
-    let mut bands_row = row().w_full().justify_around().gap(8.0);
+    // The bands in one row under the curve, with nothing over them that can go elsewhere.
+    let low = target == EqTarget::Global && s.is_low_page();
+    let roomy = card_w >= 860.0 || low;
+    let mut bands_row = row().w_full().justify_around().gap(if low { 5.0 } else { 8.0 });
 
-    if card_w < 860.0 {
+    if !roomy {
         bands_row = bands_row.flex_wrap();
     }
 
@@ -360,19 +363,28 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
         } else {
             tr_args("common.hz", &[("value", &format!("{:.0}", freq_hz))])
         };
+        // Four bands of three share the width: each knob has a third of its band, and no unit.
+        let freq_txt = if low {
+            freq_txt.trim_end_matches("Hz").trim_end().to_string()
+        } else {
+            freq_txt
+        };
+        let fit = |knob: El| {
+            if low { knob.w(0.0).grow(1.0).min_w(0.0) } else { knob }
+        };
         let clean_gain = if gain_db.abs() < 0.05 { 0.0 } else { gain_db };
 
         let knobs = row()
-            .gap(8.0)
+            .gap(if low { 2.0 } else { 8.0 })
             .justify_center()
             // A cut has no Gain, the tallest knob: its card stays as high.
-            .min_h(74.0)
+            .min_h(if low { 66.0 } else { 74.0 })
             .children(kind.has_gain().then(|| {
-                rotary_knob_editable(
+                fit(rotary_knob_editable(
                     s,
                     &format!("{px}/gain/{idx}"),
                     theme,
-                    34.0,
+                    if low { 28.0 } else { 34.0 },
                     ((gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                     0.5,
                     tr("common.gain"),
@@ -381,9 +393,9 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
                     None,
                     move |s, norm| target.set_gain(s, idx, (norm as f64) * 24.0 - 12.0),
                     move |s, v| target.set_gain(s, idx, v),
-                )
+                ))
             }))
-            .child(rotary_knob_editable(
+            .child(fit(rotary_knob_editable(
                 s,
                 &format!("{px}/freq/{idx}"),
                 theme,
@@ -396,8 +408,8 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
                 None,
                 move |s, norm| target.set_freq(s, idx, fmin * (fmax / fmin).powf(norm as f64)),
                 move |s, v| target.set_freq(s, idx, v),
-            ))
-            .child(rotary_knob_editable(
+            )))
+            .child(fit(rotary_knob_editable(
                 s,
                 &format!("{px}/q/{idx}"),
                 theme,
@@ -410,28 +422,34 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
                 None,
                 move |s, norm| target.set_q(s, idx, 0.1 + (norm as f64) * 9.9),
                 move |s, v| target.set_q(s, idx, v),
-            ));
+            )));
+        let knobs = if low { knobs.w_full() } else { knobs };
 
-        let mut head = row().w_full().h(28.0).center_y().justify_center().gap(8.0).child(
-            text(eq_bands::band_label(idx).to_uppercase())
-                .font(theme.ui_font(10.5, 700.0).tracking(0.8))
-                .color(theme.text_secondary()),
-        );
+        let mut head = row()
+            .w_full()
+            .h(if low { 24.0 } else { 28.0 })
+            .center_y()
+            .justify_center()
+            .gap(if low { 5.0 } else { 8.0 })
+            .child(
+                text(eq_bands::band_label(idx).to_uppercase())
+                    .font(theme.ui_font(10.5, 700.0).tracking(0.8))
+                    .color(theme.text_secondary()),
+            );
 
         if spec.type_key.is_some() {
-            head = head.child(enum_picker_chip(
-                s,
-                EnumOwner::Eq(target, idx),
-                &shape_param(idx),
-                type_value,
-                theme,
-            ));
+            let chip = enum_picker_chip(s, EnumOwner::Eq(target, idx), &shape_param(idx), type_value, theme);
+            head = head.child(if low {
+                chip.w(0.0).grow(1.0).min_w(60.0).h(24.0).px(5.0).gap(5.0)
+            } else {
+                chip
+            });
         }
 
         let band_col = col()
             .items_center()
-            .gap(10.0)
-            .padding(10.0)
+            .gap(if low { 3.0 } else { 10.0 })
+            .padding(if low { 4.0 } else { 10.0 })
             .radius(8.0)
             .fill(theme.surface())
             .border(1.0, theme.border())
@@ -441,10 +459,10 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
             .child(knobs);
 
         bands_row = bands_row.child(if picked.is_some() && !narrow {
-            band_col.min_w(210.0)
+            band_col.min_w(if low { 180.0 } else { 210.0 })
         } else if narrow {
             band_col.w_full()
-        } else if card_w >= 860.0 {
+        } else if roomy {
             band_col.grow(1.0).min_w(0.0)
         } else {
             band_col
@@ -491,18 +509,57 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
         EqTarget::Practice => tr("common.backingTrackEq"),
     };
 
+    let (bands_beside, bands_choice) = if low {
+        (bands_choice, None)
+    } else {
+        (None, bands_choice)
+    };
+    let bands = if low {
+        match picked {
+            Some(_) => row()
+                .w_full()
+                .center_y()
+                .gap(8.0)
+                .child(heading.w(0.0).grow(1.0))
+                .child(bands_row.w(190.0)),
+            None => bands_row,
+        }
+    } else {
+        col()
+            .w_full()
+            .gap(10.0)
+            .padding(12.0)
+            .radius(10.0)
+            .fill(theme.modal_bg_raised())
+            .border(1.0, theme.modal_border())
+            .items_center()
+            .child(
+                if narrow { col().items_center() } else { row().center_y() }
+                    .w_full()
+                    .min_h(27.0)
+                    .gap(12.0)
+                    .child(if narrow {
+                        heading
+                    } else {
+                        el().grow(1.0).min_w(0.0).justify_center().child(heading)
+                    })
+                    .children(bands_choice),
+            )
+            .child(bands_row)
+    };
+
     let card = col()
         .key(format!("{px}/card"))
         .w(card_w)
         .max_h(s.dialog_room())
         .scroll_with_bar(theme)
-        .px(18.0)
+        .px(if low { 12.0 } else { 18.0 })
         .py(if target == EqTarget::Global {
             s.dialog_pad(18.0)
         } else {
             18.0
         })
-        .gap(12.0)
+        .gap(if low { 6.0 } else { 12.0 })
         .radius(12.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
@@ -515,6 +572,7 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
                 .gap(10.0)
                 .child(text(title).font(theme.title_font(14.5)).color(theme.modal_text()))
                 .child(spacer())
+                .children(bands_beside)
                 .child(
                     toggle_switch(&format!("{px}/on"), theme, enabled, true, move |s| {
                         target.toggle_enabled(s);
@@ -537,29 +595,7 @@ pub fn build_eq_modal_overlay(s: &AppState, theme: &Theme, target: EqTarget) -> 
                 .child(close_button(s, theme, &format!("{px}/close"), move |s| target.close(s))),
         )
         .child(eq_plot::build_dialog_eq_plot(s, theme, target))
-        .child(
-            col()
-                .w_full()
-                .gap(10.0)
-                .padding(12.0)
-                .radius(10.0)
-                .fill(theme.modal_bg_raised())
-                .border(1.0, theme.modal_border())
-                .items_center()
-                .child(
-                    if narrow { col().items_center() } else { row().center_y() }
-                        .w_full()
-                        .min_h(27.0)
-                        .gap(12.0)
-                        .child(if narrow {
-                            heading
-                        } else {
-                            el().grow(1.0).min_w(0.0).justify_center().child(heading)
-                        })
-                        .children(bands_choice),
-                )
-                .child(bands_row),
-        )
+        .child(bands)
         .children((target == EqTarget::Practice).then(|| {
             text(tr("practice.dragABandHandleOn"))
                 .font(theme.ui_font(10.5, 400.0))

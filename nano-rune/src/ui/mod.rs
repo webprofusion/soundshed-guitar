@@ -52,5 +52,5 @@ pub(crate) mod tools_modals;
 pub(crate) mod widgets;
 
 pub use control_bar::open_save_modal;
-pub use designers::{open_composite_editor_for_active, open_layout_designer_for};
+pub use designers::{open_blend_editor, open_composite_editor_for_active, open_layout_designer_for};
 pub use tools_modals::default_beat_pattern_for;

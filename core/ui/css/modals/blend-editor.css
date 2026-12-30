@@ -272,6 +272,12 @@
   flex-wrap: wrap;
 }
 
+/* The Try strip and its note are rows of the editor. On a phone held sideways this is a column of
+   its own beside the table (css/compact/modal-pages-short.css). */
+.blend-editor-side {
+  display: contents;
+}
+
 .blend-editor-try {
   display: flex;
   align-items: center;

@@ -282,3 +282,78 @@ fn the_picker_goes_with_its_preset() {
     s.sync_dialog_pages();
     assert!(s.resource_picker.is_some());
 }
+
+fn open_blend(s: &mut AppState) {
+    let row = |i: usize| crate::model_ext::BlendModelMapping {
+        resource_id: format!("model-{i}"),
+        parameters: [("gain".to_string(), 0.2 * i as f64)].into(),
+        ..Default::default()
+    };
+    let blend = crate::model_ext::BlendDefinition {
+        name: "blend".into(),
+        model_mappings: (0..5).map(row).collect(),
+        ..Default::default()
+    };
+    crate::ui::designers::open_blend_editor(s, blend);
+}
+
+/// All of these are in sight at once: what scrolls them, and controls from their ends.
+#[test]
+fn a_phone_on_its_side_shows_a_form_whole() {
+    let forms: [(&str, Open, &[&str]); 4] = [
+        (
+            "geq/card",
+            |s| s.global_eq_open = true,
+            &["geq/bands", "geq/gain/0", "geq/q/3"],
+        ),
+        (
+            "tsp/body",
+            |s| s.ts_publish_modal_open = true,
+            &["tsp/go", "tsp/new-pack", "tsp/tag/studio"],
+        ),
+        (
+            "tspk/body",
+            |s| s.ts_pack_modal_open = true,
+            &["tspk/publish", "tspk/image", "tspk/list"],
+        ),
+        (
+            "blend-ed/card",
+            open_blend,
+            &[
+                "be/name",
+                "be/axis",
+                "be/export-namz",
+                "be/try/gain",
+                "be/save",
+                "be/row/model-2",
+            ],
+        ),
+    ];
+
+    for size in [(725.0, 336.0), PHONE] {
+        for (scroller, open, controls) in &forms {
+            let rt = window(size, *open);
+            let [x, y, w, h] = rect(&rt, scroller).unwrap_or_else(|| panic!("{scroller} is drawn"));
+            let hidden = rt.scroll_max_f64(scroller).map_or(0.0, |max| max.1);
+            assert!(hidden < 1.0, "{scroller} at {size:?} scrolls by {hidden}");
+
+            for key in *controls {
+                let [cx, cy, cw, ch] = rect(&rt, key).unwrap_or_else(|| panic!("{key} is drawn"));
+                assert!(cx >= x && cx + cw <= x + w, "{key} at {size:?}: {cx} + {cw}");
+                // The buttons of a form are over what scrolls.
+                assert!(cy + ch <= y + h && cy > 30.0, "{key} at {size:?}: {cy} + {ch}");
+            }
+        }
+    }
+}
+
+/// The curve takes what the bands leave, and has its own height back in a large window.
+#[test]
+fn the_curve_has_the_height_the_bands_leave() {
+    let open: Open = |s| s.global_eq_open = true;
+    let height = |size| rect(&window(size, open), "eq-plot/geq").expect("the curve is drawn")[3];
+    let (low, taller) = (height((725.0, 336.0)), height((725.0, 400.0)));
+    assert!((64.0..140.0).contains(&low), "{low}");
+    assert!((taller - low - 64.0).abs() < 1.0, "{low}, {taller}");
+    assert_eq!(height(LARGE), 140.0);
+}

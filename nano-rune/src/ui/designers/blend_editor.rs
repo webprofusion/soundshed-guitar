@@ -6,8 +6,12 @@ use super::blend_editor_run::*;
 use super::blend_editor_table::build_table;
 use super::*;
 use crate::ui::dialog::{close_button, hosted};
-use crate::ui::scroll_bar::ScrollBar;
+use crate::ui::fit_row::as_icons;
+use crate::ui::scroll_bar::{SCROLL_BAR_W, ScrollBar};
 use crate::ui::widgets::{rotary_knob_editable, segmented};
+
+/// What is beside the table on a low page.
+const LOW_SIDE_W: f32 = 190.0;
 
 pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let Some(e) = s.blend_editor.edit.as_deref().filter(|_| s.blend_editor.open) else {
@@ -21,6 +25,80 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
     } else {
         tr("blends.newBlend")
     };
+    let close = || close_button(s, theme, "be/x", request_close_blend_editor);
+    let hint = text(tr(if e.live {
+        "blends.changesPlayOnTheNode"
+    } else if e.node_id.is_empty() {
+        "blends.theTryKnobsShowWhich"
+    } else {
+        "blends.saveToHearChangesOn"
+    }))
+    .font(theme.ui_font(11.0, 400.0))
+    .color(theme.modal_text_muted())
+    .w_full()
+    .wrap();
+
+    if s.is_low_page() {
+        // The table has the height, with what is tried and kept beside it.
+        let table_w = width - 28.0 - LOW_SIDE_W - 10.0;
+        let side = col()
+            .key("be/side")
+            .w_full()
+            .h(0.0)
+            .grow(1.0)
+            .min_h(0.0)
+            .gap(6.0)
+            .pr(SCROLL_BAR_W)
+            .scroll_with_bar(theme)
+            .children(warnings(s, theme, e, &library))
+            .child(try_strip(s, theme, e, &facts))
+            .child(hint);
+        let card = col()
+            .key("blend-ed/card")
+            .px(14.0)
+            .pt(5.0)
+            .pb(6.0)
+            .gap(6.0)
+            .fill(theme.modal_bg())
+            .on_press(|_: &mut AppState| {})
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(8.0)
+                    .label(title)
+                    .child(head(s, theme, e).w(0.0).grow(1.0))
+                    .child(close()),
+            )
+            .child(
+                row()
+                    .w_full()
+                    .h(0.0)
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .gap(10.0)
+                    .child(
+                        col()
+                            .w(table_w)
+                            .h_full()
+                            .min_h(0.0)
+                            .gap(6.0)
+                            .child(build_table(s, theme, e, &facts, table_w))
+                            .child(tools(s, theme, e)),
+                    )
+                    .child(
+                        col()
+                            .w(LOW_SIDE_W)
+                            .h_full()
+                            .min_h(0.0)
+                            .gap(6.0)
+                            .child(side)
+                            .child(footer(s, theme, e)),
+                    ),
+            );
+        return hosted(s, "blend-ed", 0xB3000000, card, request_close_blend_editor);
+    }
+
     let card = col()
         .key("blend-ed/card")
         .w(width)
@@ -41,26 +119,14 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(8.0)
                 .child(text(title).font(theme.title_font(14.5)).color(theme.modal_text()))
                 .child(spacer())
-                .child(close_button(s, theme, "be/x", request_close_blend_editor)),
+                .child(close()),
         )
         .child(head(s, theme, e))
         .child(build_table(s, theme, e, &facts, width - 36.0))
         .children(warnings(s, theme, e, &library))
         .child(tools(s, theme, e))
         .child(try_strip(s, theme, e, &facts))
-        .child(
-            text(tr(if e.live {
-                "blends.changesPlayOnTheNode"
-            } else if e.node_id.is_empty() {
-                "blends.theTryKnobsShowWhich"
-            } else {
-                "blends.saveToHearChangesOn"
-            }))
-            .font(theme.ui_font(11.0, 400.0))
-            .color(theme.modal_text_muted())
-            .w_full()
-            .wrap(),
-        )
+        .child(hint)
         .child(footer(s, theme, e));
 
     hosted(s, "blend-ed", 0xB3000000, card, request_close_blend_editor)
@@ -70,7 +136,7 @@ fn head(s: &AppState, theme: &Theme, e: &BlendEdit) -> El {
     let (snap, sweep) = (e.data.snap, e.data.sweep);
     let name = row()
         .grow(1.0)
-        .min_w(200.0)
+        .min_w(if s.is_low_page() { 120.0 } else { 200.0 })
         .h(30.0)
         .px(10.0)
         .center_y()
@@ -187,6 +253,15 @@ fn tools(s: &AppState, theme: &Theme, e: &BlendEdit) -> El {
             press,
         )
     };
+    let export = || {
+        tool(
+            "be/export-namz",
+            Some("ui-save"),
+            tr("app.exportNamz"),
+            e.data.rows.is_empty(),
+            export_blend_as_namz,
+        )
+    };
     let matching = if e.matching() {
         tr("common.matching")
     } else {
@@ -226,13 +301,7 @@ fn tools(s: &AppState, theme: &Theme, e: &BlendEdit) -> El {
             )
             .help(tr("blends.setEachModelsLevelTrim")),
         )
-        .child(tool(
-            "be/export-namz",
-            Some("ui-save"),
-            tr("app.exportNamz"),
-            e.data.rows.is_empty(),
-            export_blend_as_namz,
-        ))
+        .child(if s.is_low_page() { as_icons(export) } else { export() })
 }
 
 fn try_strip(
@@ -301,17 +370,19 @@ fn try_strip(
                 .font(theme.ui_font(11.0, 700.0).tracking(0.8))
                 .color(theme.modal_text_secondary()),
         )
-        .child(row().gap(12.0).children(knobs))
-        .child(
-            text(line.as_str())
+        .child(row().gap(12.0).flex_wrap().children(knobs))
+        .children((!line.is_empty() || !s.is_low_page()).then(|| {
+            let words = text(line.as_str())
                 .font(theme.ui_font(11.5, 400.0))
                 .color(theme.modal_text_muted())
-                .truncate()
-                .grow(1.0)
-                .w(200.0)
-                .min_w(0.0)
-                .help(line.as_str()),
-        )
+                .help(line.as_str());
+
+            if s.is_low_page() {
+                words.w_full().wrap()
+            } else {
+                words.truncate().grow(1.0).w(200.0).min_w(0.0)
+            }
+        }))
 }
 
 fn footer(s: &AppState, theme: &Theme, e: &BlendEdit) -> El {
@@ -334,14 +405,18 @@ fn footer(s: &AppState, theme: &Theme, e: &BlendEdit) -> El {
         .w_full()
         .gap(8.0)
         .children((e.original.is_some() && !e.factory).then(|| {
-            button(
-                "be/del",
-                ButtonLook::Danger,
-                Some("ui-trash"),
-                tr("common.delete"),
-                false,
-                delete,
-            )
+            let delete = || {
+                button(
+                    "be/del",
+                    ButtonLook::Danger,
+                    Some("ui-trash"),
+                    tr("common.delete"),
+                    false,
+                    delete,
+                )
+            };
+
+            if s.is_low_page() { as_icons(delete) } else { delete() }
         }))
         .child(spacer())
         .child(button(

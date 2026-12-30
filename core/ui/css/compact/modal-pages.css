@@ -257,7 +257,8 @@ html[data-density="compact"] .modal-page .blend-editor-table-wrap {
   max-height: none;
 }
 
-html[data-density="compact"] .modal-page .blend-editor-body > :not(.blend-editor-table-wrap) {
+html[data-density="compact"] .modal-page .blend-editor-body > :not(.blend-editor-table-wrap),
+html[data-density="compact"] .modal-page .blend-editor-side > * {
   flex: none;
 }
 

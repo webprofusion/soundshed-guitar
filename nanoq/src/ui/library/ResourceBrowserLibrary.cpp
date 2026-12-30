@@ -24,6 +24,7 @@ namespace
 {
 constexpr float kPickerRailWidth = 180.0f;
 constexpr float kPickerRailGap = 12.0f;
+constexpr float kCountWidth = 600.0f; // under this, one line of tools has no room for the count
 constexpr std::string_view kSavedPrefix = "library:saved:";
 constexpr std::string_view kRootPrefix = "folders:root:";
 
@@ -773,6 +774,11 @@ void PickerLibraryPane::SetSearch(const std::string& text)
     ViewChanged(kCount | kChips | kPath | kList);
 }
 
+bool PickerLibraryPane::FoldsIntoFilters() const
+{
+    return s.LowPage();
+}
+
 int PickerLibraryPane::FiltersSet() const
 {
     if (!IsFolderSource() && !IsAllSource())
@@ -1308,7 +1314,9 @@ Ptr PickerLibraryPane::BuildToolbar()
     const std::string catLabel = catSet ? mi::KindLabel(mFilter.category) : std::string(Tr("library.allCategories"));
     add(s.ToolSelect(catLabel, catSet, [this](el::rect anchor) { OpenKindMenu(anchor); }, 0, Tr("common.category")));
 
-    if (mSource != Source::Favourites)
+    const bool folded = FoldsIntoFilters();
+
+    if (!folded && mSource != Source::Favourites)
     {
         auto heart = std::make_shared<IconButton>(
             theme, s.mIcons, mFilter.favoritesOnly ? "ui-heart-filled" : "ui-heart", IconButton::Look::Boxed);
@@ -1322,21 +1330,27 @@ Ptr PickerLibraryPane::BuildToolbar()
         add(heart);
     }
 
-    add(s.TagFilterButton(Tags()));
-
-    std::string sortLabel = Sorts()[0].label;
-
-    for (const auto& sort : Sorts())
+    if (!folded)
     {
-        if (mFilter.sort == sort.value && (library || !sort.libraryOnly))
+        add(s.TagFilterButton(Tags()));
+
+        std::string sortLabel = Sorts()[0].label;
+
+        for (const auto& sort : Sorts())
         {
-            sortLabel = sort.label;
+            if (mFilter.sort == sort.value && (library || !sort.libraryOnly))
+            {
+                sortLabel = sort.label;
+            }
         }
+
+        add(s.ToolSelect(sortLabel, false, [this](el::rect anchor) { OpenSortMenu(anchor); }, 0, Tr("common.sort")));
     }
 
-    add(s.ToolSelect(sortLabel, false, [this](el::rect anchor) { OpenSortMenu(anchor); }, 0, Tr("common.sort")));
+    const int filtersSet =
+        FiltersSet() + (folded ? static_cast<int>(mFilter.tags.size()) + (mFilter.favoritesOnly ? 1 : 0) : 0);
     add(s.ToolSelect(
-        Tr("common.filters"), FiltersSet() > 0, [this](el::rect anchor) { OpenFiltersMenu(anchor); }, FiltersSet()));
+        Tr("common.filters"), filtersSet > 0, [this](el::rect anchor) { OpenFiltersMenu(anchor); }, filtersSet));
 
     // Prev / Next stepping through the current list.
     auto prev = std::make_shared<IconButton>(theme, s.mIcons, "ui-prev", IconButton::Look::Boxed);
@@ -1376,6 +1390,21 @@ Ptr PickerLibraryPane::BuildToolbar()
     }
 
     top.push_back(Stretch(search, 1.0));
+
+    if (folded)
+    {
+        top.push_back(HGap(6));
+        top.insert(top.end(), tools.begin(), tools.end());
+
+        if (MainWidth() >= kCountWidth)
+        {
+            top.push_back(HGap(8));
+            top.push_back(count);
+        }
+
+        return FixedHeight(30, Row(top));
+    }
+
     top.push_back(HGap(8));
     top.push_back(count);
     tools.push_back(Stretch());
@@ -1934,20 +1963,61 @@ void PickerLibraryPane::OpenFiltersMenu(el::rect anchor)
         }
     }
 
+    std::vector<MenuItem> fourth;
     third.push_back({Tr("common.filters"), false, true, {}});
+
+    if (FoldsIntoFilters())
+    {
+        // What has buttons of its own where there is a line for them.
+        fourth.push_back({Tr("common.sort"), false, true, {}});
+
+        for (const auto& sort : Sorts())
+        {
+            if (library || !sort.libraryOnly)
+            {
+                fourth.push_back(choice(sort.label, mFilter.sort == sort.value,
+                                        [this, v = std::string(sort.value)] { mFilter.sort = v; }));
+            }
+        }
+
+        if (mSource != Source::Favourites)
+        {
+            third.push_back(choice(Tr("common.favouritesOnly"), mFilter.favoritesOnly,
+                                   [this] { mFilter.favoritesOnly = !mFilter.favoritesOnly; }));
+        }
+
+        const auto tags = mFilter.tags.size();
+        MenuItem byTag{Tr("common.tags"), tags > 0, false, [this, anchor] { s.OpenTagFilter(anchor, Tags()); }};
+        byTag.detail = tags > 0 ? std::to_string(tags) : std::string();
+        byTag.tooltip = Tr("library.filterByTag");
+        third.push_back(std::move(byTag));
+    }
+
     MenuItem reset{Tr("common.reset"), false, false, [this] { ResetFilters(); }};
     reset.disabled = !AnythingFiltered();
     third.push_back(std::move(reset));
 
-    if (library && s.ViewSize().x >= 560.0f)
+    if ((library || !fourth.empty()) && s.ViewSize().x >= 560.0f)
     {
-        s.OpenDropdownColumns(el::rect{anchor.right - 3.0f * 150.0f - 20.0f, anchor.top, anchor.right, anchor.bottom},
-                              {std::move(first), std::move(second), std::move(third)}, 150.0f);
+        std::vector<std::vector<MenuItem>> columns{std::move(first)};
+
+        for (auto* more : {&second, &third, &fourth})
+        {
+            if (!more->empty())
+            {
+                columns.push_back(std::move(*more));
+            }
+        }
+
+        const float width = static_cast<float>(columns.size()) * 150.0f + 20.0f;
+        s.OpenDropdownColumns(el::rect{anchor.right - width, anchor.top, anchor.right, anchor.bottom},
+                              std::move(columns), 150.0f);
         return;
     }
 
     first.insert(first.end(), second.begin(), second.end());
     first.insert(first.end(), third.begin(), third.end());
+    first.insert(first.end(), fourth.begin(), fourth.end());
     s.OpenDropdown(anchor, std::move(first), 190.0f);
 }
 

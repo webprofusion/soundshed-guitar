@@ -1,8 +1,8 @@
 use crate::app_state::AppState;
 use crate::i18n::{tr, tr_args};
 use crate::model::*;
-use crate::theme::{Theme, apply_control_box, argb, mix};
-use rune::{El, LineCap, Shape, canvas, col, el, row, spacer, text};
+use crate::theme::{Theme, apply_control_box, argb, mix, set_alpha};
+use rune::{Color, El, LineCap, Shape, canvas, col, el, row, spacer, text};
 
 pub(crate) const MIN_FREQ: f64 = 20.0;
 pub(crate) const MAX_FREQ: f64 = 20_000.0;
@@ -193,6 +193,63 @@ pub(crate) fn plot_card(theme: &Theme, title: &str, right: Option<El>, body: El)
         .child(header)
         .child(body);
     apply_control_box(card, &theme.skin.card, None)
+}
+
+/// Levels up a plot of this height: `range` dB at its top, as far under 0 at its foot.
+#[derive(Clone, Copy)]
+pub(crate) struct DbAxis {
+    pub height: f32,
+    pub range: f64,
+}
+
+impl DbAxis {
+    pub fn inner(self) -> f32 {
+        self.height - EQ_PAD * 2.0
+    }
+
+    pub fn y(self, db: f64) -> f32 {
+        EQ_PAD + ((self.range - db.clamp(-self.range, self.range)) / (2.0 * self.range)) as f32 * self.inner()
+    }
+
+    pub fn db(self, y: f32) -> f64 {
+        let down = f64::from((y - EQ_PAD) / self.inner()).clamp(0.0, 1.0);
+        self.range - down * 2.0 * self.range
+    }
+}
+
+/// The values by a handle while it is dragged.
+pub(crate) fn drag_tip(theme: &Theme, tip: &str, x: f32, y: f32, plot_w: f32) -> El {
+    let width = (tip.len() as f32 * 6.2 + 14.0).max(60.0);
+    let left = (x - width * 0.5).clamp(4.0, (plot_w - width - 4.0).max(4.0));
+    let top = if y > 32.0 { y - 30.0 } else { y + 14.0 };
+    el().absolute(left, top)
+        .px(7.0)
+        .py(3.0)
+        .radius(4.0)
+        .fill(argb(0xDD10131A))
+        .border(1.0, set_alpha(theme.text(), 0.25))
+        .child(text(tip).font(theme.ui_font(9.5, 600.0)).color(Color::WHITE))
+}
+
+/// The ring round the handle of the band last tapped, or the one whose controls show.
+pub(crate) fn picked_ring(x: f32, y: f32, colour: rune::Color) -> El {
+    el().absolute(x - 12.0, y - 12.0)
+        .size(24.0, 24.0)
+        .radius(12.0)
+        .border(1.5, colour)
+}
+
+pub(crate) fn draw_dashed_h_line(mut sh: Shape, x0: f32, x1: f32, y: f32, col: rune::Color) -> Shape {
+    let (lo, hi) = if x0 <= x1 { (x0, x1) } else { (x1, x0) };
+    let mut x = lo;
+
+    while x < hi {
+        let end = (x + 3.0).min(hi);
+        sh = sh.line([x, y], [end, y], 1.5, LineCap::Butt, col);
+        x += 6.0;
+    }
+
+    sh
 }
 
 /// A response over its grid, with another one dashed behind it (`drawResponsePlot`).

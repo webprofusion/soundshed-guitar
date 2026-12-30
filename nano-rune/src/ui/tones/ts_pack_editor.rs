@@ -1,4 +1,4 @@
-use super::ts_dialog::{check_row, dialog_or_page, field, footer_button, input_box, picture_row, status_line};
+use super::ts_dialog::{check_row, dialog_or_page, field, footer_button, form, input_box, picture_row};
 use super::*;
 use crate::ui::scroll_bar::ScrollBar;
 
@@ -94,7 +94,12 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let mut list = col()
         .key("tspk/list")
         .w_full()
-        .max_h(170.0)
+        // As tall as a low page leaves it, so the page itself has nothing to scroll.
+        .max_h(if s.is_low_page() {
+            (s.viewport[1] - 185.0).max(80.0)
+        } else {
+            170.0
+        })
         .radius(8.0)
         .fill(theme.input())
         .border(1.0, theme.modal_border())
@@ -127,10 +132,10 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .placeholder(tr("app.shortPackDescription"), theme.modal_text_muted())
         .color(theme.modal_text())
         .on_edit(|s: &mut AppState| &mut s.ts_pack_desc);
-    let body = col()
-        .child(field(theme, tr("common.packTitle"), input_box(theme, 1, title_input)))
-        .child(field(theme, tr("common.description"), input_box(theme, 2, description)))
-        .child(field(
+    let details = vec![
+        field(theme, tr("common.packTitle"), input_box(theme, 1, title_input)),
+        field(theme, tr("common.description"), input_box(theme, 2, description)),
+        field(
             theme,
             tr("app.packImageOptional"),
             picture_row(
@@ -142,33 +147,36 @@ pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 PictureFor::Pack,
                 pack.busy,
             ),
-        ))
-        .child(
-            col()
+        ),
+    ];
+    let presets = vec![
+        col()
+            .w_full()
+            .gap(5.0)
+            .child(
+                if s.is_low_page() {
+                    col().gap(2.0)
+                } else {
+                    row().gap(8.0).center_y()
+                }
                 .w_full()
-                .gap(5.0)
                 .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .center_y()
-                        .child(
-                            text(label.to_uppercase())
-                                .font(theme.ui_font(10.0, 700.0))
-                                .color(theme.modal_text_secondary())
-                                .truncate()
-                                .grow(1.0)
-                                .min_w(0.0),
-                        )
-                        .child(
-                            text(hint)
-                                .font(theme.ui_font(10.0, 400.0))
-                                .color(theme.modal_text_muted()),
-                        ),
+                    text(label.to_uppercase())
+                        .font(theme.ui_font(10.0, 700.0))
+                        .color(theme.modal_text_secondary())
+                        .truncate()
+                        .grow(if s.is_low_page() { 0.0 } else { 1.0 })
+                        .min_w(0.0),
                 )
-                .child(list),
-        )
-        .child(status_line(theme, &pack.status, pack.busy));
+                .child(
+                    text(hint)
+                        .font(theme.ui_font(10.0, 400.0))
+                        .color(theme.modal_text_muted()),
+                ),
+            )
+            .child(list),
+    ];
+    let body = form(s, theme, details, presets, (&pack.status, pack.busy));
     let title = tr(if folder.is_some() {
         "toneSharing.createPackFromFolder"
     } else if s.ts_pack_edit_id.is_empty() {

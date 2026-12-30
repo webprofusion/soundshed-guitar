@@ -27,10 +27,10 @@ pub(super) fn dialog(
         .center_in_reach(s)
         .fill(argb(0x99000000))
         .on_press(on_close)
-        .child(card(s, theme, key, title, width, on_close, body, footer))
+        .child(card(s, theme, key, title, width, on_close, body, footer, false))
 }
 
-/// A page in a small window (`DialogPage`).
+/// A page in a small window (`DialogPage`), with its buttons in the title bar where it is low.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn dialog_or_page(
     s: &AppState,
@@ -42,7 +42,7 @@ pub(super) fn dialog_or_page(
     body: El,
     footer: Vec<El>,
 ) -> El {
-    let card = card(s, theme, key, title, width, on_close, body, footer);
+    let card = card(s, theme, key, title, width, on_close, body, footer, true);
     hosted(s, key, 0x99000000, card, on_close)
 }
 
@@ -56,9 +56,16 @@ fn card(
     on_close: OnClose,
     body: El,
     footer: Vec<El>,
+    as_page: bool,
 ) -> El {
     let rule = || el().w_full().h(1.0).fill(theme.modal_border());
-    let header = title_bar(s, theme, &format!("{key}/x"), title, Vec::new(), on_close)
+    let (beside, footer) = if as_page && s.is_low_page() {
+        (footer, Vec::new())
+    } else {
+        (Vec::new(), footer)
+    };
+    let has_footer = !footer.is_empty();
+    let header = title_bar(s, theme, &format!("{key}/x"), title, beside, on_close)
         .px(16.0)
         .py(s.dialog_pad(12.0));
     let mut buttons = row()
@@ -92,12 +99,32 @@ fn card(
                 .min_h(0.0)
                 .shrink()
                 .px(16.0)
-                .py(14.0)
+                .py(if as_page && s.is_low_page() { 8.0 } else { 14.0 })
                 .gap(12.0)
                 .scroll_with_bar(theme),
         )
-        .child(rule())
-        .child(buttons)
+        .children(has_footer.then(rule))
+        .children(has_footer.then_some(buttons))
+}
+
+/// A form's fields one under another, or in two columns on a low page. What it has to say comes last,
+/// or first where the end is out of sight.
+pub(super) fn form(s: &AppState, theme: &Theme, left: Vec<El>, right: Vec<El>, (message, busy): (&str, bool)) -> El {
+    let status = status_line(theme, message, busy);
+
+    if !s.is_low_page() {
+        return col().children(left).children(right).child(status);
+    }
+
+    let column = |fields: Vec<El>| col().w(0.0).grow(1.0).min_w(0.0).gap(10.0).children(fields);
+    col().children((!message.is_empty()).then_some(status)).child(
+        row()
+            .w_full()
+            .items_start()
+            .gap(16.0)
+            .child(column(left))
+            .child(column(right)),
+    )
 }
 
 pub(super) fn footer_button(

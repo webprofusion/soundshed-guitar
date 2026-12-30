@@ -174,6 +174,13 @@ class ResponsePlot : public el::element, public Drawn, public Focusable
     /// The height a card takes around a plot `plotHeight` high, for the theme's padding.
     [[nodiscard]] static float CardHeight(const Theme& theme, float plotHeight);
 
+    /// The least height it takes, where a page has less than its usual 100 px for it.
+    ResponsePlot& MinHeight(float height)
+    {
+        mMinHeight = height;
+        return *this;
+    }
+
     /// The card's header line and its well (where the plot is drawn) inside a card at `bounds`,
     /// for another plot drawn in the same card (MultibandPlot).
     [[nodiscard]] static el::rect CardHeader(const Theme& theme, const el::rect& bounds);
@@ -290,6 +297,7 @@ class ResponsePlot : public el::element, public Drawn, public Focusable
     [[nodiscard]] el::rect Well(const el::rect& bounds) const;
 
     const Theme& mTheme;
+    float mMinHeight = 100.0f;
     bool mCard = false;
     std::string mCardTitle;
     std::string mCardRange;

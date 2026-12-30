@@ -253,6 +253,34 @@ describe("EqPanel with a band picker", () => {
   });
 });
 
+describe("the curve's size", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is followed while the EQ is open, as when a phone is turned", () => {
+    let resized = (): void => {};
+    const disconnect = vi.fn();
+    vi.stubGlobal("ResizeObserver", class { constructor(callback: () => void) { resized = callback; } observe(): void {} disconnect = disconnect; });
+    const { bandsHost } = mountHost();
+    const canvas = document.createElement("canvas");
+    const size = { width: 0, height: 0 };
+    Object.defineProperty(canvas, "clientWidth", { get: () => size.width });
+    Object.defineProperty(canvas, "clientHeight", { get: () => size.height });
+    const context = new Proxy({}, {
+      get: (_target, name) => (name === "measureText" ? () => ({ width: 10 }) : name === "createLinearGradient" ? () => ({ addColorStop: () => {} }) : () => {}),
+      set: () => true,
+    });
+    canvas.getContext = (() => context) as unknown as typeof canvas.getContext;
+    const panel = new EqPanel({ bandsHost, canvas, idPrefix: "test" }, makeBinding().binding);
+    [[645, 77], [295, 160]].forEach(([width, height]) => {
+      Object.assign(size, { width, height });
+      resized();
+      expect([canvas.width, canvas.height]).toEqual([width, height]);
+    });
+    panel.destroy();
+    expect(disconnect).toHaveBeenCalled();
+  });
+});
+
 describe("the curve's Q handles", () => {
   const bands = buildEqBandConfigsFromParams({ bands: 2 });
   const mountCurve = (onChange = () => {}, onCommit = () => {}) => {

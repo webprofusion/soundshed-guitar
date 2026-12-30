@@ -9,13 +9,15 @@ use crate::model::*;
 use crate::theme::{Theme, apply_control_box, argb, set_alpha};
 use crate::ui::eq_panel::{EqTarget, node_band_count, pick_band, picked_band, tapped_band};
 use crate::ui::plots::{
-    EQ_PAD, MAX_FREQ, MIN_FREQ, build_log_axis_row, draw_spectrum, freq_to_x_pad, parse_hz_from_label, plot_card,
-    range_text,
+    DbAxis, EQ_PAD, MAX_FREQ, MIN_FREQ, build_log_axis_row, drag_tip, draw_dashed_h_line, draw_spectrum, freq_to_x_pad,
+    parse_hz_from_label, picked_ring, plot_card, range_text,
 };
 use rune::{Color, Cursor, Drag, El, LineCap, Phase, Shape, Tx, canvas, col, el, text};
 
 const PLOT_H: f32 = 140.0;
-const INNER_H: f32 = PLOT_H - EQ_PAD * 2.0;
+/// The least it is given on a low page, and what its frequencies take under it.
+const LOW_PLOT_H: f32 = 64.0;
+const AXIS_H: f32 = 15.0;
 /// Wider than the ±12 dB a band moves by, so its handle stays inside the plot (`eqPlot.ts`).
 const RANGE_DB: f64 = 18.0;
 const SAMPLES: usize = 160;
@@ -396,6 +398,18 @@ fn build_plot(
             EqOwner::Node(_) => 560.0,
         })
         .max(160.0);
+    // On a low page the bands under it come first, and it has the height they leave.
+    let height_key = format!("{width_key}/h");
+    let low = s.is_low_page() && matches!(owner, EqOwner::Dialog(EqTarget::Global));
+    let axis = DbAxis {
+        height: if low {
+            let room = s.dynamic_widths.get(&height_key).copied().unwrap_or(0.0);
+            (room - AXIS_H).max(LOW_PLOT_H)
+        } else {
+            PLOT_H
+        },
+        range: RANGE_DB,
+    };
     let inner_w = (plot_w - EQ_PAD * 2.0).max(40.0);
     let tapped = tapped_band(s, &key, bands.len());
     // With too many bands to show all their controls one always shows, tapped or not.
@@ -405,23 +419,23 @@ fn build_plot(
         curve
             .iter()
             .filter(|(hz, _)| (MIN_FREQ..=MAX_FREQ).contains(hz))
-            .map(|&(hz, db)| [to_x(hz), db_to_y(db)])
+            .map(|&(hz, db)| [to_x(hz), axis.y(db)])
             .collect()
     };
 
     let grid = theme.plot_grid();
-    let zero_y = db_to_y(0.0);
-    let mut sh = Shape::new().view_box(plot_w, PLOT_H);
+    let zero_y = axis.y(0.0);
+    let mut sh = Shape::new().view_box(plot_w, axis.height);
 
     for hz in [
         20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0,
     ] {
         let x = to_x(hz);
-        sh = sh.line([x, EQ_PAD], [x, PLOT_H - EQ_PAD], 1.0, LineCap::Butt, grid);
+        sh = sh.line([x, EQ_PAD], [x, axis.height - EQ_PAD], 1.0, LineCap::Butt, grid);
     }
 
     for db in [-18.0, -9.0, 0.0, 9.0, 18.0] {
-        let y = db_to_y(db);
+        let y = axis.y(db);
         sh = sh.line([EQ_PAD, y], [plot_w - EQ_PAD, y], 1.0, LineCap::Butt, grid);
     }
 
@@ -431,7 +445,7 @@ fn build_plot(
             &s.client.spectrum_freqs,
             &s.client.spectrum_bins,
             &to_x,
-            [EQ_PAD, EQ_PAD, inner_w, INNER_H],
+            [EQ_PAD, EQ_PAD, inner_w, axis.inner()],
             Some(theme),
             theme.plot_spectrum_line(),
         );
@@ -463,13 +477,13 @@ fn build_plot(
     if let Some((idx, band)) = wings {
         let (lo, hi) = q_wing_freqs(band.freq, band.q);
         let colour = set_alpha(band_colour(idx), 0.38);
-        sh = draw_dashed_h_line(sh, to_x(lo), to_x(hi), db_to_y(band.gain), colour);
+        sh = draw_dashed_h_line(sh, to_x(lo), to_x(hi), axis.y(band.gain), colour);
     }
 
     let mut plot = el()
         .key(format!("eq-plot/{key}"))
         .w_full()
-        .h(PLOT_H)
+        .h(axis.height)
         .clip_rounded(theme.skin.plot.radius)
         .on_layout_tx(move |s: &mut AppState, r, tx| {
             let w = r[2].max(160.0);
@@ -480,9 +494,14 @@ fn build_plot(
                 tx.live_only();
             }
         })
-        .child(canvas(sh).size(plot_w, PLOT_H).absolute(0.0, 0.0));
+        .child(canvas(sh).size(plot_w, axis.height).absolute(0.0, 0.0));
     plot = apply_control_box(plot, &theme.skin.plot, None);
-    let at = PlotAt { owner, plot_w, inner_w };
+    let at = PlotAt {
+        owner,
+        axis,
+        plot_w,
+        inner_w,
+    };
 
     // Under the handles, so a band's own stays on top when its Q is very narrow.
     if let Some((idx, band)) = wings {
@@ -493,7 +512,7 @@ fn build_plot(
 
     for (idx, band) in bands.iter().enumerate() {
         plot = plot
-            .children((ringed == Some(idx)).then(|| picked_ring(to_x(band.freq), db_to_y(band.gain), band_colour(idx))))
+            .children((ringed == Some(idx)).then(|| picked_ring(to_x(band.freq), axis.y(band.gain), band_colour(idx))))
             .child(band_handle(s, theme, &at, idx, band));
     }
 
@@ -505,9 +524,26 @@ fn build_plot(
             theme,
             &drag.tooltip,
             to_x(band.freq),
-            db_to_y(band.gain),
+            axis.y(band.gain),
             plot_w,
         ));
+    }
+
+    if low {
+        return col()
+            .key("eq-plot/low")
+            .w_full()
+            .h(0.0)
+            .grow(1.0)
+            .min_h(LOW_PLOT_H + AXIS_H)
+            .gap(2.0)
+            .on_layout_tx(move |s: &mut AppState, [.., h], tx| {
+                if (s.dynamic_widths.insert(height_key.clone(), h).unwrap_or(0.0) - h).abs() <= 0.5 {
+                    tx.live_only();
+                }
+            })
+            .child(plot)
+            .child(build_log_axis_row(plot_w, EQ_PAD, theme));
     }
 
     plot_card(
@@ -525,6 +561,7 @@ fn build_plot(
 /// Where a handle is put, and what it changes.
 struct PlotAt {
     owner: EqOwner,
+    axis: DbAxis,
     plot_w: f32,
     inner_w: f32,
 }
@@ -533,7 +570,7 @@ impl PlotAt {
     fn place(&self, handle: El, x: f32, y: f32, size: f32) -> El {
         handle.size(size, size).absolute(
             (x - size * 0.5).clamp(0.0, self.plot_w - size),
-            (y - size * 0.5).clamp(0.0, PLOT_H - size),
+            (y - size * 0.5).clamp(0.0, self.axis.height - size),
         )
     }
 }
@@ -554,7 +591,7 @@ fn q_handle(s: &AppState, theme: &Theme, at: &PlotAt, idx: usize, band: &PlotBan
     let (lo, hi) = q_wing_freqs(band.freq, band.q);
     let (x, y) = (
         freq_to_x_pad(if right { hi } else { lo }, EQ_PAD, at.inner_w),
-        db_to_y(band.gain),
+        at.axis.y(band.gain),
     );
     let dragged = dragging(s, at, idx, kind);
     let (owner, band, plot_w, inner_w) = (at.owner.clone(), band.clone(), at.plot_w, at.inner_w);
@@ -610,7 +647,8 @@ fn drag_start(s: &mut AppState, drag: &Drag) -> Option<(f32, f32)> {
 /// A band's own handle: a tap picks the band, a drag moves it, the wheel turns its Q and a double
 /// click puts it back.
 fn band_handle(s: &AppState, theme: &Theme, at: &PlotAt, idx: usize, band: &PlotBand) -> El {
-    let (x, y) = (freq_to_x_pad(band.freq, EQ_PAD, at.inner_w), db_to_y(band.gain));
+    let (axis, x) = (at.axis, freq_to_x_pad(band.freq, EQ_PAD, at.inner_w));
+    let y = axis.y(band.gain);
     let dragged = dragging(s, at, idx, EqHandleKind::Main);
     let size = if dragged { HANDLE + 4.0 } else { HANDLE };
     let (owner, moved, plot_w, inner_w) = (at.owner.clone(), band.clone(), at.plot_w, at.inner_w);
@@ -656,7 +694,7 @@ fn band_handle(s: &AppState, theme: &Theme, at: &PlotAt, idx: usize, band: &Plot
                     };
                     let gain = if moved.kind.has_gain() {
                         let (min, max) = moved.gain_range;
-                        let db = y_to_db(from_y + drag.dy / zoom).clamp(min, max);
+                        let db = axis.db(from_y + drag.dy / zoom).clamp(min, max);
 
                         // Easy to leave at 0 dB.
                         if db.abs() < 0.3 {
@@ -697,40 +735,9 @@ fn band_handle(s: &AppState, theme: &Theme, at: &PlotAt, idx: usize, band: &Plot
     at.place(handle, x, y, size)
 }
 
-/// The values by a handle while it is dragged.
-fn drag_tip(theme: &Theme, tip: &str, x: f32, y: f32, plot_w: f32) -> El {
-    let width = (tip.len() as f32 * 6.2 + 14.0).max(60.0);
-    let left = (x - width * 0.5).clamp(4.0, (plot_w - width - 4.0).max(4.0));
-    let top = if y > 32.0 { y - 30.0 } else { y + 14.0 };
-    el().absolute(left, top)
-        .px(7.0)
-        .py(3.0)
-        .radius(4.0)
-        .fill(argb(0xDD10131A))
-        .border(1.0, set_alpha(theme.text(), 0.25))
-        .child(text(tip).font(theme.ui_font(9.5, 600.0)).color(Color::WHITE))
-}
-
-fn db_to_y(db: f64) -> f32 {
-    EQ_PAD + ((RANGE_DB - db.clamp(-RANGE_DB, RANGE_DB)) / (2.0 * RANGE_DB)) as f32 * INNER_H
-}
-
-fn y_to_db(y: f32) -> f64 {
-    let down = f64::from((y - EQ_PAD) / INNER_H).clamp(0.0, 1.0);
-    RANGE_DB - down * 2.0 * RANGE_DB
-}
-
 fn x_to_freq(x: f32, inner_w: f32) -> f64 {
     let along = f64::from((x - EQ_PAD) / inner_w.max(1.0)).clamp(0.0, 1.0);
     MIN_FREQ * (MAX_FREQ / MIN_FREQ).powf(along)
-}
-
-/// The ring round the handle of the band last tapped, or the one whose controls show.
-fn picked_ring(x: f32, y: f32, colour: rune::Color) -> El {
-    el().absolute(x - 12.0, y - 12.0)
-        .size(24.0, 24.0)
-        .radius(12.0)
-        .border(1.5, colour)
 }
 
 /// What the tip by a dragged handle says.
@@ -764,19 +771,6 @@ fn q_from_wing_freq(fc: f64, drag_freq: f64, is_right: bool, q_min: f64, q_max: 
     (q.clamp(q_min, q_max) * 10.0).round() / 10.0
 }
 
-fn draw_dashed_h_line(mut sh: Shape, x0: f32, x1: f32, y: f32, col: rune::Color) -> Shape {
-    let (lo, hi) = if x0 <= x1 { (x0, x1) } else { (x1, x0) };
-    let mut x = lo;
-
-    while x < hi {
-        let end = (x + 3.0).min(hi);
-        sh = sh.line([x, y], [end, y], 1.5, LineCap::Butt, col);
-        x += 6.0;
-    }
-
-    sh
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -792,7 +786,11 @@ mod tests {
 
     #[test]
     fn a_place_on_the_plot_reads_back_as_the_value_drawn_there() {
-        assert!((y_to_db(db_to_y(-7.5)) + 7.5).abs() < 1e-3);
+        let axis = DbAxis {
+            height: 90.0,
+            range: RANGE_DB,
+        };
+        assert!((axis.db(axis.y(-7.5)) + 7.5).abs() < 1e-3);
         assert!((x_to_freq(freq_to_x_pad(440.0, EQ_PAD, 500.0), 500.0) - 440.0).abs() < 0.1);
     }
 }

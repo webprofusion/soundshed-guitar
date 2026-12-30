@@ -221,3 +221,35 @@ it("marks the dialogs that are pages, and no others", () => {
     "preset-details-modal", "resource-browser-modal", "tone-sharing-pack-modal", "tone-sharing-pack-view-modal", "tone-sharing-publish-modal",
   ]);
 });
+
+describe("on a phone held sideways", () => {
+  const css = readFileSync("css/compact/modal-pages-short.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const html = ["eq-modal", "blend-editor-modal", "tone-sharing-publish-modal", "tone-sharing-pack-modal"]
+    .map((file) => readFileSync(`ui-components/modals/${file}.html`, "utf8")).join("\n");
+
+  it("lays out four pages afresh, and nothing on a taller screen or in the full window", () => {
+    const selectors = Array.from(css.matchAll(/([^{}]+)\{/g)).map((match) => match[1].trim()).filter((selector) => !selector.startsWith("@"));
+    expect(selectors.length).toBeGreaterThan(20);
+    selectors.forEach((selector) => {
+      expect(selector).toMatch(/^html\[data-compact-short\] (:is\()?#(eq|blend-editor|tone-sharing-publish|tone-sharing-pack)-modal/);
+      expect(selector).not.toContain("practice");
+    });
+  });
+
+  it("names only parts these pages have, so none is left where the taller page had it", () => {
+    // Made by the scripts: the band controls, the blend's table and the tag chips.
+    const made = readFileSync("ts/eqPanel.ts", "utf8") + readFileSync("ts/eqBandStrip.ts", "utf8") + readFileSync("ts/blendEditor/table.ts", "utf8")
+      + readFileSync("ts/signalPath/paramsPanel/enumPicker.ts", "utf8") + readFileSync("ts/toneSharingPanel/publish.ts", "utf8");
+    const names = new Set(Array.from(css.matchAll(/[.#]([a-z][\w-]*[a-z])/g)).map((match) => match[1]));
+    names.forEach((name) => expect(html + made, name).toContain(name));
+  });
+
+  it("keeps the Try strip and its note together, to be a column beside the table", () => {
+    const host = document.createElement("div");
+    host.innerHTML = html;
+    const side = host.querySelector(".blend-editor-side");
+    expect(Array.from(side?.children ?? []).map((child) => child.className)).toEqual(["blend-editor-try", "blend-test-note"]);
+    // The name field takes the title's place on screen; the title still names the dialog.
+    expect(host.querySelector(".blend-editor-modal")?.getAttribute("aria-labelledby")).toBe(host.querySelector("#blend-editor-modal h3")?.id);
+  });
+});

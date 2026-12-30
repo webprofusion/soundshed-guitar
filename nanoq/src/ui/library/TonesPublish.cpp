@@ -121,6 +121,11 @@ class PublishTagChip final : public Pressable
 constexpr const char* kPublishPage = "publishPreset"; // DialogParts::page
 constexpr const char* kPackPage = "pack";
 
+// Either form on a page too low for one column (BuildLowForm).
+constexpr float kLowFormGap = 20.0f;
+constexpr float kLowFormPadY = 6.0f;
+constexpr float kLowFormStatus = 20.0f;
+
 /// Wraps a vector of PublishTagChips into horizontal rows fitting within `maxWidth`.
 Ptr WrapTagChips(const std::vector<std::shared_ptr<PublishTagChip>>& chips, float maxWidth)
 {
@@ -415,9 +420,8 @@ void Shell::OpenPublishPresetModal()
     titleBox->set_text(activePreset.name);
 
     auto descBox = el::share(el::basic_text_box(activePreset.description, Font(Weight::Regular)));
-    auto descEl =
-        FixedHeight(68, Rounded(mTheme.Tertiary(), 3.0f,
-                                VScroll(el::share(el::margin(el::rect{10.0f, 8.0f, 10.0f, 8.0f}, el::hold(descBox))))));
+    auto descFace = Rounded(mTheme.Tertiary(), 3.0f,
+                            VScroll(el::share(el::margin(el::rect{10.0f, 8.0f, 10.0f, 8.0f}, el::hold(descBox)))));
 
     // Tag chips from StandardTags(), pre-selecting the preset's tags.
     std::set<std::string> initialTags(activePreset.tags.begin(), activePreset.tags.end());
@@ -906,13 +910,29 @@ void Shell::OpenPublishPresetModal()
         std::make_shared<Text>(mTheme, Tr("toneSharing.addToPackAfterPublishing"), 11.5f, Weight::Medium);
     packAssignHeader->Colour(mTheme.ModalTextSecondary());
 
-    // The tags wrap to the width there is.
+    // The tags wrap to the width there is, and a page too low for one column has two.
     const auto parts = [this, st, tagChips, cancelBtn, submitBtn, titleRow = Ptr(FixedHeight(34, titleEl)),
                         titleLabel = label(Tr("common.title")), descLabel = label(Tr("common.description")),
-                        tagsLabel = label(Tr("common.tags")), descEl, packAssignHeader, newPackBtn, draftPackBtn,
+                        tagsLabel = label(Tr("common.tags")), descFace, packAssignHeader, newPackBtn, draftPackBtn,
                         statusText, progressText]() -> DialogParts {
-        const float width = mWide ? 480.0f : PageArea().width() - 40.0f;
+        const bool low = LowPage();
+        const float width = mWide ? 480.0f : low ? LowFormColumn() : PageArea().width() - 40.0f;
         draftPackBtn->Size(std::min(240.0f, width - 116.0f), 28);
+        progressText->Hug(low);
+
+        if (low)
+        {
+            const float height = LowFormHeight();
+            return BuildLowForm(
+                Tr("common.publishPreset"),
+                Col({titleLabel, titleRow, VGap(4), descLabel,
+                     FixedHeight(std::max(40.0f, height - 20.0f - 34.0f - 4.0f - 20.0f), descFace)}),
+                Col({tagsLabel, WrapTagChips(tagChips, width), VGap(6), FixedHeight(20, packAssignHeader),
+                     FixedHeight(28, Row({newPackBtn, HGap(8), draftPackBtn, Stretch()})), Stretch()}),
+                statusText, progressText, {cancelBtn, submitBtn});
+        }
+
+        const Ptr descEl = FixedHeight(68, descFace);
         std::vector<Ptr> rows{
             titleLabel,
             titleRow,
@@ -947,6 +967,35 @@ void Shell::OpenPublishPresetModal()
         }
     };
     mOnOverlayClosed = [st] { st->closed = true; };
+}
+
+// ── Both forms on a phone on its side ───────────────────────────────────────────
+
+float Shell::LowFormColumn() const
+{
+    return std::floor((PageArea().width() - 2.0f * kDialogPagePadX - kLowFormGap) * 0.5f);
+}
+
+float Shell::LowFormHeight() const
+{
+    return PageArea().height() - PageBarHeight(false) - 2.0f * kLowFormPadY - kLowFormStatus;
+}
+
+DialogParts Shell::BuildLowForm(const std::string& title, Ptr left, Ptr right, Ptr status, Ptr progress,
+                                std::vector<Ptr> actions)
+{
+    const float column = LowFormColumn();
+    auto columns =
+        Row({FixedWidth(column, std::move(left)), HGap(kLowFormGap), FixedWidth(column, std::move(right)), Stretch()});
+    // What it says is under the scrolling, so that a failure is seen from anywhere in the form.
+    return {.title = title,
+            .body = Col({Stretch(VScroll(std::move(columns)), 1.0),
+                         FixedHeight(kLowFormStatus, Row({Stretch(std::move(status)), HGap(8), std::move(progress)}))}),
+            .actions = std::move(actions),
+            .width = 540.0f,
+            .height = 510.0f,
+            .padY = kLowFormPadY,
+            .stretch = true};
 }
 
 // ── Create / Edit Pack (toneSharingPanel/packEditor.ts & folderPack.ts) ─────────
@@ -1050,9 +1099,8 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
     }
 
     auto descBox = el::share(el::basic_text_box("", Font(Weight::Regular)));
-    auto descEl =
-        FixedHeight(56, Rounded(mTheme.Tertiary(), 3.0f,
-                                VScroll(el::share(el::margin(el::rect{10.0f, 8.0f, 10.0f, 8.0f}, el::hold(descBox))))));
+    auto descFace = Rounded(mTheme.Tertiary(), 3.0f,
+                            VScroll(el::share(el::margin(el::rect{10.0f, 8.0f, 10.0f, 8.0f}, el::hold(descBox)))));
 
     auto imageLabel = std::make_shared<Text>(mTheme, Tr("toneSharing.noImageSelected"), 11.0f);
     imageLabel->Colour(mTheme.TextMuted());
@@ -1873,44 +1921,74 @@ void Shell::OpenPackModal(const std::string& packId, const std::string& preCheck
         }
     });
 
-    auto listBox =
-        FixedHeight(150.0f, Over(VScroll(listSlot), el::share(Surface(mTheme.Input(), mTheme.Border(), 6.0f))));
-
-    std::vector<Ptr> rows{
-        label(Tr("common.packTitle")),
-        FixedHeight(34, titleEl),
-        VGap(8),
-        label(Tr("common.description")),
-        descEl,
-        VGap(8),
-        label(Tr("app.packImageOptional")),
-        FixedHeight(26, Row({chooseImageBtn, HGap(8), Middle(imageLabel), Stretch(), clearImageBtn})),
-        VGap(10),
-        FixedHeight(20, Row({Middle(itemsHeading), Stretch(), Middle(itemsHint)})),
-        VGap(4),
-        listBox,
-        VGap(8),
-        FixedHeight(20, statusText),
-        FixedHeight(18, progressText),
-    };
-
+    const Ptr listFace = Over(VScroll(listSlot), el::share(Surface(mTheme.Input(), mTheme.Border(), 6.0f)));
     const std::string modalTitle = isFolderPack ? Tr("toneSharing.createPackFromFolder")
                                                 : (!packId.empty() ? Tr("common.editPack") : Tr("common.createPack"));
 
-    ShowDialog({.title = modalTitle,
+    // A page too low for one column has two: what is written, and the presets.
+    const auto parts =
+        [this, modalTitle, cancelBtn, saveDraftBtn, publishBtn, listFace, descFace, statusText, progressText,
+         itemsHeading, itemsHint, titleRow = Ptr(FixedHeight(34, titleEl)), titleLabel = label(Tr("common.packTitle")),
+         descLabel = label(Tr("common.description")), imageHeading = label(Tr("app.packImageOptional")),
+         imageRow = Ptr(FixedHeight(26, Row({chooseImageBtn, HGap(8), Middle(imageLabel), Stretch(), clearImageBtn}))),
+         lowImageRow = Ptr(FixedHeight(26, Row({chooseImageBtn, HGap(8), Stretch(Middle(imageLabel)), HGap(8),
+                                                clearImageBtn})))]() -> DialogParts {
+        const bool low = LowPage();
+        progressText->Hug(low);
+        itemsHeading->Hug(low);
+        itemsHint->Alignment(low ? HAlign::Right : HAlign::Left);
+
+        if (low)
+        {
+            const float height = LowFormHeight();
+            // Said in full or not at all.
+            const float hintRoom =
+                LowFormColumn() - 10.0f - MeasureTextWidth(itemsHeading->Value(), Font(Weight::SemiBold).size(11.5f));
+            const bool hinted = MeasureTextWidth(itemsHint->Value(), Font(Weight::Regular).size(11.0f)) <= hintRoom;
+            return BuildLowForm(
+                modalTitle,
+                Col({titleLabel, titleRow, VGap(4), descLabel,
+                     FixedHeight(std::max(40.0f, height - 20.0f - 34.0f - 4.0f - 20.0f - 4.0f - 26.0f), descFace),
+                     VGap(4), lowImageRow}),
+                Col({FixedHeight(20,
+                                 Row({Middle(itemsHeading), HGap(8), hinted ? Stretch(Middle(itemsHint)) : Stretch()})),
+                     FixedHeight(std::max(88.0f, height - 20.0f), listFace), Stretch()}),
+                statusText, progressText, {cancelBtn, saveDraftBtn, publishBtn});
+        }
+
+        std::vector<Ptr> rows{
+            titleLabel,
+            titleRow,
+            VGap(8),
+            descLabel,
+            FixedHeight(56, descFace),
+            VGap(8),
+            imageHeading,
+            imageRow,
+            VGap(10),
+            FixedHeight(20, Row({Middle(itemsHeading), Stretch(), Middle(itemsHint)})),
+            VGap(4),
+            FixedHeight(150, listFace),
+            VGap(8),
+            FixedHeight(20, statusText),
+            FixedHeight(18, progressText),
+        };
+        return {.title = modalTitle,
                 .body = Col(std::move(rows)),
                 .actions = {cancelBtn, saveDraftBtn, publishBtn},
                 .width = 560.0f,
-                .height = 540.0f,
-                .onClose =
-                    [this, st] {
-                        if (!st->busy)
-                        {
-                            st->closed = true;
-                            DismissOverlay();
-                        }
-                    },
-                .page = kPackPage});
+                .height = 540.0f};
+    };
+
+    ShowPageDialog(kPackPage, parts);
+    NameOverlay(modalTitle, {});
+    mOverlayCancel = [this, st] {
+        if (!st->busy)
+        {
+            st->closed = true;
+            DismissOverlay();
+        }
+    };
     st->layer = mOverlay;
     mOnOverlayClosed = [st] { st->closed = true; };
 }

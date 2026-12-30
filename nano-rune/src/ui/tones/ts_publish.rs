@@ -1,4 +1,4 @@
-use super::ts_dialog::{check_row, dialog, dialog_or_page, field, footer_button, input_box, status_line};
+use super::ts_dialog::{check_row, dialog, dialog_or_page, field, footer_button, form, input_box};
 use super::*;
 
 pub(super) fn tag_chip(
@@ -108,12 +108,21 @@ fn pack_choice(s: &AppState, theme: &Theme) -> El {
             },
         ))
         .child(
-            dropdown("tsp/pack", s, theme, shown, Some(260.0), 30.0, options, move |s, i| {
-                if let Some(id) = ids.get(i) {
-                    s.ts_publish_pack_id = id.clone();
-                    s.sharing.publish.new_pack = false;
-                }
-            })
+            dropdown(
+                "tsp/pack",
+                s,
+                theme,
+                shown,
+                Some(if s.is_low_page() { 180.0 } else { 260.0 }),
+                30.0,
+                options,
+                move |s, i| {
+                    if let Some(id) = ids.get(i) {
+                        s.ts_publish_pack_id = id.clone();
+                        s.sharing.publish.new_pack = false;
+                    }
+                },
+            )
             .help(tr("common.pack")),
         )
 }
@@ -138,16 +147,19 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .placeholder(tr("toneSharing.describeTheToneGuitarAnd"), theme.modal_text_muted())
         .color(theme.modal_text())
         .on_edit(|s: &mut AppState| &mut s.ts_publish_desc);
-    let body = col()
-        .child(field(theme, tr("common.title"), input_box(theme, 1, title)))
-        .child(field(theme, tr("common.description"), input_box(theme, 3, description)))
-        .child(field(theme, tr("common.tags"), tag_chips(s, theme)))
-        .child(field(
+    let words = vec![
+        field(theme, tr("common.title"), input_box(theme, 1, title)),
+        field(theme, tr("common.description"), input_box(theme, 3, description)),
+    ];
+    let places = vec![
+        field(theme, tr("common.tags"), tag_chips(s, theme)),
+        field(
             theme,
             tr_upper("toneSharing.addToPackAfterPublishing"),
             pack_choice(s, theme),
-        ))
-        .child(status_line(theme, &ui.status, ui.busy));
+        ),
+    ];
+    let body = form(s, theme, words, places, (&ui.status, ui.busy));
     let footer = vec![
         footer_button(
             s,

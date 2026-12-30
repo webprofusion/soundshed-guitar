@@ -473,6 +473,10 @@ A modal shows the EQ curve and the bands.
   - **Reset** returns every band to flat, with as many bands as were chosen.
   - **×** closes the dialog.
 - **Keys**: Escape or a press outside closes it.
+- **Small windows**: on a phone on its side all of it shows without scrolling.
+  - **Bands** is beside the title. The headings **EQ Curve** and **PARAMETRIC EQ** are left out.
+  - The curve takes the height the bands leave. Four bands are in one row under it. With more, either the
+    buttons that pick one are beside its knobs, or the row scrolls sideways to the one tapped on the curve.
 - **See also**: [Global EQ bands](#global-eq-bands), [common-controls.md](common-controls.md) for editing on the curve.
 
 ### Global EQ bands

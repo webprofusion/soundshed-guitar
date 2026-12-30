@@ -597,9 +597,38 @@ pub const SCENES: &[Scene] = &[
         dialog_scene(s);
         s.global_eq_open = true;
     }),
+    ("dialog-global-eq-8", |s| {
+        dialog_scene(s);
+        s.global_eq_open = true;
+        s.client.global_chain.eq_enabled = true;
+        s.client.global_chain.eq_band_count = 8;
+    }),
     ("dialog-blend-editor", |s| {
         dialog_scene(s);
         s.blend_editor.open = true;
+    }),
+    // One with models in it, as an edited one has.
+    ("dialog-blend-models", |s| {
+        dialog_scene(s);
+        let models = ["clean", "edge", "crunch", "drive", "lead"].map(|m| format!("a-model-captured-at-{m}"));
+        let blend = model_ext::BlendDefinition {
+            id: "blend".into(),
+            name: "lead".into(),
+            mode: "interpolate".into(),
+            category: "nam".into(),
+            parameters: vec!["gain".into(), "bass".into()],
+            model_mappings: models
+                .iter()
+                .enumerate()
+                .map(|(i, id)| model_ext::BlendModelMapping {
+                    resource_id: id.clone(),
+                    parameters: [("gain".into(), i as f64 * 0.25), ("bass".into(), 0.5)].into(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        ui::open_blend_editor(s, blend);
     }),
     ("dialog-composite-editor", |s| {
         dialog_scene(s);

@@ -297,6 +297,8 @@ A modal creates a pack from the user's own shared presets, or changes one.
   - Publishing a pack also publishes any draft presets in it.
   - A new pack with the title of one of the user's packs asks to update that one. Updating keeps its link and downloads
     and takes out presets that are not ticked. Declining saves nothing.
+- **Small windows**: on a phone on its side the buttons are beside the title and the form has two columns: the title, the
+  description and the image, then the presets, which scroll by themselves.
 
 ### Pack from a preset folder
 A preset folder can be published as a pack in one go, uploading its presets as needed.
@@ -364,6 +366,8 @@ A modal collects the title, description and tags of a preset and uploads it.
   - A drive, an amp or a model of one must not come after a cabinet or a full-rig model, in any scene. The reason names
     both effects, the scene, and how many more such problems there are. A model whose kind is not known is allowed.
   - New Pack and an existing draft pack cannot both be chosen.
+- **Small windows**: on a phone on its side the buttons are beside the title and the form has two columns: the title and
+  the description, then the tags and the pack. What it has to say, such as why it cannot be published, stays in sight.
 
 ### Publishing steps
 Publishing runs a fixed series of checks, and stopping at any of them publishes nothing.

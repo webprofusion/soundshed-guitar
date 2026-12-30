@@ -634,8 +634,19 @@ Ptr PickerLibraryPane::BuildLibraryList()
                     mOpenPackSections[key] = index == 1 ? "details" : "models";
                     Refresh(kList);
                 };
-                rows.push_back(Pad(ResourceRow::kGroupIndent, 4, ResourceRow::kGroupIndent, 4,
-                                   FixedHeight(30, Row({FixedWidth(170, sections), Stretch()}))));
+
+                if (s.LowPage())
+                {
+                    // On its pack's row, which has the width for it where the list has no height.
+                    rows.back() = Over(Row({Stretch(std::make_shared<NoHit>()),
+                                            Middle(FixedHeight(30, FixedWidth(170, sections))), HGap(40)}),
+                                       rows.back());
+                }
+                else
+                {
+                    rows.push_back(Pad(ResourceRow::kGroupIndent, 4, ResourceRow::kGroupIndent, 4,
+                                       FixedHeight(30, Row({FixedWidth(170, sections), Stretch()}))));
+                }
 
                 if (section == "details")
                 {

@@ -23,8 +23,11 @@ pub(super) fn build_table(
     facts: &HashMap<String, ModelFacts>,
     width: f32,
 ) -> El {
+    // On a low page it takes the height there is.
+    let low = s.is_low_page();
+    let fill = |e: El| if low { e.h(0.0).grow(1.0).min_h(0.0) } else { e };
     let frame = |inside: El| {
-        col()
+        fill(col())
             .w_full()
             .radius(6.0)
             .border(1.0, theme.modal_border())
@@ -249,21 +252,24 @@ pub(super) fn build_table(
         + LEVEL_W
         + actions_w
         + 2.0 * GAP;
-    let table = col()
+    let rows = col().key("be/rows").w_full().scroll_with_bar(theme).child(body);
+    let table = fill(col())
         .child(header)
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
-        .child(
-            col()
-                .key("be/rows")
-                .w_full()
-                .max_h((s.viewport[1] * 0.46).min(420.0))
-                .scroll_with_bar(theme)
-                .child(body),
-        );
+        .child(if low {
+            fill(rows)
+        } else {
+            rows.max_h((s.viewport[1] * 0.46).min(420.0))
+        });
 
     // Too many knobs for the window: the table scrolls sideways.
     if needed > width {
-        frame(row().w_full().min_w(0.0).scroll_x().child(table.w(needed)))
+        frame(if low {
+            let table = table.grow(0.0).h_full().w(needed).min_w(needed);
+            fill(row()).w_full().min_w(0.0).scroll_x().child(table)
+        } else {
+            row().w_full().min_w(0.0).scroll_x().child(table.w(needed))
+        })
     } else {
         frame(table.w_full())
     }

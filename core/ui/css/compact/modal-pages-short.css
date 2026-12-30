@@ -1,0 +1,420 @@
+/* ===== Compact density: four pages on a phone held sideways =====
+ *
+ * Global EQ, the blend editor, Publish Preset and Create Pack are taller than a short screen, and
+ * there is width to spare. So with 560px of page or more, what stood in rows of its own (the
+ * name, the choices, the buttons of the footer) is in the title line, and the rest is side by side.
+ *
+ * Each panel is one grid: its header and, where the footer shares a line with the body, its body
+ * have no box of their own (display: contents), and their children are placed here. The bar behind
+ * the title line is the panel's ::before. The markup keeps its order, which is the Tab order.
+ */
+
+html[data-compact-short] :is(#eq-modal, #blend-editor-modal, #tone-sharing-publish-modal, #tone-sharing-pack-modal) {
+  --page-bar-bg: var(--modal-bg-raised);
+  --page-bar-line: var(--modal-border-medium);
+  container: modal-page / inline-size;
+}
+
+html[data-compact-short] #blend-editor-modal {
+  --page-bar-bg: var(--bg-dark-secondary);
+  --page-bar-line: var(--border-dark-medium);
+}
+
+@container modal-page (min-width: 560px) {
+  html[data-compact-short] :is(#eq-modal, #blend-editor-modal, #tone-sharing-publish-modal, #tone-sharing-pack-modal) > .modal-content {
+    position: relative;
+    display: grid;
+    grid-template-rows: 40px minmax(0, 1fr);
+    overflow: hidden;
+  }
+
+  html[data-compact-short] :is(#eq-modal, #blend-editor-modal, #tone-sharing-publish-modal, #tone-sharing-pack-modal) > .modal-content::before {
+    content: "";
+    grid-area: 1 / 1 / 2 / -1;
+    background: var(--page-bar-bg);
+    border-bottom: 1px solid var(--page-bar-line);
+  }
+
+  html[data-compact-short] :is(#eq-modal, #blend-editor-modal, #tone-sharing-publish-modal, #tone-sharing-pack-modal) .modal-header {
+    display: contents;
+  }
+
+  html[data-compact-short] :is(#eq-modal, #blend-editor-modal, #tone-sharing-publish-modal, #tone-sharing-pack-modal) .modal-header > * {
+    z-index: 1;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  html[data-compact-short] :is(#eq-modal, #tone-sharing-publish-modal, #tone-sharing-pack-modal) .modal-header h3 {
+    grid-column: 1;
+    padding-left: 10px;
+  }
+
+  html[data-compact-short] :is(#blend-editor-modal, #tone-sharing-publish-modal, #tone-sharing-pack-modal) .modal-header .modal-close {
+    grid-column: -2;
+    justify-self: center;
+  }
+
+  html[data-compact-short] :is(#blend-editor-modal, #tone-sharing-publish-modal, #tone-sharing-pack-modal) .modal-footer {
+    z-index: 1;
+    flex-wrap: nowrap;
+    align-items: center;
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+
+  /* ── Global EQ: the curve takes the height the bands leave ── */
+
+  html[data-compact-short] #eq-modal > .modal-content {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: 40px minmax(70px, 1fr) auto;
+    background: var(--modal-bg);
+  }
+
+  html[data-compact-short] #eq-modal :is(.eq-modal-body, .eq-section, .eq-band-picker) {
+    display: contents;
+  }
+
+  html[data-compact-short] #eq-modal .modal-header-controls {
+    grid-column: 3;
+    padding-right: 10px;
+  }
+
+  html[data-compact-short] #eq-modal .eq-modal-reset {
+    min-height: 34px;
+  }
+
+  html[data-compact-short] #eq-modal .eq-band-count {
+    z-index: 1;
+    grid-area: 1 / 2;
+    align-self: center;
+    margin-left: 16px;
+    white-space: nowrap;
+  }
+
+  html[data-compact-short] #eq-modal .eq-band-count-select {
+    height: 34px;
+    min-height: 34px;
+  }
+
+  html[data-compact-short] #eq-modal .eq-visualizer {
+    grid-area: 2 / 1 / 3 / -1;
+    min-height: 0;
+    margin: 4px 10px 0;
+    padding: 0;
+    border: 0;
+  }
+
+  /* The page is the curve's title, and its own scale says how many dB. */
+  html[data-compact-short] #eq-modal .eq-visualizer-header {
+    display: none;
+  }
+
+  html[data-compact-short] #eq-modal .eq-curve-canvas {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  html[data-compact-short] #eq-modal .eq-bands {
+    grid-area: 3 / 1 / 4 / -1;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 6px;
+    margin: 4px 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  html[data-compact-short] #eq-modal .eq-band {
+    flex: 1 0 140px;
+    padding: 4px 4px 6px;
+  }
+
+  html[data-compact-short] #eq-modal .eq-band-title {
+    align-self: stretch;
+    gap: 6px;
+    min-height: 36px;
+    margin-bottom: 3px;
+    padding: 0 4px 2px;
+    white-space: nowrap;
+  }
+
+  html[data-compact-short] #eq-modal .eq-band-title .enum-picker-trigger {
+    flex: 0 1 120px;
+    min-height: 34px;
+  }
+
+  html[data-compact-short] #eq-modal .eq-knob-control {
+    gap: 2px;
+  }
+
+  /* With 6 or 8 bands one shows at a time: the buttons that pick it are at its left. */
+  html[data-compact-short] #eq-modal .eq-band-strip {
+    grid-area: 3 / 1 / 4 / 3;
+    align-content: center;
+    margin: 4px 0 4px 10px;
+  }
+
+  html[data-compact-short] #eq-modal .eq-band-strip:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+  }
+
+  html[data-compact-short] #eq-modal .eq-band-button {
+    min-width: 48px;
+    min-height: 40px;
+  }
+
+  html[data-compact-short] #eq-modal .eq-section:has(.eq-band-strip:not([hidden])) .eq-bands {
+    grid-column: 3;
+  }
+
+  /* ── Blend editor: the table and its tools, with the Try knobs beside them ── */
+
+  html[data-compact-short] #blend-editor-modal > .modal-content {
+    grid-template-columns: minmax(0, 1fr) auto 156px 44px;
+    grid-template-rows: 40px auto minmax(0, 1fr) auto;
+    background: var(--bg-dark-primary);
+  }
+
+  html[data-compact-short] #blend-editor-modal .blend-editor-body {
+    display: contents;
+  }
+
+  /* The name field stands where the title was; the title still names the dialog. */
+  html[data-compact-short] #blend-editor-modal .modal-header h3 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  html[data-compact-short] #blend-editor-modal .blend-editor-head {
+    z-index: 1;
+    grid-area: 1 / 1 / 2 / 4;
+    flex-wrap: nowrap;
+    padding-left: 10px;
+  }
+
+  html[data-compact-short] #blend-editor-modal .blend-editor-name {
+    flex: 1 1 0;
+    height: 34px;
+    min-height: 34px;
+  }
+
+  html[data-compact-short] #blend-editor-modal .blend-segmented {
+    flex: none;
+    height: 34px;
+  }
+
+  html[data-compact-short] #blend-editor-modal .blend-editor-table-wrap {
+    grid-area: 2 / 1 / 4 / 3;
+    min-height: 0;
+    margin: 4px 0 0 10px;
+  }
+
+  /* Three rows and the headings show, each with fields and a button to tap. */
+  html[data-compact-short] #blend-editor-modal .blend-table :is(th, td) {
+    padding-block: 1px;
+  }
+
+  html[data-compact-short] #blend-editor-modal .blend-table :is(input, select) {
+    height: 36px;
+    min-height: 36px;
+  }
+
+  html[data-compact-short] #blend-editor-modal .blend-editor-warnings {
+    grid-area: 2 / 3 / 3 / 5;
+    max-height: 72px;
+    margin: 4px 10px 0 8px;
+    overflow-y: auto;
+  }
+
+  html[data-compact-short] #blend-editor-modal .blend-editor-side {
+    grid-area: 3 / 3 / 4 / 5;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 4px 10px 0 8px;
+    padding: 6px 8px;
+    overflow-y: auto;
+    border: 1px solid var(--border-dark-medium);
+    border-radius: var(--radius-md);
+    background: var(--bg-dark-secondary);
+  }
+
+  html[data-compact-short] #blend-editor-modal .blend-editor-try {
+    flex: none;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  html[data-compact-short] #blend-editor-modal .blend-test-controls {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  html[data-compact-short] #blend-editor-modal .blend-editor-playing {
+    flex: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  html[data-compact-short] #blend-editor-modal .blend-test-note {
+    padding: 0;
+  }
+
+  html[data-compact-short] #blend-editor-modal .blend-editor-tools {
+    grid-area: 4 / 1;
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-width: 0;
+    margin: 4px 8px 4px 10px;
+  }
+
+  html[data-compact-short] #blend-editor-modal .blend-editor-tools .btn {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding-inline: 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  html[data-compact-short] #blend-editor-modal .modal-footer {
+    grid-area: 4 / 2 / 5 / 5;
+    margin: 4px 10px 4px 0;
+  }
+
+  /* ── Publish Preset and Create Pack: the footer in the title line, the form in two columns ── */
+
+  html[data-compact-short] :is(#tone-sharing-publish-modal, #tone-sharing-pack-modal) > .modal-content {
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+    background: var(--modal-bg);
+  }
+
+  html[data-compact-short] :is(#tone-sharing-publish-modal, #tone-sharing-pack-modal) .modal-footer {
+    grid-area: 1 / 2;
+  }
+
+  html[data-compact-short] :is(#tone-sharing-publish-modal, #tone-sharing-pack-modal) .modal-footer button {
+    min-width: 0;
+    min-height: 32px;
+    padding-block: 4px;
+  }
+
+  html[data-compact-short] :is(#tone-sharing-publish-modal, #tone-sharing-pack-modal) .modal-body {
+    grid-area: 2 / 1 / 3 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 16px;
+    padding: 8px 10px;
+  }
+
+  html[data-compact-short] :is(#tone-sharing-publish-modal, #tone-sharing-pack-modal) .tone-sharing-grid-form {
+    display: contents;
+  }
+
+  html[data-compact-short] :is(#tone-sharing-publish-modal, #tone-sharing-pack-modal) .tone-sharing-grid-form > * {
+    grid-column: 1;
+  }
+
+  html[data-compact-short] :is(#tone-sharing-publish-modal, #tone-sharing-pack-modal) textarea {
+    min-height: 44px;
+    resize: none;
+  }
+
+  html[data-compact-short] :is(#tone-sharing-publish-modal, #tone-sharing-pack-modal) .modal-body > .tone-sharing-status:empty {
+    display: none;
+  }
+
+  html[data-compact-short] #tone-sharing-publish-modal .modal-body {
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto;
+  }
+
+  html[data-compact-short] #tone-sharing-publish-modal textarea {
+    grid-row: 4 / 6;
+  }
+
+  html[data-compact-short] #tone-sharing-publish-modal .tone-sharing-grid-form > label:not([for]) {
+    grid-area: 1 / 2;
+  }
+
+  html[data-compact-short] #tone-sharing-publish-modal .tone-sharing-grid-form > .tone-sharing-tags-picker {
+    grid-area: 2 / 2 / 5 / 3;
+    align-content: flex-start;
+    margin: 0;
+    overflow-y: auto;
+  }
+
+  html[data-compact-short] #tone-sharing-publish-modal .tone-sharing-pack-assign {
+    grid-area: 5 / 2 / 8 / 3;
+    align-self: end;
+    gap: 4px;
+    margin: 0;
+    padding-top: 6px;
+  }
+
+  html[data-compact-short] #tone-sharing-publish-modal .tone-sharing-pack-assign-row {
+    flex-wrap: nowrap;
+  }
+
+  html[data-compact-short] #tone-sharing-pack-modal .modal-body {
+    grid-template-rows: auto auto auto minmax(44px, 1fr) auto auto auto auto;
+  }
+
+  html[data-compact-short] #tone-sharing-pack-modal textarea {
+    grid-row: 4;
+  }
+
+  html[data-compact-short] #tone-sharing-pack-modal .tone-sharing-pack-items-section {
+    grid-area: 1 / 2 / -1 / 3;
+    min-height: 0;
+  }
+
+  html[data-compact-short] #tone-sharing-pack-modal .modal-body:has(> :is(.tone-sharing-status:not(:empty), .tone-sharing-progress:not([style*="none"]))) .tone-sharing-pack-items-section {
+    grid-row-end: 7;
+  }
+
+  html[data-compact-short] #tone-sharing-pack-modal #tone-sharing-pack-image {
+    grid-row: 6 / 9;
+    align-self: start;
+  }
+
+  html[data-compact-short] #tone-sharing-pack-modal .tone-sharing-select-list {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+  }
+
+  /* What the server or the form has to say: under the description, or under the pack's list. */
+  html[data-compact-short] #tone-sharing-publish-modal .modal-body > :is(.tone-sharing-status, .tone-sharing-progress) {
+    grid-column: 1;
+  }
+
+  html[data-compact-short] #tone-sharing-pack-modal .modal-body > :is(.tone-sharing-status, .tone-sharing-progress) {
+    grid-column: 2;
+  }
+
+  html[data-compact-short] :is(#tone-sharing-publish-modal, #tone-sharing-pack-modal) .modal-body > .tone-sharing-status {
+    min-height: 18px;
+    max-height: 48px;
+    overflow-y: auto;
+  }
+
+  html[data-compact-short] :is(#tone-sharing-publish-modal, #tone-sharing-pack-modal) .modal-body > .tone-sharing-progress {
+    padding-block: 5px;
+  }
+}
+
+@media (pointer: coarse) {
+  html[data-compact-short] #tone-sharing-publish-modal .tone-sharing-tag-chip {
+    min-height: 32px;
+  }
+}

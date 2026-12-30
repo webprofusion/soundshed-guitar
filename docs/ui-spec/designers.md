@@ -20,6 +20,11 @@ A modal that builds one effect from several captures of the same amp or pedal.
 - **Shows**: from top to bottom, the name and mode, the way models are placed, the model table, the table tools,
   warnings, the **Try** strip, and the footer buttons.
 - **Rules**: the title is **New Blend** until the blend is first saved, then **Edit Blend**.
+- **Small windows**: on a phone on its side the page itself does not scroll.
+  - The name stands where the title was, with the mode and the way models are placed beside it.
+  - The model table fills the left, over its tools. It scrolls by itself, and sideways when it has many knobs.
+  - The warnings, the **Try** strip and its hint are in a narrow column at the right that also scrolls by itself, over the
+    footer buttons.
 
 ### Blend name and mode
 

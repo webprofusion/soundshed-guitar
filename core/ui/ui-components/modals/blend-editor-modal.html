@@ -19,16 +19,18 @@
           <div id="blend-editor-table" class="blend-editor-table-wrap"></div>
           <ul id="blend-editor-warnings" class="blend-editor-warnings"></ul>
           <div class="blend-editor-tools">
-            <button class="btn btn-secondary" id="blend-add-models-btn" type="button">{{blends.addModels2}}</button>
+            <button class="btn btn-secondary" id="blend-add-models-btn" type="button" title="{{blends.addModels2}}">{{blends.addModels2}}</button>
             <button class="btn btn-secondary" id="blend-fill-names-btn" type="button" title="{{blends.fillEmptyValuesFromThe}}">{{blends.fillFromNames}}</button>
             <button class="btn btn-secondary" id="blend-match-levels-btn" type="button" title="{{blends.setEachModelsLevelTrim}}">{{common.matchLevels}}</button>
           </div>
-          <div class="blend-editor-try">
-            <span class="blend-editor-try-label">{{blends.try}}</span>
-            <div id="blend-test-controls" class="blend-test-controls"></div>
-            <div id="blend-match-line" class="blend-editor-playing"></div>
+          <div class="blend-editor-side">
+            <div class="blend-editor-try">
+              <span class="blend-editor-try-label">{{blends.try}}</span>
+              <div id="blend-test-controls" class="blend-test-controls"></div>
+              <div id="blend-match-line" class="blend-editor-playing"></div>
+            </div>
+            <p id="blend-test-note" class="blend-test-note"></p>
           </div>
-          <p id="blend-test-note" class="blend-test-note"></p>
         </div>
         <div class="modal-footer">
           <button class="btn btn-danger blend-editor-delete" id="blend-editor-delete" type="button" hidden>{{common.delete}}</button>

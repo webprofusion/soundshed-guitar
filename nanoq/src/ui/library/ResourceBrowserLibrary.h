@@ -151,6 +151,9 @@ class PickerLibraryPane : public std::enable_shared_from_this<PickerLibraryPane>
     void InitializeFromConfig();
     [[nodiscard]] std::string SourceKey() const;
     [[nodiscard]] bool ShowRail() const;
+    /// Whether the favourites, tags and sort are in Filters, for want of height for a second line of
+    /// tools: a phone on its side.
+    [[nodiscard]] bool FoldsIntoFilters() const;
     [[nodiscard]] bool IndexView() const;
     [[nodiscard]] std::optional<SavedFolder> Root() const;
     [[nodiscard]] std::optional<std::pair<std::string, std::string>> DefaultLocationForRole() const;

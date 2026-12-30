@@ -37,7 +37,25 @@ constexpr float kCurveChrome = 10.0f + 16.0f + 8.0f + 12.0f; // the curve card r
 constexpr float kBandHeight = 10.0f + 24.0f + 8.0f + 63.0f + 8.0f; // a band card: padding, title, knobs
 constexpr float kDialogMaxWidth = 900.0f;
 constexpr float kDialogPadX = 20.0f;
-constexpr float kBesideMinWidth = 600.0f; // a low page has the curve beside the bands from this width
+constexpr float kLowGap = 8.0f;  // a phone on its side: between its bands,
+constexpr float kLowPadY = 6.0f; // and round the page and under the curve
+constexpr float kMinLowCurve = 70.0f;
+constexpr float kMinLowKnob = 40.0f; // under this the four bands scroll sideways as more do
+constexpr float kLowBandHeight = 4.0f + 24.0f + 2.0f + 63.0f + 3.0f;
+constexpr float kLowBandBar = 8.0f; // the scroll bar's, under more bands than fit across
+
+/// A band's card in a row that a finger scrolls: a drag may start on it, as between two of them.
+class BandFace final : public Surface
+{
+  public:
+    using Surface::Surface;
+
+    bool wants_control() const override
+    {
+        return false;
+    }
+};
+
 constexpr float kTitleRow = 28.0f; // the section's title, or the band buttons, with the Bands choice
 constexpr float kTitleGap = 12.0f;
 constexpr float kBandsChoice = 116.0f; // "Bands" and its picker, at the title row's right
@@ -119,20 +137,24 @@ DialogParts Shell::BuildEqDialog(const EqDialogSpec& spec, std::function<void()>
     // 854 and stayed there).
     const bool page = !mWide && !spec.page.empty();
     const auto area = PageArea();
-    // A page too low for the curve over the bands has them side by side, the bands scrolling.
-    const bool beside = page && LowPage() && area.width() >= kBesideMinWidth;
+    // A page too low for the whole of it: the Bands choice in its title line, and under the curve
+    // one row of all the bands, with less round them.
+    const bool low = page && LowPage();
     const float dialogWidth = std::min(kDialogMaxWidth, std::max(280.0f, ViewSize().x - 32.0f));
-    const float sectionWidth = beside ? 2.0f * (3.0f * kMinBandKnob + kBandCardSlack) + kBandGap + 2.0f * kSectionPad
-                               : page ? std::min(kDialogMaxWidth, area.width() - 2.0f * kDialogPagePadX)
-                                      : dialogWidth - 2.0f * kDialogPadX;
-    const float bandRoom = sectionWidth - 2.0f * kSectionPad;
-    const auto knobFor = [bandRoom](int columns) {
-        const float card = (bandRoom - static_cast<float>(columns - 1) * kBandGap) / static_cast<float>(columns);
+    const float sectionWidth = page && !low ? std::min(kDialogMaxWidth, area.width() - 2.0f * kDialogPagePadX)
+                               : low        ? area.width() - 2.0f * kDialogPagePadX
+                                            : dialogWidth - 2.0f * kDialogPadX;
+    const float bandRoom = low ? sectionWidth : sectionWidth - 2.0f * kSectionPad;
+    const float bandGap = low ? kLowGap : kBandGap;
+    const auto knobFor = [bandRoom, bandGap](int columns) {
+        const float card = (bandRoom - static_cast<float>(columns - 1) * bandGap) / static_cast<float>(columns);
         return std::min(kBandKnob, std::floor((card - kBandCardSlack) / 3.0f));
     };
-    const int columns = knobFor(4) >= kMinBandKnob ? 4 : 2;
-    const float bandKnob = knobFor(columns);
-    const float bandCard = 3.0f * bandKnob + kBandCardSlack;
+    const int columns = low || knobFor(4) >= kMinBandKnob ? 4 : 2;
+    const float bandKnob = low ? std::max(kMinLowKnob, knobFor(columns)) : knobFor(columns);
+    const float bandCard = std::max(
+        3.0f * bandKnob + kBandCardSlack,
+        low ? std::min(3.0f * kBandKnob + kBandCardSlack, std::floor((bandRoom - 3.0f * kLowGap) / 4.0f)) : 0.0f);
 
     // Which of a parameter's `count` choices is chosen.
     const auto choiceOf = [read](const std::string& key, std::size_t count) {
@@ -143,9 +165,9 @@ DialogParts Shell::BuildEqDialog(const EqDialogSpec& spec, std::function<void()>
         };
     };
 
-    // How many bands: a drop-down list of `labels`, in value order.
-    const auto bandsPicker = [this, choiceOf, write, resync, syncs](const std::string& key,
-                                                                    std::vector<std::string> labels) {
+    // How many bands: a drop-down list of `labels`, in value order. `kept` is what sets it later.
+    const auto bandsPicker = [this, choiceOf, write, resync](const std::string& key, std::vector<std::string> labels,
+                                                             std::vector<std::function<void()>>& kept) {
         const float width = ChipWidth(labels);
         auto chip = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
         chip->Size(width, 24).Caret(true);
@@ -164,7 +186,7 @@ DialogParts Shell::BuildEqDialog(const EqDialogSpec& spec, std::function<void()>
 
             OpenDropdown(c->Bounds(), std::move(items), std::max(120.0f, width));
         };
-        syncs->push_back([this, chip, labels, chosen] {
+        kept.push_back([this, chip, labels, chosen] {
             chip->Label(labels[static_cast<std::size_t>(chosen())], 11.0f);
             mSession.Repaint(*chip);
         });
@@ -202,8 +224,8 @@ DialogParts Shell::BuildEqDialog(const EqDialogSpec& spec, std::function<void()>
         return trigger;
     };
 
-    const auto makeCard = [this, effectType, read, write, resync, syncs, shapePicker, bandKnob,
-                           bandCard](int index) -> Ptr {
+    const auto makeCard = [this, effectType, read, write, resync, syncs, shapePicker, bandKnob, bandCard,
+                           low](int index) -> Ptr {
         const auto* type = mState.FindEffectType(effectType);
         const auto band = guitarfx::uiclient::DescribeEqBand(read(), index);
         std::vector<Ptr> knobs{Stretch()};
@@ -261,9 +283,16 @@ DialogParts Shell::BuildEqDialog(const EqDialogSpec& spec, std::function<void()>
         }
 
         heading.push_back(Stretch());
+        Ptr inside = Col({FixedHeight(24, Row(heading)), VGap(low ? 2.0f : 8.0f), FixedHeight(63, Row(knobs))});
+
+        if (low)
+        {
+            return FixedWidth(bandCard, Over(Pad(0, 4, 0, 3, inside),
+                                             el::share(BandFace(mTheme.ModalBg(), mTheme.ModalRule(), 8.0f))));
+        }
+
         return FixedWidth(
-            bandCard, Over(Pad(0, 10, 0, 8, Col({FixedHeight(24, Row(heading)), VGap(8), FixedHeight(63, Row(knobs))})),
-                           el::share(Surface(mTheme.ModalBg(), mTheme.ModalRule(), 8.0f))));
+            bandCard, Over(Pad(0, 10, 0, 8, inside), el::share(Surface(mTheme.ModalBg(), mTheme.ModalRule(), 8.0f))));
     };
 
     // The card keeps the four bands' height whatever the number of bands, so the dialog stays put.
@@ -274,10 +303,11 @@ DialogParts Shell::BuildEqDialog(const EqDialogSpec& spec, std::function<void()>
     // The plot gives up height to a short window before the dialog has to scroll: at 800 x 480
     // the bands were cut 50 px short of their card's foot.
     const float aroundPlot = kDialogHeaderHeight + 2.0f * 18.0f + kCurveChrome + 16.0f + sectionCard;
-    const float pageRoom = area.height() - PageBarHeight(false) - 20.0f - kCurveChrome;
+    const float pageRoom = area.height() - PageBarHeight(false);
     const float curveHeight =
-        page ? std::clamp(pageRoom - (beside ? 0.0f : 12.0f + sectionCard), kMinCurveHeight, kCurveHeight)
-             : std::clamp(std::max(200.0f, ViewSize().y - 40.0f) - aroundPlot, kMinCurveHeight, kCurveHeight);
+        low    ? std::max(kMinLowCurve, std::floor(pageRoom - 2.0f * kLowPadY - kLowBandHeight - 2.0f * kLowBandBar))
+        : page ? std::clamp(pageRoom - 20.0f - kCurveChrome - 12.0f - sectionCard, kMinCurveHeight, kCurveHeight)
+               : std::clamp(std::max(200.0f, ViewSize().y - 40.0f) - aroundPlot, kMinCurveHeight, kCurveHeight);
     const float curveCard = kCurveChrome + curveHeight;
 
     // ── The EQ Curve card (.eq-visualizer) ──
@@ -295,17 +325,26 @@ DialogParts Shell::BuildEqDialog(const EqDialogSpec& spec, std::function<void()>
                       VGap(8), FixedHeight(curveHeight, plot)})),
              el::share(Surface(mTheme.ModalBg(), mTheme.ModalRule(), 8.0f)));
 
+    if (low)
+    {
+        // The plot alone, in the frame it draws itself.
+        curve = FixedHeight(curveHeight, plot);
+        mOverlayPlot->plot->MinHeight(curveHeight);
+    }
+
     // ── The Parametric EQ card (.eq-section) ──
     auto controls = MakeSlot();
     auto picked = std::make_shared<int>(0);       // the band whose controls show, with more than four
     auto tapped = std::make_shared<bool>(false);  // whether it was tapped, and so shows its Q handles
     auto shape = std::make_shared<std::string>(); // what `controls` was built for
     auto refill = std::make_shared<std::function<void()>>();
+    auto bandScroll = std::make_shared<std::weak_ptr<el::port_base>>(); // a low page's row of bands
     const auto fill = [this, read, syncs, bandsPicker, makeCard, controls, picked, tapped, shape, columns, bandRoom,
-                       bandsHeight, page, bandChoice = spec.bandChoice, weakRefill = std::weak_ptr(refill)] {
+                       bandsHeight, page, low, bandCard, bandScroll, bandChoice = spec.bandChoice,
+                       weakRefill = std::weak_ptr(refill)] {
         const auto params = read();
         const int count = bandChoice ? guitarfx::uiclient::EqBandCount(params) : guitarfx::uiclient::kEqStandardBands;
-        const bool oneBand = count > guitarfx::uiclient::kEqStandardBands;
+        const bool oneBand = !low && count > guitarfx::uiclient::kEqStandardBands;
 
         if (*picked >= count)
         {
@@ -336,6 +375,45 @@ DialogParts Shell::BuildEqDialog(const EqDialogSpec& spec, std::function<void()>
 
         *shape = wanted;
         syncs->clear();
+
+        if (low)
+        {
+            std::vector<Ptr> row;
+
+            for (int i = 0; i < count; ++i)
+            {
+                if (i > 0)
+                {
+                    row.push_back(HGap(kLowGap));
+                }
+
+                row.push_back(makeCard(i));
+            }
+
+            const float across = static_cast<float>(count) * (bandCard + kLowGap) - kLowGap;
+
+            if (across > bandRoom)
+            {
+                Fill(*controls,
+                     KeptHScroll(Col({FixedHeight(kLowBandHeight, FixedWidth(across, Tight(row))), VGap(kLowBandBar)}),
+                                 *bandScroll));
+            }
+            else
+            {
+                row.insert(row.begin(), Stretch());
+                row.push_back(Stretch());
+                Fill(*controls, Col({FixedHeight(kLowBandHeight, Row(row)), Stretch()}));
+            }
+
+            for (auto& fn : *syncs)
+            {
+                fn();
+            }
+
+            mSession.View().layout();
+            mSession.View().refresh();
+            return;
+        }
 
         // ── The title row: the title, or the band buttons where they fit beside the Bands choice ──
         const float choice = bandChoice ? kBandsChoice : 0.0f;
@@ -417,8 +495,9 @@ DialogParts Shell::BuildEqDialog(const EqDialogSpec& spec, std::function<void()>
             label->Colour(mTheme.ModalTextSecondary()).Fixed(true);
             const auto counts = guitarfx::uiclient::EqBandChoices();
             titleRow =
-                Row({title, FixedWidth(choice, Row({Stretch(), Middle(label), HGap(8),
-                                                    Middle(bandsPicker(guitarfx::uiclient::kEqBandsKey, counts))}))});
+                Row({title,
+                     FixedWidth(choice, Row({Stretch(), Middle(label), HGap(8),
+                                             Middle(bandsPicker(guitarfx::uiclient::kEqBandsKey, counts, *syncs))}))});
         }
 
         Fill(*controls, Col({FixedHeight(kTitleRow, titleRow), VGap(kTitleGap), FixedHeight(bandsHeight, Col(rows))}));
@@ -435,10 +514,21 @@ DialogParts Shell::BuildEqDialog(const EqDialogSpec& spec, std::function<void()>
 
     if (mOverlayPlot)
     {
-        mOverlayPlot->plot->onBandSelect = [picked, tapped, refill](int band) {
+        mOverlayPlot->plot->onBandSelect = [this, picked, tapped, refill, bandScroll, read, bandCard,
+                                            bandRoom](int band) {
             *picked = band;
             *tapped = true;
             (*refill)();
+
+            // Its card, where the row of them is wider than the page.
+            if (const auto scroller = bandScroll->lock())
+            {
+                const float across =
+                    static_cast<float>(guitarfx::uiclient::EqBandCount(read())) * (bandCard + kLowGap) - kLowGap;
+                const float at = static_cast<float>(band) * (bandCard + kLowGap) + 0.5f * (bandCard - bandRoom);
+                scroller->halign(std::clamp(at / std::max(1.0f, across - bandRoom), 0.0f, 1.0f));
+                mSession.View().refresh();
+            }
         };
     }
 
@@ -467,7 +557,20 @@ DialogParts Shell::BuildEqDialog(const EqDialogSpec& spec, std::function<void()>
         setter(!getter());
         showEnabled();
     };
-    std::vector<Ptr> header{Tight({Middle(enabled), HGap(8), FixedWidth(24, Middle(enabledLabel))})};
+    std::vector<Ptr> header;
+    auto headSyncs = std::make_shared<std::vector<std::function<void()>>>();
+
+    if (low && spec.bandChoice)
+    {
+        auto label = std::make_shared<Text>(mTheme, Tr("effects.bands"), 11.0f, Weight::SemiBold);
+        label->Colour(mTheme.ModalTextSecondary()).Fixed(true);
+        header.push_back(Tight(
+            {Middle(label), HGap(8),
+             Middle(bandsPicker(guitarfx::uiclient::kEqBandsKey, guitarfx::uiclient::EqBandChoices(), *headSyncs)),
+             HGap(8)}));
+    }
+
+    header.push_back(Tight({Middle(enabled), HGap(8), FixedWidth(24, Middle(enabledLabel))}));
 
     if (spec.reset)
     {
@@ -495,8 +598,13 @@ DialogParts Shell::BuildEqDialog(const EqDialogSpec& spec, std::function<void()>
         header.push_back(reset);
     }
 
-    sync = [this, syncs, showEnabled, refill] {
+    sync = [this, syncs, headSyncs, showEnabled, refill] {
         (*refill)(); // a cut has no Gain, and the number of bands may have changed
+
+        for (auto& fn : *headSyncs)
+        {
+            fn();
+        }
 
         for (auto& fn : *syncs)
         {
@@ -511,14 +619,9 @@ DialogParts Shell::BuildEqDialog(const EqDialogSpec& spec, std::function<void()>
         }
     };
 
-    const auto curveBox = FixedHeight(curveCard, curve), sectionBox = FixedHeight(sectionCard, section);
-    Ptr body = Col({curveBox, VGap(page ? 12.0f : 16.0f), sectionBox});
-
-    if (beside)
-    {
-        body = Row({Stretch(Col({curveBox, Stretch()})), HGap(12),
-                    FixedWidth(sectionWidth + 12.0f, VScroll(Pad(0, 0, 12, 0, sectionBox)))});
-    }
+    Ptr body =
+        low ? Col({curve, VGap(kLowBandBar), FixedHeight(kLowBandHeight + kLowBandBar, controls)})
+            : Col({FixedHeight(curveCard, curve), VGap(page ? 12.0f : 16.0f), FixedHeight(sectionCard, section)});
 
     return {.title = spec.title,
             .body = body,
@@ -526,7 +629,7 @@ DialogParts Shell::BuildEqDialog(const EqDialogSpec& spec, std::function<void()>
             .width = dialogWidth,
             .height = kDialogHeaderHeight + 2.0f * 18.0f + curveCard + 16.0f + sectionCard,
             .padX = kDialogPadX,
-            .stretch = beside};
+            .padY = low ? kLowPadY : 18.0f};
 }
 
 void Shell::OpenGlobalEq()

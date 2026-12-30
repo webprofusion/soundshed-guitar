@@ -975,6 +975,12 @@ class Shell
 
     void OpenEqDialog(EqDialogSpec spec);
     /// Its content for the window as it is, and what brings its knobs up to date.
+    /// The Publish and Pack forms on a low page (LowPage): two columns, and under them what is being
+    /// done or went wrong. A column's width, and the height it has before the form scrolls.
+    [[nodiscard]] DialogParts BuildLowForm(const std::string& title, Ptr left, Ptr right, Ptr status, Ptr progress,
+                                           std::vector<Ptr> actions);
+    [[nodiscard]] float LowFormColumn() const;
+    [[nodiscard]] float LowFormHeight() const;
     [[nodiscard]] DialogParts BuildEqDialog(const EqDialogSpec& spec, std::function<void()>& sync);
 
     [[nodiscard]] static bool IsEqPlotType(const std::string& type);

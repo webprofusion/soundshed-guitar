@@ -187,7 +187,7 @@ ResponsePlot::ResponsePlot(const Theme& theme) : mTheme(theme)
 
 el::view_limits ResponsePlot::limits(const el::basic_context&) const
 {
-    return {{200.0f, 100.0f}, {el::full_extent, el::full_extent}};
+    return {{200.0f, mMinHeight}, {el::full_extent, el::full_extent}};
 }
 
 namespace

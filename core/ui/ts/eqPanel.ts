@@ -117,6 +117,7 @@ export class EqPanel {
   private bandKnobs: BandKnobs[] = [];
   private curve: EqCurveInteraction | null = null;
   private spectrumWatcher: EqSpectrumWatcher | null = null;
+  private sizeWatcher: ResizeObserver | null = null;
   // Guards the feedback loop: writing a knob's value fires its own change
   // handler, which would write straight back to the binding mid-render.
   private syncing = false;
@@ -133,6 +134,7 @@ export class EqPanel {
     this.bindResetButton();
     this.render();
     this.bindSpectrum();
+    this.watchSize();
   }
 
   /** Redraws knobs, curve and toggle from the binding. Safe to call as often
@@ -164,6 +166,8 @@ export class EqPanel {
   destroy(): void {
     this.spectrumWatcher?.destroy();
     this.spectrumWatcher = null;
+    this.sizeWatcher?.disconnect();
+    this.sizeWatcher = null;
     this.curve?.destroy();
     this.curve = null;
   }
@@ -413,6 +417,20 @@ export class EqPanel {
       return;
     }
     this.spectrumWatcher = new EqSpectrumWatcher(canvas, spectrumSource, (spectrum) => this.showSpectrum(spectrum));
+  }
+
+  /** Draws the curve at its new size: turning a phone, or choosing more bands, changes it. */
+  private watchSize(): void {
+    const { canvas } = this.options;
+    if (!canvas || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    this.sizeWatcher = new ResizeObserver(() => {
+      if (canvas.clientWidth !== canvas.width || canvas.clientHeight !== canvas.height) {
+        this.renderCurve(this.binding.readParams());
+      }
+    });
+    this.sizeWatcher.observe(canvas);
   }
 
   private showSpectrum(spectrum: EqSpectrum | null): void {

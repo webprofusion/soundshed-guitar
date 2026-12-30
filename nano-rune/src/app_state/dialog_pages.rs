@@ -269,6 +269,11 @@ impl AppState {
         !self.is_wide() && self.viewport[1] < 440.0
     }
 
+    /// Whether a page is low and has the width to put its parts side by side.
+    pub fn is_low_page(&self) -> bool {
+        self.is_short() && self.compact_strip_width() >= 560.0
+    }
+
     /// The space a dialog leaves round its title, body and buttons: little where height is short.
     pub fn dialog_pad(&self, pad: f32) -> f32 {
         if self.is_short() { (pad * 0.4).round() } else { pad }

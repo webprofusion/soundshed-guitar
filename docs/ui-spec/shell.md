@@ -669,7 +669,7 @@ At full density each is a dialog as usual.
   - The preset strip can load another preset while a page is open. Choosing a model or an IR then closes and puts nothing
     back, and **Publish Preset** still publishes the preset it was opened for.
 - **Small windows**: on a phone on its side, a page's tabs or its buttons move up beside its title, so what it lists keeps
-  the height. The layout designer has its panel beside the canvas.
+  the height. A form has two columns, and the layout designer has its panel beside the canvas.
 
 ### Errors
 

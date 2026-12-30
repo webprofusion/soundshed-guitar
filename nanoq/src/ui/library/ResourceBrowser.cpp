@@ -45,6 +45,68 @@ constexpr int kStepLibrary = 0;
 constexpr int kStepFolder = 1;
 constexpr int kStepTone3000 = 2;
 constexpr float kNarrowBrowser = 480.0f; // under this, an upright phone, its rows are shorter or on two lines
+constexpr float kLowSearch = 100.0f;     // the least search box beside Tone 3000's filters on a low page
+
+/// A search's line in the middle of a framed box, where a press anywhere in the box is on the line.
+/// (An `el::input_box` in a frame draws one of its own inside it, and takes presses only there.)
+class SearchField final : public el::proxy_base
+{
+  public:
+    SearchField(const Theme& theme, const std::shared_ptr<el::basic_input_box>& box)
+        : mFace(theme.Input(), theme.Border(), 6.0f),
+          mLine(el::share(el::scroller(el::hold(box), el::no_scrollbars | el::no_vscroll)))
+    {
+    }
+
+    el::element& subject() override
+    {
+        return *mLine;
+    }
+
+    const el::element& subject() const override
+    {
+        return *mLine;
+    }
+
+    el::view_limits limits(const el::basic_context& ctx) const override
+    {
+        return {{2.0f * kPadX, mLine->limits(ctx).min.y}, {el::full_extent, el::full_extent}};
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        mFace.draw(ctx);
+        el::proxy_base::draw(ctx);
+    }
+
+    void prepare_subject(el::context& ctx) override
+    {
+        const float height = std::min(ctx.bounds.height(), mLine->limits(ctx).min.y);
+        ctx.bounds.left += kPadX;
+        ctx.bounds.right -= kPadX;
+        ctx.bounds.top += std::floor((ctx.bounds.height() - height) * 0.5f) + kTail;
+        ctx.bounds.bottom = ctx.bounds.top + height;
+    }
+
+    void prepare_subject(el::context& ctx, el::point& p) override
+    {
+        const bool inside = ctx.bounds.includes(p);
+        prepare_subject(ctx);
+
+        if (inside)
+        {
+            p.x = std::clamp(p.x, ctx.bounds.left, ctx.bounds.right - 1.0f);
+            p.y = std::clamp(p.y, ctx.bounds.top, ctx.bounds.bottom - 1.0f);
+        }
+    }
+
+  private:
+    static constexpr float kPadX = 10.0f;
+    static constexpr float kTail = 2.0f; // half of what a TextLine has below its text, which is centred without it
+
+    Surface mFace;
+    Ptr mLine;
+};
 } // namespace
 
 /// What a slot's browser had when it closed, put back when it opens again: the tab, the
@@ -187,12 +249,11 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         std::optional<std::chrono::system_clock::time_point> t3FetchedAt;
         int t3ControlRows =
             1; // Tone 3000's search over its filters on a narrow window, and under its tabs on an upright phone
-        bool open = true;               // until the dialog closes
+        bool open = true;                 // until the dialog closes
         std::weak_ptr<el::element> layer; // the dialog
 
         SlotPtr tabs = MakeSlot(), body = MakeSlot(), controls = MakeSlot(), list = MakeSlot(), footer = MakeSlot();
         SlotPtr pager = MakeSlot(); // Tone 3000's Refresh + Prev / Page / Next, under its list
-        SlotPtr pages = MakeSlot(); // the pages, beside the filters on a low page
         std::function<void()> fillTabs, fillBody, fillControls, fillList, fillFooter, showSelected;
         std::function<void(int, bool)> searchTone3000;
         std::shared_ptr<el::basic_input_box> t3Box;
@@ -1259,11 +1320,10 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
         if (!b->t3Box)
         {
-            auto [element, box] =
-                el::input_box(b->resourceType == "ir" ? Tr("common.searchIrs") : Tr("tone3000.searchAmpsAndPedals"),
-                              Font(Weight::Regular), 1.0f);
-            b->t3Box = box;
-            b->t3Element = el::share(std::move(element));
+            b->t3Box = std::make_shared<TextLine>(b->resourceType == "ir" ? Tr("common.searchIrs")
+                                                                          : Tr("tone3000.searchAmpsAndPedals"),
+                                                  Font(Weight::Regular));
+            b->t3Element = std::make_shared<SearchField>(mTheme, b->t3Box);
             b->t3Box->set_text(b->t3Query);
             b->t3Box->on_text = [b](std::string_view text) { b->t3Query = std::string(text); };
             b->t3Box->on_enter = [b, search](std::string_view text) {
@@ -1328,23 +1388,45 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         const std::vector<std::pair<std::string, std::string>> architectures{
             {"2", "A2"}, {"1", "A1"}, {"custom", Tr("common.custom")}, {"", Tr("common.any")}};
 
-        const float gearWidth = b->resourceType == "ir" ? 150.0f : 120.0f;
+        // A page too low for two lines has all of it on one, with narrower choices, and Enter searches.
+        const bool low = LowPage();
+        const float gearWidth = b->resourceType == "ir" ? (low ? 116.0f : 150.0f) : (low ? 96.0f : 120.0f);
+        const float sortWidth = low ? 80.0f : 96.0f, archWidth = low ? 64.0f : 84.0f;
         std::vector<Ptr> filters{choice(labelOf(b->role.gears, b->t3Gear), b->role.gears, &Browser::t3Gear, gearWidth),
-                                 HGap(6), choice(labelOf(sorts, b->t3Sort), sorts, &Browser::t3Sort, 96)};
-        float filtersWidth = gearWidth + 6.0f + 96.0f;
+                                 HGap(6), choice(labelOf(sorts, b->t3Sort), sorts, &Browser::t3Sort, sortWidth)};
+        float filtersWidth = gearWidth + 6.0f + sortWidth;
 
         if (b->resourceType == "nam")
         {
             filters.push_back(HGap(6));
-            auto archBtn = choice(labelOf(architectures, b->t3Arch), architectures, &Browser::t3Arch, 84);
+            auto archBtn = choice(labelOf(architectures, b->t3Arch), architectures, &Browser::t3Arch, archWidth);
             archBtn->Tooltip(Tr("common.architecture"));
             archBtn->AccessName(Tr("common.architecture"));
             filters.push_back(std::move(archBtn));
-            filtersWidth += 6.0f + 84.0f;
+            filtersWidth += 6.0f + archWidth;
         }
 
         // Keep at least 160 px for the search box; wrap filters onto a second row on narrow windows.
         const float inner = ResourceBrowserWidth() - 32.0f;
+
+        if (low)
+        {
+            const float search = inner - modeWidth - 8.0f - 8.0f - filtersWidth;
+            b->t3ControlRows = search >= kLowSearch ? 1 : 2;
+            std::vector<Ptr> line{FixedWidth(modeWidth, mode), HGap(8),
+                                  WidthRange(kLowSearch, el::full_extent, b->t3Element)};
+
+            if (b->t3ControlRows == 2)
+            {
+                filters.push_back(Stretch());
+                return Col({FixedHeight(30, Row(line)), VGap(6), FixedHeight(30, Row(filters))});
+            }
+
+            line.push_back(HGap(8));
+            line.insert(line.end(), filters.begin(), filters.end());
+            return Row(line);
+        }
+
         b->t3ControlRows = 170.0f + 8.0f + 160.0f + 8.0f + 72.0f + 8.0f + filtersWidth <= inner ? 1
                            : modeWidth + 8.0f + 120.0f + 8.0f + 72.0f <= inner                  ? 2
                                                                                                 : 3;
@@ -1360,7 +1442,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         if (b->t3ControlRows == 2)
         {
             filters.push_back(Stretch());
-            filters.push_back(b->pages); // empty but on a low page
+
             return Col({FixedHeight(30, Row({FixedWidth(170, mode), HGap(8),
                                              WidthRange(120.0f, el::full_extent, b->t3Element), HGap(8), go})),
                         VGap(6), FixedHeight(30, Row(filters))});
@@ -1534,7 +1616,6 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
     };
     b->fillFooter = [this, b, search, canListFavourites, tabsInBar] {
         std::vector<Ptr> row;
-        Fill(*b->pages, FixedWidth(0, std::make_shared<el::element>()));
 
         // Tone 3000's age, Refresh and pages go under its list (.resource-browser-pagination),
         // keeping Refresh reachable even on an empty favourites list.
@@ -1559,7 +1640,16 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             auto refresh = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
             refresh->Size(68, 28).Label(Tr("common.refresh"), 11.0f).Disabled(b->t3Loading);
             refresh->Tooltip(Tr("tone3000.fetchTheseResultsFromTone3000"));
-            refresh->onClick = [b, search] { search(b->t3Page, true); };
+            // Once the click is over: on a low page these are in the list, which the search rebuilds.
+            const auto turnTo = [this, weak = b->self, search](int by, bool forceRefresh) {
+                mSession.View().post([weak, search, by, forceRefresh] {
+                    if (const auto st = weak.lock(); st && st->open && !st->t3Loading)
+                    {
+                        search(st->t3Page + by, forceRefresh);
+                    }
+                });
+            };
+            refresh->onClick = [turnTo] { turnTo(0, true); };
             pagerRow.push_back(refresh);
             pagerRow.push_back(Stretch());
 
@@ -1579,39 +1669,27 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             {
                 auto prev = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
                 prev->Size(60, 28).Label(Tr("common.prev"), 11.0f).Disabled(b->t3Loading || b->t3Page <= 1);
-                prev->onClick = [b, search] { search(b->t3Page - 1, false); };
+                prev->onClick = [turnTo] { turnTo(-1, false); };
                 auto next = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
                 next->Size(60, 28).Label(Tr("common.next"), 11.0f).Disabled(b->t3Loading || b->t3Page >= b->t3Pages);
-                next->onClick = [b, search] { search(b->t3Page + 1, false); };
+                next->onClick = [turnTo] { turnTo(1, false); };
                 const std::string pageLabel = b->t3Pages > 1
                                                   ? Tr("common.pageOf", {{"page", b->t3Page}, {"total", b->t3Pages}})
                                                   : Tr("common.page", {{"page", b->t3Page}});
                 auto page = std::make_shared<Text>(mTheme, pageLabel, 11.0f);
                 page->Colour(mTheme.TextSecondary()).Fixed(true);
 
-                if (const bool inFooter = tabsInBar(); inFooter || ResourceBrowserWidth() < kNarrowBrowser)
+                if (tabsInBar() || ResourceBrowserWidth() < kNarrowBrowser)
                 {
-                    // Beside the filters on a low page, or with Cancel and OK where those are in the
-                    // search's row; and across an upright phone.
+                    // Shorter, on a phone.
                     prev = BarIcon("ui-chevron-left", Tr("common.prev"));
                     next = BarIcon("ui-chevron-right", Tr("common.next"));
                     page->Set(std::to_string(b->t3Page) + (b->t3Pages > 1 ? "/" + std::to_string(b->t3Pages) : ""));
                     prev->Disabled(b->t3Loading || b->t3Page <= 1);
-                    prev->onClick = [b, search] { search(b->t3Page - 1, false); };
+                    prev->onClick = [turnTo] { turnTo(-1, false); };
                     next->Disabled(b->t3Loading || b->t3Page >= b->t3Pages);
-                    next->onClick = [b, search] { search(b->t3Page + 1, false); };
-                    const std::vector<Ptr> pages{prev, HGap(4), Middle(page), HGap(4), next};
-
-                    if (inFooter && b->t3ControlRows == 2)
-                    {
-                        Fill(*b->pages, Tight(pages));
-                    }
-                    else
-                    {
-                        auto& line = inFooter ? row : pagerRow;
-                        line.insert(line.end(), pages.begin(), pages.end());
-                        line.push_back(HGap(inFooter ? 8.0f : 0.0f));
-                    }
+                    next->onClick = [turnTo] { turnTo(1, false); };
+                    pagerRow.insert(pagerRow.end(), {prev, HGap(4), Middle(page), HGap(4), next});
                 }
                 else
                 {
@@ -2195,6 +2273,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
         if (inBar)
         {
+            parts.padY = 6.0f;
             parts.body = b->body;
             parts.headerExtras = {FixedHeight(36, b->tabs)};
         }
