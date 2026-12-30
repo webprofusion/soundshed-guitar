@@ -76,6 +76,13 @@ html[data-density="compact"] .footer-actions-panel #footer-tuner-btn {
   display: none;
 }
 
+/* The tempo on the bar opens the metronome, which has TAP and the rest: the sheet has them only when it
+   does not fit, or cannot be pressed (in a DAW, whose project sets the tempo). */
+html[data-density="compact"] .footer-bar:has(.footer-compact-tempo > #footer-bpm-btn:not(:disabled))
+  .footer-actions-panel > .footer-tempo-group {
+  display: none;
+}
+
 /* Every row says what it is: icon buttons spell out their names beside the icon,
    and the clip, zoom, theme and layout pickers have a name above them. */
 html[data-density="compact"] .footer-actions-panel .footer-sheet-label {

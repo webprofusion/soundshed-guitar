@@ -558,8 +558,8 @@ Ptr Shell::BuildTransport()
     float clipWidth = width >= (touch ? 820.0f : 720.0f) ? 150.0f : 112.0f;
     bool tempo = true;
 
-    // An upright phone leaves the metronome's buttons to Options, then its clip narrows, and then the
-    // tempo goes too (docs/ui-spec/shell.md, "Compact footer").
+    // An upright phone leaves the metronome's buttons to the tempo, which opens them; then its clip
+    // narrows, and then the tempo goes too (docs/ui-spec/shell.md, "Compact footer").
     if (narrow)
     {
         const float room = width - 98.0f - metrics::Hit(26.0f) * (rec ? 3.0f : 2.0f);
@@ -606,6 +606,8 @@ Ptr Shell::BuildTransport()
 
     row.push_back(Stretch());
 
+    mFooterTempo = tempo;
+
     if (tempo)
     {
         row.push_back(BuildTempoControls(false, narrow));
@@ -630,20 +632,8 @@ void Shell::OpenOptions(el::rect anchor)
     mLive.Bind(loop, repeating,
                [this](IconButton& b, bool on) { b.Lit(on).Ink(on ? mTheme.Accent() : mTheme.TextSecondary()); });
 
-    // The tools: setlists (unless the rail has them), tuner, input and output, mute.
-    auto tuner = ToolButton(
-        mTheme, mIcons, "ui-tuner",
-        [this] {
-            CloseOverlay();
-            TunerFromNav();
-        },
-        28.0f, 16.0f);
-    tuner->onMenu = [this](el::point at) {
-        if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "global.tuner"))
-        {
-            OpenMidiLearnMenu(*target, at);
-        }
-    };
+    // The tools: MIDI, input and output, mute. The tuner, the looper and the pads are on the rail, or on
+    // the stacked frame's bars, so the sheet does not repeat them.
     auto midi = ToolButton(
         mTheme, mIcons, "ui-midi",
         [this] { // MIDI & Automation
@@ -669,9 +659,9 @@ void Shell::OpenOptions(el::rect anchor)
         28.0f, 16.0f);
     mute->Lit(muted);
 
-    // The metronome: its tempo, TAP (as the full footer's), the full controls, on and off. TAP and
-    // the transport leave the sheet open and change in place, through bindings rather than a
-    // rebuild of the sheet from a click inside it; only the Metronome dialog closes it.
+    // The metronome, when the bar has no room for the tempo, which opens it: its tempo, TAP (as the full footer's), the
+    // full controls, on and off. TAP and the transport leave the sheet open and change in place, through bindings
+    // rather than a rebuild of the sheet from a click inside it; only the Metronome dialog closes it.
     auto tempo = std::make_shared<Text>(mTheme, "", 12.0f, Weight::SemiBold);
     // A set width, so a tempo of more figures needs no new layout.
     tempo->Colour(mTheme.Text());
@@ -755,42 +745,28 @@ void Shell::OpenOptions(el::rect anchor)
     }
 
     tempoRow.insert(tempoRow.end(), {metronome, HGap(touch ? 0 : 6), tick, Stretch()});
-    std::vector<Ptr> toolRow;
+    const std::vector<Ptr> toolRow{midi, HGap(space), io, HGap(space), mute, Stretch()};
+    std::vector<Ptr> rows{FixedHeight(rowHeight, Row({BuildHistoryControls(), Stretch(), loop})), VGap(8), rule(),
+                          VGap(8), FixedHeight(rowHeight, Row(toolRow))};
+    float height = touch ? 20.0f + 5.0f * 40.0f + 3.0f * 17.0f + 8.0f : 190.0f;
 
-    if (mStack)
+    if (mFooterTempo)
     {
-        auto pads = ToolButton(
-            mTheme, mIcons, "ui-pads",
-            [this] {
-                CloseOverlay();
-                ShowPage(Page::Pads);
-            },
-            28.0f, 16.0f);
-        toolRow.insert(toolRow.end(), {pads, HGap(space)});
+        height -= rowHeight + 17.0f;
+    }
+    else
+    {
+        rows.insert(rows.end(), {VGap(8), rule(), VGap(8), FixedHeight(rowHeight, Row(tempoRow))});
     }
 
-    toolRow.insert(toolRow.end(), {tuner, HGap(space), midi, HGap(space), io, HGap(space), mute, Stretch()});
-    std::vector<Ptr> rows{FixedHeight(rowHeight, Row({BuildHistoryControls(), Stretch(), loop})),
-                          VGap(8),
-                          rule(),
-                          VGap(8),
-                          FixedHeight(rowHeight, Row(toolRow)),
-                          VGap(8),
-                          rule(),
-                          VGap(8),
-                          FixedHeight(rowHeight, Row(tempoRow)),
-                          VGap(8),
-                          rule(),
-                          VGap(8),
-                          FixedHeight(rowHeight, Row(viewRow))};
+    rows.insert(rows.end(), {VGap(8), rule(), VGap(8), FixedHeight(rowHeight, Row(viewRow))});
 
     if (touch)
     {
         rows.insert(rows.end(), {VGap(8), FixedHeight(rowHeight, Row({TouchControlsButton(), Stretch()}))});
     }
 
-    ShowPopover(Pad(10, 10, 10, 10, Col(rows)), anchor, std::min(350.0f, ViewSize().x - 16.0f),
-                touch ? 20.0f + 5.0f * 40.0f + 3.0f * 17.0f + 8.0f : 190.0f, true);
+    ShowPopover(Pad(10, 10, 10, 10, Col(rows)), anchor, std::min(350.0f, ViewSize().x - 16.0f), height, true);
     // Noted, so a theme chosen in the flyout over it redraws it in the theme's colours.
     mOptionsAnchor = anchor;
     mOptionsOpen = true;

@@ -5,14 +5,8 @@ use crate::ui::{presets::menu_row, scroll_bar::ScrollBar};
 pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
     let choices = demo_clip_choices(s);
     let ids: Vec<String> = choices.iter().map(|(id, _)| id.clone()).collect();
-    let bpm_label = tr_args("common.bpm", &[("tempo", &fmt_bpm(s.client.ext.metronome.bpm))]);
-    let fit = CompactFit::new(
-        s.compact_strip_width(),
-        !s.has_nav_rail(),
-        s.footer_record_shown(),
-        label_width(&bpm_label) + 20.0,
-        label_width(tr("app.options")) + 20.0,
-    );
+    let bpm_label = compact_bpm_label(s);
+    let fit = CompactFit::of(s, &bpm_label);
     let clip_dd = dropdown(
         "cft/demo-clip",
         s,

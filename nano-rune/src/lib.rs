@@ -888,9 +888,48 @@ mod key_tests {
             [false, false, true, true]
         );
 
-        let sheet = ["opt/rec", "opt/tap", "opt/metro"];
-        assert_eq!(shown(true, true, [1024.0, 700.0], true, &sheet), [true, true, true]);
-        assert_eq!(shown(false, true, [1024.0, 700.0], true, &sheet), [false, false, true]);
+        // The compact sheet repeats nothing the bar or the rail has.
+        let bar = ["cft/rec", "cft/bpm", "rail/tuner"];
+        let sheet = [
+            "opt/tuner",
+            "opt/rec",
+            "opt/tap",
+            "opt/metro",
+            "opt/setlists",
+            "opt/midi",
+        ];
+        let compact = [900.0, 600.0];
+        assert_eq!(shown(true, true, compact, true, &bar), [true, true, true]);
+        assert_eq!(
+            shown(true, true, compact, true, &sheet),
+            [false, false, false, false, false, true]
+        );
+        // Upright, with no rail: the bar has Perform and Rec, the tabs the tuner.
+        let phone = [390.0, 844.0];
+        assert_eq!(
+            shown(true, true, phone, true, &["cft/rec", "cft/setlists", "pnav/tuner"]),
+            [true, true, true]
+        );
+        assert_eq!(
+            shown(true, true, phone, true, &sheet),
+            [false, false, false, false, false, true]
+        );
+    }
+
+    #[test]
+    fn options_has_the_metronome_where_the_tempo_cannot_be_pressed() {
+        use rune::{Env, Runtime};
+
+        for editable in [true, false] {
+            let mut s = AppState::for_ui_tests();
+            s.viewport = [900.0, 600.0];
+            s.client.ext.metronome.editable = editable;
+            s.options_sheet_open = true;
+            let mut rt = Runtime::new(s, ui::shell::view, (900.0, 600.0), Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(1.0 / 60.0);
+            assert_eq!(rt.find("opt/metro").is_some(), !editable);
+        }
     }
 
     #[test]

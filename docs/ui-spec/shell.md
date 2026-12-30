@@ -389,7 +389,7 @@ A column of labelled icons down the left edge that replaces the header on wide, 
 - **States**: **Tuner** is lit while it is open. **Looper** is lit while its strip is open and hidden while the feature
   is off. Its icon shows [the looper's state](tools.md#looper-state-on-its-button).
 - **Rules**:
-  - The footer leaves out Perform, Tuner and Loop while the rail has them, and the options sheet leaves out Perform.
+  - The footer leaves out Perform, Tuner and Loop while the rail has them.
   - The backing-track player floats instead of docking.
   - In a short window every labelled button gets smaller by the same amount, so Settings stays in view and no label
     goes. The rail scrolls when that is not enough.
@@ -416,11 +416,12 @@ The footer controls that do not fit, as labelled rows above the footer.
 - **Shows**:
   - **Chain**: undo, redo, A and B, copy.
   - **Demo audio**: **Repeat**, **Rate** and **Render WAV**.
-  - **MIDI**, and **Rec** and **Loop** (standalone only) when they are not on the bar.
-  - **Tap tempo** (standalone only), and the other tempo controls that are not on the bar.
+  - **MIDI**, and **Rec** and **Loop** (standalone only) when neither the bar nor the navigation has them.
+  - **Tap tempo** (standalone only) and **Metronome**, when BPM is not on the bar or cannot be pressed: BPM opens them.
   - **Theme**.
   - **Layout**: the [Layout density](#layout-density) choice, at compact density only.
 - **Rules**:
+  - It never repeats what the bar or the navigation already shows, so it has no **Tuner** or **Perform**.
   - It stays open while its controls are used, including the theme flyout.
   - A press outside or **OPTIONS** again closes it.
   - At full density the chain history stays on the bar.

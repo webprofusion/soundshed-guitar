@@ -3,13 +3,23 @@ use super::*;
 use crate::ui::dialog::close_button;
 use crate::ui::scroll_bar::ScrollBar;
 
-/// Compact Options sheet.
+/// The compact footer's Options sheet: what neither the bar under it nor the navigation has. The tuner is
+/// always in the navigation, and the looper where that is a rail.
 pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
     let card_w = s.fit_w(360.0);
+    let fit = CompactFit::of(s, &compact_bpm_label(s));
+    // The tempo's flyout has TAP and the metronome. In a DAW, whose project sets the tempo, it does not open.
+    let tempo_on_bar = fit.has(CompactItem::Tempo) && s.client.ext.metronome.editable;
+    let top = s.top_edge() + 8.0;
+    let foot = s
+        .anchor_rects
+        .get("anchor/options")
+        .map_or(s.bottom_edge() - 48.0, |r| r[1] - 6.0);
+    let room = (foot - top).max(0.0);
     let card = col()
         .key("options/card")
         .w(card_w)
-        .max_h(s.dialog_room())
+        .max_h(room)
         .scroll_with_bar(theme)
         .padding(16.0)
         .gap(12.0)
@@ -97,22 +107,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .gap(6.0)
-                .child(
-                    skinned_button(
-                        "opt/tuner",
-                        theme,
-                        &s.assets,
-                        ButtonLook::Edged,
-                        Some("ui-tuner"),
-                        Some(tr("common.tuner")),
-                        None,
-                        28.0,
-                        11.0,
-                        false,
-                        AppState::open_tuner,
-                    )
-                    .help(tr("app.tipTuner")),
-                )
+                .flex_wrap()
                 .child(
                     skinned_button(
                         "opt/midi",
@@ -139,7 +134,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     .help(tr("app.midiAutomation")),
                 )
                 // Gated as the full footer's Loop button: the feature on and the host able to loop.
-                .child(if s.looper_available() {
+                .children((!s.has_nav_rail() && s.looper_available()).then(|| {
                     skinned_button(
                         "opt/looper",
                         theme,
@@ -161,17 +156,8 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                         },
                     )
                     .help(tr("app.tipLooper"))
-                } else {
-                    el()
-                }),
-        )
-        .child(
-            row()
-                .w_full()
-                .gap(6.0)
-                .flex_wrap()
-                // The navigation rail has it where there is one.
-                .children((!s.has_nav_rail()).then(|| {
+                }))
+                .children((!s.has_nav_rail() && !fit.has(CompactItem::Setlists)).then(|| {
                     skinned_button(
                         "opt/setlists",
                         theme,
@@ -198,7 +184,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     )
                     .help(tr("app.tipSetlists"))
                 }))
-                .children(s.footer_tap_shown().then(|| {
+                .children((!tempo_on_bar && s.footer_tap_shown()).then(|| {
                     skinned_button(
                         "opt/tap",
                         theme,
@@ -218,23 +204,25 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     )
                     .help(tr("app.tipTapTempo"))
                 }))
-                .child(skinned_button(
-                    "opt/metro",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    Some("ui-metronome"),
-                    Some(tr("common.metronome")),
-                    None,
-                    28.0,
-                    11.0,
-                    false,
-                    |s| {
-                        s.options_sheet_open = false;
-                        s.metronome_modal_open = true;
-                    },
-                ))
-                .children(s.footer_record_shown().then(|| {
+                .children((!tempo_on_bar).then(|| {
+                    skinned_button(
+                        "opt/metro",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        Some("ui-metronome"),
+                        Some(tr("common.metronome")),
+                        None,
+                        28.0,
+                        11.0,
+                        false,
+                        |s| {
+                            s.options_sheet_open = false;
+                            s.metronome_modal_open = true;
+                        },
+                    )
+                }))
+                .children((!fit.has(CompactItem::Record) && s.footer_record_shown()).then(|| {
                     skinned_button(
                         "opt/rec",
                         theme,
@@ -417,15 +405,15 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 )),
         );
 
+    // Its foot is on the footer, however many rows it has.
     let x = (s.viewport[0] - 376.0).max(8.0);
-    let y = (s.viewport[1] - 310.0).max(40.0);
+    let (left, _) = anchored_popover_pos(s, "anchor/options", card_w, 0.0, true, x, 0.0);
 
-    let (ox, oy) = anchored_popover_pos(s, "anchor/options", card_w, 330.0, true, x, y);
     el().key("options/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
         .fill(argb(0x44000000))
         .on_press(|s: &mut AppState| s.options_sheet_open = false)
-        .child(card.absolute(ox, oy))
+        .child(col().absolute(left, top).w(card_w).h(room).justify_end().child(card))
 }

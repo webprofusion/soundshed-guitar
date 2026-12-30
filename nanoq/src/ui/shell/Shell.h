@@ -2404,6 +2404,7 @@ class Shell
     el::rect mThemeFlyoutAnchor;
     bool mOptionsOpen = false; // the overlay is the compact footer's Options sheet
     el::rect mOptionsAnchor;
+    bool mFooterTempo = true;        // the compact footer has the tempo, so Options leaves the metronome out
     bool mZoomKnown = false;         // mZoomStored holds the zoom stored, or the one first seen
     bool mBetaNoticeChecked = false; // ShowNativeUiBetaNoticeOnce has looked, this session
     float mZoomStored = 1.0f;

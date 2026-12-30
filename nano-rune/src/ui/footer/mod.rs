@@ -571,7 +571,23 @@ struct CompactFit {
     clip_w: f32,
 }
 
+/// The tempo as the compact footer's button has it.
+fn compact_bpm_label(s: &AppState) -> String {
+    tr_args("common.bpm", &[("tempo", &fmt_bpm(s.client.ext.metronome.bpm))])
+}
+
 impl CompactFit {
+    /// The compact footer in this window. The OPTIONS sheet asks too, so it repeats none of it.
+    fn of(s: &AppState, bpm_label: &str) -> Self {
+        Self::new(
+            s.compact_strip_width(),
+            !s.has_nav_rail(),
+            s.footer_record_shown(),
+            label_width(bpm_label) + 20.0,
+            label_width(tr("app.options")) + 20.0,
+        )
+    }
+
     const PAD: f32 = 10.0;
     const GAP: f32 = 6.0;
     const KEY: f32 = 24.0;
