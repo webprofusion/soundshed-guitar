@@ -74,7 +74,7 @@ function typescript(doc) {
     '',
     `export const SHARED_LOOP_NAME_TEMPLATES: readonly string[] = ${json(doc.loopNameTemplates)};`,
     '',
-    '/** The stomp pads, in order, and the effect categories each one switches. */',
+    '/** The kinds of stomp, in order, and the effect categories of each. */',
     `export const SHARED_STOMP_GROUPS: readonly SharedStompGroup[] = ${json(doc.stompGroups)};`,
     '',
     '/** Ready-made backing track searches, offered before the first one. */',
@@ -118,7 +118,7 @@ function cpp(doc) {
     '    double max;',
     '};',
     '',
-    '/// A stomp pad: `categories` are the effect categories it switches, space separated.',
+    '/// A kind of stomp: `categories` are the effect categories it has, space separated.',
     'struct StompGroup',
     '{',
     '    const char* id;',
@@ -184,7 +184,7 @@ function cpp(doc) {
       })),
     ...cppArray('Song sections offered for a loop\'s name.', 'const char*', 'kLoopNameTemplates',
       doc.loopNameTemplates.map(cppString)),
-    ...cppArray('The stomp pads, in order.', 'StompGroup', 'kStompGroups', doc.stompGroups.map((g) =>
+    ...cppArray('The kinds of stomp, in order.', 'StompGroup', 'kStompGroups', doc.stompGroups.map((g) =>
       `{${cppString(g.id)}, ${cppString(g.name)}, ${cppString(g.categories.join(' '))}}`)),
     ...cppArray('Ready-made backing track searches, offered before the first one.', 'const char*', 'kJamStarterSearches',
       doc.jamStarterSearches.map(cppString)),
@@ -224,7 +224,7 @@ function rust(doc) {
     '    pub max: f64,',
     '}',
     '',
-    '/// A stomp pad and the effect categories it switches.',
+    '/// A kind of stomp and its effect categories.',
     '#[derive(Clone, Copy, Debug)]',
     'pub struct StompGroup {',
     '    pub id: &\'static str,',
@@ -305,7 +305,7 @@ function rust(doc) {
     ...FADERS.map(fader),
     '',
     ...rustArray('Song sections offered for a loop\'s name.', '&str', 'LOOP_NAME_TEMPLATES', doc.loopNameTemplates.map(rustString)),
-    ...rustArray('The stomp pads, in order.', 'StompGroup', 'STOMP_GROUPS', doc.stompGroups.map((g) =>
+    ...rustArray('The kinds of stomp, in order.', 'StompGroup', 'STOMP_GROUPS', doc.stompGroups.map((g) =>
       `StompGroup { id: ${rustString(g.id)}, name: ${rustString(g.name)}, categories: &[${g.categories.map(rustString).join(', ')}] }`)),
     ...rustArray('Ready-made backing track searches, offered before the first one.', '&str', 'JAM_STARTER_SEARCHES',
       doc.jamStarterSearches.map(rustString)),

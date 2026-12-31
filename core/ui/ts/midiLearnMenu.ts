@@ -33,8 +33,6 @@ import {
   findPresetSlotForAddress,
   findSlotForAddress,
   isOnOffAddress,
-  isStompAddress,
-  isTunerAddress,
   MIDI_MODE_ABSOLUTE,
   MIDI_MODE_TOGGLE,
   nextCustomSlotId,
@@ -195,11 +193,11 @@ function runMenuAction(
   presetId: string | null,
 ): void {
   if (action === "learn") {
-    startMidiLearn(target, null, isTunerAddress(target.address) || isStompAddress(target.address) ? MIDI_MODE_ABSOLUTE : undefined);
+    // On an on/off the item says latch, so it learns as one whatever the slot had.
+    startMidiLearn(target, null, isOnOffAddress(target.address) ? MIDI_MODE_ABSOLUTE : undefined);
   } else if (action === "learnToggle") {
     startMidiLearn(target, null, MIDI_MODE_TOGGLE);
   } else if (action === "learnPreset" && presetId) {
-    // On an effect's on/off the item says latch, so it learns as one whatever the slot had.
     startMidiLearn(target, presetId, isOnOffAddress(target.address) ? MIDI_MODE_ABSOLUTE : undefined);
   } else if (action === "learnPresetToggle" && presetId) {
     startMidiLearn(target, presetId, MIDI_MODE_TOGGLE);

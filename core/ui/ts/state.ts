@@ -50,6 +50,7 @@ const DEFAULT_PRE_CHAIN_GRAPH: SignalGraph = {
       bypassed: true,
       params: {
         semitones: 0.0,
+        toneCorrection: 30.0,
       },
       config: {},
     },

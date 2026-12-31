@@ -80,6 +80,7 @@
     "core/src/controller/PluginControllerHostState.cpp": 1000,
     "core/src/dsp/reverb/ReverseReverbEffect.h": 1000,
     "core/src/uiclient/Tone3000.cpp": 1000,
-    "core/src/dsp/SignalGraphExecutor.h": 1000
+    "core/src/dsp/SignalGraphExecutor.h": 1000,
+    "core/src/dsp/SpliceTransposer.h": 1000
   }
 }

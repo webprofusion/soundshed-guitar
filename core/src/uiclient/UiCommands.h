@@ -160,9 +160,6 @@ class UiCommands
 
     // ── Signal chain ────────────────────────────────────────────────────────
     void SetNodeBypassed(const std::string& nodeId, bool bypassed);
-    /// Switches a stomp pad's effects. The engine remembers which of them played, so its reply says
-    /// which did.
-    void SwitchStomp(const std::string& stomp, const std::vector<std::string>& nodeIds, bool enabled);
     void SetNodeParam(const std::string& nodeId, const std::string& key, double value);
     /// A node's string config (updateSignalPathNodeConfig), mirrored at once as SetNodeParam is.
     void SetNodeConfig(const std::string& nodeId, const std::string& key, const std::string& value);

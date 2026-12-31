@@ -68,7 +68,6 @@ Remove a point when it is settled, and update the area document if the behaviour
 
 ## Effect panel
 
-- **Toggle and latch MIDI mappings of one effect exist only per preset.** A stomp has both. `midiMapping.ts`.
 - **The empty plugin list says to use the folder button**, but the button is a plus. Seen. `signalPath/hostedPlugins.ts`.
 - **The Harmonizer shows both Interval and Semitones** when only one applies. Seen.
 - **Division is hidden while Sync is Free in only two effects**: Reverse and Gated Reverb.

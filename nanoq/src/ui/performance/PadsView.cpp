@@ -1,7 +1,7 @@
 // The Performance tab, as the web UI's (performancePads.ts, setlistPads, performance-rows.css). In
 // one line, the setlist: step to the one before or after it, rename it, add one, and the PADS picker
 // for how many of its presets show (4, 6 or 8; performancePads.padCount, shared with the web UI).
-// Under it its pads, then a stomp for each effect type in the chain playing, then the preset's scenes
+// Under it its pads, then a stomp for each effect in the chain playing, then the preset's scenes
 // when it has several: the setlist picks the preset, the stomps switch its effects and the scenes
 // pick its version. They share the height there is, so nothing scrolls. A tap on a pad plays its
 // preset, and on an empty one puts the preset playing on it, with Undo in the message; a full pad's
@@ -137,23 +137,22 @@ std::vector<Ptr> Shell::BuildStomps()
 
     for (const auto& stomp : ActiveStomps(mState))
     {
-        auto pad = std::make_shared<StompPedal>(mTheme, mIcons, stomp.name, mPresentation.CategoryIcon(stomp.id),
-                                                Theme::Argb(mPresentation.CategoryColour(stomp.id)), stomp.on);
+        const auto* effect = mState.activePreset->graph.FindNode(stomp.nodeId);
 
-        for (const auto* node : PadAssignableNodes(mState))
+        if (effect == nullptr)
         {
-            if (std::find(stomp.nodeIds.begin(), stomp.nodeIds.end(), node->id) != stomp.nodeIds.end())
-            {
-                pad->hint += (pad->hint.empty() ? "" : ", ") + PadNodeLabel(mState, *node);
-            }
+            continue;
         }
 
-        pad->hint += std::string(": ") + (stomp.on ? Tr("common.on2") : Tr("common.off"));
-        pad->onClick = [this, stomp] { mSession.Commands().SwitchStomp(stomp.id, stomp.nodeIds, !stomp.on); };
-        pad->onMenu = [this, id = stomp.id](el::point at) {
-            if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "stomp." + id))
+        const auto name = NodeDisplayName(mState, *effect);
+        auto pad = std::make_shared<StompPedal>(mTheme, mIcons, name, mPresentation.CategoryIcon(stomp.type),
+                                                Theme::Argb(mPresentation.CategoryColour(stomp.type)), stomp.on);
+        pad->hint = name + ": " + (stomp.on ? Tr("common.on2") : Tr("common.off"));
+        pad->onClick = [this, stomp] { mSession.Commands().SetNodeBypassed(stomp.nodeId, stomp.on); };
+        pad->onMenu = [this, id = stomp.nodeId](el::point at) {
+            if (const auto* node = mState.activePreset ? mState.activePreset->graph.FindNode(id) : nullptr)
             {
-                OpenMidiLearnMenu(*target, at);
+                OpenNodeBypassMidiMenu(*node, at);
             }
         };
         pads.push_back(pad);

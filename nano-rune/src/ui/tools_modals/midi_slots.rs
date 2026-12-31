@@ -48,9 +48,14 @@ pub fn is_tuner_address(address: &str) -> bool {
     address == "global.tuner"
 }
 
-/// Whether an address drives a stomp pad: every effect of one kind in the chain playing.
+/// Whether an address drives every effect of one kind in the chain playing, on or off.
 pub fn is_stomp_address(address: &str) -> bool {
     address.starts_with("stomp.")
+}
+
+/// Whether an address is an on/off, which a press can switch to its other state.
+pub fn is_on_off_address(address: &str) -> bool {
+    is_bypass_address(address) || is_stomp_address(address) || is_tuner_address(address)
 }
 
 /// A setlist pad or a bank picks the preset, so only what shapes a preset maps per preset.
@@ -126,8 +131,7 @@ pub fn preset_slot<'a>(
 /// The value Test sends, and whether the engine is to switch from the state it is in. A trigger
 /// fires only on 0.5 or more, so it always gets 1.
 pub fn test_press(slot: &AutomationSlot, is_trigger: bool) -> (f64, bool) {
-    let switches =
-        is_bypass_address(&slot.address) || is_stomp_address(&slot.address) || is_tuner_address(&slot.address);
+    let switches = is_on_off_address(&slot.address);
     let toggles = switches || (!slot.midi_desc.is_empty() && slot.midi_mode == 2);
     let value = if toggles {
         if slot.value < 0.5 { 1.0 } else { 0.0 }

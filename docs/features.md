@@ -97,7 +97,7 @@ Level calibrated so the pedal matches bypass loudness. See the FX library's Driv
 | Type ID | Name | Key Parameters |
 |---------|------|----------------|
 | `pitch_shift` | Pitch Shift | `semitones` (-12..+12 st), `mix`, `smoothChords` (steadier held chords at 3 st and up, off by default), `engine` (0 High Quality: Signalsmith Stretch, 80 ms; 1 Low Latency, the default: time domain, 16 ms, follows a pedal instantly; a node saved without it loads on High Quality), `stepMode` (snap to semitone, 0/1), `minSemitones`/`maxSemitones` (-12..+12, the range automation and an expression pedal sweep) |
-| `transpose` | Transpose | `semitones` (-24..+12 st), `mix`, `smoothChords` (steadier held chords at 3 st and up, off by default) — optimized for integer steps, uses Signalsmith Stretch |
+| `transpose` | Transpose | `semitones` (-24..+12 st), `mix`, `smoothChords` (steadier held chords at 3 st and up, off by default), `toneCorrection` (0-200%, 30 by default, 0 is off: keeps a guitar's tone where it was before the shift) — optimized for integer steps, uses Signalsmith Stretch |
 | `transpose_hybrid` | Transpose (Hybrid) | `semitones` (-15..0 st), `mix`, `transientAssist`, `transientHoldMs`, `brightness` — dual-band hybrid path with medium/deep-shift quality STFT sustain shifting, latency-aligned transient assist, and smoothed live reconfiguration |
 | `transpose_stft` | Transpose (STFT) | `semitones` (-12..+12 st), `mix` — STFT phase-vocoder alternative for A/B comparison |
 | `harmonizer` | Harmonizer | `mode` (Scale: intervals in scale steps that follow the notes played, in `key` and `scale`; Fixed: semitones, works on chords), `tracking` (Clean / Fast), four voices each with `On`, `Interval`, `Semitones`, `Level`, `Pan`, `Detune`, `Delay`; `dry`, `harmonyLevel`, `mix`, `smoothChords` (steadier held chords at 3 st and up, off by default), `highCut`, `glide`, `humanize` — four SpliceTransposer voices, the guitar undelayed |
@@ -367,7 +367,7 @@ Visual node graph editor for building and editing effect chains.
 - Rename, delete, duplicate presets.
 - Folder tree navigation; create, rename, delete folders; move presets between folders.
 - Setlist panel: create/rename/delete setlists, drag-drop slot reordering, assign bank number.
-- Performance page (the Perform tab): the setlist's pads (4 by default), a stomp for each effect type in the chain, in chain order and in the type's color (`switchStomp`; MIDI, keyboard and automation as `stomp.<type>`), and a strip of scenes; all fitted to the stage with no scrolling (`setlistPads/`, `css/performance-rows.css`).
+- Performance page (the Perform tab): the setlist's pads (4 by default), a stomp for each effect in the chain, by name, in chain order and in its category's color (MIDI, keyboard and automation as the effect's on/off, or as `stomp.<type>` for every effect of a type), and a strip of scenes; all fitted to the stage with no scrolling (`setlistPads/`, `css/performance-rows.css`).
 - Drag a preset — a library row, or the loaded preset's name in the toolbar — onto a folder to file it, onto the setlist panel to add a slot, or onto a pad of the setlist pads view to assign that pad (`presets/drag.ts`, `setlistPadDrop.ts`).
 - Mark presets as favorites; star ratings (stored in settings).
 - Export individual presets or full folder exports (with optional embedded resources).

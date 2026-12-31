@@ -78,20 +78,6 @@ impl ProtocolClient {
         );
     }
 
-    /// Switches a stomp pad's effects. The engine remembers which of them played, so its reply says
-    /// which did.
-    pub fn switch_stomp(&self, state: &mut ClientState, stomp: &str, node_ids: &[String], enabled: bool) {
-        if let Some(p) = &state.active_preset {
-            state.chain_history.push_undo(p.graph.clone());
-            state.active_preset_dirty = true;
-        }
-
-        self.send(
-            "switchStomp",
-            json!({ "presetId": state.active_preset_id, "stomp": stomp, "nodeIds": node_ids, "enabled": enabled }),
-        );
-    }
-
     pub fn set_node_param(&self, state: &mut ClientState, node_id: &str, key: &str, value: f64) {
         if let Some(p) = &mut state.active_preset {
             let changes = p

@@ -900,6 +900,8 @@ Effects that shift notes, follow notes, or place the sound around the listener.
     no display.
   - **Smooth Chords**, off by default, is a switch on Transpose, Pitch Shift, Octave and Harmonizer. It plays held
     chords more smoothly at 3 semitones or more, for more CPU. On the first three it needs the **Low Latency** engine.
+  - **Tone Correction**, 0 to 200%, is on Transpose. It starts at 30%, and 0 is off. It keeps a guitar's tone where it was before
+    the shift. 100% suits the average guitar, and more is stronger.
 
 ### Pitch Shift
 

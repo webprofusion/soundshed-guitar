@@ -7,7 +7,7 @@ import { GenericKnob } from "./knob.js";
 import { EqPanel } from "./eqPanel.js";
 import { initializeGateControls, syncGateControlsFromState } from "./gateSettings.js";
 import { syncPickupMatchFromState } from "./pickupMatchGlobal.js";
-import { refreshTransposeSmoothChordsToggle } from "./settings/transposeSmoothChords.js";
+import { refreshTransposeSettings } from "./settings/transposeSettings.js";
 import { clampValue, countStepDecimals, deriveRangeStep } from "./utils.js";
 import { isWheelAdjustEnabled } from "./wheelAdjust.js";
 import { tr } from "./i18n.js";
@@ -411,7 +411,7 @@ export function syncControlsFromState(): void {
   syncDoublerControlsFromState();
   syncGateControlsFromState();
   syncPickupMatchFromState();
-  refreshTransposeSmoothChordsToggle();
+  refreshTransposeSettings();
   syncEQControlsFromState();
   updateOutputMuteToggleState();
 }

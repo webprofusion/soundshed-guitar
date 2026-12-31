@@ -3,8 +3,8 @@
  * @brief The stomp targets: one pedal that switches every effect of a kind, whichever preset plays.
  *
  *  - A press switches every effect of the kind, and leaves the others.
- *  - A toggle goes by the chain as it is: after a preset change, or a press of the pad in the UI.
- *  - On brings back only the effects that played, as the pad does.
+ *  - A toggle goes by the chain as it is: after a preset change, or a press of a pad in the UI.
+ *  - On brings back only the effects that played, remembered for each scene.
  *  - Two stomps pressed before the message thread gets to them are both switched.
  *  - A mapping made for one preset works only while that preset plays, and takes the pedal over.
  *  - A pedal's switch is not an unsaved change.
@@ -194,14 +194,14 @@ bool Run(const fs::path& sandbox)
 
     expect("echo long", "a latch let go is off");
 
-    Send(controller, {{"type", "switchStomp"},
-                      {"presetId", "lead"},
-                      {"stomp", "delay"},
-                      {"nodeIds", {"echo", "slap", "long"}},
-                      {"enabled", false}});
+    for (const char* id : {"echo", "long"})
+    {
+        Send(controller, {{"type", "updateSignalPathNodeBypass"}, {"nodeId", id}, {"bypassed", true}});
+    }
+
     controller.DrainControlSurfaceRequests();
     Press(controller, kDelayPedal);
-    expect("echo long", "switched off by its pad, the first press is on");
+    expect("echo long", "switched off by their pads, the first press is on");
     Pedal(controller, kReverbPedal, 127);
     controller.DrainControlSurfaceRequests();
     expect("echo long room", "a latch at 127 is on");
@@ -226,6 +226,15 @@ bool Run(const fs::path& sandbox)
     load("lead");
     Press(controller, kSharedPedal);
     expect("room", "in another preset the same pedal switches the delays");
+
+    // Another scene, with every delay off as here: what the first one remembers is not its own.
+    Send(controller, {{"type", "addScene"}});
+    controller.DrainControlSurfaceRequests();
+    expect("room", "setup: a new scene starts as the one playing");
+    Press(controller, kSharedPedal);
+    expect("echo slap long room", "with nothing remembered, on is all of them");
+    Press(controller, kSharedPedal);
+    expect("room", "and off again");
 
     // A kind the chain has none of.
     Map(controller, "custom.4", "stomp.synth", kReverbPedal + 10, MidiControlMap::Mode::Toggle);

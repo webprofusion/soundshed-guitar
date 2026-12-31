@@ -361,6 +361,7 @@ pub struct GlobalChainConfig {
     pub pickup_params: BTreeMap<String, f64>,
     pub transpose_semitones: f64,
     pub transpose_smooth_chords: bool,
+    pub transpose_tone_correction: f64, // percent, 0 is off
     pub eq_enabled: bool,
     pub eq_bands: [GlobalEqBand; eq_bands::MAX_BANDS],
     pub eq_band_count: usize,
@@ -391,6 +392,7 @@ impl Default for GlobalChainConfig {
             pickup_params: BTreeMap::new(),
             transpose_semitones: 0.0,
             transpose_smooth_chords: false,
+            transpose_tone_correction: 30.0,
             eq_enabled: false,
             eq_bands: std::array::from_fn(|i| GlobalEqBand {
                 freq_hz: eq_bands::EQ_BANDS[i].fdef,

@@ -121,6 +121,7 @@ set(TEST_SOURCES
     NamResamplerResetTests.cpp
     NamResourceMetadataTests.cpp
     NAMDualLaneBenchmark.cpp
+    ToneCorrectionTests.cpp
     NAMPerformanceBenchmark.cpp
     NodeTelemetryHoldTests.cpp
     NoiseGateTests.cpp

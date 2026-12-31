@@ -17,12 +17,6 @@ bool MessageDispatcher::DispatchSignalPath(PluginController& c, const nlohmann::
         return true;
     }
 
-    if (type == "switchStomp")
-    {
-        c.HandleSwitchStompRequest(msg);
-        return true;
-    }
-
     if (type == "setSignalPathNodeChannelMode")
     {
         c.HandleSetSignalPathNodeChannelModeRequest(msg);

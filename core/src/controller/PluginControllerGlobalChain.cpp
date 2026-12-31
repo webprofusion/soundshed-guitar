@@ -193,6 +193,11 @@ void PluginController::HandleSetGlobalChainParamRequest(const nlohmann::json& pa
                                                                           : value.get<bool>());
             persistGlobalFx = true;
         }
+        else if (path == "transpose.toneCorrection")
+        {
+            mPresetMixer.SetGlobalTransposeToneCorrection(value.get<double>());
+            persistGlobalFx = true;
+        }
         else if (path == "eq.enabled")
         {
             mPresetMixer.SetGlobalEQEnabled(value.get<bool>());

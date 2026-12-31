@@ -478,12 +478,9 @@ class PluginController
     void HandleSetMetronomeRequest(const nlohmann::json& payload);
     void HandleUpdateSignalPathNodeParamRequest(const nlohmann::json& payload);
     void HandleUpdateSignalPathNodeBypassRequest(const nlohmann::json& payload);
-    /// Switches a stomp pad's effects (`nodeIds`) off or on together. Off remembers which of them
-    /// played, and on brings back those alone, or all of them when none is remembered.
-    void HandleSwitchStompRequest(const nlohmann::json& payload);
-    /// As HandleSwitchStompRequest. Returns the effects that changed.
-    std::vector<std::string> SwitchStompNodes(const std::string& presetId, const std::string& stomp,
-                                              const std::vector<std::string>& nodeIds, bool enabled);
+    /// Switches a stomp's effects off or on together. Off remembers which of them played, and on
+    /// brings back those alone, or all of them when none is remembered. Returns those that changed.
+    std::vector<std::string> SwitchStompNodes(const std::string& stomp, std::vector<GraphNode*> nodes, bool enabled);
     /// Message thread: switches a stomp a pedal or a DAW lane asked for, by its place in
     /// kStompGroups. The effects are those of its kind in the chain playing.
     void SwitchStompFromAutomation(int index, bool enabled);

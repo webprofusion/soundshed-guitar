@@ -42,6 +42,9 @@ class GlobalChainEditor
     void SetTranspose(int semitones);
     /// The transpose engine's chord path (TransposeEffect's `smoothChords`), off by default.
     void SetTransposeSmoothChords(bool enabled);
+    /// How much of the transpose's guitar tone correction to make (TransposeEffect's `toneCorrection`), 30 by default;
+    /// 0 is off.
+    void SetTransposeToneCorrection(double percent);
     void SetEQEnabled(bool enabled);
     /// One of the Global EQ's parameters, by its id. False for an id the effect does not have.
     bool SetEQParam(const std::string& key, double value);
@@ -57,6 +60,8 @@ class GlobalChainEditor
     /// Every SetGate* value setter is this call: the node is the copy the config is
     /// serialized from, so the two have to move together or a restart loses the edit.
     void SetGateParam(const char* key, double value);
+    /// The same for the global transpose node, for parameters that need nothing else done.
+    void SetTransposeParam(const char* key, double value);
 
     /// The shift the running transpose node plays for a configured one (see LivePreChain).
     [[nodiscard]] static double LiveTransposeSemitones(const GraphNode& node);

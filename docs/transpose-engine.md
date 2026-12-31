@@ -210,6 +210,53 @@ Known limits of the splices:
 - A dissonant bass dyad has no common period inside the window; its splices leave sidebands near
   the partials' level.
 
+## Tone Correction
+
+A shifter moves the whole spectrum, the guitar's own tone included: everything its body, pickups and
+strings favour lands in the wrong place, so it is dull tuned down and thin tuned up. `ToneCorrection`
+(the `toneCorrection` parameter of Transpose, 0-200%, 30 by default, off at 0) is a filter after either engine that takes
+out an average electric guitar's tone curve where the shift left it and puts the same curve back where
+it belongs. It changes the tone only, so it adds no latency.
+
+- **The curve** is 18 numbers, one each half octave from 50 Hz: the long-term spectrum of eight
+  guitars' direct recordings, averaged and smoothed over two octaves. The smoothing matters. An
+  average of four guitars smoothed over a third of an octave kept their own bumps, and was worse than
+  no correction on four of eight guitars at -5 st. Smoothed over two octaves, and always tested on a
+  guitar left out of the average, it is better than none on all eight at -12, -5, -2 and +5.
+- **The filter** is an order-12 linear prediction each way at 48 kHz (24 at 96, 48 at 192), run in
+  double precision. The lift is held 9 dB short of the curve's own fall, and the level is set so that
+  the average guitar comes out as strong as it went in. One clip can still move by 1-2 dB at -5 st and
+  up to 5 dB an octave away.
+- **The amount** scales the whole correction in dB, its 9 dB limit included. 100% is the measured
+  best for the average guitar. More is there for taste: by ear, 100% can seem mild. At -5 st through an
+  amp, 100% lifts 4 kHz by 3.2 dB, 150% by 4.7 and 200% by 6.5, and hiss by 1.4, 2.2 and 2.9 dB. With
+  the limit held at 9 dB, going past 100% at -12 st made the correction weaker.
+- **The default** is 30%, a light touch. A Transpose saved before Tone Correction existed is read back at 0,
+  so it sounds as it did (`TransposeLegacyMigration.h`). A global transpose saved at 0 st has no sound to
+  keep and gets the default.
+- **Changes** of shift or amount glide over 10 ms. Every setting shares the half of the filter that puts
+  the curve back, and its memory, so nothing has to settle. Crossfading two whole filters left zipper
+  noise 46-65 dB under a note when the amount was swept. Now the filter's own is 99 dB or more under.
+  At 0 st it is an exact pass-through, so `RestCrossing` still matches the tap with the input.
+
+Distance from the correction each clip would ask for itself, dB rms from 125 Hz to 6.5 kHz, mean over
+eight guitars, each left out of the curve that was tested on it:
+
+| shift | no correction | Tone Correction |
+|---|---|---|
+| -2 st | 1.50 | 1.29 |
+| -5 st | 2.82 | 2.24 |
+| -12 st | 3.21 | 2.12 |
+| +5 st | 3.32 | 2.65 |
+
+It costs about 2 us a 64-sample block in stereo (0.16% of a core), nothing while off, and about
+10 us on the audio thread for each new shift or amount. Tests: `core/tests/ToneCorrectionTests.cpp`.
+
+Its limits: it knows nothing of the guitar being played, so it corrects part of the change and not all
+of it, and it is a guitar's curve, not a bass's. Tuned down it lifts hiss with the rest of the treble,
+by 1.4 dB at -5 st and 3.5 dB at -12 with the amount at 100%. The filter follows the curve within 1 dB to an octave either way;
+further down, which only the effect reaches, it rounds off the bass, by up to 3.8 dB at -36.
+
 ## Leaving and returning to 0 st
 
 At 0 st the effects pass the input through untouched, so every shift starts and ends with a

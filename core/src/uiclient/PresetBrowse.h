@@ -139,13 +139,12 @@ inline constexpr const char* kPerformancePadCountSetting = settings::kPerformanc
 /// How many performance pads show, by the setting and the active setlist.
 [[nodiscard]] int PerformancePadCount(const ClientState& state);
 
-/// A pad that switches every effect of one type in the chain (setlistPads/liveRows.ts).
+/// A pad that switches one effect in the chain (setlistPads/liveRows.ts).
 struct StompPad
 {
-    std::string id; // the effect type: "delay"
-    std::string name;
-    bool on = false; // whether any of its effects plays
-    std::vector<std::string> nodeIds;
+    std::string nodeId;
+    std::string type; // the kind of effect, which gives its colour and icon: "delay"
+    bool on = false;
 };
 
 struct StompNode
@@ -158,7 +157,7 @@ struct StompNode
 /// The ids of `graph`'s nodes as the signal reaches them: a split's branches one after the other,
 /// then what follows where they join. A node nothing feeds comes last.
 [[nodiscard]] std::vector<std::string> ChainOrder(const SignalGraph& graph);
-/// A stomp for each effect type among `nodes`, where the type first comes.
+/// A stomp for each of `nodes` that is of a kind with stomps, in their order.
 [[nodiscard]] std::vector<StompPad> StompPads(const std::vector<StompNode>& nodes);
 /// The stomps of the chain playing.
 [[nodiscard]] std::vector<StompPad> ActiveStomps(const ClientState& state);

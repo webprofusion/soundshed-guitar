@@ -1221,65 +1221,6 @@ void TestBypassMarksStateDirtyImmediately()
     Expect(afterBypass.has_value() && afterBypass->value("activePresetDirty", false),
            "bypass toggle marks activePresetDirty immediately in the next state broadcast");
 }
-
-void TestStompSwitchesATypeAndRemembersWhatPlayed()
-{
-    TestHost host(Sandbox("switch-stomp"));
-    guitarfx::PluginController controller(host);
-    controller.Initialize();
-    Send(controller, "uiReady");
-
-    auto preset = BuildTwoScenePreset("p-stomp");
-
-    for (auto* graph : {&preset.graph, &preset.scenes[0].graph, &preset.scenes[1].graph})
-    {
-        graph->nodes.insert(graph->nodes.end() - 1, Node("gain_2", guitarfx::EffectGuids::kGain, false, 0.0));
-        graph->edges = {GraphEdge{"__input__", "gain_1", 0, 0, 1.0}, GraphEdge{"gain_1", "gain_2", 0, 0, 1.0},
-                        GraphEdge{"gain_2", "__output__", 0, 0, 1.0}};
-    }
-
-    Store(controller, preset);
-    Send(controller, "loadPreset", {{"presetId", "p-stomp"}});
-    SettleDirty(controller);
-
-    const auto press = [&controller](bool enabled) {
-        Send(controller, "switchStomp",
-             {{"presetId", "p-stomp"}, {"stomp", "drive"}, {"nodeIds", {"gain_1", "gain_2"}}, {"enabled", enabled}});
-    };
-    const auto playing = [&controller] {
-        std::string ids;
-
-        for (const auto& node : controller.GetActivePreset()->graph.nodes)
-        {
-            if (node.id.rfind("gain", 0) == 0 && node.enabled)
-            {
-                ids += node.id + " ";
-            }
-        }
-
-        return ids;
-    };
-
-    Expect(playing() == "gain_1 ", "the first of the two plays");
-    press(false);
-    Expect(playing().empty(), "a stomp switches off every effect it has");
-    controller.OnIdle();
-    const auto state = Latest(host, "state");
-    Expect(state.has_value() && state->value("activePresetDirty", false), "a stomp is an edit, and the UI hears of it");
-    press(true);
-    Expect(playing() == "gain_1 ", "and on again only those that played");
-
-    // Scene 2 has both off, and no memory of its own yet: what scene 1 remembers is not its.
-    Send(controller, "selectScene", {{"sceneId", "scene-2"}});
-    press(true);
-    Expect(playing() == "gain_1 gain_2 ", "with nothing remembered, all of them");
-    press(false);
-    press(true);
-    Expect(playing() == "gain_1 gain_2 ", "both were on, so both come back");
-    Send(controller, "switchStomp", {{"stomp", "drive"}, {"nodeIds", {"gone", 3}}, {"enabled", false}});
-    Send(controller, "switchStomp", {{"stomp", "drive"}, {"enabled", false}});
-    Expect(playing() == "gain_1 gain_2 ", "a press for effects that are not there changes nothing");
-}
 } // namespace
 
 int main()
@@ -1291,7 +1232,6 @@ int main()
     TestLoadByIdMatchesLoadWithBody();
     TestDirtyFlagFollowsTheWorkingCopy();
     TestBypassMarksStateDirtyImmediately();
-    TestStompSwitchesATypeAndRemembersWhatPlayed();
     TestRestoredProjectOpensClean();
     TestAutomationIsNotAnEdit();
     TestFavoriteAndRatingPatches();

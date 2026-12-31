@@ -608,7 +608,7 @@
   ],
   "stomps": [
     {
-      "name": "one pad for each type in the chain, where the type first comes, on while any of its effects is",
+      "name": "one pad for each effect, in the order of the chain, two of a kind included",
       "nodes": [
         { "id": "verb", "category": "reverb", "enabled": false },
         { "id": "amp", "category": "amp", "enabled": true },
@@ -621,9 +621,12 @@
         { "id": "capture", "category": "fx", "enabled": false }
       ],
       "stomps": [
-        { "id": "reverb", "name": "Reverb", "on": false, "nodeIds": ["verb"] },
-        { "id": "delay", "name": "Delay", "on": true, "nodeIds": ["echo1", "echo2"] },
-        { "id": "drive", "name": "Drive", "on": true, "nodeIds": ["ts", "fuzz", "capture"] }
+        { "nodeId": "verb", "type": "reverb", "on": false },
+        { "nodeId": "echo1", "type": "delay", "on": false },
+        { "nodeId": "echo2", "type": "delay", "on": true },
+        { "nodeId": "ts", "type": "drive", "on": true },
+        { "nodeId": "fuzz", "type": "drive", "on": false },
+        { "nodeId": "capture", "type": "drive", "on": false }
       ]
     },
     {

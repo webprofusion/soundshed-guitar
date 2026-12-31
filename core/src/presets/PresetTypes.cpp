@@ -3,6 +3,7 @@
 #include "dsp/effects/BuiltinAmpLegacyMigration.h"
 #include "dsp/effects/DriveLegacyMigration.h"
 #include "dsp/effects/PitchEngineLegacyMigration.h"
+#include "dsp/effects/TransposeLegacyMigration.h"
 #include "dsp/effects/WahLegacyMigration.h"
 
 #include <algorithm>
@@ -132,6 +133,7 @@ void MigrateLegacyNodeParams(GraphNode& node)
     amp_legacy::MigrateParams(node.type, node.params);
     wah_legacy::MigrateParams(node.type, node.params);
     pitch_engine_legacy::MigrateParams(node.type, node.params);
+    transpose_legacy::MigrateParams(node.id, node.type, node.enabled, node.params);
 }
 
 void EnsurePresetBoundaryGainNodes(SignalGraph& graph)

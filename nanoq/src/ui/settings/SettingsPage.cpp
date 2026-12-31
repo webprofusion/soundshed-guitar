@@ -613,22 +613,51 @@ Ptr Shell::BuildSettingsPage()
                 },
                 setBool(guitarfx::settings::kAudioNamFusedEngine));
             describe(Tr("settings.runsNamAmpAndEffect"));
-            // The global transpose's own parameter, kept with the global chain.
+            // The global transpose's own parameters, kept with the global chain.
+            const auto transposeParam = [this](const char* key) {
+                const auto* node = mState.globalChain.preChainGraph.FindNode("global_transpose");
+
+                if (node == nullptr)
+                {
+                    return 0.0;
+                }
+
+                const auto value = node->params.find(key);
+                return value != node->params.end() ? value->second : 0.0;
+            };
             toggle(
                 Tr("settings.smoothChordsForTranspose"),
-                [this] {
-                    const auto* node = mState.globalChain.preChainGraph.FindNode("global_transpose");
-
-                    if (node == nullptr)
-                    {
-                        return false;
-                    }
-
-                    const auto value = node->params.find("smoothChords");
-                    return value != node->params.end() && value->second >= 0.5;
-                },
+                [transposeParam] { return transposeParam("smoothChords") >= 0.5; },
                 [&commands](bool on) { commands.SetGlobalChainToggle("transpose.smoothChords", on); });
             describe(Tr("settings.smoothChordsForTransposeHint"));
+            {
+                // Heard while it is dragged, as a knob is. Double click for the default.
+                constexpr double kMost = 200.0;
+                constexpr double kDefault = 30.0;
+                auto tone = std::make_shared<ParamSlider>(mTheme, "");
+                tone->AccessName(Tr("settings.toneCorrectionForTranspose"));
+                tone->onChange = [&commands](double v) {
+                    commands.SetGlobalChainParam("transpose.toneCorrection", std::round(v * kMost));
+                };
+                tone->onReset = [&commands] { commands.SetGlobalChainParam("transpose.toneCorrection", kDefault); };
+                mLive.Bind(
+                    tone, [transposeParam] { return transposeParam("toneCorrection"); },
+                    [](ParamSlider& s, double percent) { s.Update(percent / kMost, ""); });
+
+                auto value = std::make_shared<Text>(mTheme, "", metrics::kSmallText);
+                value->Colour(mTheme.TextSecondary());
+                value->Fixed(true);
+                mLive.Bind(
+                    value, [transposeParam] { return static_cast<int>(std::lround(transposeParam("toneCorrection"))); },
+                    [](Text& t, int percent) {
+                        t.Set(percent > 0 ? std::to_string(percent) + "%" : std::string(Tr("common.off")));
+                    });
+                row(Tr("settings.toneCorrectionForTranspose"),
+                    Row({FixedWidth(std::min(300.0f, textWidth - labelWidth - 80.0f), Middle(tone)), HGap(10),
+                         Pad(0, 16, 0, 0, Middle(FixedWidth(44, value))), Stretch()}),
+                    52.0f);
+            }
+            describe(Tr("settings.toneCorrectionForTransposeHint"));
             endCard();
 
             beginCard(Tr("settings.namProcessingQuality"));

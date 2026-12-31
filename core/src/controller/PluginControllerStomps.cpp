@@ -1,6 +1,7 @@
 /**
- * PluginControllerStomps.cpp - Stomp pads: every effect of one kind in the chain playing, switched
- * together. The performance page's pads and the `stomp.<id>` automation targets both end here.
+ * PluginControllerStomps.cpp - The `stomp.<id>` automation targets: every effect of one kind in the
+ * chain playing, switched together. A pad on the performance page switches one effect, as its power
+ * button in the chain does.
  */
 
 #include "PluginController.h"
@@ -16,6 +17,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace guitarfx
 {
@@ -152,19 +154,19 @@ void PluginController::SwitchStompFromAutomation(int index, bool enabled)
         return;
     }
 
-    std::vector<std::string> nodeIds;
+    std::vector<GraphNode*> nodes;
 
-    for (const auto& node : graph->nodes)
+    for (auto& node : graph->nodes)
     {
         if (StompOf(node) == index)
         {
-            nodeIds.push_back(node.id);
+            nodes.push_back(&node);
         }
     }
 
     // As with a mapped bypass (FoldAutomationNodeChanges), what a pedal switches is not an edit, so
     // the unsaved-changes baseline follows it.
-    const auto switched = SwitchStompNodes(mActivePresetId, kStompGroups[index].id, nodeIds, enabled);
+    const auto switched = SwitchStompNodes(kStompGroups[index].id, std::move(nodes), enabled);
 
     if (switched.empty() || !mActivePresetBaselinePreset || mActivePresetBaselineId != mActivePresetId)
     {
@@ -190,45 +192,10 @@ void PluginController::SwitchStompFromAutomation(int index, bool enabled)
     mActivePresetBaselineStale = true;
 }
 
-void PluginController::HandleSwitchStompRequest(const nlohmann::json& payload)
+std::vector<std::string> PluginController::SwitchStompNodes(const std::string& stomp, std::vector<GraphNode*> nodes,
+                                                            bool enabled)
 {
-    std::vector<std::string> nodeIds;
-
-    if (const auto ids = payload.find("nodeIds"); ids != payload.end() && ids->is_array())
-    {
-        for (const auto& id : *ids)
-        {
-            if (id.is_string())
-            {
-                nodeIds.push_back(id.get<std::string>());
-            }
-        }
-    }
-
-    (void)SwitchStompNodes(payload.value("presetId", mActivePresetId), payload.value("stomp", std::string{}), nodeIds,
-                           payload.value("enabled", true));
-}
-
-std::vector<std::string> PluginController::SwitchStompNodes(const std::string& forPresetId, const std::string& stomp,
-                                                            const std::vector<std::string>& nodeIds, bool enabled)
-{
-    const std::string presetId = forPresetId.empty() ? "p1" : forPresetId;
-    auto* graph = ResolveEditTarget();
-
-    if (!graph)
-    {
-        return {};
-    }
-
-    std::vector<GraphNode*> nodes;
-
-    for (const auto& id : nodeIds)
-    {
-        if (auto* node = graph->FindNode(id))
-        {
-            nodes.push_back(node);
-        }
-    }
+    const std::string presetId = mActivePresetId.empty() ? "p1" : mActivePresetId;
 
     if (mStompMemoryPresetId != presetId)
     {

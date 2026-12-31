@@ -752,9 +752,9 @@ A control that can be mapped offers MIDI learn in its own menu.
 
 - **Opens from**: a right-click, or a long press on touch, on one of these:
   - The input and output levels, and the chain's input and output gain.
-  - An effect's controls, in the standard view or a custom layout, and its on/off button.
+  - An effect's controls, in the standard view or a custom layout, its on/off button and its stomp on the Performance
+    page.
   - Pads 1 to 8, the setlist arrows and the current setlist.
-  - A stomp on the Performance page, which maps the whole type and not one effect.
   - The previous and next preset buttons, and the tuner button.
   - The looper's transport buttons and its loop level.
 - **Shows**: the control's name, then the items that apply.
@@ -764,7 +764,7 @@ A control that can be mapped offers MIDI learn in its own menu.
   - **MIDI Learn toggle…**: for on/off. "Each press switches it".
   - **MIDI Learn latch…**: for on/off. "127 on, 0 off".
   - **MIDI Learn (this preset)…**: maps an effect's control or a level in the active preset only. On/off has a toggle
-    and a latch version. A stomp has both versions, for all presets and for this one.
+    and a latch version, for all presets and for this one.
   - **Cancel MIDI Learn**: shown while the control is learning.
   - **Clear Mapping**: removes the mapping named beside it. The preset's own mapping is listed before the global one.
 - **States**:

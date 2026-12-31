@@ -41,7 +41,6 @@ const REGISTRY_LABELS: Record<string, string> = {
   "looper.redo": "Looper Redo",
   "looper.clear": "Looper Clear",
   "looper.level": "Looper Level",
-  "stomp.delay": "Delay Stomp",
 };
 
 const registry: AutomationRegistryEntry[] = Object.entries(REGISTRY_LABELS).map(([address, label]) => ({
@@ -217,17 +216,11 @@ describe("resolveMidiLearnTarget", () => {
     expect(items.map((item) => item.action)).toEqual(["learnToggle", "learn"]);
   });
 
-  it("maps a stomp pad to its kind of effect, for every preset or this one, toggles first", () => {
-    document.body.innerHTML = `
-      <button data-performance-action="stomp" data-stomp="delay"><span id="delay-name"></span></button>
-      <button data-performance-action="stomp" data-stomp="unknown" id="unknown"></button>
-    `;
-    expect(resolveAt("#delay-name")).toEqual({ address: "stomp.delay", label: "Delay Stomp" });
-    expect(resolveAt("#unknown")).toBeNull();
+  it("offers an on/off for every preset or this one, toggles first", () => {
     expect(allowsPresetMapping("stomp.delay")).toBe(true);
 
-    const menu = (presetId: string | null) => buildMidiLearnMenuItems({
-      address: "stomp.delay",
+    const menu = (address: string, presetId: string | null) => buildMidiLearnMenuItems({
+      address,
       slot: undefined,
       presetSlot: undefined,
       presetId,
@@ -237,22 +230,25 @@ describe("resolveMidiLearnTarget", () => {
       presetSlotCount: 16,
       maxPresetSlots: 16,
     }).map((item) => [item.action, item.label, item.disabled]);
-    expect(menu("p1")).toEqual([
-      ["learnToggle", "MIDI Learn toggle (all presets)…", false],
-      ["learn", "MIDI Learn latch (all presets)…", false],
-      ["learnPresetToggle", "MIDI Learn toggle (this preset)…", true],
-      ["learnPreset", "MIDI Learn latch (this preset)…", true],
-    ]);
-    expect(menu(null)).toEqual([
-      ["learnToggle", "MIDI Learn toggle…", false],
-      ["learn", "MIDI Learn latch…", false],
-    ]);
+    for (const address of ["stomp.delay", "node.gain.enabled"]) {
+      expect(menu(address, "p1")).toEqual([
+        ["learnToggle", "MIDI Learn toggle (all presets)…", false],
+        ["learn", "MIDI Learn latch (all presets)…", false],
+        ["learnPresetToggle", "MIDI Learn toggle (this preset)…", true],
+        ["learnPreset", "MIDI Learn latch (this preset)…", true],
+      ]);
+      expect(menu(address, null)).toEqual([
+        ["learnToggle", "MIDI Learn toggle…", false],
+        ["learn", "MIDI Learn latch…", false],
+      ]);
+    }
   });
 
   it("maps an effect's on/off button to its enabled address, naming the node for a per-preset mapping", () => {
     document.body.innerHTML = `
       <div class="signal-node" data-node-id="amp2"><button class="signal-node-bypass" id="tile-bypass"><span id="tile-icon"></span></button></div>
       <button class="node-bypass-btn" data-node-id="amp1" id="panel-bypass"><span id="panel-track"></span></button>
+      <button class="performance-stomp" data-node-id="amp1"><span id="stomp-name"></span></button>
       <div class="signal-node" data-node-id="missing"><button class="signal-node-bypass" id="missing-bypass"></button></div>
     `;
     expect(resolveAt("#tile-icon")).toEqual({
@@ -430,17 +426,15 @@ describe("buildMidiLearnMenuItems", () => {
       .toEqual(["cancel: Listening…", "clear: CC 11 ch1 Abs · this preset"]);
   });
 
-  it("offers a latch and a toggle learn for this preset on an effect's on/off", () => {
-    const labels = (state: Partial<MidiLearnMenuState>) => buildMidiLearnMenuItems({ ...noMappings, ...state }).map((item) => item.label);
+  it("says what each learn of an effect's on/off does, and why one is off", () => {
+    const both = ["learnToggle: Each press switches it", "learn: 127 on, 0 off"];
     expect(menu({ presetId: "presetA", address: "node.gain.enabled" }))
-      .toEqual(["learn", "learnPreset: 127 on, 0 off", "learnPresetToggle: Each press switches it"]);
-    expect(labels({ presetId: "presetA", address: "node.gain.enabled" }))
-      .toEqual(["MIDI Learn (all presets)…", "MIDI Learn latch (this preset)…", "MIDI Learn toggle (this preset)…"]);
-    expect(menu({ presetId: null, address: "node.gain.enabled" })).toEqual(["learn"]);
+      .toEqual([...both, "learnPresetToggle: Each press switches it", "learnPreset: 127 on, 0 off"]);
+    expect(menu({ presetId: null, address: "node.gain.enabled" })).toEqual(both);
     expect(menu({ presetId: "presetA", address: "node.gain.enabled", presetSlotCount: 16, maxPresetSlots: 16 })).toEqual([
-      "learn",
-      "learnPreset (disabled): All 16 mappings for this preset in use",
+      ...both,
       "learnPresetToggle (disabled): All 16 mappings for this preset in use",
+      "learnPreset (disabled): All 16 mappings for this preset in use",
     ]);
   });
 

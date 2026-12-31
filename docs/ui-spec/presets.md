@@ -80,6 +80,7 @@ A small menu starts a new preset from nothing or from a basic chain.
   - The new preset is called "New Preset" and loads at once.
   - It goes in the folder open in the library, or in none when that is not one of the user's folders.
   - It is a draft until it is saved.
+  - **Previous Preset** and **Next Preset** never fail on a draft that was left unsaved.
   - It asks the [Unsaved changes question](#unsaved-changes-question) first.
 - **Keys**:
   - Up and Down move, wrapping at the ends. Home and End go to the first and last.
@@ -820,22 +821,23 @@ The current pad can be emptied from the keyboard.
 
 ### Stomps
 
-A pad for each type of effect in the signal chain, such as **Delay** or **Reverb**, switches every effect of that type.
+A pad for each effect in the signal chain switches it on and off. Two delays have a pad each.
 
-- **Shows**: a footswitch over the type's icon and name, in the color the effect picker gives the type. The ring around
-  the switch is lit while any of its effects is on.
+- **Shows**: a footswitch over the effect's name, as the chain names it, and the icon of its type, in the color the
+  effect picker gives the type. The ring around the switch is lit while the effect is on.
 - **Actions**:
-  - A press switches the type off when any of its effects is on, and on when none is.
-  - A right-click, or a long press on touch, offers MIDI learn for the type, in every preset or only in this one.
+  - A press switches the effect on or off, as its power button in the chain does.
+  - A right-click, or a long press on touch, offers MIDI learn for the effect's on/off, in every preset or only in this
+    one.
 - **Rules**:
-  - The types are **Dynamics**, **Drive**, **EQ**, **Pitch**, **Modulation**, **Delay**, **Reverb** and **Synth**. Only
-    the ones in the chain show, in the order the signal first reaches them. A Neural FX effect counts as **Drive**.
-    Amps, cabs and utilities have no stomp.
+  - Effects of the types **Dynamics**, **Drive**, **EQ**, **Pitch**, **Modulation**, **Delay**, **Reverb** and
+    **Synth** have a pad, in the order the signal reaches them. A Neural FX effect counts as **Drive**. Amps, cabs and
+    utilities have none.
+  - A long name takes a second line, and is cut short after that. The whole name is in the tooltip.
   - A pad too low for a name under the switch has them side by side, and a narrow one drops the icon.
-  - Switching a type on again brings back the effects that were on when it was switched off. This is remembered for each
-    scene until another preset is loaded.
-  - It is an edit to the preset, as switching the effects one at a time is.
-  - A type with no effects in the chain has no pad. With no pads the row is left empty.
+  - Where one row would be too narrow to read, they stand in two.
+  - It is an edit to the preset.
+  - With no pads the row is left empty.
 
 ### Scene pads
 

@@ -62,9 +62,9 @@ fn learn_items(auto: &AutomationState, preset_id: &str, address: &str, node_sele
             }
         };
 
-        let stomp = is_stomp_address(address);
+        let on_off = is_on_off_address(address);
 
-        if stomp || is_tuner_address(address) {
+        if on_off {
             push(
                 "mlm/learn-toggle",
                 LearnAction::Learn(Some(2)),
@@ -112,26 +112,21 @@ fn learn_items(auto: &AutomationState, preset_id: &str, address: &str, node_sele
                 }
             };
 
-            if stomp || is_bypass_address(address) {
-                let mut learns = [
-                    (
-                        "mlm/learn-preset",
-                        LearnAction::LearnPreset(Some(0)),
-                        tr("midi.midiLearnLatchForThis"),
-                        hint(LATCH_HINT),
-                    ),
+            if on_off {
+                let learns = [
                     (
                         "mlm/learn-preset-toggle",
                         LearnAction::LearnPreset(Some(2)),
                         tr("midi.midiLearnToggleForThis"),
                         hint(tr("midi.eachPressSwitchesIt")),
                     ),
+                    (
+                        "mlm/learn-preset",
+                        LearnAction::LearnPreset(Some(0)),
+                        tr("midi.midiLearnLatchForThis"),
+                        hint(LATCH_HINT),
+                    ),
                 ];
-
-                // As for every preset: a stomp's toggle first.
-                if stomp {
-                    learns.reverse();
-                }
 
                 for (key, action, label, hint) in learns {
                     push(key, action, label, hint, full);
@@ -358,16 +353,19 @@ mod tests {
                 (LearnAction::Learn(Some(0)), false)
             ]
         );
-        assert_eq!(actions(&auto, "node.amp.enabled").len(), 3);
-        assert_eq!(
-            actions(&auto, "stomp.delay"),
-            [
-                (LearnAction::Learn(Some(2)), false),
-                (LearnAction::Learn(Some(0)), false),
-                (LearnAction::LearnPreset(Some(2)), false),
-                (LearnAction::LearnPreset(Some(0)), false)
-            ]
-        );
+
+        for address in ["node.amp.enabled", "stomp.delay"] {
+            assert_eq!(
+                actions(&auto, address),
+                [
+                    (LearnAction::Learn(Some(2)), false),
+                    (LearnAction::Learn(Some(0)), false),
+                    (LearnAction::LearnPreset(Some(2)), false),
+                    (LearnAction::LearnPreset(Some(0)), false)
+                ],
+                "{address}"
+            );
+        }
     }
 
     #[test]

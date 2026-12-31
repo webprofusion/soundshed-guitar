@@ -325,6 +325,28 @@
   outline-offset: -4px;
 }
 
+/* A long name takes a second line where there is height for it. */
+@container performance-stomp (min-height: 92px) or ((min-height: 30px) and (max-width: 150px)) {
+  .performance-stomp .performance-live-name {
+    display: -webkit-box;
+    line-height: 1.15;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+/* Small: the name comes before the size of the switch. */
+@container performance-stomp (max-height: 91.9px) and (max-width: 150px) {
+  .performance-stomp .performance-live-name {
+    font-size: 11px;
+  }
+
+  .performance-footswitch {
+    width: min(38cqh, 60cqw);
+  }
+}
+
 /* Short: the switch goes beside the name, and the icon only where there is width for it. */
 @container performance-stomp (max-height: 51px) {
   .performance-stomp-face {
@@ -389,7 +411,18 @@
   /* Seven or more would be too narrow to read: two rows. */
   .performance-live-row:has(> :nth-child(7)) {
     flex-grow: 1.6;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--two-row-columns), minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    grid-auto-flow: row;
+    max-height: 200px;
+  }
+}
+
+/* So would eleven or more here. */
+@container performance-rows (max-width: 900px) {
+  .performance-live-row:has(> :nth-child(11)) {
+    flex-grow: 1.6;
+    grid-template-columns: repeat(var(--two-row-columns), minmax(0, 1fr));
     grid-auto-rows: minmax(0, 1fr);
     grid-auto-flow: row;
     max-height: 200px;

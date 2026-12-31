@@ -22,6 +22,10 @@ export function applySignalPathNodeBypassState(node: GraphNode, preset: Preset, 
   }
   if (getSelectedNodeId() === node.id) {
     queueMicrotask(() => {
+      // Pressed on the Performance page: the stomp keeps the focus.
+      if (document.activeElement?.closest(".performance-stomp")) {
+        return;
+      }
       const selectedNode = signalPathNodesElement?.querySelector<HTMLElement>(`.signal-node[data-node-id="${CSS.escape(node.id)}"]`);
       selectedNode?.focus({ preventScroll: true });
     });

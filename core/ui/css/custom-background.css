@@ -71,23 +71,3 @@ body.has-custom-visualizer-bg #panel-visualizer .effect-visualization::after {
 .visualizer-background-preview[hidden] {
   display: none;
 }
-
-.visualizer-background-fade {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.visualizer-background-fade input[type="range"] {
-  flex: 1;
-  min-width: 0;
-  max-width: 300px;
-  accent-color: var(--color-primary);
-}
-
-.visualizer-background-fade-value {
-  min-width: 3.5em;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
-}

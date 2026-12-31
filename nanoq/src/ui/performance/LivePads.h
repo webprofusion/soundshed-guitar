@@ -69,8 +69,8 @@ inline void DrawFootswitch(el::canvas& cnv, el::point centre, float size, el::co
     cnv.fill();
 }
 
-/// A stomp (.performance-stomp): a footswitch over its effect type, both in the type's colour, lit
-/// while any of its effects plays. A short one has the switch beside the name.
+/// A stomp (.performance-stomp): a footswitch over its effect's name, both in the colour of its
+/// kind, lit while the effect plays. A short one has the switch beside the name.
 class StompPedal final : public Pressable
 {
   public:
@@ -79,7 +79,7 @@ class StompPedal final : public Pressable
     {
     }
 
-    std::string hint; // the effects it switches
+    std::string hint; // the whole name, and whether it is on
 
     [[nodiscard]] AccessInfo Describe() const override
     {
@@ -128,23 +128,35 @@ class StompPedal final : public Pressable
         cnv.stroke_round_rect(b.inset(0.5f, 0.5f), radius);
 
         const bool tall = b.height() >= 54.0f;
-        const float size = tall ? std::min({58.0f, b.height() * 0.52f, b.width() * 0.6f})
+        // Small: the name comes before the size of the switch.
+        const bool small = b.height() < 92.0f && b.width() <= 150.0f;
+        const float size = tall ? std::min({58.0f, b.height() * (small ? 0.38f : 0.52f), b.width() * 0.6f})
                                 : std::min({34.0f, b.height() * 0.74f, b.width() * 0.34f});
         const float gap = tall ? std::min(9.0f, b.height() * 0.08f) : 9.0f;
-        const auto font = Font(Weight::SemiBold).size(b.width() < 84.0f ? 11.0f : 13.0f);
+        const auto font = Font(Weight::SemiBold).size(small || b.width() < 84.0f ? 11.0f : 13.0f);
         const float iconSpace = b.width() > (tall ? 105.0f : 150.0f) ? 22.0f : 0.0f;
         const float edge = 5.0f;
         const float nameRoom = b.width() - edge * 2.0f - iconSpace - (tall ? 0.0f : size + gap);
-        const auto name = Ellipsize(cnv, mName, font, nameRoom);
-        const float label = iconSpace + MeasureTextWidth(name, font);
+        // A long name takes a second line where there is height for it.
+        const bool two = b.height() >= 92.0f || (small && b.height() >= 30.0f);
+        const auto lines = WrapLines(cnv, mName, font, nameRoom, two ? 2 : 1);
+        float widest = 0.0f;
+
+        for (const auto& line : lines)
+        {
+            widest = std::max(widest, MeasureTextWidth(line, font));
+        }
+
+        const float label = iconSpace + widest;
         const auto middle = cycfi::artist::center_point(b);
-        constexpr float kLine = 18.0f;
-        const float top = middle.y - (size + gap + kLine) * 0.5f;
+        const float lineHeight = small ? 13.0f : 16.0f;
+        const float block = lineHeight * static_cast<float>(lines.size());
+        const float top = middle.y - (size + gap + block) * 0.5f;
         const float left = middle.x - (tall ? label : size + gap + label) * 0.5f;
         const el::point centre =
             tall ? el::point{middle.x, top + size * 0.5f} : el::point{left + size * 0.5f, middle.y};
         const float x = tall ? left : left + size + gap;
-        const float y = tall ? top + size + gap + kLine * 0.5f : middle.y;
+        const float y = tall ? top + size + gap + block * 0.5f : middle.y;
         DrawFootswitch(cnv, centre, size, mColour, mOn, light);
 
         if (iconSpace > 0.0f)
@@ -153,8 +165,14 @@ class StompPedal final : public Pressable
                         Tint(mColour, mOn ? mTheme.Text() : mTheme.TextSecondary(), mOn ? 0.75f : 0.65f));
         }
 
-        FillText(cnv, name, font, mOn ? mTheme.Text() : mTheme.TextSecondary(),
-                 el::rect{x + iconSpace, y - kLine * 0.5f, b.right, y + kLine * 0.5f}, HAlign::Left);
+        float lineTop = y - block * 0.5f;
+
+        for (const auto& line : lines)
+        {
+            FillText(cnv, line, font, mOn ? mTheme.Text() : mTheme.TextSecondary(),
+                     el::rect{x + iconSpace, lineTop, x + label, lineTop + lineHeight}, HAlign::Centre);
+            lineTop += lineHeight;
+        }
     }
 
   private:
@@ -380,8 +398,10 @@ class PadStage final : public el::vector_composite<el::layer_element>
     [[nodiscard]] static Block LiveBlock(const el::rect& b, std::size_t count)
     {
         count = std::max<std::size_t>(1, count);
-        // On a phone held upright, seven or more would be too narrow to read.
-        const std::size_t cols = b.width() <= 560.0f && count >= 7 ? std::max<std::size_t>(4, (count + 1) / 2) : count;
+        // On a phone held upright, seven or more would be too narrow to read; so would eleven in a
+        // small window.
+        const bool two = (b.width() <= 560.0f && count >= 7) || (b.width() <= 900.0f && count >= 11);
+        const std::size_t cols = two ? std::max<std::size_t>(4, (count + 1) / 2) : count;
         const std::size_t lines = (count + cols - 1) / cols;
         return {cols, lines, lines > 1 ? 1.6f : 1.0f, lines > 1 ? 200.0f : 120.0f};
     }

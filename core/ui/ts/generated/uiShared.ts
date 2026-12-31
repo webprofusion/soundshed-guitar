@@ -242,7 +242,7 @@ export const SHARED_LOOP_NAME_TEMPLATES: readonly string[] = [
   "Breakdown"
 ];
 
-/** The stomp pads, in order, and the effect categories each one switches. */
+/** The kinds of stomp, in order, and the effect categories of each. */
 export const SHARED_STOMP_GROUPS: readonly SharedStompGroup[] = [
   {
     "id": "dynamics",

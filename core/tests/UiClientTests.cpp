@@ -2488,9 +2488,11 @@ void TestAutomation()
         if (power)
         {
             items = BuildMidiLearnMenuItems(automation, *power, state.activePresetId);
-            Expect(items.size() == 3 && items[1].action == MidiLearnMenuAction::LearnPreset &&
-                       items[1].hint == "127 on, 0 off" && items[2].action == MidiLearnMenuAction::LearnPresetToggle,
-                   "an on/off offers a latch and a toggle for this preset");
+            Expect(items.size() == 4 && items[0].action == MidiLearnMenuAction::LearnToggle &&
+                       items[1].action == MidiLearnMenuAction::Learn &&
+                       items[2].action == MidiLearnMenuAction::LearnPresetToggle &&
+                       items[3].action == MidiLearnMenuAction::LearnPreset && items[3].hint == "127 on, 0 off",
+                   "an on/off offers a toggle and a latch, for every preset and for this one");
             RunMidiLearnMenuAction(commands, state, MidiLearnMenuAction::LearnPresetToggle, *power);
             Pump(controller, client);
             const auto* tied =

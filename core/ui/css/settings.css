@@ -283,6 +283,27 @@
   grid-template-columns: 120px 1fr;
 }
 
+/* A slider with its value beside it, in a settings-row-two. */
+.settings-slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-slider input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  max-width: 300px;
+  accent-color: var(--color-primary);
+}
+
+.settings-slider-value {
+  min-width: 3.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
 .settings-row label,
 .settings-row-label {
   font-size: 11px;

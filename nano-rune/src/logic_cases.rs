@@ -332,7 +332,7 @@ fn a_chain_has_the_same_stomps() {
             .collect();
         let found: Vec<Value> = stomp_pads(&nodes)
             .into_iter()
-            .map(|s| serde_json::json!({ "id": s.id, "name": s.name, "on": s.on, "nodeIds": s.node_ids }))
+            .map(|s| serde_json::json!({ "nodeId": s.node_id, "type": s.kind, "on": s.on }))
             .collect();
         assert_eq!(Value::Array(found), case["stomps"], "{}", case["name"]);
     }

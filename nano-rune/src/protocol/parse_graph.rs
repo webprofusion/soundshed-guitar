@@ -266,6 +266,7 @@ pub(super) fn apply_preset_saved_message(state: &mut ClientState, m: &Value) {
         let saved_id = preset.id.clone();
 
         if !saved_id.is_empty() {
+            super::apply_state::leave_unsaved_new_preset(state, &saved_id);
             state.active_preset_id = saved_id.clone();
 
             let summary = PresetSummary {

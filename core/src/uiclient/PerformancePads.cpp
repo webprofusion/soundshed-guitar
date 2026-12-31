@@ -70,16 +70,7 @@ std::vector<StompPad> StompPads(const std::vector<StompNode>& nodes)
             continue;
         }
 
-        auto stomp =
-            std::find_if(stomps.begin(), stomps.end(), [&group](const StompPad& pad) { return pad.id == group->id; });
-
-        if (stomp == stomps.end())
-        {
-            stomp = stomps.insert(stomps.end(), StompPad{group->id, TrText(group->name)});
-        }
-
-        stomp->on = stomp->on || node.enabled;
-        stomp->nodeIds.push_back(node.id);
+        stomps.push_back({node.id, group->id, node.enabled});
     }
 
     return stomps;

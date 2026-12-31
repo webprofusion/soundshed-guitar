@@ -3194,12 +3194,22 @@ a shift never starts on stale audio.
 | `mix` | 0.0–1.0 | 1.0 | — |
 | `engine` | 0/1 (`High Quality`/`Low Latency`) | 0.0 | enum |
 | `smoothChords` | 0/1 toggle | 0.0 | — |
+| `toneCorrection` | 0–200, 0 is off | 30.0 | % |
 
 **Smooth Chords** (Low Latency only) plays held chords through a second, spectral voice at shifts of
 3 semitones or more, where splices make them waver. Picks and single notes still use the splicer, so
 the latency is the same. It costs CPU while a chord rings (`docs/transpose-engine.md`, "Smooth
 Chords"). Pitch Shift, Octave and the Harmonizer have the same parameter, and the global transpose has
 it as `transpose.smoothChords` (Settings → DSP Performance → Processing).
+
+**Tone Correction** (either engine) puts the tone of an average electric guitar back where it was before
+the shift, so a guitar is less dull tuned down and less thin tuned up. It adds no latency and very
+little CPU. The curve is fixed, not learned from the player, and it is a guitar's: turn it off for
+bass. The default, 30%, is a light touch. 100% makes the whole correction and more goes past it, for a
+stronger effect. At -5 semitones 100% lifts the 1-4 kHz region by 3-4 dB, hiss with it
+(`docs/transpose-engine.md`, "Tone Correction"). The global transpose has it as `transpose.toneCorrection`, in
+the same place. A preset saved before Tone Correction existed plays without it
+(`TransposeLegacyMigration.h`).
 
 ### Transpose (Hybrid) (`transpose_hybrid`)
 Low-latency hybrid transpose path for down-tuning. Uses a dual-band STFT sustain path, switches medium and deeper downshifts to the more stable polyphonic analysis mode, and blends in a latency-aligned dry transient assist to keep pick attacks tighter without leaving the low fundamentals unshifted. Live semitone changes fade the reconfigured wet path back in to reduce clicks and STFT warmup artifacts.

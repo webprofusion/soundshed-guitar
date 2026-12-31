@@ -612,7 +612,8 @@ function handleRootClick(event: MouseEvent): void {
     return;
   }
   if (action === "stomp") {
-    pressStomp(target.dataset.stomp ?? "");
+    pressStomp(target.dataset.nodeId ?? "");
+    renderPerformancePads();
     return;
   }
   if (action === "scene") {

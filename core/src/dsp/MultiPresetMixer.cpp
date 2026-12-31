@@ -657,6 +657,11 @@ void MultiPresetMixer::SetGlobalTransposeSmoothChords(bool enabled)
     EditGlobalChain().SetTransposeSmoothChords(enabled);
 }
 
+void MultiPresetMixer::SetGlobalTransposeToneCorrection(double percent)
+{
+    EditGlobalChain().SetTransposeToneCorrection(percent);
+}
+
 void MultiPresetMixer::SetGlobalEQEnabled(bool enabled)
 {
     EditGlobalChain().SetEQEnabled(enabled);

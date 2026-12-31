@@ -8,43 +8,28 @@ use crate::model::{
 use crate::model_ext::SetlistBank;
 use crate::ui_shared::STOMP_GROUPS;
 
-/// A pad that switches every effect of one type in the chain.
+/// A pad that switches one effect in the chain.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StompPad {
-    /// The effect type: "delay".
-    pub id: &'static str,
-    pub name: &'static str,
-    /// Whether any of its effects plays.
+    pub node_id: String,
+    /// The kind of effect, which gives its colour and icon: "delay".
+    pub kind: &'static str,
     pub on: bool,
-    pub node_ids: Vec<String>,
 }
 
-/// A stomp for each effect type among `nodes` (id, category and whether it plays), where the type
-/// first comes (`setlistPads/liveRows.ts`).
+/// A stomp for each of `nodes` (id, category and whether it plays) that is of a kind with stomps,
+/// in their order (`setlistPads/liveRows.ts`).
 pub fn stomp_pads(nodes: &[(String, String, bool)]) -> Vec<StompPad> {
-    let mut stomps: Vec<StompPad> = Vec::new();
-
-    for (id, category, on) in nodes {
-        let of_type = |categories: &[&str]| categories.iter().any(|c| c.eq_ignore_ascii_case(category.trim()));
-        let Some(group) = STOMP_GROUPS.iter().find(|group| of_type(group.categories)) else {
-            continue;
-        };
-
-        match stomps.iter_mut().find(|stomp| stomp.id == group.id) {
-            Some(stomp) => {
-                stomp.on |= *on;
-                stomp.node_ids.push(id.clone());
-            }
-            None => stomps.push(StompPad {
-                id: group.id,
-                name: group.name,
-                on: *on,
-                node_ids: vec![id.clone()],
-            }),
-        }
-    }
-
-    stomps
+    let stomp = |(id, category, on): &(String, String, bool)| {
+        let of_kind = |categories: &[&str]| categories.iter().any(|c| c.eq_ignore_ascii_case(category.trim()));
+        let group = STOMP_GROUPS.iter().find(|group| of_kind(group.categories))?;
+        Some(StompPad {
+            node_id: id.clone(),
+            kind: group.id,
+            on: *on,
+        })
+    };
+    nodes.iter().filter_map(stomp).collect()
 }
 
 impl AppState {
@@ -75,11 +60,6 @@ impl AppState {
             .map(|n| (n.id.clone(), category(n), n.enabled))
             .collect();
         stomp_pads(&nodes)
-    }
-
-    pub fn press_stomp(&mut self, stomp: &StompPad) {
-        self.proto
-            .switch_stomp(&mut self.client, stomp.id, &stomp.node_ids, !stomp.on);
     }
 
     pub(super) fn preset_name_of(&self, id: &str) -> String {

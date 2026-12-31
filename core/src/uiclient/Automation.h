@@ -142,9 +142,9 @@ struct MidiModeOption
 enum class MidiLearnMenuAction
 {
     Learn,
-    LearnToggle, // on global.tuner and a stomp: each press switches it (Learn is the latch there)
+    LearnToggle, // on an on/off: each press switches it (Learn is the latch there)
     LearnPreset,
-    LearnPresetToggle, // on an effect's on/off: each press switches it (LearnPreset is the latch there)
+    LearnPresetToggle, // the same for this preset (LearnPreset is the latch)
     Cancel,
     Clear
 };
@@ -160,8 +160,8 @@ struct MidiLearnMenuItem
 /// What the menu offers for `target` (midiMapping.ts buildMidiLearnMenuItems): MIDI Learn, and
 /// MIDI Learn for this preset on a signal chain control (Cancel instead while either of the
 /// control's slots is listening), and Clear Mapping when there is a mapping to clear, the active
-/// preset's own first. On an effect's on/off the per-preset learn comes twice: a latch (127 on,
-/// 0 off) and a toggle (each press switches it).
+/// preset's own first. On an on/off each learn comes twice: a toggle (each press switches it) and a
+/// latch (127 on, 0 off).
 [[nodiscard]] std::vector<MidiLearnMenuItem> BuildMidiLearnMenuItems(const AutomationState& automation,
                                                                      const MidiLearnTarget& target,
                                                                      const std::string& activePresetId);
@@ -184,7 +184,7 @@ std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& stat
 [[nodiscard]] std::string DeriveSlotLabel(const ClientState& state, const std::string& address);
 [[nodiscard]] bool IsBypassAddress(const std::string& address);
 [[nodiscard]] bool IsTunerAddress(const std::string& address);
-/// Whether an address drives a stomp pad: every effect of one kind in the chain playing, on or off.
+/// Whether an address drives every effect of one kind in the chain playing, on or off.
 [[nodiscard]] bool IsStompAddress(const std::string& address);
 /// Whether an address is an on/off, which a press can switch to its other state.
 [[nodiscard]] bool IsOnOffAddress(const std::string& address);

@@ -2,105 +2,89 @@
 
 ## 2.0.0 (Beta)
 
-A major update bringing Tone 3000 Discover and Search by Audio, a built-in Guitar Looper, ten new effects (including Verbal and four new standalone reverbs), polyphonic Guitar to MIDI, a reworked Practice Tool with multitrack stems and tablature, a redesigned Riff Library and Riff Editor, five new themes, Pro Tools (AAX) and legacy plugin hosting, fret-by-fret tuner intonation checks, and a fast Native UI (beta) across Windows, macOS, and Linux.
+Our biggest update yet. Find tones by sound, loop and layer your playing, practise along to your favourite songs, and play live from one simple view. There are ten new effects, five new themes and Pro Tools support, and the whole app is easier to use.
 
-### Simpler to Use
-* **Calmer Play Screen**: the preset bar is now just **New**, **Save** and **⋯** above previous, favourite, name and next; the footer tools show their names; the signal chain and effect panel grow with the window; and no label you need is smaller than 11 px. **Tones**, **Jam** and **Settings** use a one-line control bar to leave more room.
-* **Save Just Works**: **Save** is available for every changed preset, and on a factory preset it makes your own copy. The save dialog asks for a name, a folder, tags and a description, and suggests a free name for a copy. Leaving unsaved work offers **Save**, **Don't save** or **Cancel**, closing the standalone app included, and every question names its action on its button.
-* **One Preset List**: the preset chooser and **Your Presets** are now the same list, one line per preset, with the same filters and sort. Search also finds tags, folders, and the effects, models and IRs inside a preset, so you can look for the gear you know. The factory presets now have tags and descriptions.
-* **Know Why There Is No Sound**: a line under the control bar says when no input is selected and opens the audio settings, the input meter shows only what the amp hears, and the "signal on the other input" prompt stays until you answer it or stop playing.
-* **One Page to Play Live**: **Perform** (was Setlists), now a tab after **Jam**, shows everything at once, however small the window. The setlist picks the preset, **stomps** switch every effect of a type (all delay, all reverb) with one press or from your MIDI pedal, and **scene pads** change the scene. The setlist and its controls share one line, and it starts with four pads in a row.
-* **Quicker Pads, Jam & Recording**: press an empty pad to add the preset you are playing (with **Undo**). Backing tracks are one section with ready-made searches and no search until you ask. The recorder says which input it is listening to.
-* **MIDI & Automation Starts with Your Mappings**: only the mappings you have made are listed, in plain words, with one **+ Add mapping** button.
-* **Dialogs That Behave Alike**: Escape closes only the top layer and never throws away your edits without asking, the keyboard focus goes back to where you were, every Delete names what goes with it, and small text and small targets are gone. The riff recorder, looper strip, metronome, blend editor, model picker and practice tool show what you need first, with the rest one press away.
-* **Fewer Settings**: eleven core feature switches are now four (**Online Tones**, **Jam**, **Recording and Looper**, **Multi-Rig**), and your choices carry over. Settings opens on **Audio & MIDI** in the standalone app, and **Help** answers the first things a new player asks.
+### Easier to Use
+* **Find presets faster**: search by name, tag or folder, or by the amps, effects and models inside a preset.
+* **No sound?** The app now tells you when no input is selected, and offers to switch if your guitar is plugged into the other input.
+* **Simpler settings**: fewer switches, clearer sections, simpler UI.
 
-### Tones, Tone 3000 & Library
-* **Redesigned Tones Page & Tone 3000 Discover**: organised into **Community Presets**, **Your Presets** (with a built-in **Setlist Builder**), **TONE3000** featuring a new Discover view (trending captures, popular lists, top creators) and full tone detail pages, and **Models & IRs**.
-* **Tone 3000 Search by Audio & Find Similar**: drop or choose any audio clip, highlight a section on its waveform, and search Tone 3000 for matching amps, cabs, and pedals by sound—or click **Find Similar** from any Tone 3000 model's details to discover closely related captures. Searching by an audio clip is not available on Android and iOS yet; Find Similar is.
-* **Tone 3000 Sign-In & Favourites**: sign in directly with your Tone 3000 account (replacing manual API keys) to browse and toggle favourites across Discover, Search, Tone pages, and the effect slot picker.
-* **Unified Library & Folders**: your imported library and local folders now live together on the **Models & IRs** tab (and in a unified **Library** tab in the effect slot picker) with artwork thumbnails, tone-pack grouping, per-role default folders (e.g. separate defaults for amps and IRs), consistent search/filtering/sorting, drag-to-chain, one-click add to library, bulk tagging, and a central tag manager to rename, merge, or delete tags.
-* **Audition Models & IRs**: press play on any model or IR to hear it in your chain. A bar shows what is playing, with **Keep**, **Revert**, and next/previous shortcuts (Up/Down, Enter, Esc). Files in a folder play straight from disk and are only added to your library if you keep them.
-* **Match on Tone 3000**: look up details and refresh metadata from Tone 3000 for local files on disk or previously imported models (up to 50 files at a time), pulling in gear info, artwork, and sibling captures from the same tone pack.
-* **See Where Models & IRs Are Used**: click the **In use** badge on any model or IR to open its **Used by** tab, see every preset, blend, or composite using it, audition them in place, or jump straight to editing.
-* **Suggested Tags & Saved Filters**: one-click tag suggestions draw from pack-mates, your existing tags, gear type, and speaker layouts such as 4x12, and you can save any Library search and filter combination under a name in the sidebar.
-* **Preset Details Preview**: inspect any local or community preset in full before loading it—complete with a visual signal-chain preview (including scene switching), referenced models/IRs, and Demo Audio auditioning (plus updated built-in demo clips).
-* **Preset Chooser Filters & Safer Publishing**: filter presets by **All**, **User**, or **Factory** in both the preset chooser and Your Presets; re-publishing a shared preset or pack now updates your existing listing instead of creating duplicates; and Tone Sharing warns you before publishing a drive or amp placed after a cabinet.
-* **Missing Model Recovery & Automatic Relinking**: DAW projects remember which Tone 3000 models they used even if removed from your library and offer to re-download them, while moved or older local library files are relinked automatically.
+### Finding Tones
+* **Explore TONE3000 in the app**: browse trending captures, popular lists and top creators, and sign in to use your favourites.
+* **Search by sound**: choose a clip of a tone you like and find amps, cabs and pedals that sound close to it. Searching with a clip isn't available on phones and tablets yet.
+* **Find Similar**: like a TONE3000 model? See others that sound like it.
+* **Try before you choose**: hear any amp model or cab IR in your own rig, then keep it or go back. You can also look inside a preset and hear it before you load it.
+* **One place for your models and IRs**: downloads and your own folders are together, with artwork, tags and saved searches. You can also see which presets use each one.
+* **Missing models come back**: if a DAW project uses a TONE3000 model you no longer have, the app offers to download it again. Files you've moved are found for you where possible.
+* **Easier sharing**: publishing a preset or pack again updates the one you already shared instead of adding a second copy.
 
 ### New Effects
-* **Verbal**: twelve studio-grade reverb machines in one effect (Room, Hall, Plate, Spring, Swell, Bloom, Cloud, Choir, Shimmer, Tape Echo, Nonlinear, and Reflections) with Hold/Freeze, up to 60 s decay, and 18 factory presets.
-* **Plate Reverb**: dedicated studio plate reverb with four voicings (Steel 140, Gold Foil, Vintage Tube, Bright Modern) and optional preamp drive.
-* **Hall Reverb**: dedicated hall reverb with four spaces (Concert, Cathedral, Arena, Scoring Stage) and input-driven ducking to keep leads clear.
-* **Vintage Digital / Lo-Fi Reverb**: early-digital and lo-fi reverb character with adjustable sample clock and vintage converter grit.
-* **Reverse & Gated Reverb**: tempo-synced reverse swells, true reverse tails, 80s dynamic gated reverb, and Bloom Gate.
-* **Multi-band Compressor**: four-band compressor with live input/output spectrum, draggable crossovers, per-band solo/bypass, parallel Mix, and zero latency.
-* **Multi-band Distortion**: four-band distortion with per-band level-matched Drive and Character (Tape, Tube, Diode, Hard, Fuzz), draggable crossovers, and zero latency.
-* **Multi-band Gate**: six-band noise gate that quiets high-end hiss as notes fade without cutting off sustain, with a 2-second **Learn** button to set all thresholds automatically.
-* **Dispersal**: frequency-focused phase dispersion that turns pick attacks into tight laser zaps, dub drops, or deep phaser textures, with zero latency.
-* **Pitch Tracking EQ** *(Experimental)*: a three-band EQ and optional low-pass filter that track the note you play, boosting or cutting the same harmonics anywhere on the neck.
+* **Verbal**: twelve reverbs in one, from rooms, plates and springs to shimmer, choir and huge ambient clouds. Hold a chord ringing and play over it.
+* **Plate Reverb**: four classic studio plates, with optional drive.
+* **Hall Reverb**: concert hall, cathedral, arena and scoring stage. It can duck out of the way while you play, to keep leads clear.
+* **Vintage Digital / Lo-Fi Reverb**: the grainy character of early digital reverbs.
+* **Reverse & Gated Reverb**: backwards swells in time with the song, and big 80s gated sounds.
+* **Multi-band Compressor**: even out the lows, mids and highs separately.
+* **Multi-band Distortion**: use a different kind of drive on each part of your sound, such as a clean low end under a fuzzy top.
+* **Multi-band Gate**: quiets hiss as your notes fade without cutting off your sustain. Press **Learn** and it sets itself up.
+* **Dispersal**: turns your pick attack into laser zaps, dub drops and deep phaser-like textures.
+* **Pitch Tracking EQ** *(Experimental)*: an EQ that follows the notes you play, so its effect stays consistent all over the neck.
 
-### Signal Chain, Effects & Plugin Hosting
-* **Polyphonic Guitar to MIDI**: new **Polyphonic** and **Polyphonic + Bend (MPE)** modes track full chords, double stops, and ringing arpeggios—with per-note pitch bend and vibrato for MPE instruments.
-* **Splitter Routing Modes**: splitters now support **Blend** (morph between rigs), **Switch** (A/B with ringing tails), **Dynamics** (route by pick strength or volume), **Pitch** (split by note range), and **Stereo** (separate left/right rigs), alongside the default **Copy** mode.
-* **Nested Splits**: splitters placed inside another split's branch now display and edit in full in the signal chain.
-* **Multi-Rig Input Routing**: route **All Inputs**, **Input 1**, or **Input 2** independently to each rig in a Multi-Rig mix—ideal for running two guitars or a split pickup through separate rigs at once.
-* **Redesigned Composite Effects & Blends**: edit composite effects right in the main signal chain with live audio, undo/redo, and **Create Composite Effect…** in the preset menu. **Blends** and **Composite Effects** now have their own categories in the effect chooser, and your lists of them are under **Tones → Models & IRs → Collections**. To make composites, turn on **Composite Effects** in **Settings → Features → Power Features**.
-* **Legacy Plugin Hosting & Plugin Host Improvements**: host legacy `.dll`, `.vst`, and `.so` plugins alongside VST3, AU, and LV2; filter plugins by **All** or **Favourites**; double-click to load and open a plugin window; and enjoy much faster plugin loading and chain edits (editing your chain no longer reloads hosted plugins, and previously scanned plugins skip full rescans). Also adds clearer messages for incompatible plugins, Windows scaling fixes for older plugin windows, and protection against audio glitches.
-* **More Parametric EQ**: the Parametric EQ and the Global EQ now have **Low Cut** and **High Cut** on their outer bands, and a **Bands** setting of 4, 6 or 8. Each extra band covers the whole range as a bell, shelf, cut or notch. Shapes are picked from a flyout that shows each curve, and the handles for a band's width appear when you tap that band. The backing-track EQ gets the cuts too. Existing presets sound the same.
-* **IR Cabinet A/B View**: IR A and IR B now sit side by side with cab artwork, quick next/previous arrows, and an optional IR list for fast pairing.
-* **Ambient Reverb Upgrade**: rebuilt with a richer, smoother reverb engine.
-* **Low Latency Octave & Pitch Shift**: Octave now includes the Low Latency engine, and both Octave and Pitch Shift default to it for tighter feel. Transpose and Pitch Shift no longer dip in volume as they leave 0 semitones or return to it on this engine.
-* **Smooth Chords**: an optional switch on Transpose, Pitch Shift, Octave and Harmonizer that stops held chords wavering when they are shifted 3 semitones or more, with no added latency. For the control bar's Transpose, turn it on in **Settings → DSP Performance → Processing**. It uses more CPU while a chord rings, so it is off to begin with.
-* **FX Chooser Favourites & Recents**: the `+` button now opens the full FX Library with **Favourites** (star any effect) and **Recent** tabs, with categories and effects sorted alphabetically.
+### Better Effects and Rigs
+* **Play chords through a synth**: Polyphonic Guitar to MIDI now follows full chords and ringing arpeggios, with bends and vibrato on instruments that support MPE.
+* **Tighter pitch shifting**: Octave and Pitch Shift now respond faster, and turning Transpose or Pitch Shift on or off no longer dips the volume.
+* **Smooth Chords**: an option that keeps held chords steady when you shift them by three semitones or more. Find it on Transpose, Pitch Shift, Octave and Harmonizer.
+* **Tone Correction**: Transpose now keeps your guitar sounding more like itself, so it's less dull tuned down and less thin tuned up. Turn it up for more, or off for bass. Presets you've already saved sound the same as before.
+* **More from your EQ**: Parametric EQ and Global EQ now go up to eight bands, with low and high cuts.
+* **More ways to split your signal**: blend or switch between two rigs, or send your playing to different effects by how hard you pick or how high you play.
+* **Two guitars at once**: give each input its own rig in Multi-Rig.
+* **Easier IR Cabinet**: see both cab IRs side by side and step through them to find a good pair.
+* **Richer Ambient Reverb**: rebuilt with a smoother, fuller sound.
+* **Find effects quickly**: star your favourites and see the ones you used recently.
+* **Use more of your plugins**: load older VST plugins inside your rig as well as VST3, AU and LV2. Plugins load faster, and changing your chain no longer interrupts them.
+* **Build your own effects**: combine several effects into one, and edit it right in your signal chain. Turn on **Composite Effects** in **Settings → Features**.
 
-### Looper, Riff Library, Tuner & Practice
-* **Guitar Looper**: record and overdub multi-layer loops synced to the metronome, save loops as projects in the Riff Library, import riffs as layers, re-amp layers through different presets, and export the loop as a WAV file (the full mix or each layer). Right-click its buttons to map them to your pedal, see on the footer button whether it is recording, playing or overdubbing, and **Undo** a **Clear**. Enabled by default; riff capture now uses the looper engine with a 10 ms pre-roll so pick attacks aren't clipped.
-* **Auto Record**: the standalone app holds the last minutes of your dry guitar in memory, so you can keep something after you played it. **Rec** in the footer has **Keep Last Recording**, which opens it to trim and name, and **Keep and Continue**, which saves it as a riff in whole bars at your tempo and time signature while you play on. The next recording starts on the bar where the last one ended. Map **Keep and Continue** to a footswitch to do it hands-free.
-* **Redesigned Riff Library & Riff Editor**: trim riff start and end points non-destructively on the waveform, export clean DI or processed WAV files, organise and filter riffs with tags, and optionally play riffs back through their saved preset (**Use Riff Preset**). Single-channel guitar recordings are automatically folded to mono, favourited riffs appear in **Demo Audio** for auditioning presets, and the riff storage folder is now configurable in Settings.
-* **Practice Tool Overhaul, Stems & Tablature**: redesigned around Projects & Loops with multitrack stem waveforms, automatic reloading of your last project, and **Practice Stems & Smart Metronome** enabled by default. Splitting a track into stems now uses several processor cores when there is memory for it. Open Guitar Pro, MusicXML, or alphaTex scores and sync the cursor to your backing track with tap-to-sync bar markers (the score shows on Windows, and in the Standard UI on macOS; not on Linux yet).
-* **Tuner Intonation Check**: press **Intonation** in the tuner to check your guitar fret by fret, with grading (Excellent to Poor) and guidance on saddle adjustments and high nut slots.
-* **Built-in Scale/Chords/Arpeggio Trainer**: now runs natively in the app (no external web page) with a new **Arpeggios** tab (Sweep, 2-per-string, and Box shapes), a **Play** button and clickable notes/chords that run through your current preset, scale and chord tab, a chord wheel, and more reliable chord recognition in **Listen** mode.
+### Playing Live
+* **Perform**: Setlists is now **Perform**, with your setlist, stomp switches and scenes together on one page.
+* **Stomps**: turn each effect in your preset on and off with one press, on screen or from a footswitch.
+* **Fill a setlist quickly**: press an empty pad to add the preset you're playing.
+* **More for your pedalboard**: use a footswitch for next and previous preset or the tuner, and give each effect in a preset its own control.
+* **Easier MIDI setup**: see the controls you've set up in plain words, and add a new one with one button.
 
-### Themes & Interface
-* **Native UI (Beta) on Windows, macOS & Linux**: on Windows and macOS, switch between the Standard UI and the fast Native (Nano) UI from **App UI** in the footer's Theme flyout. The Native UI matches every theme's styling and brings near-full feature parity with the Standard UI, with an optional Native-UI-only install option on Windows.
-* **Linux Uses the Native UI Only**: the app and plugins on Linux now always open the Native (Nano) UI, with no switch to the Standard UI, so a system webview no longer needs to be installed.
-* **Five New Themes**: **Studio**, **Studio 2003**, **Stage**, **Eleven**, and **Studio 1973**.
-* **Visual Theme Picker & Custom Backgrounds**: pick themes from a visual preview flyout in the footer alongside UI zoom, and set your own **Effect Panel Background** image in **Settings → User Interface**.
-* **Reorganised Settings & Clearer Controls**: cleaner Settings sections (**General**, **Audio & MIDI**, **DSP Performance**, **User Interface**, and **Help**) with a **Close** button (`Esc` or the gear icon returns you to your previous view), and a compact per-effect DSP diagnostics table.
-* **Automatic Mono Input Switch**: if you are set to mono and play into the other input on a two-channel audio interface, a quick prompt offers to switch inputs with one click.
-* **Custom Layout Editor**: now supports custom image filmstrips and layered knobs/switches/sliders, a built-in factory image library, a layers list, alignment tools, and automatic panel scaling. The designer now fills the window and works the same way in every interface: alignment guides, panning and wheel zoom, copy, duplicate and stacking order, a menu on every element, an undo step for each change, a preview that plays the real effect, and saving without closing. Turn on **Effect Layout Editor** in **Settings → Features → Power Features**.
-* **Touch & Tablet Improvements**: refined compact/tablet layout with touch-friendly controls and swipe-to-scroll / hold-to-drag in the signal chain. In a small window that is wider than it is tall, **Perform** is now in the side bar with the other views instead of the footer.
-* **Graphic EQ Stays on One Row**: the bands now share the panel's width instead of wrapping onto a second row, so the curve always lines up with its sliders, down to phone width.
+### Practice and Recording
+* **Guitar Looper**: record and layer loops in time with the metronome, try your layers through different presets, then save the loop or export it as a WAV file. You can control it from your pedal.
+* **Never lose a good idea**: in the standalone app, **Auto Record** remembers the last couple of minutes you played. Played something great? Save it afterwards, or tap a footswitch to keep it and carry on playing.
+* **Better riff library**: trim and tag your riffs, export them clean or with your tone, and use them to try out presets.
+* **Practise with any song**: the Practice Tool can split a song into separate parts, so you can turn each one up, down or off. It also reopens your last project for you.
+* **Play along with tab**: open Guitar Pro and MusicXML files and follow the tab in time with your backing track. Tab doesn't show on Linux yet, and on macOS it needs the Standard UI.
+* **Check your intonation**: the tuner can test your guitar fret by fret and tell you which way to adjust the saddles.
+* **Scales, chords and arpeggios**: extensively updated, the trainer is now built in, with a new Arpeggios tab. Press **Play** or click the notes to hear them through your current tone.
 
-### DAW, MIDI & Platforms
-* **Pro Tools (AAX) Support**: signed AAX plugins are now included on Windows (x64) and macOS alongside VST3, CLAP, and AU.
-* **Per-Effect MIDI Mappings & More Controls**: map MIDI controls to a specific effect node (not just the first of its type) with toggle learn and a mode picker (#57), plus MIDI Learn for **Next / Previous Preset** and MIDI / DAW automation toggle support for the **Tuner**.
-* **DAW Scene Automation Lane**: a new **Scene** automation parameter lets you automate scene changes from a single DAW lane and follows playback jumps accurately.
-* **Better DAW Automation & Playback**: touching a DAW-automated knob or switch now reports touch/latch gestures properly and won't fight playback automation; scene/setlist triggers no longer re-fire on playback start, and animated hosted plugin meters no longer trigger constant state saves.
-* **Check These Lanes After Upgrading**: the Parametric EQ's **Low Shape** and **High Shape** and Guitar to MIDI's **Mode** have more choices than in 1.7, so a DAW automation lane or MIDI control recorded for one of them can now pick a different choice. Set those again.
-* **Windows on ARM (ARM64EC)**: the ARM installer now includes ARM64EC VST3 and CLAP plugins alongside native ARM64 builds for hosts like REAPER on Windows ARM (Custom Effects are not available in ARM64EC builds). (#62)
-* **Smaller macOS Installer & Cleaner Windows Setup**: macOS now installs shared UI resources once for the Standalone app and all plugin formats (cutting the installer from ~275 MB to ~160 MB), and the Windows installer checks for an existing WebView2 installation before downloading it.
+### Look and Feel
+* **Five new themes**: Studio, Studio 2003, Stage, Eleven and Studio 1973. Pick one from its picture, or add your own background image behind your effects.
+* **New Native UI (beta)**: a faster version of the app's interface. On Windows and macOS you can switch to it from the Theme button.
+* **Better on phones, tablets and small windows**: controls are easier to touch, and you can swipe through your signal chain.
+* **Design your own effect panels**: the layout editor is easier to use, with more knobs and switches to choose from. Turn on **Effect Layout Editor** in **Settings → Features**.
 
-### Custom Effects
-* **macOS & 32-bit Windows Support**: Custom Effects now run on Apple Silicon, Intel Macs, and 32-bit Windows (where permitted by the host).
-* **Faster Custom Effects with More Controls**: amp modules use around 20% less CPU and modules can now expose up to 32 controls, with an updated authoring guide and examples. First-generation modules are no longer supported and show a clear notice.
-* **Stronger Sandboxing**: tighter CPU, memory, latency, output-level, and module-size (4 MB) limits prevent misbehaving modules from freezing audio or your DAW, and shared modules compile once for faster preset loads.
+### In Your DAW
+* **Pro Tools**: Soundshed Guitar now comes as an AAX plugin for Pro Tools on Windows and macOS.
+* **Automate your scenes**: change scenes from a single automation lane.
+* **Smoother automation**: moving a control while your DAW is automating it no longer causes a tug of war.
+* **Your projects stay yours**: opening someone else's project no longer changes your own settings, and yours no longer include your sharing profile.
+* **Windows on ARM**: the plugin now works in more DAWs on ARM computers.
 
-### Performance & Fixes
-* **Lower CPU Usage**: IR Cab uses ~half the CPU for mono guitar with a mono IR; Graphic EQ skips flat and bypassed bands; NAM processing has less overhead at small buffer sizes and lightweight A2 captures use ~35% less CPU; and idle sleep kicks in sooner when silent or when delays/reverbs are bypassed.
-* **Faster Startup & DAW Loading**: skips unpacking unchanged factory presets, loads large preset lists incrementally, avoids building unused startup presets when opening DAW projects, and frees retired hosted plugins while the plugin window is closed.
-* **Accurate Peak Metering**: input and output meters now capture every transient peak between display updates so short attacks and clips are never missed.
-* **Faster Pitch Tracking**: Guitar to MIDI and pitch-based effects detect new notes sooner with fewer octave-high glitches.
-* **Stability & Bug Fixes**:
-  * Chorus, Phaser, Digital Delay, and 3D Spatial recover cleanly if an earlier effect glitches.
-  * Reverbs clear stale tails when bypassed and re-enabled.
-  * Your own presets saved in a factory folder, and folders you rearranged, now stay as you left them when a factory pack is updated.
-  * Reloading a preset now updates the open effect panel to show the saved settings. (#56)
-  * Opening an older DAW project no longer removes practice projects, saved loops, favourites, performance pads or input levelling profiles you have added since. All but the profiles are no longer stored in DAW projects: they stay with your copy of Soundshed Guitar.
-  * DAW projects no longer include your Tone Sharing profile, server addresses, or settings that belong to your computer (such as the riff folder, multi-core processing and choice of app UI), and opening someone else's project no longer changes yours.
-  * macOS: added **Settings…** (`⌘,`) to the app menu. (#60)
-  * Updated underlying audio engine and bundled libraries for improved stability and security.
+### Faster and More Reliable
+* Amps, cabs and EQ use less of your computer's power, and the app and your DAW projects open faster.
+* The meters now catch every peak, so you won't miss clipping.
+* Guitar to MIDI and other effects that follow your notes respond sooner, with fewer wrong octaves.
+* Reverbs no longer let out an old tail when you switch them back on.
+* Presets you saved in a factory folder stay put when the factory presets are updated.
+* Opening an older DAW project no longer removes practice projects, loops or favourites you've added since.
+* The macOS download is much smaller.
+
+### Before You Upgrade
+* **Check your automation**: if you automated or mapped the Parametric EQ's **Low Shape** or **High Shape**, or Guitar to MIDI's **Mode**, set it again. These have more choices now, so the old setting may pick a different one.
+* **Linux**: the app now always uses the new Native UI, so it will look different. There's less to install.
 
 ## 1.7.3 (Oct 31, 2026)
 * **macOS**: choosing a template from **New Preset** now creates the preset. Before, the menu closed as you clicked and nothing happened.

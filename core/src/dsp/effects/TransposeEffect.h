@@ -4,6 +4,7 @@
 #include "dsp/EffectRegistry.h"
 #include "dsp/EffectGuids.h"
 #include "dsp/FiniteCheck.h"
+#include "dsp/ToneCorrection.h"
 #include "dsp/RestCrossing.h"
 #include "dsp/SpliceTransposer.h"
 #include "dsp/effects/SignalsmithSupport.h"
@@ -27,6 +28,9 @@ namespace guitarfx
  *
  * Smooth Chords (`smoothChords`, off by default) lets the Low Latency engine hand held chords to
  * its chord path at shifts of 3 st or more (SpliceTransposer::SetChordPath).
+ *
+ * Tone Correction (`toneCorrection`, a percentage, 30 by default, 0 for off) puts an average guitar's tone curve back
+ * where it was before the shift, on the wet signal of either engine (ToneCorrection.h).
  *
  * Latency contract:
  *   - When shifting: report the engine's latency and delay the dry signal by it before the
@@ -60,6 +64,8 @@ class TransposeEffect : public EffectProcessor
     };
 
     static constexpr double kLowLatencyEngine = 1.0;
+    static constexpr double kMostToneCorrection = 100.0 * ToneCorrection::kMostAmount;
+    static constexpr double kDefaultToneCorrection = 100.0 * ToneCorrection::kDefaultAmount;
 
     void Prepare(double sampleRate, int maxBlockSize) override
     {
@@ -75,6 +81,8 @@ class TransposeEffect : public EffectProcessor
         mLive.Prepare(sampleRate, true);
         mLive.SetChordPath(mSmoothChords);
         mRest.Prepare(sampleRate);
+        mHighQualityTone.Prepare(sampleRate);
+        mLowLatencyTone.Prepare(sampleRate);
         mConfigured = true;
         ApplyTranspose();
         mDry.Prepare(SignalsmithTotalLatencySamples(mStretch), mStretch.seekLength(), maxBlockSize);
@@ -95,6 +103,8 @@ class TransposeEffect : public EffectProcessor
         mNeedsEngage = true;
         mLiveNeedsEngage = true;
         mRest.Reset();
+        mHighQualityTone.Reset();
+        mLowLatencyTone.Reset();
 
         // No fade from whatever path was playing before: there is nothing to fade from.
         mDryGain = TargetGain(Path::Dry);
@@ -147,11 +157,15 @@ class TransposeEffect : public EffectProcessor
             return;
         }
 
+        mHighQualityTone.SetShift(mSemitones, 0.01 * mToneCorrection);
+        mLowLatencyTone.SetShift(mSemitones, 0.01 * mToneCorrection);
+
         if (runHighQuality)
         {
             if (mNeedsEngage)
             {
                 EngageSignalsmith(mStretch, mDry);
+                mHighQualityTone.Reset();
                 mNeedsEngage = false;
             }
 
@@ -160,6 +174,11 @@ class TransposeEffect : public EffectProcessor
 
             // Equal in/out lengths = pitch-only (no time stretch).
             mStretch.process(inputPtrs, numSamples, wetPtrs, numSamples);
+
+            for (int i = 0; i < numSamples; ++i)
+            {
+                mHighQualityTone.Process(mWetL[static_cast<size_t>(i)], mWetR[static_cast<size_t>(i)]);
+            }
         }
         else
         {
@@ -178,6 +197,7 @@ class TransposeEffect : public EffectProcessor
             }
 
             mLiveNeedsEngage = false;
+            mLowLatencyTone.Reset();
         }
         else if (!runLowLatency)
         {
@@ -226,6 +246,7 @@ class TransposeEffect : public EffectProcessor
                 float wetL = 0.0f;
                 float wetR = 0.0f;
                 mLive.Process(wetL, wetR);
+                mLowLatencyTone.Process(wetL, wetR);
                 float alignedL = 0.0f;
                 float alignedR = 0.0f;
                 mLive.ReadDelayed(lowLatencyLatency, alignedL, alignedR);
@@ -290,6 +311,11 @@ class TransposeEffect : public EffectProcessor
             mSmoothChords = value >= 0.5;
             mLive.SetChordPath(mSmoothChords);
         }
+        else if (key == "toneCorrection")
+        {
+            // Only a target: ToneCorrection fades to it in Process.
+            mToneCorrection = std::clamp(value, 0.0, kMostToneCorrection);
+        }
     }
 
     void SetConfig(const std::string&, const std::string&) override
@@ -316,6 +342,11 @@ class TransposeEffect : public EffectProcessor
         if (key == "smoothChords")
         {
             return mSmoothChords ? 1.0 : 0.0;
+        }
+
+        if (key == "toneCorrection")
+        {
+            return mToneCorrection;
         }
 
         return 0.0;
@@ -391,6 +422,7 @@ class TransposeEffect : public EffectProcessor
 
     int mSemitones = 0;
     double mMix = 1.0;
+    double mToneCorrection = kDefaultToneCorrection; ///< Percent.
     Engine mEngine = Engine::HighQuality;
     bool mSmoothChords = false;
     bool mConfigured = false;
@@ -406,6 +438,8 @@ class TransposeEffect : public EffectProcessor
     SignalsmithDryHistory mDry;
     SpliceTransposer mLive;
     RestCrossing mRest;
+    ToneCorrection mHighQualityTone;
+    ToneCorrection mLowLatencyTone;
     std::vector<float> mWetL;
     std::vector<float> mWetR;
     std::vector<float> mZero;
@@ -423,7 +457,9 @@ inline void RegisterTransposeEffect()
     info.parameters = {{"semitones", "Semitones", 0.0, -36.0, 12.0, "st", "", false, 1.0},
                        {"mix", "Mix", 1.0, 0.0, 1.0, "amount"},
                        {"engine", "Engine", 0.0, 0.0, 1.0, "enum", "", false, 1.0, {"High Quality", "Low Latency"}},
-                       {"smoothChords", "Smooth Chords", 0.0, 0.0, 1.0, "toggle"}};
+                       {"smoothChords", "Smooth Chords", 0.0, 0.0, 1.0, "toggle"},
+                       {"toneCorrection", "Tone Correction", TransposeEffect::kDefaultToneCorrection, 0.0,
+                        TransposeEffect::kMostToneCorrection, "%", "", false, 1.0}};
     EffectRegistry::Instance().Register(info.type, info, []() { return std::make_unique<TransposeEffect>(); });
 }
 } // namespace guitarfx

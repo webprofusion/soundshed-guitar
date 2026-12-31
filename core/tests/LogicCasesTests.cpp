@@ -476,7 +476,7 @@ void TestStomps(const nlohmann::json& cases)
 
         for (const auto& stomp : ui::StompPads(nodes))
         {
-            found.push_back({{"id", stomp.id}, {"name", stomp.name}, {"on", stomp.on}, {"nodeIds", stomp.nodeIds}});
+            found.push_back({{"nodeId", stomp.nodeId}, {"type", stomp.type}, {"on", stomp.on}});
         }
 
         Expect(found, item["stomps"], "stomps: " + item["name"].get<std::string>());

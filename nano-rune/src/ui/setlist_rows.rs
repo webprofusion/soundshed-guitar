@@ -1,15 +1,15 @@
 //! Play → Setlist (`performancePads.ts`): the setlist and its controls in one line, its pads, a
-//! stomp for each effect type in the chain, and the preset's scenes. The three rows share the
+//! stomp for each effect in the chain, and the preset's scenes. The three rows share the
 //! height there is, so nothing here ever scrolls. A preset with no stomps, or one scene, leaves
 //! their row empty, so the pads do not move from one preset to the next.
 
 use super::setlist::{add_bank_and_name_it, bank_name_input, pad_tile, rename_bank};
 use crate::app_state::{AppState, ConfirmAction, StompPad};
-use crate::i18n::{tr, tr_args, tr_text};
+use crate::i18n::{tr, tr_args};
 use crate::model_ext::SetlistBank;
 use crate::theme::{Theme, argb, mix, set_alpha};
 use crate::ui::widgets::{ButtonLook, icon_el, skinned_button, with_midi_learn};
-use rune::{Color, Cursor, El, col, el, row, text};
+use rune::{Align, Color, Cursor, El, col, el, row, text};
 
 pub(super) const BAR_H: f32 = 30.0;
 /// The space for the rows on the first frame, before it is measured.
@@ -45,8 +45,8 @@ impl PadFace {
     }
 }
 
-/// How `count` stomps or scenes stand: in one row, or in two on a phone held upright. None have a
-/// row's room as well.
+/// How `count` stomps or scenes stand: in one row, or in two where they would be too narrow to read.
+/// None have a row's room as well.
 struct LiveRow {
     cols: usize,
     lines: usize,
@@ -55,7 +55,7 @@ struct LiveRow {
 impl LiveRow {
     fn new(count: usize, width: f32) -> Self {
         let count = count.max(1);
-        let two = width <= 560.0 && count >= 7;
+        let two = (width <= 560.0 && count >= 7) || (width <= 900.0 && count >= 11);
         let cols = if two { count.div_ceil(2).max(4) } else { count };
         Self {
             cols,
@@ -411,10 +411,19 @@ fn footswitch(theme: &Theme, colour: Color, on: bool, size: f32) -> El {
     )
 }
 
-/// A stomp is a pedal: its own box, with a footswitch over its effect type, both in the type's
-/// colour. A short one has the switch beside the name.
+/// A stomp is a pedal: its own box, with a footswitch over its effect's name, both in the colour of
+/// its kind. A short one has the switch beside the name.
 fn stomp_tile(s: &AppState, theme: &Theme, stomp: &StompPad, w: f32, h: f32) -> El {
-    let colour = s.assets.presentation.category_colour(stomp.id);
+    let node = s
+        .client
+        .active_preset
+        .as_ref()
+        .and_then(|p| p.graph.find_node(&stomp.node_id));
+    let Some(node) = node else {
+        return el();
+    };
+    let effect = s.client.node_display_name(node);
+    let colour = s.assets.presentation.category_colour(stomp.kind);
     let (fills, edge, ink) = if stomp.on {
         ([[0.1, 0.3], [0.04, 0.2]], set_alpha(colour, 0.75), theme.text())
     } else {
@@ -424,24 +433,19 @@ fn stomp_tile(s: &AppState, theme: &Theme, stomp: &StompPad, w: f32, h: f32) -> 
             theme.text_secondary(),
         )
     };
-    let nodes = s.client.active_preset.as_ref().map(|p| &p.graph.nodes);
-    let effects: Vec<_> = nodes
-        .into_iter()
-        .flatten()
-        .filter(|n| stomp.node_ids.contains(&n.id))
-        .map(|n| s.client.node_display_name(n))
-        .collect();
     let state = if stomp.on { tr("common.on2") } else { tr("common.off") };
-    let pressed = stomp.clone();
+    let (id, on) = (stomp.node_id.clone(), stomp.on);
     let tall = h >= 54.0;
+    // Small: the name comes before the size of the switch.
+    let small = h < 92.0 && w <= 150.0;
     let size = if tall {
-        58.0f32.min(h * 0.52).min(w * 0.6)
+        58.0f32.min(h * if small { 0.38 } else { 0.52 }).min(w * 0.6)
     } else {
         34.0f32.min(h * 0.74).min(w * 0.34)
     };
     let gap = if tall { 9.0f32.min(h * 0.08) } else { 9.0 };
     let icon = (w > if tall { 105.0 } else { 150.0 }).then(|| {
-        let name = s.assets.presentation.icon_for("", stomp.id);
+        let name = s.assets.presentation.icon_for("", stomp.kind);
         icon_el(
             &s.assets,
             &name,
@@ -449,15 +453,23 @@ fn stomp_tile(s: &AppState, theme: &Theme, stomp: &StompPad, w: f32, h: f32) -> 
             mix(ink, colour, if stomp.on { 0.75 } else { 0.65 }),
         )
     });
-    let label = row().min_w(0.0).gap(6.0).center_y().children(icon).child(
-        text(tr_text(stomp.name))
-            .font(theme.ui_font(live_name_size(w), 700.0))
-            .color(ink)
-            .truncate(),
-    );
+    // Given its width, or a long name would keep to one line and run out of the pad.
+    let beside = if tall { 0.0 } else { size + gap };
+    let name_w = (w - 12.0 - beside - if icon.is_some() { 22.0 } else { 0.0 }).max(0.0);
+    let name = text(effect.clone())
+        .font(theme.ui_font(if small { 11.0 } else { live_name_size(w) }, 700.0))
+        .color(ink)
+        .max_w(name_w);
+    // A long name takes a second line where there is height for it.
+    let name = if h >= 92.0 || (small && h >= 30.0) {
+        name.wrap().max_lines(2).align(Align::Center)
+    } else {
+        name.truncate()
+    };
+    let label = row().min_w(0.0).gap(6.0).center_y().children(icon).child(name);
     let face = if tall { col().center() } else { row().center() };
     let tile = face
-        .key(format!("sl/stomp/{}", stomp.id))
+        .key(format!("sl/stomp/{}", stomp.node_id))
         .focusable(true)
         .gap(gap)
         .px(5.0)
@@ -475,14 +487,13 @@ fn stomp_tile(s: &AppState, theme: &Theme, stomp: &StompPad, w: f32, h: f32) -> 
         .cursor(Cursor::Pointer)
         .role("switch")
         .checked(stomp.on)
-        .label(tr_text(stomp.name))
-        .help(format!("{}: {state}", effects.join(", ")))
-        .on_press(move |s: &mut AppState| s.press_stomp(&pressed))
+        .label(effect.clone())
+        .help(format!("{effect}: {state}"))
+        .on_press(move |s: &mut AppState| s.proto.set_node_bypassed(&mut s.client, &id, on))
         .child(footswitch(theme, colour, stomp.on, size))
         .child(label);
-    // As the engine names it (RegisterAutomationStomps): its list may not be here yet.
-    let name = tr_args("setlist.stompName", &[("type", &tr_text(stomp.name))]);
-    with_midi_learn(tile, format!("stomp.{}", stomp.id), name)
+    let address = format!("node.{}.enabled|id:{}", node.node_type, node.id);
+    with_midi_learn(tile, address, tr_args("midi.onOff", &[("effectLabel", &effect)]))
 }
 
 /// The size of a stomp's or scene's name.

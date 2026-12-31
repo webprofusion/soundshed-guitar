@@ -463,6 +463,7 @@ class MultiPresetMixer
     void SetGlobalTransposeEnabled(bool enabled);
     void SetGlobalTranspose(int semitones);
     void SetGlobalTransposeSmoothChords(bool enabled);
+    void SetGlobalTransposeToneCorrection(double percent);
 
     // Global post-chain controls (EQ, doubler)
     void SetGlobalEQEnabled(bool enabled);

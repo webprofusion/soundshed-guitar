@@ -561,13 +561,6 @@ void UiCommands::SetNodeBypassed(const std::string& nodeId, bool bypassed)
     mClient.Send("updateSignalPathNodeBypass", {{"nodeId", nodeId}, {"bypassed", bypassed}});
 }
 
-void UiCommands::SwitchStomp(const std::string& stomp, const std::vector<std::string>& nodeIds, bool enabled)
-{
-    mClient.Send(
-        "switchStomp",
-        {{"presetId", mClient.State().activePresetId}, {"stomp", stomp}, {"nodeIds", nodeIds}, {"enabled", enabled}});
-}
-
 void UiCommands::SetNodeConfig(const std::string& nodeId, const std::string& key, const std::string& value)
 {
     auto& state = mClient.MutableState();

@@ -412,6 +412,10 @@ pub(super) fn parse_global_chain(v: &Value, gc: &mut GlobalChainConfig) {
                         if let Some(on) = pnum("smoothChords") {
                             gc.transpose_smooth_chords = on >= 0.5;
                         }
+
+                        if let Some(percent) = pnum("toneCorrection") {
+                            gc.transpose_tone_correction = percent;
+                        }
                     }
                     "global_eq" | "global-eq" | "eq" => {
                         gc.eq_enabled = en;

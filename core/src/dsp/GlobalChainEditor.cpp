@@ -267,10 +267,20 @@ void GlobalChainEditor::SetTranspose(int semitones)
 
 void GlobalChainEditor::SetTransposeSmoothChords(bool enabled)
 {
+    SetTransposeParam("smoothChords", enabled ? 1.0 : 0.0);
+}
+
+void GlobalChainEditor::SetTransposeToneCorrection(double percent)
+{
+    SetTransposeParam("toneCorrection", std::clamp(percent, 0.0, TransposeEffect::kMostToneCorrection));
+}
+
+void GlobalChainEditor::SetTransposeParam(const char* key, double value)
+{
     if (auto* node = FindPreNode("global_transpose", EffectGuids::kTranspose))
     {
-        node->params["smoothChords"] = enabled ? 1.0 : 0.0;
-        mPre.SetNodeParam(node->id, "smoothChords", enabled ? 1.0 : 0.0);
+        node->params[key] = value;
+        mPre.SetNodeParam(node->id, key, value);
     }
 }
 

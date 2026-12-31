@@ -1,5 +1,16 @@
 use super::*;
 
+/// Another preset is playing now. One that New made and nobody saved goes from the list with that:
+/// the engine never stored it, so stepping back onto its row could only fail. A save clears
+/// `active_preset_created` first, so a preset that was kept stays.
+pub(super) fn leave_unsaved_new_preset(state: &mut ClientState, next_id: &str) {
+    if state.active_preset_created && state.active_preset_id != next_id {
+        let left = std::mem::take(&mut state.active_preset_id);
+        state.preset_list.retain(|p| p.id != left);
+        state.active_preset_created = false;
+    }
+}
+
 impl ProtocolClient {
     pub(super) fn apply_state(&mut self, m: &Value, state: &mut ClientState) {
         if let Some(view) = m.get("uiViewState") {
@@ -10,12 +21,14 @@ impl ProtocolClient {
             let mut preset = parse_preset(preset_val);
 
             if let Some(id) = m.get("activePresetId").and_then(|v| v.as_str()) {
+                leave_unsaved_new_preset(state, id);
                 state.active_preset_id = id.to_string();
 
                 if preset.id.is_empty() {
                     preset.id = id.to_string();
                 }
             } else {
+                leave_unsaved_new_preset(state, &preset.id);
                 state.active_preset_id = preset.id.clone();
             }
 
@@ -159,6 +172,7 @@ impl ProtocolClient {
             let prev_id = state.active_preset_id.clone();
 
             if !preset.id.is_empty() {
+                leave_unsaved_new_preset(state, &preset.id);
                 state.active_preset_id = preset.id.clone();
             }
 
@@ -229,4 +243,77 @@ impl ProtocolClient {
     }
 
     // ── High-level commands (mirroring UiCommands.cpp) ──────────────────────────
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app_state::AppState;
+    use crate::model::PresetSummary;
+    use serde_json::{Value, json};
+
+    /// "a" and "b" are stored, and New has just made "new", listed first as the chooser does.
+    fn on_a_new_preset() -> AppState {
+        let mut s = AppState::for_tests();
+        s.preset_chooser_folder.clear();
+        s.client.preset_list = ["new", "a", "b"]
+            .map(|id| PresetSummary {
+                id: id.into(),
+                name: id.into(),
+                source: "user".into(),
+                ..Default::default()
+            })
+            .into();
+        s.client.active_preset_id = "new".into();
+        s.client.active_preset_created = true;
+        s
+    }
+
+    fn receive(s: &mut AppState, m: Value) {
+        s.proto.apply_message(&m, &mut s.client);
+    }
+
+    fn preset(id: &str) -> Value {
+        json!({ "id": id, "name": id, "graph": { "nodes": [], "edges": [] } })
+    }
+
+    fn listed(s: &AppState) -> Vec<&str> {
+        s.client.preset_list.iter().map(|p| p.id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_new_preset_left_unsaved_is_not_stepped_onto() {
+        let loaded = json!({ "type": "presetLoaded", "preset": preset("b") });
+        let state = json!({ "type": "state", "activePresetId": "b", "preset": preset("b") });
+
+        for message in [loaded, state] {
+            let mut s = on_a_new_preset();
+            receive(&mut s, message);
+            assert_eq!(listed(&s), ["a", "b"]);
+            assert!(!s.client.active_preset_created);
+            assert_eq!(s.stepped_preset(1).as_deref(), Some("a"));
+            assert_eq!(s.stepped_preset(-1).as_deref(), Some("a"));
+        }
+    }
+
+    #[test]
+    fn a_new_preset_stays_listed_while_it_plays_and_once_saved() {
+        let mut s = on_a_new_preset();
+        receive(
+            &mut s,
+            json!({ "type": "state", "activePresetId": "new", "preset": preset("new") }),
+        );
+        assert_eq!(listed(&s), ["new", "a", "b"]);
+        assert!(s.client.active_preset_created);
+
+        receive(&mut s, json!({ "type": "presetSaved", "preset": preset("new") }));
+        receive(&mut s, json!({ "type": "presetLoaded", "preset": preset("b") }));
+        assert_eq!(listed(&s), ["new", "a", "b"]);
+    }
+
+    #[test]
+    fn a_new_preset_saved_as_another_leaves_only_the_saved_one() {
+        let mut s = on_a_new_preset();
+        receive(&mut s, json!({ "type": "presetSaved", "preset": preset("kept") }));
+        assert_eq!(listed(&s), ["a", "b", "kept"]);
+    }
 }
