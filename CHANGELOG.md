@@ -67,6 +67,7 @@ Our biggest update yet. Find tones by sound, loop and layer your playing, practi
 * **Five new themes**: Studio, Studio 2003, Stage, Eleven and Studio 1973. Pick one from its picture, or add your own background image behind your effects.
 * **New look, faster app**: Soundshed Guitar now opens in the new Native UI, which starts faster and uses less memory. On Windows and macOS you can switch back to the Standard UI at any time from the Theme button.
 * **Better on phones, tablets and small windows**: controls are easier to touch, and you can swipe through your signal chain.
+* **Choose how big things get**: on a large screen, choose how far your signal chain and effect controls are enlarged. Find it in **Settings → User Interface**.
 * **Design your own effect panels**: the layout editor is easier to use, with more knobs and switches to choose from. Turn on **Effect Layout Editor** in **Settings → Features**.
 
 ### In Your DAW

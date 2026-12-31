@@ -421,8 +421,11 @@ class Shell
     /// mChainAreaHeight, are the view's.
     [[nodiscard]] float ChainZoom() const
     {
-        return mWide ? StageZoomFor(ViewSize().x, ViewSize().y, kChainZoom) : 1.0f;
+        return mWide ? StageZoomFor(ViewSize().x, ViewSize().y, LimitedZoom(kChainZoom, StageMaxZoomPercent())) : 1.0f;
     }
+
+    /// The most a large window enlarges the chain and the effect's panel, as the player set it.
+    [[nodiscard]] double StageMaxZoomPercent() const;
 
     /// The scale of what is read and pressed round the chain (the scenes, the rigs' mixer, a composite's
     /// banner): the chain's, never under 1.
@@ -435,7 +438,7 @@ class Shell
     /// less, to show all of it (BuildEffectPage).
     [[nodiscard]] float StageZoom() const
     {
-        return mWide ? StageZoomFor(ViewSize().x, ViewSize().y) : 1.0f;
+        return mWide ? StageZoomFor(ViewSize().x, ViewSize().y, LimitedZoom(kPanelZoom, StageMaxZoomPercent())) : 1.0f;
     }
 
     /// What a page under its section chips (or beside its side list) shows of its body without

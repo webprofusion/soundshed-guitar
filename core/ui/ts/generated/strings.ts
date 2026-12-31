@@ -4670,6 +4670,8 @@ export const STRINGS = {
   "settings.soundshedGuitarWebsite": "Soundshed Guitar Website",
   "settings.spaceBypassEnableSelectedEffect": "Space — Bypass/Enable selected effect · Delete — Remove selected effect · F2 — Rename",
   "settings.spreadsHeavyChainsStereoNam": "Spreads heavy chains (stereo NAM and IR, split chains, several presets at once) over extra helper threads. On by default in the standalone app. Off by default in a DAW, which already shares its tracks across your cores: there the extra threads compete with it and can cause crackles. The standalone app and the plugin keep separate settings, and the plugin's applies to every instance.",
+  "settings.stageMaxZoom": "Max automatic zoom",
+  "settings.stageMaxZoomHint": "In a large window the signal chain and effect panel are enlarged to fill the space, up to this size. Choose 100% to keep them at their normal size.",
   "settings.switchBetweenTheLightweightNative": "Switch between the fast native window and the full one.",
   "settings.temporarilyBypassedWhileTrainingA": "{name} is off while measuring.",
   "settings.theAmpHearsNothingWhile": "The amp hears nothing while the input is muted.",

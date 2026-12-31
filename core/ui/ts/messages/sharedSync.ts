@@ -8,6 +8,7 @@ import { renderBlendList } from "../blendManager.js";
 import { replaceAppSettings } from "../appSettingsStore.js";
 import { postMessage } from "../bridge.js";
 import { applyDensityAppSettings } from "../compactMode.js";
+import { applyStageZoom } from "../stageZoom.js";
 import { applyStoredInputChannel } from "../inputMode.js";
 import { handleCustomEffectLibrary } from "../customEffects.js";
 import { applyStoredDemoAudioSelection } from "../demoAudio.js";
@@ -74,6 +75,7 @@ export function onSharedSyncState(payload: IncomingPayload): void {
     replaceAppSettings(sharedPayload.appSettings as AppSettings);
     applySharedTone3000Settings(previousAppSettings);
     applyDensityAppSettings(sharedPayload.appSettings);
+    applyStageZoom();
     applyVisualizerBackground();
     applyStoredDemoAudioSelection();
     applyToneSharingAppSettings(sharedPayload.appSettings);

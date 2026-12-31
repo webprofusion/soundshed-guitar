@@ -99,6 +99,18 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                     .set_app_setting(&mut s.client, app_config::UI_DENSITY, json!(wire));
             }
         });
+        // How far a large window enlarges the chain and the effect panel (stage_zoom.rs).
+        let max_zoom = s.stage_max_zoom();
+        let max_zoom_items = ui_shared::STAGE_MAX_ZOOM_OPTIONS
+            .iter()
+            .map(|p| DropdownItem::new(format!("{p}%"), *p == max_zoom))
+            .collect();
+        let pick_max_zoom = Box::new(|s: &mut AppState, i: usize| {
+            if let Some(percent) = ui_shared::STAGE_MAX_ZOOM_OPTIONS.get(i) {
+                s.proto
+                    .set_app_setting(&mut s.client, app_config::UI_STAGE_ZOOM_MAX, json!(percent));
+            }
+        });
         stack = stack
             .child(section_card(
                 tr_upper("common.layout"),
@@ -113,6 +125,18 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                             .help(tr("settings.layoutDensity")),
                     ))
                     .children(setting_hint(tr("settings.autoAdaptsTheInterfaceTo"), theme))
+                    .child(setting_row(
+                        tr("settings.stageMaxZoom"),
+                        theme,
+                        menu(
+                            "set/stage-max-zoom",
+                            &format!("{max_zoom}%"),
+                            max_zoom_items,
+                            pick_max_zoom,
+                        )
+                        .help(tr("settings.stageMaxZoom")),
+                    ))
+                    .children(setting_hint(tr("settings.stageMaxZoomHint"), theme))
                     .child(setting_toggle_row(
                         "set/transitions",
                         tr("settings.transitionAnimations"),

@@ -59,6 +59,8 @@ export const languageSection = document.getElementById("language-section") as HT
 export const languageSelect = document.getElementById("language-select") as HTMLSelectElement | null;
 export const densityLevelSelect = document.getElementById("density-level-select") as HTMLSelectElement | null;
 
+export const stageMaxZoomSelect = document.getElementById("stage-max-zoom-select") as HTMLSelectElement | null;
+
 /** The same choice in the compact footer's OPTIONS sheet. */
 export const footerDensitySelect = document.getElementById("footer-density-select") as HTMLSelectElement | null;
 export const wheelAdjustToggle = document.getElementById("wheel-adjust-toggle") as HTMLInputElement | null;

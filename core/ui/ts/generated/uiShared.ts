@@ -117,6 +117,9 @@ export const SHARED_ZOOM_RANGE = {
   "default": 1
 } as const;
 
+/** Percent: the most a large window may enlarge the signal chain and the effect panel. */
+export const SHARED_STAGE_MAX_ZOOM_OPTIONS: readonly number[] = [100,110,120,130,150,175,200];
+
 /** 0 renders at the audio device's rate. */
 export const SHARED_RENDER_SAMPLE_RATES: readonly SharedSampleRate[] = [
   {

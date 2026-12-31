@@ -649,8 +649,9 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   Custom layouts scale their text with the rest, so `layoutTextFloor.ts` gives the CSS
   their scale to hold the floor against.
 - **The stage grows with the window** (`ts/stageZoom.ts`): at full density the chain and the
-  effect panel take a CSS zoom of their own, on top of the UI zoom on the body: the panel from
-  1 to 2, the chain from 0.85 to 1.3 (under 1, `css/text-floor.css` holds its text to 11px). Inside them,
+  effect panel take a CSS zoom of their own, on top of the UI zoom on the body. Both grow alike up to
+  `ui.stageZoom.max` (percent, 130 by default, 200 at most); in a small window the chain goes down to
+  0.85 and `css/text-floor.css` holds its text to 11px. Inside them,
   divide client rects by `getEffectiveZoom(element)`, not `getUiZoom()`; flyouts hung from
   the body still use `getUiZoom()`.
 - **The one-line control bar** (`html[data-control-strip]`, `ts/controlStrip.ts`, `css/control-strip.css`) is the

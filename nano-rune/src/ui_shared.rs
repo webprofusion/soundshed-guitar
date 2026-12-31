@@ -118,6 +118,17 @@ pub const RENDER_SAMPLE_RATES: &[SampleRate] = &[
     SampleRate { value: 192000, label: "192 kHz" },
 ];
 
+/// Percent: the most a large window may enlarge the signal chain and the effect panel.
+pub const STAGE_MAX_ZOOM_OPTIONS: &[i32] = &[
+    100,
+    110,
+    120,
+    130,
+    150,
+    175,
+    200,
+];
+
 /// Seconds.
 pub const AUTO_RECORD_SECONDS_OPTIONS: &[i32] = &[
     30,

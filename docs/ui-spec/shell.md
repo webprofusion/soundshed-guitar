@@ -445,13 +445,14 @@ away. In one a little smaller than the default, the chain is slightly smaller.
 - **Available**: full density. Both have their own size in a window of 1200 by 850.
 - **Rules**:
   - The size follows whichever of the width and the height has less room.
-  - The effect panel is about 1.35 times its size at 1920 by 1080 and 1.9 times at 2560 by 1440, never more than twice,
-    and is never drawn under its own size.
-  - The signal chain stops at 1.3 times. In a smaller window it goes down to 0.85 times, until compact density takes
-    over. The text on its tiles then keeps its size.
+  - Both grow by the same amount, up to one limit the player sets in [settings.md](settings.md): 1.3 times unless
+    changed, and never more than twice. Without the limit it would be about 1.35 times at 1920 by 1080 and 1.9 times at
+    2560 by 1440.
+  - In a smaller window the signal chain goes down to 0.85 times, until compact density takes over. The text on its
+    tiles then keeps its size. The effect panel is never drawn under its own size.
   - The bars, the footer and the other views keep their size.
   - An effect panel that would then need scrolling is drawn at the largest size that fits, and never smaller than its own.
-  - It comes on top of the zoom chosen in the theme flyout, and nothing is saved.
+  - It comes on top of the zoom chosen in the theme flyout.
 
 ### Smallest text
 

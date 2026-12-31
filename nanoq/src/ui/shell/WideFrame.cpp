@@ -88,6 +88,12 @@ bool Shell::TouchSizes() const
     return touch == "on" || (touch != "off" && TouchFirst());
 }
 
+double Shell::StageMaxZoomPercent() const
+{
+    return NumberSetting(mState.appSettings, guitarfx::settings::kUiStageZoomMax,
+                         guitarfx::settings::kUiStageZoomMaxDefault);
+}
+
 // ── Folding the control bar and the chain ───────────────────────────────────────
 
 namespace

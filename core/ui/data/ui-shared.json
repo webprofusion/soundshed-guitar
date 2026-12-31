@@ -29,6 +29,7 @@
   ],
   "zoomLevels": [0.75, 0.9, 1.0, 1.1, 1.25, 1.35, 1.5, 1.75, 2.0],
   "zoomRange": { "min": 0.5, "max": 2.0, "default": 1.0 },
+  "stageMaxZoomOptions": [100, 110, 120, 130, 150, 175, 200],
   "renderSampleRates": [
     { "value": 0, "label": "Device rate" },
     { "value": 44100, "label": "44.1 kHz" },

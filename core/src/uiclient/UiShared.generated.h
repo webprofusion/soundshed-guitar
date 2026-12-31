@@ -113,6 +113,17 @@ inline constexpr std::array<SampleRate, 7> kRenderSampleRates{{
     {192000, "192 kHz"},
 }};
 
+/// Percent: the most a large window may enlarge the signal chain and the effect panel.
+inline constexpr std::array<int, 7> kStageMaxZoomOptions{{
+    100,
+    110,
+    120,
+    130,
+    150,
+    175,
+    200,
+}};
+
 /// Seconds.
 inline constexpr std::array<int, 5> kAutoRecordSecondsOptions{{
     30,

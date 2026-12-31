@@ -387,10 +387,13 @@ These settings choose how dense the layout is and whether changes are animated.
 | Control | What it does | Range / default |
 |---|---|---|
 | **Layout Density** | Fits the interface to the window, or forces one layout | **Auto layout** (default), **Compact**, **Full** |
+| **Max automatic zoom** | The most the signal chain and the effect panel are enlarged in a large window | 100%, 110%, 120%, 130% (default), 150%, 175%, 200% |
 | **Transition animations** | Fades views, effect panels and dialogs in and out | Off |
 
-- **Rules**: with **Transition animations** off, changes appear at once. It is offered only where changes of view can fade.
-- **See also**: [shell.md](shell.md) for what compact density changes
+- **Rules**:
+  - At 100% the chain and the panel never grow past their normal size. A change applies at once, and only at full density.
+  - With **Transition animations** off, changes appear at once. It is offered only where changes of view can fade.
+- **See also**: [shell.md](shell.md) for what compact density changes, and how the chain and the panel grow
 
 ### Mouse wheel
 The mouse wheel can turn controls under the pointer or only scroll the page.

@@ -301,6 +301,9 @@ void Shell::Subscribe()
         RefillCollection();
     }));
     mSubscriptions.push_back(client.Subscribe(Topic::Session, [this] {
+        // The most the chain and the scenes grow is a setting; rebuilt only if it changed their size.
+        Mark(kChain | kScenes);
+
         if (PlayShown())
         {
             Mark(kPage);

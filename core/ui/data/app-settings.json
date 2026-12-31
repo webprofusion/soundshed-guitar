@@ -99,6 +99,7 @@
     { "key": "ui.mouseWheelAdjustsControls", "type": "bool", "default": true },
     { "key": "ui.nativeEditor", "type": "bool", "note": "No default: missing is the native UI (Rune) where it can run, else the WebView. The host decides (PluginProcessorAdapter::wantsNativeEditor)." },
     { "key": "ui.outputStatus.items", "type": "array" },
+    { "key": "ui.stageZoom.max", "type": "int", "default": 130, "min": 100, "max": 200, "note": "Percent: the most a large window enlarges the signal chain and the effect panel. One of ui-shared.json's stageMaxZoomOptions." },
     { "key": "ui.touchControls", "type": "string", "default": "auto", "note": "Nano Q only." },
     { "key": "ui.transitionAnimations", "type": "bool", "default": false, "note": "Whether view, panel, and overlay changes may be animated. Only Rune follows it so far; a new transition in any UI should too." },
     { "key": "ui.visualizerBackground.fade", "type": "int", "default": 30, "min": 0, "max": 90 },

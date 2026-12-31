@@ -204,6 +204,11 @@ pub const UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT: bool = true;
 /// No default: missing is the native UI (Rune) where it can run, else the WebView. The host decides (PluginProcessorAdapter::wantsNativeEditor).
 pub const UI_NATIVE_EDITOR: &str = "ui.nativeEditor";
 pub const UI_OUTPUT_STATUS_ITEMS: &str = "ui.outputStatus.items";
+/// Percent: the most a large window enlarges the signal chain and the effect panel. One of ui-shared.json's stageMaxZoomOptions.
+pub const UI_STAGE_ZOOM_MAX: &str = "ui.stageZoom.max";
+pub const UI_STAGE_ZOOM_MAX_DEFAULT: i32 = 130;
+pub const UI_STAGE_ZOOM_MAX_MIN: i32 = 100;
+pub const UI_STAGE_ZOOM_MAX_MAX: i32 = 200;
 /// Nano Q only.
 pub const UI_TOUCH_CONTROLS: &str = "ui.touchControls";
 pub const UI_TOUCH_CONTROLS_DEFAULT: &str = "auto";

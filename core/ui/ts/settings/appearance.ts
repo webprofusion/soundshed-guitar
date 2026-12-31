@@ -7,12 +7,14 @@ import type { DensityPreference } from "../compactMode.js";
 import { getDensityPreference, setDensityPreference } from "../compactMode.js";
 import { uiState } from "../state.js";
 import { updateAppSetting } from "../appSettingsStore.js";
+import { applyStageZoom, stageMaxZoomPercent } from "../stageZoom.js";
 import { WHEEL_ADJUST_SETTING, isWheelAdjustEnabled } from "../wheelAdjust.js";
 import { updateUiSettings } from "../windowSettings.js";
-import { densityLevelSelect, footerDensitySelect, languageSection, languageSelect, wheelAdjustToggle, zoomLevelSelect } from "./dom.js";
+import { densityLevelSelect, footerDensitySelect, languageSection, languageSelect, stageMaxZoomSelect, wheelAdjustToggle, zoomLevelSelect } from "./dom.js";
 import { ZOOM_DEFAULT, ZOOM_LEVEL_OPTIONS, ZOOM_MAX, ZOOM_MIN } from "./keys.js";
 import { tr } from "../i18n.js";
 import { AppSetting, AppSettingDefault } from "../generated/appConfig.js";
+import { SHARED_STAGE_MAX_ZOOM_OPTIONS } from "../generated/uiShared.js";
 
 let zoomControlsInitialized = false;
 
@@ -70,6 +72,23 @@ export function initDensitySelect(): void {
       select.value = getDensityPreference();
     }
   });
+}
+
+/** How far a large window may enlarge the chain and the effect panel (stageZoom.ts), as stored. */
+export function refreshStageZoomSelect(): void {
+  // Bound to a local so the null check narrows inside the listener.
+  const select = stageMaxZoomSelect;
+  if (!select) {
+    return;
+  }
+  if (select.options.length === 0) {
+    select.append(...SHARED_STAGE_MAX_ZOOM_OPTIONS.map((option) => new Option(`${option}%`, String(option))));
+    select.addEventListener("change", () => {
+      updateAppSetting(AppSetting.uiStageZoomMax, Number(select.value));
+      applyStageZoom();
+    });
+  }
+  select.value = String(stageMaxZoomPercent());
 }
 
 export function initWheelAdjustToggle(): void {

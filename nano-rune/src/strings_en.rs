@@ -4673,6 +4673,8 @@ pub static ENGLISH: &[StringEntry] = &[
     StringEntry { key: "settings.soundshedGuitarWebsite", one: "", other: "Soundshed Guitar Website" },
     StringEntry { key: "settings.spaceBypassEnableSelectedEffect", one: "", other: "Space — Bypass/Enable selected effect · Delete — Remove selected effect · F2 — Rename" },
     StringEntry { key: "settings.spreadsHeavyChainsStereoNam", one: "", other: "Spreads heavy chains (stereo NAM and IR, split chains, several presets at once) over extra helper threads. On by default in the standalone app. Off by default in a DAW, which already shares its tracks across your cores: there the extra threads compete with it and can cause crackles. The standalone app and the plugin keep separate settings, and the plugin's applies to every instance." },
+    StringEntry { key: "settings.stageMaxZoom", one: "", other: "Max automatic zoom" },
+    StringEntry { key: "settings.stageMaxZoomHint", one: "", other: "In a large window the signal chain and effect panel are enlarged to fill the space, up to this size. Choose 100% to keep them at their normal size." },
     StringEntry { key: "settings.switchBetweenTheLightweightNative", one: "", other: "Switch between the fast native window and the full one." },
     StringEntry { key: "settings.temporarilyBypassedWhileTrainingA", one: "", other: "{name} is off while measuring." },
     StringEntry { key: "settings.theAmpHearsNothingWhile", one: "", other: "The amp hears nothing while the input is muted." },

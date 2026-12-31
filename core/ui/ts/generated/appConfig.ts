@@ -131,6 +131,8 @@ export const AppSetting = {
   /** No default: missing is the native UI (Rune) where it can run, else the WebView. The host decides (PluginProcessorAdapter::wantsNativeEditor). */
   uiNativeEditor: "ui.nativeEditor",
   uiOutputStatusItems: "ui.outputStatus.items",
+  /** Percent: the most a large window enlarges the signal chain and the effect panel. One of ui-shared.json's stageMaxZoomOptions. */
+  uiStageZoomMax: "ui.stageZoom.max",
   /** Nano Q only. */
   uiTouchControls: "ui.touchControls",
   /** Whether view, panel, and overlay changes may be animated. Only Rune follows it so far; a new transition in any UI should too. */
@@ -195,6 +197,7 @@ export const AppSettingDefault = {
   uiDensity: "auto",
   uiLanguage: "en",
   uiMouseWheelAdjustsControls: true,
+  uiStageZoomMax: 130,
   uiTouchControls: "auto",
   uiTransitionAnimations: false,
   uiVisualizerBackgroundFade: 30,
@@ -211,6 +214,7 @@ export const AppSettingRange = {
   audioPresetSwitchTailBars: { min: 0, max: 4 },
   inputChannelMono: { min: 0, max: 2 },
   midiSetlistOutChannel: { min: 1, max: 16 },
+  uiStageZoomMax: { min: 100, max: 200 },
   uiVisualizerBackgroundFade: { min: 0, max: 90 },
 } as const;
 

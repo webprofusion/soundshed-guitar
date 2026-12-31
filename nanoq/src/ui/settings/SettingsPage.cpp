@@ -785,6 +785,26 @@ Ptr Shell::BuildSettingsPage()
                     commands.SetSetting(kDensitySetting, i == 1 ? "compact" : i == 2 ? "full" : "auto");
                 });
             describe(Tr("settings.autoAdaptsTheInterfaceTo"));
+            // How far a large window enlarges the chain and the effect's panel (StageZoom.h).
+            static constexpr auto& kMaxZooms = guitarfx::uiclient::shared::kStageMaxZoomOptions;
+            std::vector<std::string> maxZooms;
+
+            for (const int percent : kMaxZooms)
+            {
+                maxZooms.push_back(std::to_string(percent) + "%");
+            }
+
+            pick(
+                Tr("settings.stageMaxZoom"), std::move(maxZooms),
+                [this] {
+                    const auto it =
+                        std::find(kMaxZooms.begin(), kMaxZooms.end(), static_cast<int>(StageMaxZoomPercent()));
+                    return it == kMaxZooms.end() ? -1 : static_cast<int>(it - kMaxZooms.begin());
+                },
+                [&commands](int i) {
+                    commands.SetSetting(guitarfx::settings::kUiStageZoomMax, kMaxZooms[static_cast<std::size_t>(i)]);
+                });
+            describe(Tr("settings.stageMaxZoomHint"));
             // Hit areas for a finger (Shell::TouchSizes): Auto has them on a touch-first device.
             pick(
                 Tr("settings.touchSizes"), {Tr("common.auto"), Tr("common.on2"), Tr("common.off")},
