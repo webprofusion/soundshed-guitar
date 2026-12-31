@@ -1286,20 +1286,59 @@ impl ClientState {
         String::new()
     }
 
+    /// "A2", "A1", "Custom" or "": the architecture of the node's model. The library holds the
+    /// "A1"/"A2" read from the file or the "1"/"2" TONE3000 gives; a file's own name for it, such
+    /// as "WaveNet", says neither (`NodeArchitectureBadge` in the engine's NodeLabels.cpp).
     pub fn node_arch_badge(&self, node: &GraphNode) -> String {
-        if let Some(res) = node.resource_at(0)
-            && let Some(lib) = self.find_library_resource(&res.resource_type, &res.resource_id)
-        {
-            if !lib.architecture_version.is_empty() {
-                return lib.architecture_version.clone();
-            }
+        let Some(lib) = node
+            .resource_at(0)
+            .and_then(|res| self.find_library_resource(&res.resource_type, &res.resource_id))
+        else {
+            return String::new();
+        };
 
-            if !lib.architecture.is_empty() {
-                return lib.architecture.clone();
-            }
-        }
+        [&lib.architecture_version, &lib.architecture]
+            .into_iter()
+            .find_map(|raw| match raw.trim().to_lowercase().as_str() {
+                "1" | "a1" => Some("A1"),
+                "2" | "a2" => Some("A2"),
+                "custom" => Some(crate::i18n::tr("common.custom")),
+                _ => None,
+            })
+            .unwrap_or_default()
+            .to_string()
+    }
+}
 
-        String::new()
+#[cfg(test)]
+mod arch_badge_tests {
+    use super::*;
+
+    #[test]
+    fn a_model_from_tone3000_shows_a2_as_one_read_from_its_file_does() {
+        let badge = |version: &str, architecture: &str| {
+            let mut state = ClientState::default();
+            state.resources.entry("nam".into()).or_default().push(LibraryResource {
+                id: "amp".into(),
+                resource_type: "nam".into(),
+                architecture_version: version.into(),
+                architecture: architecture.into(),
+                ..Default::default()
+            });
+            let mut node = GraphNode::default();
+            node.resources.push(ResourceRef {
+                resource_type: "nam".into(),
+                resource_id: "amp".into(),
+                ..Default::default()
+            });
+            state.node_arch_badge(&node)
+        };
+        assert_eq!(badge("2", "WaveNet"), "A2");
+        assert_eq!(badge("A2", "SlimmableContainer"), "A2");
+        assert_eq!(badge("1", ""), "A1");
+        assert_eq!(badge("", "2"), "A2");
+        assert_eq!(badge("custom", ""), "Custom");
+        assert_eq!(badge("", "WaveNet"), "", "the file's own name is no badge");
     }
 }
 
