@@ -810,6 +810,29 @@ void TestSetlistCommands()
     Expect(lists().size() == 1 && activeId() == gig, "deleting the active setlist makes the one before active");
 }
 
+// A UI that opens later (the app restarted) marks the pad the player was on.
+void TestSetlistCursorSurvivesARestart()
+{
+    const auto root = Sandbox("setlist-restart");
+
+    {
+        TestHost host(root);
+        guitarfx::PluginController controller(host);
+        controller.Initialize();
+        Store(controller, BuildTwoScenePreset("first"));
+        Store(controller, BuildTwoScenePreset("second"));
+        Send(controller, "addSetlistSlot", {{"presetId", "first"}});
+        Send(controller, "addSetlistSlot", {{"presetId", "second"}});
+        Send(controller, "setSetlistCursor", {{"cursorIndex", 1}});
+    }
+
+    TestHost host(root);
+    guitarfx::PluginController controller(host);
+    controller.Initialize();
+    Send(controller, "getSetlists");
+    Expect(Latest(host, "setlists")->value("cursorIndex", -1) == 1, "the setlists say which slot the cursor was on");
+}
+
 void TestRecentsKeepTheWebUiRules()
 {
     TestHost host(Sandbox("recents"));
@@ -1249,6 +1272,7 @@ int main()
     TestFavoriteAndRatingPatches();
     TestPresetFolderCommands();
     TestSetlistCommands();
+    TestSetlistCursorSurvivesARestart();
     TestSaveSetsTagsAndFolder();
     TestDetailsLeaveTheSoundAlone();
     TestListNamesWhatAPresetPlays();

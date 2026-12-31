@@ -283,6 +283,31 @@ void TestClientMirrorsTheEngine()
     Expect(sessionCalls == 1, "an unsubscribed listener is not called");
 }
 
+// A UI opened later marks the pad the player was on, before anything moves the cursor.
+void TestSetlistMarkWhenOpened()
+{
+    LoopbackHost host(Sandbox("setlist-mark"));
+    PluginController controller(host);
+    controller.Initialize();
+    const auto send = [&controller](const std::string& json) { controller.HandleUIMessage(json); };
+
+    UiClient first(send);
+    host.client = &first;
+    const auto preset = BuildPreset("pa", "Alpha");
+    first.Send("savePreset", {{"saveMode", "overwrite"},
+                              {"presetId", preset.id},
+                              {"name", preset.name},
+                              {"preset", nlohmann::json::parse(PresetStorage::SerializeToJson(preset))}});
+    first.Send("setSetlistSlot", {{"index", 2}, {"presetId", "pa"}});
+    first.Send("setSetlistCursor", {{"cursorIndex", 2}});
+
+    UiClient second(send);
+    host.client = &second;
+    second.Start();
+    Pump(controller, second);
+    Expect(second.State().setlistCursor == 2, "the setlists a UI starts with say which pad is current");
+}
+
 // A scene past the first with a chain of its own: the client shows that scene's chain, and an
 // edit made there is seen. The engine sends a preset's scenes and no working graph, so the
 // parsed preset used to keep the first scene's chain whatever scene was active.
@@ -3414,6 +3439,7 @@ void TestLooperMessages()
 int main()
 {
     TestClientMirrorsTheEngine();
+    TestSetlistMarkWhenOpened();
     TestSecondSceneShowsItsOwnChain();
     TestFactoryPackEffectPresetsApplyInTheEngine();
     TestGraphicEqFactoryProfilesApplyExactly();

@@ -443,6 +443,7 @@ void UiClient::RegisterPresetLibraryHandlers()
         }
 
         s.activeSetlistId = m.value("activeSetlistId", "");
+        s.setlistCursor = m.value("cursorIndex", s.setlistCursor);
         Notify(Topic::Setlists);
     });
 }

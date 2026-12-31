@@ -270,8 +270,8 @@ export function onPresetRatings(payload: IncomingPayload): void {
 }
 
 export function onSetlists(payload: IncomingPayload): void {
-  const setlistsPayload = payload as { setlists?: Setlist[]; activeSetlistId?: string | null };
-  applySetlistsFromBackend(setlistsPayload.setlists ?? [], setlistsPayload.activeSetlistId ?? null);
+  const setlistsPayload = payload as { setlists?: Setlist[]; activeSetlistId?: string | null; cursorIndex?: number };
+  applySetlistsFromBackend(setlistsPayload.setlists ?? [], setlistsPayload.activeSetlistId ?? null, setlistsPayload.cursorIndex);
   refreshPerformancePads();
 }
 

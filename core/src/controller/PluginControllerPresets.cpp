@@ -801,6 +801,8 @@ void PluginController::HandleGetSetlistsRequest()
     msg["type"] = "setlists";
     msg["setlists"] = payload.value("setlists", nlohmann::json::array());
     msg["activeSetlistId"] = payload.value("activeSetlistId", "");
+    // A UI that has just opened marks the pad the player was on.
+    msg["cursorIndex"] = payload.value("cursorIndex", 0);
     SendMessageToUI(msg.dump());
 }
 

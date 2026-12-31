@@ -18,7 +18,7 @@ vi.mock("../ts/presets/filter.js", () => ({
 
 const { uiState } = await import("../ts/state.js");
 const { setStoredPresetIds } = await import("../ts/presetLibraryStore.js");
-const { applySetlistCursorFromBackend, moveSetlistSlot, removeSetlistSlot, selectSetlistSlot, setActiveSetlist } = await import("../ts/presets/setlists.js");
+const { applySetlistCursorFromBackend, applySetlistsFromBackend, moveSetlistSlot, removeSetlistSlot, selectSetlistSlot, setActiveSetlist } = await import("../ts/presets/setlists.js");
 const { applyPresetFromLibrary } = await import("../ts/presets/load.js");
 
 function preset(id: string): Preset {
@@ -77,6 +77,15 @@ describe("setlist slots", () => {
 
     expect(askToSave).toHaveBeenCalledTimes(1);
     expect(uiState.presetLoadingId).toBe("wah-tone");
+  });
+
+  it("the setlists mark the pad the player was on, as when the app has just opened", () => {
+    uiState.setlistCursorIndex = 0;
+    applySetlistsFromBackend(uiState.setlists ?? [], "set-1", 1);
+    expect(uiState.setlistCursorIndex).toBe(1);
+    // An engine that does not say leaves the mark where it is.
+    applySetlistsFromBackend(uiState.setlists ?? [], "set-1");
+    expect(uiState.setlistCursorIndex).toBe(1);
   });
 
   it("the cursor report ends a loading state no load will follow", () => {

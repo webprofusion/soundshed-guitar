@@ -38,9 +38,10 @@ export function setActiveSetlist(id: string): void {
   postMessage({ type: "selectSetlist", setlistId: id });
 }
 
-export function applySetlistsFromBackend(setlists: Setlist[], activeSetlistId?: string | null): void {
+export function applySetlistsFromBackend(setlists: Setlist[], activeSetlistId?: string | null, cursorIndex?: number): void {
   uiState.setlists = Array.isArray(setlists) ? setlists : [];
   uiState.activeSetlistId = activeSetlistId ?? (uiState.setlists[0]?.id ?? null);
+  uiState.setlistCursorIndex = cursorIndex ?? uiState.setlistCursorIndex;
 }
 
 export function applySetlistCursorFromBackend(cursorIndex: number, presetId?: string, activeSetlistId?: string): void {
