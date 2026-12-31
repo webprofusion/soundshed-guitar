@@ -792,6 +792,18 @@ void TestSetlistCommands()
     Expect(slots().at(0).at("presetId") == "c" && cursor() == 0,
            "removing the slot under the cursor keeps it in range");
 
+    // The slots are c, a, "", "", "" now, the cursor on c.
+    Send(controller, "swapSetlistSlots", {{"fromIndex", 1}, {"toIndex", 0}});
+    Expect(slots().at(0).at("presetId") == "a" && slots().at(1).at("presetId") == "c" && cursor() == 1,
+           "a swap trades two slots, and the cursor goes with its preset");
+    Send(controller, "swapSetlistSlots", {{"fromIndex", 0}, {"toIndex", 7}});
+    Expect(slots().size() == 8 && slots().at(0).at("presetId") == "" && slots().at(7).at("presetId") == "a" &&
+               slots().at(1).at("presetId") == "c" && cursor() == 1,
+           "a swap with an empty pad past the end leaves an empty one behind");
+    Send(controller, "swapSetlistSlots", {{"fromIndex", 8}, {"toIndex", 9}});
+    Send(controller, "swapSetlistSlots", {{"fromIndex", -1}, {"toIndex", 0}});
+    Expect(slots().size() == 8, "a swap of slots that are not there changes nothing");
+
     Send(controller, "createSetlist", {{"name", "Rehearsal"}});
     const auto rehearsal = activeId();
     Send(controller, "deleteSetlist", {{"setlistId", rehearsal}});

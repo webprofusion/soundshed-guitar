@@ -1,4 +1,4 @@
-//! The setlist pads: play one, put a preset on one, clear one (`setlistPads/actions.ts`).
+//! The setlist pads: play one, put a preset on one, swap two, clear one (`setlistPads/actions.ts`).
 
 use super::*;
 use crate::chain_layout::chain_order;
@@ -197,6 +197,36 @@ impl AppState {
         self.say(tr("setlist.pathSaved"), &on);
     }
 
+    /// The Setlist page's pad `from` dropped on pad `to`: the two trade presets, and the mark on the
+    /// current pad goes with its preset. The engine's `setlists` reply confirms it.
+    pub fn swap_setlist_pads(&mut self, bank_id: &str, from: usize, to: usize) {
+        let sl = &mut self.client.ext.setlists;
+
+        let Some(bank) = sl.banks.iter_mut().find(|b| b.id == bank_id) else {
+            return;
+        };
+
+        if from == to || from >= bank.slots.len() {
+            return;
+        }
+
+        if bank.slots.len() <= to {
+            bank.slots.resize(to + 1, String::new());
+        }
+
+        bank.slots.swap(from, to);
+
+        if sl.active_setlist_id == bank_id {
+            match usize::try_from(sl.cursor_index) {
+                Ok(at) if at == from => sl.cursor_index = to as _,
+                Ok(at) if at == to => sl.cursor_index = from as _,
+                _ => {}
+            }
+        }
+
+        self.proto.swap_setlist_slots(bank_id, from, to);
+    }
+
     /// A preset dropped beside the pads: onto the first empty one, past those shown when all are taken.
     pub fn add_preset_to_bank(&mut self, preset_id: &str) {
         let sl = &self.client.ext.setlists;
@@ -328,6 +358,21 @@ mod tests {
 
         s.client.ext.setlists.cursor_index = 1;
         assert!(!s.ask_clear_current_pad());
+    }
+
+    #[test]
+    fn dragged_pads_trade_presets_and_the_mark_goes_with_its_preset() {
+        let mut s = with_bank();
+        s.client.ext.setlists.banks[0].slots = ["p1", "p2", "p3", "p4"].map(String::from).to_vec();
+        s.client.ext.setlists.cursor_index = 3;
+        s.swap_setlist_pads("b1", 3, 1);
+        assert_eq!(s.client.ext.setlists.banks[0].slots, ["p1", "p4", "p3", "p2"]);
+        assert_eq!(s.client.ext.setlists.cursor_index, 1);
+
+        // Onto an empty pad past the setlist's end.
+        s.swap_setlist_pads("b1", 0, 5);
+        assert_eq!(s.client.ext.setlists.banks[0].slots, ["", "p4", "p3", "p2", "", "p1"]);
+        assert_eq!(s.client.ext.setlists.cursor_index, 1);
     }
 
     #[test]

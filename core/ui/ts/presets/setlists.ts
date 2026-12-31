@@ -1,7 +1,7 @@
 ﻿/**
  * Setlists: banked slots of presets for live use, and the cursor the host moves through them.
  * Each edit is made by the engine, asked for by name (createSetlist, updateSetlist, deleteSetlist,
- * addSetlistSlot, setSetlistSlot, moveSetlistSlot, removeSetlistSlot); the local copy changes at
+ * addSetlistSlot, setSetlistSlot, moveSetlistSlot, swapSetlistSlots, removeSetlistSlot); the local copy changes at
  * once and the engine's setlists reply confirms it.
  *
  * The UI for building and playing setlists lives in setlistPads/ (shared by Performance Pads and
@@ -221,6 +221,28 @@ export function moveSetlistSlot(fromIndex: number, toIndex: number): void {
     uiState.setlistCursorIndex = cursor + 1;
   }
   postMessage({ type: "moveSetlistSlot", setlistId: setlist.id, fromIndex, toIndex });
+}
+
+/** Two pads trade presets. Either may be empty or past the end, as the engine's swapSetlistSlots. */
+export function swapSetlistSlots(fromIndex: number, toIndex: number): boolean {
+  const setlist = findSetlistById(uiState.activeSetlistId);
+  if (!setlist || fromIndex < 0 || toIndex < 0 || fromIndex === toIndex || Math.min(fromIndex, toIndex) >= setlist.slots.length) {
+    return false;
+  }
+  while (setlist.slots.length <= Math.max(fromIndex, toIndex)) {
+    setlist.slots.push({ presetId: "" });
+  }
+  const { slots } = setlist;
+  [slots[fromIndex], slots[toIndex]] = [slots[toIndex], slots[fromIndex]];
+  // The cursor goes with its preset, so the pad playing is still the one marked.
+  const cursor = uiState.setlistCursorIndex ?? 0;
+  if (cursor === fromIndex) {
+    uiState.setlistCursorIndex = toIndex;
+  } else if (cursor === toIndex) {
+    uiState.setlistCursorIndex = fromIndex;
+  }
+  postMessage({ type: "swapSetlistSlots", setlistId: setlist.id, fromIndex, toIndex });
+  return true;
 }
 
 export function removeSetlistSlot(index: number): void {

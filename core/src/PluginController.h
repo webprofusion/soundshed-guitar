@@ -662,6 +662,7 @@ class PluginController
     void HandleAddSetlistSlotRequest(const nlohmann::json& payload);
     void HandleSetSetlistSlotRequest(const nlohmann::json& payload);
     void HandleMoveSetlistSlotRequest(const nlohmann::json& payload);
+    void HandleSwapSetlistSlotsRequest(const nlohmann::json& payload);
     void HandleRemoveSetlistSlotRequest(const nlohmann::json& payload);
     [[nodiscard]] nlohmann::json LoadSetlistsDocument();
     /// Stores setlists.json and sends the setlists and the cursor to the UI.

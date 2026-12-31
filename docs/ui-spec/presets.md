@@ -792,10 +792,15 @@ Each pad loads its preset.
 
 - **Shows**: the pad's number, the preset's name or **Empty**, and what a press will do. An empty pad says "Press to add"
   and the name of the preset playing.
-- **Actions**: a press loads the preset. On an empty pad it puts the preset playing there.
-- **States**: **Current**: the pad last chosen is marked.
+- **Actions**:
+  - Press a pad: loads the preset. On an empty pad it puts the preset playing there.
+  - Drag a pad onto another: the two trade presets. Onto an empty pad, the preset moves there.
+- **States**:
+  - **Current**: the pad last chosen is marked. The mark goes with its preset when pads are dragged.
+  - While a pad is dragged the pads are outlined, and the one it would land on is marked.
 - **Rules**: a press asks first when there are unsaved changes. The pad of the only preset playing changes nothing and
-  does not ask.
+  does not ask. Dragging a pad asks nothing and loads nothing.
+- **Keys**: on touch, hold a pad before dragging it.
 
 ### Assign a preset to a pad
 

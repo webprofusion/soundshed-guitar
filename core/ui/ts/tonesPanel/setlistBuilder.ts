@@ -268,13 +268,15 @@ function handlePointerDown(event: PointerEvent): void {
   }
   const wrap = pressed.closest<HTMLElement>(".performance-setlist-pad-wrap[data-slot-index]");
   const from = wrap ? slotIndexOf(wrap) : -1;
-  if (!wrap || !root?.contains(wrap) || !(from >= 0) || !getActiveSetlist()?.slots[from]?.presetId?.trim()) {
+  // The button rather than the wrap: a plain press's click goes to what the drag captures the pointer to.
+  const button = wrap?.querySelector<HTMLElement>(".performance-setlist-pad");
+  if (!wrap || !button || !root?.contains(wrap) || !(from >= 0) || !getActiveSetlist()?.slots[from]?.presetId?.trim()) {
     return;
   }
   const scroller = root;
   beginPointerDrag<PadDropTarget>(event, {
-    source: wrap,
-    sourceSelector: ".performance-setlist-pad-wrap",
+    source: button,
+    sourceSelector: ".performance-setlist-pad",
     previewClass: "list-drag-preview",
     touchHoldMs: TOUCH_DRAG_HOLD_MS,
     autoScroll: scroller,

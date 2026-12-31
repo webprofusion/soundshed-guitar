@@ -339,6 +339,11 @@ void UiCommands::MoveSetlistSlot(const std::string& setlistId, int fromIndex, in
     mClient.Send("moveSetlistSlot", {{"setlistId", setlistId}, {"fromIndex", fromIndex}, {"toIndex", toIndex}});
 }
 
+void UiCommands::SwapSetlistSlots(const std::string& setlistId, int fromIndex, int toIndex)
+{
+    mClient.Send("swapSetlistSlots", {{"setlistId", setlistId}, {"fromIndex", fromIndex}, {"toIndex", toIndex}});
+}
+
 void UiCommands::RemoveSetlistSlot(const std::string& setlistId, int index)
 {
     mClient.Send("removeSetlistSlot", {{"setlistId", setlistId}, {"index", index}});

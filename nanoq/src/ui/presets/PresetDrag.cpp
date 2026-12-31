@@ -1,6 +1,6 @@
 // Dragging in the preset library (PresetDrag.h): a preset onto a folder, the setlist editor, a
 // setlist pad or the setlist builder; a folder onto another folder; a setlist slot onto another
-// slot, and a builder's pad onto another pad. As the web UI's
+// slot, a builder's pad onto another pad, and the Performance tab's pads onto each other. As the web UI's
 // presets/drag.ts, folderDrag.ts and setlists.ts: what is dragged reads by the pointer, the place
 // it would land is outlined, and it lands once it is let go (after the release, as the drop
 // rebuilds what it was dragged from). A preset dragged out of the chooser fades it once it has
@@ -51,6 +51,9 @@ bool Takes(const ClientState& state, const LibraryDrag& item, const DropSpot& sp
         // A slot of the setlist editor onto another; a builder's pad onto another pad.
         return (spot.kind == Kind::SetlistSlot || spot.kind == Kind::Pad) && spot.id == item.id &&
                spot.index != item.index;
+
+    case What::PerformPad:
+        return spot.kind == Kind::Pad && spot.id == item.id && spot.index != item.index;
     }
 
     return false;
@@ -253,6 +256,10 @@ void Shell::DragLibraryItem(const LibraryDrag& item, el::point to, bool done)
                 commands.MoveSetlistSlot(item.id, item.index, spot.index);
             }
 
+            break;
+
+        case LibraryDrag::What::PerformPad:
+            commands.SwapSetlistSlots(item.id, item.index, spot.index);
             break;
         }
     });

@@ -388,6 +388,14 @@ impl ProtocolClient {
         );
     }
 
+    /// Two pads trade presets; either may be empty.
+    pub fn swap_setlist_slots(&self, setlist_id: &str, from_index: usize, to_index: usize) {
+        self.send(
+            "swapSetlistSlots",
+            json!({ "setlistId": setlist_id, "fromIndex": from_index, "toIndex": to_index }),
+        );
+    }
+
     pub fn set_riff_library_path(&self, path: &str) {
         self.send("setRiffLibraryPath", json!({ "path": path }));
     }

@@ -261,6 +261,7 @@ keeps the existing Library/Folder behavior.
 | `addSetlistSlot` | `{setlistId?, presetId}` | Add a preset at the end of a setlist (the active one without `setlistId`). Answered by `setlists` and `setlistCursorChanged` |
 | `setSetlistSlot` | `{setlistId?, index, presetId}` | Put a preset in a slot (a pad), padding with empty slots; an empty `presetId` clears it. Answered by `setlists` and `setlistCursorChanged` |
 | `moveSetlistSlot` | `{setlistId?, fromIndex, toIndex}` | Move a slot; the cursor stays on the slot it was on. Answered by `setlists` and `setlistCursorChanged` |
+| `swapSetlistSlots` | `{setlistId?, fromIndex, toIndex}` | Two slots (pads) trade presets; either may be empty or past the end, not both. The cursor goes with its preset. Answered by `setlists` and `setlistCursorChanged` |
 | `removeSetlistSlot` | `{setlistId?, index}` | Remove a slot, keeping the cursor on its slot (or in range). Answered by `setlists` and `setlistCursorChanged` |
 | `getPresetRecents` | `{}` | Request `presetRecents` |
 | `selectSetlist` | `{setlistId}` | Make a setlist the active one with its cursor on the first slot, as a bank select does, and store it; nothing is loaded. An unknown or already-active setlist is ignored. Answered by `setlistCursorChanged`. Edits to the setlists themselves still go whole with `setSetlists` |
@@ -565,7 +566,7 @@ edits"): the scene commands, `newPreset`, `loadPreset` by id, `setPresetFavorite
 `setPresetRating`, the preset folder commands (`createPresetFolder`, `renamePresetFolder`,
 `movePresetFolder`, `deletePresetFolder`, `movePresetToFolder`, `selectPresetFolder`), the setlist
 commands (`createSetlist`, `updateSetlist`, `deleteSetlist`, `addSetlistSlot`, `setSetlistSlot`,
-`moveSetlistSlot`, `removeSetlistSlot`),
+`moveSetlistSlot`, `swapSetlistSlots`, `removeSetlistSlot`),
 `selectSetlist`, `setResourceFavorite` and `setOutputMuted`. Deleting a preset takes it out of
 its folder too. The engine also records the recently played presets and tracks unsaved changes
 itself. The web UI may still draw

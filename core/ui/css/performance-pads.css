@@ -464,7 +464,7 @@
   width: 100%;
 }
 
-/* While a preset is being dragged (ts/presets/drag.ts), outline the pads it can
+/* While a preset or a pad is being dragged (ts/presets/drag.ts, setlistPads/padDrag.ts), outline the pads it can
    land on, and ring the one it is over. */
 body.preset-dragging .performance-setlist-pad {
   outline: 2px dashed color-mix(in srgb, var(--color-accent) 45%, transparent);

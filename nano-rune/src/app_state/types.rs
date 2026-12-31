@@ -175,7 +175,8 @@ pub struct IrListDrag {
     pub name: String,
 }
 
-/// Payload for dragging an assigned setlist pad onto another pad to move/swap it.
+/// Payload for dragging an assigned setlist pad onto another: the Setlist page's swap their
+/// presets, the builder's move.
 #[derive(Clone, Debug)]
 pub struct SetlistPadDrag {
     pub bank_id: String,

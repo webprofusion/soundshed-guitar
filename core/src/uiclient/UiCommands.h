@@ -117,6 +117,8 @@ class UiCommands
     /// Puts a preset in a slot (a pad), padding with empty slots; an empty id clears it.
     void SetSetlistSlot(const std::string& setlistId, int index, const std::string& presetId);
     void MoveSetlistSlot(const std::string& setlistId, int fromIndex, int toIndex);
+    /// Two pads trade presets; either may be empty.
+    void SwapSetlistSlots(const std::string& setlistId, int fromIndex, int toIndex);
     void RemoveSetlistSlot(const std::string& setlistId, int index);
 
     // ── Multi-Rig (awareness only: rigs are built in Soundshed Guitar) ──────

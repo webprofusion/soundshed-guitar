@@ -5,7 +5,8 @@
 // when it has several: the setlist picks the preset, the stomps switch its effects and the scenes
 // pick its version. They share the height there is, so nothing scrolls. A tap on a pad plays its
 // preset, and on an empty one puts the preset playing on it, with Undo in the message; a full pad's
-// save button, held, replaces its preset with the one playing, asking first.
+// save button, held, replaces its preset with the one playing, asking first. A pad dragged onto
+// another trades presets with it.
 // With the Effects Performance Pads feature on, the mode switch also offers Effects, the pads
 // toggling nodes of the preset playing instead (EffectPadsView.cpp). In the full layout the pads
 // take the editor's place under the chain; in the compact one they are the Setlist page.
@@ -562,18 +563,19 @@ std::vector<Ptr> Shell::BuildSetlistPads(bool builder)
             }
         };
 
-        // A preset dragged here goes on this pad (setlistPadDrop.ts); in the builder a pad
-        // is dragged too, onto another to move it (moveSetlistPad).
+        // A preset dragged here goes on this pad (setlistPadDrop.ts). A pad is dragged too: in the
+        // builder onto another to move it (moveSetlistPad), on the Performance tab to trade
+        // presets with it (swapSetlistPads).
         DropSpot spot;
         spot.kind = DropSpot::Kind::Pad;
         spot.id = id;
         spot.index = index;
         Ptr cell = pad;
 
-        if (builder && !presetId.empty())
+        if (!presetId.empty())
         {
             LibraryDrag drag;
-            drag.what = LibraryDrag::What::SetlistSlot;
+            drag.what = builder ? LibraryDrag::What::SetlistSlot : LibraryDrag::What::PerformPad;
             drag.id = id;
             drag.name = name;
             drag.index = index;

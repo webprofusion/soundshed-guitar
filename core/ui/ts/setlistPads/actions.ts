@@ -19,6 +19,7 @@ import {
   isOnlyPlayingPreset,
   moveSetlistSlot,
   setActiveSetlist,
+  swapSetlistSlots,
   updateActiveSetlistDetails,
 } from "../presets.js";
 import { uiState } from "../state.js";
@@ -283,7 +284,14 @@ export async function clearSetlistPad(index: number, options: { confirm?: boolea
   renderSetlistPadsViews();
 }
 
-/** Pad `from` dragged onto pad `to` (model.ts's planPadMove says what that does). */
+/** The Performance tab's pad `from` dragged onto pad `to`: the two trade presets. */
+export function swapSetlistPads(from: number, to: number): void {
+  if (slotPresetId(getActiveSetlist(), from) && swapSetlistSlots(from, to)) {
+    renderSetlistPadsViews();
+  }
+}
+
+/** The builder's pad `from` dragged onto pad `to` (model.ts's planPadMove says what that does). */
 export function moveSetlistPad(from: number, to: number): void {
   const plan = planPadMove(getActiveSetlist(), from, to);
   if (plan.kind === "move") {

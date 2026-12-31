@@ -1002,9 +1002,13 @@ pub(super) fn pad_tile(
     let bid_pad_drop = bank.id.clone();
     let bid_pad_drag = bank.id.clone();
     let drop_ready = s.dragging_preset.is_some() || s.setlist_dragging_pad.is_some();
+    let hover_key = format!("sl/pad/{builder}/{idx}");
+    let drop_here = drop_ready && s.drag_hover_target.as_deref() == Some(hover_key.as_str());
     let assigned_name_drag = assigned_name.clone();
     let assigned_id_drag = assigned_id.clone();
-    let ring = if is_active {
+    let ring = if drop_here {
+        theme.accent()
+    } else if is_active {
         theme.success()
     } else if drop_ready {
         theme.accent()
@@ -1015,7 +1019,7 @@ pub(super) fn pad_tile(
     };
 
     let mut tile = col()
-        .key(format!("sl/pad/{builder}/{idx}"))
+        .key(hover_key.clone())
         .padding(8.0)
         .gap(4.0)
         .radius(14.0)
@@ -1033,7 +1037,16 @@ pub(super) fn pad_tile(
                 theme.card()
             },
         )
-        .border(if is_active || drop_ready { 2.0 } else { 1.5 }, ring)
+        .border(
+            if drop_here {
+                3.0
+            } else if is_active || drop_ready {
+                2.0
+            } else {
+                1.5
+            },
+            ring,
+        )
         .hover_border(theme.accent())
         .cursor(Cursor::Pointer)
         .on_press(move |s: &mut AppState| {
@@ -1047,14 +1060,28 @@ pub(super) fn pad_tile(
         .accepts_payload(move |_s: &AppState, payload| {
             payload.is::<crate::app_state::PresetDrag>() || payload.is::<crate::app_state::SetlistPadDrag>()
         })
+        .on_payload_hover(move |s: &mut AppState, hover, _tx| {
+            if !hover.left() {
+                s.drag_hover_target = Some(hover_key.clone());
+            } else if s.drag_hover_target.as_ref() == Some(&hover_key) {
+                s.drag_hover_target = None;
+            }
+        })
         .on_payload_drop_as::<AppState, crate::app_state::PresetDrag>(move |s, drag, _pt, _tx| {
+            s.drag_hover_target = None;
             s.dragging_preset = None;
             s.assign_preset_to_pad(idx, &drag.preset_id);
         })
         .on_payload_drop_as::<AppState, crate::app_state::SetlistPadDrag>(move |s, drag, _pt, _tx| {
+            s.drag_hover_target = None;
             s.setlist_dragging_pad = None;
 
             if bid_pad_drop.is_empty() || drag.bank_id != bid_pad_drop || drag.from_index == idx {
+                return;
+            }
+
+            if !builder {
+                s.swap_setlist_pads(&bid_pad_drop, drag.from_index, idx);
                 return;
             }
 
@@ -1091,22 +1118,20 @@ pub(super) fn pad_tile(
             }
         });
 
-    if builder && has_assigned && !bid_pad_drag.is_empty() {
+    if has_assigned && !bid_pad_drag.is_empty() {
         let drag_payload = crate::app_state::SetlistPadDrag {
             bank_id: bid_pad_drag,
             from_index: idx,
             preset_id: assigned_id_drag,
-            name: assigned_name_drag,
+            name: assigned_name_drag.clone(),
         };
         tile = tile
             .drag_payload(drag_payload)
-            .on_drag(move |s: &mut AppState, d, _tx| match d.phase {
-                rune::Phase::Down | rune::Phase::Move => s.setlist_dragging_pad = Some(idx),
-                rune::Phase::Up => {
-                    if s.setlist_dragging_pad == Some(idx) {
-                        s.setlist_dragging_pad = None;
-                    }
-                }
+            .drag_preview_label(assigned_name_drag)
+            .on_payload_drag_start(move |s: &mut AppState, _p, _tx| s.setlist_dragging_pad = Some(idx))
+            .on_payload_drag_end(|s: &mut AppState, _o, _tx| {
+                s.setlist_dragging_pad = None;
+                s.drag_hover_target = None;
             });
     }
 

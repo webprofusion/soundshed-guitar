@@ -265,6 +265,7 @@
     "stopDemoAudio",
     "stopInputLevellingTraining",
     "stopRiffCapture",
+    "swapSetlistSlots",
     "tone3000Action",
     "toneSharingAction",
     "trimCapturedRiff",

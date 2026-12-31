@@ -27,6 +27,7 @@ import {
 } from "./setlistPads/actions.js";
 import { pressScene, pressStomp, renderLiveRows } from "./setlistPads/liveRows.js";
 import { SETLIST_PAD_COUNTS } from "./setlistPads/model.js";
+import { beginSetlistPadDrag } from "./setlistPads/padDrag.js";
 import { renderBarButton, renderSetlistActions, renderSetlistBar, renderSetlistPads, type SetlistBankViewOptions } from "./setlistPads/view.js";
 import { AppSetting } from "./generated/appConfig.js";
 import { tr, trHtml } from "./i18n.js";
@@ -771,6 +772,7 @@ export function initializePerformancePads(): void {
   rootElement.addEventListener("change", handleRootChange);
   rootElement.addEventListener("keydown", handleSetlistNameKeydown);
   rootElement.addEventListener("pointerdown", handleAssignPointerDown);
+  rootElement.addEventListener("pointerdown", beginSetlistPadDrag);
   rootElement.addEventListener("pointerup", handleAssignPointerUp);
   rootElement.addEventListener("pointercancel", cancelLongPress);
   document.addEventListener("keydown", handlePerformancePadsKeydown);

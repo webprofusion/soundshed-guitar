@@ -109,6 +109,12 @@ bool MessageDispatcher::DispatchPresetEdits(PluginController& c, const nlohmann:
         return true;
     }
 
+    if (type == "swapSetlistSlots")
+    {
+        c.HandleSwapSetlistSlotsRequest(msg);
+        return true;
+    }
+
     if (type == "removeSetlistSlot")
     {
         c.HandleRemoveSetlistSlotRequest(msg);

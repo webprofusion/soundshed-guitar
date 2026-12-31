@@ -48,6 +48,7 @@ Our biggest update yet. Find tones by sound, loop and layer your playing, practi
 * **Perform**: Setlists is now **Perform**, with your setlist, stomp switches and scenes together on one page.
 * **Stomps**: turn each effect in your preset on and off with one press, on screen or from a footswitch.
 * **Fill a setlist quickly**: press an empty pad to add the preset you're playing.
+* **Rearrange your setlist**: drag one pad onto another to swap their presets.
 * **More for your pedalboard**: use a footswitch for next and previous preset or the tuner, and give each effect in a preset its own control.
 * **Easier MIDI setup**: see the controls you've set up in plain words, and add a new one with one button.
 

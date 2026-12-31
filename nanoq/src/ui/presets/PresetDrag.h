@@ -43,6 +43,7 @@ struct LibraryDrag
         Preset,      // onto a folder, the setlist editor or a setlist pad
         Folder,      // onto another folder: nested there
         SetlistSlot, // onto another slot of its setlist, or a builder's pad onto another pad: moved there
+        PerformPad,  // a pad of the Performance tab onto another: the two trade presets
     };
 
     What what = What::Preset;
@@ -60,7 +61,7 @@ struct DropSpot
         Folder,       // a folder of the chooser's column (or All Presets, Recents, Favourites)
         SetlistPanel, // the setlist editor: a preset dropped there is added to the setlist
         SetlistSlot,  // a slot of the setlist editor: another slot dropped there moves there
-        Pad,          // a setlist pad: a preset dropped there goes on that pad; a builder's pad, moved there
+        Pad,          // a setlist pad: a preset dropped there goes on that pad; a pad moves or swaps there
         PadBank,      // the setlist builder round its pads: a preset dropped there goes on the first empty pad
         Cover,        // the chooser's face: nothing lands on it, but what is under it is covered
     };

@@ -5,11 +5,12 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 
 // Setlist edits, asked for by name (docs/plans/native-ui.md, rule C3), with the rules of the web
 // UI's presets/setlists.ts: a bank number belongs to one setlist at most; a new setlist is the
-// active one; deleting one makes the next (else the previous) active; moving or removing a slot
-// keeps the cursor on the slot it was on. setlists.json is {setlists: [{id, name, bank, slots:
+// active one; deleting one makes the next (else the previous) active; moving, swapping or removing
+// a slot keeps the cursor on the slot it was on. setlists.json is {setlists: [{id, name, bank, slots:
 // [{presetId}]}], activeSetlistId, cursorIndex, bankSize}; each edit is answered by "setlists"
 // and "setlistCursorChanged". A slot command names its setlist, or works on the active one.
 
@@ -348,6 +349,44 @@ void PluginController::HandleMoveSetlistSlotRequest(const nlohmann::json& payloa
         }
 
         document["cursorIndex"] = cursor;
+    }
+
+    SaveSetlistsDocument(document);
+}
+
+void PluginController::HandleSwapSetlistSlotsRequest(const nlohmann::json& payload)
+{
+    // Two pads trade places. Either may be empty or past the end, which is filled with empty slots.
+    const int from = payload.value("fromIndex", -1);
+    const int to = payload.value("toIndex", -1);
+    auto document = LoadSetlistsDocument();
+    auto* setlist = SetlistToEdit(document, payload);
+
+    if (setlist == nullptr || !(*setlist)["slots"].is_array())
+    {
+        return;
+    }
+
+    auto& slots = (*setlist)["slots"];
+    const int count = static_cast<int>(slots.size());
+
+    if (from < 0 || to < 0 || from > 1023 || to > 1023 || from == to || (from >= count && to >= count))
+    {
+        return;
+    }
+
+    while (static_cast<int>(slots.size()) <= std::max(from, to))
+    {
+        slots.push_back({{"presetId", ""}});
+    }
+
+    std::swap(slots[static_cast<std::size_t>(from)], slots[static_cast<std::size_t>(to)]);
+
+    // The cursor goes with its preset, so the one playing is still the one marked.
+    if (setlist->value("id", std::string()) == document.value("activeSetlistId", std::string()))
+    {
+        const int cursor = document.value("cursorIndex", 0);
+        document["cursorIndex"] = cursor == from ? to : cursor == to ? from : cursor;
     }
 
     SaveSetlistsDocument(document);
