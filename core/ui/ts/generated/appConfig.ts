@@ -128,9 +128,8 @@ export const AppSetting = {
   /** A code from strings/languages.json. The engine reads it once, when it starts, and sends what it chose as environment.language. */
   uiLanguage: "ui.language",
   uiMouseWheelAdjustsControls: "ui.mouseWheelAdjustsControls",
-  /** No default: missing is the WebView, except in a native UI, which must already be on. */
+  /** No default: missing is the native UI (Rune) where it can run, else the WebView. The host decides (PluginProcessorAdapter::wantsNativeEditor). */
   uiNativeEditor: "ui.nativeEditor",
-  uiNativeEditorBetaNoticeShown: "ui.nativeEditorBetaNoticeShown",
   uiOutputStatusItems: "ui.outputStatus.items",
   /** Nano Q only. */
   uiTouchControls: "ui.touchControls",
@@ -196,7 +195,6 @@ export const AppSettingDefault = {
   uiDensity: "auto",
   uiLanguage: "en",
   uiMouseWheelAdjustsControls: true,
-  uiNativeEditorBetaNoticeShown: false,
   uiTouchControls: "auto",
   uiTransitionAnimations: false,
   uiVisualizerBackgroundFade: 30,

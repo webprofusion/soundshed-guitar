@@ -19,11 +19,17 @@
 
 #if SOUNDSHED_NANOQ_UI
     #include "NanoQUiEditor.h"
-    #include "UiCompareEditor.h"
 #endif
 
 #if SOUNDSHED_RUNE_UI
     #include "RuneUiEditor.h"
+#endif
+
+// A native UI is built in beside the web UI: Rune, Nano Q or both. Never on iOS or Android.
+#define SOUNDSHED_NATIVE_UI (SOUNDSHED_NANOQ_UI || SOUNDSHED_RUNE_UI)
+
+#if SOUNDSHED_NATIVE_UI
+    #include "UiCompareEditor.h"
 #endif
 
 #include "ControllerMidiOutput.h"
@@ -809,7 +815,7 @@ std::optional<bool>& launchEditorChoice()
     return choice;
 }
 
-#if JUCE_WINDOWS && SOUNDSHED_NANOQ_UI
+#if JUCE_WINDOWS && SOUNDSHED_NATIVE_UI
 /// A registry value from HKLM, then HKCU, in this process's own view; empty if neither has it.
 juce::String readMachineThenUserValue(const juce::String& keyAndValue,
                                       juce::WindowsRegistry::WoW64Mode mode = juce::WindowsRegistry::WoW64_Default)
@@ -860,15 +866,40 @@ bool webView2RuntimeInstalled()
 }
 #endif
 
+/// Rune is built in, its library is here, and it has not failed to start.
+bool runeUiAvailable()
+{
+#if SOUNDSHED_RUNE_UI
+    return RuneUiEditor::isLibraryAvailable();
+#else
+    return false;
+#endif
+}
+
+/// A native UI can be drawn here: Rune, or Nano Q in a build that has it (release builds do not).
+bool nativeUiAvailable()
+{
+#if SOUNDSHED_NANOQ_UI
+    return true;
+#else
+    return runeUiAvailable();
+#endif
+}
+
 /// NativeEditorOnly, for callers that have no adapter yet.
 bool nativeEditorOnlyHere()
 {
-#if JUCE_WINDOWS && SOUNDSHED_NANOQ_UI
+    // With no native UI to draw, the web UI is all there is, however the app was installed.
+    if (!nativeUiAvailable())
+    {
+        return false;
+    }
+
+#if JUCE_WINDOWS && SOUNDSHED_NATIVE_UI
     // Installed that way, or no WebView2 for the web UI to run in.
     return installedNativeEditorOnly() || !webView2RuntimeInstalled();
-#elif JUCE_LINUX && SOUNDSHED_NANOQ_UI
-    // Linux always: the native UI is the app's UI there and the WebKitGTK editor is never
-    // opened, whatever the setting says (juce/CMakeLists.txt keeps SOUNDSHED_NANOQ_UI on for Linux).
+#elif JUCE_LINUX && SOUNDSHED_NATIVE_UI
+    // Linux always: the native UI is the app's UI there, whatever the setting says.
     return true;
 #else
     return false;
@@ -883,16 +914,14 @@ void PluginProcessorAdapter::setLaunchEditorChoice(std::optional<bool> nativeEdi
 
 PluginProcessorAdapter::EditorKind PluginProcessorAdapter::expectsEditorKindAtLaunch(EditorKind lastShownEditor)
 {
-#if SOUNDSHED_NANOQ_UI
-
+#if SOUNDSHED_NATIVE_UI
+    #if SOUNDSHED_NANOQ_UI
     // Nano Q last time means that Rune could not start, or an earlier version chose it. Warming
     // Rune up again is not worth it for the first, and the second is right from the next launch.
-    #if SOUNDSHED_RUNE_UI
-    const auto nativeKind = lastShownEditor != EditorKind::NanoQ && RuneUiEditor::isLibraryAvailable()
-                                ? EditorKind::Rune
-                                : EditorKind::NanoQ;
+    const auto nativeKind =
+        lastShownEditor != EditorKind::NanoQ && runeUiAvailable() ? EditorKind::Rune : EditorKind::NanoQ;
     #else
-    const auto nativeKind = EditorKind::NanoQ;
+    const auto nativeKind = runeUiAvailable() ? EditorKind::Rune : EditorKind::WebView;
     #endif
 
     if (nativeEditorOnlyHere())
@@ -903,6 +932,12 @@ PluginProcessorAdapter::EditorKind PluginProcessorAdapter::expectsEditorKindAtLa
     if (const auto& choice = launchEditorChoice(); choice.has_value())
     {
         return *choice ? nativeKind : EditorKind::WebView;
+    }
+
+    // A first launch counts as Rune, the default. Where it cannot run, the web UI is the default.
+    if (lastShownEditor == EditorKind::Rune && nativeKind != EditorKind::Rune)
+    {
+        return EditorKind::WebView;
     }
 
     return lastShownEditor == EditorKind::WebView ? EditorKind::WebView : nativeKind;
@@ -952,10 +987,10 @@ juce::AudioProcessorEditor* PluginProcessorAdapter::createEditor()
 
 #endif
 
-#if SOUNDSHED_NANOQ_UI
-    // Nano Q's native UI instead of the WebView: always on Linux (NativeEditorOnly), elsewhere
-    // when chosen in the theme flyout, perhaps from another instance's window since this one's
-    // was last open.
+#if SOUNDSHED_NATIVE_UI
+    // The native UI (Rune, or Nano Q in its place where it is built in) unless the theme flyout's
+    // App UI says Standard, perhaps from another instance's window since this one's was last open.
+    // Always on Linux while a native UI can run (NativeEditorOnly).
     mController.CatchUpWithSharedSettings();
 
     // The standalone's --native-ui or --web-ui, stored as Settings' switch would store it, so it
@@ -976,7 +1011,13 @@ juce::AudioProcessorEditor* PluginProcessorAdapter::createEditor()
             soundshed::editor::releasePrefetchedUiResources();
         }
 
-        return new UiCompareEditor(*this);
+        auto comparison = std::make_unique<UiCompareEditor>(*this);
+
+        // Asked again: with Rune found just now not to load, only the web UI may be left.
+        if (wantsEditorComparison())
+        {
+            return comparison.release();
+        }
     }
 
     if (wantsNativeEditor())
@@ -994,7 +1035,15 @@ juce::AudioProcessorEditor* PluginProcessorAdapter::createEditor()
         }
 
     #endif
-        return new NanoQUiEditor(*this);
+    #if SOUNDSHED_NANOQ_UI
+
+        // Asked again: Rune may just have failed to load, and by default the web UI then stands in.
+        if (wantsNativeEditor())
+        {
+            return new NanoQUiEditor(*this);
+        }
+
+    #endif
     }
 
 #endif
@@ -1607,11 +1656,7 @@ void PluginProcessorAdapter::setAppCloseHandler(AppCloseHandler handler)
 
 bool PluginProcessorAdapter::SupportsNativeEditor() const
 {
-#if SOUNDSHED_NANOQ_UI
-    return true;
-#else
-    return false;
-#endif
+    return nativeUiAvailable();
 }
 
 bool PluginProcessorAdapter::NativeEditorOnly() const
@@ -1633,27 +1678,27 @@ bool PluginProcessorAdapter::wantsNativeEditor() const
 
     const auto& settings = mController.GetAppSettings();
     const auto it = settings.find(guitarfx::kNativeEditorSettingKey);
-    return it != settings.end() && it->is_boolean() && it->get<bool>();
+
+    if (it != settings.end() && it->is_boolean())
+    {
+        return it->get<bool>();
+    }
+
+    // Never chosen. Rune is the default; a development build's Nano Q is not, so without Rune it is
+    // the web UI.
+    return runeUiAvailable();
 }
 
 bool PluginProcessorAdapter::wantsRuneNativeEditor() const
 {
-#if SOUNDSHED_RUNE_UI
-    return wantsNativeEditor() && RuneUiEditor::isLibraryAvailable();
-#else
-    return false;
-#endif
+    return wantsNativeEditor() && runeUiAvailable();
 }
 
 bool PluginProcessorAdapter::SupportsEditorComparison() const
 {
-#if SOUNDSHED_NANOQ_UI
     // The desktop app, where there is more than one editor to show. A plugin's window is its
     // host's, and a copy with only the native UI has nothing to compare it with.
-    return IsStandalone() && !NativeEditorOnly();
-#else
-    return false;
-#endif
+    return IsStandalone() && SupportsNativeEditor() && !NativeEditorOnly();
 }
 
 bool PluginProcessorAdapter::wantsEditorComparison() const
@@ -1685,7 +1730,11 @@ PluginProcessorAdapter::EditorKind PluginProcessorAdapter::chosenSingleEditorKin
         return EditorKind::Rune;
     }
 
+#if SOUNDSHED_NANOQ_UI
     return EditorKind::NanoQ;
+#else
+    return EditorKind::WebView;
+#endif
 }
 
 void PluginProcessorAdapter::setEditorSwitchHandler(EditorSwitchHandler handler)

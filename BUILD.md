@@ -13,7 +13,9 @@ This guide covers building Soundshed Guitar from source on Windows, macOS, Linux
 - **CMake 3.25+** and a **C++20** compiler
 - **Node.js and npm** (for the WebView UI in `core/ui/`)
 
-CMake fetches core C++ dependencies (NeuralAmpModelerCore, nlohmann/json, Signalsmith, Cycfi Elements, etc.) via `FetchContent`. Every desktop build includes the native (Nano Q) UI alongside the WebView UI (`SOUNDSHED_NANOQ_UI=ON`); on Linux it is the only UI the app uses.
+CMake fetches core C++ dependencies (NeuralAmpModelerCore, nlohmann/json, Signalsmith, etc.) via `FetchContent`.
+
+The app opens in the native UI, [Rune](#rune-ui). The older native UI, Nano Q, is for development only: `-DSOUNDSHED_NANOQ_UI=ON` builds it in, as a tab in the UI comparison. It is off by default, and the three release scripts pass `OFF`, also to a build tree that cached it on.
 
 To build the WebView UI on its own:
 
@@ -124,8 +126,9 @@ sudo apt-get install build-essential pkg-config cmake ninja-build zip nodejs npm
   libasound2-dev libx11-dev libxext-dev libxinerama-dev libxi-dev \
   libfreetype-dev libcurl4-openssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev \
   libgl1-mesa-dev libegl-dev libglu1-mesa-dev
-# The native (Nano Q) UI, built into every desktop build: Elements' X11 host and Cairo.
-sudo apt-get install libxrandr-dev libxcursor-dev libcairo2-dev libharfbuzz-dev libwebp-dev libfontconfig1-dev
+sudo apt-get install libxrandr-dev libxcursor-dev libfontconfig1-dev
+# Only for a development build with Nano Q (SOUNDSHED_NANOQ_UI=ON): Elements' Cairo backend.
+sudo apt-get install libcairo2-dev libharfbuzz-dev libwebp-dev
 ```
 
 `build_linux.sh` also needs **Rust** ([rustup.rs](https://rustup.rs)) for the [Rune UI](#rune-ui); `--no-rune` builds without it.
@@ -157,13 +160,13 @@ When cross-compiling, the helper uses the toolchain files under `cmake/toolchain
 
 ### The UI on Linux
 
-On Linux the app and its plugins always draw themselves with the native (Nano) UI. The WebKitGTK (Standard) UI is not used there and there is no switch to it: the Theme flyout has no **App UI** choice, and `--native-ui` / `--web-ui` do nothing. WebKitGTK does not need to be installed to run the app. It is still needed to build it (`libwebkit2gtk-4.1-dev`), because JUCE's web view module is still compiled in. A Linux build cannot turn the native UI off: configuring with `-DSOUNDSHED_NANOQ_UI=OFF` fails.
+On Linux the app and its plugins draw themselves with the native UI, Rune. There is no switch to the Standard (WebKitGTK) UI: the Theme flyout has no **App UI** choice, and `--native-ui` / `--web-ui` do nothing. WebKitGTK does not need to be installed to run the app. The Standard UI opens only where Rune cannot: its library is missing (a `--no-rune` build), or it cannot start for want of a GPU driver. That does need WebKitGTK, and says so if it is not there. It is always needed to build (`libwebkit2gtk-4.1-dev`), because JUCE's web view module is compiled in.
 
 ---
 
 ## Rune UI
 
-The app and plugins can also draw themselves with the Rust UI in [nano-rune](nano-rune/README.md): it is what **App UI** set to **Native (Nano)** opens (Linux is always native). It is a library they load at run time. Without it, or where it cannot start, Native (Nano) opens the older C++ UI, Nano Q, instead.
+The app and plugins draw themselves with the Rust UI in [nano-rune](nano-rune/README.md) by default: it is what **App UI** set to **Native (Nano)** opens (Linux is always native). It is a library they load at run time. Without it, or where it cannot start, the Standard UI opens instead, on Linux too.
 
 The three build scripts build it with [tools/build-rune-ui.mjs](tools/build-rune-ui.mjs) and put one copy in the installer or archive, which the app and every plugin format share:
 

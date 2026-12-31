@@ -1,7 +1,10 @@
 #include "UiCompareEditor.h"
 
-#include "NanoQUiEditor.h"
 #include "PluginEditor.h"
+
+#if SOUNDSHED_NANOQ_UI
+    #include "NanoQUiEditor.h"
+#endif
 
 #if SOUNDSHED_RUNE_UI
     #include "RuneUiEditor.h"
@@ -64,7 +67,9 @@ UiCompareEditor::UiCompareEditor(PluginProcessorAdapter& processor)
     setOpaque(true);
 
     addTab(EditorKind::WebView, "Web");
+#if SOUNDSHED_NANOQ_UI
     addTab(EditorKind::NanoQ, "Nano Q");
+#endif
 #if SOUNDSHED_RUNE_UI
 
     if (RuneUiEditor::isLibraryAvailable())
@@ -97,6 +102,12 @@ UiCompareEditor::UiCompareEditor(PluginProcessorAdapter& processor)
     }
 
     showTab(first);
+
+    if (shownEditor() == nullptr)
+    {
+        // That one would not start. The web UI, the first tab, always can.
+        showTab(0);
+    }
 
     if (auto* editor = shownEditor())
     {
@@ -131,8 +142,10 @@ std::unique_ptr<soundshed::editor::SoundshedEditorBase> UiCompareEditor::makeEdi
 {
     switch (kind)
     {
+#if SOUNDSHED_NANOQ_UI
     case EditorKind::NanoQ:
         return std::make_unique<NanoQUiEditor>(processorRef);
+#endif
 #if SOUNDSHED_RUNE_UI
     case EditorKind::Rune:
         // Null when the library would not load or start.

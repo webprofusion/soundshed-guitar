@@ -808,7 +808,7 @@ void Shell::OnTick()
     TickFilePicker();
     SyncLayoutEditor();
     SyncZoom();
-    ShowNativeUiBetaNoticeOnce();
+    OfferStandardUiForScreenReader();
     {
         const auto wheel = mState.appSettings.find(guitarfx::settings::kUiMouseWheelAdjustsControls);
         ParamKnob::sWheelAdjusts = wheel == mState.appSettings.end() || !wheel->is_boolean() || wheel->get<bool>();

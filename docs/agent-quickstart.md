@@ -366,7 +366,8 @@ rework, which throws and silently kills the rest of that render pass with no
 compile error. Before declaring a UI-facing fix (especially in `core/ui/ts/signalPath/`,
 mixer/tab rendering, or anything touching layout structure) actually done, run it.
 
-The app's UI is WebView2 (Chromium) — a **different surface** from a normal browser
+The Standard UI is WebView2 (Chromium), opened with `--web-ui` (the default is the native UI, Rune, and
+the app remembers the flag: `--native-ui` puts it back). It is a **different surface** from a normal browser
 tab. Browser-automation/"computer use" tools cannot see or click this native window.
 Instead, launch the Standalone build with WebView2's remote-debugging port enabled
 and drive the *live, backend-connected* UI via Chrome DevTools Protocol:
@@ -374,7 +375,7 @@ and drive the *live, backend-connected* UI via Chrome DevTools Protocol:
 ```bash
 cmake --build juce/builds --config Release --target SoundshedGuitar_Standalone --parallel
 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9333" \
-  "juce/builds/SoundshedGuitar_artefacts/Release/Standalone/Soundshed Guitar.exe" &
+  "juce/builds/SoundshedGuitar_artefacts/Release/Standalone/Soundshed Guitar.exe" --web-ui &
 curl -s http://127.0.0.1:9333/json/list   # -> webSocketDebuggerUrl
 node tools/agent-ui-debug/cdp-tool.mjs "$WS" --eval "<js>" --screenshot out.png
 ```

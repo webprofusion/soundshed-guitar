@@ -264,6 +264,26 @@ class MainWindow : public juce::DocumentWindow
         setResizeLimits(minWindowWidth, minWindowHeight, maxWindowSize, maxWindowSize);
 #endif
 
+        // The audio and MIDI device controls in the Settings panel. They stand in for
+        // JUCE's own dialog, which on Android and iOS cannot share the screen with the WebView.
+        // Before the editor: the native UI reads its first state while it is being created, and
+        // that state says whether there are device settings to ask for.
+        if (auto* adapter = getAdapter())
+        {
+            mAudioSettings = std::make_unique<StandaloneAudioSettings>(
+                *mPluginHolder, [adapter](const juce::String& json) { adapter->SendMessageToUI(json.toStdString()); });
+
+            adapter->setAudioDeviceRequestHandler([this](const std::string& requestJson) {
+                if (mAudioSettings != nullptr)
+                {
+                    mAudioSettings->handleRequest(requestJson);
+                }
+            });
+
+            adapter->setDeviceLatencyQuery(
+                [this] { return mAudioSettings != nullptr ? mAudioSettings->deviceLatencySamples() : 0; });
+        }
+
         if (auto* processor = mPluginHolder != nullptr ? mPluginHolder->processor.get() : nullptr)
         {
 #if !SOUNDSHED_MOBILE
@@ -357,23 +377,8 @@ class MainWindow : public juce::DocumentWindow
 
         mPluginHolder->startPlaying();
 
-        // The audio and MIDI device controls in the Settings panel. They stand in for
-        // JUCE's own dialog, which on Android and iOS cannot share the screen with the WebView.
         if (auto* adapter = getAdapter())
         {
-            mAudioSettings = std::make_unique<StandaloneAudioSettings>(
-                *mPluginHolder, [adapter](const juce::String& json) { adapter->SendMessageToUI(json.toStdString()); });
-
-            adapter->setAudioDeviceRequestHandler([this](const std::string& requestJson) {
-                if (mAudioSettings != nullptr)
-                {
-                    mAudioSettings->handleRequest(requestJson);
-                }
-            });
-
-            adapter->setDeviceLatencyQuery(
-                [this] { return mAudioSettings != nullptr ? mAudioSettings->deviceLatencySamples() : 0; });
-
 #if !SOUNDSHED_MOBILE
             // The page sends its header colours whenever the theme changes, and is told
             // whether the caption took them, so it can drop the title it would repeat.
@@ -687,7 +692,7 @@ class MainWindow : public juce::DocumentWindow
         bool maximized = false;
         // The editor shown when the window last closed: the launch's guess at the next one,
         // made before the controller has read the setting (launchWarmupKind).
-        PluginProcessorAdapter::EditorKind editorKind = PluginProcessorAdapter::EditorKind::WebView;
+        PluginProcessorAdapter::EditorKind editorKind = PluginProcessorAdapter::EditorKind::Rune;
         std::optional<soundshed::WindowChromeColours> chrome;
     };
 
@@ -763,13 +768,13 @@ class MainWindow : public juce::DocumentWindow
                                                                               : nullptr);
     }
 
-    // The window says when it is the native UI (beta), which can look unfamiliar.
+    // The window says when it is not the default UI.
     void updateTitle()
     {
         switch (mShownEditor)
         {
         case PluginProcessorAdapter::EditorKind::Rune:
-            setName(mAppName + " (Nano UI)");
+            setName(mAppName);
             break;
         case PluginProcessorAdapter::EditorKind::NanoQ:
             setName(mAppName + " (Nano Q UI)");
@@ -779,14 +784,14 @@ class MainWindow : public juce::DocumentWindow
             break;
         case PluginProcessorAdapter::EditorKind::WebView:
         default:
-            setName(mAppName);
+            setName(mAppName + " (Standard UI)");
             break;
         }
     }
 
 #if !SOUNDSHED_MOBILE
     /// Replaces the editor with the other one when the theme flyout or Settings has just chosen it
-    /// (WebView, Nano Q, experimental Rune, or all of them in tabs), keeping the window where and as big as it is. The
+    /// (WebView, Nano Q, Rune, or all of them in tabs), keeping the window where and as big as it is. The
     /// engine and JUCE audio carry on uninterrupted.
     void switchEditorIfChosen()
     {
@@ -988,9 +993,9 @@ class MainWindow : public juce::DocumentWindow
     void* mChromeWindowHandle = nullptr; // the native window they were applied to
     bool mCustomCaption = false;
 
-    // Which editor is up: WebView, Nano Q, experimental Rune, or all in tabs (switchEditorIfChosen).
+    // Which editor is up: WebView, Nano Q, Rune, or all in tabs (switchEditorIfChosen).
     PluginProcessorAdapter::EditorKind mShownEditor = PluginProcessorAdapter::EditorKind::WebView;
-    // The title without "(Nano UI)" (updateTitle).
+    // The title without updateTitle's suffix.
     juce::String mAppName;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainWindow)

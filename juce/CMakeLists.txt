@@ -633,16 +633,6 @@ target_link_libraries(SharedCode
 # Link the JUCE plugin targets our SharedCode target
 target_link_libraries("${PROJECT_NAME}" PRIVATE SharedCode)
 
-# Nano Q's native UI as a second editor beside the WebView (cmake/NanoQUi.cmake), picked in the
-# theme flyout (PluginProcessorAdapter::wantsNativeEditor). On for every desktop build (Windows,
-# macOS, Linux), so it is always there to switch to. On Linux it is the only UI the app opens
-# (PluginProcessorAdapter's NativeEditorOnly), so it cannot be turned off there. The JUCE iOS and
-# Android builds stay on the WebView and are not shipped: mobile ships Nano Q's own apps
-# (nanoq/ios, nanoq/android).
-set(_soundshed_nanoq_ui_default ON)
-if(SSG_MOBILE)
-    set(_soundshed_nanoq_ui_default OFF)
-endif()
 if(APPLE AND NOT IOS)
     target_sources(SharedCode INTERFACE
         "${CMAKE_CURRENT_SOURCE_DIR}/source/MacQuitReason.h"
@@ -652,26 +642,16 @@ if(APPLE AND NOT IOS)
         SKIP_PRECOMPILE_HEADERS ON)
 endif()
 
-option(SOUNDSHED_NANOQ_UI "Build Nano Q's native UI as a second editor (desktop; the only UI on Linux)"
-    ${_soundshed_nanoq_ui_default})
-if(LINUX AND NOT SOUNDSHED_NANOQ_UI)
-    message(FATAL_ERROR
-        "SOUNDSHED_NANOQ_UI=OFF: the native UI is the only UI on Linux, so a Linux build needs it. "
-        "Reconfigure with -DSOUNDSHED_NANOQ_UI=ON (an older build tree may have cached OFF).")
-endif()
-if(SOUNDSHED_NANOQ_UI)
-    include(NanoQUi)
-endif()
-
-# Experimental Rust + Rune native editor host (source/RuneUiEditor.h). It loads the Rune UI library at
-# run time; audio stays 100% inside JUCE. CMake does not build that library: tools/build-rune-ui.mjs does,
-# for the build_* scripts, so a plain CMake build needs no Rust. Without the library the app offers no
-# Rune UI.
+# The native UI is Rune (source/RuneUiEditor.h), which the app and plugins open by default on every
+# desktop (PluginProcessorAdapter::wantsNativeEditor); the WebView stands in where it cannot run. It
+# loads the Rune UI library at run time; audio stays 100% inside JUCE. CMake does not build that
+# library: tools/build-rune-ui.mjs does, for the build_* scripts, so a plain CMake build needs no Rust.
+# The JUCE iOS and Android builds stay on the WebView.
 set(_soundshed_rune_ui_default ON)
 if(SSG_MOBILE)
     set(_soundshed_rune_ui_default OFF)
 endif()
-option(SOUNDSHED_RUNE_UI "Enable dynamic host for experimental Rust + Rune native UI (desktop)"
+option(SOUNDSHED_RUNE_UI "Host the Rust + Rune native UI (desktop)"
     ${_soundshed_rune_ui_default})
 if(SOUNDSHED_RUNE_UI)
     target_sources(SharedCode INTERFACE
@@ -704,6 +684,20 @@ if(SOUNDSHED_RUNE_UI)
         SOUNDSHED_RUNE_UI=1
         "SOUNDSHED_RUNE_UI_DEV_CRATE_DIR=\"${_rune_crate_dir}\""
     )
+endif()
+
+# Nano Q's native UI as one more editor (cmake/NanoQUi.cmake): for development, to compare the UIs in
+# tabs (source/UiCompareEditor.h). Never in a release: the build_* scripts turn it off, also in a
+# build tree that cached it on.
+option(SOUNDSHED_NANOQ_UI "Build Nano Q's native UI in as well (desktop, development only)" OFF)
+if(SOUNDSHED_NANOQ_UI)
+    include(NanoQUi)
+endif()
+if(SOUNDSHED_NANOQ_UI OR SOUNDSHED_RUNE_UI)
+    # Every editor this build has, in tabs: a debug setting.
+    target_sources(SharedCode INTERFACE
+        "${CMAKE_CURRENT_SOURCE_DIR}/source/UiCompareEditor.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source/UiCompareEditor.cpp")
 endif()
 
 # ── Copy core UI resources next to built artefacts ──────────────────────

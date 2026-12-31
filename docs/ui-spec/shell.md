@@ -531,16 +531,16 @@ Scales the whole UI, text and controls alike.
 
 ### App UI choice
 
-Chooses between the standard UI and the native UI.
+Chooses between the native UI, the default, and the standard UI.
 
 - **Available**: where the app was built with both.
-- **Shows**: a line of help under the choice that says what the native UI gains and lacks.
-- **Controls**: **App UI**: **Standard**, or **Native (Nano)** marked **Beta**.
+- **Shows**: a line of help under the choice that says what the native UI gains.
+- **Controls**: **App UI**: **Standard**, or **Native (Nano)** (default).
 - **Rules**:
   - Remembered. Every setting, preset and view is shared by both.
   - The standalone app changes over at once.
   - A plugin changes when its window is next opened, for every instance.
-  - The native UI offers the same choice as the way back, and says once that it is a beta.
+  - Until the player chooses, a computer that cannot run the native UI opens the standard one.
 - **Keys**: Left and Right move between the two.
 
 ### Effect panel background

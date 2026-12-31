@@ -203,8 +203,6 @@ pub struct AuditionState {
 pub enum ConfirmAction {
     /// Load, or start on, another preset; the changes of those playing are saved or let go.
     Preset(PendingPresetAction),
-    /// Open the bug reports page (the beta notice).
-    ReportBug,
     /// Download these missing TONE3000 models again, under their library ids.
     DownloadMissingModels(Vec<crate::model_ext::MissingResource>),
     DeletePreset(String),
@@ -282,8 +280,7 @@ impl ConfirmAction {
 
         !matches!(
             self,
-            Self::ReportBug
-                | Self::Preset(_)
+            Self::Preset(_)
                 | Self::DownloadMissingModels(..)
                 | Self::OverwriteSetlistPad(..)
                 | Self::OverwriteEffectPreset(..)

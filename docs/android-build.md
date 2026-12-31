@@ -6,7 +6,7 @@ builds — only the shell around them differs.
 
 **Not shipped.** Android ships Soundshed Nano Q only, the native UI's own app
 ([plans/nano-q-android.md](plans/nano-q-android.md)). This JUCE build is kept for development and
-comparison. It has no Native UI (Nano) switch: the desktop builds' `SOUNDSHED_NANOQ_UI` is off on
+comparison. It has no Native UI (Nano) switch: the native UI is not built into the JUCE app on
 mobile.
 
 ## Layout

@@ -287,7 +287,6 @@ impl AppState {
             page_before_tuner: Page::Chain,
             tuner_running: false,
             update_check_done: false,
-            beta_notice_checked: false,
             practice_loop_save_at: None,
             scale_guide_was_visible: false,
             deferred_startup_sent,

@@ -1734,7 +1734,6 @@ bool TestHostStateLeavesOutAccountAndMachineKeys()
         {"audio.processing.multiCore.standalone", true, false},
         {"ui.compareEditors", false, true},
         {"ui.nativeEditor", false, true},
-        {"ui.nativeEditorBetaNoticeShown", true, false},
     };
 
     {

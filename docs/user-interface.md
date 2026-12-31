@@ -759,49 +759,47 @@ a profile's old switches into these when it loads the settings, and a project's 
 that covers several is off only if all of them were off. Factory presets, the resource library and blends have no switch.
 
 **App UI** (`ui.nativeEditor`, `core/ui/ts/settings/nativeEditor.ts`) is a Standard | Native
-(Nano) Beta choice at the bottom of the footer's theme flyout, shown only when `environment.nativeEditor`
-is true: the host can build either editor (`IPluginHost::SupportsNativeEditor`; every desktop
-build on Windows and macOS, where `SOUNDSHED_NANOQ_UI` is on by default, and never the
-JUCE iOS or Android builds, which are not shipped: mobile ships Nano Q's own apps). Linux has no
-choice to show: it uses the native UI only (below). On, the JUCE app draws itself with the Rune UI
+(Nano) choice at the bottom of the footer's theme flyout, shown only when `environment.nativeEditor`
+is true: the host can build either editor (`IPluginHost::SupportsNativeEditor`: Windows and macOS
+where Rune can run, and never the JUCE iOS or Android builds, which are not shipped). Linux has no
+choice to show: it uses the native UI only (below). Native is the default. On, the JUCE app draws itself with the Rune UI
 (`juce/source/RuneUiEditor.*`, see [nano-rune](../nano-rune/README.md)) instead of the WebView. Where
-the Rune library is missing or cannot start, the older native UI, Nano Q, stands in
-(`juce/source/NanoQUiEditor.*`, see [plans/nano-q-ui-in-juce.md](plans/nano-q-ui-in-juce.md)). It is an
+Rune cannot run (32-bit Windows, a missing library, no usable GPU) the Standard UI opens, whatever was
+chosen, with no App UI choice. The setting has no stored default: until the player chooses,
+`PluginProcessorAdapter::wantsNativeEditor` answers Rune where it can run. A stored choice, either
+way, is kept. The older native UI, Nano Q, is not in a release: only a development build with
+`SOUNDSHED_NANOQ_UI=ON` has it (`juce/source/NanoQUiEditor.*`,
+[plans/nano-q-ui-in-juce.md](plans/nano-q-ui-in-juce.md)), where it stands in for Rune if the native
+UI was chosen. It is an
 ordinary `setSetting`; the JUCE adapter also passes the change to the standalone window, which swaps its
 editor in place with no relaunch (`MainWindow::switchEditorIfChosen` in `juce/source/Main.cpp`). A
 plugin's next editor follows the setting, so in a DAW it applies when the plugin window is next opened,
 for every instance (the flyout says so under the choice). The way back is the same App UI choice in the
 native UI's own theme flyout (`Shell::BuildAppUiChoice`, `nanoq/src/ui/shell/ThemeFlyout.cpp`), under
-the same condition; Nano Q's own app never shows it. While the native UI is up the standalone's window
-title ends in "(Nano UI)" (`MainWindow::updateTitle`).
-
-The first time the native UI opens in Soundshed Guitar it shows a notice that it is a beta still in
-development, with a **Report a bug** button to the GitHub issues
-(`AppState::show_beta_notice_once` in Rune, `Shell::ShowNativeUiBetaNoticeOnce` in Nano Q);
-seeing it sets `ui.nativeEditorBetaNoticeShown`, a shared app setting, so it shows once for every
-instance.
+the same condition; Nano Q's own app never shows it. While the Standard UI is up the standalone's window
+title ends in "(Standard UI)", and "(Nano Q UI)" for Nano Q (`MainWindow::updateTitle`).
 
 Neither native UI can be read by a screen reader. When one is running as the native UI opens, the app
 offers to go back to the standard UI, in the system's own dialog for Rune
 (`RuneUiEditor::offerStandardUiToScreenReader`). Not where the native UI is the only one.
 
-Two more ways in, for a machine where the WebView cannot run:
+Two more ways to choose, from outside the app:
 
 - **Command line** (the standalone on Windows and macOS): `--native-ui` (or `--nano`) and
   `--web-ui` store the setting before the first editor is built
   (`PluginProcessorAdapter::setLaunchEditorChoice`, read in `juce/source/Main.cpp`), so the
   choice lasts.
-- **Native UI only** (Linux, always): the app and plugins build only the native UI
-  (`IPluginHost::NativeEditorOnly` is true in every Linux build, and `juce/CMakeLists.txt`
-  refuses `SOUNDSHED_NANOQ_UI=OFF` there). `ui.nativeEditor` is ignored, the command-line flags
-  do nothing, and the native UI shows no App UI choice, beta notice or Settings note. WebKitGTK
-  is not loaded, so it need not be installed to run the app; building still needs its headers.
+- **Native UI only** (Linux, always): the app and plugins open Rune
+  (`IPluginHost::NativeEditorOnly`). `ui.nativeEditor` is ignored, the command-line flags do nothing,
+  and the native UI shows no App UI choice or Settings note. WebKitGTK is not loaded, so it need not be
+  installed to run the app; building still needs its headers. Only where Rune cannot run does the
+  Standard UI open instead, which does need WebKitGTK and says so if it is missing.
 - **Native UI only** (Windows): the installer's advanced task "Use only the native (Nano) UI"
-  writes `NativeUiOnly=1` under `Software\Soundshed\Soundshed Guitar\Installer` (HKLM, or HKCU for a
+  (not in the 32-bit installer, which has no Rune) writes `NativeUiOnly=1` under `Software\Soundshed\Soundshed Guitar\Installer` (HKLM, or HKCU for a
   per-user install), and the app and plugins then build only the native UI
   (`IPluginHost::NativeEditorOnly`, broadcast as `environment.nativeEditorOnly`). The same happens
-  when the WebView2 runtime is not installed at all. The native UI then hides the App UI choice
-  and the beta notice, and its Settings → User Interface → Interface says why. The installer's other advanced task, "Don't
+  when the WebView2 runtime is not installed at all. Neither applies where Rune cannot run. The native
+  UI then hides the App UI choice, and its Settings → User Interface → Interface says why. The installer's other advanced task, "Don't
   install the Microsoft Edge WebView2 runtime", skips only the runtime (so does Nano-only); both
   can be passed to a silent install, `/TASKS="nativeuionly"`.
 
@@ -812,8 +810,8 @@ is in all three UIs, shown with the **Capture Debug State** Power Feature on (or
 is) where the host supports it (`IPluginHost::SupportsEditorComparison`, broadcast as
 `environment.compareEditors`): the desktop app, unless it is native UI only. A plugin
 ignores the setting. On, the standalone's editor is `UiCompareEditor` (`juce/source/UiCompareEditor.*`):
-a bar of tabs, **Web**, **Nano Q** and **Rune** (where its library is found), over the real editor for
-each. The tab the App UI choice asks for opens first. The others are built when first opened and then
+a bar of tabs, **Web**, **Rune** and, in a development build that has it, **Nano Q**, over the real
+editor for each. The tab the App UI choice asks for opens first. The others are built when first opened and then
 kept, so each UI stays on the screen it was left on while another is in front. The window title ends in
 "(UI comparison)", and **Close comparison** on the bar switches the setting off.
 

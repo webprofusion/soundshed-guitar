@@ -1,20 +1,15 @@
 # Nano Q's UI in the JUCE app
 
-Status: **experimental, every desktop build.** Spike 2026-10-28 (see Results). Since 2026-11-19
-`SOUNDSHED_NANOQ_UI` builds the native UI *beside* the WebView editor, not in place of it:
-Settings → User Interface → Interface → Native UI (Nano) (`ui.nativeEditor`) picks one, the
-standalone swaps its editor in place, and a plugin's next window follows the setting
-([user-interface.md](../user-interface.md#settings--features)); the native UI's footer has a
-**Standard UI** button back. Since 2026-11-20 it is on by default for every desktop build
-(Windows on any architecture, macOS, Linux), so the native UI is always there to switch to. Since
-2026-12-02 Linux uses only the native UI: no switch, the WebKitGTK editor is never opened, and
-`SOUNDSHED_NANOQ_UI` cannot be turned off there
-([user-interface.md](../user-interface.md#settings--features), "Native UI only"). The
-JUCE iOS and Android builds stay on the WebView and are not shipped: mobile ships Nano Q's own
-apps. The installer ships the fonts beside each binary, where Elements
-looks for them. An existing build tree keeps the value it cached; pass `-DSOUNDSHED_NANOQ_UI=ON`
-once to turn it on there (`build_macos.sh` and `build_linux.sh` pass it). Windows x64 and macOS
-(universal) have been built and run; see "Other platforms".
+Status: **development builds only, since 2026-12-31.** Soundshed Guitar's native UI is Rune
+([nano-rune/README.md](../../nano-rune/README.md)), on every desktop, and no release contains Nano Q:
+`SOUNDSHED_NANOQ_UI` is off by default and the release scripts pass `OFF`. Turn it on with
+`-DSOUNDSHED_NANOQ_UI=ON` for a Nano Q tab in the UI comparison
+([user-interface.md](../user-interface.md)). An existing build tree keeps the value it cached.
+Nano Q's own apps (`nanoq/`) are separate and not affected.
+
+History: spike 2026-10-28 (see Results); in every desktop build from 2026-11-20 to 2026-12-31, and the
+only UI on Linux from 2026-12-02 until Rune was built there. Windows x64 and macOS (universal) have been
+built and run; see "Other platforms". What follows was written while it shipped.
 
 ## The question
 

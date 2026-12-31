@@ -5,8 +5,8 @@
 // the button again closes it.
 //
 // Under the tiles, where Soundshed Guitar hosts this UI and can draw itself with either: the App
-// UI choice, this one (beta) or the web UI (ts/settings/nativeEditor.ts). The first time this UI
-// opens there, it says it is a beta and asks for bug reports.
+// UI choice, this one or the web UI (ts/settings/nativeEditor.ts). The first time this UI opens
+// there, it says what it is, how to go back to the web UI, and asks for bug reports.
 //
 // The zoom is the view's scale (the presenter's, in QPlug's hosts), kept in uiSettings.zoom
 // with Nano Q's other UI settings: in the app settings and the host's state, so a reopened editor,
@@ -42,11 +42,6 @@ constexpr float kNameHeight = 16.0f;
 constexpr float kHeaderHeight = 28.0f;
 constexpr float kAppUiRowHeight = 28.0f; // the joined Segmented's own height (.app-ui-choice)
 constexpr float kAppUiHintHeight = 16.0f;
-
-// Set once the beta notice has been seen (ShowNativeUiBetaNoticeOnce), in the shared app settings
-// so every instance and the next launch know.
-constexpr const char* kBetaNoticeSetting = guitarfx::settings::kUiNativeEditorBetaNoticeShown;
-constexpr const char* kBugReports = guitarfx::links::kIssues;
 
 [[nodiscard]] bool FlagSetting(const nlohmann::json& settings, const char* key, bool fallback)
 {
@@ -389,7 +384,7 @@ Ptr Shell::BuildAppUiChoice(float& height)
     label->Colour(mTheme.TextSecondary()).Fixed(true);
     auto choice =
         std::make_shared<Segmented>(mTheme, std::vector<std::string>{Tr("common.standard"), Tr("app.nativeNano")});
-    choice->Joined().Badge(1, TrUpper("app.beta"));
+    choice->Joined();
     choice->AccessName(Tr("app.appUi"));
     choice->Select(native ? 1 : 0);
     // The standalone swaps its editor at once; a plugin's next window follows, so the choice is
@@ -416,60 +411,21 @@ Ptr Shell::BuildAppUiChoice(float& height)
     return Col(lines);
 }
 
-void Shell::ShowNativeUiBetaNoticeOnce()
+void Shell::OfferStandardUiForScreenReader()
 {
-    // Once the settings are in and their theme is on (the text takes its colour when it is
-    // made), and only where this UI is the one chosen over the web UI.
-    if (mBetaNoticeChecked || !mState.haveState || mState.appSettings.empty() || mAppliedTheme != mState.theme)
+    // Once the settings are in and their theme is on: the text takes its colour when it is made.
+    if (mScreenReaderChecked || !mState.haveState || mState.appSettings.empty() || mAppliedTheme != mState.theme)
     {
         return;
     }
 
-    mBetaNoticeChecked = true;
+    mScreenReaderChecked = true;
 
-    if (OfferStandardUiForScreenReader())
-    {
-        return;
-    }
-
-    if (!mState.environment.nativeEditor || mState.environment.nativeEditorOnly ||
-        FlagSetting(mState.appSettings, kBetaNoticeSetting, false))
-    {
-        return;
-    }
-
-    mSession.Commands().SetSetting(kBetaNoticeSetting, true);
-
-    // As the other dialogs (Dialogs.cpp DialogWidth): no wider than the window allows.
-    const float width = std::min(480.0f, std::max(240.0f, ViewSize().x - 48.0f));
-    const auto paragraph = [this, width](const char* text) {
-        auto p = std::make_shared<Paragraph>(mTheme, text, width - 40.0f, metrics::kTextSize);
-        p->Colour(mTheme.ModalTextSecondary());
-        return p;
-    };
-    auto body = Col({paragraph(Tr("app.theNativeUiNanoIs")), VGap(10), paragraph(Tr("app.toGoBackToThe")), Stretch()});
-    ShowDialog({.title = Tr("app.nativeUiNanoIsIn"),
-                .body = body,
-                .actions = {DialogButton(
-                                Tr("app.reportABug"),
-                                [this] {
-                                    CloseOverlay();
-                                    mSession.Commands().OpenUrl(kBugReports);
-                                },
-                                false),
-                            DialogButton(
-                                Tr("common.ok"), [this] { CloseOverlay(); }, true)},
-                .width = width,
-                .height = kDialogHeaderHeight + kDialogFooterHeight + 150.0f});
-}
-
-bool Shell::OfferStandardUiForScreenReader()
-{
     // Only where the standard UI can be had: Soundshed Guitar hosting this one.
     if (!mState.environment.nativeEditor || mState.environment.nativeEditorOnly ||
         !AccessBridge::UnservedScreenReader())
     {
-        return false;
+        return;
     }
 
     const bool standalone = mState.environment.standalone;
@@ -477,7 +433,6 @@ bool Shell::OfferStandardUiForScreenReader()
                 std::string(Tr("app.theNativeUiNanoCant")) + (standalone ? "" : Tr("app.itOpensWhenThePlugin")),
                 Tr("app.useTheStandardUi"),
                 [this] { mSession.Commands().SetSetting(guitarfx::kNativeEditorSettingKey, false); });
-    return true;
 }
 
 Ptr Shell::BuildZoomPicker()

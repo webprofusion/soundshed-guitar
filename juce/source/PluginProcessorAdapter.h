@@ -173,8 +173,9 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     };
 
     /// True when the next editor should be the native UI: built in (SupportsNativeEditor), and
-    /// either the only one this copy may use (NativeEditorOnly) or chosen in Settings
-    /// (guitarfx::kNativeEditorSettingKey). Message thread.
+    /// either the only one this copy may use (NativeEditorOnly), chosen under App UI
+    /// (guitarfx::kNativeEditorSettingKey), or, with nothing chosen, the default because Rune can
+    /// run here. Message thread.
     [[nodiscard]] bool wantsNativeEditor() const;
     [[nodiscard]] bool wantsRuneNativeEditor() const;
     /// True when the next editor should be the UI comparison: supported here

@@ -540,11 +540,9 @@ class Shell
     /// either (environment.nativeEditor): this one, or the web UI. Null anywhere else.
     /// `height` is set to how tall it is.
     [[nodiscard]] Ptr BuildAppUiChoice(float& height);
-    /// Once, the first time this UI opens in Soundshed Guitar: it is a beta, and bugs are wanted.
-    void ShowNativeUiBetaNoticeOnce();
     /// With a screen reader that cannot read this UI (AccessBridge::UnservedScreenReader), offers
-    /// the standard (web) UI, which it can, once a session. Returns whether it asked.
-    bool OfferStandardUiForScreenReader();
+    /// the standard (web) UI, which it can, once a session.
+    void OfferStandardUiForScreenReader();
     /// Touch sizes' Auto, On or Off, in a drop-down (the Options popover, ShellFrame.cpp).
     [[nodiscard]] std::shared_ptr<IconButton> TouchControlsButton();
 
@@ -2404,9 +2402,9 @@ class Shell
     el::rect mThemeFlyoutAnchor;
     bool mOptionsOpen = false; // the overlay is the compact footer's Options sheet
     el::rect mOptionsAnchor;
-    bool mFooterTempo = true;        // the compact footer has the tempo, so Options leaves the metronome out
-    bool mZoomKnown = false;         // mZoomStored holds the zoom stored, or the one first seen
-    bool mBetaNoticeChecked = false; // ShowNativeUiBetaNoticeOnce has looked, this session
+    bool mFooterTempo = true;          // the compact footer has the tempo, so Options leaves the metronome out
+    bool mZoomKnown = false;           // mZoomStored holds the zoom stored, or the one first seen
+    bool mScreenReaderChecked = false; // OfferStandardUiForScreenReader has looked, this session
     float mZoomStored = 1.0f;
     Ptr mToast;
     Ptr mOtherInputHint; // the popover near the input mode trigger, until it is answered

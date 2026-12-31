@@ -13,6 +13,9 @@
  * so a full bootstrap is observed from a clean slate with listeners already
  * attached, then asserts on what the boot produced.
  *
+ * The app opens in the native UI by default, so this launches it with --web-ui. The app stores that
+ * as its App UI choice: choose Native (Nano) in the Theme flyout, or run it with --native-ui, to go back.
+ *
  * Requires Node 22+ (built-in global WebSocket).
  *
  *   node tools/agent-ui-debug/smoke-test.mjs
@@ -259,7 +262,7 @@ async function main() {
     console.log(`[smoke] launching ${path.relative(REPO_ROOT, exe)} with debug port ${args.port}`);
     // With --keep-open the app has to outlive this process, so detach it and
     // unref it; otherwise Windows tears the child down when we exit.
-    child = spawn(exe, [], {
+    child = spawn(exe, ["--web-ui"], {
       env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${args.port}` },
       detached: args.keepOpen,
       stdio: "ignore",

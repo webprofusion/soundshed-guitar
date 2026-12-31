@@ -30,12 +30,19 @@ describe("the App UI choice", () => {
     expect(section().hidden).toBe(true);
   });
 
-  it("shows where the host can build either, marking the standard UI by default", () => {
+  it("shows where the host can build either, marking this UI when nothing is chosen", () => {
     uiState.environment = { ...(uiState.environment ?? {}), nativeEditor: true, standalone: true } as typeof uiState.environment;
     refreshNativeEditorToggle();
     expect(section().hidden).toBe(false);
     expect(choice(false).getAttribute("aria-checked")).toBe("true");
     expect(choice(true).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("stores the standard UI when chosen, since it is not the default", () => {
+    sent.length = 0;
+    choice(false).click();
+    expect(uiState.appSettings?.[NATIVE_EDITOR_SETTING]).toBe(false);
+    expect(sent.some((message) => message.includes(NATIVE_EDITOR_SETTING))).toBe(true);
   });
 
   it("stores the native UI when chosen, and marks it", () => {

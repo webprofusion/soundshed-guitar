@@ -21,7 +21,7 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             app_config::UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT,
         );
         let transitions = s.transition_animations();
-        let native_ui = s.client.ext.setting_bool(app_config::UI_NATIVE_EDITOR, false);
+        let native_ui = s.client.ext.setting_bool(app_config::UI_NATIVE_EDITOR, true);
         // Nothing to switch to where native is the only UI, as on Linux.
         let show_native_opt = s.client.ext.environment.native_editor && !s.client.ext.environment.native_editor_only;
         let compare_uis = s
@@ -161,11 +161,7 @@ pub(super) fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                 },
             ));
 
-            stack = stack.child(section_card(
-                tr_upper("settings.nativeUiExperimental"),
-                theme,
-                native_col,
-            ));
+            stack = stack.child(section_card(tr_upper("settings.nativeUi"), theme, native_col));
         }
 
         // For comparing the UIs: the host puts all of them in tabs (UiCompareEditor).

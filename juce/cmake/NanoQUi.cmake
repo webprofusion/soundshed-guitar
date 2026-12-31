@@ -1,10 +1,9 @@
 # ── Nano Q's UI in Soundshed Guitar (experimental) ──────────────────────────────
-# With SOUNDSHED_NANOQ_UI (on by default for every desktop build, juce/CMakeLists.txt) the JUCE
-# app can draw itself with Nano Q's native UI (nanoq/src/ui, drawn with Cycfi's Elements) beside
-# the WebView editor: source/NanoQUiEditor.cpp hosts it in a child window, and the
-# "ui.nativeEditor" setting picks which editor PluginProcessorAdapter::createEditor builds (on
-# Linux always this one). The UI sources are Nano Q's own, compiled here; nothing of QPlug comes
-# along.
+# With SOUNDSHED_NANOQ_UI (off by default, and off in every release build: juce/CMakeLists.txt) the
+# JUCE app can draw itself with Nano Q's native UI (nanoq/src/ui, drawn with Cycfi's Elements):
+# source/NanoQUiEditor.cpp hosts it in a child window. It is a tab in the UI comparison
+# (source/UiCompareEditor.cpp), and stands in for Rune where that cannot start and the native UI was
+# chosen. The UI sources are Nano Q's own, compiled here; nothing of QPlug comes along.
 #
 # Elements' host per platform: Win32 with Direct2D, Cocoa with Quartz, and on Linux X11 with
 # Cairo (x11, xcursor, xrandr, cairo, cairo-xlib, cairo-ft, fontconfig, harfbuzz and libwebp from
@@ -169,10 +168,7 @@ set_source_files_properties(
 
 target_sources(SharedCode INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/source/NanoQUiEditor.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/source/NanoQUiEditor.cpp"
-    # Every editor in tabs, for comparing the UIs: there is only something to compare with this one.
-    "${CMAKE_CURRENT_SOURCE_DIR}/source/UiCompareEditor.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/source/UiCompareEditor.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/source/NanoQUiEditor.cpp")
 target_compile_definitions(SharedCode INTERFACE SOUNDSHED_NANOQ_UI=1)
 target_link_libraries(SharedCode INTERFACE SoundshedNanoQUi)
 

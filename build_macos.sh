@@ -8,7 +8,8 @@
 #   --native        Build only for the host architecture
 #   --pkg           After staging, assemble a distributable macOS installer .pkg (default)
 #   --no-pkg        Skip macOS installer .pkg assembly
-#   --no-rune       Leave out the Rune UI, the one part that needs Rust (https://rustup.rs)
+#   --no-rune       Leave out the Rune UI (the default one), the one part that needs Rust
+#                   (https://rustup.rs); the app then has the Standard UI only
 #   --dist-dir <p>  Override the output staging directory (default: macos-dist)
 #
 # AAX (Pro Tools) is off: it is neither built nor packaged unless
@@ -30,8 +31,8 @@
 # names the keychain holding it. GUITARFX_NOTARY_PROFILE, a notarytool keychain profile
 # (xcrun notarytool store-credentials), has --pkg notarize and staple the signed installer.
 #
-# The native (Nano Q) UI is always built in (SOUNDSHED_NANOQ_UI=ON, passed so an older
-# build tree that cached it OFF turns it on): Settings > User Interface switches to it.
+# The app opens in the native UI, Rune. The older one, Nano Q, is for development only
+# (SOUNDSHED_NANOQ_UI=OFF, passed so a build tree that cached it ON drops it).
 
 # For macOS signing, using xcode > to get Developer ID Application cert, Developer ID INstaller cert
 #   https://github.com/sudara/basic-macos-keychain-action/tree/v1/
@@ -158,7 +159,7 @@ if [[ "$SKIP_BUILD" == false ]]; then
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_OSX_ARCHITECTURES="${TARGET_ARCHITECTURES}" \
         -DGUITARFX_ENABLE_AAX="$([[ "$ENABLE_AAX" == true ]] && echo ON || echo OFF)" \
-        -DSOUNDSHED_NANOQ_UI=ON \
+        -DSOUNDSHED_NANOQ_UI=OFF \
         -DSOUNDSHED_RUNE_UI=ON
     echo "  ✓ Configured"
 
@@ -167,7 +168,7 @@ if [[ "$SKIP_BUILD" == false ]]; then
         echo "  Architecture verification will run after staging."
     fi
 
-    # The optional Rust UI that the app and plugins load at run time (RuneUiEditor.cpp). It is
+    # The native UI that the app and plugins load at run time (RuneUiEditor.cpp). It is
     # shipped when it is found, so without it an earlier one must go.
     echo ""
     rm -rf "$RUNE_DIR"

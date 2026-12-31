@@ -644,14 +644,7 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                             s.proto
                                 .set_app_setting(&mut s.client, app_config::UI_NATIVE_EDITOR, json!(i == 1));
                         },
-                    ))
-                    .child(
-                        el().px(6.0).py(2.0).radius(4.0).border(1.0, theme.accent()).child(
-                            text(tr_upper("app.beta"))
-                                .font(theme.ui_font(11.0, 700.0).tracking(0.6))
-                                .color(theme.accent()),
-                        ),
-                    ),
+                    )),
             )
             .child(
                 text(if s.client.ext.environment.standalone {

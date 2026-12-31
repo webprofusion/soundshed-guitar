@@ -312,7 +312,6 @@ bool PluginController::IsMachineSettingKey(const std::string& key)
         // Which UI the user chose, from those this platform has.
         settings::kUiCompareEditors,
         settings::kUiNativeEditor,
-        settings::kUiNativeEditorBetaNoticeShown,
     };
     return std::find(kKeys.begin(), kKeys.end(), key) != kKeys.end();
 }

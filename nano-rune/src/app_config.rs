@@ -201,10 +201,8 @@ pub const UI_LANGUAGE: &str = "ui.language";
 pub const UI_LANGUAGE_DEFAULT: &str = "en";
 pub const UI_MOUSE_WHEEL_ADJUSTS_CONTROLS: &str = "ui.mouseWheelAdjustsControls";
 pub const UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT: bool = true;
-/// No default: missing is the WebView, except in a native UI, which must already be on.
+/// No default: missing is the native UI (Rune) where it can run, else the WebView. The host decides (PluginProcessorAdapter::wantsNativeEditor).
 pub const UI_NATIVE_EDITOR: &str = "ui.nativeEditor";
-pub const UI_NATIVE_EDITOR_BETA_NOTICE_SHOWN: &str = "ui.nativeEditorBetaNoticeShown";
-pub const UI_NATIVE_EDITOR_BETA_NOTICE_SHOWN_DEFAULT: bool = false;
 pub const UI_OUTPUT_STATUS_ITEMS: &str = "ui.outputStatus.items";
 /// Nano Q only.
 pub const UI_TOUCH_CONTROLS: &str = "ui.touchControls";

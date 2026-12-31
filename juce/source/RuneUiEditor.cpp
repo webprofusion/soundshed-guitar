@@ -175,7 +175,7 @@ void RuneUiEditor::idleTick()
 
     if (std::exchange(mSwitchEditor, false))
     {
-        // The standalone swaps to Nano Q. A plugin's window is the host's to close, so it stays
+        // The standalone swaps to the UI that stands in. A plugin's window is the host's to close, so it stays
         // up with the message paint() shows.
         processorRef.editorChoiceChanged();
     }
@@ -386,7 +386,7 @@ void RuneUiEditor::offerStandardUiToScreenReader()
 
 void RuneUiEditor::runeFailedToStart()
 {
-    juce::Logger::writeToLog("The Rune UI could not start; Nano Q is used instead");
+    juce::Logger::writeToLog("The Rune UI could not start; another UI is used instead");
     markRuneUnavailable();
     processorRef.setWebMessageCallback(this, nullptr);
     destroyChildWindow();

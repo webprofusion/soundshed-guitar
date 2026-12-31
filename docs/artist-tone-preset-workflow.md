@@ -22,7 +22,7 @@ Soundshed’s native window hosts WebView2. A normal Chrome/Edge tab cannot reac
 
    ```powershell
    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9355'
-   Start-Process -FilePath 'C:/path/to/Soundshed Guitar.exe' -WindowStyle Hidden
+   Start-Process -FilePath 'C:/path/to/Soundshed Guitar.exe' -ArgumentList '--web-ui' -WindowStyle Hidden
    ```
 
    Use a visible window only when the user needs it for interaction. Follow the environment’s approval rules for launching and accessing the user profile. Do not start another instance over an existing unsaved session.

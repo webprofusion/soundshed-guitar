@@ -1,13 +1,14 @@
 /**
- * The theme flyout's "App UI" choice: this UI, or the native UI, Nano (beta).
+ * The theme flyout's "App UI" choice: this UI, or the native UI, Nano, which is the default.
  *
  * Only where the host can build either editor (environment.nativeEditor: the desktop app and
- * plugins on Windows and macOS, where SOUNDSHED_NANOQ_UI is on). Never on iOS, iPadOS or
- * Android, which ship Soundshed Nano Q's own apps (nanoq/ios, nanoq/android). Nor on Linux, which
- * uses only the native UI, so this page is never loaded there. The setting is the
+ * plugins on Windows and macOS, where the native UI, Rune, can run). Never on iOS, iPadOS or
+ * Android, which ship the native UI's own apps. Nor on Linux, which uses the native UI and loads
+ * this page only where that cannot run. The setting is the
  * engine's (guitarfx::kNativeEditorSettingKey): the standalone app swaps its editor as soon as it
- * changes, and a plugin's next window follows it. The native UI's theme flyout has the same
- * choice, the way back, and says it is a beta the first time it opens.
+ * changes, and a plugin's next window follows it. With nothing chosen the host opens the native UI
+ * where it can run, so this page is up without a choice only where it cannot, or in the UI
+ * comparison. The native UI's theme flyout has the same choice, the way back here.
  */
 
 import { updateAppSetting } from "../appSettingsStore.js";
@@ -39,7 +40,8 @@ export function initNativeEditorToggle(): void {
     const choice = (event.target as Element | null)?.closest<HTMLButtonElement>(".app-ui-choice");
     if (!choice) return;
     const native = choice.dataset.nativeEditor === "true";
-    if (native !== (getSettingValue(NATIVE_EDITOR_SETTING) === true)) {
+    // With nothing stored either answer is a choice: Standard too, since it is not the default.
+    if (native !== getSettingValue(NATIVE_EDITOR_SETTING)) {
       updateAppSetting(NATIVE_EDITOR_SETTING, native);
     }
     // Marked at once; the stored setting coming back marks it again.

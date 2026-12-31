@@ -5,7 +5,8 @@
  *
  * Loaded dynamically from the Rune UI library (`soundshed_nano_rune_ui.dll`,
  * `libsoundshed_nano_rune_ui.dylib` or `.so`, built by tools/build-rune-ui.mjs) when `ui.nativeEditor`
- * is on. Without the library, or where it cannot start, NanoQUiEditor stands in. Audio processing, MIDI, audio device
+ * is on. Without the library, or where it cannot start, the WebView stands in (or NanoQUiEditor, in a build with
+ * SOUNDSHED_NANOQ_UI on, where the native UI was chosen). Audio processing, MIDI, audio device
  * settings, and hosted plugins remain 100% inside JUCE (`PluginProcessorAdapter`); this editor only renders the UI into
  * a child window over the editor area and exchanges JSON messages with the controller. That window takes its own input
  * on Windows; on macOS and Linux (RuneUiSurface) JUCE passes it on.
@@ -31,7 +32,7 @@ class RuneUiEditor final : public soundshed::editor::SoundshedEditorBase
     static void prewarmAsync();
 
     /// Loads the Rune UI library and builds a RuneUiEditor, or returns nullptr if the
-    /// library is missing or incompatible (allowing clean fallback to NanoQUiEditor).
+    /// library is missing or incompatible (allowing clean fallback to another editor).
     [[nodiscard]] static RuneUiEditor* tryCreate(PluginProcessorAdapter& processor);
 
     ~RuneUiEditor() override;

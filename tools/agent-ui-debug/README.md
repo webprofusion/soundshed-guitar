@@ -21,8 +21,11 @@ See `docs/agent-quickstart.md` → "Live UI testing" for when to reach for this.
    standard env var; no code changes needed. Pick an uncommon port:
    ```bash
    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9333" \
-     "juce/builds/SoundshedGuitar_artefacts/Release/Standalone/Soundshed Guitar.exe" &
+     "juce/builds/SoundshedGuitar_artefacts/Release/Standalone/Soundshed Guitar.exe" --web-ui &
    ```
+   `--web-ui` is needed because the app opens in the native UI (Rune) by default, which has no
+   WebView. The app stores it as the App UI choice: run once with `--native-ui` afterwards to put
+   the native UI back.
    Run this in the background (e.g. the Bash tool's `run_in_background`) —
    it's a GUI app that stays open. A launch with this variable set uses its own
    WebView2 profile folder (`%LOCALAPPDATA%\Soundshed Guitar\WebView2-<hash>`),

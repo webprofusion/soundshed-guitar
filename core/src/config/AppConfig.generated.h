@@ -206,10 +206,8 @@ inline constexpr const char* kUiLanguage = "ui.language";
 inline constexpr const char* kUiLanguageDefault = "en";
 inline constexpr const char* kUiMouseWheelAdjustsControls = "ui.mouseWheelAdjustsControls";
 inline constexpr bool kUiMouseWheelAdjustsControlsDefault = true;
-/// No default: missing is the WebView, except in a native UI, which must already be on.
+/// No default: missing is the native UI (Rune) where it can run, else the WebView. The host decides (PluginProcessorAdapter::wantsNativeEditor).
 inline constexpr const char* kUiNativeEditor = "ui.nativeEditor";
-inline constexpr const char* kUiNativeEditorBetaNoticeShown = "ui.nativeEditorBetaNoticeShown";
-inline constexpr bool kUiNativeEditorBetaNoticeShownDefault = false;
 inline constexpr const char* kUiOutputStatusItems = "ui.outputStatus.items";
 /// Nano Q only.
 inline constexpr const char* kUiTouchControls = "ui.touchControls";
@@ -224,7 +222,7 @@ inline constexpr int kUiVisualizerBackgroundFadeMax = 90;
 inline constexpr const char* kUiVisualizerBackgroundImage = "ui.visualizerBackground.image";
 
 /// Keys old builds wrote and nothing reads; the engine erases them.
-inline constexpr std::array<const char*, 19> kRetired{{
+inline constexpr std::array<const char*, 20> kRetired{{
     "appSettings",
     "audioSettings",
     "lastPresetJson",
@@ -242,6 +240,7 @@ inline constexpr std::array<const char*, 19> kRetired{{
     "nativeUi.demoRepeat",
     "ui.chainCollapsed",
     "ui.controlsCollapsed",
+    "ui.nativeEditorBetaNoticeShown",
     "ui.runeNativeEditor",
     "ui.signalPathHeight",
 }};

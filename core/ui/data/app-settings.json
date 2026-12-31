@@ -97,8 +97,7 @@
     { "key": "ui.effectLayoutPreferences", "type": "array" },
     { "key": "ui.language", "type": "string", "default": "en", "note": "A code from strings/languages.json. The engine reads it once, when it starts, and sends what it chose as environment.language." },
     { "key": "ui.mouseWheelAdjustsControls", "type": "bool", "default": true },
-    { "key": "ui.nativeEditor", "type": "bool", "note": "No default: missing is the WebView, except in a native UI, which must already be on." },
-    { "key": "ui.nativeEditorBetaNoticeShown", "type": "bool", "default": false },
+    { "key": "ui.nativeEditor", "type": "bool", "note": "No default: missing is the native UI (Rune) where it can run, else the WebView. The host decides (PluginProcessorAdapter::wantsNativeEditor)." },
     { "key": "ui.outputStatus.items", "type": "array" },
     { "key": "ui.touchControls", "type": "string", "default": "auto", "note": "Nano Q only." },
     { "key": "ui.transitionAnimations", "type": "bool", "default": false, "note": "Whether view, panel, and overlay changes may be animated. Only Rune follows it so far; a new transition in any UI should too." },
@@ -123,6 +122,7 @@
     "nativeUi.demoRepeat",
     "ui.chainCollapsed",
     "ui.controlsCollapsed",
+    "ui.nativeEditorBetaNoticeShown",
     "ui.runeNativeEditor",
     "ui.signalPathHeight"
   ]

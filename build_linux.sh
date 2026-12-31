@@ -9,7 +9,8 @@
 #   --skip-configure   Skip the CMake configure step
 #   --skip-build       Skip CMake build step (only re-stage artifacts)
 #   --no-lv2           Skip building and staging the LV2 plugin bundle
-#   --no-rune          Leave out the Rune UI, the one part that needs Rust (https://rustup.rs)
+#   --no-rune          Leave out the Rune UI (the default one), the one part that needs Rust
+#                      (https://rustup.rs); the app then opens the Standard UI
 #   --no-zip           Skip creation of a .zip archive of the distribution
 #   --lv2, --zip       Accepted for older callers (CI, README); both are on by default
 #   --dist-dir <p>     Override the output staging directory (default: linux-dist-<arch>)
@@ -71,7 +72,8 @@ Usage: ./build_linux.sh [options]
     --skip-configure   Skip the CMake configure step
     --skip-build       Skip CMake build step (only re-stage artifacts)
     --no-lv2           Skip building and staging the LV2 plugin bundle
-    --no-rune          Leave out the Rune UI, the one part that needs Rust (https://rustup.rs)
+    --no-rune          Leave out the Rune UI (the default one), the one part that needs Rust
+                       (https://rustup.rs); the app then opens the Standard UI
     --no-zip           Skip creation of a .zip archive of the distribution
     --dist-dir <p>     Override the output staging directory (default: linux-dist-<arch>)
     --build-dir <p>    Override the CMake build directory (default: juce/builds-linux-<arch>)
@@ -394,13 +396,7 @@ check_linux_dependencies() {
         xrandr
         xi
         gtk+-x11-3.0
-        # The native UI (SOUNDSHED_NANOQ_UI): Elements' X11 host and Artist's Cairo backend.
         xcursor
-        cairo
-        cairo-xlib
-        cairo-ft
-        harfbuzz
-        libwebp
     )
 
     local module
@@ -418,7 +414,7 @@ check_linux_dependencies() {
         echo "" >&2
         echo "✗ Missing Linux build dependencies: ${missing_modules[*]}" >&2
         echo "  Install the JUCE Linux packages, for example on Ubuntu:" >&2
-        echo "  sudo apt-get update && sudo apt-get install build-essential pkg-config cmake ninja-build libasound2-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxi-dev libxcursor-dev libcairo2-dev libharfbuzz-dev libwebp-dev libfreetype-dev libfontconfig1-dev libcurl4-openssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev libgl1-mesa-dev libegl-dev libglu1-mesa-dev" >&2
+        echo "  sudo apt-get update && sudo apt-get install build-essential pkg-config cmake ninja-build libasound2-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxi-dev libxcursor-dev libfreetype-dev libfontconfig1-dev libcurl4-openssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev libgl1-mesa-dev libegl-dev libglu1-mesa-dev" >&2
         exit 1
     fi
 }
@@ -490,9 +486,9 @@ build_for_arch() {
             -DCMAKE_BUILD_TYPE=Release
             -DGUITARFX_ENABLE_LV2=$([[ "$BUILD_LV2" == true ]] && printf 'ON' || printf 'OFF')
             -DCMAKE_SUPPRESS_DEVELOPER_WARNINGS=ON
-            # The native (Nano Q) UI: the only UI the app uses on Linux, and the configure
-            # fails without it. Passed so a build tree that cached it OFF turns it on.
-            -DSOUNDSHED_NANOQ_UI=ON
+            # The app opens in the native UI, Rune. The older one, Nano Q, is for development
+            # only: passed so a build tree that cached it ON drops it.
+            -DSOUNDSHED_NANOQ_UI=OFF
             -DSOUNDSHED_RUNE_UI=ON
         )
 
@@ -505,7 +501,7 @@ build_for_arch() {
     fi
 
     if [[ "$SKIP_BUILD" == false ]]; then
-        # The optional Rust UI that the app and plugins load at run time (RuneUiEditor.cpp). It is
+        # The native UI that the app and plugins load at run time (RuneUiEditor.cpp). It is
         # shipped when it is found, so without it an earlier one must go.
         echo ""
         rm -rf "$rune_dir"

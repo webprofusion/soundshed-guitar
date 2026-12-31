@@ -62,11 +62,13 @@ Name: "clap"; Description: "CLAP plugin"; Types: custom; Flags: checkablealone
 Name: "aax"; Description: "AAX plugin for Pro Tools"; Types: full custom; Flags: checkablealone
 #endif
 
+#if IncludeRune == "1"
 ; Advanced choice, off unless ticked (or passed: /TASKS="nativeuionly" for a silent install). Inno
 ; remembers it for the next install over this one. Ticked, the WebView2 runtime is not installed:
-; the native UI draws without a browser.
+; the native UI draws without a browser. Not where the installer has no native UI (32-bit).
 [Tasks]
-Name: "nativeuionly"; Description: "Use only the beta version of the native (Nano) UI - not yet recommended for most users. WebView2 is not installed."; GroupDescription: "Advanced:"; Flags: unchecked
+Name: "nativeuionly"; Description: "Use only the native (Nano) UI, with no Standard UI to switch to. WebView2 is not installed."; GroupDescription: "Advanced:"; Flags: unchecked
+#endif
 
 [Setup]
 #if TargetArch == "Win32"
@@ -125,8 +127,12 @@ Root: HKA; Subkey: "Software\{#Publisher}\{#ProductName}\Installer"; ValueType: 
 ; Read by the app and the plugins (PluginProcessorAdapter::NativeEditorOnly): 1 builds only the
 ; native UI and hides the way back to the WebView one. Written either way, so unticking it in a
 ; later install undoes it.
+#if IncludeRune == "1"
 Root: HKA; Subkey: "Software\{#Publisher}\{#ProductName}\Installer"; ValueType: dword; ValueName: "NativeUiOnly"; ValueData: "1"; Tasks: nativeuionly; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\{#Publisher}\{#ProductName}\Installer"; ValueType: dword; ValueName: "NativeUiOnly"; ValueData: "0"; Tasks: not nativeuionly; Flags: uninsdeletevalue
+#else
+Root: HKA; Subkey: "Software\{#Publisher}\{#ProductName}\Installer"; ValueType: dword; ValueName: "NativeUiOnly"; ValueData: "0"; Flags: uninsdeletevalue
+#endif
 
 [InstallDelete]
 ; Up to 1.7 each binary had its own copy of the web UI beside it. The app and plugins look there before
@@ -140,6 +146,19 @@ Type: filesandordirs; Name: "{code:GetVst3Dir}\Contents\{#Vst3ArchDir}\resources
 Type: filesandordirs; Name: "{code:GetVst3Dir}\Contents\arm64ec-win\resources\ui"; Components: vst3
 #endif
 Type: filesandordirs; Name: "{code:GetClapDir}\resources\ui"; Components: clap
+; The fonts of the older native UI (Nano Q), which earlier versions put beside each binary.
+Type: files; Name: "{code:GetStandaloneDir}\resources\*.ttf"; Components: standalone
+Type: files; Name: "{code:GetVst3Dir}\Contents\{#Vst3ArchDir}\resources\*.ttf"; Components: vst3
+Type: files; Name: "{code:GetClapDir}\{#ProductName} Resources\*.ttf"; Components: clap
+Type: dirifempty; Name: "{code:GetClapDir}\{#ProductName} Resources"; Components: clap
+#if TargetArch == "ARM64"
+Type: files; Name: "{code:GetVst3Dir}\Contents\arm64ec-win\resources\*.ttf"; Components: vst3
+Type: files; Name: "{code:GetClapDir}\{#ProductName} (ARM64EC) Resources\*.ttf"; Components: clap
+Type: dirifempty; Name: "{code:GetClapDir}\{#ProductName} (ARM64EC) Resources"; Components: clap
+#endif
+#if IncludeAAX == "1"
+Type: files; Name: "{code:GetAaxDir}\Contents\x64\resources\*.ttf"; Components: aax
+#endif
 #if IncludeRune != "1"
 ; One from an earlier version, which this version must not load.
 Type: files; Name: "{#RuneInstallDir}\soundshed_nano_rune_ui.dll"
@@ -151,17 +170,9 @@ Type: files; Name: "{#RuneInstallDir}\x64\soundshed_nano_rune_ui.dll"
 Source: "{#ArtefactsDir}\VST3\{#ProductName}.vst3\*"; DestDir: "{code:GetVst3Dir}"; Excludes: *.ilk,resources\*,*\resources\*; Flags: ignoreversion recursesubdirs; Components: vst3
 Source: "{#ArtefactsDir}\CLAP\{#ProductName}.clap"; DestDir: "{code:GetClapDir}"; Flags: ignoreversion; Components: clap
 Source: "{#ArtefactsDir}\Standalone\*"; DestDir: "{code:GetStandaloneDir}"; Excludes: *.ilk,resources\*,*\resources\*; Flags: ignoreversion recursesubdirs; Components: standalone
-; The native (beta) UI's fonts (juce/cmake/NanoQUi.cmake; skipifsourcedoesntexist for a
-; build without it). Elements finds them only beside the binary that draws: resources\ next to the
-; exe or the VST3's library, and "<name> Resources" next to the CLAP, which keeps them out of the
-; resources folder every vendor's CLAP shares.
-Source: "{#ArtefactsDir}\Standalone\resources\*.ttf"; DestDir: "{code:GetStandaloneDir}\resources"; Flags: ignoreversion skipifsourcedoesntexist; Components: standalone
-Source: "{#ArtefactsDir}\VST3\{#ProductName}.vst3\Contents\{#Vst3ArchDir}\resources\*.ttf"; DestDir: "{code:GetVst3Dir}\Contents\{#Vst3ArchDir}\resources"; Flags: ignoreversion skipifsourcedoesntexist; Components: vst3
-Source: "{#ArtefactsDir}\CLAP\resources\*.ttf"; DestDir: "{code:GetClapDir}\{#ProductName} Resources"; Flags: ignoreversion skipifsourcedoesntexist; Components: clap
 #if IncludeAAX == "1"
-; The AAX bundle, laid out like the VST3: the library under Contents\x64, its fonts beside it.
+; The AAX bundle, laid out like the VST3: the library under Contents\x64.
 Source: "{#ArtefactsDir}\AAX\{#ProductName}.aaxplugin\*"; DestDir: "{code:GetAaxDir}"; Excludes: *.ilk,resources\*,*\resources\*; Flags: ignoreversion recursesubdirs; Components: aax
-Source: "{#ArtefactsDir}\AAX\{#ProductName}.aaxplugin\Contents\x64\resources\*.ttf"; DestDir: "{code:GetAaxDir}\Contents\x64\resources"; Flags: ignoreversion skipifsourcedoesntexist; Components: aax
 Source: "{#UiStageDir}\*"; DestDir: "{commonappdata}\{#ProductName}\resources\ui"; Excludes: assets\amps\*,*\assets\amps\*,assets\ir\*,*\assets\ir\*; Flags: ignoreversion recursesubdirs createallsubdirs; Components: standalone or vst3 or clap or aax
 #else
 Source: "{#UiStageDir}\*"; DestDir: "{commonappdata}\{#ProductName}\resources\ui"; Excludes: assets\amps\*,*\assets\amps\*,assets\ir\*,*\assets\ir\*; Flags: ignoreversion recursesubdirs createallsubdirs; Components: standalone or vst3 or clap
@@ -171,8 +182,8 @@ Source: "..\..\LICENSE"; DestDir: "{commonappdata}\{#ProductName}\licenses"; Fla
 Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{commonappdata}\{#ProductName}\licenses"; Flags: ignoreversion
 Source: "..\..\third-party-licenses\*"; DestDir: "{commonappdata}\{#ProductName}\licenses\third-party-licenses"; Flags: ignoreversion
 #if IncludeRune == "1"
-; The Rune UI, one copy for the app and every plugin format, which load it when it is chosen in
-; Settings. Not in ProgramData with the shared UI: any user can add files there, and this is code
+; The Rune UI, one copy for the app and every plugin format, which open it by
+; default. Not in ProgramData with the shared UI: any user can add files there, and this is code
 ; that runs inside a host.
 Source: "{#RuneDir}\soundshed_nano_rune_ui.dll"; DestDir: "{#RuneInstallDir}"; Flags: ignoreversion
 #if TargetArch == "ARM64"
@@ -185,10 +196,8 @@ Source: "{#RuneDir}\x64\soundshed_nano_rune_ui.dll"; DestDir: "{#RuneInstallDir}
 ; kind of process: REAPER's Windows ARM build is ARM64EC and cannot load an ARM64 plugin, and a
 ; native ARM64 host cannot load an ARM64EC one. A VST3 bundle has a folder per architecture. A CLAP
 ; is one file, so there are two, sharing the resources folder; each host skips the one it cannot load.
-Source: "{#Arm64EcArtefactsDir}\VST3\{#ProductName}.vst3\Contents\arm64ec-win\*"; DestDir: "{code:GetVst3Dir}\Contents\arm64ec-win"; Excludes: *.ilk; Flags: ignoreversion recursesubdirs; Components: vst3
+Source: "{#Arm64EcArtefactsDir}\VST3\{#ProductName}.vst3\Contents\arm64ec-win\*"; DestDir: "{code:GetVst3Dir}\Contents\arm64ec-win"; Excludes: *.ilk,resources\*,*\resources\*; Flags: ignoreversion recursesubdirs; Components: vst3
 Source: "{#Arm64EcArtefactsDir}\CLAP\{#ProductName}.clap"; DestDir: "{code:GetClapDir}"; DestName: "{#ProductName} (ARM64EC).clap"; Flags: ignoreversion; Components: clap
-; Its native UI's fonts, in the folder named after it (the arm64ec-win VST3 folder above carries its own).
-Source: "{#Arm64EcArtefactsDir}\CLAP\resources\*.ttf"; DestDir: "{code:GetClapDir}\{#ProductName} (ARM64EC) Resources"; Flags: ignoreversion skipifsourcedoesntexist; Components: clap
 #endif
 
 
@@ -333,9 +342,11 @@ end;
 
 function NeedsWebView2Runtime: Boolean;
 begin
+    Result := not IsWebView2RuntimeInstalled;
+#if IncludeRune == "1"
     // Not wanted when only the native UI is used: it draws without a browser.
-    Result := not IsWebView2RuntimeInstalled
-        and not WizardIsTaskSelected('nativeuionly');
+    Result := Result and not WizardIsTaskSelected('nativeuionly');
+#endif
 end;
 
 // Asked before anything is installed, and only when the runtime is missing. A silent install takes
@@ -348,9 +359,13 @@ begin
         Exit;
 
     WebView2Declined := SuppressibleMsgBox(
-        'The Microsoft Edge WebView2 runtime is not installed. {#ProductName} uses it to show its main interface.' + #13#10#13#10 +
+        'The Microsoft Edge WebView2 runtime is not installed. {#ProductName} uses it to show its Standard UI.' + #13#10#13#10 +
         'Download and install it from Microsoft now? This needs an internet connection and can take a few minutes.' + #13#10#13#10 +
-        'If you choose No, {#ProductName} uses its native interface until WebView2 is installed.',
+#if IncludeRune == "1"
+        'If you choose No, {#ProductName} has only its native (Nano) UI until WebView2 is installed.',
+#else
+        'If you choose No, {#ProductName} cannot show its interface until WebView2 is installed.',
+#endif
         mbConfirmation, MB_YESNO, IDYES) <> IDYES;
 end;
 
@@ -483,7 +498,7 @@ begin
     if WizardIsComponentSelected('standalone') then
     begin
         if not InstallWebView2Runtime then
-            Log('Continuing install without WebView2 runtime; the app and plugins will use the native UI until it is installed.');
+            Log('Continuing install without WebView2 runtime; the Standard UI needs it, so it is not available until it is installed.');
     end;
 
     SharedUiPath := ExpandConstant('{commonappdata}\{#ProductName}\resources\ui');

@@ -71,14 +71,14 @@ nano-rune/
 
 ## Running Inside JUCE (`Soundshed Guitar.exe`)
 
-Selecting **Native (Nano)** as the App UI launches the Rust Rune UI embedded directly inside the JUCE window via `juce/source/RuneUiEditor.{h,cpp}` and the Rune UI library (`rune::embed::LayerHost`). `build_windows.bat`, `build_macos.sh` and `build_linux.sh` build that library and ship it: see [BUILD.md](../BUILD.md#rune-ui).
+This is the app's default UI (**App UI: Native (Nano)** in the Theme flyout). The Rust Rune UI is embedded directly inside the JUCE window via `juce/source/RuneUiEditor.{h,cpp}` and the Rune UI library (`rune::embed::LayerHost`). `build_windows.bat`, `build_macos.sh` and `build_linux.sh` build that library and ship it: see [BUILD.md](../BUILD.md#rune-ui).
 
 - **Windows**: draws into a child HWND with Direct3D 12 and takes its own input.
 - **macOS and Linux**: draws into a surface over the editor (`juce/source/RuneUiSurface*`: a Metal layer, or an X11 window drawn with Vulkan or OpenGL). The surface lets input through to JUCE, which `RuneUiEditor` passes on. YouTube backing tracks open in the browser: only Windows has a web view for them. The macOS side has not been built or run yet (2026-12-17).
 
 - **100% of audio stays in JUCE**: ASIO/WASAPI audio devices, MIDI I/O, DAW plugin hosting (`processBlock`), demo audio playback, tuner, metronome, looper, and hosted VST3/AU plugins all run through `PluginProcessorAdapter` untouched.
-- **Live editor switching**: You can switch between the WebView and Rune at runtime without interrupting audio. C++ Nano Q stands in when the Rune library is missing or cannot start, and has a tab in the UI comparison (**Settings → User Interface**, with the **Capture Debug State** Power Feature on).
-- **Finding the library**: `RuneUiEditor` takes the file `SOUNDSHED_RUNE_UI_DLL` names, one beside the app or plugin binary, `nano-rune/target/release` (only for a build run from this repository), or the installed copy, in that order. If there is none, or Rune can't start (no usable GPU, say), the C++ Nano Q editor is used.
+- **Live editor switching**: You can switch between the WebView and Rune at runtime without interrupting audio. The UI comparison (**Settings → User Interface**, with the **Capture Debug State** Power Feature on) has a tab for each, and one for the C++ Nano Q in a development build that has it (`SOUNDSHED_NANOQ_UI=ON`).
+- **Finding the library**: `RuneUiEditor` takes the file `SOUNDSHED_RUNE_UI_DLL` names, one beside the app or plugin binary, `nano-rune/target/release` (only for a build run from this repository), or the installed copy, in that order. If there is none, or Rune can't start (no usable GPU, say), the Standard UI opens, on Linux too.
 
 ```powershell
 # 1. Build soundshed_nano_rune_ui.dll
@@ -88,7 +88,7 @@ $env:PATH = "D:\Rust\rustup\toolchains\stable-x86_64-pc-windows-msvc\bin;$env:PA
 cd c:\Work\GIT\soundshed-guitar\nano-rune
 cargo build --release --lib
 
-# 2. Build JUCE Standalone (includes RuneUiEditor + toggle in WebView and Nano Q)
+# 2. Build JUCE Standalone (includes RuneUiEditor + the App UI choice)
 cmake --build c:\Work\GIT\soundshed-guitar\juce\Builds --config Release --target SoundshedGuitar_Standalone -- /m
 ```
 

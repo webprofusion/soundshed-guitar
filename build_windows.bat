@@ -12,7 +12,8 @@ setlocal EnableExtensions EnableDelayedExpansion
 ::   --no-avx2 is an alias for --simd=avx, --no-avx an alias for --simd=sse2
 ::   --refresh-deps forces npm ci; otherwise an unchanged lockfile reuses node_modules
 ::   --reconfigure  forces CMake configure; otherwise an existing tree relies on ZERO_CHECK
-::   --no-rune      leaves out the Rune UI, the one part that needs Rust (https://rustup.rs)
+::   --no-rune      leaves out the Rune UI (the default one), the one part that needs Rust
+::                (https://rustup.rs); the app then has the Standard UI only
 ::
 :: arm64 builds the plugins twice: native ARM64 in a variant-specific build
 :: directory with the Standalone, and ARM64EC in juce\builds-arm64ec. An ARM64EC
@@ -172,7 +173,9 @@ echo       Generator: %CMAKE_GENERATOR%
 echo       Architecture: %ARCH_LABEL% ^(CMake platform: %ARCH%^)
 echo       SIMD baseline: %CORE_SIMD_LEVEL%
 set "CONFIGURE_STAMP=%JUCE_BUILDS%\.soundshed-configure.stamp"
-set "CONFIGURE_SIG=%CMAKE_GENERATOR%;%ARCH%;%CORE_SIMD_LEVEL%;%AAX_CMAKE_FLAG%"
+:: The older native UI, Nano Q, is for development only. Passed so a tree that cached it on drops it.
+set "NATIVE_UI_FLAGS=-DSOUNDSHED_NANOQ_UI=OFF -DSOUNDSHED_RUNE_UI=ON"
+set "CONFIGURE_SIG=%CMAKE_GENERATOR%;%ARCH%;%CORE_SIMD_LEVEL%;%AAX_CMAKE_FLAG%;!NATIVE_UI_FLAGS!"
 set "CACHED_CONFIGURE_SIG="
 if exist "!CONFIGURE_STAMP!" set /p "CACHED_CONFIGURE_SIG="<"!CONFIGURE_STAMP!"
 set "NEED_CONFIGURE=1"
@@ -188,7 +191,7 @@ if not defined FORCE_RECONFIGURE if not defined GUITARFX_JAM_YOUTUBE_API_KEY (
 :: GUITARFX_CORE_ENABLE_AVX2 is passed ON so a build tree last configured by the old
 :: --no-avx2 (which cached it OFF) cannot force this level down to sse2.
 if defined NEED_CONFIGURE (
-    cmake -G "%CMAKE_GENERATOR%" -A "%ARCH%" -S juce -B "%JUCE_BUILDS%" -DGUITARFX_CORE_SIMD_LEVEL=%CORE_SIMD_LEVEL% -DGUITARFX_CORE_ENABLE_AVX2=ON %AAX_CMAKE_FLAG%
+    cmake -G "%CMAKE_GENERATOR%" -A "%ARCH%" -S juce -B "%JUCE_BUILDS%" -DGUITARFX_CORE_SIMD_LEVEL=%CORE_SIMD_LEVEL% -DGUITARFX_CORE_ENABLE_AVX2=ON !NATIVE_UI_FLAGS! %AAX_CMAKE_FLAG%
     if !ERRORLEVEL! neq 0 (
         echo ERROR: CMake configure failed.
         goto :fail
@@ -230,7 +233,7 @@ echo UI dependencies are ready. CMake will build the bundle once from its stamp 
 echo.
 
 :: --- Build the Rune UI ------------------------------------------------------
-:: The optional Rust UI that the app and plugins load at run time (RuneUiEditor.cpp).
+:: The native UI that the app and plugins load at run time (RuneUiEditor.cpp).
 :: The installer ships it when it finds it, so without it an earlier one must go.
 if exist "%GUITARFX_WINDOWS_RUNE_DIR%" rmdir /s /q "%GUITARFX_WINDOWS_RUNE_DIR%"
 set "RUNE_LEFT_OUT=--no-rune"
@@ -315,7 +318,7 @@ if /I not "%ARCH%"=="ARM64" goto :arm64ec_done
 
 echo [3/4] Configuring and building the ARM64EC plugins (Release)...
 set "ARM64EC_CONFIGURE_STAMP=%JUCE_BUILDS_ARM64EC%\.soundshed-configure.stamp"
-set "ARM64EC_CONFIGURE_SIG=%CMAKE_GENERATOR%;ARM64EC;%AAX_CMAKE_FLAG%"
+set "ARM64EC_CONFIGURE_SIG=%CMAKE_GENERATOR%;ARM64EC;%AAX_CMAKE_FLAG%;!NATIVE_UI_FLAGS!"
 set "CACHED_ARM64EC_SIG="
 if exist "!ARM64EC_CONFIGURE_STAMP!" set /p "CACHED_ARM64EC_SIG="<"!ARM64EC_CONFIGURE_STAMP!"
 set "NEED_ARM64EC_CONFIGURE=1"
@@ -329,7 +332,7 @@ if not defined FORCE_RECONFIGURE if not defined GUITARFX_JAM_YOUTUBE_API_KEY (
     )
 )
 if defined NEED_ARM64EC_CONFIGURE (
-    cmake -G "%CMAKE_GENERATOR%" -A ARM64EC -S juce -B "%JUCE_BUILDS_ARM64EC%" %AAX_CMAKE_FLAG%
+    cmake -G "%CMAKE_GENERATOR%" -A ARM64EC -S juce -B "%JUCE_BUILDS_ARM64EC%" !NATIVE_UI_FLAGS! %AAX_CMAKE_FLAG%
     if !ERRORLEVEL! neq 0 (
         echo ERROR: ARM64EC CMake configure failed.
         goto :fail

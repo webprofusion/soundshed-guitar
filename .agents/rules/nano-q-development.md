@@ -30,10 +30,11 @@ Architecture and commands live in `docs/plans/nano-q.md` and `docs/agent-quickst
 - **On-screen keyboard:** Hosted directly inside `KeyRouter` (not an Elements layer, because clicking another layer commits/blurs the active text box). It arms on user intent (field press / text dialog), not merely on focus (`Choosers` call `OpenQuietly()`).
 
 ## Native Editor Switch (`ui.nativeEditor`)
-- The WebView <-> Nano UI switch lives in the theme flyout's **App UI** control (`ui.nativeEditor`); Standalone swaps editors in place (`MainWindow::switchEditorIfChosen`), plugins switch on next editor open.
+- The WebView <-> Nano UI switch lives in the theme flyout's **App UI** control (`ui.nativeEditor`); Standalone swaps editors in place (`MainWindow::switchEditorIfChosen`), plugins switch on next editor open. With nothing stored, Rune is the default, and the WebView where Rune cannot run (`PluginProcessorAdapter::wantsNativeEditor`), on Linux too.
+- Nano Q is not in a release: `SOUNDSHED_NANOQ_UI` is off by default and the three release scripts pass `OFF`. Configure with `-DSOUNDSHED_NANOQ_UI=ON` to work on it inside the JUCE app; running a release script turns it off again in the tree it uses.
 - App settings are stored in `data/v1/soundshed.db` (`items` table, type `setting`), **not** `settings/app.json`.
 - `onAppInfo` (`stateHandlers.ts`) rebuilds `environment` field-by-field — add any new `environment.*` flag there or it is silently dropped.
-- Defer initial beta notice/themed dialogs until `mAppliedTheme == mState.theme` so `Paragraph` captures the active theme's text colour.
+- Defer the screen reader offer and other themed dialogs until `mAppliedTheme == mState.theme` so `Paragraph` captures the active theme's text colour.
 
 ## Live Verification & Stress Testing
 - **ASan UI stress harness:** Run `nanoq/tools/stress-ui.ps1` (`-Build asan` or `RelWithDebInfo`, replay via `-Replay <run>\commands.log`) after UI overlay/timer/lifetime changes. Avoid `windows_hook_rtl_allocators=true` (Windows shell false positives).

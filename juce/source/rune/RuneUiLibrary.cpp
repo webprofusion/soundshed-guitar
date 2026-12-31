@@ -81,7 +81,7 @@ juce::File installedRuneUiFolder()
 }
 
 /// Set when Rune could not load or start, for want of a GPU, say. It would fail again, so
-/// the rest of this process uses Nano Q. The user's choice stays stored, for a later run to try.
+/// the rest of this process uses another UI. The user's choice stays stored, for a later run to try.
 std::atomic<bool> gRuneCannotStart{false};
 } // namespace
 
