@@ -150,6 +150,33 @@ pub(crate) fn build_node_card(
         &theme.skin.backdrops.node_plain
     };
 
+    // Build card box styled from NodeSkin + category accent border
+    let mut card_box = node_skin.face.box_;
+
+    if is_drop_hover {
+        card_box.border = 2.0;
+        card_box.border_colour = color_to_argb(theme.accent());
+        card_box.ring = 3.0;
+        card_box.ring_colour = color_to_argb(set_alpha(theme.accent(), 0.35));
+    } else if takes_drag {
+        card_box.border = 2.0;
+        card_box.border_colour = color_to_argb(theme.accent());
+        card_box.ring = 2.0;
+        card_box.ring_colour = color_to_argb(set_alpha(theme.accent(), 0.24));
+    } else if missing {
+        card_box.border = 1.5;
+        card_box.border_colour = theme.t().error;
+    } else if !node_skin.fixed_border {
+        let border_col = if selected { accent } else { set_alpha(accent, 0.72) };
+        card_box.border = 1.0;
+        card_box.border_colour = color_to_argb(border_col);
+
+        if selected {
+            card_box.ring = 2.0;
+            card_box.ring_colour = color_to_argb(set_alpha(accent, 0.25));
+        }
+    }
+
     // Compact icon-tile mode (42x42)
     if icons_mode {
         let nid = node_id.to_string();
@@ -159,25 +186,7 @@ pub(crate) fn build_node_card(
             .focusable(true)
             .size(ICON_CARD_SZ, ICON_CARD_SZ)
             .center()
-            .radius(9.0)
-            .fill(theme.card())
-            .border(
-                if selected || is_drop_hover || takes_drag {
-                    2.0
-                } else {
-                    1.0
-                },
-                if is_drop_hover || takes_drag {
-                    theme.accent()
-                } else if missing {
-                    theme.error()
-                } else if selected {
-                    accent
-                } else {
-                    set_alpha(accent, 0.55)
-                },
-            )
-            .opacity(if is_being_dragged {
+            .layer_opacity(if is_being_dragged {
                 0.35
             } else if enabled {
                 1.0
@@ -187,6 +196,13 @@ pub(crate) fn build_node_card(
             .cursor(Cursor::Pointer)
             .help(title.as_str())
             .on_press(move |s: &mut AppState| s.select_node(nid.clone()));
+        let mut face = node_skin.face;
+        face.box_ = card_box;
+        tile = apply_key_face(tile, &face, node_bd, theme.corner(10.0), |rel| s.assets.image(rel));
+
+        if !enabled {
+            tile = tile.border_dash(4.0, 3.0);
+        }
 
         if s.is_split() {
             tile = tile.press_on_down();
@@ -321,33 +337,6 @@ pub(crate) fn build_node_card(
     let has_thumb = equip_img.is_some();
     let card_h = card_height_for(has_thumb, !subtitle.is_empty(), !arch_badge.is_empty(), theme.text_hold);
 
-    // Build card box styled from NodeSkin + category accent border
-    let mut card_box = node_skin.face.box_;
-
-    if is_drop_hover {
-        card_box.border = 2.0;
-        card_box.border_colour = color_to_argb(theme.accent());
-        card_box.ring = 3.0;
-        card_box.ring_colour = color_to_argb(set_alpha(theme.accent(), 0.35));
-    } else if takes_drag {
-        card_box.border = 2.0;
-        card_box.border_colour = color_to_argb(theme.accent());
-        card_box.ring = 2.0;
-        card_box.ring_colour = color_to_argb(set_alpha(theme.accent(), 0.24));
-    } else if missing {
-        card_box.border = 1.5;
-        card_box.border_colour = theme.t().error;
-    } else if !node_skin.fixed_border {
-        let border_col = if selected { accent } else { set_alpha(accent, 0.52) };
-        card_box.border = if selected { 1.5 } else { 1.0 };
-        card_box.border_colour = color_to_argb(border_col);
-
-        if selected {
-            card_box.ring = 2.0;
-            card_box.ring_colour = color_to_argb(set_alpha(accent, 0.25));
-        }
-    }
-
     let mut card = col()
         .key(format!("node/{node_id}"))
         .w(card_w)
@@ -364,18 +353,16 @@ pub(crate) fn build_node_card(
     } else {
         theme.corner(10.0)
     };
-    card = apply_control_box(card, &card_box, Some(card_r));
+    let mut face = node_skin.face;
+    face.box_ = card_box;
+    card = apply_key_face(card, &face, node_bd, card_r, |rel| s.assets.image(rel));
 
     if !selected && !is_drop_hover && !missing && !node_skin.fixed_border {
         card = card.hover_border(accent);
     }
 
-    for layer in backdrop_layers(node_bd, card_r, |rel| s.assets.image(rel)) {
-        card = card.child(layer);
-    }
-
     // Subtle category underglow tint along bottom edge when enabled
-    if enabled && !theme.is_light() {
+    if enabled && !node_skin.face.drawn {
         card = card.child(
             el().absolute(0.0, card_h - 22.0)
                 .w(card_w)
@@ -400,14 +387,7 @@ pub(crate) fn build_node_card(
                 .pixels_fit(&px, SurfaceFit::Fit),
         );
     } else {
-        let icon_well = el()
-            .size(ICON_WELL, ICON_WELL)
-            .radius(ICON_WELL * 0.5)
-            .center()
-            .fill(set_alpha(accent, 0.16))
-            .border(1.0, set_alpha(accent, 0.35))
-            .child(icon_el(&s.assets, &icon_name, 16.0, accent));
-        card = card.child(icon_well);
+        card = card.child(icon_well(&node_skin.icon, accent).child(icon_el(&s.assets, &icon_name, 16.0, accent)));
     }
 
     // Title & subtitle
@@ -584,7 +564,8 @@ pub(crate) fn build_node_card(
     if is_being_dragged {
         card = card.opacity(0.35);
     } else if !enabled {
-        card = card.opacity(0.48);
+        // As one layer, so the wall under the cap does not show through it.
+        card = card.layer_opacity(0.48).border_dash(4.0, 3.0);
     }
 
     // Wire click (select), double-click (replace), right-click (context menu), and drag-and-drop reorder

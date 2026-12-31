@@ -134,28 +134,7 @@ pub(super) fn build_output_group(s: &AppState, theme: &Theme, meter_col_w: f32, 
         .center();
 
     let eq_icon_col = if let Some((ks, bd)) = eq_skin_key {
-        eq_btn = apply_control_box(eq_btn, &ks.box_, Some(eq_radius));
-
-        if ks.wall > 0.0 && visible(ks.wall_bottom) {
-            eq_btn = eq_btn.child(
-                el().pin(Some(0.0), None, Some(0.0), Some(0.0))
-                    .h(ks.wall.min(4.0))
-                    .radius(eq_radius)
-                    .gradient(argb(ks.wall_top), argb(ks.wall_bottom)),
-            );
-
-            if ks.wall_edge > 0.0 && visible(ks.wall_edge_colour) {
-                eq_btn = eq_btn.child(
-                    el().pin(Some(0.0), None, Some(0.0), Some(ks.wall.min(4.0)))
-                        .h(ks.wall_edge.min(1.5))
-                        .fill(argb(ks.wall_edge_colour)),
-                );
-            }
-        }
-
-        for layer in backdrop_layers(bd, eq_radius, |rel| s.assets.image(rel)) {
-            eq_btn = eq_btn.child(layer);
-        }
+        eq_btn = apply_key_face(eq_btn, ks, bd, eq_radius, |rel| s.assets.image(rel));
 
         eq_btn = eq_btn.hover_brightness(1.06);
 

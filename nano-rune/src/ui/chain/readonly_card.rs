@@ -17,7 +17,7 @@ fn ems(line: &str) -> f32 {
 /// Inside a card's edge, its 1 px border included: at the sides, the top and the foot (`.signal-node`).
 pub(super) const CARD_PAD: [f32; 3] = [13.0, 9.0, 11.0];
 /// The round well behind a card's icon.
-pub(super) const ICON_WELL: f32 = 30.0;
+const ICON_WELL: f32 = 30.0;
 /// The room a card's artwork takes under its top padding.
 pub(super) const THUMB_ROOM: f32 = 24.0;
 /// Between the picture and the name.
@@ -231,7 +231,7 @@ pub(crate) fn build_readonly_node_card(
         card_box.border_colour = theme.t().error;
     } else if !node_skin.fixed_border {
         card_box.border = 1.0;
-        card_box.border_colour = color_to_argb(set_alpha(accent, 0.52));
+        card_box.border_colour = color_to_argb(set_alpha(accent, 0.72));
     }
 
     let mut tip = raw_name;
@@ -254,7 +254,7 @@ pub(crate) fn build_readonly_node_card(
         .pt(CARD_PAD[1] + if has_thumb { THUMB_ROOM } else { 0.0 })
         .pb(CARD_PAD[2])
         .gap(PICTURE_GAP)
-        .opacity(if enabled { 1.0 } else { 0.5 })
+        .layer_opacity(if enabled { 1.0 } else { 0.5 })
         .help(tip);
 
     let card_r = if card_box.radius > 0.0 {
@@ -262,13 +262,15 @@ pub(crate) fn build_readonly_node_card(
     } else {
         theme.corner(10.0)
     };
-    card = apply_control_box(card, &card_box, Some(card_r));
+    let mut face = node_skin.face;
+    face.box_ = card_box;
+    card = apply_key_face(card, &face, node_bd, card_r, |rel| s.assets.image(rel));
 
-    for layer in backdrop_layers(node_bd, card_r, |rel| s.assets.image(rel)) {
-        card = card.child(layer);
+    if !enabled {
+        card = card.border_dash(4.0, 3.0);
     }
 
-    if enabled && !theme.is_light() {
+    if enabled && !node_skin.face.drawn {
         card = card.child(
             el().absolute(0.0, card_h - 22.0)
                 .w(card_w)
@@ -289,14 +291,7 @@ pub(crate) fn build_readonly_node_card(
                 .pixels_fit(&px, SurfaceFit::Fit),
         );
     } else {
-        let icon_well = el()
-            .size(ICON_WELL, ICON_WELL)
-            .radius(ICON_WELL * 0.5)
-            .center()
-            .fill(set_alpha(accent, 0.16))
-            .border(1.0, set_alpha(accent, 0.35))
-            .child(icon_el(&s.assets, &icon_name, 16.0, accent));
-        card = card.child(icon_well);
+        card = card.child(icon_well(&node_skin.icon, accent).child(icon_el(&s.assets, &icon_name, 16.0, accent)));
     }
 
     let name_col = argb(node_skin.name.colour);
@@ -365,6 +360,33 @@ pub(crate) fn build_readonly_node_card(
         w: card_w,
         h: card_h,
     }
+}
+
+/// The lit well behind a card's icon (`.node-icon`). A theme's own well is opaque (Studio 1973's
+/// dark jewel), the light themes' a flat tint, and the rest glow in the category's colour.
+pub(super) fn icon_well(skin: &ControlBox, accent: Color) -> El {
+    let well = el().size(ICON_WELL, ICON_WELL).radius(ICON_WELL * 0.5).center();
+    // CSS runs a circle's gradient out to the box's farthest corner.
+    let glow = |centre_y: f32, stops: [(f32, Color); 2]| {
+        let reach = (0.5_f32.powi(2) + (1.0 - centre_y).powi(2)).sqrt() * ICON_WELL;
+        ([0.5, centre_y], reach, stops)
+    };
+
+    if skin.fill_bottom >> 24 == 0xFF {
+        let (centre, reach, stops) = glow(0.35, [(0.0, set_alpha(accent, 0.38)), (0.78, set_alpha(accent, 0.0))]);
+        let mut base = *skin;
+        base.fill_top = base.fill_bottom;
+        return apply_control_box(well, &base, Some(ICON_WELL * 0.5)).radial_gradient(centre, reach, stops);
+    }
+
+    let well = well.border(1.0, set_alpha(accent, 0.24));
+
+    if skin.fill_top == skin.fill_bottom {
+        return well.fill(set_alpha(accent, 0.12));
+    }
+
+    let (centre, reach, stops) = glow(0.38, [(0.0, set_alpha(accent, 0.28)), (0.72, set_alpha(accent, 0.07))]);
+    well.radial_gradient(centre, reach, stops)
 }
 
 #[cfg(test)]

@@ -107,28 +107,7 @@ fn tb_btn(
 
     if let Some((ks, bd)) = skin_key {
         let r = ks.box_.radius.min(14.0);
-        b = apply_control_box(b, &ks.box_, Some(r));
-
-        if ks.wall > 0.0 && visible(ks.wall_bottom) {
-            b = b.child(
-                el().pin(Some(0.0), None, Some(0.0), Some(0.0))
-                    .h(ks.wall.min(4.0))
-                    .radius(r)
-                    .gradient(argb(ks.wall_top), argb(ks.wall_bottom)),
-            );
-
-            if ks.wall_edge > 0.0 && visible(ks.wall_edge_colour) {
-                b = b.child(
-                    el().pin(Some(0.0), None, Some(0.0), Some(ks.wall.min(4.0)))
-                        .h(ks.wall_edge.min(1.5))
-                        .fill(argb(ks.wall_edge_colour)),
-                );
-            }
-        }
-
-        for layer in backdrop_layers(bd, r, |rel| s.assets.image(rel)) {
-            b = b.child(layer);
-        }
+        b = apply_key_face(b, ks, bd, r, |rel| s.assets.image(rel));
 
         b = b.hover_fill(set_alpha(theme.text(), 0.12));
     } else {

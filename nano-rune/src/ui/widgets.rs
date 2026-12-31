@@ -7,7 +7,8 @@ use crate::model::{
 };
 use crate::text_field::TextEdit;
 use crate::theme::{
-    Backdrop, KeySkin, Theme, apply_control_box, argb, backdrop_layers, contrast_ink, mix, set_alpha, visible,
+    Backdrop, KeySkin, Theme, apply_control_box, apply_key_face, argb, backdrop_layers, contrast_ink, mix, set_alpha,
+    visible,
 };
 use crate::ui::fit_row::icons_only;
 use crate::ui::scroll_bar::ScrollBar;
@@ -185,12 +186,11 @@ fn button_face(
     let skin = skin_key
         .filter(|(ks, _)| ks.drawn)
         .map(|(ks, bd)| (ks, bd, theme.corner(ks.box_.radius).min(h * 0.5)));
-    let layers = skin.map_or_else(Vec::new, |(_, bd, r)| backdrop_layers(bd, r, |rel| assets.image(rel)));
     let label = label_text.map(|lbl| text(lbl).font(theme.ui_font(10.5, 600.0).tracking(0.5)).color(ink));
 
     // A label on a plain box is one element, not a box around a text: a page shows dozens of them.
     let (btn, label) = match label {
-        Some(label) if icon_name.is_none() && layers.is_empty() && skin.is_none_or(|(ks, _, _)| ks.wall <= 0.0) => {
+        Some(label) if icon_name.is_none() && skin.is_none_or(|(_, bd, _)| bd.layers.is_empty()) => {
             (label.align(Align::Center).align_y(Align::Center), None)
         }
         label => (row().center().gap(5.0), label),
@@ -206,29 +206,8 @@ fn button_face(
         btn = btn.w(width);
     }
 
-    if let Some((ks, _, r)) = skin {
-        btn = apply_control_box(btn, &ks.box_, Some(r));
-
-        if ks.wall > 0.0 && visible(ks.wall_bottom) {
-            btn = btn.child(
-                el().pin(Some(0.0), None, Some(0.0), Some(0.0))
-                    .h(ks.wall.min(4.0))
-                    .radius(r)
-                    .gradient(argb(ks.wall_top), argb(ks.wall_bottom)),
-            );
-
-            if ks.wall_edge > 0.0 && visible(ks.wall_edge_colour) {
-                btn = btn.child(
-                    el().pin(Some(0.0), None, Some(0.0), Some(ks.wall.min(4.0)))
-                        .h(ks.wall_edge.min(1.5))
-                        .fill(argb(ks.wall_edge_colour)),
-                );
-            }
-        }
-
-        for layer in layers {
-            btn = btn.child(layer);
-        }
+    if let Some((ks, bd, r)) = skin {
+        btn = apply_key_face(btn, ks, bd, r, |rel| assets.image(rel));
     } else {
         let r6 = theme.corner(6.0);
         let r8 = theme.corner(8.0);

@@ -19,7 +19,7 @@ use node_card::module_picture;
 pub use readonly_card::ReadOnlyChainOpts;
 pub(super) use readonly_card::build_readonly_node_card;
 use readonly_card::{
-    CARD_PAD, ICON_WELL, LINE_GAP, PICTURE_GAP, THUMB_ROOM, card_height_for, card_text_width, card_width_for,
+    CARD_PAD, LINE_GAP, PICTURE_GAP, THUMB_ROOM, card_height_for, card_text_width, card_width_for, icon_well,
 };
 use scene_bar::*;
 use tile_drop::{takes_dragged_resource, with_node_drops};
@@ -37,7 +37,7 @@ use crate::name_order::compare_names;
 use crate::protocol_ext::fx_item_key;
 use crate::theme::ControlText;
 use crate::theme::{
-    Theme, apply_control_box, argb, backdrop_layers, color_to_argb, node_class_accent, saturate, set_alpha,
+    ControlBox, Theme, apply_control_box, apply_key_face, argb, color_to_argb, node_class_accent, saturate, set_alpha,
 };
 use crate::ui::chain_strip::{Piece, build_strip, edge_key};
 use crate::ui::side_menu::tab_strip;
@@ -272,11 +272,9 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
         .center();
     let fab_ink = if crate::ui::control_bar::tool_key_has_box(theme) {
         let ks = &theme.skin.keys.tool;
-        fab_el = apply_control_box(fab_el, &ks.box_, Some(17.0));
-
-        for layer in backdrop_layers(&theme.skin.backdrops.key_tool, 17.0, |rel| s.assets.image(rel)) {
-            fab_el = fab_el.child(layer);
-        }
+        fab_el = apply_key_face(fab_el, ks, &theme.skin.backdrops.key_tool, 17.0, |rel| {
+            s.assets.image(rel)
+        });
 
         fab_el = fab_el.hover_brightness(1.08);
 
