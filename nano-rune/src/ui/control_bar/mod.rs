@@ -9,6 +9,7 @@ mod preset_pill;
 mod preset_row;
 mod save_modal;
 mod save_modal_tabs;
+mod transpose_flyout;
 mod unsaved_and_update;
 mod wide_bar;
 mod wide_bar_sections;
@@ -29,6 +30,8 @@ use preset_pill::*;
 pub use preset_pill::{build_controls_sheet_overlay, build_preset_pill};
 use preset_row::{more_key, new_key, save_key, step_key};
 pub use save_modal::build_save_preset_modal_overlay;
+pub use transpose_flyout::build_transpose_flyout_overlay;
+use transpose_flyout::set_transpose_semitones;
 pub use unsaved_and_update::build_update_modal_overlay;
 pub use wide_bar::build_wide_control_bar;
 use wide_bar::{build_input_group, meter_column_width};
@@ -334,6 +337,7 @@ mod tests {
             "ctrl/in-cal-btn",
             "ctrl/in-mode",
             "ctrl/gate-more",
+            "ctrl/transpose-more",
             "ctrl/out-status",
             "ctrl/eq-edit",
         ] {
@@ -345,6 +349,7 @@ mod tests {
                 s.input_levelling_flyout_open
                     || s.input_mode_flyout_open
                     || s.gate_settings_flyout_open
+                    || s.transpose_flyout_open
                     || s.output_status_flyout_open
                     || s.global_eq_open,
                 "{key}"

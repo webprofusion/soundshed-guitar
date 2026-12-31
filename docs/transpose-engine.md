@@ -1,9 +1,10 @@
 # Transpose engine: SpliceTransposer
 
 Record of the Low Latency transpose engine (`core/src/dsp/SpliceTransposer.h`): what it does,
-why, and the measurements behind its constants. The global transpose always runs it, and the
+why, and the measurements behind its constants. The global transpose and the
 `transpose` and `pitch_shift` effects offer it as Engine: Low Latency beside Signalsmith Stretch
-(High Quality, the default for nodes, so presets saved before it sound as they did).
+(High Quality). Low Latency is the default for a new node; one saved before it was, without an
+`engine` value, loads on High Quality and sounds as it did.
 
 ## Why another engine
 

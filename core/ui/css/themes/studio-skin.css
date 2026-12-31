@@ -348,7 +348,7 @@ body.theme-studio .modal-content {
 .theme-studio .default-effect-shell .resource-clear-btn,
 .theme-studio .default-effect-shell .resource-browse-btn,
 .theme-studio .input-vu-meter-dropdown-trigger,
-.theme-studio .gate-settings-trigger,
+.theme-studio .control-settings-trigger,
 .theme-studio .output-quick-mute-btn,
 .theme-studio .output-status-trigger {
   --studio-key-wall: #cfcfca;

@@ -279,7 +279,7 @@
     {"unit": "amount", "min": 0, "max": 10, "value": 5, "text": "5.00", "flyout": "5.0"},
     {"unit": "dB", "min": -24, "max": 24, "value": -12.5, "text": "-12.50dB", "flyout": "-12.5 dB"},
     {"unit": "dB", "min": -100, "max": 0, "value": -80, "text": "-80.00dB", "flyout": "-80 dB"},
-    {"unit": "st", "min": -12, "max": 12, "step": 1, "value": 3, "text": "3st", "flyout": "3.0 st"},
+    {"unit": "st", "min": -12, "max": 12, "step": 1, "value": 3, "text": "3st", "flyout": "3 st"},
     {"unit": "st", "min": -12, "max": 12, "step": 1, "value": 3.5, "text": "3.50st", "flyout": "3.5 st"},
     {"unit": "ms", "min": 0, "max": 500, "value": 250, "text": "250.00ms", "flyout": "250 ms"},
     {"unit": "ms", "min": 0, "max": 50, "value": 12.34, "text": "12.34ms", "flyout": "12.3 ms"},

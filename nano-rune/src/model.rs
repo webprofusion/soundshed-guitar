@@ -360,6 +360,8 @@ pub struct GlobalChainConfig {
     pub pickup_enabled: bool,
     pub pickup_params: BTreeMap<String, f64>,
     pub transpose_semitones: f64,
+    pub transpose_mix: f64,
+    pub transpose_low_latency: bool, // the engine: Low Latency, or High Quality
     pub transpose_smooth_chords: bool,
     pub transpose_tone_correction: f64, // percent, 0 is off
     pub eq_enabled: bool,
@@ -391,6 +393,8 @@ impl Default for GlobalChainConfig {
             pickup_enabled: false,
             pickup_params: BTreeMap::new(),
             transpose_semitones: 0.0,
+            transpose_mix: 1.0,
+            transpose_low_latency: true,
             transpose_smooth_chords: false,
             transpose_tone_correction: 30.0,
             eq_enabled: false,

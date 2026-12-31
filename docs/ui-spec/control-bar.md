@@ -427,10 +427,33 @@ The **TRANSPOSE** knob shifts the guitar's pitch up or down for every preset.
 | Control | What it does | Range / default |
 |---|---|---|
 | **TRANSPOSE** | Shifts the pitch in whole semitones | -12 to +12 st / 0 st |
+| Settings button | Opens the transpose settings | |
 
-- **Rules**: 0 turns it off; any other value turns it on. There is no separate switch. In the **Processing** tab
-  in **Performance**, **Smooth Chords for Transpose** makes held chords steadier and **Tone Correction for Transpose** keeps
-  the guitar's tone.
+- **Rules**: 0 turns it off; any other value turns it on. There is no separate switch.
+
+### Transpose settings flyout
+
+The flyout has every parameter of the Transpose effect, for the global transpose.
+
+- **Opens from**: the small button by the transpose knob.
+- **Shows**: the title **Transpose**, the controls and **Reset to defaults**.
+- **Controls**:
+
+| Control | What it does | Range / default |
+|---|---|---|
+| **Semitones** | Same as the knob on the bar | -12 to +12 st / 0 st |
+| **Mix** | How much of the shifted sound is heard against the guitar as played | 0 to 1 / 1 |
+| **Engine** | **Low Latency** keeps up with the playing. **High Quality** is a different engine with 80 ms of delay | **Low Latency** (default) or **High Quality** |
+| **Smooth Chords** | Plays held chords more smoothly at shifts of 3 semitones or more, for more CPU. Low Latency only | Off |
+| **Tone Correction** | Keeps the guitar's tone where it was before the shift, based on an average electric guitar | 0 to 200% / 30% |
+
+- **Actions**: **Reset to defaults** puts every parameter back without asking, the shift included.
+- **Rules**:
+  - The settings are kept with the global effects, like the knob itself.
+  - Smooth Chords and Tone Correction add no latency. Tone Correction changes nothing at 0 st; 100% is matched to the
+    average guitar, and more is stronger. A global transpose that was shifting when it was saved, before Tone
+    Correction existed, stays at 0.
+- **Keys**: Escape or a press outside closes it.
 
 ### Doubler
 

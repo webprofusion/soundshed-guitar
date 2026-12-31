@@ -652,14 +652,9 @@ void MultiPresetMixer::SetGlobalTranspose(int semitones)
     EditGlobalChain().SetTranspose(semitones);
 }
 
-void MultiPresetMixer::SetGlobalTransposeSmoothChords(bool enabled)
+bool MultiPresetMixer::SetGlobalTransposeParam(const std::string& key, double value)
 {
-    EditGlobalChain().SetTransposeSmoothChords(enabled);
-}
-
-void MultiPresetMixer::SetGlobalTransposeToneCorrection(double percent)
-{
-    EditGlobalChain().SetTransposeToneCorrection(percent);
+    return EditGlobalChain().SetTransposeParam(key, value);
 }
 
 void MultiPresetMixer::SetGlobalEQEnabled(bool enabled)

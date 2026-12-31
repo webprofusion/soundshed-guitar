@@ -159,6 +159,7 @@ pub struct AppState {
     pub midi_edit_address: TextEdit,
     pub input_mode_flyout_open: bool,
     pub gate_settings_flyout_open: bool,
+    pub transpose_flyout_open: bool,
     /// Whether the gate's further settings show, as they were left.
     pub gate_more_open: bool,
     pub output_status_flyout_open: bool,

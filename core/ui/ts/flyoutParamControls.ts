@@ -6,8 +6,8 @@
  * `control: "picker"` (enumPicker.ts), which spans the control and value columns.
  *
  * The rows hold no state of their own. A binding says where values come from and where a change
- * goes, so the same rows drive the global noise gate (gateSettings.ts) and Pickup Match's tab in
- * the input calibration flyout (pickupMatchGlobal.ts). Styles: css/flyout-params.css.
+ * goes, so the same rows drive the global noise gate (gateSettings.ts), the global transpose
+ * (transposeSettings.ts) and Pickup Match's tab in the input calibration flyout (pickupMatchGlobal.ts). Styles: css/flyout-params.css.
  */
 
 import { GenericKnob } from "./knob.js";
@@ -28,6 +28,8 @@ export interface FlyoutParamBinding {
   value(def: ParameterDef): number;
   /** Sends a change: `commit` is false while a knob is moving and true when it is let go. */
   apply(key: string, value: number, commit: boolean): void;
+  /** What a parameter does, as its row's tooltip. */
+  hint?(def: ParameterDef): string | undefined;
 }
 
 /**
@@ -60,7 +62,9 @@ export function formatFlyoutParamValue(value: number, def: ParameterDef): string
   if (def.labels?.length) {
     return enumLabel(value, def.labels, def.min, def.step) ?? `${Math.round(value)}`;
   }
-  const text = fixed(value, valueDecimals(def));
+  // A parameter that moves in whole steps reads as a whole number: "-5 st".
+  const isWhole = Number.isInteger(def.step || undefined) && Number.isInteger(value);
+  const text = fixed(value, isWhole ? 0 : valueDecimals(def));
   // "amount" is the catalogue's word for no unit, as the params panel reads it.
   return def.unit && def.unit !== "amount" ? `${text} ${def.unit}` : text;
 }
@@ -71,10 +75,12 @@ export function buildFlyoutParamRow(def: ParameterDef, binding: FlyoutParamBindi
   const value = binding.value(def);
   const display = escapeHtml(formatFlyoutParamValue(value, def));
   const key = escapeHtml(def.key);
+  const hint = binding.hint?.(def);
+  const title = hint ? ` title="${escapeHtml(hint)}"` : "";
 
   if (isPickerParam(def)) {
     return `
-      <div class="flyout-param-row is-picker">
+      <div class="flyout-param-row is-picker"${title}>
         <span class="flyout-param-label">${label}</span>
         ${buildEnumPickerButtonHtml(binding.idPrefix, def, value)}
       </div>`;
@@ -82,7 +88,7 @@ export function buildFlyoutParamRow(def: ParameterDef, binding: FlyoutParamBindi
 
   if (isSwitchParam(def)) {
     return `
-      <div class="flyout-param-row is-switch">
+      <div class="flyout-param-row is-switch"${title}>
         <span class="flyout-param-label">${label}</span>
         <label class="toggle-switch">
           <input type="checkbox" class="flyout-param-toggle" data-param-key="${key}" ${value >= 0.5 ? "checked" : ""} />
@@ -93,7 +99,7 @@ export function buildFlyoutParamRow(def: ParameterDef, binding: FlyoutParamBindi
   }
 
   return `
-    <div class="flyout-param-row">
+    <div class="flyout-param-row"${title}>
       <span class="flyout-param-label">${label}</span>
       <div class="knob flyout-param-knob" data-param-key="${key}" data-value="${value}">
         <div class="knob-indicator"></div>

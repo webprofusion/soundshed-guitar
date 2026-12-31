@@ -78,6 +78,7 @@ impl AppState {
 
         self.input_mode_flyout_open = false;
         self.gate_settings_flyout_open = false;
+        self.transpose_flyout_open = false;
         self.output_status_flyout_open = false;
 
         if was_out_status {
@@ -279,6 +280,7 @@ impl AppState {
             self.after_output_status_closed();
         });
         close!(self.gate_settings_flyout_open, self.gate_settings_flyout_open = false);
+        close!(self.transpose_flyout_open, self.transpose_flyout_open = false);
         close!(self.input_levelling_modal_open, self.close_form(OpenForm::InputProfile));
         close!(
             self.input_levelling_flyout_open,

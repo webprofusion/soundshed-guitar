@@ -31,6 +31,7 @@
 #include "dsp/effects/TransposeEffect.h"
 #include "helpers/AudioThreadAllocations.h"
 #include "helpers/GuitarPhraseSynth.h"
+#include "presets/PresetTypesJson.h"
 #include "NonFiniteInputs.h"
 
 namespace
@@ -201,9 +202,12 @@ void TestLatencyByEngine()
     TransposeEffect effect;
     effect.Prepare(kSampleRate, kBlockSize);
     effect.SetParam("semitones", -2.0);
+    const int byDefault = effect.GetLatencySamples();
+    effect.SetParam("engine", 0.0);
     const int highQuality = effect.GetLatencySamples();
     effect.SetParam("engine", 1.0);
     const int lowLatency = effect.GetLatencySamples();
+    Check(byDefault == lowLatency, "A fresh node is on Low Latency", std::to_string(byDefault));
     Check(highQuality == 3840, "High Quality reports 80 ms", std::to_string(highQuality));
     Check(lowLatency == 768, "Low Latency reports 16 ms", std::to_string(lowLatency));
 }
@@ -516,6 +520,52 @@ void TestGlobalNodeKeepsRunning()
           "a stored chain with the node off is rebuilt running at 0 st");
 }
 
+void TestGlobalOptions()
+{
+    std::cout << "\n--- The global transpose's options ---\n";
+    GlobalChain chain;
+    auto& running = chain.Running();
+    chain.editor.SetTranspose(-2);
+
+    // Every parameter the effect declares can be set, is stored, and is played.
+    const std::vector<std::pair<const char*, double>> choices = {
+        {"mix", 0.5}, {"engine", 0.0}, {"smoothChords", 1.0}, {"toneCorrection", 80.0}, {"semitones", -5.0}};
+    const auto info = guitarfx::EffectRegistry::Instance().GetTypeInfo(guitarfx::EffectGuids::kTranspose);
+    Check(info && info->parameters.size() == choices.size(), "each of Transpose's parameters is covered here");
+
+    for (const auto& [key, value] : choices)
+    {
+        Check(chain.editor.SetTransposeParam(key, value) && chain.ConfigNode().params.at(key) == value &&
+                  running.GetParam(key) == value,
+              std::string(key) + " is stored and played");
+    }
+
+    Check(chain.ConfigNode().enabled && running.GetLatencySamples() == 3840, "High Quality runs, with its latency");
+    Check(!chain.editor.SetTransposeParam("nonsense", 1.0) &&
+              !chain.editor.SetTransposeParam("mix", test_support::RuntimeNaN()) && running.GetParam("mix") == 0.5,
+          "an unknown parameter or a NaN changes nothing");
+    chain.editor.SetTransposeParam("toneCorrection", 900.0);
+    Check(chain.ConfigNode().params.at("toneCorrection") == 200.0, "a value is held to its range");
+
+    // Saved and read back, a chosen engine is kept...
+    const auto reload = [](const guitarfx::SignalGraph& graph) {
+        guitarfx::GlobalSignalChainConfig config;
+        config.preChainGraph = guitarfx::DeserializeSignalGraph(guitarfx::SerializeSignalGraph(graph));
+        guitarfx::GlobalChainEditor::NormalizeConfig(config);
+        return guitarfx::GlobalChainEditor::LivePreChain(config.preChainGraph)
+            .FindNode("global_transpose")
+            ->params.at("engine");
+    };
+    Check(reload(chain.config.preChainGraph) == 0.0, "a chosen High Quality is kept through a save");
+
+    // ...while a chain from before there was a choice holds the old default, and played Low Latency.
+    auto older = GlobalChain().config.preChainGraph;
+    older.FindNode("global_transpose")->params["engine"] = 0.0;
+    Check(reload(older) == 1.0, "a chain saved before the choice stays on Low Latency");
+    older.FindNode("global_transpose")->params.erase("engine");
+    Check(reload(older) == 1.0, "and so does one from before the engines");
+}
+
 void TestGlobalSwitchingAudio()
 {
     std::cout << "\n--- The global transpose knob fades ---\n";
@@ -592,6 +642,7 @@ int main()
     TestBlockSizeIndependent();
     TestAllocationsAndNaN();
     TestGlobalNodeKeepsRunning();
+    TestGlobalOptions();
     TestGlobalSwitchingAudio();
     TestGlobalNoStaleReplay();
     std::cout << "\n" << (gFailures == 0 ? "All tests passed" : std::to_string(gFailures) + " failure(s)") << std::endl;

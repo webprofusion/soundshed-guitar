@@ -19,12 +19,12 @@ namespace guitarfx
  * Transpose: the whole input shifted by whole semitones, for playing in another tuning.
  *
  * Engines (`engine`):
- *   - High Quality (0, the default, so presets from before the second engine sound as they
- *     did): Signalsmith Stretch, 80 ms of latency. See SignalsmithSupport.h.
- *   - Low Latency (1): SpliceTransposer, a time-domain shifter that keeps attacks on time
- *     (they arrive 3-6 ms late shifting down) and reports its tap's mean delay, 16 ms. The
- *     global transpose always runs this one (GlobalChainEditor). docs/transpose-engine.md has
- *     the measurements.
+ *   - High Quality (0): Signalsmith Stretch, 80 ms of latency. See SignalsmithSupport.h. A node
+ *     stored before Low Latency was the default, without an `engine` key, loads on it
+ *     (PitchEngineLegacyMigration.h).
+ *   - Low Latency (1, the default): SpliceTransposer, a time-domain shifter that keeps attacks on
+ *     time (they arrive 3-6 ms late shifting down) and reports its tap's mean delay, 16 ms.
+ *     docs/transpose-engine.md has the measurements.
  *
  * Smooth Chords (`smoothChords`, off by default) lets the Low Latency engine hand held chords to
  * its chord path at shifts of 3 st or more (SpliceTransposer::SetChordPath).
@@ -423,7 +423,7 @@ class TransposeEffect : public EffectProcessor
     int mSemitones = 0;
     double mMix = 1.0;
     double mToneCorrection = kDefaultToneCorrection; ///< Percent.
-    Engine mEngine = Engine::HighQuality;
+    Engine mEngine = Engine::LowLatency;
     bool mSmoothChords = false;
     bool mConfigured = false;
     bool mNeedsEngage = true;
@@ -456,7 +456,7 @@ inline void RegisterTransposeEffect()
     info.requiresResource = false;
     info.parameters = {{"semitones", "Semitones", 0.0, -36.0, 12.0, "st", "", false, 1.0},
                        {"mix", "Mix", 1.0, 0.0, 1.0, "amount"},
-                       {"engine", "Engine", 0.0, 0.0, 1.0, "enum", "", false, 1.0, {"High Quality", "Low Latency"}},
+                       {"engine", "Engine", 1.0, 0.0, 1.0, "enum", "", false, 1.0, {"High Quality", "Low Latency"}},
                        {"smoothChords", "Smooth Chords", 0.0, 0.0, 1.0, "toggle"},
                        {"toneCorrection", "Tone Correction", TransposeEffect::kDefaultToneCorrection, 0.0,
                         TransposeEffect::kMostToneCorrection, "%", "", false, 1.0}};

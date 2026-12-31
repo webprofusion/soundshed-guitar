@@ -28,6 +28,11 @@ bool GraphHasNodeType(const SignalGraph& graph, const std::string& type)
     return false;
 }
 
+/// The global transpose node's `config` entry that says its `engine` was chosen. Until the global
+/// transpose offered its engine it always ran Low Latency, whatever the node held, and every stored
+/// chain holds the old default, High Quality, without it.
+constexpr const char* kEngineChosenKey = "engineChosen";
+
 /// Puts `node` straight after the chain's input: whatever the input fed, the node now feeds.
 void InsertAfterInput(SignalGraph& graph, GraphNode node)
 {
@@ -100,6 +105,12 @@ void GlobalChainEditor::NormalizeConfig(GlobalSignalChainConfig& config)
     for (auto& node : config.postChainGraph.nodes)
     {
         CanonicalizeNodeParams(node);
+    }
+
+    if (auto* node = FindNodeByIdOrType(config.preChainGraph, "global_transpose", EffectGuids::kTranspose);
+        node && node->config.find(kEngineChosenKey) == node->config.end())
+    {
+        node->params["engine"] = TransposeEffect::kLowLatencyEngine;
     }
 }
 
@@ -217,7 +228,6 @@ SignalGraph GlobalChainEditor::LivePreChain(const SignalGraph& configured)
     if (auto* node = FindNodeByIdOrType(live, "global_transpose", EffectGuids::kTranspose))
     {
         node->params["semitones"] = LiveTransposeSemitones(*node);
-        node->params["engine"] = TransposeEffect::kLowLatencyEngine;
         node->enabled = true;
     }
 
@@ -239,7 +249,6 @@ double GlobalChainEditor::LiveTransposeSemitones(const GraphNode& node)
 void GlobalChainEditor::PushLiveTranspose(const GraphNode& node)
 {
     mPre.SetNodeEnabled(node.id, true);
-    mPre.SetNodeParam(node.id, "engine", TransposeEffect::kLowLatencyEngine);
     mPre.SetNodeParam(node.id, "semitones", LiveTransposeSemitones(node));
 }
 
@@ -265,23 +274,40 @@ void GlobalChainEditor::SetTranspose(int semitones)
     }
 }
 
-void GlobalChainEditor::SetTransposeSmoothChords(bool enabled)
+bool GlobalChainEditor::SetTransposeParam(const std::string& key, double value)
 {
-    SetTransposeParam("smoothChords", enabled ? 1.0 : 0.0);
-}
+    const auto spec = EffectRegistry::Instance().FindParameter(EffectGuids::kTranspose, key);
 
-void GlobalChainEditor::SetTransposeToneCorrection(double percent)
-{
-    SetTransposeParam("toneCorrection", std::clamp(percent, 0.0, TransposeEffect::kMostToneCorrection));
-}
-
-void GlobalChainEditor::SetTransposeParam(const char* key, double value)
-{
-    if (auto* node = FindPreNode("global_transpose", EffectGuids::kTranspose))
+    if (!spec || !IsFinite(value))
     {
-        node->params[key] = value;
-        mPre.SetNodeParam(node->id, key, value);
+        return false;
     }
+
+    if (key == "semitones")
+    {
+        SetTranspose(static_cast<int>(std::round(std::clamp(value, -12.0, 12.0))));
+        return true;
+    }
+
+    auto* node = FindPreNode("global_transpose", EffectGuids::kTranspose);
+
+    if (!node)
+    {
+        return false;
+    }
+
+    // Stored as the effect will hold it, so the saved chain never carries a value it would not play.
+    const bool isSwitch = spec->unit == "toggle" || spec->unit == "enum";
+    const double held = isSwitch ? (value >= 0.5 ? 1.0 : 0.0) : std::clamp(value, spec->minValue, spec->maxValue);
+    node->params[key] = held;
+
+    if (key == "engine")
+    {
+        node->config[kEngineChosenKey] = "1";
+    }
+
+    mPre.SetNodeParam(node->id, key, held);
+    return true;
 }
 
 void GlobalChainEditor::SetEQEnabled(bool enabled)

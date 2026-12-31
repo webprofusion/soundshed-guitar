@@ -337,6 +337,15 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
         [&commands](bool on) { commands.SetGlobalChainToggle("gate.enabled", on); }, nullptr, gateSettings);
 
     // ── TRANSPOSE: as the web UI's knob, the transpose runs only while it transposes ──
+    auto transposeSettings = pill("ui-chevron-down", 9.0f);
+    transposeSettings->AccessName(Tr("audio.transposeSettings"));
+
+    if (!touch)
+    {
+        transposeSettings->Size(16, 14);
+    }
+
+    transposeSettings->onClick = [this, t = transposeSettings.get()] { OpenGlobalTranspose(t->Bounds()); };
     auto transpose = knobCell(
         Tr("common.transpose"), 62.0f, Param("semitones", Tr("common.transpose2"), " st", -12.0, 12.0, 0.0, 1.0),
         [chain] {
@@ -344,15 +353,12 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
                        ? NodeParam(chain().preChainGraph, "global_transpose", "semitones", 0.0)
                        : 0.0;
         },
-        [&commands](double v) {
-            const auto semitones = std::round(v);
-            commands.SetGlobalChainParam("transpose.semitones", semitones);
-            commands.SetGlobalChainToggle("transpose.enabled", semitones != 0.0);
-        },
+        [this](double v) { SetGlobalTransposeSemitones(v); },
         [](double v) {
             const int semitones = static_cast<int>(std::lround(v));
             return std::string(semitones >= 0 ? "+" : "") + std::to_string(semitones) + " st";
-        });
+        },
+        {}, {}, nullptr, transposeSettings);
 
     // ── EQ: its switch, and a button that opens its four bands ──
     // .eq-icon-btn: 48 x 48 with the web UI's bars, glowing in the accent while the EQ is on.

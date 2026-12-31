@@ -41,6 +41,7 @@ import {
 } from "./flyoutParamControls.js";
 import { GenericKnob } from "./knob.js";
 import { EffectTypeRegistry, type ParameterDef } from "./presetV2.js";
+import { createSettingsFlyout } from "./settingsFlyout.js";
 import type { GraphNode } from "./types.js";
 import { trHtml } from "./i18n.js";
 
@@ -60,8 +61,7 @@ let controlsInitialized = false;
 const byId = <T extends HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
 
 const gateToggleEl = (): HTMLInputElement | null => byId<HTMLInputElement>("gate-toggle");
-const flyoutEl = (): HTMLDivElement | null => byId<HTMLDivElement>("gate-settings-flyout");
-const flyoutTriggerEl = (): HTMLButtonElement | null => byId<HTMLButtonElement>("gate-settings-trigger");
+const flyoutEl = (): HTMLElement | null => gateFlyout.element();
 
 function getGateNode(): GraphNode | undefined {
   const graph = uiState.globalSignalChain?.preChainGraph;
@@ -252,74 +252,18 @@ function refreshFlyoutValues(): void {
   refreshGateLearnViews(GLOBAL_GATE_LEARN);
 }
 
-function isFlyoutOpen(): boolean {
-  return Boolean(flyoutEl() && !flyoutEl()!.hidden);
-}
-
-/**
- * Centres the flyout on its trigger, then pulls it back inside the window. Laid
- * out against its offset parent, the same way the input-calibration menu is.
- */
-function positionFlyout(): void {
-  const flyout = flyoutEl();
-  const trigger = flyoutTriggerEl();
-  if (!flyout || !trigger) {
-    return;
-  }
-
-  const offsetParent = flyout.offsetParent;
-  if (!(offsetParent instanceof HTMLElement)) {
-    return;
-  }
-
-  const viewportMargin = 8;
-  const parentRect = offsetParent.getBoundingClientRect();
-  const triggerRect = trigger.getBoundingClientRect();
-  const width = flyout.offsetWidth;
-
-  const centeredLeft = triggerRect.left + (triggerRect.width / 2) - parentRect.left - (width / 2);
-  const minLeft = viewportMargin - parentRect.left;
-  const maxLeft = window.innerWidth - viewportMargin - parentRect.left - width;
-  flyout.style.left = `${Math.round(Math.min(Math.max(centeredLeft, minLeft), Math.max(minLeft, maxLeft)))}px`;
-}
-
-export function closeGateSettingsFlyout(): void {
-  const flyout = flyoutEl();
-  if (flyout) {
-    flyout.hidden = true;
-  }
-  const trigger = flyoutTriggerEl();
-  trigger?.setAttribute("aria-expanded", "false");
-  trigger?.closest(".control-bar")?.classList.remove("has-open-gate-settings");
-}
-
-function openGateSettingsFlyout(): void {
-  const flyout = flyoutEl();
-  if (!flyout) {
-    return;
-  }
-
-  if (!flyoutBuilt && !buildFlyout()) {
-    return;
-  }
-
-  refreshFlyoutValues();
-  reflectGateEnabled(!(getGateNode()?.bypassed ?? true));
-  flyout.hidden = false;
-  positionFlyout();
-
-  const trigger = flyoutTriggerEl();
-  trigger?.setAttribute("aria-expanded", "true");
-  trigger?.closest(".control-bar")?.classList.add("has-open-gate-settings");
-}
-
-function toggleGateSettingsFlyout(): void {
-  if (isFlyoutOpen()) {
-    closeGateSettingsFlyout();
-  } else {
-    openGateSettingsFlyout();
-  }
-}
+const gateFlyout = createSettingsFlyout({
+  triggerId: "gate-settings-trigger",
+  flyoutId: "gate-settings-flyout",
+  prepare: () => {
+    if (!flyoutBuilt && !buildFlyout()) {
+      return false;
+    }
+    refreshFlyoutValues();
+    reflectGateEnabled(!(getGateNode()?.bypassed ?? true));
+    return true;
+  },
+});
 
 // ── Control bar ──────────────────────────────────────────────────────────────
 
@@ -361,31 +305,7 @@ export function initializeGateControls(): void {
     });
   }
 
-  flyoutTriggerEl()?.addEventListener("click", toggleGateSettingsFlyout);
-
-  document.addEventListener("mousedown", (event) => {
-    if (!isFlyoutOpen() || !(event.target instanceof Node)) {
-      return;
-    }
-    if (flyoutEl()?.contains(event.target) || flyoutTriggerEl()?.contains(event.target)) {
-      return;
-    }
-    closeGateSettingsFlyout();
-  });
-
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && isFlyoutOpen()) {
-      closeGateSettingsFlyout();
-      event.stopPropagation();
-    }
-  });
-
-  window.addEventListener("resize", () => {
-    if (isFlyoutOpen()) {
-      positionFlyout();
-    }
-  });
-
+  gateFlyout.bind();
   reflectGateEnabled(gateToggle?.checked ?? true);
 }
 

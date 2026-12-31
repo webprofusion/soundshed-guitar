@@ -2109,6 +2109,8 @@ bool TestTransposeLatencySpecific()
     }
 
     effect->Prepare(kTestSampleRate, kTestBlockSize);
+    // The Signalsmith engine's latency; Low Latency's is TransposeEffectTests'.
+    effect->SetParam("engine", 0.0);
     effect->SetParam("mix", 1.0);
 
     effect->SetParam("semitones", 0.0);
@@ -2207,6 +2209,7 @@ bool TestTransposeStaleBufferSpecific()
         }
 
         effect->Prepare(kTestSampleRate, kTestBlockSize);
+        effect->SetParam("engine", 0.0); // Stretch, whose buffers these are
         effect->SetParam("mix", 1.0);
 
         effect->SetParam("semitones", -5.0);
@@ -2245,6 +2248,7 @@ bool TestTransposeStaleBufferSpecific()
         }
 
         effect->Prepare(kTestSampleRate, kTestBlockSize);
+        effect->SetParam("engine", 0.0); // Stretch, whose buffers these are
         effect->SetParam("semitones", -5.0);
 
         effect->SetParam("mix", 0.5);

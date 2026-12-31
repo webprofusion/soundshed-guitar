@@ -833,7 +833,7 @@ then Tone3000, then the library export; the version and the API check are at the
 MIDI holds the two device sections below. DSP Performance shows DSP Load, Peak
 Load and Chain latency over three sub-tabs: **Diagnostics** (the input/output levels, the load plot
 and the per-node table, `ts/dspNodeTable.ts`: one dense row per node, grouped by chain and in
-signal order), **Processing** (cores, Fast NAM Engine, Smooth Chords and Tone Correction for Transpose, NAM quality) and **Levels & Switching**
+signal order), **Processing** (cores, Fast NAM Engine, NAM quality) and **Levels & Switching**
 (Preset Switching and Advanced DSP Level Targets). A section's sub-tabs are a
 `[data-sub-tabs]` bar beside `[data-sub-panel]` panels. Each tab is one partial under
 `ui-components/panels/`, and its id is `equipment-tab-<tabId>`; a new one needs the button,

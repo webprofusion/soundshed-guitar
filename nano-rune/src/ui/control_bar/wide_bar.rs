@@ -279,6 +279,24 @@ pub(super) fn build_input_group(s: &AppState, theme: &Theme, meter_col_w: f32, c
             },
         ));
 
+    let transpose_more_btn = record_anchor(
+        pill_btn_base(
+            "ctrl/transpose-more",
+            more_w,
+            more_h,
+            s.transpose_flyout_open,
+            theme.accent(),
+        )
+        .help(tr("audio.transposeSettings"))
+        .on_press(|s: &mut AppState| {
+            let open = !s.transpose_flyout_open;
+            s.close_popovers_over_controls();
+            s.transpose_flyout_open = open;
+        })
+        .child(icon_el(&s.assets, "ui-chevron-down", 9.0, theme.text_secondary())),
+        "anchor/transpose-cfg",
+    );
+
     let transpose_cell = col()
         .min_w(59.0)
         .items_center()
@@ -293,23 +311,11 @@ pub(super) fn build_input_group(s: &AppState, theme: &Theme, meter_col_w: f32, c
             tr("common.transpose2"),
             &format!("{:+.0} st", gc.transpose_semitones),
             format!("{:.0}", gc.transpose_semitones),
-            None,
+            Some(34.0),
             false,
-            None,
-            |s, norm| {
-                let st = ((norm as f64) * 24.0 - 12.0).round().clamp(-12.0, 12.0);
-                s.client.global_chain.transpose_semitones = st;
-                s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
-                s.proto
-                    .set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
-            },
-            |s, v| {
-                let st = v.round().clamp(-12.0, 12.0);
-                s.client.global_chain.transpose_semitones = st;
-                s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
-                s.proto
-                    .set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
-            },
+            Some(transpose_more_btn),
+            |s, norm| set_transpose_semitones(s, norm as f64 * 24.0 - 12.0),
+            set_transpose_semitones,
         ));
 
     row()

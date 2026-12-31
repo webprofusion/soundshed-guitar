@@ -309,6 +309,13 @@ html[data-control-strip] .control-bar[data-compact-controls="open"] .control-bar
   box-shadow: var(--shadow-xl);
 }
 
+/* A knob's settings flyout hangs inside the sheet, which scrolls: the sheet makes room for it. */
+html[data-control-strip] .control-bar.has-open-settings-flyout[data-compact-controls="open"] .control-bar-controls-panel {
+  align-content: flex-start;
+  min-height: min(70vh, 390px);
+  max-height: min(70vh, 390px);
+}
+
 /* A large window always has room for the sheet, and a sheet that scrolls would clip the gate's and
    the meters' flyouts, which hang inside it. */
 html[data-control-strip]:not([data-density="compact"]) .control-bar[data-compact-controls="open"] .control-bar-controls-panel {

@@ -22,7 +22,6 @@ import { CHANNEL_MODE_CONTROL_SETTING, DSP_NOMINAL_LEVEL_DEFAULT,DSP_NOMINAL_LEV
 import { initMultiCoreToggle, refreshMultiCoreToggle } from "./settings/multiCore.js";
 import { refreshNativeEditorToggle } from "./settings/nativeEditor.js";
 import { initNamEngineToggle, refreshNamEngineToggle } from "./settings/namEngine.js";
-import { initTransposeSettings } from "./settings/transposeSettings.js";
 import { initMonoOutputUnityToggle, refreshMonoOutputUnityToggle } from "./settings/monoOutputUnity.js";
 import { initLibraryExport } from "./settings/libraryExport.js";
 import { initLibraryFilters, refreshLibraryView } from "./settings/libraryView.js";
@@ -69,7 +68,6 @@ export function initSettingsPanel(): void {
   initVisualizerBackgroundControls();
   initMultiCoreToggle();
   initNamEngineToggle();
-  initTransposeSettings();
   initMonoOutputUnityToggle();
   initActiveIndexingToggle();
   initLibraryExport();

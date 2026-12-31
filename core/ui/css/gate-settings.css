@@ -1,7 +1,7 @@
-/* Global noise gate: the flyout trigger beside the threshold readout, and the
-   settings panel it opens. The panel is built by ts/gateSettings.ts from the
-   engine's parameter definitions, so the rows here are a three-column grid
-   rather than a fixed layout — label, control, value, whatever the gate has. */
+/* The settings flyout of a control bar knob, the noise gate's and Transpose's: the trigger
+   beside the readout, and the panel it opens (ts/settingsFlyout.ts). The rows come from the
+   engine's parameter definitions (ts/gateSettings.ts, ts/transposeSettings.ts), in the
+   three-column grid of flyout-params.css. */
 
 /* The knob's readout and the chevron share a row under the knob. */
 .knob-value-row {
@@ -23,11 +23,11 @@
   opacity: 0.45;
 }
 
-.gate-control-stack {
+.has-settings-flyout {
   position: relative;
 }
 
-.gate-settings-trigger {
+.control-settings-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -42,28 +42,28 @@
   transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
-.gate-settings-trigger:hover {
+.control-settings-trigger:hover {
   background: var(--overlay-light);
   border-color: var(--accent-primary);
   color: var(--text-primary);
 }
 
-.gate-settings-trigger:focus-visible {
+.control-settings-trigger:focus-visible {
   outline: 2px solid var(--accent-primary, #50b878);
   outline-offset: 2px;
 }
 
-.gate-settings-trigger svg {
+.control-settings-trigger svg {
   width: 10px;
   height: 10px;
   transition: transform 140ms ease;
 }
 
-.gate-settings-trigger[aria-expanded="true"] svg {
+.control-settings-trigger[aria-expanded="true"] svg {
   transform: rotate(180deg);
 }
 
-.gate-settings-flyout {
+.control-settings-flyout {
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
@@ -80,6 +80,11 @@
   z-index: var(--z-dropdown, 120);
 }
 
-.gate-settings-flyout[hidden] {
+.control-settings-flyout[hidden] {
   display: none;
+}
+
+/* Wide enough for the engine's name in the value column. */
+.transpose-settings-flyout .flyout-param-row {
+  grid-template-columns: 1fr 38px 72px;
 }

@@ -524,6 +524,9 @@ void TestStoredNodes()
            {NodeJson("ps", guitarfx::EffectGuids::kPitchShift, {{"semitones", -12.0}}),
             NodeJson("ps-alias", "pitch_shift", {{"semitones", 7.0}}),
             NodeJson("oct", guitarfx::EffectGuids::kOctave, {{"octaveUp", 0.5}}), NodeJson("oct-alias", "octave", {}),
+            NodeJson("tr", guitarfx::EffectGuids::kTranspose, {{"semitones", -2.0}}),
+            NodeJson("tr-alias", "transpose", {{"semitones", -2.0}}),
+            NodeJson("tr-new", guitarfx::EffectGuids::kTranspose, {{"engine", 1.0}}),
             NodeJson("ps-new", guitarfx::EffectGuids::kPitchShift, {{"semitones", 5.0}, {"engine", 1.0}}),
             NodeJson("oct-new", guitarfx::EffectGuids::kOctave, {{"engine", 1.0}}),
             NodeJson("ps-hq", guitarfx::EffectGuids::kPitchShift, {{"engine", 0.0}})}},
@@ -538,6 +541,9 @@ void TestStoredNodes()
               "A Pitch Shift node without an engine loads on High Quality, by id or alias");
         Check(StoredEngine(graph, "oct") == 0.0 && StoredEngine(graph, "oct-alias") == 0.0,
               "and so does an Octave node");
+        Check(StoredEngine(graph, "tr") == 0.0 && StoredEngine(graph, "tr-alias") == 0.0 &&
+                  StoredEngine(graph, "tr-new") == 1.0,
+              "and a Transpose node, unless it names its engine");
         Check(StoredEngine(graph, "ps-new") == 1.0 && StoredEngine(graph, "oct-new") == 1.0 &&
                   StoredEngine(graph, "ps-hq") == 0.0,
               "while a node that names its engine keeps it");

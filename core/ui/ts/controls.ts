@@ -7,7 +7,7 @@ import { GenericKnob } from "./knob.js";
 import { EqPanel } from "./eqPanel.js";
 import { initializeGateControls, syncGateControlsFromState } from "./gateSettings.js";
 import { syncPickupMatchFromState } from "./pickupMatchGlobal.js";
-import { refreshTransposeSettings } from "./settings/transposeSettings.js";
+import { initializeTransposeControls, syncTransposeControlsFromState } from "./transposeSettings.js";
 import { clampValue, countStepDecimals, deriveRangeStep } from "./utils.js";
 import { isWheelAdjustEnabled } from "./wheelAdjust.js";
 import { tr } from "./i18n.js";
@@ -239,52 +239,7 @@ function initializeInputOutputKnobs(): void {
     knobInstances.set("output_trim", outputKnobInstance);
   }
 
-  // Initialize Transpose knob
-  const transposeKnob = document.querySelector('.knob[data-param="transpose"]') as HTMLElement | null;
-  if (transposeKnob) {
-    const transposeKnobInstance = new GenericKnob({
-      knobElement: transposeKnob,
-      paramId: "transpose",
-      minValue: -12,
-      maxValue: 12,
-      defaultValue: 0,
-      displayFormat: (value) => {
-        const rounded = Math.round(value);
-        return rounded >= 0 ? tr("app.st", { rounded }) : `${rounded} st`;
-      },
-      valueDisplayId: "transpose-value",
-      sensitivity: 0.1,
-      sendParameter: false,
-      onValueChange: (value) => {
-        // Snap to integer values for semitones and send to plugin
-        const rounded = Math.round(value);
-        if (Math.abs(value - rounded) > 0.01) {
-          transposeKnobInstance.setValue(rounded);
-        }
-        const enabled = rounded !== 0;
-        // Always send the rounded integer value to the plugin
-        sendGlobalChainParam("transpose.semitones", rounded);
-        sendGlobalChainParam("transpose.enabled", enabled);
-        const transposeNode = getPreChainTransposeNode();
-        if (transposeNode) {
-          transposeNode.params.semitones = rounded;
-          transposeNode.bypassed = !enabled;
-        }
-      },
-      onValueCommit: (value) => {
-        const rounded = Math.round(value);
-        const enabled = rounded !== 0;
-        sendGlobalChainParam("transpose.semitones", rounded);
-        sendGlobalChainParam("transpose.enabled", enabled);
-        const transposeNode = getPreChainTransposeNode();
-        if (transposeNode) {
-          transposeNode.params.semitones = rounded;
-          transposeNode.bypassed = !enabled;
-        }
-      },
-    });
-    knobInstances.set("transpose", transposeKnobInstance);
-  }
+  initializeTransposeControls();
 }
 
 export function initializeControls(): void {
@@ -368,15 +323,6 @@ export function syncDoublerControlsFromState(): void {
   } else if (outputKnobInstance && typeof paramValues.output_trim === "number") {
     outputKnobInstance.setValue(paramValues.output_trim);
   }
-
-  // Sync transpose knob
-  const transposeKnobInstance = knobInstances.get("transpose");
-  const transposeNode = getPreChainTransposeNode();
-  if (transposeKnobInstance && transposeNode && typeof transposeNode.params.semitones === "number") {
-    transposeKnobInstance.setValue(transposeNode.params.semitones);
-  } else if (transposeKnobInstance && typeof paramValues.transpose === "number") {
-    transposeKnobInstance.setValue(paramValues.transpose);
-  }
 }
 
 export function syncControlsFromState(): void {
@@ -411,7 +357,7 @@ export function syncControlsFromState(): void {
   syncDoublerControlsFromState();
   syncGateControlsFromState();
   syncPickupMatchFromState();
-  refreshTransposeSettings();
+  syncTransposeControlsFromState();
   syncEQControlsFromState();
   updateOutputMuteToggleState();
 }
@@ -482,9 +428,6 @@ const findGraphNode = (graph: SignalGraph | undefined, id: string, type: string)
   }
   return graph.nodes.find((node) => node.type === type);
 };
-
-const getPreChainTransposeNode = (): GraphNode | undefined =>
-  findGraphNode(uiState.globalSignalChain?.preChainGraph, "global_transpose", EffectGuids.kTranspose);
 
 const getPostChainDoublerNode = (): GraphNode | undefined =>
   findGraphNode(uiState.globalSignalChain?.postChainGraph, "global_doubler", EffectGuids.kDelayDoubler);

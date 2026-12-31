@@ -621,7 +621,7 @@ void TestGlobalTranspose()
     const auto running = [&] { return pre.GetNodeProcessor("global_transpose")->GetParam(kKey); };
     Check(running() == 0.0, "it is off to begin with");
 
-    editor.SetTransposeSmoothChords(true);
+    editor.SetTransposeParam(kKey, 1.0);
     editor.SetTranspose(-5);
     Check(running() == 1.0 && config.preChainGraph.FindNode("global_transpose")->params.at(kKey) == 1.0,
           "turned on, it is stored and running");
@@ -632,7 +632,7 @@ void TestGlobalTranspose()
     pre.Prepare(kSampleRate, 64);
     Check(running() == 1.0, "and stays on through 0 st and a rebuild");
 
-    editor.SetTransposeSmoothChords(false);
+    editor.SetTransposeParam(kKey, 0.0);
     Check(running() == 0.0 && config.preChainGraph.FindNode("global_transpose")->params.at(kKey) == 0.0,
           "turned off, it is off in both");
 }

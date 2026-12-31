@@ -41,6 +41,7 @@ impl AppState {
         self.is_heavy_modal_open()
             || self.dropdown.is_some()
             || self.gate_settings_flyout_open
+            || self.transpose_flyout_open
             || self.output_status_flyout_open
             || self.input_mode_flyout_open
             || self.input_levelling_flyout_open

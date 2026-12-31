@@ -1023,6 +1023,8 @@ class Shell
     {
         std::function<double(const guitarfx::uiclient::EffectParamInfo&)> value;
         std::function<void(const std::string& key, double value, bool commit)> apply;
+        /// What a parameter does, as its control's tooltip; empty leaves the control's name there.
+        std::function<std::string(const guitarfx::uiclient::EffectParamInfo&)> hint = {};
     };
 
     /// One row per parameter: label | knob, switch or picker | value; the rows follow the values.
@@ -1033,6 +1035,9 @@ class Shell
     [[nodiscard]] GateLearnTarget NodeGateLearnTarget(const guitarfx::GraphNode& node);
     [[nodiscard]] GateLearnTarget MultibandGateLearnTarget(const guitarfx::GraphNode& node);
     void OpenGlobalGate(el::rect anchor);
+    void OpenGlobalTranspose(el::rect anchor);
+    /// Shifts the guitar. The transpose is on only while it shifts.
+    void SetGlobalTransposeSemitones(double value);
     // Each gate's Learn under way: what sets its threshold when the engine says it is done,
     // whether the editor is open then or not (ApplyFinishedGateLearns, on each analysis status).
     std::map<std::string, GateLearnTarget> mGateLearnPending;

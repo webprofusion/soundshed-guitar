@@ -364,7 +364,7 @@
      chevron under the output meter are stacked in a 36px column: each takes the
      chevron under the output meter sit side by side under it (the column is 4px
      wider), 14px tall, each with its 40x40 reaching outward from the pair. */
-  html :is(.gate-settings-trigger, .input-vu-meter-dropdown-trigger)::after {
+  html :is(.control-settings-trigger, .input-vu-meter-dropdown-trigger)::after {
     inset: -14px -13px;
   }
 

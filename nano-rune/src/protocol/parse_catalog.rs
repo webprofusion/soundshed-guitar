@@ -409,6 +409,14 @@ pub(super) fn parse_global_chain(v: &Value, gc: &mut GlobalChainConfig) {
                             gc.transpose_semitones = if en { s } else { 0.0 };
                         }
 
+                        if let Some(mix) = pnum("mix") {
+                            gc.transpose_mix = mix;
+                        }
+
+                        if let Some(engine) = pnum("engine") {
+                            gc.transpose_low_latency = engine >= 0.5;
+                        }
+
                         if let Some(on) = pnum("smoothChords") {
                             gc.transpose_smooth_chords = on >= 0.5;
                         }

@@ -250,6 +250,10 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         app = app.child(layer(control_bar::build_gate_settings_flyout_overlay(s, &theme)));
     }
 
+    if s.transpose_flyout_open {
+        app = app.child(layer(control_bar::build_transpose_flyout_overlay(s, &theme)));
+    }
+
     if s.output_status_flyout_open {
         app = app.child(layer(control_bar::build_output_status_flyout_overlay(s, &theme)));
     }

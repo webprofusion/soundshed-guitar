@@ -3004,7 +3004,7 @@ Pitch shift, free or snapped to whole semitones, within a range an expression pe
 |-----------|-------|---------|------|
 | `semitones` | -12..+12 | 0.0 | st |
 | `mix` | 0.0–1.0 | 1.0 | — |
-| `engine` (Engine) | 0 High Quality / 1 Low Latency | 0 | enum |
+| `engine` (Engine) | 0 High Quality / 1 Low Latency | 1 | enum |
 | `stepMode` (Snap to Semitone) | 0/1 toggle | 1 | — |
 | `minSemitones` (Range Min) | -12..+12 | -12.0 | st |
 | `maxSemitones` (Range Max) | -12..+12 | 12.0 | st |
@@ -3177,12 +3177,12 @@ Tracked (two detuned, delayed unison voices panned wide). Tests: `core/tests/Har
 ### Transpose (`transpose`)
 Shifts the whole input by whole semitones, for playing in another tuning. Two engines:
 
-- **High Quality** (0, the default, so presets saved before the second engine sound as they did):
-  Signalsmith Stretch, 80 ms of latency.
-- **Low Latency** (1): `SpliceTransposer`, a time-domain shifter that moves its read tap to every
+- **High Quality** (0): Signalsmith Stretch, 80 ms of latency. A node saved without `engine` loads on
+  this one, so older presets sound as they did.
+- **Low Latency** (1, the default): `SpliceTransposer`, a time-domain shifter that moves its read tap to every
   pick attack, so attacks arrive 3-6 ms late shifting down, and that reports 16 ms. It holds a
   low E1 in tune, and on the bench it scores better than High Quality on every measure
-  (`docs/transpose-engine.md`). The global transpose always runs this one.
+  (`docs/transpose-engine.md`).
 
 At 0 st the node passes its input through and reports no latency. Entering or leaving 0 st, and
 switching engine, crossfade over 10 ms, and both engines keep recording their input while idle, so
@@ -3192,24 +3192,28 @@ a shift never starts on stale audio.
 |-----------|-------|---------|------|
 | `semitones` | -36..+12 | 0.0 | st |
 | `mix` | 0.0–1.0 | 1.0 | — |
-| `engine` | 0/1 (`High Quality`/`Low Latency`) | 0.0 | enum |
+| `engine` | 0/1 (`High Quality`/`Low Latency`) | 1.0 | enum |
 | `smoothChords` | 0/1 toggle | 0.0 | — |
 | `toneCorrection` | 0–200, 0 is off | 30.0 | % |
 
 **Smooth Chords** (Low Latency only) plays held chords through a second, spectral voice at shifts of
 3 semitones or more, where splices make them waver. Picks and single notes still use the splicer, so
 the latency is the same. It costs CPU while a chord rings (`docs/transpose-engine.md`, "Smooth
-Chords"). Pitch Shift, Octave and the Harmonizer have the same parameter, and the global transpose has
-it as `transpose.smoothChords` (Settings → DSP Performance → Processing).
+Chords"). Pitch Shift, Octave and the Harmonizer have the same parameter.
 
 **Tone Correction** (either engine) puts the tone of an average electric guitar back where it was before
 the shift, so a guitar is less dull tuned down and less thin tuned up. It adds no latency and very
 little CPU. The curve is fixed, not learned from the player, and it is a guitar's: turn it off for
 bass. The default, 30%, is a light touch. 100% makes the whole correction and more goes past it, for a
 stronger effect. At -5 semitones 100% lifts the 1-4 kHz region by 3-4 dB, hiss with it
-(`docs/transpose-engine.md`, "Tone Correction"). The global transpose has it as `transpose.toneCorrection`, in
-the same place. A preset saved before Tone Correction existed plays without it
+(`docs/transpose-engine.md`, "Tone Correction"). A preset saved before Tone Correction existed plays without it
 (`TransposeLegacyMigration.h`).
+
+**The global transpose** is this effect in the global chain, held to ±12 semitones. It takes every
+parameter above as `transpose.<id>`, and its flyout under the control bar's **TRANSPOSE** knob shows
+them all. It always ran Low Latency until its engine could be chosen, whatever its node said, so a
+stored global transpose plays High Quality only if its node's `config` has `engineChosen`
+(`GlobalChainEditor`).
 
 ### Transpose (Hybrid) (`transpose_hybrid`)
 Low-latency hybrid transpose path for down-tuning. Uses a dual-band STFT sustain path, switches medium and deeper downshifts to the more stable polyphonic analysis mode, and blends in a latency-aligned dry transient assist to keep pick attacks tighter without leaving the low fundamentals unshifted. Live semitone changes fade the reconfigured wet path back in to reduce clicks and STFT warmup artifacts.

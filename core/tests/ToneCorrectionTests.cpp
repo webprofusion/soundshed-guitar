@@ -492,7 +492,7 @@ void TestGlobalTranspose()
     rebuild();
     Check(running(kKey) == 30.0 && stored() == 30.0, "it starts at 30%");
 
-    editor.SetTransposeToneCorrection(150.0);
+    editor.SetTransposeParam(kKey, 150.0);
     editor.SetTranspose(-5);
     Check(running(kKey) == 150.0 && stored() == 150.0 && running("smoothChords") == 0.0,
           "changed, it is stored and running, and Smooth Chords is not");
@@ -501,7 +501,7 @@ void TestGlobalTranspose()
     rebuild();
     Check(running(kKey) == 150.0, "and stays on through 0 st and a rebuild");
 
-    editor.SetTransposeToneCorrection(0.0);
+    editor.SetTransposeParam(kKey, 0.0);
     Check(running(kKey) == 0.0 && stored() == 0.0, "turned off, it is off in both");
 }
 

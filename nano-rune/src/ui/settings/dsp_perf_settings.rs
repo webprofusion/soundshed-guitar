@@ -139,41 +139,6 @@ fn index_setting(s: &AppState, setting: &str, default: f64) -> usize {
     s.client.ext.setting_f64(setting, default).round().max(0.0) as usize
 }
 
-/// How much of the global transpose's Tone Correction to use, heard while it is dragged. Double click
-/// for the default.
-fn tone_correction_slider(s: &AppState, theme: &Theme) -> El {
-    const MOST: f64 = 200.0;
-    const DEFAULT: f64 = 30.0;
-    let percent = s.client.global_chain.transpose_tone_correction;
-    let label = tr("settings.toneCorrectionForTranspose");
-    let value = if percent > 0.0 {
-        format!("{percent:.0}%")
-    } else {
-        tr("common.off").to_string()
-    };
-    row()
-        .gap(10.0)
-        .center_y()
-        .child(
-            h_slider(
-                "set/tone-correction",
-                theme,
-                if s.is_narrow() { 120.0 } else { 160.0 },
-                (percent / MOST) as f32,
-                (DEFAULT / MOST) as f32,
-                |s, n| {
-                    let percent = (n as f64 * MOST).round();
-                    s.client.global_chain.transpose_tone_correction = percent;
-                    s.proto
-                        .set_global_chain_param("transpose.toneCorrection", json!(percent));
-                },
-            )
-            .help(label)
-            .label(label),
-        )
-        .child(text(value).font(theme.ui_font(10.5, 600.0)).color(theme.text()).w(36.0))
-}
-
 pub(super) fn build_processing_subtab(s: &AppState, theme: &Theme) -> El {
     let mc_key = if s.client.ext.environment.standalone {
         app_config::AUDIO_PROCESSING_MULTI_CORE_STANDALONE
@@ -185,7 +150,6 @@ pub(super) fn build_processing_subtab(s: &AppState, theme: &Theme) -> El {
         app_config::AUDIO_NAM_FUSED_ENGINE,
         app_config::AUDIO_NAM_FUSED_ENGINE_DEFAULT,
     );
-    let smooth_chords = s.client.global_chain.transpose_smooth_chords;
     let slim = s.client.ext.setting_f64(
         app_config::AUDIO_NAM_SLIMMABLE_SIZE,
         app_config::AUDIO_NAM_SLIMMABLE_SIZE_DEFAULT,
@@ -214,26 +178,7 @@ pub(super) fn build_processing_subtab(s: &AppState, theme: &Theme) -> El {
                     s.proto
                         .set_app_setting(&mut s.client, app_config::AUDIO_NAM_FUSED_ENGINE, json!(!fast_nam))
                 },
-            ))
-            // The global transpose's own parameters, kept with the global chain.
-            .child(setting_toggle_row(
-                "set/smooth-chords",
-                tr("settings.smoothChordsForTranspose"),
-                tr("settings.smoothChordsForTransposeHint"),
-                smooth_chords,
-                theme,
-                move |s| {
-                    s.client.global_chain.transpose_smooth_chords = !smooth_chords;
-                    s.proto
-                        .set_global_chain_param("transpose.smoothChords", json!(!smooth_chords))
-                },
-            ))
-            .child(setting_row(
-                tr("settings.toneCorrectionForTranspose"),
-                theme,
-                tone_correction_slider(s, theme),
-            ))
-            .children(setting_hint(tr("settings.toneCorrectionForTransposeHint"), theme)),
+            )),
     );
     let end = |t: &'static str| {
         text(t.to_uppercase())

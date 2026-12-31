@@ -547,6 +547,11 @@ pub const SCENES: &[Scene] = &[
         s.client.density = DensityMode::Auto;
         s.gate_settings_flyout_open = true;
     }),
+    ("transpose-flyout", |s| {
+        s.client.theme = "dark".to_string();
+        s.client.density = DensityMode::Auto;
+        s.transpose_flyout_open = true;
+    }),
     ("output-status", |s| {
         s.client.theme = "dark".to_string();
         s.client.density = DensityMode::Auto;

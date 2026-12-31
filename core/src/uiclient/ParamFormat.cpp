@@ -117,7 +117,9 @@ std::string FormatFlyoutParamValue(const EffectParamInfo& param, double value)
     }
 
     const double span = std::abs(param.maxValue - param.minValue);
-    const int decimals = span <= 2.0 ? 2 : (span <= 60.0 ? 1 : 0);
+    // A parameter that moves in whole steps reads as a whole number: "-5 st".
+    const bool isWhole = param.step > 0.0 && param.step == std::floor(param.step) && value == std::floor(value);
+    const int decimals = isWhole ? 0 : (span <= 2.0 ? 2 : (span <= 60.0 ? 1 : 0));
     const std::string text = Fixed(value, decimals);
     return !param.unit.empty() && param.unit != "amount" ? text + " " + param.unit : text;
 }

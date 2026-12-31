@@ -2,7 +2,8 @@
 // per parameter from the engine's own definitions, label | control | value. The control is a
 // small knob, a switch for a two-way parameter, or a picker for one the engine marks
 // `control: "picker"`, which spans the control and value columns. A binding says where values
-// come from and where a change goes, so the same rows serve the global gate and Pickup Match.
+// come from and where a change goes, so the same rows serve the global gate and
+// transpose, and Pickup Match.
 
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/effects/EnumPicker.h"
@@ -50,6 +51,7 @@ Ptr Shell::BuildFlyoutParamRows(const std::vector<EffectParamInfo>& params, cons
         value->Colour(mTheme.TextMuted()).Alignment(HAlign::Right);
         const auto current = [info, read = binding.value] { return read(info); };
         mLive.Bind(value, [current, info] { return pf::FormatFlyoutParamValue(info, current()); }, &Text::Set);
+        const std::string hint = binding.hint ? binding.hint(info) : std::string();
         Ptr control;
 
         // A picker spans the control and value columns, label 1 : picker 2 (.flyout-param-row.is-picker):
@@ -80,6 +82,12 @@ Ptr Shell::BuildFlyoutParamRows(const std::vector<EffectParamInfo>& params, cons
         {
             auto toggle = std::make_shared<ToggleSwitch>(mTheme);
             toggle->AccessName(info.name);
+
+            if (!hint.empty())
+            {
+                toggle->Tooltip(hint);
+            }
+
             toggle->onClick = [info, current, apply = binding.apply] {
                 apply(info.key, current() >= 0.5 ? info.minValue : info.maxValue, true);
             };
@@ -90,6 +98,12 @@ Ptr Shell::BuildFlyoutParamRows(const std::vector<EffectParamInfo>& params, cons
         {
             auto knob = std::make_shared<ParamKnob>(mTheme, info.name);
             knob->Bare(30.0f);
+
+            if (!hint.empty())
+            {
+                knob->Tooltip(hint);
+            }
+
             knob->Units(pf::ParamUnitsOf(info));
             knob->onChange = [info, apply = binding.apply](double position) {
                 apply(info.key, pf::SnapParamValue(info, pf::ParamPositionToValue(info, position)), true);

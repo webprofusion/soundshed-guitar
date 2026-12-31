@@ -32,9 +32,10 @@ Our biggest update yet. Find tones by sound, loop and layer your playing, practi
 
 ### Better Effects and Rigs
 * **Play chords through a synth**: Polyphonic Guitar to MIDI now follows full chords and ringing arpeggios, with bends and vibrato on instruments that support MPE.
-* **Tighter pitch shifting**: Octave and Pitch Shift now respond faster, and turning Transpose or Pitch Shift on or off no longer dips the volume.
+* **Tighter pitch shifting**: Transpose, Octave and Pitch Shift now respond faster, and turning Transpose or Pitch Shift on or off no longer dips the volume.
 * **Smooth Chords**: an option that keeps held chords steady when you shift them by three semitones or more. Find it on Transpose, Pitch Shift, Octave and Harmonizer.
 * **Tone Correction**: Transpose now keeps your guitar sounding more like itself, so it's less dull tuned down and less thin tuned up. Turn it up for more, or off for bass. Presets you've already saved sound the same as before.
+* **Transpose settings**: the small arrow under the Transpose knob at the top opens all of its options, so you can set Mix, Smooth Chords and Tone Correction where you play.
 * **More from your EQ**: Parametric EQ and Global EQ now go up to eight bands, with low and high cuts.
 * **More ways to split your signal**: blend or switch between two rigs, or send your playing to different effects by how hard you pick or how high you play.
 * **Two guitars at once**: give each input its own rig in Multi-Rig.

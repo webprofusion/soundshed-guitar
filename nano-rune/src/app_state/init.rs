@@ -178,6 +178,7 @@ impl AppState {
             midi_edit_address: TextEdit::new(""),
             input_mode_flyout_open: false,
             gate_settings_flyout_open: false,
+            transpose_flyout_open: false,
             gate_more_open: false,
             output_status_flyout_open: false,
             bpm_popover_open: false,

@@ -178,9 +178,10 @@ html[data-density="compact"]:not([data-compact-layout="rail"]) .nav-tab-perform 
   grid-template-rows: auto 0fr;
 }
 
-.control-bar.has-open-popover,
-.control-bar.has-open-calibration,
-.control-bar.has-open-gate-settings {
+/* html body in front so an open menu outranks the z-index a theme's skin gives the bar. */
+html body .control-bar.has-open-popover,
+html body .control-bar.has-open-calibration,
+html body .control-bar.has-open-settings-flyout {
   z-index: var(--z-popover, 900);
 }
 
@@ -309,7 +310,7 @@ html[data-density="compact"]:not([data-compact-layout="rail"]) .nav-tab-perform 
 /* Open control-bar menus must extend over the signal path; retain clipping when collapsed. */
 .control-bar.has-open-popover:not(.is-collapsed) .control-bar-body,
 .control-bar.has-open-calibration:not(.is-collapsed) .control-bar-body,
-.control-bar.has-open-gate-settings:not(.is-collapsed) .control-bar-body {
+.control-bar.has-open-settings-flyout:not(.is-collapsed) .control-bar-body {
   overflow: visible;
 }
 
@@ -349,8 +350,8 @@ html[data-density="compact"]:not([data-compact-layout="rail"]) .nav-tab-perform 
   as the value gains a digit or a sign ("+0.0 dB" to "-12.0 dB") nudges every control
   after it. These hold the width of the longest value the knob can show, measured at
   10px Inter with tabular digits and rounded up with a pixel or two to spare, in em so
-  they follow the font size. The delay and transpose readouts need none: the DOUBLER
-  and TRANSPOSE headers above them are wider than any value they show.
+  they follow the font size. The delay readout needs none: the DOUBLER header above it
+  is wider than any value it shows.
 */
 .control-bar .knob-value {
   text-align: center;
@@ -364,6 +365,11 @@ html[data-density="compact"]:not([data-compact-layout="rail"]) .nav-tab-perform 
 
 #gate-threshold-value {
   min-width: 3.7em; /* "-80 dB", 34.8px */
+}
+
+/* The arrow beside it stays put as the number changes. */
+#transpose-value {
+  min-width: 3.4em; /* "+12 st", 32px */
 }
 
 .control-bar-controls-panel>.control-bar-group:first-of-type {

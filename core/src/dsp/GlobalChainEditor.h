@@ -23,8 +23,8 @@ class GlobalChainEditor
     /// node is on only while it transposes, which is what both UIs show and what is saved; the
     /// running node never stops. It is transparent at 0 st and fades into and out of that by
     /// itself, and it keeps its input history, so neither a shift starting nor one ending
-    /// jumps the audio, and a shift never starts on stale audio. It runs the Low Latency engine,
-    /// at the configured shift while the node is on and 0 while it is off.
+    /// jumps the audio, and a shift never starts on stale audio. It plays the configured shift
+    /// while the node is on and 0 while it is off.
     [[nodiscard]] static SignalGraph LivePreChain(const SignalGraph& configured);
 
     void SetPickupMatchEnabled(bool enabled);
@@ -40,11 +40,8 @@ class GlobalChainEditor
     void SetGateStereoLink(bool linked);
     void SetTransposeEnabled(bool enabled);
     void SetTranspose(int semitones);
-    /// The transpose engine's chord path (TransposeEffect's `smoothChords`), off by default.
-    void SetTransposeSmoothChords(bool enabled);
-    /// How much of the transpose's guitar tone correction to make (TransposeEffect's `toneCorrection`), 30 by default;
-    /// 0 is off.
-    void SetTransposeToneCorrection(double percent);
+    /// One of the global transpose's parameters, by its id. False for an id the effect does not have.
+    bool SetTransposeParam(const std::string& key, double value);
     void SetEQEnabled(bool enabled);
     /// One of the Global EQ's parameters, by its id. False for an id the effect does not have.
     bool SetEQParam(const std::string& key, double value);
@@ -60,8 +57,6 @@ class GlobalChainEditor
     /// Every SetGate* value setter is this call: the node is the copy the config is
     /// serialized from, so the two have to move together or a restart loses the edit.
     void SetGateParam(const char* key, double value);
-    /// The same for the global transpose node, for parameters that need nothing else done.
-    void SetTransposeParam(const char* key, double value);
 
     /// The shift the running transpose node plays for a configured one (see LivePreChain).
     [[nodiscard]] static double LiveTransposeSemitones(const GraphNode& node);

@@ -57,7 +57,7 @@
           <div id="input-mode-flyout" class="input-mode-flyout" role="menu" aria-label="{{common.inputMode}}" data-control-bar-popover hidden></div>
         </div>
 
-        <div class="control-stack control-stack-knob gate-control-stack">
+        <div class="control-stack control-stack-knob has-settings-flyout">
           <div class="toggle-control mini-toggle-control">
             <span class="toggle-label">{{common.gate}}</span>
             <label class="toggle-switch">
@@ -73,7 +73,7 @@
               <span class="knob-value" id="gate-threshold-value">{{audio.60Db}}</span>
               <button
                 id="gate-settings-trigger"
-                class="gate-settings-trigger"
+                class="control-settings-trigger"
                 type="button"
                 aria-label="{{audio.noiseGateSettings}}"
                 aria-haspopup="dialog"
@@ -87,21 +87,42 @@
           </div>
           <div
             id="gate-settings-flyout"
-            class="gate-settings-flyout"
+            class="control-settings-flyout gate-settings-flyout"
             role="dialog"
             aria-label="{{audio.noiseGateSettings}}"
             hidden
           ></div>
         </div>
 
-        <div class="control-stack control-stack-knob transpose-control-stack">
+        <div class="control-stack control-stack-knob has-settings-flyout">
           <div class="control-stack-label">{{common.transpose}}</div>
-          <div class="knob-control" title="{{common.transpose2}}">
+          <div class="knob-control has-flyout-trigger" title="{{common.transpose2}}">
             <div class="knob" data-param="transpose" data-value="0">
               <div class="knob-indicator"></div>
             </div>
-            <span class="knob-value" id="transpose-value">{{audio.0St}}</span>
+            <div class="knob-value-row">
+              <span class="knob-value" id="transpose-value">{{audio.0St}}</span>
+              <button
+                id="transpose-settings-trigger"
+                class="control-settings-trigger"
+                type="button"
+                aria-label="{{audio.transposeSettings}}"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+                aria-controls="transpose-settings-flyout"
+                title="{{audio.transposeSettings}}"
+              >
+                <ssg-icon name="ui-chevron-down"></ssg-icon>
+              </button>
+            </div>
           </div>
+          <div
+            id="transpose-settings-flyout"
+            class="control-settings-flyout transpose-settings-flyout"
+            role="dialog"
+            aria-label="{{audio.transposeSettings}}"
+            hidden
+          ></div>
         </div>
 
       </div>

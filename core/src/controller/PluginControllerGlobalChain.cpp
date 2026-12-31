@@ -187,16 +187,18 @@ void PluginController::HandleSetGlobalChainParamRequest(const nlohmann::json& pa
             latencyMayChange = true;
             persistGlobalFx = true;
         }
-        else if (path == "transpose.smoothChords")
+        else if (path.rfind("transpose.", 0) == 0 && (value.is_number() || value.is_boolean()))
         {
-            mPresetMixer.SetGlobalTransposeSmoothChords(value.is_number() ? value.get<double>() >= 0.5
-                                                                          : value.get<bool>());
-            persistGlobalFx = true;
-        }
-        else if (path == "transpose.toneCorrection")
-        {
-            mPresetMixer.SetGlobalTransposeToneCorrection(value.get<double>());
-            persistGlobalFx = true;
+            // Any other of Transpose's parameters by its own id, as Pickup Match's are. A switch may
+            // come as a boolean.
+            const double number = value.is_boolean() ? (value.get<bool>() ? 1.0 : 0.0) : value.get<double>();
+            persistGlobalFx = mPresetMixer.SetGlobalTransposeParam(path.substr(10), number);
+            latencyMayChange = persistGlobalFx; // the engines' latencies differ
+
+            if (!persistGlobalFx)
+            {
+                AppendSessionLog("Ignoring unknown global Transpose parameter: " + path);
+            }
         }
         else if (path == "eq.enabled")
         {

@@ -37,7 +37,7 @@ mod library_resource_tests {
                 "nodes": [
                     { "id": "global_gate", "params": { "threshold": -48.0 } },
                     { "id": "global_pickup", "params": { "mix": 0.5 } },
-                    { "id": "global_transpose", "params": { "semitones": -3.0, "smoothChords": 1.0, "toneCorrection": 150.0 } }
+                    { "id": "global_transpose", "params": { "semitones": -3.0, "mix": 0.5, "engine": 0.0, "smoothChords": 1.0, "toneCorrection": 150.0 } }
                 ]
             },
             "postChainGraph": {
@@ -53,6 +53,8 @@ mod library_resource_tests {
         assert!(gc.gate_enabled);
         assert!(gc.pickup_enabled);
         assert_eq!(gc.transpose_semitones, -3.0);
+        assert_eq!(gc.transpose_mix, 0.5);
+        assert!(!gc.transpose_low_latency);
         assert!(gc.transpose_smooth_chords);
         assert_eq!(gc.transpose_tone_correction, 150.0);
         assert!(gc.eq_enabled);
