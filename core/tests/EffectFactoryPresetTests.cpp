@@ -60,6 +60,20 @@ namespace EffectGuids = guitarfx::EffectGuids;
 
 constexpr int kBlockSize = 128;
 
+/// A part of the DI, in samples at its own 48 kHz.
+struct Part
+{
+    std::size_t start;
+    std::size_t length;
+};
+
+// What every preset of an effect is heard on. Each preset renders all of it, so its length sets how long
+// this suite takes. The short part stands in for the long one: over all the presets, levels land within
+// about 1 dB of each other. The long one is for an effect whose repeats are far enough apart that a
+// feedback loop running away takes longer than the short part to show.
+constexpr Part kShortPart{18 * 48000, 5 * 48000};
+constexpr Part kLongPart{10 * 48000, 20 * 48000};
+
 int gFailures = 0;
 int gChecks = 0;
 
@@ -93,6 +107,7 @@ struct Effect
     std::vector<Conditional> conditional;
     /// How far from the default's level, in dB, a preset may sit on the DI.
     double levelRangeDb = 6.0;
+    Part part = kShortPart;
 };
 
 /// A tempo-synced preset names its division; one with Sync off leaves the player's alone.
@@ -116,7 +131,7 @@ const std::vector<Effect>& Effects()
         {"Multi-band Distortion", EffectGuids::kMultibandDistortion, {}, {}},
         {"Parametric EQ", EffectGuids::kEqParametric, {}, {}},
         {"Pitch Tracking EQ", EffectGuids::kEqPitchTracking, {"level", "lowestNote"}, {}},
-        {"Digital Delay", EffectGuids::kDelayDigital, {"syncDivision"}, {kDivisionWhenSynced}},
+        {"Digital Delay", EffectGuids::kDelayDigital, {"syncDivision"}, {kDivisionWhenSynced}, 6.0, kLongPart},
         {"Chorus", EffectGuids::kChorus, {"syncDivision"}, {kDivisionWhenSynced}},
         {"Flanger", EffectGuids::kFlanger, {"syncDivision"}, {kDivisionWhenSynced}},
         {"Tremolo", EffectGuids::kTremolo, {"syncDivision"}, {kDivisionWhenSynced}},
@@ -266,8 +281,9 @@ struct Rendered
     double rmsDb = -200.0;
 };
 
-/// 20 s of the DI (from 10 s in, at its own 48 kHz), the first second left out of the level.
-Rendered Render(const std::string& type, const std::map<std::string, double>& params, const std::vector<float>& guitar)
+/// `part` of the DI, the first second left out of the level.
+Rendered Render(const std::string& type, const std::map<std::string, double>& params, const std::vector<float>& guitar,
+                const Part& part)
 {
     auto& registry = guitarfx::EffectRegistry::Instance();
     auto effect = registry.Create(type);
@@ -290,8 +306,6 @@ Rendered Render(const std::string& type, const std::map<std::string, double>& pa
 
     effect->Prepare(48000.0, kBlockSize);
 
-    const std::size_t start = 10 * 48000;
-    const std::size_t length = std::min<std::size_t>(20 * 48000, guitar.size() - start);
     std::vector<float> inL(kBlockSize), inR(kBlockSize), outL(kBlockSize), outR(kBlockSize);
     float* inputs[2] = {inL.data(), inR.data()};
     float* outputs[2] = {outL.data(), outR.data()};
@@ -299,9 +313,9 @@ Rendered Render(const std::string& type, const std::map<std::string, double>& pa
     double energy = 0.0;
     std::size_t counted = 0;
 
-    for (std::size_t offset = 0; offset + kBlockSize <= length; offset += kBlockSize)
+    for (std::size_t offset = 0; offset + kBlockSize <= part.length; offset += kBlockSize)
     {
-        std::copy_n(guitar.begin() + static_cast<std::ptrdiff_t>(start + offset), kBlockSize, inL.begin());
+        std::copy_n(guitar.begin() + static_cast<std::ptrdiff_t>(part.start + offset), kBlockSize, inL.begin());
         std::copy_n(inL.begin(), kBlockSize, inR.begin());
         effect->Process(inputs, outputs, kBlockSize);
 
@@ -332,18 +346,20 @@ void TestPresetsRun(const Effect& effect, const std::vector<float>& guitar)
     std::cout << "\n" << effect.name << ": every preset on the DI guitar" << std::endl;
     const auto info = guitarfx::EffectRegistry::Instance().GetTypeInfo(effect.type);
 
-    if (!info || info->presets.empty() || guitar.size() < 31 * 48000)
+    if (!info || info->presets.empty() || guitar.size() < effect.part.start + effect.part.length)
     {
         Check(false, "has presets and the DI to run them on");
         return;
     }
 
-    const auto reference = Render(effect.type, info->presets.front().parameters, guitar);
+    // The default comes first, and is the one the others are measured against.
+    const auto reference = Render(effect.type, info->presets.front().parameters, guitar, effect.part);
     std::string problem;
 
     for (const auto& preset : info->presets)
     {
-        const auto r = Render(effect.type, preset.parameters, guitar);
+        const bool isReference = &preset == &info->presets.front();
+        const auto r = isReference ? reference : Render(effect.type, preset.parameters, guitar, effect.part);
         const double levelDb = r.rmsDb - reference.rmsDb;
         std::cout << "    " << preset.displayName << ": " << std::round(levelDb * 10.0) / 10.0
                   << " dB against the default, peak " << std::round(20.0 * std::log10(r.peak) * 10.0) / 10.0 << " dBFS"

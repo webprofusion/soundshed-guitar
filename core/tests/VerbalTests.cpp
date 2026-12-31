@@ -275,8 +275,9 @@ void TestDecayIsRt60()
             }
 
             auto fx = Make({{"machine", machine}, {"decay", decay}, {"preDelay", 1.0}, {"tone", 0.6}, {"lowEnd", 0.5}});
+            // T30 reads the first 35 dB of the decay, so the render need not run to the end of it.
             const auto out =
-                Run(*fx, decay * 1.6 + 1.0, [](std::size_t n) { return n == 0 ? 0.5f : 0.0f; }, NoAutomation);
+                Run(*fx, decay * 0.8 + 1.0, [](std::size_t n) { return n == 0 ? 0.5f : 0.0f; }, NoAutomation);
             const double t30 = MeasureT30(out);
             Check(std::abs(t30 / decay - 1.0) < 0.15, std::string(label) + " Decay " + Num(decay) + " s",
                   "T30 " + Num(t30) + " s");
@@ -350,11 +351,13 @@ void TestHold()
               Num(10 * std::log10(after / before)) + " dB across the burst");
     }
 
-    // Twenty seconds of hot sustained playing into Infinite, on every machine.
+    // Hot sustained playing into Infinite, on every machine. Nonlinear's held tail builds slowest, so it
+    // plays for longer.
     for (int machine = 0; machine < static_cast<int>(guitarfx::verbal::kMachineCount); ++machine)
     {
         auto fx = Make({{"machine", machine}, {"decay", 4.0}, {"hold", 1.0}, {"holdMode", 0}});
-        const auto out = Run(*fx, 20.0, Tone(220.0, 0.9f), NoAutomation);
+        const double seconds = machine == static_cast<int>(guitarfx::verbal::Machine::Nonlinear) ? 20.0 : 8.0;
+        const auto out = Run(*fx, seconds, Tone(220.0, 0.9f), NoAutomation);
         Check(out.Finite() && out.Peak() < 4.0f,
               std::string(guitarfx::verbal::kMachineLabels[machine]) + ": held level is bounded",
               "peak " + Num(20 * std::log10(out.Peak())) + " dBFS");
@@ -525,8 +528,9 @@ void TestNonlinearFeedback()
     {
         auto fx =
             Make({{"machine", 10}, {"decay", 1.0}, {"shape", shape}, {"shapeTime", 824.0}, {"shapeFeedback", 1.0}});
-        const auto out = Run(*fx, 20.0, [](std::size_t n) { return n == 0 ? 0.5f : 0.0f; }, NoAutomation);
-        const double late = out.Energy(18.0, 20.0);
+        // The first second is at about -56 dB, so a loop that does not decay cannot get under the limit.
+        const auto out = Run(*fx, 8.0, [](std::size_t n) { return n == 0 ? 0.5f : 0.0f; }, NoAutomation);
+        const double late = out.Energy(6.0, 8.0);
         Check(out.Finite() && late < 1e-7,
               std::string(guitarfx::verbal::kShapeLabels[shape]) + " dies away at Feedback 1",
               Num(10 * std::log10(late + 1e-30)) + " dB");
