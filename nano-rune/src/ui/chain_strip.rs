@@ -15,6 +15,7 @@ use crate::chain_layout::{ChainBranch, ChainItem, build_chain_layout};
 use crate::i18n::tr;
 use crate::model::{GraphEdge, PickerTarget, SignalGraph};
 use crate::theme::{Theme, argb, branch_colour, mix, set_alpha};
+use crate::ui::scroll_bar::ScrollBar;
 use crate::ui::widgets::icon_el;
 use rune::{
     Color, Cursor, Curve, Drag, Easing, El, LineCap, LoopSpec, Path, Phase, ScrollSpec, Shape, canvas, col, el, row,
@@ -299,20 +300,23 @@ pub(super) fn build_strip(s: &AppState, theme: &Theme, icons: bool) -> Strip {
         .pb(BOTTOM_PAD)
         .child(strip);
     let stage = if overflows {
-        row().key("chain-strip/scroll-x").scroll_x().child(if s.chain_wrap() {
-            // One parallel block wider than the stage: the lines scroll both ways.
-            col()
-                .key("chain-strip/scroll-xy")
-                .h_full()
-                .scroll(ScrollSpec::default())
-                .child(centred)
-        } else {
-            centred.h_full()
-        })
+        row()
+            .key("chain-strip/scroll-x")
+            .scroll_x_with_bar(theme)
+            .child(if s.chain_wrap() {
+                // One parallel block wider than the stage: the lines scroll both ways.
+                col()
+                    .key("chain-strip/scroll-xy")
+                    .h_full()
+                    .scroll(ScrollSpec::default())
+                    .child(centred)
+            } else {
+                centred.h_full()
+            })
     } else {
         col()
             .key("chain-strip/scroll-y")
-            .scroll(ScrollSpec::default())
+            .scroll_with_bar(theme)
             .child(centred.w_full())
     };
     let stage = stage

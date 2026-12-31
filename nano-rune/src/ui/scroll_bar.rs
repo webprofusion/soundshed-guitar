@@ -1,5 +1,6 @@
-//! A scroll bar over the right edge of what it scrolls: shown while there is more than fits, dragged
-//! by its thumb, and paged by a press on its track. It takes no room, so nothing moves when it shows.
+//! A scroll bar over the right or bottom edge of what it scrolls: shown while there is more than fits,
+//! dragged by its thumb, and paged by a press on its track. It takes no room, so nothing moves when it
+//! shows.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -8,15 +9,30 @@ use rune::{Drag, El, Live, Phase, ScrollPos, ScrollSpec, Tx, el};
 
 use crate::theme::{Theme, set_alpha};
 
-/// The room to leave at the right of content that would otherwise go under the bar.
+/// The room to leave at the edge of content that would otherwise go under the bar.
 pub const SCROLL_BAR_W: f32 = 11.0;
 const THUMB_W: f32 = 6.0;
 const EDGE: f32 = 2.0;
 const MIN_THUMB: f32 = 28.0;
-/// Sideways out of what it is in, which clips it: neither drawn nor in the way of a press.
+/// Out past the edge of what it is in, which clips it: neither drawn nor in the way of a press.
 const AWAY: f32 = 10_000.0;
 
-/// The thumb's place on a track as long as the viewport: its top and its length.
+/// Down, or across.
+#[derive(Clone, Copy)]
+enum Axis {
+    X = 0,
+    Y = 1,
+}
+
+/// `along` the axis and `across` it, as x and y.
+fn point(axis: Axis, along: f32, across: f32) -> [f32; 2] {
+    match axis {
+        Axis::X => [along, across],
+        Axis::Y => [across, along],
+    }
+}
+
+/// The thumb's place on a track as long as the viewport: where it starts and its length.
 fn thumb(shown: f32, max: f32, offset: f32) -> (f32, f32) {
     let len = (shown * shown / (shown + max).max(1.0)).max(MIN_THUMB).min(shown);
     let top = if max > 0.0 {
@@ -43,87 +59,116 @@ pub trait ScrollBar {
     /// that edge leaves it [`SCROLL_BAR_W`]. Needs a key first, one that nothing else in the window has:
     /// the bar finds what it scrolls by it.
     fn scroll_with_bar(self, theme: &Theme) -> Self;
+
+    /// Scrolls across, as `scroll_x` does, with a scroll bar over the bottom edge, and by a plain
+    /// mouse wheel too. The rest is as [`ScrollBar::scroll_with_bar`].
+    fn scroll_x_with_bar(self, theme: &Theme) -> Self;
 }
 
 impl ScrollBar for El {
     fn scroll_with_bar(self, theme: &Theme) -> El {
-        debug_assert!(
-            self.key_ref().is_some(),
-            "a scroll bar needs the key of what it scrolls"
-        );
-        let bar_key = format!("{}/bar", self.key_ref().unwrap_or_default());
-        // Follow the scrolling without building the view again. Each build's first layout fills them in.
-        let at: Rc<Cell<ScrollPos>> = Rc::default();
-        let place = Live::new([AWAY, 0.0]);
-        let top = Live::new([0.0, 0.0]);
-        let len = Live::new(1.0);
-
-        let follow = {
-            let (at, place, top, len) = (at.clone(), place.clone(), top.clone(), len.clone());
-            move |pos: ScrollPos| {
-                let (shown, max) = (pos.viewport[1], pos.max[1]);
-                let (y, h) = thumb(shown, max, pos.offset[1]);
-                at.set(pos);
-                // It scrolls with the content, and so is put back by as much.
-                place.set([if max > 0.5 { 0.0 } else { AWAY }, pos.offset[1]]);
-                top.set([0.0, y]);
-                len.set(if shown > 0.0 { h / shown } else { 0.0 });
-            }
-        };
-
-        let track = el()
-            .key(bar_key.clone())
-            .pin(None, Some(0.0), Some(0.0), Some(0.0))
-            .w(SCROLL_BAR_W)
-            .paint_order(1)
-            .live_offset(&place)
-            .on_drag_any(move |d: &mut Drag, tx: &mut Tx| {
-                tx.live_only();
-                let pos = at.get();
-                let (shown, max) = (pos.viewport[1], pos.max[1]);
-
-                if max <= 0.5 {
-                    return;
-                }
-
-                let (y, h) = thumb(shown, max, pos.offset[1]);
-
-                match d.phase {
-                    Phase::Down if (y..=y + h).contains(&d.y) => d.data = d.y - y,
-                    Phase::Down => {
-                        // Beside the thumb: a page that way, and a drag from here does no more.
-                        d.data = f32::NAN;
-                        let page = if d.y < y { -shown } else { shown };
-                        tx.scroll_to(bar_key.as_str(), 0.0, (pos.offset[1] + page * 0.9).clamp(0.0, max));
-                    }
-                    Phase::Move if d.data.is_finite() => {
-                        tx.scroll_to_instant(bar_key.as_str(), 0.0, offset_at(shown, max, d.y - d.data));
-                    }
-                    _ => {}
-                }
-            })
-            .child(
-                el().key("thumb")
-                    .absolute(SCROLL_BAR_W - THUMB_W - EDGE, 0.0)
-                    .w(THUMB_W)
-                    .h_full()
-                    .radius(THUMB_W * 0.5)
-                    .fill(set_alpha(theme.text(), 0.28))
-                    .hover_fill(set_alpha(theme.text(), 0.45))
-                    .origin(0.5, 0.0)
-                    .live_offset(&top)
-                    .live_h_frac(&len),
-            );
-
-        self.scroll(ScrollSpec::default())
-            .chain_scroll_offset(follow)
-            .child(track)
+        with_bar(self.scroll(ScrollSpec::default()), theme, Axis::Y)
     }
+
+    fn scroll_x_with_bar(self, theme: &Theme) -> El {
+        with_bar(self.scroll_x().scroll_x_wheel(true), theme, Axis::X)
+    }
+}
+
+fn with_bar(scroller: El, theme: &Theme, axis: Axis) -> El {
+    debug_assert!(
+        scroller.key_ref().is_some(),
+        "a scroll bar needs the key of what it scrolls"
+    );
+    let bar_key = format!("{}/bar", scroller.key_ref().unwrap_or_default());
+    let along = axis as usize;
+    // Follow the scrolling without building the view again. Each build's first layout fills them in.
+    let at: Rc<Cell<ScrollPos>> = Rc::default();
+    let place = Live::new(point(axis, 0.0, AWAY));
+    let start = Live::new([0.0, 0.0]);
+    let len = Live::new(1.0);
+
+    let follow = {
+        let (at, place, start, len) = (at.clone(), place.clone(), start.clone(), len.clone());
+        move |pos: ScrollPos| {
+            let (shown, max) = (pos.viewport[along], pos.max[along]);
+            let (from, length) = thumb(shown, max, pos.offset[along]);
+            at.set(pos);
+            // It scrolls with the content, and so is put back by as much.
+            place.set(point(axis, pos.offset[along], if max > 0.5 { 0.0 } else { AWAY }));
+            start.set(point(axis, from, 0.0));
+            len.set(if shown > 0.0 { length / shown } else { 0.0 });
+        }
+    };
+
+    let thumb_el = el()
+        .key("thumb")
+        .radius(THUMB_W * 0.5)
+        .fill(set_alpha(theme.text(), 0.28))
+        .hover_fill(set_alpha(theme.text(), 0.45))
+        .live_offset(&start);
+
+    let (track, thumb_el) = match axis {
+        Axis::X => (
+            el().pin(Some(0.0), None, None, Some(0.0)).w_full().h(SCROLL_BAR_W),
+            thumb_el
+                .absolute(0.0, SCROLL_BAR_W - THUMB_W - EDGE)
+                .h(THUMB_W)
+                .w_full()
+                .origin(0.0, 0.5)
+                .live_w_frac(&len),
+        ),
+        Axis::Y => (
+            el().pin(None, Some(0.0), Some(0.0), Some(0.0)).w(SCROLL_BAR_W),
+            thumb_el
+                .absolute(SCROLL_BAR_W - THUMB_W - EDGE, 0.0)
+                .w(THUMB_W)
+                .h_full()
+                .origin(0.5, 0.0)
+                .live_h_frac(&len),
+        ),
+    };
+
+    let track = track
+        .key(bar_key.clone())
+        .paint_order(1)
+        .live_offset(&place)
+        .on_drag_any(move |d: &mut Drag, tx: &mut Tx| {
+            tx.live_only();
+            let pos = at.get();
+            let (shown, max) = (pos.viewport[along], pos.max[along]);
+
+            if max <= 0.5 {
+                return;
+            }
+
+            let (from, length) = thumb(shown, max, pos.offset[along]);
+            let pointer = [d.x, d.y][along];
+
+            match d.phase {
+                Phase::Down if (from..=from + length).contains(&pointer) => d.data = pointer - from,
+                Phase::Down => {
+                    // Beside the thumb: a page that way, and a drag from here does no more.
+                    d.data = f32::NAN;
+                    let page = if pointer < from { -shown } else { shown };
+                    let [x, y] = point(axis, (pos.offset[along] + page * 0.9).clamp(0.0, max), 0.0);
+                    tx.scroll_to(bar_key.as_str(), x, y);
+                }
+                Phase::Move if d.data.is_finite() => {
+                    let [x, y] = point(axis, offset_at(shown, max, pointer - d.data), 0.0);
+                    tx.scroll_to_instant(bar_key.as_str(), x, y);
+                }
+                _ => {}
+            }
+        })
+        .child(thumb_el);
+
+    scroller.chain_scroll_offset(follow).child(track)
 }
 
 #[cfg(test)]
 mod tests {
-    use rune::{Cx, Env, Runtime, col};
+    use rune::{Cx, Env, Runtime, WheelEvent, col, row};
 
     use super::*;
 
@@ -217,6 +262,75 @@ mod tests {
         rt.pointer_up(X, 90.0);
         rt.frame(0.5);
         assert_eq!(y(&rt, "a/0"), Some(10.0));
+        assert_eq!(rt.state.pressed, 1);
+    }
+
+    /// A row of cards 200 wide and 60 tall.
+    fn strip(s: &Lists, _: &mut Cx<Lists>) -> El {
+        let cards = (0..s.rows).map(|i| {
+            el().key(format!("c/{i}"))
+                .size(50.0, 60.0)
+                .on_press(|s: &mut Lists| s.pressed += 1)
+        });
+        col().child(
+            row()
+                .key("strip")
+                .w(200.0)
+                .h(60.0)
+                .scroll_x_with_bar(&Theme::by_name("dark"))
+                .child(row().h_full().children(cards)),
+        )
+    }
+
+    fn strip_runtime(rows: usize) -> Runtime<Lists> {
+        let mut rt = Runtime::new(Lists { rows, pressed: 0 }, strip, (200.0, 60.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(0.1);
+        rt
+    }
+
+    fn x(rt: &Runtime<Lists>, key: &str) -> Option<f32> {
+        rt.find(key).map(|(x, _)| x)
+    }
+
+    const Y: f32 = 60.0 - EDGE - THUMB_W * 0.5;
+
+    #[test]
+    fn a_wide_row_is_scrolled_by_its_bar_and_by_a_plain_wheel() {
+        let mut rt = strip_runtime(10);
+        assert_eq!(x(&rt, "c/0"), Some(25.0));
+
+        // The thumb, taken to the end of its track.
+        rt.pointer_down(5.0, Y);
+        rt.frame(0.2);
+        rt.pointer_move(199.0, Y);
+        rt.frame(0.3);
+        rt.pointer_up(199.0, Y);
+        rt.frame(0.4);
+        assert_eq!(x(&rt, "c/9"), Some(175.0));
+
+        // The wheel turned up, over the cards, brings the start back.
+        rt.pointer_move(100.0, 20.0);
+
+        for i in 0..80 {
+            if i < 20 {
+                rt.wheel_event(WheelEvent::new(0.0, 100.0).precise(false).notch(true));
+            }
+
+            rt.frame(0.5 + f64::from(i) * 0.05);
+        }
+
+        assert_eq!(x(&rt, "c/0"), Some(25.0));
+        assert_eq!(rt.state.pressed, 0);
+    }
+
+    #[test]
+    fn a_row_that_fits_has_no_bar_in_the_way() {
+        let mut rt = strip_runtime(3);
+        rt.pointer_down(20.0, Y);
+        rt.pointer_up(20.0, Y);
+        rt.frame(0.5);
+        assert_eq!(x(&rt, "c/0"), Some(25.0));
         assert_eq!(rt.state.pressed, 1);
     }
 }
