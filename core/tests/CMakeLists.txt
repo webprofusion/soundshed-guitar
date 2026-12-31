@@ -178,6 +178,7 @@ set(TEST_SOURCES
     RiffEditAndExportTests.cpp
     RiffRecorderTests.cpp
     AutoRecordTests.cpp
+    AutoRecordBarsTests.cpp
     RingModEffectTests.cpp
     DispersalEffectTests.cpp
     EffectEdgeCaseSweepTests.cpp
