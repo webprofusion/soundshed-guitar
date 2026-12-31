@@ -2612,6 +2612,10 @@ bool TestStandalonePersistsGlobalFxSettingsBetweenLaunches()
         controller.HandleUIMessage(
             nlohmann::json{{"type", "setGlobalChainParam"}, {"path", "gate.stereoLink"}, {"value", false}}.dump());
         controller.HandleUIMessage(
+            nlohmann::json{{"type", "setGlobalChainParam"}, {"path", "gate.mode"}, {"value", 1}}.dump());
+        controller.HandleUIMessage(
+            nlohmann::json{{"type", "setGlobalChainParam"}, {"path", "gate.swell"}, {"value", 1500.0}}.dump());
+        controller.HandleUIMessage(
             nlohmann::json{{"type", "setGlobalChainParam"}, {"path", "transpose.enabled"}, {"value", true}}.dump());
         controller.HandleUIMessage(
             nlohmann::json{{"type", "setGlobalChainParam"}, {"path", "transpose.semitones"}, {"value", 5}}.dump());
@@ -2683,7 +2687,8 @@ bool TestStandalonePersistsGlobalFxSettingsBetweenLaunches()
     // know is dropped in silence, so each one is checked here rather than assumed.
     if (std::abs(gate->params.at("attack") - 2.5) > 1e-9 || std::abs(gate->params.at("hold") - 120.0) > 1e-9 ||
         std::abs(gate->params.at("release") - 180.0) > 1e-9 || std::abs(gate->params.at("hysteresis") - 9.0) > 1e-9 ||
-        std::abs(gate->params.at("range") - (-42.0)) > 1e-9 || gate->params.at("stereoLink") >= 0.5)
+        std::abs(gate->params.at("range") - (-42.0)) > 1e-9 || gate->params.at("stereoLink") >= 0.5 ||
+        gate->params.at("mode") != 1.0 || std::abs(gate->params.at("swell") - 1500.0) > 1e-9)
     {
         std::cerr << "Standalone global gate shaping parameters were not restored\n";
         return false;

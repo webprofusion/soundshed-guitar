@@ -607,39 +607,9 @@ void MultiPresetMixer::SetGlobalGateEnabled(bool enabled)
     EditGlobalChain().SetGateEnabled(enabled);
 }
 
-void MultiPresetMixer::SetGlobalGateThreshold(double thresholdDb)
+bool MultiPresetMixer::SetGlobalGateParam(const std::string& key, double value)
 {
-    EditGlobalChain().SetGateThreshold(thresholdDb);
-}
-
-void MultiPresetMixer::SetGlobalGateAttack(double attackMs)
-{
-    EditGlobalChain().SetGateAttack(attackMs);
-}
-
-void MultiPresetMixer::SetGlobalGateHold(double holdMs)
-{
-    EditGlobalChain().SetGateHold(holdMs);
-}
-
-void MultiPresetMixer::SetGlobalGateRelease(double releaseMs)
-{
-    EditGlobalChain().SetGateRelease(releaseMs);
-}
-
-void MultiPresetMixer::SetGlobalGateHysteresis(double hysteresisDb)
-{
-    EditGlobalChain().SetGateHysteresis(hysteresisDb);
-}
-
-void MultiPresetMixer::SetGlobalGateRange(double rangeDb)
-{
-    EditGlobalChain().SetGateRange(rangeDb);
-}
-
-void MultiPresetMixer::SetGlobalGateStereoLink(bool linked)
-{
-    EditGlobalChain().SetGateStereoLink(linked);
+    return EditGlobalChain().SetGateParam(key, value);
 }
 
 void MultiPresetMixer::SetGlobalTransposeEnabled(bool enabled)

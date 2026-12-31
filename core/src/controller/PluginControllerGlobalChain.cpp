@@ -121,42 +121,17 @@ void PluginController::HandleSetGlobalChainParamRequest(const nlohmann::json& pa
             mPresetMixer.SetGlobalGateEnabled(value.get<bool>());
             persistGlobalFx = true;
         }
-        else if (path == "gate.threshold")
+        else if (path.rfind("gate.", 0) == 0 && (value.is_number() || value.is_boolean()))
         {
-            mPresetMixer.SetGlobalGateThreshold(value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "gate.attack")
-        {
-            mPresetMixer.SetGlobalGateAttack(value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "gate.hold")
-        {
-            mPresetMixer.SetGlobalGateHold(value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "gate.release")
-        {
-            mPresetMixer.SetGlobalGateRelease(value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "gate.hysteresis")
-        {
-            mPresetMixer.SetGlobalGateHysteresis(value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "gate.range")
-        {
-            mPresetMixer.SetGlobalGateRange(value.get<double>());
-            persistGlobalFx = true;
-        }
-        else if (path == "gate.stereoLink")
-        {
-            // The UI sends this one as a boolean, but a host restoring state or a
-            // script replaying a stored value sends the number the node holds.
-            mPresetMixer.SetGlobalGateStereoLink(value.is_number() ? value.get<double>() >= 0.5 : value.get<bool>());
-            persistGlobalFx = true;
+            // Any other of the gate's parameters by its own id, as Pickup Match's are. A switch may
+            // come as a boolean.
+            const double number = value.is_boolean() ? (value.get<bool>() ? 1.0 : 0.0) : value.get<double>();
+            persistGlobalFx = mPresetMixer.SetGlobalGateParam(path.substr(5), number);
+
+            if (!persistGlobalFx)
+            {
+                AppendSessionLog("Ignoring unknown global gate parameter: " + path);
+            }
         }
         else if (path == "pickup.enabled")
         {

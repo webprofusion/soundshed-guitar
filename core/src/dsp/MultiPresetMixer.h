@@ -453,13 +453,7 @@ class MultiPresetMixer
     void SetGlobalPickupMatchEnabled(bool enabled);
     bool SetGlobalPickupMatchParam(const std::string& key, double value);
     void SetGlobalGateEnabled(bool enabled);
-    void SetGlobalGateThreshold(double thresholdDb);
-    void SetGlobalGateAttack(double attackMs);
-    void SetGlobalGateHold(double holdMs);
-    void SetGlobalGateRelease(double releaseMs);
-    void SetGlobalGateHysteresis(double hysteresisDb);
-    void SetGlobalGateRange(double rangeDb);
-    void SetGlobalGateStereoLink(bool linked);
+    bool SetGlobalGateParam(const std::string& key, double value);
     void SetGlobalTransposeEnabled(bool enabled);
     void SetGlobalTranspose(int semitones);
     bool SetGlobalTransposeParam(const std::string& key, double value);

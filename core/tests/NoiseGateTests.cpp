@@ -358,9 +358,9 @@ void TestGlobalChainRoundTrip()
     SignalGraphExecutor post;
     GlobalChainEditor editor(config, pre, post);
     editor.SetGateEnabled(true);
-    editor.SetGateThreshold(-42.0);
-    editor.SetGateHold(30.0);
-    editor.SetGateRelease(120.0);
+    editor.SetGateParam("threshold", -42.0);
+    editor.SetGateParam("hold", 30.0);
+    editor.SetGateParam("release", 120.0);
 
     // What GlobalChainEngine::Rebuild does after a restart, a device change or a pre-chain
     // edit: hand the stored graph to a fresh executor.

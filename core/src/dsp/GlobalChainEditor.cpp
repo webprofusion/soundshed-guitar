@@ -50,6 +50,18 @@ void InsertAfterInput(SignalGraph& graph, GraphNode node)
     graph.nodes.push_back(std::move(node));
 }
 
+/// `value` as the effect will hold it, so the saved chain never carries one it would not play. A
+/// two-way switch is one or the other.
+double HeldParamValue(const ParameterDef& spec, double value)
+{
+    if (spec.unit == "toggle" || spec.unit == "enum" || spec.labels.size() == 2)
+    {
+        return value >= 0.5 ? 1.0 : 0.0;
+    }
+
+    return std::clamp(value, spec.minValue, spec.maxValue);
+}
+
 GraphNode* FindNodeByIdOrType(SignalGraph& graph, const char* id, const char* type)
 {
     if (auto* node = graph.FindNode(id))
@@ -175,50 +187,21 @@ bool GlobalChainEditor::SetPickupMatchParam(const std::string& key, double value
     return true;
 }
 
-void GlobalChainEditor::SetGateParam(const char* key, double value)
+bool GlobalChainEditor::SetGateParam(const std::string& key, double value)
 {
-    if (auto* node = FindPreNode("global_gate", EffectGuids::kDynamicsGate))
+    const auto spec = EffectRegistry::Instance().FindParameter(EffectGuids::kDynamicsGate, key);
+    auto* node = FindPreNode("global_gate", EffectGuids::kDynamicsGate);
+
+    if (!spec || !node || !IsFinite(value))
     {
-        node->params[key] = value;
-        mPre.SetNodeParam(node->id, key, value);
+        return false;
     }
-}
 
-void GlobalChainEditor::SetGateThreshold(double thresholdDb)
-{
-    SetGateParam("threshold", thresholdDb);
-}
-
-void GlobalChainEditor::SetGateAttack(double attackMs)
-{
-    SetGateParam("attack", attackMs);
-}
-
-void GlobalChainEditor::SetGateHold(double holdMs)
-{
-    SetGateParam("hold", holdMs);
-}
-
-void GlobalChainEditor::SetGateRelease(double releaseMs)
-{
-    SetGateParam("release", releaseMs);
-}
-
-void GlobalChainEditor::SetGateHysteresis(double hysteresisDb)
-{
-    SetGateParam("hysteresis", hysteresisDb);
-}
-
-void GlobalChainEditor::SetGateRange(double rangeDb)
-{
-    SetGateParam("range", rangeDb);
-}
-
-void GlobalChainEditor::SetGateStereoLink(bool linked)
-{
-    // Stored as a number because that is what a graph node's param map holds; the
-    // effect reads it back with the same >= 0.5 test the registry's labels imply.
-    SetGateParam("stereoLink", linked ? 1.0 : 0.0);
+    // The node is the copy the settings are saved from, so it moves with the running gate.
+    const double held = HeldParamValue(*spec, value);
+    node->params[key] = held;
+    mPre.SetNodeParam(node->id, key, held);
+    return true;
 }
 
 SignalGraph GlobalChainEditor::LivePreChain(const SignalGraph& configured)
@@ -296,9 +279,7 @@ bool GlobalChainEditor::SetTransposeParam(const std::string& key, double value)
         return false;
     }
 
-    // Stored as the effect will hold it, so the saved chain never carries a value it would not play.
-    const bool isSwitch = spec->unit == "toggle" || spec->unit == "enum";
-    const double held = isSwitch ? (value >= 0.5 ? 1.0 : 0.0) : std::clamp(value, spec->minValue, spec->maxValue);
+    const double held = HeldParamValue(*spec, value);
     node->params[key] = held;
 
     if (key == "engine")

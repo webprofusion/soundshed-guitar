@@ -31,13 +31,8 @@ class GlobalChainEditor
     /// One of Pickup Match's parameters, by its id. False for an id the effect does not have.
     bool SetPickupMatchParam(const std::string& key, double value);
     void SetGateEnabled(bool enabled);
-    void SetGateThreshold(double thresholdDb);
-    void SetGateAttack(double attackMs);
-    void SetGateHold(double holdMs);
-    void SetGateRelease(double releaseMs);
-    void SetGateHysteresis(double hysteresisDb);
-    void SetGateRange(double rangeDb);
-    void SetGateStereoLink(bool linked);
+    /// One of the global gate's parameters, by its id. False for an id the effect does not have.
+    bool SetGateParam(const std::string& key, double value);
     void SetTransposeEnabled(bool enabled);
     void SetTranspose(int semitones);
     /// One of the global transpose's parameters, by its id. False for an id the effect does not have.
@@ -53,11 +48,6 @@ class GlobalChainEditor
     [[nodiscard]] double SetOutputGain(double dB);
 
   private:
-    /// Writes one parameter onto the global gate node and the live pre-chain executor.
-    /// Every SetGate* value setter is this call: the node is the copy the config is
-    /// serialized from, so the two have to move together or a restart loses the edit.
-    void SetGateParam(const char* key, double value);
-
     /// The shift the running transpose node plays for a configured one (see LivePreChain).
     [[nodiscard]] static double LiveTransposeSemitones(const GraphNode& node);
 
