@@ -6,7 +6,7 @@ setlocal
 :: Run from any directory; the script resolves paths automatically.
 ::
 :: Prerequisites:
-::   - Inno Setup 6 installed (default path below, or override ISCC)
+::   - Inno Setup 7 or 6 installed (default paths below, or override ISCC)
 ::   - JUCE Release build already done by build_windows.bat
 :: ---------------------------------------------------------------------------
 
@@ -26,7 +26,8 @@ set "PRODUCT_NAME=Soundshed Guitar"
 set "COMPANY_NAME=Soundshed"
 
 :: --- Inno Setup compiler path --------------------------------------------
-if not defined ISCC set "ISCC=C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+if not defined ISCC set "ISCC=C:\Program Files\Inno Setup 7\ISCC.exe"
+if not exist "%ISCC%" set "ISCC=C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
 if not exist "%ISCC%" (
     echo ERROR: Inno Setup not found at "%ISCC%"
     echo Install from https://jrsoftware.org/isinfo.php or set ISCC to the correct path.
