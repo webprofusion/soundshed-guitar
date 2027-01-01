@@ -100,6 +100,19 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 
+# Set here, not in the build step: the installer names them too, and --skip-build
+# packages without that step.
+if [[ "$UNIVERSAL" == true ]]; then
+    TARGET_ARCHITECTURES="arm64;x86_64"
+else
+    TARGET_ARCHITECTURES="${HOST_ARCH}"
+fi
+
+# The oldest macOS the build and the installer accept; the same as the default in
+# juce/CMakeLists.txt. Passed to CMake each time, since a build folder keeps the value
+# it was first configured with.
+MIN_MACOS="11.0"
+
 # One build at a time in this checkout.
 # shellcheck source=juce/packaging/macos-build-lock.sh
 source "${SCRIPT_DIR}/juce/packaging/macos-build-lock.sh"
@@ -140,11 +153,9 @@ fi
 # ── Step 2: CMake build ───────────────────────────────────────────────────────
 if [[ "$SKIP_BUILD" == false ]]; then
     if [[ "$UNIVERSAL" == true ]]; then
-        TARGET_ARCHITECTURES="arm64;x86_64"
         echo ""
         echo "▶ Configuring for universal binary (arm64 + x86_64)…"
     else
-        TARGET_ARCHITECTURES="${HOST_ARCH}"
         echo ""
         echo "▶ Configuring for native host build (${HOST_ARCH})…"
     fi
@@ -158,6 +169,7 @@ if [[ "$SKIP_BUILD" == false ]]; then
         "${generator_args[@]}" \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_OSX_ARCHITECTURES="${TARGET_ARCHITECTURES}" \
+        -DCMAKE_OSX_DEPLOYMENT_TARGET="${MIN_MACOS}" \
         -DGUITARFX_ENABLE_AAX="$([[ "$ENABLE_AAX" == true ]] && echo ON || echo OFF)" \
         -DSOUNDSHED_NANOQ_UI=OFF \
         -DSOUNDSHED_RUNE_UI=ON
@@ -553,9 +565,9 @@ if [[ "$BUILD_PKG" == true ]]; then
     <organization>com.soundshed</organization>
     <domains enable_localSystem="true"/>
     <options customize="always" require-scripts="true" rootVolumeOnly="true" hostArchitectures="${PKG_HOST_ARCHITECTURES}"/>
-    <!-- The same minimum as CMAKE_OSX_DEPLOYMENT_TARGET in juce/CMakeLists.txt. -->
+    <!-- The same minimum as the build. -->
     <allowed-os-versions>
-        <os-version min="11.0"/>
+        <os-version min="${MIN_MACOS}"/>
     </allowed-os-versions>
 
     <choices-outline>

@@ -162,7 +162,7 @@ fi
 # ── Package ───────────────────────────────────────────────────────────────────
 echo ""
 echo "▶ Packaging (stage, sign, installer, notarize)…"
-"${SCRIPT_DIR}/build_macos.sh" --skip-ts --skip-build --pkg
+"${SCRIPT_DIR}/build_macos.sh" "$ARCH_FLAG" --skip-ts --skip-build --pkg
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 VERSION="$(cat "${SCRIPT_DIR}/juce/VERSION" 2>/dev/null || echo "1.0.0")"
