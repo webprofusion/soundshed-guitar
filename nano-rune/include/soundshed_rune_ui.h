@@ -34,6 +34,7 @@ typedef void (*RuneUiFnDestroy)(void* inst);
 typedef void (*RuneUiFnPushMessage)(void* inst, const char* json_utf8);
 typedef void (*RuneUiFnResize)(void* inst, float w, float h, float scale);
 typedef void (*RuneUiFnSetOrigin)(void* inst, int32_t x, int32_t y);
+// Bit 0: drew. Bit 1: animating. Bit 2: the GPU was lost, and Rune cannot draw again in this process.
 typedef uint32_t (*RuneUiFnFrame)(void* inst);
 typedef double (*RuneUiFnWakeAfter)(const void* inst);
 typedef void (*RuneUiFnPointerMove)(void* inst, float x, float y);

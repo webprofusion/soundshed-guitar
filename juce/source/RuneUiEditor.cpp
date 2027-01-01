@@ -173,6 +173,12 @@ void RuneUiEditor::idleTick()
 {
     reportUiVisible(isShowing());
 
+    // Not from drawFrame(), which runs in the child window's own messages.
+    if (std::exchange(mGpuLost, false))
+    {
+        gpuWasLost();
+    }
+
     if (std::exchange(mSwitchEditor, false))
     {
         // The standalone swaps to the UI that stands in. A plugin's window is the host's to close, so it stays
@@ -229,7 +235,7 @@ void RuneUiEditor::attachToPeer()
         detachFromPeer();
         mPeer = peer;
 
-        if (mPeer != nullptr)
+        if (mPeer != nullptr && !mStartFailed)
         {
             createChildWindow();
         }
@@ -397,6 +403,15 @@ void RuneUiEditor::runeFailedToStart()
     notifyReadyToShow();
 }
 
+void RuneUiEditor::gpuWasLost()
+{
+    // Rune still holds the lost device while it makes the next one, so Windows gives it the same one
+    // back and it draws in software from then on. Another UI takes over, until the app starts again.
+    juce::Logger::writeToLog("The Rune UI lost its GPU");
+    detachFromPeer();
+    runeFailedToStart();
+}
+
 void RuneUiEditor::detachFromPeer()
 {
     processorRef.setWebMessageCallback(this, nullptr);
@@ -515,7 +530,10 @@ void RuneUiEditor::drawFrame()
         // Cleared first, so a wake that arrives during the frame asks for another.
         mImpl->frameDue.store(false, std::memory_order_release);
         constexpr uint32_t animatingFlag = 2;
-        mImpl->animating = (mImpl->api.frame(mImpl->runeInst) & animatingFlag) != 0;
+        constexpr uint32_t gpuLostFlag = 4;
+        const uint32_t drawn = mImpl->api.frame(mImpl->runeInst);
+        mImpl->animating = (drawn & animatingFlag) != 0;
+        mGpuLost = mGpuLost || (drawn & gpuLostFlag) != 0;
         const double wakeAfter = mImpl->api.wakeAfter(mImpl->runeInst);
         mImpl->wakeAtMs = wakeAfter >= 0.0 ? juce::Time::getMillisecondCounterHiRes() + wakeAfter * 1000.0 : -1.0;
 #if !JUCE_WINDOWS

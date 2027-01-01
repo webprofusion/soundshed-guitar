@@ -72,6 +72,8 @@ class RuneUiEditor final : public soundshed::editor::SoundshedEditorBase
     /// `window` and `display` as rune_ui_create takes them.
     void startRune(void* window, void* display, int pixelWidth, int pixelHeight);
     void runeFailedToStart();
+    /// Rune cannot draw any more, nor start again in this process: see RuneUiEditor::idleTick().
+    void gpuWasLost();
     /// Asks, once in this process, whether to go back to the standard UI when a screen reader is
     /// running. In the system's own dialog, which it can read.
     void offerStandardUiToScreenReader();
@@ -94,6 +96,7 @@ class RuneUiEditor final : public soundshed::editor::SoundshedEditorBase
     /// Rune did not start: paint() says so, and the next idle tick asks for another editor.
     bool mStartFailed = false;
     bool mSwitchEditor = false;
+    bool mGpuLost = false;
     std::unique_ptr<Placement> mPlacement;
     std::unique_ptr<juce::VBlankAttachment> mRefresh;
 

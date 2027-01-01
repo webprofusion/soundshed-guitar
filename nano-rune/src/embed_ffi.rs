@@ -20,7 +20,10 @@ use rune::embed::LayerHost;
 use rune::raw_window_handle::{RawDisplayHandle, RawWindowHandle, Win32WindowHandle, WindowsDisplayHandle};
 #[cfg(target_os = "linux")]
 use rune::raw_window_handle::{RawDisplayHandle, RawWindowHandle, XlibDisplayHandle, XlibWindowHandle};
-use rune::{App, AppSpec, Cursor, Key, KeyEvent, PointerButton, Waker, WheelEvent};
+use rune::{
+    App, AppSpec, Cursor, DiagnosticCode, DiagnosticGuard, Key, KeyEvent, PointerButton, Waker, WheelEvent,
+    tap_diagnostics,
+};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::ffi::{CStr, c_char, c_void};
@@ -49,6 +52,7 @@ pub struct RuneUiInstance {
     inbox: Arc<Mutex<VecDeque<String>>>,
     /// Files dropped at a place, waiting for the frame that hands them to what is under it.
     dropped: Mutex<Vec<helpers::DroppedFiles>>,
+    gpu_loss: GpuLoss,
     _host_gate: HostGateGuard,
 }
 
@@ -89,6 +93,32 @@ pub extern "C" fn rune_ui_prewarm() {
             GPU_INITIALIZED.store(true, Ordering::Release);
         }
     });
+}
+
+/// Hears of the GPU going away while an instance is up: a driver reset or update, or a resume from
+/// standby. `LayerHost` cannot draw again after it, and the host goes on without Rune.
+///
+/// One for each instance, as a tap passes on the same message only once.
+struct GpuLoss {
+    lost: Arc<AtomicBool>,
+    _tap: DiagnosticGuard,
+}
+
+impl GpuLoss {
+    fn watch() -> Self {
+        let lost = Arc::new(AtomicBool::new(false));
+        let seen = Arc::clone(&lost);
+        let tap = tap_diagnostics(move |d| {
+            if d.code() == DiagnosticCode::GpuDeviceLost {
+                seen.store(true, Ordering::Release);
+            }
+        });
+        Self { lost, _tap: tap }
+    }
+
+    fn happened(&self) -> bool {
+        self.lost.load(Ordering::Acquire)
+    }
 }
 
 /// Clears the shared `HostGate` on drop so neither Rune's worker waker nor `EmbeddedHostLink`
@@ -241,6 +271,7 @@ pub unsafe extern "C" fn rune_ui_create(
         })
         .recover_panics(true);
 
+        let gpu_loss = GpuLoss::watch();
         let mut host =
             unsafe { attach_layer_host(window, display, app, size, scale.max(1.0), wake) }?.with_system_clipboard();
 
@@ -253,6 +284,7 @@ pub unsafe extern "C" fn rune_ui_create(
             }),
             inbox,
             dropped: Mutex::default(),
+            gpu_loss,
             _host_gate: host_gate_guard,
         }))
     });
@@ -343,7 +375,10 @@ pub unsafe extern "C" fn rune_ui_set_window_origin(inst: *mut RuneUiInstance, px
     });
 }
 
-/// Steps one frame and returns bitflags: bit 0 = drew, bit 1 = animating.
+/// Steps one frame and returns bitflags: bit 0 = drew, bit 1 = animating, bit 2 = the GPU was lost.
+///
+/// Once bit 2 is set the instance never draws again. Destroy it, and create no other in this process:
+/// `rune` holds the lost device while it makes the next, and so ends up drawing in software.
 ///
 /// Every call presents, and so can wait for the display's refresh, even with nothing new to
 /// show. Call it after input, a resize, a pushed message or `wake_host`, again on the next tick
@@ -371,7 +406,8 @@ pub unsafe extern "C" fn rune_ui_frame(inst: *mut RuneUiInstance) -> u32 {
 
         let f = inner.host.frame();
         inner.wake_after_secs = f.wake_after_secs;
-        (if f.drew { 1 } else { 0 }) | (if f.animating { 2 } else { 0 })
+        let lost = inst.gpu_loss.happened();
+        u32::from(f.drew) | (u32::from(f.animating) << 1) | (u32::from(lost) << 2)
     })
 }
 
