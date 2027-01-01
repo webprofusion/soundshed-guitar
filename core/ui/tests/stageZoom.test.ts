@@ -22,7 +22,7 @@ describe("panelZoomForViewport", () => {
   });
 
   it("follows whichever of width and height has less room, in steps", () => {
-    expect(panelZoomForViewport(1500, 1080)).toBe(1.25);
+    expect(panelZoomForViewport(1400, 1080)).toBe(1.15);
     expect(panelZoomForViewport(1200, 2000)).toBe(1);
     expect(panelZoomForViewport(4000, 850)).toBe(1);
   });
@@ -34,9 +34,9 @@ describe("the player's limit", () => {
     panelZoomForViewport(width, height),
   ];
 
-  it("is 130% for the chain and the panel unless changed", () => {
-    expect(both(1920, 1080)).toEqual([1.3, 1.3]);
-    expect(both(3840, 2160)).toEqual([1.3, 1.3]);
+  it("is 120% for the chain and the panel unless changed", () => {
+    expect(both(1920, 1080)).toEqual([1.2, 1.2]);
+    expect(both(3840, 2160)).toEqual([1.2, 1.2]);
   });
 
   it("stops both at the same size", () => {
@@ -93,7 +93,7 @@ describe("fitStagePanel", () => {
       fitStagePanel();
       return panel.style.zoom;
     };
-    expect(zoomFor(300)).toBe("1.3");
+    expect(zoomFor(300)).toBe("1.2");
     expect(zoomFor(700)).toBe("1.1");
     expect(zoomFor(1200)).toBe("");
   });

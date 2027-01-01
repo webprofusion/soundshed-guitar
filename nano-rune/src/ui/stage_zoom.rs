@@ -1,6 +1,6 @@
 //! In a large window the signal chain and the effect panel are drawn larger, as the web UI's are
 //! (`stageZoom.ts`): 1 at the default window, and the same for both up to the player's one limit
-//! (Settings > User Interface, 1.3 unless changed, 2 at most). In a window smaller than the default only
+//! (Settings > User Interface, 1.2 unless changed, 2 at most). In a window smaller than the default only
 //! the chain shrinks, to 0.85, before the compact layout takes over; its text keeps its size there
 //! (`Theme::with_text_held`). It comes on top of the UI zoom.
 //!
@@ -282,7 +282,7 @@ mod tests {
     #[test]
     fn one_limit_stops_both() {
         let large = [3840.0, 2160.0];
-        expect(&mut AppState::for_ui_tests(), large, 1.3, 1.3);
+        expect(&mut AppState::for_ui_tests(), large, 1.2, 1.2);
         expect(&mut with_limit(110), large, 1.1, 1.1);
         expect(&mut with_limit(100), large, 1.0, 1.0);
         expect(&mut with_limit(100), [1100.0, 850.0], 0.9, 1.0);

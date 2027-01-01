@@ -211,7 +211,7 @@ inline constexpr const char* kUiNativeEditor = "ui.nativeEditor";
 inline constexpr const char* kUiOutputStatusItems = "ui.outputStatus.items";
 /// Percent: the most a large window enlarges the signal chain and the effect panel. One of ui-shared.json's stageMaxZoomOptions.
 inline constexpr const char* kUiStageZoomMax = "ui.stageZoom.max";
-inline constexpr int kUiStageZoomMaxDefault = 130;
+inline constexpr int kUiStageZoomMaxDefault = 120;
 inline constexpr int kUiStageZoomMaxMin = 100;
 inline constexpr int kUiStageZoomMaxMax = 200;
 /// Nano Q only.

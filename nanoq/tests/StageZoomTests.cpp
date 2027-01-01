@@ -47,7 +47,7 @@ int main()
     {
         Expect(StageZoomFor(3840, 2160, LimitedZoom(range, 100)), 1.0f, "neither grows at 100%");
         Expect(StageZoomFor(3840, 2160, LimitedZoom(range, 110)), 1.1f, "both stop at the player's limit");
-        Expect(StageZoomFor(1920, 1080, LimitedZoom(range, 130)), 1.3f, "the default limit in a full HD window");
+        Expect(StageZoomFor(1920, 1080, LimitedZoom(range, 120)), 1.2f, "the default limit in a full HD window");
         Expect(StageZoomFor(1920, 1080, LimitedZoom(range, 200)), 1.35f, "a limit the window does not reach");
         Expect(StageZoomFor(3840, 2160, LimitedZoom(range, 500)), 2.0f, "a limit past the range is the range's");
     }

@@ -445,7 +445,7 @@ away. In one a little smaller than the default, the chain is slightly smaller.
 - **Available**: full density. Both have their own size in a window of 1200 by 850.
 - **Rules**:
   - The size follows whichever of the width and the height has less room.
-  - Both grow by the same amount, up to one limit the player sets in [settings.md](settings.md): 1.3 times unless
+  - Both grow by the same amount, up to one limit the player sets in [settings.md](settings.md): 1.2 times unless
     changed, and never more than twice. Without the limit it would be about 1.35 times at 1920 by 1080 and 1.9 times at
     2560 by 1440.
   - In a smaller window the signal chain goes down to 0.85 times, until compact density takes over. The text on its

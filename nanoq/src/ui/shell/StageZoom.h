@@ -3,7 +3,7 @@
 // How much larger the play stage (the scenes, the chain and the effect's panel) is drawn in a window
 // with room to spare. The bars round it keep their size, so all a larger window gave it was empty
 // space. The web UI's rule, ts/stageZoom.ts: 1 at 1200x850, and the same for the chain and the panel up to
-// the player's one limit (Settings > User Interface, 1.3 unless changed, 2 at most). In a window smaller
+// the player's one limit (Settings > User Interface, 1.2 unless changed, 2 at most). In a window smaller
 // than the default only the chain shrinks, to 0.85, before the compact frame takes over.
 
 #include <algorithm>

@@ -197,7 +197,7 @@ export const AppSettingDefault = {
   uiDensity: "auto",
   uiLanguage: "en",
   uiMouseWheelAdjustsControls: true,
-  uiStageZoomMax: 130,
+  uiStageZoomMax: 120,
   uiTouchControls: "auto",
   uiTransitionAnimations: false,
   uiVisualizerBackgroundFade: 30,

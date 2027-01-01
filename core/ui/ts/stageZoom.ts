@@ -4,7 +4,7 @@
  * At full density everything round them (the header, the control bar, the footer) keeps its size, so
  * a larger window only added empty space under the panel. Both take a CSS zoom instead, on top of the
  * UI zoom on the body: 1 at the default window, and the same for both up to the player's one limit
- * (Settings > User Interface, 1.3 unless changed, 2 at most). In a window smaller than the default only
+ * (Settings > User Interface, 1.2 unless changed, 2 at most). In a window smaller than the default only
  * the chain shrinks, to 0.85, before compact density takes over. It is set when the window or the limit
  * changes and when a panel is drawn, never per frame.
  *

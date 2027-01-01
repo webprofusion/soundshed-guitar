@@ -650,7 +650,7 @@ on `<html>`; every rule in `css/compact/` keys off those attributes. The pre-pai
   their scale to hold the floor against.
 - **The stage grows with the window** (`ts/stageZoom.ts`): at full density the chain and the
   effect panel take a CSS zoom of their own, on top of the UI zoom on the body. Both grow alike up to
-  `ui.stageZoom.max` (percent, 130 by default, 200 at most); in a small window the chain goes down to
+  `ui.stageZoom.max` (percent, 120 by default, 200 at most); in a small window the chain goes down to
   0.85 and `css/text-floor.css` holds its text to 11px. Inside them,
   divide client rects by `getEffectiveZoom(element)`, not `getUiZoom()`; flyouts hung from
   the body still use `getUiZoom()`.
