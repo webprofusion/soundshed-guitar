@@ -130,7 +130,7 @@ pub fn takes_key(s: &AppState, ev: &KeyEvent) -> bool {
         // actually has keyboard focus — never swallow host shortcuts (Cmd+Q, Cmd+W, Cmd+H, Cmd+`).
         return matches!(c, 'k' | 'o' | ',' | 's' | 'z' | 'y' | '=' | '+' | '-' | '0')
             || (s.text_focused && matches!(c, 'a' | 'c' | 'v' | 'x'))
-            || (s.layout_designer.open && matches!(c, 'c' | 'v'));
+            || (s.layout_designer.open && matches!(c, 'c' | 'v' | 'x' | 'd'));
     }
 
     let space = matches!(&ev.key, Key::Text(t) if t == " ") && !ev.mods.ctrl && !ev.mods.alt && !ev.mods.cmd;
@@ -687,6 +687,14 @@ mod key_tests {
             assert!(!takes_key(&s, &chord(c)), "{c}");
         }
 
+        // The layout designer cuts, copies, pastes and duplicates what is picked.
+        s.layout_designer.open = true;
+
+        for c in ["x", "c", "v", "d"] {
+            assert!(takes_key(&s, &chord(c)), "{c} in the layout designer");
+        }
+
+        s.layout_designer.open = false;
         assert!(takes_key(&s, &ev(Key::Escape, false)));
         // In a plugin Space is the DAW's, unless something open here uses it.
         s.client.ext.environment.standalone = false;

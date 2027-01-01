@@ -77,7 +77,12 @@ fn is_saved(s: &AppState) -> bool {
 }
 
 fn is_off(s: &AppState, action: &FileAction) -> bool {
-    action.key == "ld/del-lay" && (!is_saved(s) || s.layout_designer.saving)
+    match action.key {
+        "ld/del-lay" => !is_saved(s) || s.layout_designer.saving,
+        // The save under way would store the copy.
+        "ld/dup" => s.layout_designer.saving,
+        _ => false,
+    }
 }
 
 fn ask_delete(s: &mut AppState) {
@@ -407,5 +412,13 @@ mod tests {
         let delete = FILE_ACTIONS.last().unwrap();
         assert!(is_off(&s, delete));
         assert!(FILE_ACTIONS[..4].iter().all(|a| !is_off(&s, a)));
+    }
+
+    #[test]
+    fn a_layout_being_saved_cannot_be_duplicated() {
+        let mut s = AppState::for_tests();
+        s.layout_designer.saving = true;
+        let duplicate = FILE_ACTIONS.iter().find(|a| a.key == "ld/dup").unwrap();
+        assert!(is_off(&s, duplicate));
     }
 }
