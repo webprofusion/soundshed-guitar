@@ -8,6 +8,9 @@
 #if JUCE_WINDOWS
     #include <windows.h>
     #include <shlobj.h>
+    #include <d3d12.h>
+    #include <dxgi1_4.h>
+    #include <wrl/client.h>
 #else
     #include <dlfcn.h>
 #endif
@@ -27,6 +30,59 @@ void keepLoaded(const juce::File& library)
     dlopen(library.getFullPathName().toRawUTF8(), RTLD_NOW | RTLD_NODELETE);
 #endif
 }
+
+#if JUCE_WINDOWS
+/// Rune passes over the GPUs of Intel's fourth-generation (Haswell) chips, as Intel withdrew their
+/// Direct3D 12 support.
+bool isHaswellGpu(const DXGI_ADAPTER_DESC1& desc)
+{
+    const UINT family = desc.DeviceId >> 8;
+    return desc.VendorId == 0x8086 && (family == 0x04 || family == 0x0A || family == 0x0C || family == 0x0D);
+}
+
+/// Windows' software renderer, which without a GPU is also listed as if it were one.
+bool isSoftwareAdapter(const DXGI_ADAPTER_DESC1& desc)
+{
+    return (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0 || (desc.VendorId == 0x1414 && desc.DeviceId == 0x8C);
+}
+
+bool findUsableGpu()
+{
+    const auto dxgi = LoadLibraryExW(L"dxgi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    const auto d3d12 = LoadLibraryExW(L"d3d12.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+
+    if (dxgi == nullptr || d3d12 == nullptr)
+    {
+        return false;
+    }
+
+    using CreateFactory = HRESULT(WINAPI*)(REFIID, void**);
+    const auto createFactory = reinterpret_cast<CreateFactory>(GetProcAddress(dxgi, "CreateDXGIFactory1"));
+    const auto createDevice = reinterpret_cast<PFN_D3D12_CREATE_DEVICE>(GetProcAddress(d3d12, "D3D12CreateDevice"));
+    Microsoft::WRL::ComPtr<IDXGIFactory4> factory;
+
+    if (createFactory == nullptr || createDevice == nullptr || FAILED(createFactory(IID_PPV_ARGS(&factory))))
+    {
+        return false;
+    }
+
+    Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+
+    for (UINT i = 0; SUCCEEDED(factory->EnumAdapters1(i, adapter.ReleaseAndGetAddressOf())); ++i)
+    {
+        DXGI_ADAPTER_DESC1 desc{};
+
+        // With nowhere to put the device, this only asks whether one could be made.
+        if (SUCCEEDED(adapter->GetDesc1(&desc)) && !isSoftwareAdapter(desc) && !isHaswellGpu(desc) &&
+            SUCCEEDED(createDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device), nullptr)))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+#endif
 
 struct SharedRuneApi
 {
@@ -189,6 +245,16 @@ bool isRuneMarkedUnavailable()
 void markRuneUnavailable()
 {
     gRuneCannotStart.store(true, std::memory_order_relaxed);
+}
+
+bool drawsInSoftwareOnly()
+{
+#if JUCE_WINDOWS
+    static const bool softwareOnly = !findUsableGpu();
+    return softwareOnly;
+#else
+    return false;
+#endif
 }
 
 std::shared_ptr<guitarfx::net::HttpTransport> makeHttpTransport()

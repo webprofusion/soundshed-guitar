@@ -23,6 +23,7 @@
 
 #if SOUNDSHED_RUNE_UI
     #include "RuneUiEditor.h"
+    #include "rune/RuneUiLibrary.h"
 #endif
 
 // A native UI is built in beside the web UI: Rune, Nano Q or both. Never on iOS or Android.
@@ -866,10 +867,20 @@ bool webView2RuntimeInstalled()
 }
 #endif
 
-/// Rune is built in, its library is here, and it has not failed to start.
+/// Rune is built in, its library is here, and it has not failed to start. Not where it would draw in
+/// software: it takes on frames faster than it can draw them, and resizing or closing its window waits
+/// for them all. The web UI takes over, except where there is no WebView2 to run it.
 bool runeUiAvailable()
 {
 #if SOUNDSHED_RUNE_UI
+    #if JUCE_WINDOWS
+
+    if (webView2RuntimeInstalled() && soundshed::rune_host::drawsInSoftwareOnly())
+    {
+        return false;
+    }
+
+    #endif
     return RuneUiEditor::isLibraryAvailable();
 #else
     return false;

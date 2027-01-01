@@ -46,6 +46,9 @@ bool acquireSharedRuneApi(RuneApi& outApi);
 bool isRuneMarkedUnavailable();
 void markRuneUnavailable();
 
+/// True on a Windows PC with no GPU that Rune can use, where it draws in software. Asked once.
+bool drawsInSoftwareOnly();
+
 /// Builds the platform HTTP transport used by Rune's async HTTP callback worker pool.
 std::shared_ptr<guitarfx::net::HttpTransport> makeHttpTransport();
 
