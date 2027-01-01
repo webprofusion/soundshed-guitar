@@ -869,13 +869,13 @@ bool webView2RuntimeInstalled()
 
 /// Rune is built in, its library is here, and it has not failed to start. Not where it would draw in
 /// software: it takes on frames faster than it can draw them, and resizing or closing its window waits
-/// for them all. The web UI takes over, except where there is no WebView2 to run it.
+/// for them all. The web UI takes over, except where WebView2 cannot start to run it.
 bool runeUiAvailable()
 {
 #if SOUNDSHED_RUNE_UI
     #if JUCE_WINDOWS
 
-    if (webView2RuntimeInstalled() && soundshed::rune_host::drawsInSoftwareOnly())
+    if (soundshed::rune_host::drawsInSoftwareOnly() && soundshed::rune_host::webView2CanStart())
     {
         return false;
     }

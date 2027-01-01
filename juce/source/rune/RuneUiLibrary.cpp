@@ -11,6 +11,9 @@
     #include <d3d12.h>
     #include <dxgi1_4.h>
     #include <wrl/client.h>
+    #if defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
+        #include <WebView2.h>
+    #endif
 #else
     #include <dlfcn.h>
 #endif
@@ -252,6 +255,22 @@ bool drawsInSoftwareOnly()
 #if JUCE_WINDOWS
     static const bool softwareOnly = !findUsableGpu();
     return softwareOnly;
+#else
+    return false;
+#endif
+}
+
+bool webView2CanStart()
+{
+#if JUCE_WINDOWS && defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
+    static const bool canStart = [] {
+        LPWSTR version = nullptr;
+        const bool found =
+            SUCCEEDED(GetAvailableCoreWebView2BrowserVersionString(nullptr, &version)) && version != nullptr;
+        CoTaskMemFree(version);
+        return found;
+    }();
+    return canStart;
 #else
     return false;
 #endif

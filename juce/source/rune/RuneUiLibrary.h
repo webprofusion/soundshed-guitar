@@ -49,6 +49,10 @@ void markRuneUnavailable();
 /// True on a Windows PC with no GPU that Rune can use, where it draws in software. Asked once.
 bool drawsInSoftwareOnly();
 
+/// True if WebView2 can start. Its own loader answers, as the registry can name a version whose files
+/// are gone. Asked once; false where the app is built without it.
+bool webView2CanStart();
+
 /// Builds the platform HTTP transport used by Rune's async HTTP callback worker pool.
 std::shared_ptr<guitarfx::net::HttpTransport> makeHttpTransport();
 
