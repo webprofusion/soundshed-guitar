@@ -147,8 +147,12 @@ enum {
 
    // This parameter is used to merge the plugin and host bypass button.
    // It implies that the parameter is stepped.
+   // Only zero or one bypass parameter is allowed per plugin.
    // min: 0 -> bypass off
    // max: 1 -> bypass on
+   // The value of this parameter should not influence whether the host calls plugin->process() or
+   // not. If a plugin wants to save CPU cycles during bypass, the plugin will implement that in its
+   // process() routine, possibly returning CLAP_PROCESS_SLEEP at some point.
    CLAP_PARAM_IS_BYPASS = 1 << 4,
 
    // When set:
@@ -246,9 +250,9 @@ typedef struct clap_param_info {
    // '/' will be used as a separator to show a tree-like structure.
    char module[CLAP_PATH_SIZE];
 
-   double min_value;     // Minimum plain value
-   double max_value;     // Maximum plain value
-   double default_value; // Default plain value
+   double min_value;     // Minimum plain value. Must be finite (`std::isfinite` true)
+   double max_value;     // Maximum plain value. Must be finite
+   double default_value; // Default plain value. Must be in [min, max] range.
 } clap_param_info_t;
 
 typedef struct clap_plugin_params {

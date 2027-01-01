@@ -70,7 +70,8 @@ Source dependency:
 https://github.com/DLC86/NeuralAmpModelerCore
 
 Pinned revision:
-`bea723b300e2dfe54f417c9e9f9d7f68b4a8f30d`
+`bea723b300e2dfe54f417c9e9f9d7f68b4a8f30d`, with `core/patches/nam-upstream-fixes.patch`: fixes from
+https://github.com/sdatkinson/NeuralAmpModelerCore (same licence).
 
 MIT License
 

@@ -415,6 +415,8 @@ class ClapJuceWrapper : public clap::helpers::Plugin<
 
     bool usingLegacyParameterAPI{false};
     std::atomic<bool> callLatencyChangeOnNextActivate{false};
+    bool insideActivate{false};
+    bool latencyChangedDuringActivate{false};
 
     ClapJuceWrapper(const clap_host *host, juce::AudioProcessor *p)
         : clap::helpers::Plugin<clap::helpers::MisbehaviourHandler::CLAP_MISBEHAVIOUR_HANDLER_LEVEL,
@@ -550,6 +552,10 @@ class ClapJuceWrapper : public clap::helpers::Plugin<
             _host.timerSupportRegister(1000 / 50, &idleTimer);
         }
 #endif
+#if HAS_LINUX_FD
+        // fds juce opened before this instance existed never fire a change
+        fdCallbacksChanged();
+#endif
         defineAudioPorts();
 
         return true;
@@ -586,12 +592,16 @@ class ClapJuceWrapper : public clap::helpers::Plugin<
     void fdCallbacksChanged() override
     {
         unregisterExtantFDs();
-        registeredFDs = juce::LinuxEventLoopInternal::getRegisteredFds();
-        if (_host.canUsePosixFdSupport())
+        // host extensions are unknown until init, which calls this again
+        if (!_host.canUsePosixFdSupport())
         {
-            for (auto &fd : registeredFDs)
+            return;
+        }
+        for (auto fd : juce::LinuxEventLoopInternal::getRegisteredFds())
+        {
+            if (_host.posixFdSupportRegister(fd, CLAP_POSIX_FD_READ))
             {
-                _host.posixFdSupportRegister(fd, CLAP_POSIX_FD_READ);
+                registeredFDs.push_back(fd);
             }
         }
     }
@@ -633,6 +643,13 @@ class ClapJuceWrapper : public clap::helpers::Plugin<
         juce::ignoreUnused(proc);
         if (details.latencyChanged)
         {
+            // A latency change made inside activate() (e.g. from prepareToPlay) must be reported with
+            // latency_changed() during that activate(), not with request_restart().
+            if (insideActivate)
+            {
+                latencyChangedDuringActivate = true;
+                return;
+            }
             runOnMainThread([this] {
                 if (isBeingDestroyed())
                     return;
@@ -916,13 +933,15 @@ class ClapJuceWrapper : public clap::helpers::Plugin<
     {
         juce::ignoreUnused(minFrameCount);
 
-        if (callLatencyChangeOnNextActivate && _host.canUseLatency()) {
-            _host.latencyChanged();
-            callLatencyChangeOnNextActivate = false;
-        }
-
+        insideActivate = true;
         processor->setRateAndBufferSizeDetails(sampleRate, (int)maxFrameCount);
         processor->prepareToPlay(sampleRate, (int)maxFrameCount);
+        insideActivate = false;
+
+        if ((callLatencyChangeOnNextActivate || latencyChangedDuringActivate) && _host.canUseLatency())
+            _host.latencyChanged();
+        callLatencyChangeOnNextActivate = false;
+        latencyChangedDuringActivate = false;
         midiBuffer.ensureSize(2048);
         midiBuffer.clear();
 
@@ -1413,6 +1432,10 @@ class ClapJuceWrapper : public clap::helpers::Plugin<
         if (paramVariant.processorParam->isAutomatable())
             info->flags = info->flags | CLAP_PARAM_IS_AUTOMATABLE;
 
+        // Lets the host merge its own bypass with the processor's bypass parameter
+        if (paramVariant.processorParam == processor->getBypassParameter())
+            info->flags = info->flags | CLAP_PARAM_IS_BYPASS;
+
         if (paramVariant.processorParam->isBoolean())
         {
             // This condition used to say || paramVariant.processorParam->isDiscrete())
@@ -1477,7 +1500,7 @@ class ClapJuceWrapper : public clap::helpers::Plugin<
     {
         auto pbi = paramPtrByClapID[paramId];
         *value = (double)getUnNormalisedParameterValue(
-            pbi, pbi.processorParam->getValueForText(display));
+            pbi, pbi.processorParam->getValueForText(juce::String::fromUTF8(display)));
         return true;
     }
 
@@ -1960,7 +1983,10 @@ class ClapJuceWrapper : public clap::helpers::Plugin<
         break;
         case CLAP_EVENT_TRANSPORT:
         {
-            // handle this case
+            // The block is split at transport events: from here on the play head reports this transport (e.g. a
+            // loop wrap in the middle of the host's buffer). The event lives until process() returns.
+            transportInfo = reinterpret_cast<const clap_event_transport *>(event);
+            hasTransportInfo = true;
         }
         break;
         case CLAP_EVENT_PARAM_VALUE:
@@ -2129,8 +2155,9 @@ class ClapJuceWrapper : public clap::helpers::Plugin<
                 auto editorBounds = getSizeToContainChild().withPosition(0, 0);
                 {
                     const juce::ScopedValueSetter<bool> resizingParentSetter(resizingParent, true);
-                    host.guiRequestResize((uint32_t)editorBounds.getWidth(),
-                                          (uint32_t)editorBounds.getHeight());
+                    if (host.canUseGui())
+                        host.guiRequestResize((uint32_t)editorBounds.getWidth(),
+                                              (uint32_t)editorBounds.getHeight());
                 }
 
                 setBounds(editorBounds.withPosition(0, 0));
@@ -2157,7 +2184,15 @@ class ClapJuceWrapper : public clap::helpers::Plugin<
             }
         }
 
-        void paint(juce::Graphics &g) override { g.fillAll(juce::Colours::red); }
+        void paint(juce::Graphics &g) override
+        {
+            // With OpenGL this background can flash briefly before the editor draws, so avoid red in release
+#if JUCE_DEBUG
+            g.fillAll(juce::Colours::red);
+#else
+            g.fillAll(juce::Colours::black);
+#endif
+        }
         void resized() override
         {
             if (editor != nullptr)
@@ -2452,6 +2487,13 @@ class ClapJuceWrapper : public clap::helpers::Plugin<
         // So we just have to assume it works.
         processor->setStateInformation(chunkMemory.getData(), (int)chunkMemory.getSize());
         chunkMemory.reset();
+
+        // Loading a state can change parameter values outside of the process calls, so the
+        // host must re-read them (clap/ext/params.h, CLAP_PARAM_RESCAN_VALUES: "eg. after
+        // loading a preset"). state.load() runs on the main thread, so request it directly.
+        if (_host.canUseParams())
+            _host.paramsRescan(CLAP_PARAM_RESCAN_VALUES);
+
         return true;
     }
 
@@ -2487,8 +2529,8 @@ class ClapJuceWrapper : public clap::helpers::Plugin<
         const juce::MessageManagerLock mmLock;
         editorWrapper->setVisible(false);
         editorWrapper->addToDesktop(0, (void *)window);
-#if JUCE_VERSION >= 0x090000
-        // JUCE 9 embedded peers follow the host window's DPI on their own. This
+#if JUCE_VERSION >= 0x08000D
+        // JUCE 8.0.13+ embedded peers follow the host window's DPI on their own. This
         // wrapper scales via the editor transform and reports transform-inflated
         // bounds, so the peer must stay 1:1 or the scale is applied twice. The
         // override alone does not resize the native window addToDesktop just
@@ -2514,8 +2556,8 @@ class ClapJuceWrapper : public clap::helpers::Plugin<
         editorWrapper->setVisible(false);
         editorWrapper->setTopLeftPosition(0, 0);
         editorWrapper->addToDesktop(0, (void *)window);
-#if JUCE_VERSION >= 0x090000
-        // JUCE 9 embedded peers follow the host window's DPI on their own. This
+#if JUCE_VERSION >= 0x08000D
+        // JUCE 8.0.13+ embedded peers follow the host window's DPI on their own. This
         // wrapper scales via the editor transform and reports transform-inflated
         // bounds, so the peer must stay 1:1 or the scale is applied twice. The
         // override alone does not resize the native window addToDesktop just

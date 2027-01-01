@@ -117,6 +117,7 @@ set(TEST_SOURCES
     NamCalibrationProbe.cpp
     NamEngineSettingTests.cpp
     NamModelCacheTests.cpp
+    NamUpstreamFixesTests.cpp
     NamQualityPolicyTests.cpp
     NamResamplerResetTests.cpp
     NamResourceMetadataTests.cpp

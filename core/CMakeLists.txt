@@ -345,10 +345,10 @@ endif()
 if(NOT TARGET guitarfx_minimp3)
     include(FetchContent)
     FetchContent_Declare(guitarfx_minimp3_src
-        # Pinned to master as of 2026-11-22: security fixes for uninitialized reads in
-        # ist_pos and qmf_state, and the allocator macros moved to minimp3_ex.h.
+        # Pinned to master as of 2026-12-31: the Huffman reader no longer reads past the end of a
+        # malformed frame, and seeking and truncated files are handled.
         GIT_REPOSITORY https://github.com/lieff/minimp3.git
-        GIT_TAG 48e3a085f0e1a99446b34614e1e7f17f09dc2e82)
+        GIT_TAG e73087afd1ffbdb66ae22598d419fee8ec667163)
 
     if(POLICY CMP0169)
         cmake_policy(PUSH)
@@ -389,14 +389,14 @@ if(GUITARFX_CORE_ENABLE_WASM_EFFECTS AND NOT TARGET guitarfx_wasmtime)
     # Wasmtime runs modules shared by other people, so stay on a supported line: 48 is the LTS
     # (security fixes until 2028-08). Bumping the version means new hashes below; GitHub lists
     # each asset's SHA-256: gh api repos/bytecodealliance/wasmtime/releases/tags/v<ver>
-    set(GUITARFX_WASMTIME_VERSION "48.0.10")
-    set(_guitarfx_wasmtime_sha256_x86_64-windows "2c5cd1a231c0b6aee80ecc700d68946bca4afaa09b728f6f8c43db64207ae682")
-    set(_guitarfx_wasmtime_sha256_aarch64-windows "accd2024f30de754cdd2fddd24bbad0eba502d6e85eb8100a56f19e9cfaefc24")
-    set(_guitarfx_wasmtime_sha256_i686-windows "a918b1efdd7913ef1164de40ade3d5389f93e8f552e6d694876b200fa964513b")
-    set(_guitarfx_wasmtime_sha256_x86_64-macos "3bd16df4a8beedb510e8b92a9a3063da8b4187a6ebbc4f363b25397d436ef232")
-    set(_guitarfx_wasmtime_sha256_aarch64-macos "868e59b586157b2497d5cd3004a588dde85c8542b4ff2366acc069a7da5d6927")
-    set(_guitarfx_wasmtime_sha256_x86_64-linux "5fc9a0b8c825ae7e2730f41f6260ec38556236f28bcd34fbb9b76e15c9f56e27")
-    set(_guitarfx_wasmtime_sha256_aarch64-linux "7be1929dd01708212668696cf55b224b4c82bd562bc231596122563e2eb32a3d")
+    set(GUITARFX_WASMTIME_VERSION "48.0.12")
+    set(_guitarfx_wasmtime_sha256_x86_64-windows "80895ddec6efef0d59efb3ea0cb5faac0d726d3c48f7e7fe800d0820bfbbfbdd")
+    set(_guitarfx_wasmtime_sha256_aarch64-windows "8c16880f75e37093aea412f34b2464ff968a712bef676f07ac1b02e6ce6a9ab6")
+    set(_guitarfx_wasmtime_sha256_i686-windows "1a8ab6844e7a620c152891a75640c9e058217db30ba2337083e9a9eab0810e36")
+    set(_guitarfx_wasmtime_sha256_x86_64-macos "6003b71bfc41a1bc9ca327e14c45236206438ff8f2124c0b8a9d5ad8bbbfa3ee")
+    set(_guitarfx_wasmtime_sha256_aarch64-macos "68d78134443917d4b57c32c5c899f48a78d0c0916c82f12e448ee52ada45876d")
+    set(_guitarfx_wasmtime_sha256_x86_64-linux "90dc896b79480ac4725cad43cb2a3b9173eaf7501e3bdae919dc1c285723455c")
+    set(_guitarfx_wasmtime_sha256_aarch64-linux "2c2407ed739838156898a7b07f66ff79785a50ecf05340e942b3ea5f29057423")
 
     # Wasmtime publishes one C API bundle per architecture. A universal macOS build
     # (CMAKE_OSX_ARCHITECTURES "arm64;x86_64", as the released app is) takes both and joins
@@ -474,7 +474,11 @@ if(GUITARFX_CORE_FETCH_DEPS AND NOT TARGET NeuralAmpModelerCore AND NOT TARGET n
         # temporal convolutions (SetTimeScale) while retaining the NAM API used
         # by Soundshed Guitar.
         GIT_REPOSITORY https://github.com/DLC86/NeuralAmpModelerCore.git
-        GIT_TAG bea723b300e2dfe54f417c9e9f9d7f68b4a8f30d)
+        GIT_TAG bea723b300e2dfe54f417c9e9f9d7f68b4a8f30d
+        # Fixes the official core has and this fork does not; the patch lists them.
+        PATCH_COMMAND ${CMAKE_COMMAND}
+            -DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/patches/nam-upstream-fixes.patch
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/../nanoq/ios/cmake/ApplyPatch.cmake)
 
     # This fork's top-level project always adds its command-line tools.  Only
     # populate the source here; the existing fallback below builds the NAM
@@ -494,6 +498,16 @@ if(GUITARFX_CORE_FETCH_DEPS AND NOT TARGET NeuralAmpModelerCore AND NOT TARGET n
     FetchContent_GetProperties(NeuralAmpModelerCore SOURCE_DIR NAM_SOURCE_DIR BINARY_DIR NAM_BINARY_DIR)
     if(NOT DEFINED NeuralAmpModelerCore_SOURCE_DIR)
         set(NeuralAmpModelerCore_SOURCE_DIR "${NAM_SOURCE_DIR}" CACHE PATH "" FORCE)
+    endif()
+
+    # A FETCHCONTENT_SOURCE_DIR checkout is used as it is, without PATCH_COMMAND.
+    if(DEFINED NeuralAmpModelerCore_SOURCE_DIR)
+        file(READ "${NeuralAmpModelerCore_SOURCE_DIR}/NAM/wavenet/a2_fast.cpp" _nam_a2_fast)
+        if(NOT _nam_a2_fast MATCHES "condition_dsp")
+            message(WARNING "NeuralAmpModelerCore in ${NeuralAmpModelerCore_SOURCE_DIR} lacks "
+                            "core/patches/nam-upstream-fixes.patch: some models will sound wrong.")
+        endif()
+        unset(_nam_a2_fast)
     endif()
 
     if(DEFINED NeuralAmpModelerCore_SOURCE_DIR)

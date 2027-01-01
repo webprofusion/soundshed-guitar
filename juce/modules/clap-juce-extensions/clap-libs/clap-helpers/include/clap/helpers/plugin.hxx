@@ -1,8 +1,11 @@
+#pragma once
+
 #include <cassert>
+#include <cmath>
 #include <cstring>
+#include <exception>
 #include <iostream>
 #include <sstream>
-#include <stdexcept>
 #include <utility>
 
 #include "host-proxy.hxx"
@@ -61,6 +64,18 @@ namespace clap { namespace helpers {
    };
 
    template <MisbehaviourHandler h, CheckingLevel l>
+   const clap_plugin_configurable_audio_ports Plugin<h, l>::_pluginConfigurableAudioPorts = {
+      clapConfigurableAudioPortsCanApplyConfiguration,
+      clapConfigurableAudioPortsApplyConfiguration,
+   };
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   const clap_plugin_surround_t Plugin<h, l>::_pluginSurroundConfig = {
+      clapSurroundIsChannelMaskSupported,
+      clapSurroundGetChannelMap,
+   };
+
+   template <MisbehaviourHandler h, CheckingLevel l>
    const clap_plugin_params Plugin<h, l>::_pluginParams = {
       clapParamsCount,
       clapParamsInfo,
@@ -74,6 +89,11 @@ namespace clap { namespace helpers {
    const clap_plugin_param_indication Plugin<h, l>::_pluginParamIndication = {
       clapParamIndicationSetMapping,
       clapParamIndicationSetAutomation,
+   };
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   const clap_plugin_params_origin Plugin<h, l>::_pluginParamsOrigin = {
+      clapParamsOriginGet,
    };
 
    template <MisbehaviourHandler h, CheckingLevel l>
@@ -129,6 +149,11 @@ namespace clap { namespace helpers {
    };
 
    template <MisbehaviourHandler h, CheckingLevel l>
+   const clap_plugin_flush_events Plugin<h, l>::_pluginFlushEvent = {
+      clapFlushEventsFlush,
+   };
+
+   template <MisbehaviourHandler h, CheckingLevel l>
    const clap_plugin_resource_directory Plugin<h, l>::_pluginResourceDirectory = {
       clapResourceDirectorySetDirectory,
       clapResourceDirectoryCollect,
@@ -144,6 +169,59 @@ namespace clap { namespace helpers {
    template <MisbehaviourHandler h, CheckingLevel l>
    const clap_plugin_tail Plugin<h, l>::_pluginTail = {
       clapTailGet,
+   };
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   const clap_plugin_undo_delta Plugin<h, l>::_pluginUndoDelta = {
+      clapUndoDeltaGetDeltaProperties,
+      clapUndoDeltaCanUseDeltaFormatVersion,
+      clapUndoDeltaUndo,
+      clapUndoDeltaRedo,
+   };
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   const clap_plugin_undo_context Plugin<h, l>::_pluginUndoContext = {
+      clapUndoContextSetCanUndo,
+      clapUndoContextSetCanRedo,
+      clapUndoContextSetUndoName,
+      clapUndoContextSetRedoName,
+   };
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   const clap_plugin_project_location Plugin<h, l>::_pluginProjectLocation = {
+      clapProjectLocationSet,
+   };
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   const clap_plugin_gain_adjustment_metering Plugin<h, l>::_pluginGainAdjustmentMetering = {
+      clapGainAdjustmentMeteringGet,
+   };
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   const clap_plugin_mini_curve_display Plugin<h, l>::_pluginMiniCurveDisplay = {
+      clapMiniCurveDisplayGetCurveCount,
+      clapMiniCurveDisplayRender,
+      clapMiniCurveDisplaySetObserved,
+      clapMiniCurveDisplayGetAxisName,
+   };
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   const clap_plugin_webview Plugin<h, l>::_pluginWebview = {
+      clapWebviewGetUri,
+      clapWebviewGetResource,
+      clapWebviewReceive,
+   };
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   const clap_plugin_background_activation Plugin<h, l>::_pluginBackgroundActivation = {
+      clapBackgroundActivationActivateFromBackgroundThread,
+      clapBackgroundActivationDeactivateFromBackgroundThread,
+   };
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   const clap_plugin_background_state_context Plugin<h, l>::_pluginBackgroundStateContext = {
+      clapBackgroundStateContextSaveFromBackgroundThread,
+      clapBackgroundStateContextLoadFromBackgroundThread,
    };
 
    template <MisbehaviourHandler h, CheckingLevel l>
@@ -319,12 +397,15 @@ namespace clap { namespace helpers {
       assert(!self._isActive);
       assert(self._sampleRate == 0);
 
+      self._isBeingActivated = true;
       if (!self.activate(sample_rate, minFrameCount, maxFrameCount)) {
+         self._isBeingActivated = false;
          assert(!self._isActive);
          assert(self._sampleRate == 0);
          return false;
       }
 
+      self._isBeingActivated = false;
       self._isActive = true;
       self._sampleRate = sample_rate;
       return true;
@@ -346,6 +427,10 @@ namespace clap { namespace helpers {
       self.deactivate();
       self._isActive = false;
       self._sampleRate = 0;
+
+      // deactivation is the only point at which CLAP_PARAM_RESCAN_ALL is legal, so it is also
+      // the only point at which the parameter list can have moved under the cache
+      self.invalidateParamIndexCache();
    }
 
    template <MisbehaviourHandler h, CheckingLevel l>
@@ -438,9 +523,12 @@ namespace clap { namespace helpers {
       auto &self = from(plugin);
       self.ensureInitialized("extension");
 
+      if (auto ext = self.extension(id))
+         return ext;
       if (!strcmp(id, CLAP_EXT_STATE) && self.implementsState())
          return &_pluginState;
-      if (!strcmp(id, CLAP_EXT_STATE_CONTEXT) && self.implementsStateContext() && self.implementsState())
+      if (!strcmp(id, CLAP_EXT_STATE_CONTEXT) && self.implementsStateContext() &&
+          self.implementsState())
          return &_pluginStateContext;
       if ((!strcmp(id, CLAP_EXT_PRESET_LOAD) || !strcmp(id, CLAP_EXT_PRESET_LOAD_COMPAT)) &&
           self.implementsPresetLoad())
@@ -456,10 +544,14 @@ namespace clap { namespace helpers {
          return &_pluginAudioPorts;
       if ((!strcmp(id, CLAP_EXT_AUDIO_PORTS_ACTIVATION) ||
            !strcmp(id, CLAP_EXT_AUDIO_PORTS_ACTIVATION_COMPAT)) &&
-          self.implementsAudioPorts())
+          self.implementsAudioPortsActivation())
          return &_pluginAudioPortsActivation;
       if (!strcmp(id, CLAP_EXT_AUDIO_PORTS_CONFIG) && self.implementsAudioPortsConfig())
          return &_pluginAudioPortsConfig;
+      if (!strcmp(id, CLAP_EXT_SURROUND) && self.implementsSurround())
+         return &_pluginSurroundConfig;
+      if (!strcmp(id, CLAP_EXT_CONFIGURABLE_AUDIO_PORTS) && self.implementsConfigurableAudioPorts())
+         return &_pluginConfigurableAudioPorts;
       if (!strcmp(id, CLAP_EXT_PARAMS) && self.implementsParams())
          return &_pluginParams;
       if ((!strcmp(id, CLAP_EXT_PARAM_INDICATION) ||
@@ -492,9 +584,30 @@ namespace clap { namespace helpers {
       if (self.enableDraftExtensions()) {
          if (!strcmp(id, CLAP_EXT_RESOURCE_DIRECTORY) && self.implementsResourceDirectory())
             return &_pluginResourceDirectory;
+         if (!strcmp(id, CLAP_EXT_UNDO_DELTA) && self.implementsUndoDelta())
+            return &_pluginUndoDelta;
+         if (!strcmp(id, CLAP_EXT_UNDO_CONTEXT) && self.implementsUndoContext())
+            return &_pluginUndoContext;
+         if (!strcmp(id, CLAP_EXT_PROJECT_LOCATION) && self.implementsProjectLocation())
+            return &_pluginProjectLocation;
+         if (!strcmp(id, CLAP_EXT_GAIN_ADJUSTMENT_METERING) &&
+             self.implementsGainAdjustmentMetering())
+            return &_pluginGainAdjustmentMetering;
+         if (!strcmp(id, CLAP_EXT_MINI_CURVE_DISPLAY) && self.implementsMiniCurveDisplay())
+            return &_pluginMiniCurveDisplay;
+         if (!strcmp(id, CLAP_EXT_WEBVIEW) && self.implementsWebview())
+            return &_pluginWebview;
+         if (!strcmp(id, CLAP_EXT_PARAMS_ORIGIN) && self.implementsParamsOrigin())
+            return &_pluginParamsOrigin;
+         if (!strcmp(id, CLAP_EXT_FLUSH_EVENTS) && self.implementsFlushEvents())
+            return &_pluginFlushEvent;
+         if (!strcmp(id, CLAP_EXT_BACKGROUND_STATE_CONTEXT))
+            return &_pluginBackgroundStateContext;
+         if (!strcmp(id, CLAP_EXT_BACKGROUND_ACTIVATION))
+            return &_pluginBackgroundActivation;
       }
 
-      return self.extension(id);
+      return nullptr;
    }
 
    //-------------------//
@@ -506,9 +619,9 @@ namespace clap { namespace helpers {
       self.ensureMainThread("clap_plugin_latency.get");
 
       if (l >= CheckingLevel::Minimal) {
-         if (!self._isActive)
+         if (!self._isActive && !self._isBeingActivated)
             self.hostMisbehaving("It is wrong to query the latency before the plugin is activated, "
-                                 "because if the plugin dosen't know the sample rate, it can't "
+                                 "because if the plugin doesn't know the sample rate, it can't "
                                  "know the number of samples of latency.");
       }
 
@@ -525,7 +638,7 @@ namespace clap { namespace helpers {
       if (l >= CheckingLevel::Minimal) {
          if (!self._isActive)
             self.hostMisbehaving("It is wrong to query the tail before the plugin is activated, "
-                                 "because if the plugin dosen't know the sample rate, it can't "
+                                 "because if the plugin doesn't know the sample rate, it can't "
                                  "know the tail length in samples.");
       }
 
@@ -728,12 +841,14 @@ namespace clap { namespace helpers {
    bool Plugin<h, l>::clapAudioPortsSetConfig(const clap_plugin *plugin,
                                               clap_id config_id) noexcept {
       auto &self = from(plugin);
-      self.ensureMainThread("clap_plugin_audio_ports.get_config");
+      self.ensureMainThread("clap_plugin_audio_ports.set_config");
 
       if (l >= CheckingLevel::Minimal) {
-         if (self.isActive())
+         if (self.isActive()) {
             self.hostMisbehaving(
                "it is illegal to call clap_audio_ports.set_config if the plugin is active");
+            return false;
+         }
       }
 
       return self.audioPortsSetConfig(config_id);
@@ -763,6 +878,7 @@ namespace clap { namespace helpers {
                "it is illegal to call clap_audio_ports_activation.set_active() if the plugin is "
                "active if "
                "clap_plugin_audio_ports_activation.can_activate_while_processing() returns false");
+            return false;
          }
       }
 
@@ -775,6 +891,88 @@ namespace clap { namespace helpers {
       self.ensureMainThread("clap_plugin_params.count");
 
       return self.paramsCount();
+   }
+
+   //--------------------------------------//
+   // clap_plugin_configurable_audio_ports //
+   //--------------------------------------//
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool Plugin<h, l>::clapConfigurableAudioPortsCanApplyConfiguration(
+      const clap_plugin_t *plugin,
+      const clap_audio_port_configuration_request *requests,
+      uint32_t request_count) noexcept {
+      auto &self = from(plugin);
+      auto methodName = "clap_plugin_configurable_audio_ports.can_apply_configuration";
+      self.ensureMainThread(methodName);
+      self.ensureIsInactive(methodName);
+
+      return self.configurableAudioPortsCanApplyConfiguration(requests, request_count);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool Plugin<h, l>::clapConfigurableAudioPortsApplyConfiguration(
+      const clap_plugin_t *plugin,
+      const clap_audio_port_configuration_request *requests,
+      uint32_t request_count) noexcept {
+      auto &self = from(plugin);
+      auto methodName = "clap_plugin_configurable_audio_ports.apply_configuration";
+      self.ensureMainThread(methodName);
+      self.ensureIsInactive(methodName);
+
+      bool canApplyConfiguration;
+      if (l >= CheckingLevel::Minimal) {
+         canApplyConfiguration =
+            self.configurableAudioPortsCanApplyConfiguration(requests, request_count);
+      }
+
+      bool applyConfigurationSuccess =
+         self.configurableAudioPortsApplyConfiguration(requests, request_count);
+
+      if (l >= CheckingLevel::Minimal && canApplyConfiguration != applyConfigurationSuccess) {
+         self._host.pluginMisbehaving(
+            "Plugin's functions clap_plugin_configurable_audio_ports.can_apply_configuration and "
+            "clap_plugin_configurable_audio_ports.apply_configuration returned different values "
+            "for the same configuration.");
+      }
+
+      return applyConfigurationSuccess;
+   }
+
+   //----------------------//
+   // clap_plugin_surround //
+   //----------------------//
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool Plugin<h, l>::clapSurroundIsChannelMaskSupported(const clap_plugin_t *plugin,
+                                                         uint64_t channel_mask) noexcept {
+      auto &self = from(plugin);
+      auto methodName = "clap_plugin_surround.is_channel_mask_supported";
+      self.ensureMainThread(methodName);
+
+      return self.isChannelMaskSupported(channel_mask);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   uint32_t Plugin<h, l>::clapSurroundGetChannelMap(const clap_plugin_t *plugin,
+                                                    bool is_input,
+                                                    uint32_t port_index,
+                                                    uint8_t *channel_map,
+                                                    uint32_t channel_map_capacity) noexcept {
+      auto &self = from(plugin);
+      auto methodName = "clap_plugin_surround.get_channel_map";
+      self.ensureMainThread(methodName);
+
+      const uint32_t channel_count =
+         self.getChannelMap(is_input, port_index, channel_map, channel_map_capacity);
+
+      if (l >= CheckingLevel::Minimal && channel_count > channel_map_capacity) {
+         self._host.pluginMisbehaving(
+            "Plugin's functions clap_plugin_surround.get_channel_map cannot return a channel "
+            "count greater than channel_map_capacity.");
+         return channel_map_capacity;
+      }
+
+      return channel_count;
    }
 
    //--------------------//
@@ -817,6 +1015,11 @@ namespace clap { namespace helpers {
       self.ensureMainThread("clap_plugin_params.value");
 
       if (l >= CheckingLevel::Minimal) {
+         if (!value) {
+            self.hostMisbehaving("clap_plugin_params.value called with null value pointer");
+            return false;
+         }
+
          if (!self.isValidParamId(paramId)) {
             std::ostringstream msg;
             msg << "clap_plugin_params.value called with invalid param_id: " << paramId;
@@ -827,7 +1030,7 @@ namespace clap { namespace helpers {
 
       const bool succeed = self.paramsValue(paramId, value);
 
-      if (l >= CheckingLevel::Maximal) {
+      if (succeed && l >= CheckingLevel::Maximal) {
          clap_param_info info;
          if (self.getParamInfoForParamId(paramId, &info)) {
             if (*value < info.min_value || info.max_value < *value) {
@@ -847,7 +1050,7 @@ namespace clap { namespace helpers {
                                       const clap_input_events *in,
                                       const clap_output_events *out) noexcept {
       auto &self = from(plugin);
-      self.ensureParamThread("clap_plugin_params.flush");
+      self.ensureFlushThread("clap_plugin_params.flush");
 
       if (l >= CheckingLevel::Maximal) {
          if (!in)
@@ -857,14 +1060,8 @@ namespace clap { namespace helpers {
             uint32_t N = in->size(in);
             for (uint32_t i = 0; i < N; ++i) {
                auto ev = in->get(in, i);
-               if (!ev) {
-                  std::ostringstream msg;
-                  msg << "clap_plugin_params.flush called null event inside the input list at "
-                         "index: "
-                      << i;
-                  self.hostMisbehaving(msg.str());
+               if (!self.checkValidFlushEvent(ev, i, "clap_plugin_params"))
                   continue;
-               }
 
                const bool isCoreSpace = ev->space_id == CLAP_CORE_EVENT_SPACE_ID;
                const bool isParamEvent =
@@ -878,27 +1075,6 @@ namespace clap { namespace helpers {
                          " event type from CLAP_CORE_EVENT_SPACE_ID.";
                   self.hostMisbehaving(msg.str());
                   continue;
-               }
-
-               auto pev = reinterpret_cast<const clap_event_param_value *>(ev);
-
-               if (self._host.canUseThreadCheck() && self._host.isMainThread() &&
-                   !self.isValidParamId(pev->param_id)) {
-                  std::ostringstream msg;
-                  msg << "clap_plugin_params.flush called unknown paramId: " << pev->param_id;
-                  self.hostMisbehaving(msg.str());
-                  continue;
-               }
-
-               clap_param_info info;
-               if (self.getParamInfoForParamId(pev->param_id, &info)) {
-                  if (pev->value < info.min_value || info.max_value < pev->value) {
-                     std::ostringstream msg;
-                     msg << "clap_plugin_params.flush() produced the value " << pev->value
-                         << " for parameter " << pev->param_id << " which is out of bounds: ["
-                         << info.min_value << " .. " << info.max_value << "]";
-                     self._host.pluginMisbehaving(msg.str());
-                  }
                }
             }
          }
@@ -1006,20 +1182,55 @@ namespace clap { namespace helpers {
    }
 
    template <MisbehaviourHandler h, CheckingLevel l>
+   void Plugin<h, l>::invalidateParamIndexCache() const noexcept {
+      checkMainThread();
+
+      std::lock_guard<std::recursive_mutex> guard(_paramIndexCacheMutex);
+      _paramIndexCache.reset();
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
    int32_t Plugin<h, l>::getParamIndexForParamId(clap_id param_id) const noexcept {
       checkMainThread();
 
-      const auto count = paramsCount();
-      clap_param_info info;
-      for (uint32_t i = 0; i < count; ++i) {
-         if (!clapParamsInfo(&_plugin, i, &info))
-            continue;
+      std::lock_guard<std::recursive_mutex> guard(_paramIndexCacheMutex);
 
-         if (info.id == param_id)
-            return static_cast<int32_t>(i);
+      const auto count = paramsCount();
+      if (!_paramIndexCache || _paramIndexCache->count != count) {
+         // a count that moved under a live cache means the rescan which should have dropped it
+         // never came
+         if (l >= CheckingLevel::Minimal && _paramIndexCache)
+            log(CLAP_LOG_PLUGIN_MISBEHAVING,
+                "the parameter count changed without a call to clap_host_params.rescan()");
+
+         // no contract check reaches this at None, so the plugin called a lookup itself
+         if (l == CheckingLevel::None)
+            log(CLAP_LOG_WARNING,
+                "building the clap-helpers param index cache at CheckingLevel::None: the "
+                "contract checks never do this, so the plugin called getParamIndexForParamId(), "
+                "isValidParamId() or getParamInfoForParamId() itself");
+
+         // not std::make_unique: this header still builds as C++11, which CI covers
+         std::unique_ptr<ParamIndexCache> cache(new ParamIndexCache);
+         cache->count = count;
+         cache->indexByParamId.reserve(count);
+
+         clap_param_info info;
+         for (uint32_t i = 0; i < count; ++i) {
+            if (!clapParamsInfo(&_plugin, i, &info))
+               continue;
+
+            // first index wins, which is what the linear scan this replaces answered when a
+            // plugin gave two parameters the same id
+            cache->indexByParamId.emplace(info.id, i);
+         }
+
+         _paramIndexCache = std::move(cache);
       }
 
-      return -1;
+      const auto &indexByParamId = _paramIndexCache->indexByParamId;
+      const auto it = indexByParamId.find(param_id);
+      return it == indexByParamId.end() ? -1 : static_cast<int32_t>(it->second);
    }
 
    template <MisbehaviourHandler h, CheckingLevel l>
@@ -1027,12 +1238,38 @@ namespace clap { namespace helpers {
                                              clap_param_info *info) const noexcept {
       checkMainThread();
 
-      const auto count = paramsCount();
-      for (uint32_t i = 0; i < count; ++i)
-         if (!clapParamsInfo(&_plugin, i, info) && info->id == paramId)
-            return true;
+      // held across the retry below, so the cache cannot be rebuilt between deciding it is
+      // stale and reading the answer out of the new one
+      std::lock_guard<std::recursive_mutex> guard(_paramIndexCacheMutex);
 
-      return false;
+      auto index = getParamIndexForParamId(paramId);
+      if (index < 0)
+         return false;
+
+      if (!clapParamsInfo(&_plugin, static_cast<uint32_t>(index), info))
+         return false;
+
+      if (info->id == paramId)
+         return true;
+
+      // the cache outlived the list it was built from: the count did not move but the ids did,
+      // which only happens if a plugin reordered them without the deactivation
+      // CLAP_PARAM_RESCAN_ALL requires. Pay for one rebuild rather than answer with the wrong
+      // parameter's info
+      if (l >= CheckingLevel::Minimal) {
+         std::ostringstream msg;
+         msg << "the parameter list changed without a call to clap_host_params.rescan(): the index "
+                "cached for param id "
+             << paramId << " now holds param id " << info->id;
+         log(CLAP_LOG_PLUGIN_MISBEHAVING, msg.str().c_str());
+      }
+
+      invalidateParamIndexCache();
+      index = getParamIndexForParamId(paramId);
+      if (index < 0)
+         return false;
+
+      return clapParamsInfo(&_plugin, static_cast<uint32_t>(index), info) && info->id == paramId;
    }
 
    template <MisbehaviourHandler h, CheckingLevel l>
@@ -1088,6 +1325,115 @@ namespace clap { namespace helpers {
       }
 
       self.paramIndicationSetAutomation(param_id, automation_state, color);
+   }
+
+   //---------------------------//
+   // clap_plugin_params_origin //
+   //---------------------------//
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool Plugin<h, l>::clapParamsOriginGet(const clap_plugin_t *plugin,
+                                          clap_id param_id,
+                                          double *out_value) noexcept {
+      auto &self = from(plugin);
+      self.checkMainThread();
+
+      if (l >= CheckingLevel::Minimal) {
+         if (!self.isValidParamId(param_id)) {
+            std::ostringstream msg;
+            msg << "clap_plugin_params_origin.get() called with invalid param_id: " << param_id;
+            self.hostMisbehaving(msg.str());
+            return false;
+         }
+      }
+
+      return self.paramsOriginGet(param_id, out_value);
+   }
+
+   //--------------------------//
+   // clap_plugin_flush_events //
+   //--------------------------//
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void Plugin<h, l>::clapFlushEventsFlush(const clap_plugin_t *plugin,
+                                           const clap_input_events_t *in,
+                                           const clap_output_events_t *out) noexcept {
+      auto &self = from(plugin);
+      self.ensureFlushThread("clap_plugin_flush_events.flush");
+
+      if (l >= CheckingLevel::Maximal) {
+         if (!in)
+            self.hostMisbehaving(
+               "clap_plugin_flush_events.flush called with an null input parameter change list");
+         else {
+            uint32_t N = in->size(in);
+            for (uint32_t i = 0; i < N; ++i) {
+               auto ev = in->get(in, i);
+               if (!self.checkValidFlushEvent(ev, i, "clap_plugin_flush_events"))
+                  continue;
+            }
+         }
+
+         if (!out)
+            self.hostMisbehaving(
+               "clap_plugin_flush_events.flush called with an null output parameter change list");
+      }
+
+      self.flushEventsFlush(in, out);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool Plugin<h, l>::checkValidFlushEvent(const clap_event_header *ev,
+                                           size_t ev_index,
+                                           const char *ext) const noexcept {
+      if (l < CheckingLevel::Minimal)
+         return true;
+
+      if (!ev) {
+         std::ostringstream msg;
+         msg << ext
+             << ".flush called null event inside the input list at "
+                "index: "
+             << ev_index;
+         hostMisbehaving(msg.str());
+         return false;
+      }
+
+      switch (ev->space_id) {
+      case CLAP_CORE_EVENT_SPACE_ID: {
+         switch (ev->type) {
+         case CLAP_EVENT_PARAM_VALUE: // fallthrough
+         case CLAP_EVENT_PARAM_MOD: {
+            auto pev = reinterpret_cast<const clap_event_param_value *>(ev);
+
+            // both lookups below read the parameter list and are [main-thread]; flush() is on
+            // the audio thread while the plugin is active
+            if (!_host.canUseThreadCheck() || !_host.isMainThread())
+               break;
+
+            if (!isValidParamId(pev->param_id)) {
+               std::ostringstream msg;
+               msg << ext << ".flush called unknown paramId: " << pev->param_id;
+               hostMisbehaving(msg.str());
+               return false;
+            }
+
+            clap_param_info info;
+            if (getParamInfoForParamId(pev->param_id, &info)) {
+               if (pev->value < info.min_value || info.max_value < pev->value) {
+                  std::ostringstream msg;
+                  msg << ext << ".flush() produced the value " << pev->value << " for parameter "
+                      << pev->param_id << " which is out of bounds: [" << info.min_value << " .. "
+                      << info.max_value << "]";
+                  _host.pluginMisbehaving(msg.str());
+               }
+            }
+            break;
+         }
+         }
+         break;
+      }
+      }
+
+      return true;
    }
 
    //----------------------------//
@@ -1641,6 +1987,273 @@ namespace clap { namespace helpers {
       return self.resourceDirectoryGetFilePath(index, path, path_size);
    }
 
+   //------------------//
+   // clap_plugin_undo //
+   //------------------//
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void Plugin<h, l>::clapUndoDeltaGetDeltaProperties(
+      const clap_plugin_t *plugin, clap_undo_delta_properties_t *properties) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_undo_delta.get_delta_properties");
+      return self.undoDeltaGetDeltaProperties(properties);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool Plugin<h, l>::clapUndoDeltaCanUseDeltaFormatVersion(const clap_plugin_t *plugin,
+                                                            clap_id format_version) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_undo_delta.can_use_delta_format_version");
+      return self.undoDeltaCanUseDeltaFormatVersion(format_version);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool Plugin<h, l>::clapUndoDeltaUndo(const clap_plugin_t *plugin,
+                                        clap_id format_version,
+                                        const void *delta,
+                                        size_t delta_size) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_undo_delta.undo");
+      return self.undoDeltaUndo(format_version, delta, delta_size);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool Plugin<h, l>::clapUndoDeltaRedo(const clap_plugin_t *plugin,
+                                        clap_id format_version,
+                                        const void *delta,
+                                        size_t delta_size) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_undo_delta.redo");
+      return self.undoDeltaRedo(format_version, delta, delta_size);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void Plugin<h, l>::clapUndoContextSetCanUndo(const clap_plugin_t *plugin,
+                                                bool can_undo) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_undo.set_can_undo");
+      self.undoContextSetCanUndo(can_undo);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void Plugin<h, l>::clapUndoContextSetCanRedo(const clap_plugin_t *plugin,
+                                                bool can_redo) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_undo_context.set_can_redo");
+      self.undoContextSetCanRedo(can_redo);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void Plugin<h, l>::clapUndoContextSetUndoName(const clap_plugin_t *plugin,
+                                                 const char *name) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_undo_context.set_undo_name");
+      self.undoContextSetUndoName(name);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void Plugin<h, l>::clapUndoContextSetRedoName(const clap_plugin_t *plugin,
+                                                 const char *name) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_undo_context.set_redo_name");
+      self.undoContextSetRedoName(name);
+   }
+
+   //------------------//
+   // clap_plugin_undo //
+   //------------------//
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void Plugin<h, l>::clapProjectLocationSet(const clap_plugin_t *plugin,
+                                             const clap_project_location_element_t *path,
+                                             uint32_t num_elements) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_plugin_location.set_location");
+
+      if (l >= CheckingLevel::Minimal) {
+         if (!path) {
+            self.hostMisbehaving(
+               "clap_plugin_location.set_location() was called without a null path!");
+            return;
+         }
+
+         if (num_elements == 0) {
+            self.hostMisbehaving(
+               "clap_plugin_location.set_location() was called without any path elements!");
+            return;
+         }
+      }
+
+      self.projectLocationSet(path, num_elements);
+   }
+
+   //--------------------------------------//
+   // clap_plugin_gain_adjustment_metering //
+   //--------------------------------------//
+   template <MisbehaviourHandler h, CheckingLevel l>
+   double Plugin<h, l>::clapGainAdjustmentMeteringGet(const clap_plugin_t *plugin) noexcept {
+      auto &self = from(plugin);
+      self.ensureAudioThread("clap_plugin_gain_adjustment_meterig.get");
+
+      const double gain = self.gainAdjustmentMeteringGet();
+      if (l >= CheckingLevel::Minimal) {
+         if (std::isnan(gain)) {
+            self.pluginMisbehaving("clap_plugin_gain_adjustment_meterig.get() returned NaN");
+            return 0;
+         }
+      }
+      return gain;
+   }
+
+   //--------------------------------//
+   // clap_plugin_mini_curve_display //
+   //--------------------------------//
+   template <MisbehaviourHandler h, CheckingLevel l>
+   uint32_t Plugin<h, l>::clapMiniCurveDisplayRender(const clap_plugin_t *plugin,
+                                                     clap_mini_curve_display_curve_data_t *curves,
+                                                     uint32_t curves_size) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_plugin_mini_curve_display.render");
+
+      if (l >= CheckingLevel::Minimal) {
+         if (!curves) {
+            self.hostMisbehaving(
+               "clap_plugin_mini_curve_display.render() called with null data pointer!!!");
+            return false;
+         }
+
+         if (curves_size == 0) {
+            self.hostMisbehaving("clap_plugin_mini_curve_display.render() called an empty data "
+                                 "array, meaningless...");
+            return false;
+         }
+      }
+
+      return self.miniCurveDisplayRender(curves, curves_size);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void Plugin<h, l>::clapMiniCurveDisplaySetObserved(const clap_plugin_t *plugin,
+                                                      bool is_observed) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_plugin_mini_curve_display.set_observed");
+
+      self.miniCurveDisplaySetObserved(is_observed);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   uint32_t Plugin<h, l>::clapMiniCurveDisplayGetCurveCount(const clap_plugin_t *plugin) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_plugin_mini_curve_display.get_curve_count");
+
+      return self.miniCurveDisplayGetCurveCount();
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool Plugin<h, l>::clapMiniCurveDisplayGetAxisName(const clap_plugin_t *plugin,
+                                                      uint32_t curve_index,
+                                                      char *x_name,
+                                                      char *y_name,
+                                                      uint32_t name_capacity) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_plugin_mini_curve_display.get_axis_name");
+
+      if (l >= CheckingLevel::Minimal) {
+         if (!x_name || !y_name) {
+            self.hostMisbehaving(
+               "clap_plugin_mini_curve_display.get_axis_name() called with null name pointer(s)");
+            return false;
+         }
+
+         const auto curve_count = self.miniCurveDisplayGetCurveCount();
+         if (curve_index >= curve_count) {
+            std::ostringstream os;
+            os << "clap_plugin_mini_curve_display.get_axis_name() called with curve_index = "
+               << curve_index << ", while the curve count is " << curve_count;
+            self.hostMisbehaving(os.str());
+            return false;
+         }
+      }
+
+      return self.miniCurveDisplayGetAxisName(curve_index, x_name, y_name, name_capacity);
+   }
+
+   //--------------------------------//
+   // clap_plugin_mini_curve_display //
+   //--------------------------------//
+   template <MisbehaviourHandler h, CheckingLevel l>
+   int32_t Plugin<h, l>::clapWebviewGetUri(const clap_plugin_t *plugin,
+                                           char *uri,
+                                           uint32_t uri_capacity) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_plugin_webview.get_uri");
+      return self.webviewGetUri(uri, uri_capacity);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool Plugin<h, l>::clapWebviewGetResource(const clap_plugin_t *plugin,
+                                             const char *path,
+                                             char *mime,
+                                             uint32_t mime_capacity,
+                                             const clap_ostream_t *data_stream) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_plugin_webview.get_resource");
+      return self.webviewGetResource(path, mime, mime_capacity, data_stream);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool Plugin<h, l>::clapWebviewReceive(const clap_plugin_t *plugin,
+                                         const void *buffer,
+                                         uint32_t size) noexcept {
+      auto &self = from(plugin);
+      self.ensureMainThread("clap_plugin_webview.receive");
+      return self.webviewReceive(buffer, size);
+   }
+
+   //-----------------------------------//
+   // clap_plugin_background_activation //
+   //-----------------------------------//
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool Plugin<h, l>::clapBackgroundActivationActivateFromBackgroundThread(
+      clap_plugin_t *plugin,
+      double sample_rate,
+      uint32_t min_frames_count,
+      uint32_t max_frames_count) noexcept {
+      auto &self = from(plugin);
+      self.ensureBackgroundThread("clap_plugin_background_activation.activate_from_background_thread");
+      return self.backgroundActivationActivateFromBackgroundThread(
+         sample_rate, min_frames_count, max_frames_count);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void Plugin<h, l>::clapBackgroundActivationDeactivateFromBackgroundThread(
+      const struct clap_plugin *plugin) noexcept {
+      auto &self = from(plugin);
+      self.ensureBackgroundThread(
+         "clap_plugin_background_activation.deactivate_from_background_thread");
+      self.backgroundActivationDeactivateFromBackgroundThread();
+   }
+
+   //--------------------------------------//
+   // clap_plugin_background_state_context //
+   //--------------------------------------//
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool Plugin<h, l>::clapBackgroundStateContextSaveFromBackgroundThread(
+      const clap_plugin_t *plugin, const clap_ostream_t *stream, uint32_t context_type) noexcept {
+      auto &self = from(plugin);
+      self.ensureBackgroundThread(
+         "clap_plugin_background_state_context.save_from_background_thread");
+      return self.backgroundStateContextSaveFromBackgroundThread(stream, context_type);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool Plugin<h, l>::clapBackgroundStateContextLoadFromBackgroundThread(
+      const clap_plugin_t *plugin, const clap_istream_t *stream, uint32_t context_type) noexcept {
+      auto &self = from(plugin);
+      self.ensureBackgroundThread(
+         "clap_plugin_background_state_context.load_from_background_thread");
+      return self.backgroundStateContextLoadFromBackgroundThread(stream, context_type);
+   }
+
    /////////////
    // Logging //
    /////////////
@@ -1653,6 +2266,14 @@ namespace clap { namespace helpers {
    template <MisbehaviourHandler h, CheckingLevel l>
    void Plugin<h, l>::hostMisbehaving(const char *msg) const noexcept {
       log(CLAP_LOG_HOST_MISBEHAVING, msg);
+
+      if (h == MisbehaviourHandler::Terminate)
+         std::terminate();
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void Plugin<h, l>::pluginMisbehaving(const char *msg) const noexcept {
+      log(CLAP_LOG_PLUGIN_MISBEHAVING, msg);
 
       if (h == MisbehaviourHandler::Terminate)
          std::terminate();
@@ -1701,7 +2322,7 @@ namespace clap { namespace helpers {
    }
 
    template <MisbehaviourHandler h, CheckingLevel l>
-   void Plugin<h, l>::ensureParamThread(const char *method) const noexcept {
+   void Plugin<h, l>::ensureFlushThread(const char *method) const noexcept {
       if (l == CheckingLevel::None)
          return;
 
@@ -1736,6 +2357,49 @@ namespace clap { namespace helpers {
       std::ostringstream msg;
       msg << "Host called the method " << method
           << "() on wrong thread! It must be called on audio thread!";
+      hostMisbehaving(msg.str());
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void Plugin<h, l>::ensureBackgroundThread(const char *method) const noexcept {
+      if (l == CheckingLevel::None)
+         return;
+
+      if (!_host.canUseThreadCheck() || (!_host.isAudioThread() && !_host.isMainThread()))
+         return;
+
+      std::ostringstream msg;
+      msg << "Host called the method " << method
+          << "() on wrong thread! It must be called on background thread!";
+      hostMisbehaving(msg.str());
+   }
+
+   ////////////////////
+   // General Checks //
+   ////////////////////
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void Plugin<h, l>::ensureIsInactive(const char *methodName) const noexcept {
+      if (l == CheckingLevel::None)
+         return;
+
+      if (!isActive())
+         return;
+
+      std::ostringstream msg;
+      msg << "it is illegal to call " << methodName << "() while the plugin is active!";
+      hostMisbehaving(msg.str());
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void Plugin<h, l>::ensureIsActive(const char *methodName) const noexcept {
+      if (l == CheckingLevel::None)
+         return;
+
+      if (isActive())
+         return;
+
+      std::ostringstream msg;
+      msg << "it is illegal to call " << methodName << "() while the plugin is not active!";
       hostMisbehaving(msg.str());
    }
 

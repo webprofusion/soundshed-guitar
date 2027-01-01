@@ -2,10 +2,11 @@
 
 #include <cassert>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <queue>
 #include <string>
-#include <vector>
+#include <unordered_map>
 
 #include <clap/all.h>
 
@@ -58,6 +59,17 @@ namespace clap { namespace helpers {
       virtual const void *extension(const char *id) noexcept { return nullptr; }
       virtual bool enableDraftExtensions() const noexcept { return false; }
 
+      //-----------------------------------//
+      // clap_plugin_background_activation //
+      //-----------------------------------//
+      virtual bool implementsBackgroundActivation() const noexcept { return false; }
+      virtual bool backgroundActivationActivateFromBackgroundThread(
+         double sample_rate, uint32_t min_frames_count, uint32_t max_frames_count) noexcept {
+         return false;
+      }
+
+      virtual void backgroundActivationDeactivateFromBackgroundThread() noexcept {}
+
       //---------------------//
       // clap_plugin_latency //
       //---------------------//
@@ -99,6 +111,19 @@ namespace clap { namespace helpers {
       }
       virtual bool stateContextLoad(const clap_istream *stream, uint32_t context) noexcept {
          return stateLoad(stream);
+      }
+
+      //--------------------------------------//
+      // clap_plugin_background_state_context //
+      //--------------------------------------//
+      virtual bool implementsBackgroundStateContext() const noexcept { return false; }
+      virtual bool backgroundStateContextSaveFromBackgroundThread(const clap_ostream_t *stream,
+                                                                  uint32_t context_type) noexcept {
+         return false;
+      }
+      virtual bool backgroundStateContextLoadFromBackgroundThread(const clap_istream_t *stream,
+                                                                  uint32_t context_type) noexcept {
+         return false;
       }
 
       //-------------------------//
@@ -150,6 +175,32 @@ namespace clap { namespace helpers {
          return false;
       }
 
+      //--------------------------------------//
+      // clap_plugin_configurable_audio_ports //
+      //--------------------------------------//
+      virtual bool implementsConfigurableAudioPorts() const noexcept { return false; }
+      virtual bool configurableAudioPortsCanApplyConfiguration(
+         const clap_audio_port_configuration_request *requests,
+         uint32_t request_count) const noexcept {
+         return false;
+      }
+      virtual bool configurableAudioPortsApplyConfiguration(
+         const clap_audio_port_configuration_request *requests, uint32_t request_count) noexcept {
+         return false;
+      }
+
+      //----------------------//
+      // clap_plugin_surround //
+      //----------------------//
+      virtual bool implementsSurround() const noexcept { return false; }
+      virtual bool isChannelMaskSupported(uint64_t channel_mask) const noexcept { return false; }
+      virtual uint32_t getChannelMap(bool is_input,
+                                     uint32_t port_index,
+                                     uint8_t *channel_map,
+                                     uint32_t channel_map_capacity) const noexcept {
+         return 0;
+      }
+
       //--------------------//
       // clap_plugin_params //
       //--------------------//
@@ -169,12 +220,21 @@ namespace clap { namespace helpers {
       virtual void paramsFlush(const clap_input_events *in,
                                const clap_output_events *out) noexcept {}
 
-      // This method is meant for implementing contract checking, it isn't part of CLAP.
-      // The default implementation will be slow, so consider overriding it with a faster one.
-      // Returns -1 if the parameter isn't found.
+      // These methods are meant for implementing contract checking, they aren't part of CLAP.
+      // The default implementations answer from a param id -> index map built on first use, so
+      // they cost one pass over the parameter list and then a hash lookup each.
+      // getParamIndexForParamId() returns -1 if the parameter isn't found.
+      // [main-thread]
       virtual int32_t getParamIndexForParamId(clap_id paramId) const noexcept;
+      // [main-thread]
       virtual bool isValidParamId(clap_id paramId) const noexcept;
+      // [main-thread]
       virtual bool getParamInfoForParamId(clap_id paramId, clap_param_info *info) const noexcept;
+
+      // Drops that map. Called on deactivation, which is the only point at which
+      // CLAP_PARAM_RESCAN_ALL is legal. A plugin should never need to call this directly.
+      // [main-thread]
+      void invalidateParamIndexCache() const noexcept;
 
       //------------------------------//
       // clap_plugin_param_indication //
@@ -188,6 +248,19 @@ namespace clap { namespace helpers {
       virtual void paramIndicationSetAutomation(clap_id param_id,
                                                 uint32_t automation_state,
                                                 const clap_color_t *color) noexcept {}
+
+      //---------------------------//
+      // clap_plugin_params_origin //
+      //---------------------------//
+      virtual bool implementsParamsOrigin() const noexcept { return false; }
+      virtual bool paramsOriginGet(clap_id param_id, double *out_value) noexcept { return false; }
+
+      //--------------------------//
+      // clap_plugin_flush_events //
+      //--------------------------//
+      virtual bool implementsFlushEvents() const noexcept { return false; }
+      virtual void flushEventsFlush(const clap_input_events_t *in,
+                                    const clap_output_events_t *out) noexcept {}
 
       //----------------------------//
       // clap_plugin_remote_controls //
@@ -244,9 +317,7 @@ namespace clap { namespace helpers {
       virtual bool guiGetSize(uint32_t *width, uint32_t *height) noexcept { return false; }
       virtual bool guiCanResize() const noexcept { return false; }
       virtual bool guiGetResizeHints(clap_gui_resize_hints_t *hints) noexcept { return false; }
-      virtual bool guiAdjustSize(uint32_t *width, uint32_t *height) noexcept {
-         return guiGetSize(width, height);
-      }
+      virtual bool guiAdjustSize(uint32_t *width, uint32_t *height) noexcept { return false; }
       virtual bool guiSetSize(uint32_t width, uint32_t height) noexcept { return false; }
       virtual void guiSuggestTitle(const char *title) noexcept {}
       virtual bool guiSetParent(const clap_window *window) noexcept { return false; }
@@ -283,12 +354,87 @@ namespace clap { namespace helpers {
       virtual bool implementsVoiceInfo() const noexcept { return false; }
       virtual bool voiceInfoGet(clap_voice_info *info) noexcept { return false; }
 
+      //------------------//
+      // clap_plugin_undo //
+      //------------------//
+      virtual bool implementsUndoDelta() const noexcept { return false; }
+      virtual void undoDeltaGetDeltaProperties(clap_undo_delta_properties_t *properties) noexcept {}
+      virtual bool undoDeltaCanUseDeltaFormatVersion(clap_id format_version) noexcept {
+         return false;
+      }
+      virtual bool
+      undoDeltaUndo(clap_id format_version, const void *delta, size_t delta_size) noexcept {
+         return false;
+      }
+      virtual bool
+      undoDeltaRedo(clap_id format_version, const void *delta, size_t delta_size) noexcept {
+         return false;
+      }
+
+      //--------------------------//
+      // clap_plugin_undo_context //
+      //--------------------------//
+      virtual bool implementsUndoContext() const noexcept { return false; }
+      virtual void undoContextSetCanUndo(bool can_undo) noexcept {}
+      virtual void undoContextSetCanRedo(bool can_redo) noexcept {}
+      virtual void undoContextSetUndoName(const char *name) noexcept {}
+      virtual void undoContextSetRedoName(const char *name) noexcept {}
+
+      //------------------------------//
+      // clap_plugin_project_location //
+      //------------------------------//
+      virtual bool implementsProjectLocation() const noexcept { return false; }
+      virtual void projectLocationSet(const clap_project_location_element *path,
+                                      uint32_t num_elements) noexcept {}
+
+      //--------------------------------------//
+      // clap_plugin_gain_adjustment_metering //
+      //--------------------------------------//
+      virtual bool implementsGainAdjustmentMetering() const noexcept { return false; }
+      virtual double gainAdjustmentMeteringGet() noexcept { return 0; }
+
+      //--------------------------------//
+      // clap_plugin_mini_curve_display //
+      //--------------------------------//
+      virtual bool implementsMiniCurveDisplay() const noexcept { return false; }
+      virtual uint32_t miniCurveDisplayGetCurveCount() const noexcept { return 0; }
+      virtual uint32_t miniCurveDisplayRender(clap_mini_curve_display_curve_data_t *curves,
+                                              uint32_t curves_size) noexcept {
+         return 0;
+      }
+      virtual void miniCurveDisplaySetObserved(bool is_observed) noexcept {}
+      virtual bool miniCurveDisplayGetAxisName(uint32_t curve_index,
+                                               char *x_name,
+                                               char *y_name,
+                                               uint32_t name_capacity) noexcept {
+         return false;
+      }
+
+      //---------------------//
+      // clap_plugin_webview //
+      //---------------------//
+      virtual bool implementsWebview() const noexcept { return false; }
+      virtual int32_t webviewGetUri(char *uri, uint32_t uriCapacity) const noexcept { return 0; }
+      virtual bool webviewGetResource(const char *path,
+                                      char *mime,
+                                      uint32_t mime_capacity,
+                                      const clap_ostream_t *data_stream) {
+         return false;
+      }
+      virtual bool webviewReceive(const void *buffer, uint32_t size) const noexcept {
+         return false;
+      }
+
       /////////////
       // Logging //
       /////////////
       void log(clap_log_severity severity, const char *msg) const noexcept;
       void hostMisbehaving(const char *msg) const noexcept;
       void hostMisbehaving(const std::string &msg) const noexcept { hostMisbehaving(msg.c_str()); }
+      void pluginMisbehaving(const char *msg) const noexcept;
+      void pluginMisbehaving(const std::string &msg) const noexcept {
+         pluginMisbehaving(msg.c_str());
+      }
 
       // Receives a copy of all the logging messages sent to the host.
       // This is useful to have the messages in both the host's logs and the plugin's logs.
@@ -302,7 +448,14 @@ namespace clap { namespace helpers {
       void checkParamThread() const noexcept;
       void ensureMainThread(const char *method) const noexcept;
       void ensureAudioThread(const char *method) const noexcept;
-      void ensureParamThread(const char *method) const noexcept;
+      void ensureFlushThread(const char *method) const noexcept;
+      void ensureBackgroundThread(const char *method) const noexcept;
+
+      ////////////////////
+      // General Checks //
+      ////////////////////
+      void ensureIsInactive(const char *methodName) const noexcept;
+      void ensureIsActive(const char *methodName) const noexcept;
 
       ///////////////
       // Utilities //
@@ -338,6 +491,9 @@ namespace clap { namespace helpers {
 
    private:
       void ensureInitialized(const char *method) const noexcept;
+      bool checkValidFlushEvent(const clap_event_header *ev,
+                                size_t ev_index,
+                                const char *ext) const noexcept;
 
       /////////////////////
       // CLAP Interfaces //
@@ -416,6 +572,25 @@ namespace clap { namespace helpers {
                                                     bool is_active,
                                                     uint32_t sample_size) noexcept;
 
+      // clap_plugin_configurable_audio_ports
+      static bool clapConfigurableAudioPortsCanApplyConfiguration(
+         const clap_plugin_t *plugin,
+         const clap_audio_port_configuration_request *requests,
+         uint32_t request_count) noexcept;
+      static bool clapConfigurableAudioPortsApplyConfiguration(
+         const clap_plugin_t *plugin,
+         const clap_audio_port_configuration_request *requests,
+         uint32_t request_count) noexcept;
+
+      // clap_plugin_surround
+      static bool clapSurroundIsChannelMaskSupported(const clap_plugin_t *plugin,
+                                                     uint64_t channel_mask) noexcept;
+      static uint32_t clapSurroundGetChannelMap(const clap_plugin_t *plugin,
+                                                bool is_input,
+                                                uint32_t port_index,
+                                                uint8_t *channel_map,
+                                                uint32_t channel_map_capacity) noexcept;
+
       // clap_plugin_params
       static uint32_t clapParamsCount(const clap_plugin *plugin) noexcept;
       static bool clapParamsInfo(const clap_plugin *plugin,
@@ -447,6 +622,16 @@ namespace clap { namespace helpers {
                                                    clap_id param_id,
                                                    uint32_t automation_state,
                                                    const clap_color_t *color) noexcept;
+
+      // clap_plugin_params_origin
+      static bool clapParamsOriginGet(const clap_plugin_t *plugin,
+                                      clap_id param_id,
+                                      double *out_value) noexcept;
+
+      // clap_plugin_flush_events
+      static void clapFlushEventsFlush(const clap_plugin_t *plugin,
+                                      const clap_input_events_t *in,
+                                      const clap_output_events_t *out) noexcept;
 
       // clap_plugin_remote_controls
       static uint32_t clapRemoteControlsPageCount(const clap_plugin *plugin) noexcept;
@@ -523,33 +708,133 @@ namespace clap { namespace helpers {
                                                       char *path,
                                                       uint32_t path_size) noexcept;
 
+      // clap_plugin_undo_delta
+      static void
+      clapUndoDeltaGetDeltaProperties(const clap_plugin_t *plugin,
+                                      clap_undo_delta_properties_t *properties) noexcept;
+      static bool clapUndoDeltaCanUseDeltaFormatVersion(const clap_plugin_t *plugin,
+                                                        clap_id format_version) noexcept;
+      static bool clapUndoDeltaUndo(const clap_plugin_t *plugin,
+                                    clap_id format_version,
+                                    const void *delta,
+                                    size_t delta_size) noexcept;
+      static bool clapUndoDeltaRedo(const clap_plugin_t *plugin,
+                                    clap_id format_version,
+                                    const void *delta,
+                                    size_t delta_size) noexcept;
+
+      // clap_plugin_undo_context
+      static void clapUndoContextSetCanUndo(const clap_plugin_t *plugin, bool can_undo) noexcept;
+      static void clapUndoContextSetCanRedo(const clap_plugin_t *plugin, bool can_redo) noexcept;
+      static void clapUndoContextSetUndoName(const clap_plugin_t *plugin,
+                                             const char *name) noexcept;
+      static void clapUndoContextSetRedoName(const clap_plugin_t *plugin,
+                                             const char *name) noexcept;
+
+      // clap_plugin_location
+      static void clapProjectLocationSet(const clap_plugin_t *plugin,
+                                         const clap_project_location_element_t *path,
+                                         uint32_t num_elements) noexcept;
+
+      // clap_plugin_gain_adjustment_metering
+      static double clapGainAdjustmentMeteringGet(const clap_plugin_t *plugin) noexcept;
+
+      // clap_plugin_mini_curve_display
+      static uint32_t clapMiniCurveDisplayGetCurveCount(const clap_plugin_t *plugin) noexcept;
+      static uint32_t clapMiniCurveDisplayRender(const clap_plugin_t *plugin,
+                                                 clap_mini_curve_display_curve_data_t *curves,
+                                                 uint32_t curves_size) noexcept;
+      static void clapMiniCurveDisplaySetObserved(const clap_plugin_t *plugin,
+                                                  bool is_observed) noexcept;
+      static bool clapMiniCurveDisplayGetAxisName(const clap_plugin_t *plugin,
+                                                  uint32_t curve_index,
+                                                  char *x_name,
+                                                  char *y_name,
+                                                  uint32_t name_capacity) noexcept;
+
+      // clap_plugin_webview
+      static int32_t
+      clapWebviewGetUri(const clap_plugin_t *plugin, char *uri, uint32_t uri_capacity) noexcept;
+      static bool clapWebviewGetResource(const clap_plugin_t *plugin,
+                                         const char *path,
+                                         char *mime,
+                                         uint32_t mime_capacity,
+                                         const clap_ostream_t *data_stream) noexcept;
+      static bool
+      clapWebviewReceive(const clap_plugin_t *plugin, const void *buffer, uint32_t size) noexcept;
+
+      // clap_plugin_background_activation
+      static bool
+      clapBackgroundActivationActivateFromBackgroundThread(clap_plugin_t *plugin,
+                                                           double sample_rate,
+                                                           uint32_t min_frames_count,
+                                                           uint32_t max_frames_count) noexcept;
+      static void clapBackgroundActivationDeactivateFromBackgroundThread(
+         const struct clap_plugin *plugin) noexcept;
+
+      // clap_plugin_background_state_context
+      static bool clapBackgroundStateContextSaveFromBackgroundThread(
+         const clap_plugin_t *plugin, const clap_ostream_t *stream, uint32_t context_type) noexcept;
+      static bool clapBackgroundStateContextLoadFromBackgroundThread(
+         const clap_plugin_t *plugin, const clap_istream_t *stream, uint32_t context_type) noexcept;
+
       // interfaces
       static const clap_plugin_audio_ports _pluginAudioPorts;
-      static const clap_plugin_audio_ports_config _pluginAudioPortsConfig;
       static const clap_plugin_audio_ports_activation _pluginAudioPortsActivation;
+      static const clap_plugin_audio_ports_config _pluginAudioPortsConfig;
+      static const clap_plugin_background_activation _pluginBackgroundActivation;
+      static const clap_plugin_background_state_context _pluginBackgroundStateContext;
+      static const clap_plugin_configurable_audio_ports _pluginConfigurableAudioPorts;
+      static const clap_plugin_context_menu _pluginContextMenu;
+      static const clap_plugin_flush_events _pluginFlushEvent;
+      static const clap_plugin_gain_adjustment_metering _pluginGainAdjustmentMetering;
       static const clap_plugin_gui _pluginGui;
       static const clap_plugin_latency _pluginLatency;
+      static const clap_plugin_mini_curve_display _pluginMiniCurveDisplay;
       static const clap_plugin_note_name _pluginNoteName;
       static const clap_plugin_note_ports _pluginNotePorts;
-      static const clap_plugin_params _pluginParams;
       static const clap_plugin_param_indication _pluginParamIndication;
+      static const clap_plugin_params _pluginParams;
+      static const clap_plugin_params_origin _pluginParamsOrigin;
       static const clap_plugin_posix_fd_support _pluginPosixFdSupport;
       static const clap_plugin_preset_load _pluginPresetLoad;
+      static const clap_plugin_project_location _pluginProjectLocation;
       static const clap_plugin_remote_controls _pluginRemoteControls;
       static const clap_plugin_render _pluginRender;
+      static const clap_plugin_resource_directory _pluginResourceDirectory;
       static const clap_plugin_state _pluginState;
       static const clap_plugin_state_context _pluginStateContext;
+      static const clap_plugin_surround _pluginSurroundConfig;
       static const clap_plugin_tail _pluginTail;
       static const clap_plugin_thread_pool _pluginThreadPool;
       static const clap_plugin_timer_support _pluginTimerSupport;
       static const clap_plugin_track_info _pluginTrackInfo;
+      static const clap_plugin_undo_context _pluginUndoContext;
+      static const clap_plugin_undo_delta _pluginUndoDelta;
       static const clap_plugin_voice_info _pluginVoiceInfo;
-      static const clap_plugin_context_menu _pluginContextMenu;
-      static const clap_plugin_resource_directory _pluginResourceDirectory;
+      static const clap_plugin_webview _pluginWebview;
+
+      // param id -> index, for the three lookups above. Replaced wholesale rather than
+      // updated, so a reader either sees a complete map or no map at all.
+      //
+      // Count is a safety measure to detect if a plugin improperly changes its param
+      // list without calling rescan.
+      struct ParamIndexCache {
+         std::unordered_map<clap_id, uint32_t> indexByParamId;
+         uint32_t count = 0;
+      };
+
+      // Hold the map. Null until the cache is built. Written and read on the main thread.
+      mutable std::unique_ptr<const ParamIndexCache> _paramIndexCache;
+      // All these methods are main thread and re-entrant, but in the event a plugin calls
+      // them from the wrong thread, the map would have UB. An uncontested main thread mutex
+      // is free, so add one for safety.
+      mutable std::recursive_mutex _paramIndexCacheMutex;
 
       // state
       bool _wasInitialized = false;
       bool _isActive = false;
+      bool _isBeingActivated = false;
       bool _isProcessing = false;
       bool _isBeingDestroyed = false;
       double _sampleRate = 0;

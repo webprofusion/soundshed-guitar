@@ -1,0 +1,138 @@
+Fixes from the official NeuralAmpModelerCore that the pinned fork does not have. Drop this file once
+a pin bump brings them in (ApplyPatch.cmake stops the configure if it no longer applies).
+
+- #301: the A2 fast path took any A2-shaped model, one with a condition_dsp included, which it does
+  not run: the model loaded without an error and sounded wrong. Such models now take the general path.
+- #322: layer1x1_post_film was applied only to layers with blended gating, and silently dropped from
+  the others, so models trained with it sounded different here.
+- #299: an LSTM model allocated on the audio thread for every sample, at each layer.
+
+Regression tests: core/tests/NamUpstreamFixesTests.cpp.
+
+diff --git a/NAM/lstm.cpp b/NAM/lstm.cpp
+index 9169a7e..0f542d9 100644
+--- a/NAM/lstm.cpp
++++ b/NAM/lstm.cpp
+@@ -28,14 +28,16 @@ nam::lstm::LSTMCell::LSTMCell(const int input_size, const int hidden_size, std::
+     this->_c[i] = *(weights++);
+ }
+ 
+-void nam::lstm::LSTMCell::process_(const Eigen::VectorXf& x)
++void nam::lstm::LSTMCell::process_(const Eigen::Ref<const Eigen::VectorXf>& x)
+ {
+   const long hidden_size = this->_get_hidden_size();
+   const long input_size = this->_get_input_size();
+   // Assign inputs
+   this->_xh(Eigen::seq(0, input_size - 1)) = x;
+-  // The matmul
+-  this->_ifgo = this->_w * this->_xh + this->_b;
++  // The matmul. Use noalias() and a separate bias add so Eigen evaluates the
++  // matrix-vector product directly into the pre-allocated _ifgo without a temporary.
++  this->_ifgo.noalias() = this->_w * this->_xh;
++  this->_ifgo += this->_b;
+   // Elementwise updates (apply nonlinearities here)
+   const long i_offset = 0;
+   const long f_offset = hidden_size;
+@@ -153,7 +155,8 @@ void nam::lstm::LSTM::_process_sample()
+ 
+   // Compute output using head weight matrix and bias vector
+   // _output = _head_weight * hidden_state + _head_bias
+-  const Eigen::VectorXf& hidden_state = this->_layers[this->_layers.size() - 1].get_hidden_state();
++  // Bind to an Eigen::Ref (a non-owning view) so reading the hidden state does not allocate.
++  const Eigen::Ref<const Eigen::VectorXf> hidden_state = this->_layers[this->_layers.size() - 1].get_hidden_state();
+ 
+   // Compute matrix-vector product: (out_channels x hidden_size) * (hidden_size) = (out_channels)
+   // Store directly in _output (which is already sized correctly in constructor)
+diff --git a/NAM/lstm.h b/NAM/lstm.h
+index 88b7527..3869db0 100644
+--- a/NAM/lstm.h
++++ b/NAM/lstm.h
+@@ -24,12 +24,21 @@ public:
+   LSTMCell(const int input_size, const int hidden_size, std::vector<float>::iterator& weights);
+ 
+   /// \brief Get the current hidden state
+-  /// \return Hidden state vector
+-  Eigen::VectorXf get_hidden_state() const { return this->_xh(Eigen::placeholders::lastN(this->_get_hidden_size())); };
++  /// \return A non-owning view of the hidden state (the tail of the concatenated input/hidden vector).
++  ///
++  /// Returns an Eigen::Ref rather than a by-value Eigen::VectorXf so that reading the hidden state
++  /// does not heap-allocate. This is required for real-time safety: process_() is called once per
++  /// audio sample, and a by-value return would allocate on every layer hop and head evaluation.
++  Eigen::Ref<const Eigen::VectorXf> get_hidden_state() const
++  {
++    return this->_xh.tail(this->_get_hidden_size());
++  };
+ 
+   /// \brief Process a single input vector
+   /// \param x Input vector
+-  void process_(const Eigen::VectorXf& x);
++  ///
++  /// Accepts an Eigen::Ref so that a hidden-state view from another cell binds without copying.
++  void process_(const Eigen::Ref<const Eigen::VectorXf>& x);
+ 
+ private:
+   // Parameters
+diff --git a/NAM/wavenet/a2_fast.cpp b/NAM/wavenet/a2_fast.cpp
+index dbd6821..bac3bdb 100644
+--- a/NAM/wavenet/a2_fast.cpp
++++ b/NAM/wavenet/a2_fast.cpp
+@@ -1037,6 +1037,17 @@ bool is_a2_shape(const nlohmann::json& config, int* channels)
+   if (head_it != config.end() && !head_it->is_null())
+     return false;
+ 
++  // No conditioning DSP. When given a non-null condition_dsp the generic WaveNet
++  // builds a nested model and routes the conditioning signal through it before the
++  // layer stack; the fast path has no such stage and feeds the raw input as the
++  // condition. The condition DSP carries its own weights, so the parent weight
++  // stream is identical with or without it and the loader cannot detect the
++  // difference -- the detector must reject it here, or the fast path would silently
++  // produce different audio than the model it replaces.
++  auto cond_it = config.find("condition_dsp");
++  if (cond_it != config.end() && !cond_it->is_null())
++    return false;
++
+   // head_scale is loaded from the trailing weight, but require the field to
+   // stay schema-compatible with the generic WaveNet parser.
+   auto hs_it = config.find("head_scale");
+@@ -1101,6 +1112,14 @@ bool is_a2_shape(const nlohmann::json& config, int* channels)
+       return false;
+   }
+ 
++  // Legacy boolean `gated` (the pre-gating_mode schema): the generic parser maps
++  // gated==true to GATED layers, which the fast path does not implement. A genuinely
++  // gated model has a larger weight stream and the loader would throw, but reject it
++  // here so the boundary is enforced by the detector rather than a downstream error.
++  auto gated_it = la.find("gated");
++  if (gated_it != la.end() && gated_it->is_boolean() && gated_it->get<bool>())
++    return false;
++
+   // secondary_activation: all null (or field absent)
+   auto sa_it = la.find("secondary_activation");
+   if (sa_it != la.end() && !sa_it->is_null())
+diff --git a/NAM/wavenet/model.cpp b/NAM/wavenet/model.cpp
+index 09409c8..f2e9bf1 100644
+--- a/NAM/wavenet/model.cpp
++++ b/NAM/wavenet/model.cpp
+@@ -268,14 +268,17 @@ void nam::wavenet::detail::Layer::Process(const Eigen::MatrixXf& input, const Ei
+     if (this->_layer1x1)
+     {
+       this->_layer1x1->process_(this->_z.topRows(bottleneck), num_frames);
+-      if (this->_layer1x1_post_film)
+-      {
+-        Eigen::MatrixXf& layer1x1_output = this->_layer1x1->GetOutput();
+-        this->_layer1x1_post_film->Process_(layer1x1_output, condition, num_frames);
+-      }
+     }
+   }
+ 
++  // layer1x1_post_film is independent of the gating mode and must be applied
++  // whenever layer1x1 is active.
++  if (this->_layer1x1 && this->_layer1x1_post_film)
++  {
++    Eigen::MatrixXf& layer1x1_output = this->_layer1x1->GetOutput();
++    this->_layer1x1_post_film->Process_(layer1x1_output, condition, num_frames);
++  }
++
+   if (this->_head1x1)
+   {
+     if (this->_gating_mode == GatingMode::NONE)

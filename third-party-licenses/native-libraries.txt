@@ -677,7 +677,7 @@ libogg (in JUCE)
 https://xiph.org/ogg
 ================================================================================
 
-Copyright (c) 2002-2020 Xiph.org Foundation
+Copyright (c) 2002, Xiph.org Foundation
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions

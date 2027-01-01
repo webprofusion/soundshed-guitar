@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cassert>
+#include <exception>
 #include <iostream>
 #include <sstream>
 
@@ -22,8 +23,11 @@ namespace clap { namespace helpers {
       getExtension(_hostPosixFdSupport, CLAP_EXT_POSIX_FD_SUPPORT);
       getExtension(_hostResourceDirectory, CLAP_EXT_RESOURCE_DIRECTORY);
       getExtension(_hostLatency, CLAP_EXT_LATENCY);
+      getExtension(_hostTail, CLAP_EXT_TAIL);
       getExtension(_hostGui, CLAP_EXT_GUI);
+      getExtension(_hostParamHovered, CLAP_EXT_PARAM_HOVERED);
       getExtension(_hostParams, CLAP_EXT_PARAMS);
+      getExtension(_hostParamsOrigin, CLAP_EXT_PARAMS_ORIGIN);
       getExtension(_hostTrackInfo, CLAP_EXT_TRACK_INFO);
       if (!_hostTrackInfo)
          getExtension(_hostTrackInfo, CLAP_EXT_TRACK_INFO_COMPAT);
@@ -39,6 +43,13 @@ namespace clap { namespace helpers {
       getExtension(_hostPresetLoad, CLAP_EXT_PRESET_LOAD);
       if (!_hostPresetLoad)
          getExtension(_hostPresetLoad, CLAP_EXT_PRESET_LOAD);
+      getExtension(_hostUndo, CLAP_EXT_UNDO);
+      getExtension(_hostScratchMemory, CLAP_EXT_SCRATCH_MEMORY);
+      getExtension(_hostMiniCurveDisplay, CLAP_EXT_MINI_CURVE_DISPLAY);
+      getExtension(_hostWebview, CLAP_EXT_WEBVIEW);
+      getExtension(_hostFlushEvents, CLAP_EXT_FLUSH_EVENTS);
+      getExtension(_hostBackgroundProgress, CLAP_EXT_BACKGROUND_PROGRESS);
+      getExtension(_hostTransportControl, CLAP_EXT_TRANSPORT_CONTROL);
    }
 
    template <MisbehaviourHandler h, CheckingLevel l>
@@ -158,6 +169,20 @@ namespace clap { namespace helpers {
       std::ostringstream msg;
       msg << "Plugin called the method clap_host_" << method
           << "() on wrong thread! It must be called on audio thread!";
+      pluginMisbehaving(msg.str());
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::ensureNotAudioThread(const char *method) const noexcept {
+      if (l == CheckingLevel::None)
+         return;
+
+      if (!canUseThreadCheck() || !isAudioThread())
+         return;
+
+      std::ostringstream msg;
+      msg << "Plugin called the method clap_host_" << method
+          << "() on wrong thread! It must NOT be called on audio thread!";
       pluginMisbehaving(msg.str());
    }
 
@@ -348,7 +373,52 @@ namespace clap { namespace helpers {
    template <MisbehaviourHandler h, CheckingLevel l>
    void HostProxy<h, l>::paramsRequestFlush() const noexcept {
       assert(canUseParams());
+      ensureNotAudioThread("params.request_flush");
       _hostParams->request_flush(_host);
+   }
+
+   /////////////////////////////
+   // clap_host_params_origin //
+   /////////////////////////////
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool HostProxy<h, l>::canUseParamsOrigin() const noexcept {
+      if (!_hostParamsOrigin)
+         return false;
+
+      if (_hostParamsOrigin->changed)
+         return true;
+
+      hostMisbehaving("clap_host_params_origin is partially implemented");
+      return false;
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::paramsOriginChanged() const noexcept {
+      assert(canUseParamsOrigin());
+      ensureMainThread("params_origin.changed");
+      _hostParamsOrigin->changed(_host);
+   }
+
+   /////////////////////////////
+   // clap_host_param_hovered //
+   /////////////////////////////
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool HostProxy<h, l>::canUseParamHovered() const noexcept {
+      if (!_hostParamHovered)
+         return false;
+
+      if (_hostParamHovered->update)
+         return true;
+
+      hostMisbehaving("clap_host_param_hovered is partially implemented");
+      return false;
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::paramHoveredUpdate(clap_id hovered_param_id) const noexcept {
+      assert(canUseParamHovered());
+      ensureMainThread("param_hovered.update");
+      _hostParamHovered->update(_host, hovered_param_id);
    }
 
    //////////////////////////
@@ -472,7 +542,8 @@ namespace clap { namespace helpers {
    }
 
    template <MisbehaviourHandler h, CheckingLevel l>
-   bool HostProxy<h, l>::posixFdSupportRegister(int fd, clap_posix_fd_flags_t flags) const noexcept {
+   bool HostProxy<h, l>::posixFdSupportRegister(int fd,
+                                                clap_posix_fd_flags_t flags) const noexcept {
       assert(canUsePosixFdSupport());
       ensureMainThread("posix_fd_support.register");
       return _hostPosixFdSupport->register_fd(_host, fd, flags);
@@ -680,4 +751,306 @@ namespace clap { namespace helpers {
       ensureMainThread("resource_directory.release_directory");
       _hostResourceDirectory->release_directory(_host, isShared);
    }
+
+   ////////////////////
+   // clap_host_undo //
+   ////////////////////
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool HostProxy<h, l>::canUseUndo() const noexcept {
+      if (!_hostUndo)
+         return false;
+
+      if (_hostUndo->begin_change && _hostUndo->cancel_change && _hostUndo->change_made &&
+          _hostUndo->request_undo && _hostUndo->request_redo &&
+          _hostUndo->set_wants_context_updates)
+         return true;
+
+      return false;
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::undoBeginChange() const noexcept {
+      assert(canUseUndo());
+      ensureMainThread("undo.begin_change");
+      _hostUndo->begin_change(_host);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::undoCancelChange() const noexcept {
+      assert(canUseUndo());
+      ensureMainThread("undo.cancel_change");
+      _hostUndo->cancel_change(_host);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::undoChangeMade(const char *name,
+                                        const void *delta,
+                                        size_t delta_size,
+                                        bool delta_can_undo) const noexcept {
+      assert(canUseUndo());
+      ensureMainThread("undo.change_made");
+      _hostUndo->change_made(_host, name, delta, delta_size, delta_can_undo);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::undoRequestUndo() const noexcept {
+      assert(canUseUndo());
+      ensureMainThread("undo.undo");
+      _hostUndo->request_undo(_host);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::undoRequestRedo() const noexcept {
+      assert(canUseUndo());
+      ensureMainThread("undo.redo");
+      _hostUndo->request_redo(_host);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::undoSetWantsContextUpdates(bool is_subscribed) const noexcept {
+      assert(canUseUndo());
+      ensureMainThread("undo.set_context_info_subscription");
+      _hostUndo->set_wants_context_updates(_host, is_subscribed);
+   }
+
+   //////////////////////////////
+   // clap_host_scratch_memory //
+   //////////////////////////////
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool HostProxy<h, l>::canUseScratchMemory() const noexcept {
+      if (!_hostScratchMemory)
+         return false;
+
+      if (_hostScratchMemory->reserve && _hostScratchMemory->access)
+         return true;
+
+      hostMisbehaving("clap_host_scratch_memory is partially implemented!");
+      return false;
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool HostProxy<h, l>::scratchMemoryReserve(uint32_t scratch_size_bytes,
+                                              uint32_t max_concurrency_hint) const noexcept {
+      assert(canUseScratchMemory());
+      ensureMainThread("scratch_memory.reserve");
+      return _hostScratchMemory->reserve(_host, scratch_size_bytes, max_concurrency_hint);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void *HostProxy<h, l>::scratchMemoryAccess() const noexcept {
+      assert(canUseScratchMemory());
+      ensureAudioThread("scratch_memory.access");
+      return _hostScratchMemory->access(_host);
+   }
+
+   //////////////////////////////////
+   // clap_host_mini_curve_display //
+   //////////////////////////////////
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool HostProxy<h, l>::canUseMiniCurveDisplay() const noexcept {
+      if (!_hostMiniCurveDisplay)
+         return false;
+
+      if (_hostMiniCurveDisplay->set_dynamic && _hostMiniCurveDisplay->changed)
+         return true;
+
+      hostMisbehaving("clap_host_mini_curve_display is partially implemented!");
+      return false;
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::miniCurveDisplaySetDynamic(bool is_dynamic) const noexcept {
+      assert(canUseMiniCurveDisplay());
+      ensureMainThread("mini_curve_display.set_dynamic");
+      _hostMiniCurveDisplay->set_dynamic(_host, is_dynamic);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::miniCurveDisplayChanged(uint32_t flags) const noexcept {
+      assert(canUseMiniCurveDisplay());
+      ensureMainThread("mini_curve_display.set_dynamic");
+      _hostMiniCurveDisplay->changed(_host, flags);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool HostProxy<h, l>::miniCurveDisplayGetHints(
+      uint32_t kind, clap_mini_curve_display_curve_hints_t *hints) const noexcept {
+      assert(canUseMiniCurveDisplay());
+      ensureMainThread("mini_curve_display.get_hints");
+
+      if (!hints) {
+         pluginMisbehaving("mini_curve_display.get_hints() called with a null hints pointer");
+         return false;
+      }
+
+      return _hostMiniCurveDisplay->get_hints(_host, kind, hints);
+   }
+
+   ////////////////////////
+   // clap_host_web_view //
+   ////////////////////////
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool HostProxy<h, l>::canUseWebview() const noexcept {
+      return _hostWebview && _hostWebview->send;
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool HostProxy<h, l>::webviewSend(const void *buffer, uint32_t size) const noexcept {
+      assert(canUseWebview());
+      this->ensureMainThread("webview.send");
+      return _hostWebview->send(this->_host, buffer, size);
+   }
+
+   ////////////////////////////
+   // clap_host_flush_events //
+   ////////////////////////////
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool HostProxy<h, l>::canUseFlushEvents() const noexcept {
+      return _hostFlushEvents && _hostFlushEvents->request_flush;
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::flushEventsRequestFlush() const noexcept {
+      assert(canUseFlushEvents());
+      this->ensureNotAudioThread("flush_events.request_flush");
+      return _hostFlushEvents->request_flush(_host);
+   }
+
+   ///////////////////////////////////
+   // clap_host_background_progress //
+   ///////////////////////////////////
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool HostProxy<h, l>::canUseBackgroundProgress() const noexcept {
+      return _hostBackgroundProgress && _hostBackgroundProgress->progress &&
+             _hostBackgroundProgress->is_canceled;
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool HostProxy<h, l>::backgroundProgressIsCanceled() const noexcept {
+      return _hostBackgroundProgress->is_canceled(_host);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::backgroundProgressProgress(double progress,
+                                                    const char *msg) const noexcept {
+      return _hostBackgroundProgress->progress(_host, progress, msg);
+   }
+
+   /////////////////////////////////
+   // clap_host_transport_control //
+   /////////////////////////////////
+   template <MisbehaviourHandler h, CheckingLevel l>
+   bool HostProxy<h, l>::canUseTransportControl() const noexcept {
+      return _hostTransportControl && _hostTransportControl->request_start &&
+             _hostTransportControl->request_stop && _hostTransportControl->request_continue &&
+             _hostTransportControl->request_pause && _hostTransportControl->request_toggle_play &&
+             _hostTransportControl->request_jump && _hostTransportControl->request_loop_region &&
+             _hostTransportControl->request_toggle_loop &&
+             _hostTransportControl->request_enable_loop && _hostTransportControl->request_record &&
+             _hostTransportControl->request_toggle_record && _hostTransportControl->request_tempo &&
+             _hostTransportControl->request_time_signature;
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::transportControlRequestStart() const noexcept
+   {
+      assert(canUseTransportControl());
+      ensureMainThread("transport_control.request_start");
+      _hostTransportControl->request_start(_host);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::transportControlRequestStop() const noexcept
+   {
+      assert(canUseTransportControl());
+      ensureMainThread("transport_control.request_stop");
+      _hostTransportControl->request_stop(_host);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::transportControlRequestContinue() const noexcept
+   {
+      assert(canUseTransportControl());
+      ensureMainThread("transport_control.request_continue");
+      _hostTransportControl->request_continue(_host);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::transportControlRequestPause() const noexcept
+   {
+      assert(canUseTransportControl());
+      ensureMainThread("transport_control.request_pause");
+      _hostTransportControl->request_pause(_host);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::transportControlRequestTogglePlay() const noexcept
+   {
+      assert(canUseTransportControl());
+      ensureMainThread("transport_control.request_toggle_play");
+      _hostTransportControl->request_toggle_play(_host);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::transportControlRequestJump(clap_beattime position) const noexcept
+   {
+      assert(canUseTransportControl());
+      ensureMainThread("transport_control.request_jump");
+      _hostTransportControl->request_jump(_host, position);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::transportControlRequestLoopRegion(clap_beattime start,
+                                                           clap_beattime duration) const noexcept {
+      assert(canUseTransportControl());
+      ensureMainThread("transport_control.request_loop_region");
+      _hostTransportControl->request_loop_region(_host, start, duration);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::transportControlRequestToggleLoop() const noexcept
+   {
+      assert(canUseTransportControl());
+      ensureMainThread("transport_control.request_toggle_loop");
+      _hostTransportControl->request_toggle_loop(_host);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::transportControlRequestEnableLoop(bool is_enabled) const noexcept
+   {
+      assert(canUseTransportControl());
+      ensureMainThread("transport_control.request_enable_loop");
+      _hostTransportControl->request_enable_loop(_host, is_enabled);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::transportControlRequestRecord(bool is_recording) const noexcept
+   {
+      assert(canUseTransportControl());
+      ensureMainThread("transport_control.request_record");
+      _hostTransportControl->request_record(_host, is_recording);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::transportControlRequestToggleRecord() const noexcept {
+      assert(canUseTransportControl());
+      ensureMainThread("transport_control.request_toggle_record");
+      _hostTransportControl->request_toggle_record(_host);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::transportControlRequestTempo(double tempo) const noexcept {
+      assert(canUseTransportControl());
+      ensureMainThread("transport_control.request_tempo");
+      _hostTransportControl->request_tempo(_host, tempo);
+   }
+
+   template <MisbehaviourHandler h, CheckingLevel l>
+   void HostProxy<h, l>::transportControlRequestTimeSignature(uint16_t tsig_num,
+                                                              uint16_t tsig_denom) const noexcept {
+      assert(canUseTransportControl());
+      ensureMainThread("transport_control.request_time_signature");
+      _hostTransportControl->request_time_signature(_host, tsig_num, tsig_denom);
+   }
+
 }} // namespace clap::helpers

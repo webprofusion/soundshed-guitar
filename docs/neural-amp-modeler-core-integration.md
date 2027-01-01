@@ -25,6 +25,9 @@ In `core/CMakeLists.txt`:
   - Repository: `https://github.com/DLC86/NeuralAmpModelerCore.git`, a fork that adds time-scaled
     temporal convolutions (`SetTimeScale`) for oversampled rendering
   - Pinned commit: `bea723b300e2dfe54f417c9e9f9d7f68b4a8f30d`
+  - Patch: `core/patches/nam-upstream-fixes.patch`, fixes from the official core that the fork lacks
+    (`core/tests/NamUpstreamFixesTests.cpp`). A `FETCHCONTENT_SOURCE_DIR` checkout is not patched;
+    the configure warns about one without them.
 - The fork's top-level project always adds its command-line tools, so the source is only
   populated (`FetchContent_Populate`), never added as a project. `NAM_BUILD_TOOLS` and
   `NAM_BUILD_TESTS` are set `OFF` as well.

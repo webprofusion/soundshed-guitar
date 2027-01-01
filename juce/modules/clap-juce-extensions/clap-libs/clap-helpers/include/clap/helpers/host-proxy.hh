@@ -101,6 +101,18 @@ namespace clap { namespace helpers {
       void paramsClear(clap_id param_id, clap_param_clear_flags flags) const noexcept;
       void paramsRequestFlush() const noexcept;
 
+      /////////////////////////////
+      // clap_host_params_origin //
+      /////////////////////////////
+      bool canUseParamsOrigin() const noexcept;
+      void paramsOriginChanged() const noexcept;
+
+      /////////////////////////////
+      // clap_host_param_hovered //
+      /////////////////////////////
+      bool canUseParamHovered() const noexcept;
+      void paramHoveredUpdate(clap_id hovered_param_id) const noexcept;
+
       //////////////////////////
       // clap_host_track_info //
       //////////////////////////
@@ -185,31 +197,109 @@ namespace clap { namespace helpers {
       bool requestDirectory(bool isShared) const noexcept;
       void releaseDirectory(bool isShared) const noexcept;
 
+      ////////////////////
+      // clap_host_undo //
+      ////////////////////
+      bool canUseUndo() const noexcept;
+      void undoBeginChange() const noexcept;
+      void undoCancelChange() const noexcept;
+      void undoChangeMade(const char *name,
+                          const void *delta,
+                          size_t delta_size,
+                          bool delta_can_undo) const noexcept;
+      void undoRequestUndo() const noexcept;
+      void undoRequestRedo() const noexcept;
+      void undoSetWantsContextUpdates(bool is_subscribed) const noexcept;
+
+      //////////////////////////////
+      // clap_host_scratch_memory //
+      //////////////////////////////
+      bool canUseScratchMemory() const noexcept;
+      bool scratchMemoryReserve(uint32_t scratch_size_bytes,
+                                uint32_t max_concurrency_hint) const noexcept;
+      void *scratchMemoryAccess() const noexcept;
+
+      //////////////////////////////////
+      // clap_host_mini_curve_display //
+      //////////////////////////////////
+      bool canUseMiniCurveDisplay() const noexcept;
+      void miniCurveDisplaySetDynamic(bool is_dynamic) const noexcept;
+      void miniCurveDisplayChanged(uint32_t flags) const noexcept;
+      bool miniCurveDisplayGetHints(uint32_t kind,
+                                    clap_mini_curve_display_curve_hints_t *hints) const noexcept;
+
+      //////////////////////////////
+      // clap_host_plugin_webview //
+      //////////////////////////////
+      bool canUseWebview() const noexcept;
+      bool webviewSend(const void *buffer, uint32_t size) const noexcept;
+
+      ////////////////////////////
+      // clap_host_flush_events //
+      ////////////////////////////
+      bool canUseFlushEvents() const noexcept;
+      void flushEventsRequestFlush() const noexcept;
+
+      ///////////////////////////////////
+      // clap_host_background_progress //
+      ///////////////////////////////////
+      bool canUseBackgroundProgress() const noexcept;
+      bool backgroundProgressIsCanceled() const noexcept;
+      void backgroundProgressProgress(double progress, const char *msg) const noexcept;
+
+      /////////////////////////////////
+      // clap_host_transport_control //
+      /////////////////////////////////
+      bool canUseTransportControl() const noexcept;
+      void transportControlRequestStart() const noexcept;
+      void transportControlRequestStop() const noexcept;
+      void transportControlRequestContinue() const noexcept;
+      void transportControlRequestPause() const noexcept;
+      void transportControlRequestTogglePlay() const noexcept;
+      void transportControlRequestJump(clap_beattime position) const noexcept;
+      void transportControlRequestLoopRegion(clap_beattime start, clap_beattime duration) const noexcept;
+      void transportControlRequestToggleLoop() const noexcept;
+      void transportControlRequestEnableLoop(bool is_enabled) const noexcept;
+      void transportControlRequestRecord(bool is_recording) const noexcept;
+      void transportControlRequestToggleRecord() const noexcept;
+      void transportControlRequestTempo(double tempo) const noexcept;
+      void transportControlRequestTimeSignature(uint16_t tsig_num, uint16_t tsig_denom) const noexcept;
+
    protected:
       void ensureMainThread(const char *method) const noexcept;
       void ensureAudioThread(const char *method) const noexcept;
+      void ensureNotAudioThread(const char *method) const noexcept;
 
       const clap_host *const _host;
 
-      const clap_host_log *_hostLog = nullptr;
-      const clap_host_thread_check *_hostThreadCheck = nullptr;
-      const clap_host_thread_pool *_hostThreadPool = nullptr;
       const clap_host_audio_ports *_hostAudioPorts = nullptr;
       const clap_host_audio_ports_config *_hostAudioPortsConfig = nullptr;
-      const clap_host_note_ports *_hostNotePorts = nullptr;
-      const clap_host_resource_directory *_hostResourceDirectory = nullptr;
-      const clap_host_latency *_hostLatency = nullptr;
-      const clap_host_gui *_hostGui = nullptr;
-      const clap_host_timer_support *_hostTimerSupport = nullptr;
-      const clap_host_posix_fd_support *_hostPosixFdSupport = nullptr;
-      const clap_host_params *_hostParams = nullptr;
-      const clap_host_track_info *_hostTrackInfo = nullptr;
-      const clap_host_state *_hostState = nullptr;
-      const clap_host_note_name *_hostNoteName = nullptr;
-      const clap_host_remote_controls *_hostRemoteControls = nullptr;
-      const clap_host_voice_info *_hostVoiceInfo = nullptr;
-      const clap_host_tail *_hostTail = nullptr;
+      const clap_host_background_progress *_hostBackgroundProgress = nullptr;
       const clap_host_context_menu *_hostContextMenu = nullptr;
+      const clap_host_flush_events *_hostFlushEvents = nullptr;
+      const clap_host_gui *_hostGui = nullptr;
+      const clap_host_latency *_hostLatency = nullptr;
+      const clap_host_log *_hostLog = nullptr;
+      const clap_host_mini_curve_display *_hostMiniCurveDisplay = nullptr;
+      const clap_host_note_name *_hostNoteName = nullptr;
+      const clap_host_note_ports *_hostNotePorts = nullptr;
+      const clap_host_param_hovered *_hostParamHovered = nullptr;
+      const clap_host_params *_hostParams = nullptr;
+      const clap_host_params_origin *_hostParamsOrigin = nullptr;
+      const clap_host_posix_fd_support *_hostPosixFdSupport = nullptr;
       const clap_host_preset_load *_hostPresetLoad = nullptr;
+      const clap_host_remote_controls *_hostRemoteControls = nullptr;
+      const clap_host_resource_directory *_hostResourceDirectory = nullptr;
+      const clap_host_scratch_memory *_hostScratchMemory = nullptr;
+      const clap_host_state *_hostState = nullptr;
+      const clap_host_tail *_hostTail = nullptr;
+      const clap_host_thread_check *_hostThreadCheck = nullptr;
+      const clap_host_thread_pool *_hostThreadPool = nullptr;
+      const clap_host_timer_support *_hostTimerSupport = nullptr;
+      const clap_host_track_info *_hostTrackInfo = nullptr;
+      const clap_host_transport_control *_hostTransportControl = nullptr;
+      const clap_host_undo *_hostUndo = nullptr;
+      const clap_host_voice_info *_hostVoiceInfo = nullptr;
+      const clap_host_webview *_hostWebview = nullptr;
    };
 }} // namespace clap::helpers

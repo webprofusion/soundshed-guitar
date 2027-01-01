@@ -13,6 +13,9 @@
 /// Embedding the window gives more control to the host, and feels more integrated.
 /// Floating window are sometimes the only option due to technical limitations.
 ///
+/// The Embedding protocol is by far the most common, supported by all hosts to date,
+/// and a plugin author should support at least that case.
+///
 /// Showing the GUI works as follow:
 ///  1. clap_plugin_gui->is_api_supported(), check what can work
 ///  2. clap_plugin_gui->create(), allocates gui resources
@@ -53,6 +56,9 @@ static const CLAP_CONSTEXPR char CLAP_WINDOW_API_WIN32[] = "win32";
 // uses logical size, don't call clap_plugin_gui->set_scale()
 static const CLAP_CONSTEXPR char CLAP_WINDOW_API_COCOA[] = "cocoa";
 
+// uses logical size, don't call clap_plugin_gui->set_scale()
+static const CLAP_CONSTEXPR char CLAP_WINDOW_API_UIKIT[] = "uikit";
+
 // uses physical size
 // embed using https://specifications.freedesktop.org/xembed-spec/xembed-spec-latest.html
 static const CLAP_CONSTEXPR char CLAP_WINDOW_API_X11[] = "x11";
@@ -67,6 +73,7 @@ extern "C" {
 
 typedef void         *clap_hwnd;
 typedef void         *clap_nsview;
+typedef void         *clap_uiview;
 typedef unsigned long clap_xwnd;
 
 // Represent a window reference.
@@ -74,6 +81,7 @@ typedef struct clap_window {
    const char *api; // one of CLAP_WINDOW_API_XXX
    union {
       clap_nsview cocoa;
+      clap_uiview uikit;
       clap_xwnd   x11;
       clap_hwnd   win32;
       void       *ptr; // for anything defined outside of clap
@@ -85,7 +93,10 @@ typedef struct clap_gui_resize_hints {
    bool can_resize_horizontally;
    bool can_resize_vertically;
 
-   // only if can resize horizontally and vertically
+   // if both horizontal and vertical resize are available, do we preserve the
+   // aspect ratio, and if so, what is the width x height aspect ratio to preserve.
+   // These flags are unused if can_resize_horizontally or vertically are false,
+   // and ratios are unused if preserve is false.
    bool     preserve_aspect_ratio;
    uint32_t aspect_ratio_width;
    uint32_t aspect_ratio_height;
@@ -94,7 +105,8 @@ typedef struct clap_gui_resize_hints {
 // Size (width, height) is in pixels; the corresponding windowing system extension is
 // responsible for defining if it is physical pixels or logical pixels.
 typedef struct clap_plugin_gui {
-   // Returns true if the requested gui api is supported
+   // Returns true if the requested gui api is supported, either in floating (plugin-created)
+   // or non-floating (embedded) mode.
    // [main-thread]
    bool(CLAP_ABI *is_api_supported)(const clap_plugin_t *plugin, const char *api, bool is_floating);
 
