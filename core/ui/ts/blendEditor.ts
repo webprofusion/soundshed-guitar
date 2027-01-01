@@ -280,8 +280,7 @@ export class BlendEditorModal {
 
   /** Puts the node's knobs back where they were before Try, unless Save has kept them. */
   private restoreTriedKnobs(): void {
-    // A preset loaded meanwhile may have a node with this id, which Try never moved.
-    const node = getActivePresetForRender()?.id === this.presetId ? this.getActiveNode() : null;
+    const node = this.getActiveNode();
     if (node) {
       this.tryOriginals.forEach((value, paramId) => this.setNodeKnob(node, paramId, value));
     }
@@ -302,7 +301,11 @@ export class BlendEditorModal {
     }
     // The draft the params panel edits, not the library's saved copy: a Try knob writes this node.
     const preset = getActivePresetForRender();
-    return preset?.graph?.nodes.find((entry) => entry.id === nodeId) ?? null;
+    // A preset loaded meanwhile may have a node with this id, which is not the one being edited.
+    if (preset?.id !== this.presetId) {
+      return null;
+    }
+    return preset.graph?.nodes.find((entry) => entry.id === nodeId) ?? null;
   }
 
   /** Applies a change to the blend, redraws, and saves it for the node to play if live. */

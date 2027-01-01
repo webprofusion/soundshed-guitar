@@ -35,8 +35,11 @@ describe("blend editor Test knobs", () => {
     uiState.presetCache = new Map([["p1", saved]]);
     uiState.activePresetDraft = draft;
 
-    const editor = new BlendEditorModal({ getBlendLibrary: () => [], getResourceLibrary: () => uiState.resourceLibrary });
-    document.getElementById("blend-editor-modal")!.dataset.nodeId = "blend-1";
+    const editor = new BlendEditorModal({
+      getBlendLibrary: () => [{ id: "b", name: "B", category: "amp", models: [] }],
+      getResourceLibrary: () => uiState.resourceLibrary,
+    });
+    editor.open(draft.graph.nodes[0]);
 
     const node = (editor as unknown as { getActiveNode(): GraphNode | null }).getActiveNode();
     expect(node).toBe(draft.graph.nodes[0]);
@@ -82,6 +85,15 @@ describe("leaving the blend editor after Try", () => {
     const { editor, node, turned } = tried("p2");
     await editor.requestClose();
     expect(node.params.gain).toBe(turned);
+  });
+
+  it("does not turn the knobs of a preset loaded meanwhile", () => {
+    const { node, turned } = tried("p2");
+    vi.mocked(postMessage).mockClear();
+    const knob = document.querySelector<HTMLElement>('#blend-test-controls .blend-test-knob[data-param-id="gain"]')!;
+    knob.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    expect(node.params.gain).toBe(turned);
+    expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "updateSignalPathNodeParam" }));
   });
 });
 
