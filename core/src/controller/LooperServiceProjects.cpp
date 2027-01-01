@@ -875,6 +875,13 @@ void LooperService::HandleDeleteProject(const std::string& projectId)
         mLastState.clear();
     }
 
+    // Undoing a clear brings the loop back unsaved, as its project is gone.
+    if (mCleared && mCleared->projectId == projectId)
+    {
+        mCleared->projectId.clear();
+        mCleared->savedKey.clear();
+    }
+
     UpdateIndex(nlohmann::json{}, projectId);
     SendProjectList();
 }
@@ -914,6 +921,11 @@ void LooperService::HandleRenameProject(const std::string& projectId, const std:
     {
         mProjectTitle = name;
         mLastState.clear();
+    }
+
+    if (mCleared && mCleared->projectId == projectId)
+    {
+        mCleared->projectTitle = name;
     }
 
     SendProjectList();

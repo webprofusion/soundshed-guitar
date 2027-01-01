@@ -135,9 +135,26 @@ void TestSaveLoadAndTheIndex(const fs::path& sandbox)
           "a project can be renamed");
     Check(looper_files::ReadJson(loops / id / "project.json")->value("title", std::string{}) == "Renamed",
           "on disk too");
+
+    // Renamed or deleted while cleared, which Undo then has to allow for.
+    s.Command("clear");
+    s.Run(0.2);
+    s.Send({{"type", "renameLooperProject"}, {"projectId", id}, {"title", "Renamed Again"}});
+    s.Settle(300);
+    s.Command("undo");
+    s.Run(0.2);
+    Check(s.State().value("projectTitle", std::string{}) == "Renamed Again" && !s.State().value("dirty", true),
+          "a project renamed while cleared comes back under its new name: " + s.State().dump());
+    s.Command("clear");
+    s.Run(0.2);
     s.Send({{"type", "deleteLooperProject"}, {"projectId", id}});
     s.Settle(300);
     Check(app.host.Last("looperProjects")["projects"].empty() && !fs::exists(loops / id), "and deleted");
+    s.Command("undo");
+    s.Run(0.2);
+    Check(s.State().value("layerCount", 0) == 2 && s.State().value("projectId", std::string{"x"}).empty() &&
+              s.State().value("dirty", false),
+          "a loop whose project was deleted while cleared comes back unsaved: " + s.State().dump());
 }
 
 void TestRecovery(const fs::path& sandbox)
