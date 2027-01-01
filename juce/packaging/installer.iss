@@ -94,6 +94,8 @@ LZMANumBlockThreads=8
 LZMABlockSize=8192
 LZMAUseSeparateProcess=yes
 
+WizardStyle=modern dark polar includetitlebar
+
 ; MAKE SURE YOU READ/MODIFY THE EULA BEFORE USING IT
 LicenseFile="resources\EULA"
 UninstallFilesDir="{commonappdata}\{#ProductName}\uninstall"
