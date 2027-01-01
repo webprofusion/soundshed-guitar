@@ -158,6 +158,35 @@ This configures `juce/builds-linux-<arch>`, builds Standalone, VST3, CLAP, and L
 
 When cross-compiling, the helper uses the toolchain files under `cmake/toolchains/`. Install the matching cross compiler and target sysroot, and set `GUITARFX_LINUX_SYSROOT`, `GUITARFX_LINUX_PKG_CONFIG_LIBDIR`, and `GUITARFX_LINUX_PKG_CONFIG_SYSROOT_DIR` if your target packages live outside the default search paths.
 
+#### Cross-compiling for arm64
+
+An arm64 build on an x86_64 machine (WSL included) needs the arm64 `-dev` packages as well as the cross compiler: the x86_64 ones do not count. Without a sysroot, the toolchain file points pkg-config at the arm64 multiarch folders (`/usr/lib/aarch64-linux-gnu/pkgconfig`), and `build_linux.sh` stops before configuring if anything is missing. On Ubuntu, arm64 packages come from `ports.ubuntu.com`, not `archive.ubuntu.com`, so first limit the existing sources to amd64 by adding `Architectures: amd64` to each stanza in `/etc/apt/sources.list.d/ubuntu.sources`, then add `/etc/apt/sources.list.d/ubuntu-ports.sources`, with your release's codename in place of `resolute`:
+
+```text
+Types: deb
+URIs: http://ports.ubuntu.com/ubuntu-ports/
+Suites: resolute resolute-updates resolute-security
+Components: main universe restricted multiverse
+Architectures: arm64
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+```
+
+Then:
+
+```bash
+sudo dpkg --add-architecture arm64
+sudo apt-get update
+sudo apt-get install crossbuild-essential-arm64 \
+  libasound2-dev:arm64 libx11-dev:arm64 libxext-dev:arm64 libxinerama-dev:arm64 \
+  libxrandr-dev:arm64 libxi-dev:arm64 libxcursor-dev:arm64 libfreetype-dev:arm64 \
+  libfontconfig1-dev:arm64 libcurl4-openssl-dev:arm64 libgtk-3-dev:arm64 \
+  libwebkit2gtk-4.1-dev:arm64 libgl1-mesa-dev:arm64 libegl-dev:arm64 libglu1-mesa-dev:arm64
+rm -rf juce/builds-linux-arm64   # drop pkg-config results cached from the x86_64 libraries
+./build_linux.sh --arch arm64
+```
+
+The Rune UI cross-compiles with no arm64 packages: `tools/build-rune-ui.mjs` adds the `aarch64-unknown-linux-gnu` Rust target and links with `aarch64-linux-gnu-gcc`.
+
 ### The UI on Linux
 
 On Linux the app and its plugins draw themselves with the native UI, Rune. There is no switch to the Standard (WebKitGTK) UI: the Theme flyout has no **App UI** choice, and `--native-ui` / `--web-ui` do nothing. WebKitGTK does not need to be installed to run the app. The Standard UI opens only where Rune cannot: its library is missing (a `--no-rune` build), or it cannot start for want of a GPU driver. That does need WebKitGTK, and says so if it is not there. It is always needed to build (`libwebkit2gtk-4.1-dev`), because JUCE's web view module is compiled in.

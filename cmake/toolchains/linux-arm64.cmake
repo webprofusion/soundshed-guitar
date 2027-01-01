@@ -29,6 +29,26 @@ if(GUITARFX_ARM64_PKG_CONFIG_EXECUTABLE)
     set(PKG_CONFIG_EXECUTABLE "${GUITARFX_ARM64_PKG_CONFIG_EXECUTABLE}" CACHE FILEPATH "pkg-config for ARM64 Linux" FORCE)
 endif()
 
+# Plain pkg-config describes the host's libraries: given to the aarch64-linux-gnu compiler, it adds the
+# host's include folders, and the build fails far from the cause. Unless told where the target's
+# .pc files are, look only in the target's multiarch ones (Debian and Ubuntu: apt install
+# libx11-dev:arm64 and the rest), so a missing package stops the configure step instead.
+# JUCE clears PKG_CONFIG_LIBDIR before it builds juceaide for the host.
+if(NOT DEFINED ENV{PKG_CONFIG_LIBDIR} AND NOT GUITARFX_ARM64_PKG_CONFIG_EXECUTABLE MATCHES "aarch64-linux-gnu-pkg-config$")
+    set(_guitarfx_pc_root "${CMAKE_SYSROOT}")
+    set(_guitarfx_pc_libdir "${_guitarfx_pc_root}/usr/lib/aarch64-linux-gnu/pkgconfig:${_guitarfx_pc_root}/usr/share/pkgconfig")
+    if(_guitarfx_pc_root)
+        string(APPEND _guitarfx_pc_libdir ":${_guitarfx_pc_root}/usr/lib/pkgconfig")
+        if(NOT DEFINED ENV{PKG_CONFIG_SYSROOT_DIR})
+            set(ENV{PKG_CONFIG_SYSROOT_DIR} "${_guitarfx_pc_root}")
+        endif()
+    endif()
+    set(ENV{PKG_CONFIG_LIBDIR} "${_guitarfx_pc_libdir}")
+    unset(ENV{PKG_CONFIG_PATH})
+    unset(_guitarfx_pc_root)
+    unset(_guitarfx_pc_libdir)
+endif()
+
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)

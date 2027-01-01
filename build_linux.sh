@@ -378,9 +378,27 @@ check_linux_dependencies() {
         exit 1
     fi
 
+    # Cross-compiling: ask about the target's libraries, as the toolchain file does. Host ones
+    # satisfy a plain pkg-config but give the cross compiler x86_64 (or arm64) headers.
+    local pkg_config=(pkg-config)
+    local compiler_prefix=""
     if [[ "$target_arch" != "$host_arch" ]]; then
-        echo "  • Cross-compile dependency validation is delegated to the selected toolchain/sysroot."
-        return
+        compiler_prefix="$(cross_compiler_prefix_for_arch "$target_arch")"
+        if command -v "${compiler_prefix}-pkg-config" >/dev/null 2>&1; then
+            pkg_config=("${compiler_prefix}-pkg-config")
+        else
+            local sysroot="${GUITARFX_LINUX_SYSROOT:-}"
+            local libdir="${GUITARFX_LINUX_PKG_CONFIG_LIBDIR:-${PKG_CONFIG_LIBDIR:-}}"
+            local pc_sysroot="${GUITARFX_LINUX_PKG_CONFIG_SYSROOT_DIR:-${PKG_CONFIG_SYSROOT_DIR:-}}"
+            if [[ -z "$libdir" ]]; then
+                libdir="${sysroot}/usr/lib/${compiler_prefix}/pkgconfig:${sysroot}/usr/share/pkgconfig"
+                if [[ -n "$sysroot" ]]; then
+                    libdir+=":${sysroot}/usr/lib/pkgconfig"
+                    pc_sysroot="${pc_sysroot:-$sysroot}"
+                fi
+            fi
+            pkg_config=(env -u PKG_CONFIG_PATH "PKG_CONFIG_LIBDIR=${libdir}" "PKG_CONFIG_SYSROOT_DIR=${pc_sysroot}" pkg-config)
+        fi
     fi
 
     local missing_modules=()
@@ -401,13 +419,27 @@ check_linux_dependencies() {
 
     local module
     for module in "${required_modules[@]}"; do
-        if ! pkg-config --exists "$module"; then
+        if ! "${pkg_config[@]}" --exists "$module"; then
             missing_modules+=("$module")
         fi
     done
 
-    if ! pkg-config --exists webkit2gtk-4.1 && ! pkg-config --exists webkit2gtk-4.0; then
+    if ! "${pkg_config[@]}" --exists webkit2gtk-4.1 && ! "${pkg_config[@]}" --exists webkit2gtk-4.0; then
         missing_modules+=("webkit2gtk-4.1/webkit2gtk-4.0")
+    fi
+
+    if (( ${#missing_modules[@]} > 0 )) && [[ "$target_arch" != "$host_arch" ]]; then
+        local deb_arch="$target_arch"
+        [[ "$deb_arch" == "x64" ]] && deb_arch="amd64"
+        echo "" >&2
+        echo "✗ Missing ${target_arch} Linux build dependencies: ${missing_modules[*]}" >&2
+        echo "  The ${host_arch} packages do not count: the ${target_arch} build needs the ${target_arch} ones." >&2
+        echo "  On Debian or Ubuntu, add the ${deb_arch} architecture and install them. Ubuntu serves arm64" >&2
+        echo "  from ports.ubuntu.com, so add that source first (see BUILD.md, \"Cross-compiling for arm64\")." >&2
+        echo "  sudo dpkg --add-architecture ${deb_arch} && sudo apt-get update" >&2
+        echo "  sudo apt-get install crossbuild-essential-${deb_arch} libasound2-dev:${deb_arch} libx11-dev:${deb_arch} libxext-dev:${deb_arch} libxinerama-dev:${deb_arch} libxrandr-dev:${deb_arch} libxi-dev:${deb_arch} libxcursor-dev:${deb_arch} libfreetype-dev:${deb_arch} libfontconfig1-dev:${deb_arch} libcurl4-openssl-dev:${deb_arch} libgtk-3-dev:${deb_arch} libwebkit2gtk-4.1-dev:${deb_arch} libgl1-mesa-dev:${deb_arch} libegl-dev:${deb_arch} libglu1-mesa-dev:${deb_arch}" >&2
+        echo "  Or point GUITARFX_LINUX_SYSROOT at a sysroot for ${target_arch} that has them." >&2
+        exit 1
     fi
 
     if (( ${#missing_modules[@]} > 0 )); then
