@@ -528,7 +528,7 @@ index ac247b17..9c50029b 100644
  #[cfg(all(target_vendor = "apple", not(target_family = "wasm")))]
  pub use block::Block;
 diff --git a/crates/rune-objc/src/metal/command.rs b/crates/rune-objc/src/metal/command.rs
-index eec43abc..021dd829 100644
+index eec43abc..a847ec54 100644
 --- a/crates/rune-objc/src/metal/command.rs
 +++ b/crates/rune-objc/src/metal/command.rs
 @@ -2,7 +2,7 @@
@@ -540,7 +540,7 @@ index eec43abc..021dd829 100644
  use crate::retained::Retained;
  use crate::runtime::{AnyObject, BOOL, NSUInteger, from_objc_bool};
  
-@@ -412,10 +412,32 @@ impl MTLSharedEvent {
+@@ -412,6 +412,13 @@ impl MTLSharedEvent {
      /// Returns `true` if the event reached `value`, or `false` on timeout.
      #[inline]
      pub fn wait_until_signaled_value(&self, value: u64, timeout_ms: u64) -> bool {
@@ -549,30 +549,11 @@ index eec43abc..021dd829 100644
 +            msg_send![self.as_objc_ptr(), respondsToSelector: sel!(waitUntilSignaledValue:timeoutMS:)]
 +        };
 +        if !from_objc_bool(blocks) {
-+            return self.poll_until_signaled_value(value, timeout_ms);
++            return super::event_wait::wait(self, value, timeout_ms);
 +        }
          // SAFETY: `self` is a valid `MTLSharedEvent`.
          let v: BOOL = unsafe {
              msg_send![self.as_objc_ptr(), waitUntilSignaledValue: value, timeoutMS: timeout_ms]
-         };
-         from_objc_bool(v)
-     }
-+
-+    /// [`Self::wait_until_signaled_value`] before iOS 15, which can't block on an event: sleeps in
-+    /// quarter-millisecond steps.
-+    #[cold]
-+    fn poll_until_signaled_value(&self, value: u64, timeout_ms: u64) -> bool {
-+        let start = std::time::Instant::now();
-+        let timeout = std::time::Duration::from_millis(timeout_ms);
-+        while self.signaled_value() < value {
-+            if start.elapsed() >= timeout {
-+                return false;
-+            }
-+            std::thread::sleep(std::time::Duration::from_micros(250));
-+        }
-+        true
-+    }
- }
 diff --git a/crates/rune-objc/src/metal/device.rs b/crates/rune-objc/src/metal/device.rs
 index 8976678a..cb77625d 100644
 --- a/crates/rune-objc/src/metal/device.rs
@@ -629,6 +610,197 @@ index 8976678a..cb77625d 100644
          from_objc_bool(v)
      }
  
+diff --git a/crates/rune-objc/src/metal/event_wait.rs b/crates/rune-objc/src/metal/event_wait.rs
+new file mode 100644
+index 00000000..14832cb2
+--- /dev/null
++++ b/crates/rune-objc/src/metal/event_wait.rs
+@@ -0,0 +1,108 @@
++//! Waiting on an [`MTLSharedEvent`] before iOS 15, which has no `waitUntilSignaledValue:timeoutMS:`.
++
++use core::ffi::{CStr, c_char, c_int, c_ulong, c_void};
++use core::ptr;
++use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
++use std::time::{Duration, Instant};
++
++use super::objects::MTLSharedEvent;
++use crate::block::{BLOCK_HAS_SIGNATURE, BLOCK_IS_GLOBAL, BlockClass};
++use crate::runtime::AnyObject;
++use crate::{class, msg_send};
++
++unsafe extern "C" {
++    static _NSConcreteGlobalBlock: BlockClass;
++}
++
++/// `void (^)(id<MTLSharedEvent>, uint64_t)`, as Clang encodes it. iOS 12 passes it to `strcmp`
++/// without checking that the block has one, which the blocks in [`crate::block`] don't.
++const SIGNATURE: &CStr = c"v24@?0@\"<MTLSharedEvent>\"8Q16";
++
++#[repr(C)]
++struct Descriptor {
++    reserved: c_ulong,
++    size: c_ulong,
++    signature: *const c_char,
++    layout: *const c_void,
++}
++
++/// A block without captures, so Metal can keep it past a wait that timed out.
++#[repr(C)]
++struct NotifyBlock {
++    isa: *const BlockClass,
++    flags: c_int,
++    reserved: c_int,
++    invoke: extern "C" fn(*mut c_void, *mut AnyObject, u64),
++    descriptor: *const Descriptor,
++}
++
++// SAFETY: Both are immutable and point to other statics.
++unsafe impl Sync for Descriptor {}
++// SAFETY: As above.
++unsafe impl Sync for NotifyBlock {}
++
++static DESCRIPTOR: Descriptor = Descriptor {
++    reserved: 0,
++    size: size_of::<NotifyBlock>() as c_ulong,
++    signature: SIGNATURE.as_ptr(),
++    layout: ptr::null(),
++};
++
++static NOTIFY: NotifyBlock = NotifyBlock {
++    isa: &raw const _NSConcreteGlobalBlock,
++    flags: BLOCK_IS_GLOBAL | BLOCK_HAS_SIGNATURE,
++    reserved: 0,
++    invoke: notified,
++    descriptor: &DESCRIPTOR,
++};
++
++static LOCK: Mutex<()> = Mutex::new(());
++static SIGNALED: Condvar = Condvar::new();
++
++/// Wakes every wait; each checks its own event.
++extern "C" fn notified(_block: *mut c_void, _event: *mut AnyObject, _value: u64) {
++    drop(LOCK.lock().unwrap_or_else(PoisonError::into_inner));
++    SIGNALED.notify_all();
++}
++
++/// Sleeps until `event` reaches `value`, or returns `false` after `timeout_ms`.
++#[cold]
++pub(super) fn wait(event: &MTLSharedEvent, value: u64, timeout_ms: u64) -> bool {
++    // Kept for the life of the process.
++    static LISTENER: OnceLock<usize> = OnceLock::new();
++    let listener = *LISTENER.get_or_init(|| {
++        // SAFETY: `+new` on a loaded class; the `+1` reference is never released.
++        let raw: *mut AnyObject = unsafe { msg_send![class!(MTLSharedEventListener), new] };
++        raw as usize
++    }) as *mut AnyObject;
++
++    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
++    // SAFETY: `event` and `listener` are valid, and `NOTIFY` is a static block of the type
++    // `notifyListener:atValue:block:` takes.
++    unsafe {
++        let (): () = msg_send![
++            event.as_objc_ptr(),
++            notifyListener: listener,
++            atValue: value,
++            block: (&raw const NOTIFY).cast_mut().cast::<c_void>()
++        ];
++    }
++    // `notified` takes the lock after the event reached `value`, so it can't slip in between the
++    // check and the wait.
++    let mut lock = LOCK.lock().unwrap_or_else(PoisonError::into_inner);
++    while event.signaled_value() < value {
++        let left = deadline.saturating_duration_since(Instant::now());
++        if left.is_zero() {
++            return false;
++        }
++        lock = SIGNALED
++            .wait_timeout(lock, left)
++            .unwrap_or_else(PoisonError::into_inner)
++            .0;
++    }
++    true
++}
++
++#[cfg(test)]
++#[path = "event_wait_tests.rs"]
++mod tests;
+diff --git a/crates/rune-objc/src/metal/event_wait_tests.rs b/crates/rune-objc/src/metal/event_wait_tests.rs
+new file mode 100644
+index 00000000..147c9183
+--- /dev/null
++++ b/crates/rune-objc/src/metal/event_wait_tests.rs
+@@ -0,0 +1,59 @@
++use super::*;
++use crate::metal::create_system_default_device;
++use crate::retained::Retained;
++
++unsafe extern "C" {
++    fn _Block_signature(block: *const c_void) -> *const c_char;
++}
++
++fn event() -> Option<Retained<MTLSharedEvent>> {
++    create_system_default_device()?.new_shared_event()
++}
++
++/// Newer systems don't read the signature, but iOS 12 crashes without it.
++#[test]
++fn block_has_the_signature_ios_12_reads() {
++    // SAFETY: `NOTIFY` is a valid block.
++    let signature = unsafe { _Block_signature((&raw const NOTIFY).cast()) };
++    assert!(!signature.is_null());
++    // SAFETY: Checked above; points to `SIGNATURE`.
++    assert_eq!(unsafe { CStr::from_ptr(signature) }, SIGNATURE);
++}
++
++#[test]
++fn returns_at_once_when_already_signaled() {
++    let Some(event) = event() else { return };
++    event.set_signaled_value(3);
++    let start = Instant::now();
++    assert!(wait(&event, 3, 5000));
++    assert!(wait(&event, 2, 5000));
++    assert!(start.elapsed() < Duration::from_secs(4));
++}
++
++#[test]
++fn wakes_when_signaled() {
++    let Some(event) = event() else { return };
++    for value in 1..=200 {
++        let signal = event.as_objc_ptr() as usize;
++        let signaler = std::thread::spawn(move || {
++            std::thread::sleep(Duration::from_millis(1));
++            // SAFETY: `event` outlives this thread, which is joined below.
++            unsafe { &*(signal as *const MTLSharedEvent) }.set_signaled_value(value);
++        });
++        let start = Instant::now();
++        assert!(wait(&event, value, 5000));
++        assert!(start.elapsed() < Duration::from_secs(4), "missed the notification");
++        signaler.join().unwrap();
++    }
++}
++
++#[test]
++fn times_out() {
++    let Some(event) = event() else { return };
++    let start = Instant::now();
++    assert!(!wait(&event, 1, 50));
++    assert!(start.elapsed() >= Duration::from_millis(50));
++    // The notification of the wait that gave up arrives now, and does no harm.
++    event.set_signaled_value(1);
++    assert!(wait(&event, 1, 5000));
++}
+diff --git a/crates/rune-objc/src/metal/mod.rs b/crates/rune-objc/src/metal/mod.rs
+index c52ce280..99bc3ec4 100644
+--- a/crates/rune-objc/src/metal/mod.rs
++++ b/crates/rune-objc/src/metal/mod.rs
+@@ -12,6 +12,7 @@ mod command;
+ mod compute;
+ mod device;
+ mod enums;
++mod event_wait;
+ mod formats;
+ mod objects;
+ mod pass;
 diff --git a/crates/rune-objc/src/metal/render.rs b/crates/rune-objc/src/metal/render.rs
 index c08b83f7..3c91c2af 100644
 --- a/crates/rune-objc/src/metal/render.rs

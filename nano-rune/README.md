@@ -249,6 +249,8 @@ afterwards) and the `old-ios` feature of this crate. The patch has five parts:
   (`set_spatial_nodes_enabled`) are off: with them, such a change redrew the whole window.
 - **Less work per wake.** In the iOS host and in embedded views, nothing is presented when a frame would match what is
   on screen. Up to 2 MB of text layouts not on screen are kept instead of 384 KB, and `Tx::rehearse` is added (below).
+  Waiting for the GPU sleeps until Metal's notification (`crates/rune-objc/src/metal/event_wait.rs`), as the blocking
+  wait is iOS 15+.
 
 To check the picture without a device, build a desktop copy with the same patch and feature and set
 `RUNE_GPU_OLD_IOS`: `1` draws as on old iOS, and `wait` also holds each frame until the small shaders it asks for are
