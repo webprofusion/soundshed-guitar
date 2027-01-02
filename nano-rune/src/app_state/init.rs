@@ -164,7 +164,7 @@ impl AppState {
             input_levelling_name: TextEdit::new(""),
             input_levelling_desc: TextEdit::new(""),
             pickup_guitar_name: TextEdit::new(""),
-            pickup_custom_open: false,
+            last_pickup_response_sig: 0,
             preset_details_scene_idx: 0,
             community_detail_scene_idx: 0,
             multi_rig_save_modal_open: false,

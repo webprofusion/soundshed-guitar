@@ -112,7 +112,7 @@ impl BlendKnob {
         );
         with_midi_learn(
             knob,
-            crate::ui::widgets::node_param_midi_target(s, &node.id, &self.key),
+            crate::midi_address::blend_param_address(&s.client, node, &self.key),
             tr_args("common.namBlend2", &[("category", &self.label)]),
         )
     }
@@ -402,8 +402,35 @@ fn calibration_note(s: &AppState, blend: &BlendDefinition, theme: &Theme) -> Opt
 
 // ── 11. Pickup Match design blocks (`pickupResponse.ts`, `PickupMatchEffect.h`) ───────
 
+/// What a pickup of the player's own design is described by, after "source" or "target".
+const PICKUP_DESIGN_PARTS: [&str; 7] = [
+    "DesignType",
+    "Resistance",
+    "Gauge",
+    "Magnet",
+    "Cover",
+    "Wiring",
+    "CapacitanceTrim",
+];
+
+/// Whether a parameter of Pickup Match is part of a side's design, which shows only for a custom one.
+pub(crate) fn is_pickup_design_param(key: &str) -> bool {
+    ["source", "target"]
+        .iter()
+        .filter_map(|side| key.strip_prefix(side))
+        .any(|part| PICKUP_DESIGN_PARTS.contains(&part))
+}
+
+/// The parameters of a side's design.
+pub(crate) fn pickup_design_params<'a>(info: &'a EffectTypeInfo, side: &str) -> Vec<&'a EffectParamInfo> {
+    PICKUP_DESIGN_PARTS
+        .iter()
+        .filter_map(|part| info.find_param(&format!("{side}{part}")))
+        .collect()
+}
+
 /// Whether a side of the match is a pickup built from its parts, not a measured one.
-fn is_custom_side(node: &GraphNode, info: &EffectTypeInfo, side: &str) -> bool {
+pub(crate) fn is_custom_side(node: &GraphNode, info: &EffectTypeInfo, side: &str) -> bool {
     info.find_param(side).is_some_and(|p| {
         let step = if p.step > 0.0 { p.step } else { 1.0 };
         let idx = ((node.param(side, p.default_value) - p.min_value) / step)
@@ -416,7 +443,7 @@ fn is_custom_side(node: &GraphNode, info: &EffectTypeInfo, side: &str) -> bool {
 }
 
 /// What the engine predicts a design is built as (`describeDesign`).
-fn design_summary(summary: &BTreeMap<String, f64>, side: &str) -> Option<String> {
+pub(crate) fn design_summary(summary: &BTreeMap<String, f64>, side: &str) -> Option<String> {
     let get = |name: &str| summary.get(&format!("{side}{name}")).copied();
     let level = get("LevelDb")?;
     let sign = if level >= 0.0 { "+" } else { "\u{2212}" };
@@ -452,24 +479,11 @@ fn grouped(v: f64) -> String {
 
 /// The controls of each side that is a design of its own, with the engine's figures for it.
 pub(super) fn build_pickup_design(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, theme: &Theme) -> Vec<El> {
-    const PARTS: [&str; 7] = [
-        "DesignType",
-        "Resistance",
-        "Gauge",
-        "Magnet",
-        "Cover",
-        "Wiring",
-        "CapacitanceTrim",
-    ];
     ["source", "target"]
         .into_iter()
         .filter(|side| is_custom_side(node, info, side))
         .map(|side| {
-            let params: Vec<_> = PARTS
-                .iter()
-                .filter_map(|part| info.find_param(&format!("{side}{part}")))
-                .collect();
-            let groups = group_params(params)
+            let groups = group_params(pickup_design_params(info, side))
                 .into_iter()
                 .map(|(name, params)| {
                     let cells = params
@@ -511,6 +525,16 @@ mod tests {
         assert_eq!(
             captured_settings("gain", &models, &target),
             [(0.2, true, true), (0.5, false, false), (0.8, true, false)]
+        );
+    }
+
+    #[test]
+    fn a_position_is_not_part_of_a_pickup_s_design() {
+        assert!(is_pickup_design_param("sourceGauge") && is_pickup_design_param("targetCapacitanceTrim"));
+        assert!(
+            !["source", "target", "sourcePosition", "amount"]
+                .iter()
+                .any(|k| is_pickup_design_param(k))
         );
     }
 

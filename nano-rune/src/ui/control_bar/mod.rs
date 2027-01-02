@@ -45,14 +45,10 @@ use crate::theme::{Theme, apply_control_box, apply_key_face, argb, backdrop_laye
 use crate::ui::fit_row::narrow_icon;
 use crate::ui::widgets::{
     ButtonLook, anchored_popover_pos, control_bar_knob_editable, dressed, icon_dropdown, icon_el, icon_rect_el,
-    level_meter, mini_toggle_switch, record_anchor, rotary_knob_editable, skinned_button, toggle_switch,
-    with_midi_learn,
+    level_meter, mini_toggle_switch, record_anchor, skinned_button, toggle_switch, with_midi_learn,
 };
 use crate::ui_shared;
-use rune::{
-    Align, Color, Cursor, El, LineCap, Link, Path, Shape, Side, Span, canvas, col, el, rich, row, spacer, text,
-    text_input,
-};
+use rune::{Align, Color, Cursor, El, Link, Side, Span, canvas, col, el, rich, row, spacer, text, text_input};
 use serde_json::json;
 
 /// Whether the theme draws its tool keys with a box of their own. Where it leaves them bare, a

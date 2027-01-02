@@ -499,6 +499,31 @@ impl AppState {
         }
     }
 
+    /// Asks for the global Pickup Match's curve while its tab is open, once for each change.
+    pub fn request_pickup_response_if_needed(&mut self) {
+        if !self.input_levelling_flyout_open
+            || self.input_levelling_tab != InputLevellingTab::PickupMatch
+            || !self.client.ext.feature_enabled("pickupMatch")
+        {
+            return;
+        }
+
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut h = DefaultHasher::new();
+
+        for (k, v) in &self.client.global_chain.pickup_params {
+            (k, v.to_bits()).hash(&mut h);
+        }
+
+        let sig = h.finish();
+
+        if sig != self.last_pickup_response_sig {
+            self.last_pickup_response_sig = sig;
+            self.proto
+                .request_effect_response_for(&self.client.global_chain.pickup_node());
+        }
+    }
+
     pub fn node_needs_spectrum(node_type: &str) -> bool {
         node_type.eq_ignore_ascii_case(GUID_PARAMETRIC_EQ)
             || node_type.eq_ignore_ascii_case(GUID_GRAPHIC_EQ)

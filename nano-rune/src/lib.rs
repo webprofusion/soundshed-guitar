@@ -20,9 +20,12 @@ pub(crate) mod layouts;
 pub(crate) mod live_levels;
 #[cfg(test)]
 mod logic_cases;
+pub(crate) mod midi_address;
 pub mod model;
 pub mod model_ext;
 pub(crate) mod name_order;
+#[cfg(test)]
+mod param_names;
 pub(crate) mod practice_projects;
 pub(crate) mod preset_copy_name;
 pub(crate) mod protocol;

@@ -5,7 +5,7 @@ use crate::eq_bands::band_of_param;
 use crate::i18n::tr;
 use crate::model::*;
 use crate::theme::{Theme, apply_control_box, argb};
-use crate::ui::custom_effects::blend_knobs;
+use crate::ui::custom_effects::{blend_knobs, is_pickup_design_param};
 use crate::ui::enum_picker::enum_picker_trigger;
 use crate::ui::eq_panel::picked_node_band;
 use crate::ui::layout_controls::{Canvas, KNOB_SIZE, default_knob_art, default_toggle};
@@ -56,30 +56,11 @@ pub fn visible_params<'a>(
                 | "slotBOffset"
         )
     };
-    let pickup_excluded = |k: &str| {
-        matches!(
-            k,
-            "sourceDesignType"
-                | "sourceResistance"
-                | "sourceGauge"
-                | "sourceMagnet"
-                | "sourceCover"
-                | "sourceWiring"
-                | "sourceCapacitanceTrim"
-                | "targetDesignType"
-                | "targetResistance"
-                | "targetGauge"
-                | "targetMagnet"
-                | "targetCover"
-                | "targetWiring"
-                | "targetCapacitanceTrim"
-        )
-    };
     info.parameters
         .iter()
         .filter(|p| !has_main || p.advanced == advanced)
         .filter(|p| !(is_ir_cab && ir_ab_excluded(&p.key)))
-        .filter(|p| !(is_pickup_match && pickup_excluded(&p.key)))
+        .filter(|p| !(is_pickup_match && is_pickup_design_param(&p.key)))
         .filter(|p| !(has_blend_knobs && p.key == "blend"))
         .filter(|p| {
             !(is_splitter
@@ -161,7 +142,7 @@ pub fn param_cell(
     // Keep full parameter names (matching WebView panel.ts; avoids ambiguous "Gain / Freq / Q" in PEQ).
     let short_label = p.name.clone();
 
-    let midi_target = crate::ui::widgets::node_param_midi_target(s, &node.id, &p.key);
+    let midi_target = crate::midi_address::node_param_address(&s.client, &node.id, &p.key);
     let midi_label = format!("{}: {}", info.name, short_label);
 
     if is_switch_param(p) {

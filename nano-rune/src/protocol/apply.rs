@@ -307,11 +307,24 @@ impl ProtocolClient {
                     .unwrap_or_default();
 
                 if !freqs.is_empty() && freqs.len() == mags.len() {
-                    state.response_curve = Some(ResponseCurve {
+                    let summary: std::collections::BTreeMap<String, f64> = m
+                        .get("summary")
+                        .and_then(|v| v.as_object())
+                        .map(|sum| sum.iter().filter_map(|(k, v)| Some((k.clone(), v.as_f64()?))).collect())
+                        .unwrap_or_default();
+                    let curve = ResponseCurve {
                         node_id,
                         freqs_hz: freqs,
                         mags_db: mags,
-                    });
+                    };
+
+                    // Its own, so that the selected effect's plot keeps its curve.
+                    if curve.node_id == GLOBAL_PICKUP_NODE_ID {
+                        state.pickup_response = Some((curve, summary));
+                        return true;
+                    }
+
+                    state.response_curve = Some(curve);
                     state.response_bands_db = m
                         .get("bandsDb")
                         .and_then(|v| v.as_array())
@@ -321,16 +334,7 @@ impl ProtocolClient {
                                 .collect()
                         })
                         .unwrap_or_default();
-                    state.response_summary.clear();
-
-                    if let Some(sum) = m.get("summary").and_then(|v| v.as_object()) {
-                        for (k, sv) in sum {
-                            if let Some(f) = sv.as_f64() {
-                                state.response_summary.insert(k.clone(), f);
-                            }
-                        }
-                    }
-
+                    state.response_summary = summary;
                     return true;
                 }
 

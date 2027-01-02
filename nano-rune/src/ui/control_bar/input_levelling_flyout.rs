@@ -165,7 +165,6 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let mut card = col()
         .key("il/card")
         .w(s.fit_w(340.0))
-        .max_h(s.dialog_room())
         .scroll_with_bar(theme)
         .padding(12.0)
         .gap(10.0)
@@ -330,10 +329,12 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     let (ax, ay) = anchored_popover_pos(s, "anchor/in-levelling", 340.0, 320.0, false, 16.0, 152.0);
+    // Pickup Match's tab is taller than most windows: it scrolls in the room under the button.
+    let room = s.dialog_room().min(s.bottom_edge() - 8.0 - ay);
     el().key("il/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
         .on_press(|s: &mut AppState| s.input_levelling_flyout_open = false)
-        .child(card.absolute(ax, ay))
+        .child(card.max_h(room).absolute(ax, ay))
 }

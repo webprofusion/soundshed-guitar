@@ -79,80 +79,68 @@ pub(super) fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &T
         let dk_t = dly_key.clone();
         let mk = mute_key.clone();
 
-        let lvl_knob = with_midi_learn(
-            rotary_knob_editable(
-                s,
-                &format!("mx/lvl/{}/{port}", node.id),
-                theme,
-                38.0,
-                ((lvl + 60.0) / 72.0).clamp(0.0, 1.0) as f32,
-                60.0 / 72.0,
-                tr("common.level"),
-                &format!("{lvl:.2}dB"),
-                format!("{lvl:.2}"),
-                None,
-                move |s, norm| {
-                    s.proto
-                        .set_node_param(&mut s.client, &nid1, &lk, (norm as f64) * 72.0 - 60.0);
-                },
-                move |s, typed| {
-                    s.proto
-                        .set_node_param(&mut s.client, &nid1_t, &lk_t, typed.clamp(-60.0, 12.0));
-                },
-            ),
-            crate::ui::widgets::node_param_midi_target(s, &node.id, &lvl_key),
-            tr_args("customEffects.mixerInLevel", &[("port", &(port + 1))]),
+        let lvl_knob = rotary_knob_editable(
+            s,
+            &format!("mx/lvl/{}/{port}", node.id),
+            theme,
+            38.0,
+            ((lvl + 60.0) / 72.0).clamp(0.0, 1.0) as f32,
+            60.0 / 72.0,
+            tr("common.level"),
+            &format!("{lvl:.2}dB"),
+            format!("{lvl:.2}"),
+            None,
+            move |s, norm| {
+                s.proto
+                    .set_node_param(&mut s.client, &nid1, &lk, (norm as f64) * 72.0 - 60.0);
+            },
+            move |s, typed| {
+                s.proto
+                    .set_node_param(&mut s.client, &nid1_t, &lk_t, typed.clamp(-60.0, 12.0));
+            },
         );
-        let pan_knob = with_midi_learn(
-            rotary_knob_editable(
-                s,
-                &format!("mx/pan/{}/{port}", node.id),
-                theme,
-                38.0,
-                ((pan + 1.0) * 0.5).clamp(0.0, 1.0) as f32,
-                0.5,
-                tr("common.pan"),
-                &pan_txt,
-                pan_txt.clone(),
-                None,
-                move |s, norm| {
-                    s.proto
-                        .set_node_param(&mut s.client, &nid2, &pk, (norm as f64) * 2.0 - 1.0);
-                },
-                move |s, typed| {
-                    let p = if typed.abs() > 1.0 {
-                        (typed / 100.0).clamp(-1.0, 1.0)
-                    } else {
-                        typed.clamp(-1.0, 1.0)
-                    };
-                    s.proto.set_node_param(&mut s.client, &nid2_t, &pk_t, p);
-                },
-            ),
-            crate::ui::widgets::node_param_midi_target(s, &node.id, &pan_key),
-            tr_args("customEffects.mixerInPan", &[("port", &(port + 1))]),
+        let pan_knob = rotary_knob_editable(
+            s,
+            &format!("mx/pan/{}/{port}", node.id),
+            theme,
+            38.0,
+            ((pan + 1.0) * 0.5).clamp(0.0, 1.0) as f32,
+            0.5,
+            tr("common.pan"),
+            &pan_txt,
+            pan_txt.clone(),
+            None,
+            move |s, norm| {
+                s.proto
+                    .set_node_param(&mut s.client, &nid2, &pk, (norm as f64) * 2.0 - 1.0);
+            },
+            move |s, typed| {
+                let p = if typed.abs() > 1.0 {
+                    (typed / 100.0).clamp(-1.0, 1.0)
+                } else {
+                    typed.clamp(-1.0, 1.0)
+                };
+                s.proto.set_node_param(&mut s.client, &nid2_t, &pk_t, p);
+            },
         );
-        let dly_knob = with_midi_learn(
-            rotary_knob_editable(
-                s,
-                &format!("mx/dly/{}/{port}", node.id),
-                theme,
-                38.0,
-                (dly / 60.0).clamp(0.0, 1.0) as f32,
-                0.0,
-                tr("common.delay"),
-                &format!("{dly:.2}ms"),
-                format!("{dly:.2}"),
-                None,
-                move |s, norm| {
-                    s.proto.set_node_param(&mut s.client, &nid4, &dk, (norm as f64) * 60.0);
-                },
-                move |s, typed| {
-                    s.proto
-                        .set_node_param(&mut s.client, &nid4_t, &dk_t, typed.clamp(0.0, 60.0));
-                },
-            ),
-            crate::ui::widgets::node_param_midi_target(s, &node.id, &dly_key),
-            tr_args("customEffects.mixerInDelay", &[("port", &(port + 1))]),
+        let dly_knob = rotary_knob_editable(
+            s,
+            &format!("mx/dly/{}/{port}", node.id),
+            theme,
+            38.0,
+            (dly / 60.0).clamp(0.0, 1.0) as f32,
+            0.0,
+            tr("common.delay"),
+            &format!("{dly:.2}ms"),
+            format!("{dly:.2}"),
+            None,
+            move |s, norm| {
+                s.proto.set_node_param(&mut s.client, &nid4, &dk, (norm as f64) * 60.0);
+            },
+            move |s, typed| {
+                s.proto
+                    .set_node_param(&mut s.client, &nid4_t, &dk_t, typed.clamp(0.0, 60.0));
+            },
         );
 
         let header = row()

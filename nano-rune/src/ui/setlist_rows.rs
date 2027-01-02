@@ -492,7 +492,7 @@ fn stomp_tile(s: &AppState, theme: &Theme, stomp: &StompPad, w: f32, h: f32) -> 
         .on_press(move |s: &mut AppState| s.proto.set_node_bypassed(&mut s.client, &id, on))
         .child(footswitch(theme, colour, stomp.on, size))
         .child(label);
-    let address = format!("node.{}.enabled|id:{}", node.node_type, node.id);
+    let address = crate::midi_address::node_enabled_address(&s.client, node);
     with_midi_learn(tile, address, tr_args("midi.onOff", &[("effectLabel", &effect)]))
 }
 

@@ -334,7 +334,7 @@ fn fader(s: &AppState, node: &GraphNode, band: &Band, theme: &Theme) -> El {
         );
     with_midi_learn(
         slider,
-        crate::ui::widgets::node_param_midi_target(s, &node.id, &p.key),
+        crate::midi_address::node_param_address(&s.client, &node.id, &p.key),
         tr_args("customEffects.graphicEqHz", &[("freq", &format!("{:.0}", band.freq))]),
     )
 }

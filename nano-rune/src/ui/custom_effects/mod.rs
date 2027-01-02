@@ -13,6 +13,7 @@ mod wasm_module;
 
 use amp_and_pitch::*;
 pub use amp_and_pitch::{BlendKnob, blend_knobs};
+pub(crate) use amp_and_pitch::{design_summary, is_custom_side, is_pickup_design_param, pickup_design_params};
 use analyzer::*;
 pub use gate_learn::gate_learn_status;
 use gate_learn::*;

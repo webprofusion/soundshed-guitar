@@ -128,6 +128,7 @@ ctest --test-dir core/build -C Debug --output-on-failure -j 8
 | `EffectModeTests` | Multi-mode effect switching (tremolo Harmonic/Pan/Slicer, delay Reverse, ambient Shimmer/Freeze, etc.) |
 | `EffectProcessorTests` | Base `EffectProcessor` contract, parameter bounds, defaults, and registry creation |
 | `EffectAliasParityTests` | Verifies C++ effect type aliases match the shared `core/protocol/effect-aliases.json` |
+| `EffectParamParityTests` | Verifies every effect parameter and global chain path matches the shared `core/protocol/effect-params.json` (`--write` rewrites it); `cargo test param_names` holds the Rust UI to the same list |
 | `EffectFactoryPresetTests` | Validates all registered effect factory presets (valid keys, in-range values) |
 | `ParamGlideTests` | Shared parameter smoother/glide behavior and settling time |
 | `WasmEffectHostTests` | WASM Custom Effect ABI v2 host loading, sandbox limits, parameter handles, and committed samples in `tools/wasm-samples/` |

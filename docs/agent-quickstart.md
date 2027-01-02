@@ -184,6 +184,8 @@ merging, and verification of both saved data and the audio path.
    them, and `FindParamSpec`/`NormaliseParamValue` serve SetParam and GetParam without allocating
    (see WahEffect, SimpleCabEffect). A range spanning decades, a frequency most often, wants
    `LogTaper({...})` so the knob and automation move by ratio (docs/fx-library.md, Parameter tapers).
+   Then run `EffectParamParityTests --write` to update `core/protocol/effect-params.json`: the engine
+   ignores a parameter name it does not know, so the UIs' names are checked against that list.
 5. Design filters with `core/src/dsp/BiquadDesign.h` (RBJ designs clamped below Nyquist, their
    responses, TDF-II state, coefficient ramps) rather than another copy of the cookbook. An effect
    with a fixed, linear response should override `GetFrequencyResponse`: the engine can then answer

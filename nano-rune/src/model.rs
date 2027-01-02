@@ -7,7 +7,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub const INPUT_NODE_ID: &str = "__input__";
 pub const OUTPUT_NODE_ID: &str = "__output__";
-pub const BOUNDARY_GAIN_PARAM: &str = "gain";
+/// The global chain's Pickup Match.
+pub const GLOBAL_PICKUP_NODE_ID: &str = "global_pickup";
+/// The Input and Output nodes' gain in dB (`kBoundaryGainParam` in PresetTypes.h).
+pub const BOUNDARY_GAIN_PARAM: &str = "gainDb";
 
 // Well-known effect GUIDs (matching core/src/dsp/EffectGuids.h)
 pub const GUID_NAM_AMP: &str = app_config::effect_guids::AMP_NAM_OPTIMIZED;
@@ -373,6 +376,19 @@ pub struct GlobalChainConfig {
     pub doubler_detune: f64,
     pub output_gain_db: f64,
     pub limiter_enabled: bool,
+}
+
+impl GlobalChainConfig {
+    /// The global Pickup Match as the node it is.
+    pub fn pickup_node(&self) -> GraphNode {
+        GraphNode {
+            id: GLOBAL_PICKUP_NODE_ID.to_string(),
+            node_type: crate::model_ext::GUID_PICKUP_MATCH.to_string(),
+            enabled: self.pickup_enabled,
+            params: self.pickup_params.clone(),
+            ..Default::default()
+        }
+    }
 }
 
 impl Default for GlobalChainConfig {
@@ -878,6 +894,8 @@ pub struct ClientState {
     pub response_curve: Option<ResponseCurve>,
     pub response_bands_db: Vec<Vec<f64>>,
     pub response_summary: BTreeMap<String, f64>,
+    /// The global Pickup Match's curve, and what the engine predicts its designs are built as.
+    pub pickup_response: Option<(ResponseCurve, BTreeMap<String, f64>)>,
     pub spectrum_bins: Vec<f64>,
     pub output_spectrum_bins: Vec<f64>,
     pub spectrum_freqs: Vec<f64>,
@@ -935,6 +953,7 @@ impl Default for ClientState {
             response_curve: None,
             response_bands_db: Vec::new(),
             response_summary: BTreeMap::new(),
+            pickup_response: None,
             spectrum_bins: Vec::new(),
             output_spectrum_bins: Vec::new(),
             spectrum_freqs: Vec::new(),

@@ -1,0 +1,1121 @@
+{
+  "$comment": [
+    "Every name a UI may send a value under: each effect's parameters by effect type, the",
+    "Input and Output nodes' gain, and the paths setGlobalChainParam takes.",
+    "EffectParamParityTests checks the engine against it, and rewrites it with --write;",
+    "nano-rune/src/param_names.rs checks the names the Rust UI uses."
+  ],
+  "effects": {
+    "0bcd895e-5d36-4247-a351-6bed1fcb37a8": {
+      "name": "Gain",
+      "params": [
+        "gainDb"
+      ]
+    },
+    "0c15f065-8335-4932-9d2f-366d436ec30a": {
+      "name": "Pitch Shift",
+      "params": [
+        "semitones",
+        "mix",
+        "engine",
+        "smoothChords",
+        "stepMode",
+        "minSemitones",
+        "maxSemitones"
+      ]
+    },
+    "0df83b32-23d0-4530-a50e-e0824a5ccf01": {
+      "name": "Spring Reverb",
+      "params": [
+        "decay",
+        "tone",
+        "drive",
+        "mix"
+      ]
+    },
+    "1460a632-6690-4fef-ac6d-6432e3b983f8": {
+      "name": "Heavy American",
+      "params": [
+        "voice",
+        "gain",
+        "character",
+        "bright",
+        "preEmphasis",
+        "stageCount",
+        "stageGain",
+        "bass",
+        "middle",
+        "treble",
+        "contour",
+        "presence",
+        "output",
+        "powerDrive",
+        "sag",
+        "bias",
+        "depth",
+        "resonance",
+        "damping"
+      ]
+    },
+    "1800d026-dcbe-4604-b93f-3db0c5d0aff7": {
+      "name": "Vintage Digital Reverb",
+      "params": [
+        "model",
+        "decay",
+        "preDelay",
+        "tone",
+        "clock",
+        "grit",
+        "mod",
+        "mix",
+        "width",
+        "outputGain"
+      ]
+    },
+    "1a3f3793-7e80-4e3d-ab7b-3ce3ce032fe7": {
+      "name": "Flanger",
+      "params": [
+        "rate",
+        "syncMode",
+        "syncDivision",
+        "depth",
+        "delay",
+        "feedback",
+        "mix"
+      ]
+    },
+    "1e14d6b1-16b3-49fe-9a43-60dbd7f8cc0f": {
+      "name": "Transpose (Hybrid)",
+      "params": [
+        "semitones",
+        "mix",
+        "transientAssist",
+        "transientHoldMs",
+        "brightness"
+      ]
+    },
+    "27e0eaa3-b023-4b5a-b783-cce65254c0d3": {
+      "name": "Simple Cabinet",
+      "params": [
+        "cabinet",
+        "size",
+        "bass",
+        "mids",
+        "presence",
+        "brightness",
+        "micType",
+        "micPosition",
+        "micDistance",
+        "speakerDrive",
+        "outputGain",
+        "autoLevel",
+        "mic2Blend",
+        "mic2Type",
+        "mic2Position",
+        "mic2Distance",
+        "mic2Polarity",
+        "spread",
+        "mix"
+      ]
+    },
+    "2bdf5236-8d4a-485c-9302-3a0479c3614d": {
+      "name": "Multi-band Compressor",
+      "params": [
+        "crossover1",
+        "crossover2",
+        "crossover3",
+        "threshold1",
+        "ratio1",
+        "knee1",
+        "gain1",
+        "on1",
+        "solo1",
+        "threshold2",
+        "ratio2",
+        "knee2",
+        "gain2",
+        "on2",
+        "solo2",
+        "threshold3",
+        "ratio3",
+        "knee3",
+        "gain3",
+        "on3",
+        "solo3",
+        "threshold4",
+        "ratio4",
+        "knee4",
+        "gain4",
+        "on4",
+        "solo4",
+        "attack",
+        "release",
+        "mix",
+        "output"
+      ]
+    },
+    "2e4d5380-5a79-412f-bfc0-bf84ef74d561": {
+      "name": "Octave",
+      "params": [
+        "octaveUp",
+        "octaveDown",
+        "tone",
+        "mix",
+        "engine",
+        "smoothChords"
+      ]
+    },
+    "2ea17ea3-8f2a-4eea-8e14-babf0d8be5a6": {
+      "name": "Signal Analyzer",
+      "params": []
+    },
+    "3a38b19c-1d97-4989-b5bb-12bcc59d1e6b": {
+      "name": "Fuzz",
+      "params": [
+        "model",
+        "drive",
+        "tone",
+        "bias",
+        "bass",
+        "level",
+        "mix"
+      ]
+    },
+    "3aa9dc81-31c2-40d5-9b1b-b0b9d1295e9b": {
+      "name": "Phaser",
+      "params": [
+        "rate",
+        "syncMode",
+        "syncDivision",
+        "depth",
+        "feedback",
+        "mix"
+      ]
+    },
+    "497d3c9d-ed6b-4c71-8e6d-0f9d61564dbc": {
+      "name": "Convolution Reverb",
+      "params": [
+        "mix",
+        "outputGain",
+        "tone",
+        "quality"
+      ]
+    },
+    "49ea214c-91e6-41f9-bd27-ad6eec0ae90a": {
+      "name": "Neural Amp (NAM)",
+      "params": [
+        "inputGain",
+        "bass",
+        "mid",
+        "treble",
+        "presence",
+        "outputGain",
+        "mix",
+        "useCalibration"
+      ]
+    },
+    "4b4025ca-64cd-4180-be79-81873b618dba": {
+      "name": "Parametric EQ",
+      "params": [
+        "bands",
+        "lowGain",
+        "lowFreq",
+        "lowQ",
+        "lowMidGain",
+        "lowMidFreq",
+        "lowMidQ",
+        "highMidGain",
+        "highMidFreq",
+        "highMidQ",
+        "highGain",
+        "highFreq",
+        "highQ",
+        "lowShape",
+        "highShape",
+        "band5Gain",
+        "band5Freq",
+        "band5Q",
+        "band5Type",
+        "band6Gain",
+        "band6Freq",
+        "band6Q",
+        "band6Type",
+        "band7Gain",
+        "band7Freq",
+        "band7Q",
+        "band7Type",
+        "band8Gain",
+        "band8Freq",
+        "band8Q",
+        "band8Type"
+      ]
+    },
+    "4ef25e86-9763-40bc-aca6-636b542df60b": {
+      "name": "Chamber Reverb",
+      "params": [
+        "decay",
+        "size",
+        "tone",
+        "preDelay",
+        "mix"
+      ]
+    },
+    "51e2f89c-c174-4c1b-aa40-2e5a08dc745c": {
+      "name": "Multi-band Gate",
+      "params": [
+        "threshold1",
+        "threshold2",
+        "threshold3",
+        "threshold4",
+        "threshold5",
+        "threshold6",
+        "offset",
+        "attack",
+        "release",
+        "range"
+      ]
+    },
+    "5c3965fc-cf52-4d14-9e5a-8a7120a9aae4": {
+      "name": "Analog Delay",
+      "params": [
+        "time",
+        "syncMode",
+        "syncDivision",
+        "glide",
+        "feedback",
+        "stages",
+        "tone",
+        "compander",
+        "saturation",
+        "noise",
+        "modRate",
+        "modDepth",
+        "mix",
+        "level",
+        "spread",
+        "ducking"
+      ]
+    },
+    "608e846e-0e60-4064-9c83-37c0df573c38": {
+      "name": "Synth Voice",
+      "params": [
+        "mix",
+        "attack",
+        "release",
+        "detune",
+        "octaveShift",
+        "glide",
+        "outputGain",
+        "gate",
+        "voice2Semitones",
+        "voice2Mix",
+        "waveShape",
+        "pulseWidth",
+        "voice2WaveShape",
+        "voice2PulseWidth"
+      ]
+    },
+    "66b3a43a-72eb-4c7a-9c47-50e9ab24b718": {
+      "name": "Transpose (STFT)",
+      "params": [
+        "semitones",
+        "mix",
+        "mode",
+        "quefrencyMs",
+        "timbre",
+        "normalize"
+      ]
+    },
+    "673d3e7a-e9ef-4c5d-a4c4-619dff3355ed": {
+      "name": "Digital Delay",
+      "params": [
+        "time",
+        "syncMode",
+        "syncDivision",
+        "feedback",
+        "mix",
+        "highCut",
+        "lowCut",
+        "drive",
+        "stereoMode",
+        "spread",
+        "modRate",
+        "modDepth",
+        "ducking",
+        "direction"
+      ]
+    },
+    "686773c9-30ac-4f33-b0f8-9222146d45b1": {
+      "name": "Distortion",
+      "params": [
+        "model",
+        "drive",
+        "tone",
+        "tight",
+        "clipping",
+        "low",
+        "mid",
+        "midFreq",
+        "high",
+        "level",
+        "mix"
+      ]
+    },
+    "72af3541-2408-4a5c-a2dc-ba164f17eac9": {
+      "name": "VCA Compressor",
+      "params": [
+        "threshold",
+        "ratio",
+        "attack",
+        "release",
+        "knee",
+        "makeup",
+        "mix",
+        "softClip",
+        "stereoLink"
+      ]
+    },
+    "7467cbf1-6c7f-4f07-b5dd-a303d25b475c": {
+      "name": "Room Reverb",
+      "params": [
+        "decay",
+        "size",
+        "damping",
+        "preDelay",
+        "mix"
+      ]
+    },
+    "778aaef4-40e3-4efa-8782-6a8bfa1d1661": {
+      "name": "Doubler",
+      "params": [
+        "time",
+        "mix"
+      ]
+    },
+    "7f26f70f-ba8f-4810-b68f-40d0f83bd389": {
+      "name": "Plate Reverb",
+      "params": [
+        "model",
+        "decay",
+        "preDelay",
+        "damping",
+        "lowCut",
+        "mod",
+        "drive",
+        "mix",
+        "width",
+        "outputGain"
+      ]
+    },
+    "83377dc3-04a5-416a-afd7-f75cdf188bba": {
+      "name": "Dispersal",
+      "params": [
+        "stages",
+        "frequency",
+        "focus",
+        "stereo",
+        "mix"
+      ]
+    },
+    "86222aa0-53a4-4768-a05a-c68ef29a2bf4": {
+      "name": "Multi-band Distortion",
+      "params": [
+        "crossover1",
+        "crossover2",
+        "crossover3",
+        "drive1",
+        "character1",
+        "level1",
+        "drive2",
+        "character2",
+        "level2",
+        "drive3",
+        "character3",
+        "level3",
+        "drive4",
+        "character4",
+        "level4",
+        "mix",
+        "output"
+      ]
+    },
+    "8a22c0f8-413b-42c1-b9ba-d543cf011d9e": {
+      "name": "NAM Blend",
+      "params": [
+        "blend",
+        "inputGain",
+        "outputGain",
+        "mix",
+        "useCalibration"
+      ]
+    },
+    "8ae7a185-8075-466f-a83b-72f8dfa50af0": {
+      "name": "Wah",
+      "params": [
+        "control",
+        "position",
+        "response",
+        "autoEngage",
+        "sensitivity",
+        "attack",
+        "release",
+        "heelFreq",
+        "toeFreq",
+        "taper",
+        "q",
+        "toeQScale",
+        "toeGain",
+        "lowEnd",
+        "treble",
+        "saturation",
+        "level",
+        "mix"
+      ]
+    },
+    "92558944-f0da-4d97-ab75-bed8b63abc31": {
+      "name": "Advanced Reverb",
+      "params": [
+        "character",
+        "decay",
+        "size",
+        "mix",
+        "damping",
+        "preDelay",
+        "tone",
+        "width",
+        "diffusion",
+        "lowCut",
+        "highCut",
+        "modRate",
+        "modDepth",
+        "ducking",
+        "drive"
+      ]
+    },
+    "94fa2577-e904-43b8-968b-9c569c511160": {
+      "name": "IR Cabinet",
+      "params": [
+        "mix",
+        "irBlend",
+        "outputGain",
+        "lowCutHz",
+        "highCutHz",
+        "air",
+        "speakerDrive",
+        "airMode",
+        "micEmulation",
+        "lrSplit",
+        "slotAGain",
+        "slotAPan",
+        "slotAPolarity",
+        "micRadialA",
+        "micProximityA",
+        "slotBPolarity",
+        "slotBGain",
+        "slotBPan",
+        "micRadialB",
+        "micProximityB",
+        "slotBOffset",
+        "trimLeadingSilence",
+        "quality"
+      ]
+    },
+    "9651c79e-6530-4c23-9150-aa4c0ff2f1d8": {
+      "name": "Opto Compressor",
+      "params": [
+        "threshold",
+        "ratio",
+        "attack",
+        "release",
+        "makeup",
+        "mix",
+        "softClip",
+        "stereoLink"
+      ]
+    },
+    "9b89cc46-e05b-4f06-981e-1d74d1f628cf": {
+      "name": "Transpose",
+      "params": [
+        "semitones",
+        "mix",
+        "engine",
+        "smoothChords",
+        "toneCorrection"
+      ]
+    },
+    "a3196960-a89b-4388-829e-cbf8d8dd91c3": {
+      "name": "Spatial 3D",
+      "params": [
+        "azimuth",
+        "elevation",
+        "distance",
+        "motionMode",
+        "motionRate",
+        "syncMode",
+        "syncDivision",
+        "motionDepth",
+        "motionElevDepth",
+        "motionDistDepth",
+        "motionDirection",
+        "motionPhase",
+        "motionSmooth",
+        "motionSeed",
+        "roomAmount",
+        "listenMode",
+        "delayMode",
+        "mix",
+        "outputTrim"
+      ]
+    },
+    "b1d69469-4d71-47df-8404-d25bdc29a577": {
+      "name": "Rotary",
+      "params": [
+        "speed",
+        "slowRate",
+        "fastRate",
+        "ramp",
+        "drive",
+        "balance",
+        "spread",
+        "depth",
+        "level",
+        "mix"
+      ]
+    },
+    "b2958c2f-ef9e-4ea6-8af6-4b9eb652f33b": {
+      "name": "Hall Reverb",
+      "params": [
+        "hall",
+        "decay",
+        "size",
+        "preDelay",
+        "damping",
+        "lowEnd",
+        "mod",
+        "ducking",
+        "mix",
+        "width",
+        "outputGain"
+      ]
+    },
+    "b29b11b4-79ee-4e90-84f0-8a8ae5c6350b": {
+      "name": "Noise Reduction",
+      "params": [
+        "pickup",
+        "hum",
+        "mains",
+        "hiss",
+        "threshold",
+        "release",
+        "listen"
+      ]
+    },
+    "b3f5445e-0cb9-43a3-ac2f-9216fb8e42dc": {
+      "name": "Ambient Reverb",
+      "params": [
+        "decay",
+        "space",
+        "diffusion",
+        "preDelay",
+        "tone",
+        "width",
+        "modRate",
+        "modDepth",
+        "mix",
+        "outputGain",
+        "shimmer",
+        "shimmerPitch",
+        "freeze"
+      ]
+    },
+    "b3f90fcc-a925-4717-ab32-fa31367ca9e7": {
+      "name": "Reverse & Gated Reverb",
+      "params": [
+        "mode",
+        "time",
+        "syncMode",
+        "syncDivision",
+        "diffusion",
+        "feedback",
+        "threshold",
+        "release",
+        "tone",
+        "mod",
+        "mix",
+        "width",
+        "outputGain"
+      ]
+    },
+    "b8b9922c-72d0-4a5b-a387-4ebd13789e37": {
+      "name": "Pitch Tracking EQ",
+      "params": [
+        "harmonic1",
+        "gain1",
+        "width1",
+        "harmonic2",
+        "gain2",
+        "width2",
+        "harmonic3",
+        "gain3",
+        "width3",
+        "lowPass",
+        "cutoff",
+        "glide",
+        "lowestNote",
+        "level"
+      ]
+    },
+    "b96693c3-b1f4-44f8-99b4-016620f89d95": {
+      "name": "Custom Effect",
+      "params": [
+        "mix",
+        "inputGainDb",
+        "outputGainDb"
+      ]
+    },
+    "c13068c1-9c50-4c7c-be9e-eef808990651": {
+      "name": "Ring Modulator",
+      "params": [
+        "frequency",
+        "waveform",
+        "mode",
+        "interval",
+        "fine",
+        "glide",
+        "lfoDepth",
+        "lfoRate",
+        "lfoShape",
+        "syncMode",
+        "syncDivision",
+        "tone",
+        "spread",
+        "level",
+        "mix"
+      ]
+    },
+    "c2b0fdc1-ba9a-411c-8d19-4f6eeab86e33": {
+      "name": "Guitar to MIDI",
+      "params": [
+        "mode",
+        "bendRange",
+        "channel",
+        "transpose",
+        "threshold",
+        "dynamics",
+        "lowestNote",
+        "thru"
+      ]
+    },
+    "c3263344-65e4-4b7e-b102-ea625700e12f": {
+      "name": "Neural FX (NAM)",
+      "params": [
+        "inputGain",
+        "bass",
+        "mid",
+        "treble",
+        "presence",
+        "outputGain",
+        "mix",
+        "useCalibration"
+      ]
+    },
+    "c46cecdc-d800-416e-a9cf-b9a13bd3ab35": {
+      "name": "Tape Echo",
+      "params": [
+        "time",
+        "syncMode",
+        "syncDivision",
+        "glide",
+        "feedback",
+        "headMode",
+        "wow",
+        "flutter",
+        "age",
+        "saturation",
+        "highCut",
+        "lowCut",
+        "headBump",
+        "mix",
+        "level",
+        "spread",
+        "ducking"
+      ]
+    },
+    "c9debb02-d7e7-43e3-8330-b387be46dcf4": {
+      "name": "Tremolo",
+      "params": [
+        "mode",
+        "rate",
+        "syncMode",
+        "syncDivision",
+        "depth",
+        "shape",
+        "mix",
+        "pattern",
+        "crossover"
+      ]
+    },
+    "d7d1e40f-9c79-4582-9a82-d5fa5bbbfb97": {
+      "name": "Mixer",
+      "params": [
+        "masterLevel"
+      ]
+    },
+    "db5be015-42c7-4bc2-a890-cad6478a6c93": {
+      "name": "Verbal",
+      "params": [
+        "machine",
+        "decay",
+        "preDelay",
+        "tone",
+        "mod",
+        "lowEnd",
+        "mix",
+        "outputGain",
+        "hold",
+        "holdMode",
+        "roomSize",
+        "hallSize",
+        "midEq",
+        "plateSize",
+        "dwell",
+        "springs",
+        "riseTime",
+        "swellMode",
+        "bloomLength",
+        "bloomFeedback",
+        "diffusion",
+        "vowel",
+        "resonance",
+        "shimmerMode",
+        "shift1",
+        "shift2",
+        "shimmerAmount",
+        "echoTime",
+        "echoFeedback",
+        "heads",
+        "spacing",
+        "shapeTime",
+        "shape",
+        "shapeFeedback",
+        "lateLevel",
+        "modSpeed",
+        "size",
+        "roomShape",
+        "listenerX",
+        "listenerY"
+      ]
+    },
+    "dc741ddb-1224-46a9-8256-39977d8953cb": {
+      "name": "Harmonizer",
+      "params": [
+        "mode",
+        "key",
+        "scale",
+        "tracking",
+        "glide",
+        "lowestNote",
+        "smoothChords",
+        "voice1On",
+        "voice1Interval",
+        "voice1Semitones",
+        "voice1Level",
+        "voice1Pan",
+        "voice1Detune",
+        "voice1Delay",
+        "voice2On",
+        "voice2Interval",
+        "voice2Semitones",
+        "voice2Level",
+        "voice2Pan",
+        "voice2Detune",
+        "voice2Delay",
+        "voice3On",
+        "voice3Interval",
+        "voice3Semitones",
+        "voice3Level",
+        "voice3Pan",
+        "voice3Detune",
+        "voice3Delay",
+        "voice4On",
+        "voice4Interval",
+        "voice4Semitones",
+        "voice4Level",
+        "voice4Pan",
+        "voice4Detune",
+        "voice4Delay",
+        "dry",
+        "harmonyLevel",
+        "mix",
+        "highCut",
+        "humanize"
+      ]
+    },
+    "decdd132-029a-46a5-a362-edcde007a450": {
+      "name": "Chorus",
+      "params": [
+        "rate",
+        "syncMode",
+        "syncDivision",
+        "depth",
+        "delay",
+        "feedback",
+        "mix"
+      ]
+    },
+    "df1f4ed4-5d84-4a21-9474-ad6ab014fca5": {
+      "name": "Pickup Match",
+      "params": [
+        "source",
+        "target",
+        "amount",
+        "levelMode",
+        "maxBoost",
+        "output",
+        "sourceDesignType",
+        "sourceResistance",
+        "sourceGauge",
+        "sourceMagnet",
+        "sourceCover",
+        "sourceWiring",
+        "sourceCapacitanceTrim",
+        "targetDesignType",
+        "targetResistance",
+        "targetGauge",
+        "targetMagnet",
+        "targetCover",
+        "targetWiring",
+        "targetCapacitanceTrim",
+        "sensing",
+        "sourcePosition",
+        "targetPosition",
+        "comb",
+        "combString"
+      ]
+    },
+    "e4a7c9d0-3b52-4f16-8a9e-2c7f1d0e5b83": {
+      "name": "Auto Arpeggiator",
+      "params": [
+        "stepRate",
+        "pattern",
+        "direction",
+        "numSteps",
+        "gate",
+        "attack",
+        "release",
+        "step0",
+        "step1",
+        "step2",
+        "step3",
+        "step4",
+        "step5",
+        "step6",
+        "step7",
+        "pitchMode",
+        "pitchThreshold",
+        "mix"
+      ]
+    },
+    "e8388de1-d262-4123-a123-8dbc56f657bc": {
+      "name": "Noise Gate",
+      "params": [
+        "threshold",
+        "attack",
+        "hold",
+        "release",
+        "hysteresis",
+        "range",
+        "stereoLink",
+        "mode",
+        "swell"
+      ]
+    },
+    "ef8240ba-c973-4e09-ab65-4faf56a8ecbf": {
+      "name": "Graphic Equalizer",
+      "params": [
+        "preset",
+        "bandCount",
+        "band1Enabled",
+        "band1Gain",
+        "band1Freq",
+        "band1Q",
+        "band2Enabled",
+        "band2Gain",
+        "band2Freq",
+        "band2Q",
+        "band3Enabled",
+        "band3Gain",
+        "band3Freq",
+        "band3Q",
+        "band4Enabled",
+        "band4Gain",
+        "band4Freq",
+        "band4Q",
+        "band5Enabled",
+        "band5Gain",
+        "band5Freq",
+        "band5Q",
+        "band6Enabled",
+        "band6Gain",
+        "band6Freq",
+        "band6Q",
+        "band7Enabled",
+        "band7Gain",
+        "band7Freq",
+        "band7Q",
+        "band8Enabled",
+        "band8Gain",
+        "band8Freq",
+        "band8Q",
+        "band9Enabled",
+        "band9Gain",
+        "band9Freq",
+        "band9Q",
+        "band10Enabled",
+        "band10Gain",
+        "band10Freq",
+        "band10Q"
+      ]
+    },
+    "f4094126-b5de-4c5d-8d05-d56bd8c312d1": {
+      "name": "Brickwall Limiter",
+      "params": [
+        "ceiling",
+        "release",
+        "softClip"
+      ]
+    },
+    "f5f2541b-fcea-4cfd-9e62-eeddf583ef4e": {
+      "name": "Splitter",
+      "params": [
+        "mode",
+        "position",
+        "curve",
+        "branch",
+        "detect",
+        "threshold",
+        "width",
+        "release",
+        "splitNote1",
+        "splitNote2",
+        "splitNote3",
+        "lowestNote",
+        "unpitched",
+        "crossfade"
+      ]
+    },
+    "fa81f9aa-5bd6-4726-baff-bb3df65a77da": {
+      "name": "Vibe",
+      "params": [
+        "mode",
+        "rate",
+        "syncMode",
+        "syncDivision",
+        "intensity",
+        "throb",
+        "level"
+      ]
+    },
+    "fa9e05a8-168a-4293-aa91-6b770de3da1d": {
+      "name": "Overdrive",
+      "params": [
+        "model",
+        "drive",
+        "tone",
+        "bass",
+        "clipping",
+        "level",
+        "mix"
+      ]
+    }
+  },
+  "routing": {
+    "input": [
+      "gainDb"
+    ],
+    "output": [
+      "gainDb"
+    ]
+  },
+  "globalChain": [
+    "doubler.delay",
+    "doubler.enabled",
+    "doubler.mix",
+    "eq.band5Freq",
+    "eq.band5Gain",
+    "eq.band5Q",
+    "eq.band5Type",
+    "eq.band6Freq",
+    "eq.band6Gain",
+    "eq.band6Q",
+    "eq.band6Type",
+    "eq.band7Freq",
+    "eq.band7Gain",
+    "eq.band7Q",
+    "eq.band7Type",
+    "eq.band8Freq",
+    "eq.band8Gain",
+    "eq.band8Q",
+    "eq.band8Type",
+    "eq.bands",
+    "eq.enabled",
+    "eq.highFreq",
+    "eq.highGain",
+    "eq.highMidFreq",
+    "eq.highMidGain",
+    "eq.highMidQ",
+    "eq.highQ",
+    "eq.highShape",
+    "eq.lowFreq",
+    "eq.lowGain",
+    "eq.lowMidFreq",
+    "eq.lowMidGain",
+    "eq.lowMidQ",
+    "eq.lowQ",
+    "eq.lowShape",
+    "gate.attack",
+    "gate.enabled",
+    "gate.hold",
+    "gate.hysteresis",
+    "gate.mode",
+    "gate.range",
+    "gate.release",
+    "gate.stereoLink",
+    "gate.swell",
+    "gate.threshold",
+    "input.gain",
+    "output.gain",
+    "pickup.amount",
+    "pickup.comb",
+    "pickup.combString",
+    "pickup.enabled",
+    "pickup.levelMode",
+    "pickup.maxBoost",
+    "pickup.output",
+    "pickup.sensing",
+    "pickup.source",
+    "pickup.sourceCapacitanceTrim",
+    "pickup.sourceCover",
+    "pickup.sourceDesignType",
+    "pickup.sourceGauge",
+    "pickup.sourceMagnet",
+    "pickup.sourcePosition",
+    "pickup.sourceResistance",
+    "pickup.sourceWiring",
+    "pickup.target",
+    "pickup.targetCapacitanceTrim",
+    "pickup.targetCover",
+    "pickup.targetDesignType",
+    "pickup.targetGauge",
+    "pickup.targetMagnet",
+    "pickup.targetPosition",
+    "pickup.targetResistance",
+    "pickup.targetWiring",
+    "transpose.enabled",
+    "transpose.engine",
+    "transpose.mix",
+    "transpose.semitones",
+    "transpose.smoothChords",
+    "transpose.toneCorrection"
+  ]
+}

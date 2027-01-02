@@ -40,6 +40,7 @@ set(TEST_SOURCES
     EffectAliasParityTests.cpp
     EffectFactoryPresetTests.cpp
     EffectModeTests.cpp
+    EffectParamParityTests.cpp
     EffectPresetWorkflowTests.cpp
     EffectProcessorTests.cpp
     FastMathNanTests.cpp

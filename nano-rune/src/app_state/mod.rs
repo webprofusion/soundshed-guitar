@@ -144,7 +144,7 @@ pub struct AppState {
     pub input_levelling_name: TextEdit,
     pub input_levelling_desc: TextEdit,
     pub pickup_guitar_name: TextEdit,
-    pub pickup_custom_open: bool,
+    pub last_pickup_response_sig: u64,
     pub preset_details_scene_idx: usize,
     pub community_detail_scene_idx: usize,
     pub multi_rig_save_modal_open: bool,

@@ -161,6 +161,7 @@ impl AppState {
 
             self.ensure_valid_selection();
             self.request_response_if_needed();
+            self.request_pickup_response_if_needed();
             // Auto-apply Gate Learn threshold when engine reports "done" (guarded against preset switch)
             let gl = &self.client.ext.gate_learn;
 

@@ -198,7 +198,7 @@ fn blend_knob(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
             // Typed as IR B's share in percent, so "1" is 1 %.
             move |s, percent| typed(s, percent / 100.0),
         ),
-        crate::ui::widgets::node_param_midi_target(s, &node.id, "irBlend"),
+        crate::midi_address::node_param_address(&s.client, &node.id, "irBlend"),
         tr("customEffects.irBlend").to_string(),
     )
 }

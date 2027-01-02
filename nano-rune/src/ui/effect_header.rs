@@ -475,8 +475,8 @@ pub fn build_effect_header(
             } else {
                 "effects.enableEffect"
             })),
-            format!("node.{}.bypassed|id:{}", node.node_type, node.id),
-            tr_args("effects.bypass", &[("dispName", &s.client.node_display_name(node))]),
+            crate::midi_address::node_enabled_address(&s.client, node),
+            tr_args("midi.onOff", &[("effectLabel", &s.client.node_display_name(node))]),
         )
     }));
 

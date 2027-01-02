@@ -2,6 +2,7 @@ use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu, KnobValueEdit};
 use crate::assets::Assets;
 use crate::i18n::{tr, tr_args};
+use crate::midi_address::node_param_address;
 use crate::model::{
     EffectParamInfo, LevelReading, TelemetryState, format_param_value, norm_from_value, value_from_norm,
 };
@@ -544,8 +545,13 @@ pub fn parse_typed_number(raw: &str) -> Option<f64> {
     Some(if is_khz { v * 1000.0 } else { v })
 }
 
-/// Attaches a right-click MIDI / Key Learn context menu to any widget.
-pub fn with_midi_learn(el_in: El, midi_target: String, midi_label: String) -> El {
+/// Attaches a right-click MIDI / Key Learn context menu to any widget, unless it has no address to
+/// learn to (`midi_address.rs`).
+pub fn with_midi_learn(el_in: El, midi_target: impl Into<Option<String>>, midi_label: String) -> El {
+    let Some(midi_target) = midi_target.into() else {
+        return el_in;
+    };
+
     el_in.on_secondary_press(move |s: &mut AppState, p, _tx| {
         s.close_all_popovers();
         s.midi_learn_menu = Some((midi_target.clone(), midi_label.clone(), p.x, p.y));
@@ -1342,28 +1348,6 @@ where
         .child(value_el)
 }
 
-/// The automation address of one node parameter, as the engine and the WebView spell it:
-/// `node.<effectType>.<param>` with a `|id:<nodeId>` node selector the MIDI learn menu uses for a
-/// per-preset mapping. Every learnable control (effect knobs, custom panels, custom layouts) must
-/// use this; an address in any other form binds to nothing.
-pub fn node_param_midi_target(s: &AppState, node_id: &str, param_key: &str) -> String {
-    if node_id == crate::model::INPUT_NODE_ID {
-        format!("node.input.{param_key}")
-    } else if node_id == crate::model::OUTPUT_NODE_ID {
-        format!("node.output.{param_key}")
-    } else if let Some(et) = s
-        .client
-        .active_preset
-        .as_ref()
-        .and_then(|p| p.graph.find_node(node_id))
-        .map(|n| n.node_type.as_str())
-    {
-        format!("node.{et}.{param_key}|id:{node_id}")
-    } else {
-        format!("node.{node_id}.{param_key}")
-    }
-}
-
 /// What turning a parameter's knob does, from the value it is drawn at.
 pub fn param_knob_change(node_id: &str, param: &EffectParamInfo, value: f64) -> FloatChangeCb {
     let nid = node_id.to_string();
@@ -1385,7 +1369,7 @@ pub fn param_knob_change(node_id: &str, param: &EffectParamInfo, value: f64) -> 
 }
 
 /// A parameter's value as its field starts with it, to as many places as its steps have.
-fn typed_param_value(param: &EffectParamInfo, value: f64) -> String {
+pub(crate) fn typed_param_value(param: &EffectParamInfo, value: f64) -> String {
     let places = if param.step > 0.0 {
         (0..4)
             .find(|&n| (param.step * 10f64.powi(n)).fract().abs() < 1e-6)
@@ -1418,7 +1402,7 @@ pub fn param_knob_drawn(
     let nid2 = node_id.to_string();
     let p_clone2 = param.clone();
     let key = format!("knob/{}/{}", node_id, param.key);
-    let midi_target = node_param_midi_target(s, node_id, &param.key);
+    let midi_target = node_param_address(&s.client, node_id, &param.key);
     let effect_lbl = s
         .client
         .active_preset
@@ -1437,7 +1421,7 @@ pub fn param_knob_drawn(
         format!("{effect_lbl}: {display_label}")
     };
 
-    rotary_knob_editable_drawn(
+    let knob = rotary_knob_editable_drawn(
         s,
         &key,
         theme,
@@ -1460,11 +1444,8 @@ pub fn param_knob_drawn(
             let clamped = typed.clamp(p_clone2.min_value, p_clone2.max_value);
             crate::ui::pitch_range::set_param(s, &nid2, &p_clone2.key, clamped);
         }),
-    )
-    .on_secondary_press(move |s: &mut AppState, p, _tx| {
-        s.close_all_popovers();
-        s.midi_learn_menu = Some((midi_target.clone(), midi_label.clone(), p.x, p.y));
-    })
+    );
+    with_midi_learn(knob, midi_target, midi_label)
 }
 
 /// Level meter: Studio 1973 analog VU needle gauge when `skin.gauge_face` is set, else segmented

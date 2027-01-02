@@ -4,6 +4,7 @@
 
 use crate::app_state::AppState;
 use crate::layouts::*;
+use crate::midi_address::{blend_param_address, node_param_address};
 use crate::model::*;
 use crate::theme::{Theme, apply_control_box, argb, set_alpha};
 use crate::ui::custom_effects::{BlendKnob, blend_knobs};
@@ -13,8 +14,7 @@ use crate::ui::layout_view::readable_size;
 use crate::ui::node_resources::{layout_slot, resource_slot_control, slot_name};
 use crate::ui::pitch_range::shown_param;
 use crate::ui::widgets::{
-    FloatChangeCb, knob_dial, node_param_midi_target, param_knob_change, rotary_knob_art, toggle_switch, wheel_target,
-    with_midi_learn,
+    FloatChangeCb, knob_dial, param_knob_change, rotary_knob_art, toggle_switch, wheel_target, with_midi_learn,
 };
 use rune::tok::TextStyle;
 use rune::{Color, Cursor, Drag, El, LineCap, Phase, Shape, SurfaceFit, Tx, canvas, col, el, row, text};
@@ -262,6 +262,8 @@ struct Bound {
     default_norm: f32,
     shown: String,
     toggle: bool,
+    /// One a blend's models were captured at, which the effect's type does not declare.
+    captured: bool,
     set: FloatChangeCb,
 }
 
@@ -275,6 +277,7 @@ fn bind(node: &GraphNode, info: &EffectTypeInfo, blend: &[BlendKnob], key: &str)
             default_norm: b.default_norm,
             shown: b.shown.clone(),
             toggle: false,
+            captured: true,
             set: b.set.clone(),
         });
     }
@@ -291,6 +294,7 @@ fn bind(node: &GraphNode, info: &EffectTypeInfo, blend: &[BlendKnob], key: &str)
         default_norm: norm_from_value(p, p.default_value) as f32,
         shown: format_param_value(p, value),
         toggle: is_toggle_param(p),
+        captured: false,
         set: param_knob_change(&node.id, p, value),
     })
 }
@@ -595,11 +599,12 @@ fn placed_control(
         let art = shadowed(placed_knob_art(s, theme, cv, st, b.norm, d), light, d, d);
         knob_dial(&key, d, art, b.norm, b.default_norm, label, None, b.set.clone())
     };
-    let control = with_midi_learn(
-        control,
-        node_param_midi_target(s, &node.id, &b.key),
-        format!("{}: {label}", info.name),
-    );
+    let midi_target = if b.captured {
+        Some(blend_param_address(&s.client, node, &b.key))
+    } else {
+        node_param_address(&s.client, &node.id, &b.key)
+    };
+    let control = with_midi_learn(control, midi_target, format!("{}: {label}", info.name));
     let value = st.show_value.then_some(b.shown.as_str());
     let out = labelled(control, label, value, st, &texts(theme, cv, st)).min_w(80.0);
 

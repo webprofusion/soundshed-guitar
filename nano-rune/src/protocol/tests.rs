@@ -36,7 +36,7 @@ mod library_resource_tests {
             "preChainGraph": {
                 "nodes": [
                     { "id": "global_gate", "params": { "threshold": -48.0 } },
-                    { "id": "global_pickup", "params": { "mix": 0.5 } },
+                    { "id": "global_pickup", "params": { "amount": 0.5 } },
                     { "id": "global_transpose", "params": { "semitones": -3.0, "mix": 0.5, "engine": 0.0, "smoothChords": 1.0, "toneCorrection": 150.0 } }
                 ]
             },

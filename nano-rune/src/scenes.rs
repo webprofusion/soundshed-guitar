@@ -598,6 +598,13 @@ pub const SCENES: &[Scene] = &[
         dialog_scene(s);
         s.input_levelling_modal_open = true;
     }),
+    ("dialog-pickup-match", |s| {
+        dialog_scene(s);
+        let feature = app_config::FEATURES_PICKUP_MATCH_ENABLED.to_string();
+        s.client.ext.app_settings.insert(feature, serde_json::json!(true));
+        s.input_levelling_tab = soundshed_nano_rune_ui::app_state::InputLevellingTab::PickupMatch;
+        s.input_levelling_flyout_open = true;
+    }),
     ("dialog-global-eq", |s| {
         dialog_scene(s);
         s.global_eq_open = true;

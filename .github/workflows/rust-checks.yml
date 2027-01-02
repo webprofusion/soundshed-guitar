@@ -8,6 +8,7 @@ on:
     paths:
       - "nano-rune/**"
       - "core/ui/data/**"
+      - "core/protocol/effect-params.json"
       - "core/src/uiclient/ThemeTokens.generated.h"
       - "core/src/uiclient/ThemeControls.generated.h"
       - "tools/check-rust-file-sizes.js"
@@ -19,6 +20,7 @@ on:
     paths:
       - "nano-rune/**"
       - "core/ui/data/**"
+      - "core/protocol/effect-params.json"
       - "core/src/uiclient/ThemeTokens.generated.h"
       - "core/src/uiclient/ThemeControls.generated.h"
       - "tools/check-rust-file-sizes.js"
