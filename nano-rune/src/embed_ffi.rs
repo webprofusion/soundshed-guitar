@@ -250,7 +250,7 @@ pub unsafe extern "C" fn rune_ui_create(
         });
 
         let spec = AppSpec::<AppState> {
-            title: "Soundshed Guitar (Rune)",
+            title: "Soundshed Guitar (Rune)".into(),
             size: (logical_w.max(64.0), logical_h.max(64.0)),
             min_size: Some((640.0, 400.0)),
             init: AppState::new,

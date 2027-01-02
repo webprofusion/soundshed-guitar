@@ -195,7 +195,7 @@ On Linux the app and its plugins draw themselves with the native UI, Rune. There
 
 ## Rune UI
 
-The app and plugins draw themselves with the Rust UI in [nano-rune](nano-rune/README.md) by default: it is what **App UI** set to **Native (Nano)** opens (Linux is always native). It is a library they load at run time. Without it, or where it cannot start, the Standard UI opens instead, on Linux too.
+The app and plugins draw themselves with the Rust UI in [nano-rune](nano-rune/README.md) by default: it is what **App UI** set to **Native (Nano)** opens (Linux is always native). It is a library they load at run time. Without it, or where it cannot start, the Standard UI opens instead, on Linux too. Rune needs macOS 13 or later, and a Vulkan driver on Linux, so macOS 11 and 12 get the Standard UI.
 
 The three build scripts build it with [tools/build-rune-ui.mjs](tools/build-rune-ui.mjs) and put one copy in the installer or archive, which the app and every plugin format share:
 

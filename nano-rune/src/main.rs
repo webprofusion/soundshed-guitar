@@ -51,8 +51,10 @@ fn init_standalone_state() -> AppState {
 fn main() {
     #[cfg(target_os = "ios")]
     soundshed_nano_rune_ui::small_alloc::SmallAlloc::cache_this_thread();
+    #[cfg(feature = "old-ios")]
+    rune::gpu::register_wgsl_compiler();
     rune::run(AppSpec::<AppState> {
-        title: tr("app.soundshedNanoRune"),
+        title: tr("app.soundshedNanoRune").into(),
         size: (1280.0, 820.0),
         min_size: Some((640.0, 420.0)),
         init: init_standalone_state,

@@ -186,7 +186,14 @@ fn subtitle(s: &AppState, node: &GraphNode, info: &EffectTypeInfo) -> String {
 
 /// The thin live level across the header's middle; pressing it shows the DSP readout instead.
 fn peak_rail(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
-    let reading = s.levels().nodes.get(&node.id).copied().unwrap_or_default();
+    // Reading `levels` rebuilds the page for every level the engine sends, which an old iPad has no
+    // time for. Only the tooltip needs it, and iOS 12 has no pointer to show one.
+    let levels = if cfg!(all(target_os = "ios", feature = "old-ios")) {
+        &s.client.telemetry
+    } else {
+        s.levels()
+    };
+    let reading = levels.nodes.get(&node.id).copied().unwrap_or_default();
     let tip = tr_args(
         "effects.nodePeakDbfsHeadroomDb",
         &[

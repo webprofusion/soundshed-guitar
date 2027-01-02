@@ -14,7 +14,9 @@ pub const SCROLL_BAR_W: f32 = 11.0;
 const THUMB_W: f32 = 6.0;
 const EDGE: f32 = 2.0;
 const MIN_THUMB: f32 = 28.0;
-/// Out past the edge of what it is in, which clips it: neither drawn nor in the way of a press.
+/// Where the bar is laid out: this far before the start of what it is in, which clips it, so it is
+/// neither drawn nor in the way of a press until it is moved into view. Rune adds the padding of what
+/// scrolls after anything laid out inside it, so a bar laid out in view would make room to scroll.
 const AWAY: f32 = 10_000.0;
 
 /// Down, or across.
@@ -84,7 +86,7 @@ fn with_bar(scroller: El, theme: &Theme, axis: Axis) -> El {
     let along = axis as usize;
     // Follow the scrolling without building the view again. Each build's first layout fills them in.
     let at: Rc<Cell<ScrollPos>> = Rc::default();
-    let place = Live::new(point(axis, 0.0, AWAY));
+    let place = Live::new([0.0, 0.0]);
     let start = Live::new([0.0, 0.0]);
     let len = Live::new(1.0);
 
@@ -95,7 +97,7 @@ fn with_bar(scroller: El, theme: &Theme, axis: Axis) -> El {
             let (from, length) = thumb(shown, max, pos.offset[along]);
             at.set(pos);
             // It scrolls with the content, and so is put back by as much.
-            place.set(point(axis, pos.offset[along], if max > 0.5 { 0.0 } else { AWAY }));
+            place.set(point(axis, if max > 0.5 { AWAY + pos.offset[along] } else { 0.0 }, 0.0));
             start.set(point(axis, from, 0.0));
             len.set(if shown > 0.0 { length / shown } else { 0.0 });
         }
@@ -110,7 +112,7 @@ fn with_bar(scroller: El, theme: &Theme, axis: Axis) -> El {
 
     let (track, thumb_el) = match axis {
         Axis::X => (
-            el().pin(Some(0.0), None, None, Some(0.0)).w_full().h(SCROLL_BAR_W),
+            el().pin(Some(-AWAY), None, None, Some(0.0)).w_full().h(SCROLL_BAR_W),
             thumb_el
                 .absolute(0.0, SCROLL_BAR_W - THUMB_W - EDGE)
                 .h(THUMB_W)
@@ -119,7 +121,7 @@ fn with_bar(scroller: El, theme: &Theme, axis: Axis) -> El {
                 .live_w_frac(&len),
         ),
         Axis::Y => (
-            el().pin(None, Some(0.0), Some(0.0), Some(0.0)).w(SCROLL_BAR_W),
+            el().pin(None, Some(-AWAY), Some(0.0), Some(AWAY)).w(SCROLL_BAR_W),
             thumb_el
                 .absolute(SCROLL_BAR_W - THUMB_W - EDGE, 0.0)
                 .w(THUMB_W)
@@ -263,6 +265,37 @@ mod tests {
         rt.frame(0.5);
         assert_eq!(y(&rt, "a/0"), Some(10.0));
         assert_eq!(rt.state.pressed, 1);
+    }
+
+    /// A padded list, 200 x 100, with `s.rows` rows of 20.
+    fn padded(s: &Lists, _: &mut Cx<Lists>) -> El {
+        let rows = (0..s.rows).map(|i| el().key(format!("p/{i}")).w_full().h(20.0));
+        col().child(
+            col()
+                .key("p")
+                .w(200.0)
+                .h(100.0)
+                .padding(10.0)
+                .scroll_with_bar(&Theme::by_name("dark"))
+                .child(col().w_full().children(rows)),
+        )
+    }
+
+    #[test]
+    fn the_bar_adds_nothing_to_scroll_in_a_padded_list() {
+        for (rows, past) in [(3, 0.0), (4, 0.0), (10, 120.0)] {
+            let mut rt = Runtime::new(Lists { rows, pressed: 0 }, padded, (200.0, 100.0), Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.frame(0.1);
+            rt.pointer_move(100.0, 50.0);
+
+            for i in 0..40 {
+                rt.wheel_event(WheelEvent::new(0.0, -100.0).precise(true));
+                rt.frame(0.2 + f64::from(i) * 0.05);
+            }
+
+            assert_eq!(y(&rt, "p/0"), Some(20.0 - past), "{rows} rows");
+        }
     }
 
     /// A row of cards 200 wide and 60 tall.

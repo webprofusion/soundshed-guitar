@@ -70,7 +70,7 @@ fi
 APP_NAME="Soundshed Nano Rune"
 EXE_NAME="soundshed-nano-rune"
 BUNDLE_ID="com.soundshed.nanorune"
-MIN_IOS="15.0"
+MIN_IOS="16.0"
 VARIANT="$PLATFORM"
 if [[ "$LEGACY" == true ]]; then
     MIN_IOS="12.0"
@@ -103,44 +103,36 @@ if [[ "$LEGACY" == true ]]; then
     CARGO_TARGET_ROOT="${RUNE_DIR}/target/ios-legacy"
     CARGO_TARGET_DIR_ARGS=(--target-dir "$CARGO_TARGET_ROOT")
 fi
-# iOS builds use a copy of the pinned Rune revision with patches from ios/patches applied,
-# patched in on the command line so Cargo.toml and other builds are unchanged:
-#   rune-embed-host.patch      Every build. Rune's iOS host presents a GPU frame for every wake;
-#                              this skips the ones that would draw what is already on screen. It
-#                              also adds `Tx::rehearse`, which lays out a page not yet opened.
-#   rune-ios12.patch           The legacy build. Rune itself targets iOS 15: iOS 13+ symbols are
-#                              looked up at run time and newer selectors checked first.
-#   rune-old-gpu.patch         The legacy build, on top of the other two. Draws with small shaders
-#                              of one shape each: the general one takes an A7 several times as long.
-RUNE_REV="$(sed -n 's/^rune = .*rev = "\([0-9a-f]*\)".*/\1/p' "${RUNE_DIR}/Cargo.toml")"
-[[ -n "$RUNE_REV" ]] || { echo "✗ No Rune rev found in nano-rune/Cargo.toml" >&2; exit 1; }
-RUNE_COPY="${SCRIPT_DIR}/build-rune"
-RUNE_PATCHES=("${SCRIPT_DIR}/patches/rune-embed-host.patch")
+# The legacy build uses a copy of the pinned Rune revision with ios/patches/rune-legacy.patch
+# applied, patched in on the command line so Cargo.toml and other builds are unchanged. Rune itself
+# needs iOS 16 (see "iOS 12" in nano-rune/README.md for what the patch does).
+CARGO_LEGACY_ARGS=()
 if [[ "$LEGACY" == true ]]; then
-    RUNE_COPY="${SCRIPT_DIR}/build-rune-ios12"
-    RUNE_PATCHES+=("${SCRIPT_DIR}/patches/rune-ios12.patch" "${SCRIPT_DIR}/patches/rune-old-gpu.patch")
-fi
-if [[ ! -d "${RUNE_COPY}/.git" ]]; then
-    git init -q "$RUNE_COPY"
-fi
-# Re-applied only when the copy isn't at this rev with exactly these patches, so Cargo's
-# fingerprints (file times) survive between builds.
-RUNE_STAMP="${RUNE_REV} $(cat "${RUNE_PATCHES[@]}" | shasum -a 256 | cut -d' ' -f1)"
-if [[ "$(cat "${RUNE_COPY}/.git/ssg-patches" 2>/dev/null)" != "$RUNE_STAMP" ]]; then
-    if [[ "$(git -C "$RUNE_COPY" rev-parse -q --verify HEAD)" != "$RUNE_REV" ]]; then
-        echo "▶ Fetching Rune ${RUNE_REV:0:9}…"
-        git -C "$RUNE_COPY" fetch -q --depth 1 https://github.com/anomalyco/rune "$RUNE_REV"
+    RUNE_REV="$(sed -n 's/^rune = .*rev = "\([0-9a-f]*\)".*/\1/p' "${RUNE_DIR}/Cargo.toml")"
+    [[ -n "$RUNE_REV" ]] || { echo "✗ No Rune rev found in nano-rune/Cargo.toml" >&2; exit 1; }
+    RUNE_COPY="${SCRIPT_DIR}/build-rune-legacy"
+    RUNE_PATCH="${SCRIPT_DIR}/patches/rune-legacy.patch"
+    if [[ ! -d "${RUNE_COPY}/.git" ]]; then
+        git init -q "$RUNE_COPY"
     fi
-    echo "▶ Patching Rune…"
-    git -C "$RUNE_COPY" reset -q --hard "$RUNE_REV"
-    git -C "$RUNE_COPY" clean -qfd
-    git -C "$RUNE_COPY" apply "${RUNE_PATCHES[@]}"
-    echo "$RUNE_STAMP" > "${RUNE_COPY}/.git/ssg-patches"
-fi
-CARGO_PATCH_ARGS=(--config "patch.\"https://github.com/anomalyco/rune\".rune.path=\"${RUNE_COPY}/crates/rune\"")
-if [[ "$LEGACY" == true ]]; then
-    # wgpu-hal too: its Metal backend gets base vertex / first instance emulation for the A7/A8.
-    CARGO_PATCH_ARGS+=(--config "patch.crates-io.wgpu-hal.path=\"${RUNE_COPY}/vendor/wgpu-hal\"")
+    # Re-applied only when the copy isn't at this rev with exactly this patch, so Cargo's
+    # fingerprints (file times) survive between builds.
+    RUNE_STAMP="${RUNE_REV} $(shasum -a 256 < "$RUNE_PATCH" | cut -d' ' -f1)"
+    if [[ "$(cat "${RUNE_COPY}/.git/ssg-patches" 2>/dev/null)" != "$RUNE_STAMP" ]]; then
+        if [[ "$(git -C "$RUNE_COPY" rev-parse -q --verify HEAD)" != "$RUNE_REV" ]]; then
+            echo "▶ Fetching Rune ${RUNE_REV:0:9}…"
+            git -C "$RUNE_COPY" fetch -q --depth 1 https://github.com/anomalyco/rune "$RUNE_REV"
+        fi
+        echo "▶ Patching Rune…"
+        git -C "$RUNE_COPY" reset -q --hard "$RUNE_REV"
+        git -C "$RUNE_COPY" clean -qfd
+        git -C "$RUNE_COPY" apply "$RUNE_PATCH"
+        echo "$RUNE_STAMP" > "${RUNE_COPY}/.git/ssg-patches"
+    fi
+    CARGO_LEGACY_ARGS=(
+        --config "patch.\"https://github.com/anomalyco/rune\".rune.path=\"${RUNE_COPY}/crates/rune\""
+        --features old-ios
+    )
 fi
 APP_PATH="${OUT_DIR}/${APP_NAME}.app"
 CARGO_PROFILE_DIR=release
@@ -174,13 +166,13 @@ if ! rustup target list --installed | grep -qx "$RUST_TARGET"; then
 fi
 echo "▶ Building the Rust UI…"
 export IPHONEOS_DEPLOYMENT_TARGET="$MIN_IOS"
-if [[ -f "${RUNE_DIR}/Cargo.lock" ]]; then
+if [[ "$LEGACY" == true && -f "${RUNE_DIR}/Cargo.lock" ]]; then
     # The patch moves Rune's crates from git to a path in Cargo.lock: keep the one from Cargo.toml.
     LOCK_BACKUP="$(mktemp)"
     cp "${RUNE_DIR}/Cargo.lock" "$LOCK_BACKUP"
     trap 'cp "$LOCK_BACKUP" "${RUNE_DIR}/Cargo.lock"; rm -f "$LOCK_BACKUP"' EXIT
 fi
-(cd "$RUNE_DIR" && cargo "${CARGO_PATCH_ARGS[@]+"${CARGO_PATCH_ARGS[@]}"}" build \
+(cd "$RUNE_DIR" && cargo build "${CARGO_LEGACY_ARGS[@]+"${CARGO_LEGACY_ARGS[@]}"}" \
     "${CARGO_PROFILE_ARGS[@]+"${CARGO_PROFILE_ARGS[@]}"}" \
     "${CARGO_TARGET_DIR_ARGS[@]+"${CARGO_TARGET_DIR_ARGS[@]}"}" --target "$RUST_TARGET" --bin "$EXE_NAME")
 EXE="${CARGO_TARGET_ROOT}/${RUST_TARGET}/${CARGO_PROFILE_DIR}/${EXE_NAME}"

@@ -1,0 +1,3670 @@
+diff --git a/crates/rune-el/src/el/tx.rs b/crates/rune-el/src/el/tx.rs
+index 147a2d42..bec4a690 100644
+--- a/crates/rune-el/src/el/tx.rs
++++ b/crates/rune-el/src/el/tx.rs
+@@ -28,6 +28,7 @@ mod keys;
+ mod press;
+ mod quit;
+ #[doc(hidden)] pub mod rects;
++#[doc(hidden)] pub mod rehearse;
+ mod scoped_pointer;
+ mod scroll;
+ #[cfg(any(test, feature = "test-support"))]
+diff --git a/crates/rune-el/src/el/tx/rehearse.rs b/crates/rune-el/src/el/tx/rehearse.rs
+new file mode 100644
+index 00000000..27ddd109
+--- /dev/null
++++ b/crates/rune-el/src/el/tx/rehearse.rs
+@@ -0,0 +1,34 @@
++//! `Tx::rehearse`: a view the window isn't showing, drawn once where nobody sees it.
++
++use crate::el::Tx;
++
++/// The state change that shows the view to rehearse, and the one that puts the state back.
++#[doc(hidden)]
++pub struct Rehearsal<S: 'static> {
++    pub enter: fn(&mut S),
++    pub leave: fn(&mut S),
++}
++
++thread_local! {
++    static REHEARSE: std::cell::RefCell<Option<Box<dyn std::any::Any>>> = const { std::cell::RefCell::new(None) };
++}
++
++impl Tx {
++    /// Asks an embedded layer's host to rehearse a view in its next quiet frame: run `enter`, lay
++    /// the window out and send its new glyphs and images to the GPU, then run `leave`, all before
++    /// anything is presented and before any input is handled. What it shaped, rasterized and
++    /// uploaded stays cached, so showing that view later costs what showing it again does. `poll`
++    /// may run between the two. One request is held, the latest. Hosts other than `LayerHost` on
++    /// Apple platforms drop it.
++    pub fn rehearse<S: 'static>(&mut self, enter: fn(&mut S), leave: fn(&mut S)) {
++        REHEARSE.with_borrow_mut(|r| *r = Some(Box::new(Rehearsal { enter, leave })));
++    }
++
++    /// Takes the request if it is for a window of state `S`.
++    #[doc(hidden)]
++    pub fn take_rehearsal<S: 'static>() -> Option<Rehearsal<S>> {
++        REHEARSE.with_borrow_mut(|r| {
++            r.as_ref()?.is::<Rehearsal<S>>().then(|| r.take())??.downcast().ok().map(|r| *r)
++        })
++    }
++}
+diff --git a/crates/rune-gpu/src/backend.rs b/crates/rune-gpu/src/backend.rs
+index 3f7b82ad..5de2f41c 100644
+--- a/crates/rune-gpu/src/backend.rs
++++ b/crates/rune-gpu/src/backend.rs
+@@ -216,7 +216,9 @@ pub fn current() -> GpuBackend {
+ /// The oldest macOS and iOS the native backend runs on: it writes MSL 3.0, and its precompiled
+ /// libraries are built for macOS 13 and iOS 16.
+ const MACOS_FLOOR: u32 = 13;
+-const IOS_FLOOR: u32 = 16;
++///
++/// With the WGSL compiler linked in, iOS 12 to 15 run it too: every shader compiles on the device.
++const IOS_FLOOR: u32 = if cfg!(feature = "metal-wgsl-compiler") { 12 } else { 16 };
+ 
+ /// `backend`, or wgpu when it is the native one and either the host driver failed native Metal
+ /// initialization (`unavailable`) or the OS (`os_major`) is older than it runs on. An unknown
+@@ -241,6 +243,65 @@ fn os_major() -> Option<u32> {
+ #[cfg(not(all(target_vendor = "apple", feature = "metal-backend")))]
+ fn os_major() -> Option<u32> { None }
+ 
++static NO_BASE_INSTANCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++/// Whether a draw's first instance reaches the shader's `instance_index`. Apple GPU families 1 and
++/// 2 (A7, A8) can't start a draw past instance 0: there the native backend moves the instance
++/// buffers instead, and `instance_index` counts from 0. Known once a device exists.
++pub fn first_instance_reaches_shader() -> bool {
++    !NO_BASE_INSTANCE.load(Ordering::Relaxed)
++}
++
++/// Whether this device draws the way old iOS does: none of Rune's precompiled shaders load before
++/// iOS 16, and the GPUs there are slow enough that each kind of shape needs a small shader of its
++/// own.
++pub fn old_ios() -> bool {
++    #[cfg(all(target_vendor = "apple", feature = "metal-backend"))]
++    {
++        static OLD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++        *OLD.get_or_init(|| {
++            pretend_old_ios() || (cfg!(target_os = "ios") && os_major().is_some_and(|v| v < 16))
++        })
++    }
++    #[cfg(not(all(target_vendor = "apple", feature = "metal-backend")))]
++    {
++        false
++    }
++}
++
++/// Whether `RUNE_GPU_OLD_IOS=1` asks a newer GPU to draw the way an iOS 12 device with an A7 does:
++/// shaders compiled on the device as MSL 2.1, and draws that start at instance 0. For testing that
++/// path on a Mac or in the Simulator.
++#[cfg(all(target_vendor = "apple", feature = "metal-backend"))]
++pub fn pretend_old_ios() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| {
++        cfg!(feature = "metal-wgsl-compiler")
++            && std::env::var_os("RUNE_GPU_OLD_IOS").is_some_and(|v| v == "1" || v == "wait")
++    })
++}
++
++/// Whether a frame also waits for the small shaders it asks for (`RUNE_GPU_OLD_IOS=wait`), rather
++/// than drawing with the general one until they are made: a still scene draws only once.
++pub fn pretend_old_ios_waits() -> bool {
++    #[cfg(all(target_vendor = "apple", feature = "metal-backend"))]
++    {
++        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++        *ON.get_or_init(|| {
++            pretend_old_ios() && std::env::var_os("RUNE_GPU_OLD_IOS").is_some_and(|v| v == "wait")
++        })
++    }
++    #[cfg(not(all(target_vendor = "apple", feature = "metal-backend")))]
++    {
++        false
++    }
++}
++
++#[cfg(all(target_vendor = "apple", feature = "metal-backend"))]
++pub(crate) fn note_no_base_instance() {
++    NO_BASE_INSTANCE.store(true, Ordering::Relaxed);
++}
++
+ /// What `RUNE_GPU_LOG` calls the backend `adapter` is on.
+ #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+ pub(crate) fn label(adapter: &crate::Adapter) -> &'static str {
+diff --git a/crates/rune-gpu/src/metal/binding.rs b/crates/rune-gpu/src/metal/binding.rs
+index b0d62102..c02e6cd2 100644
+--- a/crates/rune-gpu/src/metal/binding.rs
++++ b/crates/rune-gpu/src/metal/binding.rs
+@@ -26,6 +26,8 @@ pub(super) struct PassDeviceInfo {
+     pub(super) device_id: usize,
+     pub(super) min_uniform_align: u32,
+     pub(super) min_storage_align: u32,
++    /// `Shared::base_instance`.
++    pub(super) base_instance: bool,
+ }
+ 
+ impl PassDeviceInfo {
+@@ -35,6 +37,7 @@ impl PassDeviceInfo {
+             device_id: shared.device_id(),
+             min_uniform_align: shared.min_uniform_buffer_offset_alignment,
+             min_storage_align: shared.min_storage_buffer_offset_alignment,
++            base_instance: shared.base_instance,
+         }
+     }
+ }
+diff --git a/crates/rune-gpu/src/metal/device.rs b/crates/rune-gpu/src/metal/device.rs
+index 6a228789..f65eebc0 100644
+--- a/crates/rune-gpu/src/metal/device.rs
++++ b/crates/rune-gpu/src/metal/device.rs
+@@ -76,6 +76,8 @@ pub(crate) struct Shared {
+     /// Whether `device` and OS support 4-byte extended-range `BGR10_XR` / `BGR10_XR_sRGB`
+     /// drawables and render targets (`MTLGPUFamily::Apple3+` on macOS 11+ / iOS 10+).
+     pub(super) supports_bgr10_xr: bool,
++    /// Whether draws can start at a base vertex or base instance (not Apple GPU families 1 and 2).
++    pub(super) base_instance: bool,
+     /// Features enabled when this device was requested (used by blit mipgen, bundle, binding-array, and query checks).
+     pub(super) device_features: crate::types::Features,
+     /// Hardware counter-sampling points probed from `device`.
+@@ -716,6 +718,8 @@ pub(super) fn metal_language_version(lang: (u8, u8)) -> MTLLanguageVersion {
+         (3, 1) => MTLLanguageVersion::Version3_1,
+         (3, 0) => MTLLanguageVersion::Version3_0,
+         (2, 4) => MTLLanguageVersion::Version2_4,
++        (2, 2) => MTLLanguageVersion::Version2_2,
++        (2, 1) => MTLLanguageVersion::Version2_1,
+         _ => MTLLanguageVersion::Version2_3,
+     }
+ }
+@@ -723,9 +727,16 @@ pub(super) fn metal_language_version(lang: (u8, u8)) -> MTLLanguageVersion {
+ /// Initial MSL version for this OS and `device`. Metal 3+ GPUs use the full OS-matching
+ /// standard; legacy Metal 2 GPUs cap at MSL 3.1 (`crate::msl_version::select_msl_version`).
+ pub(super) fn msl_version(device: &MTLDevice) -> ((u8, u8), MTLLanguageVersion) {
++    if crate::backend::pretend_old_ios() {
++        return ((2, 1), MTLLanguageVersion::Version2_1);
++    }
+     let major = procwatch::os_version()
+         .and_then(procwatch::OsVersion::major)
+         .unwrap_or(0);
++    #[cfg(target_os = "ios")]
++    if let Some(lang) = crate::msl_version::old_ios_msl_version(major) {
++        return (lang, metal_language_version(lang));
++    }
+     #[cfg(not(target_os = "macos"))]
+     let major = crate::msl_version::normalize_ios_major(major);
+     let lang = crate::msl_version::select_msl_version(major, device.supports_family(MTLGPUFamily::Metal3));
+diff --git a/crates/rune-gpu/src/metal/device/create.rs b/crates/rune-gpu/src/metal/device/create.rs
+index 5b069a61..8fce7a58 100644
+--- a/crates/rune-gpu/src/metal/device/create.rs
++++ b/crates/rune-gpu/src/metal/device/create.rs
+@@ -100,6 +100,11 @@ pub(in crate::metal) fn new_with_queue(
+     };
+     let supports_indirect = crate::features::supports_indirect_first_instance(caps);
+     let supports_bgr10_xr = caps.apple3 && super::super::os_at_least((11, 0, 0), (10, 0, 0), (10, 0, 0), (1, 0, 0));
++    let base_instance =
++        (caps.apple3 || !cfg!(target_os = "ios")) && !crate::backend::pretend_old_ios();
++    if !base_instance {
++        crate::backend::note_no_base_instance();
++    }
+     let msl = AtomicU16::new(crate::msl_version::encode_msl_version(caps.msl_version));
+     let shared = Arc::new(Shared {
+         key: crate::types::DeviceKey::next(),
+@@ -121,6 +126,7 @@ pub(in crate::metal) fn new_with_queue(
+             .max_compute_workgroups_per_dimension
+             .min(crate::types::Limits::default().max_compute_workgroups_per_dimension),
+         supports_bgr10_xr,
++        base_instance,
+         device_features: desc.required_features,
+         counter_caps,
+         timestamp_period,
+diff --git a/crates/rune-gpu/src/metal/exports/pipeline_direct.rs b/crates/rune-gpu/src/metal/exports/pipeline_direct.rs
+index 3d8d4d26..8b5f34ef 100644
+--- a/crates/rune-gpu/src/metal/exports/pipeline_direct.rs
++++ b/crates/rune-gpu/src/metal/exports/pipeline_direct.rs
+@@ -555,6 +555,7 @@ pub(super) fn create_render_pipeline_direct(
+         }
+     }
+     let mut required_vertex_slots = 0u32;
++    let mut vertex_steps = [(0u32, false); crate::metal::pass::VERTEX_SLOTS];
+     if !desc.vertex.buffers.is_empty() {
+         let vertex_stage_buffers = layout.stage_counts()[0].buffers;
+         let vd = MTLVertexDescriptor::new();
+@@ -568,6 +569,9 @@ pub(super) fn create_render_pipeline_direct(
+                 }
+             };
+             required_vertex_slots |= 1u32 << i;
++            if let Some(step) = vertex_steps.get_mut(i) {
++                *step = (vb.array_stride as u32, vb.step_mode == types::VertexStepMode::Instance);
++            }
+             // SAFETY: `check_vertex_buffer_slot` verified `metal_slot < 31` and clear of
+             // vertex-stage buffers, and `validate_render_pipeline_bounds` verified every
+             // `a.shader_location < 31`.
+@@ -706,6 +710,7 @@ pub(super) fn create_render_pipeline_direct(
+                 writes_depth,
+                 writes_stencil,
+                 required_vertex_slots,
++                vertex_steps,
+                 sized,
+                 _live: Some(Live::new(&shared.render_pipelines)),
+             }),
+diff --git a/crates/rune-gpu/src/metal/mod.rs b/crates/rune-gpu/src/metal/mod.rs
+index 673c94c7..35a4847e 100644
+--- a/crates/rune-gpu/src/metal/mod.rs
++++ b/crates/rune-gpu/src/metal/mod.rs
+@@ -316,9 +316,11 @@ fn limits(
+     let storage = buffer & !(u64::from(crate::types::STORAGE_BINDING_SIZE_ALIGNMENT) - 1);
+     let threads = device.max_threads_per_threadgroup();
+     let apple4 = device.supports_family(MTLGPUFamily::Apple4);
++    // An A7 or A8 stops at 8192.
++    let max_texture = if crate::backend::old_ios() { 8192 } else { 16384 };
+     crate::types::Limits {
+-        max_texture_dimension_1d: 16384,
+-        max_texture_dimension_2d: 16384,
++        max_texture_dimension_1d: max_texture,
++        max_texture_dimension_2d: max_texture,
+         max_texture_array_layers: 2048,
+         max_color_attachments: crate::features::max_color_attachments(caps),
+         max_color_attachment_bytes_per_sample: crate::features::max_color_attachment_bytes_per_sample(apple4, caps),
+diff --git a/crates/rune-gpu/src/metal/pass.rs b/crates/rune-gpu/src/metal/pass.rs
+index 79ac6d2c..0987c9bd 100644
+--- a/crates/rune-gpu/src/metal/pass.rs
++++ b/crates/rune-gpu/src/metal/pass.rs
+@@ -669,9 +669,53 @@ impl MetalPass {
+         }
+     }
+ 
++    /// Whether a draw from `base_vertex` and `first_instance` has to move the vertex buffers
++    /// instead: Apple GPU families 1 and 2 throw for a base vertex or base instance.
++    #[inline]
++    fn must_shift(&self, base_vertex: i32, first_instance: u32) -> bool {
++        (base_vertex != 0 || first_instance != 0) && !self.device.base_instance
++    }
++
++    /// Moves the bound vertex buffers to where a draw from `base_vertex` and `first_instance`
++    /// starts reading them, or back to where they were bound (`restore`).
++    #[cold]
++    fn shift_vertex_buffers(&self, base_vertex: i32, first_instance: u32, restore: bool) {
++        let (Some(enc), Some(pipeline)) = (&self.raw, &self.pipeline) else { return };
++        for (slot, bound) in self.vertex.iter().enumerate() {
++            let (stride, per_instance) = pipeline.vertex_steps[slot];
++            let first = if per_instance { i64::from(first_instance) } else { i64::from(base_vertex) };
++            let (Some(bound), true) = (bound, stride != 0 && first != 0) else { continue };
++            let base = crate::indirect::vertex_bind_offset(bound.offset as usize, bound.size, bound.raw.size);
++            let shift = if restore { 0 } else { first * i64::from(stride) };
++            let Ok(offset) = usize::try_from(base as i64 + shift) else { continue };
++            if offset as u64 >= bound.raw.size { continue }
++            // SAFETY: `bound.raw` is the buffer bound at this slot, and `offset` is inside it.
++            unsafe { enc.set_vertex_buffer_offset(offset, vertex_slot(slot as u32)) };
++        }
++    }
++
+     pub(super) fn draw_raw(&mut self, vertices: Range<u32>, instances: Range<u32>) {
+         if vertices.is_empty() || instances.is_empty() || !self.ensure_draw_ready("RenderPass::draw") { return }
+         let (Some(enc), Some(pipeline)) = (&self.raw, &self.pipeline) else { return };
++        if self.must_shift(0, instances.start) {
++            self.shift_vertex_buffers(0, instances.start, false);
++            // SAFETY: as below; the buffers were moved to the first instance.
++            unsafe {
++                enc.draw_primitives_from_zero(
++                    pipeline.primitive, vertices.start as usize, vertices.len(), instances.len(),
++                )
++            };
++            self.shift_vertex_buffers(0, instances.start, true);
++            return;
++        }
++        if !self.device.base_instance {
++            // SAFETY: as below.
++            return unsafe {
++                enc.draw_primitives_from_zero(
++                    pipeline.primitive, vertices.start as usize, vertices.len(), instances.len(),
++                )
++            };
++        }
+         // SAFETY: wgpu validated the draw against the bound pipeline and buffers.
+         unsafe {
+             enc.draw_primitives(
+@@ -695,6 +739,18 @@ impl MetalPass {
+             }
+         };
+         let Some(byte_offset) = offset.checked_add(byte_start).and_then(|o| usize::try_from(o).ok()) else { return };
++        if !self.device.base_instance {
++            let shift = self.must_shift(base_vertex, instances.start);
++            if shift { self.shift_vertex_buffers(base_vertex, instances.start, false); }
++            // SAFETY: as below; the buffers were moved to the base vertex and first instance.
++            unsafe {
++                enc.draw_indexed_primitives_from_zero(
++                    pipeline.primitive, indices.len(), *kind, &buffer.raw, byte_offset, instances.len(),
++                )
++            };
++            if shift { self.shift_vertex_buffers(base_vertex, instances.start, true); }
++            return;
++        }
+         // SAFETY: `set_index_buffer_raw` verified INDEX usage, same-device ownership, and
+         // `*stride`-byte alignment; `byte_end <= *size` and `offset + byte_end <= buffer.size`
+         // hold above; `buffer` stays retained in `self.keep`.
+diff --git a/crates/rune-gpu/src/metal/pipeline.rs b/crates/rune-gpu/src/metal/pipeline.rs
+index 4d778c6d..906ff090 100644
+--- a/crates/rune-gpu/src/metal/pipeline.rs
++++ b/crates/rune-gpu/src/metal/pipeline.rs
+@@ -208,6 +208,9 @@ pub(crate) struct PipelineRaw {
+     pub(super) writes_stencil: bool,
+     /// Bit `i` is set when vertex buffer slot `i` is declared on this pipeline.
+     pub(super) required_vertex_slots: u32,
++    /// Per vertex buffer slot, its stride and whether it steps per instance, for GPUs whose draws
++    /// can't start at a base vertex or base instance (`MetalPass::shift_vertex_buffers`).
++    pub(super) vertex_steps: [(u32, bool); super::pass::VERTEX_SLOTS],
+     /// Per stage, the `(binding, array_index)` entries whose lengths its sizes buffer holds.
+     pub(super) sized: [Vec<(ResourceBinding, u32)>; 2],
+     pub(super) _live: Option<Live>,
+diff --git a/crates/rune-gpu/src/msl_version.rs b/crates/rune-gpu/src/msl_version.rs
+index 6c8e6ecb..706cce2d 100644
+--- a/crates/rune-gpu/src/msl_version.rs
++++ b/crates/rune-gpu/src/msl_version.rs
+@@ -26,13 +26,15 @@ pub(crate) const METAL2_MAX_MSL: (u8, u8) = (3, 1);
+ pub(crate) const BUILTIN_MIN_MSL: (u8, u8) = (3, 0);
+ 
+ /// Supported MSL versions in descending preference order for runtime fallback.
+-pub(crate) const MSL_VERSIONS: [(u8, u8); 6] = [
++pub(crate) const MSL_VERSIONS: [(u8, u8); 8] = [
+     (4, 0),
+     (3, 2),
+     (3, 1),
+     (3, 0),
+     (2, 4),
+     (2, 3),
++    (2, 2),
++    (2, 1),
+ ];
+ 
+ /// Maps an iOS/iPadOS/tvOS major OS version onto the matching macOS major version scale used by
+@@ -68,6 +70,17 @@ pub(crate) const fn select_msl_version(os_major: u32, supports_metal3: bool) ->
+     }
+ }
+ 
++/// The MSL version of an iOS older than [`normalize_ios_major`] tells apart: iOS 12 compiles MSL
++/// 2.1 at most, and iOS 13 2.2.
++#[cfg_attr(any(not(target_os = "ios"), test), allow(dead_code))]
++pub(crate) const fn old_ios_msl_version(ios_major: u32) -> Option<(u8, u8)> {
++    match ios_major {
++        1..=12 => Some((2, 1)),
++        13 => Some((2, 2)),
++        _ => None,
++    }
++}
++
+ /// Packs `(major, minor)` into a `u16` whose numeric ordering matches lexicographic version order,
+ /// enabling lock-free monotonic lowering with `AtomicU16::fetch_min`.
+ pub(crate) const fn encode_msl_version(lang: (u8, u8)) -> u16 {
+diff --git a/crates/rune-host/src/platform/network/apple.rs b/crates/rune-host/src/platform/network/apple.rs
+index 5cc1e9b6..39fad690 100644
+--- a/crates/rune-host/src/platform/network/apple.rs
++++ b/crates/rune-host/src/platform/network/apple.rs
+@@ -37,7 +37,7 @@ unsafe extern "C" {
+     fn nw_path_get_status(path: *mut c_void) -> i32;
+     fn nw_path_is_equal(path: *mut c_void, other_path: *mut c_void) -> bool;
+     fn nw_path_is_expensive(path: *mut c_void) -> bool;
+-    fn nw_path_is_constrained(path: *mut c_void) -> bool;
++    // `nw_path_is_constrained` (iOS 13, macOS 10.15) is looked up at run time (`is_constrained`).
+     fn nw_path_uses_interface_type(path: *mut c_void, interface_type: i32) -> bool;
+ }
+ 
+@@ -94,7 +94,7 @@ impl AppleNetworkWatch {
+                     (
+                         nw_path_get_status(path),
+                         nw_path_is_expensive(path),
+-                        nw_path_is_constrained(path),
++                        is_constrained(path),
+                         nw_path_uses_interface_type(path, NW_INTERFACE_TYPE_WIFI),
+                         nw_path_uses_interface_type(path, NW_INTERFACE_TYPE_CELLULAR),
+                         nw_path_uses_interface_type(path, NW_INTERFACE_TYPE_WIRED),
+@@ -167,3 +167,19 @@ impl Drop for AppleNetworkWatch {
+         }
+     }
+ }
++
++/// Low Data Mode (`nw_path_is_constrained`), or `false` on an OS without it.
++///
++/// # Safety
++/// `path` must be a live `nw_path_t`.
++unsafe fn is_constrained(path: *mut c_void) -> bool {
++    type Query = unsafe extern "C" fn(*mut c_void) -> bool;
++    static QUERY: std::sync::OnceLock<Option<Query>> = std::sync::OnceLock::new();
++    let query = QUERY.get_or_init(|| {
++        let f = rune_objc::weak::symbol(c"nw_path_is_constrained");
++        // SAFETY: `nw_path_is_constrained` has the signature `bool (nw_path_t)`.
++        (!f.is_null()).then(|| unsafe { std::mem::transmute::<*mut c_void, Query>(f) })
++    });
++    // SAFETY: the caller guarantees `path` is a live `nw_path_t`.
++    query.is_some_and(|query| unsafe { query(path) })
++}
+diff --git a/crates/rune-host/src/platform/preferences.rs b/crates/rune-host/src/platform/preferences.rs
+index 0541e6a9..d549aac4 100644
+--- a/crates/rune-host/src/platform/preferences.rs
++++ b/crates/rune-host/src/platform/preferences.rs
+@@ -214,8 +214,6 @@ unsafe extern "C" {
+     fn UIAccessibilityDarkerSystemColorsEnabled() -> rune_objc::BOOL;
+     fn UIAccessibilityIsReduceTransparencyEnabled() -> rune_objc::BOOL;
+     fn UIAccessibilityIsBoldTextEnabled() -> rune_objc::BOOL;
+-    fn UIAccessibilityButtonShapesEnabled() -> rune_objc::BOOL;
+-    fn UIAccessibilityShouldDifferentiateWithoutColor() -> rune_objc::BOOL;
+     fn UIAccessibilityIsInvertColorsEnabled() -> rune_objc::BOOL;
+ }
+ 
+@@ -355,7 +353,7 @@ unsafe extern "C" {
+     #[cfg(target_os = "ios")]
+     {
+         // SAFETY: `UIAccessibilityButtonShapesEnabled` is a standard UIKit C function (iOS 14+).
+-        unsafe { rune_objc::from_objc_bool(UIAccessibilityButtonShapesEnabled()) }
++        unsafe { rune_objc::weak::bool_fn(c"UIAccessibilityButtonShapesEnabled") }
+     }
+     #[cfg(target_os = "macos")]
+     {
+@@ -391,7 +389,7 @@ unsafe extern "C" {
+     #[cfg(target_os = "ios")]
+     {
+         // SAFETY: `UIAccessibilityShouldDifferentiateWithoutColor` is a standard UIKit C function (iOS 13+).
+-        unsafe { rune_objc::from_objc_bool(UIAccessibilityShouldDifferentiateWithoutColor()) }
++        unsafe { rune_objc::weak::bool_fn(c"UIAccessibilityShouldDifferentiateWithoutColor") }
+     }
+     #[cfg(target_os = "macos")]
+     {
+diff --git a/crates/rune-host/src/platform/target_hooks/ios.rs b/crates/rune-host/src/platform/target_hooks/ios.rs
+index 4917e1b4..0c803240 100644
+--- a/crates/rune-host/src/platform/target_hooks/ios.rs
++++ b/crates/rune-host/src/platform/target_hooks/ios.rs
+@@ -32,6 +32,9 @@ use super::incoming::MobileIncomingSinks;
+     fn has_compositor(&self) -> bool;
+     fn compositor_animating(&self) -> bool;
+     fn render_compositor(&mut self, args: CompositorArgs<'_>) -> bool;
++    /// Takes the app's `Tx::rehearse` request, if it made one: shows that view, runs `view`, and
++    /// puts the app's own view back.
++    fn rehearse(&mut self, view: &mut dyn FnMut(&mut dyn IosRuntimeTarget)) -> bool;
+ }
+ 
+ struct TypedIosRuntime<'a, S: 'static> {
+@@ -74,6 +77,20 @@ impl<S: 'static> IosRuntimeTarget for TypedIosRuntime<'_, S> {
+     fn render_compositor(&mut self, args: CompositorArgs<'_>) -> bool {
+         compositor::render(self.compositor.as_deref_mut(), self.rt, args)
+     }
++
++    fn rehearse(&mut self, view: &mut dyn FnMut(&mut dyn IosRuntimeTarget)) -> bool {
++        let Some(rehearsal) = Tx::take_rehearsal::<S>() else { return false };
++        self.rt.update(|s, tx| {
++            tx.instant();
++            (rehearsal.enter)(s);
++        });
++        view(self);
++        self.rt.update(|s, tx| {
++            tx.instant();
++            (rehearsal.leave)(s);
++        });
++        true
++    }
+ }
+ 
+ /// Type-erased typed state, runtime, compositor, queues, and hooks owned by `platform::ios`'s
+diff --git a/crates/rune-host/src/window/mod.rs b/crates/rune-host/src/window/mod.rs
+index 8eade797..85dfdb9a 100644
+--- a/crates/rune-host/src/window/mod.rs
++++ b/crates/rune-host/src/window/mod.rs
+@@ -278,7 +278,7 @@ use surface::acquire;
+     upgrade_metal_copy_src,
+ };
+ #[doc(hidden)] pub use surface::{Missed, Presented, TIMER_FRAME, rebuild_renderer_core};
+-#[cfg(any(target_os = "android", all(any(test, feature = "test-hooks"), not(target_arch = "wasm32"))))]
++#[cfg(any(target_os = "android", target_vendor = "apple", all(any(test, feature = "test-hooks"), not(target_arch = "wasm32"))))]
+ #[doc(hidden)] pub use surface::PresentedSurface;
+ #[cfg(not(target_arch = "wasm32"))]
+ #[doc(hidden)] pub use surface::{
+diff --git a/crates/rune-objc/src/lib.rs b/crates/rune-objc/src/lib.rs
+index ac247b17..9c50029b 100644
+--- a/crates/rune-objc/src/lib.rs
++++ b/crates/rune-objc/src/lib.rs
+@@ -120,6 +120,8 @@ pub mod retained;
+ pub mod runtime;
+ #[cfg(all(target_vendor = "apple", not(target_family = "wasm")))]
+ pub mod sel;
++/// Run-time lookup of symbols newer than the deployment target.
++pub mod weak;
+ 
+ #[cfg(all(target_vendor = "apple", not(target_family = "wasm")))]
+ pub use block::Block;
+diff --git a/crates/rune-objc/src/metal/command.rs b/crates/rune-objc/src/metal/command.rs
+index eec43abc..021dd829 100644
+--- a/crates/rune-objc/src/metal/command.rs
++++ b/crates/rune-objc/src/metal/command.rs
+@@ -2,7 +2,7 @@
+ //! [`MTLCommandEncoder`], [`MTLDrawable`], [`MTLEvent`], and [`MTLSharedEvent`].
+ 
+ use crate::cf::CFTimeInterval;
+-use crate::msg_send;
++use crate::{msg_send, sel};
+ use crate::retained::Retained;
+ use crate::runtime::{AnyObject, BOOL, NSUInteger, from_objc_bool};
+ 
+@@ -412,10 +412,32 @@ impl MTLSharedEvent {
+     /// Returns `true` if the event reached `value`, or `false` on timeout.
+     #[inline]
+     pub fn wait_until_signaled_value(&self, value: u64, timeout_ms: u64) -> bool {
++        // SAFETY: `self` is a valid `MTLSharedEvent`.
++        let blocks: BOOL = unsafe {
++            msg_send![self.as_objc_ptr(), respondsToSelector: sel!(waitUntilSignaledValue:timeoutMS:)]
++        };
++        if !from_objc_bool(blocks) {
++            return self.poll_until_signaled_value(value, timeout_ms);
++        }
+         // SAFETY: `self` is a valid `MTLSharedEvent`.
+         let v: BOOL = unsafe {
+             msg_send![self.as_objc_ptr(), waitUntilSignaledValue: value, timeoutMS: timeout_ms]
+         };
+         from_objc_bool(v)
+     }
++
++    /// [`Self::wait_until_signaled_value`] before iOS 15, which can't block on an event: sleeps in
++    /// quarter-millisecond steps.
++    #[cold]
++    fn poll_until_signaled_value(&self, value: u64, timeout_ms: u64) -> bool {
++        let start = std::time::Instant::now();
++        let timeout = std::time::Duration::from_millis(timeout_ms);
++        while self.signaled_value() < value {
++            if start.elapsed() >= timeout {
++                return false;
++            }
++            std::thread::sleep(std::time::Duration::from_micros(250));
++        }
++        true
++    }
+ }
+diff --git a/crates/rune-objc/src/metal/device.rs b/crates/rune-objc/src/metal/device.rs
+index 8976678a..cb77625d 100644
+--- a/crates/rune-objc/src/metal/device.rs
++++ b/crates/rune-objc/src/metal/device.rs
+@@ -166,8 +166,14 @@ impl MTLDevice {
+     /// Returns `true` if the CPU and GPU share unified memory.
+     #[inline]
+     pub fn has_unified_memory(&self) -> bool {
++        let obj = self.as_objc_ptr();
+         // SAFETY: `self` is a valid `MTLDevice`.
+-        let v: BOOL = unsafe { msg_send![self.as_objc_ptr(), hasUnifiedMemory] };
++        if !unsafe { responds_to(obj, sel!(hasUnifiedMemory)) } {
++            // iOS 13+; every iOS GPU shares memory with the CPU.
++            return cfg!(target_os = "ios");
++        }
++        // SAFETY: Verified above that `obj` responds to `hasUnifiedMemory`.
++        let v: BOOL = unsafe { msg_send![obj, hasUnifiedMemory] };
+         from_objc_bool(v)
+     }
+ 
+@@ -231,8 +237,34 @@ impl MTLDevice {
+     /// Returns `true` if the device supports `family`.
+     #[inline]
+     pub fn supports_family(&self, family: MTLGPUFamily) -> bool {
++        let obj = self.as_objc_ptr();
+         // SAFETY: `self` is a valid `MTLDevice`.
+-        let v: BOOL = unsafe { msg_send![self.as_objc_ptr(), supportsFamily: family] };
++        if !unsafe { responds_to(obj, sel!(supportsFamily:)) } {
++            return self.supports_family_by_feature_set(family);
++        }
++        // SAFETY: Verified above that `obj` responds to `supportsFamily:`.
++        let v: BOOL = unsafe { msg_send![obj, supportsFamily: family] };
++        from_objc_bool(v)
++    }
++
++    /// `supports_family` before iOS 13, which has only `supportsFeatureSet:`. The newer families
++    /// did not exist then.
++    #[cold]
++    fn supports_family_by_feature_set(&self, family: MTLGPUFamily) -> bool {
++        // `MTLFeatureSet_iOS_GPUFamily{1,2,3,4,5}_v1`.
++        let set: NSUInteger = match family {
++            MTLGPUFamily::Apple1 => 0,
++            MTLGPUFamily::Apple2 => 1,
++            MTLGPUFamily::Apple3 => 4,
++            MTLGPUFamily::Apple4 => 11,
++            MTLGPUFamily::Apple5 => 16,
++            _ => return false,
++        };
++        if cfg!(not(target_os = "ios")) {
++            return false;
++        }
++        // SAFETY: `self` is a valid `MTLDevice`, and `supportsFeatureSet:` is iOS 8+.
++        let v: BOOL = unsafe { msg_send![self.as_objc_ptr(), supportsFeatureSet: set] };
+         from_objc_bool(v)
+     }
+ 
+diff --git a/crates/rune-objc/src/metal/render.rs b/crates/rune-objc/src/metal/render.rs
+index c08b83f7..3c91c2af 100644
+--- a/crates/rune-objc/src/metal/render.rs
++++ b/crates/rune-objc/src/metal/render.rs
+@@ -3,8 +3,8 @@
+ use core::ffi::c_void;
+ 
+ use crate::macros::opt_ptr;
+-use crate::msg_send;
+-use crate::runtime::{NSInteger, NSUInteger, objc_bool};
++use crate::{msg_send, sel};
++use crate::runtime::{BOOL, NSInteger, NSUInteger, from_objc_bool, objc_bool};
+ 
+ use super::enums::{
+     MTLCullMode, MTLDepthClipMode, MTLIndexType, MTLPrimitiveType, MTLRenderStages,
+@@ -186,6 +186,14 @@ impl MTLRenderCommandEncoder {
+     ) {
+         // SAFETY: `self` and `texture` are valid; caller keeps `texture` alive through completion.
+         unsafe {
++            // The form with stages is iOS 13+.
++            let staged: BOOL =
++                msg_send![self.as_objc_ptr(), respondsToSelector: sel!(useResource:usage:stages:)];
++            if !from_objc_bool(staged) {
++                let (): () =
++                    msg_send![self.as_objc_ptr(), useResource: texture.as_objc_ptr(), usage: usage];
++                return;
++            }
+             let (): () = msg_send![
+                 self.as_objc_ptr(),
+                 useResource: texture.as_objc_ptr(),
+@@ -378,6 +386,76 @@ impl MTLRenderCommandEncoder {
+         }
+     }
+ 
++    /// Moves the vertex buffer bound at `index` to `offset`.
++    ///
++    /// # Safety
++    ///
++    /// A buffer must be bound at `index`, and `offset` must lie inside it.
++    #[inline]
++    pub unsafe fn set_vertex_buffer_offset(&self, offset: NSUInteger, index: NSUInteger) {
++        // SAFETY: Caller guarantees the bound buffer and the offset.
++        unsafe {
++            let (): () =
++                msg_send![self.as_objc_ptr(), setVertexBufferOffset: offset, atIndex: index];
++        }
++    }
++
++    /// Encodes an instanced draw call that starts at instance 0: the only kind Apple GPU
++    /// families 1 and 2 have.
++    ///
++    /// # Safety
++    ///
++    /// Bound pipeline state and resources must be valid for the draw range.
++    #[inline]
++    pub unsafe fn draw_primitives_from_zero(
++        &self,
++        primitive_type: MTLPrimitiveType,
++        vertex_start: NSUInteger,
++        vertex_count: NSUInteger,
++        instance_count: NSUInteger,
++    ) {
++        // SAFETY: Caller guarantees valid bound state and ranges.
++        unsafe {
++            let (): () = msg_send![
++                self.as_objc_ptr(),
++                drawPrimitives: primitive_type,
++                vertexStart: vertex_start,
++                vertexCount: vertex_count,
++                instanceCount: instance_count,
++            ];
++        }
++    }
++
++    /// Encodes an indexed instanced draw call with no base vertex or base instance: the only kind
++    /// Apple GPU families 1 and 2 have.
++    ///
++    /// # Safety
++    ///
++    /// `index_buffer` and all bound resources must be valid for the draw range.
++    #[inline]
++    pub unsafe fn draw_indexed_primitives_from_zero(
++        &self,
++        primitive_type: MTLPrimitiveType,
++        index_count: NSUInteger,
++        index_type: MTLIndexType,
++        index_buffer: &MTLBuffer,
++        index_buffer_offset: NSUInteger,
++        instance_count: NSUInteger,
++    ) {
++        // SAFETY: Caller guarantees valid bound state and index/vertex ranges.
++        unsafe {
++            let (): () = msg_send![
++                self.as_objc_ptr(),
++                drawIndexedPrimitives: primitive_type,
++                indexCount: index_count,
++                indexType: index_type,
++                indexBuffer: index_buffer.as_ptr(),
++                indexBufferOffset: index_buffer_offset,
++                instanceCount: instance_count,
++            ];
++        }
++    }
++
+     /// Encodes an indirect non-indexed draw call.
+     ///
+     /// # Safety
+diff --git a/crates/rune-objc/src/metal/resources.rs b/crates/rune-objc/src/metal/resources.rs
+index d956c6bb..2c3c6904 100644
+--- a/crates/rune-objc/src/metal/resources.rs
++++ b/crates/rune-objc/src/metal/resources.rs
+@@ -6,9 +6,9 @@ use core::ptr;
+ 
+ use crate::cf::{CFArray, CFArrayRef, CfRef, NSString};
+ use crate::macros::opt_ptr;
+-use crate::msg_send;
++use crate::{msg_send, sel};
+ use crate::retained::Retained;
+-use crate::runtime::{AnyObject, BOOL, NSRange, NSUInteger, objc_bool};
++use crate::runtime::{AnyObject, BOOL, NSRange, NSUInteger, from_objc_bool, objc_bool};
+ 
+ use super::enums::{
+     MTLLanguageVersion, MTLPurgeableState, MTLResourceOptions, MTLStorageMode, MTLTextureType,
+@@ -397,6 +397,12 @@ impl MTLCompileOptions {
+     pub fn set_preserve_invariance(&self, preserve: bool) {
+         // SAFETY: `self` is a valid `MTLCompileOptions`.
+         unsafe {
++            // iOS 14+; `[[invariant]]` alone decides before that.
++            let has: BOOL =
++                msg_send![self.as_objc_ptr(), respondsToSelector: sel!(setPreserveInvariance:)];
++            if !from_objc_bool(has) {
++                return;
++            }
+             let (): () = msg_send![self.as_objc_ptr(), setPreserveInvariance: objc_bool(preserve)];
+         }
+     }
+diff --git a/crates/rune-objc/src/metal/state.rs b/crates/rune-objc/src/metal/state.rs
+index 0b3aa152..1fcffc4f 100644
+--- a/crates/rune-objc/src/metal/state.rs
++++ b/crates/rune-objc/src/metal/state.rs
+@@ -3,9 +3,9 @@
+ 
+ use crate::cf::NSString;
+ use crate::macros::opt_ptr;
+-use crate::msg_send;
++use crate::{msg_send, sel};
+ use crate::retained::Retained;
+-use crate::runtime::{AnyObject, NSUInteger, objc_bool};
++use crate::runtime::{AnyObject, BOOL, NSUInteger, from_objc_bool, objc_bool};
+ 
+ use super::enums::{
+     MTLCompareFunction, MTLSamplerAddressMode, MTLSamplerBorderColor, MTLSamplerMinMagFilter,
+@@ -204,9 +204,13 @@ impl MTLSamplerDescriptor {
+     /// Sets `borderColor`.
+     #[inline]
+     pub fn set_border_color(&self, color: MTLSamplerBorderColor) {
+-        // SAFETY: `self` is valid.
++        // SAFETY: `self` is valid. The selector, new in iOS 14, is checked first: without it there is
++        // no border clamping either, so the colour is never read.
+         unsafe {
+-            let (): () = msg_send![self.as_objc_ptr(), setBorderColor: color];
++            let responds: BOOL = msg_send![self.as_objc_ptr(), respondsToSelector: sel!(setBorderColor:)];
++            if from_objc_bool(responds) {
++                let (): () = msg_send![self.as_objc_ptr(), setBorderColor: color];
++            }
+         }
+     }
+ 
+diff --git a/crates/rune-objc/src/weak.rs b/crates/rune-objc/src/weak.rs
+new file mode 100644
+index 00000000..2abb8635
+--- /dev/null
++++ b/crates/rune-objc/src/weak.rs
+@@ -0,0 +1,56 @@
++//! Run-time lookup of Apple framework symbols that are newer than the deployment target.
++//!
++//! An app built for an iOS older than Rune's own minimum weak-links the frameworks so that it can
++//! load there. A weak-linked symbol the OS lacks has address 0, so reading the `extern` static
++//! faults, and Rust may fold away a check for it because a static's address is never null. Looking
++//! the symbol up with `dlsym` gives an honest "not there".
++
++use core::ffi::{CStr, c_char, c_void};
++
++use crate::runtime::{AnyObject, BOOL, from_objc_bool};
++
++unsafe extern "C" {
++    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
++}
++
++/// `RTLD_DEFAULT` on Apple platforms: every image loaded in the process.
++const RTLD_DEFAULT: *mut c_void = core::ptr::without_provenance_mut(-2isize as usize);
++
++/// The address of the exported symbol `name`, or null when no loaded image exports it.
++#[must_use]
++pub fn symbol(name: &CStr) -> *mut c_void {
++    // SAFETY: `name` is NUL-terminated, and `dlsym` only reads the loaded images.
++    unsafe { dlsym(RTLD_DEFAULT, name.as_ptr()) }
++}
++
++/// The object held by an exported constant such as `NSString * const UIKeyInputF1`, or null when
++/// this OS does not export it.
++///
++/// # Safety
++/// `name` must name a constant that holds an Objective-C object pointer.
++#[must_use]
++pub unsafe fn constant(name: &CStr) -> *const AnyObject {
++    let slot = symbol(name).cast::<*const AnyObject>();
++    if slot.is_null() {
++        return core::ptr::null();
++    }
++    // SAFETY: the caller guarantees `name` is a constant holding an object pointer.
++    unsafe { *slot }
++}
++
++/// Calls an exported `BOOL name(void)`, or returns `false` when this OS does not export it.
++///
++/// # Safety
++/// `name` must name a C function that takes no arguments, returns `BOOL` and may be called on this
++/// thread.
++#[must_use]
++pub unsafe fn bool_fn(name: &CStr) -> bool {
++    let f = symbol(name);
++    if f.is_null() {
++        return false;
++    }
++    // SAFETY: the caller guarantees the signature.
++    let f = unsafe { core::mem::transmute::<*mut c_void, unsafe extern "C" fn() -> BOOL>(f) };
++    // SAFETY: the caller guarantees it may be called here.
++    from_objc_bool(unsafe { f() })
++}
+diff --git a/crates/rune-render-core/src/damaged/draw_armed.rs b/crates/rune-render-core/src/damaged/draw_armed.rs
+index 9ce6a3cb..59411354 100644
+--- a/crates/rune-render-core/src/damaged/draw_armed.rs
++++ b/crates/rune-render-core/src/damaged/draw_armed.rs
+@@ -372,7 +372,14 @@ impl Renderer {
+                     pass.set_pipeline(clear_pipeline);
+                     pass.draw(0..3, 0..1);
+                 } else {
+-                    pass.set_pipeline(self.draw_pipeline(self.format, None));
++                    // Write-only where it can be: the general shader's clear can cost more than what it redraws.
++                    #[cfg(any(target_os = "ios", target_os = "macos"))]
++                    let write_only = (rune_gpu::backend::old_ios() && clear[3] == 1.0 && size == self.target_frame(None).1)
++                        .then(|| self.pinned.as_deref()?.get(crate::variant::PINNED_SLOT_RECT_OPAQUE)?.as_ref())
++                        .flatten();
++                    #[cfg(not(any(target_os = "ios", target_os = "macos")))]
++                    let write_only = None;
++                    pass.set_pipeline(write_only.unwrap_or_else(|| self.draw_pipeline(self.format, None)));
+                     pass.set_bind_group(0, &self.bind_group, &[]);
+                     pass.set_vertex_buffer(0, quads.expect("checked").slice(..));
+                     pass.draw(0..crate::draw::frame_vertex_count(&self.uber), n as u32..n as u32 + 1);
+diff --git a/crates/rune-render-core/src/damaged/restore.rs b/crates/rune-render-core/src/damaged/restore.rs
+index 3a4f84ee..4b2854a6 100644
+--- a/crates/rune-render-core/src/damaged/restore.rs
++++ b/crates/rune-render-core/src/damaged/restore.rs
+@@ -27,7 +27,9 @@ pub fn supports_scroll_blit(
+     view_format: rune_gpu::TextureFormat,
+ ) -> bool {
+     restore_via_copy(usage, backend)
+-        || (supports_first_instance && crate::pass::blit::supports_render_pass_blit(view_format))
++        || (supports_first_instance
++            && rune_gpu::backend::first_instance_reaches_shader()
++            && crate::pass::blit::supports_render_pass_blit(view_format))
+ }
+ 
+ #[cfg(any(test, feature = "test-hooks"))]
+diff --git a/crates/rune-render-core/src/damaged/retained/policy.rs b/crates/rune-render-core/src/damaged/retained/policy.rs
+index f582f458..1b480892 100644
+--- a/crates/rune-render-core/src/damaged/retained/policy.rs
++++ b/crates/rune-render-core/src/damaged/retained/policy.rs
+@@ -172,6 +172,12 @@ impl RetainedDamagePolicy {
+     /// Selects the retained-damage policy for `adapter` (or [`Self::platform_default`] when
+     /// detached).
+     pub fn for_adapter(adapter: Option<&rune_gpu::Adapter>) -> Self {
++        // iOS before 16 (A7 to A10): like the low-fill-rate GPUs, a whole frame costs many times
++        // the pass that restores the last one, so any partial area is worth keeping it for.
++        #[cfg(any(target_os = "ios", target_os = "macos"))]
++        if rune_gpu::backend::old_ios() {
++            return Self::LowFillRateUma;
++        }
+         if USE_TBDR_RETAINED_GATE {
+             return Self::AppleTbdr;
+         }
+diff --git a/crates/rune-render-core/src/draw.rs b/crates/rune-render-core/src/draw.rs
+index a0bf6dc7..70000370 100644
+--- a/crates/rune-render-core/src/draw.rs
++++ b/crates/rune-render-core/src/draw.rs
+@@ -163,6 +163,9 @@ impl Renderer {
+             if !unscaled_viewport {
+                 ready[variant::PINNED_SLOT_RECT] = false;
+                 ready[variant::PINNED_SLOT_GRADIENT] = false;
++                ready[variant::PINNED_SLOT_SHADOW_FAST] = false;
++                ready[variant::PINNED_SLOT_LINEAR_FAST] = false;
++                ready[variant::PINNED_SLOT_RADIAL_FAST] = false;
+             }
+             if !unscaled_viewport || (sp_blocks.1 && shadow_all.is_none()) {
+                 ready[variant::PINNED_SLOT_RECT_FAST] = false;
+diff --git a/crates/rune-render-core/src/draw/chunks.rs b/crates/rune-render-core/src/draw/chunks.rs
+index 0afb63ed..55a1aae2 100644
+--- a/crates/rune-render-core/src/draw/chunks.rs
++++ b/crates/rune-render-core/src/draw/chunks.rs
+@@ -470,6 +470,13 @@ fn resolve_wide_pipeline<'a>(
+         (Some(p), RunPipeline::PinnedImageFast) => pick(p, variant::PINNED_SLOT_IMAGE_FAST),
+         (Some(p), RunPipeline::PinnedTriangle) => pick(p, variant::PINNED_SLOT_TRIANGLE),
+         (Some(p), RunPipeline::PinnedGradient) => pick(p, variant::PINNED_SLOT_GRADIENT),
++        (Some(p), RunPipeline::PinnedInset) => pick(p, variant::PINNED_SLOT_INSET),
++        (Some(p), RunPipeline::PinnedSegment) => pick(p, variant::PINNED_SLOT_SEGMENT),
++        (Some(p), RunPipeline::PinnedRadial) => pick(p, variant::PINNED_SLOT_RADIAL),
++        (Some(p), RunPipeline::PinnedDashed) => pick(p, variant::PINNED_SLOT_DASHED),
++        (Some(p), RunPipeline::PinnedShadowFast) => pick(p, variant::PINNED_SLOT_SHADOW_FAST),
++        (Some(p), RunPipeline::PinnedLinearFast) => pick(p, variant::PINNED_SLOT_LINEAR_FAST),
++        (Some(p), RunPipeline::PinnedRadialFast) => pick(p, variant::PINNED_SLOT_RADIAL_FAST),
+         (Some(_), RunPipeline::General) => base,
+     }
+ }
+@@ -529,6 +536,9 @@ impl Renderer {
+             if !unscaled_viewport {
+                 ready[variant::PINNED_SLOT_RECT] = false;
+                 ready[variant::PINNED_SLOT_GRADIENT] = false;
++                ready[variant::PINNED_SLOT_SHADOW_FAST] = false;
++                ready[variant::PINNED_SLOT_LINEAR_FAST] = false;
++                ready[variant::PINNED_SLOT_RADIAL_FAST] = false;
+             }
+             if !unscaled_viewport || sp_blocks.1 {
+                 ready[variant::PINNED_SLOT_RECT_FAST] = false;
+diff --git a/crates/rune-render-core/src/draw/culled.rs b/crates/rune-render-core/src/draw/culled.rs
+index 07f0ba6c..7a8f3c5d 100644
+--- a/crates/rune-render-core/src/draw/culled.rs
++++ b/crates/rune-render-core/src/draw/culled.rs
+@@ -39,6 +39,14 @@ pub(crate) fn wide_vertex_count(
+     {
+         return FAST_SHAPE_VERTICES;
+     }
++    if let Some(p) = pinned
++        && variant::demand::on_demand()
++        && [variant::PINNED_SLOT_SHADOW_FAST, variant::PINNED_SLOT_RADIAL_FAST, variant::PINNED_SLOT_DASHED]
++            .iter()
++            .any(|&slot| p.get(slot).and_then(Option::as_ref).is_some_and(|q| std::ptr::eq(q, pipeline)))
++    {
++        return variant::FRAME_VERTICES;
++    }
+     4
+ }
+ 
+@@ -140,6 +148,13 @@ pub(super) fn resolve_flat_wide_pipeline<'a>(
+         (Some(p), RunPipeline::PinnedImageFast) => pick(p, variant::PINNED_SLOT_IMAGE_FAST),
+         (Some(p), RunPipeline::PinnedTriangle) => pick(p, variant::PINNED_SLOT_TRIANGLE),
+         (Some(p), RunPipeline::PinnedGradient) => pick(p, variant::PINNED_SLOT_GRADIENT),
++        (Some(p), RunPipeline::PinnedInset) => pick(p, variant::PINNED_SLOT_INSET),
++        (Some(p), RunPipeline::PinnedSegment) => pick(p, variant::PINNED_SLOT_SEGMENT),
++        (Some(p), RunPipeline::PinnedRadial) => pick(p, variant::PINNED_SLOT_RADIAL),
++        (Some(p), RunPipeline::PinnedDashed) => pick(p, variant::PINNED_SLOT_DASHED),
++        (Some(p), RunPipeline::PinnedShadowFast) => pick(p, variant::PINNED_SLOT_SHADOW_FAST),
++        (Some(p), RunPipeline::PinnedLinearFast) => pick(p, variant::PINNED_SLOT_LINEAR_FAST),
++        (Some(p), RunPipeline::PinnedRadialFast) => pick(p, variant::PINNED_SLOT_RADIAL_FAST),
+         (Some(_), RunPipeline::General) => base_pipeline,
+     }
+ }
+diff --git a/crates/rune-render-core/src/draw/runs.rs b/crates/rune-render-core/src/draw/runs.rs
+index ea4de057..9373aa03 100644
+--- a/crates/rune-render-core/src/draw/runs.rs
++++ b/crates/rune-render-core/src/draw/runs.rs
+@@ -53,6 +53,9 @@ pub enum SpanRunPolicy {
+     /// Vulkan backend: allow up to [`MAX_IMAGE_SPAN_RUNS`] (`256`) runs and [`MIN_VULKAN_RUN`]
+     /// (`2`) instances per run when `PINNED_SLOT_GLYPH_ATLAS` or large tiles are active.
+     VulkanWide,
++    /// Old iOS (`rune_gpu::backend::old_ios`, A7 to A10): every run draws with its own pipeline,
++    /// however many there are. A switch there costs far less than the general shader's pixels.
++    Split,
+ }
+ 
+ impl SpanRunPolicy {
+@@ -116,6 +119,22 @@ pub enum RunKind {
+     Gradient,
+     /// Large (`>= LARGE_IMAGE_MIN_AREA`) two-colour `Kind::Gradient`.
+     GradientLarge,
++    /// On old iOS only, like the rest here: a `Kind::Gradient`, or a straight angled
++    /// `Kind::Radial`, that [`is_fast_tile`] (`variant::PINNED_SLOT_LINEAR_FAST`).
++    GradientFast,
++    AngledFast,
++    /// A circular or elliptical `Kind::Radial` that [`is_fast_tile`] (`PINNED_SLOT_RADIAL_FAST`).
++    RadialFast,
++    /// `Kind::Shadow` that [`is_fast_tile`] (`PINNED_SLOT_SHADOW_FAST`).
++    ShadowFast,
++    /// `Kind::Inset` (`PINNED_SLOT_INSET`).
++    Inset,
++    /// `Kind::Segment` (`PINNED_SLOT_SEGMENT`).
++    Segment,
++    /// Any other `Kind::Radial` (`PINNED_SLOT_RADIAL`).
++    Radial,
++    /// `Kind::Dashed` (`PINNED_SLOT_DASHED`).
++    Dashed,
+     /// Any other known non-glyph `Kind` (never writes `lcd_cov`): uses single-source `self.pipeline`.
+     Other,
+     /// Unrecognised / non-integer `params[1]`: conservatively routes to the pass's fallback pipeline.
+@@ -136,6 +155,13 @@ pub enum RunPipeline {
+     PinnedImageFast,
+     PinnedTriangle,
+     PinnedGradient,
++    PinnedInset,
++    PinnedSegment,
++    PinnedRadial,
++    PinnedDashed,
++    PinnedShadowFast,
++    PinnedLinearFast,
++    PinnedRadialFast,
+     General,
+     Lcd,
+ }
+@@ -230,6 +256,30 @@ pub fn is_fast_rect(inst: &Instance) -> bool {
+     inst.rect[2] >= 0.0 && inst.rect[3] >= 0.0 && inst.params[0] >= 0.0 && inst.params[2] >= 0.0
+ }
+ 
++/// Whether `variant/tile_fast.rs` can draw `inst`: an outer shadow, a borderless vertical gradient
++/// or a straight angled or radial gradient segment with circular corners, no feather, a plain clip
++/// (`fade == [0; 4]`), and no spatial node to follow.
++#[inline]
++pub fn is_fast_tile(inst: &Instance) -> bool {
++    let shape = match inst.kind() {
++        Some(Kind::Shadow) => true,
++        Some(Kind::Gradient) => inst.params[0] == 0.0 && inst.params[2] == 0.0,
++        // `uv[2] < 0` is conic; `uv[2] == 0` with `uv[3] != 0` slants.
++        Some(Kind::Radial) => {
++            inst.params[2] == 0.0
++                && ((inst.uv[2] > 0.0 && inst.uv[3] > 0.0) || (inst.uv[2] == 0.0 && inst.uv[3] == 0.0))
++        }
++        _ => false,
++    };
++    shape
++        && inst.spatial_id() == 0
++        && inst.fade == [0; 4]
++        && inst.radii.iter().all(|&r| r >= 0.0)
++        && inst.rect[2] >= 0.0
++        && inst.rect[3] >= 0.0
++        && all_instance_floats_finite(inst)
++}
++
+ /// Tail check for [`is_opaque_flat_rect`] assuming [`is_fast_rect`] already holds.
+ #[inline]
+ fn is_opaque_flat_rect_tail(inst: &Instance) -> bool {
+@@ -333,6 +383,12 @@ impl RunKind {
+     /// Every `Kind` variant is matched explicitly with no wildcard arm.
+     #[inline]
+     pub fn of(instance: &Instance) -> Self {
++        if cfg!(target_vendor = "apple")
++            && variant::demand::on_demand()
++            && let Some(kind) = Self::of_old_ios(instance)
++        {
++            return kind;
++        }
+         match instance.kind() {
+             Some(Kind::Rect) => {
+                 let large = is_large_tile(instance);
+@@ -379,6 +435,23 @@ impl RunKind {
+         }
+     }
+ 
++    /// The classes only old iOS has pipelines for.
++    fn of_old_ios(instance: &Instance) -> Option<Self> {
++        Some(match instance.kind()? {
++            Kind::Shadow if is_fast_tile(instance) => Self::ShadowFast,
++            Kind::Gradient if is_fast_tile(instance) => Self::GradientFast,
++            Kind::Radial => match (is_fast_tile(instance), instance.uv[2] > 0.0) {
++                (true, true) => Self::RadialFast,
++                (true, false) => Self::AngledFast,
++                (false, _) => Self::Radial,
++            },
++            Kind::Inset => Self::Inset,
++            Kind::Segment => Self::Segment,
++            Kind::Dashed => Self::Dashed,
++            _ => return None,
++        })
++    }
++
+     /// Maps this instance class to its pipeline slot for the active frame pass.
+     #[inline]
+     pub const fn pipeline(self, pinned: [bool; variant::PINNED_SLOTS], lcd_pass: bool) -> RunPipeline {
+@@ -426,6 +499,17 @@ impl RunKind {
+             Self::Image | Self::ImageLarge => if pinned[variant::PINNED_SLOT_IMAGE] { RunPipeline::PinnedImage } else { RunPipeline::General },
+             Self::Triangle => if pinned[variant::PINNED_SLOT_TRIANGLE] { RunPipeline::PinnedTriangle } else { RunPipeline::General },
+             Self::Gradient | Self::GradientLarge => if pinned[variant::PINNED_SLOT_GRADIENT] { RunPipeline::PinnedGradient } else { RunPipeline::General },
++            Self::GradientFast | Self::AngledFast if pinned[variant::PINNED_SLOT_LINEAR_FAST] => RunPipeline::PinnedLinearFast,
++            Self::RadialFast if pinned[variant::PINNED_SLOT_RADIAL_FAST] => RunPipeline::PinnedRadialFast,
++            Self::ShadowFast if pinned[variant::PINNED_SLOT_SHADOW_FAST] => RunPipeline::PinnedShadowFast,
++            Self::GradientFast if pinned[variant::PINNED_SLOT_GRADIENT] => RunPipeline::PinnedGradient,
++            Self::ShadowFast if pinned[variant::PINNED_SLOT_SHADOW] => RunPipeline::PinnedShadow,
++            Self::AngledFast | Self::RadialFast | Self::Radial if pinned[variant::PINNED_SLOT_RADIAL] => RunPipeline::PinnedRadial,
++            Self::Inset if pinned[variant::PINNED_SLOT_INSET] => RunPipeline::PinnedInset,
++            Self::Segment if pinned[variant::PINNED_SLOT_SEGMENT] => RunPipeline::PinnedSegment,
++            Self::Dashed if pinned[variant::PINNED_SLOT_DASHED] => RunPipeline::PinnedDashed,
++            Self::GradientFast | Self::AngledFast | Self::RadialFast | Self::ShadowFast
++            | Self::Inset | Self::Segment | Self::Radial | Self::Dashed => RunPipeline::General,
+             Self::Other => RunPipeline::General,
+             Self::Unknown => fallback_pipeline(lcd_pass),
+         }
+@@ -604,6 +688,7 @@ pub fn few_pipeline_runs(
+     let end = (span.end as usize).min(kinds.len());
+     let start = (span.start as usize).min(end);
+     match policy {
++        SpanRunPolicy::Split => true,
+         SpanRunPolicy::Standard => {
+             let runs = coalesced_pipeline_runs(kinds, span, pinned, lcd_pass)
+                 .take(MAX_RUNS + 1)
+@@ -756,7 +841,7 @@ pub fn emit_span_draws(
+         emit(span, fallback);
+         return false;
+     };
+-    if force_split {
++    if force_split || policy == SpanRunPolicy::Split {
+         for (run, slot) in pipeline_runs(kinds, span, ready, lcd_pass) { emit(run, slot); }
+         return true;
+     }
+@@ -766,7 +851,7 @@ pub fn emit_span_draws(
+     }
+     let max_draws = match policy {
+         SpanRunPolicy::Standard => MAX_RUNS,
+-        SpanRunPolicy::VulkanWide => MAX_IMAGE_SPAN_RUNS,
++        SpanRunPolicy::VulkanWide | SpanRunPolicy::Split => MAX_IMAGE_SPAN_RUNS,
+     };
+     let fallback = span_fallback(kinds, span.clone(), lcd_pass);
+     let mut buf: [(std::ops::Range<u32>, RunPipeline); MAX_IMAGE_SPAN_RUNS] =
+diff --git a/crates/rune-render-core/src/draw/runs/hoist.rs b/crates/rune-render-core/src/draw/runs/hoist.rs
+index ed4c5c59..75f1f711 100644
+--- a/crates/rune-render-core/src/draw/runs/hoist.rs
++++ b/crates/rune-render-core/src/draw/runs/hoist.rs
+@@ -84,7 +84,14 @@ impl HoistKey {
+             | RunPipeline::PinnedImage
+             | RunPipeline::PinnedImageFast
+             | RunPipeline::PinnedTriangle
+-            | RunPipeline::PinnedGradient => None,
++            | RunPipeline::PinnedGradient
++            | RunPipeline::PinnedInset
++            | RunPipeline::PinnedSegment
++            | RunPipeline::PinnedRadial
++            | RunPipeline::PinnedDashed
++            | RunPipeline::PinnedShadowFast
++            | RunPipeline::PinnedLinearFast
++            | RunPipeline::PinnedRadialFast => None,
+         }
+     }
+ 
+@@ -196,6 +203,14 @@ const fn hoist_group(kind: RunKind) -> Option<u8> {
+         | RunKind::Triangle
+         | RunKind::Gradient
+         | RunKind::GradientLarge
++        | RunKind::GradientFast
++        | RunKind::AngledFast
++        | RunKind::RadialFast
++        | RunKind::ShadowFast
++        | RunKind::Inset
++        | RunKind::Segment
++        | RunKind::Radial
++        | RunKind::Dashed
+         | RunKind::Other
+         | RunKind::Unknown => None,
+     }
+diff --git a/crates/rune-render-core/src/metallib.rs b/crates/rune-render-core/src/metallib.rs
+index 6321dec4..4d490192 100644
+--- a/crates/rune-render-core/src/metallib.rs
++++ b/crates/rune-render-core/src/metallib.rs
+@@ -305,6 +305,10 @@ pub fn metallib_enabled() -> bool {
+     if let Some(forced) = FORCE_METALLIB.with(std::cell::Cell::get) {
+         return forced;
+     }
++    #[cfg(feature = "metal-backend")]
++    if rune_gpu::backend::pretend_old_ios() {
++        return false;
++    }
+     !rune_core::env::flag("RUNE_DISABLE_METALLIB")
+ }
+ 
+diff --git a/crates/rune-render-core/src/pass/blit.rs b/crates/rune-render-core/src/pass/blit.rs
+index 70b64ce6..2d579da4 100644
+--- a/crates/rune-render-core/src/pass/blit.rs
++++ b/crates/rune-render-core/src/pass/blit.rs
+@@ -112,6 +112,9 @@ pub fn is_sampleable_d2_source(src_tex: &rune_gpu::Texture, view_format: rune_gp
+ /// range used by [`BACKDROP_BLIT_WGSL`]. Called only when creating a pooled [`super::Backdrop`],
+ /// never on the steady-state per-frame reuse fast path.
+ pub fn should_prefer_blit(adapter: Option<&rune_gpu::Adapter>) -> bool {
++    if !rune_gpu::backend::first_instance_reaches_shader() {
++        return false;
++    }
+     if let Some(adapter) = adapter {
+         return matches!(adapter.get_info().backend, rune_gpu::Backend::Metal);
+     }
+diff --git a/crates/rune-render-core/src/pipelines.rs b/crates/rune-render-core/src/pipelines.rs
+index 6598de98..17cb9993 100644
+--- a/crates/rune-render-core/src/pipelines.rs
++++ b/crates/rune-render-core/src/pipelines.rs
+@@ -46,6 +46,11 @@ pub fn default_srgb_blend(format: rune_gpu::TextureFormat) -> bool {
+ /// compiling Windfoil (`outline.wgsl`) up front.
+ #[inline]
+ pub(crate) fn starts_classic(device: &rune_gpu::Device) -> bool {
++    // The device compiles every shader: start on the one a third the size.
++    #[cfg(target_os = "ios")]
++    if rune_gpu::backend::old_ios() {
++        return true;
++    }
+     #[cfg(any(target_os = "macos", target_os = "android"))]
+     { let _ = device; true }
+     #[cfg(target_os = "linux")]
+@@ -388,7 +393,11 @@ impl Renderer {
+             #[cfg(any(test, feature = "test-hooks"))]
+             compact_glyphs_enabled: true,
+             count: 0,
+-            span_run_policy: crate::draw::SpanRunPolicy::for_backend(adapter_info.backend),
++            span_run_policy: if cfg!(target_vendor = "apple") && variant::demand::on_demand() {
++                crate::draw::SpanRunPolicy::Split
++            } else {
++                crate::draw::SpanRunPolicy::for_backend(adapter_info.backend)
++            },
+             layers,
+             srgb_blend: default_srgb_blend(format),
+             effects: Vec::new(),
+@@ -722,7 +731,7 @@ impl Renderer {
+             Some(i) => {
+                 self.pinned_building.cancel_active();
+                 let restored = self.pinned_extra.swap_remove(i).1;
+-                #[cfg(any(target_os = "android", target_os = "linux"))]
++                #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
+                 self.pinned_building.demand.reset_format(variant::demand::present_mask(&restored));
+                 self.pinned = Some(restored);
+             }
+@@ -730,7 +739,7 @@ impl Renderer {
+             None => {
+                 self.pinned = None;
+                 self.pinned_building.cancel_active();
+-                #[cfg(any(target_os = "android", target_os = "linux"))]
++                #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
+                 self.pinned_building.demand.reset_format(0);
+             }
+         }
+diff --git a/crates/rune-render-core/src/pipelines/cache.rs b/crates/rune-render-core/src/pipelines/cache.rs
+index 636374f0..321b11d9 100644
+--- a/crates/rune-render-core/src/pipelines/cache.rs
++++ b/crates/rune-render-core/src/pipelines/cache.rs
+@@ -234,7 +234,7 @@ struct Store {
+     lcd_shaders: BoundedList<bool, dxbc::Shaders>,
+     lcd_atlas_shaders: BoundedList<bool, dxbc::Shaders>,
+     lcd_pipelines: BoundedList<LcdPipelineKey, CachedLcdPipelines>,
+-    #[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos"))]
++    #[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos", target_os = "ios"))]
+     pinned: BoundedList<(rune_gpu::TextureFormat, bool, bool), Vec<Option<rune_gpu::RenderPipeline>>>,
+     layer_blur: BoundedList<(rune_gpu::TextureFormat, bool), ErasedCachedEntry>,
+     blur_atlas: BoundedList<(UberKey, rune_gpu::TextureFormat, rune_gpu::TextureFormat), ErasedCachedEntry>,
+@@ -342,7 +342,7 @@ cached_pipelines! {
+     lcd_shaders: get_lcd_shader / put_lcd_shader (precompiled: bool) -> dxbc::Shaders;
+     lcd_atlas_shaders: get_lcd_atlas_shader / put_lcd_atlas_shader (precompiled: bool) -> dxbc::Shaders;
+     lcd_pipelines: get_lcd_pipeline / put_lcd_pipeline (key: LcdPipelineKey) -> CachedLcdPipelines;
+-    #[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos"))]
++    #[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos", target_os = "ios"))]
+     pinned: get_pinned / put_pinned (format: rune_gpu::TextureFormat, precompiled: bool, windfoil: bool) -> Vec<Option<rune_gpu::RenderPipeline>>;
+     layer_blur: get_layer_blur_erased / put_layer_blur_erased (format: rune_gpu::TextureFormat, precompiled: bool) -> ErasedCachedEntry;
+     blur_atlas: get_blur_atlas_erased / put_blur_atlas_erased (uber: UberKey, layer_format: rune_gpu::TextureFormat, surface_format: rune_gpu::TextureFormat) -> ErasedCachedEntry;
+@@ -523,7 +523,7 @@ impl DevicePipelineCache {
+ 
+     /// Returns the per-device coordinator that deduplicates and serializes background pinned-
+     /// pipeline builds onto one on-demand worker thread.
+-    #[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos"))]
++    #[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos", target_os = "ios"))]
+     pub(crate) fn pinned_coordinator(
+         &self,
+     ) -> Arc<crate::variant::coord::PinnedCoordinator<Vec<Option<rune_gpu::RenderPipeline>>>> {
+@@ -534,7 +534,7 @@ impl DevicePipelineCache {
+     /// eviction (`PublishOutcome::Rejected`) from a successful write (`PublishOutcome::Published`),
+     /// returning any displaced or uninserted vector so callers holding an outer coordinator lock
+     /// drop GPU handles outside all locks.
+-    #[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos"))]
++    #[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos", target_os = "ios"))]
+     pub(crate) fn put_pinned_returning_displaced(
+         &self,
+         format: rune_gpu::TextureFormat,
+diff --git a/crates/rune-render-core/src/pipelines/cache/gauge.rs b/crates/rune-render-core/src/pipelines/cache/gauge.rs
+index f0716b4e..bef5f369 100644
+--- a/crates/rune-render-core/src/pipelines/cache/gauge.rs
++++ b/crates/rune-render-core/src/pipelines/cache/gauge.rs
+@@ -61,7 +61,7 @@ impl Default for Store {
+             lcd_shaders: Default::default(),
+             lcd_atlas_shaders: Default::default(),
+             lcd_pipelines: Default::default(),
+-            #[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos"))]
++            #[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos", target_os = "ios"))]
+             pinned: Default::default(),
+             layer_blur: Default::default(),
+             blur_atlas: Default::default(),
+@@ -149,7 +149,7 @@ impl Store {
+                     .saturating_mul(size_of::<std::sync::Weak<rune_core::live::Wake>>()),
+             );
+         }
+-        #[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos"))]
++        #[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos", target_os = "ios"))]
+         {
+             containers = containers.saturating_add(list_bytes(&self.pinned));
+             for (_, vec) in &self.pinned.entries {
+@@ -181,7 +181,7 @@ impl Store {
+             + self.surface_alpha.entries.len()
+             + self.compact.pipeline_count()
+             + self.element_shader_pipelines.entries.len();
+-        #[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos"))]
++        #[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos", target_os = "ios"))]
+         let pipelines = pipelines
+             + self
+                 .pinned
+diff --git a/crates/rune-render-core/src/pipelines/cache/types.rs b/crates/rune-render-core/src/pipelines/cache/types.rs
+index 5e63c853..467ff68d 100644
+--- a/crates/rune-render-core/src/pipelines/cache/types.rs
++++ b/crates/rune-render-core/src/pipelines/cache/types.rs
+@@ -7,7 +7,7 @@ use crate::{Blend, dxbc, variant};
+ /// are cycled on one device.
+ pub const MAX_PIPELINES_PER_FAMILY: usize = 16;
+ 
+-#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos"))]
++#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos", target_os = "ios"))]
+ impl<K: PartialEq, T: Clone> super::BoundedList<K, Vec<Option<T>>> {
+     /// Inserts `incoming` or merges its `Some` slots into an existing entry, returning any
+     /// duplicate or FIFO-evicted handles so callers drop GPU objects outside the cache lock.
+diff --git a/crates/rune-render-core/src/pipelines/descriptors.rs b/crates/rune-render-core/src/pipelines/descriptors.rs
+index 4cb7090b..3320acd4 100644
+--- a/crates/rune-render-core/src/pipelines/descriptors.rs
++++ b/crates/rune-render-core/src/pipelines/descriptors.rs
+@@ -199,7 +199,7 @@ impl Renderer {
+ 
+     /// Like [`Self::pipeline_with_blend`], routing to the auxiliary disk cache (`vk-*.bin` /
+     /// `dx-*.bin`) so background pinned-kind shaders never bloat or desynchronize the uber cache.
+-    #[cfg(any(target_os = "android", target_os = "linux", target_os = "windows"))]
++    #[cfg(any(target_os = "android", target_os = "linux", target_os = "windows", target_vendor = "apple"))]
+     pub(crate) fn pipeline_with_aux_blend(
+         device: &rune_gpu::Device,
+         layout: &rune_gpu::PipelineLayout,
+diff --git a/crates/rune-render-core/src/uber_wgsl_gen.rs.inc b/crates/rune-render-core/src/uber_wgsl_gen.rs.inc
+index 52472495..faafda7a 100644
+--- a/crates/rune-render-core/src/uber_wgsl_gen.rs.inc
++++ b/crates/rune-render-core/src/uber_wgsl_gen.rs.inc
+@@ -27,11 +27,11 @@ pub(crate) const SURFACE_ALPHA: &str = "@group(0)@binding(0)var source:texture_2
+ #[cfg(all(any(all(target_vendor = "apple", feature = "metal-backend", not(feature = "metal-wgsl-compiler"), not(feature = "wgsl-compiler"), not(feature = "wgpu-metal-fallback")), all(target_os = "windows", not(feature = "wgsl-compiler")), all(any(target_os = "linux", target_os = "android"), not(feature = "wgsl-compiler"))), not(feature = "gles"), not(feature = "test-gpu-noop"), not(test), not(feature = "test-hooks")))]
+ pub(crate) const SURFACE_ALPHA: &str = "b3:5a5c19095cfb20f0b1281ffe424e89feb625a70015cd7629c46f9f432874309b";
+ /// Specialized fast-path `Kind::Image` shader (`image_fast.wgsl`), embedded on pinned-pipeline and test targets (or sentinel on lean native).
+-#[cfg(all(not(target_arch = "wasm32"), any(target_os = "windows", target_os = "android", target_os = "linux", test, feature = "test-hooks"), not(all(any(all(target_vendor = "apple", feature = "metal-backend", not(feature = "metal-wgsl-compiler"), not(feature = "wgsl-compiler"), not(feature = "wgpu-metal-fallback")), all(target_os = "windows", not(feature = "wgsl-compiler")), all(any(target_os = "linux", target_os = "android"), not(feature = "wgsl-compiler"))), not(feature = "gles"), not(feature = "test-gpu-noop"), not(test), not(feature = "test-hooks")))))]
++#[cfg(all(not(target_arch = "wasm32"), any(target_os = "windows", target_os = "android", target_os = "linux", target_vendor = "apple", test, feature = "test-hooks"), not(all(any(all(target_vendor = "apple", feature = "metal-backend", not(feature = "metal-wgsl-compiler"), not(feature = "wgsl-compiler"), not(feature = "wgpu-metal-fallback")), all(target_os = "windows", not(feature = "wgsl-compiler")), all(any(target_os = "linux", target_os = "android"), not(feature = "wgsl-compiler"))), not(feature = "gles"), not(feature = "test-gpu-noop"), not(test), not(feature = "test-hooks")))))]
+ pub(crate) const IMAGE_FAST: &str = include_str!("shaders/image_fast.wgsl");
+ #[cfg(all(target_arch = "wasm32", any(test, feature = "test-hooks")))]
+ pub(crate) const IMAGE_FAST: &str = "struct Globals{viewport:vec2<f32>,pad:vec2<f32>,flags:vec4<f32>,};@group(0)@binding(0)var<uniform>g:Globals;@group(0)@binding(2)var images:texture_2d<f32>;@group(0)@binding(3)var<uniform>projection:vec4<f32>;@group(0)@binding(4)var image_sampler:sampler;struct SpatialNode{offset:vec2<f32>,opacity:f32,sp_meta:u32,clip:vec4<f32>,fade:vec4<u32>,};struct SpatialTable{nodes:array<SpatialNode,256>,};@group(0)@binding(6)var images_plain:texture_2d<f32>;@group(0)@binding(7)var<uniform>spatial:SpatialTable;struct In{@builtin(vertex_index)vi:u32,@location(0)rect:vec4<f32>,@location(1)radii:vec4<f32>,@location(2)fill:vec4<f32>,@location(4)params:vec4<f32>,@location(5)uv:vec4<f32>,@location(6)clip:vec4<f32>,@location(7)fade:vec4<u32>,};struct Out{@builtin(position)pos:vec4<f32>,@location(0)@interpolate(flat)rect_half:vec4<f32>,@location(1)@interpolate(flat)radii:vec4<f32>,@location(2)@interpolate(flat)uv_bounds:vec4<f32>,@location(3)@interpolate(flat)uv_xform:vec4<f32>,@location(4)@interpolate(flat)clip:vec4<f32>,@location(5)@interpolate(flat)clip_radii:vec4<f32>,@location(6)@interpolate(flat)img_meta:vec3<f32>,@location(7)@interpolate(flat)spatial_id:u32,@location(8)@interpolate(flat)core:vec4<f32>,};fn unpack_clip_radii_pos(w:u32)->vec4<f32>{if(w==0u){return vec4<f32>(0.0);}if((w&0x60000000u)!=0x60000000u){return vec4<f32>(bitcast<f32>(w));}let step=select(0.5,2.0,(w&0x10000000u)!=0u);return vec4<f32>(f32(w&0x7fu),f32((w>>7u)&0x7fu),f32((w>>14u)&0x7fu),f32((w>>21u)&0x7fu),)*step;}fn core_inset(size:vec2<f32>,r:vec4<f32>,m:f32)->f32{let rc=min(max(max(r.x,r.y),max(r.z,r.w)),min(size.x,size.y)*0.5);return m+max(rc-m,0.0)*0.293;}fn core_within(core:vec4<f32>,clip:vec4<f32>,m:f32)->vec4<f32>{let c=clamp(clip,vec4<f32>(-1.0e6),vec4<f32>(1.0e6));return vec4<f32>(max(core.xy,c.xy+vec2<f32>(m)),min(core.zw,c.zw-vec2<f32>(m)));}fn core_vertex(vi:u32,lo:vec2<f32>,hi:vec2<f32>,core:vec4<f32>,has_core:bool)->vec2<f32>{if(!has_core){let k=min(vi,3u);return vec2<f32>(select(lo.x,hi.x,(k&1u)!=0u),select(lo.y,hi.y,k>1u));}if(vi>=10u){let k=vi-10u;return vec2<f32>(select(core.x,core.z,(k&1u)!=0u),select(core.y,core.w,k>1u));}let k=(vi>>1u)&3u;let right=k==1u||k==2u;let low=k>=2u;if((vi&1u)!=0u){return vec2<f32>(select(core.x,core.z,right),select(core.y,core.w,low));}return vec2<f32>(select(lo.x,hi.x,right),select(lo.y,hi.y,low));}@vertex fn vs(i:In)->Out{var lo=i.rect.xy-vec2<f32>(1.0);var hi=lo+(i.rect.zw+vec2<f32>(2.0));let clip_finite=all((bitcast<vec4<u32>>(i.clip)&vec4<u32>(0x7F800000u))<vec4<u32>(0x71000000u));let quad_finite=all((bitcast<vec4<u32>>(vec4<f32>(lo,hi))&vec4<u32>(0x7F800000u))<vec4<u32>(0x7F800000u));if(clip_finite&&quad_finite){if(i.clip.z<=i.clip.x||i.clip.w<=i.clip.y){hi=lo;}else{lo=max(lo,i.clip.xy-vec2<f32>(1.0));hi=min(hi,i.clip.zw+vec2<f32>(1.0));if(hi.x<=lo.x||hi.y<=lo.y){hi=lo;}}}let pb=bitcast<u32>(i.params.y);let has_sp=(pb&0xFFF00000u)==0x4B200000u&&(pb&0x000FFFF0u)!=0u;let raw_sid=(pb>>4u)&0xFFFFu;let sid=select(0u,raw_sid,has_sp&&raw_sid<256u);var sp_off=vec2<f32>(0.0);var sp_a=1.0;var sp_clip=vec4<f32>(-1.0e6,-1.0e6,1.0e6,1.0e6);var sp_core_ok=true;if(sid!=0u){let sn=spatial.nodes[sid];sp_off=sn.offset;sp_a=sn.opacity;sp_clip=sn.clip;sp_core_ok=false;if(!(sn.opacity>0.0)){hi=lo;}else if(quad_finite){let sn_clip_finite=all((bitcast<vec4<u32>>(sn.clip)&vec4<u32>(0x7F800000u))<vec4<u32>(0x71000000u));let sp_off_finite=all((bitcast<vec2<u32>>(sp_off)&vec2<u32>(0x7F800000u))<vec2<u32>(0x71000000u));if(sn_clip_finite&&sp_off_finite){sp_core_ok=all(abs(sp_off)<vec2<f32>(1.0e5));if(sn.clip.z<=sn.clip.x||sn.clip.w<=sn.clip.y){hi=lo;}else{lo=max(lo,sn.clip.xy-sp_off-vec2<f32>(1.0));hi=min(hi,sn.clip.zw-sp_off+vec2<f32>(1.0));if(hi.x<=lo.x||hi.y<=lo.y){hi=lo;}}}}}var clip_r=vec4<f32>(0.0);var has_clip_r=0.0;if(i.fade.w!=0u){let ch=max((i.clip.zw-i.clip.xy)*0.5,vec2<f32>(0.0));clip_r=min(unpack_clip_radii_pos(i.fade.w),vec4<f32>(min(ch.x,ch.y)));has_clip_r=1.0;}let is_opaque=select(0.0,1.0,(u32(max(i.params.z,0.0)+0.5)&128u)!=0u);var core_mode=0.0;if(g.flags.x>0.5){if(is_opaque>0.5&&g.pad.x>0.5){core_mode=1.0;}}else{core_mode=2.0;}let radii_ok=all(i.radii>=vec4<f32>(0.0))&&all((bitcast<vec4<u32>>(i.radii)&vec4<u32>(0x7F800000u))<vec4<u32>(0x71000000u));let clip_r_ok=all(clip_r>=vec4<f32>(0.0))&&all((bitcast<vec4<u32>>(clip_r)&vec4<u32>(0x7F800000u))<vec4<u32>(0x71000000u));var core=vec4<f32>(0.0);var has_core=false;if(core_mode>0.0&&quad_finite&&clip_finite&&sp_core_ok&&radii_ok&&clip_r_ok&&hi.x>lo.x&&hi.y>lo.y&&all(abs(vec4<f32>(lo,hi))<vec4<f32>(1.0e5))&&all(abs(i.rect.xy)<vec2<f32>(1.0e5))&&all(i.rect.zw<vec2<f32>(1.0e5))&&all(abs(projection.xy)<vec2<f32>(1.0e5))){let e=core_inset(i.rect.zw,i.radii,1.0);core=vec4<f32>(i.rect.xy+vec2<f32>(e),i.rect.xy+i.rect.zw-vec2<f32>(e));let clip_e=select(1.0,core_inset(max(i.clip.zw-i.clip.xy,vec2<f32>(0.0)),clip_r,1.0),has_clip_r>0.5);core=core_within(core,i.clip,clip_e);if(sid!=0u){core=core_within(core,sp_clip-sp_off.xyxy,1.0);}core=vec4<f32>(max(core.xy,lo),min(core.zw,hi));has_core=(core.z-core.x)>=4.0&&(core.w-core.y)>=4.0;}var screen=core_vertex(i.vi,lo,hi,core,has_core);if(sid!=0u){screen=screen+sp_off;}let size_px=select(g.viewport,projection.zw,projection.z>0.0);let local=screen-projection.xy;let half=i.rect.zw*0.5;let lo_i=vec2<i32>(i.uv.xy);let hi_i=max(lo_i+vec2<i32>(i.uv.zw)-vec2<i32>(1),lo_i);let lo_f=vec2<f32>(lo_i);let hi_f=vec2<f32>(hi_i);var o:Out;o.pos=vec4<f32>(local.x/size_px.x*2.0-1.0,1.0-local.y/size_px.y*2.0,0.0,1.0);o.rect_half=vec4<f32>(i.rect.xy,half);o.radii=min(i.radii,vec4<f32>(min(half.x,half.y)));o.uv_bounds=vec4<f32>(lo_f+vec2<f32>(0.5),hi_f+vec2<f32>(0.5));o.uv_xform=vec4<f32>(lo_f,i.uv.zw);o.clip=i.clip;o.clip_radii=clip_r;o.img_meta=vec3<f32>(i.fill.a,has_clip_r,is_opaque);o.spatial_id=sid;o.core=vec4<f32>(select(0.0,core_mode,has_core&&i.vi>=10u),sp_a,sp_off);return o;}fn sd_rounded_clamped(p:vec2<f32>,half:vec2<f32>,radii:vec4<f32>)->f32{var r=radii.x;if(p.x>0.0){r=select(radii.y,radii.z,p.y>0.0);}else{r=select(radii.x,radii.w,p.y>0.0);}let q=abs(p)-half+vec2<f32>(r);if(q.x<=0.0&&q.y<=0.0){return max(q.x,q.y)-r;}return min(max(q.x,q.y),0.0)+length(max(q,vec2<f32>(0.0)))-r;}fn srgb_encode(x:vec3<f32>)->vec3<f32>{let v=clamp(x,vec3<f32>(0.0),vec3<f32>(1.0));return select(1.055*pow(v,vec3<f32>(1.0/2.4))-0.055,v*12.92,v<=vec3<f32>(0.0031308));}fn image_texel_srgb(t:vec2<i32>)->vec4<f32>{if(g.pad.x>0.5){let e=textureLoad(images_plain,t,0);if(e.a<=0.0){return vec4<f32>(0.0);}if(e.a>=1.0){return e;}}let c=textureLoad(images,t,0);if(c.a<=0.0){return vec4<f32>(0.0);}let lin=select(c.rgb/c.a,c.rgb,c.a>=1.0);return vec4<f32>(srgb_encode(lin)*c.a,c.a);}@fragment fn fs(i:Out)->@location(0)vec4<f32>{if(i.core.x>0.5){let screen=(i.pos.xy+projection.xy)-i.core.zw;let uv_pos=(screen-i.rect_half.xy)*i.uv_xform.zw/(i.rect_half.zw*2.0);let tex_dim=vec2<f32>(textureDimensions(images,0));let sample_uv=clamp(i.uv_xform.xy+uv_pos,i.uv_bounds.xy,i.uv_bounds.zw)/tex_dim;var col:vec4<f32>;if(i.core.x>1.5){col=textureSampleLevel(images,image_sampler,sample_uv,0.0);}else{col=textureSampleLevel(images_plain,image_sampler,sample_uv,0.0);}return(col*i.img_meta.x)*i.core.y;}let screen_win=i.pos.xy+projection.xy;var screen=screen_win;var spatial_a=1.0;if(i.spatial_id!=0u){let sn=spatial.nodes[min(i.spatial_id,255u)];spatial_a=sn.opacity;if(!(spatial_a>0.0)||!(sn.clip.z>sn.clip.x&&sn.clip.w>sn.clip.y)){return vec4<f32>(0.0);}let sh=vec4<f32>(screen_win-sn.clip.xy,sn.clip.zw-screen_win);spatial_a*=clamp(sh.x+0.5,0.0,1.0)*clamp(sh.y+0.5,0.0,1.0)*clamp(sh.z+0.5,0.0,1.0)*clamp(sh.w+0.5,0.0,1.0);if(!(spatial_a>0.0)){return vec4<f32>(0.0);}screen=screen_win-sn.offset;}let d=sd_rounded_clamped(screen-(i.rect_half.xy+i.rect_half.zw),i.rect_half.zw,i.radii);let cov=clamp(0.5-d,0.0,1.0);if(cov<=0.0||!(i.clip.z>i.clip.x&&i.clip.w>i.clip.y)){return vec4<f32>(0.0);}let hard=clamp(vec4<f32>(screen-i.clip.xy,i.clip.zw-screen)+vec4<f32>(0.5),vec4<f32>(0.0),vec4<f32>(1.0));var alpha=(hard.x*hard.y)*(hard.z*hard.w);if(i.img_meta.y>0.5){let ch=(i.clip.zw-i.clip.xy)*0.5;alpha*=clamp(0.5-sd_rounded_clamped(screen-i.clip.xy-ch,ch,i.clip_radii),0.0,1.0);}if(alpha<=0.0){return vec4<f32>(0.0);}let uv_pos=(screen-i.rect_half.xy)*i.uv_xform.zw/(i.rect_half.zw*2.0);var col:vec4<f32>;if(g.flags.x>0.5){if(i.img_meta.z>0.5&&g.pad.x>0.5){let tex_dim=vec2<f32>(textureDimensions(images,0));let sample_uv=clamp(i.uv_xform.xy+uv_pos,i.uv_bounds.xy,i.uv_bounds.zw)/tex_dim;col=textureSampleLevel(images_plain,image_sampler,sample_uv,0.0);}else{let lo=vec2<i32>(i.uv_xform.xy);let hi=vec2<i32>(i.uv_bounds.zw-vec2<f32>(0.5));let local=uv_pos-vec2<f32>(0.5);let base=floor(local);let f=local-base;let t0=clamp(lo+vec2<i32>(base),lo,hi);let t1=clamp(lo+vec2<i32>(base)+vec2<i32>(1,1),lo,hi);col=mix(mix(image_texel_srgb(t0),image_texel_srgb(vec2<i32>(t1.x,t0.y)),f.x),mix(image_texel_srgb(vec2<i32>(t0.x,t1.y)),image_texel_srgb(t1),f.x),f.y,);}}else{let tex_dim=vec2<f32>(textureDimensions(images,0));let sample_uv=clamp(i.uv_xform.xy+uv_pos,i.uv_bounds.xy,i.uv_bounds.zw)/tex_dim;col=textureSampleLevel(images,image_sampler,sample_uv,0.0);}return((col*(i.img_meta.x*cov))*alpha)*spatial_a;}";
+-#[cfg(all(any(target_os = "windows", target_os = "android", target_os = "linux"), all(any(all(target_vendor = "apple", feature = "metal-backend", not(feature = "metal-wgsl-compiler"), not(feature = "wgsl-compiler"), not(feature = "wgpu-metal-fallback")), all(target_os = "windows", not(feature = "wgsl-compiler")), all(any(target_os = "linux", target_os = "android"), not(feature = "wgsl-compiler"))), not(feature = "gles"), not(feature = "test-gpu-noop"), not(test), not(feature = "test-hooks"))))]
++#[cfg(all(any(target_os = "windows", target_os = "android", target_os = "linux", target_vendor = "apple"), all(any(all(target_vendor = "apple", feature = "metal-backend", not(feature = "metal-wgsl-compiler"), not(feature = "wgsl-compiler"), not(feature = "wgpu-metal-fallback")), all(target_os = "windows", not(feature = "wgsl-compiler")), all(any(target_os = "linux", target_os = "android"), not(feature = "wgsl-compiler"))), not(feature = "gles"), not(feature = "test-gpu-noop"), not(test), not(feature = "test-hooks"))))]
+ pub(crate) const IMAGE_FAST: &str = "b3:20b365fa35f4815737f09f5d1ef65d464b86675235e7d402792319ca3dd1c13c";
+ /// Specialized 24 B compact gray-glyph shader (`glyph_compact.wgsl`, or pre-hashed sentinel on lean native).
+ #[cfg(all(not(target_arch = "wasm32"), not(all(any(all(target_vendor = "apple", feature = "metal-backend", not(feature = "metal-wgsl-compiler"), not(feature = "wgsl-compiler"), not(feature = "wgpu-metal-fallback")), all(target_os = "windows", not(feature = "wgsl-compiler")), all(any(target_os = "linux", target_os = "android"), not(feature = "wgsl-compiler"))), not(feature = "gles"), not(feature = "test-gpu-noop"), not(test), not(feature = "test-hooks")))))]
+@@ -48,11 +48,11 @@ pub(crate) const GLYPH_COMPACT_UNFADED: &str = "struct Globals{viewport:vec2<f32
+ #[cfg(all(any(all(target_vendor = "apple", feature = "metal-backend", not(feature = "metal-wgsl-compiler"), not(feature = "wgsl-compiler"), not(feature = "wgpu-metal-fallback")), all(target_os = "windows", not(feature = "wgsl-compiler")), all(any(target_os = "linux", target_os = "android"), not(feature = "wgsl-compiler"))), not(feature = "gles"), not(feature = "test-gpu-noop"), not(test), not(feature = "test-hooks")))]
+ pub(crate) const GLYPH_COMPACT_UNFADED: &str = "b3:a489e435363cf745a1a58b57501fb7971367023261e4af170df150154ae7f676";
+ /// Write-only flat opaque `Kind::Rect` shader (`rect_opaque.wgsl`), embedded on pinned-pipeline and test targets (or sentinel on lean native).
+-#[cfg(all(not(target_arch = "wasm32"), any(target_os = "windows", target_os = "android", target_os = "linux", test, feature = "test-hooks"), not(all(any(all(target_vendor = "apple", feature = "metal-backend", not(feature = "metal-wgsl-compiler"), not(feature = "wgsl-compiler"), not(feature = "wgpu-metal-fallback")), all(target_os = "windows", not(feature = "wgsl-compiler")), all(any(target_os = "linux", target_os = "android"), not(feature = "wgsl-compiler"))), not(feature = "gles"), not(feature = "test-gpu-noop"), not(test), not(feature = "test-hooks")))))]
++#[cfg(all(not(target_arch = "wasm32"), any(target_os = "windows", target_os = "android", target_os = "linux", target_vendor = "apple", test, feature = "test-hooks"), not(all(any(all(target_vendor = "apple", feature = "metal-backend", not(feature = "metal-wgsl-compiler"), not(feature = "wgsl-compiler"), not(feature = "wgpu-metal-fallback")), all(target_os = "windows", not(feature = "wgsl-compiler")), all(any(target_os = "linux", target_os = "android"), not(feature = "wgsl-compiler"))), not(feature = "gles"), not(feature = "test-gpu-noop"), not(test), not(feature = "test-hooks")))))]
+ pub(crate) const RECT_OPAQUE: &str = include_str!("shaders/rect_opaque.wgsl");
+ #[cfg(all(target_arch = "wasm32", any(test, feature = "test-hooks")))]
+ pub(crate) const RECT_OPAQUE: &str = "struct Globals{viewport:vec2<f32>,pad:vec2<f32>,flags:vec4<f32>,};@group(0)@binding(0)var<uniform>g:Globals;struct SpatialNode{offset:vec2<f32>,opacity:f32,sp_meta:u32,clip:vec4<f32>,fade:vec4<u32>,};struct SpatialTable{nodes:array<SpatialNode,256>,};@group(0)@binding(3)var<uniform>projection:vec4<f32>;@group(0)@binding(7)var<uniform>spatial:SpatialTable;struct In{@builtin(vertex_index)vi:u32,@location(0)rect:vec4<f32>,@location(2)fill:vec4<f32>,@location(4)params:vec4<f32>,@location(6)clip:vec4<f32>,};struct Out{@builtin(position)pos:vec4<f32>,@location(0)@interpolate(flat)fill:vec4<f32>,};@vertex fn vs(i:In)->Out{let corner=vec2<f32>(f32(i.vi&1u),f32(i.vi>>1u));let size_px=select(g.viewport,projection.zw,projection.z>0.0);let pb=bitcast<u32>(i.params.y);let has_sp=(pb&0xFFF00000u)==0x4B200000u&&(pb&0x000FFFF0u)!=0u;let raw_sid=(pb>>4u)&0xFFFFu;let sid=select(0u,raw_sid,has_sp&&raw_sid<256u);var lo_w=max(i.rect.xy,i.clip.xy);var hi_w=min(i.rect.xy+i.rect.zw,i.clip.zw);var empty=i.clip.z<=i.clip.x||i.clip.w<=i.clip.y;if(sid!=0u){let sn=spatial.nodes[sid];lo_w=max(lo_w+sn.offset,sn.clip.xy);hi_w=min(hi_w+sn.offset,sn.clip.zw);empty=empty||sn.clip.z<=sn.clip.x||sn.clip.w<=sn.clip.y||!(sn.opacity>0.0);}var lo=max(lo_w-projection.xy,vec2<f32>(0.0));var hi=min(hi_w-projection.xy,ceil(size_px));if(empty||hi.x<=lo.x||hi.y<=lo.y||size_px.x<=0.0||size_px.y<=0.0){hi=lo;}let local=select(lo,hi,corner>vec2<f32>(0.5));let safe_size=max(size_px,vec2<f32>(1.0));var o:Out;o.pos=vec4<f32>(local.x/safe_size.x*2.0-1.0,1.0-local.y/safe_size.y*2.0,0.0,1.0);o.fill=i.fill;return o;}@fragment fn fs(i:Out)->@location(0)vec4<f32>{return i.fill;}";
+-#[cfg(all(any(target_os = "windows", target_os = "android", target_os = "linux"), all(any(all(target_vendor = "apple", feature = "metal-backend", not(feature = "metal-wgsl-compiler"), not(feature = "wgsl-compiler"), not(feature = "wgpu-metal-fallback")), all(target_os = "windows", not(feature = "wgsl-compiler")), all(any(target_os = "linux", target_os = "android"), not(feature = "wgsl-compiler"))), not(feature = "gles"), not(feature = "test-gpu-noop"), not(test), not(feature = "test-hooks"))))]
++#[cfg(all(any(target_os = "windows", target_os = "android", target_os = "linux", target_vendor = "apple"), all(any(all(target_vendor = "apple", feature = "metal-backend", not(feature = "metal-wgsl-compiler"), not(feature = "wgsl-compiler"), not(feature = "wgpu-metal-fallback")), all(target_os = "windows", not(feature = "wgsl-compiler")), all(any(target_os = "linux", target_os = "android"), not(feature = "wgsl-compiler"))), not(feature = "gles"), not(feature = "test-gpu-noop"), not(test), not(feature = "test-hooks"))))]
+ pub(crate) const RECT_OPAQUE: &str = "b3:65b8c7fed0ce8e0236289a4f8da8fe5dfff67eb6af8e8da24a575fb3487dfde6";
+ /// Fast solid/circular-rounded `Kind::Rect` shader (`rect_fast.wgsl`, or pre-hashed sentinel on lean native).
+ #[cfg(all(not(target_arch = "wasm32"), not(all(any(all(target_vendor = "apple", feature = "metal-backend", not(feature = "metal-wgsl-compiler"), not(feature = "wgsl-compiler"), not(feature = "wgpu-metal-fallback")), all(target_os = "windows", not(feature = "wgsl-compiler")), all(any(target_os = "linux", target_os = "android"), not(feature = "wgsl-compiler"))), not(feature = "gles"), not(feature = "test-gpu-noop"), not(test), not(feature = "test-hooks")))))]
+diff --git a/crates/rune-render-core/src/uber_wgsl_gen_tests.rs b/crates/rune-render-core/src/uber_wgsl_gen_tests.rs
+index 4b8f844e..0a057d3b 100644
+--- a/crates/rune-render-core/src/uber_wgsl_gen_tests.rs
++++ b/crates/rune-render-core/src/uber_wgsl_gen_tests.rs
+@@ -161,7 +161,7 @@ fn push_pinned_target_wgsl(
+     writeln!(out, "/// {doc}").unwrap();
+     writeln!(
+         out,
+-        "#[cfg(all(not(target_arch = \"wasm32\"), any(target_os = \"windows\", target_os = \"android\", target_os = \"linux\", test, feature = \"test-hooks\"), not({LEAN_NATIVE_CFG})))]"
++        "#[cfg(all(not(target_arch = \"wasm32\"), any(target_os = \"windows\", target_os = \"android\", target_os = \"linux\", target_vendor = \"apple\", test, feature = \"test-hooks\"), not({LEAN_NATIVE_CFG})))]"
+     )
+     .unwrap();
+     writeln!(out, "pub(crate) const {name}: &str = include_str!(\"shaders/{file}\");").unwrap();
+@@ -170,7 +170,7 @@ fn push_pinned_target_wgsl(
+     writeln!(out, "pub(crate) const {name}: &str = {min:?};").unwrap();
+     writeln!(
+         out,
+-        "#[cfg(all(any(target_os = \"windows\", target_os = \"android\", target_os = \"linux\"), {LEAN_NATIVE_CFG}))]"
++        "#[cfg(all(any(target_os = \"windows\", target_os = \"android\", target_os = \"linux\", target_vendor = \"apple\"), {LEAN_NATIVE_CFG}))]"
+     )
+     .unwrap();
+     writeln!(out, "pub(crate) const {name}: &str = \"{b3}\";").unwrap();
+diff --git a/crates/rune-render-core/src/upload.rs b/crates/rune-render-core/src/upload.rs
+index f61ede11..bb7419d7 100644
+--- a/crates/rune-render-core/src/upload.rs
++++ b/crates/rune-render-core/src/upload.rs
+@@ -641,8 +641,8 @@ impl Renderer {
+             {
+                 self.uploads.sync_gauge();
+             }
+-            #[cfg(any(target_os = "android", target_os = "linux"))]
+-            if !was_batched {
++            #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
++            if !was_batched && crate::variant::demand::on_demand() {
+                 self.note_vulkan_pinned_kinds(device);
+             }
+         }
+diff --git a/crates/rune-render-core/src/upload/chunks/prepare.rs b/crates/rune-render-core/src/upload/chunks/prepare.rs
+index cda71e0a..259ce9ca 100644
+--- a/crates/rune-render-core/src/upload/chunks/prepare.rs
++++ b/crates/rune-render-core/src/upload/chunks/prepare.rs
+@@ -166,10 +166,10 @@ impl Renderer {
+         let compact_mode = self.ensure_compact_glyphs_for_chunks(device, any_cand, any_lcd_cand);
+ 
+         let mut fallback_after_preamble = false;
+-        #[cfg(any(target_os = "android", target_os = "linux"))]
+-        let mut chunk_pinned_seen = 0u16;
+-        #[cfg(any(target_os = "android", target_os = "linux"))]
+-        let track_pinned = !self.pinned_building.demand.is_saturated();
++        #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
++        let mut chunk_pinned_seen = 0u32;
++        #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
++        let track_pinned = variant::demand::on_demand() && !self.pinned_building.demand.is_saturated();
+         let heap_changed = {
+             let Uploads {
+                 chunks: arena_slot,
+@@ -460,7 +460,7 @@ impl Renderer {
+                                 &mut first_layer,
+                                 c.instances,
+                             );
+-                            #[cfg(any(target_os = "android", target_os = "linux"))]
++                            #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
+                             if track_pinned {
+                                 chunk_pinned_seen |= variant::demand::slots_for_kinds(&slot.kinds, false);
+                             }
+@@ -568,10 +568,10 @@ impl Renderer {
+             self.prepare_chunks_fallback(device, queue, atlas, spatial_nodes, chunks, viewport);
+             return;
+         }
+-        #[cfg(any(target_os = "android", target_os = "linux"))]
++        #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
+         if chunk_pinned_seen != 0
+             && self.pinned_building.demand.observe(chunk_pinned_seen)
+-            && self.first_frame_submitted()
++            && (self.first_frame_submitted() || variant::demand::at_once())
+         {
+             self.sync_vulkan_pinned_demand(device);
+         }
+diff --git a/crates/rune-render-core/src/upload/pages.rs b/crates/rune-render-core/src/upload/pages.rs
+index c09ef554..b5f50720 100644
+--- a/crates/rune-render-core/src/upload/pages.rs
++++ b/crates/rune-render-core/src/upload/pages.rs
+@@ -401,14 +401,14 @@ impl Renderer {
+         self.uploads.bump_prepare_seq();
+         let retain_cpu = retain_cpu || self.uploads.retain_cpu_for_handover;
+         // The pinned pipelines (`variant::start_pinned`): asked for at the first prepare, taken once their thread has them.
+-        #[cfg(any(target_os = "android", target_os = "linux"))]
+-        {
++        #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
++        if crate::variant::demand::on_demand() {
+             self.take_pinned();
+             self.sync_vulkan_pinned_demand(device);
+             self.take_pinned();
+         }
+         #[cfg(not(any(target_os = "android", target_os = "linux")))]
+-        {
++        if !crate::variant::demand::on_demand() {
+             if self.pinned.is_none() && !self.pinned_building.is_building() {
+                 self.start_pinned(device);
+             }
+diff --git a/crates/rune-render-core/src/upload/worker.rs b/crates/rune-render-core/src/upload/worker.rs
+index 28f1e309..a2fd3b3e 100644
+--- a/crates/rune-render-core/src/upload/worker.rs
++++ b/crates/rune-render-core/src/upload/worker.rs
+@@ -534,8 +534,9 @@ impl GpuImageUploader for ImageUploadWorker {
+                 return false;
+             }
+             st.queue.push(payload);
++            // One fewer than the cores, so uploads never take the one the UI thread needs.
+             let max_workers = MAX_UPLOAD_WORKERS
+-                .min(std::thread::available_parallelism().map_or(1, |n| n.get()))
++                .min(std::thread::available_parallelism().map_or(1, |n| n.get()).saturating_sub(1))
+                 .max(1);
+             if st.active_workers < max_workers {
+                 st.active_workers += 1;
+diff --git a/crates/rune-render-core/src/variant.rs b/crates/rune-render-core/src/variant.rs
+index 8ca75f9c..80552610 100644
+--- a/crates/rune-render-core/src/variant.rs
++++ b/crates/rune-render-core/src/variant.rs
+@@ -14,6 +14,8 @@ pub(crate) mod demand;
+ #[doc(hidden)]
+ pub mod lcd;
+ pub mod pinned;
++#[cfg(all(target_vendor = "apple", any(feature = "uber-shaders", test)))]
++pub(crate) mod tile_fast;
+ #[doc(hidden)]
+ pub mod windfoil_warm;
+ 
+@@ -83,7 +85,7 @@ pub const PINNED: [u32; 3] = [Kind::Rect.as_u32(), Kind::Shadow.as_u32(), Kind::
+ /// 4=ImageFast, 5=GlyphAtlas (outline-free Classic), 6=Layer (outline-free Classic composite),
+ /// 7=Triangle (Windfoil DX12/Vulkan), 8=RectOpaque (write-only `blend: None`), 9=RectFast (blended
+ /// plain/circular-rounded rect), 10=LayerOpaque (write-only `blend: None`), 11=Gradient (Classic).
+-pub const PINNED_SLOTS: usize = 12;
++pub const PINNED_SLOTS: usize = 19;
+ pub const PINNED_SLOT_RECT: usize = 0;
+ pub const PINNED_SLOT_SHADOW: usize = 1;
+ pub const PINNED_SLOT_GLYPH: usize = 2;
+@@ -96,6 +98,20 @@ pub const PINNED_SLOT_RECT_OPAQUE: usize = 8;
+ pub const PINNED_SLOT_RECT_FAST: usize = 9;
+ pub const PINNED_SLOT_LAYER_OPAQUE: usize = 10;
+ pub const PINNED_SLOT_GRADIENT: usize = 11;
++/// Classic pinned to inset shadows, segments, radial, conic or angled gradients, and dashed
++/// borders (`variant/tile_fast.rs`). These and the three below are built on old iOS only
++/// (`rune_gpu::backend::old_ios`); elsewhere such shapes draw `General`.
++pub const PINNED_SLOT_INSET: usize = 12;
++pub const PINNED_SLOT_SEGMENT: usize = 13;
++pub const PINNED_SLOT_RADIAL: usize = 14;
++pub const PINNED_SLOT_DASHED: usize = 15;
++/// The small shaders of `variant/tile_fast.rs`, for `draw::runs::is_fast_tile` shapes.
++pub const PINNED_SLOT_SHADOW_FAST: usize = 16;
++pub const PINNED_SLOT_LINEAR_FAST: usize = 17;
++pub const PINNED_SLOT_RADIAL_FAST: usize = 18;
++/// Vertices of the strips `PINNED_SLOT_SHADOW_FAST`, `_RADIAL_FAST` and `_DASHED` draw: a frame
++/// around a clear middle.
++pub(crate) const FRAME_VERTICES: u32 = 10;
+ 
+ /// DX12 precompiled pinned fragment entry pairing its runtime pipeline slot with its shader
+ /// `Kind` discriminant, whether it compiles from outline-free Classic WGSL, and its `.dxbc`
+@@ -155,7 +171,7 @@ const _: () = {
+ };
+ 
+ /// Specialized fast-path `Kind::Image` WGSL (`src/shaders/image_fast.wgsl`).
+-#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", any(test, feature = "test-hooks")))]
++#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos", any(test, feature = "test-hooks")))]
+ pub fn image_fast_wgsl() -> &'static str {
+     #[cfg(any(feature = "uber-shaders", test))]
+     rune_gpu::register_uber_shader_library();
+@@ -163,7 +179,7 @@ pub fn image_fast_wgsl() -> &'static str {
+ }
+ 
+ /// Write-only flat opaque `Kind::Rect` WGSL (`src/shaders/rect_opaque.wgsl`).
+-#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", any(test, feature = "test-hooks")))]
++#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos", any(test, feature = "test-hooks")))]
+ pub fn rect_opaque_wgsl() -> &'static str {
+     #[cfg(any(feature = "uber-shaders", test))]
+     rune_gpu::register_uber_shader_library();
+@@ -171,7 +187,7 @@ pub fn rect_opaque_wgsl() -> &'static str {
+ }
+ 
+ /// Fast solid and circular-rounded `Kind::Rect` WGSL (`src/shaders/rect_fast.wgsl`).
+-#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos", any(test, feature = "test-hooks")))]
++#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos", target_os = "ios", any(test, feature = "test-hooks")))]
+ pub fn rect_fast_wgsl() -> &'static str { super::uber_wgsl::RECT_FAST }
+ 
+ /// Whether Vulkan pinned pipelines compile asynchronously for this adapter (hardware Vulkan on
+@@ -772,7 +788,7 @@ impl Renderer {
+         } else {
+             self.pinned = None;
+             self.pinned_building.cancel_active();
+-            #[cfg(any(target_os = "android", target_os = "linux"))]
++            #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
+             self.pinned_building.demand.reset_uber();
+         }
+     }
+@@ -790,7 +806,7 @@ fn compile(device: &rune_gpu::Device, wgsl: &str, make_pipeline: impl FnOnce(&dx
+ 
+ /// Like [`compile`], without registering `uber_*` archives (for `FLAT_CORE_ARCHIVE` shaders
+ /// such as `rect_fast.wgsl`).
+-#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos", not(any(feature = "uber-shaders", test))))]
++#[cfg(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos", target_os = "ios", not(any(feature = "uber-shaders", test))))]
+ pub(crate) fn compile_flat(device: &rune_gpu::Device, wgsl: &str, make_pipeline: impl FnOnce(&dxbc::Shaders) -> rune_gpu::RenderPipeline) -> Result<(dxbc::Shaders, rune_gpu::RenderPipeline), super::shader_check::ShaderError> {
+     super::shader_check::checked_sync(device, || {
+         let shader = dxbc::Shaders::from_flat_wgsl(device, Some("rect fast"), wgsl);
+diff --git a/crates/rune-render-core/src/variant/coord.rs b/crates/rune-render-core/src/variant/coord.rs
+index 2cad314b..a4e182e0 100644
+--- a/crates/rune-render-core/src/variant/coord.rs
++++ b/crates/rune-render-core/src/variant/coord.rs
+@@ -31,6 +31,7 @@ use std::thread::JoinHandle;
+         target_os = "android",
+         target_os = "linux",
+         target_os = "macos",
++        target_os = "ios",
+         test
+     )),
+     allow(dead_code)
+@@ -41,7 +42,7 @@ pub(crate) struct PinnedKey {
+     pub(crate) precompiled: bool,
+     pub(crate) windfoil: bool,
+     /// Bitmask of `PINNED_SLOT_*` entries requested by this build.
+-    pub(crate) mask: u16,
++    pub(crate) mask: u32,
+ }
+ 
+ /// Outcome of [`PinnedWork::publish`], distinguishing a successful cache write from a write
+diff --git a/crates/rune-render-core/src/variant/demand.rs b/crates/rune-render-core/src/variant/demand.rs
+index 486e6aff..a8fb615b 100644
+--- a/crates/rune-render-core/src/variant/demand.rs
++++ b/crates/rune-render-core/src/variant/demand.rs
+@@ -9,16 +9,54 @@
+ //! [`ALL_SLOTS_MASK`].
+ 
+ use super::PINNED_SLOTS;
+-#[cfg(any(target_os = "android", target_os = "linux", test))]
++#[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos", test))]
+ use super::{
+     PINNED_SLOT_GLYPH, PINNED_SLOT_GLYPH_ATLAS, PINNED_SLOT_GRADIENT, PINNED_SLOT_IMAGE,
+     PINNED_SLOT_IMAGE_FAST, PINNED_SLOT_LAYER, PINNED_SLOT_LAYER_OPAQUE, PINNED_SLOT_RECT,
+     PINNED_SLOT_RECT_FAST, PINNED_SLOT_RECT_OPAQUE, PINNED_SLOT_SHADOW, PINNED_SLOT_TRIANGLE,
++    PINNED_SLOT_DASHED, PINNED_SLOT_INSET, PINNED_SLOT_LINEAR_FAST, PINNED_SLOT_RADIAL,
++    PINNED_SLOT_RADIAL_FAST, PINNED_SLOT_SEGMENT, PINNED_SLOT_SHADOW_FAST,
+ };
+-#[cfg(any(target_os = "android", target_os = "linux", test))]
++#[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos", test))]
+ use crate::draw::RunKind;
+ 
+-const _: () = assert!(PINNED_SLOTS <= 16);
++const _: () = assert!(PINNED_SLOTS < 32);
++
++/// Whether a frame waits for the pinned pipelines it asks for (`RUNE_GPU_OLD_IOS=wait`), so a
++/// picture of a still scene is drawn with them.
++#[inline]
++pub(crate) fn waits() -> bool {
++    #[cfg(target_vendor = "apple")]
++    {
++        rune_gpu::backend::pretend_old_ios_waits()
++    }
++    #[cfg(not(target_vendor = "apple"))]
++    {
++        false
++    }
++}
++
++/// Whether the first frame already starts them. Old iOS compiles for seconds while the general
++/// shader draws, and an idle app may not draw a second frame for as long as it is left alone.
++#[inline]
++pub(crate) fn at_once() -> bool {
++    cfg!(target_vendor = "apple") && on_demand()
++}
++
++/// Whether this build makes the pinned pipelines a renderer's frames ask for, one set at a time:
++/// always on Linux and Android, on Apple only where the device draws the old iOS way
++/// (`rune_gpu::backend::old_ios`), never elsewhere.
++#[inline]
++pub(crate) fn on_demand() -> bool {
++    #[cfg(target_vendor = "apple")]
++    {
++        rune_gpu::backend::old_ios()
++    }
++    #[cfg(not(target_vendor = "apple"))]
++    {
++        cfg!(any(target_os = "android", target_os = "linux"))
++    }
++}
+ 
+ /// Bitmask covering every runtime pinned-pipeline slot (`0..PINNED_SLOTS`).
+ #[cfg_attr(
+@@ -27,20 +65,21 @@ const _: () = assert!(PINNED_SLOTS <= 16);
+         target_os = "android",
+         target_os = "linux",
+         target_os = "macos",
++        target_os = "ios",
+         test
+     )),
+     allow(dead_code)
+ )]
+-pub(crate) const ALL_SLOTS_MASK: u16 = ((1u32 << PINNED_SLOTS) - 1) as u16;
++pub(crate) const ALL_SLOTS_MASK: u32 = (1u32 << PINNED_SLOTS) - 1;
+ 
+ /// Bitmask of slots currently populated (`Some`) in `slots`.
+-#[cfg(any(target_os = "android", target_os = "linux", test))]
++#[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos", test))]
+ #[inline]
+-pub(crate) fn present_mask<T>(slots: &[Option<T>]) -> u16 {
+-    let mut mask = 0u16;
++pub(crate) fn present_mask<T>(slots: &[Option<T>]) -> u32 {
++    let mut mask = 0u32;
+     for (i, item) in slots.iter().enumerate().take(PINNED_SLOTS) {
+         if item.is_some() {
+-            mask |= 1u16 << i;
++            mask |= 1u32 << i;
+         }
+     }
+     mask
+@@ -86,9 +125,9 @@ pub(crate) fn merge_into_option<T>(dst: &mut Option<Vec<Option<T>>>, src: Vec<Op
+ }
+ 
+ /// Primary pinned-pipeline slot bit preferred by `kind` (matching [`RunKind::pipeline`]).
+-#[cfg(any(target_os = "android", target_os = "linux", test))]
++#[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos", test))]
+ #[inline]
+-pub(crate) const fn slot_bit_for_run_kind(kind: RunKind) -> u16 {
++pub(crate) const fn slot_bit_for_run_kind(kind: RunKind) -> u32 {
+     match kind {
+         RunKind::Rect | RunKind::RectLarge => 1 << PINNED_SLOT_RECT,
+         RunKind::RectFast | RunKind::RectFastLarge => 1 << PINNED_SLOT_RECT_FAST,
+@@ -102,15 +141,22 @@ pub(crate) const fn slot_bit_for_run_kind(kind: RunKind) -> u16 {
+         RunKind::Image | RunKind::ImageLarge => 1 << PINNED_SLOT_IMAGE,
+         RunKind::Triangle => 1 << PINNED_SLOT_TRIANGLE,
+         RunKind::Gradient | RunKind::GradientLarge => 1 << PINNED_SLOT_GRADIENT,
++        RunKind::GradientFast | RunKind::AngledFast => 1 << PINNED_SLOT_LINEAR_FAST,
++        RunKind::RadialFast => 1 << PINNED_SLOT_RADIAL_FAST,
++        RunKind::ShadowFast => 1 << PINNED_SLOT_SHADOW_FAST,
++        RunKind::Inset => 1 << PINNED_SLOT_INSET,
++        RunKind::Segment => 1 << PINNED_SLOT_SEGMENT,
++        RunKind::Radial => 1 << PINNED_SLOT_RADIAL,
++        RunKind::Dashed => 1 << PINNED_SLOT_DASHED,
+         RunKind::Other | RunKind::Unknown => 0,
+     }
+ }
+ 
+ /// Computes the union of pinned-pipeline slot bits referenced by `kinds` and optional layers.
+-#[cfg(any(target_os = "android", target_os = "linux", test))]
+-pub(crate) fn slots_for_kinds(kinds: &[RunKind], has_layers: bool) -> u16 {
++#[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos", test))]
++pub(crate) fn slots_for_kinds(kinds: &[RunKind], has_layers: bool) -> u32 {
+     let mut mask = if has_layers {
+-        (1u16 << PINNED_SLOT_LAYER) | (1u16 << PINNED_SLOT_LAYER_OPAQUE)
++        (1u32 << PINNED_SLOT_LAYER) | (1u32 << PINNED_SLOT_LAYER_OPAQUE)
+     } else {
+         0
+     };
+@@ -124,20 +170,20 @@ pub(crate) fn slots_for_kinds(kinds: &[RunKind], has_layers: bool) -> u16 {
+ }
+ 
+ /// Per-renderer demand tracker for incremental Vulkan pinned-pipeline compilation.
+-#[cfg(any(target_os = "android", target_os = "linux", test))]
++#[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos", test))]
+ #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+ pub(crate) struct PinnedDemand {
+     /// Slots observed in prepared frames across this renderer's lifetime.
+-    seen: u16,
++    seen: u32,
+     /// Slots already populated or attempted (including failed compiles) for the active format.
+-    attempted: u16,
++    attempted: u32,
+     /// Slots currently requested by the active background job.
+-    in_flight: u16,
++    in_flight: u32,
+     /// Cached `builds_vulkan_pinned` eligibility for the active uber/device (`None` = unchecked).
+     eligible: Option<bool>,
+ }
+ 
+-#[cfg(any(target_os = "android", target_os = "linux", test))]
++#[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos", test))]
+ impl PinnedDemand {
+     /// Whether further `observe*` scans cannot unlock any new slot.
+     #[inline]
+@@ -162,7 +208,7 @@ impl PinnedDemand {
+ 
+     /// Adds `bits` to the observed set; returns `true` when any newly unattempted slot is pending.
+     #[inline]
+-    pub(crate) fn observe(&mut self, bits: u16) -> bool {
++    pub(crate) fn observe(&mut self, bits: u32) -> bool {
+         if matches!(self.eligible, Some(false)) {
+             return false;
+         }
+@@ -183,13 +229,13 @@ impl PinnedDemand {
+ 
+     /// Slots currently wanted (`ALL_SLOTS_MASK` when `eager_all`, else observed `seen`).
+     #[inline]
+-    pub(crate) const fn wanted(&self, eager_all: bool) -> u16 {
++    pub(crate) const fn wanted(&self, eager_all: bool) -> u32 {
+         if eager_all { ALL_SLOTS_MASK } else { self.seen }
+     }
+ 
+     /// Wanted slots not yet attempted or in flight for the active format.
+     #[inline]
+-    pub(crate) const fn missing(&self, eager_all: bool) -> u16 {
++    pub(crate) const fn missing(&self, eager_all: bool) -> u32 {
+         if matches!(self.eligible, Some(false)) {
+             0
+         } else {
+@@ -199,13 +245,13 @@ impl PinnedDemand {
+ 
+     /// Marks already-present slots (for example from `DevicePipelineCache`) as attempted.
+     #[inline]
+-    pub(crate) fn note_present(&mut self, mask: u16) {
++    pub(crate) fn note_present(&mut self, mask: u32) {
+         self.attempted |= mask & ALL_SLOTS_MASK;
+     }
+ 
+     /// Records the slot mask dispatched to the active background job.
+     #[inline]
+-    pub(crate) fn begin(&mut self, mask: u16) {
++    pub(crate) fn begin(&mut self, mask: u32) {
+         self.in_flight = mask & ALL_SLOTS_MASK;
+     }
+ 
+@@ -228,7 +274,7 @@ impl PinnedDemand {
+     /// Resets per-format progress after switching surface formats, preserving `seen` and
+     /// `eligible` and seeding `attempted` with any slots restored from `pinned_extra`.
+     #[inline]
+-    pub(crate) fn reset_format(&mut self, present: u16) {
++    pub(crate) fn reset_format(&mut self, present: u32) {
+         self.attempted = present & ALL_SLOTS_MASK;
+         self.in_flight = 0;
+     }
+@@ -242,7 +288,7 @@ impl PinnedDemand {
+     }
+ }
+ 
+-#[cfg(any(target_os = "android", target_os = "linux"))]
++#[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
+ mod vulkan {
+     use std::sync::{
+         Arc,
+@@ -258,18 +304,31 @@ mod vulkan {
+         PINNED_SLOTS, Uber, compile, compile_flat, image_fast_wgsl, pinned_classic_wgsl,
+         pinned_wgsl, rect_fast_wgsl, rect_opaque_wgsl, should_build_vulkan_pinned,
+     };
+-    use super::{merge_into_option, present_mask};
++    #[cfg(target_vendor = "apple")]
++    use super::super::{
++        PINNED_SLOT_DASHED, PINNED_SLOT_INSET, PINNED_SLOT_LINEAR_FAST, PINNED_SLOT_RADIAL,
++        PINNED_SLOT_RADIAL_FAST, PINNED_SLOT_SEGMENT, PINNED_SLOT_SHADOW_FAST,
++    };
++    use super::{at_once, merge_into_option, present_mask, waits};
+     use crate::{Blend, Kind, Renderer};
+ 
+     /// Whether `device` gets Vulkan pinned pipelines. `adapter_info()` returns an owned
+     /// `AdapterInfo` (several `String`s), so callers cache the result in [`super::PinnedDemand`].
+     fn builds_vulkan_pinned(device: &rune_gpu::Device) -> bool {
++        #[cfg(target_vendor = "apple")]
++        {
++            let _ = device;
++            super::on_demand()
++        }
++        #[cfg(not(target_vendor = "apple"))]
++        {
+         let info = device.adapter_info();
+         should_build_vulkan_pinned(info.backend, info.device_type)
+             && !crate::pipelines::vulkan_cache::is_slow_embedded_vulkan_adapter(
+                 info.backend,
+                 &info.name,
+             )
++        }
+     }
+ 
+     #[inline]
+@@ -291,8 +350,10 @@ mod vulkan {
+         device: &rune_gpu::Device,
+         layout: &rune_gpu::PipelineLayout,
+         format: rune_gpu::TextureFormat,
+-        mask: u16,
++        mask: u32,
++        windfoil: bool,
+         existing: Option<&[Option<rune_gpu::RenderPipeline>]>,
++        ready: &dyn Fn(usize, &rune_gpu::RenderPipeline),
+         cancel: &AtomicBool,
+     ) -> Option<Vec<Option<rune_gpu::RenderPipeline>>> {
+         let slot_blend = |wgsl: &str, label: &str, blend: Option<rune_gpu::BlendState>| {
+@@ -304,8 +365,40 @@ mod vulkan {
+         };
+         let src_over = Some(crate::blend_state(Blend::SourceOver));
+         let slot = |wgsl: &str, label: &str| slot_blend(wgsl, label, src_over);
+-        let pinned = compile_slots(PINNED_SLOTS, cancel, |index| {
+-            if (mask & (1u16 << index)) == 0 {
++        #[cfg(target_vendor = "apple")]
++        let started = rune_core::time::now();
++        // Without Windfoil the layout has no outline store for `outline.wgsl` to read.
++        #[cfg(target_vendor = "apple")]
++        use super::super::tile_fast;
++        #[cfg(target_vendor = "apple")]
++        let shared_vs: std::cell::OnceCell<Option<rune_gpu::ShaderModule>> = std::cell::OnceCell::new();
++        // One kind's own shader: `wgsl` is the general one pinned to it.
++        #[cfg(target_vendor = "apple")]
++        let own = |wgsl: &str, kind: Kind, label: &str, blend: Option<rune_gpu::BlendState>| {
++            let wgsl = tile_fast::only_kind(wgsl, kind);
++            compile(device, &wgsl, |s| {
++                let mut s = s.clone();
++                if tile_fast::shares_vs(kind)
++                    && let Some(vs) = shared_vs.get_or_init(|| {
++                        tile_fast::shared_vs_wgsl().map(|w| crate::dxbc::shader_from_wgsl(device, Some("uber vs"), &w))
++                    })
++                {
++                    s.vertex = vs.clone();
++                }
++                Renderer::pipeline_with_aux_blend(device, layout, &s, format, "vs", label, blend)
++            })
++            .ok()
++            .map(|(_, p)| p)
++        };
++        #[cfg(not(target_vendor = "apple"))]
++        let own = |wgsl: &str, _: Kind, label: &str, blend| slot_blend(wgsl, label, blend);
++        #[cfg(target_vendor = "apple")]
++        let kind_slot = |kind: Kind, label: &str| tile_fast::kind_wgsl(kind).and_then(|w| own(&w, kind, label, src_over));
++        #[cfg(not(target_vendor = "apple"))]
++        let kind_slot = |kind: Kind, label: &str| pinned_classic_wgsl(kind.as_u32()).and_then(|w| slot(&w, label));
++        let pinned_wgsl = |kind| if windfoil { pinned_wgsl(kind) } else { pinned_classic_wgsl(kind) };
++        let build = |index: usize| {
++            if (mask & (1u32 << index)) == 0 {
+                 return None;
+             }
+             if let Some(p) = existing.and_then(|e| e.get(index)).and_then(Option::as_ref) {
+@@ -313,22 +406,20 @@ mod vulkan {
+             }
+             match index {
+                 PINNED_SLOT_RECT => {
+-                    pinned_classic_wgsl(Kind::Rect.as_u32()).and_then(|w| slot(&w, "uber pinned rect"))
++                    pinned_classic_wgsl(Kind::Rect.as_u32()).and_then(|w| own(&w, Kind::Rect, "uber pinned rect", src_over))
+                 }
+-                PINNED_SLOT_SHADOW => pinned_classic_wgsl(Kind::Shadow.as_u32())
+-                    .and_then(|w| slot(&w, "uber pinned shadow")),
++                PINNED_SLOT_SHADOW => kind_slot(Kind::Shadow, "uber pinned shadow"),
+                 PINNED_SLOT_GLYPH => {
+-                    pinned_wgsl(Kind::Glyph.as_u32()).and_then(|w| slot(&w, "uber pinned glyph"))
++                    pinned_wgsl(Kind::Glyph.as_u32()).and_then(|w| own(&w, Kind::Glyph, "uber pinned glyph", src_over))
+                 }
+-                PINNED_SLOT_IMAGE => pinned_classic_wgsl(Kind::Image.as_u32())
+-                    .and_then(|w| slot(&w, "uber pinned image")),
++                PINNED_SLOT_IMAGE => kind_slot(Kind::Image, "uber pinned image"),
+                 PINNED_SLOT_IMAGE_FAST => slot(image_fast_wgsl(), "uber pinned image fast"),
+                 PINNED_SLOT_GLYPH_ATLAS => pinned_classic_wgsl(Kind::Glyph.as_u32())
+-                    .and_then(|w| slot(&w, "uber pinned glyph atlas")),
++                    .and_then(|w| own(&w, Kind::Glyph, "uber pinned glyph atlas", src_over)),
+                 PINNED_SLOT_LAYER => pinned_classic_wgsl(Kind::Layer.as_u32())
+-                    .and_then(|w| slot(&w, "uber pinned layer")),
++                    .and_then(|w| own(&w, Kind::Layer, "uber pinned layer", src_over)),
+                 PINNED_SLOT_TRIANGLE => pinned_wgsl(Kind::Triangle.as_u32())
+-                    .and_then(|w| slot(&w, "uber pinned triangle")),
++                    .and_then(|w| own(&w, Kind::Triangle, "uber pinned triangle", src_over)),
+                 PINNED_SLOT_RECT_OPAQUE => {
+                     slot_blend(rect_opaque_wgsl(), "uber pinned rect opaque", None)
+                 }
+@@ -346,12 +437,59 @@ mod vulkan {
+                 .ok()
+                 .map(|(_, p)| p),
+                 PINNED_SLOT_LAYER_OPAQUE => pinned_classic_wgsl(Kind::Layer.as_u32())
+-                    .and_then(|w| slot_blend(&w, "uber pinned layer opaque", None)),
++                    .and_then(|w| own(&w, Kind::Layer, "uber pinned layer opaque", None)),
+                 PINNED_SLOT_GRADIENT => pinned_classic_wgsl(Kind::Gradient.as_u32())
+-                    .and_then(|w| slot(&w, "uber pinned gradient")),
++                    .and_then(|w| own(&w, Kind::Gradient, "uber pinned gradient", src_over)),
++                #[cfg(target_vendor = "apple")]
++                PINNED_SLOT_INSET => kind_slot(Kind::Inset, "uber pinned inset"),
++                #[cfg(target_vendor = "apple")]
++                PINNED_SLOT_SEGMENT => kind_slot(Kind::Segment, "uber pinned segment"),
++                #[cfg(target_vendor = "apple")]
++                PINNED_SLOT_RADIAL => kind_slot(Kind::Radial, "uber pinned radial"),
++                #[cfg(target_vendor = "apple")]
++                PINNED_SLOT_DASHED => {
++                    tile_fast::dashed_wgsl().and_then(|w| slot(&w, "uber pinned dashed"))
++                }
++                #[cfg(target_vendor = "apple")]
++                PINNED_SLOT_SHADOW_FAST => {
++                    tile_fast::shadow_wgsl().and_then(|w| slot(&w, "shadow fast"))
++                }
++                #[cfg(target_vendor = "apple")]
++                PINNED_SLOT_LINEAR_FAST => slot(&tile_fast::linear_wgsl(), "linear fast"),
++                #[cfg(target_vendor = "apple")]
++                PINNED_SLOT_RADIAL_FAST => slot(&tile_fast::radial_wgsl(), "radial fast"),
+                 _ => None,
+             }
+-        })?;
++        };
++        #[cfg(not(target_vendor = "apple"))]
++        let pinned = {
++            let _ = ready;
++            compile_slots(PINNED_SLOTS, cancel, build)?
++        };
++        // An A7 takes a good part of a second over each: those covering most of a window first, and
++        // each handed over as it is made.
++        #[cfg(target_vendor = "apple")]
++        let pinned = {
++            let mut pinned: Vec<Option<rune_gpu::RenderPipeline>> = vec![None; PINNED_SLOTS];
++            compile_slots(PINNED_SLOTS, cancel, |at| {
++                let index = tile_fast::ORDER[at];
++                pinned[index] = build(index);
++                if let Some(p) = &pinned[index] {
++                    ready(index, p);
++                }
++                None::<()>
++            })?;
++            pinned
++        };
++        // Compiled on the device on old iOS: say what each set cost it.
++        #[cfg(target_vendor = "apple")]
++        if crate::gpu_log_enabled() {
++            rune_core::eprintln_lossy!(
++                "rune: pinned pipelines {:#07x} of {mask:#07x} made in {:.0} ms (windfoil {windfoil})",
++                present_mask(&pinned),
++                started.elapsed().as_secs_f64() * 1e3,
++            );
++        }
+         Some(if pinned.iter().any(Option::is_some) { pinned } else { Vec::new() })
+     }
+ 
+@@ -363,7 +501,7 @@ mod vulkan {
+                 .pinned_building
+                 .demand
+                 .observe_kinds(&self.kinds, self.uploads.has_layers)
+-                && self.first_frame_submitted()
++                && (self.first_frame_submitted() || at_once())
+             {
+                 self.sync_vulkan_pinned_demand(device);
+             }
+@@ -373,16 +511,26 @@ mod vulkan {
+         /// not yet present or in flight.
+         pub(crate) fn sync_vulkan_pinned_demand(&mut self, device: &rune_gpu::Device) {
+             if self.pinned_building.is_building() {
++                // What is made so far, each time there is more.
++                #[cfg(target_vendor = "apple")]
++                if let Some(made) = crate::pipelines::cache::for_device(device).and_then(|c| {
++                    c.get_pinned(self.format, false, matches!(self.uber, Uber::Windfoil { .. }))
++                }) {
++                    merge_into_option(&mut self.pinned, made);
++                }
+                 return;
+             }
+             let eager_all = forced_all();
+             if self.pinned.is_some() && self.pinned_building.demand.missing(eager_all) == 0 {
+                 return;
+             }
+-            let defer_bg = !self.first_frame_submitted() && self.uploads.prepare_seq > 0;
++            let defer_bg = !self.first_frame_submitted() && self.uploads.prepare_seq > 0 && !at_once();
+             if !self.start_pinned_vulkan(device, defer_bg, eager_all) {
+                 self.pinned.get_or_insert_with(Vec::new);
+             }
++            if waits() {
++                self.wait_pinned();
++            }
+         }
+ 
+         /// Attaches cached Vulkan pinned slots and schedules background compilation for any
+@@ -396,7 +544,9 @@ mod vulkan {
+             let eligible = match self.pinned_building.demand.eligible() {
+                 Some(v) => v,
+                 None => {
+-                    let v = matches!(self.uber, Uber::Windfoil { .. })
++                    let classic = cfg!(target_vendor = "apple")
++                        && matches!(self.uber, Uber::Classic | Uber::Unavailable);
++                    let v = (classic || matches!(self.uber, Uber::Windfoil { .. }))
+                         && self.vertex_entry == "vs"
+                         && builds_vulkan_pinned(device);
+                     self.pinned_building.demand.set_eligible(v);
+@@ -409,9 +559,10 @@ mod vulkan {
+             }
+ 
+             let format = self.format;
++            let windfoil = matches!(self.uber, Uber::Windfoil { .. });
+             let eager_all = eager_all || forced_all();
+             let cache = crate::pipelines::cache::for_device(device);
+-            if let Some(cached) = cache.as_ref().and_then(|c| c.get_pinned(format, false, true)) {
++            if let Some(cached) = cache.as_ref().and_then(|c| c.get_pinned(format, false, windfoil)) {
+                 self.pinned_building.demand.note_present(present_mask(&cached));
+                 merge_into_option(&mut self.pinned, cached);
+             }
+@@ -428,7 +579,7 @@ mod vulkan {
+                 return true;
+             }
+ 
+-            let key = PinnedKey { format, precompiled: false, windfoil: true, mask: missing };
++            let key = PinnedKey { format, precompiled: false, windfoil, mask: missing };
+             if let Some(cache) = cache {
+                 let coord = cache.pinned_coordinator();
+                 let cache_check = Arc::clone(&cache);
+@@ -439,7 +590,7 @@ mod vulkan {
+                     key,
+                     || {
+                         cache_check
+-                            .get_pinned(format, false, true)
++                            .get_pinned(format, false, windfoil)
+                             .filter(|c| (present_mask(c) & missing) == missing)
+                     },
+                     || {
+@@ -449,13 +600,21 @@ mod vulkan {
+                             build: Box::new(move |cancel| {
+                                 let existing = weak_build
+                                     .upgrade()
+-                                    .and_then(|c| c.get_pinned(format, false, true));
++                                    .and_then(|c| c.get_pinned(format, false, windfoil));
+                                 make_pinned_vulkan_mask(
+                                     &device_w,
+                                     &layout_w,
+                                     format,
+                                     missing,
++                                    windfoil,
+                                     existing.as_deref(),
++                                    &|index, pipeline| {
++                                        if let Some(c) = weak_build.upgrade() {
++                                            let mut one = vec![None; index + 1];
++                                            one[index] = Some(pipeline.clone());
++                                            c.put_pinned_returning_displaced(format, false, windfoil, one);
++                                        }
++                                    },
+                                     cancel,
+                                 )
+                             }),
+@@ -468,7 +627,7 @@ mod vulkan {
+                                     }
+                                 }
+                                 Some(c) => {
+-                                    c.put_pinned_returning_displaced(format, false, true, pinned)
++                                    c.put_pinned_returning_displaced(format, false, windfoil, pinned)
+                                 }
+                                 None => PublishOutcome::Rejected(pinned),
+                             }),
+@@ -497,7 +656,7 @@ mod vulkan {
+                 let (device, layout) = (device.clone(), self.layout.clone());
+                 let spawned = self.pinned_building.spawn(format, move |cancel, sent| {
+                     let Some(pinned) =
+-                        make_pinned_vulkan_mask(&device, &layout, format, missing, None, &cancel)
++                        make_pinned_vulkan_mask(&device, &layout, format, missing, windfoil, None, &|_, _| {}, &cancel)
+                     else {
+                         return;
+                     };
+diff --git a/crates/rune-render-core/src/variant/pinned.rs b/crates/rune-render-core/src/variant/pinned.rs
+index cdded763..5af3921d 100644
+--- a/crates/rune-render-core/src/variant/pinned.rs
++++ b/crates/rune-render-core/src/variant/pinned.rs
+@@ -53,6 +53,7 @@ use super::{
+         target_os = "android",
+         target_os = "linux",
+         target_os = "macos",
++        target_os = "ios",
+         test,
+         feature = "test-hooks"
+     )),
+@@ -75,6 +76,7 @@ enum ActivePinned {
+             target_os = "android",
+             target_os = "linux",
+             target_os = "macos",
++            target_os = "ios",
+             test,
+             feature = "test-hooks"
+         )),
+@@ -88,6 +90,7 @@ enum ActivePinned {
+             target_os = "android",
+             target_os = "linux",
+             target_os = "macos",
++            target_os = "ios",
+             test
+         )),
+         allow(dead_code)
+@@ -115,7 +118,7 @@ pub struct PinnedState {
+     /// `wait_pinned` joins any retired shared worker before GPU teardown.
+     #[cfg(not(target_arch = "wasm32"))]
+     shared_draining: Vec<Arc<PinnedCoordinator<Vec<Option<rune_gpu::RenderPipeline>>>>>,
+-    #[cfg(any(target_os = "android", target_os = "linux"))]
++    #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
+     pub(crate) demand: super::demand::PinnedDemand,
+     #[cfg(all(target_os = "windows", any(feature = "uber-shaders", test)))]
+     pub(crate) warp: super::lcd::warp_spatial::WarpSpatialState,
+@@ -170,7 +173,7 @@ impl PinnedState {
+                 }
+                 None => {}
+             }
+-            #[cfg(any(target_os = "android", target_os = "linux"))]
++            #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
+             self.demand.cancel();
+             self.reap_finished();
+         }
+@@ -194,7 +197,7 @@ impl PinnedState {
+                 }
+                 None => {}
+             }
+-            #[cfg(any(target_os = "android", target_os = "linux"))]
++            #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
+             self.demand.cancel();
+             for handle in self.draining.drain(..) {
+                 handle.join().ok();
+@@ -231,6 +234,7 @@ impl PinnedState {
+         target_os = "android",
+         target_os = "linux",
+         target_os = "macos",
++        target_os = "ios",
+         all(any(test, feature = "test-hooks"), not(target_arch = "wasm32"))
+     ))]
+     pub fn spawn(
+@@ -257,6 +261,7 @@ impl PinnedState {
+         target_os = "android",
+         target_os = "linux",
+         target_os = "macos",
++        target_os = "ios",
+         all(test, not(target_arch = "wasm32"))
+     ))]
+     pub(crate) fn attach_shared(
+@@ -278,6 +283,7 @@ impl PinnedState {
+     target_os = "android",
+     target_os = "linux",
+     target_os = "macos",
++    target_os = "ios",
+     all(any(test, feature = "test-hooks"), not(target_arch = "wasm32"))
+ ))]
+ pub fn compile_slots<T>(
+@@ -397,7 +403,7 @@ impl Renderer {
+     /// in-flight build and distinct keys serialize onto one on-demand `rune-pinned-pipelines`
+     /// worker thread.
+     #[cfg_attr(
+-        not(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos")),
++        not(any(target_os = "windows", target_os = "android", target_os = "linux", target_os = "macos", target_os = "ios")),
+         allow(unused_variables)
+     )]
+     pub fn start_pinned(&mut self, device: &rune_gpu::Device) {
+@@ -427,8 +433,8 @@ impl Renderer {
+                 return;
+             }
+         }
+-        #[cfg(any(target_os = "android", target_os = "linux"))]
+-        {
++        #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
++        if super::demand::on_demand() {
+             self.pinned_building.demand.reset_uber();
+             let eager_all = self.uploads.prepare_seq == 0;
+             if self.start_pinned_vulkan(device, defer_bg, eager_all) {
+@@ -509,7 +515,7 @@ impl Renderer {
+                 PollOutcome::LocalReady(pinned) => {
+                     let Some(ActivePinned::Local(job)) = self.pinned_building.active.take() else { return; };
+                     let same_format = job.format == self.format;
+-                    #[cfg(any(target_os = "android", target_os = "linux"))]
++                    #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
+                     self.pinned_building.demand.finish(same_format);
+                     if same_format {
+                         merge_into_option(&mut self.pinned, pinned);
+@@ -519,7 +525,7 @@ impl Renderer {
+                 }
+                 PollOutcome::LocalDisconnected => {
+                     let Some(ActivePinned::Local(job)) = self.pinned_building.active.take() else { return; };
+-                    #[cfg(any(target_os = "android", target_os = "linux"))]
++                    #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
+                     self.pinned_building.demand.finish(job.format == self.format);
+                     self.pinned.get_or_insert_with(Vec::new);
+                     self.pinned_building.draining.push(job.thread);
+@@ -531,7 +537,7 @@ impl Renderer {
+                     };
+                     coord.detach_waiter(&job, false);
+                     let same_format = format == self.format;
+-                    #[cfg(any(target_os = "android", target_os = "linux"))]
++                    #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
+                     self.pinned_building.demand.finish(same_format);
+                     if same_format {
+                         merge_into_option(&mut self.pinned, pinned);
+@@ -544,9 +550,9 @@ impl Renderer {
+                         return;
+                     };
+                     coord.detach_waiter(&job, false);
+-                    #[cfg(any(target_os = "android", target_os = "linux"))]
++                    #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
+                     self.pinned_building.demand.finish(format == self.format);
+-                    #[cfg(not(any(target_os = "android", target_os = "linux")))]
++                    #[cfg(not(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos")))]
+                     let _ = format;
+                     self.pinned.get_or_insert_with(Vec::new);
+                     self.pinned_building.track_shared(coord);
+@@ -571,7 +577,7 @@ impl Renderer {
+                     let pinned = job.done.recv().unwrap_or_default();
+                     job.thread.join().ok();
+                     let same_format = job.format == self.format;
+-                    #[cfg(any(target_os = "android", target_os = "linux"))]
++                    #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
+                     self.pinned_building.demand.finish(same_format);
+                     if same_format {
+                         merge_into_option(&mut self.pinned, pinned);
+@@ -581,7 +587,7 @@ impl Renderer {
+                     let pinned = job.wait().unwrap_or_default();
+                     coord.detach_waiter(&job, false);
+                     let same_format = format == self.format;
+-                    #[cfg(any(target_os = "android", target_os = "linux"))]
++                    #[cfg(any(target_os = "android", target_os = "linux", target_os = "ios", target_os = "macos"))]
+                     self.pinned_building.demand.finish(same_format);
+                     if same_format {
+                         merge_into_option(&mut self.pinned, pinned);
+diff --git a/crates/rune-render-core/src/variant/tile_fast.rs b/crates/rune-render-core/src/variant/tile_fast.rs
+new file mode 100644
+index 00000000..82a043af
+--- /dev/null
++++ b/crates/rune-render-core/src/variant/tile_fast.rs
+@@ -0,0 +1,580 @@
++//! Small shaders for old iOS (`rune_gpu::backend::old_ios`, A7 to A10), for the shapes a window
++//! spends most of its pixels on that Rune has no small shader for: outer shadows, straight
++//! gradients and radial ones. Each takes the general shader's picture a shorter way:
++//!
++//! - The vertex shader works out where the shape and its clip cover a pixel whole, and the fragment
++//!   shader skips both their distances there.
++//! - A shadow with its middle left clear draws as a frame of ten vertices around that middle
++//!   ([`FRAME_VERTICES`]), and takes the product of two box integrals wherever no rounded corner is
++//!   within reach.
++//! - None dithers, so a long gradient can differ by a level of eight bits.
++//!
++//! They draw what `draw::runs::is_fast_tile` allows: no soft or rounded clip, circular corners, no
++//! spatial node. [`kind_wgsl`] pins the general shader to one of the other kinds.
++use super::*;
++use crate::Kind;
++
++/// The slots in the order they are made: the shapes that cover most of a window first.
++pub const ORDER: [usize; PINNED_SLOTS] = [
++    PINNED_SLOT_RECT_OPAQUE,
++    PINNED_SLOT_RECT_FAST,
++    PINNED_SLOT_SHADOW_FAST,
++    PINNED_SLOT_RADIAL_FAST,
++    PINNED_SLOT_LINEAR_FAST,
++    PINNED_SLOT_IMAGE_FAST,
++    PINNED_SLOT_INSET,
++    PINNED_SLOT_IMAGE,
++    PINNED_SLOT_DASHED,
++    PINNED_SLOT_SEGMENT,
++    PINNED_SLOT_GLYPH_ATLAS,
++    PINNED_SLOT_RECT,
++    PINNED_SLOT_SHADOW,
++    PINNED_SLOT_GRADIENT,
++    PINNED_SLOT_RADIAL,
++    PINNED_SLOT_TRIANGLE,
++    PINNED_SLOT_LAYER,
++    PINNED_SLOT_LAYER_OPAQUE,
++    PINNED_SLOT_GLYPH,
++];
++
++/// [`pinned_classic_wgsl`], shading only the pixels that show. The picture is the general shader's:
++/// each change drops pixels that shader leaves untouched, or takes a shorter way to the same value.
++///
++/// - A hard inset shadow moved along one axis (a highlight or shade line) draws that edge only.
++/// - An image tile drawn pixel for pixel reads one texel, not four of which three weigh nothing.
++/// - A shadow much softer than its corners is the product of two box integrals. The corners change
++///   it by less than one level of eight bits.
++///
++/// Where the shader no longer has a line replaced, that change is left out.
++pub fn kind_wgsl(kind: Kind) -> Option<String> {
++    const VS_AT: &str = "let rotated_quad = (kind > 1.5";
++    const VS_TRIM: &str = "\
++    if (kind > 2.5 && kind < 3.5 && i.params.z < 0.3 && i.params.x == 0.0 && (i.uv.x == 0.0 || i.uv.y == 0.0)) {
++        let axis = select(0, 1, i.uv.x == 0.0);
++        let shift = i.uv[axis];
++        let r = max(max(abs(i.radii.x), abs(i.radii.y)), max(abs(i.radii.z), abs(i.radii.w)));
++        let band = abs(shift) + 1.53 * r + 2.0;
++        if (shift >= 0.0) {
++            hi[axis] = min(hi[axis], i.rect[axis] + band);
++        } else {
++            lo[axis] = max(lo[axis], i.rect[axis] + i.rect[axis + 2] - band);
++        }
++        hi = max(hi, lo);
++    }
++    ";
++    const PARAMS_AT: &str = "o.params = vec4<f32>(i.params.x, kind, i.params.z, i.params.w);";
++    const PARAMS: &str = "\
++o.params = vec4<f32>(i.params.x, kind, i.params.z, i.params.w);
++    if (kind > 6.5 && kind < 7.5 && i.params.w > 1.5 && all(i.uv.zw == i.border.zw) && sid == 0u
++        && all(i.border.xy == floor(i.border.xy)) && all(i.border.zw == floor(i.border.zw))) {
++        let flags = u32(max(i.params.z, 0.0) + 0.5);
++        o.params.z = f32(flags | 4u);
++    }";
++    const SHADOW_AT: &str = "col = i.fill * shadow(screen - center, half, sigma, radii);";
++    const SHADOW: &str = "\
++let soft_r = max(max(radii.x, radii.y), max(radii.z, radii.w)) / sigma;
++        if (soft_r * soft_r * i.fill.a <= 0.08) {
++            let q = screen - center;
++            let k = sqrt(0.5) / sigma;
++            let ex = erf2((vec2<f32>(q.x) + vec2<f32>(-half.x, half.x)) * k);
++            let ey = erf2((vec2<f32>(q.y) + vec2<f32>(-half.y, half.y)) * k);
++            col = i.fill * (0.25 * (ex.y - ex.x) * (ey.y - ey.x));
++        } else {
++            col = i.fill * shadow(screen - center, half, sigma, radii);
++        }";
++    let mut wgsl = pinned_classic_wgsl(kind.as_u32())?;
++    for (at, with) in [(VS_AT, &[VS_TRIM, VS_AT].concat()), (PARAMS_AT, &PARAMS.to_owned()), (SHADOW_AT, &SHADOW.to_owned())] {
++        if let Some(changed) = replace_each(wgsl.clone(), &[(at, with)]) {
++            wgsl = changed;
++        }
++    }
++    Some(wgsl)
++}
++
++/// The vertex half every [`kind_wgsl`] shares: it reads the kind from the instance, so the device
++/// compiles it once. Not for rects and two-colour gradients, whose vertices depend on the pin.
++pub fn shared_vs_wgsl() -> Option<String> {
++    let wgsl = kind_wgsl(Kind::Shadow)?;
++    replace_each(wgsl, &[(&format!("const PINNED_KIND: f32 = {}.0;", Kind::Shadow.as_u32()), PINNED_OFF)])
++}
++
++/// Whether `kind` draws with [`shared_vs_wgsl`].
++pub fn shares_vs(kind: Kind) -> bool {
++    !matches!(kind, Kind::Rect | Kind::Gradient)
++}
++
++/// `wgsl`, pinned to `kind`, with a fragment shader that has no code for the other kinds. An A7
++/// takes 0.7 s just to read the whole one, for each slot. Unchanged when `fs` isn't found.
++pub fn only_kind(wgsl: &str, kind: Kind) -> String {
++    let bare: String = wgsl.lines().map(|l| l.split("//").next().unwrap_or(l).trim_end()).collect::<Vec<_>>().join("\n");
++    let body = bare.find("fn fs(i: Out)").and_then(|at| Some(at + bare[at..].find('{')?));
++    let Some((open, close)) = body.and_then(|open| Some((open, open + block_len(&bare[open..])?))) else {
++        return wgsl.to_owned();
++    };
++    let mut out = bare[..=open].to_owned();
++    prune(&bare[open + 1..close - 1], kind.as_u32() as f32, true, &mut out);
++    out.push_str(&bare[close - 1..]);
++    out
++}
++
++/// The length of the block `s` starts with, both braces included.
++fn block_len(s: &str) -> Option<usize> {
++    let mut depth = 0usize;
++    for (at, c) in s.char_indices() {
++        match c {
++            '{' => depth += 1,
++            '}' => {
++                depth = depth.checked_sub(1)?;
++                if depth == 0 {
++                    return Some(at + 1);
++                }
++            }
++            _ => {}
++        }
++    }
++    None
++}
++
++/// Where the next `if` statement of `s` starts.
++fn next_if(s: &str) -> Option<usize> {
++    s.match_indices("if").map(|(at, _)| at).find(|&at| {
++        let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
++        !s[..at].ends_with(word) && !s[at + 2..].starts_with(word)
++    })
++}
++
++/// Appends the statements `s` to `out`, leaving out each branch another kind takes. `whole` is
++/// whether `s` is the whole function, where nothing runs after a branch that always returns.
++fn prune(s: &str, kind: f32, whole: bool, out: &mut String) {
++    let mut rest = s;
++    while let Some(at) = next_if(rest) {
++        out.push_str(&rest[..at]);
++        let Some((text, returns, len)) = prune_if(&rest[at..], kind) else {
++            out.push_str(&rest[at..]);
++            return;
++        };
++        out.push_str(&text);
++        if whole && returns {
++            return;
++        }
++        rest = &rest[at + len..];
++    }
++    out.push_str(rest);
++}
++
++/// The `if` statement `s` starts with, without the branches `kind` rules out; whether what is left
++/// always returns; and the statement's length in `s`.
++fn prune_if(s: &str, kind: f32) -> Option<(String, bool, usize)> {
++    let open = s.find('{')?;
++    let condition = s[2..open].trim();
++    let end = open + block_len(&s[open..])?;
++    let mut body = String::from("{");
++    prune(&s[open + 1..end - 1], kind, false, &mut body);
++    body.push('}');
++    let returns = s[open + 1..end - 1].trim_end().rsplit(['{', '}', ';']).nth(1).is_some_and(|last| last.trim_start().starts_with("return"));
++    let after = s[end..].trim_start();
++    let (other, len) = if let Some(other) = after.strip_prefix("else") {
++        let other = other.trim_start();
++        let from = s.len() - other.len();
++        if other.starts_with("if") {
++            let (text, _, len) = prune_if(other, kind)?;
++            (text, from + len)
++        } else {
++            let len = block_len(other)?;
++            let mut text = String::from("{");
++            prune(&other[1..len - 1], kind, false, &mut text);
++            text.push('}');
++            (text, from + len)
++        }
++    } else {
++        (String::new(), end)
++    };
++    Some(match holds(condition, kind) {
++        Some(true) => (body, returns, len),
++        Some(false) => (other, false, len),
++        None if other.is_empty() => (format!("if {condition} {body}"), false, len),
++        None => (format!("if {condition} {body} else {other}"), false, len),
++    })
++}
++
++/// Whether `condition` holds for every shape of `kind`; `None` when it asks about more than that.
++fn holds(condition: &str, kind: f32) -> Option<bool> {
++    let c = condition.trim();
++    if c.starts_with('(') && closing(c) == Some(c.len() - 1) {
++        return holds(&c[1..c.len() - 1], kind);
++    }
++    for (op, decides) in [("||", true), ("&&", false)] {
++        let parts = split_top(c, op);
++        if parts.len() > 1 {
++            let each: Vec<_> = parts.iter().map(|p| holds(p, kind)).collect();
++            return if each.contains(&Some(decides)) {
++                Some(decides)
++            } else if each.contains(&None) {
++                None
++            } else {
++                Some(!decides)
++            };
++        }
++    }
++    let after = ["fragment_kind(i)", "PINNED_KIND", "kind"].iter().find_map(|name| c.strip_prefix(name))?.trim_start();
++    let number = |op: &str| after.strip_prefix(op).and_then(|n| n.trim().parse::<f32>().ok());
++    number("==").map(|n| kind == n)
++        .or_else(|| number(">=").map(|n| kind >= n))
++        .or_else(|| number("<=").map(|n| kind <= n))
++        .or_else(|| number(">").map(|n| kind > n))
++        .or_else(|| number("<").map(|n| kind < n))
++}
++
++/// Where the parenthesis `s` starts with closes.
++fn closing(s: &str) -> Option<usize> {
++    let mut depth = 0usize;
++    s.char_indices().find_map(|(at, c)| {
++        match c {
++            '(' => depth += 1,
++            ')' => depth = depth.checked_sub(1)?,
++            _ => {}
++        }
++        (depth == 0).then_some(at)
++    })
++}
++
++/// `s` split at each `op` outside parentheses.
++fn split_top<'a>(s: &'a str, op: &str) -> Vec<&'a str> {
++    let (mut depth, mut from, mut parts) = (0i32, 0, Vec::new());
++    for (at, c) in s.char_indices() {
++        match c {
++            '(' | '[' => depth += 1,
++            ')' | ']' => depth -= 1,
++            _ if depth == 0 && at >= from && s[at..].starts_with(op) => {
++                parts.push(&s[from..at]);
++                from = at + op.len();
++            }
++            _ => {}
++        }
++    }
++    parts.push(&s[from..]);
++    parts
++}
++
++/// The point `vi` of a strip of [`FRAME_VERTICES`] around the clear middle `h0..h1` of the quad
++/// `lo..hi`. With no such middle the strip closes at the quad's centre.
++const FRAME: &str = "
++fn frame_point(vi: u32, lo: vec2<f32>, hi: vec2<f32>, h0: vec2<f32>, h1: vec2<f32>) -> vec2<f32> {
++    let k = (vi >> 1u) & 3u;
++    let far = vec2<bool>(k == 1u || k == 2u, k >= 2u);
++    var a = lo;
++    var b = hi;
++    if ((vi & 1u) == 1u) {
++        let open = all(h1 > h0);
++        a = clamp(select((lo + hi) * 0.5, h0, open), lo, hi);
++        b = clamp(select((lo + hi) * 0.5, h1, open), a, hi);
++    }
++    return select(a, b, far);
++}
++";
++
++const HEAD: &str = "
++struct Globals {
++    viewport: vec2<f32>,
++    pad: vec2<f32>,
++    flags: vec4<f32>,
++};
++
++@group(0) @binding(0) var<uniform> g: Globals;
++@group(0) @binding(3) var<uniform> projection: vec4<f32>;
++
++struct In {
++    @builtin(vertex_index) vi: u32,
++    @location(0) rect: vec4<f32>,
++    @location(1) radii: vec4<f32>,
++    @location(2) fill: vec4<f32>,
++    @location(3) border: vec4<f32>,
++    @location(4) params: vec4<f32>,
++    @location(5) uv: vec4<f32>,
++    @location(6) clip: vec4<f32>,
++};
++
++struct Out {
++    @builtin(position) pos: vec4<f32>,
++    @location(0) @interpolate(flat) center_half: vec4<f32>,
++    @location(1) @interpolate(flat) radii: vec4<f32>,
++    @location(2) @interpolate(flat) c0: vec4<f32>,
++    @location(3) @interpolate(flat) c1: vec4<f32>,
++    @location(4) @interpolate(flat) params: vec4<f32>,
++    @location(5) @interpolate(flat) uv: vec4<f32>,
++    @location(6) @interpolate(flat) clip: vec4<f32>,
++    // Where shape and clip cover every pixel whole, as `[x0, y0, -x1, -y1]`.
++    @location(7) @interpolate(flat) core: vec4<f32>,
++};
++
++fn to_clip(screen: vec2<f32>) -> vec4<f32> {
++    let size_px = select(g.viewport, projection.zw, projection.z > 0.0);
++    let local = screen - projection.xy;
++    return vec4<f32>(local.x / size_px.x * 2.0 - 1.0, 1.0 - local.y / size_px.y * 2.0, 0.0, 1.0);
++}
++
++fn sd_rounded_fast(p: vec2<f32>, half: vec2<f32>, radii: vec4<f32>) -> f32 {
++    let side = select(radii.xw, radii.yz, p.x > 0.0);
++    let r = select(side.x, side.y, p.y > 0.0);
++    let q = abs(p) - half + vec2<f32>(r);
++    return min(max(q.x, q.y), 0.0) + length(max(q, vec2<f32>(0.0))) - r;
++}
++
++fn clip_cov(screen: vec2<f32>, clip: vec4<f32>) -> f32 {
++    let a = clamp(vec4<f32>(screen - clip.xy, clip.zw - screen) + 0.5, vec4<f32>(0.0), vec4<f32>(1.0));
++    return a.x * a.y * a.z * a.w;
++}
++";
++
++/// A vertical or straight angled gradient, or one stop segment of it: `t = dot(screen, uv.xy) + uv.z`.
++const LINEAR_VS: &str = "
++@vertex
++fn vs(i: In) -> Out {
++    let corner = vec2<f32>(f32(i.vi & 1u), f32(i.vi >> 1u));
++    var lo = max(i.rect.xy - vec2<f32>(1.0), i.clip.xy - vec2<f32>(1.0));
++    var hi = min(i.rect.xy + i.rect.zw + vec2<f32>(1.0), i.clip.zw + vec2<f32>(1.0));
++    let half = i.rect.zw * 0.5;
++    let center = i.rect.xy + half;
++    let vertical = i.params.y < 5.0;
++    var o: Out;
++    o.c0 = i.fill;
++    if (vertical) {
++        let k = 1.0 / max(i.rect.w, 1.0);
++        o.c1 = i.uv;
++        o.uv = vec4<f32>(0.0, k, -i.rect.y * k, 0.0);
++        o.params = vec4<f32>(0.0, 1.0, -1e9, 1e9);
++    } else {
++        let open0 = i.params.x >= 1.5;
++        let open1 = i.params.w >= 1.5;
++        let t0 = select(i.params.x, i.params.x - 2.0, open0);
++        let t1 = select(i.params.w, i.params.w - 2.0, open1);
++        o.c1 = i.border;
++        o.uv = vec4<f32>(i.uv.xy, 0.5 - dot(center, i.uv.xy), 0.0);
++        o.params = vec4<f32>(t0, 1.0 / max(t1 - t0, 1e-6), select(-1e9, t0, open0), select(1e9, t1, open1));
++        if (i.uv.x == 0.0 || i.uv.y == 0.0) {
++            let axis = select(0, 1, i.uv.x == 0.0);
++            let slope = i.uv[axis];
++            if (abs(slope) > 1e-6) {
++                let e0 = center[axis] + (t0 - 0.5) / slope;
++                let e1 = center[axis] + (t1 - 0.5) / slope;
++                if (slope > 0.0) {
++                    if (open0) { lo[axis] = max(lo[axis], e0 - 1.0); }
++                    if (open1) { hi[axis] = min(hi[axis], e1 + 1.0); }
++                } else {
++                    if (open0) { hi[axis] = min(hi[axis], e0 + 1.0); }
++                    if (open1) { lo[axis] = max(lo[axis], e1 - 1.0); }
++                }
++            }
++        }
++    }
++    if (any(i.clip.zw <= i.clip.xy)) { hi = lo; }
++    hi = max(hi, lo);
++    let r = max(max(i.radii.x, i.radii.y), max(i.radii.z, i.radii.w)) + 0.5;
++    o.pos = to_clip(select(lo, hi, corner > vec2<f32>(0.5)));
++    o.center_half = vec4<f32>(center, half);
++    o.radii = min(i.radii, vec4<f32>(min(half.x, half.y)));
++    o.clip = i.clip;
++    o.core = vec4<f32>(max(i.rect.xy + r, i.clip.xy + 0.5), max(-(i.rect.xy + i.rect.zw) + r, -i.clip.zw + 0.5));
++    return o;
++}
++";
++
++const LINEAR_FS: &str = "
++@fragment
++fn fs(i: Out) -> @location(0) vec4<f32> {
++    let screen = i.pos.xy + projection.xy;
++    let t = dot(screen, i.uv.xy) + i.uv.z;
++    if (t < i.params.z || t >= i.params.w) { return vec4<f32>(0.0); }
++    let col = mix(i.c0, i.c1, clamp((t - i.params.x) * i.params.y, 0.0, 1.0));
++    if (all(vec4<f32>(screen, -screen) >= i.core)) { return col; }
++    let d = sd_rounded_fast(screen - i.center_half.xy, i.center_half.zw, i.radii);
++    return col * (clamp(0.5 - d, 0.0, 1.0) * clip_cov(screen, i.clip));
++}
++";
++
++/// A radial gradient's stop segment, `uv` its centre and one over its radii. A segment clear at
++/// its start (a vignette) leaves out the box inside its inner ellipse.
++const RADIAL_VS: &str = "
++@vertex
++fn vs(i: In) -> Out {
++    var lo = max(i.rect.xy - vec2<f32>(1.0), i.clip.xy - vec2<f32>(1.0));
++    var hi = min(i.rect.xy + i.rect.zw + vec2<f32>(1.0), i.clip.zw + vec2<f32>(1.0));
++    if (any(i.clip.zw <= i.clip.xy)) { hi = lo; }
++    hi = max(hi, lo);
++    let half = i.rect.zw * 0.5;
++    let open0 = i.params.x >= 1.5;
++    let open1 = i.params.w >= 1.5;
++    let t0 = select(i.params.x, i.params.x - 2.0, open0);
++    let t1 = select(i.params.w, i.params.w - 2.0, open1);
++    let middle = i.rect.xy + i.uv.xy;
++    let inside = select(0.0, 0.7071 * t0, open0 || all(i.fill == vec4<f32>(0.0)));
++    let reach = i.uv.zw * inside - vec2<f32>(1.0);
++    let r = max(max(i.radii.x, i.radii.y), max(i.radii.z, i.radii.w)) + 0.5;
++    var o: Out;
++    o.pos = to_clip(frame_point(i.vi, lo, hi, middle - reach, middle + reach));
++    o.center_half = vec4<f32>(i.rect.xy + half, half);
++    o.radii = min(i.radii, vec4<f32>(min(half.x, half.y)));
++    o.c0 = i.fill;
++    o.c1 = i.border;
++    o.params = vec4<f32>(t0, 1.0 / max(t1 - t0, 1e-6), select(-1e9, t0, open0), select(1e9, t1, open1));
++    o.uv = vec4<f32>(middle, 1.0 / i.uv.zw);
++    o.clip = i.clip;
++    o.core = vec4<f32>(max(i.rect.xy + r, i.clip.xy + 0.5), max(-(i.rect.xy + i.rect.zw) + r, -i.clip.zw + 0.5));
++    return o;
++}
++";
++
++const RADIAL_FS: &str = "
++@fragment
++fn fs(i: Out) -> @location(0) vec4<f32> {
++    let screen = i.pos.xy + projection.xy;
++    let t = length((screen - i.uv.xy) * i.uv.zw);
++    if (t < i.params.z || t >= i.params.w) { return vec4<f32>(0.0); }
++    let col = mix(i.c0, i.c1, clamp((t - i.params.x) * i.params.y, 0.0, 1.0));
++    if (all(vec4<f32>(screen, -screen) >= i.core)) { return col; }
++    let d = sd_rounded_fast(screen - i.center_half.xy, i.center_half.zw, i.radii);
++    return col * (clamp(0.5 - d, 0.0, 1.0) * clip_cov(screen, i.clip));
++}
++";
++
++/// An outer shadow: `uv` its band or clear middle, as in shader.wgsl; `core` is the clip's.
++const SHADOW_VS: &str = "
++@vertex
++fn vs(i: In) -> Out {
++    let sigma = max(i.params.z, 0.01);
++    let grow = vec2<f32>(i.params.z * 3.0 + 1.0);
++    let end = i.rect.xy + i.rect.zw;
++    var lo = i.rect.xy - grow;
++    var hi = end + grow;
++    if (i.uv.z < 0.0) {
++        lo = max(lo, i.rect.xy + i.uv.xy);
++        hi = min(hi, i.rect.xy + vec2<f32>(-i.uv.z, i.uv.w));
++    }
++    lo = max(lo, i.clip.xy - vec2<f32>(1.0));
++    hi = min(hi, i.clip.zw + vec2<f32>(1.0));
++    if (any(i.clip.zw <= i.clip.xy)) { hi = lo; }
++    hi = max(hi, lo);
++    let half = i.rect.zw * 0.5;
++    let holed = i.uv.z > 0.0;
++    var h0 = vec2<f32>(0.0);
++    var h1 = vec2<f32>(0.0);
++    if (holed) {
++        let inset = vec2<f32>(i.radii.w * 0.5 + 1.5);
++        h0 = i.rect.xy + i.uv.xy + inset;
++        h1 = i.rect.xy + i.uv.xy + i.uv.zw - inset;
++    }
++    let radii = min(select(i.radii, i.radii.xxxx, holed), vec4<f32>(min(half.x, half.y)));
++    let r = max(max(radii.x, radii.y), max(radii.z, radii.w));
++    let soft_r = r / sigma;
++    var o: Out;
++    o.pos = to_clip(frame_point(i.vi, lo, hi, h0, h1));
++    o.center_half = vec4<f32>(i.rect.xy + half, half);
++    o.radii = radii;
++    o.c0 = i.fill;
++    // A corner reaches this far in along each edge; a shadow much softer than its corners never
++    // shows them (less than a level of eight bits).
++    let near = select(half - vec2<f32>(r + 3.0 * sigma), vec2<f32>(1e9), soft_r * soft_r * i.fill.a <= 0.1);
++    o.c1 = vec4<f32>(near, i.radii.w, 0.0);
++    o.params = vec4<f32>(sigma, sqrt(0.5) / sigma, 0.0, 0.0);
++    o.uv = vec4<f32>(i.rect.xy + i.uv.xy + i.uv.zw * 0.5, select(vec2<f32>(0.0), i.uv.zw * 0.5, holed));
++    o.clip = i.clip;
++    o.core = vec4<f32>(i.clip.xy + 0.5, -i.clip.zw + 0.5);
++    return o;
++}
++";
++
++const SHADOW_FS: &str = "
++@fragment
++fn fs(i: Out) -> @location(0) vec4<f32> {
++    let screen = i.pos.xy + projection.xy;
++    let q = screen - i.center_half.xy;
++    let half = i.center_half.zw;
++    var v: f32;
++    if (any(abs(q) <= i.c1.xy)) {
++        let ex = erf2((vec2<f32>(q.x) + vec2<f32>(-half.x, half.x)) * i.params.y);
++        let ey = erf2((vec2<f32>(q.y) + vec2<f32>(-half.y, half.y)) * i.params.y);
++        v = 0.25 * (ex.y - ex.x) * (ey.y - ey.x);
++    } else {
++        v = shadow(q, half, i.params.x, i.radii);
++    }
++    if (i.uv.z > 0.0) {
++        v = v * clamp(0.5 + sd_rounded_fast(screen - i.uv.xy, i.uv.zw, vec4<f32>(i.c1.z)), 0.0, 1.0);
++    }
++    if (!all(vec4<f32>(screen, -screen) >= i.core)) { v = v * clip_cov(screen, i.clip); }
++    return i.c0 * v;
++}
++";
++
++/// Vertical gradients and straight angled gradients' segments.
++pub fn linear_wgsl() -> String {
++    [HEAD, LINEAR_VS, LINEAR_FS].concat()
++}
++
++/// Radial gradients' segments, drawn with [`FRAME_VERTICES`].
++pub fn radial_wgsl() -> String {
++    [HEAD, FRAME, RADIAL_VS, RADIAL_FS].concat()
++}
++
++/// Outer shadows, drawn with [`FRAME_VERTICES`]. Its blur is the general shader's own text.
++pub fn shadow_wgsl() -> Option<String> {
++    let classic = crate::metallib::uber_wgsl();
++    let from = classic.find("fn gaussian(")?;
++    let to = from + classic[from..].find("// Coverage of a stroke segment")?;
++    Some([HEAD, FRAME, &classic[from..to], SHADOW_VS, SHADOW_FS].concat())
++}
++
++/// Dashed borders, drawn with [`FRAME_VERTICES`]: the general shader's, without the box inside the
++/// ring. A text decoration line (`uv.w`) draws whole.
++pub fn dashed_wgsl() -> Option<String> {
++    let wgsl = replace_each(pinned_classic_wgsl(Kind::Dashed.as_u32())?, &[
++        ("var p = select(lo, hi, corner > vec2<f32>(0.5));", "\
++var h0 = vec2<f32>(0.0);
++    var h1 = vec2<f32>(0.0);
++    if (i.uv.w <= 0.5) {
++        let r = max(max(abs(i.radii.x), abs(i.radii.y)), max(abs(i.radii.z), abs(i.radii.w)));
++        let inset = vec2<f32>(i.params.x + r * 0.5 + max(i.params.z, 0.5) + 1.5);
++        h0 = i.rect.xy + inset;
++        h1 = i.rect.xy + i.rect.zw - inset;
++    }
++    var p = frame_point(i.vi, lo, hi, h0, h1);"),
++    ])?;
++    Some([wgsl.as_str(), FRAME].concat())
++}
++
++/// `wgsl` with each text, which must be there exactly once, replaced.
++fn replace_each(mut wgsl: String, changes: &[(&str, &str)]) -> Option<String> {
++    for (at, with) in changes {
++        if wgsl.matches(at).count() != 1 {
++            return None;
++        }
++        wgsl = wgsl.replacen(at, with, 1);
++    }
++    Some(wgsl)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn keeps_only_the_branches_of_the_kind() {
++        let wgsl = "fn fs(i: Out) -> f32 {\n if (PINNED_KIND == 0.0 || PINNED_KIND == 4.0) { if (i.a) { return 1.0; } }\n if (fragment_kind(i) == 8.0) { return 8.0; } // {\n let kind = fragment_kind(i);\n if (kind < 0.5) { a(); } else if (kind > 6.5) { if (i.b && kind > 10.5) { b(); } else { c(); } } else if (i.c) { d(); } else { e(); }\n return 0.0;\n}\n";
++        let squeeze = |k| only_kind(wgsl, k).split_whitespace().collect::<Vec<_>>().join(" ");
++        assert_eq!(squeeze(Kind::Rect), "fn fs(i: Out) -> f32 { {if (i.a) { return 1.0; } } let kind = fragment_kind(i); { a(); } return 0.0; }".replace("{if", "{ if"));
++        assert!(squeeze(Kind::Layer).contains("return 8.0;") && !squeeze(Kind::Layer).contains("return 0.0;"));
++        let image = squeeze(Kind::Image);
++        assert!(image.contains("c();") && !image.contains("b();") && !image.contains("a();") && !image.contains("e();"), "{image}");
++        let segment = squeeze(Kind::Segment);
++        assert!(segment.contains("if (i.c) { d(); } else { e(); }") && !segment.contains("c();"), "{segment}");
++    }
++
++    #[test]
++    fn every_kind_gets_much_smaller() {
++        for kind in [Kind::Shadow, Kind::Inset, Kind::Segment, Kind::Radial, Kind::Rect, Kind::Triangle, Kind::Gradient] {
++            let wgsl = kind_wgsl(kind).unwrap();
++            let fs = |w: &str| w.len() - w.find("fn fs(i: Out)").unwrap();
++            assert!(fs(&only_kind(&wgsl, kind)) * 2 < fs(&wgsl), "{kind:?}");
++        }
++        assert!(shared_vs_wgsl().is_some());
++    }
++}
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/build/primitives/cold.rs b/crates/rune-runtime-paint/src/runtime/paint/build/primitives/cold.rs
+index 078483fd..910a8cd4 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/build/primitives/cold.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/build/primitives/cold.rs
+@@ -384,7 +384,9 @@ impl PaintBuildPrimitivesColdCoreExt for RuntimeCore {
+                         let cy = center[1] * h;
+                         let rx = (radius[0] * k_px).max(1e-3);
+                         let ry = (radius[1] * k_px).max(1e-3);
+-                        if seg + 1 < segs {
++                        // The last segment fills the rest of the box with its last colour, so it is
++                        // bounded too when that is transparent.
++                        if seg + 1 < segs || c1[3] <= 0.0005 {
+                             let mut lx0 = (cx - t1_val * rx - pad).floor().max(0.0);
+                             let mut ly0 = (cy - t1_val * ry - pad).floor().max(0.0);
+                             let mut lx1 = (cx + t1_val * rx + pad).ceil().min(w);
+diff --git a/crates/rune-shell/src/native_menu/ios/key_input.rs b/crates/rune-shell/src/native_menu/ios/key_input.rs
+index d814c242..5e997e8f 100644
+--- a/crates/rune-shell/src/native_menu/ios/key_input.rs
++++ b/crates/rune-shell/src/native_menu/ios/key_input.rs
+@@ -10,7 +10,7 @@ use super::{UiKeyInput, UiKeyInputSpecial};
+ #[link(name = "UIKit", kind = "framework")]
+ unsafe extern "C" {
+     // SAFETY: immutable, non-null global `NSString * const` constants exported by UIKit
+-    // (iOS 7.0–15.0; Rune targets iOS 15.0+).
++    // since iOS 7 or 8. The rest (Home, End, F1-F12: iOS 13.4; Delete: iOS 15) go through `newer`.
+     static UIKeyInputEscape: *const AnyObject;
+     static UIKeyInputUpArrow: *const AnyObject;
+     static UIKeyInputDownArrow: *const AnyObject;
+@@ -18,21 +18,6 @@ unsafe extern "C" {
+     static UIKeyInputRightArrow: *const AnyObject;
+     static UIKeyInputPageUp: *const AnyObject;
+     static UIKeyInputPageDown: *const AnyObject;
+-    static UIKeyInputHome: *const AnyObject;
+-    static UIKeyInputEnd: *const AnyObject;
+-    static UIKeyInputDelete: *const AnyObject;
+-    static UIKeyInputF1: *const AnyObject;
+-    static UIKeyInputF2: *const AnyObject;
+-    static UIKeyInputF3: *const AnyObject;
+-    static UIKeyInputF4: *const AnyObject;
+-    static UIKeyInputF5: *const AnyObject;
+-    static UIKeyInputF6: *const AnyObject;
+-    static UIKeyInputF7: *const AnyObject;
+-    static UIKeyInputF8: *const AnyObject;
+-    static UIKeyInputF9: *const AnyObject;
+-    static UIKeyInputF10: *const AnyObject;
+-    static UIKeyInputF11: *const AnyObject;
+-    static UIKeyInputF12: *const AnyObject;
+ }
+ 
+ /// Owned or UIKit-exported `NSString` for `UIKeyCommand.input`.
+@@ -57,7 +42,7 @@ impl ResolvedKeyInput {
+         UiKeyInput::Literal(s) => ResolvedKeyInput::Owned(NSString::from_str(s)),
+         UiKeyInput::Special(special) => {
+             // SAFETY: each `UIKeyInput*` static is an immortal UIKit framework `NSString * const`
+-            // available on iOS 15.0+ (Rune's minimum iOS deployment target).
++            // available since iOS 8.
+             let constant = unsafe {
+                 match special {
+                     UiKeyInputSpecial::Escape => UIKeyInputEscape,
+@@ -67,24 +52,37 @@ impl ResolvedKeyInput {
+                     UiKeyInputSpecial::RightArrow => UIKeyInputRightArrow,
+                     UiKeyInputSpecial::PageUp => UIKeyInputPageUp,
+                     UiKeyInputSpecial::PageDown => UIKeyInputPageDown,
+-                    UiKeyInputSpecial::Home => UIKeyInputHome,
+-                    UiKeyInputSpecial::End => UIKeyInputEnd,
+-                    UiKeyInputSpecial::Delete => UIKeyInputDelete,
+-                    UiKeyInputSpecial::F1 => UIKeyInputF1,
+-                    UiKeyInputSpecial::F2 => UIKeyInputF2,
+-                    UiKeyInputSpecial::F3 => UIKeyInputF3,
+-                    UiKeyInputSpecial::F4 => UIKeyInputF4,
+-                    UiKeyInputSpecial::F5 => UIKeyInputF5,
+-                    UiKeyInputSpecial::F6 => UIKeyInputF6,
+-                    UiKeyInputSpecial::F7 => UIKeyInputF7,
+-                    UiKeyInputSpecial::F8 => UIKeyInputF8,
+-                    UiKeyInputSpecial::F9 => UIKeyInputF9,
+-                    UiKeyInputSpecial::F10 => UIKeyInputF10,
+-                    UiKeyInputSpecial::F11 => UIKeyInputF11,
+-                    UiKeyInputSpecial::F12 => UIKeyInputF12,
++                    UiKeyInputSpecial::Home => return newer(c"UIKeyInputHome"),
++                    UiKeyInputSpecial::End => return newer(c"UIKeyInputEnd"),
++                    UiKeyInputSpecial::Delete => return newer(c"UIKeyInputDelete"),
++                    UiKeyInputSpecial::F1 => return newer(c"UIKeyInputF1"),
++                    UiKeyInputSpecial::F2 => return newer(c"UIKeyInputF2"),
++                    UiKeyInputSpecial::F3 => return newer(c"UIKeyInputF3"),
++                    UiKeyInputSpecial::F4 => return newer(c"UIKeyInputF4"),
++                    UiKeyInputSpecial::F5 => return newer(c"UIKeyInputF5"),
++                    UiKeyInputSpecial::F6 => return newer(c"UIKeyInputF6"),
++                    UiKeyInputSpecial::F7 => return newer(c"UIKeyInputF7"),
++                    UiKeyInputSpecial::F8 => return newer(c"UIKeyInputF8"),
++                    UiKeyInputSpecial::F9 => return newer(c"UIKeyInputF9"),
++                    UiKeyInputSpecial::F10 => return newer(c"UIKeyInputF10"),
++                    UiKeyInputSpecial::F11 => return newer(c"UIKeyInputF11"),
++                    UiKeyInputSpecial::F12 => return newer(c"UIKeyInputF12"),
+                 }
+             };
+             ResolvedKeyInput::Static(constant)
+         }
+     }
+ }
++
++/// A `UIKeyInput*` constant that an older iOS may lack. There it is an owned string with the same
++/// value (the constant's own name), which UIKit never matches.
++#[cold]
++fn newer(name: &'static core::ffi::CStr) -> ResolvedKeyInput {
++    // SAFETY: every `name` passed here is a UIKit `NSString * const`.
++    let s = unsafe { rune_objc::weak::constant(name) };
++    if s.is_null() {
++        ResolvedKeyInput::Owned(NSString::from_str(name.to_str().unwrap_or_default()))
++    } else {
++        ResolvedKeyInput::Static(s)
++    }
++}
+diff --git a/crates/rune-shell/src/native_view/ios/focus.rs b/crates/rune-shell/src/native_view/ios/focus.rs
+index bae8620d..3f0f9cb5 100644
+--- a/crates/rune-shell/src/native_view/ios/focus.rs
++++ b/crates/rune-shell/src/native_view/ios/focus.rs
+@@ -81,6 +81,11 @@ thread_local! {
+                 if press.is_null() {
+                     continue;
+                 }
++                // `UIPress.key` is iOS 13.4+.
++                let has_key: rune_objc::BOOL = msg_send![press, respondsToSelector: rune_objc::sel!(key)];
++                if !rune_objc::from_objc_bool(has_key) {
++                    continue;
++                }
+                 let key: *mut AnyObject = msg_send![press, key];
+                 if key.is_null() {
+                     continue;
+diff --git a/crates/rune-shell/src/native_view/ios/mod.rs b/crates/rune-shell/src/native_view/ios/mod.rs
+index 4eb08507..a88653df 100644
+--- a/crates/rune-shell/src/native_view/ios/mod.rs
++++ b/crates/rune-shell/src/native_view/ios/mod.rs
+@@ -18,7 +18,6 @@ use std::rc::{Rc, Weak};
+ use std::sync::OnceLock;
+ 
+ use rune_objc::foundation::NSThread;
+-use rune_objc::quartz_core::{kCACornerCurveCircular, kCACornerCurveContinuous};
+ use rune_objc::{
+     AnyObject, CGFloat, CGPoint, CGRect, CGSize, Class, ClassBuilder, Imp, NO, Retained, Sel, YES,
+     lookup_class, msg_send, msg_send_super, objc_bool, sel,
+@@ -445,8 +444,11 @@ impl Backend {
+                 let layer: *mut AnyObject = msg_send![container, layer];
+                 if let Some(layer) = layer.as_ref() {
+                     let (): () = msg_send![layer, setCornerRadius: next.radius as CGFloat];
+-                    let curve: *const AnyObject = if next.continuous { kCACornerCurveContinuous } else { kCACornerCurveCircular };
+-                    let (): () = msg_send![layer, setCornerCurve: curve];
++                    // `cornerCurve` is iOS 13+: before that the corners stay circular.
++                    let curve = rune_objc::weak::constant(if next.continuous { c"kCACornerCurveContinuous" } else { c"kCACornerCurveCircular" });
++                    if !curve.is_null() {
++                        let (): () = msg_send![layer, setCornerCurve: curve];
++                    }
+                     let (): () = msg_send![layer, setMasksToBounds: objc_bool(next.radius > 0.0)];
+                 }
+             }
+diff --git a/crates/rune-text/src/layout/cache_evict.rs b/crates/rune-text/src/layout/cache_evict.rs
+index 11bf5d7b..7be0b5b8 100644
+--- a/crates/rune-text/src/layout/cache_evict.rs
++++ b/crates/rune-text/src/layout/cache_evict.rs
+@@ -14,8 +14,12 @@ use super::{Cache, CacheValue, Entry};
+ /// down to `512 KiB`, and `TextSystem::rest` still evicts every stale entry and ghost key to 0.
+ #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+ pub(crate) const STALE_BYTES: usize = 16 << 20;
+-#[cfg(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))]
++#[cfg(any(target_arch = "wasm32", target_os = "android"))]
+ pub(crate) const STALE_BYTES: usize = 384 << 10;
++/// A full-window iPad page holds more than `384 KiB` of text, so switching between two of them
++/// shaped both anew every time. `trim_memory` still frees it on a warning.
++#[cfg(target_os = "ios")]
++pub(crate) const STALE_BYTES: usize = 2 << 20;
+ 
+ /// Maximum commit-generation age (commits elapsed without re-use) for unreferenced single-hit
+ /// probationary entries (`!is_promoted()`, `Rc::strong_count == 1`) in `layouts` + `paragraphs`.
+diff --git a/crates/rune/Cargo.toml b/crates/rune/Cargo.toml
+index f408ecfe..9d35bad3 100644
+--- a/crates/rune/Cargo.toml
++++ b/crates/rune/Cargo.toml
+@@ -886,6 +886,9 @@ required-features = ["full-runtime"]
+ name = "zoom_sweep"
+ required-features = ["full-runtime"]
+ 
++[[test]]
++name = "embed_rehearse"
++
+ [[test]]
+ name = "integration"
+ required-features = ["devtools", "desktop-shell", "text-selection", "virtual-list"]
+diff --git a/crates/rune/src/platform/embed.rs b/crates/rune/src/platform/embed.rs
+index 735cb765..b9f8efc9 100644
+--- a/crates/rune/src/platform/embed.rs
++++ b/crates/rune/src/platform/embed.rs
+@@ -74,6 +74,14 @@ struct AttachedSurface {
+     layer: *mut std::ffi::c_void,
+ }
+ 
++#[cfg(target_vendor = "apple")]
++fn presented_surface(attached: &AttachedSurface) -> crate::window::PresentedSurface {
++    crate::window::PresentedSurface {
++        swap: crate::window::surface_generation(&attached.surface),
++        ..Default::default()
++    }
++}
++
+ struct LayerHostCore {
+     gpu: Arc<Gpu>,
+     surface: Option<AttachedSurface>,
+@@ -102,6 +110,29 @@ struct LayerHostCore {
+ }
+ 
+ impl LayerHostCore {
++    /// Whether the frame `rt` just stepped draws what is already on screen, so the host presents
++    /// nothing for it.
++    #[cfg(target_vendor = "apple")]
++    fn is_unchanged(&mut self, rt: &mut RuntimeCore, animating: bool) -> bool {
++        let shaders_changed = host_step::flush_element_shader_statuses(&mut self.renderer, &self.gpu, rt);
++        if shaders_changed || self.post_present_redraw || self.renderer.async_pipelines_pending() {
++            return false;
++        }
++        if rt.has_pending_frame_captures() || rt.has_pending_subtree_captures() {
++            return false;
++        }
++        let Some(attached) = &self.surface else { return false };
++        self.damage.is_unchanged(rt, &attached.config, presented_surface(attached), animating)
++    }
++
++    /// Records what was just presented, for [`Self::is_unchanged`].
++    #[cfg(target_vendor = "apple")]
++    fn note_presented(&mut self, rt: &RuntimeCore) {
++        if let Some(attached) = &self.surface && !self.gpu.is_lost() && !self.post_present_redraw {
++            self.damage.note_presented(rt, &attached.config, presented_surface(attached));
++        }
++    }
++
+     #[allow(clippy::too_many_arguments)]
+     fn configure_embed_surface(
+         gpu: &Gpu,
+@@ -234,6 +265,12 @@ impl LayerHostCore {
+         rt.set_pointer_lock_supported(false);
+         rt.set_subtree_capture_hosted(true);
+         rt.set_outline_gliding(self.gpu.outline_gliding());
++        // Scroll layers redraw a whole layer for a small change in it, and their shapes can't use
++        // every small shader: on an A7 both cost far more than repainting what scrolled.
++        #[cfg(target_vendor = "apple")]
++        if rune_gpu::backend::old_ios() {
++            rt.set_spatial_nodes_enabled(false);
++        }
+         rt.set_transparent(self.transparent);
+         if self.transparent {
+             rt.set_subpixel_order(crate::text::SubpixelOrder::Flat);
+@@ -603,6 +640,9 @@ impl<S: 'static> LayerHost<S> {
+     /// (`UIApplicationDidReceiveMemoryWarningNotification` on iOS). Never acquires a swapchain
+     /// drawable or blocks on the GPU.
+     pub fn trim_memory(&mut self, all: bool) {
++        // Run on the way to the background, where the system may drop the layer's contents.
++        #[cfg(target_vendor = "apple")]
++        self.core.damage.forget_presented();
+         let comp_dropped = self
+             .compositor
+             .as_mut()
+@@ -645,6 +685,10 @@ impl<S: 'static> LayerHost<S> {
+         { let c = &mut *self.core; _ = embed_frame::subtree::poll(self.rt.core_mut(), &mut c.subtree_readbacks, Some(&c.gpu)); }
+         let obs = self.observability.begin(self.suspended());
+         let mut out = embed_frame::run_embed_frame_in_scope(self, target);
++        #[cfg(target_vendor = "apple")]
++        if self.rehearse(!out.drew && !out.animating) {
++            out = embed_frame::run_embed_frame_in_scope(self, target);
++        }
+         self.observability.finish(obs, &out, target, self.rt.core());
+         { let can_submit = !self.suspended(); let c = &mut *self.core; embed_frame::subtree::after_frame(self.rt.core_mut(), &mut c.subtree_readbacks, &c.gpu, &mut c.renderer, &self.wake, can_submit, &mut out.animating); }
+         self.flush_clipboard();
+@@ -672,6 +716,16 @@ impl<S: 'static> EmbedSurface for LayerHost<S> {
+     fn steps_before_acquire(&self) -> bool {
+         self.core.gpu.backend() == rune_gpu::Backend::Metal && !self.core.gpu.is_lost()
+     }
++    /// A wake whose poll changed nothing (a timer, a host message behind a live value) leaves the
++    /// screen as it is: present nothing for it.
++    #[cfg(target_vendor = "apple")]
++    fn skips_unchanged_before_acquire(&self) -> bool {
++        self.compositor.is_none() && !self.core.gpu.is_lost()
++    }
++    #[cfg(target_vendor = "apple")]
++    fn is_unchanged(&mut self, info: &host_step::StepInfo) -> bool {
++        self.core.is_unchanged(self.rt.core_mut(), info.animating)
++    }
+     fn surface_health_mut(&mut self) -> &mut EmbedSurfaceHealth { &mut self.core.surface_health }
+     fn renderer_srgb_blend(&self) -> bool { self.core.renderer.srgb_blend() }
+     fn rt_srgb_blend(&self) -> bool { self.rt.core().srgb_blend() }
+@@ -757,7 +811,12 @@ impl<S: 'static> EmbedSurface for LayerHost<S> {
+ 
+     fn submit_and_present(&mut self, prepared: PreparedEmbedFrame) -> Instant {
+         let comp = &mut self.compositor;
+-        self.core.submit_and_present(self.rt.core_mut(), prepared, self.frame_capture.sink(), &mut || if let Some(c) = comp.as_mut() { c.release_gpu(); })
++        let submitted = self.core.submit_and_present(self.rt.core_mut(), prepared, self.frame_capture.sink(), &mut || if let Some(c) = comp.as_mut() { c.release_gpu(); });
++        #[cfg(target_vendor = "apple")]
++        if self.compositor.is_none() {
++            self.core.note_presented(self.rt.core());
++        }
++        submitted
+     }
+ 
+     fn clock_and_rt_mut(&mut self) -> (&mut FrameClock, &mut RuntimeCore) {
+@@ -777,6 +836,8 @@ use options::select_embed_alpha_mode;
+ #[cfg(target_vendor = "apple")]
+ mod apple;
+ #[cfg(target_vendor = "apple")]
++mod rehearse;
++#[cfg(target_vendor = "apple")]
+ pub use apple::prewarm;
+ #[cfg(target_os = "ios")] pub(crate) use apple::prewarm_with_features;
+ #[cfg(target_os = "ios")]
+diff --git a/crates/rune/src/platform/embed/erased.rs b/crates/rune/src/platform/embed/erased.rs
+index 9475503c..a2efb3d4 100644
+--- a/crates/rune/src/platform/embed/erased.rs
++++ b/crates/rune/src/platform/embed/erased.rs
+@@ -6,13 +6,13 @@ use std::ffi::c_void;
+ 
+ use crate::frame::clock::FrameClock;
+ use crate::frame::compositor::CompositorArgs;
+-use crate::frame::host_step::Acquire;
++use crate::frame::host_step::{Acquire, StepInfo};
+ use crate::platform::embed_frame::{self, EmbedSurface, EmbedSurfaceHealth, FrameSummary};
+ use crate::platform::target_hooks::{IosAppState, IosRuntimeTarget};
+ use crate::runtime::{AppDriver, Env, RuntimeCore, Waker};
+ use crate::time::Instant;
+ 
+-use super::{LayerHostCore, LayerHostOptions, PreparedEmbedFrame, apple};
++use super::{LayerHostCore, LayerHostOptions, PreparedEmbedFrame, apple, rehearse::rehearse_view};
+ 
+ fn run_with_release<R>(
+     rt: &mut dyn IosRuntimeTarget,
+@@ -183,6 +183,8 @@ impl ErasedLayerHost {
+     }
+ 
+     pub(crate) fn trim_memory(&mut self, rt: &mut RuntimeCore, all: bool, extra_dropped: bool) {
++        // Run on the way to the background, where the system may drop the layer's contents.
++        self.core.damage.forget_presented();
+         if all {
+             rt.drop_images();
+             if !rt.live_visible() {
+@@ -233,6 +235,9 @@ impl ErasedLayerHost {
+             &mut ErasedFrameSurface { host: self, rt },
+             Some(at),
+         );
++        if self.rehearse(rt, !out.drew && !out.animating) {
++            out = embed_frame::run_embed_frame_in_scope(&mut ErasedFrameSurface { host: self, rt }, Some(at));
++        }
+         self.observability.finish(obs, &out, Some(at), rt.core());
+         {
+             let c = &mut *self.core;
+@@ -252,6 +257,14 @@ impl ErasedLayerHost {
+         out
+     }
+ 
++    /// [`super::LayerHost`]'s `rehearse` for this host.
++    fn rehearse(&mut self, rt: &mut dyn IosRuntimeTarget, quiet: bool) -> bool {
++        let Some(size) = self.core.rehearsal_size(rt.core(), quiet) else { return false };
++        rt.rehearse(&mut |rt| {
++            rehearse_view(&mut ErasedFrameSurface { host: self, rt }, size, |s| (&mut *s.host.core, s.rt.core_mut()));
++        })
++    }
++
+     /// Flushes clipboard work while reading interactive pastes synchronously on the UIKit main
+     /// thread so iOS 16+ honors active user-initiated paste authorization (`paste:` / Cmd+V) and
+     /// suppresses the system "Allow Paste" alert.
+@@ -345,6 +358,14 @@ impl EmbedSurface for ErasedFrameSurface<'_> {
+         self.host.core.gpu.backend() == rune_gpu::Backend::Metal && !self.host.core.gpu.is_lost()
+     }
+ 
++    fn skips_unchanged_before_acquire(&self) -> bool {
++        !self.rt.has_compositor() && !self.host.core.gpu.is_lost()
++    }
++
++    fn is_unchanged(&mut self, info: &StepInfo) -> bool {
++        self.host.core.is_unchanged(self.rt.core_mut(), info.animating)
++    }
++
+     fn surface_health_mut(&mut self) -> &mut EmbedSurfaceHealth {
+         &mut self.host.core.surface_health
+     }
+@@ -530,9 +551,13 @@ impl EmbedSurface for ErasedFrameSurface<'_> {
+     fn submit_and_present(&mut self, prepared: PreparedEmbedFrame) -> Instant {
+         let core = &mut *self.host.core;
+         let sink = self.host.frame_capture.sink();
+-        run_with_release(self.rt, |rt, release| {
++        let submitted = run_with_release(self.rt, |rt, release| {
+             core.submit_and_present(rt, prepared, sink, release)
+-        })
++        });
++        if !self.rt.has_compositor() {
++            self.host.core.note_presented(self.rt.core());
++        }
++        submitted
+     }
+ 
+     fn clock_and_rt_mut(&mut self) -> (&mut FrameClock, &mut RuntimeCore) {
+diff --git a/crates/rune/src/platform/embed/rehearse.rs b/crates/rune/src/platform/embed/rehearse.rs
+new file mode 100644
+index 00000000..de8ac533
+--- /dev/null
++++ b/crates/rune/src/platform/embed/rehearse.rs
+@@ -0,0 +1,69 @@
++//! Rehearsing a view (`Tx::rehearse`): stepping and uploading a frame that is never presented.
++
++use super::*;
++
++/// Frames a rehearsal steps at most: the view's first, and one for what its layout changed.
++const REHEARSE_STEPS: usize = 2;
++
++impl LayerHostCore {
++    /// The size to rehearse a view at, if the frame just run was `quiet` (it drew nothing, with
++    /// nothing moving) and no input waits or finger is down.
++    pub(super) fn rehearsal_size(&self, rt: &RuntimeCore, quiet: bool) -> Option<(u32, u32)> {
++        let size = self.surface.as_ref().map(|a| (a.config.width, a.config.height))?;
++        let ready = quiet
++            && !self.suspended
++            && size.0 != 0
++            && size.1 != 0
++            && !self.gpu.is_lost()
++            && !rt.has_pending_input()
++            && !rt.touching();
++        ready.then_some(size)
++    }
++
++    /// Sends the glyphs and images of the view `rt` holds to the GPU, without drawing it.
++    fn upload_rehearsed(&mut self, rt: &mut RuntimeCore, size: (u32, u32)) {
++        let Self { gpu, renderer, damage, .. } = self;
++        host_step::prepare_gpu_resources(renderer, gpu, rt, size, true);
++        renderer.prepare(&gpu.device, &gpu.queue, &mut rt.text.atlas, &rt.instances, size);
++        renderer.core.submit_uploads();
++        // The renderer now holds this view's instances, not those of the picture on screen.
++        damage.reset();
++    }
++}
++
++/// Lays out the view just entered and uploads what it needs. `core` picks the host's core and
++/// runtime out of `surface`.
++pub(super) fn rehearse_view<E: EmbedSurface>(
++    surface: &mut E,
++    size: (u32, u32),
++    core: impl FnOnce(&mut E) -> (&mut LayerHostCore, &mut RuntimeCore),
++) {
++    for _ in 0..REHEARSE_STEPS {
++        let now = crate::time::now();
++        surface.with_driver(|clock, rt, app| embed_frame::step_and_flush_at(clock, rt, app, now, now, false, false));
++        if !surface.clock_and_rt_mut().1.stale() {
++            break;
++        }
++    }
++    let (core, rt) = core(surface);
++    core.upload_rehearsed(rt, size);
++}
++
++impl<S: 'static> LayerHost<S> {
++    /// Runs the rehearsal the app asked for. Returns whether it ran: the caller then runs the frame
++    /// that shows the app's own view again.
++    pub(super) fn rehearse(&mut self, quiet: bool) -> bool {
++        let Some(size) = self.core.rehearsal_size(self.rt.core(), quiet) else { return false };
++        let Some(rehearsal) = crate::Tx::take_rehearsal::<S>() else { return false };
++        self.rt.update(|s, tx| {
++            tx.instant();
++            (rehearsal.enter)(s);
++        });
++        rehearse_view(self, size, |host| (&mut *host.core, host.rt.core_mut()));
++        self.rt.update(|s, tx| {
++            tx.instant();
++            (rehearsal.leave)(s);
++        });
++        true
++    }
++}
+diff --git a/crates/rune/src/platform/embed_frame/damage.rs b/crates/rune/src/platform/embed_frame/damage.rs
+index 810ca25a..da88778a 100644
+--- a/crates/rune/src/platform/embed_frame/damage.rs
++++ b/crates/rune/src/platform/embed_frame/damage.rs
+@@ -87,6 +87,10 @@ pub(crate) struct EmbedDamage {
+     planned_damage_pct: u8,
+     planned_whole_why: Option<&'static str>,
+     last_report: EmbedDamageReport,
++    /// What [`crate::platform::embed::LayerHost`] last put on screen, so a frame that would draw
++    /// the same can be skipped. Dropped with the baseline.
++    #[cfg(target_vendor = "apple")]
++    presented: Option<crate::window::Presented>,
+     #[cfg(test)]
+     last_drawn: Option<Result<crate::render::KeptDraw, &'static str>>,
+ }
+@@ -99,6 +103,46 @@ impl EmbedDamage {
+     pub(crate) fn reset(&mut self) {
+         self.damage.reset();
+         self.armed = false;
++        #[cfg(target_vendor = "apple")]
++        self.forget_presented();
++    }
++
++    /// Drops the record of what is on screen, so the next frame draws.
++    #[cfg(target_vendor = "apple")]
++    pub(crate) fn forget_presented(&mut self) {
++        crate::window::Presented::invalidate(&mut self.presented);
++    }
++
++    /// Records the frame `rt` just presented to `config`'s surface.
++    #[cfg(target_vendor = "apple")]
++    pub(crate) fn note_presented(
++        &mut self,
++        rt: &RuntimeCore,
++        config: &rune_gpu::SurfaceConfiguration,
++        surface: crate::window::PresentedSurface,
++    ) {
++        crate::window::Presented::record_surface(&mut self.presented, rt, config, surface, false);
++    }
++
++    /// Whether the frame `rt` just stepped draws what is already on screen, with nothing moving or
++    /// waiting, so it needs no drawable. The conditions are Android's (`android_frame_is_unchanged`).
++    #[cfg(target_vendor = "apple")]
++    pub(crate) fn is_unchanged(
++        &self,
++        rt: &RuntimeCore,
++        config: &rune_gpu::SurfaceConfiguration,
++        surface: crate::window::PresentedSurface,
++        animating: bool,
++    ) -> bool {
++        !animating
++            && !rt.stale()
++            && !rt.has_pull_video_surface()
++            && !rt.has_dirty_versioned_shape()
++            && !rt.paint.has_compositor_markers()
++            && self
++                .presented
++                .as_ref()
++                .is_some_and(|p| p.unchanged_surface(rt, config, surface, animating, None))
+     }
+ 
+     /// Samples dirty image pages before GPU upload clears them, prepares GPU resources, and plans
+@@ -200,7 +244,7 @@ impl EmbedDamage {
+                 clean_spans,
+                 allow_scroll,
+                 false,
+-                crate::window::damage::MOST_PCT,
++                crate::window::damage::most_pct_for_policy(renderer.retained_damage_policy()),
+                 hints_for_plan,
+             )
+         };
+diff --git a/crates/rune/src/platform/ios/accessibility.rs b/crates/rune/src/platform/ios/accessibility.rs
+index b10d38a6..5eec61b4 100644
+--- a/crates/rune/src/platform/ios/accessibility.rs
++++ b/crates/rune/src/platform/ios/accessibility.rs
+@@ -44,8 +44,6 @@ unsafe extern "C" {
+     static UIAccessibilityDarkerSystemColorsStatusDidChangeNotification: *const AnyObject;
+     static UIAccessibilityReduceTransparencyStatusDidChangeNotification: *const AnyObject;
+     static UIAccessibilityBoldTextStatusDidChangeNotification: *const AnyObject;
+-    static UIAccessibilityButtonShapesEnabledStatusDidChangeNotification: *const AnyObject;
+-    static UIAccessibilityShouldDifferentiateWithoutColorDidChangeNotification: *const AnyObject;
+     static UIAccessibilityInvertColorsStatusDidChangeNotification: *const AnyObject;
+ 
+     fn UIAccessibilityIsVoiceOverRunning() -> BOOL;
+@@ -746,8 +744,9 @@ pub(super) unsafe fn register_a11y_observers(slot: Arc<WakeSlot>) -> Vec<Retaine
+             UIAccessibilityDarkerSystemColorsStatusDidChangeNotification,
+             UIAccessibilityReduceTransparencyStatusDidChangeNotification,
+             UIAccessibilityBoldTextStatusDidChangeNotification,
+-            UIAccessibilityButtonShapesEnabledStatusDidChangeNotification,
+-            UIAccessibilityShouldDifferentiateWithoutColorDidChangeNotification,
++            // iOS 14 and 13: null before.
++            rune_objc::weak::constant(c"UIAccessibilityButtonShapesEnabledStatusDidChangeNotification"),
++            rune_objc::weak::constant(c"UIAccessibilityShouldDifferentiateWithoutColorDidChangeNotification"),
+             UIAccessibilityInvertColorsStatusDidChangeNotification,
+         ]
+     };
+diff --git a/crates/rune/src/platform/ios/browser.rs b/crates/rune/src/platform/ios/browser.rs
+index e5f42ce5..d12fea89 100644
+--- a/crates/rune/src/platform/ios/browser.rs
++++ b/crates/rune/src/platform/ios/browser.rs
+@@ -300,14 +300,21 @@ pub(super) unsafe fn present_auth_session(view: &AnyObject, shown: Shown) {
+         let ephemeral: BOOL = if options.ephemeral { YES } else { NO };
+         // SAFETY: `session` and `provider` are live main-thread Objective-C objects.
+         unsafe {
+-            let (): () = msg_send![
++            // Both are new in iOS 13. iOS 12 finds the window to present on by itself.
++            let configurable: BOOL = msg_send![
+                 session.as_ptr(),
+-                setPresentationContextProvider: provider.as_ptr()
+-            ];
+-            let (): () = msg_send![
+-                session.as_ptr(),
+-                setPrefersEphemeralWebBrowserSession: ephemeral
++                respondsToSelector: rune_objc::sel!(setPrefersEphemeralWebBrowserSession:)
+             ];
++            if from_objc_bool(configurable) {
++                let (): () = msg_send![
++                    session.as_ptr(),
++                    setPresentationContextProvider: provider.as_ptr()
++                ];
++                let (): () = msg_send![
++                    session.as_ptr(),
++                    setPrefersEphemeralWebBrowserSession: ephemeral
++                ];
++            }
+         }
+         let session_ptr = session.as_ptr();
+         SHOWING.with(|showing| {
+diff --git a/crates/rune/src/platform/ios/edit_menu/uikit.rs b/crates/rune/src/platform/ios/edit_menu/uikit.rs
+index b73e4e7b..362f218f 100644
+--- a/crates/rune/src/platform/ios/edit_menu/uikit.rs
++++ b/crates/rune/src/platform/ios/edit_menu/uikit.rs
+@@ -535,6 +535,23 @@ unsafe fn show_legacy_menu(view: &AnyObject, target_rect: [f32; 4]) {
+         // main-thread UIKit methods.
+         let shared: *mut AnyObject = unsafe { msg_send![mc_cls, sharedMenuController] };
+         if !shared.is_null() {
++            // SAFETY: `shared` is non-null `UIMenuController`.
++            let modern: rune_objc::BOOL = unsafe {
++                msg_send![shared, respondsToSelector: rune_objc::sel!(showMenuFromView:rect:)]
++            };
++            if !rune_objc::from_objc_bool(modern) {
++                // Before iOS 13.
++                // SAFETY: as above, and `view` is a live `UIView`.
++                unsafe {
++                    let _: () = msg_send![
++                        shared,
++                        setTargetRect: to_cg_rect(target_rect),
++                        inView: ptr::from_ref(view)
++                    ];
++                    let _: () = msg_send![shared, setMenuVisible: YES, animated: YES];
++                }
++                return;
++            }
+             // SAFETY: `shared` is non-null `UIMenuController` and `view` is a live `UIView`.
+             let _: () = unsafe {
+                 msg_send![
+@@ -777,7 +794,16 @@ impl EditMenuHost {
+             let shared: *mut AnyObject = unsafe { msg_send![mc_cls, sharedMenuController] };
+             if !shared.is_null() {
+                 // SAFETY: `shared` is non-null and `view` is a live `UIView`.
+-                let _: () = unsafe { msg_send![shared, hideMenuFromView: ptr::from_ref(view)] };
++                unsafe {
++                    let modern: rune_objc::BOOL =
++                        msg_send![shared, respondsToSelector: rune_objc::sel!(hideMenuFromView:)];
++                    if rune_objc::from_objc_bool(modern) {
++                        let _: () = msg_send![shared, hideMenuFromView: ptr::from_ref(view)];
++                    } else {
++                        // Before iOS 13.
++                        let _: () = msg_send![shared, setMenuVisible: rune_objc::NO, animated: YES];
++                    }
++                }
+             }
+         }
+     }
+diff --git a/crates/rune/src/platform/ios/files.rs b/crates/rune/src/platform/ios/files.rs
+index 71f541f8..fae28158 100644
+--- a/crates/rune/src/platform/ios/files.rs
++++ b/crates/rune/src/platform/ios/files.rs
+@@ -503,6 +503,13 @@ pub(super) unsafe fn present_picker(
+                 (picker, None)
+             }
+             FileDialogKind::Save => {
++                let can_export: rune_objc::BOOL = msg_send![
++                    picker_cls,
++                    instancesRespondToSelector: rune_objc::sel!(initForExportingURLs:asCopy:)
++                ];
++                if !rune_objc::from_objc_bool(can_export) {
++                    return Err(error_outcome("iOS document export needs iOS 14 or later"));
++                }
+                 let (dir, placeholder) = create_save_placeholder(&req.suggested_name)
+                     .map_err(error_outcome)?;
+                 let Some(path_str) = placeholder.to_str() else {
+@@ -539,7 +546,12 @@ pub(super) unsafe fn present_picker(
+             && let Some(dir_url) =
+                 NSURL::file_url_with_path_is_directory(&NSString::from_str(dir_str), true)
+         {
+-            let _: () = msg_send![&*picker, setDirectoryURL: dir_url.as_ptr()];
++            // `directoryURL` is iOS 13+.
++            let has_dir: rune_objc::BOOL =
++                msg_send![&*picker, respondsToSelector: rune_objc::sel!(setDirectoryURL:)];
++            if rune_objc::from_objc_bool(has_dir) {
++                let _: () = msg_send![&*picker, setDirectoryURL: dir_url.as_ptr()];
++            }
+         }
+ 
+         let Some(delegate) = new_document_picker_delegate(PickerCallbackState {
+diff --git a/crates/rune/src/platform/ios/presses.rs b/crates/rune/src/platform/ios/presses.rs
+index 0a9011bd..8968c889 100644
+--- a/crates/rune/src/platform/ios/presses.rs
++++ b/crates/rune/src/platform/ios/presses.rs
+@@ -153,7 +153,13 @@ unsafe fn forward_presses(
+         // `UIPress.key` (`UIKey *`) is non-nil for hardware keyboard presses on iOS 13.4+ and nil
+         // for non-keyboard presses (remote D-pad/select/menu, game controller, hardware volume).
+         // SAFETY: each element of UIKit's presses set is a live `UIPress` on the main thread.
+-        let key_obj: *mut AnyObject = unsafe { msg_send![press.as_ptr(), key] };
++        let has_key: BOOL = unsafe { msg_send![press.as_ptr(), respondsToSelector: rune_objc::sel!(key)] };
++        let key_obj: *mut AnyObject = if from_objc_bool(has_key) {
++            // SAFETY: as above, and the selector exists.
++            unsafe { msg_send![press.as_ptr(), key] }
++        } else {
++            core::ptr::null_mut()
++        };
+         let raw = if key_obj.is_null() {
+             // SAFETY: `UIPress.type` is a standard main-thread `NSInteger` property.
+             let press_type: isize = unsafe { msg_send![press.as_ptr(), type] };
+diff --git a/crates/rune/src/platform/ios/view/lifecycle.rs b/crates/rune/src/platform/ios/view/lifecycle.rs
+index f70cf7b6..13cd80a8 100644
+--- a/crates/rune/src/platform/ios/view/lifecycle.rs
++++ b/crates/rune/src/platform/ios/view/lifecycle.rs
+@@ -30,10 +30,7 @@ unsafe extern "C" {
+     static UIAccessibilityDarkerSystemColorsStatusDidChangeNotification: *const AnyObject;
+     static UIAccessibilityReduceTransparencyStatusDidChangeNotification: *const AnyObject;
+     static UIAccessibilityBoldTextStatusDidChangeNotification: *const AnyObject;
+-    static UIAccessibilityButtonShapesEnabledStatusDidChangeNotification: *const AnyObject;
+-    static UIAccessibilityShouldDifferentiateWithoutColorDidChangeNotification: *const AnyObject;
+     static UIAccessibilityInvertColorsStatusDidChangeNotification: *const AnyObject;
+-    static UILargeContentViewerInteractionEnabledStatusDidChangeNotification: *const AnyObject;
+     static UIApplicationUserDidTakeScreenshotNotification: *const AnyObject;
+ }
+ 
+@@ -263,10 +260,10 @@ pub(super) unsafe fn register_observers(slot: Arc<WakeSlot>) -> Vec<Retained<Any
+                     Some(UIAccessibilityBoldTextStatusDidChangeNotification)
+                 }
+                 LifecycleNotification::ButtonShapesChanged => {
+-                    Some(UIAccessibilityButtonShapesEnabledStatusDidChangeNotification)
++                    Some(rune_objc::weak::constant(c"UIAccessibilityButtonShapesEnabledStatusDidChangeNotification"))
+                 }
+                 LifecycleNotification::DifferentiateWithoutColorChanged => {
+-                    Some(UIAccessibilityShouldDifferentiateWithoutColorDidChangeNotification)
++                    Some(rune_objc::weak::constant(c"UIAccessibilityShouldDifferentiateWithoutColorDidChangeNotification"))
+                 }
+                 LifecycleNotification::InvertColorsChanged => {
+                     Some(UIAccessibilityInvertColorsStatusDidChangeNotification)
+@@ -276,7 +273,7 @@ pub(super) unsafe fn register_observers(slot: Arc<WakeSlot>) -> Vec<Retained<Any
+                     Some(NSSystemClockDidChangeNotification)
+                 }
+                 LifecycleNotification::LargeContentViewerEnabledChanged => {
+-                    Some(UILargeContentViewerInteractionEnabledStatusDidChangeNotification)
++                    Some(rune_objc::weak::constant(c"UILargeContentViewerInteractionEnabledStatusDidChangeNotification"))
+                 }
+                 _ => None,
+             }
+diff --git a/crates/rune/tests/embed_rehearse.rs b/crates/rune/tests/embed_rehearse.rs
+new file mode 100644
+index 00000000..1f5867d2
+--- /dev/null
++++ b/crates/rune/tests/embed_rehearse.rs
+@@ -0,0 +1,64 @@
++//! `Tx::rehearse` on an embedded `CAMetalLayer` host.
++#![cfg(target_os = "macos")]
++#![allow(unsafe_code)] // Makes a `CAMetalLayer` to host in.
++
++use std::sync::Arc;
++use std::sync::atomic::{AtomicUsize, Ordering};
++
++use rune_objc::quartz_core::CAMetalLayer;
++
++use rune::embed::LayerHost;
++use rune::{AppSpec, Cx, El, col, text};
++
++static OTHER_BUILDS: AtomicUsize = AtomicUsize::new(0);
++
++#[derive(Default)]
++struct Pages { other: bool }
++
++fn view(s: &Pages, _: &mut Cx<Pages>) -> El {
++    if s.other {
++        OTHER_BUILDS.fetch_add(1, Ordering::Relaxed);
++        col().size(300.0, 80.0).child(text("XYZ quartz 789"))
++    } else {
++        col().size(300.0, 80.0).child(text("home"))
++    }
++}
++
++#[test]
++fn a_rehearsed_view_presents_nothing_and_shows_later_with_no_new_glyphs() {
++    let layer = CAMetalLayer::new();
++    let spec = AppSpec::new("embed-rehearse", (300.0, 80.0), Pages::default, view);
++    // SAFETY: `layer` is a valid retained `CAMetalLayer` owned by this test and outlives `host`.
++    let host = unsafe {
++        LayerHost::from_core_animation_layer(
++            layer.as_objc_ptr().cast(), &spec, Pages::default(), (300.0, 80.0), 2.0, true, Arc::new(|| {}),
++        )
++    };
++    let Ok(mut host) = host else { return };
++    assert!(host.frame().drew);
++    let glyphs = |host: &LayerHost<Pages>| host.runtime().text.atlas.glyph_entries();
++    let home = glyphs(&host);
++    let shows_other = |host: &LayerHost<Pages>| host.runtime().state.other;
++
++    host.runtime_mut().update(|_, tx| tx.rehearse::<Pages>(|s| s.other = true, |s| s.other = false));
++    // The frame that asked may draw, and shaders may still be settling; the next quiet one rehearses.
++    for _ in 0..200 {
++        host.frame();
++        if OTHER_BUILDS.load(Ordering::Relaxed) > 0 { break; }
++        std::thread::sleep(std::time::Duration::from_millis(10));
++    }
++    assert!(OTHER_BUILDS.load(Ordering::Relaxed) > 0, "the other view was never rehearsed");
++    assert!(!shows_other(&host), "the state is put back before the frame ends");
++    let rehearsed = glyphs(&host);
++    assert!(rehearsed > home, "the rehearsal places the other view's glyphs");
++
++    let builds = OTHER_BUILDS.load(Ordering::Relaxed);
++    host.frame();
++    assert_eq!(OTHER_BUILDS.load(Ordering::Relaxed), builds, "one request rehearses once");
++
++    host.runtime_mut().update(|s, _| s.other = true);
++    assert!(host.frame().drew);
++    assert_eq!(glyphs(&host), rehearsed, "showing it for real places no glyph");
++    drop(host);
++    drop(layer);
++}

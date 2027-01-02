@@ -74,7 +74,7 @@ pub fn poll_app(s: &mut AppState, _now: f64, tx: &mut Tx) -> bool {
     ui::designers::poll_blend_editor(s, tx);
     ui::designers::poll_composite_editor(s, tx);
 
-    #[cfg(target_os = "ios")]
+    #[cfg(all(target_os = "ios", feature = "old-ios"))]
     if s.rehearsal_due(repaint) {
         tx.rehearse::<AppState>(
             |s| s.page = s.rehearsal.enter(s.page),

@@ -18,22 +18,51 @@ default = ["standalone"]
 # The rest of Rune, for the standalone program: its own window, and the --scene and --snap tools. The
 # library the app and plugins load is built without it (tools/build-rune-ui.mjs).
 standalone = ["rune/default", "rune/tooling"]
+# The iOS 12 build (ios/build.sh legacy): Rune's precompiled shaders need iOS 16, so the device
+# compiles them itself.
+old-ios = ["rune/metal-wgsl-compiler"]
 
 [dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1", default-features = false, features = ["gif", "icc", "jpeg", "media", "metal-backend", "png", "svg", "webp", "x11"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "09d65b0d22b6017ebb33a4d1a5957f12b458c108", default-features = false, features = [
+    "aat",
+    "animated",
+    "animated-icons",
+    "app-drag",
+    "autohint",
+    "cpu-boot",
+    "css-grid",
+    "desktop-shell",
+    "dx12-backend",
+    "eager-scroll-cull",
+    "gif",
+    "icc",
+    "icons",
+    "jpeg",
+    "json",
+    "layer-effects",
+    "media",
+    "metal-backend",
+    "partial-damage",
+    "png",
+    "retained-paint",
+    "retained-region",
+    "svg",
+    "svg-raster",
+    "text-edit",
+    "text-full",
+    "text-selection",
+    "tt-hinting",
+    "uber-shaders",
+    "virtual-list",
+    "webp",
+    "x11",
+] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 libloading = "0.8"
 flate2 = "1"
-# Writes a layout's thumbnail as the WebView does; rune already builds it.
+# Writes a layout's thumbnail as the WebView does.
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
-
-[patch.crates-io]
-winit = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1" }
 
 # What tools/build-rune-ui.mjs ships: small, but slow to build. Panics must still unwind, because
 # embed_ffi.rs catches them rather than take the DAW down.

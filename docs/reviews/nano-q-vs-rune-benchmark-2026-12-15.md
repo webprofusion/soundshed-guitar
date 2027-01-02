@@ -307,6 +307,39 @@ first launch following an install, and 0.8 s after each of the next two, because
 The faster shaders draw the same picture. In the Simulator the Play page in the Stage theme, 2048x2732 pixels, came
 out the same with the patch as with Rune's own shaders, apart from the clock in the status bar and 5 other pixels.
 
+### After the move to Rune `09d65b0d` (2 January 2027)
+
+That Rune no longer has wgpu, so on this iPad it now draws through its own Metal backend, brought back to iOS 12 by
+`nano-rune/ios/patches/rune-legacy.patch`. One run of a test build that logged each frame, opening every page twice
+with a rest of three seconds between pages.
+
+| Play page, redrawing as the app runs | First build on the new Rune | Now |
+|---|---|---|
+| Window redrawn for each change | all of it | under 10% in 301 of 355 frames, all of it in 12 |
+| GPU, per frame | about 70 ms | 5-9 ms |
+| Main thread, per frame | 2 or 16 ms | 16 ms |
+| Frames per second | 14.5 | up to 55 |
+
+| Opening a page, GPU | First visit | Second visit |
+|---|---|---|
+| Tones | 30 ms | 22 ms |
+| Jam | 10 ms | 10 ms |
+| Setlist | 27 ms | 30 ms |
+| Settings | 7 ms | 7 ms |
+| Play | 44 ms | 48 ms |
+
+- **Don't compare these with the tables above line by line.** The app was in its wide layout, at another zoom, and
+  the pages were opened by another script. The two columns of the first table also differ in layout.
+- Opening Jam, Setlist, Settings and Play took the main thread 27-65 ms, against 19-37 ms in December. The layout, the
+  zoom and the rests between pages all differ, so this does not show whether the new Rune is slower. Tones has no
+  figure: the log itself slowed it down.
+- **One thing changed after that run and has not been timed on the iPad.** Since 23 December a tooltip on the Play
+  page's effect panel had read the live levels, so each level from the engine rebuilt the page. That probably accounts
+  for most of the 16 ms above, and it also meant the app never counted as still while that page was open, so the
+  other pages were not prepared in advance. The iOS 12 build no longer reads them there. In the Simulator, Tones,
+  Jam, Setlist and Settings are now all prepared within seconds of the app being left alone.
+- Making the small shaders took 0.7 s in the background. When they were ready, counted from launch, was not measured.
+
 ## Limits
 
 - One machine, one GPU vendor, one window size. Not tested in a DAW or with several instances open.

@@ -26,7 +26,7 @@ Implemented across `nano-rune/` and `nano-rune/bridge/` with WebView UI (`core/u
 - **Performance Pads / Setlist Panel**: Full-stage `Setlist` and `Effects` modes, Bank Strip with inline rename/delete, 4/6/8 stage pads (shared bank component reused by Tones Setlist Builder).
 - **Complete 6-Tab Settings Panel**: `General`, `Audio & MIDI` (+ Signal Path Test), `DSP Performance` (`Diagnostics` with live DSP load plot + per-node latency/level table, `Processing`, `Levels & Switching`), `User Interface` (8 theme tiles, density, zoom, feature flags), `Collections`, and `Help`.
 - **Native Bridge Upgrades (`soundshed_rune_bridge.dll`)**: Native Win32 `IFileOpenDialog` / `IFileSaveDialog` (all `BrowseFileType` variants including folders), external URL launch via `ShellExecuteW`, and non-blocking WinHTTP worker pool (`guitarfx::net::HttpWorkers`) powering Tone Sharing, TONE3000, and Backing Tracks.
-- **Exact Single-Source Theme Parity**: `build.rs` parses `core/src/uiclient/ThemeTokens.generated.h` and `core/src/uiclient/ThemeControls.generated.h` directly at build time — zero hand-copied colour tables — supporting all 8 themes (`Light`, `Dark`, `Classic`, `Stage`, `High Gain`, `Studio`, `Studio 2003`, `Studio 1973`).
+- **Exact Single-Source Theme Parity**: `tools/gen-native-theme.mjs` writes `src/theme_tokens.generated.rs` from the WebView's own CSS, with Nano Q's `ThemeTokens.generated.h` — zero hand-copied colour tables — supporting all 8 themes (`Light`, `Dark`, `Classic`, `Stage`, `High Gain`, `Studio`, `Studio 2003`, `Studio 1973`).
 
 ## Architecture
 
@@ -36,8 +36,7 @@ nano-rune/
 │   ├── CMakeLists.txt       # Links against core/build/Release/SoundshedGuitarCore.lib
 │   ├── RuneBridge.h
 │   └── RuneBridge.cpp       # Engine thread + audio pump + Win32 file dialogs + HttpWorkers
-├── build.rs                 # Parses ThemeTokens.generated.h + ThemeControls.generated.h -> OUT_DIR
-├── Cargo.toml               # Pinned anomalyco/rune rev + matching patches
+├── Cargo.toml               # Pinned anomalyco/rune rev (patched only for iOS 12)
 └── src/
     ├── bridge.rs            # Dynamic libloading FFI wrapper + HTTP/URL + Rune Waker integration
     ├── theme.rs             # sRGB<->linear Color, Theme, ControlBox & BackdropLayer painter
@@ -74,7 +73,7 @@ nano-rune/
 This is the app's default UI (**App UI: Native (Nano)** in the Theme flyout). The Rust Rune UI is embedded directly inside the JUCE window via `juce/source/RuneUiEditor.{h,cpp}` and the Rune UI library (`rune::embed::LayerHost`). `build_windows.bat`, `build_macos.sh` and `build_linux.sh` build that library and ship it: see [BUILD.md](../BUILD.md#rune-ui).
 
 - **Windows**: draws into a child HWND with Direct3D 12 and takes its own input.
-- **macOS and Linux**: draws into a surface over the editor (`juce/source/RuneUiSurface*`: a Metal layer, or an X11 window drawn with Vulkan or OpenGL). The surface lets input through to JUCE, which `RuneUiEditor` passes on. YouTube backing tracks open in the browser: only Windows has a web view for them. The macOS side has not been built or run yet (2026-12-17).
+- **macOS and Linux**: draws into a surface over the editor (`juce/source/RuneUiSurface*`: a Metal layer, or an X11 window drawn with Vulkan). The surface lets input through to JUCE, which `RuneUiEditor` passes on. YouTube backing tracks open in the browser: only Windows has a web view for them. Rune needs macOS 13 or later, and Vulkan on Linux: it dropped its wgpu and OpenGL renderers, so an older system or driver gets the Standard UI.
 
 - **100% of audio stays in JUCE**: ASIO/WASAPI audio devices, MIDI I/O, DAW plugin hosting (`processBlock`), demo audio playback, tuner, metronome, looper, and hosted VST3/AU plugins all run through `PluginProcessorAdapter` untouched.
 - **Live editor switching**: You can switch between the WebView and Rune at runtime without interrupting audio. The UI comparison (**Settings → User Interface**, with the **Capture Debug State** Power Feature on) has a tab for each, and one for the C++ Nano Q in a development build that has it (`SOUNDSHED_NANOQ_UI=ON`).
@@ -208,11 +207,8 @@ SSG_IOS_SIGN_ID="Apple Development: …" SSG_IOS_PROFILE=<profile>.mobileprovisi
    every iOS build. The first configure fetches the core's dependencies.
 2. `cargo` builds `soundshed-nano-rune` for `x86_64-apple-ios` (Intel Simulator),
    `aarch64-apple-ios-sim` (Apple silicon Simulator) or `aarch64-apple-ios` (device). `embed_ffi`
-   (the JUCE embedding) is left out on Apple platforms. Rune comes from a patched copy of the pinned
-   revision (`ios/build-rune`, fetched and patched by the script, passed to cargo as a command-line
-   `[patch]`, with `Cargo.lock` restored afterwards). `ios/patches/rune-embed-host.patch` makes
-   its iOS host present nothing when a frame would match what is already on screen, adds `Tx::rehearse`
-   (below), and keeps up to 2 MB of text layouts not on screen instead of 384 KB.
+   (the JUCE embedding) is left out on iOS. Rune is the pinned revision, unmodified, and needs iOS 16:
+   see below for older devices.
 3. The script assembles `nano-rune/ios/out/<sim|device>/Soundshed Nano Rune.app` (bundle id
    `com.soundshed.nanorune`): the executable, the bridge in `Frameworks/` (where `find_bridge_dll`
    looks), the UI's runtime files in `ui/` (where `resolve_ui_asset_root` looks), and an
@@ -221,47 +217,43 @@ SSG_IOS_SIGN_ID="Apple Development: …" SSG_IOS_PROFILE=<profile>.mobileprovisi
    (`nanoq/ios/app/LaunchScreen.storyboard`).
 
 **iOS 12 (iPad mini 2 and its generation):** `nano-rune/ios/build.sh device legacy` builds with a 12.0
-minimum in trees of its own (`build-device-legacy`, `target/ios-legacy`, `out/device-legacy`). The
-core gets `std::filesystem` built in (`ios/cmake/IosFilesystemBackDeploy.cmake`). The Info.plist has
-no scene manifest, so Rune opens its own `UIWindow` (iOS 12 has no scenes), and `build.rs` weak-links
-the Apple frameworks, because Rune imports symbols from iOS 13–15. Rune itself targets iOS 15, so
-the legacy build uses a Rune copy of its own (`ios/build-rune-ios12`) with two more patches on top of
-the one above. `ios/patches/rune-ios12.patch` looks up the iOS
-13+ constants and functions at run time (a weak-linked constant that iOS 12 lacks reads as a null
-pointer and crashes), and checks `respondsToSelector:` before the newer selectors it found unguarded
-(`UIPress.key`, `setCornerCurve:`, the iOS 14 save picker). Missing features (Button Shapes, Low Data
-Mode, F-keys, continuous corners) read as off. The patch also covers Rune's vendored `wgpu-hal`: the
-A7 and A8 can't draw from a base vertex or first instance (Metal throws `APINotSupported`), so its
-Metal backend moves the vertex buffer offsets for those draws instead. A shader that reads
-`instance_index` still counts from zero there. Large buffers and textures are freed on a thread of
-their own (`metal/retire.rs`), because freeing one could hold the main thread for 100 ms. Install with
-`ios-deploy --id <udid> --bundle "nano-rune/ios/out/device-legacy/Soundshed Nano Rune.app"`.
-This is best effort: code that reaches an iOS 13+ API the patch doesn't cover still fails there.
+minimum in trees of its own (`build-device-legacy`, `target/ios-legacy`, `out/device-legacy`). Install with
+`ios-deploy --id <udid> --bundle "nano-rune/ios/out/device-legacy/Soundshed Nano Rune.app"`. The core gets
+`std::filesystem` built in (`ios/cmake/IosFilesystemBackDeploy.cmake`). The Info.plist has no scene manifest, so
+Rune opens its own `UIWindow` (iOS 12 has no scenes), and `build.rs` weak-links the Apple frameworks, because Rune
+imports symbols from newer systems.
 
-**Old GPUs:** `ios/patches/rune-old-gpu.patch` is what makes the UI usable on an A7. Rune's Metal backend
-needs iOS 16, so here it draws through wgpu, where one general shader drew every shape. On an iPad mini 2
-that took over 300 ms for a whole window; with the patch it takes 27 to 40 ms. The patch gives each kind of
-shape a shader of its own, with small ones for what covers the most pixels
-(`crates/rune-render/src/variant/tile_fast.rs`: rects, images, shadows, gradients, dashed borders), and
-fills the masks of new glyphs with a shader that has only the glyph code. It also skips the middle of
-shadows that an opaque gradient hides, and redraws part of the window wherever it can. Pictures go
-straight into shared memory from the upload thread (`crates/rune-gpu/src/shared_image.rs`) instead of
-through a staging buffer of up to 8 MB. The shaders compile in the background after launch, largest shapes first, and
-frames use each one as soon as it is ready. Measured results are in
-`docs/reviews/nano-q-vs-rune-benchmark-2026-12-15.md`.
+Rune's only renderer on Apple platforms needs iOS 16, so this build uses a patched copy of the pinned revision
+(`ios/build-rune-legacy`, made by the script from `ios/patches/rune-legacy.patch`, with `Cargo.lock` restored
+afterwards) and the `old-ios` feature of this crate. The patch has five parts:
 
-To check the picture, build the `sim` app and the `sim legacy` one, launch each with
-`SIMCTL_CHILD_RUNE_GPU_BACKEND=wgpu` and compare screenshots: the first draws with Rune's own shaders and the
-second with the patch's. One app with the variable changed is no check, because without iOS 16's Metal
-backend Rune falls back to wgpu and draws both the same way. The Simulator says nothing about speed on an A7.
+- **Newer system calls.** iOS 13+ constants and functions are looked up at run time
+  (`crates/rune-objc/src/weak.rs`), because a weak-linked constant that iOS 12 lacks reads as a null pointer. Newer
+  selectors are checked first. Missing features (Button Shapes, Low Data Mode, F-keys) read as off. This is best
+  effort: code that reaches a newer call the patch doesn't cover still fails there.
+- **Metal on an A7.** Rune ships shaders compiled for Metal 3.0, and iOS 12 has 2.1. So the patch has Rune translate
+  its WGSL while the app runs (`rune::gpu::register_wgsl_compiler`, called in `main.rs`). An A7 or A8 can't draw from a
+  base vertex or first instance, so those draws move the vertex buffer offsets instead.
+- **Small shaders.** One general shader draws every shape, and an A7 took over 300 ms with it for a whole window.
+  The patch gives each kind of shape its own, with reduced ones for what covers the most pixels
+  (`crates/rune-render-core/src/variant/tile_fast.rs`: shadows, gradients, dashed borders). Their gradients are not
+  dithered. They compile in the background after launch, and frames use each one as soon as it is ready.
+- **Small redraws.** The last frame is kept, so a moving meter redraws only its own area. Rune's scroll layers
+  (`set_spatial_nodes_enabled`) are off: with them, such a change redrew the whole window.
+- **Less work per wake.** In the iOS host and in embedded views, nothing is presented when a frame would match what is
+  on screen. Up to 2 MB of text layouts not on screen are kept instead of 384 KB, and `Tx::rehearse` is added (below).
 
-**First visits to a page:** the first time a page opens, all its text is shaped and every new glyph gets a
-mask, which an A7 takes about twice as long over as over the next visit. So once the app has been still for
+To check the picture without a device, build a desktop copy with the same patch and feature and set
+`RUNE_GPU_OLD_IOS`: `1` draws as on old iOS, and `wait` also holds each frame until the small shaders it asks for are
+ready, which `--snap` needs. Without the variable the same program draws with Rune's own shaders, for comparison.
+In the Simulator, pass it as `SIMCTL_CHILD_RUNE_GPU_OLD_IOS`. Neither says anything about speed on an A7.
+
+**First visits to a page (iOS 12 build):** the first time a page opens, all its text is shaped and every new glyph
+gets a mask, which an A7 takes about twice as long over as over the next visit. So once the app has been still for
 1.5 s, `src/rehearsal.rs` has Rune lay out the pages not yet opened (`Tx::rehearse`), one at a time, and upload
 what they need without showing them. It starts again when the theme, zoom or window size changes, because the
 glyphs do too. While a page is being rehearsed `AppState::page` is that page, so `poll_app` does nothing until
-it is over: code that reacts to `page` must run from there, not from a view. The larger text budget is part of
-this: with 384 KB, the last pages rehearsed pushed out the first.
+it is over: code that reacts to `page` must run from there, not from a view.
 
 **Keeping pages light:** on an A7 the time to open a page follows the number of elements in it. Build long
 lists with `virtual_rows`, and give a label its own box (`text(..).px(..).fill(..).align(Align::Center)
@@ -271,18 +263,11 @@ rows in view, and `AppState::preset_rows_ahead` has it build the next ones 150 m
 **Memory allocation:** the iOS app's global allocator (`src/small_alloc.rs`) is the system's, with a cache of
 freed blocks of up to 1 KB for the main thread, 2 MB at most. Other threads and the engine don't use the cache.
 
-**Refreshing the Rune patches:** when the Rune rev in `Cargo.toml` changes they may no longer apply.
-Edit the copy (`git add -N` any new file) and save its diff before the next build, which resets a copy
-that doesn't match the patches. The iOS 12 copy has all three applied. No file is in more than one, so
-save each by its own files:
+**Refreshing the Rune patch:** when the Rune rev in `Cargo.toml` changes it may no longer apply. Edit the copy and save
+its diff before the next build, which resets a copy that doesn't match the patch:
 
 ```bash
-git -C nano-rune/ios/build-rune diff > nano-rune/ios/patches/rune-embed-host.patch
-C=nano-rune/ios/build-rune-ios12
-git -C $C diff -- crates/rune/src/{render,runtime,window} crates/rune-{render,gpu} \
-    > nano-rune/ios/patches/rune-old-gpu.patch
-git -C $C diff -- vendor crates/rune/src ':!crates/rune/src/'{render,runtime,window,el} \
-    ':!crates/rune/src/platform/embed'{,.rs,_frame.rs} > nano-rune/ios/patches/rune-ios12.patch
+git -C nano-rune/ios/build-rune-legacy add -N . && git -C nano-rune/ios/build-rune-legacy diff > nano-rune/ios/patches/rune-legacy.patch
 ```
 
 **Meters and other level displays:** the engine reports levels many times a second. Bind a meter to
@@ -330,16 +315,16 @@ After the merge, a third pass compared every screen again and brought the footer
 
 ### What Worked Exceptionally Well
 - **Declarative ergonomics & visual fidelity**: Full WebView UI parity across all 8 themes (including multi-layer CSS backdrops, Studio 1973 walnut cheeks/VU gauges/pinstripes/stitched leather, Studio 2003 Phillips corner screws/LCD preset display, custom PNG knobs, equipment artwork overhang, interactive EQ/multiband/3D radar/fretboard/IR alignment plots, Tones, Jam, Setlist, Settings, Tuner, Metronome, and Looper) spans ~99,000 lines of Rust across `nano-rune/src/` (including generated string tables) with zero manual invalidation/dirty-rect bugs and 88+ unit tests checked in CI (`.github/workflows/rust-checks.yml`).
-- **Single-source theme codegen**: `build.rs` reads `ThemeTokens.generated.h` and `ThemeControls.generated.h` directly, so CSS theme edits propagate automatically to WebView, Nano Q, and Rune with zero drift.
+- **Single-source theme codegen**: `tools/gen-native-theme.mjs` writes the Rust and C++ theme tables from the CSS, so the WebView, Nano Q and Rune cannot drift apart.
 - **GPU-accelerated steady-state performance**: Measured in Release (`1280×820`, live C++ `PluginController` + 60-effect catalog + 21 presets):
   - `dark-wide`: **52.5 ms** cold first frame (GPU init 166 ms), **0.002 ms** p50 at-rest frame CPU, **1.04 ms** p95 across 30 frames (357 layout nodes, 2,458 GPU instances, 431 glyphs).
   - `studio-1973`: **117.2 ms** cold first frame (including JPEG/PNG decoding + font atlas), **0.003 ms** p50 at-rest, **1.64 ms** p95 across 30 frames (407 layout nodes, 862 GPU instances, 432 glyphs).
 - **First-class headless verification & accessibility**: Built-in `--scene`, `--snap`, `--frames`, `--script`, and AccessKit debug checks make automated UI regression testing dramatically easier than WebView2 CDP or native window capture.
 
 ### Trade-offs & Production Gaps to Weigh Before Replacing Nano Q
-1. **Binary size & compile time**: Unstripped Release binary is **56.0 MB** (plus **23.0 MB** `soundshed_rune_bridge.dll`, including embedded TTF fonts + `wgpu`/`naga`/`parley`/`usvg`/`tooling`), and a cold Release build takes ~6 min (incremental Release rebuilds are ~44 s; incremental dev rebuilds are ~18–25 s with `rust-lld`). Stripping symbols, disabling the `tooling` feature in shipping builds, and enabling thin LTO/opt-level `z` would shrink this significantly, though `wgpu`+`naga`+`parley` still carry a larger baseline footprint than Cairo/Elements.
+1. **Binary size & compile time**: Unstripped Release binary is **56.0 MB** (plus **23.0 MB** `soundshed_rune_bridge.dll`, including embedded TTF fonts and Rune's `tooling`; measured before the 2027-01-02 Rune update, which dropped `wgpu`, `naga` and `parley`), and a cold Release build takes ~6 min (incremental Release rebuilds are ~44 s; incremental dev rebuilds are ~18–25 s with `rust-lld`). Stripping symbols, disabling the `tooling` feature in shipping builds, and enabling thin LTO/opt-level `z` would shrink this significantly.
 2. **VST3/CLAP/AU plugin hosting**: Rune embeds into JUCE's `RuneUiEditor` via `LayerHost::from_window_handle` / `from_core_animation_layer` (with serialized `rune_ui_prewarm` vs `rune_ui_create` GPU initialization, Windows `WM_GETDLGCODE` keyboard forwarding, and matching `SizeLimits`). Multi-instance DAW hosting and long-running soak tests across Cubase, Ableton Live, Studio One, FL Studio, and Logic Pro still require dedicated host verification beyond REAPER.
-3. **Ecosystem maturity**: `anomalyco/rune` is currently git-pinned (not yet published to crates.io) and requires `[patch.crates-io]` forks for `winit`, `parley_engine`, `wgpu-hal`, and `naga`. We also hit two Rune quirks that required workarounds:
+3. **Ecosystem maturity**: `anomalyco/rune` is currently git-pinned (not yet published to crates.io). Bugs to report upstream are kept in [docs/rune-upstream-issues.md](../docs/rune-upstream-issues.md). We also hit two Rune quirks that required workarounds:
    - `row().wrap()` inside a vertical `.scroll(...)` container does not wrap cleanly across lines — grids/wrapped card lists need explicit row chunking or CSS Grid columns.
    - Windows MSVC debug builds need `-C link-arg=/STACK:8388608` (Rune's recursive layout/paint exceeds the 1 MB Windows default thread stack in unoptimized debug builds).
-4. **Cross-platform / Mobile / Linux Kiosk**: Nano Q currently also serves Android and headless/kiosk Linux ARM64. `wgpu` supports Vulkan/GLES/Metal/DX12, so Android and Linux are feasible in principle, though Vulkan/driver quirks on low-end ARM/Android GPUs and soft-keyboard/touch-gesture polish would need validation.
+4. **Cross-platform / Mobile / Linux Kiosk**: Nano Q currently also serves Android and headless/kiosk Linux ARM64. Rune draws with Vulkan, Metal or DX12, so Android and Linux are feasible in principle, though Vulkan/driver quirks on low-end ARM/Android GPUs and soft-keyboard/touch-gesture polish would need validation.
