@@ -33,12 +33,30 @@ include("${REPO_ROOT}/ios/cmake/IosFilesystemBackDeploy.cmake")
 add_subdirectory("${REPO_ROOT}/core" "${CMAKE_BINARY_DIR}/core")
 
 add_library(soundshed_rune_bridge SHARED
+    "${REPO_ROOT}/nano-rune/bridge/AppHost.h"
     "${REPO_ROOT}/nano-rune/bridge/RuneBridge.cpp"
     "${REPO_ROOT}/nano-rune/bridge/RuneBridge.h"
     "${REPO_ROOT}/nano-rune/bridge/RuneBridgePlatform.cpp"
     "${REPO_ROOT}/nano-rune/bridge/RuneBridgePlatform.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/native/IosHost.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/native/IosHost.mm"
+    # Shared with Nano Q's iOS app: the audio session and the RemoteIO unit.
+    "${REPO_ROOT}/nanoq/ios/app/AudioIO.mm"
 )
-target_link_libraries(soundshed_rune_bridge PRIVATE SoundshedGuitarCore)
+set_source_files_properties(
+    "${CMAKE_CURRENT_SOURCE_DIR}/native/IosHost.mm" "${REPO_ROOT}/nanoq/ios/app/AudioIO.mm"
+    PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+target_include_directories(soundshed_rune_bridge PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/native"
+    "${REPO_ROOT}/nano-rune/bridge"
+    "${REPO_ROOT}/nanoq/ios/app"
+    "${REPO_ROOT}/nanoq/src")
+# As Nano Q's: an A7 glitched at less than 256 frames.
+if(CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS 13.0)
+    target_compile_definitions(soundshed_rune_bridge PRIVATE NANOQ_IOS_BUFFER_FRAMES=256)
+endif()
+target_link_libraries(soundshed_rune_bridge PRIVATE SoundshedGuitarCore
+    "-framework AVFoundation" "-framework AudioToolbox" "-framework Foundation" "-framework UIKit")
 set_target_properties(soundshed_rune_bridge PROPERTIES
     # Loaded from <App>.app/Frameworks by path; @rpath keeps the install name position-free.
     INSTALL_NAME_DIR "@rpath"

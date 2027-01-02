@@ -2,6 +2,7 @@
 #include "RuneBridge.h"
 #include "RuneBridgePlatform.h"
 
+#include "AppHost.h"
 #include "IPluginHost.h"
 #include "PluginController.h"
 #include "UiBridge.h"
@@ -30,13 +31,6 @@
 #if defined(_WIN32) && defined(SOUNDSHED_RUNE_WEBVIEW2)
 #include "Win32PracticeTabWebView.h"
 #include "Win32YouTubeWebView.h"
-#endif
-
-#if defined(__ANDROID__)
-#include "AndroidHost.h"
-using PluginHostBase = soundshed::rune_bridge::android::PluginHost;
-#else
-using PluginHostBase = guitarfx::IPluginHost;
 #endif
 
 namespace
@@ -129,13 +123,15 @@ struct SsgRuneBridge final : public PluginHostBase
         mEngineThread = std::thread([this, ready = std::move(ready)]() mutable { RunEngine(std::move(ready)); });
         future.wait();
 
-#if defined(__ANDROID__)
-        // The app plays the engine through the phone's audio device (nano-rune/android/native).
-        soundshed::rune_bridge::android::AttachEngine({
+#if defined(SSG_RUNE_APP_AUDIO)
+        // nano-rune/android/native and nano-rune/ios/native.
+        app_audio::AttachEngine({
             .prepare = [this](double sampleRate, int maxFrames) { PrepareForDevice(sampleRate, maxFrames); },
             .reset = [this] { RunOnEngineAndWait([this] { mController->Reset(); }); },
             .controller = mController.get(),
+#if defined(__ANDROID__)
             .devices = &mDevices,
+#endif
         });
 #else
         mAudioThread = std::thread([this] { RunAudioPump(); });
@@ -144,9 +140,9 @@ struct SsgRuneBridge final : public PluginHostBase
 
     ~SsgRuneBridge() override
     {
-#if defined(__ANDROID__)
+#if defined(SSG_RUNE_APP_AUDIO)
         // First, while the engine thread is still there to reset the audio path.
-        soundshed::rune_bridge::android::DetachEngine();
+        app_audio::DetachEngine();
 #endif
         mAudioStopping.store(true, std::memory_order_release);
         mAlive->store(false, std::memory_order_release);
@@ -458,7 +454,7 @@ struct SsgRuneBridge final : public PluginHostBase
 #endif
 
   private:
-#if defined(__ANDROID__)
+#if defined(SSG_RUNE_APP_AUDIO)
     /// Runs `fn` on the engine thread and waits for it. Not from the engine thread, nor from one the
     /// engine thread waits for.
     void RunOnEngineAndWait(const std::function<void()>& fn)

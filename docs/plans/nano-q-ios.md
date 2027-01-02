@@ -60,13 +60,15 @@ here needs none of that, and keeps clap-wrapper out of the iOS build.
   frames whatever is asked for, so it exercises the splitting.)
 - Three seconds after the unit starts, the app logs how many render callbacks came, whether
   the plugin is active and the input and output peaks. A unit can start without error and
-  still never call back. The app's lines (`Nano Q audio: ...`, interruptions, state saves) go
+  still never call back. The app's lines (`Audio: ...`, interruptions, state saves) go
   to the console and to `nanoq.log` in the profile's `logs` folder, since a current Xcode
   cannot show an iOS 12 device's console: `ios-deploy --id <UDID> --bundle_id
   com.soundshed.guitar.nanoq --download=/Library --to <dir>` fetches it from
   `Library/Soundshed Guitar/logs/`.
 - A route or rate change (an interface plugged in, a call) stops the unit, deactivates the
   plugin and reactivates it at the new rate.
+- The Rust Rune UI's iOS app plays its engine through the same `AudioIO` (`nano-rune/ios/native/IosHost.mm`); what
+  it plays is an `AudioProcessor`, which `ClapHost` is here.
 - Microphone permission is asked for before the unit starts; without it the input is
   silence and the app still runs.
 - The `audio` background mode, so the amp keeps playing behind another app.

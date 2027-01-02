@@ -13,6 +13,7 @@ get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(CORE_BUILD_DIR "${REPO_ROOT}/core/build" CACHE PATH "Prebuilt core/build directory")
 
 add_library(soundshed_rune_bridge SHARED
+    AppHost.h
     RuneBridge.cpp
     RuneBridge.h
     RuneBridgePlatform.cpp

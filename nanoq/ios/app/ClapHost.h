@@ -10,6 +10,8 @@
 //
 // See docs/plans/nano-q-ios.md.
 
+#include "AudioProcessor.h"
+
 #include <clap/clap.h>
 
 #include <atomic>
@@ -18,11 +20,11 @@
 
 namespace nanoq::ios
 {
-class ClapHost
+class ClapHost final : public AudioProcessor
 {
 public:
     ClapHost();
-    ~ClapHost();
+    ~ClapHost() override;
 
     ClapHost(const ClapHost&) = delete;
     ClapHost& operator=(const ClapHost&) = delete;
@@ -33,16 +35,16 @@ public:
 
     /// The plugin's processing state follows the audio unit's: activated before the unit
     /// starts, deactivated once it has stopped, so Process never runs on an inactive plugin.
-    bool Activate(double sampleRate, uint32_t maxFrames);
-    void Deactivate();
-    bool IsActive() const
+    bool Activate(double sampleRate, uint32_t maxFrames) override;
+    void Deactivate() override;
+    bool IsActive() const override
     {
         return mActive;
     }
 
     /// Audio thread. `in` and `out` are two channels of `frames` samples each; `in` may be
     /// null (no input), and is then silence.
-    void Process(const float* const* in, float* const* out, uint32_t frames);
+    void Process(const float* const* in, float* const* out, uint32_t frames) override;
 
     /// The plugin's state (clap.state), kept in a file between runs as clap-wrapper's desktop
     /// standalone keeps it: the engine's own data is in its profile, and this is the rest of

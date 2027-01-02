@@ -1,7 +1,7 @@
 #include "AudioIO.h"
 
 #include "AppLog.h"
-#include "ClapHost.h"
+#include "AudioProcessor.h"
 
 #import <AVFoundation/AVFoundation.h>
 
@@ -33,7 +33,7 @@ bool Check(OSStatus status, const char* what)
 {
     if (status == noErr)
         return true;
-    AppLog(@"Nano Q audio: %s failed (%d)", what, int(status));
+    AppLog(@"Audio: %s failed (%d)", what, int(status));
     return false;
 }
 
@@ -64,9 +64,17 @@ void RequestRecordPermission(void (^done)(BOOL))
     [[AVAudioSession sharedInstance] requestRecordPermission:done];
 }
 #pragma clang diagnostic pop
+
+bool RouteHas(NSArray<AVAudioSessionPortDescription*>* ports, AVAudioSessionPort type)
+{
+    for (AVAudioSessionPortDescription* port in ports)
+        if ([port.portType isEqualToString:type])
+            return true;
+    return false;
+}
 } // namespace
 
-AudioIO::AudioIO(ClapHost& host) : mHost(host)
+AudioIO::AudioIO(AudioProcessor& host, bool muteMicBySpeaker) : mHost(host), mMuteMicBySpeaker(muteMicBySpeaker)
 {
     for (auto& channel : mInput)
         channel.assign(kMaxFrames, 0.0f);
@@ -88,13 +96,13 @@ AudioIO::AudioIO(ClapHost& host) : mHost(host)
                                               [note.userInfo[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue]);
                                           if (type == AVAudioSessionInterruptionTypeBegan)
                                           {
-                                              AppLog(@"Nano Q audio: interrupted");
+                                              AppLog(@"Audio: interrupted");
                                               self->StopUnit();
                                               self->mHost.Deactivate();
                                           }
                                           else
                                           {
-                                              AppLog(@"Nano Q audio: interruption ended");
+                                              AppLog(@"Audio: interruption ended");
                                               self->Restart();
                                           }
                                       }];
@@ -109,7 +117,7 @@ AudioIO::AudioIO(ClapHost& host) : mHost(host)
                                    object:session
                                     queue:main
                                usingBlock:^(NSNotification*) {
-                                   AppLog(@"Nano Q audio: media services were reset");
+                                   AppLog(@"Audio: media services were reset");
                                    self->StopUnit();
                                    self->mHost.Deactivate();
                                    self->CloseUnit();
@@ -131,26 +139,47 @@ AudioIO::~AudioIO()
 void AudioIO::Start()
 {
     AudioIO* self = this;
+    std::weak_ptr<bool> alive = mAlive;
     RequestRecordPermission(^(BOOL) {
         dispatch_async(dispatch_get_main_queue(), ^{
+            if (alive.expired())
+                return;
+            self->mStarted = true;
             self->mSampleRate = 0;
             self->Restart();
         });
     });
 }
 
+void AudioIO::Resume()
+{
+    if (mStarted && !mRunning)
+        Restart();
+}
+
 void AudioIO::Stop()
 {
+    mStarted = false;
     StopUnit();
     mHost.Deactivate();
     CloseUnit();
     [[AVAudioSession sharedInstance] setActive:NO error:nil];
 }
 
+bool AudioIO::WantsInput() const
+{
+    auto* session = [AVAudioSession sharedInstance];
+    if (!HasRecordPermission() || !session.isInputAvailable)
+        return false;
+    AVAudioSessionRouteDescription* route = session.currentRoute;
+    return !mMuteMicBySpeaker || !RouteHas(route.inputs, AVAudioSessionPortBuiltInMic) ||
+           !RouteHas(route.outputs, AVAudioSessionPortBuiltInSpeaker);
+}
+
 void AudioIO::Restart()
 {
     auto* session = [AVAudioSession sharedInstance];
-    const bool wantInput = HasRecordPermission() && session.isInputAvailable;
+    const bool wantInput = WantsInput();
 
     // Nothing that matters moved: a route change between two outputs at the same rate is
     // RemoteIO's to follow by itself.
@@ -165,7 +194,7 @@ void AudioIO::Restart()
         return;
     if (!mHost.Activate(mSampleRate, mBlock))
     {
-        AppLog(@"Nano Q audio: the plugin did not activate at %.0f Hz", mSampleRate);
+        AppLog(@"Audio: the engine did not activate at %.0f Hz", mSampleRate);
         return;
     }
     StartUnit();
@@ -184,24 +213,24 @@ bool AudioIO::ConfigureSession()
                                                   AVAudioSessionCategoryOptionAllowAirPlay;
     if (![session setCategory:AVAudioSessionCategoryPlayAndRecord withOptions:options error:&error])
     {
-        AppLog(@"Nano Q audio: setCategory failed: %@", error);
+        AppLog(@"Audio: setCategory failed: %@", error);
         return false;
     }
     [session setPreferredSampleRate:kPreferredRate error:nil];
     [session setPreferredIOBufferDuration:kPreferredFrames / kPreferredRate error:nil];
     if (![session setActive:YES error:&error])
     {
-        AppLog(@"Nano Q audio: setActive failed: %@", error);
+        AppLog(@"Audio: setActive failed: %@", error);
         return false;
     }
 
     mSampleRate = session.sampleRate;
-    mInputEnabled = HasRecordPermission() && session.isInputAvailable;
+    mInputEnabled = WantsInput();
     const auto frames = UInt32(std::lround(session.IOBufferDuration * mSampleRate));
     mBlock = 64;
     while (mBlock < frames && mBlock < kMaxFrames)
         mBlock *= 2;
-    AppLog(@"Nano Q audio: %.0f Hz, %.1f ms buffer (blocks of %u), input %s", mSampleRate,
+    AppLog(@"Audio: %.0f Hz, %.1f ms buffer (blocks of %u), input %s", mSampleRate,
           session.IOBufferDuration * 1000.0, unsigned(mBlock), mInputEnabled ? "on" : "off");
     return true;
 }
@@ -275,9 +304,10 @@ bool AudioIO::StartUnit()
     // A unit that starts without error can still never call back (no output route, the session
     // taken by another app): say so in the log, where silence would otherwise be all there is.
     AudioIO* self = this;
+    std::weak_ptr<bool> alive = mAlive;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-        if (self->mRunning)
-            AppLog(@"Nano Q audio: %llu render callbacks in the first 3 s, plugin %s, peak in %.4f, out %.4f",
+        if (!alive.expired() && self->mRunning)
+            AppLog(@"Audio: %llu render callbacks in the first 3 s, engine %s, peak in %.4f, out %.4f",
                   (unsigned long long)self->mCallbacks.load(), self->mHost.IsActive() ? "active" : "inactive",
                   self->mInPeak.load(), self->mOutPeak.load());
     });

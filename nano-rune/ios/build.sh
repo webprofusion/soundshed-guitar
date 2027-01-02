@@ -26,8 +26,8 @@
 #   3. The bundle, nano-rune/ios/out/<sim|device>/Soundshed Nano Rune.app: the executable, the
 #      bridge in Frameworks/, the UI's runtime files in ui/, an Info.plist; then signed.
 #
-# The engine's audio here is the bridge's silent pump (no device I/O on iOS yet): this build is
-# for working on the UI.
+# The engine plays through the device (nano-rune/ios/native), and asks for the microphone. The
+# built-in one is silent while the sound comes out of the built-in speaker, or an amp would howl.
 
 set -euo pipefail
 
@@ -260,6 +260,8 @@ ${SCENE_MANIFEST}    <!-- 120 Hz on ProMotion iPhones (Rune's CADisplayLink asks
         <string>UIInterfaceOrientationPortrait</string>
         <string>UIInterfaceOrientationPortraitUpsideDown</string>
     </array>
+    <!-- The amp keeps playing behind another app. -->
+    <key>UIBackgroundModes</key><array><string>audio</string></array>
     <key>NSMicrophoneUsageDescription</key><string>Soundshed processes your guitar's signal from the audio input.</string>
 </dict>
 </plist>

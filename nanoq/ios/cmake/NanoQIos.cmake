@@ -13,6 +13,7 @@ set(_nanoq_ios_sources
     "${_nanoq_ios}/app/AppLog.h"
     "${_nanoq_ios}/app/ClapHost.h"
     "${_nanoq_ios}/app/AudioIO.h"
+    "${_nanoq_ios}/app/AudioProcessor.h"
     # The CLAP entry the app calls, as clap-wrapper compiles it into each format on the desktop.
     "${CMAKE_CURRENT_SOURCE_DIR}/src/clap_entry.cpp")
 set(_nanoq_ios_launch "${_nanoq_ios}/app/LaunchScreen.storyboard")

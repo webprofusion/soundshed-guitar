@@ -216,6 +216,13 @@ SSG_IOS_SIGN_ID="Apple Development: …" SSG_IOS_PROFILE=<profile>.mobileprovisi
    app launches to a black screen. The launch screen is Nano Q's
    (`nanoq/ios/app/LaunchScreen.storyboard`).
 
+**Sound on iOS:** `nano-rune/ios/native/IosHost.mm` plays the engine through the audio device, with the session and
+RemoteIO code of Nano Q's app (`nanoq/ios/app/AudioIO.mm`). It starts 2 s after launch, asks for the microphone, and keeps
+playing in the background. While sound comes out of the built-in speaker the built-in microphone is silent, because the
+two howl through an amp: use headphones or an audio interface to play live. Every 10 s the device's log gets a line
+with the load and any late blocks (`Audio: load …`; for iOS 12, read it with `idevicesyslog`). Settings has no audio or MIDI
+device pages here.
+
 **iOS 12 (iPad mini 2 and its generation):** `nano-rune/ios/build.sh device legacy` builds with a 12.0
 minimum in trees of its own (`build-device-legacy`, `target/ios-legacy`, `out/device-legacy`). Install with
 `ios-deploy --id <udid> --bundle "nano-rune/ios/out/device-legacy/Soundshed Nano Rune.app"`. The core gets
@@ -275,9 +282,8 @@ git -C nano-rune/ios/build-rune-legacy add -N . && git -C nano-rune/ios/build-ru
 reads the numbers itself goes through `AppState::levels()` or `dsp_perf()`, which keeps it rebuilding
 while it is on screen.
 
-The profile lives in the app container (`$HOME/Library/Soundshed Guitar`). Audio is the bridge's
-silent pump: there is no device I/O on iOS yet, so this build is for UI work. The shell pads its
-frame by `Cx::safe_area()` to stay clear of the status bar and home indicator.
+The profile lives in the app container (`$HOME/Library/Soundshed Guitar`). The shell pads its frame by
+`Cx::safe_area()` to stay clear of the status bar and home indicator.
 
 ## WebView Parity Review (2026-12-14)
 
