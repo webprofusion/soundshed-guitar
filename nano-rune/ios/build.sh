@@ -200,6 +200,32 @@ rm -rf "${APP_PATH}/ui/assets/amps" "${APP_PATH}/ui/assets/ir"
 xcrun ibtool --compile "${APP_PATH}/LaunchScreen.storyboardc" --target-device ipad --target-device iphone \
     --minimum-deployment-target "$MIN_IOS" "${REPO_ROOT}/nanoq/ios/app/LaunchScreen.storyboard"
 
+# The app icon: Soundshed Guitar's logo, in the sizes an iPhone and an iPad ask for by name. It is
+# drawn on black, because iOS fills an icon's transparent corners with white.
+osascript -l JavaScript - "${REPO_ROOT}/core/ui/images/icon.png" "$APP_PATH" \
+    "AppIcon60x60@2x:120" "AppIcon60x60@3x:180" "AppIcon76x76~ipad:76" "AppIcon76x76@2x~ipad:152" \
+    "AppIcon83.5x83.5@2x~ipad:167" <<'JXA'
+ObjC.import('AppKit');
+function run([logo, app, ...icons]) {
+    const image = $.NSImage.alloc.initWithContentsOfFile(logo);
+    for (const icon of icons) {
+        const [name, size] = [icon.split(':')[0], Number(icon.split(':')[1])];
+        const all = $.NSMakeRect(0, 0, size, size);
+        const bitmap = $.NSBitmapImageRep.alloc
+            .initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBytesPerRowBitsPerPixel(
+                null, size, size, 8, 4, true, false, $.NSDeviceRGBColorSpace, 0, 0);
+        const context = $.NSGraphicsContext.graphicsContextWithBitmapImageRep(bitmap);
+        context.imageInterpolation = $.NSImageInterpolationHigh;
+        $.NSGraphicsContext.setCurrentContext(context);
+        $.NSColor.blackColor.set;
+        $.NSRectFill(all);
+        image.drawInRectFromRectOperationFraction(all, $.NSZeroRect, $.NSCompositingOperationSourceOver, 1);
+        const png = bitmap.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $());
+        if (!png.writeToFileAtomically(`${app}/${name}.png`, true)) throw new Error(`Icon not written: ${name}`);
+    }
+}
+JXA
+
 DEVICE_FAMILY_SIM="iphonesimulator"
 [[ "$PLATFORM" == device ]] && DEVICE_FAMILY_SIM="iphoneos"
 # Rune's UIKit host (rune/IOS.md) attaches its RuneView from the scene delegate the manifest
@@ -232,6 +258,12 @@ cat > "${APP_PATH}/Info.plist" <<PLIST
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleDisplayName</key><string>Nano Rune</string>
     <key>CFBundleExecutable</key><string>${EXE_NAME}</string>
+    <key>CFBundleIcons</key>
+    <dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key>
+        <array><string>AppIcon60x60</string></array></dict></dict>
+    <key>CFBundleIcons~ipad</key>
+    <dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key>
+        <array><string>AppIcon60x60</string><string>AppIcon76x76</string><string>AppIcon83.5x83.5</string></array></dict></dict>
     <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>${APP_NAME}</string>

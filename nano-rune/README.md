@@ -214,7 +214,7 @@ SSG_IOS_SIGN_ID="Apple Development: …" SSG_IOS_PROFILE=<profile>.mobileprovisi
    looks), the UI's runtime files in `ui/` (where `resolve_ui_asset_root` looks), and an
    Info.plist whose scene manifest names Rune's `RuneIosSceneDelegate`. Without that entry the
    app launches to a black screen. The launch screen is Nano Q's
-   (`nanoq/ios/app/LaunchScreen.storyboard`).
+   (`nanoq/ios/app/LaunchScreen.storyboard`), and the icon is Soundshed Guitar's (`core/ui/images/icon.png`).
 
 **Sound on iOS:** `nano-rune/ios/native/IosHost.mm` plays the engine through the audio device, with the session and
 RemoteIO code of Nano Q's app (`nanoq/ios/app/AudioIO.mm`). It starts 2 s after launch, asks for the microphone, and keeps
