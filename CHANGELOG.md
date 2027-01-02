@@ -32,6 +32,7 @@ Our biggest update yet. Find tones by sound, loop and layer your playing, practi
 
 ### Better Effects and Rigs
 * **Play chords through a synth**: Polyphonic Guitar to MIDI now follows full chords and ringing arpeggios, with bends and vibrato on instruments that support MPE.
+* **Play instruments in your DAW**: turn on **Send MIDI Out** in Guitar to MIDI to send your notes to other plugins and tracks, or to a MIDI output in the standalone app. Your DAW needs to support MIDI from an effect plugin.
 * **Tighter pitch shifting**: Transpose, Octave and Pitch Shift now respond faster, and turning Transpose or Pitch Shift on or off no longer dips the volume.
 * **Smooth Chords**: an option that keeps held chords steady when you shift them by three semitones or more. Find it on Transpose, Pitch Shift, Octave and Harmonizer.
 * **Tone Correction**: Transpose now keeps your guitar sounding more like itself, so it's less dull tuned down and less thin tuned up. Turn it up for more, or off for bass. Presets you've already saved sound the same as before.

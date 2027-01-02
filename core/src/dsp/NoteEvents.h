@@ -80,6 +80,10 @@ struct NoteBlock
     std::uint8_t mpeMemberChannels = 0;
     std::uint8_t mpeBendRange = 0;
 
+    /// The source also wants its notes sent out of the app, to the DAW or a MIDI port
+    /// (dsp/HostNoteOutput.h). Players inside the graph hear it either way.
+    bool toHost = false;
+
     void Clear()
     {
         count = 0;

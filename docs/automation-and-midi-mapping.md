@@ -346,6 +346,21 @@ Only picks made in the app are sent. A setlist step, bank change or bank select 
 
 `core/src/controller/SetlistMidiOut` owns it. `PluginController::HandleSetSetlistCursorRequest` and `HandleSelectSetlistRequest` call `SendSetlistPickToMidi` once the pick has applied, which reads the settings and queues the messages. The adapter collects them in `processBlock` through `TakeSetlistMidiOut` after the display's SysEx, Bank Select before Program Change, and adds them at the start of the block. Like the display feed it never blocks or allocates, and keeps only the newest pick. Where the messages go is the same as for the display text: the standalone's chosen MIDI output, or the plugin's MIDI output (CLAP forwards these short messages as `CLAP_EVENT_MIDI`). Nothing is sent while the host bypasses the plugin; the newest pick goes out once it is active again.
 
+### Guitar to MIDI's notes
+
+A Guitar to MIDI effect with **Send MIDI Out** on (`midiOut`, off by default) adds its notes, pitch bend and, in Polyphonic + Bend, its MPE set-up to the same MIDI output. Unlike the messages above they keep their place within the block.
+
+`MultiPresetMixer` collects them as it processes (`core/src/dsp/HostNoteOutput.h`), and the adapter takes them with `PluginController::TakeHostNotes` after each `ProcessAudio`. If they were not taken, because a queue was full, the next block works out again what the receiver is missing, so no note is left hanging. While the host bypasses the plugin, `ReleaseHostNotes` lets go of anything sounding.
+
+Whether the next plugin hears them is up to the host:
+
+- **Hosts that pass a plugin's MIDI along the track** hand them to the next plugin, if that one takes MIDI.
+- **Hosts that do not** need a second track whose MIDI input is this plugin.
+- **The AU** is registered as an audio effect (above), and a host may ignore MIDI from one. Logic is expected to.
+- **Standalone** sends them to the chosen MIDI output. Nano Q's and the Rust Rune UI's own apps send from the main thread, so their timing is looser than JUCE's.
+
+The preset name and setlist picks share this output. An instrument that reacts to a Program Change wants setlist picks left off.
+
 ### MIDI learn
 
 Each slot row has a "Learn" button. When armed, the next matching MIDI event becomes that slot's `MidiControlMap`. The engine forwards the raw event to the UI as `midiLearnCapture {slotId, eventType, channel, controller}` so the UI can show the captured values and let the user confirm/cancel.

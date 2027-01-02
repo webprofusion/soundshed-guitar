@@ -703,7 +703,8 @@
         "threshold",
         "dynamics",
         "lowestNote",
-        "thru"
+        "thru",
+        "midiOut"
       ]
     },
     "c3263344-65e4-4b7e-b102-ea625700e12f": {

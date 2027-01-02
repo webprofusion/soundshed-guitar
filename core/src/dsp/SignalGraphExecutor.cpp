@@ -2,6 +2,7 @@
 #include "dsp/SignalGraphExecutorInternal.h"
 #include "dsp/EffectProcessor.h"
 #include "dsp/EffectRegistry.h"
+#include "dsp/HostNoteOutput.h"
 #include "dsp/EffectGuids.h"
 #include "dsp/effects/MixerEffect.h"
 #include "dsp/effects/SplitterEffect.h"
@@ -942,6 +943,24 @@ void SignalGraphExecutor::AllocateBuffers(int maxBlockSize)
         {
             state.twinScratchLeft.assign(size, 0.0f);
             state.twinScratchRight.assign(size, 0.0f);
+        }
+    }
+}
+
+void SignalGraphExecutor::CollectHostNotes(HostNoteOutput& out) const
+{
+    for (const PlannedNode& planned : mPlan)
+    {
+        if (planned.noteOutput && planned.state->notesThisBlock && planned.noteOutput->toHost)
+        {
+            out.Add(planned.noteOutput);
+        }
+
+        // A composite that did not run this block has an inner graph that still says what it did
+        // on the last one it ran.
+        if (planned.innerExecutor && planned.state->hasInput && planned.state->processor->IsEnabled())
+        {
+            planned.innerExecutor->CollectHostNotes(out);
         }
     }
 }

@@ -13,9 +13,9 @@
 namespace nanoq
 {
 /// Audio thread, once per block after ProcessAudio. As the JUCE adapter adds it to the block's MIDI
-/// (ControllerMidiOutput.h): the preset name for the controller's display, then the bank and
-/// setlist slot picked in the app. Only an app with ports of its own has somewhere to send it; a
-/// plugin leaves it with the engine.
+/// (ControllerMidiOutput.h): the preset name for the controller's display, the bank and setlist
+/// slot picked in the app, then the notes of a Guitar to MIDI with Send MIDI Out on. Only an app
+/// with ports of its own has somewhere to send it; a plugin leaves it with the engine.
 inline void QueueEngineMidiOutput(guitarfx::PluginController& controller, StandaloneDevices& devices)
 {
     if (!devices.TakesMidiOutput())
@@ -41,6 +41,21 @@ inline void QueueEngineMidiOutput(guitarfx::PluginController& controller, Standa
         {
             devices.QueueMidiOutput({setlistPick[i].bytes.data(), setlistPick[i].size});
         }
+    }
+
+    // All of a block's notes or none: what does not fit is caught up on the next block, so a full
+    // queue cannot leave a note hanging.
+    std::size_t room = guitarfx::HostNoteOutput::kMaxMessages;
+
+    while (room > 0 && !devices.MidiOutputHasRoomFor(room))
+    {
+        room /= 2;
+    }
+
+    for (const auto& message : controller.TakeHostNotes(room))
+    {
+        const std::array<std::uint8_t, 3> bytes{message.status, message.data1, message.data2};
+        devices.QueueMidiOutput(bytes);
     }
 }
 } // namespace nanoq

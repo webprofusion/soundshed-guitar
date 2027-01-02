@@ -454,7 +454,8 @@ juce_add_plugin("${PROJECT_NAME}"
     NEEDS_WEB_BROWSER TRUE
     NEEDS_WEBVIEW2 TRUE
     NEEDS_MIDI_INPUT TRUE
-    # The only MIDI sent is the preset name for the controller's display (ControllerDisplayFeed).
+    # What is sent is listed in source/ControllerMidiOutput.h: the preset name for the controller's
+    # display, setlist picks, and Guitar to MIDI's notes.
     NEEDS_MIDI_OUTPUT TRUE
     # The AU stays an audio effect ('aufx'), as 1.5.0 shipped it. Left unset, NEEDS_MIDI_INPUT
     # makes JUCE register a MIDI-controlled effect ('aumf'), and Logic finds an AU in a saved

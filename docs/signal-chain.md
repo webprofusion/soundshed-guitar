@@ -273,6 +273,12 @@ In Guitar to MIDI's Polyphonic + Bend mode a chord note is held on a channel of 
 The player sends the zone before anything else, again after the instrument is reset, and a zone of
 none when no source asks for one.
 
+A source can also ask for its notes to leave the app (`NoteBlock::toHost`, Guitar to MIDI's Send
+MIDI Out). After each executor has run, the mixer collects those blocks
+(`SignalGraphExecutor::CollectHostNotes()`, which does go into composites) and one more player,
+`dsp/HostNoteOutput.h`, makes the MIDI the host is given. Presets that are muted, soloed out or on
+their way out are not collected from, so their notes stop.
+
 ### Implicit I/O Nodes
 If edges reference `__input__` or `__output__` but those nodes are missing, the executor inserts implicit input/output nodes during `SetGraph()`.
 

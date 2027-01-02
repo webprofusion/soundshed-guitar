@@ -5,6 +5,7 @@
 #include "dsp/EffectProcessor.h"
 #include "dsp/EffectRegistry.h"
 #include "dsp/GlobalChainEngine.h"
+#include "dsp/HostNoteOutput.h"
 #include "dsp/IdenticalInputDetector.h"
 #include "dsp/OtherInputDetector.h"
 #include "dsp/PresetInstance.h"
@@ -596,6 +597,12 @@ class MultiPresetMixer
     /// `tunerAlreadyFed` so Process() does not feed the mixed signal into the tuner again).
     bool FeedTuner(float** inputs, int numSamples);
     void Process(float** inputs, float** outputs, int numSamples, bool tunerAlreadyFed = false);
+    /// The notes the last block's chains send out of the app (Guitar to MIDI's Send MIDI Out).
+    /// Audio thread only, with or without the DSP lock: nothing else touches it.
+    [[nodiscard]] HostNoteOutput& HostNotes()
+    {
+        return mHostNotes;
+    }
 
     // Queries. A walk of the instance list races the audio thread erasing finished fade-outs
     // at the end of Process(), so the caller holds the DSP lock. The periodic telemetry reads
@@ -812,6 +819,8 @@ class MultiPresetMixer
     /// Which inputs {left, right} the input meters read: the one the mode picks in Mono (both when
     /// summed), else those a rig listens to (its Input 1 / Input 2 routing). Audio thread.
     [[nodiscard]] std::array<bool, 2> MeteredInputs(bool hasLeft, bool hasRight) const noexcept;
+    /// One block of at most mMaxBlockSize, folded to one channel when the output is mono.
+    void ProcessPreparedBlock(float** inputs, float** outputs, int numSamples, bool tunerAlreadyFed);
     /// One block of at most mMaxBlockSize into a stereo pair (either output may be null).
     /// `outputGain` scales the final output stage with the master gain, ahead of the meters and
     /// the limiter: the mono fold's makeup (SetMonoOutputUnity), 1 otherwise.
@@ -838,6 +847,7 @@ class MultiPresetMixer
     // By pointer so the destructor can stop it first, ahead of everything it reports on.
     std::unique_ptr<TunerEngine> mTuner;
     looper::LooperEngine mLooper;
+    HostNoteOutput mHostNotes;
 
     MixerTelemetry mTelemetry;
     InputLevelHold mInputLevelHold;

@@ -148,6 +148,7 @@ ctest --test-dir core/build -C Debug --output-on-failure -j 8
 | `AutoArpEffectTests` | Auto-arpeggiator pitch-shifted steps, tempo sync, and gate click suppression |
 | `SynthSawEffectTests` | Pitch-tracked guitar synth voice (envelope, oscillator tracking, filter) |
 | `GuitarToMidiEffectTests` | Monophonic Guitar-to-MIDI end-to-end note emission and executor routing |
+| `HostNoteOutputTests` | Guitar to MIDI's notes sent out of the app (Send MIDI Out): off by default, released on bypass, mute and preset changes, never left hanging |
 | `GuitarToMidiPolyphonicTests` | Polyphonic Guitar-to-MIDI and MPE pitch-bend mode note detection |
 | `NoteTrackerTests` | Monophonic note onset, hysteresis, and note-off state machine |
 | `NotePlayerTests` | MIDI note-on/off reconciliation and stuck-note prevention |

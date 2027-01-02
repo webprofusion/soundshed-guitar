@@ -106,6 +106,7 @@ void SignalGraphExecutor::BuildExecutionPlan()
             if (const auto* composite = dynamic_cast<const CompositeEffectProcessor*>(state.processor.get()))
             {
                 planned.holdsTail = composite->GetInnerExecutor().HoldsTail();
+                planned.innerExecutor = &composite->GetInnerExecutor();
             }
             else
             {

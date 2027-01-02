@@ -196,7 +196,8 @@ class StandaloneDevices
     double mNextMidiOutputRetry = 0.0;
     bool mMidiOutSent = false; // a message has gone to the port since it opened
     std::atomic<bool> mMidiOutOpen{false};
-    using MidiOutputQueue = MidiOutQueue<64, 64>;
+    /// Room for a block of Guitar to MIDI's notes, an MPE zone's set-up (95 messages) included.
+    using MidiOutputQueue = MidiOutQueue<256, 64>;
     MidiOutputQueue mMidiOutQueue;
 
     // The test tone: audio thread only.

@@ -73,7 +73,7 @@ Remove a point when it is settled, and update the area document if the behaviour
 - **Division is hidden while Sync is Free in only two effects**: Reverse and Gated Reverb.
 - **A custom layout on the IR Cabinet drops the A and B cards.** `signalPath/paramsPanel/panel.ts`.
 - **The Effect Library ignores layout rules** when it picks a layout to draw. `fxLibrary/fxBrowser.ts`.
-- **Guitar to MIDI does not say that it needs a plugin after it** to make a sound.
+- **Guitar to MIDI does not say that it needs an instrument to play**, in a plugin after it or through Send MIDI Out.
 
 ## Models and IRs
 
