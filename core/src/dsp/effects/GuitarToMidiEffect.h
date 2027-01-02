@@ -52,6 +52,7 @@ enum Param : std::size_t
     kDynamics,
     kLowestNote,
     kThru,
+    kMidiOut,
     kParamCount
 };
 
@@ -65,6 +66,7 @@ inline constexpr std::array<EffectParamSpec, kParamCount> kParams = {{
     {"dynamics", "Dynamics", 0.7, 0.0, 1.0, "amount", "Input", false, 0.0},
     {"lowestNote", "Lowest Note", 1.0, 0.0, 3.0, "enum", "Input", false, 1.0, kLowestNoteLabels},
     {"thru", "Guitar Thru", 1.0, 0.0, 1.0, "toggle", "Output", false, 1.0},
+    {"midiOut", "Send MIDI Out", 0.0, 0.0, 1.0, "toggle", "Output", false, 1.0},
 }};
 
 static_assert(kParams[kMode].maxValue == static_cast<double>(std::size(kModeLabels) - 1));
@@ -130,8 +132,9 @@ constexpr double kThruRampSeconds = 0.005;
  * heard.
  *
  * The notes reach every Plugin Host downstream of this node (SignalGraphExecutor, "Note
- * routing"). Changing the channel, transpose, mode or bend range mid-note ends the note and
- * starts it again under the new settings.
+ * routing"). Send MIDI Out, off by default, also sends them out of the app: to the DAW, or to the
+ * standalone's MIDI output (dsp/HostNoteOutput.h). Changing the channel, transpose, mode or bend
+ * range mid-note ends the note and starts it again under the new settings.
  */
 class GuitarToMidiEffect : public EffectProcessor
 {
@@ -436,6 +439,7 @@ class GuitarToMidiEffect : public EffectProcessor
 
     void EndBlock()
     {
+        mNotes.toHost = mValues[guitar_to_midi::kMidiOut] >= 0.5;
         mNotes.heldNote = mActiveNote;
         mNotes.heldVelocity = static_cast<std::uint8_t>(mActiveNote >= 0 ? mVelocity : 0);
         mVoices.Hold(mNotes, VoiceSettings());
@@ -710,7 +714,7 @@ inline void RegisterGuitarToMidiEffect()
     info.displayName = "Guitar to MIDI";
     info.category = "synth";
     info.description = "Plays single notes or chords into a virtual instrument. Put a Plugin Host with an "
-                       "instrument after it in the chain";
+                       "instrument after it in the chain, or turn on Send MIDI Out to play one in your DAW";
     info.requiresResource = false;
     info.parameters = BuildParameterDefs(guitar_to_midi::kParams);
 

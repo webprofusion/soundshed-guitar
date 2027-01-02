@@ -2772,8 +2772,9 @@ flags), and 4.9 µs on white noise (1.2), where it is always searching. The reco
 
 ### Guitar to MIDI (`guitar_to_midi`)
 Turns single notes, or in Polyphonic mode chords, into MIDI for a virtual instrument in a Plugin
-Host downstream of it in the same chain. It makes no sound of its own: Guitar Thru passes the guitar on or mutes it. Nano Q
-does not offer it, since it cannot add the Plugin Host it needs.
+Host downstream of it in the same chain, and with Send MIDI Out on, for whatever takes the app's
+MIDI output. It makes no sound of its own: Guitar Thru passes the guitar on or mutes it. Nano Q
+offers it where the engine can host plugins or the app has a MIDI output of its own.
 
 | Parameter | Range | Default | Unit |
 |-----------|-------|---------|------|
@@ -2785,6 +2786,7 @@ does not offer it, since it cannot add the Plugin Host it needs.
 | `dynamics` | 0.0–1.0 | 0.7 | — |
 | `lowestNote` | E2 / D2 / B1 / F#1 | D2 | enum |
 | `thru` (Guitar Thru) | 0/1 toggle | 1 | — |
+| `midiOut` (Send MIDI Out) | 0/1 toggle | 0 | — |
 
 In the two single-note modes, **notes** come from `dsp/NoteTracker.h`, which sits on the shared
 pitch tracker and decides where notes start, move and stop (Polyphonic mode is further down):
@@ -2846,8 +2848,18 @@ removed, a block is dropped while the plugin is busy, or the plugin is reset or 
 source brought back from bypass starts afresh rather than replaying the note it had.
 
 Notes and Notes + Bend are monophonic: a chord comes out as one of its notes, not always the same
-one, and often late or not at all (above). MIDI goes only to hosted plugins: it is not sent out of
-the app or to a DAW.
+one, and often late or not at all (above).
+
+**Send MIDI Out** also sends the notes out of the app: in a DAW, from the plugin's MIDI output, for
+the host to route to the next plugin or another track; in the standalone, to the MIDI output chosen
+in Settings. It is off by default, and Plugin Hosts in the chain hear the notes either way.
+`dsp/HostNoteOutput.h` is one `NotePlayer` for the whole mixer, fed by every sending source in the
+presets being played and the global chain, composites included. A source that is bypassed, switched
+off, muted, soloed out or replaced with its preset has its notes let go, as does the host bypassing
+the plugin. Two sources sending at once need a channel each to be told apart. The notes are not
+delayed by the plugin's reported latency, so they can lead its audio by that much. What each kind of
+host does with them is in [automation-and-midi-mapping.md](automation-and-midi-mapping.md),
+*Guitar to MIDI's notes*.
 
 #### Polyphonic
 

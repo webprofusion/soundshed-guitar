@@ -53,6 +53,7 @@ set(TEST_SOURCES
     GraphicEQFlatBandTests.cpp
     GuitarToMidiEffectTests.cpp
     GuitarToMidiPolyphonicTests.cpp
+    HostNoteOutputTests.cpp
     HarmonizerEffectTests.cpp
     ParamGlideTests.cpp
     PlateReverbTests.cpp

@@ -40,6 +40,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -320,6 +321,15 @@ class PluginController
     /// are none. Never blocks or allocates; the adapter adds them to the block's MIDI output.
     /// See SetlistMidiOut.
     [[nodiscard]] std::size_t TakeSetlistMidiOut(std::span<SetlistMidiOut::ShortMessage> out);
+    /// Audio thread, after each ProcessAudio(): the notes Guitar to MIDI sends out of the app
+    /// (Send MIDI Out), at their offsets in the block. Valid until the next block. If they do not
+    /// all fit in `room` messages, none are taken and the next block catches up. Never blocks or
+    /// allocates. See HostNoteOutput.
+    [[nodiscard]] std::span<const NoteMidiMessage> TakeHostNotes(
+        std::size_t room = std::numeric_limits<std::size_t>::max());
+    /// Audio thread, in place of ProcessAudio() for a block the host bypasses: lets go of any
+    /// note sent. Collect it with TakeHostNotes() as usual.
+    void ReleaseHostNotes();
     /// Any thread, never with mDSPMutex held: the host's program change and the UI's. From a
     /// host's own thread (an AU factory preset, an LV2 program preset) it is handed to the
     /// message thread and waited for, as a restore is (see DeserializeState), and stays queued

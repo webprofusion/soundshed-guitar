@@ -1253,6 +1253,8 @@ void MultiPresetMixer::Process(float** inputs, float** outputs, int numSamples, 
         return;
     }
 
+    mHostNotes.BeginBlock();
+
     // A host is supposed to respect the block size we were prepared with, but not all of
     // them do. Clamping alone kept us inside our buffers at the cost of leaving the tail of
     // the caller's output buffer untouched -- and since hosts reuse those buffers, the
@@ -1271,13 +1273,20 @@ void MultiPresetMixer::Process(float** inputs, float** outputs, int numSamples, 
                                  inputs && inputs[1] ? inputs[1] + offset : nullptr};
             float* chunkOut[2] = {outputs[0] ? outputs[0] + offset : nullptr,
                                   outputs[1] ? outputs[1] + offset : nullptr};
-            Process(chunkIn, chunkOut, chunk, tunerAlreadyFed);
+            ProcessPreparedBlock(chunkIn, chunkOut, chunk, tunerAlreadyFed);
+            mHostNotes.EndChunk(chunk);
             offset += chunk;
         }
 
         return;
     }
 
+    ProcessPreparedBlock(inputs, outputs, numSamples, tunerAlreadyFed);
+    mHostNotes.EndChunk(numSamples);
+}
+
+void MultiPresetMixer::ProcessPreparedBlock(float** inputs, float** outputs, int numSamples, bool tunerAlreadyFed)
+{
     // A mono output (a one-channel bus or device) gets the whole stereo mix folded into it, so
     // whatever sits on the right side is summed in rather than dropped. A mono mix has the same
     // samples on both sides and folds to exactly itself.
@@ -1524,6 +1533,7 @@ void MultiPresetMixer::ProcessStereoBlock(float** inputs, float** outputs, int n
     float* preChainInputs[2] = {processInL, processInR};
     float* preChainOutputs[2] = {mPreChainOutL.data(), mPreChainOutR.data()};
     mGlobalChain.Pre().Process(preChainInputs, preChainOutputs, numSamples);
+    mGlobalChain.Pre().CollectHostNotes(mHostNotes);
 
     // This block's DSP time, every chain that ran summed as GetPerformanceStats() sums them, for
     // the peak load. Each executor has just timed itself; adding the numbers up costs nothing.
@@ -1604,6 +1614,13 @@ void MultiPresetMixer::ProcessStereoBlock(float** inputs, float** outputs, int n
     // Every instance that ran this block is mixed exactly once, on this thread, whichever path ran it.
     const auto mixInstance = [&](PresetInstance& inst) {
         blockDspUs += inst.executor.LastBlockProcessingTimeUs();
+
+        // Notes for the DAW come only from what is being played: a preset on its way out, or
+        // muted, lets its notes go at once.
+        if (!inst.IsRetiring() && !silenced(inst))
+        {
+            inst.executor.CollectHostNotes(mHostNotes);
+        }
 
         // Mute, and being soloed out, ramp over the declick length rather than stepping. A
         // chain that has reached silence is still run (isAudible) until its tail has rung
@@ -1847,6 +1864,7 @@ void MultiPresetMixer::ProcessStereoBlock(float** inputs, float** outputs, int n
     // ==========================================================================
     float* postChainOutputs[2] = {mPostChainOutL.data(), mPostChainOutR.data()};
     mGlobalChain.Post().Process(outputs, postChainOutputs, numSamples);
+    mGlobalChain.Post().CollectHostNotes(mHostNotes);
     blockDspUs += mGlobalChain.Post().LastBlockProcessingTimeUs();
 
     // Copy post-chain output back to main outputs

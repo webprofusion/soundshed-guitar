@@ -930,11 +930,15 @@ Plays up to four extra voices, in a key and scale or at fixed intervals.
 
 ### Guitar to MIDI
 
-Turns the guitar into notes for an instrument in a plugin host further down the chain.
+Turns the guitar into notes for an instrument in a plugin host further down the chain, or outside the app.
 
+- **Controls**: **Send MIDI Out**, off by default, also sends the notes to the DAW, or to the standalone app's MIDI
+  output.
 - **Rules**:
   - It has standard controls only, and shows no notes.
-  - It makes no sound without a plugin host after it that holds an instrument. The panel does not say so.
+  - It makes no sound without an instrument to play: in a plugin host after it, or one the DAW or MIDI output feeds.
+    The panel does not say so.
+  - Bypassing it, switching **Send MIDI Out** off, muting its preset or changing preset stops the notes it sent.
 - **See also**: [Hosted plugins](#hosted-plugins).
 
 ### Spatial 3D

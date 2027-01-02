@@ -42,22 +42,23 @@ std::vector<FxLibraryItem> Shell::OfferedEffects() const
     const bool showCustom = IsFeatureEnabled(mState, Feature::CustomEffects);
     const bool showPickupMatch = IsFeatureEnabled(mState, Feature::PickupMatch);
 
-    // Guitar to MIDI only plays a plugin host's instrument: offered where the engine has one.
+    // Guitar to MIDI plays a plugin host's instrument, or sends its notes to the app's MIDI output:
+    // offered where the engine has either.
     const bool canHostPlugins = mState.FindEffectType(guids::kPluginHost) != nullptr;
+    const bool sendsMidi = mState.device.available && mState.device.state.value("showMidiOutput", false);
     std::vector<FxLibraryItem> offered;
 
     for (const auto& info : mState.catalog)
     {
         // As core/ui/ts/fxLibrary/catalog.ts: the catalog's effects and its composites (a
-        // composite channel strip is added as any effect). The plugin host (and Guitar to MIDI,
-        // which only plays a plugin host's instrument) is offered where the engine can host
-        // plugins: the catalog lists it only there.
+        // composite channel strip is added as any effect). The plugin host is offered where the
+        // engine can host plugins: the catalog lists it only there.
         if (info.type == guids::kMixer || info.type == guids::kAmpNamBlend)
         {
             continue;
         }
 
-        if (info.type == guids::kGuitarToMidi && !canHostPlugins)
+        if (info.type == guids::kGuitarToMidi && !canHostPlugins && !sendsMidi)
         {
             continue;
         }

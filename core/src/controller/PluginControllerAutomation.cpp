@@ -561,6 +561,16 @@ std::size_t PluginController::TakeSetlistMidiOut(std::span<SetlistMidiOut::Short
     return mSetlistMidiOut->Take(out);
 }
 
+std::span<const NoteMidiMessage> PluginController::TakeHostNotes(std::size_t room)
+{
+    return mPresetMixer.HostNotes().Take(room);
+}
+
+void PluginController::ReleaseHostNotes()
+{
+    mPresetMixer.HostNotes().Release();
+}
+
 void PluginController::HandleSetSetlistCursorRequest(const nlohmann::json& payload)
 {
     // UI messages arrive on the message thread. After anything the host queued earlier, as

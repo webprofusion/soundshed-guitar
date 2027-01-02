@@ -813,6 +813,7 @@ set(GUITARFX_CORE_SOURCES
     src/dsp/RealtimeConvolver.h
     src/dsp/RealtimeConvolver.cpp
     src/dsp/RealtimeConvolverSpread.cpp
+    src/dsp/HostNoteOutput.h
     src/dsp/SilenceSleepGate.h
     src/dsp/SimdFFT.h
     src/dsp/SpectrumTap.h

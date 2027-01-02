@@ -32,6 +32,7 @@ class EffectProcessor;
 class MixerEffect;
 class SplitterEffect;
 class ResourceLibrary;
+class HostNoteOutput;
 struct NoteBlock;
 
 /// What SignalGraphExecutor::ReadWatchedSpectrum reads of the watched node: its input's spectrum
@@ -176,6 +177,9 @@ class SignalGraphExecutor
 
     // Processing
     void Process(float** inputs, float** outputs, int numSamples);
+    /// Adds the sources that ran in the last Process() and send their notes out of the app
+    /// (NoteBlock::toHost), a composite's inner ones included. Audio thread, after a block that ran.
+    void CollectHostNotes(HostNoteOutput& out) const;
 
     /// The layout of what Process() is given. Set it before SetGraph() so the plan is built for
     /// it; setting it on a built graph re-resolves the layout in place, which is cheap and does
@@ -615,6 +619,8 @@ class SignalGraphExecutor
         bool acceptsNotes = false;
         std::vector<const PlannedNode*> noteSources;
         std::vector<const NoteBlock*> liveNotes;
+        /// A composite's inner graph, whose note sources may send out of the app too.
+        const SignalGraphExecutor* innerExecutor = nullptr;
     };
 
     /// Memoises 10^(dB/20). The trim almost never changes, but std::pow was being

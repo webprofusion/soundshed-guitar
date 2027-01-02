@@ -533,8 +533,9 @@ void PluginProcessorAdapter::processBlock(juce::AudioBuffer<float>& buffer, juce
         buffer.clear();
     }
 
-    // The only MIDI this plugin sends: the preset name for the controller's display, and the
-    // bank and setlist slot picked in the app. The incoming messages were cleared above.
+    // The only MIDI this plugin sends: the preset name for the controller's display, the bank and
+    // setlist slot picked in the app, and Guitar to MIDI's notes when asked to. The incoming
+    // messages were cleared above.
     AddControllerMidiOutput(mController, midiMessages);
 #if JUCE_ANDROID
     mAudioThreadPlacement.endBlock(numSamples);
@@ -548,6 +549,10 @@ void PluginProcessorAdapter::processBlockBypassed(juce::AudioBuffer<float>& buff
     // has the plugin bypassed.
     midiMessages.clear();
     juce::AudioProcessor::processBlockBypassed(buffer, midiMessages);
+
+    // A note Guitar to MIDI was holding on the next plugin would otherwise ring on.
+    mController.ReleaseHostNotes();
+    AddHostNotes(mController, midiMessages);
 
     // The default passes the audio straight through. The host delays every other track by
     // the latency this plugin reports (a pitch shifter, an oversampled amp, a hosted plugin),
